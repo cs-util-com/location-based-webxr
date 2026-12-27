@@ -15,10 +15,9 @@ thing it keeps itself is which dialog is open.
   - `controller`: `PageController` - the store (`getState`, `dispatch`,
     `subscribe`), `sides.previews`, `sides.sharpLooks` and `sides.splats`,
     `chooseRecording`, `save`; `createTrainerPageStore` provides it.
-  - `env`: `{ win, isPhone, decode?, viewer?, log? }`; `isPhone` is true for any device
-    the page turns away (a phone, a tablet, a headset, a narrow window;
-    decided by `trainer-device.ts`), and the page then refuses at
-    once. `decode(blob)` turns a sharp copy back into a picture for the
+  - `env`: `{ win, handheld, decode?, viewer?, log? }`; `handheld` (a phone,
+    a tablet, a headset; `trainer-device.ts`) words the start for a device
+    onto which nothing can be dropped. `decode(blob)` turns a sharp copy back into a picture for the
     loupe; without it the loupe shows the tile's small picture. `viewer(stretch)` is the address of
     the viewer page (`src/splat-viewer/`): "Look at it" is a link there, on
     the print of each finished stretch that has a splat and is not left out,
@@ -29,7 +28,7 @@ thing it keeps itself is which dialog is open.
     another recording") and where there is no WebGPU, and "Copy the last
     run's log" beside it copies `previous`, the log of the last run before
     the page opened, however it ended, as long as the page stays open. Neither
-    shows without `log` or on a device the page turned away.
+    shows without `log`.
 - Pure text helpers, exported for tests: `minutesText`, `barText`,
   `loupeWord`. The rest (`censusLeadHtml`, `sayFor`, `actionsFor`,
   `saveContentsLine`, `stopDialogText`, `showable`, `liveText` and
@@ -44,7 +43,8 @@ false` offers only "Save anyway, marked" and "Discard", and its caption
 
 ## States it shows
 
-Start (drop or choose), reading (the choose button busy and a
+Start (drop or choose, with a link to the Recorder app, where the file comes
+from), reading (the choose button busy and a
 determinate bar of entries read, with the percent in words, from the
 first frame after the pick), census (sentences, photos
 missing from the file and photos of another size counted apart, the
@@ -56,7 +56,7 @@ or the time left), a practice run (every print says "Practice: a drawing,
 not a splat"), the stop dialog, stopped (continue, save the finished ones),
 done (verdicts with reasons and actions, save), the save dialog (contents,
 the location privacy note, saving, failure), the closer look, and the
-refusals (phone, tablet or headset, no WebGPU, a recording without depth by the
+refusals (no WebGPU, no graphics adapter with the probe's reason, a recording without depth by the
 reader's `no-depth` code, any other recording that cannot be used).
 
 ## Invariants
@@ -103,7 +103,9 @@ reader's `no-depth` code, any other recording that cannot be used).
 - All dynamic text goes in through `textContent` or `escapeHtml`.
 - The save click asks for the save dialog before any await (browsers
   require the click's user activation).
-- The phone and no-WebGPU refusals copy the page's link with
+- **No refusal names a kind of device.** What is missing is said, and no text
+  sends the visitor to a desktop computer as the only way.
+- The no-WebGPU and no-adapter refusals copy the page's link with
   `copyWithFeedback`.
 
 ## Tests
@@ -114,8 +116,8 @@ GPU trainer's start button without the chip, the read bar and busy
 button from the first frame to the census or the refusal, each print's
 stage, percent and time left, a failed start ended in words, the
 practice note on every print, words that are true on a phone and on a
-computer, the zip types the file picker takes, the phone refusal (worded for
-a tablet and a headset too), focus after a decision and across a progress tick, the stop
+computer, the zip types the file picker takes, the two refusals of the graphics card and that
+neither names a device, the start's link to the Recorder and its words on a phone, focus after a decision and across a progress tick, the stop
 dialog's live text and target, Keep training
 starting the held stretch, the closer look skipping waiting stretches,
 showing the sharp copy and closing it (also when the decode lands late), and

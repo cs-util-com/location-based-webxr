@@ -41,7 +41,7 @@ id="hero-snippet">` expander: ships COLLAPSED (phones keep their
   carries the GitHub mark icon (round-9 R9-4 merged the former separate
   "Open source on GitHub" badge into it — the badge duplicated the
   button and was removed; still deliberately NO live star-count fetch),
-  the demos hub (eight `.demo-card`s with inline-SVG vignettes and a
+  the demos hub (ten `.demo-card`s with inline-SVG vignettes and a
   two-to-four-sentence description each — the copy says what the demo
   is FOR, never a feature it lacks: the OSM card's "Desktop only" survived
   the demo gaining AR entry until the 2026-09-04 taste round, and its

@@ -18,7 +18,8 @@ landing page.
   colours (dark, light when the device asks), so it loads the same from
   every app and needs nothing from any app's build.
 - `#privacy` has one part per data flow: the hosting (every app), then the
-  Tour Viewer, the Recorder, the anchor starter, the four demos that contact
+  Tour Viewer, the splat pages (the maker loads Splat.js from jsDelivr), the
+  Recorder, the anchor starter, the four demos that contact
   nothing else, the map demo, the developer test pages, and the start page
   with the blog; then storage on the device, the rights, and the order of
   changes.

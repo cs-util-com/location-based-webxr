@@ -35,10 +35,19 @@ function packageDirs() {
 }
 
 /**
+ * Pages one app builds and the site build then serves at an address of their
+ * own: no `vite build` call names that address, so they are listed here.
+ */
+const MOVED_PAGES = [
+  { base: '/splat/', file: join(repoRoot, 'GpsPlusSlamJs_TourViewer', 'splat', 'index.html') },
+];
+
+/**
  * Every page the site build ships from a Vite app, with the URL it is served
  * at: each `vite build` of the script by its `--filter` package and
  * `--base`, plus the site-wide pages, which the landing app builds as extra
- * entries (`legal/index.html` for `/legal/`).
+ * entries (`legal/index.html` for `/legal/`), plus the pages served outside
+ * the address of the app that builds them (MOVED_PAGES).
  */
 function shippedPages() {
   const dirs = packageDirs();
@@ -55,7 +64,7 @@ function shippedPages() {
   for (const [, page] of siteWide.matchAll(/'(\/[\w-]+\/)'/g)) {
     pages.push({ base: page ?? '', file: join(LANDING, (page ?? '').slice(1), 'index.html') });
   }
-  return pages;
+  return [...pages, ...MOVED_PAGES];
 }
 
 /**
@@ -91,19 +100,20 @@ const SITE_WIDE = [
 
 /**
  * Pages whose state lives in the query string (`/starter/?show=...`,
- * `/tour/?qr=...`). They carry no og:url: a link preview treats og:url as
+ * `/tour/?qr=...`, `/splat/?trainer=...`). They carry no og:url: a link preview treats og:url as
  * the object it links to, so a shared link with its state would open the
  * bare app. Their canonical link stays, for search.
  */
-const NO_OG_URL = new Set(['/starter/', '/tour/']);
+const NO_OG_URL = new Set(['/starter/', '/tour/', '/splat/']);
 
 describe('the pages the site build ships', () => {
   it('are found in the build script, so the checks below are not vacuous', () => {
-    // One page per `vite build` of the script plus the site-wide pages:
+    // One page per `vite build` of the script plus the site-wide and the
+    // moved pages:
     // a build call the pattern above misses fails here instead of going
     // unchecked.
     expect(VITE_BUILDS).toBeGreaterThan(0);
-    expect(PAGES.length).toBe(VITE_BUILDS + SITE_WIDE);
+    expect(PAGES.length).toBe(VITE_BUILDS + SITE_WIDE + MOVED_PAGES.length);
     expect(PAGES.map((p) => p.base)).toContain('/');
     expect(PAGES.map((p) => p.base)).toContain('/legal/');
     for (const { file } of PAGES) expect(existsSync(file), file).toBe(true);

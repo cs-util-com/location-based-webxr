@@ -30,11 +30,15 @@ with the prototype's own state switcher removed. Imported by
 
 ## Invariants
 
+- The sheet has one column in a window at most 560 px wide: two leave no room
+  for a print's caption.
+- In a window at most 500 px high (a phone on its side) the drop area and the
+  refusal shrink, so their buttons show without scrolling.
 - The sheet keeps 16 px gaps and its columns at 1024, 1280 and 1440 px
   wide; the bar stays at the bottom of the viewport. The layout e2e
   (`playwright-tests/splat-trainer.spec.js`) pins these.
 - **In a window at most 700 px wide the bar wraps**: the strip takes a row,
-  the words and the buttons the next ones, and the buttons wrap too. With the
-  phone's address the whole page runs there, not only the refusal; in one
-  row the buttons left the screen. The same e2e checks it at 412 x 915.
+  the words and the buttons the next ones, and the buttons wrap too; in one
+  row the buttons left the screen. The same e2e checks every state of the page
+  at 360 x 740, 412 x 915 and 844 x 390.
 - Any change is checked side by side against the prototype.

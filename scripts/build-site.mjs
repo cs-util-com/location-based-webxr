@@ -25,8 +25,11 @@
  *     wayfinding/       ← WayfindingHudDemo, base=/wayfinding/
  *     osm/              ← OsmDemo, base=/osm/
  *     tour/             ← TourViewer, base=/tour/
+ *     splat/            ← two pages of the TourViewer build, make a splat and
+ *                         look at one; their scripts are in tour/assets/ and
+ *                         their licences in tour/third-party-licenses/
  *     third-party-licenses/ ← the licences of the Landing's libraries; every
- *                         app folder above has its own (third-party-licences.mjs)
+ *                         app built above has its own (third-party-licences.mjs)
  *     blog/             ← rendered from the project WIKI repo (not a Vite app)
  *     lookdev/          ← the design system's 3D look-dev page (not a Vite app)
  *     globe-assets/     ← the Globe's imagery, ONE copy for every page that
@@ -45,7 +48,7 @@
  * with its base `/`), so the landing gets its own guards instead: every
  * demo link must be present in the built HTML (the "demos remain
  * launchable" requirement) and every local asset URL it references must
- * exist in the tree. After the Tour Viewer build, `assertSplatPolicyShipped`
+ * exist in the tree. Once the splat pages are in place, `assertSplatPolicyShipped`
  * (`splat-csp-deploy.mjs`) checks that the splat trainer page ships with
  * its source's content security policy and that every Splat.js address its
  * worker names is one that policy lets through.
@@ -72,6 +75,7 @@ import {
 import { assertSitemapCurrent, writeSiteSitemap } from './site-sitemap.mjs';
 import { assertNoSourceMapsDeployed } from './source-maps-deploy.mjs';
 import { assertSplatPolicyShipped } from './splat-csp-deploy.mjs';
+import { moveSplatPages } from './splat-pages-deploy.mjs';
 import { unbundledEntries } from './third-party-licences.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -169,6 +173,8 @@ function assertLandingHtml(htmlPath) {
     '/wayfinding/',
     '/osm/',
     '/tour/',
+    '/tour/edit?start=example',
+    '/splat/',
     // Not a demo, but required for the same reason: this footer link is the
     // only inbound path a crawler has to /blog/, and the canonical-copy
     // argument (the blog should outrank the GitHub wiki copy of the same
@@ -254,6 +260,9 @@ function assertSiteTree() {
     'wayfinding/index.html',
     'osm/index.html',
     'tour/index.html',
+    'tour/edit.html',
+    'splat/index.html',
+    'splat/view/index.html',
     // The blog index exists even with nothing published (it renders "No posts
     // published yet"), so its absence means the blog step did not run at all.
     'blog/index.html',
@@ -363,6 +372,10 @@ run('pnpm', [
   '--emptyOutDir',
 ]);
 assertNoBareAbsoluteUrlsInDir(join(distSite, 'tour'), '/tour/');
+// The two splat pages come out of this build but are not about tours: served
+// at /splat/, with their scripts still under /tour/.
+moveSplatPages({ siteDir: distSite });
+assertNoBareAbsoluteUrlsInDir(join(distSite, 'splat'), '/tour/');
 assertSplatPolicyShipped({
   siteDir: distSite,
   sourceHtml: readFileSync(

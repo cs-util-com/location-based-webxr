@@ -2,23 +2,30 @@
  * Which trainer the splat trainer page runs, from its address. The page
  * runs the real trainer on the graphics card, unless the address says
  * exactly `?trainer=practice`: then it runs the scripted practice
- * trainer, which the page shows as a practice run. `?trainer=phone` runs
- * the real trainer with a phone's settings, on any device, and only with
+ * trainer, which the page shows as a practice run. A phone trains with a
+ * phone's settings; `?trainer=phone` gives them to any device, and only with
  * it `steps`, `splats`, `photomb`, `metres` and `photos` set those. With the
- * practice trainer, `gpu=integrated` or `gpu=no-webgpu` makes its probe
- * report that, and `pace=<n>` runs it n times faster. Unknown values fall
- * back to the defaults, never to NaN.
+ * practice trainer, `gpu=integrated`, `gpu=no-webgpu` or `gpu=no-adapter`
+ * makes its probe report that, and `pace=<n>` runs it n times faster. Unknown
+ * values fall back to the defaults, never to NaN.
  *
  * @see trainer-choice.ts.md
  */
 
 import { parsePace } from "./fake-trainer.js";
 import type { GpuProbe } from "./trainer-adapter.js";
-import { PHONE_VALUES, type PhoneValues } from "./trainer-defaults.js";
+import {
+  PHONE_VALUES,
+  phoneSettings,
+  type PhoneValues,
+  TRAINER_DEFAULTS,
+  type TrainerSettings,
+} from "./trainer-defaults.js";
 
 export interface TrainerChoice {
   /** Which trainer runs: `practice` only for `?trainer=practice`; `phone`,
-   *  the real one with a phone's settings, only for `?trainer=phone`. */
+   *  the real one with a phone's settings on any device, only for
+   *  `?trainer=phone`. */
   readonly trainer: "practice" | "gpu" | "phone";
   readonly gpu: GpuProbe["kind"];
   readonly pace: number;
@@ -28,6 +35,13 @@ export interface TrainerChoice {
   /** The phone's values, with `trainer` `phone` only. */
   readonly phone?: PhoneValues;
 }
+
+/** What `gpu=` may make the practice trainer's probe report. */
+const PRACTICE_PROBES: readonly GpuProbe["kind"][] = [
+  "integrated",
+  "no-webgpu",
+  "no-adapter",
+];
 
 /** The smallest and largest value the address may give each. */
 const PHONE_RANGES: Readonly<
@@ -55,11 +69,11 @@ function phoneValue(q: URLSearchParams, key: keyof PhoneValues): number {
 
 export function trainerChoiceFrom(search: string): TrainerChoice {
   const q = new URLSearchParams(search);
-  const gpu = q.get("gpu");
+  const gpu = PRACTICE_PROBES.find((kind) => kind === q.get("gpu"));
   const asked = q.get("trainer");
   return {
     trainer: asked === "practice" || asked === "phone" ? asked : "gpu",
-    gpu: gpu === "integrated" || gpu === "no-webgpu" ? gpu : "ready",
+    gpu: gpu ?? "ready",
     pace: parsePace(q.get("pace")),
     lost: positiveIntegerOrNull(q.get("lost")),
     ...(asked === "phone"
@@ -74,4 +88,21 @@ export function trainerChoiceFrom(search: string): TrainerChoice {
         }
       : {}),
   };
+}
+
+/** The settings a run trains with, and whose they are, for its log. */
+export interface RunProfile {
+  readonly name: "phone" | "computer";
+  readonly settings: TrainerSettings;
+}
+
+/** A phone's settings for a device in the hand (`isHandheld`) and for
+ *  `?trainer=phone`, whose values they then take; a computer's otherwise. */
+export function runProfile(
+  choice: TrainerChoice,
+  handheld: boolean,
+): RunProfile {
+  return handheld || choice.phone !== undefined
+    ? { name: "phone", settings: phoneSettings(choice.phone ?? PHONE_VALUES) }
+    : { name: "computer", settings: TRAINER_DEFAULTS };
 }

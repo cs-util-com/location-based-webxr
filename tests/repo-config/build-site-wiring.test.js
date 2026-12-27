@@ -117,9 +117,12 @@ describe('the multi-app site build', () => {
         `${dir}/ is built but never checked for bare absolute URLs`
       ).toBe(true);
     }
-    // …and every guard names the base that matches its own directory.
+    // …and every guard names the base its directory was built at: its own, but
+    // for the splat pages, which are moved out of the tour's build and keep
+    // loading their scripts from there.
     for (const { dir, base } of guarded) {
-      expect(base, `guard for ${dir}/ names base ${base}`).toBe(`/${dir}/`);
+      const builtAt = dir === 'splat' ? 'tour' : dir;
+      expect(base, `guard for ${dir}/ names base ${base}`).toBe(`/${builtAt}/`);
     }
   });
 
@@ -156,6 +159,44 @@ describe('the multi-app site build', () => {
     }
     expect(tour).toBeLessThan(check);
     expect(osm).toBeLessThan(check);
+  });
+
+  it('puts the splat pages at /splat/, checks them there and requires both', () => {
+    // Why: they are built with the Tour Viewer and served elsewhere. Checked
+    // before the move, the policy check would read a page nobody gets; without
+    // the tree check a page that did not arrive deploys as a 404.
+    const tour = SCRIPT.indexOf("'--base=/tour/'");
+    const move = SCRIPT.indexOf('moveSplatPages({ siteDir: distSite })');
+    const urls = SCRIPT.indexOf("assertNoBareAbsoluteUrlsInDir(join(distSite, 'splat'), '/tour/')");
+    const policy = SCRIPT.indexOf('assertSplatPolicyShipped({');
+    for (const [name, at] of Object.entries({ tour, move, urls, policy })) {
+      expect(at, `${name} is missing`).toBeGreaterThan(-1);
+    }
+    expect(tour).toBeLessThan(move);
+    expect(move).toBeLessThan(urls);
+    expect(move).toBeLessThan(policy);
+    const tree = SCRIPT.slice(
+      SCRIPT.indexOf('function assertSiteTree()'),
+      SCRIPT.indexOf('const missing', SCRIPT.indexOf('function assertSiteTree()'))
+    );
+    for (const file of ['splat/index.html', 'splat/view/index.html']) {
+      expect(tree, `assertSiteTree does not require ${file}`).toContain(`'${file}'`);
+    }
+  });
+
+  it('lets search engines show the page that makes splats, and not the viewer', () => {
+    // Why: the sitemap lists every top-level page folder, so /splat/ is in it;
+    // a listed page that says noindex is an error to a crawler. The viewer is
+    // empty without a file and is not listed.
+    const page = (/** @type {string[]} */ ...rel) =>
+      readFileSync(join(repoRoot, 'GpsPlusSlamJs_TourViewer', 'splat', ...rel), 'utf-8');
+    const noindex = /<meta\s+name="robots"\s+content="noindex"/;
+    const maker = page('index.html');
+    expect(maker).not.toMatch(noindex);
+    const description = /<meta\s+name="description"\s+content="([^"]+)"/.exec(maker)?.[1] ?? '';
+    expect(description.length).toBeGreaterThan(50);
+    expect(description.length).toBeLessThan(170);
+    expect(page('view', 'index.html')).toMatch(noindex);
   });
 
   it('writes the site sitemap after the last build and requires the crawler files', () => {

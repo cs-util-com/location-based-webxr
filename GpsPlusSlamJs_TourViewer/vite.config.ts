@@ -71,8 +71,8 @@ export default defineConfig({
         characterTryOut: fileURLToPath(
           new URL("character-try-out.html", import.meta.url),
         ),
-        // The splat trainer page (`splat/index.html.md`), linked from nothing
-        // yet: an entry so that it is built and reachable on a branch preview.
+        // The splat trainer page (`splat/index.html.md`), linked
+        // from the start page of the site.
         splat: fileURLToPath(new URL("splat/index.html", import.meta.url)),
         // The splat viewer page (`splat/view/index.html.md`): walks through
         // what the trainer page made; that page links to it.

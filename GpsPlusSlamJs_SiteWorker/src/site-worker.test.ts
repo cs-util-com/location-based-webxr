@@ -48,6 +48,55 @@ describe("routeRequest", () => {
     }
   });
 
+  // Why: links to the splat pages' old address are out there, some with a
+  // query that says what to open; a fragment the browser carries over itself
+  // as long as the answer names none. No asset answers there any more, so
+  // without this they end on the site's 404 page.
+  it("forwards the splat pages' old addresses, query kept", async () => {
+    for (const [old, now] of [
+      ["/tour/splat", "/splat/"],
+      ["/tour/splat/", "/splat/"],
+      ["/tour/splat/index.html", "/splat/"],
+      [
+        "/tour/splat/?trainer=phone&steps=500",
+        "/splat/?trainer=phone&steps=500",
+      ],
+      ["/tour/splat/view", "/splat/view/"],
+      ["/tour/splat/view/", "/splat/view/"],
+      ["/tour/splat/view/index.html?stretches=3", "/splat/view/?stretches=3"],
+    ]) {
+      const { env, assetCalls } = envSpy(new Response("asset"));
+      const response = await routeRequest(
+        new Request(`https://preview.example${old}`),
+        env,
+      );
+      expect(response.status, old).toBe(302);
+      expect(response.headers.get("location"), old).toBe(
+        `https://preview.example${now}`,
+      );
+      expect(assetCalls.length, old).toBe(0);
+    }
+  });
+
+  it("leaves the neighbours of those addresses to the assets", async () => {
+    for (const path of [
+      "/tour/splatter/",
+      "/tour/splat-view-check.html",
+      "/tour/splat/other",
+      "/tour/splat/view/other.js",
+      "/splat/",
+      "/x/tour/splat/",
+    ]) {
+      const marker = new Response("asset");
+      const { env } = envSpy(marker);
+      const response = await routeRequest(
+        new Request(`https://gps.csutil.com${path}`),
+        env,
+      );
+      expect(response, path).toBe(marker);
+    }
+  });
+
   it("routes /api/drive-proxy to the proxy handler, not the assets", async () => {
     const { env, assetCalls } = envSpy(new Response("asset"));
     // A missing id → the proxy's own 400, proving the proxy answered.

@@ -7,15 +7,16 @@ Splat.js from one pinned commit on another host, in a worker, under a
 content security policy given as a `<meta>` tag (the site sends no policy
 header). A meta policy governs only what the parser meets after it, and
 the unit tests read the source page, so only the build shows what is
-deployed. `scripts/build-site.mjs` calls this check right after the Tour
-Viewer build, so a deploy whose page lost, changed or misplaced its
+deployed. `scripts/build-site.mjs` calls this check once the page is at
+its address (`splat-pages-deploy.mjs`), so a deploy whose page lost, changed or misplaced its
 policy, or whose worker names a Splat.js address the policy does not
 allow, fails instead of going out.
 
 ## Public API
 
-- `SPLAT_PAGE` - `'tour/splat/index.html'`, the page's place in
-  `dist-site`; `SPLAT_BASE` - `'/tour/'`.
+- `SPLAT_PAGE` - `'splat/index.html'`, the page's place in `dist-site`;
+  `SPLAT_BASE` - `'/tour/'`, where its scripts are: the page is built with the
+  Tour Viewer.
 - `policyMeta(html) -> { policy, at } | null` - the content of the page's
   `Content-Security-Policy` meta, whitespace collapsed, and where it
   starts.

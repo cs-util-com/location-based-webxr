@@ -228,15 +228,26 @@ with the writer. `src/splat-view/splat-layer.ts` draws its stretches with
 Spark (`@sparkjsdev/spark`), loaded only when the first one is added. The
 viewer page below opens packages; `splat-view-check.html` is a test page.
 
-## The splat trainer page (`/tour/splat/`)
+## The splat trainer page (`/splat/`)
 
 It turns a recording from the recorder app into Gaussian splats, one per
 stretch of the walk, on the device's own graphics card; the recording is
-never uploaded. Nothing links to the page yet. It runs in Chrome or Edge on
-a desktop computer and refuses phones, tablets, headsets and narrow windows.
+never uploaded. The start page of the site links to it. It is built with this package
+and moved to its address by the site build (`scripts/splat-pages-deploy.mjs`);
+the dev server has it at the same path, and the site forwards its old address
+under `/tour/`. The recording is made with the
+Recorder app on an Android phone, and the same phone can train on it: making,
+looking at and saving a splat all work on a phone and on a computer.
 
-- **Try it on a phone:** `/tour/splat/?trainer=phone` lifts that refusal and
-  trains with smaller settings. Added to that address, these change them
+- **Who can use it:** a browser with WebGPU that gives the page a graphics
+  adapter. Nothing else is refused beforehand but a stretch whose photos do not
+  fit what the adapter allows, even at their smallest. How much graphics memory
+  is free no browser tells: when it runs out, that stretch says so, and the
+  finished ones stay to look at and to save.
+- **On a phone, a tablet or a headset** it trains with smaller settings. The
+  log says which ran ("settings: phone" or "settings: computer").
+- **To try other settings:** `/splat/?trainer=phone` gives the phone's
+  settings to any device. Added to that address, these change them
   (a value outside its range counts as not given):
   - `steps`, training steps per stretch: 500 to 30000, default 3000;
   - `splats`, most splats per stretch: 50000 to 400000, default 250000.
@@ -255,12 +266,12 @@ a desktop computer and refuses phones, tablets, headsets and narrow windows.
   after the page is closed or crashed: open it again and use "Copy the last
   run's log" before starting a new run, which overwrites it. Use one tab;
   two share the stored log.
-- **Without a graphics card:** `/tour/splat/?trainer=practice` runs a
+- **Without a graphics card:** `/splat/?trainer=practice` runs a
   scripted practice trainer that draws pictures instead.
 - The code is in `src/splat-trainer/`; the settings and what each rests on
   are in `src/splat-trainer/trainer-defaults.ts.md`.
 
-## The splat viewer page (`/tour/splat/view/`)
+## The splat viewer page (`/splat/view/`)
 
 It opens a saved splat package (chosen or dropped, never uploaded) and lets a
 person walk through it: along the recorded line, at the recorded height,
@@ -279,7 +290,7 @@ looking where the camera looked. It runs on phones and computers.
 - **The splat trainer page links to it** ("Look at it") for each finished
   stretch and for the saved walk. The walk is handed over between the two tabs
   without a file and without a copy, for as long as the trainer page is open.
-- **`/tour/splat/view/?stretches=N`** holds at most N stretches at once instead
+- **`/splat/view/?stretches=N`** holds at most N stretches at once instead
   of 2 on a phone and 5 on a computer. How many a phone can hold was not
   measured yet. A walk handed over by the trainer page, which may still be
   training, is held with 2 at most.
