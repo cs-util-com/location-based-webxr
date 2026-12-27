@@ -66,6 +66,7 @@ beforeEach(() => {
     speeches: () => blocks,
     preview: (action: UnknownAction | null) => void (shown = action),
     pause: () => void calls.push("pause"),
+    headS: () => 4.5,
     seek: (at: number) => void calls.push(`seek ${at.toFixed(2)}`),
     playAt: (at: number) => void calls.push(`play ${at.toFixed(2)}`),
   };
@@ -100,6 +101,19 @@ describe("a speech that is pulled", () => {
     // The king ends at 4.9: 2 s before that.
     expect(calls.at(-1)).toBe("play 2.90");
     expect(calls.filter((call) => call.startsWith("play"))).toHaveLength(1);
+  });
+
+  it("moves only its own character when that is asked for", () => {
+    const moving = editor.grab({ takeId: "k", index: 1 }, true)!;
+    expect(moving.map(({ takeId, index }) => takeId + index)).toEqual(["k1"]);
+    expect(editor.pull(2, 0)).toMatchObject({ isStopped: false });
+    editor.drop();
+    expect(startOf("j")).toBe(5);
+    const [king, jester] = editor.play().lanes;
+    expect(king!.speeches[1]!.at).toBeCloseTo(5, 6);
+    expect(jester!.speeches[0]!.at).toBe(6);
+    // The next one takes all others along again.
+    expect(editor.grab({ takeId: "k", index: 1 })).toHaveLength(3);
   });
 
   it("goes to the natural gap when it is near", () => {
@@ -182,6 +196,92 @@ describe("an undo", () => {
     const kept = { kind: "keep", actorId: "king", changes: [] } as const;
     editor.went(kept, before);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("tidying up", () => {
+  const { takeRead } = pageActions;
+  // The king pauses for 1.2 s, and the jester comes in 1.2 s after him and
+  // pauses for 1.2 s, too.
+  const known = () => {
+    for (const takeId of ["k", "j"])
+      dispatch(takeRead({ takeId, status: "ready", speeches: said }));
+  };
+  const starts = () =>
+    editor
+      .play()
+      .lanes.flatMap((lane) => lane.speeches.map(({ at }) => at.toFixed(1)));
+
+  it("is only shown and heard until it is kept, and is one step then", () => {
+    known();
+    const stored = document();
+    const before = starts();
+    editor.tidy();
+    expect(document()).toBe(stored);
+    expect(changed).not.toHaveBeenCalled();
+    // The figures, the strip and the ear have the same play.
+    expect(theaterDocumentReducer(stored, shown!).scene).not.toEqual(
+      stored.scene,
+    );
+    const after = starts();
+    expect(before).toEqual(["1.0", "3.0", "6.0", "8.0"]);
+    expect(after).toEqual(["1.0", "2.2", "4.4", "5.6"]);
+    // From 2 s before the first of them, or from the start.
+    expect(calls.at(-1)).toBe("play 0.00");
+    // Nobody pulls at what is only shown.
+    expect(editor.grab(JESTER)).toBeNull();
+
+    editor.keepTidy();
+    expect(starts()).toEqual(after);
+    expect(document().past.map((one) => one.kind)).toEqual(["tidy"]);
+    expect(shown).toBeNull();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(editor.grab(JESTER)).not.toBeNull();
+  });
+
+  it("leaves the very play that was there", () => {
+    known();
+    const stored = document();
+    editor.tidy();
+    editor.leaveTidy();
+    expect(document()).toBe(stored);
+    expect(shown).toBeNull();
+    // Where the person was, and not where the shorter play had come to.
+    expect(calls.slice(-2)).toEqual(["pause", "seek 4.50"]);
+    editor.keepTidy();
+    expect(document()).toBe(stored);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: the figures would stay in a play that nobody made,
+  // and the next take be acted against it.
+  it("is over when the person goes elsewhere", () => {
+    known();
+    editor.tidy();
+    step({ type: "choose", actorId: "king", headS: 20 });
+    editor.follow();
+    expect(shown).toBeNull();
+    step({ type: "open" });
+    editor.follow();
+    expect(shown).toBeNull();
+  });
+
+  it("is heard at the first changed pause when it is undone", () => {
+    known();
+    editor.tidy();
+    editor.keepTidy();
+    const before = editor.play();
+    const undone = document().past.at(-1)!;
+    step({ type: "undo" });
+    calls = [];
+    editor.went(undone, before);
+    expect(calls.at(-1)).toBe("play 0.00");
+  });
+
+  it("does nothing where nothing is too long", () => {
+    editor.tidy();
+    expect(calls).toEqual([]);
+    expect(shown).toBeNull();
   });
 });
 

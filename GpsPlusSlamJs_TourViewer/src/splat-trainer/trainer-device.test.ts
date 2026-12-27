@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { refusesDevice, type TrainerDevice } from "./trainer-device.js";
+import { isHandheld, type TrainerDevice } from "./trainer-device.js";
 
 /**
- * Why these tests matter: the real trainer keeps a graphics card busy for
- * a long time. Offered on a phone or tablet it runs for hours or loses the
- * card, and the window's width alone misses a phone held sideways; refused
- * on a touch laptop, the page turns away a computer that could do it.
+ * Why these tests matter: this decides whose settings a run gets. A phone
+ * read as a computer trains with photos and splats its memory does not
+ * hold; a touch laptop read as a phone gets a poorer splat for nothing. The
+ * window's width decides nothing: a phone held sideways is wide.
  */
 
 const UA = {
@@ -27,7 +27,6 @@ const UA = {
 } as const;
 
 const device = (over: Partial<TrainerDevice>): TrainerDevice => ({
-  narrow: false,
   mobile: undefined,
   userAgent: UA.windows,
   maxTouchPoints: 0,
@@ -35,7 +34,7 @@ const device = (over: Partial<TrainerDevice>): TrainerDevice => ({
   ...over,
 });
 
-describe("refusesDevice with the real trainer", () => {
+describe("isHandheld", () => {
   it.each([
     ["an Android phone", { userAgent: UA.androidPhone, maxTouchPoints: 5 }],
     // Its browser reports `mobile: false`, so only the name gives it away.
@@ -65,8 +64,8 @@ describe("refusesDevice with the real trainer", () => {
       "a browser that says it is mobile",
       { userAgent: UA.linux, mobile: true, maxTouchPoints: 5 },
     ],
-  ])("refuses %s in a wide window", (_name, over) => {
-    expect(refusesDevice("gpu", device(over))).toBe(true);
+  ])("is true for %s", (_name, over) => {
+    expect(isHandheld(device(over))).toBe(true);
   });
 
   it.each([
@@ -86,44 +85,7 @@ describe("refusesDevice with the real trainer", () => {
       "a Linux computer with a coarse pointer and no touch screen",
       { userAgent: UA.linux, coarsePointer: true },
     ],
-  ])("lets %s in", (_name, over) => {
-    expect(refusesDevice("gpu", device(over))).toBe(false);
-  });
-
-  it("refuses a narrow window on any device", () => {
-    expect(refusesDevice("gpu", device({ narrow: true }))).toBe(true);
-  });
-});
-
-describe("refusesDevice with the practice trainer", () => {
-  // Why: the practice run touches no graphics card, so only the page's
-  // layout matters to it; it stays usable on a tablet or a sideways phone.
-  it("follows the width alone", () => {
-    const phone = { userAgent: UA.androidPhone, mobile: true };
-    expect(refusesDevice("practice", device(phone))).toBe(false);
-    expect(refusesDevice("practice", device({ ...phone, narrow: true }))).toBe(
-      true,
-    );
-    expect(refusesDevice("practice", device({ narrow: true }))).toBe(true);
-  });
-});
-
-describe("refusesDevice with the phone's address", () => {
-  // Why: the address exists to try a phone, which is narrow, mobile and
-  // touched; one rule left standing would refuse the trial it is for.
-  it("lets every device in, a narrow window included", () => {
-    expect(refusesDevice("phone", device({ narrow: true }))).toBe(false);
-    expect(
-      refusesDevice(
-        "phone",
-        device({
-          narrow: true,
-          mobile: true,
-          userAgent: UA.androidPhone,
-          maxTouchPoints: 5,
-          coarsePointer: true,
-        }),
-      ),
-    ).toBe(false);
+  ])("is false for %s", (_name, over) => {
+    expect(isHandheld(device(over))).toBe(false);
   });
 });

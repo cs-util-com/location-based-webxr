@@ -5,7 +5,12 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { trainerChoiceFrom } from "./trainer-choice.js";
+import { runProfile, trainerChoiceFrom } from "./trainer-choice.js";
+import {
+  PHONE_VALUES,
+  phoneSettings,
+  TRAINER_DEFAULTS,
+} from "./trainer-defaults.js";
 
 describe("trainerChoiceFrom", () => {
   // Why: the real trainer is the page's default; the practice one runs
@@ -51,10 +56,9 @@ describe("trainerChoiceFrom", () => {
 });
 
 /**
- * Why these tests matter: the phone's address is the one way past the
- * page's refusal, and it is typed by hand, so it must open for its exact
- * word only, and a mistyped number must run the default, never NaN steps
- * or a splat count the phone cannot hold.
+ * Why these tests matter: a phone has no console, so the values its settings
+ * are tried with come from a hand-typed address, and a typo there must never
+ * become NaN steps or a photo budget that fits nothing.
  */
 describe("trainerChoiceFrom with the phone's address", () => {
   const DEFAULTS = {
@@ -129,5 +133,35 @@ describe("trainerChoiceFrom with the phone's address", () => {
     const q = "steps=500&splats=50000&photomb=100&metres=10&photos=40";
     expect(trainerChoiceFrom(`?${q}`).phone).toBeUndefined();
     expect(trainerChoiceFrom(`?trainer=practice&${q}`).phone).toBeUndefined();
+  });
+});
+
+describe("runProfile", () => {
+  // Why: this is what lets a phone make a splat at the plain address; with a
+  // computer's settings it runs out of memory, and a computer given a
+  // phone's settings makes a poorer splat for nothing.
+  it("gives a phone the phone's settings at the plain address", () => {
+    expect(runProfile(trainerChoiceFrom(""), true)).toEqual({
+      name: "phone",
+      settings: phoneSettings(PHONE_VALUES),
+    });
+    expect(runProfile(trainerChoiceFrom("?trainer=practice"), true).name).toBe(
+      "phone",
+    );
+  });
+
+  it("keeps a computer's settings on a computer", () => {
+    expect(runProfile(trainerChoiceFrom(""), false)).toEqual({
+      name: "computer",
+      settings: TRAINER_DEFAULTS,
+    });
+  });
+
+  it("takes the address's values with trainer=phone alone, on any device", () => {
+    const steps = (q: string, handheld: boolean) =>
+      runProfile(trainerChoiceFrom(q), handheld).settings.minIterations;
+    expect(steps("?trainer=phone&steps=500", false)).toBe(500);
+    expect(steps("?trainer=phone&steps=500", true)).toBe(500);
+    expect(steps("?steps=500", true)).toBe(PHONE_VALUES.steps);
   });
 });

@@ -18,7 +18,7 @@ The whole play above the lanes of the open strip, and in it the window that the 
 - A finger in the window slides it, one at an end pulls that end while the other one stays, and one beside it brings the window along.
 - **A tap plays from there**, inside of the window as well. The window follows the play head and is not moved by the tap itself.
 - The window is never drawn narrower than 36 px, so that both ends can be taken: what it shows may be less.
-- One finger at a time: another one is ignored.
+- One finger at a time: another one is ignored, and the lanes hear none while `isDown()`.
 - It is hidden from screen readers: the lanes below say the same.
 
 ## Example

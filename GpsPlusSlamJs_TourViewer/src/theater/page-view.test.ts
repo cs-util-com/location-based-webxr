@@ -973,3 +973,82 @@ describe("while a take is made", () => {
     }
   });
 });
+
+describe("tidying up the pauses", () => {
+  const { takeRead, tidyShown, begun } = pageActions;
+  const said = [
+    { fromS: 1, toS: 2 },
+    { fromS: 4, toS: 6 },
+  ];
+  const old = [takeOf("a", { lengthS: 8 })];
+  const isRead = takeRead({ takeId: "a", status: "ready", speeches: said });
+  const main = (s: PageRootState) =>
+    dockView(s, 0)
+      .acts.filter(({ look }) => look.startsWith("main"))
+      .map((act) => act.label);
+
+  // Why this test matters: a button that would change nothing is a riddle, and
+  // one that is there while a take is made or written would change what is on
+  // its way.
+  it("is offered with how many there are, and only where it can be done", () => {
+    const open = pageOf([...IN_AR, isRead], old);
+    expect(labels(open)).toContain("Tidy up 1 pause");
+    expect(main(open)).toEqual(["Export the scene"]);
+    const again: FlowEvent[] = [
+      { type: "choose", actorId: "king", headS: 9 },
+      { type: "open" },
+    ];
+    expect(labels(pageOf([...IN_AR, isRead, ...again], old))).toContain(
+      "Tidy up 1 pause",
+    );
+    const short = takeRead({
+      ...{ takeId: "a", status: "ready" as const },
+      speeches: said.slice(0, 1),
+    });
+    for (const steps of [
+      [...IN_AR, short],
+      // Nobody knows yet what is said in it.
+      [...IN_AR],
+      [...IN_AR, isRead, begun("zip")],
+      [...IN_AR, isRead, { type: "select", takeId: "a" } as const],
+      [...CHOSEN, isRead],
+      [...IN_AR, isRead, pageActions.figureSelected("king")],
+    ]) {
+      expect(labels(pageOf(steps, old)).join()).not.toContain("Tidy up");
+    }
+  });
+
+  it("asks what to do with what is shown, and lets nothing else be touched", () => {
+    const s = pageOf([...IN_AR, isRead, tidyShown(true)], old);
+    const { text } = dockView(s, 0);
+    expect(text).toBe(
+      "1 pause gets shorter, 1.8\u00a0s in all. Nothing is changed yet.",
+    );
+    expect(labels(s)).toEqual(["Keep", "Leave it as it was"]);
+    expect(main(s)).toEqual(["Keep"]);
+    const strip = stripModel(s);
+    expect(strip).toMatchObject({ look: "desk", canEdit: false });
+    expect(strip.tidied).toHaveLength(1);
+    expect(strip.canOpen).toBe(false);
+    // A figure that is taken now would be put into a play that is not there.
+    expect(refusalOf(s)).not.toBeNull();
+    const taken = pageReducer(s.page, pageActions.figureSelected("king"));
+    expect(selectedOf({ ...s, page: taken })).toBeNull();
+  });
+
+  it("is over with the next step, and says what an undo takes back", () => {
+    const s = pageOf(
+      [...IN_AR, isRead, tidyShown(true), { type: "select", takeId: "a" }],
+      old,
+    );
+    expect(s.page.isTidying).toBe(false);
+    // Else "Keep" would be back under a finger when the disk is done.
+    const writes = pageOf([...IN_AR, isRead, tidyShown(true), begun("writes")]);
+    expect(writes.page.isTidying).toBe(false);
+    const blocks = { a: said };
+    const { pausesTidied } = theaterDocumentActions;
+    const kept = pageOf([...IN_AR, isRead, pausesTidied({ blocks })], old);
+    expect(labels(kept)).toContain("Undo tidying up");
+    expect(labels(kept).join()).not.toContain("Tidy up");
+  });
+});

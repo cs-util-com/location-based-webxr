@@ -40,6 +40,7 @@ const MODEL: StripModel = {
   live: null,
   canOpen: true,
   canEdit: true,
+  tidied: null,
 };
 /** The thin strip shows 20 s on this many px, and the open one 10 s. */
 const WIDTH_PX = 400;
@@ -582,13 +583,32 @@ describe("the speeches of an open strip", () => {
       drag(260, 263);
       expect(on.speech.grab).not.toHaveBeenCalled();
       finger("pointermove", 265);
-      expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(spot(0));
+      expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(spot(0), false);
       finger("pointermove", 305);
       expect(on.speech.pull).toHaveBeenLastCalledWith(1, 0.12);
       finger("pointerup", 305);
       expect(on.speech.drop).toHaveBeenCalledOnce();
       finger("click", 305);
       expect(on.play).not.toHaveBeenCalled();
+      // A mouse is followed by a click, which would send the play head away
+      // from the place that is heard again.
+      expect(on.seek).not.toHaveBeenCalled();
+    });
+
+    // Why this test matters: a thumb at the overview and a finger in the lanes
+    // would move them by turns, and one that is lifted start the play.
+    it("is not heard while another one is on the whole play", () => {
+      const whole = root.querySelector(".overview")!;
+      finger("pointerdown", 200, {}, whole);
+      const second = { pointerId: 2, isPrimary: false };
+      finger("pointerdown", 260, second, lane());
+      finger("pointermove", 300, second);
+      finger("pointerup", 300, second);
+      expect(on.speech.grab).not.toHaveBeenCalled();
+      expect(on.hold).toHaveBeenCalledOnce();
+      finger("pointerup", 200, {}, whole);
+      drag(260, 300);
+      expect(on.speech.grab).toHaveBeenCalledOnce();
     });
 
     it("goes on pulling when the strip is drawn anew under it", () => {
@@ -604,8 +624,47 @@ describe("the speeches of an open strip", () => {
       tapLane(270);
       frame();
       drag(293, 288, 273);
-      expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(spot(0, "end"));
+      expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(
+        spot(0, "end"),
+        false,
+      );
       expect(on.speech.pull.mock.lastCall![0]).toBeCloseTo(-0.375, 9);
+    });
+
+    // Why this test matters: whoever forgot that it was on would pull the next
+    // voice out of its talk.
+    it("takes only its character along where that was asked for", () => {
+      const along = () => root.querySelector<HTMLButtonElement>(".along")!;
+      const isOn = () => along().getAttribute("aria-checked");
+      frame();
+      expect(along().hidden).toBe(true);
+      expect(root.querySelector<HTMLElement>(".time")!.hidden).toBe(false);
+      tapLane(270);
+      frame();
+      expect(along().hidden).toBe(false);
+      expect(along().textContent).toBe("Everyone after it");
+      along().click();
+      expect(along().textContent).toBe("Only this character");
+      expect(isOn()).toBe("true");
+      drag(270, 275, 300);
+      expect(on.speech.grab).toHaveBeenLastCalledWith(spot(0), true);
+      // It would jump away from the finger.
+      along().click();
+      expect(isOn()).toBe("true");
+      finger("pointerup", 300);
+      const { takeId, index } = spot(0);
+      const at = { spot: { takeId, index }, from: 3, to: 5 };
+      strip.showReplay(at);
+      frame();
+      expect(isOn()).toBe("true");
+      // Another one is chosen, and the first one again.
+      strip.showReplay({ ...at, spot: spot(1, "end") });
+      strip.showReplay({ ...at, spot: spot(0, "end") });
+      frame();
+      expect(isOn()).toBe("false");
+      drawSaid({ canEdit: false });
+      frame();
+      expect(along().hidden).toBe(true);
     });
 
     it("changes nothing when the phone takes it away", () => {
@@ -731,6 +790,27 @@ describe("the speeches of an open strip", () => {
       expect(on.mute).toHaveBeenCalledOnce();
       expect(on.hold).not.toHaveBeenCalled();
     });
+
+    // Why this test matters: the lanes would run on under two fingers that
+    // zoom, only because the first one happened to be on a button.
+    it("is silent under two fingers, the first of them on a button", () => {
+      finger("pointerdown", 20, {}, muteButton());
+      finger("pointerdown", 260, { pointerId: 2, isPrimary: false }, lane());
+      expect(on.hold).toHaveBeenCalledOnce();
+      finger("pointerup", 260, { pointerId: 2 });
+      expect(on.play).not.toHaveBeenCalled();
+      finger("pointerup", 20);
+      expect(on.play).toHaveBeenCalledOnce();
+    });
+
+    // Why this test matters: a mouse that is let go elsewhere is not told of,
+    // and the whole play would hear no finger any more.
+    it("forgets a mouse that leaves a button and the strip", () => {
+      finger("pointerdown", 20, {}, muteButton());
+      finger("pointerleave", 20);
+      finger("pointerdown", 200, {}, root.querySelector(".overview")!);
+      expect(on.hold).toHaveBeenCalledOnce();
+    });
   });
 
   describe("what a pull looks like", () => {
@@ -809,7 +889,7 @@ describe("the speeches of an open strip", () => {
   it("is moved with a keyboard, too", () => {
     const event = new KeyboardEvent("keydown", { key: "ArrowLeft" });
     speeches()[1]!.dispatchEvent(event);
-    expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(spot(1));
+    expect(on.speech.grab).toHaveBeenCalledExactlyOnceWith(spot(1), false);
     expect(on.speech.pull).toHaveBeenCalledExactlyOnceWith(-0.1, 0);
     expect(on.speech.drop).toHaveBeenCalledOnce();
   });
@@ -860,4 +940,31 @@ describe("the colour of a lane", () => {
       "var(--theater-lane-1)",
     ]);
   });
+});
+
+// Why this test matters: a person decides by these numbers about the whole
+// play. Two that lie over each other say nothing.
+it("shows how long a tidied pause was and becomes, the first of two that touch", () => {
+  const { blocks } = MODEL;
+  plays(blocks, [
+    { fromS: 0, toS: 1 },
+    { fromS: 1.2, toS: 1.4 },
+    { fromS: 1.6, toS: 2 },
+  ]);
+  const pause = (index: number, fromS: number) => ({
+    ...{ speech: { takeId: "one", index }, fromS, toS: 0.4 },
+  });
+  const tidied = [pause(1, 2.04), pause(2, 3), pause(7, 9)];
+  strip.render({ ...MODEL, look: "desk", canEdit: false, tidied });
+  strip.frame(0, false);
+  const all = (of: string) => [...root.querySelectorAll<HTMLElement>(of)];
+  const numbers = all(".short-numbers span");
+  expect(numbers[0]!.textContent).toBe("2.0\u00a0s0.4\u00a0s");
+  // One of a speech that is not there is not drawn.
+  expect(numbers.map((one) => one.hidden)).toEqual([false, true, true]);
+  const bands = all(".short-pauses .band").map((one) => one.hidden);
+  expect(bands).toEqual([false, false, true]);
+  strip.render(MODEL);
+  strip.frame(0, false);
+  expect(all(".short-numbers span")).toHaveLength(0);
 });

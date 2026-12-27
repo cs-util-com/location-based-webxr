@@ -59,6 +59,8 @@ describe("the landing page's static links", () => {
     "/wayfinding/",
     "/osm/",
     "/tour/",
+    "/tour/edit?start=example",
+    "/splat/",
   ])(
     "the %s card opens in a new tab with a title and a description",
     (href) => {
@@ -78,6 +80,22 @@ describe("the landing page's static links", () => {
     );
     expect(textOf(card("/tour/")?.inner ?? "", "strong")).toBe(
       "Tour Viewer Demo",
+    );
+  });
+
+  // Why this test matters: the map opens on the whole Earth, and a card that
+  // names only the hex grid hides that from everyone who is not making a game.
+  it("says on the map card that the whole Earth can be explored", () => {
+    expect(textOf(card("/osm/")?.inner ?? "", "small")).toMatch(
+      /whole\s+Earth/,
+    );
+  });
+
+  // Why this test matters: a visitor without a recording finds nothing to do
+  // on the splat page, so the card has to say where the recording comes from.
+  it("says on the splat card which app makes the recording", () => {
+    expect(textOf(card("/splat/")?.inner ?? "", "small")).toMatch(
+      /Recorder\s+App/,
     );
   });
 

@@ -16,6 +16,9 @@ assets-only deployment it replaced.
   (never the site's HTML 404 — the prefix is reserved for worker routes),
   carrying the dev-origin CORS headers so the error body is readable from
   a dev server instead of an opaque CORS failure;
+  `/tour/splat` and `/tour/splat/view`, with or without a last slash or
+  `index.html` → `302` to `/splat/` and `/splat/view/` on the same origin, query
+  kept (the browser carries a fragment over itself);
   everything else → `env.ASSETS.fetch(request)` verbatim.
 - `SiteWorkerEnv` — the minimal env shape (`ASSETS` binding); declared
   locally instead of pulling `@cloudflare/workers-types` for one method.
@@ -32,6 +35,8 @@ assets-only deployment it replaced.
 - `run_worker_first = ["/api/*"]` in `wrangler.toml` sends API routes here
   before asset matching; the `/S/` QR short-link rewrite joins this
   dispatcher when it is built (0932 follow-up 6).
+- The forwards work only because no file is left at the old address: an asset
+  answers before the worker (`scripts/splat-pages-deploy.mjs` moves the pages).
 - The dispatcher stays pure: routing only, no header or body rewriting.
 
 ## Examples
@@ -46,4 +51,5 @@ const response = await routeRequest(
 ## Tests
 
 `site-worker.test.ts` — asset delegation (several representative paths),
+the old splat addresses forwarded and their neighbours left alone,
 proxy dispatch, unknown-API-route JSON 404.

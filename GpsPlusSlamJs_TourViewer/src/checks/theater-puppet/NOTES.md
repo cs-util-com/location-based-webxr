@@ -1,0 +1,34 @@
+# Leading a figure like a puppet: what was decided and measured
+
+Made-up hands in the made room. Whether it feels right only a phone can say.
+
+## Standing below the hand, or hanging free
+
+- **Default: it stands on the ground below, as far as its strings reach** (half of `ahead`). Hanging free needs the hand within 5 cm above the floor to run on it: above that it floats, and 5 cm below it ducks. A walking hand moves more than that.
+- **Not further down than the strings:** a phone held level would no longer see it.
+- `free=1` is the other one.
+
+## The sweep
+
+12 tries each. A hand presses, then swings from the floor to 0.6 to 0.8 m over the chair, or only lifts as far. A careful hand presses 9 cm, swings in 0.8 s and lifts in 2.4 s; a normal one 14 cm, 0.5 s, 1.6 s; a hasty one 20 cm, 0.3 s, 1 s. Each shakes by arm and wrist. `PUPPET_SWEEP=1` with `puppet-walk.sweep.test.ts` prints all of it.
+
+- **jump:** 0.6 lets 11 of 12 normal lifts jump; 0.8 lets 4, 1.0 lets 2, 1.2 none. From 1.2 on a careful swing misses: 1 of 12, 4 at 1.4, all at 1.8. A hasty lift is as fast as a careful swing: 11 of 12 jump at 1.0, 2 at 1.8. No one value suits all three.
+- **duck:** at 0.10 a careful hand misses 7 ducks and 10 jumps. At 0.03 a normal hand led right at the floor ducks unasked in all 12; at 0.05 only a hasty one does. Led 5 cm or more above the floor nobody ducks unasked.
+- **ahead:** at 0.4 a careful swing misses 1. From 0.8 on a hasty one misses 3, at 1.0 it misses 4: the wrist's part of the swing grows with it.
+- **full** (0.12 to 0.25) changes only the look. **soft** (0 to 0.15) changes no jump.
+
+## Found on the way
+
+- The framework's mesh of a floor is a skin with two sides at one height. The made room has none, and a figure that walked well there stuck in a mesh made of depth.
+- A hand that swings up over the table from beside it may lead the figure under the table: it stays there until the hand leads it out, and the page says so.
+
+## Not tried
+
+- A phone: the feel, the mesh of a real room and how late it comes, frames a second, warmth.
+- Another figure than the squirrel.
+
+## For the theater
+
+- **Store the way of the figure, not of the phone.** Played again it does not depend on the mesh of that day. It cannot be led anew with other values then, and the head's own nodding is not in it.
+- A take needs what the figure does beside its feet and turn: the squash, and the height of the ground for its shadow.
+- Later cuts and joints have to know a jump: a cut within a flight leaves it in the air.

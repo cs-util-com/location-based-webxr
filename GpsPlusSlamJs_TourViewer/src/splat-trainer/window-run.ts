@@ -25,11 +25,12 @@ import type {
   SplatTrainerLike,
 } from "./splat-js.js";
 import { shellCrop } from "./splat-ownership.js";
-import type {
-  RunNote,
-  TrainOutcome,
-  TrainStage,
-  WindowMetrics,
+import {
+  saysMemoryRanOut,
+  type RunNote,
+  type TrainOutcome,
+  type TrainStage,
+  type WindowMetrics,
 } from "./trainer-adapter.js";
 import { liveEta } from "./training-budget.js";
 
@@ -103,6 +104,8 @@ export interface RunResult {
   readonly detail?: string;
   /** False when training again cannot fix the failure. */
   readonly retryHelps?: false;
+  /** Something said that memory ran out; absent otherwise. */
+  readonly memoryRanOut?: true;
 }
 
 export interface RunClock {
@@ -152,6 +155,10 @@ export async function runWindow<P = unknown>(
   note: (n: RunNote) => void = () => {},
 ): Promise<RunResult> {
   const t0 = clock.now();
+  let memoryRanOut = false;
+  const hear = (said: string): void => {
+    memoryRanOut ||= saysMemoryRanOut(said);
+  };
   const end = (
     outcome: TrainOutcome,
     rest: Partial<Omit<RunResult, "outcome" | "trainingS">> = {},
@@ -162,6 +169,7 @@ export async function runWindow<P = unknown>(
     ply: rest.ply ?? null,
     ...(rest.detail === undefined ? {} : { detail: rest.detail }),
     ...(rest.retryHelps === false ? { retryHelps: false as const } : {}),
+    ...(memoryRanOut ? { memoryRanOut: true as const } : {}),
   });
   if (signal.aborted) return end("cancelled");
 
@@ -243,23 +251,30 @@ export async function runWindow<P = unknown>(
     });
     let watched = false;
     const watch = (): void => {
-      watched ||= watchDevice(s, unwatch.signal, (reason) =>
-        note({ kind: "gpu-error", reason }),
-      );
+      let told = false;
+      watched ||= watchDevice(s, unwatch.signal, (reason) => {
+        hear(reason);
+        // Only the first is told: the rest follow from it, by the thousand.
+        if (!told) note({ kind: "gpu-error", reason });
+        told = true;
+      });
     };
     s.on("log", (line) => {
       // The library names the card in its first line after it has it,
       // before the photos and the splats take their memory.
       watch();
       // The event of a lost device says nothing; the line before it does.
-      if (line.startsWith(DEVICE_LOST))
+      if (line.startsWith(DEVICE_LOST)) {
+        hear(line);
         note({ kind: "gpu-lost", reason: line });
+      }
       // After the training there is nothing left for the loop to do.
       if (
         line.startsWith(LOOP_ENDED) &&
         trainingFrom !== null &&
         loopLine === null
       ) {
+        hear(line);
         loopLine = line;
         loopTimer = clock.setTimeout(
           () => stopNow("loop-ended"),
@@ -372,6 +387,7 @@ export async function runWindow<P = unknown>(
           ? end("failed", { detail: loopLine ?? LOOP_ENDED })
           : end(err.ending);
     }
+    hear(String(err));
     return end("failed", {
       detail: err instanceof Error ? err.message : String(err),
     });
@@ -405,7 +421,7 @@ const LOST_DEVICE_WAIT_MS = 1000;
 const ERROR_TEXT_MAX = 300;
 
 /**
- * Tells `report` the first error `s`'s graphics device raises that nobody
+ * Tells `report` each error `s`'s graphics device raises that nobody
  * caught, until `signal` ends it. False while the device is not there yet.
  */
 function watchDevice(
@@ -423,7 +439,7 @@ function watchDevice(
       const text = String(error?.message ?? "").replace(/\s+/g, " ");
       report(`${kind}: ${text}`.slice(0, ERROR_TEXT_MAX));
     },
-    { once: true, signal },
+    { signal },
   );
   return true;
 }

@@ -159,6 +159,51 @@ describe("moving a speech", () => {
     expect(none).toMatchObject({ byS: 0, times: [] });
   });
 
+  describe("alone", () => {
+    const only = true as const;
+    // Why this test matters: one voice that came too late is put right without
+    // the whole play behind it. It may fall in before others who began first.
+    it("takes along only what the same actor says later", () => {
+      const more = [...TAKES, take("l", "king", 16, 4)];
+      const blocks = { ...BLOCKS, l: [{ fromS: 1, toS: 3 }] };
+      const alone = moveOf(more, blocks, { speech: k1, byS: -4.5, only });
+      expect(alone).toMatchObject({ byS: -4.5, stoppedBy: null });
+      const after = lanesOf(withTimes(more, alone.times), blocks);
+      const starts = after.map(({ speeches }) => speeches.map(({ at }) => at));
+      // The king is before the jester now, who began at 5.
+      expect(starts).toEqual([[1, 4.5, 12.5], [5], [16]]);
+      // Only with all others he stays behind him.
+      const all = moveOf(more, blocks, { speech: k1, byS: -4.5 });
+      expect(all).toMatchObject({ stoppedBy: "jester", passes: true });
+    });
+
+    it("begins its take sooner than others who began before it", () => {
+      const late = { speech: { takeId: "s", index: 0 }, byS: -14, only };
+      const { byS, times } = moveOf(TAKES, BLOCKS, late);
+      expect(byS).toBe(-14);
+      expect(times).toEqual([
+        {
+          takeId: "s",
+          from: { startS: 15, lengthS: 4 },
+          to: { startS: 1, lengthS: 4 },
+        },
+      ]);
+    });
+
+    it("still stops before it talks over itself", () => {
+      const moved = moveOf(TAKES, BLOCKS, { speech: k1, byS: -9, only });
+      expect(moved).toMatchObject({ stoppedBy: "king", passes: false });
+      expect(startsOf(moved.times)).toEqual({ k0: 1, k1: 4.1, j0: 5, s0: 16 });
+    });
+
+    it("is drawn to the natural rest behind whoever speaks last", () => {
+      const near = { speech: j0, byS: -0.75, nearS: 0.1, only };
+      const moved = moveOf(TAKES, BLOCKS, near);
+      expect(moved.isNatural).toBe(true);
+      expect(startsOf(moved.times)).toMatchObject({ j0: 4.2, k1: 9, s0: 16 });
+    });
+  });
+
   it.each([NaN, Infinity])("does nothing by %s", (byS) => {
     expect(moveOf(TAKES, BLOCKS, { speech: j0, byS }).times).toEqual([]);
     const crop = { speech: j0, end: "end" as const, byS };

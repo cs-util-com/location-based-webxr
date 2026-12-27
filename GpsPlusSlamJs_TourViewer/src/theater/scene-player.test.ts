@@ -240,10 +240,13 @@ describe("playing from an exact second", () => {
   it("stands still at the end of the scene, and does not begin again", async () => {
     const { player, take, context } = await playerOf(false);
     const endS = take.startS + take.lengthS;
-    player.playAt(endS);
-    await new Promise((done) => setTimeout(done, 20));
-    expect(player.headS()).toBeCloseTo(endS, 6);
-    expect(player.isPlaying()).toBe(false);
+    // Also at the very last second that still counts as before the end.
+    for (const s of [endS, endS - 0.01]) {
+      player.playAt(s);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(player.headS()).toBeCloseTo(s, 6);
+      expect(player.isPlaying()).toBe(false);
+    }
     expect(context.started).toHaveLength(0);
   });
 
