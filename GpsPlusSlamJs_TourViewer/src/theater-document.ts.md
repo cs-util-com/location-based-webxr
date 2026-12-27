@@ -69,7 +69,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - is kept like any other take when the older one is not in the scene, or when less than `SHORTEST_TAKE_S` of it would be left, which is then replaced whole.
 - **A move or a crop is one step, whatever it changes.** While a finger pulls, the page shows what the reducer would make of the action (`preview` of the scene player) and dispatches it once, when the finger lets go.
   - It changes `startS`, `lengthS` and `pauses`, and nothing else: no recording, no second at which a pin, a joint or a line lies. The history holds these three as they were, so an undo restores them to the last bit.
-  - The take that waits moves with the others, also when it is kept or dropped before the undo. Takes in the bin stay where they are.
+  - The take that waits moves with the others, also when it is kept or dropped before the undo. Those that wait behind it are not known here and do not (`page.waiting` in `theater/page-slice.ts`). Takes in the bin stay where they are.
   - What the waiting take replaces is held (`draft.over`) from the first move on. Worked out from where the takes lie it would be less as soon as they are moved apart, and the older one be in the scene beside it. A take that is dropped and brought back is asked anew. A host that writes `scene` has to store the take and its `over` too, or it is back at its old second beside takes that were moved.
   - A cut ends the older take at `leftAtS` when a rest in it has become so short that it would say more by then than it had said there. What is between the two is a hole.
   - In the bin a take that only a move names is offered all the same: the step finds it also while it waits.

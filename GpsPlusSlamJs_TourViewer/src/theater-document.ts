@@ -921,9 +921,9 @@ const theaterDocumentSlice = createSlice({
       else s.scene.name = name;
     },
     /** A take ended, or one that waited before was found, with all that was
-     *  done to it. It never takes the
-     *  place of another that waits. A take it was made for or goes on from is
-     *  forgotten when the scene does not know it. */
+     *  done to it. It never takes the place of another that waits. A take it
+     *  was made for or goes on from is forgotten when the scene does not know
+     *  it. */
     takeRecorded(s, { payload }: PayloadAction<WaitingTake>) {
       if (!isRecordable(s, payload)) return;
       const { continuesId, leftAtS, joint, asActed, ...take } = payload;

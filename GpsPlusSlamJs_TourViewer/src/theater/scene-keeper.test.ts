@@ -336,7 +336,7 @@ describe("going to another scene", () => {
     expect(document().scene.takes).toEqual([]);
   });
 
-  it("does so with one that was dropped in this page", async () => {
+  it("lets one wait that was brought back after it was dropped in this page", async () => {
     const takeId = await leaveUndecided();
     const first = await hereId();
     await enter();
