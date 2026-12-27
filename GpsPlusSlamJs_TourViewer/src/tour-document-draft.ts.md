@@ -140,6 +140,13 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
     next open then puts the note at its moved station, not where the creator
     last saw it. For a note without an edit the same rule is what brings the
     state before the undo back whole.
+- **Known limit: an undone deletion takes its tombstone away, not a record.**
+  When a note equal to the file's entry comes back, only `forgetDeletion`
+  runs. Had the disk refused the deletion (the page said so), the record from
+  an earlier station's move is still there, and the desktop editor offers it
+  after that move is undone too: the note stands at the place the creator
+  undid. Only the place is wrong. Pinned as an expected failure in the same
+  test file.
 - Fire and forget: the draft queues per id and says its own failures once.
 - A landed save is not followed (`isDocumentEdit`): it takes entries off
   the pending list, which would read as forgotten records.

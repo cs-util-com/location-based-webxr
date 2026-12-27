@@ -2845,4 +2845,33 @@ describe.each(PAGES)("the %s page's draft, a property", (name, open) => {
     },
     60_000,
   );
+
+  // Why this test matters: a station was moved, and the deletion of its note
+  // was refused by the disk (the page said so). Both steps are then undone,
+  // and those writes land. The note's record from the move is still on the
+  // disk, since only its deletion would have removed it, and an undo that
+  // leaves the note as the file has it takes away the tombstone alone. The
+  // next open shows the station back at its old place and the note at the
+  // place the creator undid. Nothing but the place is wrong. A known gap of
+  // the desktop editor (the phone does not undo a station's move, so there it
+  // holds), pinned so it is not forgotten: this turns red (an unexpected
+  // pass) once such an undo takes the record away too.
+  heldOnThePhone(
+    "known gap: a note whose refused deletion was undone follows the undo of its station's move",
+    async () => {
+      const { browser, page } = await freshPage(open);
+      await page.moveStation("st-b", { ...MOVED, lat: NORTH + 0.004 });
+      browser.failPutsOf = /^deleted:/;
+      await page.remove("b");
+      browser.failPutsOf = null;
+      expect(page.saidNotKept()).toBe(true);
+      await page.undo();
+      await page.undo();
+      const seen = placesOf(page.shape()).get("object:b");
+      const last = await reopen(open, browser, page);
+      if (last.offer() !== "") await last.restore();
+      expect(placesOf(last.shape()).get("object:b")).toBe(seen);
+    },
+    60_000,
+  );
 });
