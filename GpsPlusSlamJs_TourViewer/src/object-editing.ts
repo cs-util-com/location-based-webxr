@@ -243,6 +243,8 @@ interface AskedMove {
   readonly question: MoveQuestion;
   readonly generation: number;
   readonly revision: number;
+  /** Its row waits no longer for the answer. */
+  readonly answered: () => void;
 }
 
 /** What an Undo of a delete names and logs, captured at the delete. */
@@ -277,7 +279,10 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   /** The last delete, while it can be undone: offered beside its note
    *  until the hold ends, the note changes, or the document moves on. */
   let undoable: Undoable | null = null;
-  const busy = new Map<string, string>();
+  /** What runs now, the newest last. Two of one item can overlap: a finger
+   *  edits an item whose edit before is still being backed up. Its row shows
+   *  the newest, and is locked until all of them ended. */
+  let running: readonly { readonly id: string; readonly label: string }[] = [];
   let asking: AskedMove | null = null;
 
   function objects(): AuthoringObject[] {
@@ -330,7 +335,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         codes: deps.codes(),
         inAr: deps.sessionLive(),
         selectedId: selectedNow(),
-        busy,
+        busy: new Map(running.map(({ id, label }) => [id, label])),
         locked: finishRunning(ctx.tourDocument.state()),
         note,
         // In AR the strip's persistent Undo is the one Undo: the
@@ -420,6 +425,16 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
    *  picture; false when there was none to save, or it did not land. */
   const reading = new Map<string, Promise<boolean>>();
 
+  /** Mark `id` busy with `label`; the returned function ends that, and
+   *  nothing else that runs for the same item. */
+  function startBusy(id: string, label: string): () => void {
+    const own = { id, label };
+    running = [...running, own];
+    return () => {
+      running = running.filter((entry) => entry !== own);
+    };
+  }
+
   /** Mark `id` busy with `label` until `change` is written, then say the
    *  outcome; one without words (null) leaves the note as it stands. A
    *  change that waits for the draft question tells `answered` whether it
@@ -431,7 +446,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     answered: (landed: boolean) => void,
     outcome: (ok: boolean) => string | null,
   ): Promise<void> {
-    busy.set(id, label);
+    const endBusy = startBusy(id, label);
     // A new action: the previous outcome (and its Undo) give way to it.
     note = "";
     undoable = null;
@@ -443,7 +458,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       answered(await change.landed);
     }
     await whenWritten(change.backedUp, (ok) => {
-      busy.delete(id);
+      endBusy();
       const said = outcome(ok);
       if (said === null) render();
       else say(said);
@@ -656,8 +671,13 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       return writeEdit(planned) ? "written" : "refused";
     }
     const { generation, revision } = tour.state();
-    asking = { move: planned, question, generation, revision };
-    busy.set(planned.id, "Asking…");
+    asking = {
+      move: planned,
+      question,
+      generation,
+      revision,
+      answered: startBusy(planned.id, "Asking…"),
+    };
     say("");
     // The finger put it there: it stays there while the creator reads.
     if (kind !== "ring") deps.syncPreviews();
@@ -705,7 +725,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   function endAsking(): AskedMove | null {
     const was = asking;
     asking = null;
-    if (was !== null) busy.delete(was.move.id);
+    was?.answered();
     return was;
   }
 
@@ -1006,10 +1026,10 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     }
     // It waits for the draft question, and keeps its row, locked: another
     // change of the item would say that it saved what the delete then takes.
-    busy.set(id, "Deleting…");
+    const endBusy = startBusy(id, "Deleting…");
     say(`Deleting ${name}…`);
     void landed.then((taken) => {
-      busy.delete(id);
+      endBusy();
       if (taken) took();
       else say(`${asSubject(name)} was not deleted.`);
     });
@@ -1177,7 +1197,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     note = "";
     undoable = null;
     stopHold();
-    busy.clear();
+    running = [];
     reading.clear();
     render();
     // `selectionChanged` is not told: the page renders its whole readout

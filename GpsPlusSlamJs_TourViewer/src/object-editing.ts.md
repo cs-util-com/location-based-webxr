@@ -176,6 +176,11 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   and a lift have their own words, `pose-edit-words.ts`) or the
   not-backed-up wording. The parked pick goes as soon as the move is no
   longer the document's last step. No redo.
+- **A row is locked until everything that runs for its item has ended**, and
+  shows the newest. A finger can edit an item whose edit before is still being
+  backed up (it is not refused: the gesture is made already), so each action
+  ends only its own busy label, never the one of a later edit or of an open
+  question.
 - **A row whose change waits for the draft question is locked** until the
   answer, whichever change it is: a waiting text or Move is busy like one
   being saved, and a waiting delete keeps its row, busy with "Deleting…".
@@ -319,7 +324,8 @@ editing.render(); // from the panel's render
   composed setup: the item given to the finger where the scene draws it;
   each edit written, read back and settled; the settle after one Undo equal
   to the settle without the edit; the settle at the edit's own moment; the
-  Undo gone with the visit; the words, the log, the refusals; a move that
+  Undo gone with the visit; the words, the log, the refusals; the row locked
+  while a second edit runs or asks after the first one was backed up; a move that
   asks, answered and withdrawn.
 - `playwright-tests/object-editing.spec.js` - the page's Undo button and
   its withdrawal when the hold timer fires.

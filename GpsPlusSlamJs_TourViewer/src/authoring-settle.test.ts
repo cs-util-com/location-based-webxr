@@ -375,6 +375,11 @@ function slowDraftStore() {
         await flush();
       }
     },
+    /** Land the writes held now; what they set off waits. */
+    releaseHeld: async (): Promise<void> => {
+      for (const land of held.splice(0)) land();
+      await flush();
+    },
   };
 }
 
@@ -5396,6 +5401,55 @@ describe(
           },
         );
       });
+
+      // Why: a creator's second gesture often comes before the first one's
+      // backup is written. The row's buttons act on the tour as it stands: a
+      // Delete let in by the first one's end would leave the question about
+      // an item that is gone, or run into the second one's backup.
+      it.each([
+        {
+          second: "lift",
+          edit: { kind: "lift", liftM: 3 },
+          told: "written",
+          busy: "Changing the height…",
+        },
+        {
+          second: "move that asks",
+          edit: { kind: "move", x: 2, z: -102 },
+          told: "asking",
+          busy: "Asking…",
+        },
+      ] as const)(
+        "keeps the row locked for a $second made while a turn is still being backed up",
+        async ({ edit, told, busy }) => {
+          const slow = slowDraftStore();
+          const a = await withHostedTour([hostedPin("h1", "Gate")], slow.store);
+          await slow.release();
+          await a.placePin("Tower", [100, 0, 0]);
+          await slow.release();
+          a.pick.fn = () => "h1";
+          a.setup.selectInView(null);
+          await flush();
+          const row = () => {
+            const shown = a.dom.objectList.lastModel!.rows[0]!;
+            return [shown.id, shown.busy, shown.enabled];
+          };
+          const { write } = writerOf(a);
+          expect(write("h1", EDITS.turn(poseOf(a, "h1")))).toBe("written");
+          await flush();
+          expect(row()).toEqual(["h1", "Turning…", false]);
+          expect(write("h1", edit)).toBe(told);
+          await flush();
+          expect(row()).toEqual(["h1", busy, false]);
+
+          await slow.releaseHeld();
+          expect(row()).toEqual(["h1", busy, false]);
+
+          if (told === "asking") a.dom.objectList.listHandlers!.answer(false);
+          await slow.release();
+          expect(row()).toEqual(["h1", null, true]);
+        },
+      );
 
       describe("a move into another station's circle", () => {
         /** The pin of the opened file, moved next to a pin 100 m away that
