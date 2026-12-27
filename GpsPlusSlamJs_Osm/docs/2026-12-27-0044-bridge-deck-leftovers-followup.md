@@ -51,6 +51,9 @@ follow yet.
   last, and the surface waves for its last 25 m.
 - **A corner of the surface can lie over a footway** where that bends away from
   the road at a bridge's end (Pont Neuf in Paris, 0.4 % of the area of its ways).
+- **Surfaces cost most where bridges are widest**: a map cell in New York takes
+  1.6 s of processor time more than without them, a small town 0.06 s. Half is
+  the outlines, a third the look for streets under them.
 - **A surface can cover a street that only another map cell holds**: the street is
   not known where the bridge is drawn.
 - **A lamp or wall whose own map cell lacks the bridge beside it** stays on the

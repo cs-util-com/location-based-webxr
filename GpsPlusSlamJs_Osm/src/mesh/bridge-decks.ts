@@ -278,7 +278,9 @@ function linesWithin(
   for (const { layer, segments, box: around } of decks) {
     const inside = segments.filter(([{ p: a }, { p: b }]) => {
       const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      return isNear(outer, middle, 0) && isInside(rings, middle);
+      return [middle, a, b].some(
+        (p) => isNear(outer, p, 0) && isInside(rings, p),
+      );
     });
     if (inside.length === 0) continue;
     const there = byLayer.get(layer);
@@ -414,13 +416,13 @@ export function bridgeWaysBeyond(
       else there.push(way);
     }
   }
-  const bridges = [...ways.values()].filter(isBridgeWay).map(boxed);
+  const bridges = [...ways.values()].filter(carries).map(boxed);
   return (own) => {
     const known = new Set(own.map(featureKey));
     const beyond: Way[] = [];
     const queue = own.filter(carries);
     // ALSO THOSE BESIDE IT, whose surface joins it (`bridge-surfaces.ts`).
-    const near = own.filter(isBridgeWay).map(boxed);
+    const near = own.filter(carries).map(boxed);
     const beside = bridges.filter(({ box }) =>
       near.some((one) => bboxesIntersect(one.box, box)),
     );

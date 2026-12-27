@@ -27,12 +27,13 @@ Inside `mesh/` only.
 1. **The same bridge** is, from a way outwards on each side, every bridge way
    that runs along it (up to 30 degrees off) until the first gap between two
    edges that is wider than 6 m. Tracks count, 3 m wide: they are not drawn,
-   but they lie on the bridge.
+   but they lie on the bridge. A way that the map divides counts once.
 2. **Another `layer` is another bridge**, unless the heights say the opposite.
    A promenade mapped over the roadway but settled under it is one with it, or
    the surface would hide it. A bridge without the tag counts as layer 1.
 3. **One height**: the mean of the ways beside each other, the wider counting
-   more. Within 30 m of the land each way goes back to its own height, or it
+   more. Within 30 m of where the land holds a way of its
+   layer each way goes back to its own height, or it
    would leave a step to its road. Where two ways meet, both take the mean.
 4. **The surface** of a way runs from its middle to its edge, and on to the near
    edge of the next way. Each way brings its own part, so a map built cell by
@@ -84,7 +85,8 @@ const surfaces = buildBridgeSurfaces(features, ground);
 underside, the ways above it between banks of two heights, one height in the
 middle and the old one at the banks, two bridges that stay two, layers the
 heights deny, a street without headroom, one way alone and flat ground, the
-order, two cells, the zebra crossings off, and mapped outlines (rim, crossing bridge, none without a
+order, a divided way, a bridge that ends beside, a wide way behind a narrow one,
+roads that lead onto it, a narrow path under it, two cells, the zebra crossings off, and mapped outlines (rim, crossing bridge, none without a
 way, none for a building). `bridge-surfaces.property.test.ts`: random ways side
 by side, on any layer, with unknown ground under some: finite vertices, the same
 in any order, and at the banks where they were.

@@ -548,6 +548,12 @@ describe("a bridge whose ways lie in two downloads", () => {
     ]);
     const beyond = bridgeWaysBeyond([waysAtBridges([tram, bank, far])]);
     expect(new Set(beyond([own]))).toEqual(new Set([tram, bank]));
+    // Also for a raised piece that is all a cell has of its bridge.
+    const piece = way({ ...ROAD, layer: "1" }, [
+      [-20, 0],
+      [20, 0],
+    ]);
+    expect(new Set(beyond([piece]))).toEqual(new Set([tram, bank]));
   });
 });
 

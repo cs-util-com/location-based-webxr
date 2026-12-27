@@ -834,9 +834,9 @@ function bridgePlate(
         const at = (axis: "x" | "y" | "height") =>
           p[axis] + v * (q[axis] - p[axis]) + w * (r[axis] - p[axis]);
         const street = streetAt({ x: at("x"), y: at("y") });
-        if (street !== undefined && at("height") - street < HEADROOM_M) {
-          return false;
-        }
+        // NOT A ROAD OVER IT: that one leads onto the bridge.
+        const room = street === undefined ? Infinity : at("height") - street;
+        if (room > 0 && room < HEADROOM_M) return false;
       }
     }
     return true;

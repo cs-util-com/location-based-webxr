@@ -137,8 +137,9 @@ mitreLimit? }`:
     there would cover them. Of what the surfaces have under them at ten places,
     between none and nine tenths is such a street. A street is known only where
     the cell that draws the bridge has it.
+    A road over the surface leads onto the bridge and opens nothing.
   - At 1.5, 2, 2.5 and 4 m of headroom 8, 13, 15 and 19 % of the surfaces in
-    Cologne open, and 2, 2, 3 and 7 % in Prague. 2 m is what a person needs, and
+    Cologne open, and 6, 6, 7 and 11 % in Prague. 2 m is what a person needs, and
     from 2.5 m on a quay path cut the Hohenzollern Bridge at its east bank.
 - `buildCity(features, ground, { palette })` picks the colours of a
   building without colour tags:

@@ -24,7 +24,10 @@ import { minMaxOf } from "../utils/min-max.js";
  */
 const MAX_GAP_M = 6;
 
-/** How far from the middle of a way the other ways of its bridge are sought. */
+/**
+ * How far from the middle of a way the other ways of its bridge are sought. On
+ * a bridge wider than that the height changes a little from side to side.
+ */
 export const BRIDGE_REACH_M = 40;
 
 /** From a joint with the land on, a way comes to the common height in this. */
@@ -70,6 +73,7 @@ export interface Deck extends DeckLine {
 
 /** Where a way beside another one is nearest to a point of that one. */
 interface Neighbour extends OnSegment {
+  readonly deck: Deck;
   readonly half: number;
   /** Metres from middle to middle; `side` 1 is left of the way, -1 right. */
   readonly away: number;
@@ -182,20 +186,38 @@ function beside(deck: Deck, i: number, decks: readonly Deck[]): Neighbour[] {
       continue;
     }
     const side = u.x * v.y - u.y * v.x > 0 ? 1 : -1;
-    found.push({ ...near, half: other.half, away, side });
+    found.push({ ...near, deck: other, half: other.half, away, side });
   }
-  found.sort((a, b) => a.away - b.away);
+  // BY THEIR NEAR EDGES: a wide way can begin before a narrow one nearer by.
+  found.sort((a, b) => a.away - a.half - (b.away - b.half) || a.away - b.away);
   return [1, -1].flatMap((side) => {
     let edge = deck.half;
     let isOpen = false;
     return found.filter((one) => {
-      if (one.side !== side || isOpen) return false;
+      if (one.side !== side || isOpen || isContinued(one, found)) return false;
       isOpen = one.away - one.half - edge > MAX_GAP_M;
       edge = Math.max(edge, one.away + one.half);
       return !isOpen;
     });
   });
 }
+
+/**
+ * Whether only the end of this way is beside the point, and one that goes on
+ * from there is as near: the map divides a road, and it would count twice.
+ */
+const isContinued = (one: Neighbour, found: readonly Neighbour[]): boolean =>
+  found.some((other) => {
+    const isNearer =
+      other.away < one.away ||
+      (other.away === one.away && found.indexOf(other) < found.indexOf(one));
+    return (
+      isNearer &&
+      [other.deck.points[0]!, other.deck.points.at(-1)!].some(
+        ({ p }) => Math.hypot(p.x - one.p.x, p.y - one.p.y) < 1e-6,
+      )
+    );
+  });
 
 /**
  * The ways of all bridges with one height across each bridge: the mean of
@@ -222,10 +244,10 @@ export function levelDecks(
     );
     deck.beside = deck.points.map((_, i) => beside(deck, i, near));
   }
-  const joints = decks.flatMap(({ points }) => points.filter((q) => q.isJoint));
   // ALL FROM THE OLD HEIGHTS, or the order of the ways would decide.
-  const level = decks.map((deck) => levelHeights(deck, joints));
-  // ONE HEIGHT WHERE TWO WAYS MEET, though other ways lie beside each.
+  const level = decks.map((deck) => levelHeights(deck, decks));
+  // ONE HEIGHT WHERE TWO WAYS MEET, though other ways lie beside each. By
+  // position: ways that only cross have no point in common to the last digit.
   const meeting = new Map<string, number[]>();
   const keyOf = ({ p }: DeckPoint) => `${p.x},${p.y}`;
   decks.forEach(({ points }, d) => {
@@ -246,8 +268,11 @@ export function levelDecks(
 }
 
 /** The common height at each point of a way, its own where it runs alone. */
-function levelHeights(deck: Deck, joints: readonly DeckPoint[]): number[] {
-  const near = joints.filter(({ p }) => isNear(deck, p, FADE_M));
+function levelHeights(deck: Deck, decks: readonly Deck[]): number[] {
+  const near = decks
+    .filter(({ layer }) => layer === deck.layer)
+    .flatMap(({ points }) => points)
+    .filter(({ isJoint, p }) => isJoint && isNear(deck, p, FADE_M));
   return deck.points.map(({ p, height }, i) => {
     const others = deck.beside[i]!;
     if (others.length === 0 || !Number.isFinite(height)) return height;
