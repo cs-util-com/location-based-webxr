@@ -373,6 +373,16 @@ const BAR_ICON: Readonly<Record<BarAction, ShellIcon>> = {
   copyPosition: "crosshair",
 };
 
+/** A press on a button of the inspector (`data-act`). */
+interface InspectorPress {
+  readonly act: string;
+  readonly button: HTMLElement;
+  /** What it answers for: the page's selection, in a story's open card the
+   *  card's step. */
+  readonly selected: string | null;
+  readonly inCard: boolean;
+}
+
 /** An inspector field to type in: a line (an input) or prose (a text
  *  area). */
 type TypedField = HTMLInputElement | HTMLTextAreaElement;
@@ -843,6 +853,8 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   };
   /** A station's Contents unfolded: kept from one station to the next. */
   let contentsOpen = true;
+  /** The parts unfolded, as one value: a draw sees a change of it. */
+  const unfolded = (): string => JSON.stringify([positionOpen, contentsOpen]);
   /** A story's cards open in place (by child id), and a count changed
    *  with them so a draw sees the change. */
   const openCards = new Set<string>();
@@ -866,8 +878,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     doc: TourDocumentState;
     inspected: TourDocumentState;
     ui: EditorViewState;
-    positionOpen: boolean;
-    contentsOpen: boolean;
+    unfolded: string;
     cards: number;
     busy: string | null;
   } | null = null;
@@ -878,6 +889,17 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   /** The ground as the view has it loaded; none while no view shows. */
   const groundAt = (place: { readonly lat: number; readonly lon: number }) =>
     view?.groundAt(place) ?? null;
+  /** The view's origin, its turn of an item (whether the page took it) and
+   *  the ring it draws while a radius is dragged. */
+  const origin = () => view?.origin() ?? null;
+  const turn = (selection: string, deg: number): boolean =>
+    view?.turn(selection, deg) === true;
+  const previewRadius = (id: string, radiusM: number | null) =>
+    view?.previewRadius(id, radiusM);
+  /** The cards open in place: on a phone a card goes to its step, so none. */
+  const openCardIds = () => (drillsNow() ? [] : [...openCards]);
+  /** The command that waits for the ground (`data-act`); null: none. */
+  const waiting = () => busy?.act ?? null;
 
   const inspectorModel = (ui: EditorViewState): InspectorModel | null => {
     // Nothing to show: no tour built for it (the readout asks 5 times a
@@ -890,15 +912,14 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       assets: tour?.assets ?? [],
       codes: deps.codes(),
       unlockedStations: ui.unlockedStations,
-      origin: view?.origin() ?? null,
+      origin: origin(),
       groundAt,
       modelFocus: ui.modelFocus,
       modelPick: ui.modelPick,
       pointPick: ui.pointPick,
       timingsStamp: timingsStampOf(state().tourDocument.timings),
       selectedFileUnsaved: freeItemUnsaved(state().tourDocument, ui.selected),
-      // On a phone a card goes to its step: none opens in place.
-      openCards: drillsNow() ? [] : [...openCards],
+      openCards: openCardIds(),
     });
     const file = inspectorFileOf(
       ui.selected,
@@ -925,17 +946,10 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       ? null
       : model;
 
-  /** The selection the details were last drawn for (`JSON` of it). */
-  let drawnSelection = "null";
   /** The inspector drawn from the store and the ground now (a draw that
    *  changes nothing is skipped): also each readout tick, so the ground
    *  arriving shows. */
-  const drawInspectorNow = (model: InspectorModel | null) => {
-    // Read before the draw, which shows the details for any selection.
-    const wasHidden = inspector.root.hidden;
-    const selection = JSON.stringify(state().editorView.selected);
-    const newSelection = selection !== drawnSelection;
-    drawnSelection = selection;
+  const drawFromStore = (model: InspectorModel | null) => {
     drawInspector(
       inspector,
       model,
@@ -943,7 +957,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         folded: state().editorView.foldedDocks.inspector,
         positionOpen,
         contentsOpen,
-        busy: busy?.act ?? null,
+        busy: waiting(),
         drill: drillsNow(),
         // Only for a selection shown: nothing selected builds no tour.
         ...(model === null
@@ -960,6 +974,18 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       panels.sync(model),
     );
     showKept();
+  };
+
+  /** The selection the details were last drawn for (`JSON` of it). */
+  let drawnSelection = "null";
+  /** The inspector drawn, and its docked panel shown or put to rest. */
+  const drawInspectorNow = (model: InspectorModel | null) => {
+    // Read before the draw, which shows the details for any selection.
+    const wasHidden = inspector.root.hidden;
+    const selection = JSON.stringify(state().editorView.selected);
+    const newSelection = selection !== drawnSelection;
+    drawnSelection = selection;
+    drawFromStore(model);
     inspector.root.hidden = detailsOf(model) === null;
     // A selection shows its details over the files beside them.
     // Where the list shares their group (a phone's) and is in front, a
@@ -1143,6 +1169,12 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     }
   };
 
+  /** The inspector's own state changed (a part unfolded, a kind's panel):
+   *  the page is drawn again. */
+  const changed = () => {
+    draw();
+  };
+
   /** Whether the tree is being drawn: a focus lost to its redraw (the
    *  folder's name field replaced while typed in) ends no rename. */
   let drawingTree = false;
@@ -1201,14 +1233,14 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
 
   const draw = () => {
     const { tourDocument: doc, editorView: ui } = state();
-    const busyAct = busy?.act ?? null;
+    const busyAct = waiting();
+    const open = unfolded();
     if (
       drawn !== null &&
       drawn.doc === doc &&
       drawn.inspected === state().tourDocument &&
       drawn.ui === ui &&
-      drawn.positionOpen === positionOpen &&
-      drawn.contentsOpen === contentsOpen &&
+      drawn.unfolded === open &&
       drawn.cards === cardsChanged &&
       drawn.busy === busyAct
     ) {
@@ -1221,8 +1253,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       doc,
       inspected: state().tourDocument,
       ui,
-      positionOpen,
-      contentsOpen,
+      unfolded: open,
       cards: cardsChanged,
       busy: busyAct,
     };
@@ -1262,7 +1293,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         ? null
         : { id, radiusM: station.foundRadiusM };
     },
-    preview: (id, radiusM) => view?.previewRadius(id, radiusM),
+    preview: previewRadius,
     write: (id, foundRadiusM) => {
       deps.edits.station(id, { foundRadiusM });
     },
@@ -1407,6 +1438,11 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     );
   };
 
+  /** Whether a field is being typed in now, and whether a text stands in
+   *  the inspector that the tour does not hold (`EditorShell`). */
+  const isTyping = (): boolean => typedField() !== null;
+  const holdsText = (): boolean => isTyping() || holdsUnsaved();
+
   /** `input`'s text written as the edit it types for `selected`: one
    *  undo step. The field shows the tour's value again first, so a draw
    *  the edit causes carries nothing over, and a value that is no number
@@ -1451,7 +1487,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     const edit = inspectorEdit({
       selected,
       stations,
-      origin: view?.origin() ?? null,
+      origin: origin(),
       field,
       value,
     });
@@ -1478,7 +1514,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       outcome = deps.edits.scene(edit.edit);
     } else if (edit.kind === "turn") {
       // The view answers whether the page took the turn.
-      if (view?.turn(edit.selection, edit.deg) !== true) outcome = "refused";
+      if (!turn(edit.selection, edit.deg)) outcome = "refused";
     } else if (edit.kind === "height") {
       outcome = deps.edits.groundItems([{ id: edit.id, alt: edit.alt }]);
     } else if (edit.kind === "viewpoint") {
@@ -1549,30 +1585,72 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     );
   };
 
-  /** The selection changed. Text still typed is committed first, to
-   *  the selection it was typed for; a ground command waiting is called
-   *  off. */
+  /** The selection the typing in the fields is for. */
   let lastSelected: string | null = null;
-  const onStore = () => {
+  /** The store changed. With another selection, text still typed is
+   *  committed first, to the selection it was typed for. */
+  const followStore = () => {
     followKept();
     const { selected } = state().editorView;
-    if (selected !== lastSelected) {
-      const was = lastSelected;
-      lastSelected = selected;
-      // The object menu's commands act on the live selection: one that
-      // moved on while it shows (a paste landing selects its copy) is
-      // not the one the menu was opened for, so the menu goes.
-      objects.close();
-      positionOpen = false;
-      radius.cancel();
-      fieldSliders.cancel();
-      extentSlider.cancel();
-      busy?.stop.abort();
-      busy = null;
-      const pending = typedField();
-      if (pending !== null) commitField(pending, cardOf(pending) ?? was);
-      panels.flush();
+    if (selected === lastSelected) return;
+    const was = lastSelected;
+    lastSelected = selected;
+    selectionLeft();
+    positionOpen = false;
+    cancelSliders();
+    const pending = typedField();
+    if (pending !== null) commitField(pending, cardOf(pending) ?? was);
+    panels.flush();
+  };
+  /** A drag of any slider ended, nothing written. */
+  const cancelSliders = () => {
+    radius.cancel();
+    fieldSliders.cancel();
+    extentSlider.cancel();
+  };
+  /** The typing not yet in the tour written now. */
+  const flushTyping = () => {
+    const pending = typedField();
+    if (pending !== null) {
+      commitField(pending, cardOf(pending) ?? lastSelected);
     }
+    panels.flush();
+  };
+  /** The inspector comes into use: the selection it starts from, and the
+   *  texts kept after the edits made meanwhile. */
+  const startInspector = () => {
+    lastSelected = state().editorView.selected;
+    followKept();
+  };
+  /** The inspector goes out of use: no drag goes on, the typing is written
+   *  and no kind's panel follows a selection. */
+  const stopInspector = () => {
+    cancelSliders();
+    flushTyping();
+    panels.sync(null);
+  };
+  /** The inspector emptied, its pictures no longer asked for. */
+  const emptyInspector = () => {
+    drawInspector(
+      inspector,
+      null,
+      { folded: false, positionOpen: false },
+      pictures,
+    );
+  };
+
+  /** Another selection: what was open for the one before goes. */
+  const selectionLeft = () => {
+    // The object menu's commands act on the live selection: one that
+    // moved on while it shows (a paste landing selects its copy) is
+    // not the one the menu was opened for, so the menu goes.
+    objects.close();
+    busy?.stop.abort();
+    busy = null;
+  };
+  const onStore = () => {
+    const { selected } = state().editorView;
+    followStore();
     // The panels' place follows a fold and a selection made while they
     // still load.
     if (
@@ -2404,6 +2482,111 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (name === "card-show") head?.scrollIntoView?.({ block: "nearest" });
     return true;
   };
+  /** A press on a button of the inspector that the inspector itself does
+   *  not answer: what only this page has. */
+  const fallback = ({ act, button, selected, inCard }: InspectorPress) => {
+    if (cardAct(act)) return;
+    if (act === "back" || act.startsWith("nav:")) {
+      showList();
+      return;
+    }
+    if (act === "lock") {
+      // The selected station's position locked or unlocked: view state,
+      // never an edit; the session refuses its moves while locked.
+      const lockView = state().editorView;
+      if (lockView.selected?.startsWith(STATION_PREFIX) === true) {
+        const id = lockView.selected.slice(STATION_PREFIX.length);
+        store.dispatch(
+          editorViewActions.stationLocked({
+            id,
+            locked: !isStationLocked(lockView, id),
+          }),
+        );
+      }
+    }
+    if (selected === null) return;
+    if (act === "add-content" && selected.startsWith(STATION_PREFIX)) {
+      const model = inspectorModel(state().editorView);
+      if (model !== null) {
+        addMenu.openFor(
+          button,
+          selected.slice(STATION_PREFIX.length),
+          model.title,
+        );
+      }
+    }
+    if (act === "add-entry") {
+      const model = inspectorModel(state().editorView);
+      if (model?.kind === "story") {
+        addMenu.openForStory(button, model.storyId, model.title);
+      }
+    }
+    if (act === "preview-story") {
+      const model = inspectorModel(state().editorView);
+      if (model?.kind === "story") {
+        deps.previewStory?.(model.storyId, button);
+      }
+    }
+    if (act === "story-check") {
+      // The story's pill: a valid story says so; one with a problem goes
+      // to where the Problems tab's row goes, saying what is wrong.
+      const model = inspectorModel(state().editorView);
+      if (
+        model?.kind === "story" ||
+        model?.kind === "storyEntry" ||
+        model?.kind === "storyStep"
+      ) {
+        const first = model.check[0];
+        if (first === undefined) {
+          deps.say("The story is valid: every path of it can reach the end.");
+        } else {
+          goToItem(first.select);
+          deps.say(first.what);
+        }
+      }
+    }
+    if (act.startsWith("insert:")) {
+      const model = inspectorModel(state().editorView);
+      const at = Number(act.slice("insert:".length));
+      if (model?.kind === "story" && Number.isInteger(at)) {
+        addMenu.openForStory(button, model.storyId, model.title, at);
+      }
+    }
+    if (act.startsWith("goto:")) goToItem(act.slice("goto:".length));
+    if (act === "earlier" || act === "later") moveSelected(selected, act);
+    if (act.startsWith("move-to:")) {
+      moveSelectedTo(selected, act.slice("move-to:".length));
+    }
+    if (act === REPLACE_FILE_ACT) {
+      const model = inspectorModel(state().editorView);
+      if (model?.file !== undefined)
+        deps.edits.replaceFile?.(model.file.blockId);
+    }
+    // A card's step goes without moving the focus to the list: its story
+    // stays selected.
+    if (act === "delete") {
+      if (inCard) deps.stations.remove(selected);
+      else deleteSelected(selected);
+    }
+    if (act === "split") deps.stations.split(selected);
+    // An item's "Select the folder": the 3D view's way to its folder.
+    if (act.startsWith("select:")) deps.select(act.slice("select:".length));
+    // A folder's Pivot to centre and Select its items.
+    if (act === "pivot-centre" || act === "select-items") {
+      const model = inspectorModel(state().editorView);
+      if (model?.kind === "folder" && act === "pivot-centre")
+        deps.folders.pivotToCentre(model.folderId);
+      if (model?.kind === "folder" && act === "select-items")
+        pickRows(model.items.map((item) => item.id));
+    }
+    if (act === "ground" || act === "ground-items") void runGround(act);
+    if (act === "fold") {
+      const folded = !state().editorView.foldedDocks.inspector;
+      store.dispatch(
+        editorViewActions.dockFolded({ dock: "inspector", folded }),
+      );
+    }
+  };
   /** The step of the story card a control stands in (`data-card`);
    *  undefined outside of one. */
   const cardOf = (target: EventTarget | null): string | undefined =>
@@ -2433,183 +2616,77 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       }
     }
   };
+  /** A button that writes one of the page's edits: a station's card
+   *  picture, a story character's chip, how a story's block moves on, a
+   *  step's answers. False for another button. */
+  const editAct = (act: string, ui: EditorViewState): boolean => {
+    const model = inspectorModel(ui);
+    if (act.startsWith("image:") && model?.kind === "station") {
+      const image = act.slice("image:".length);
+      if (model.imageId !== image && ui.selected !== null) {
+        deps.edits.station(ui.selected.slice(STATION_PREFIX.length), { image });
+      }
+      return true;
+    }
+    const edit = characterChipEdit(model, act);
+    if (edit !== null && model?.kind === "storyEntry") {
+      deps.edits.station(model.stationId, { character: edit });
+      return true;
+    }
+    const advance = entryAdvanceEdit(model, act);
+    if (advance !== null) {
+      deps.edits.storyAdvance(advance.id, advance.advance);
+      return true;
+    }
+    const step = stepActEdit(model, act);
+    if (step === null) return false;
+    if (deps.edits.storyStep(step) === "refused") showRight(model);
+    return true;
+  };
   inspector.root.addEventListener("click", (event) => {
-    const act = (event.target as Element).closest<HTMLElement>("[data-act]")
-      ?.dataset["act"];
-    if (act !== undefined && cardAct(act)) return;
+    const button = (event.target as Element).closest<HTMLElement>("[data-act]");
+    const act = button?.dataset["act"];
+    if (button === null || act === undefined) return;
     // Inside an open card every command is the card's step's.
     const ui = answersFor(event.target);
     const inCard = ui !== state().editorView;
-    const chosen = ui.selected;
-    if (
-      act !== undefined &&
-      chosen !== null &&
-      panels.act(act, inspectorModel(ui), chosen)
-    ) {
-      draw();
+    const { selected } = ui;
+    if (selected !== null && panels.act(act, inspectorModel(ui), selected)) {
+      changed();
       return;
     }
-    if (act === "close") deps.select(null);
-    if (act === "back" || act?.startsWith("nav:") === true) {
+    if (act === "close") {
+      deps.select(null);
+      return;
+    }
+    if (act === "back" || act.startsWith("nav:")) {
       // Back goes one level up (the crumb's last-but-one part); a crumb
-      // part goes to its level. The whole tour is the list.
+      // part goes to its level. The whole tour is the page's list.
       const to =
         act === "back"
           ? (inspectorCrumb({
-              selected: chosen,
+              selected,
               stations: manifest()?.stations ?? [],
               codes: deps.codes(),
             }).at(-2)?.select ?? null)
           : act.slice("nav:".length) || null;
-      if (to === null) showList();
-      else deps.select(to);
-      return;
-    }
-    if (act === "lock") {
-      // The selected station's position locked or unlocked: view state,
-      // never an edit; the session refuses its moves while locked.
-      const lockView = state().editorView;
-      if (lockView.selected?.startsWith(STATION_PREFIX) === true) {
-        const id = lockView.selected.slice(STATION_PREFIX.length);
-        store.dispatch(
-          editorViewActions.stationLocked({
-            id,
-            locked: !isStationLocked(lockView, id),
-          }),
-        );
+      if (to !== null) {
+        deps.select(to);
+        return;
       }
     }
     if (act === "position") {
       positionOpen = !positionOpen;
-      draw();
+      changed();
+      return;
     }
     if (act === "contents") {
       contentsOpen = !contentsOpen;
-      draw();
+      changed();
+      return;
     }
-    const { selected } = ui;
-    if (selected === null) return;
-    if (act === "add-content" && selected.startsWith(STATION_PREFIX)) {
-      const button = (event.target as Element).closest<HTMLElement>(
-        "[data-act]",
-      );
-      const model = inspectorModel(state().editorView);
-      if (button !== null && model !== null) {
-        addMenu.openFor(
-          button,
-          selected.slice(STATION_PREFIX.length),
-          model.title,
-        );
-      }
-    }
-    if (act === "add-entry") {
-      const button = (event.target as Element).closest<HTMLElement>(
-        "[data-act]",
-      );
-      const model = inspectorModel(state().editorView);
-      if (button !== null && model?.kind === "story") {
-        addMenu.openForStory(button, model.storyId, model.title);
-      }
-    }
-    if (act === "preview-story") {
-      const button = (event.target as Element).closest<HTMLElement>(
-        "[data-act]",
-      );
-      const model = inspectorModel(state().editorView);
-      if (button !== null && model?.kind === "story") {
-        deps.previewStory?.(model.storyId, button);
-      }
-    }
-    if (act === "story-check") {
-      // The story's pill: a valid story says so; one with a problem goes
-      // to where the Problems tab's row goes, saying what is wrong.
-      const model = inspectorModel(state().editorView);
-      if (
-        model?.kind === "story" ||
-        model?.kind === "storyEntry" ||
-        model?.kind === "storyStep"
-      ) {
-        const first = model.check[0];
-        if (first === undefined) {
-          deps.say("The story is valid: every path of it can reach the end.");
-        } else {
-          goToItem(first.select);
-          deps.say(first.what);
-        }
-      }
-    }
-    if (act?.startsWith("insert:") === true) {
-      const button = (event.target as Element).closest<HTMLElement>(
-        "[data-act]",
-      );
-      const model = inspectorModel(state().editorView);
-      const at = Number(act.slice("insert:".length));
-      if (button !== null && model?.kind === "story" && Number.isInteger(at)) {
-        addMenu.openForStory(button, model.storyId, model.title, at);
-      }
-    }
-    if (act?.startsWith("goto:") === true) {
-      goToItem(act.slice("goto:".length));
-    }
-    if (act === "earlier" || act === "later") moveSelected(selected, act);
-    if (act?.startsWith("move-to:") === true) {
-      moveSelectedTo(selected, act.slice("move-to:".length));
-    }
-    if (act === REPLACE_FILE_ACT) {
-      const model = inspectorModel(state().editorView);
-      if (model?.file !== undefined)
-        deps.edits.replaceFile?.(model.file.blockId);
-    }
-    // A card's step goes without moving the focus to the list: its story
-    // stays selected.
-    if (act === "delete") {
-      if (inCard) deps.stations.remove(selected);
-      else deleteSelected(selected);
-    }
-    if (act === "split") deps.stations.split(selected);
-    // An item's "Select the folder": the 3D view's way to its folder.
-    if (act?.startsWith("select:") === true)
-      deps.select(act.slice("select:".length));
-    // A folder's Pivot to centre and Select its items.
-    if (act === "pivot-centre" || act === "select-items") {
-      const model = inspectorModel(state().editorView);
-      if (model?.kind === "folder" && act === "pivot-centre")
-        deps.folders.pivotToCentre(model.folderId);
-      if (model?.kind === "folder" && act === "select-items")
-        pickRows(model.items.map((item) => item.id));
-    }
-    if (act === "ground" || act === "ground-items") void runGround(act);
-    if (
-      act?.startsWith("image:") === true &&
-      selected.startsWith(STATION_PREFIX)
-    ) {
-      const model = inspectorModel(state().editorView);
-      const image = act.slice("image:".length);
-      if (model?.kind === "station" && model.imageId !== image) {
-        deps.edits.station(selected.slice(STATION_PREFIX.length), { image });
-      }
-    }
-    if (act !== undefined) {
-      const model = inspectorModel(ui);
-      const edit = characterChipEdit(model, act);
-      if (edit !== null && model?.kind === "storyEntry") {
-        deps.edits.station(model.stationId, { character: edit });
-      }
-      const advance = entryAdvanceEdit(model, act);
-      if (advance !== null) {
-        deps.edits.storyAdvance(advance.id, advance.advance);
-      }
-      const step = stepActEdit(model, act);
-      if (step !== null && deps.edits.storyStep(step) === "refused") {
-        showRight(model);
-      }
-    }
-    if (act === "fold") {
-      const folded = !state().editorView.foldedDocks.inspector;
-      store.dispatch(
-        editorViewActions.dockFolded({ dock: "inspector", folded }),
-      );
-    }
+    if (editAct(act, ui)) return;
+    fallback({ act, button, selected, inCard });
   });
 
   // A field is committed when it is left (and a line on Enter). One a
@@ -3161,7 +3238,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     show(next, options) {
       view = next;
       drawn = null;
-      lastSelected = state().editorView.selected;
+      startInspector();
       followWidth();
       approachHold = options?.approach === true;
       foldBeforeApproach = state().editorView.foldedDocks.tree;
@@ -3175,8 +3252,6 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       }
       unsubscribe?.();
       unsubscribe = store.subscribe(onStore);
-      // The tour may have changed while no view showed.
-      followKept();
       draw();
       readout();
       if (timer !== null) window.clearInterval(timer);
@@ -3193,15 +3268,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       });
       syncDock();
     },
-    flush() {
-      const pending = typedField();
-      if (pending !== null) {
-        commitField(pending, cardOf(pending) ?? lastSelected);
-      }
-      panels.flush();
-    },
-    dirty: () => typedField() !== null,
-    unsaved: () => typedField() !== null || holdsUnsaved(),
+    flush: flushTyping,
+    dirty: isTyping,
+    unsaved: holdsText,
     frame(id) {
       flyToSelection(id);
     },
@@ -3218,15 +3287,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         );
       }
       endUnfolding();
-      radius.cancel();
-      fieldSliders.cancel();
-      extentSlider.cancel();
-      const pending = typedField();
-      if (pending !== null) {
-        commitField(pending, cardOf(pending) ?? lastSelected);
-      }
-      panels.flush();
-      panels.sync(null);
+      stopInspector();
       busy?.stop.abort();
       busy = null;
       view = null;
@@ -3249,12 +3310,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       objects.close();
       // Emptied before the pictures go: a later draw of the same selection
       // would otherwise be skipped and keep a card picture let go here.
-      drawInspector(
-        inspector,
-        null,
-        { folded: false, positionOpen: false },
-        pictures,
-      );
+      emptyInspector();
       pictures.clear();
       drawn = null;
     },
