@@ -178,7 +178,8 @@ export function createTextEditor({
     const mine = ++asked;
     dispatch(castBegun(kind));
     try {
-      const text = await get();
+      // A field knows only this line end, and would never be equal to others.
+      const text = (await get()).replace(/\r\n?/g, "\n");
       if (mine !== asked) return;
       dispatch(castActions.castEnded());
       if (text.trim() === "") return void say(NOTHING_COPIED, true);

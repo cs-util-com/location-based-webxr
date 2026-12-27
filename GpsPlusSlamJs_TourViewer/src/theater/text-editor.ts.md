@@ -26,6 +26,7 @@ The page on which the text of a play is typed, pasted or opened. What is typed b
 - Going back is no answer: a name that nobody has makes no figure then. Painted figures come without a question.
 - **What was left out comes back with the undo**: then all that was typed waits again.
 - Taking the text out asks nothing, and touches no take and no figure.
+- Whatever line ends a text from outside has, it comes in with those of a text field. Otherwise the field would never show just what is typed and would be filled anew, from its top, with each step of the page.
 - What the browser says when it refuses the clipboard is only in the log; the page says how to paste by hand.
 
 ## Example

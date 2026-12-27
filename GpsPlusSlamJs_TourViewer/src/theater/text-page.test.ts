@@ -103,6 +103,25 @@ it("pastes once, and shows that it waits", async () => {
   expect(layer()).toBe("text");
 });
 
+// Why this test matters: a field changes the line ends of a text that Windows
+// wrote. Compared with that text it is another one with each step of the page,
+// and the paper jumps to its top under whoever reads it.
+it("stays where it was with a text that Windows wrote", async () => {
+  phone.device.clipboard.read.mockResolvedValueOnce(
+    "King: One.\r\nJester: Two.\rKing: Three.",
+  );
+  click(".done");
+  const text = "King: One.\nJester: Two.\nKing: Three.";
+  await vi.waitFor(() => expect(paper().value).toBe(text));
+  await vi.waitFor(() => expect(paper().readOnly).toBe(false));
+  paper().setSelectionRange(12, 12);
+  click(".copy-prompt");
+  await vi.waitFor(() =>
+    expect($(".script-state p").textContent).toContain("Copied"),
+  );
+  expect(paper().selectionStart).toBe(12);
+});
+
 it("asks who speaks, and closes both layers with the answer", async () => {
   type("Ada: Me.\nBob: No.");
   click(".done");
