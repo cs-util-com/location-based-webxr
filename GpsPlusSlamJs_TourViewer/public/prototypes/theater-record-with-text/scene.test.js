@@ -116,3 +116,45 @@ describe("the scene that comes of a recording", () => {
     );
   });
 });
+
+describe("a line that cuts in", () => {
+  /** First line said, then two seconds into the King's four a cut, said within `sayS`. */
+  const withCut = (sayS) => {
+    let run = reduce(fresh(), { type: "start", now: 5 });
+    run = reduce(run, { type: "said", now: 8, voice: { fromS: 5.5, toS: 7.5 } });
+    const beganS = run.beganS + 2;
+    run = reduce(run, { type: "cut", now: beganS });
+    return reduce(run, { type: "said", now: beganS + sayS, voice: { fromS: beganS + 0.2, toS: beganS + sayS - 0.1 } });
+  };
+  const at = (blocks, index) => blocks.find((b) => b.index === index);
+
+  // Why this test matters: this is what cutting in is for. Both voices lie over
+  // each other where they did when it was acted, and neither is shortened.
+  it("lies over the voice it cut into", () => {
+    const { blocks } = sceneOf(withCut(3));
+    expect(at(blocks, 1).lengthS).toBe(4);
+    expect(at(blocks, 2).atS).toBeCloseTo(at(blocks, 1).atS + 2.2);
+  });
+
+  // Why this test matters: the strip and the sound are built from two different
+  // modules: the next line must begin in the scene when it began in the take.
+  it("brings the next line in when both are over", () => {
+    for (const sayS of [1, 3]) {
+      const run = withCut(sayS);
+      const { blocks, turnsS } = sceneOf(run);
+      const kingS = at(blocks, 1).atS;
+      expect(turnsS[3] - kingS).toBeCloseTo(run.beganS - run.said[1].beganS);
+      expect(turnsS[3] - kingS).toBeCloseTo(Math.max(4, 2 + sayS) + BREATH_S);
+    }
+  });
+
+  // Why this test matters: while the own line is at hand the play head stands
+  // where it cut in, not behind the end of the voice.
+  it("puts the turn at hand where it cut in", () => {
+    let run = reduce(fresh(), { type: "start", now: 5 });
+    run = reduce(run, { type: "said", now: 8, voice: null });
+    run = reduce(run, { type: "cut", now: run.beganS + 2 });
+    const { turnsS } = sceneOf(run);
+    expect(turnsS[2]).toBeCloseTo(turnsS[1] + 2);
+  });
+});

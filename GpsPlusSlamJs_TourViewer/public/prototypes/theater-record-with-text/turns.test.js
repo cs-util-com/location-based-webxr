@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import { LINES } from "./play.js";
-import { BREATH_S, createRun, lengthOf, nextOf, ownKept, reduce, roleOf, untilOwn } from "./turns.js";
+import {
+  BREATH_S,
+  canCut,
+  createRun,
+  lengthOf,
+  nextOf,
+  ownKept,
+  reduce,
+  roleOf,
+  soundingAt,
+  untilOwn,
+} from "./turns.js";
 
 const voiceS = { 1: 4, 4: 5, 7: 3, 9: 3.5, 12: 4 };
 const start = (now = 10) => reduce(createRun({ lines: LINES, who: "jester", voiceS }), { type: "start", now });
@@ -134,5 +145,109 @@ describe("stopping", () => {
     const again = reduce(afterFirst(), { type: "again", now: 16, hasSpoken: false });
     const ended = reduce(reduce(again, { type: "pause", now: 18, voice: heard(17, 17.5) }), { type: "end" });
     expect(ended.said[0]).toMatchObject({ fromS: 11, toS: 13 });
+  });
+});
+
+/** The King speaks from 14.35 to 18.35; the own line cuts in at 16.35. */
+const cutIn = () => reduce(afterFirst(), { type: "cut", now: 16.35 });
+
+describe("cutting in", () => {
+  // Why this test matters: one tap must give the turn at once, and the voice it
+  // cuts into must stay whole: both are heard over each other afterwards.
+  it("begins the own line at once and lets the voice speak on to its end", () => {
+    const run = cutIn();
+    expect(run).toMatchObject({ phase: "line", at: 2, beganS: 16.35 });
+    expect(run.cutS).toBeCloseTo(2);
+    expect(run.said[1]).toMatchObject({ index: 1, role: "voiced" });
+    expect(run.said[1].endS).toBeCloseTo(18.35);
+    expect(soundingAt(run, 17).index).toBe(1);
+    expect(soundingAt(run, 18.4)).toBeNull();
+  });
+
+  // Why this test matters: a figure without a recording cannot be heard, so
+  // there is nothing to cut into; the same with a voice that somebody else
+  // follows, and with one's own line.
+  it("is possible only in a voice that the own line follows", () => {
+    expect(canCut(start())).toBe(false);
+    expect(canCut(afterFirst())).toBe(true);
+    let run = reduce(cutIn(), { type: "said", now: 20, voice: heard(17, 19) });
+    expect(roleOf(run, LINES[run.at])).toBe("silent");
+    expect(canCut(run)).toBe(false);
+    expect(reduce(run, { type: "cut", now: 21 })).toBe(run);
+    run = reduce(run, { type: "tick", now: run.beganS + lengthOf(run, LINES[3]) + 0.5 });
+    expect(run.at).toBe(4);
+    expect(canCut(run)).toBe(false);
+  });
+
+  // Why this test matters: a thumb that taps twice at the end of its own line
+  // would otherwise cut the answer off before a word of it was heard.
+  it("does not take the second tap of a nervous thumb", () => {
+    const king = afterFirst();
+    expect(reduce(king, { type: "cut", now: 14.2 })).toBe(king);
+    expect(reduce(king, { type: "cut", now: king.beganS + 0.1 })).toBe(king);
+  });
+
+  // Why this test matters: a short line thrown in is over before the voice is.
+  // Whoever comes next must not speak into it, nor silence it.
+  it("lets nobody else begin before the voice has ended", () => {
+    const run = reduce(cutIn(), { type: "said", now: 17, voice: heard(16.4, 16.9) });
+    expect(run.at).toBe(3);
+    expect(run.beganS).toBeCloseTo(18.35 + BREATH_S);
+    expect(run.said[2].cutS).toBeCloseTo(2);
+  });
+
+  // Why this test matters: an overlap can only be tried again together with the
+  // voice it lies over. The old try stays until the new one is said.
+  it("is said again together with the line it cut into", () => {
+    for (const hasSpoken of [true, false]) {
+      expect(reduce(cutIn(), { type: "again", now: 18, hasSpoken })).toMatchObject({ at: 1, beganS: 18, cutS: null });
+    }
+    const said = reduce(cutIn(), { type: "said", now: 20, voice: heard(17, 19) });
+    const again = reduce(said, { type: "again", now: 21 });
+    expect(again).toMatchObject({ at: 1, beganS: 21 });
+    expect(ownKept(again).map((e) => e.index)).toEqual([0, 2]);
+  });
+
+  // Why this test matters: a stop silences the voice, so going on in the middle
+  // of the overlap would be a different scene.
+  it("goes on with the voice after a stop", () => {
+    const stopped = reduce(cutIn(), { type: "pause", now: 18, voice: heard(17, 17.8) });
+    expect(stopped).toMatchObject({ phase: "paused", at: 1 });
+    expect(ownKept(stopped).map((e) => e.index)).toEqual([0, 2]);
+    expect(reduce(stopped, { type: "resume", now: 30 })).toMatchObject({ at: 1, beganS: 30, cutS: null });
+  });
+});
+
+describe("going back to a line", () => {
+  const farther = () => {
+    let run = reduce(afterFirst(), { type: "tick", now: 19 });
+    run = reduce(run, { type: "said", now: 22, voice: heard(19.5, 21) });
+    return run;
+  };
+
+  // Why this test matters: one tap on an earlier line and nothing asked. It is
+  // only safe because every old try is kept until a new one replaces it.
+  it("says everything from there again and keeps the old tries", () => {
+    const back = reduce(farther(), { type: "back", index: 0, now: 23 });
+    expect(back).toMatchObject({ phase: "line", at: 0, beganS: 23, said: [] });
+    expect(ownKept(back).map((e) => e.index)).toEqual([0, 2]);
+    const renewed = reduce(back, { type: "said", now: 26, voice: heard(24, 25) });
+    expect(ownKept(renewed).map((e) => e.fromS)).toEqual([24, 19.5]);
+  });
+
+  // Why this test matters: the tap may come in the middle of an own line, also
+  // by mistake. What was said of it is nowhere else.
+  it("keeps the half of the line that was being said", () => {
+    const back = reduce(afterFirst(), { type: "tick", now: 19 });
+    expect(back).toMatchObject({ phase: "line", at: 2 });
+    const run = reduce(back, { type: "back", index: 0, now: 21, voice: heard(19.5, 20.5) });
+    expect(ownKept(run)).toMatchObject([{ index: 0 }, { index: 2, fromS: 19.5, toS: 20.5 }]);
+  });
+
+  // Why this test matters: a tap on a line of others, or on one still to come,
+  // is a finger that wanted to scroll.
+  it("goes to no line that was not said, and to none of the others", () => {
+    const run = farther();
+    for (const index of [1, 3, 6, 99]) expect(reduce(run, { type: "back", index, now: 23 })).toBe(run);
   });
 });

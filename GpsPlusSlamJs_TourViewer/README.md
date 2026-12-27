@@ -375,6 +375,14 @@ Every module has a sidecar `.md` next to it. In `src/`:
   by its ghosts (`theater/stage-aim.ts`).
   `theater.html` (`/tour/theater.html`) is the page,
   `theater/theater-director.ts` runs it.
+- `checks/character-try-out/`: `character-try-out.html`
+  (`/tour/character-try-out.html`, linked from nothing), a prototype page on which
+  a person sees how a character of this device looks and moves in the theater,
+  with a finger, with the phone or in a small play. Its `NOTES.md` compares the
+  three.
+  `theater/soft-cut.ts` lets a figure go over a cut in its recording unseen;
+  `soft-cut.html` (`/tour/soft-cut.html`, linked from nothing) shows it, to be
+  judged by eye.
 - `splat-trainer/`, `splat-view/` and `splat-viewer/`: making a splat from a
   recording, reading and drawing a saved one, and the page that walks through it
 

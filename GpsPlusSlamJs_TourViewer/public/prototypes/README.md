@@ -571,6 +571,10 @@ wired into its logic: every interaction is faked.
   text of a play in it: everybody waits until the own line was said and tapped,
   then the voice lies on the strip, a block for each line, to be cropped.
   `?v=a|b` puts the text into a band at the top or into speech bubbles.
+- `theater-script-page/` - the same recording screen with the text as a page of
+  a theater script that scrolls by itself, one's own lines marked all through
+  it. A tap on an own line goes back to it, and one's own line can cut into a
+  recorded voice. `?v=a|b` prints it on paper or on glass.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.

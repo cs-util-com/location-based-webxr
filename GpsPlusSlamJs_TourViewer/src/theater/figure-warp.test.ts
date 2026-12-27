@@ -105,6 +105,43 @@ describe("a figure that nods and leans", () => {
     expect(points[FEET]).toEqual({ x: 0, y: 0 });
   });
 
+  // Why this test matters: a phone that is held level trembles about it, and
+  // each time the face jumped by up to two centimetres.
+  it.each([0.2, 0.5, -0.5])(
+    "does not jump where a head leaning by %d passes through level",
+    (headRoll) => {
+      for (const turn of [0.6, Math.PI / 2, -Math.PI / 2, 2.8]) {
+        const at = (headPitch: number) =>
+          bent({ headPitch, headRoll, headYaw: Math.PI + turn }).points;
+        const above = at(1e-6);
+        at(-1e-6).forEach(({ x, y }, i) => {
+          expect(Math.abs(x - above[i]!.x)).toBeLessThan(1e-4);
+          expect(Math.abs(y - above[i]!.y)).toBeLessThan(1e-4);
+        });
+      }
+    },
+  );
+
+  // Why this test matters: a face that got longer as it looked up was the
+  // first thing to be seen, from 25 degrees on. The features have to rise,
+  // the head has to get shorter as when it looks down, and no row of it may
+  // pass the one above.
+  it.each([10, 25, 35])("raises its face and gets no longer at %d", (deg) => {
+    const { points } = bent({ headPitch: (deg * Math.PI) / 180 });
+    const top = points[row(ROWS - 1) + MIDDLE]!.y;
+    expect(top).toBeLessThan(SIZE_M);
+    expect(top).toBeGreaterThan(SIZE_M - 0.2 * (SIZE_M - NECK_Y));
+    const placeOf = (y: number, high: number) => (y - NECK_Y) / (high - NECK_Y);
+    expect(placeOf(points[FACE]!.y, top)).toBeGreaterThan(
+      placeOf(POINTS[FACE]!.y, SIZE_M) + 0.03,
+    );
+    for (let r = 1; r < ROWS; r++) {
+      expect(points[row(r) + MIDDLE]!.y).toBeGreaterThan(
+        points[row(r - 1) + MIDDLE]!.y,
+      );
+    }
+  });
+
   it("tilts its head about the neck", () => {
     const { points } = bent({ headRoll: 0.4 });
     const top = points[row(ROWS - 1) + MIDDLE]!;

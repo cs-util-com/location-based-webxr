@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Try out your character</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./design.css" />
+    <link rel="stylesheet" href="./src/theater/theater.css" />
+    <link
+      rel="stylesheet"
+      href="./src/checks/character-try-out/character-try-out.css"
+    />
+  </head>
+  <body>
+    <main id="try-out">
+      <header>
+        <h1>Try out your character</h1>
+        <div id="ways-to-try" role="group" aria-label="What moves it">
+          <button type="button" data-variant="a">Finger</button>
+          <button type="button" data-variant="b">Phone</button>
+          <button type="button" data-variant="c">Scene</button>
+        </div>
+      </header>
+      <div id="stage">
+        <canvas role="img" aria-label="Your character on a stage"></canvas>
+        <p id="hint" role="status" hidden></p>
+      </div>
+      <footer>
+        <button id="hold" type="button" hidden>
+          <i aria-hidden="true"></i><span></span>
+        </button>
+        <p id="note" role="status" hidden></p>
+        <p id="none" hidden>
+          You have no character here yet.
+          <a href="./characters.html">Make one</a>
+        </p>
+        <div id="who">
+          <div id="faces" role="group" aria-label="Who is on the stage"></div>
+          <button id="talk" class="btn btn--prose" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"
+              />
+            </svg>
+            <span></span>
+          </button>
+        </div>
+      </footer>
+    </main>
+    <script type="module">
+      import { startTryOut } from "./src/checks/character-try-out/try-out-page.ts";
+
+      startTryOut(document);
+    </script>
+  </body>
+</html>

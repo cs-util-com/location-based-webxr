@@ -24,11 +24,15 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
   (`splat-view-check.html.md`);
   `theater.html`, a small play that one person acts in AR
   (`theater.html.md`);
+  `soft-cut.html`, a figure that goes over three cuts, to be judged by eye
+  (`soft-cut.html.md`);
   `two-phones-check.html`, whether two phones connect without internet
   (`two-phones-check.html.md`);
   `voice-in-place.html`, a recorded voice that sounds from its place in AR
   (`voice-in-place.html.md`); `ar-gestures.html`, moving, turning, sizing and
-  lifting an item in AR with the fingers (`ar-gestures.html.md`). And `edit.html`, the desktop editor (`edit.html.md`),
+  lifting an item in AR with the fingers (`ar-gestures.html.md`);
+  `character-try-out.html`, how a character looks and moves in the theater
+  (`character-try-out.html.md`). And `edit.html`, the desktop editor (`edit.html.md`),
   reachable at `/tour/edit.html` and linked from the setup page's "You
   already have a tour?" box and step 5 on a device without AR. And `legal.html`, which forwards to the
   site-wide legal page at `/legal/` (`legal.html.md`), at `/tour/legal.html`.
