@@ -10,6 +10,7 @@ import type { UnknownAction } from "@reduxjs/toolkit";
 import { newLibraryId } from "../characters/character-record";
 import {
   cleanName,
+  fullOf,
   hasActor,
   keptTakes,
   NEW_SCENE,
@@ -17,7 +18,7 @@ import {
   type TheaterScene,
 } from "../theater-document";
 import { calledFirst } from "./actor-words";
-import { addActor } from "./add-actor";
+import { addActor, FULL, whyNoFigure } from "./add-actor";
 import {
   castActions,
   type CastRootState,
@@ -211,6 +212,12 @@ export function createCastEditor({
     const actor = actorOf(actorId);
     const here = held();
     if (actor === undefined) throw new Error(NOT_NOW);
+    const mustFit = (): void => {
+      const why = whyNoFigure(state().theater, actorId);
+      if (why !== null) throw new Error(why);
+      if (held() !== here || !hasActor(scene(), actorId))
+        throw new Error(NOT_NOW);
+    };
     let looks: { libraryId: string } | { figure: OwnFigure };
     if (typeof like === "string") looks = { libraryId: like };
     else {
@@ -221,8 +228,11 @@ export function createCastEditor({
       const figureId = newLibraryId(Date.now(), Math.random);
       const figure = figureIn({ figureId, heightM, ...like.look });
       if (figure === null) throw new Error("There is nobody in this picture.");
+      // A picture for nobody takes room that a recording may need.
+      mustFit();
       await here.savePicture(figureId, like.file);
-      if (held() !== here) throw new Error(NOT_NOW);
+      // Writing takes a while.
+      mustFit();
       looks = { figure };
     }
     const isSame = "libraryId" in looks && looks.libraryId === actor.libraryId;
@@ -248,6 +258,10 @@ export function createCastEditor({
     const { sheet, busy } = cast();
     if (busy !== null || sheet?.is !== "add") return;
     const { actorId } = sheet;
+    // Before anything is read: it would be for nothing.
+    const why =
+      source.is === "painted" ? null : whyNoFigure(state().theater, actorId);
+    if (why !== null) return void say(why, true);
     const mine = ++picks;
     const isCalledOff = (): boolean => mine !== picks;
     dispatch(castBegun("reading"));
@@ -295,6 +309,7 @@ export function createCastEditor({
         actorId = newLibraryId(Date.now(), Math.random);
         const { libraryId } = chosen;
         const { actorAdded } = theaterDocumentActions;
+        if (fullOf(document()) === "actors") throw new Error(FULL.actors);
         if (!change(actorAdded({ actorId, name, libraryId }))) {
           throw new Error(NOT_NOW);
         }
@@ -348,6 +363,8 @@ export function createCastEditor({
     const figure = figureOf(actorId);
     if (actorId === null || figure === undefined || busy !== null) return;
     endName();
+    const why = whyNoFigure(state().theater, actorId);
+    if (why !== null) return void say(why, true);
     dispatch(castBegun("cutting"));
     try {
       const file = await held().readPicture(figure.figureId);
@@ -452,6 +469,8 @@ export function createCastEditor({
       const { busy, actorId } = cast();
       if (busy !== null) return;
       endName();
+      if (whom === "new" && fullOf(document()) === "actors")
+        return void say(FULL.actors, true);
       made = null;
       dispatch(
         sheetShown({ is: "add", actorId: whom === "open" ? actorId : null }),

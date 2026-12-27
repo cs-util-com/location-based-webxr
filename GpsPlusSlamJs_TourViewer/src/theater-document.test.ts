@@ -13,6 +13,7 @@ import {
   cleanName,
   cutBy,
   freeFrom,
+  fullOf,
   keptTakes,
   lastDropped,
   MOST_ACTORS,
@@ -1611,6 +1612,29 @@ describe("who plays", () => {
     // One that only an undo leads back to costs nothing.
     const other = run([act.actorRemoved({ actorId: "a0" }), adding(99)], full);
     expect(idsIn(other)).toContain("a99");
+  });
+
+  // Why this test matters: another picture takes the place of the one before
+  // it. A play that counts both cannot change any of its figures once it has
+  // as many as it can.
+  it("changes a figure while it has as many as it can, unless that is shared", () => {
+    const adding = (i: number) =>
+      act.actorAdded({
+        ...{ actorId: `a${i}`, name: "A", figure: figure(`f${i}`) },
+      });
+    const full = run(Array.from({ length: MOST_FIGURES }, (_, i) => adding(i)));
+    const another = act.actorRecast({ actorId: "a0", figure: figure("n") });
+    expect(fullOf(full)).toBe("figures");
+    expect(fullOf(full, "a0")).toBeNull();
+    const s = run([another], full);
+    expect(castInUse(s.scene).figures).toHaveLength(MOST_FIGURES);
+    expect(s.scene.actors.find((o) => o.actorId === "a0")?.libraryId).toBe(
+      "own:n",
+    );
+    const twin = { actorId: "twin", name: "Twin", libraryId: "own:f0" };
+    const shared = run([act.actorAdded(twin)], full);
+    expect(fullOf(shared, "a0")).toBe("figures");
+    refuses(shared, another);
   });
 
   // Why this test matters: in AR each of them is a figure in the memory of the

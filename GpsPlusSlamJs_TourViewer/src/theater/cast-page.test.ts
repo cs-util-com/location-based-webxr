@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { theaterBed } from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
+import { MOST_FIGURES } from "./own-figure";
 import { startTheaterPage } from "./theater-page";
 
 HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -56,11 +57,11 @@ async function pickFile(): Promise<void> {
   input.dispatchEvent(new Event("change"));
   await isSheet("name");
 }
-async function addAda(): Promise<void> {
+async function addAda(called = "Ada"): Promise<void> {
   await pickFile();
   const name = $<HTMLInputElement>("#cast-name");
   expect($<HTMLButtonElement>("form button").disabled).toBe(true);
-  name.value = "Ada";
+  name.value = called;
   name.dispatchEvent(new Event("input"));
   $("form").dispatchEvent(new Event("submit", { cancelable: true }));
   await vi.waitFor(() => expect(page().dataset["layer"]).toBe("figure"));
@@ -121,6 +122,26 @@ it("closes one layer with each back gesture", async () => {
   expect(page().hidden).toBe(false);
   history.back();
   await vi.waitFor(() => expect(page().hidden).toBe(true));
+});
+
+it("offers only those who still fit", async () => {
+  click($(".main"));
+  for (let i = 0; i < MOST_FIGURES; i++) {
+    await isSheet("add");
+    await addAda(`Ada ${i}`);
+    click($('[data-does="back"]'));
+    click($(".more"));
+  }
+  await isSheet("add");
+  const tiles = [
+    ...page().querySelectorAll<HTMLElement>(".tiles .choice"),
+  ].filter((tile) => !tile.matches(":disabled, [inert]"));
+  expect(tiles.map((tile) => tile.textContent?.trim())).toEqual([
+    ...["King", "Jester", "Squirrel"],
+  ]);
+  expect($('[data-sheet="add"] .trouble').textContent).toBe(
+    `A play can have ${MOST_FIGURES} figures of its own. King, Jester, and Squirrel still fit.`,
+  );
 });
 
 it("takes the name from the field with a back gesture", async () => {

@@ -190,6 +190,11 @@
 .more:active {
   background: var(--theater-card-open);
 }
+.more:disabled {
+  opacity: 0.5;
+  background: none;
+  cursor: default;
+}
 .nobody {
   position: absolute;
   inset: 0;
@@ -429,7 +434,8 @@
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-.choice:disabled {
+.choice:disabled,
+.choice[inert] {
   opacity: 0.5;
 }
 .choice canvas {

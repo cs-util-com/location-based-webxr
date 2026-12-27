@@ -955,14 +955,19 @@ function setFigure({ scene }: Doc, figure: OwnFigure): void {
 }
 
 /** What a play has as many of as it can: of all who play in it, or of figures
- *  of its own; `null` while somebody drawn by such a figure can be added. */
-export function fullOf({
-  scene,
-  draft,
-}: Pick<TheaterDocumentState, "scene" | "draft">): "actors" | "figures" | null {
-  const inUse = castInUse(scene, draft ? [draft] : []);
+ *  of its own; `null` while somebody drawn by such a figure can be added. With
+ *  `insteadOf` this actor gets another figure: nobody is added then, and the
+ *  figure it has now counts only when somebody else needs it. */
+export function fullOf(
+  { scene, draft }: Pick<TheaterDocumentState, "scene" | "draft">,
+  insteadOf: string | null = null,
+): "actors" | "figures" | null {
+  const others = scene.actors.filter((one) => one.actorId !== insteadOf);
+  const waiting = draft ? [draft] : [];
+  const inUse = castInUse({ ...scene, actors: others }, waiting);
   const { actors, removed = [], figures = [] } = inUse;
-  if (actors.length + removed.length >= MOST_ACTORS) return "actors";
+  const n = actors.length + removed.length;
+  if (insteadOf === null && n >= MOST_ACTORS) return "actors";
   return figures.length >= MOST_FIGURES ? "figures" : null;
 }
 
@@ -971,8 +976,12 @@ export function fullOf({
 type Looks = { readonly libraryId: string } | { readonly figure: OwnFigure };
 
 /** The `libraryId` of `looks`, whose figure the play has from here on; `null`
- *  when it cannot be had. */
-function takeLooks(s: Doc, looks: Looks): string | null {
+ *  when it cannot be had. It is for `actorId`, or for somebody new. */
+function takeLooks(
+  s: Doc,
+  looks: Looks,
+  actorId: string | null = null,
+): string | null {
   const { scene } = s;
   if ("libraryId" in looks) {
     const { libraryId } = looks;
@@ -984,8 +993,7 @@ function takeLooks(s: Doc, looks: Looks): string | null {
   if (figure === null) return null;
   const libraryId = libraryIdOf(figure.figureId);
   if (figureNamed(scene.figures, libraryId)) return null;
-  const { figures = [] } = castInUse(scene, s.draft ? [s.draft] : []);
-  if (figures.length >= MOST_FIGURES) return null;
+  if (fullOf(s, actorId) !== null) return null;
   setFigure(s, figure);
   return libraryId;
 }
@@ -1528,7 +1536,8 @@ const theaterDocumentSlice = createSlice({
       }: PayloadAction<Pick<TheaterActor, "actorId"> & Looks>,
     ) {
       if (!hasActor(s.scene, actorId)) return;
-      recast(s, "figure", actorId, { libraryId: takeLooks(s, looks) });
+      const libraryId = takeLooks(s, looks, actorId);
+      recast(s, "figure", actorId, { libraryId });
     },
     /** Another height, or another place of crown and neck in the picture, for
      *  the own figure of an actor. Whoever else is drawn as it changes too. */

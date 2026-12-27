@@ -5,13 +5,20 @@
  * Sidecar: `cast-view.ts.md`.
  */
 
-import { keptTakes, NEW_SCENE, type SceneStep } from "../theater-document";
+import {
+  fullOf,
+  keptTakes,
+  NEW_SCENE,
+  type SceneStep,
+} from "../theater-document";
 import { called } from "./actor-words";
+import { FULL } from "./add-actor";
 import type { CastRootState, CastState, CastTab } from "./cast-slice";
 import { isCastStep, undoWords } from "./cast-words";
 import { isPainted, sizeIn } from "./characters";
 import { figureNamed, type OwnFigure } from "./own-figure";
 import { startButton, troubleOf, type StartButton } from "./page-button";
+import { inWords } from "./page-view";
 import { count } from "./scene-words";
 import { headphones, NO_AR, openTitle, type OwnPart } from "./start-view";
 
@@ -67,7 +74,10 @@ type SheetView =
       readonly title: string;
       readonly painted: readonly Painted[];
       readonly saved: readonly { readonly id: string; readonly name: string }[];
-      /** Why none of them can be seen; empty for nothing. */
+      /** One more figure of its own fits into the play: only those that the
+       *  page paints can be chosen otherwise. */
+      readonly hasRoom: boolean;
+      /** Why some of them cannot be seen or chosen; empty for nothing. */
       readonly trouble: string;
       readonly isReading: boolean;
     }
@@ -91,6 +101,8 @@ interface CastView {
   readonly said: { readonly text: string; readonly isBad: boolean } | null;
   readonly trouble: ReturnType<typeof troubleOf>;
   readonly stage: readonly CastFigure[];
+  /** One more, beside the main button. */
+  readonly more: StartButton;
   /** The main thing to do. */
   readonly does: "add" | "act";
   readonly main: StartButton;
@@ -163,13 +175,16 @@ const TABS: Readonly<Record<CastTab, string>> = {
 function noticeOf(s: CastRootState, figure: OwnFigure | null): Notice | null {
   const behind = s.cast.behind[figure?.figureId ?? ""] ?? "none";
   if (behind === "plain") {
+    const isFull = fullOf(s.theater.document, s.cast.actorId) !== null;
+    const runs = { is: "cutting", label: "Taking it away" } as const;
+    const text = `So the figure is a rectangle. ${
+      isFull
+        ? `Without it this would be one more figure. ${FULL.figures}`
+        : "The page can take that colour away."
+    }`;
     return {
-      title: "This picture has an even background.",
-      text: "So the figure is a rectangle. The page can take that colour away.",
-      button: button(s, "Take the background away", {
-        is: "cutting",
-        label: "Taking it away",
-      }),
+      ...{ title: "This picture has an even background.", text },
+      button: button(s, "Take the background away", runs, !isFull),
     };
   }
   if (behind === "busy") {
@@ -232,6 +247,12 @@ function sheetView(s: CastRootState): SheetView | null {
     };
   }
   if (sheet.is === "add") {
+    const hasRoom = fullOf(s.theater.document, sheet.actorId) === null;
+    const painted = NEW_SCENE.actors.map((one) => one.name);
+    const trouble = [
+      hasRoom ? "" : `${FULL.figures} ${inWords.format(painted)} still fit.`,
+      library.is === "failed" ? library.why : "",
+    ];
     return {
       is: "add",
       title: sheet.actorId === null ? "Who takes part?" : "Another picture",
@@ -239,7 +260,8 @@ function sheetView(s: CastRootState): SheetView | null {
         ...{ libraryId, name },
       })),
       saved: library.is === "ready" ? library.all : [],
-      trouble: library.is === "failed" ? library.why : "",
+      hasRoom,
+      trouble: trouble.filter(Boolean).join(" "),
       isReading: s.cast.busy === "reading" || s.cast.busy === "changing",
     };
   }
@@ -278,7 +300,9 @@ function saidOf({ page, cast }: CastRootState): CastView["said"] {
 
 function hintOf(s: CastRootState, isEmpty: boolean): string {
   if (isEmpty) return "Text can come later, or never.";
-  if (s.page.hasAr === false) return NO_AR;
+  const full = fullOf(s.theater.document) === "actors" ? FULL.actors : "";
+  if (s.page.hasAr === false) return `${NO_AR} ${full}`.trim();
+  if (full !== "") return full;
   return headphones(s) || "Works without a text: say what comes to your mind.";
 }
 
@@ -304,6 +328,12 @@ export function castView(
     said: saidOf(s),
     trouble: troubleOf(s),
     stage,
+    more: button(
+      s,
+      "Add somebody",
+      null,
+      fullOf(s.theater.document) !== "actors",
+    ),
     does: isEmpty ? "add" : "act",
     main: isEmpty
       ? button(s, "Add somebody")

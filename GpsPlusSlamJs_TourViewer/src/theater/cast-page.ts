@@ -378,6 +378,7 @@ export function createCastPage(
   function drawChoices({
     painted,
     saved,
+    hasRoom,
     trouble: why,
     isReading,
   }: Extract<SheetView, { is: "add" }>): void {
@@ -405,9 +406,12 @@ export function createCastPage(
         tiles.insertBefore(tile, tiles.children[i + 1] ?? last);
       }
     });
+    const builtIn = painted.map(({ libraryId }) => faces.get(libraryId));
     for (const tile of tiles.querySelectorAll("button")) {
-      tile.disabled = isReading;
+      tile.disabled = isReading || !(hasRoom || builtIn.includes(tile));
     }
+    // One that is made there would not fit either.
+    last.toggleAttribute("inert", !hasRoom);
     setLine(elementIn(parts.get("add")!, ".trouble"), why);
   }
   function drawSheet(view: SheetView | null, said: View["said"]): void {
@@ -492,6 +496,8 @@ export function createCastPage(
       setButton(elementIn(trouble, "button"), view.trouble.again);
     }
     main.toggleAttribute("data-empty", view.stage.length === 0);
+    more.disabled = view.more.isDisabled;
+    setText(elementIn(more, "span"), view.more.label);
     setButton(mainButton, view.main);
     const isUnder = sheet !== null;
     const isOnStage = figure === null && !isUnder;

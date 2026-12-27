@@ -6,9 +6,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { storedScene, theaterBed } from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
-import { NEW_SCENE } from "../theater-document";
+import { MOST_ACTORS, NEW_SCENE } from "../theater-document";
 import { castView } from "./cast-view";
-import { figureFile } from "./own-figure";
+import { figureFile, MOST_FIGURES } from "./own-figure";
 import {
   createTheaterDirector,
   type TheaterDirector,
@@ -521,6 +521,134 @@ describe("one who plays", () => {
     expect(look.size.sizeM).toBeCloseTo(1.7);
     await director.cast.takeBehindAway();
     expect(cast().said?.isBad).toBe(true);
+  });
+});
+
+describe("a play with as much as it can have", () => {
+  // Why these tests matter: whoever reads only after the picture and the name
+  // that there is no room has done all of that for nothing. And a picture that
+  // was written before anybody asked takes the room of a recording.
+  const FIGURES = `A play can have ${MOST_FIGURES} figures of its own.`;
+  const pictures = async () =>
+    (await bed.disk.list(sceneId())).files.filter((one) =>
+      one.startsWith("figure-"),
+    );
+  /** All of them drawn by pictures. */
+  async function fill(): Promise<void> {
+    await director.cast.begin();
+    for (let i = 0; i < MOST_FIGURES; i++) await addAda(`Ada ${i}`);
+    await settled();
+    expect(names()).toHaveLength(MOST_FIGURES);
+  }
+
+  it("says before a picture is chosen that only a built-in one fits", async () => {
+    await fill();
+    const { make } = phone.device.castPictures;
+    make.mockClear();
+    director.cast.ask("new");
+    expect(view().sheet).toMatchObject({ hasRoom: false });
+    expect(view().sheet).toHaveProperty(
+      "trouble",
+      expect.stringContaining(FIGURES),
+    );
+    await director.cast.pick({ is: "file", file: file() });
+    expect(cast()).toMatchObject({
+      ...{ busy: null, sheet: { is: "add" } },
+      said: { text: FIGURES, isBad: true },
+    });
+    expect(make).not.toHaveBeenCalled();
+    director.cast.back();
+    await addKing();
+    expect(names().at(-1)).toBe("King");
+    // Another picture for him would be one more.
+    director.cast.ask("open");
+    expect(view().sheet).toMatchObject({ hasRoom: false });
+    await director.cast.pick({ is: "file", file: file() });
+    expect(cast().said?.text).toBe(FIGURES);
+    expect(await pictures()).toHaveLength(MOST_FIGURES);
+  });
+
+  it("changes the picture of one of them", async () => {
+    await fill();
+    const before = scene().actors.at(-1)!;
+    director.cast.ask("open");
+    expect(view().sheet).toMatchObject({ hasRoom: true, trouble: "" });
+    await director.cast.pick({ is: "file", file: file() });
+    expect(cast()).toMatchObject({ sheet: null, said: null });
+    const [last] = scene().actors.slice(-1);
+    expect(last?.libraryId).not.toBe(before.libraryId);
+    await director.cast.takeBehindAway();
+    expect(cast().said).toBeNull();
+    director.cast.undo();
+    director.cast.undo();
+    expect(scene().actors.at(-1)).toEqual(before);
+  });
+
+  it("writes no picture for one whose own figure is needed as well", async () => {
+    // The take in the bin needs Ada and her figure.
+    await director.cast.begin();
+    await addAda();
+    await perform();
+    director.cast.open();
+    director.cast.show(scene().actors[0]!.actorId);
+    director.cast.remove();
+    director.cast.confirmRemove();
+    for (let i = 1; i < MOST_FIGURES; i++) await addAda(`Ada ${i}`);
+    await addKing();
+    await settled();
+    const before = (await pictures()).length;
+    director.cast.ask("open");
+    await director.cast.pick({ is: "file", file: file() });
+    expect(cast().said?.text).toBe(FIGURES);
+    expect(await pictures()).toHaveLength(before);
+  });
+
+  it("offers nobody else once all places are taken, and says why", async () => {
+    await director.cast.begin();
+    const free = "Works without a text: say what comes to your mind.";
+    for (let i = 0; i < MOST_ACTORS; i++) {
+      expect(view().more.isDisabled).toBe(false);
+      await addKing();
+    }
+    director.cast.back();
+    const why = `A play can have ${MOST_ACTORS} characters.`;
+    expect(view()).toMatchObject({ more: { isDisabled: true }, hint: why });
+    director.cast.ask("new");
+    expect(view()).toMatchObject({
+      ...{ sheet: null, said: { text: why, isBad: true } },
+    });
+    // Another picture is nobody else.
+    director.cast.show(scene().actors[0]!.actorId);
+    director.cast.ask("open");
+    await director.cast.pick({ is: "file", file: file() });
+    expect(view().figure?.figure).not.toBeNull();
+    director.cast.back();
+    director.cast.show(scene().actors[1]!.actorId);
+    director.cast.remove();
+    expect(view()).toMatchObject({ more: { isDisabled: false }, hint: free });
+  });
+
+  it("does not offer to cut a figure that somebody else has, too", async () => {
+    phone.device.castPictures.behind.mockResolvedValue("plain");
+    await fill();
+    director.cast.show(scene().actors[0]!.actorId);
+    const offered = () => castView(s)!.figure!.notice!;
+    let s = director.getState();
+    await vi.waitFor(() => {
+      s = director.getState();
+      expect(offered().button).toMatchObject({ isDisabled: false });
+    });
+    const { document } = s.theater;
+    const { actors } = document.scene;
+    const { libraryId } = actors[0]!;
+    const twin = { actorId: "twin", name: "Twin", libraryId };
+    const both = { ...document.scene, actors: [...actors, twin] };
+    s = {
+      ...s,
+      theater: { ...s.theater, document: { ...document, scene: both } },
+    };
+    expect(offered().button).toMatchObject({ isDisabled: true });
+    expect(offered().text).toContain(FIGURES);
   });
 });
 
