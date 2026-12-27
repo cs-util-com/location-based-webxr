@@ -7,7 +7,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 ## Public API
 
 - `pageReducer`, `pageActions`, `PageRootState` (`{ theater, page }`).
-- `ownOf(known, takeId) -> T | undefined` - what `takes` or `lengths` says of a take. A take from a file may be called `constructor`; read by a plain index that would find something every object has.
+- `ownOf(known, takeId) -> T | undefined` - what `takes`, `lengths` or `speeches` says of a take. A take from a file may be called `constructor`; read by a plain index that would find something every object has.
 - `Deletes` - what can be deleted for good: `bin` (takes that are not in the scene), `lost` (recordings that cannot be read), `scene`.
 - `GoingTo` - what the page is on its way to: a scene, a new one, or what is in a file.
 - `TakeStatus` - what came of reading a take:
@@ -31,6 +31,8 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 - `sceneId` is the scene that is open. `scenes` is the list as it was read last: of the open scene the document says more. `goingTo` lasts from a tap to the end of what it began (`scene-cards.ts`), `busy` only over each part of it.
 - `copy` is the last copy that was saved of the open scene (`last-copy.ts`).
 - `hasMore` - what else can be done with the open scene is on show. A question takes its place. `nameDraft` is the name while it is written, not cleaned yet.
+- `askingId` is the same for a scene of the list that this page cannot open; only one of the two is set. `busy` is `listed` while that one is deleted.
+- `speeches` says of each take that was heard what is said in it. Outside of AR no voice is read, and whether words were cropped is asked there.
 - `asking` is the question whether to delete something. It stays over the steps in between, such as saving the file, until it is answered or another scene is opened. A new question forgets what the last step said.
 - `unusable` names the takes whose files are there and cannot be read. Folders in which nobody ever spoke are not among them. `unread` has those that wait in the play, as they were left there: the mark of the last copy and a file that is handed over need more than their names. Both forget what is deleted for good (`unusableGone`). `refused` counts the scene files that were put aside because they hold no scene.
 - `waiting` holds the takes a page left behind that were not offered yet. The one that is offered is the draft of the scene; `undecidedTakes(state)` gives both, in the order in which they are asked about.

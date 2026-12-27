@@ -1,0 +1,236 @@
+/**
+ * Why these tests matter: a person corrects a play by ear. What they pull has
+ * to be stored once and heard at once, and never while a take is made or the
+ * scene is on its way to the disk.
+ */
+import type { UnknownAction } from "@reduxjs/toolkit";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sceneOpened } from "../test-support/speech-play";
+import { theaterDocumentReducer } from "../theater-document";
+import { pageActions, pageReducer, type PageRootState } from "./page-slice";
+import type { ScenePlayer } from "./scene-player";
+import type { SpeechBlocks } from "./speech-lanes";
+import { createSpeechEditor, type SpeechEditor } from "./speech-editor";
+import {
+  theaterReducer,
+  theaterStepped,
+  type FlowEvent,
+} from "./theater-session-slice";
+
+/** The king says two things in the first 6 s, and the jester two in the 6 s
+ *  from second 5 on. */
+const said = [
+  { fromS: 1, toS: 2 },
+  { fromS: 3, toS: 5 },
+];
+const JESTER = { takeId: "j", index: 0 };
+
+let s: PageRootState;
+let editor: SpeechEditor;
+let blocks: SpeechBlocks;
+let calls: string[];
+let shown: UnknownAction | null;
+const changed = vi.fn<() => void>();
+const log = { add: vi.fn() };
+
+const dispatch = (action: UnknownAction): void => {
+  s = {
+    theater: theaterReducer(s.theater, action),
+    page: pageReducer(s.page, action),
+  };
+};
+const step = (event: FlowEvent): boolean => {
+  const before = s.theater;
+  dispatch(theaterStepped(event));
+  return s.theater !== before;
+};
+const document = () => s.theater.document;
+const startOf = (takeId: string) =>
+  document().scene.takes.find((take) => take.takeId === takeId)!.startS;
+const isRead = (takeId: string, status: "ready" | "reading" = "ready") =>
+  dispatch(pageActions.takeRead({ takeId, status }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  calls = [];
+  shown = null;
+  blocks = { k: said, j: said };
+  s = {
+    theater: theaterReducer(undefined, sceneOpened()),
+    page: pageReducer(undefined, { type: "" }),
+  };
+  step({ type: "enter ar" });
+  step({ type: "place" });
+  for (const takeId of ["k", "j"]) isRead(takeId);
+  const player = {
+    speeches: () => blocks,
+    preview: (action: UnknownAction | null) => void (shown = action),
+    pause: () => void calls.push("pause"),
+    seek: (at: number) => void calls.push(`seek ${at.toFixed(2)}`),
+    playAt: (at: number) => void calls.push(`play ${at.toFixed(2)}`),
+  };
+  editor = createSpeechEditor({
+    ...{ state: () => s, dispatch, step, changed, log },
+    player: () => player as unknown as ScenePlayer,
+    begins: () => void calls.push("begins"),
+  });
+});
+
+describe("a speech that is pulled", () => {
+  it("is only shown until the finger lets go, then one step that is heard", () => {
+    const stored = document();
+    const moving = editor.grab(JESTER)!;
+    // All that comes after it goes along, and the king's last word does not.
+    expect(moving.map(({ takeId, index }) => takeId + index)).toEqual([
+      "j0",
+      "j1",
+    ]);
+    expect(editor.pull(-0.5, 0)).toMatchObject({ isStopped: false });
+    expect(editor.pull(-1, 0)).toMatchObject({ isStopped: false, stop: null });
+    expect(document()).toBe(stored);
+    // What the figures are shown is what will be made.
+    const seen = theaterDocumentReducer(stored, shown!);
+    expect(seen.scene.takes[1]!.startS).toBeCloseTo(4, 6);
+    expect(editor.play().lanes[1]!.speeches[0]!.at).toBeCloseTo(5, 6);
+    editor.drop();
+    expect(startOf("j")).toBeCloseTo(4, 6);
+    expect(document().past).toHaveLength(1);
+    expect(shown).toBeNull();
+    expect(changed).toHaveBeenCalledOnce();
+    // The king ends at 4.9: 2 s before that.
+    expect(calls.at(-1)).toBe("play 2.90");
+    expect(calls.filter((call) => call.startsWith("play"))).toHaveLength(1);
+  });
+
+  it("goes to the natural gap when it is near", () => {
+    editor.grab(JESTER);
+    // 1.2 s now: 0.8 s less is the natural one.
+    expect(editor.pull(-0.75, 0.1)).toMatchObject({ isNatural: true });
+    editor.drop();
+    expect(startOf("j")).toBeCloseTo(4.2, 6);
+  });
+
+  it("says who stops it", () => {
+    editor.grab(JESTER);
+    expect(editor.pull(-9, 0)).toEqual({
+      ...{ isNatural: false, isStopped: true },
+      stop: { by: "king", passes: true },
+    });
+  });
+
+  it("is heard again also when nothing came of it", () => {
+    editor.grab(JESTER);
+    editor.drop();
+    expect(document().past).toHaveLength(0);
+    expect(changed).not.toHaveBeenCalled();
+    expect(calls.at(-1)).toMatch(/^play/);
+  });
+
+  it("stays where it was when the finger is taken away", () => {
+    const stored = document();
+    editor.grab(JESTER);
+    editor.pull(-1, 0);
+    editor.letBe();
+    expect(document()).toBe(stored);
+    expect(shown).toBeNull();
+    expect(editor.pull(-1, 0)).toBeNull();
+    editor.drop();
+    expect(document()).toBe(stored);
+  });
+
+  it("lets go of the take at hand, so that an undo is offered", () => {
+    step({ type: "select", takeId: "k" });
+    editor.grab(JESTER);
+    expect(s.theater.session.pickedId).toBeNull();
+  });
+});
+
+it("crops an end, puts it back, and plays its gap", () => {
+  const spot = { ...JESTER, end: "end" } as const;
+  const speech = () => editor.play().lanes[1]!.speeches[0]!;
+  const before = speech();
+  expect(editor.grab(spot)).toEqual([]);
+  editor.pull(-0.4, 0);
+  editor.drop();
+  expect(speech().cutB).toBeCloseTo(0.4, 6);
+  expect(editor.play().lanes[1]!.speeches[1]!.at).toBeCloseTo(8, 6);
+  editor.grab(spot);
+  expect(editor.pull(5, 0)).toMatchObject({ isStopped: true });
+  editor.drop();
+  expect(speech().len).toBeCloseTo(before.len, 6);
+  expect(document().past.map((one) => one.kind)).toEqual(["crop", "crop"]);
+});
+
+describe("an undo", () => {
+  it("is heard at the place that it changed", () => {
+    const heard = vi.fn();
+    editor.onReplay(heard);
+    editor.grab(JESTER);
+    editor.pull(-1, 0);
+    editor.drop();
+    const before = editor.play();
+    const undone = document().past.at(-1)!;
+    step({ type: "undo" });
+    editor.went(undone, before);
+    expect(heard.mock.lastCall![0]).toMatchObject({ spot: JESTER });
+    expect(calls.at(-1)).toBe("play 2.90");
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("of something else plays nothing", () => {
+    const before = editor.play();
+    const kept = { kind: "keep", actorId: "king", changes: [] } as const;
+    editor.went(kept, before);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("nothing is changed", () => {
+  // Why these tests matter: the player shows whatever it is given, in any
+  // state. A take would be recorded against a play that nobody kept.
+  it.each([
+    ["while something is written", () => dispatch(pageActions.begun("zip"))],
+    ["before every take was read", () => isRead("k", "reading")],
+    ["on the way to a next take", () => step({ type: "back" })],
+  ])("%s", (_name, happens) => {
+    step({ type: "choose", actorId: "king", headS: 20 });
+    step({ type: "open" });
+    expect(editor.grab(JESTER)).not.toBeNull();
+    const stored = document();
+    editor.pull(-1, 0);
+    happens();
+    expect(editor.pull(-1.1, 0)).toBeNull();
+    expect(shown).toBeNull();
+    editor.drop();
+    expect(document()).toBe(stored);
+    expect(editor.grab(JESTER)).toBeNull();
+  });
+
+  it("nor heard, when something began while the finger stood still", () => {
+    const stored = document();
+    editor.grab(JESTER);
+    editor.pull(-1, 0);
+    dispatch(pageActions.begun("zip"));
+    calls = [];
+    editor.drop();
+    expect(document()).toBe(stored);
+    expect(shown).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it("where there is no such speech", () => {
+    expect(editor.grab({ takeId: "k", index: 7 })).toBeNull();
+    editor.listen({ takeId: "k", index: 7 });
+    expect(calls).toEqual([]);
+  });
+});
+
+it("gives the same play until something of it changes", () => {
+  // Why this test matters: it is asked for in every frame, and drawn anew
+  // for another one.
+  const play = editor.play();
+  expect(editor.play()).toBe(play);
+  blocks = { ...blocks, j: null };
+  expect(editor.play()).not.toBe(play);
+  expect(editor.play().lanes[1]!.speeches).toEqual([]);
+});

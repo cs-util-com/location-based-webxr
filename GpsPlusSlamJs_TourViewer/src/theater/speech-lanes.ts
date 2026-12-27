@@ -194,6 +194,24 @@ export function lanesOf(
   });
 }
 
+/** Whether words of `take` were cropped. Without what is said in it only a
+ *  rest that lasts as long as it was recorded tells: nothing but a crop makes
+ *  one. */
+export function isCropped(
+  take: ClipTime & { readonly lengthS: number },
+  blocks: readonly SpeechBlock[] | null | undefined,
+): boolean {
+  if (!blocks) {
+    return (take.pauses ?? []).some(
+      ({ fromS, toS, lengthS }) => Math.abs(toS - fromS - lengthS) < ROUNDING_S,
+    );
+  }
+  const whole = { ...take, takeId: "", actorId: "", shownS: take.lengthS };
+  return piecesOf(whole, blocks).some(
+    ({ cutA, cutB }) => cutA + cutB > ROUNDING_S,
+  );
+}
+
 /** The rest before a speech, from voice to voice. */
 export interface Rest {
   /** Below 0 they talk at once. */

@@ -23,6 +23,28 @@ import {
 import { playIn } from "./play-file";
 import { startView } from "./start-view";
 
+// Why this test matters: a word was taken out because nobody should hear it.
+// Whoever gives the file away has to know that it is still in there.
+it("says that cropped words are in the file, only when there are any", () => {
+  const pauses = [{ fromS: 1, toS: 2, lengthS: 1 }];
+  const note = (
+    take: Partial<NewTake>,
+    ...steps: Parameters<typeof pageOf>[0]
+  ) => startView(pageOf(steps, [takeOf("a", take)])).cropNote;
+  expect(note({ pauses })).toBe(
+    "Cropped words stay in the saved file, so that the crop can be taken back.",
+  );
+  expect(note({})).toBe("");
+  const longer = { pauses: [{ fromS: 1, toS: 2, lengthS: 3 }] };
+  expect(note(longer)).toBe("");
+  // Once the take was heard that is known, too.
+  const read = pageActions.takeRead({
+    ...{ takeId: "a", status: "ready" },
+    speeches: [{ fromS: 0.5, toS: 1.6 }],
+  });
+  expect(note(longer, read)).not.toBe("");
+});
+
 describe("the page before AR", () => {
   it("counts what is there, what waits and what cannot be read", () => {
     const s = pageOf(
@@ -582,6 +604,31 @@ describe("the scenes of the phone", () => {
     expect(view(withOthers([foreign])).others[0]?.marks).toEqual([
       "Made by another version of this page",
     ]);
+  });
+
+  // Why this test matters: it cannot be opened, and so not deleted there. It
+  // would stand in the list for good.
+  it("can be deleted there only when this page can never open them", () => {
+    const foreign = { ...listed(OLD, null, "no"), isOtherVersion: true };
+    const all = [foreign, listed(HERE, null, "no")];
+    const { others } = view(withOthers([foreign]));
+    expect(others[0]?.deletes).toMatch(/^Delete ./);
+    const away = view(withOthers([listed(OLD, null, "no")]));
+    expect(away.others[0]?.deletes).toBeNull();
+    const steps = [pageActions.askedOfListed(OLD)];
+    const { question } = view(withOthers(all, undefined, { steps }));
+    expect(question).toMatchObject({
+      title: `Delete "${others[0]!.title}"?`,
+      copied: "",
+      zip: null,
+      yes: { label: "Delete for good", isDisabled: false },
+      no: { label: "Keep it" },
+    });
+    expect(question!.text).toMatch(/cannot show what is in it/);
+    const after = [...steps, pageActions.asked(null)];
+    expect(view(withOthers(all, undefined, { steps: after })).question).toBe(
+      null,
+    );
   });
 
   it("shows the scene that was tapped at once, and the one that was left among the others", () => {

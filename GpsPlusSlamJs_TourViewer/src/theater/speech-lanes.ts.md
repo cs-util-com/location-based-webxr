@@ -12,6 +12,7 @@ What can be taken hold of in a play: for each actor its speeches in the order in
   - A speech is `{ takeId, index, at, len, from, cutA, cutB }`: `at` and `len` in seconds of the scene, `from` the second of its recording, `cutA` and `cutB` what was cropped at its start and end. `takeId` and `index` name it (`SpeechId`).
   - `takes` are `{ takeId, at, len, isRead }`: what is seen of each take. `isRead` is false where nobody knows what is said in it; it has no speeches then.
 - `pauseOf(lanes, speech) -> { pauseS, from, to, after } | null` - the rest before a speech, from voice to voice, and whose voice was the last one; `pauseS` is below 0 where they talk at once. Before the first speech it counts from second 0 and `after` is `null`. `null` for a speech that is in no lane.
+- `isCropped(take, blocks) -> boolean` - whether words of it were cropped. Without `blocks` only a rest that lasts as long as it was recorded tells, since nothing but a crop makes one: `false` is no proof then.
 - For `speech-moves.ts` only: `piecesOf(take, blocks)`, which also has the speeches that are not shown now, `lastSecond(take)`, `endOf(take)`, `ROUNDING_S`.
 - None throws.
 
@@ -32,4 +33,4 @@ pauseOf(lanes, { takeId, index: 1 })?.pauseS;
 
 ## Tests
 
-- `speech-lanes.test.ts` - several takes in one lane, one that cannot be read, crops, a cut and a replaced take while another waits, the rest before a speech, and over any play the same rest as on the prototype page, whose `edit.js` is run in the test.
+- `speech-lanes.test.ts` - several takes in one lane, one that cannot be read, crops, a cut and a replaced take while another waits, the rest before a speech, whether words were cropped, and over any play the same rest as on the prototype page, whose `edit.js` is run in the test.

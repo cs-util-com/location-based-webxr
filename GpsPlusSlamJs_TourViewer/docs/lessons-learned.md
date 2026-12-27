@@ -233,3 +233,22 @@ add after a surprise.
 - Rule: a new action of `theater-document.ts` needs its line in `isTimely`,
   with the states in which it may happen, and a test through
   `theaterReducer`.
+
+## The click after a held finger is told of the box that holds it
+
+- `setPointerCapture` sends every later event of a finger to the box that
+  holds it, the click at its end included. The strip of the theater holds a
+  finger from the start, so that it is not lost when a block under it is drawn
+  anew: the blocks, pins and speeches in it hear no click then.
+- Rule: what a finger met is looked up when it comes down and remembered for
+  the click (`tapped` in `src/theater/strip-fingers.ts`). A finger that rests
+  long ends without a click, so whatever waits for one needs a time limit. A
+  test that only calls `click()` sees neither.
+
+## A higher strip takes the room away from the figure
+
+- In AR everything stacks up from the lower edge. When the strip of the
+  theater grew by 70 px, its own specs passed, and the dock lay over the
+  figure on a phone held sideways and the voice sheet over it upright.
+- Rule: after a change of a height at the lower edge, run all of the
+  `theater*.spec.js`, also those of the parts that were not touched.

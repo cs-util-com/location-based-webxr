@@ -13,11 +13,7 @@ import {
   takeOf,
 } from "../test-support/page-state";
 import { withTake } from "../test-support/theater-bed";
-import {
-  pageActions,
-  type pageReducer,
-  type PageRootState,
-} from "./page-slice";
+import { pageActions, pageReducer, type PageRootState } from "./page-slice";
 import { dockView, playedTakes, stripModel, takingView } from "./page-view";
 import { bubbleView, refusalOf, selectedOf, waitWords } from "./pin-view";
 import {
@@ -874,6 +870,31 @@ describe("the strip", () => {
     expect(stripModel(pageOf(CHOSEN)).canOpen).toBe(true);
     // A take that waits for its decision comes first.
     expect(stripModel(pageOf(RECORDED)).canOpen).toBe(false);
+  });
+
+  // Why this test matters: a take that is not read yet has no speeches. It
+  // would be moved as a whole, and nobody could tell why.
+  it("lets speeches be changed once every take was read, and nobody is busy", () => {
+    const { takeRead, begun } = pageActions;
+    const old = [takeOf("a"), takeOf("j", { actorId: "jester" })];
+    const page = (s: PageRootState, ...actions: PageAction[]) => ({
+      ...s,
+      page: actions.reduce(pageReducer, s.page),
+    });
+    const isRead = (takeId: string, status: "ready" | "missing" | "reading") =>
+      takeRead({ takeId, status });
+    const canEdit = (s: PageRootState): boolean => stripModel(s).canEdit;
+    const some = page(pageOf(IN_AR, old), isRead("a", "ready"));
+    expect(canEdit(some)).toBe(false);
+    expect(canEdit(page(some, isRead("j", "reading")))).toBe(false);
+    // One whose files are gone is known, too.
+    const all = page(some, isRead("j", "missing"));
+    expect(canEdit(all)).toBe(true);
+    expect(canEdit(page(all, begun("zip")))).toBe(false);
+    const ready = pageOf(CHOSEN, old);
+    expect(canEdit({ ...ready, page: all.page })).toBe(false);
+    const waits = page(pageOf(RECORDED), isRead("new", "ready"));
+    expect(canEdit(waits)).toBe(true);
   });
 });
 

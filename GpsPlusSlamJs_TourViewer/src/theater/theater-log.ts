@@ -97,6 +97,7 @@ const ENTRIES = {
   },
   "room gesture": { actorId: "text", changes: "text", isMade: "flag" },
   "pin changed": { words: "text", sceneS: "number" },
+  "speech changed": { takeId: "text", end: "text", byS: "number" },
   "voice changed": {
     actorId: "text",
     pitch: "number",

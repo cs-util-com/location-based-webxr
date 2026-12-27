@@ -116,11 +116,24 @@ export function createStartPage(
       button,
       onTap(() => void cards.open(sceneId)),
     );
+    const remove = doc.createElement("button");
+    remove.type = "button";
+    remove.className = "btn btn--prose";
+    remove.textContent = "Delete";
+    hear(
+      remove,
+      onTap(() => cards.askToDelete(sceneId)),
+    );
     item.append(button);
     const line = (tag: string, className: string, text: string) =>
       Object.assign(doc.createElement(tag), { className, textContent: text });
     const draw = whenChanged((view: TileView) => {
-      button.disabled = view.isDisabled;
+      button.disabled = remove.disabled = view.isDisabled;
+      if (view.deletes === null) remove.remove();
+      else {
+        remove.setAttribute("aria-label", view.deletes);
+        item.append(remove);
+      }
       const lines = [
         line("strong", "", view.title),
         line("span", "length", view.length),
@@ -175,7 +188,8 @@ export function createStartPage(
     if (shown.question !== null) director.ask(null);
     else if (shown.more !== null) cards.more(false);
   }
-  function drawMore({ more: view, zipNote, deletes: offers, log }: StartView) {
+  function drawMore(shownView: StartView) {
+    const { more: view, zipNote, deletes: offers, log } = shownView;
     more.hidden = view === null;
     if (view === null) return;
     setText($("#more-title"), view.title);
@@ -183,6 +197,7 @@ export function createStartPage(
     if (name.value !== view.name) name.value = view.name;
     name.placeholder = view.unnamed;
     setText($("#zip-note"), zipNote);
+    setLine($("#crop-note"), shownView.cropNote);
     $("#in-copy").hidden = zipNote === "";
     for (const asks of ["bin", "lost", "scene"] as const) {
       const offer = offers.find((one) => one.asks === asks) ?? null;

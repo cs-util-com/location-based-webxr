@@ -27,9 +27,11 @@ import { PLAIN, type StageColours } from "./stage-colours";
 import { mutePress } from "./mutes";
 import { nameTapOf, OPEN, selectedOf, sheetOf } from "./pin-view";
 import { createSheetEditor, type SheetEditor } from "./sheet-editor";
+import { createSpeechEditor, type SpeechEditor } from "./speech-editor";
 import { createSceneCards, type SceneCards } from "./scene-cards";
 import { createSceneKeeper, type SceneShelf } from "./scene-keeper";
 import { createScenePlayer, type ScenePlayer } from "./scene-player";
+import { createSceneRemoval } from "./scene-removal";
 import { createTakeMaker, micWords, type TakeMaker } from "./take-maker";
 import type { TheaterDevice } from "./theater-device";
 import { createTheaterLog, errorFields } from "./theater-log";
@@ -71,6 +73,12 @@ export interface TheaterDirector {
   /** How loud the recorded voice of a take is, once it was read. */
   loudnessOf: ScenePlayer["loudnessOf"];
   playPause(): void;
+  /** Stands still for a finger on the strip; gives whether it played. */
+  hold(): boolean;
+  /** Plays from exactly `s`. */
+  playAt(s: number): void;
+  /** When each voice speaks, changed by hand. */
+  readonly speech: Omit<SpeechEditor, "went">;
   headS(): number;
   isPlaying(): boolean;
   /** Figures that are put elsewhere by hand. */
@@ -284,6 +292,12 @@ export function createTheaterDirector(
 
   const cards = createSceneCards({
     shelf: keeper.scenes,
+    async remove(sceneId) {
+      const { locks } = device;
+      const files = await device.files();
+      return createSceneRemoval({ files, locks, log }).removeForeign(sceneId);
+    },
+    log,
     state: getState,
     dispatch,
   });
@@ -314,6 +328,21 @@ export function createTheaterDirector(
     dispatch,
     player: () => player,
     changed: written,
+    log,
+  });
+
+  /** What a hand does in the room, and what was said about it, is over. */
+  const moves = (): void => {
+    room.cancel();
+    hand.moved();
+  };
+  const speech = createSpeechEditor({
+    state: getState,
+    dispatch,
+    step,
+    player: () => player,
+    changed: written,
+    begins: moves,
     log,
   });
 
@@ -430,7 +459,8 @@ export function createTheaterDirector(
       log,
       onStatus(takeId, status, recordedS) {
         const length = recordedS === undefined ? {} : { recordedS };
-        dispatch(pageActions.takeRead({ takeId, status, ...length }));
+        const speeches = player?.speeches()[takeId] ?? null;
+        dispatch(pageActions.takeRead({ takeId, status, speeches, ...length }));
       },
       openWorkshop: device.openWorkshop,
       onMaking: (actorIds) => dispatch(pageActions.makingVoices(actorIds)),
@@ -500,12 +530,15 @@ export function createTheaterDirector(
     if (step({ type: "move stage" })) aim();
   }
 
-  /** Undoes or does again, and goes to a pin that this changed. */
+  /** Undoes or does again, and goes to a pin that this changed, or plays the
+   *  speech. */
   function history(type: "undo" | "redo"): void {
     const { past, future } = theater().document;
     const changed = (type === "undo" ? past : future).at(-1);
+    const before = speech.play();
     if (!step({ type }) || changed === undefined) return;
     hand.went(changed, type === "undo" ? "undone" : "redone");
+    speech.went(changed, before);
   }
 
   /** A button beside the word that the recordings may be cleared was tapped:
@@ -577,8 +610,7 @@ export function createTheaterDirector(
     start,
     act: (id) => tapped(does[id]),
     seek(s, isHeld) {
-      room.cancel();
-      hand.moved();
+      moves();
       player?.seek(s, isHeld);
     },
     select: (takeId) =>
@@ -610,10 +642,15 @@ export function createTheaterDirector(
         hand.paused();
         return;
       }
-      room.cancel();
-      hand.moved();
+      moves();
       player.play();
     },
+    hold: () => player?.hold() ?? false,
+    playAt(s) {
+      moves();
+      player?.playAt(s);
+    },
+    speech,
     headS,
     isPlaying: () => player?.isPlaying() ?? false,
     hand: {
@@ -642,7 +679,8 @@ export function createTheaterDirector(
       dispatch(pageActions.asked(what));
     },
     async confirm() {
-      const { asking } = getState().page;
+      const { asking, askingId } = getState().page;
+      if (askingId !== null) return cards.deleteAsked();
       await keeper.confirm();
       if (asking !== null) await cards.refresh();
     },

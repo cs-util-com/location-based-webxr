@@ -18,6 +18,7 @@ Draws `start-view.ts` into `#start-page` of `theater.html` and hands on what is 
 - What was said stands on the page and in the dialog, since the page behind that is out of reach. What only says how things are is there for a screen reader alone.
 - A tile that is tapped is seen going to the top (view transitions), not where less motion is asked for or the browser has none. A change that comes meanwhile is drawn with it.
 - A tile is made once for each scene and drawn again only when it changed. The focus goes to the card when the tile that had it is gone.
+- A tile has a button of its own below it only where its scene can be deleted there.
 - The same file can be chosen twice in a row.
 - The name is written into the store with each letter and into the scene when the dialog is put away; Escape in the field takes it back.
 

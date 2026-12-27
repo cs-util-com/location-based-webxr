@@ -123,6 +123,12 @@ export interface ScenePlayer {
    *  the sheet of a character is open, only where its takes are, again and
    *  again. */
   play(): void;
+  /** Plays from exactly `s` to the end of the scene, as soon as the takes are
+   *  read, also while a take waits; with an open sheet up to the end of the
+   *  next take of its character. */
+  playAt(s: number): void;
+  /** Stands still for a finger. Gives whether it played, or was about to. */
+  hold(): boolean;
   /** Wakes the sound, and resolves when every take of the scene is read.
    *  Never rejects. */
   ready(): Promise<void>;
@@ -416,23 +422,24 @@ export function createScenePlayer({
     await Promise.all(needed.map((take) => shelf.statusOf(take.takeId)));
   };
 
-  async function play(isSkipped = true): Promise<void> {
+  /** `isWhole`: up to the end of the scene, also while a take waits. */
+  async function play(isSkipped = true, isWhole = false): Promise<void> {
     const mine = ask();
     isWaiting = true;
     wake();
     await allRead();
     if (mine !== asked) return;
     isWaiting = false;
-    playFrom(headS(), isSkipped);
+    playFrom(headS(), isSkipped, isWhole);
   }
 
   /** Plays from `nowS`, or from the start when that is at the end. With an
    *  open sheet up to the end of the next take of its character, after which
    *  `frame` asks for the one that follows: `isSkipped` leaves out what lies
    *  between them. */
-  function playFrom(nowS: number, isSkipped = false): void {
+  function playFrom(nowS: number, isSkipped = false, isWhole = false): void {
     const takes = playedTakes(seen());
-    const { draft } = seen().theater.document;
+    const draft = isWhole ? null : seen().theater.document.draft;
     const sheetId = sheetOf(seen());
     const own = takes
       .filter((take) => take.actorId === sheetId)
@@ -811,6 +818,17 @@ export function createScenePlayer({
     pause,
     seek,
     play: () => void play(),
+    playAt(s) {
+      ask();
+      sound.seek(s);
+      show.jump();
+      void play(false, true);
+    },
+    hold() {
+      const wasOn = isWaiting || sound.isPlaying();
+      pause();
+      return wasOn;
+    },
     async ready() {
       wake();
       await allRead();
