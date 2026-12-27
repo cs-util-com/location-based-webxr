@@ -58,7 +58,11 @@ export function whyNoFigure(
     return "Takes are being deleted. Try again in a moment.";
   }
   if (!mayCast(s)) {
-    return "Nobody can be added now. Finish what you do in AR first.";
+    const what =
+      insteadOf === null
+        ? "Nobody can be added"
+        : "The picture cannot be changed";
+    return `${what} now. Finish what you do in AR first.`;
   }
   const full = fullOf(s.document, insteadOf);
   return full === null ? null : FULL[full];
