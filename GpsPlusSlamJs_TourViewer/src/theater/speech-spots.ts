@@ -77,7 +77,7 @@ export function changedSpot(
 }
 
 /** Seconds as they are read beside a gap: `0.4 s`. */
-export const secondsText = (s: number): string =>
+const secondsText = (s: number): string =>
   `${Math.max(0, s).toFixed(1)}\u00a0s`;
 
 /** Why a pull went no further: the actor who allowed no more. */

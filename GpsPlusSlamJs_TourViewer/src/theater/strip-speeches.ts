@@ -41,7 +41,7 @@ export interface HeldSpot {
 }
 
 /** What is marked in the play. */
-export interface Marks {
+interface Marks {
   /** The speech with handles. */
   readonly picked: SpeechId | null;
   readonly held: HeldSpot | null;
