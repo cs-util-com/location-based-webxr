@@ -8,7 +8,8 @@ What a take stores of a run through a script. One tape runs the whole time, so f
 
 - `spokenOf(run, ending = "all") -> SpokenTake`
   - `lines` - `SpokenLine[]`, the own lines that play, in seconds of the tape.
-  - `rests` - `{ fromS, toS, lengthS }[]`, the `pauses` of a clip that plays the tape from its second 0. Empty when nothing was waited for or repeated.
+  - `fromS` - the second of the tape with which that clip begins. It has to be given to the clip, or its rests are elsewhere.
+  - `rests` - `{ fromS, toS, lengthS }[]`, the `pauses` of the clip. Empty when nothing was waited for or repeated.
   - `lengthS` - how long that clip lasts, to the end of the last own line. The caller has to end it there: behind it the tape may hold a try that counts for nothing.
   - `newer` - later tries of lines that play with an older one, see below.
   - `leftOut` - lines that were said and do not play at all.
@@ -22,6 +23,7 @@ What a take stores of a run through a script. One tape runs the whole time, so f
 - **A half line** (`isHalf`), which was begun and left, plays when it is the last one, but not where a newer line would have to play with an older try for it. Then it is in `leftOut`.
 - **Failed tries** are left out from the end of what was heard before them to the start of the try that counts.
 - **Waiting** is quiet: while somebody speaks nothing is left out. Quiet of more than 0.45 s lasts 0.4 s (`NATURAL_S`); shorter quiet stays as it was, since nobody hears the difference. A line that nobody has recorded counts as spoken, so there is room for it.
+- **The wait before the first voice** is no rest that is made shorter: the clip begins that much later on the tape. A figure would otherwise glide in from where the actor stood when the tape began. What is left of the wait is a rest of the length it was recorded with, so a knock in it is not heard. At the end nothing of the kind is needed: the clip ends with the last own voice, and no rest lies behind it.
 - **What was heard keeps its pace.** A rest reaches from one voice to the next, also to those of others, so the movement while listening fits what was heard.
 - **A line that cut in** lies over the voice as it did on the tape. When it came only after that voice had ended, the quiet between them is a wait like any other.
 
@@ -41,8 +43,8 @@ What a take stores of a run through a script. One tape runs the whole time, so f
 ## Example
 
 ```ts
-const { lines, rests, lengthS } = spokenOf(run);
-const clip = { startS, lengthS, pauses: rests };
+const { lines, fromS, rests, lengthS } = spokenOf(run);
+const clip = { startS, fromS, lengthS, pauses: rests };
 for (const { lineId, atS } of heardOf(run)) place(lineId, startS + atS);
 ```
 

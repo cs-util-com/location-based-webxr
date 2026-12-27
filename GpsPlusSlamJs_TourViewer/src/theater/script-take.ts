@@ -29,7 +29,9 @@ const NO_REST_S = 0.001;
 export interface SpokenTake {
   /** The own lines that play, in order; seconds of the tape. */
   readonly lines: readonly SpokenLine[];
-  /** As the pauses of a clip that plays the tape from its second 0. */
+  /** The second of the tape with which the clip begins. */
+  readonly fromS: number;
+  /** As the pauses of that clip. */
   readonly rests: readonly Pause[];
   /** How long that clip lasts: to the end of the last own line. Behind it
    *  there may be tries that count for nothing. */
@@ -120,6 +122,18 @@ function untrimmed(run: ScriptRun, chosen: readonly Said[]): number[] {
   });
 }
 
+/** Where the clip begins, and its rests. A wait before the first voice is not
+ *  a rest that was made shorter: the clip begins so much before that voice,
+ *  and nobody sees where the actor was until then. It stays a rest, which
+ *  keeps it quiet. */
+function begunLate(rests: readonly Pause[]) {
+  const [first, ...others] = rests;
+  if (first === undefined || first.fromS > 0) return { fromS: 0, rests };
+  const { toS } = first;
+  const fromS = Math.max(0, toS - first.lengthS);
+  return { fromS, rests: [{ fromS, toS, lengthS: toS - fromS }, ...others] };
+}
+
 function layOut(run: ScriptRun, ending: TakeEnding) {
   const chosen = chosenOf(run, ending);
   const rests: Pause[] = [];
@@ -164,7 +178,8 @@ function layOut(run: ScriptRun, ending: TakeEnding) {
     }
   });
   const { lengthS } = ended;
-  return { chosen, rests: rests.slice(0, ended.rests), lengthS, heard };
+  const begun = begunLate(rests.slice(0, ended.rests));
+  return { chosen, ...begun, lengthS, heard };
 }
 
 const spoken = (run: ScriptRun, one: OwnSaid): SpokenLine => {
@@ -178,7 +193,7 @@ export function spokenOf(
   run: ScriptRun,
   ending: TakeEnding = "all",
 ): SpokenTake {
-  const { chosen, rests, lengthS } = layOut(run, ending);
+  const { chosen, fromS, rests, lengthS } = layOut(run, ending);
   const own = chosen.filter((one) => one.role === "own");
   const playing = new Map(own.map(({ index, beganS }) => [index, beganS]));
   const kept = ownKept(run);
@@ -189,7 +204,7 @@ export function spokenOf(
   const linesOf = (all: readonly OwnSaid[]) =>
     all.map((one) => spoken(run, one));
   return {
-    ...{ rests, lengthS, lines: linesOf(own) },
+    ...{ fromS, rests, lengthS, lines: linesOf(own) },
     ...{ newer: linesOf(newer), leftOut: linesOf(leftOut) },
   };
 }

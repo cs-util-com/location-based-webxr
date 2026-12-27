@@ -6,7 +6,14 @@
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { pausesIn, sceneSecond, stretchesOf } from "./clip-time";
+import {
+  pausesIn,
+  sceneSecond,
+  stretchesOf,
+  takeSecondAfter,
+} from "./clip-time";
+import type { PlacedFigure } from "./figure-place";
+import { inRests } from "./rest-motion";
 import { heardOf, spokenOf } from "./script-take";
 import {
   BREATH_S,
@@ -87,10 +94,11 @@ describe("what a take stores", () => {
 
   it("makes each wait as short as an answer, and no voice", () => {
     const run = after(runOf("ovo"), ["said", 7, 3, 5], ["said", 20, 12, 13]);
-    const { rests, lengthS } = spokenOf(run);
+    const { fromS, rests, lengthS } = spokenOf(run);
+    expect(fromS).toBeCloseTo(3 - NATURAL_S, 9);
     // The first word; from the last word over the tap to the voice; the voice.
     expect(rests).toEqual([
-      { fromS: 0, toS: 3, lengthS: expect.closeTo(NATURAL_S, 9) },
+      { fromS, toS: 3, lengthS: 3 - fromS },
       { fromS: 5, toS: 7 + BREATH_S, lengthS: expect.closeTo(NATURAL_S, 9) },
       { fromS: 9.35, toS: 12, lengthS: expect.closeTo(NATURAL_S, 9) },
     ]);
@@ -106,11 +114,10 @@ describe("what a take stores", () => {
       ["said", 5.05, 3.2, 5],
       ["tick", 9],
     );
-    const { lines, rests, lengthS } = spokenOf(run);
+    const { lines, fromS, rests, lengthS } = spokenOf(run);
     expect(lines).toMatchObject([{ fromS: 3.2, toS: 5 }]);
-    expect(rests).toEqual([
-      { fromS: 0, toS: 3.2, lengthS: expect.closeTo(0.2, 9) },
-    ]);
+    expect(fromS).toBeCloseTo(3, 9);
+    expect(rests).toEqual([{ fromS, toS: 3.2, lengthS: 3.2 - fromS }]);
     expect(lengthS).toBeCloseTo(2, 9);
     expect(heardOf(run)[0]!.atS).toBeCloseTo(2.4, 9);
   });
@@ -119,12 +126,31 @@ describe("what a take stores", () => {
   // one must not make another one of every rest behind it.
   it("leaves out all that was before the first voice", () => {
     const run = after(runOf("vo", 5), ["said", 9, 7.2, 8.9]);
-    const rests = [{ fromS: 0, toS: 5, lengthS: 0.001 }];
-    expect(spokenOf(run)).toMatchObject({
-      rests,
-      lengthS: expect.closeTo(3.901, 9),
-    });
+    const { fromS, rests, lengthS } = spokenOf(run);
+    expect(fromS).toBe(4.999);
+    expect(rests).toEqual([{ fromS, toS: 5, lengthS: 5 - fromS }]);
+    expect(lengthS).toBeCloseTo(3.901, 9);
     expect(heardOf(run)[0]!.atS).toBe(0.001);
+  });
+
+  // Why this test matters: whoever walked to the place before the first word
+  // must not be seen gliding there while it is spoken.
+  it("begins where the actor stood then, not where the tape began", () => {
+    const walked = (t: number): PlacedFigure => ({
+      feet: [Math.min(t, 5), 0, 0],
+      head: { position: [0, 1.4, 0], rotation: [0, 0, 0, 1] },
+    });
+    for (const first of [
+      after(runOf("vo", 5), ["said", 9, 7.2, 8.9]),
+      after(runOf("oo"), ["said", 9, 6, 8.9]),
+    ]) {
+      const { fromS, rests: pauses, lengthS } = spokenOf(first);
+      const seen = inRests(walked, { fromS, pauses });
+      for (let s = 0; s < lengthS; s += 0.05) {
+        const t = takeSecondAfter({ fromS, pauses }, s);
+        expect(seen(t).placed!.feet[0]).toBeCloseTo(5, 2);
+      }
+    }
   });
 
   it("has a cut-in where it was, however long the others waited", () => {
@@ -136,9 +162,12 @@ describe("what a take stores", () => {
       ["said", 10.9, 10.45, 10.8],
       ["tick", 30],
     );
-    const { rests, lines } = spokenOf(run);
+    const { fromS, rests, lines } = spokenOf(run);
     const [first, second] = heardOf(run);
-    const at = sceneSecond({ startS: 0, pauses: rests }, lines[1]!.fromS);
+    const at = sceneSecond(
+      { startS: 0, fromS, pauses: rests },
+      lines[1]!.fromS,
+    );
     expect(at - first!.atS).toBeCloseTo(1.1, 9);
     expect(second!.atS).toBeCloseTo(first!.atS + 2 + BREATH_S, 9);
   });
@@ -232,7 +261,8 @@ describe("what a take stores", () => {
 
   it("stores nothing of a run in which nothing was said", () => {
     const nothing = {
-      ...{ lines: [], rests: [], lengthS: 0, newer: [], leftOut: [] },
+      ...{ lines: [], fromS: 0, rests: [], lengthS: 0 },
+      ...{ newer: [], leftOut: [] },
     };
     expect(spokenOf(runOf("ov"))).toEqual(nothing);
     const others = after(runOf("vso", 5), ["tick", 100]);
@@ -322,7 +352,8 @@ describe("any run at all", () => {
       fc.assert(
         fc.property(walks, ([play, startS, steps]) => {
           const run = walk(play, startS, steps);
-          const { lines, rests, lengthS, newer, leftOut } = spokenOf(run, how);
+          const take = spokenOf(run, how);
+          const { lines, fromS: beginS, rests, lengthS, newer, leftOut } = take;
           const heard = heardOf(run, how);
           seen.newer += newer.length;
           seen.leftOut += leftOut.length;
@@ -355,18 +386,22 @@ describe("any run at all", () => {
           expect(pausesIn(rests)).toEqual(rests);
 
           // Whole: in one stretch that plays as fast as it was recorded.
-          const clip = { startS: 0, pauses: rests };
+          const clip = { startS: 0, fromS: beginS, pauses: rests };
+          // It begins with nothing that is hurried through or left out.
+          const first = rests.find(({ fromS }) => fromS <= beginS);
+          if (first) expect(first.lengthS).toBe(first.toS - beginS);
           const stretches = stretchesOf(clip, lengthS);
           const at = lines.map(({ fromS, toS }) => {
-            const beginS = sceneSecond(clip, fromS);
-            expect(sceneSecond(clip, toS) - beginS).toBeCloseTo(toS - fromS, 6);
+            const atS = sceneSecond(clip, fromS);
+            expect(sceneSecond(clip, toS) - atS).toBeCloseTo(toS - fromS, 6);
             expect(
               stretches.some(
-                ({ takeS, atS, untilS }) =>
-                  takeS <= fromS + 1e-6 && takeS + untilS - atS >= toS - 1e-6,
+                (one) =>
+                  one.takeS <= fromS + 1e-6 &&
+                  one.takeS + one.untilS - one.atS >= toS - 1e-6,
               ),
             ).toBe(true);
-            return { fromS: beginS, toS: beginS + toS - fromS };
+            return { fromS: atS, toS: atS + toS - fromS };
           });
           at.forEach((one, i) => {
             expect(one.fromS).toBeGreaterThanOrEqual(
