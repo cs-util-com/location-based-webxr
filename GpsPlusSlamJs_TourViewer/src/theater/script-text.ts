@@ -216,23 +216,42 @@ function looksLikeName(
   return isOne ? "yes" : "maybe";
 }
 
+/** What was put around a line: each run of one sign for bold, or one quote. */
+const LAYER = new RegExp(String.raw`\*+|_+|\`+|[${QUOTES}]`, "g");
+const ONE_QUOTES = "'‘’‚‹›";
+/** Not an apostrophe. */
+const ONE_QUOTE = new RegExp(
+  String.raw`(?<!\p{L})[${ONE_QUOTES}]|[${ONE_QUOTES}](?!\p{L})`,
+  "u",
+);
+const TWO_QUOTE = /["“”„‟«»]/;
+
+/** Whether `text` ends what `layer` opened; quotes come in all pairs. */
+const isEndedIn = (layer: string, text: string): boolean => {
+  if (!QUOTES.includes(layer)) return text.includes(layer);
+  return (ONE_QUOTES.includes(layer) ? ONE_QUOTE : TWO_QUOTE).test(text);
+};
+
 /** `rest` behind the colon without the end of what was opened before the
- *  name: `**Ada:** Yes`, or `"Ada: Yes"`. */
+ *  name: `**Ada:** Yes`, `"Ada: Yes"`, or both. */
 function wordsBehind(rest: string, head: string): string {
-  const words = oneLine(rest);
-  const open = head.trim();
-  const bold = /^[*_`]+/.exec(open)?.[0] ?? "";
-  if (bold !== "" && !open.includes(bold, bold.length)) {
-    if (words.startsWith(bold)) return oneLine(words.slice(bold.length));
-    if (words.endsWith(bold)) return oneLine(words.slice(0, -bold.length));
+  let words = oneLine(rest);
+  const begin = bareStart(head);
+  const name = head.slice(begin);
+  // From the outside to the inside.
+  const open = (head.slice(0, begin).match(LAYER) ?? []).filter(
+    (layer) => !isEndedIn(layer, name),
+  );
+  for (let layer = open.at(-1); layer !== undefined; layer = open.at(-1)) {
+    if (QUOTES.includes(layer) || !words.startsWith(layer)) break;
+    words = oneLine(words.slice(layer.length));
+    open.pop();
   }
-  const isQuote = (c: string | undefined): boolean =>
-    c !== undefined && QUOTES.includes(c);
-  const isWhole =
-    isQuote(open[0]) &&
-    ![...open.slice(1)].some(isQuote) &&
-    isQuote(words.at(-1));
-  return isWhole ? oneLine(words.slice(0, -1)) : words;
+  for (const layer of open) {
+    const end = words.slice(-(QUOTES.includes(layer) ? 1 : layer.length));
+    if (isEndedIn(layer, end)) words = oneLine(words.slice(0, -end.length));
+  }
+  return words;
 }
 
 interface Known {
@@ -446,11 +465,18 @@ export function textOf(
         : (labels.get(line.actorId) ?? line.actorId),
     );
     const note = oneLine(line.note ?? "");
-    let head = note === "" ? name : `${name} (${note})`;
     // Somebody else may have the name with this note behind it.
-    const read = note === "" ? null : knownIn(`${head}:`, names, false);
-    if (read && read.actorId !== names.actorIds.get(nameKey(name)))
-      head = `${name} ( ${note} )`;
+    const isOther = (head: string): boolean => {
+      const read = knownIn(`${head}:`, names, false);
+      return !!read && read.actorId !== names.actorIds.get(nameKey(name));
+    };
+    const heads = [`(${note})`, `( ${note} )`, `[${note}]`, `[ ${note} ]`].map(
+      (one) => `${name} ${one}`,
+    );
+    const head =
+      note === ""
+        ? name
+        : (heads.find((one) => !isOther(one)) ?? `${name} ( ${note} )`);
     return `${head}: ${oneLine(line.text)}`.trim();
   };
   return parts

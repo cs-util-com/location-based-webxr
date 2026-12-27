@@ -33,7 +33,7 @@ A script as people write it, `Name: words` line by line, and the parts of a play
 - **What only may be a name,** longer ones up to 80 characters or `Well, listen: no`, stays with the line above and is told in `doubtful`. The rest before a colon is an ordinary sentence.
 - **The time of a message** before a name is taken off: `[12.03.24, 10:30:15] Ada: `, `12.03.24, 10:30 - Ada: `, `3/12/24, 10:30 PM - Ada: `, `10:32 Ada: `, with points, slashes or dashes in the date. A row with a date and no name is the chat's own and goes to `nobody`. A time within words stays, and so does one before `Uhr`.
 - **Marks that nobody sees** (zero width, direction of writing, byte order) are taken out. The two that join signs stay within emoji and in the scripts that need them.
-- **Taken off:** Windows line ends, tabs, `>`, bullets and numbers before a name, quotes around a whole line, and Markdown bold, italics or quotes around a name. What is within the words stays, bold and quotes too.
+- **Taken off:** Windows line ends, tabs, `>`, bullets and numbers before a name, quotes and Markdown bold or italics around a whole line or a name, also within each other. An apostrophe, as in `O'Brien`, ends no quote. What is within the words stays, bold and quotes too.
 
 ## Invariants & assumptions
 
@@ -43,7 +43,7 @@ A script as people write it, `Name: words` line by line, and the parts of a play
 - `to` and `pauseS` of a stored line are not in the text; `script-ids.ts` keeps them.
 - A name with a colon in it is found, but when another name is all that is before that colon, that one is taken.
 - A note with unequal brackets is read back up to 300 characters; a longer one only when its brackets match. One with a colon outside of its own brackets, `a) b: (c`, is not read back: such a note comes only from a file made by hand.
-- Where a stored note would make the name of somebody else, `textOf` writes spaces within its brackets: `King ( old ): `.
+- Where a stored note would make the name of somebody else, `textOf` writes spaces within its brackets, `King ( old ): `, or square ones when that is somebody's name too. When all four ways are names it writes the first of these, and the line goes to another figure.
 - Not known: exports that write the name and the time on a row of their own, and marks such as `~` before a name.
 - **What a play may hold can be read,** or nobody could change it any more: `tooMuchIn` of `play-script.ts` counts lines and their words here as it does in a file and in the play. Names, signs and empty rows count for nothing. What nobody says counts as a line, since somebody may get it. Only a text above `MOST_TYPED` is not read at all.
 - The limits are above any play that is acted with a phone. Texts at both limits, made of 34 patterns of brackets, colons, marks, bullets and words in 1 to 1999 rows, took at most about 60 ms to read on a desktop PC, also with 60 figures of which one has a name of 240 characters.
@@ -56,5 +56,5 @@ scriptIn("**Ada** (a pause): Which part of it?\n> King: All.", cast);
 
 ## Tests
 
-- `script-text.test.ts` - parts, notes, continued lines, names in every spelling, what chats put around them, times of messages, unseen marks, what nobody says, unknown and doubtful names and sentences with colons, limits, how often a text at the limits is gone through; for any text the same again and no word lost.
+- `script-text.test.ts` - parts, notes, continued lines, names in every spelling, what chats put around them, times of messages, unseen marks, what nobody says, unknown and doubtful names and sentences with colons, limits, signs around a line within each other, how often a text at the limits is gone through; for any text the same again and no word lost.
 - `text-speakers.test.ts` - another name in any text, said by the same people as before.

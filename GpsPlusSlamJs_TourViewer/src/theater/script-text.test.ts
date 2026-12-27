@@ -198,6 +198,39 @@ describe("a script that is read", () => {
     expect(lines(text)).toEqual([{ actorId: "a", text: "Who?" }]);
   });
 
+  // Why this test matters: a sign that is left at the end is read aloud by
+  // nobody, but shown in every bubble and written back into the script.
+  it.each([
+    '**"Ada: Who?"**',
+    '"**Ada: Who?**"',
+    '"**Ada:** Who?"',
+    '"**Ada**: Who?"',
+    "**“Ada: Who?”**",
+    "**_Ada: Who?_**",
+    "**_Ada:_** Who?",
+    '**"Ada (softly): Who?"**',
+  ])("takes off all signs around a line: %s", (text) => {
+    expect(lines(text)[0]).toMatchObject({ actorId: "a", text: "Who?" });
+  });
+
+  it("does not take the apostrophe of a name for the end of a quote", () => {
+    const cast = [...CAST, { actorId: "o", name: "O'Brien" }];
+    for (const text of [
+      `"O'Brien: Yes"`,
+      "“O’Brien: Yes”",
+      "'O'Brien: Yes'",
+      `'O'Brien': Yes`,
+    ]) {
+      expect(lines(text, [...cast, { actorId: "p", name: "O’Brien" }])).toEqual(
+        [{ actorId: expect.stringMatching(/[op]/) as string, text: "Yes" }],
+      );
+    }
+    // What is quoted within the words stays whole.
+    expect(lines(`'Ada: He said "no"`)[0]!.text).toBe('He said "no"');
+    expect(lines(`**Ada:** "Yes"`)[0]!.text).toBe('"Yes"');
+    expect(lines(`**Ada: "Yes"**`)[0]!.text).toBe('"Yes"');
+  });
+
   it("knows bold together with a note, and leaves bold words alone", () => {
     const expected = [{ actorId: "a", note: "softly", text: "**No** way" }];
     expect(lines("**Ada** (softly): **No** way")).toEqual(expected);
@@ -370,6 +403,19 @@ describe("there and back", () => {
       }),
       { numRuns: 1000 },
     );
+  });
+
+  // Why this test matters: figures of an imported play may be called anything,
+  // and a line must not go to one of them only because of its note.
+  it("writes a note so that it makes the name of nobody else", () => {
+    const all = ["King (old)", "King ( old )", "King [old]"];
+    for (let n = 0; n <= all.length; n++) {
+      const cast = ["King", ...all.slice(0, n)].map((name, i) => ({
+        ...{ actorId: `${i}`, name },
+      }));
+      const parts = [{ lines: [{ actorId: "0", note: "old", text: "Hm." }] }];
+      expect(read(textOf(parts, cast), cast).parts).toEqual(parts);
+    }
   });
 
   // Why this test matters: a script is opened as text, changed in one place
