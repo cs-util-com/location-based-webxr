@@ -194,12 +194,14 @@ describe("a stored layout and a mount that fails", () => {
     host.dispose();
     expect(readSavedDock(stored())?.folds).toHaveLength(1);
   };
-  const docksWithDefault = () => {
+  /** What the next mount docks with: the default has no fold. */
+  const nextMount = () => {
     const host = mount();
-    expect(host.restored()).toBe(false);
-    expect(host.folded("list")).toBe(false);
+    const next = { restored: host.restored(), folded: host.folded("list") };
     host.dispose();
+    return next;
   };
+  const DEFAULT = { restored: false, folded: false };
 
   // Swept over the places after the load: the layout sized, the page's
   // listeners set, its changes followed.
@@ -211,7 +213,7 @@ describe("a stored layout and a mount that fails", () => {
       broken.once = true;
       expect(() => mount()).toThrow("no layout");
       expect(stored()).toBeNull();
-      docksWithDefault();
+      expect(nextMount()).toEqual(DEFAULT);
     },
   );
 
@@ -224,7 +226,7 @@ describe("a stored layout and a mount that fails", () => {
       }),
     ).toThrow("no fold");
     expect(stored()).toBeNull();
-    docksWithDefault();
+    expect(nextMount()).toEqual(DEFAULT);
   });
 
   // Why: loaded, but its panels cannot be made today's: as good as not
@@ -234,7 +236,7 @@ describe("a stored layout and a mount that fails", () => {
     broken.call = "getPanel";
     broken.once = true;
     broken.loaded = true;
-    docksWithDefault();
+    expect(nextMount()).toEqual(DEFAULT);
   });
 
   // Why: the docking library failing before it saw the stored layout says
@@ -264,7 +266,7 @@ describe("a stored layout and a mount that fails", () => {
     await new Promise((then) => setTimeout(then, 50));
     host.dispose();
     expect(stored()).toBeNull();
-    docksWithDefault();
+    expect(nextMount()).toEqual(DEFAULT);
   });
 });
 
