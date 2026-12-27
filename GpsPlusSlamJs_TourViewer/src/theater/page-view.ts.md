@@ -7,7 +7,9 @@ What the theater page says and offers in each state of AR: one main thing to do,
 ## Public API
 
 - `dockView(state, headS, isPlaying = false) -> { text, isBad, acts }` - the dock in AR.
-- `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made.
+- `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made. With the text of the play only the count is there.
+- `textView(state, ranS, hears)` - the page of the script (`script-page.ts`) while a take is counted down or made with it, else `null`.
+- `matchOf(state)` - the recording that is laid beside the lines it could be (`script-ready.ts`), while a person looks at it before a take; else `null`.
 - `stripModel(state) -> StripModel` - what `timeline-strip.ts` draws.
 - `canEditSpeeches(state)` - whether speeches may be moved and cropped now: in the states of `MAY_EDIT`, while nothing is written or deleted, once every take was read, while no takes wait behind the one being asked about, and not beside a waiting take with lines of the text: the others are placed by that one. One that cannot be read (`page.unread`) does not forbid it, or a single broken file would lock the whole play: such a take keeps the second at which it began.
 - `tidyOffer(state)` - what tidying up would change now (`pause-tidy.ts`); `null` for nothing, and wherever the open strip does not have the play as it is: while a take waits or is picked, and where speeches may not be changed. It is worked out once for each scene. `tidyingOf(state)` - the same while it is shown.
@@ -30,6 +32,8 @@ What the theater page says and offers in each state of AR: one main thing to do,
   - None of them can be used while files are being deleted.
 - That a small figure stands on the floor, since no surface was seen below it, is said once.
 - While a place for the stage is looked for the words say what is seen at the ring: the scene, or only the ring. "Move the stage" stands beside the takes and beside the question who plays next, but not while a take is picked or a figure is at hand; it has a way back, "Leave it where it was".
+- **With the text of the play** the dock says before the take what `script-ready.ts` knows, and "Continue here" is not offered: such a take begins with the first line. A take that waits says how many of the own lines are in it when some are missing.
+  - "Match the King's lines" is there only when it can lead to something. Its question has the dock to itself.
 - **"Tidy up 3 pauses"** stands beside the takes and beside the question who plays next, only where at least one would change. What it shows has the dock to itself: how many get shorter and by how much, "Keep" and "Leave it as it was". The strip is a `desk` then, no figure can be touched, and the undo of it is "Undo tidying up", since it is about everybody.
 - **Where a figure may be touched the words say that it can be moved**: when a take was kept, while the next one waits, with the takes open and with a take picked, as soon as there is a figure.
 - What a finger in the room was told (`note`) stands in place of the words of the state until something else happens; an error comes before both.

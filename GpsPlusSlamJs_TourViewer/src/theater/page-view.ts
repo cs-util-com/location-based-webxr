@@ -37,6 +37,9 @@ import {
 import { isCarried } from "./figure-place";
 import { count } from "./scene-words";
 import { ownOf, type PageRootState, type TakeStatus } from "./page-slice";
+import type { ScriptPageView } from "./script-page";
+import { textMatch, textReady, type TextMatch } from "./script-ready";
+import { isInText } from "./script-acting";
 import type { SpeechBlocks } from "./speech-lanes";
 import { LONGEST_TAKE_S } from "./take-maker";
 import { goesOnFrom, MAY_EDIT, type FlowState } from "./theater-session-slice";
@@ -58,6 +61,9 @@ export type ActId =
   | "retake picked"
   | "delete"
   | "continue"
+  | "match lines"
+  | "lines match"
+  | "leave lines"
   | "bring rest"
   | "undo"
   | "redo"
@@ -249,9 +255,71 @@ const moveWords = ({ theater }: PageRootState): string =>
     ? " Tap a figure to move it."
     : "";
 
+/** What is known of the text before a take with it. */
+const readyOf = ({ theater, page }: PageRootState) =>
+  textReady(
+    theater.document.scene,
+    theater.session.actorId ?? "",
+    page.speeches,
+    LONGEST_TAKE_S,
+  );
+
+/** The recording of somebody who was acted without the text, beside their
+ *  lines, while a person looks at both. */
+export function matchOf({ theater, page }: PageRootState): TextMatch | null {
+  const { document, session } = theater;
+  const isBefore = session.state === "ready" || session.state === "retake";
+  if (page.matchingId === null || !isBefore || page.busy !== null) return null;
+  const { scene } = document;
+  const { matchingId, speeches } = page;
+  return textMatch(scene, session.actorId ?? "", matchingId, speeches);
+}
+
+const matchView = ({ name, lines }: TextMatch): View => ({
+  text: `${name} was recorded without the text: ${count(lines.length, "speech", "speeches")}, and as many lines. Do they belong together? Tap a line to hear it.`,
+  acts: [main("lines match", "Yes, they do"), act("leave lines", "No")],
+});
+
+/** Before a take that is acted with the text. It begins with the first line,
+ *  wherever the play head is. */
+function textReadyView(
+  s: PageRootState,
+  { text, lengthS, matchId }: NonNullable<ReturnType<typeof readyOf>>,
+): View {
+  const { document, session } = s.theater;
+  const { actorId, againId } = session;
+  const { scene } = document;
+  const next = { actorId: actorId ?? "", startS: 0, lengthS, againId };
+  const isAgain = takesReplacedBy(scene, next).length > 0;
+  const whose = `Match ${called(nameOf(scene, matchId))}'s lines`;
+  return {
+    text: [
+      text,
+      isAgain ? " The old take stays until you keep the new one." : "",
+    ].join(""),
+    acts: [
+      ...recordActs(s, nameOf(scene, actorId)),
+      ...(matchId !== null && s.page.busy === null
+        ? [act("match lines", whose)]
+        : []),
+    ],
+  };
+}
+
+const recordActs = (s: PageRootState, name: string): Act[] => [
+  s.page.busy === "microphone"
+    ? busy("record", "Opening the microphone")
+    : main("record", `Record ${called(name)}`, { look: "main record" }),
+  ...(s.page.busy === null ? bringBack(s) : []),
+];
+
 function readyView(s: PageRootState, headS: number): View {
   const { document, session } = s.theater;
   const { actorId, againId } = session;
+  const match = matchOf(s);
+  if (match !== null) return matchView(match);
+  const ready = readyOf(s);
+  if (ready !== null) return textReadyView(s, ready);
   const next = { actorId: actorId ?? "", startS: headS, lengthS: 0.1, againId };
   const isAgain = takesReplacedBy(document.scene, next).length > 0;
   const name = nameOf(document.scene, actorId);
@@ -267,13 +335,21 @@ function readyView(s: PageRootState, headS: number): View {
           : "",
       canTouch(s) ? moveWords(s) : "",
     ].join(""),
-    acts: [
-      s.page.busy === "microphone"
-        ? busy("record", "Opening the microphone")
-        : main("record", `Record ${called(name)}`, { look: "main record" }),
-      ...(s.page.busy === null ? bringBack(s) : []),
-    ],
+    acts: recordActs(s, name),
   };
+}
+
+/** How many of the own lines are in the take that waits; empty when all are,
+ *  or when it was acted without the text. */
+function linesWords(scene: TheaterScene, { actorId, lines }: NewTake): string {
+  if (lines === undefined) return "";
+  const own = (scene.parts ?? [])
+    .flatMap((part) => part.lines)
+    .filter((line) => line.actorId === actorId);
+  const said = new Set(lines.map(({ lineId }) => lineId));
+  const n = own.filter(({ id }) => said.has(id)).length;
+  if (n === own.length) return "";
+  return `${n} of ${count(own.length, "line is", "lines are")} in it.`;
 }
 
 /** What keeping the take that waits does to the others; empty for nothing. */
@@ -318,6 +394,7 @@ function reviewView(s: PageRootState): View {
     s.page.onFloor === takeId
       ? `No surface was seen below ${called(name)}, so it stands on the floor.`
       : "",
+    linesWords(scene, draft!),
     changeWords(scene, draft!),
     "Step back to see it.",
   ];
@@ -377,14 +454,17 @@ function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
       acts: [main("retake picked", "Retake"), act("delete", "Delete")],
     };
   }
-  const isIn = goesOnFrom(scene, picked.takeId, headS) !== null;
+  // With the text a take begins with the first line, and goes on from none.
+  const isText = isInText(scene, picked.actorId);
+  const isIn = !isText && goesOnFrom(scene, picked.takeId, headS) !== null;
+  const goesOn = isIn
+    ? `A new one goes on from ${clock(headS)}.`
+    : "Move the line into it to go on from there.";
   const rest = restWords(s, picked);
   const parts = [
     `${name}.`,
     rest,
-    isIn
-      ? `A new one goes on from ${clock(headS)}.`
-      : "Move the line into it to go on from there.",
+    isText ? "" : goesOn,
     `Tap ${called(nameOf(scene, picked.actorId))} to move it.`,
   ];
   // Always the same buttons in the same places: the line moves meanwhile.
@@ -392,10 +472,14 @@ function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
   return {
     text: parts.filter(Boolean).join(" "),
     acts: [
-      act("continue", "Continue here", {
-        ...look(isIn),
-        isDisabled: !isIn,
-      }),
+      ...(isText
+        ? []
+        : [
+            act("continue", "Continue here", {
+              ...look(isIn),
+              isDisabled: !isIn,
+            }),
+          ]),
       act("retake picked", "Retake", look(!isIn)),
       act("delete", "Delete"),
       ...(rest === "" ? [] : [act("bring rest", "Bring back the rest")]),
@@ -758,16 +842,34 @@ export function takingView(
       thumb: "Tap to cancel",
     };
   }
-  if (session.state !== "recording") {
+  // With the text all of it is on the page of the script.
+  if (session.state !== "recording" || session.script !== undefined) {
     return { count: null, running: null, thumb: null };
   }
-  const endsIn = LONGEST_TAKE_S - ranS;
-  const ending = endsIn <= ENDING_S ? `, ends in ${Math.ceil(endsIn)}` : "";
   return {
     count: null,
-    running: { name, time: `${clock(ranS)}${ending}` },
+    running: { name, time: timeWords(ranS) },
     thumb: "Hold to end",
   };
+}
+
+function timeWords(ranS: number): string {
+  const endsIn = LONGEST_TAKE_S - ranS;
+  const ending = endsIn <= ENDING_S ? `, ends in ${Math.ceil(endsIn)}` : "";
+  return `${clock(ranS)}${ending}`;
+}
+
+/** The page of the script while a take is counted down or made with it. */
+export function textView(
+  { theater: { session } }: PageRootState,
+  ranS: number,
+  hears: boolean,
+): ScriptPageView | null {
+  const { script: run, state } = session;
+  if (run === undefined || !TAKING.includes(state)) return null;
+  const isRunning = state === "recording";
+  const now = isRunning ? ranS : 0;
+  return { run, now, isRunning, hears, time: timeWords(now) };
 }
 
 /** What is not on the disk, told in AR: whoever acts is told of it and has nothing to tap. */

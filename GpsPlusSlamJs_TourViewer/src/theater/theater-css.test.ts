@@ -16,8 +16,9 @@ const css = read("./theater.css").replaceAll(/\/\*[\s\S]*?\*\//g, "");
 const [block = "", ...others] = css.split(/(?<=\})/);
 const rest = others.join("");
 
+/** One that is made from a variable goes along with it. */
 const COLOUR =
-  /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(|\b(?:white|black|red|gold|gray|grey)\b(?!-)/gi;
+  /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\((?!from var\()|\b(?:white|black|red|gold|gray|grey)\b(?!-)/gi;
 const setHere = [...block.matchAll(/^\s*(--theater-[\w-]+):/gm)].map(
   ([, name]) => name!,
 );
@@ -36,9 +37,12 @@ describe("the colours of the page", () => {
   });
 
   it("are all there, and none is there for nothing", () => {
-    const cast = read("./cast.css").replaceAll(/\/\*[\s\S]*?\*\//g, "");
-    expect(cast.match(COLOUR)).toBeNull();
-    const all = usedIn(css + cast);
+    const more = (read("./cast.css") + read("./acting.css")).replaceAll(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    expect(more.match(COLOUR)).toBeNull();
+    const all = usedIn(css + more);
     const used = new Set([...all, ...lanes, ...onStage]);
     expect([...setHere].sort()).toEqual([...used].sort());
   });
@@ -53,7 +57,7 @@ describe("the colours of the page", () => {
     ].map(([, href]) => href);
     expect(sheets).toEqual([
       ...["./design.css", "./src/theater/theater.css"],
-      "./src/theater/cast.css",
+      ...["./src/theater/cast.css", "./src/theater/acting.css"],
     ]);
   });
 });

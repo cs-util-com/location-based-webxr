@@ -7,7 +7,7 @@
 
 import { configureStore } from "@reduxjs/toolkit";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
-import { keptTakes } from "../theater-document";
+import { keptTakes, theaterDocumentActions } from "../theater-document";
 import type { ArStage, StageFrame } from "./ar-stage";
 import { sizeIn } from "./characters";
 import { createFigureHand, type FigureHand } from "./figure-hand";
@@ -19,7 +19,7 @@ import { createCastEditor, type CastEditor } from "./cast-editor";
 import { castReducer, type CastRootState } from "./cast-slice";
 import { soundSettingOf } from "./hearing";
 import { ownOf, pageActions, pageReducer, type Deletes } from "./page-slice";
-import type { ActId } from "./page-view";
+import { matchOf, type ActId } from "./page-view";
 import { createPinEditor, type PinEditor } from "./pin-editor";
 import { PLAIN, type StageColours } from "./stage-colours";
 import { mutePress } from "./mutes";
@@ -30,8 +30,14 @@ import { createSceneCards, type SceneCards } from "./scene-cards";
 import { createSceneKeeper, type SceneShelf } from "./scene-keeper";
 import { createScenePlayer, type ScenePlayer } from "./scene-player";
 import { createSceneRemoval } from "./scene-removal";
+import { textReady } from "./script-ready";
 import { reduce } from "./script-turns";
-import { createTakeMaker, micWords, type TakeMaker } from "./take-maker";
+import {
+  createTakeMaker,
+  LONGEST_TAKE_S,
+  micWords,
+  type TakeMaker,
+} from "./take-maker";
 import type { TheaterDevice } from "./theater-device";
 import { createTheaterLog, errorFields } from "./theater-log";
 import {
@@ -548,6 +554,17 @@ export function createTheaterDirector(
     return step({ type: "continue", headS: Math.min(headS(), endS) });
   }
 
+  /** Somebody has looked at the lines and says that they are right. */
+  function linesMatch(): void {
+    const match = matchOf(getState());
+    if (match === null) return;
+    const { takeId, lines } = match;
+    player?.pause();
+    dispatch(theaterDocumentActions.linesMatched({ takeId, lines }));
+    dispatch(pageActions.matching(null));
+    written();
+  }
+
   function bringRest(): boolean {
     const { lengths } = getState().page;
     const recordedS = ownOf(lengths, theater().session.pickedId ?? "");
@@ -598,6 +615,18 @@ export function createTheaterDirector(
     delete: () => step({ type: "delete" }),
     continue: goOn,
     "bring rest": bringRest,
+    "match lines": () => {
+      const { scene } = theater().document;
+      const actorId = theater().session.actorId ?? "";
+      const { speeches } = getState().page;
+      const ready = textReady(scene, actorId, speeches, LONGEST_TAKE_S);
+      dispatch(pageActions.matching(ready?.matchId ?? null));
+    },
+    "lines match": linesMatch,
+    "leave lines"() {
+      player?.pause();
+      dispatch(pageActions.matching(null));
+    },
     undo: () => history("undo"),
     redo: () => history("redo"),
     tidy: () => speech.tidy(),
