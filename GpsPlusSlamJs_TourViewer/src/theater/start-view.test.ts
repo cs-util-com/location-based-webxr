@@ -571,10 +571,15 @@ describe("the scenes of the phone", () => {
       "2 recordings cannot be read",
       "1 scene file cannot be read",
     ]);
+    // Why: the one may be there again with the next look, the other stays so.
     const away = listed(OLD, null, "elsewhere");
     expect(view(withOthers([away])).others[0]?.marks).toEqual([
       "Open in another tab",
-      "Cannot be read",
+      "Cannot be read right now",
+    ]);
+    const foreign = { ...listed(OLD, null, "no"), isOtherVersion: true };
+    expect(view(withOthers([foreign])).others[0]?.marks).toEqual([
+      "Made by another version of this page",
     ]);
   });
 

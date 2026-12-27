@@ -104,6 +104,7 @@ describe("a scene in the list", () => {
       refused: 0,
       open: "no",
       isReadable: true,
+      isOtherVersion: false,
     });
   });
 
@@ -189,7 +190,10 @@ describe("a scene in the list", () => {
     page.unreadable = new RegExp(`^${sceneId}/play.json`);
     expect(await page.store.list()).toMatchObject([
       { sceneId: other, name: "B" },
-      { sceneId, madeAtMs: DAY, lanes: [], isReadable: false },
+      {
+        ...{ sceneId, madeAtMs: DAY, lanes: [] },
+        ...{ isReadable: false, isOtherVersion: false },
+      },
     ]);
     expect(logged(page, "error")).toMatchObject([{ where: "list the scene" }]);
   });

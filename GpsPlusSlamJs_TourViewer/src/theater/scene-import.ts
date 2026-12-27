@@ -194,7 +194,9 @@ function contentsOf(entries: readonly Entry[]): Contents {
   }
   const play = own.get(PLAY_FILE);
   if (play === undefined) {
-    const isOld = entries.some((entry) => entry.filename === OLD_FILE);
+    // Other programs have a file of that name too, but no takes of this page.
+    const isOld =
+      takes.size > 0 && entries.some(({ filename }) => filename === OLD_FILE);
     throw refuse(isOld ? "older" : "no scene");
   }
   const others = [...own.values()].filter((entry) => entry !== play);

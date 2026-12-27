@@ -283,6 +283,31 @@ async function entriesOf(
   return files;
 }
 
+// Why these tests matter: a page that starts with a scene nobody chose looks as
+// if the one of yesterday were lost.
+describe("a scene out of a file, on a phone with one of a later version", () => {
+  it.each([
+    ["the newest", null],
+    ["the one used last", "last-used"],
+  ])("does not open by itself after %s was passed over", async (_, note) => {
+    const { bed, from, blob } = await exported();
+    // The same moment, so it is the newest and older than what comes in.
+    const later = `${from.split("-")[0]}-zzzz`;
+    await bed.disk.write(`${later}/play.json`, '{"version":3}');
+    if (note !== null) await bed.disk.write(note, later);
+    const page = bed.page();
+    expect((await openLast(page)).sceneId).toBe(from);
+    const taken = idOf(await page.store.importFile(blob));
+    expect(taken > later).toBe(true);
+    page.die();
+    for (let start = 0; start < 2; start++) {
+      const next = bed.page();
+      expect((await openLast(next)).sceneId).toBe(from);
+      next.die();
+    }
+  });
+});
+
 describe("a file that ends halfway", () => {
   // Why this test matters: half a scene that is offered looks like a whole one
   // that lost its takes. Whenever the page is gone, the next one shows all of
@@ -496,6 +521,15 @@ describe("a file that is refused", () => {
       "a play as a version before had it",
       { "play.json": null, "scene.json": { version: 1, takes: [] } },
       { because: "older" },
+    ],
+    [
+      "a scene.json, but no take of this page",
+      Object.fromEntries([
+        ...filesWith().map(({ name }) => [name, null]),
+        ["scene.json", { objects: [] }],
+        ["textures/wood.png", "x"],
+      ]),
+      { because: "no scene" },
     ],
     [
       "a play of a version before in the file of now",
