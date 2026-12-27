@@ -55,6 +55,15 @@ describe("a typed text", () => {
     ]);
   });
 
+  it("asks for them too where nobody finds room any more", () => {
+    // Why this test matters: a text that brings more than can play is refused
+    // as a whole, and nobody could say why.
+    const text = "Squirrel: Me.";
+    expect(readTyped(STAGE, text, 0)).toMatchObject({
+      ...{ comes: [], asked: [{ name: "Squirrel", isNeeded: true }] },
+    });
+  });
+
   it("asks once for each name that nobody has, with its lines", () => {
     const read = readTyped(STAGE, "Ada: One.\nBob: Two.\nADA: Three.");
     expect(read).toMatchObject({

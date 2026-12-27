@@ -17,6 +17,10 @@ export function called(name: string): string {
   return ROLES.has(name) ? `the ${name}` : name;
 }
 
+/** All of `names` where a sentence begins: "The King, Ada, and the Jester". */
+export const allCalledFirst = (names: readonly string[]): string =>
+  new Intl.ListFormat("en").format(names.map(called)).replace(/^the /, "The ");
+
 /** The same where the sentence begins. */
 export const calledFirst = (name: string): string =>
   called(name).replace(/^the /, "The ");

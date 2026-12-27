@@ -37,8 +37,8 @@ export interface AskedName {
 }
 
 /** Who says the lines of a name: somebody new, or of the cast. `out`: they
- *  are no words of the play. */
-export type Answer = "new" | "out" | `actor:${string}`;
+ *  are no words of the play. Empty: nobody is chosen. */
+export type Answer = "" | "new" | "out" | `actor:${string}`;
 /** By the keys of the names; `BEFORE` for what stands before the first one. */
 export type Answers = Readonly<Record<string, Answer>>;
 export const BEFORE = "";

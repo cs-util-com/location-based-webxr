@@ -7,6 +7,7 @@ How somebody who plays is called within a sentence: `the King`, but `Ada`. Every
 ## Public API
 
 - `called(name) -> string` - within a sentence.
+- `allCalledFirst(names) -> string` - several of them where the sentence begins: `The King, the Jester, and Ada`.
 - `calledFirst(name) -> string` - where the sentence begins: `The King`, `Ada`.
 
 Neither throws. Nobody has an empty name; it is called `the character`.

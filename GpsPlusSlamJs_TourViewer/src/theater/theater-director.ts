@@ -618,6 +618,7 @@ export function createTheaterDirector(
     pictures: device.castPictures,
     decode: device.readFigure,
     characters: device.characters,
+    clipboard: device.clipboard,
     log,
   });
 
@@ -746,7 +747,7 @@ export function createTheaterDirector(
       sheet.own(false);
       player?.pause();
       cards.storeName();
-      cast.storeName();
+      cast.storeWritten();
       keeper.saveLog();
     },
     returned() {

@@ -403,7 +403,10 @@ Every module has a sidecar `.md` next to it. In `src/`:
   words in `theater/cast-view.ts`. Whoever has only one picture nods and
   stretches with the voice (`theater/talk-motion.ts`), and one whose picture is
   lost is an outline with its name (`theater/own-looks.ts`).
-  The rules for a play that is recorded with its text are there without a page:
+  A play can have a text, which is typed or pasted on that same page
+  (`theater/text-page.ts`, `theater/text-editor.ts`); names that nobody has are
+  settled by `theater/text-speakers.ts`. A take does not follow it yet: the
+  rules for that are there without a page.
   `theater/script-text.ts` reads the text, `theater/script-ids.ts` keeps the
   lines' ids over an edit, `theater/script-turns.ts` says whose turn it is
   (with `theater/script-pace.ts`, `theater/script-follow.ts` and

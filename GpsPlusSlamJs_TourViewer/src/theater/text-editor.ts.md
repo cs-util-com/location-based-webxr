@@ -1,0 +1,34 @@
+# text-editor.ts
+
+## Purpose
+
+The page on which the text of a play is typed, pasted or opened. What is typed becomes the text when the page is left; what cannot be used yet waits beside the play.
+
+## Public API
+
+- `createTextEditor(options) -> TextEditor`, made and called by `cast-editor.ts`:
+  - `open()`, `type(text)`, `paste()`, `openFile(file)`, `copyPrompt()`, `takeOut()`.
+  - `ask()` opens the sheet with the names that nobody has, each of them new as long as there is room; `answer(key, answer)`; `use()` puts text and people into the play and closes the page.
+  - `settle()` - makes what is typed the text of the play, or keeps it beside the play and gives why, in words. `null` when nothing is left to do.
+  - `callOff()` - what is pasted or read from now on is for nobody.
+- Nothing rejects. What went wrong is in `cast.said`.
+
+## Invariants & assumptions
+
+- **Each visit to the page is one step of the undo,** together with those who came for the text. A page that is hidden meanwhile makes a step as well: it may never come back.
+- **What is typed is stored beside the play before it is used** (`textTyped`), so a page that ends without a word loses less than a second of it. The next time the cast is opened it is used, if it can be.
+- Going back is no answer: a name that nobody has makes no figure then. Painted figures come without a question.
+- Taking the text out asks nothing, and touches no take and no figure.
+- What the browser says when it refuses the clipboard is only in the log; the page says how to paste by hand.
+
+## Example
+
+```ts
+editor.text.open();
+editor.text.type("King: Who is there?");
+editor.back(); // the text of the play
+```
+
+## Tests
+
+- `text-editor.test.ts` - on the files of a scene: leaving, hiding and reloading the page, undo, names, no room, somebody with lines who is taken out, the clipboard and files.

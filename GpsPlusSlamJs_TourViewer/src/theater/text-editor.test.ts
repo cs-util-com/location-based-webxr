@@ -1,0 +1,381 @@
+/**
+ * Why these tests matter: a text is typed over minutes, on a phone that may
+ * end the page at any of them, and it brings figures onto the stage. What is
+ * typed must neither be lost nor get into the play before it can be used.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { theaterBed } from "../test-support/theater-bed";
+import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
+import { MOST_ACTORS } from "../theater-document";
+import { castView } from "./cast-view";
+import {
+  createTheaterDirector,
+  type TheaterDirector,
+} from "./theater-director";
+
+let bed: ReturnType<typeof theaterBed>;
+let phone: TheaterPhone;
+let director: TheaterDirector;
+const state = () => director.getState();
+const scene = () => state().theater.document.scene;
+const steps = () => state().theater.document.past.map((step) => step.kind);
+const view = () => castView(state())!;
+const names = () => scene().actors.map((actor) => actor.name);
+const words = () =>
+  scene().parts?.flatMap(({ lines }) => lines.map((line) => line.text));
+const settled = () =>
+  vi.waitFor(async () => {
+    const before = phone.page.steps.length;
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    expect(phone.page.steps.length).toBe(before);
+    expect(director.isWriting()).toBe(false);
+  });
+async function openPage(): Promise<void> {
+  phone = theaterPhone(bed.page());
+  director = createTheaterDirector(phone.device, "");
+  await director.open();
+}
+/** The page ends without a word, and is opened again. */
+async function reload(): Promise<void> {
+  await settled();
+  phone.page.die();
+  await openPage();
+}
+const refuse = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+
+beforeEach(async () => {
+  bed = theaterBed();
+  await openPage();
+  director.cast.open();
+});
+afterEach(() => {
+  phone.leaveAr();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+const text = () => director.cast.text;
+/** The page of the text is open with this typed. */
+function type(typed: string): void {
+  text().open();
+  text().type(typed);
+}
+
+describe("a play without a text", () => {
+  it("has one quiet way to it, and asks nothing on the way into AR", () => {
+    // Why this test matters: whoever never wants a text must not notice it.
+    expect(view().entry).toEqual({
+      ...{ label: "Write or paste a text", note: "", hasText: false },
+    });
+    expect(view()).toMatchObject({ does: "act", said: null, sheet: null });
+    expect(JSON.stringify(view().hint)).not.toMatch(/text/i);
+    text().open();
+    director.cast.back();
+    expect(steps()).toEqual([]);
+    expect(scene()).not.toHaveProperty("parts");
+  });
+});
+
+describe("what is typed", () => {
+  it("is the text of the play once the page is left, as one step", async () => {
+    type("King: Who?");
+    text().type("King: Who?\nJester: Me.");
+    expect(view().text).toMatchObject({ status: "2 lines.", does: "leave" });
+    expect(steps()).toEqual([]);
+    director.cast.back();
+    expect(view()).toMatchObject({
+      text: null,
+      entry: { label: "King: Who?", note: "2 lines", hasText: true },
+      undo: { label: "Undo adding the text" },
+    });
+    expect(steps()).toEqual(["text"]);
+    await reload();
+    expect(words()).toEqual(["Who?", "Me."]);
+  });
+
+  it("can be undone while it is typed, with words for each step", () => {
+    type("King: One.");
+    director.cast.back();
+    type("King: Two.");
+    expect(view().undo).toMatchObject({
+      ...{ label: "Undo what is typed", isDisabled: false },
+    });
+    director.cast.undo();
+    expect(view().text?.text).toBe("King: One.");
+    expect(view().redo.label).toBe("Redo changing the text");
+    director.cast.redo();
+    expect(view().text?.text).toBe("King: Two.");
+    text().takeOut();
+    expect(view()).toMatchObject({
+      text: { isEmpty: true, said: { isBad: false } },
+      undo: { label: "Undo taking out the text" },
+    });
+    director.cast.undo();
+    expect(words()).toEqual(["Two."]);
+  });
+
+  it("waits beside the play while somebody is not known", async () => {
+    // Why this test matters: a back gesture is no answer, and no reason to
+    // lose what was pasted.
+    type("Ada: Me.");
+    expect(view().text).toMatchObject({
+      ...{ status: "Ada is new here.", does: "ask" },
+    });
+    expect(view().undo.isDisabled).toBe(true);
+    director.cast.back();
+    expect(view().said).toEqual({
+      ...{ text: "The text waits. Ada is new here.", isBad: false },
+    });
+    expect(view().entry).toEqual({
+      ...{ label: "Ada: Me.", note: "Not used yet", hasText: true },
+    });
+    expect(steps()).toEqual([]);
+    await reload();
+    director.cast.open();
+    text().open();
+    expect(view().text?.text).toBe("Ada: Me.");
+  });
+
+  it("is stored soon after the last key", () => {
+    // Why this test matters: a page can end while nobody has left it.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    type("King: Who?\nAda: M");
+    text().type("King: Who?\nAda: Me.");
+    vi.advanceTimersByTime(600);
+    expect(scene().typed).toBeUndefined();
+    vi.advanceTimersByTime(200);
+    expect(scene().typed).toBe("King: Who?\nAda: Me.");
+    vi.useRealTimers();
+    expect(view().text?.text).toBe("King: Who?\nAda: Me.");
+  });
+
+  it("is used when the cast is opened after a page that ended meanwhile", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    type("King: Who?");
+    vi.advanceTimersByTime(800);
+    vi.useRealTimers();
+    await reload();
+    expect(words()).toBeUndefined();
+    director.cast.open();
+    expect(words()).toEqual(["Who?"]);
+  });
+
+  it("is taken when the page is hidden, and stays as it is typed", () => {
+    type("king: Who?");
+    director.left();
+    expect(words()).toEqual(["Who?"]);
+    expect(view().text?.text).toBe("king: Who?");
+    director.cast.back();
+    expect(steps()).toEqual(["text"]);
+  });
+
+  it("goes when all of it is deleted", () => {
+    type("King: Who?");
+    director.cast.back();
+    type("");
+    director.cast.back();
+    expect(scene()).not.toHaveProperty("parts");
+    director.cast.undo();
+    expect(words()).toEqual(["Who?"]);
+  });
+
+  it("does not come back half typed after all of it was deleted", () => {
+    // Why this test matters: what was stored on the way is no text that
+    // anybody left.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    type("King: Who?");
+    director.cast.back();
+    type("King: Wh");
+    vi.advanceTimersByTime(800);
+    text().type("");
+    director.cast.back();
+    director.cast.undo();
+    text().open();
+    expect(view().text?.text).toBe("King: Who?");
+  });
+
+  it("of which there is too much is kept, and it says so", () => {
+    type("King: Oh.\n".repeat(2001));
+    const why = "This text has 2,002 lines. A play can have 2,000.";
+    expect(view().text?.status).toBe(why);
+    director.cast.back();
+    expect(view().said).toEqual({ text: why, isBad: true });
+    expect(scene().typed).toHaveLength(20010);
+  });
+});
+
+describe("names that nobody has", () => {
+  it("are asked for on one sheet, and come with the text as one step", () => {
+    type("King: Who?\nAda: Me.\nBob: No, me.\nAda: Oh.");
+    expect(view().text?.status).toBe("Ada and Bob are new here.");
+    text().ask();
+    const { sheet } = view();
+    expect(sheet).toMatchObject({
+      ...{ is: "speakers", trouble: "", use: { isDisabled: false } },
+      rows: [
+        { key: "ada", name: "Ada", note: "2 lines", answer: "new" },
+        { key: "bob", name: "Bob", note: "1 line", answer: "new" },
+      ],
+    });
+    text().answer("bob", "actor:jester");
+    text().use();
+    expect(view()).toMatchObject({
+      ...{ text: null, sheet: null },
+      said: { text: "Ada is on the stage now.", isBad: false },
+    });
+    expect(names()).toEqual(["King", "Jester", "Squirrel", "Ada"]);
+    expect(steps()).toEqual(["text"]);
+    director.cast.undo();
+    expect(names()).toEqual(["King", "Jester", "Squirrel"]);
+    expect(scene()).not.toHaveProperty("parts");
+  });
+
+  it("have a figure that is only a name, which can get a picture", async () => {
+    type("Ada: Me.");
+    text().ask();
+    text().use();
+    const ada = view().stage.at(-1)!;
+    expect(ada).toMatchObject({ name: "Ada", libraryId: "none:name" });
+    director.cast.show(ada.actorId);
+    director.cast.ask("open");
+    await director.cast.pick({ is: "file", file: new Blob(["a picture"]) });
+    expect(view().figure?.figure).not.toBeNull();
+    expect(words()).toEqual(["Me."]);
+  });
+
+  it("need an answer, also a line before the first name", () => {
+    type("A crown\nAda: Me.");
+    text().ask();
+    expect(view().sheet).toMatchObject({ use: { isDisabled: true } });
+    text().use();
+    expect(steps()).toEqual([]);
+    text().answer("", "out");
+    expect(view().sheet).toMatchObject({ use: { isDisabled: false } });
+    text().answer("ada", "");
+    expect(view().sheet).toMatchObject({ use: { isDisabled: true } });
+    director.cast.back();
+    expect(view()).toMatchObject({ sheet: null, text: { does: "ask" } });
+  });
+
+  it("are not more than find room, and it says so", () => {
+    const room = MOST_ACTORS - 3;
+    const all = Array.from({ length: room + 1 }, (_, i) => `N${i}: Oh.`);
+    type(all.join("\n"));
+    text().ask();
+    expect(view().sheet).toMatchObject({ use: { isDisabled: true } });
+    text().answer(`n${room}`, "new");
+    expect(view().sheet).toMatchObject({
+      ...{ trouble: `A play can have ${MOST_ACTORS} characters.` },
+      use: { isDisabled: true },
+    });
+    text().answer(`n${room}`, "actor:king");
+    text().use();
+    expect(names()).toHaveLength(MOST_ACTORS);
+  });
+
+  it("of the page come by themselves", async () => {
+    await director.cast.begin();
+    type("Squirrel: Nuts!");
+    expect(view().text?.status).toBe(
+      "1 line. The Squirrel will come on the stage.",
+    );
+    director.cast.back();
+    expect(names()).toEqual(["Squirrel"]);
+    expect(view().stage[0]?.libraryId).toBe("builtin:squirrel");
+  });
+});
+
+describe("somebody with lines who is taken out", () => {
+  beforeEach(() => {
+    type("King: One.\nJester: Two.\nKing: Three.");
+    director.cast.back();
+    director.cast.show("king");
+    director.cast.remove();
+  });
+
+  it("leaves them in the text, for another one or for the undo", () => {
+    expect(view().entry.note).toBe("3 lines, 2 without anybody");
+    text().open();
+    expect(view().text).toMatchObject({
+      left: { label: "2 lines without anybody. Choose who" },
+      does: "leave",
+    });
+    text().ask();
+    text().answer("king", "actor:jester");
+    text().use();
+    expect(view().entry.note).toBe("3 lines");
+    director.cast.undo();
+    director.cast.undo();
+    expect(names()).toEqual(["King", "Jester", "Squirrel"]);
+    expect(view().entry.note).toBe("3 lines");
+  });
+
+  it("is still named after a reload, and no word is lost", async () => {
+    await reload();
+    expect(words()).toEqual(["One.", "Two.", "Three."]);
+    director.cast.open();
+    text().open();
+    text().ask();
+    text().answer("king", "new");
+    text().use();
+    expect(names()).toContain("King");
+    expect(view().entry.note).toBe("3 lines");
+  });
+});
+
+describe("a text from outside", () => {
+  it("is pasted with one tap, or it says how else", async () => {
+    text().open();
+    expect(view().text).toMatchObject({ does: "paste", isEmpty: true });
+    phone.device.clipboard.read.mockImplementationOnce(refuse);
+    await text().paste();
+    expect(view().text?.said).toMatchObject({ isBad: true });
+    expect(view().text?.said?.text).toContain("choose Paste");
+    await text().paste();
+    expect(view().text?.said?.text).toContain("no text to paste");
+    phone.device.clipboard.read.mockResolvedValueOnce("King: Who?");
+    const pasting = text().paste();
+    expect(view().text?.main).toEqual({
+      ...{ label: "Pasting", isBusy: true, isDisabled: true },
+    });
+    await pasting;
+    expect(view().text).toMatchObject({ text: "King: Who?", does: "leave" });
+  });
+
+  it("does not come any more once the page was left", async () => {
+    // Why this test matters: the browser may ask for long whether the page
+    // may paste.
+    let give = (_text: string): void => undefined;
+    phone.device.clipboard.read.mockReturnValueOnce(
+      new Promise((done) => (give = done)),
+    );
+    text().open();
+    const pasting = text().paste();
+    director.cast.back();
+    give("King: Who?");
+    await pasting;
+    expect(view()).toMatchObject({ text: null, said: null });
+    expect(scene()).not.toHaveProperty("typed");
+  });
+
+  it("comes out of a file, or it says why not", async () => {
+    text().open();
+    await text().openFile(new Blob([""]));
+    expect(view().text?.said).toEqual({
+      ...{ text: "There is nothing in this file.", isBad: true },
+    });
+    await text().openFile(new Blob(["Jester: Me."]));
+    expect(view().text?.text).toBe("Jester: Me.");
+  });
+
+  it("can be asked for with a prompt that has the cast in it", async () => {
+    text().open();
+    await text().copyPrompt();
+    const [[prompt]] = phone.device.clipboard.write.mock.calls as [[string]];
+    expect(prompt).toContain("King, Jester, Squirrel");
+    expect(view().text?.said).toMatchObject({ isBad: false });
+    phone.device.clipboard.write.mockImplementationOnce(refuse);
+    await text().copyPrompt();
+    expect(view().text?.said).toMatchObject({ isBad: true });
+  });
+});

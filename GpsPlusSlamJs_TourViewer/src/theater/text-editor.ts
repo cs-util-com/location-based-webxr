@@ -1,0 +1,228 @@
+/**
+ * The page on which the text of a play is typed: what is typed becomes the
+ * text when the page is left, and what cannot be used yet waits beside the
+ * play.
+ *
+ * Sidecar: `text-editor.ts.md`.
+ */
+
+import type { UnknownAction } from "@reduxjs/toolkit";
+import { newLibraryId } from "../characters/character-record";
+import { actorsLeft, theaterDocumentActions } from "../theater-document";
+import { allCalledFirst } from "./actor-words";
+import { FULL } from "./add-actor";
+import { castActions, type CastRootState } from "./cast-slice";
+import { namedLike } from "./cast-words";
+import { textInFile } from "./text-file";
+import { promptFor } from "./text-prompt";
+import {
+  textOfScene,
+  textWith,
+  type Answer,
+  type Answers,
+} from "./text-speakers";
+import {
+  isLeftTo,
+  mayBeUsed,
+  tooLongWords,
+  typedOf,
+  waitsWords,
+} from "./text-view";
+import type { TheaterDevice } from "./theater-device";
+
+interface TextOptions {
+  readonly state: () => CastRootState;
+  readonly dispatch: (action: UnknownAction) => unknown;
+  /** Changes the play and writes it; gives whether it was changed. */
+  readonly change: (action: UnknownAction) => boolean;
+  readonly clipboard: TheaterDevice["clipboard"];
+  readonly say: (text: string, isBad?: boolean) => unknown;
+  /** Logs `e` and says it, or `otherwise` when it has no words of its own. */
+  readonly failed: (where: string, e: unknown, otherwise: string) => void;
+}
+
+/** Nothing here rejects: what went wrong is said on the page. */
+export interface TextEditor {
+  open(): void;
+  /** The text as far as it is typed. */
+  type(text: string): void;
+  /** What was copied last comes in; only where there is no text. */
+  paste(): Promise<void>;
+  openFile(file: Blob): Promise<void>;
+  copyPrompt(): Promise<void>;
+  takeOut(): void;
+  /** Asks who says the lines of the names that nobody has. */
+  ask(): void;
+  answer(key: string, answer: Answer): void;
+  /** The text with these answers is that of the play. */
+  use(): void;
+  /** What is typed becomes the text of the play. Gives why not, in words;
+   *  then it waits beside the play. `null`: nothing is left to do. */
+  settle(): { readonly text: string; readonly isBad: boolean } | null;
+  /** Nobody waits any more for what was copied or for a file. */
+  callOff(): void;
+}
+
+/** So long after the last key what was typed is stored, ms: a page can end
+ *  without a word. */
+const STORED_AFTER_MS = 700;
+
+const NOT_NOW = "The text cannot be changed right now. Try again.";
+const NO_PASTE =
+  "This browser does not let the page paste. Hold a finger on the paper and choose Paste.";
+const NOTHING_COPIED =
+  "There is no text to paste. Copy one first, then come back.";
+const NO_COPY = "This browser did not let the page copy. Try again.";
+const COPIED =
+  "Copied. Paste it into an AI app, then bring its answer back here.";
+const NOT_READ = "This file could not be read. Try again.";
+
+export function createTextEditor({
+  state,
+  dispatch,
+  change,
+  clipboard,
+  say,
+  failed,
+}: TextOptions): TextEditor {
+  const { textOpened, textWritten, sheetShown, castBegun } = castActions;
+  const { textSet, textTyped } = theaterDocumentActions;
+  const cast = () => state().cast;
+  const scene = () => state().theater.document.scene;
+  const newId = (): string => newLibraryId(Date.now(), Math.random);
+  let later: ReturnType<typeof setTimeout> | undefined;
+  /** Something else was asked for, or nothing any more. */
+  let asked = 0;
+
+  const read = () => typedOf(state());
+
+  /** Stores what is typed beside the play. */
+  function keepTyped(): void {
+    clearTimeout(later);
+    const { textDraft } = cast();
+    if (textDraft === null) return;
+    const isPlays =
+      textDraft.trim() === "" || textDraft === textOfScene(scene());
+    change(textTyped(isPlays ? null : textDraft));
+  }
+
+  function settle(): ReturnType<TextEditor["settle"]> {
+    clearTimeout(later);
+    if (cast().textDraft === null && scene().typed === undefined) {
+      if (!isLeftTo(scene())) return null;
+    }
+    const typed = read();
+    if (typed.kind === "refused") {
+      keepTyped();
+      return { text: tooLongWords(typed), isBad: true };
+    }
+    const made = textWith(scene(), typed, {}, newId);
+    if (made === null) {
+      keepTyped();
+      // Whoever goes back did nothing wrong.
+      return { text: waitsWords(typed), isBad: false };
+    }
+    const isEmpty = made.parts.length === 0;
+    // What was stored on the way to an empty page is no text to come back to.
+    if (isEmpty) change(textTyped(null));
+    if (!isEmpty || scene().parts !== undefined) change(textSet(made));
+    return null;
+  }
+
+  /** Puts in what `get` gives, unless it is called off. */
+  async function bring(
+    kind: "pasting" | "opening",
+    get: () => Promise<string>,
+    where: string,
+    otherwise: string,
+  ): Promise<void> {
+    if (cast().busy !== null || !cast().isText) return;
+    const mine = ++asked;
+    dispatch(castBegun(kind));
+    try {
+      const text = await get();
+      if (mine !== asked) return;
+      dispatch(castActions.castEnded());
+      if (text.trim() === "") return void say(NOTHING_COPIED, true);
+      dispatch(textWritten(text));
+      keepTyped();
+    } catch (e) {
+      if (mine === asked) failed(where, e, otherwise);
+    }
+  }
+
+  return {
+    open() {
+      if (cast().busy === null) dispatch(textOpened());
+    },
+    type(text) {
+      if (cast().busy !== null || !cast().isText) return;
+      dispatch(textWritten(text));
+      clearTimeout(later);
+      later = setTimeout(keepTyped, STORED_AFTER_MS);
+    },
+    paste: () => bring("pasting", clipboard.read, "paste a text", NO_PASTE),
+    openFile: (file) =>
+      bring("opening", () => textInFile(file), "open a text", NOT_READ),
+    async copyPrompt() {
+      if (cast().busy !== null) return;
+      const mine = ++asked;
+      dispatch(castBegun("copying"));
+      try {
+        const names = scene().actors.map((actor) => actor.name);
+        await clipboard.write(promptFor(names));
+        if (mine === asked) say(COPIED);
+      } catch (e) {
+        if (mine === asked) failed("copy the prompt", e, NO_COPY);
+      }
+    },
+    takeOut() {
+      if (cast().busy !== null) return;
+      keepTyped();
+      if (!change(textSet({ parts: [] }))) return void say(NOT_NOW, true);
+      dispatch(textWritten(null));
+      say("The text is out of the play. Undo brings it back.");
+    },
+    ask() {
+      const typed = read();
+      if (cast().busy !== null || typed.kind === "refused") return;
+      keepTyped();
+      let room = actorsLeft(state().theater.document) - typed.comes.length;
+      const answers: Record<string, Answer> = {};
+      for (const { key, isNeeded } of typed.asked) {
+        if (isNeeded && room-- > 0) answers[key] = "new";
+      }
+      dispatch(sheetShown({ is: "speakers", answers }));
+    },
+    answer: (key, answer) =>
+      void dispatch(castActions.speakerChosen({ key, answer })),
+    use() {
+      const { sheet, busy } = cast();
+      const typed = read();
+      if (busy !== null || sheet?.is !== "speakers") return;
+      if (typed.kind === "refused" || !mayBeUsed(state())) return;
+      const { answers }: { readonly answers: Answers } = sheet;
+      const before = scene().actors;
+      const made = textWith(scene(), typed, answers, newId);
+      if (made === null) return;
+      if (!change(textSet(made))) {
+        const isFull = made.cast.length > actorsLeft(state().theater.document);
+        return void say(isFull ? FULL.actors : NOT_NOW, true);
+      }
+      clearTimeout(later);
+      dispatch(castActions.figureOpened({ actorId: null }));
+      const came = scene().actors.filter(
+        (one) => !before.some((o) => namedLike(o.name, one.name)),
+      );
+      const names = allCalledFirst(came.map(({ name }) => name));
+      const are = came.length === 1 ? "is" : "are";
+      say(
+        came.length === 0
+          ? "The text is in the play."
+          : `${names} ${are} on the stage now.`,
+      );
+    },
+    settle,
+    callOff: () => void (asked += 1),
+  };
+}

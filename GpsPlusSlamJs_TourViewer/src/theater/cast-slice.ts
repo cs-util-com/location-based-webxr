@@ -9,6 +9,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PageRootState } from "./page-slice";
 import type { Behind } from "./picture-background";
 import type { SavedCharacter } from "./saved-characters";
+import type { Answer, Answers } from "./text-speakers";
 
 /** What of an open figure is shown and can be changed. */
 export type CastTab = "picture" | "head" | "height";
@@ -23,15 +24,25 @@ export type Chosen =
  *  - `add`: whom to choose, for a new one or, with `actorId`, for one who
  *    plays already.
  *  - `name`: how the chosen one is called.
- *  - `remove`: whether to take out somebody who has takes. */
+ *  - `remove`: whether to take out somebody who has takes.
+ *  - `speakers`: who says the lines of the names that nobody has. */
 type CastSheet =
   | { readonly is: "add"; readonly actorId: string | null }
   | { readonly is: "name"; readonly chosen: Chosen; readonly name: string }
-  | { readonly is: "remove"; readonly actorId: string };
+  | { readonly is: "remove"; readonly actorId: string }
+  | { readonly is: "speakers"; readonly answers: Answers };
 
 /** One thing at a time: a picture is read, somebody is put on the stage, gets
- *  another picture, or loses what is behind them. */
-type CastBusy = "reading" | "adding" | "changing" | "cutting";
+ *  another picture, or loses what is behind them. Or a text comes from what
+ *  was copied or out of a file, or a prompt is copied. */
+type CastBusy =
+  | "reading"
+  | "adding"
+  | "changing"
+  | "cutting"
+  | "pasting"
+  | "opening"
+  | "copying";
 
 type Library =
   | { readonly is: "reading" }
@@ -46,6 +57,10 @@ export interface CastState {
   /** The name of the open figure as far as it is written; `null` while none
    *  is. */
   readonly nameDraft: string | null;
+  /** The page of the text is open, over the stage. */
+  readonly isText: boolean;
+  /** The text as far as it is typed; `null` while nothing of it was. */
+  readonly textDraft: string | null;
   readonly sheet: CastSheet | null;
   readonly busy: CastBusy | null;
   /** What came of the last step. */
@@ -66,6 +81,8 @@ const initialState: CastState = {
   actorId: null,
   tab: "picture",
   nameDraft: null,
+  isText: false,
+  textDraft: null,
   sheet: null,
   busy: null,
   said: null,
@@ -97,6 +114,7 @@ const castSlice = createSlice({
     ): CastState => ({
       ...s,
       ...{ actorId, tab, sheet: null, said: null },
+      ...{ isText: false, textDraft: null },
       nameDraft: actorId === s.actorId ? s.nameDraft : null,
       proofs: actorId === null ? 0 : s.proofs + 1,
     }),
@@ -105,6 +123,33 @@ const castSlice = createSlice({
       ...s,
       nameDraft: payload,
     }),
+    /** The page of the text, as it is in the play. */
+    textOpened: (s): CastState => ({
+      ...s,
+      ...{ actorId: null, tab: "picture", nameDraft: null, sheet: null },
+      ...{ isText: true, textDraft: null, said: null },
+    }),
+    /** The text as far as it is typed, or nothing of it is. */
+    textWritten: (s, { payload }: PayloadAction<string | null>): CastState => ({
+      ...s,
+      ...{ textDraft: payload, said: null },
+    }),
+    /** Who says the lines of the name with this key. */
+    speakerChosen: (
+      s,
+      {
+        payload: { key, answer },
+      }: PayloadAction<{ readonly key: string; readonly answer: Answer }>,
+    ): CastState =>
+      s.sheet?.is === "speakers"
+        ? {
+            ...s,
+            sheet: {
+              ...s.sheet,
+              answers: { ...s.sheet.answers, [key]: answer },
+            },
+          }
+        : s,
     tabChosen: (s, { payload }: PayloadAction<CastTab>): CastState => ({
       ...s,
       tab: payload,
@@ -153,6 +198,9 @@ const castSlice = createSlice({
         return { ...s, sheet: { is: "add", actorId: null }, said: null };
       }
       if (s.sheet !== null) return { ...s, sheet: null, said: null };
+      if (s.isText) {
+        return { ...s, isText: false, textDraft: null, said: null };
+      }
       if (s.actorId !== null) {
         const { tab, nameDraft } = initialState;
         return { ...s, actorId: null, tab, nameDraft, said: null };
@@ -165,10 +213,19 @@ const castSlice = createSlice({
 export const castActions = castSlice.actions;
 export const castReducer = castSlice.reducer;
 
+/** Whether what runs can be called off, by going back: nothing is written. */
+export const mayCallOff = (busy: CastState["busy"]): boolean =>
+  busy === null || !["adding", "changing", "cutting"].includes(busy);
+
 /** How many layers lie over the start page: so often the back gesture closes
  *  one. */
-export function layersOf({ isOpen, actorId, sheet }: CastState): number {
+export function layersOf({
+  isOpen,
+  actorId,
+  isText,
+  sheet,
+}: CastState): number {
   if (!isOpen) return 0;
   const sheets = sheet === null ? 0 : sheet.is === "name" ? 2 : 1;
-  return 1 + (actorId === null ? 0 : 1) + sheets;
+  return 1 + (actorId === null && !isText ? 0 : 1) + sheets;
 }
