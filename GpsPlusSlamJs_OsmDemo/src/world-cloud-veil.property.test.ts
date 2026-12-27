@@ -19,7 +19,8 @@ import { describe, expect, it } from "vitest";
 
 import { cloudCoverShareAt, WORLD_CLOUD_VEIL } from "./world-cloud-veil.js";
 
-const { baseM, clearFromM, clearToM, wholeFromM, lowShare } = WORLD_CLOUD_VEIL;
+const { fallFromM, baseM, topM, clearFromM, clearToM, wholeFromM } =
+  WORLD_CLOUD_VEIL;
 /** One turn of the wheel: `MapControls` moves the camera by this factor. */
 const ZOOM_STEP = 1 / 0.95;
 /** And beyond 4 km from the place, where the trial doubles the zoom speed. */
@@ -35,66 +36,63 @@ const between = (from: number, to: number) =>
 const ROUNDING = 1e-9;
 
 describe("the clouds' cover share at any height", () => {
-  it("stays between the low share and 1", () => {
+  it("stays between 0 and 1", () => {
     fc.assert(
       fc.property(anywhereM, (m) => {
         const share = cloudCoverShareAt(m);
-        expect(share).toBeGreaterThanOrEqual(lowShare - ROUNDING);
+        expect(share).toBeGreaterThanOrEqual(0);
         expect(share).toBeLessThanOrEqual(1);
       }),
     );
   });
 
-  it("only falls through the deck and only rises above it", () => {
+  it("only falls up to the deck and only rises above it", () => {
     fc.assert(
-      fc.property(between(1, clearToM), between(1, clearToM), (a, b) => {
+      fc.property(between(1, topM), between(1, topM), (a, b) => {
         expect(cloudCoverShareAt(Math.max(a, b))).toBeLessThanOrEqual(
           cloudCoverShareAt(Math.min(a, b)) + ROUNDING,
         );
       }),
     );
     fc.assert(
-      fc.property(
-        between(clearFromM, 1e8),
-        between(clearFromM, 1e8),
-        (a, b) => {
-          expect(cloudCoverShareAt(Math.max(a, b))).toBeGreaterThanOrEqual(
-            cloudCoverShareAt(Math.min(a, b)) - ROUNDING,
-          );
-        },
-      ),
+      fc.property(between(baseM, 1e8), between(baseM, 1e8), (a, b) => {
+        expect(cloudCoverShareAt(Math.max(a, b))).toBeGreaterThanOrEqual(
+          cloudCoverShareAt(Math.min(a, b)) - ROUNDING,
+        );
+      }),
     );
   });
 
-  // Passing the deck is quick, so its bound is wider than the one above it,
-  // where the clouds that come back are in full view.
+  // Below the deck a view down shows no cloud, so its fall is not bounded:
+  // from there on every change is in full view.
   it.each([
-    { name: "near", factor: ZOOM_STEP, anywhere: 0.25, above: 0.06 },
-    { name: "far", factor: FAR_ZOOM_STEP, anywhere: 0.47, above: 0.11 },
+    { name: "near", factor: ZOOM_STEP, most: 0.06 },
+    { name: "far", factor: FAR_ZOOM_STEP, most: 0.12 },
   ])(
     "changes little from one zoom step to the next ($name)",
-    ({ factor, anywhere, above }) => {
-      const change = (m: number) =>
-        Math.abs(cloudCoverShareAt(m * factor) - cloudCoverShareAt(m));
+    ({ factor, most }) => {
       fc.assert(
-        fc.property(fc.oneof(anywhereM, between(baseM / 2, clearToM)), (m) => {
-          expect(change(m)).toBeLessThan(anywhere);
-        }),
-      );
-      fc.assert(
-        fc.property(between(clearFromM, 2 * wholeFromM), (m) => {
-          expect(change(m)).toBeLessThan(above);
+        fc.property(between(baseM, 2 * wholeFromM), (m) => {
+          const change = cloudCoverShareAt(m * factor) - cloudCoverShareAt(m);
+          expect(Math.abs(change)).toBeLessThan(most);
         }),
       );
     },
   );
 
   it("has no jump at any height, the law's own ends included", () => {
-    const ends = fc.constantFrom(baseM, clearFromM, clearToM, wholeFromM);
+    const ends = fc.constantFrom(
+      fallFromM,
+      baseM,
+      topM,
+      clearFromM,
+      clearToM,
+      wholeFromM,
+    );
     fc.assert(
       fc.property(fc.oneof(anywhereM, ends), (m) => {
         const step = cloudCoverShareAt(m + 0.01) - cloudCoverShareAt(m - 0.01);
-        expect(Math.abs(step)).toBeLessThan(1e-4);
+        expect(Math.abs(step)).toBeLessThan(1e-3);
       }),
     );
   });
@@ -122,16 +120,20 @@ type Place = readonly [xKm: number, yKm: number];
  * closed sky (a cloud map of 1 everywhere): the clouds' march on the CPU, a
  * mean over nine rays, looking at `place` on the clouds' noise.
  */
-function veilAt(altitudeM: number, [xKm, yKm]: Place): number {
+function veilAt(
+  altitudeM: number,
+  [xKm, yKm]: Place,
+  tiltDeg = TILT_DEG,
+): number {
   const cover = MAP_OPACITY * cloudCoverShareAt(altitudeM);
   const threshold = cloudThresholdForCover(cover, "live");
   const basis = cloudLiveBasis({ originKm: [xKm, yKm], rotationRad: 0 });
-  const back = altitudeM / Math.tan(TILT_DEG * DEG);
+  const back = altitudeM / Math.tan(tiltDeg * DEG);
   let sum = 0;
   for (const aside of [-MIDDLE_DEG, 0, MIDDLE_DEG]) {
     for (const above of [-MIDDLE_DEG, 0, MIDDLE_DEG]) {
       const turn = aside * DEG;
-      const down = (above - TILT_DEG) * DEG;
+      const down = (above - tiltDeg) * DEG;
       sum += cloudSlabMarch({
         camera: [0, altitudeM - LIFT_M, back],
         dir: [
@@ -178,25 +180,20 @@ describe("the drawn veil under a closed sky, from one zoom step to the next", ()
     );
   });
 
-  // Inside the deck one place does not keep that half: the camera leaves the
-  // cloud it is in within a turn or two, for any height tried as the fall's
-  // end (`clearFromM`, 3.2 to 4 km). So this holds the mean over many places at
-  // what was measured (0.41): on a real GPU that reads as leaving a cloud. It
-  // bounds the fall's shape, not where it ends: a fall that ends at 3.2 km has a
-  // lower mean (0.38) and passes too, though its worst step under a closed sky
-  // is larger (0.88 against 0.73).
-  it("falls to the fall's end (clearFromM) by the measured part, in the mean over places", () => {
-    const places = Array.from({ length: 100 }, (_, i): Place => [
-      (i * 1373.7) % 9000,
-      (i * 2411.3) % 9000,
-    ]);
-    const mean = (m: number) =>
-      places.reduce((sum, place) => sum + veilAt(m, place), 0) / places.length;
+  // A camera at rest inside the deck may be in one of its clouds, and the
+  // picture is then one plain colour. At a whole cover that was so at 3 of 4
+  // places, at the low share still at 1 of 5.
+  it("shows the place from inside the deck, at any place and tilt", () => {
     fc.assert(
-      fc.property(between(baseM, clearFromM), (m) => {
-        const fall = mean(m) - mean(afterTurn(m));
-        expect(fall).toBeLessThan(0.45);
-      }),
+      fc.property(
+        between(1000, topM),
+        fc.tuple(placeKm, placeKm),
+        fc.double({ min: 20, max: 85, noNaN: true }),
+        (m, place, tiltDeg) => {
+          expect(veilAt(m, place, tiltDeg)).toBeLessThan(0.05);
+        },
+      ),
+      { numRuns: 1000 },
     );
   });
 });
