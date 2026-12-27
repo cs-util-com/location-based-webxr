@@ -1,7 +1,9 @@
 // The rule of the pauses, without sound or picture. A lane is one figure's
 // recording: `{ lengthS, speeches: [{ at, len, from }] }`, where `from` is
 // when a speech was said, `at` when it is played, `len` how long it is with a
-// little room at both ends. Seconds; nothing here changes what it is given.
+// little room at both ends; of one that was cropped `cutA` and `cutB` say how
+// much is gone at its start and its end. Seconds; nothing here changes what it
+// is given.
 
 /** Between two speeches of one lane there is always at least this. */
 export const REST_S = 0.1;
@@ -24,6 +26,8 @@ const SETTLE_S = 1;
 const ms = (s) => Math.round(s * 1000) / 1000;
 const NEAR = 1e-6;
 const endOf = (speech) => (speech ? speech.at + speech.len : 0);
+/** What is left of the room at an end where `cut` seconds were cropped. */
+const roomLeft = (cut = 0) => Math.max(0, ROOM_S - cut);
 
 /**
  * Puts `by` seconds in before the speech `index` of `lane`, or takes them out:
@@ -107,7 +111,8 @@ export function gapAt({ lengthS, speeches }, i) {
  *  room around the speeches is heard as quiet too. */
 export function quietBefore(lane, i) {
   const { at, to } = gapAt(lane, i);
-  return to - at + (i > 0 ? 2 : 1) * ROOM_S;
+  const before = lane.speeches[i - 1];
+  return to - at + (before ? roomLeft(before.cutB) : 0) + roomLeft(lane.speeches[i].cutA);
 }
 
 /** Which moment of its recording a figure is at, at `t` of the scene:
@@ -124,22 +129,34 @@ export function recordedAt(lane, t) {
   return { rec: from + rec, still };
 }
 
+/** What was cropped away, in seconds of the recording. */
+export const cutsOf = ({ speeches }) =>
+  speeches
+    .flatMap(({ from, len, cutA = 0, cutB = 0 }) => [
+      { from: from - cutA, to: from },
+      { from: from + len, to: from + len + cutB },
+    ])
+    .filter(({ from, to }) => to > from);
+
 /** Where the scene ends: with the last figure's recording. */
 export const sceneLength = (lanes) =>
   Math.max(...lanes.map((lane) => gapAt(lane, lane.speeches.length)).map(({ to }) => to));
 
-/** The quiet before a speech, from voice to voice, and whose voice was the
- *  last one; below 0 they talk at once. `null` when nobody spoke before. */
+/** The quiet before a speech, `from` one voice `to` the next, and whose voice
+ *  was the last one (speech `index` of lane `after`); below 0 they talk at
+ *  once. `null` when nobody spoke before. */
 export function pauseBefore(lanes, lane, index, isAside = () => false) {
-  const { at } = lanes[lane].speeches[index];
+  const { at, cutA } = lanes[lane].speeches[index];
   let last = null;
   lanes.forEach(({ speeches }, l) =>
     speeches.forEach((s, i) => {
       if (s.at > at || (s.at === at && l >= lane) || isAside(l, i)) return;
-      if (!last || endOf(s) > last.end) last = { end: endOf(s), lane: l };
+      const end = endOf(s) - roomLeft(s.cutB);
+      if (!last || end > last.end) last = { end, lane: l, index: i };
     }),
   );
-  return last && { pauseS: at - last.end + 2 * ROOM_S, after: last.lane };
+  const to = at + roomLeft(cutA);
+  return last && { pauseS: to - last.end, from: last.end, to, after: last.lane, index: last.index };
 }
 
 /**

@@ -17,6 +17,7 @@ What a list says of a scene without opening it, for a tile with a small drawing 
   - `sceneId`, `madeAtMs` (when it was made, for one from a file the time of the original), `importedAtMs` (when it was taken in, or `null`).
   - `open` - `"here"`, `"elsewhere"`, `"no"` or `"unknown"`.
   - `isReadable` - `false` for a `content` of `null`: the disk did not give it, or it is of another version of this page. Nothing is known of what is in it.
+  - `isOtherVersion` - tells the two apart: `true` when it stays so on this page. `listed` says `false`; `list` of the store knows better.
 
 ## Invariants & assumptions
 

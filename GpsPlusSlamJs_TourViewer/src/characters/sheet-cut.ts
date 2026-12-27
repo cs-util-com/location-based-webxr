@@ -470,32 +470,44 @@ function minColumn(h: number): number {
   return Math.max(1, Math.round(h * 0.002));
 }
 
-/** Four column groups are four poses unless the shapes say otherwise: a
- *  group with two figures in it, or a group that is only a loose piece. */
+/** The pixels from which one of `four` is a pose, and not a drawing beside
+ *  the poses: `poseFrac` of what one figure has. That is the second lightest
+ *  of them, as the lightest may be a drawing and a heavy one two figures or
+ *  one with a large part; and at least half of the heaviest. */
+function poseMass(four: readonly FigureRun[], s: CutSettings): number {
+  const [, second = 0, , heaviest = 0] = four
+    .map((r) => r.mass)
+    .sort((a, b) => a - b);
+  return s.poseFrac * Math.max(second, heaviest / 2);
+}
+
+/** Four column groups are four poses unless one is too light for a pose, or
+ *  holds two shapes that are each heavy enough for one. */
 function columnsHold(
   runs: readonly FigureRun[],
   shapes: readonly FigureShape[],
   s: CutSettings,
 ): boolean {
-  const largest = Math.max(0, ...runs.map((r) => r.mass));
-  const poses = poseSized(shapes, s);
-  return (
-    runs.length === 4 &&
-    runs.every(
-      (r) =>
-        r.mass >= s.looseFrac * largest &&
-        poses.filter((p) => p.cx >= r.x0 && p.cx <= r.x1).length <= 1,
-    )
+  if (runs.length !== 4) {
+    return false;
+  }
+  const least = poseMass(runs, s);
+  const heavy = shapes.filter((p) => p.mass >= least);
+  return runs.every(
+    (r) =>
+      r.mass >= least &&
+      heavy.filter((p) => p.cx >= r.x0 && p.cx <= r.x1).length <= 1,
   );
 }
 
-/** The shapes big enough beside the largest to be a pose of their own. */
-function poseSized(
-  shapes: readonly FigureShape[],
-  s: CutSettings,
-): readonly FigureShape[] {
-  const largest = Math.max(0, ...shapes.map((p) => p.mass));
-  return shapes.filter((p) => p.mass >= s.poseFrac * largest);
+/** Four shapes of very unequal size are not four poses: three figures and a
+ *  shield make four too. Leaves out what is too light for a pose. */
+function poseSized(shapes: FigureShape[], s: CutSettings): FigureShape[] {
+  if (shapes.length !== 4) {
+    return shapes;
+  }
+  const least = poseMass(shapes, s);
+  return shapes.filter((p) => p.mass >= least);
 }
 
 function lastAtLeast(counts: Uint32Array, min: number): number {
@@ -538,8 +550,8 @@ function boxesOf(
 /** The poses, left to right. Poses with empty columns between them are
  *  taken by their columns; where the columns overlap (a torch above the
  *  neighbour's axe) they are taken as separate shapes, with a map of
- *  which pose each pixel is part of. When neither way gives four, the count nearer to four is
- *  returned, for the refusal to name. */
+ *  which pose each pixel is part of. When neither way gives four, the count
+ *  nearer to four is returned, for the refusal to name. */
 export function findFigures(
   alpha: Uint8Array,
   w: number,
@@ -559,9 +571,7 @@ export function findFigures(
   if (columnsHold(columns, all, s)) {
     return figures(columns);
   }
-  // Four shapes of very unequal size are not four poses: two figures in one
-  // piece and a loose drawing also make four.
-  const shapes = all.length === 4 ? [...poseSized(all, s)] : all;
+  const shapes = poseSized(all, s);
   if (shapes.length === 4) {
     const tallest = Math.max(...shapes.map((p) => p.y1 - p.y0 + 1));
     const owner = ownPixels(alpha, w, found, s.looseReach * tallest);

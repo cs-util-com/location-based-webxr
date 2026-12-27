@@ -20,7 +20,7 @@ A scene out of a file that `exportScene` wrote: the way back of a copy, and the 
     - `"too large"` - more than the limits below.
     - `"damaged"` - cut off, changed on its way, a name twice, or a scene, a take or a clip that contradicts itself. A broken clip of the bin is left out instead.
     - `"newer"` - a later version of the page wrote it, or its play is one that this page cannot hold (`OtherVersion` in `play-file.ts`).
-    - `"older"` - a version before made it: it has a `scene.json` and no `play.json`, or a `play.json` of a lower version.
+    - `"older"` - a version before made it: it has a `scene.json`, files of takes and no `play.json`, or a `play.json` of a lower version.
     - `"disk full"` - there is no room.
     - `"not readable"` - the phone does not give the file.
 - Rejects with what the disk says when that is not that it is full. After anything but `imported` the folder has to go.

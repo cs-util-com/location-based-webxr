@@ -76,6 +76,8 @@ export interface ListedScene extends SceneContent {
   /** `false`: the disk did not give it this time, or another version of this
    *  page made it. Nothing is known of what is in it. */
   readonly isReadable: boolean;
+  /** Another version of this page made it: it stays not readable here. */
+  readonly isOtherVersion: boolean;
 }
 
 const NOTHING: SceneContent = {
@@ -225,5 +227,6 @@ export function listed(
     importedAtMs: importedFrom === null ? null : madeAt(sceneId),
     open,
     isReadable: content !== null,
+    isOtherVersion: false,
   };
 }

@@ -563,6 +563,14 @@ wired into its logic: every interaction is faked.
   first and text first, each from nothing and with a finished play handed over.
   It finds the neck in the outline of one picture and lets that picture talk.
   `?dir=cast|text` and `?start=nothing|handed|spoken` set where it begins.
+- `theater-timeline-2/` - the play of `theater-pauses/` again: move and crop a
+  speech, zoom with two fingers, and every change is heard at once from 2 s
+  before it. `?v=a|b|c`: the head stands still, the head runs below an
+  overview, or a gap opens large. `NOTES.md` compares them.
+- `theater-record-with-text/` - the recording screen of the theater with the
+  text of a play in it: everybody waits until the own line was said and tapped,
+  then the voice lies on the strip, a block for each line, to be cropped.
+  `?v=a|b` puts the text into a band at the top or into speech bubbles.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.
