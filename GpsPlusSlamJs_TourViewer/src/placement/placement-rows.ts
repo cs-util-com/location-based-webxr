@@ -285,6 +285,24 @@ export function blockPlacement(
   return Object.hasOwn(rows, view) ? (rows[view] ?? null) : null;
 }
 
+/** A placeable's dots: what they change, and the value now. */
+export type PlaceExtent = ExtentSpec & { readonly value: number };
+
+/** `row`'s dots read from `holder` (a block, a station); null with no
+ *  dots, or a value the holder lacks. */
+export function extentOf(
+  row: ViewPlacement,
+  holder: object,
+): PlaceExtent | null {
+  const spec = row.extent;
+  if (spec === undefined) return null;
+  const value: unknown = (holder as Readonly<Record<string, unknown>>)[
+    spec.field
+  ];
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return { ...spec, value };
+}
+
 /** What an item says about its own drawing: its row, and its viewpoint. */
 interface PlacedItem {
   readonly kind: string;

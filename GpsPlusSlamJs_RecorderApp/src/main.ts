@@ -199,6 +199,9 @@ import { createArSessionScope } from './utils/ar-session-scope';
 import { createArSessionResources } from './ar/ar-session-resources';
 import { wireArScene } from './ar/wire-ar-scene';
 import { createArFrameTick } from './ar/create-ar-frame-tick';
+import { createNwSurveyPointSource } from './survey-points/alkis-wfs-source';
+import { surveyPointsEnabledFromSearch } from './survey-points/survey-points-flag';
+import { mountSurveyPointsNote } from './ui/survey-points-note';
 import { subscribeHudToTrackingQuality } from './ui/hud-tracking-quality-subscriber';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { LeafletMapOverlay } from 'gps-plus-slam-app-framework/visualization/leaflet-map-overlay';
@@ -280,6 +283,19 @@ let debugWheel: DebugWheel | null = null;
 let hudMenu: HudOverflowMenu | null = null;
 /** The AR sun check, `?debug=1` only, like the wheel. */
 let sunCheckUi: SunCheckUi | null = null;
+
+// Whom to ask for official survey points: nobody, unless the page was opened
+// with `?surveyPoints=1`. Read once; everything of the feature hangs on it,
+// so without the parameter there is no request, no symbol and no note.
+const surveyPointSources = surveyPointsEnabledFromSearch(window.location.search)
+  ? [createNwSurveyPointSource()]
+  : [];
+
+function mountSurveyNote(): void {
+  const hud = document.getElementById('hud');
+  if (surveyPointSources.length === 0 || !hud) return;
+  mountSurveyPointsNote({ store, hud, sources: surveyPointSources });
+}
 
 // Every AR-session-scoped resource registers its teardown here at its
 // creation site (see utils/ar-session-scope.ts). Entering AR again and
@@ -1115,6 +1131,8 @@ async function main(): Promise<void> {
   // and `--hud-pill-bottom` tracking.
   if (!hudMenu) hudMenu = mountHudMenu();
 
+  mountSurveyNote();
+
   // Initialize session summary panel (shown after recording stops)
   initSessionSummary({
     onNewRecording: () => {
@@ -1539,9 +1557,11 @@ async function enterAr(): Promise<void> {
       // Fire-and-forget: the handler resolves its own errors (showError); the
       // framework callback contract is synchronous.
       onSessionEnd: (info) => {
-        // The revisit worker and its tiles stop with the session, not at
-        // the next Enter AR; the log stays readable for the copy button.
+        // The revisit worker with its tiles and a request for survey points
+        // stop with the session, not at the next Enter AR; the revisit log
+        // stays readable for the copy button.
         arSessionResources.revisitCorrection?.dispose();
+        arSessionResources.stopSurveyPointLoading?.();
         void systemSessionEndHandler(info);
       },
     };
@@ -1587,6 +1607,7 @@ async function enterAr(): Promise<void> {
           recordingSessionHandlers
             .getPerfSampleWindow()
             ?.qrCapture(timing.blitReadbackMs + timing.flipCopyMs),
+        surveyPointSources,
       });
       // The sun check starts here if its wheel box is on (sun-overlay M3).
       if (sunCheckUi) {

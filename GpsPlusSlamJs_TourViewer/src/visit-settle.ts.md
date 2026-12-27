@@ -104,10 +104,16 @@ draft and logs `tourAuthoring/settled`.
     `code-corrected`. Whether this visit's view REPLACES a stored pose is decided at the settle (UI round 1, U3: `code-position-settle.ts`, which hands `planVisitSettle` a measurement of the code when it changes) - never a side effect of measuring.
 - `VisitPlacement` - where an object stands in one AR visit: `visit`,
   `local` (its odometry pose, NUE, what its preview is drawn at) and
-  `facing: FacingSource`, where the item's facing comes from at the
+  `facing`, where the item's facing comes from at the
   settle: `"room"` (`local`'s rotation) or `"geo"` (the object's own
   compass heading). See "One turning rule". A `VisitStation`'s placement is
   its `visit` and `local` only: an anchor is a point.
+  - `place: "geo"` - this visit only turned the item (`ar-pose-write.ts`): the
+    mirror of `facing: "geo"`. The settle takes the heading from `local`'s
+    rotation and keeps the object's own place and height, to the bit.
+    `PoseSource`, the type of the two, has no pair of `facing: "geo"` and
+    `place: "geo"`: such an item was not touched by the visit, and a settle
+    that had to choose could move an item that was only turned.
   - `pointsStay` - how the settle tells a viewpoint it moves from one it
     leaves (`station-points.ts`; an aim point goes by the same rule). It is
     asked once, when the visit first places the item (`ar-pose-write.ts`):
@@ -121,7 +127,7 @@ draft and logs `tourAuthoring/settled`.
     viewpoint is not looked at. An undo cannot blur the two: it takes the
     later change back first, and the undo of a Move puts the replaced
     placement back.
-- `planMove(input & { object, local, facing })` - the settle of one object
+- `planMove(input & { object, local, facing, place? })` - the settle of one object
   at `local` (odometry-NUE) in the running visit: its geo recomputed
   through `settleAlignment`'s choice, the code correction when this
   visit saw a stored code, by the rule the visit's own settle uses. Every
@@ -263,6 +269,11 @@ draft and logs `tourAuthoring/settled`.
     neither the alignment guessed at the tap nor a later correction may
     turn it. `local`'s rotation is then only what the preview is drawn
     with.
+  - **`place: "geo"`, the settle's heading alone.** An item that a visit
+    turned and did not move goes through this same path, and only its
+    heading is taken from the result. Its place is not settled: this visit
+    measured nothing about it, and a turn must not move an item by today's
+    GPS.
   - A view that shows no heading (a sound's icon, a hint at the edge, a
     picture seen from its viewpoint) keeps one all the same: switched back
     to a view that turns, the item faces as before. No reader needs the

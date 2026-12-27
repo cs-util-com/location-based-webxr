@@ -54,6 +54,9 @@ a porthole, a window or a stand-here projection free, a card in a story).
   extent on `foundRadiusM` from 2 to 300 m.
 - `blockPlacement(kind, view)` - the row, or null for a kind or view the
   table does not know (an own property check: `toString` is no view).
+- `extentOf(row, holder)` - the row's dots with the value `holder` (a block, a
+  station) carries (`PlaceExtent`); null with no dots, or for a value that is
+  missing or no finite number.
 - `movesWithPose(item)` - a new place of the item shows: its row is `posed`,
   and it is not lined up from a viewpoint it has. AR offers a Move only then
   (`object-list.ts`, `object-editing.ts`).

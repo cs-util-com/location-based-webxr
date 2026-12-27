@@ -38,6 +38,7 @@ export const URL_PARAM_VALUE_ALLOW_LIST: ReadonlySet<string> = new Set([
   'sentry-test',
   'devWorldJumpM',
   'devWorldJumpDeg',
+  'surveyPoints',
 ]);
 /** An allowed value longer than this is cut; a flag value is short. */
 const MAX_PARAM_VALUE_CHARS = 32;

@@ -37,7 +37,11 @@ import {
   throughAlignment,
   type NuePose,
 } from "./visit-anchoring.js";
-import { planMove, type FacingSource } from "./visit-settle.js";
+import {
+  planMove,
+  type PoseSource,
+  type VisitPlacement,
+} from "./visit-settle.js";
 
 // The geodesy is licence-gated; building a store activates it.
 createSlamAppStore({ storageBackend: new NullStorageBackend() });
@@ -114,7 +118,7 @@ function settled(
   object: TourObject,
   local: NuePose,
   alignment: number[],
-  facing: FacingSource = "room",
+  facing: PoseSource["facing"] = "room",
 ): TourObject {
   const moved = planMove({
     visit: 1,
@@ -333,5 +337,21 @@ describe("the settle's one turning rule, over every kind and view", () => {
         expect(Math.abs(dot)).toBeCloseTo(1, 9);
       }),
     );
+  });
+});
+
+describe("a placement that would say nothing", () => {
+  // Why: an item at its geo that also faces as its geo says was not touched
+  // by the visit. The settle would have to guess which of the two is meant,
+  // and could move an item that was only turned.
+  it("is no placement: the compiler refuses it", () => {
+    const at = {
+      visit: 1,
+      local: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+    } as const;
+    const turned: VisitPlacement = { ...at, facing: "room", place: "geo" };
+    // @ts-expect-error the place and the facing cannot both be the geo's.
+    const nothing: VisitPlacement = { ...at, facing: "geo", place: "geo" };
+    expect(nothing).not.toEqual(turned);
   });
 });

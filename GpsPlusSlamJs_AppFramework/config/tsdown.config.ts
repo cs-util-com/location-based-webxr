@@ -288,6 +288,9 @@ const entryFiles = [
   // Archive caps and their validation: the splat trainer's reader deep-imports
   // `resolveArchiveLimits` via the `./storage/*` wildcard.
   'src/storage/archive-limits.ts',
+  // The capped read of a response body, for apps that read a public data
+  // service (the RecorderApp's survey points).
+  'src/storage/capped-response-body.ts',
   // The store-mode writer trio behind the Tour Viewer's zip rebuild:
   // deep-imported via the `./storage/*` wildcard, so each must be built
   // per-file.

@@ -7,14 +7,15 @@ GPS-anchored marker items, reusing the same `THREE.Mesh` instance across
 calls for items whose id is unchanged. Replaces the framework's old
 stateful `GpsAnchoredMeshManager` class.
 
-It lives in the recorder, not the framework: its only caller is the
-recorder's reference-point visualizer, and reference points are a recorder
-concept the framework does not model.
+It lives in the recorder, not the framework: its callers are the recorder's
+reference points and survey points, concepts the framework does not model.
 
 ## Public API
 
 - `interface GpsAnchoredItem` — `{ id, lat, lon, altitude? }`.
-- `interface SyncGpsAnchoredMeshesOptions` — `{ zeroRef, color, radius?, namePrefix }`.
+- `interface SyncGpsAnchoredMeshesOptions`: `{ zeroRef, color, radius?, shape?, namePrefix }`.
+  - `shape: 'sphere'` (default) is centered on the item.
+  - `shape: 'cone'` is 0.5 m high and stands on its tip, with the tip at the item.
 - `syncGpsAnchoredMeshes(scene, prevHandles, items, options) → Map<id, THREE.Mesh>`
   - Mutates `scene` (adds new meshes, removes meshes for ids no longer in
     `items`). Does **not** mutate `prevHandles`.
@@ -27,10 +28,10 @@ concept the framework does not model.
 
 - **Scene is passed in explicitly.** No `getScene()` call (recorder follows
   the P3 "explicit injection" rule for new code).
-- **Shared GPU resources** (`SphereGeometry`, `MeshBasicMaterial`) live in
-  a module-level `Map<"{color}|{radius}", { geometry, material }>`,
-  allocated lazily on first use and **never disposed**. A `(color, radius)`
-  pair represents a marker style; the program is expected to have a small
+- **Shared GPU resources** (the geometry and a `MeshBasicMaterial`) live in
+  a module-level `Map<"{shape}|{color}|{radius}", { geometry, material }>`,
+  allocated lazily on first use and **never disposed**. Shape, color and
+  radius together are a marker style; the program is expected to have a small
   finite number of these.
 - **Id-based diff:** present-in-both → update `position` in place;
   new id → create mesh + `scene.add`; gone id → `scene.remove` (mesh is
@@ -68,14 +69,16 @@ function showPrior(items: GpsAnchoredItem[]) {
 
 See [sync-gps-anchored-meshes.test.ts](sync-gps-anchored-meshes.test.ts).
 Coverage: create, replace, update-in-place, remove-gone-ids, shared
-resources reused across calls, distinct resources per (color, radius),
+resources reused across calls, distinct resources per style, the cone's
+tip at the item, the sphere as the default,
 empty-input cleanup, idempotent update on unchanged coords, and
 duplicate-id deduplication (no orphaned meshes).
 
 ## Related docs
 
-- [`ref-point-visualizer.ts`](ref-point-visualizer.ts.md) - the only
-  current caller; rewritten to hold one handle map per colour.
+- [`ref-point-visualizer.ts`](ref-point-visualizer.ts.md) and
+  [`survey-point-visualizer.ts`](survey-point-visualizer.ts.md) - the
+  callers.
 - [`gps-anchor.ts`](../../../GpsPlusSlamJs_AppFramework/src/visualization/gps-anchor.ts.md) -
   the single-object counterpart for cases where the user cares about
   visual stability (`'snap-when-offscreen'` UX) rather than bulk-mesh

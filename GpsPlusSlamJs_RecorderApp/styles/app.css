@@ -53,6 +53,25 @@ body {
   pointer-events: auto;
 }
 
+/* --- Note about survey points (ui/survey-points-note.ts) ---
+   [BEHAVIORAL] It lies over the camera view and has nothing to tap, so taps
+   pass through. The rule above carries an id's weight, so this one names the
+   note by its id. */
+#hud > #survey-points-note {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 60%);
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+}
+#hud > #survey-points-note[hidden] {
+  display: none;
+}
+
 /* [VISUAL] Only the status area is interactive (toggles log panel) */
 #status {
   cursor: pointer;
