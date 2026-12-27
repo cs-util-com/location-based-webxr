@@ -7,7 +7,7 @@ import { demoAt } from "./move.js";
 export const MOST = 6;
 const FOV = 24;
 /** Room around a figure, in heights of it. */
-const ROOM = { high: 1.22, wide: 0.95, among: 0.85 };
+const ROOM = { high: 1.22, wide: 0.8, among: 0.85 };
 /** The camera goes so far with a figure that walks, and stands so high. */
 const FOLLOW = 0.8;
 const EYES = 0.62;

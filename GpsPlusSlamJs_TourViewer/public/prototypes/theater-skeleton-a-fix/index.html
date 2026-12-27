@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater skeleton: already moving, then fix</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../theater-new-play/style.css" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+  </head>
+  <body data-screen="look" class="is-busy">
+    <header>
+      <button id="who" class="link" aria-haspopup="dialog"></button>
+      <div id="tools">
+        <button id="undo" class="round" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3" /></svg></button>
+        <button id="reset" class="round" aria-label="Back to the guess"><svg viewBox="0 0 24 24"><path d="M5 5v5h5M5.6 10A7.5 7.5 0 1 1 5 14" /></svg></button>
+      </div>
+      <p id="hint" role="status"></p>
+    </header>
+    <canvas id="live" aria-label="The figure as it moves"></canvas>
+    <div id="still">
+      <svg id="pick" aria-label="The picture with its skeleton"></svg>
+      <svg id="loupe" hidden aria-hidden="true"></svg>
+    </div>
+    <footer></footer>
+    <dialog id="sheet"></dialog>
+    <input id="file" type="file" accept="image/*" hidden />
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

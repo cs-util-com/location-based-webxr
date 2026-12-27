@@ -575,6 +575,10 @@ wired into its logic: every interaction is faked.
   a theater script that scrolls by itself, one's own lines marked all through
   it. A tap on an own line goes back to it, and one's own line can cut into a
   recorded voice. `?v=a|b` prints it on paper or on glass.
+- `theater-skeleton-shared/` - a flat figure that nods, turns and walks by a
+  rough skeleton, guessed from its outline. Its `index.html` shows six at once.
+- `theater-skeleton-a-fix/` - the figure moves at once by the guess; "Fix" opens
+  the picture with a stick figure whose points can be pulled.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.
