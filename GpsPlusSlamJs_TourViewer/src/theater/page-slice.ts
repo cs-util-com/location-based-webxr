@@ -11,7 +11,7 @@ import type { WaitingTake } from "../theater-document";
 import type { LastCopy } from "./last-copy";
 import type { ListedScene } from "./scene-list";
 import type { SpeechBlocks } from "./speech-lanes";
-import type { TheaterState } from "./theater-session-slice";
+import { theaterStepped, type TheaterState } from "./theater-session-slice";
 import type { VoiceWay } from "./voice/voice-settings";
 
 type SceneStatus =
@@ -128,6 +128,8 @@ interface PageState {
   readonly pinAsk: PinAsk | null;
   /** What came of the last change to it. */
   readonly note: string | null;
+  /** What tidying up would make of the pauses is shown, and not made. */
+  readonly isTidying: boolean;
   /** The sheet of that character is open: how it sounds and moves. */
   readonly hasSheet: boolean;
   /** It is heard as recorded while a finger asks for that. */
@@ -202,6 +204,7 @@ const initialState: PageState = {
   selectedId: null,
   pinAsk: null,
   note: null,
+  isTidying: false,
   hasSheet: false,
   isOwnVoice: false,
   making: [],
@@ -474,7 +477,18 @@ const pageSlice = createSlice({
       ...s,
       note: payload,
     }),
+    /** Shows the pauses as they would be, or as they are. */
+    tidyShown: (s, { payload }: PayloadAction<boolean>) => ({
+      ...s,
+      isTidying: payload,
+      note: null,
+    }),
   },
+  // Wherever the person goes, what was only shown is over.
+  extraReducers: (builder) =>
+    void builder.addCase(theaterStepped, (s) =>
+      s.isTidying ? { ...s, isTidying: false } : s,
+    ),
 });
 
 export const pageActions = pageSlice.actions;

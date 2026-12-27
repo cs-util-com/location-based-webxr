@@ -18,8 +18,9 @@ The strip at the bottom of the screen: a lane for each character, a block for ea
   - `open` - lanes with names; speeches, takes and names can be tapped.
   - `still` - shows, but takes no touch.
   - `line` - while a take is made.
-  - `desk` - below an open sheet: as `open`, but no tap takes a take or a character at hand.
+  - `desk` - below an open sheet, or while tidied pauses are shown: as `open`, but no tap takes a take or a character at hand.
 - `StripModel.canEdit` - whether speeches may be moved and cropped now.
+- `StripModel.tidied` - the pauses that are shown shorter than they are (`strip-pauses.ts`), `null` for none. No grip is drawn then.
 - `laneColour(place)` - the colour of the lane in that place, 0-based, as a value for CSS.
 - `StripModel.lanes[].tap` - what a tap on the name does (`add`, `play`, `select`): its button is called that.
 - `LANE_COLOURS` - how many colours the style sheet has for lanes.
@@ -74,6 +75,6 @@ strip.frame(12.5, true); // every frame
 
 ## Tests
 
-- `timeline-strip.test.ts` - tap against slide in every look, a slide under which it is drawn anew, the thin and the open strip, blocks and speeches in their places, a take that grows, a missing one, names, play and pause, pins and which of them is meant, the sound, mute buttons, taps under a sheet, pulls, crops, zoom, lanes that go up and down, and what plays on after a finger.
+- `timeline-strip.test.ts` - tap against slide in every look, a slide under which it is drawn anew, the thin and the open strip, blocks and speeches in their places, a take that grows, a missing one, names, play and pause, pins and which of them is meant, the sound, mute buttons, taps under a sheet, pulls, crops, zoom, lanes that go up and down, the old and the new length of tidied pauses, and what plays on after a finger.
 - `theater-speeches.test.ts` - in the real page, down to the file.
-- `playwright-tests/theater-desk.spec.js` - in Chromium, at four sizes with one, three and six lanes: that they, the sheet and the room fit, and that the browser leaves a finger to the strip. `theater-speeches.spec.js` - a speech that is moved by touch.
+- `playwright-tests/theater-desk.spec.js` - in Chromium, at four sizes with one, three and six lanes: that they, the sheet and the room fit, and that the browser leaves a finger to the strip. `theater-speeches.spec.js` - a speech that is moved, and pauses that are tidied, by touch.

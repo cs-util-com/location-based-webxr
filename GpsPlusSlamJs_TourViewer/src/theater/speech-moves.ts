@@ -26,11 +26,11 @@ import {
 /** Between two speeches of one actor there is always at least this. */
 const REST_S = 0.1;
 /** Who begins this much before the moved speech belongs together with it. */
-const TOGETHER_S = 0.3;
+export const TOGETHER_S = 0.3;
 /** Who began before the moved speech still does, by a millisecond. */
 const LATER_S = TOGETHER_S + 0.001;
 /** A rest that sounds like an answer, from voice to voice. */
-const NATURAL_S = 0.4;
+export const NATURAL_S = 0.4;
 /** What is left of a speech at least. */
 const LEAST_S = 0.3;
 /** A quiet head or tail of a take that is shorter is none. */
@@ -43,6 +43,9 @@ interface TakeTimes {
   readonly startS: number;
   readonly lengthS: number;
   readonly pauses?: readonly Pause[];
+  /** In each of these seconds of the recording lies a speech before which
+   *  somebody made the pause by hand. */
+  readonly pulledAtS?: readonly number[];
 }
 
 /** Other times for one take. */
@@ -83,9 +86,15 @@ const NO_MOVE: Moved = {
   ...{ byS: 0, isNatural: false, stoppedBy: null, passes: false, times: [] },
 };
 
-const timesOf = ({ startS, lengthS, pauses }: TakeTimes): TakeTimes => ({
+export const timesOf = ({
+  startS,
+  lengthS,
+  pauses,
+  pulledAtS,
+}: TakeTimes): TakeTimes => ({
   ...{ startS, lengthS },
   ...(pauses && pauses.length > 0 && { pauses }),
+  ...(pulledAtS && { pulledAtS }),
 });
 
 /** Something of a lane that moves in one: a speech, or a take in which nobody

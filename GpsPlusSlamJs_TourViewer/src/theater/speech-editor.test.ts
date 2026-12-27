@@ -185,6 +185,91 @@ describe("an undo", () => {
   });
 });
 
+describe("tidying up", () => {
+  const { takeRead } = pageActions;
+  // The king pauses for 1.2 s, and the jester comes in 1.2 s after him and
+  // pauses for 1.2 s, too.
+  const known = () => {
+    for (const takeId of ["k", "j"])
+      dispatch(takeRead({ takeId, status: "ready", speeches: said }));
+  };
+  const starts = () =>
+    editor
+      .play()
+      .lanes.flatMap((lane) => lane.speeches.map(({ at }) => at.toFixed(1)));
+
+  it("is only shown and heard until it is kept, and is one step then", () => {
+    known();
+    const stored = document();
+    const before = starts();
+    editor.tidy();
+    expect(document()).toBe(stored);
+    expect(changed).not.toHaveBeenCalled();
+    // The figures, the strip and the ear have the same play.
+    expect(theaterDocumentReducer(stored, shown!).scene).not.toEqual(
+      stored.scene,
+    );
+    const after = starts();
+    expect(before).toEqual(["1.0", "3.0", "6.0", "8.0"]);
+    expect(after).toEqual(["1.0", "2.2", "4.4", "5.6"]);
+    // From 2 s before the first of them, or from the start.
+    expect(calls.at(-1)).toBe("play 0.00");
+    // Nobody pulls at what is only shown.
+    expect(editor.grab(JESTER)).toBeNull();
+
+    editor.keepTidy();
+    expect(starts()).toEqual(after);
+    expect(document().past.map((one) => one.kind)).toEqual(["tidy"]);
+    expect(shown).toBeNull();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(editor.grab(JESTER)).not.toBeNull();
+  });
+
+  it("leaves the very play that was there", () => {
+    known();
+    const stored = document();
+    editor.tidy();
+    editor.leaveTidy();
+    expect(document()).toBe(stored);
+    expect(shown).toBeNull();
+    expect(calls.at(-1)).toBe("pause");
+    editor.keepTidy();
+    expect(document()).toBe(stored);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: the figures would stay in a play that nobody made,
+  // and the next take be acted against it.
+  it("is over when the person goes elsewhere", () => {
+    known();
+    editor.tidy();
+    step({ type: "choose", actorId: "king", headS: 20 });
+    editor.follow();
+    expect(shown).toBeNull();
+    step({ type: "open" });
+    editor.follow();
+    expect(shown).toBeNull();
+  });
+
+  it("is heard at the first changed pause when it is undone", () => {
+    known();
+    editor.tidy();
+    editor.keepTidy();
+    const before = editor.play();
+    const undone = document().past.at(-1)!;
+    step({ type: "undo" });
+    calls = [];
+    editor.went(undone, before);
+    expect(calls.at(-1)).toBe("play 0.00");
+  });
+
+  it("does nothing where nothing is too long", () => {
+    editor.tidy();
+    expect(calls).toEqual([]);
+    expect(shown).toBeNull();
+  });
+});
+
 describe("nothing is changed", () => {
   // Why these tests matter: the player shows whatever it is given, in any
   // state. A take would be recorded against a play that nobody kept.

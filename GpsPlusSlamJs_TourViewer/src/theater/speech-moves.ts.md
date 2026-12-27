@@ -9,8 +9,9 @@ What happens to the times of all takes when one speech is moved or cropped. It i
 - `moveOf(takes, blocks, { speech, byS, nearS? }) -> Moved` - moves a speech with all that begins together with it or later.
   - `byS` is by how much it was possible. `stoppedBy` is the actor that allowed no more, or `null`; `passes` says that it did because its speech would no longer have been the earlier one.
   - Within `nearS` seconds of a rest of `NATURAL_S` (0.4 s, from voice to voice) it goes there instead, and `isNatural` is true.
-  - `times` is `{ takeId, from, to }` for each take that changes, `from` and `to` being `{ startS, lengthS, pauses? }`.
+  - `times` is `{ takeId, from, to }` for each take that changes, `from` and `to` being `{ startS, lengthS, pauses?, pulledAtS? }`. A move leaves `pulledAtS` as it is; `withMark` of `pause-tidy.ts` adds to it.
 - `cropOf(takes, blocks, { speech, end: "start" | "end", byS }) -> { byS, times }` - moves one end of a speech. `LEAST_S` (0.3 s) of it stay.
+- For `pause-tidy.ts`: `NATURAL_S`, `TOGETHER_S`, and `timesOf(take)`, the times of a take without the rest of it.
 - `takes` are those of `takesToEdit`, `blocks` those of `speeches()`. For a speech that is not there, or a `byS` that is no number, nothing changes: `byS` is 0 and `times` empty. None throws.
 
 ## Invariants & assumptions

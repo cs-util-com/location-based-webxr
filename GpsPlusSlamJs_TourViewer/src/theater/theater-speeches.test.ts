@@ -152,6 +152,59 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("tidying up", () => {
+  const places = () =>
+    speeches().map((one) => Math.round(at(speeches().indexOf(one))));
+
+  // Why this test matters: it changes the whole play at once. Whoever listens
+  // to it must be able to leave it, and to take it back after that.
+  it("is shown, left, kept, stored and undone", async () => {
+    const before = places();
+    const scene = JSON.stringify(await storedScene(bed.disk, sceneId));
+    tap("Tidy up 3 pauses");
+    await plays();
+    expect(sounding()).toBeGreaterThan(0);
+    const numbers = [...document.querySelectorAll(".short-numbers span")];
+    expect(numbers.map((one) => one.textContent)).toEqual([
+      "2.0\u00a0s0.4\u00a0s",
+      "1.0\u00a0s0.4\u00a0s",
+      "2.0\u00a0s0.4\u00a0s",
+    ]);
+    const short = places();
+    expect(short[0]).toBe(before[0]);
+    expect(short[3]).toBeLessThan(before[3]! - 100);
+    expect($(".dock p").textContent).toContain("3 pauses get shorter");
+    // A finger that slides on a speech moves the lanes, and not the play.
+    pull(2, short[2]! + 20, -40);
+    finger("pointerup", 0);
+    tap("Leave it as it was");
+    frame();
+    expect(button("Pause")).toBeUndefined();
+    expect(places()).toEqual(before);
+    expect(JSON.stringify(await storedScene(bed.disk, sceneId))).toBe(scene);
+
+    tap("Tidy up 3 pauses");
+    await plays();
+    tap("Keep");
+    frame();
+    expect(places()).toEqual(short);
+    expect(button("Pause")).toBeDefined();
+    expect(button("Tidy up 3 pauses")).toBeUndefined();
+    await vi.waitFor(async () => {
+      const [king, jester] = (await storedScene(bed.disk, sceneId)).takes;
+      expect(king!.pauses).toHaveLength(1);
+      // 1.6 s and 0.6 s of quiet are gone before his first word.
+      expect(jester!.startS).toBeCloseTo(3.8, 1);
+    });
+    tap("Undo tidying up");
+    await plays();
+    expect(places()).toEqual(before);
+    await vi.waitFor(async () =>
+      expect(JSON.stringify(await storedScene(bed.disk, sceneId))).toBe(scene),
+    );
+  });
+});
+
 describe("a finger on a speech", () => {
   it("moves it with all behind it, stores that and plays the place", async () => {
     // 40 px a second: the jester's first word is at 6.9.

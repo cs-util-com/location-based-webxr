@@ -7,6 +7,7 @@
 
 import { SAME_MOMENT_S, type NewTake } from "../theater-document";
 import { sceneSecond, takeSecond, takeSecondAfter } from "./clip-time";
+import type { ShortPause } from "./pause-tidy";
 import { restAt } from "./rest-motion";
 import { soundShape } from "./sound-shape";
 import type { Replay, SeenPlay, SpeechEditor } from "./speech-editor";
@@ -20,6 +21,7 @@ import {
 import { createStripCamera } from "./strip-camera";
 import { listenToFingers, type Target } from "./strip-fingers";
 import { createOverview } from "./strip-overview";
+import { createPauseMarks } from "./strip-pauses";
 import {
   createSpeechLayer,
   drawing,
@@ -96,7 +98,8 @@ export interface StripDot {
 
 export interface StripModel {
   /** `still`: thin and not to be touched. `line`: during a take. `desk`:
-   *  below an open sheet, where no tap takes a take or a character at hand. */
+   *  where no tap takes a take or a character at hand: below an open sheet, or
+   *  while tidied pauses are shown. */
   readonly look: "thin" | "still" | "open" | "line" | "desk";
   readonly lanes: readonly StripLane[];
   readonly blocks: readonly StripBlock[];
@@ -108,6 +111,8 @@ export interface StripModel {
   readonly canOpen: boolean;
   /** Whether speeches may be moved and cropped now. */
   readonly canEdit: boolean;
+  /** The pauses that are shown shorter than they are; `null` for none. */
+  readonly tidied: readonly ShortPause[] | null;
 }
 
 /** What a finger can ask for. */
@@ -281,6 +286,7 @@ export function createStrip(
     pull(byS, 0);
     drop();
   });
+  const pauseMarks = createPauseMarks(camera);
   const overview = createOverview(camera, {
     down: holdOn,
     play(s) {
@@ -618,7 +624,8 @@ export function createStrip(
     const rows = div("rows", ...lanes);
     if (timed) {
       rows.replaceChildren(div("stack", ...lanes, layer.spans));
-      over.append(layer.badge);
+      layer.spans.append(pauseMarks.bands);
+      over.append(pauseMarks.numbers, layer.badge);
       area.replaceChildren(time, layer.ruler, rows, over);
     } else area.replaceChildren(rows, over);
     const play = button("▶", "Play the scene", on.playPause);
@@ -721,6 +728,9 @@ export function createStrip(
     const isPull = held !== null && held.spot.end === undefined;
     root.classList.toggle("pulls", isPull);
     layer.place(play, { picked, held, spot, words: say(play) });
+    const { tidied } = drawn!.model;
+    root.classList.toggle("tidies", tidied !== null);
+    pauseMarks.place(play.lanes, tidied ?? []);
   }
 
   function timedFrame(headS: number): void {

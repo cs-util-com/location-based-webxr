@@ -1308,6 +1308,21 @@ describe("a scene file", () => {
     }
   });
 
+  // Why this test matters: it only says which pauses a person made. Broken it
+  // must cost no take, and lost on the way a tidied play has lost them, too.
+  it("keeps which pauses were made by hand, and loses only a broken note", () => {
+    const good = withTake({ pulledAtS: [1.5, 7] });
+    expect(parseTheaterScene(JSON.parse(JSON.stringify(good)))).toEqual(good);
+    for (const pulledAtS of [3, ["1"], [null]]) {
+      const leftOut: string[] = [];
+      const read = parseTheaterScene(withTake({ pulledAtS }), (what) =>
+        leftOut.push(what),
+      );
+      expect(read).toEqual(withTake({}));
+      expect(leftOut).toEqual(["pulledAtS of take b"]);
+    }
+  });
+
   // Why this test matters: a name and where the scene came from are nothing
   // beside the takes. A wrong one must not hide them.
   it("loses only a name and an origin that are broken", () => {
@@ -1538,7 +1553,8 @@ it("reaches no module of a tour, of AR or of a page", () => {
   // How a play is stored and its speeches are moved: none of them knows
   // anything but the JSON guards.
   const beside = [
-    ...["clip-time", "play-script", "speech-lanes", "speech-moves"],
+    ...["clip-time", "pause-tidy", "play-script"],
+    ...["speech-lanes", "speech-moves"],
   ].map((name) =>
     fileURLToPath(new URL(`theater/${name}.ts`, import.meta.url)),
   );

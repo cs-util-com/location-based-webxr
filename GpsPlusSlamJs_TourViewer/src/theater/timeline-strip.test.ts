@@ -40,6 +40,7 @@ const MODEL: StripModel = {
   live: null,
   canOpen: true,
   canEdit: true,
+  tidied: null,
 };
 /** The thin strip shows 20 s on this many px, and the open one 10 s. */
 const WIDTH_PX = 400;
@@ -860,4 +861,31 @@ describe("the colour of a lane", () => {
       "var(--theater-lane-1)",
     ]);
   });
+});
+
+// Why this test matters: a person decides by these numbers about the whole
+// play. Two that lie over each other say nothing.
+it("shows how long a tidied pause was and becomes, the first of two that touch", () => {
+  const { blocks } = MODEL;
+  plays(blocks, [
+    { fromS: 0, toS: 1 },
+    { fromS: 1.2, toS: 1.4 },
+    { fromS: 1.6, toS: 2 },
+  ]);
+  const pause = (index: number, fromS: number) => ({
+    ...{ speech: { takeId: "one", index }, fromS, toS: 0.4 },
+  });
+  const tidied = [pause(1, 2.04), pause(2, 3), pause(7, 9)];
+  strip.render({ ...MODEL, look: "desk", canEdit: false, tidied });
+  strip.frame(0, false);
+  const all = (of: string) => [...root.querySelectorAll<HTMLElement>(of)];
+  const numbers = all(".short-numbers span");
+  expect(numbers[0]!.textContent).toBe("2.0\u00a0s0.4\u00a0s");
+  // One of a speech that is not there is not drawn.
+  expect(numbers.map((one) => one.hidden)).toEqual([false, true, true]);
+  const bands = all(".short-pauses .band").map((one) => one.hidden);
+  expect(bands).toEqual([false, false, true]);
+  strip.render(MODEL);
+  strip.frame(0, false);
+  expect(all(".short-numbers span")).toHaveLength(0);
 });

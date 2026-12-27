@@ -67,6 +67,7 @@ const FIELDS: Record<Kind, readonly string[]> = {
   "room gesture": ["actorId", "changes", "isMade"],
   "pin changed": ["words", "sceneS"],
   "speech changed": ["takeId", "end", "byS"],
+  "pauses tidied": ["pauses"],
   "voice changed": ["actorId", "pitch", "size", "rough", "tremble"],
   "voice failed": ["actorId", "name", "message"],
   "movement changed": ["actorId", "upright", "smooth"],

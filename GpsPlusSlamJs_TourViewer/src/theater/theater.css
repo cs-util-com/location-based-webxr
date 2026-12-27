@@ -1508,6 +1508,37 @@ html:has(#start-page:not([hidden])) {
     transparent 3px 8px
   );
 }
+/* What tidying up makes of the pauses: the old length above the new one, in
+   place of the numbers of the time marks. */
+.short-pauses .band {
+  border-color: var(--ink);
+  background: var(--theater-gap-held);
+}
+.short-numbers span {
+  position: absolute;
+  top: calc((var(--marks) - 32px) / 2);
+  left: 0;
+  display: grid;
+  justify-items: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.short-numbers s {
+  color: var(--theater-dim);
+}
+.short-numbers [hidden],
+.short-pauses [hidden] {
+  display: none;
+}
+.tidies .ruler i {
+  visibility: hidden;
+}
+/* What is only shown cannot be pulled. */
+.tidies .grip {
+  display: none;
+}
 /* The number of a pull, over the time marks. */
 .pull {
   position: absolute;
@@ -1883,7 +1914,7 @@ html:has(#start-page:not([hidden])) {
   :is([data-flow="takes"], [data-flow="choosing"]):not(:has(.block.picked))
     .dock
     p {
-    max-width: 17rem;
+    max-width: 14rem;
   }
   /* A lane without a mute button needs no more. */
   .open .lane.unused {
