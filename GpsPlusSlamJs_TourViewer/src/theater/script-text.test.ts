@@ -5,6 +5,7 @@
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { charactersRead } from "../test-support/counted-work";
 import {
   MOST_CHARACTERS,
   MOST_LINES,
@@ -297,16 +298,6 @@ describe("a script that is too long", () => {
   });
 });
 
-/** The time of the quickest of three tries: the machine may be busy. */
-const quickestMs = (run: () => unknown): number =>
-  Math.min(
-    ...[1, 2, 3].map(() => {
-      const beganMs = performance.now();
-      run();
-      return performance.now() - beganMs;
-    }),
-  );
-
 describe("a text at the limits", () => {
   // Why this test matters: a script is read again with every change, and one
   // that is pasted from anywhere must not freeze the page.
@@ -327,8 +318,11 @@ describe("a text at the limits", () => {
     ["stars", `${fill("*", 1)}Ada: x`],
     ["spaces", `Ada: x${fill(" ", 1)}y`],
     ["colons", fill("a:", 1)],
-  ])("is read in no time: %s", (_, text) => {
-    expect(quickestMs(() => read(text))).toBeLessThan(400);
+  ])("is gone through only a few times: %s", (_, text) => {
+    // At most 33 for each character. A text that is read again with each of its
+    // rows or signs has hundreds.
+    const each = charactersRead(() => read(text)) / text.length;
+    expect(each).toBeLessThan(60);
   });
 });
 

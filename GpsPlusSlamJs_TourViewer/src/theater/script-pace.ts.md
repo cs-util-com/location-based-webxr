@@ -29,4 +29,4 @@ piecesOf("(bows) Yes. (pause) No.");
 
 ## Tests
 
-- `script-pace.test.ts` - counts, notes, pauses and broken ones, brackets without an end, and the same pieces and times as the prototype for any line.
+- `script-pace.test.ts` - counts, notes, pauses and broken ones, brackets without an end, how often a text is gone through, and the same pieces and times as the prototype for any line.
