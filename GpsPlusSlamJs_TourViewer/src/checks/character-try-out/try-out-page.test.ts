@@ -148,6 +148,19 @@ it("turns the head as far as the phone while the place is held", async () => {
   expect(yaw()).toBeCloseTo(0, 1);
 });
 
+// Why this test matters: a finger that lifts after another way was chosen would
+// stay down for the first one, and every later drag would count as two fingers.
+it("forgets a finger that is down while another way is chosen", async () => {
+  await start("?v=a");
+  finger("pointerdown", 100, 100);
+  finger("pointermove", 180, 100, document.body);
+  $('[data-variant="c"]').click();
+  finger("pointerup", 180, 100, document.body);
+  $('[data-variant="a"]').click();
+  run(4);
+  expect(yaw()).toBeCloseTo(0, 1);
+});
+
 // Why this test matters: how the phone is turned is read only while it moves
 // the figure, not all the time the page is open.
 it("no longer reads the phone once another way is chosen", async () => {

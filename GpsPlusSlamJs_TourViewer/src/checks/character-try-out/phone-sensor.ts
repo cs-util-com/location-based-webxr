@@ -38,6 +38,8 @@ export function createPhoneSensor(
   let now: Pose["rotation"] | null = null;
   let screenDeg = 0;
   let waiting: number | undefined;
+  /** Counts the stops: an answer to a question from before one is too late. */
+  let stops = 0;
   const become = (next: SensorState): void => {
     if (next === state) return;
     state = next;
@@ -73,9 +75,10 @@ export function createPhoneSensor(
   }
 
   async function ask(request: () => Promise<string>): Promise<void> {
+    const asked = stops;
     // Refused without a tap, and by a person who says no.
     const answer = await request().catch(() => "denied");
-    if (state === "works") return;
+    if (state === "works" || asked !== stops) return;
     if (answer === "granted") listen("missing");
     else become("missing");
   }
@@ -91,6 +94,7 @@ export function createPhoneSensor(
       }
     },
     stop() {
+      stops++;
       page.removeEventListener("deviceorientation", hear);
       page.clearTimeout(waiting);
       now = null;
