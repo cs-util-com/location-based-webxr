@@ -34,6 +34,7 @@ import {
   selectAlignmentMatrix,
   selectZeroReference,
 } from "gps-plus-slam-app-framework/state";
+import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 import { Vector3, type Object3D } from "three";
 
 import type { CreatorObject, DocumentChange } from "./creator-document.js";
@@ -64,6 +65,8 @@ import type {
 import type { ParkedPick } from "./visit-alignment-picks.js";
 import type { NuePose } from "./visit-anchoring.js";
 import type { SettleAlignmentInput } from "./visit-settle.js";
+
+const log = createLogger("ObjectEditing");
 
 /** One object of the tour as the creator sees it now. */
 export type AuthoringObject = CreatorObject;
@@ -399,10 +402,10 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
 
   /** Say how an action's draft writes ended, once they did; `outcome` gives
    *  the words, "" when nothing is left to say. The one rule for every late
-   *  outcome: it is said only while the note is the one this action left, for the creator
-   *  has not read a newer one yet; a failed backup is always said. An
-   *  `undo` that comes with an outcome not said stands beside the newer
-   *  note. A report made meanwhile waits: said at once, the outcome would
+   *  outcome: it is said only while the note is the one this action left,
+   *  for the creator has not read a newer one yet; a failed backup is always
+   *  said. An `undo` that comes with an outcome not said stands beside the
+   *  newer note. A report made meanwhile waits: said at once, the outcome would
    *  replace it before anybody read it. */
   async function whenWritten(
     writes: Promise<boolean>,
@@ -477,6 +480,17 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     };
   }
 
+  /** Do what follows a change that the document has. An error in it is
+   *  logged, not thrown on: the change stands, so its row is still to be
+   *  freed and its outcome to be said. */
+  function follow(steps: () => void): void {
+    try {
+      steps();
+    } catch (err) {
+      log.error("What follows a change of the tour threw:", err);
+    }
+  }
+
   /** Mark `id` busy with `label` until `change` is written, then say the
    *  outcome (`whenWritten`). A change that waits for the draft question
    *  tells `answered` whether it landed. */
@@ -496,7 +510,10 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     if (change.landed !== undefined) {
       // The answer can take minutes: no report waits for it.
       sayReport();
-      answered(await change.landed);
+      const landed = await change.landed;
+      follow(() => {
+        answered(landed);
+      });
     }
     await whenWritten(change.backedUp, (ok) => {
       endBusy();
@@ -928,8 +945,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
           deps.syncPreviews();
           return;
         }
-        took();
-        if (placed !== null) deps.settleLate?.(visit, id);
+        try {
+          took();
+        } finally {
+          // Whatever `took` met: unsettled, the item keeps the tap's place.
+          if (placed !== null) deps.settleLate?.(visit, id);
+        }
       },
       (ok) => {
         if (dropped) {
@@ -1038,9 +1059,13 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       if (selectCreatorSelectionHeld(ctx.store.getState()) === id) {
         setSelected(null);
       }
-      arStore.dispatch(objectDeleted({ object, hosted: found.hosted, ...at }));
-      deps.syncPreviews();
-      deps.renderAuthorReadout();
+      follow(() => {
+        arStore.dispatch(
+          objectDeleted({ object, hosted: found.hosted, ...at }),
+        );
+        deps.syncPreviews();
+        deps.renderAuthorReadout();
+      });
       // The row is gone at once; the in-progress state is the note until
       // the draft write settles.
       say(`Deleting ${name}…`);
@@ -1150,7 +1175,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   }
 
   /**
-   * Put a deleted object back (M4 review #5): the document's undo of
+   * Put a deleted object back: the document's undo of
    * `gone`, under the late settles that followed it. The
    * object returns where the delete took it from (the Finish's order
    * holds), and the draft follows as for any change - the record first,

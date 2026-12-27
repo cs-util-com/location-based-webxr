@@ -193,6 +193,9 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   change followed is not offered at all, since an undo would take back the
   other. Dropped, the note says "The text of <name> was not changed." or
   "<Name> was not deleted.".
+- **An error in what follows a change that landed** (the log, the scene, the
+  readout) is logged and not thrown on (`follow`): the tour has the change, so
+  its row is freed, its outcome said, and a Move still settled.
 - **A move that waits for the draft question** (`held`,
   `creator-document.ts`) is logged, given its settle moment and offered to
   the strip only when it lands. Dropped, the note says "<Name> was not
@@ -343,7 +346,8 @@ editing.render(); // from the panel's render
   under way; the page's Undo of a delete beside the newer note;
   "Deleting …" gone when another change followed. "a change that waited with
   a Move of a visit that is over": its outcome said, a delete's Undo taken
-  with what landed beside it still settled. "the undo of a settle, being
+  with what landed beside it still settled; an error as a change lands
+  logged, the row free and the item settled. "the undo of a settle, being
   written": a report waits, a newer note stays, a failed backup is said.
 - `authoring-settle.test.ts` "a finger's edit of an item" - through the
   composed setup: the item given to the finger where the scene draws it;
