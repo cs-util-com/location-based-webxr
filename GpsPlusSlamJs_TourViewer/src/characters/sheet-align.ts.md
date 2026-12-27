@@ -9,7 +9,7 @@
   - Each pose is centred on its leg anchor: the median figure column in its bottom quarter, so a raised arm does not shift the body.
   - One common scale for the first four: the largest that fits the tallest pose in 92 % of the cell height and the widest half-extent in 47 % of the cell width. A lower row has no say in it, so the first four are what they are without one.
   - `bottom` (`BottomRow`), for eight poses: the frames of back, step, raised and hurt, each at the scale at which its **body** is as tall as that of the first pose. The body is measured from the feet to the crown (`findHead` of `../theater/head-finder.ts`), so a weapon above the head does not count.
-    - A weapon that touches a large head is taken for its crown. Then crown and neck disagree by more than 8 %, and the height of the neck decides.
+    - A weapon that touches a large head is taken for its crown. Then crown and neck disagree by more than 3 %, and the height of the neck decides.
     - A factor beyond 1.35 either way is a crown that was not found, not a size: the drawing gets the scale of the first four.
     - What sticks out may use the cell up to 1 % below its top. A drawing that does not fit is made smaller alone, and `sizes` says by how much: 1 for as tall as the first pose, 0.8 for four fifths of that. Who draws it larger by 1 / size has the same figure again. The other drawings do not get smaller.
   - The feet stand at 96 % of the cell height.

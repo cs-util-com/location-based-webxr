@@ -113,7 +113,7 @@ const HIGHEST = 0.95;
  *  crouches. */
 const MOST_RESIZED = 1.35;
 /** Crown and neck say the same size but for this share. */
-const DISAGREE = 0.08;
+const DISAGREE = 0.03;
 /** The crown is looked for in a picture of about this height. */
 const LOOK_AT = 256;
 

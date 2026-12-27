@@ -154,9 +154,12 @@ describe("the frames of the lower row", () => {
   // crown, and the figure under it would be made small.
   it("are as tall when the weapon touches the head", () => {
     const head = { headPart: 0.45, headWide: 1.1, rowGap: 0.35 };
-    const { frames, bottom } = cut({ ...head, raisedBy: 0.2 });
-    const whole = heightOf(bottom!.frames[2]!) / bottom!.sizes[2]! / 1.2;
-    expect(whole / heightOf(frames[0]!)).toBeCloseTo(1, 1);
+    for (const raisedBy of [0.06, 0.2]) {
+      const { frames, bottom } = cut({ ...head, raisedBy });
+      const { sizes, frames: lower } = bottom!;
+      const whole = heightOf(lower[2]!) / sizes[2]! / (1 + raisedBy);
+      expect(Math.abs(whole / heightOf(frames[0]!) - 1)).toBeLessThan(0.03);
+    }
   });
 
   it("say when the back holds its staff in the wrong hand", () => {
