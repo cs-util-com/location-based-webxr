@@ -83,7 +83,7 @@ it("leaves the field alone while somebody types", () => {
   type("Ada: Me");
   expect(set).not.toHaveBeenCalled();
   expect($(".done").textContent).toBe("Done");
-  expect($(".ways").hidden).toBe(true);
+  expect($(".paper-ways").hidden).toBe(true);
 });
 
 it("pastes once, and shows that it waits", async () => {
