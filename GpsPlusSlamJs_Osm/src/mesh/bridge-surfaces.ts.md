@@ -20,7 +20,10 @@ Inside `mesh/` only.
   as one mesh per way, facing up, `SURFACE_DROP_M` under the ways.
 - `nearestOn(lines, p, reach)`, `heightOn(point)` - the nearest point of some
   decks, the higher of two equally near, and its height.
-- `boxOf`, `isNear`, `segmentsOf`, `BRIDGE_REACH_M`, `ALONG`, `SURFACE_DROP_M`.
+- `isInside(rings, at)` - whether a point is in an area, by parity: not in its
+  holes, but on an island in one.
+- `boxOf`, `isNear`, `segmentsOf`, `BRIDGE_REACH_M`, `ALONG`, `SURFACE_DROP_M`,
+  `TRACK_WIDTH_M`.
 
 ## The rule
 
