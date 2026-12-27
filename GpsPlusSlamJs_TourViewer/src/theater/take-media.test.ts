@@ -54,6 +54,20 @@ describe("a take that is played", () => {
     expect(position.toArray()).toEqual([1, 2 * KING.headM, 0]);
   });
 
+  it("knows what is said in it", async () => {
+    const { speeches } = await loadTake(storedOf(), KING, spoken);
+    expect(speeches).toHaveLength(1);
+    expect(speeches![0]!.fromS).toBeCloseTo(1.9, 1);
+    expect(speeches![0]!.toS).toBe(4);
+    // Why this matters: nobody speaks in the one, and nobody knows of the
+    // other.
+    const quiet = () =>
+      Promise.resolve(bufferOf({ rate: RATE, samples: new Float32Array(400) }));
+    expect((await loadTake(storedOf(), KING, quiet)).speeches).toEqual([]);
+    const none = () => Promise.reject(new Error("no sound"));
+    expect((await loadTake(storedOf(), KING, none)).speeches).toBeNull();
+  });
+
   it("opens its mouth when it speaks", async () => {
     const media = await loadTake(storedOf(), KING, spoken);
     expect(media.mouthAt(1)).toBe("idle");

@@ -266,6 +266,21 @@ describe("the sound of a take", () => {
     draw({ blocks: [{ ...block!, take: { ...TAKE, lengthS: 3 } }] });
     expect(loudnessAt.mock.calls.length).toBeGreaterThan(length);
   });
+
+  // Why this test matters: whoever cropped a word away sees it still there,
+  // and believes that it is heard.
+  it("is flat where a word was cropped", () => {
+    const [block] = MODEL.blocks;
+    draw();
+    const spoken = sounds()[0]!.innerHTML;
+    const flatStrip = createStrip(root, on, () => () => 0);
+    flatStrip.render(MODEL);
+    const flat = sounds()[0]!.innerHTML;
+    expect(flat).not.toBe(spoken);
+    const pauses = [{ fromS: 0, toS: 1.5, lengthS: 1.5 }];
+    draw({ blocks: [{ ...block!, take: { ...TAKE, pauses } }] });
+    expect(sounds()[0]!.innerHTML).toBe(flat);
+  });
 });
 
 describe("the mute button of a lane", () => {

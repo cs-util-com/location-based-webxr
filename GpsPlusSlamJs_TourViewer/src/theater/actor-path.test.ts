@@ -9,6 +9,7 @@ import { createActorPath, type PathTake } from "./actor-path";
 import type { ActorBase, Pin } from "../theater-document";
 import { clipSecond, takeSecond } from "./clip-time";
 import type { PlacedFigure } from "./figure-place";
+import { restAt } from "./rest-motion";
 
 const HEAD_M = 1.36;
 /** A take that goes from `x` a metre a second, for two seconds. */
@@ -459,6 +460,10 @@ describe("a take with a rest that is longer than it was recorded", () => {
             const t = takeSecond(clip, sceneS);
             // There it still moves over from the take before.
             if (isOn && sceneS - 10 < 0.3 + 1e-6) continue;
+            // It sets off to its first pin as it begins, and not before.
+            if (isOn && t < atS) continue;
+            // In a long rest it moves otherwise: that is tested below.
+            if (lengthS > restS / 2 && restAt(pauses, t)) continue;
             const [is, was] = [path.at(sceneS)!, whole.at(10 + t)!];
             is.placed.feet.forEach((v, axis) =>
               expect(v).toBeCloseTo(was.placed.feet[axis]!, 6),
@@ -467,5 +472,110 @@ describe("a take with a rest that is longer than it was recorded", () => {
         },
       ),
     );
+  });
+
+  // Why this test matters: half a second that is stretched over ten would be
+  // seen as slow motion.
+  it("moves at half its speed at the least, and stands in between", () => {
+    const pauses = [{ fromS: 1, toS: 1.5, lengthS: 10 }];
+    const long = takeOf(10, 0, { lengthS: 11.5, pauses });
+    const path = createActorPath([long], HEAD_M);
+    expect(xOf(path.at(11.2))).toBeGreaterThan(1.09);
+    for (const sceneS of [12, 14, 16, 19]) {
+      expect(xOf(path.at(sceneS))).toBeCloseTo(1.25, 9);
+    }
+    // It breathes there.
+    const [a, b] = [14, 16].map((t) => path.at(t)!.placed.head.position[1]);
+    expect(a).not.toBeCloseTo(b!, 4);
+    expect(xOf(path.at(20.8))).toBeLessThan(1.41);
+    expect(xOf(path.at(21))).toBeCloseTo(1.5, 9);
+    let last = xOf(path.at(10));
+    for (let t = 10; t < 21.5; t += 1 / 30) {
+      const x = xOf(path.at(t));
+      expect(x - last).toBeLessThan(1 / 30 + 1e-6);
+      expect(x - last).toBeGreaterThanOrEqual(-1e-9);
+      last = x;
+    }
+  });
+
+  // Why this test matters: words that were cropped are not heard. A mouth that
+  // forms them is seen to be silent.
+  it("keeps its mouth shut in a rest, also over what was said there", () => {
+    const pauses = [{ fromS: 1, toS: 1.5, lengthS: 0.5 }];
+    const cropped = createActorPath([takeOf(10, 0, { pauses })], HEAD_M);
+    const mouths = [10.9, 11.1, 11.4, 11.6].map((t) => cropped.at(t)!.mouth);
+    expect(mouths).toEqual(["talk-a", "idle", "idle", "talk-a"]);
+    expect(xOf(cropped.at(11.25))).toBeCloseTo(1.25, 9);
+  });
+
+  // Why this test matters: a pin says where the figure stands. A rest that is
+  // made longer later on must not push it off its mark.
+  it("stands where a pin put it, however long the rest around that is", () => {
+    const n = (min: number, max: number) =>
+      fc.double({ min, max, noNaN: true });
+    fc.assert(
+      fc.property(
+        ...[n(1.01, 1.49), n(0.1, 40), n(-2, 2), n(-3, 3), n(0, 1)],
+        (atS, lengthS, shiftM, turn, part) => {
+          const pin: Pin = { ...PIN, atS, shift: [shiftM, 0.2, 1], turn };
+          const pauses = [{ fromS: 1, toS: 1.5, lengthS }];
+          const clip = { lengthS: 1.5 + lengthS, pauses };
+          const one = takeOf(10, 0, { ...clip, pins: [pin] });
+          const path = createActorPath([one], HEAD_M);
+          const { sceneS, standing } = path.editAt(10 + clipSecond(one, atS))!;
+          const { feet } = path.at(sceneS)!.placed;
+          expect(feet[0]).toBeCloseTo(atS + shiftM, 6);
+          expect(feet[1]).toBeCloseTo(0.2, 6);
+          expect(feet[2]).toBeCloseTo(1, 6);
+          expect(standing.around[0]).toBeCloseTo(atS, 6);
+          standing.pin.shift.forEach((v, axis) =>
+            expect(v).toBeCloseTo(pin.shift[axis]!, 6),
+          );
+          // One that is set in the rest changes nothing outside of it.
+          const plain = createActorPath([{ ...one, pins: [] }], HEAD_M);
+          const was = plain.editAt(11 + part * lengthS)!;
+          const pins = [{ ...was.standing.pin, atS: was.atS }];
+          const set = createActorPath([{ ...one, pins }], HEAD_M);
+          for (const t of [10.5, 11.4 + lengthS]) {
+            expect(xOf(set.at(t))).toBeCloseTo(xOf(plain.at(t)), 6);
+          }
+        },
+      ),
+    );
+  });
+
+  it("goes on from the place at which it was seen when it was cut there", () => {
+    const pauses = [{ fromS: 1, toS: 1.5, lengthS: 10 }];
+    const older = takeOf(10, 0, { lengthS: 3, pauses });
+    const next = takeOf(13, 7, { older, leftAtS: 1.1 });
+    const path = createActorPath([older, next], HEAD_M);
+    expect(xOf(path.at(12.999))).toBeCloseTo(1.25, 3);
+    expect(xOf(path.at(13))).toBeCloseTo(1.25, 6);
+    expect(xOf(path.at(13.5))).toBeCloseTo(1.75, 6);
+  });
+});
+
+// Why these tests matter: what was cut off the start of a take is not seen. A
+// figure that moves through it before it comes on, or follows a pin from
+// there, comes on at the wrong place.
+describe("a take that begins inside its recording", () => {
+  it("waits as it will begin", () => {
+    const late = takeOf(10, 0, { fromS: 1, lengthS: 1, isDraft: true });
+    const path = createActorPath([late], HEAD_M);
+    for (const t of [5, 9.2, 9.7, 10])
+      expect(xOf(path.at(t))).toBeCloseTo(1, 9);
+    expect(xOf(path.at(10.5))).toBeCloseTo(1.5, 9);
+  });
+
+  it("goes over from the pin of the take before from its own start on", () => {
+    const older = takeOf(0, 0, { pins: [{ ...PIN, shift: [0, 0, 4] }] });
+    const pins = [{ ...PIN, atS: 2, shift: [0, 0, 0] as const }];
+    const late = takeOf(2, 7, { fromS: 1, lengthS: 1, pins, older });
+    const path = createActorPath([older, late], HEAD_M);
+    const zOf = (t: number): number => path.at(t)!.placed.feet[2];
+    expect(zOf(1.99)).toBeCloseTo(4, 6);
+    expect(zOf(2)).toBeCloseTo(4, 6);
+    expect(zOf(2.5)).toBeCloseTo(2, 6);
+    expect(zOf(3)).toBeCloseTo(0, 6);
   });
 });

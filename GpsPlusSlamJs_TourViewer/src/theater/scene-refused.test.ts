@@ -39,6 +39,8 @@ const idsOf = ({ takes }: TheaterScene) => takes.map((take) => take.takeId);
 
 const CHAIN = "takes that were cut and gone on from";
 const ALL = ["j1", "k1", "k2", "k3"];
+/** The same as the clips of that play have them. */
+const IN_ORDER = ["k1", "j1", "k2", "k3"];
 const BIN = "a bin that a take still hangs on";
 
 // Why this test matters: one number that a disk spoilt must not take a whole
@@ -106,6 +108,12 @@ describe("a play with a clip that is broken", () => {
       ["k1", "k2", "k3"],
     ],
     ["all of its figures", () => spoiltPlay((p) => ({ ...p, cast: [] })), []],
+    [
+      "a line of its script",
+      () => spoiltPlay((p) => ({ ...p, parts: [{ lines: [{ id: "l1" }] }] })),
+      IN_ORDER,
+    ],
+    ["its script", () => spoiltPlay((p) => ({ ...p, parts: "?" })), IN_ORDER],
     ["its end", () => spoiltPlay((p) => p, '{"version":2,"cast":'), []],
   ])("lacks %s", (_, spoiltBed, left) => {
     it("is written over only after a copy of it was made", async () => {

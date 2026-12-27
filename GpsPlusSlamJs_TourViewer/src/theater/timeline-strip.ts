@@ -7,6 +7,7 @@
 
 import { SAME_MOMENT_S, type NewTake } from "../theater-document";
 import { takeSecondAfter } from "./clip-time";
+import { restAt } from "./rest-motion";
 import { HIGH, soundShape } from "./sound-shape";
 import { clock, endOf, sceneLengthS, snap, stripLengthS } from "./timeline";
 
@@ -220,7 +221,11 @@ export function createStrip(
     const of = [lengthS, fromS, pauses];
     let shape = shapes.get(loudnessAt);
     if (shape === undefined || of.some((v, i) => v !== shape!.of[i])) {
-      const heardAt = (s: number) => loudnessAt(takeSecondAfter(take, s));
+      const heardAt = (s: number): number => {
+        const t = takeSecondAfter(take, s);
+        // Of a word that was cropped nothing is heard.
+        return restAt(pauses, t) === null ? loudnessAt(t) : 0;
+      };
       shape = { of, ...soundShape(heardAt, lengthS) };
       shapes.set(loudnessAt, shape);
     }

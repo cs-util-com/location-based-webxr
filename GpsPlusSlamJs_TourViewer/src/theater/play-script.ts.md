@@ -15,7 +15,7 @@ The text of a play as data: what each figure has to say, and which line was spok
 ## Invariants & assumptions
 
 - A line's id is a text of whoever wrote the script. It is compared and never taken apart.
-- A script is never worth a recording: what is broken in it is left out line by line, and the play opens.
+- A script is never worth a recording: what is broken in it is left out line by line, and the play opens. `leftOut` hears that it was `"words"`, so that a copy of the file is made before it is written without them (`scene-store.ts`).
 - A line id is there once in the whole script. The second one is left out, or nobody could say which of them a take has spoken.
 - A spoken line may name a line that the script does not have any more: the voice stays.
 

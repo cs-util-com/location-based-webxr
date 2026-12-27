@@ -13,6 +13,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - `castMiddle() -> [x, z] | "reading" | "nobody"` - the mean of the places on the floor where the figures are first seen: what lies on the ring meanwhile.
   - `play()` - from the play head, or from the start when it is at the end, as soon as the takes are read.
   - `loudnessOf(takeId)` - how loud the recorded voice of a take is at each second (`take-media.ts`); `null` before it was read.
+  - `speeches()` - what is said in each take of the scene and in the one that waits (`speech-blocks.ts`), by its id; `null` for one that is not read yet or cannot be decoded. What the rules for moving and cropping a speech need.
   - `pause()`, `seek(s, isHeld?)`, `headS()`, `isPlaying()`. A held `seek` starts nothing; the one that ends it goes on with what was going on before the finger came: with a scene that waited for its takes, it waits for them.
   - `heardS()` - the second that is heard now, below 0 while a scene is about to begin; `null` while nothing plays. `headS()` is never below 0.
   - `ready()` - wakes the sound, and resolves when the kept takes are read, as far as they can be.
@@ -39,6 +40,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - Until a changed voice is made the one before is heard, or the recording. Playing does not wait for it: a phone may need seconds for a long take, and the mouth and the way can be judged meanwhile.
   - Asked for every 0.25 s, in this order: the actor whose sheet is open; then what is heard from the play head on; then what lies before it.
   - While the person holds to compare, the takes of that actor are heard as recorded.
+- **A rest that lasts another time, and a crop, are heard as `rest-sound.ts` says**: with the quiet of the same take, in whatever voice it is heard. That is decided as playing begins. A scene that is changed while it plays goes on as it was, until it is played anew.
 - **The movement of a take is corrected as its actor has it** (`movement.ts`), before joints and pins are laid over it: a pin is a difference to that. When a correction is switched, a pinned figure therefore turns upright with the rest of its take, and its place moves by no more than the shake that is smoothed away. A joint is made from the recordings as they are, since it is written once and the correction may be another one tomorrow.
 - **With an open sheet the takes of its character play one after the other** and again from the first; what lies between them is left out. Closed, the scene plays to its end as before.
   - A play head that is moved meanwhile plays on from exactly there, also where that character is silent: up to the end of its next take, or behind the last one to the end of the scene.
@@ -76,5 +78,5 @@ player.play();
 
 ## Tests
 
-- `scene-player.test.ts` - how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, a change that is only shown, and whose way is made anew for it; changed voices, in which order they are asked for, the loop of an open sheet and jumps in it, who is muted, the two ways, the ghosts of a scene whose stage is not placed, and a corrected movement.
+- `scene-player.test.ts` - what is said after a longer rest; a speech pulled into the end of another actor's, and that undone; how long a take waits for the others, up to the longest wait, and for nobody; what plays before a take, and the silence before second 0; a pinned figure and its voice; a take that goes on from another, in the count and in review; a king who was put elsewhere, in the count and in a take that waits; the figure at hand, its way and its pins, a change that is only shown, and whose way is made anew for it; changed voices, in which order they are asked for, the loop of an open sheet and jumps in it, who is muted, the two ways, the ghosts of a scene whose stage is not placed, and a corrected movement.
 - `theater-director.test.ts` - through the whole flow: during the count, a second take while the first one plays, also after the phone's sound was stopped, in review, a missing take beside others, play and pause, leaving AR.

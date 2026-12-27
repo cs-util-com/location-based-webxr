@@ -78,6 +78,19 @@ it("asks only on the next tap, and only when nothing comes by itself", async () 
   expect(states.at(-1)).toBe("works");
 });
 
+// Why this test matters: the question may still be open when the person
+// chooses another way.
+it("does not listen when the answer comes after it was stopped", async () => {
+  askable("granted");
+  const sensor = started();
+  await vi.advanceTimersByTimeAsync(3000);
+  sensor.start();
+  sensor.stop();
+  await vi.advanceTimersByTimeAsync(0);
+  tell(20);
+  expect([states.at(-1), sensor.rotation()]).toEqual(["off", null]);
+});
+
 it("is missing when the person says no", async () => {
   askable("denied");
   const sensor = started();

@@ -46,7 +46,7 @@ export interface SpokenLine {
   readonly by: (typeof SPOKEN_BY)[number];
 }
 
-type LeftOut = (where: string) => void;
+type LeftOut = (where: string, what: "words") => void;
 
 const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
 
@@ -76,20 +76,20 @@ export function partsIn(
 ): readonly ScriptPart[] | null {
   if (value === undefined || value === null) return null;
   if (!Array.isArray(value)) {
-    leftOut("script");
+    leftOut("script", "words");
     return null;
   }
   const known = new Set<string>();
   const parts = value.flatMap((part: unknown, i): ScriptPart[] => {
     const lines = isJsonObject(part) ? part["lines"] : null;
     if (!Array.isArray(lines)) {
-      leftOut(`part ${i + 1} of the script`);
+      leftOut(`part ${i + 1} of the script`, "words");
       return [];
     }
     const usable = lines.flatMap((one: unknown, n): ScriptLine[] => {
       const line = lineIn(one, isActor);
       if (line === null || known.has(line.id)) {
-        leftOut(`line ${n + 1} of part ${i + 1} of the script`);
+        leftOut(`line ${n + 1} of part ${i + 1} of the script`, "words");
         return [];
       }
       known.add(line.id);
@@ -120,12 +120,12 @@ export function spokenLinesIn(
 ): readonly SpokenLine[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) {
-    leftOut(`lines of take ${takeId}`);
+    leftOut(`lines of take ${takeId}`, "words");
     return [];
   }
   return value.flatMap((one: unknown, i): SpokenLine[] => {
     const line = spokenLineIn(one);
-    if (line === null) leftOut(`line ${i + 1} of take ${takeId}`);
+    if (line === null) leftOut(`line ${i + 1} of take ${takeId}`, "words");
     return line === null ? [] : [line];
   });
 }

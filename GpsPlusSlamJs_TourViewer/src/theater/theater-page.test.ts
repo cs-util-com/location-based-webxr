@@ -320,7 +320,7 @@ describe("a take", () => {
     finger("pointerdown");
     phone.run(0.6);
     expect(flow()).toBe("reviewing");
-    expect(warns()).toBe(false);
+    await vi.waitFor(() => expect(warns()).toBe(false));
     tap("Keep");
     expect(flow()).toBe("saving");
     expect(warns()).toBe(true);

@@ -254,6 +254,23 @@ describe("a scene out of a file", () => {
     ]);
   });
 
+  // Why this test matters: somebody acted it, and the play says so. Whoever
+  // opens the file has to hear that it did not come along.
+  it("counts a take that waits and whose files are not in it", async () => {
+    const { bed, waiting } = await exported();
+    const from = await openLast(bed.page());
+    const undecided = { waiting: [waiting] };
+    const sent = await exportScene(from, from.scene, "", NOW, undecided);
+    const files = await entriesOf(sent.blob);
+    const isOfIt = ({ name }: { name: string }) =>
+      name.startsWith(waiting.takeId);
+    expect(files.filter(isOfIt).length).toBeGreaterThan(1);
+    const rest = files.filter((file) => !isOfIt(file));
+    const { store } = theaterBed().page();
+    const outcome = await store.importFile(rawZip(rest));
+    expect(outcome).toMatchObject({ is: "imported", skipped: 1 });
+  });
+
   // Why this test matters: the browser may clear what nobody asked it to keep,
   // and the file may be deleted after it was opened.
   it("is asked to be kept", async () => {

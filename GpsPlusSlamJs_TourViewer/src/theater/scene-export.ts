@@ -8,7 +8,12 @@
 
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage/pack-files-as-zip";
 import { datedFileName } from "gps-plus-slam-app-framework/utils/dated-file-name";
-import { cleanName, keptTakes, type TheaterScene } from "../theater-document";
+import {
+  cleanName,
+  keptTakes,
+  type TheaterScene,
+  type WaitingTake,
+} from "../theater-document";
 import { endSecond } from "./clip-time";
 import { LOG_FILE, offerOf, type OpenScene } from "./open-scene";
 import { playText, type PlayFacts } from "./play-file";
@@ -28,8 +33,8 @@ interface HandedScene extends HandedFile {
   /** Whose kept takes are not whole in it, each once: `importScene` refuses
    *  such a file. */
   readonly notWhole: readonly string[];
-  /** How many of the recordings that this page cannot read `importScene`
-   *  would not take out of it either. */
+  /** How many of the recordings that wait, or that this page cannot read,
+   *  `importScene` would not take out of it. */
   readonly unreadable: number;
 }
 
@@ -41,12 +46,12 @@ const takeFrom = (files: ReadonlyMap<string, Blob>, takeId: string) =>
 async function unreadableIn(
   files: ReadonlyMap<string, Blob>,
   scene: TheaterScene,
-  takeIds: readonly string[],
+  takeIds: Iterable<string>,
 ): Promise<number> {
   let n = 0;
   for (const takeId of takeIds) {
     const take = await takeFrom(files, takeId).catch(() => null);
-    if (typeof offerOf(scene, takeId, take) === "string") n += 1;
+    if (typeof offerOf({ scene }, takeId, take) === "string") n += 1;
   }
   return n;
 }
@@ -73,16 +78,23 @@ async function keptIn(
   return { recorded, notWhole: [...new Set(names)] };
 }
 
+/** The takes that `scene` does not name, as far as the page knows them. */
+interface Undecided {
+  /** Those that this page cannot read. */
+  readonly unusable?: readonly string[];
+  /** Those that wait, as they are now. The files of them go in whole. */
+  readonly waiting?: readonly WaitingTake[];
+}
+
 /** `scene` as it is now, with the id it was first made as, `log`, every file
  *  of every take that is kept or not in `scene` yet, and the scene files that
- *  could not be read as one. `unusable` are the takes that this page cannot
- *  read. Rejects when a file cannot be read. */
+ *  could not be read as one. Rejects when a file cannot be read. */
 export async function exportScene(
   opened: Pick<OpenScene, "sceneId" | "playId" | "takeFiles" | "refusedScenes">,
   scene: TheaterScene,
   log: string,
   now: Date,
-  unusable: readonly string[] = [],
+  { unusable = [], waiting = [] }: Undecided = {},
 ): Promise<HandedScene> {
   const refused = scene.takes.filter((take) => take.status !== "kept");
   const files = await opened.takeFiles(
@@ -94,7 +106,9 @@ export async function exportScene(
   const data = new Map(files.map((file) => [file.path, file.data]));
   const { recorded, notWhole } = await keptIn(data, scene);
   const { playId } = opened;
-  const play = playText({ ...scene, importedFrom }, { playId, recorded });
+  const facts = { playId, recorded, waiting };
+  const undecided = [...unusable, ...waiting.map((take) => take.takeId)];
+  const play = playText({ ...scene, importedFrom }, facts);
   const blob = await packFilesAsZip([
     { path: PLAY_FILE, data: play },
     { path: LOG_FILE, data: log },
@@ -105,7 +119,7 @@ export async function exportScene(
     name: nameOf("theater-*.zip", opened.sceneId, now),
     blob,
     notWhole,
-    unreadable: await unreadableIn(data, scene, unusable),
+    unreadable: await unreadableIn(data, scene, new Set(undecided)),
   };
 }
 

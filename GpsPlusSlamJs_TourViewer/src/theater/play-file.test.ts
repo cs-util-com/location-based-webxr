@@ -91,6 +91,40 @@ describe("the file of a play", () => {
     expect(JSON.parse(text)).toEqual(PLAY);
   });
 
+  // Why this test matters: a take of which nobody has decided is in no bin and
+  // does not play. Taken for either, it would be deleted or heard unasked.
+  it("holds the takes that wait beside the scene", () => {
+    const clips = [
+      PLAY.clips[0]!,
+      { ...PLAY.clips[1]!, status: "waiting", over: ["a1", "x"] },
+      { ...PLAY.clips[2]!, status: "waiting" },
+    ];
+    const { scene, playId, ...facts } = playIn(with_({ clips }), loud);
+    expect(scene.takes.map((take) => take.takeId)).toEqual(["a1"]);
+    const [first, second] = facts.waiting;
+    expect(first).toMatchObject({ takeId: "a2", over: ["a1", "x"] });
+    expect(second).toEqual({
+      ...{ takeId: "k1", actorId: "king", againId: null },
+      ...{ startS: 2, lengthS: 3 },
+    });
+    expect([...facts.recorded.keys()]).toEqual(["a1", "k1"]);
+    const text = playText(scene, { ...facts, playId: playId! });
+    expect(JSON.parse(text)).toEqual(with_({ clips }));
+  });
+
+  it("offers a take whose list of others is spoilt, and says so", () => {
+    const over = [1];
+    const clips = PLAY.clips.map((o) => ({ ...o, status: "waiting", over }));
+    const told: string[] = [];
+    const { waiting } = playIn(with_({ clips }), (where) => told.push(where));
+    expect(waiting.map((take) => "over" in take)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(told).toEqual(["a1", "a2", "k1"].map((id) => `over of take ${id}`));
+  });
+
   it("may have no take at all", () => {
     const { scene } = playIn(with_({ takes: [], clips: [] }), loud);
     expect(scene).toMatchObject({ takes: [], parts: PLAY.parts });
@@ -254,8 +288,12 @@ describe("the file of a play", () => {
       (where) => told.push(where),
     );
     expect(playId).toBeNull();
-    // What is said of that take is said nowhere else.
-    expect(lost).toEqual(["take lone without a clip"]);
+    // What is said of that take, and what the words were, is said nowhere else.
+    expect(lost).toEqual([
+      "take lone without a clip",
+      "line 1 of part 1 of the script",
+      "line 1 of take a1",
+    ]);
     expect(recorded.size).toBe(0);
     expect(scene.takes.map((take) => take.takeId)).toEqual(["a1"]);
     expect(scene.takes[0]).not.toHaveProperty("lines");

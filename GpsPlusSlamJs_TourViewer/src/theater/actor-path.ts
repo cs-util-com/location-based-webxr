@@ -22,9 +22,10 @@ import {
   leftSecond,
   sceneSecond,
   takeSecond,
+  takeSecondAfter,
 } from "./clip-time";
 import { createIdle, idleFrom } from "./idle-motion";
-import { jointOf, NO_JOINT, recordingOf } from "./joint";
+import { jointOf, NO_JOINT, recordedBy } from "./joint";
 import {
   correctTake,
   distance,
@@ -36,6 +37,7 @@ import {
   unpinned,
 } from "./pins";
 import { MOST_STRETCHES } from "./quiet-stretches";
+import { restAt } from "./rest-motion";
 import type { TakeMedia } from "./take-media";
 import { endOf, type Span } from "./timeline";
 import type { Mouth } from "./voice-loudness";
@@ -70,7 +72,9 @@ const wholeOf = (take: PathTake): PathTake => ({
 function standingAfter(take: PathTake, pins: readonly Pin[]): PathTake {
   const { startS, lengthS, media } = take;
   const endS = endSecond(take);
-  const placedAt = (): PlacedFigure | null => media.placedAt(endS);
+  const marks = pins.map(({ atS }) => atS);
+  const seenS = restAt(take.pauses, endS, marks)?.takeS ?? endS;
+  const placedAt = (): PlacedFigure | null => media.placedAt(seenS);
   return {
     ...{ takeId: "", isDraft: false, lengthS: 0 },
     startS: startS + lengthS,
@@ -191,20 +195,37 @@ export function createActorPath(
     .slice(0, MOST_STRETCHES);
   const idle = createIdle(quiet, headM);
 
-  /** The figure of one take at the second `t` of its recording; it stands
-   *  about before and after it, which is most of a scene. */
-  function recordedIn(take: PathTake): (t: number) => PlacedFigure {
+  /** The figure of one take at the second `t` of its recording, as it is seen
+   *  and as it was recorded. It stands about before and after the take, which
+   *  is most of a scene, and in the middle of a long rest, but not at `own`,
+   *  the pins of the take. */
+  function figuresOf(take: PathTake, own: readonly Pin[]) {
+    const { fromS = 0, pauses } = take;
     const endS = endSecond(take);
-    const recording = recordingOf(take);
-    const first = recording(0)!;
-    const last = recording(endS)!;
-    return (t) => {
-      if (t >= 0 && t <= endS) return recording(t)!;
-      const [acted, awayS] =
-        t < 0 ? [first, -t] : [last, clipSecond(take, t) - take.lengthS];
-      const about = idleFrom(acted, idle(sceneSecond(take, t)));
-      return mixPlaced(acted, about, smoothstep(0, SETTLE_S, awayS));
+    const recording = recordedBy(take);
+    const marks = own.map(({ atS }) => atS);
+    const standing = (acted: PlacedFigure, t: number, k: number) =>
+      mixPlaced(acted, idleFrom(acted, idle(sceneSecond(take, t))), k);
+    const within = (t: number): PlacedFigure => {
+      const rest = restAt(pauses, t, marks);
+      const acted = recording(rest?.takeS ?? t)!;
+      return rest && rest.still > 0 ? standing(acted, t, rest.still) : acted;
     };
+    const first = within(fromS);
+    const last = within(endS);
+    const seen = (t: number): PlacedFigure => {
+      if (t >= fromS && t <= endS) return within(t);
+      const s = clipSecond(take, t);
+      const [acted, awayS] = t < fromS ? [first, -s] : [last, s - take.lengthS];
+      return standing(acted, t, smoothstep(0, SETTLE_S, awayS));
+    };
+    if (fromS === 0 && pauses === undefined) return { seen, recorded: seen };
+    const recorded = (t: number): PlacedFigure => {
+      if (t > endS) return seen(t);
+      if (t >= 0) return recording(t)!;
+      return standing(recording(0)!, t, smoothstep(0, SETTLE_S, -t));
+    };
+    return { seen, recorded };
   }
 
   function playedOf(take: PathTake): Played {
@@ -231,7 +252,7 @@ export function createActorPath(
         heldAt: (t) => (t <= endS ? before.heldAt(t) : after.heldAt(behind(t))),
       };
     }
-    const recorded = recordedIn(take);
+    const { seen, recorded: origin } = figuresOf(take, own);
     const standing =
       (corrected: Corrected | null): Played["standAt"] =>
       (t, otherAt) => {
@@ -239,14 +260,17 @@ export function createActorPath(
         // A pin behind the cut will find somebody who stands.
         if (behindS > 0 && whole.lengthS > lengthS)
           return playedOf(standingAfter(take, own)).standAt(behindS, otherAt);
-        return corrected?.standAt(t, otherAt) ?? unpinned(recorded(t));
+        return corrected?.standAt(t, otherAt) ?? unpinned(origin(t));
       };
     if (older === undefined) {
       const isMoved = asActed !== true || base?.takeId === takeId;
-      const pinning = { takeId, pins, base: isMoved ? base : null };
-      const corrected = correctTake(recorded, pinning);
+      const pinning = {
+        ...{ takeId, pins, fromS, origin },
+        base: isMoved ? base : null,
+      };
+      const corrected = correctTake(seen, pinning);
       return {
-        placedAt: corrected ?? recorded,
+        placedAt: corrected ?? seen,
         heldAt: (t) => corrected?.heldAt(t) ?? null,
         standAt: standing(corrected),
       };
@@ -255,8 +279,9 @@ export function createActorPath(
     const before = playedOf(wholeOf(older));
     const cutS = leftSecond(older, take);
     const start = before.heldAt(cutS);
-    const corrected = correctTake(recorded, { takeId, pins, base, start });
-    const placedAt = corrected ?? recorded;
+    const pinning = { takeId, pins, base, start, fromS, origin };
+    const corrected = correctTake(seen, pinning);
+    const placedAt = corrected ?? seen;
     // At a pin it is already there.
     const withinS = Math.min(
       blendS,
@@ -267,9 +292,11 @@ export function createActorPath(
       standAt: standing(corrected),
       placedAt(t, otherAt, isStill) {
         const here = placedAt(t, otherAt, isStill);
-        const awayS = Math.abs(clipSecond(take, t));
+        const s = clipSecond(take, t);
+        const awayS = Math.abs(s);
         if (awayS >= withinS) return here;
-        const on = before.placedAt(cutS + Math.max(0, t - fromS), otherAt);
+        const onS = clipSecond(older, cutS) + Math.max(0, s);
+        const on = before.placedAt(takeSecondAfter(older, onS), otherAt);
         return mixPlaced(on, here, smoothstep(0, withinS, awayS));
       },
     };
@@ -344,7 +371,10 @@ export function createActorPath(
         return { placed: placedIn(nextTake, sceneS, otherAt), mouth: "idle" };
       }
       if (sceneS <= endOf(take)) {
-        const mouth = take.media.mouthAt(takeSecond(take, sceneS));
+        const t = takeSecond(take, sceneS);
+        // What was said in a rest was cropped.
+        const isRest = restAt(take.pauses, t) !== null;
+        const mouth = isRest ? "idle" : take.media.mouthAt(t);
         return { placed: placedIn(take, sceneS, otherAt, isStill), mouth };
       }
       const placed =

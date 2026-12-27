@@ -13,6 +13,7 @@ Makes of a stored take what is played: the decoded voice, the figure's place and
   - `recordedS` - how long the recording is; the scene may hold less of it.
   - `quiet` - the moments in which the figure stands and says nothing (`quiet-stretches.ts`); none where the voice cannot be decoded.
   - `loudnessAt(t)` - how loud the recorded voice is, 0 to 1 (`voice-loudness.ts`); `null` where it cannot be decoded.
+  - `speeches` - what is said in it (`speech-blocks.ts`); empty where nobody speaks, `null` where it cannot be decoded.
   - `correctedBy(movement) -> TakeMedia` - the same with its movement corrected (`movement.ts`).
 - `voicePlace(figure | null) -> Place` - where the voice of a placed figure comes from, and where it faces; `null`: from the middle of the stage.
 
@@ -33,4 +34,4 @@ const media = await loadTake(stored, size, (b) => context.decodeAudioData(b));
 
 ## Tests
 
-- `take-media.test.ts` - a tone and a made-up track: place and voice, also of one that was made larger, the mouth, its quiet moments, after the end of the track, a voice that cannot be decoded, a correction, a phone without a place.
+- `take-media.test.ts` - a tone and a made-up track: place and voice, also of one that was made larger, the mouth, its quiet moments, after the end of the track, what is said in it, a voice that cannot be decoded, a correction, a phone without a place.

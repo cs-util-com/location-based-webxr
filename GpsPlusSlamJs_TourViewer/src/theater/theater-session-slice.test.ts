@@ -1171,6 +1171,50 @@ describe("theaterReducer", () => {
     expect(theaterReducer(counted, pinSet)).toBe(counted);
   });
 
+  // Why this test matters: a pull that the page refuses jumps back when the
+  // finger lets go. One that it takes while somebody acts would move those who
+  // play along.
+  it("lets speeches be moved and cropped where nobody acts, also while a take waits", () => {
+    const { speechMoved, speechCropped } = theaterDocumentActions;
+    const blocks = { a: [{ fromS: 1, toS: 2 }], b: [{ fromS: 1, toS: 2 }] };
+    const pull = (takeId: string) =>
+      speechMoved({ speech: { takeId, index: 0 }, byS: 1, blocks });
+    for (const events of [KEPT, TAKES]) {
+      const at = run(START, ...events);
+      const s = theaterReducer(at, pull("a"));
+      const { takes } = s.document.scene;
+      expect(takes.map((take) => take.lengthS)).toEqual([5]);
+      expect(s.session).toEqual(at.session);
+      const busy = theaterReducer(s, purgeBegun());
+      expect(theaterReducer(busy, pull("a"))).toBe(busy);
+    }
+    const crop = { speech: { takeId: "a", index: 0 }, end: "end" as const };
+    const cropped = theaterReducer(
+      run(START, ...KEPT),
+      speechCropped({ ...crop, byS: -0.5, blocks }),
+    );
+    expect(cropped.document.past.at(-1)!.kind).toBe("crop");
+
+    // The jester waits, begins later, and is made again from there.
+    const next = [...KEPT, { type: "next" }, choose("jester", 3)] as const;
+    const reviewed = run(START, ...next, ...act("b", 4, 3));
+    const s = theaterReducer(reviewed, pull("b"));
+    expect(s.document.draft).toMatchObject({ takeId: "b", startS: 4 });
+    expect(s.session).toEqual({ ...reviewed.session, headS: 4 });
+    expect(run(s, RETAKE).session.headS).toBe(4);
+
+    for (const events of [
+      [...next],
+      [...next, { type: "record", headS: 3 } as const],
+      [...next, ...record("b", 3)],
+      [...REVIEW, { type: "keep" } as const],
+      EXPORTING,
+    ]) {
+      const at = run(START, ...events);
+      expect(theaterReducer(at, pull("a")), at.session.state).toBe(at);
+    }
+  });
+
   it("lets a voice be set where a figure may be pinned, and withdrawn anywhere", () => {
     // Why this test matters: a voice that fails is known only when a take of
     // it was made, and by then the next one may be recorded.

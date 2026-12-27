@@ -38,15 +38,14 @@ const LOOK = {
 /** A nod along the viewer's line of sight, per radian: how much the head
  *  shortens, and how far the face slides in it (parts of the head's height).
  *  Looking up shortens it as well: a head that grew instead had a face that
- *  was clearly too long from 25 degrees on. From 1/4 over the steepest nod
- *  in radians on, a slide folds the crown over itself. */
+ *  was clearly too long from 25 degrees on. */
 const NOD = {
   down: { squash: 0.42, slide: 0.42 },
   up: { squash: 0.2, slide: 0.35 },
   bodySquash: 0.15,
-  /** A nod and a lean at once move the face further than either alone: the
-   *  slide ends here, clear of that quarter. A nod alone gets here at 27
-   *  degrees down and at 33 up. */
+  /** A slide by a quarter of the head's height folds the crown or the chin
+   *  over itself, and a nod and a lean at once add up: it ends here. A nod
+   *  alone gets here at 27 degrees down and at 33 up. */
   mostSlide: 0.2,
 } as const;
 /** The head bends off the body from here up to the neck, part of the height. */

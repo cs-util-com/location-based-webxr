@@ -8,6 +8,7 @@
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { SoundSetting } from "./hearing";
+import type { HeardPiece } from "./rest-sound";
 import {
   createVoiceBus,
   createVoiceSpot,
@@ -24,13 +25,14 @@ export interface HeardVoice {
   readonly gain: number;
 }
 
-/** A take, or a stretch of one, that is heard as fast as it was recorded. */
+/** A take that is heard. */
 export interface VoicePart {
   /** Seconds in the scene. */
   readonly startS: number;
   readonly lengthS: number;
-  /** The second of its voice that is heard at `startS`; 0 unless given. */
-  readonly voiceS?: number;
+  /** What is heard of its voice and when; all of it from its second 0 on
+   *  unless given. */
+  readonly pieces?: readonly HeardPiece[];
   /** Asked for in every frame while it plays: another buffer takes over at
    *  the same moment of the scene. Each is as long as the first. */
   readonly voice: () => HeardVoice;
@@ -46,6 +48,10 @@ const LEAD_S = 0.05;
 const FADE_S = 0.01;
 /** Until another voice takes over: the browser starts nothing in the past. */
 const CHANGE_S = 0.02;
+/** So long before its moment a piece is given to the browser. A rest of an
+ *  hour has thousands of them, and no frame comes for longer than this while
+ *  the page is seen. */
+const AHEAD_S = 30;
 
 interface SceneSound {
   /** Plays `parts` from the scene's second `fromS` until `toS`; `Infinity`
@@ -81,6 +87,8 @@ export function createSceneSound(
     /** The second of the scene after which it is silent. */
     readonly endS: number;
     readonly move: (t: number, ears: Pose) => void;
+    /** Starts the pieces that come near. */
+    readonly near: () => void;
     /** Lets the voice take over that the take has by now. */
     readonly follow: () => void;
     /** Silences it, or lets it be heard again. */
@@ -98,16 +106,22 @@ export function createSceneSound(
   }
 
   function start(
-    { startS, lengthS, voiceS = 0, voice, isMuted, placeAt }: VoicePart,
+    { startS, lengthS, voice, isMuted, placeAt, ...part }: VoicePart,
     { fromS, toS, at }: NonNullable<typeof run>,
     ears: Pose,
   ): void {
-    const offset = Math.max(0, fromS - startS);
     const first = voice();
-    const heardS = (first.buffer?.duration ?? 0) - voiceS;
-    const end = Math.min(lengthS, toS - startS, heardS);
-    if (first.buffer === null || end <= offset) return;
-    const beginsAt = at + Math.max(0, startS - fromS);
+    if (first.buffer === null) return;
+    const { duration } = first.buffer;
+    const { pieces = [{ atS: 0, lengthS, voiceS: 0 }] } = part;
+    const heard = pieces.flatMap((piece) => {
+      const { atS, voiceS } = piece;
+      const offset = Math.max(0, fromS - startS - atS);
+      const mostS = Math.min(lengthS, toS - startS) - atS;
+      const end = Math.min(piece.lengthS, mostS, duration - voiceS);
+      return end <= offset ? [] : [{ piece, offset, end }];
+    });
+    if (heard.length === 0) return;
     const placeIn = (t: number): Place =>
       placeAt(Math.min(lengthS, Math.max(0, t - startS)));
     const spot = createVoiceSpot(context, setting, placeIn(fromS), ears);
@@ -116,24 +130,59 @@ export function createSceneSound(
     let isShut = isMuted();
     gate.gain.value = isShut ? 0 : 1;
     gate.connect(spot.input);
-    let sounding = sourceOf(first, gate);
-    sounding.start(beginsAt, voiceS + offset, end - offset);
+    let heardNow = first;
+    const playing = heard.map(({ piece, offset, end }) => {
+      const { atS, voiceS } = piece;
+      const beginsAt = at + Math.max(0, startS + atS - fromS);
+      /** From `from` seconds after the start of the piece on. */
+      const startAt = (
+        of: HeardVoice,
+        when: number,
+        from: number,
+        isFadedIn = false,
+      ) => {
+        const into = edgeOf(piece, when, from, gate);
+        const source = sourceOf(of, into);
+        source.start(when, voiceS + from, end - from, isFadedIn);
+        return source;
+      };
+      let sounding: ReturnType<typeof startAt> | null = null;
+      return {
+        endS: startS + atS + end,
+        near(): void {
+          const now = context.currentTime;
+          if (sounding !== null || beginsAt > now + AHEAD_S) return;
+          const isLate = beginsAt < now;
+          const when = isLate ? now + CHANGE_S : beginsAt;
+          const from = offset + when - beginsAt;
+          if (from < end) sounding = startAt(heardNow, when, from, isLate);
+        },
+        follow(next: HeardVoice): void {
+          if (sounding === null) return;
+          const now = context.currentTime;
+          const when = Math.max(now + CHANGE_S, beginsAt);
+          const from = offset + when - beginsAt;
+          if (from >= end) return;
+          // Both hold the same moment: what the one loses the other gains.
+          const isBegun = when > beginsAt;
+          if (isBegun) sounding.stop(when);
+          else sounding.drop();
+          sounding = startAt(next, when, from, isBegun);
+        },
+        stop: () => sounding?.stop(context.currentTime),
+      };
+    });
+    const near = (): void => playing.forEach((one) => one.near());
+    near();
     voices.push({
-      endS: startS + end,
+      endS: Math.max(...playing.map(({ endS }) => endS)),
       move: (t, by) => spot.move(placeIn(t), by),
+      near,
       follow() {
         const next = voice();
-        if (next.buffer === null || next.buffer === sounding.buffer) return;
-        const now = context.currentTime;
-        const when = Math.max(now + CHANGE_S, beginsAt);
-        const from = offset + when - beginsAt;
-        if (from >= end) return;
-        // Both hold the same moment: what the one loses the other gains.
-        const isBegun = when > beginsAt;
-        if (isBegun) sounding.stop(when);
-        else sounding.drop();
-        sounding = sourceOf(next, gate);
-        sounding.start(when, voiceS + from, end - from, isBegun);
+        if (next.buffer === null || next.buffer === heardNow.buffer) return;
+        heardNow = next;
+        for (const one of playing) one.follow(next);
       },
       mute() {
         if (isShut === isMuted()) return;
@@ -141,8 +190,32 @@ export function createSceneSound(
         const to = isShut ? 0 : 1;
         gate.gain.setTargetAtTime(to, context.currentTime, FADE_S);
       },
-      stop: () => sounding.stop(context.currentTime),
+      stop: () => playing.forEach((one) => one.stop()),
     });
+  }
+
+  /** What a source of `piece` goes through, begun `from` seconds after the
+   *  start of that at `when`: it lets the piece in and out softly. */
+  function edgeOf(
+    { lengthS, fadeInS = 0, fadeOutS = 0 }: HeardPiece,
+    when: number,
+    from: number,
+    into: AudioNode,
+  ): AudioNode {
+    if (fadeInS <= 0 && fadeOutS <= 0) return into;
+    const edge = context.createGain();
+    const { gain } = edge;
+    const outS = lengthS - fadeOutS;
+    const isIn = from >= fadeInS;
+    const now = isIn ? 1 : from / fadeInS;
+    gain.setValueAtTime(from > outS ? (lengthS - from) / fadeOutS : now, when);
+    if (!isIn) gain.linearRampToValueAtTime(1, when + fadeInS - from);
+    if (fadeOutS > 0) {
+      if (from < outS) gain.setValueAtTime(1, when + outS - from);
+      gain.linearRampToValueAtTime(0, when + lengthS - from);
+    }
+    edge.connect(into);
+    return edge;
   }
 
   function sourceOf({ buffer, gain }: HeardVoice, into: AudioNode) {
@@ -152,7 +225,6 @@ export function createSceneSound(
     level.gain.value = gain;
     source.connect(level).connect(into);
     return {
-      buffer,
       start(when: number, fromS: number, lengthS: number, isFadedIn = false) {
         if (isFadedIn) {
           level.gain.value = 0;
@@ -202,6 +274,7 @@ export function createSceneSound(
         if (now > voice.endS) continue;
         voice.move(now, ears);
         voice.follow();
+        voice.near();
         voice.mute();
       }
     },

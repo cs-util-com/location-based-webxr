@@ -14,7 +14,9 @@ import {
   type NewTake,
   type TheaterDocumentState,
   type TheaterScene,
+  type WaitingTake,
 } from "../theater-document";
+import { clipSecond, endSecond } from "./clip-time";
 import { COPY_FILE, lastCopyIn, type LastCopy } from "./last-copy";
 import type { PoseTrack } from "./pose-track";
 import { playText, type PlayFacts } from "./play-file";
@@ -90,11 +92,16 @@ export interface OpenScene extends Pick<PlayFacts, "playId"> {
   readonly sceneId: string;
   /** As it was read. */
   readonly scene: TheaterScene;
-  /** The takes the scene does not name, the oldest first, to be offered one
-   *  after the other. */
-  readonly found: readonly NewTake[];
+  /** The takes nobody has decided about, to be offered one after the other:
+   *  those that the play's file has, as they were left, and then those that it
+   *  does not know, the oldest first. */
+  readonly found: readonly WaitingTake[];
   /** Folders of takes that cannot be offered. They stay until a purge. */
   readonly unusable: readonly Unusable[];
+  /** Those of them that the play has as waiting, as they were left.
+   *  `saveScene` stores them by itself until they are purged; whoever hands
+   *  the scene over has to give them along: they may be readable by then. */
+  readonly unread: readonly WaitingTake[];
   /** How many scene files held no scene and were put aside. */
   readonly refused: number;
   /** The last copy that was saved of it, as far as anybody noted it. */
@@ -112,7 +119,12 @@ export interface OpenScene extends Pick<PlayFacts, "playId"> {
   read(takeId: string): Promise<StoredTake | null>;
   /** The same without its voice, which is not read. */
   readMovement(takeId: string): Promise<StoredMovement | null>;
-  saveScene(scene: TheaterScene): Promise<void>;
+  /** `waiting` are the takes nobody has decided about yet. One that is left
+   *  out is offered as it was recorded, by a page that opens the scene later. */
+  saveScene(
+    scene: TheaterScene,
+    waiting?: readonly WaitingTake[],
+  ): Promise<void>;
   saveLog(text: string): Promise<void>;
   /** Every file of every take but those `without`, also what is not written
    *  yet or could not be. Of a take that is in `lengths` no voice behind that many
@@ -144,6 +156,9 @@ export const refusedFile = (name: string): string =>
   `scene-refused-${name}.json`;
 export const REFUSED_FILE = /^scene-refused-[0-9a-z-]{1,64}\.json$/;
 
+/** Sums of seconds differ by less, seconds. */
+const ROUNDING_S = 1e-6;
+
 /** The end of the name under which a browser writes a file. */
 export const SWAP = ".crswap";
 
@@ -160,16 +175,41 @@ interface SceneTools {
 
 /** A take a page left behind, and what the log says of it. */
 interface FoundTake {
-  readonly offer: NewTake;
+  readonly offer: WaitingTake;
   readonly facts: Pick<StoredTake, "isWhole" | "voiceChunks" | "poseChunks"> & {
     /** Of its recording. */
     readonly lengthS: number;
   };
 }
 
-/** The take of a folder that `scene` does not name, or why it is none. */
+/** What is known of a scene when its folders are looked at. */
+export type Known = Pick<PlayFacts, "waiting"> & {
+  readonly scene: TheaterScene;
+};
+
+/** Those of `folders` that hold a take nobody has decided about, in the order
+ *  in which they are offered: a take comes after the one it goes on from. */
+export function undecidedOf(
+  { scene, waiting = [] }: Known,
+  folders: readonly string[],
+): readonly string[] {
+  const left = waiting.map((take) => take.takeId);
+  const known = new Set([...left, ...scene.takes.map((take) => take.takeId)]);
+  const others = folders.filter((takeId) => !known.has(takeId)).sort();
+  return [...left.filter((takeId) => folders.includes(takeId)), ...others];
+}
+
+/** `take` as far as its recording goes: a page can end before all of it is on
+ *  the disk. */
+function asRecorded(take: WaitingTake, recordedS: number): WaitingTake {
+  const isThere = endSecond(take) <= recordedS + ROUNDING_S;
+  return isThere ? take : { ...take, lengthS: clipSecond(take, recordedS) };
+}
+
+/** The take of a folder that `scene` does not name, as it was left or else as
+ *  it was recorded, or why it is none. */
 export function offerOf(
-  scene: TheaterScene,
+  { scene, waiting = [] }: Known,
   takeId: string,
   take: StoredTake | null,
 ): FoundTake | string {
@@ -177,7 +217,7 @@ export function offerOf(
   if (take.voiceChunks === 0) return "no voice";
   const { actorId, startS, againId } = take.start;
   const isKnown = scene.takes.some((o) => o.takeId === againId);
-  const offer: NewTake = {
+  const recorded: NewTake = {
     takeId,
     actorId,
     startS,
@@ -186,9 +226,13 @@ export function offerOf(
     againId: isKnown ? againId : null,
     ...linksIn(take.start, takeId),
   };
-  if (!isRecordable({ scene, draft: null }, offer)) {
-    return "not a take of this scene";
-  }
+  const left = waiting
+    .filter((one) => one.takeId === takeId)
+    .map((one) => asRecorded(one, take.recordedS));
+  const offer = [...left, recorded].find((one) =>
+    isRecordable({ scene, draft: null }, one),
+  );
+  if (offer === undefined) return "not a take of this scene";
   const { isWhole, recordedS: lengthS, voiceChunks, poseChunks } = take;
   return { offer, facts: { isWhole, lengthS, voiceChunks, poseChunks } };
 }
@@ -224,12 +268,12 @@ async function isEmpty(
  *  page that opens the scene both ask here: a scene is what it was said to
  *  be. Rejects when the disk does not give it. */
 export async function takeIn(
-  scene: TheaterScene,
+  known: Known,
   takeId: string,
   folder: TakeFolder,
 ): Promise<FoundTake | { reason: "empty" | "foreign"; detail: string }> {
   const stored = await readTake(folder.read);
-  const take = offerOf(scene, takeId, stored);
+  const take = offerOf(known, takeId, stored);
   if (typeof take !== "string") return take;
   const isVoiceless = stored === null || stored.voiceChunks === 0;
   const isGone = isVoiceless && (await isEmpty(folder, stored !== null));
@@ -315,10 +359,10 @@ function liveTake(
 /** Opens the folder `sceneId`, whose file held `play`. */
 export async function openScene(
   sceneId: string,
-  play: PlayFacts & { readonly scene: TheaterScene },
+  play: PlayFacts & Known,
   { files, writes, log, nameAfter, onTake }: SceneTools,
 ): Promise<OpenScene> {
-  const { scene, playId } = play;
+  const { scene, playId, waiting = [] } = play;
   const recorded = new Map(play.recorded);
   const pathOf = (name: string): string => `${sceneId}/${name}`;
   let isOver = false;
@@ -353,7 +397,7 @@ export async function openScene(
     return take;
   }
 
-  const found: NewTake[] = [];
+  const found: WaitingTake[] = [];
   const unusable: Unusable[] = [];
 
   /** Offers the take of a folder, or notes why not. */
@@ -364,7 +408,7 @@ export async function openScene(
     };
     try {
       const folder = pathOf(takeId);
-      const take = await takeIn(scene, takeId, {
+      const take = await takeIn(play, takeId, {
         names: async () => (await files.list(folder)).files,
         read: (name) => files.read(`${folder}/${name}`),
       });
@@ -403,14 +447,16 @@ export async function openScene(
   }
   const copy = await lastCopy();
 
-  const named = scene.takes.map((take) => take.takeId);
   const { folders, files: beside } = await files.list(sceneId);
-  // A take comes after the one it goes on from.
-  for (const takeId of [...folders].sort()) {
-    if (!named.includes(takeId)) await find(takeId);
-  }
+  for (const takeId of undecidedOf(play, folders)) await find(takeId);
+  /** Those that wait and cannot be read here: another time they may be. */
+  const unread = waiting.filter(({ takeId }) =>
+    unusable.some((one) => one.takeId === takeId),
+  );
+  let stillUnread = unread;
   /** Every name a take of this scene ever had: none is given again. */
-  const names = new Set([...folders, ...named]);
+  const names = new Set(folders);
+  for (const { takeId } of [...scene.takes, ...waiting]) names.add(takeId);
 
   const playFile = newestFile((text) => put(PLAY_FILE, text));
   const logFile = newestFile((text) => put(LOG_FILE, text));
@@ -484,6 +530,7 @@ export async function openScene(
     scene,
     found,
     unusable,
+    unread,
     refused: beside.filter((name) => REFUSED_FILE.test(name)).length,
     copy,
     async noteCopy(next) {
@@ -526,7 +573,10 @@ export async function openScene(
     },
     read,
     readMovement: (takeId) => readMovement(fileOf(takeId)),
-    saveScene: (next) => playFile.save(playText(next, { playId, recorded })),
+    saveScene(next, undecided = []) {
+      const all = [...undecided, ...stillUnread];
+      return playFile.save(playText(next, { playId, recorded, waiting: all }));
+    },
     saveLog: (text) => logFile.save(text),
     async takeFiles(without, lengths = new Map()) {
       const { folders: now } = await files.list(sceneId);
@@ -554,6 +604,7 @@ export async function openScene(
         if (purged?.isGone) gone.push(takeId);
         if (purged?.hasFailed) failed.push(takeId);
       }
+      stillUnread = stillUnread.filter((one) => !gone.includes(one.takeId));
       return { gone, failed };
     },
     async flush() {

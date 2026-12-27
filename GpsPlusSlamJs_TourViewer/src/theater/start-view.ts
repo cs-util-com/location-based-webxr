@@ -7,6 +7,7 @@
  */
 
 import {
+  actedAfter,
   binnedTakes,
   keptTakes,
   NEW_SCENE,
@@ -23,7 +24,12 @@ import {
   type StartButton,
   type Trouble,
 } from "./page-button";
-import { ownOf, type Deletes, type PageRootState } from "./page-slice";
+import {
+  ownOf,
+  undecidedTakes,
+  type Deletes,
+  type PageRootState,
+} from "./page-slice";
 import { inWords, undecided } from "./page-view";
 import {
   hasCastOrScript,
@@ -235,21 +241,14 @@ function restNote(s: PageRootState, file: string): string {
 
 /** Says of the takes outside of the bin that they lose what holds them when
  *  it is emptied: the pins of one before them. Empty without any. */
-function movedNote({ theater, page }: PageRootState): string {
-  const { scene, draft } = theater.document;
-  const binned = new Map(binnedTakes(scene).map((take) => [take.takeId, take]));
-  const olderOf = ({ continuesId = "" }: NewTake) => binned.get(continuesId);
+function movedNote(s: PageRootState): string {
+  const { scene } = s.theater.document;
   const isHeld = (take: NewTake): boolean => {
-    const older = olderOf(take);
-    // A file may say anything: each has to begin behind the one before it.
-    if (older === undefined || older.startS >= take.startS) return false;
+    const older = actedAfter(scene, take);
+    if (older === undefined || older.status === "kept") return false;
     return older.pins !== undefined || isHeld(older);
   };
-  const left = [
-    ...keptTakes(scene),
-    ...page.waiting,
-    ...(draft ? [draft] : []),
-  ];
+  const left = [...keptTakes(scene), ...undecidedTakes(s)];
   const n = left.filter(isHeld).length;
   if (n === 0) return "";
   const go =
@@ -468,22 +467,22 @@ function targetOf({ page }: PageRootState): ListedScene | null {
 
 /** The scene that is open as an entry of the list, as it is now. */
 function openOne(s: PageRootState): ListedScene & NamedScene {
-  const { scene, draft } = s.theater.document;
-  const { waiting, unusable, refused, sceneId } = s.page;
-  const undecidedTakes = [...waiting, ...(draft === null ? [] : [draft])];
-  const lanes = lanesOf(scene, keptTakes(scene), undecidedTakes);
+  const { scene } = s.theater.document;
+  const { unusable, refused, sceneId } = s.page;
+  const waiting = undecidedTakes(s);
+  const lanes = lanesOf(scene, keptTakes(scene), waiting);
   const { name = null, importedFrom = null } = scene;
   const content = {
     ...{ name, importedFrom, lanes },
     lengthS: lengthOf(lanes),
-    waiting: undecidedTakes.length,
+    waiting: waiting.length,
     unusable: unusable.length + refused,
     refused,
   };
   return {
     ...listed(sceneId ?? NO_ID, content, "here"),
     isNew:
-      scene.takes.length + undecidedTakes.length + content.unusable === 0 &&
+      scene.takes.length + waiting.length + content.unusable === 0 &&
       !hasCastOrScript(scene),
   };
 }

@@ -7,7 +7,7 @@
  */
 
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { NewTake } from "../theater-document";
+import type { WaitingTake } from "../theater-document";
 import type { LastCopy } from "./last-copy";
 import type { ListedScene } from "./scene-list";
 import type { TheaterState } from "./theater-session-slice";
@@ -75,9 +75,11 @@ interface PageState {
   /** Something said once that is no failure. */
   readonly said: string | null;
   /** Takes that a page left behind and that were not offered yet. */
-  readonly waiting: readonly NewTake[];
+  readonly waiting: readonly WaitingTake[];
   /** Takes whose files are there and cannot be read. */
   readonly unusable: readonly string[];
+  /** Those of them that wait in the play, as they were left there. */
+  readonly unread: readonly WaitingTake[];
   /** How many scene files were put aside because they hold no scene. */
   readonly refused: number;
   /** The last copy that was saved of the scene. */
@@ -129,6 +131,16 @@ interface PageState {
 const toggled = (ids: readonly string[], id: string): readonly string[] =>
   ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id];
 
+/** Every take nobody has decided about, in the order in which they are asked
+ *  about. */
+export function undecidedTakes({
+  theater,
+  page,
+}: PageRootState): readonly WaitingTake[] {
+  const { draft } = theater.document;
+  return draft === null ? page.waiting : [draft, ...page.waiting];
+}
+
 /** What is known of a take. Its id comes from a file and can be the name of
  *  something that every object has. */
 export const ownOf = <T>(
@@ -155,6 +167,7 @@ const initialState: PageState = {
   said: null,
   waiting: [],
   unusable: [],
+  unread: [],
   refused: 0,
   copy: null,
   hasMore: false,
@@ -194,14 +207,16 @@ const pageSlice = createSlice({
           sceneId = null,
           waiting = [],
           unusable = [],
+          unread = [],
           refused = 0,
           copy = null,
         },
       }: PayloadAction<{
         scene: SceneStatus;
         sceneId?: string | null;
-        waiting?: readonly NewTake[];
+        waiting?: readonly WaitingTake[];
         unusable?: readonly string[];
+        unread?: readonly WaitingTake[];
         refused?: number;
         copy?: LastCopy | null;
       }>,
@@ -219,6 +234,7 @@ const pageSlice = createSlice({
       sceneId,
       waiting,
       unusable,
+      unread,
       refused,
       copy,
     }),
@@ -300,6 +316,7 @@ const pageSlice = createSlice({
     unusableGone: (s, { payload }: PayloadAction<readonly string[]>) => ({
       ...s,
       unusable: s.unusable.filter((takeId) => !payload.includes(takeId)),
+      unread: s.unread.filter(({ takeId }) => !payload.includes(takeId)),
     }),
     /** Something went wrong beside the step that runs, if one does. */
     warned: (s, { payload }: PayloadAction<string>) => ({

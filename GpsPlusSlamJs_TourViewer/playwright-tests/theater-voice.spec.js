@@ -82,6 +82,89 @@ test("a voice that takes over leaves no gap and no click", async ({ page }) => {
   expect(largest / peak).toBeLessThan(0.01);
 });
 
+test("a crop and a longer rest leave no hole and no click", async ({
+  page,
+}) => {
+  await page.goto("/theater.html");
+  const { cut, whole } = await page.evaluate(async () => {
+    const from = (/** @type {string} */ name) =>
+      import(`/src/theater/${name}.ts`);
+    const { createSceneSound } = await from("scene-sound");
+    const { heardPieces } = await from("rest-sound");
+    const { placeOf } = await from("voice-sound");
+    const { soundSettingOf } = await from("hearing");
+    const RATE = 48000;
+    const ears = { position: [0, 1.5, 3], rotation: [0, 0, 0, 1] };
+    const mouth = placeOf({ ...ears, position: [0, 1.4, 0] });
+    // A hum all the time, and two words over it.
+    const words = [
+      { fromS: 0.4, toS: 1 },
+      { fromS: 1.4, toS: 2 },
+    ];
+    /** The loudness and the largest step of every hundredth of a second. */
+    const heard = async (/** @type {object[]} */ pauses, lengthS = 2.4) => {
+      const context = new OfflineAudioContext(2, lengthS * RATE, RATE);
+      const buffer = context.createBuffer(1, 2.4 * RATE, RATE);
+      const data = buffer.getChannelData(0);
+      const tone = (/** @type {number} */ hz, /** @type {number} */ n) =>
+        Math.sin((2 * Math.PI * hz * n) / RATE);
+      for (let n = 0; n < data.length; n++) {
+        const near = words.map(({ fromS, toS }) =>
+          Math.min(
+            1,
+            Math.max(0, Math.min(n / RATE - fromS, toS - n / RATE)) / 0.02,
+          ),
+        );
+        data[n] = 0.02 * tone(90, n) + 0.5 * Math.max(...near) * tone(220, n);
+      }
+      const sound = createSceneSound(context, soundSettingOf(""));
+      const part = {
+        ...{ startS: 0, lengthS },
+        pieces: heardPieces({ pauses }, lengthS, words, 2.4),
+        voice: () => ({ buffer, gain: 1 }),
+        isMuted: () => false,
+        placeAt: () => mouth,
+      };
+      sound.play([part], 0, Infinity, ears);
+      const samples = (await context.startRendering()).getChannelData(0);
+      const parts = [];
+      for (let at = 480; at + 480 < samples.length; at += 480) {
+        let [sum, step] = [0, 0];
+        for (let n = at; n < at + 480; n++) {
+          sum += samples[n] ** 2;
+          step = Math.max(step, Math.abs(samples[n] - samples[n - 1]));
+        }
+        parts.push({ level: Math.sqrt(sum / 480), step });
+      }
+      return parts;
+    };
+    // The end of the first word is cropped, and the rest is a second longer.
+    const cut = await heard(
+      [
+        { fromS: 0.7011, toS: 1, lengthS: 0.2989 },
+        { fromS: 1, toS: 1.4, lengthS: 1.4 },
+      ],
+      3.4,
+    );
+    return { cut, whole: await heard([]) };
+  });
+  // The first part is the start, 50 ms of the way to the ears are silent.
+  const most = (/** @type {typeof cut} */ of) =>
+    Math.max(...of.slice(8).map(({ step }) => step));
+  expect(most(cut)).toBeLessThan(1.02 * most(whole));
+  /** The hum, and the first word. */
+  const hum = whole[25].level;
+  const word = whole[70].level;
+  expect(word).toBeGreaterThan(5 * hum);
+  // Said until 0.7, then the room up to the next word at 2.4.
+  expect(cut[70].level).toBeCloseTo(word, 3);
+  for (let i = 78; i < 240; i++) {
+    expect(cut[i].level, `at part ${i}`).toBeLessThan(1.5 * hum);
+    expect(cut[i].level, `at part ${i}`).toBeGreaterThan(0.2 * hum);
+  }
+  expect(cut[270].level).toBeGreaterThan(5 * hum);
+});
+
 /** @typedef {import("@playwright/test").Page} Page */
 
 /** Everything in the sheet can be seen and tapped, but for what is scrolled

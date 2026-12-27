@@ -14,6 +14,7 @@ import {
   isPlainId,
   parseTheaterScene,
   type TheaterScene,
+  type WaitingTake,
 } from "../theater-document";
 import { clipSecond, endSecond, pausesIn, type Pause } from "./clip-time";
 import type { ScriptPart } from "./play-script";
@@ -40,7 +41,10 @@ interface PlayTake extends Omit<
   readonly recordedS?: number;
 }
 
-/** A part of a take in the scene, or in the bin. */
+/** What a clip is of which nobody has decided yet whether it plays. */
+const WAITS = "waiting";
+
+/** A part of a take in the scene, in the bin, or waiting for its decision. */
 interface PlayClip {
   readonly clipId: string;
   readonly takeId: string;
@@ -49,8 +53,11 @@ interface PlayClip {
   readonly toS: number;
   /** Second of the scene. */
   readonly startS: number;
-  readonly status: SceneTake["status"];
+  readonly status: SceneTake["status"] | typeof WAITS;
   readonly pauses?: readonly Pause[];
+  /** Of one that waits, once something was moved: the takes that it replaces
+   *  when it is kept. */
+  readonly over?: readonly string[];
 }
 
 interface PlayFile {
@@ -72,15 +79,19 @@ export interface PlayFacts {
   /** How long the recordings are, by their takes; without those of which
    *  nobody knows. */
   readonly recorded: ReadonlyMap<string, number>;
+  /** The takes that wait for a decision, in the order in which they are
+   *  offered. None of them is in the scene. */
+  readonly waiting?: readonly WaitingTake[];
 }
 
-export interface Play extends Omit<PlayFacts, "playId"> {
+export interface Play extends Required<Omit<PlayFacts, "playId">> {
   readonly scene: TheaterScene;
   /** `null`: the file does not say it in a way that can be used. */
   readonly playId: string | null;
-  /** Why takes that nobody had put into the bin are not in the scene: their
-   *  clip is broken, or there is none. Once the scene is stored they are gone
-   *  from the file, with all that it says of them. */
+  /** Why takes that nobody had put into the bin are not in the scene (their
+   *  clip is broken, or there is none), and which words of the script or of a
+   *  take are not. Once the scene is stored they are gone from the file, with
+   *  all that it says of them. */
   readonly lost: readonly string[];
 }
 
@@ -128,6 +139,17 @@ function timeOf(clip: Fields, at: string): Fields {
   return { startS, lengthS: clipSecond({ fromS, pauses }, toS), fromS, pauses };
 }
 
+/** What a clip that waits says of the takes it replaces. */
+function overIn(
+  { over = null, takeId }: Fields,
+  leftOut: (where: string) => void,
+): Pick<WaitingTake, "over"> {
+  if (over === null) return {};
+  if (Array.isArray(over) && over.every(isPlainId)) return { over };
+  leftOut(`over of take ${String(takeId)}`);
+  return {};
+}
+
 /** What a clip in the bin is. */
 const BINNED: readonly unknown[] = ["dropped", "replaced", "deleted"];
 
@@ -138,7 +160,12 @@ function takesOf(
   file: Fields,
   leftOut: (where: string) => void,
   isStrict: boolean,
-): { readonly takes: Fields[]; readonly lost: readonly string[] } {
+): {
+  readonly takes: Fields[];
+  /** The clips that wait for a decision, by their takes. */
+  readonly waits: ReadonlyMap<unknown, Fields>;
+  readonly lost: string[];
+} {
   const takes = new Map(listIn(file, "takes").map((o) => [o["takeId"], o]));
   if (takes.size !== listIn(file, "takes").length) {
     throw new Error("play: two takes have the same takeId");
@@ -174,7 +201,8 @@ function takesOf(
       ...known,
       ...timeOf(clip, at),
       clipId: clipId === takeId ? undefined : clipId,
-      status,
+      // By the rules of a scene it is one that does not play.
+      status: status === WAITS ? "dropped" : status,
     };
     parseTheaterScene({ ...alone, takes: [take] });
     return take;
@@ -191,7 +219,9 @@ function takesOf(
       return [];
     }
   });
-  return { takes: whole, lost };
+  const undecided = all.filter((clip) => clip["status"] === WAITS);
+  const waits = new Map(undecided.map((clip) => [clip["takeId"], clip]));
+  return { takes: whole, waits, lost };
 }
 
 /** The figures as the scene has them. */
@@ -220,14 +250,17 @@ export function playIn(
     throw new Error(`play: unknown version ${JSON.stringify(version)}`);
   }
   const actors = actorsOf(value);
-  const { takes, lost } = takesOf(value, leftOut, isStrict);
-  const scene = parseTheaterScene(
+  const { takes, waits, lost } = takesOf(value, leftOut, isStrict);
+  const all = parseTheaterScene(
     { name, importedFrom, actors, takes, parts },
-    leftOut,
+    (where, what) => {
+      if (what === "words") lost.push(where);
+      leftOut(where);
+    },
   );
   if (playId !== null && !isPlainId(playId)) leftOut("playId");
   const recorded = new Map<string, number>();
-  for (const { takeId } of scene.takes) {
+  for (const { takeId } of all.takes) {
     const recordedS = takes.find((o) => o["takeId"] === takeId)?.["recordedS"];
     if (isFiniteNumber(recordedS) && recordedS > 0) {
       recorded.set(takeId, recordedS);
@@ -235,19 +268,33 @@ export function playIn(
       leftOut(`recordedS of take ${takeId}`);
     }
   }
-  return { scene, playId: isPlainId(playId) ? playId : null, recorded, lost };
+  const waiting = all.takes.flatMap(({ status: _status, ...take }) => {
+    const clip = waits.get(take.takeId);
+    return clip ? [{ ...take, ...overIn(clip, leftOut) }] : [];
+  });
+  return {
+    scene: { ...all, takes: all.takes.filter((o) => !waits.has(o.takeId)) },
+    playId: isPlainId(playId) ? playId : null,
+    recorded,
+    waiting,
+    lost,
+  };
 }
 
 /** The text of the file of `scene`. */
 export function playText(
   scene: TheaterScene,
-  { playId, recorded }: PlayFacts,
+  { playId, recorded, waiting = [] }: PlayFacts,
 ): string {
   const { name, importedFrom, actors, parts } = scene;
   const takes: PlayTake[] = [];
   const clips: PlayClip[] = [];
-  for (const one of scene.takes) {
-    const { startS, lengthS: _, fromS, pauses, clipId, status, ...take } = one;
+  const undecided = waiting.map(
+    (take) => ({ ...take, status: WAITS }) as const,
+  );
+  for (const one of [...scene.takes, ...undecided]) {
+    const { startS, lengthS: _, fromS, pauses, clipId, status, ...rest } = one;
+    const { over, ...take }: Omit<WaitingTake, "startS" | "lengthS"> = rest;
     const recordedS = recorded.get(take.takeId);
     takes.push({ ...take, ...(recordedS !== undefined && { recordedS }) });
     clips.push({
@@ -258,6 +305,7 @@ export function playText(
       startS,
       status,
       ...(pauses && { pauses }),
+      ...(over && { over }),
     });
   }
   const file: PlayFile = {

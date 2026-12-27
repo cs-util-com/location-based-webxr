@@ -30,5 +30,5 @@ const { plane, shares } = createFigureGrid(size, cut, scale);
 
 ## Tests
 
-- `figure-grid.property.test.ts` - the picture as it is at rest; nothing beside the head moves with it; the arm stays straight; no fold up to 75 degrees of yaw, 35 up, 30 down, 30 of roll and 50 between head and body. Triangles of which less than a quarter is seen are left out: beside the neck they do turn over.
+- `figure-grid.property.test.ts` - the picture as it is at rest; nothing beside the head moves with it; the arm stays straight; no fold up to 75 degrees of yaw, 45 up and down, 30 of roll and 60 between head and body. Triangles of which less than a quarter is seen are left out: beside the neck they do turn over.
 - `theater-figure.test.ts` - a figure without a cut.

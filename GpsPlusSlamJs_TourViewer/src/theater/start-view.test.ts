@@ -118,6 +118,7 @@ describe("the page before AR", () => {
     ["had a pin", [{ pins: [PIN] }, {}], true],
     ["had none", [{}, {}], false],
     ["held to a pin of one before it", [{ pins: [PIN] }, {}, {}], true],
+    ["was moved behind it", [{ pins: [PIN], startS: 9 }, { leftAtS: 3 }], true],
   ])(
     "says that a figure may stand differently without a take that %s",
     (_name, older, isSaid) => {

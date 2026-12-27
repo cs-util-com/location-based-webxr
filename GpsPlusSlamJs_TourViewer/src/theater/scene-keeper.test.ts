@@ -18,6 +18,7 @@ import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import { FakeRecorder } from "../test-support/theater-recorder";
 import { keptTakes } from "../theater-document";
 import { markNow } from "./last-copy";
+import { playOf } from "./scene-folder";
 import { dockView } from "./page-view";
 import { startView } from "./start-view";
 import {
@@ -196,6 +197,17 @@ describe("going to another scene", () => {
     expect(await takesOnDisk(first)).toMatchObject([{ status: "kept" }]);
   });
 
+  // Why this test matters: found by its files alone it would be another take
+  // once something was moved.
+  it("writes a take that waits into the play, as one that waits", async () => {
+    const takeId = await leaveUndecided();
+    const file = await bed.disk.read(`${await hereId()}/play.json`);
+    const play = playOf(await file!.text(), () => undefined);
+    expect(play.scene.takes).toEqual([]);
+    expect(play.waiting).toEqual([document().draft]);
+    expect(play.waiting).toMatchObject([{ takeId }]);
+  });
+
   it("lets a take wait where it was acted", async () => {
     const waiting = await leaveUndecided();
     const first = await hereId();
@@ -289,8 +301,8 @@ describe("going to another scene", () => {
   });
 
   // Why this test matters: a take that is looked at again keeps where it was
-  // put and where it was cut only in the scene. Its files know neither.
-  it("puts a take back into the bin that came from there", async () => {
+  // put and where it was cut only in the play. Its files know neither.
+  it("lets one wait as it was that came from the bin", async () => {
     await perform(2);
     const first = await hereId();
     phone.page.die();
@@ -316,15 +328,15 @@ describe("going to another scene", () => {
     expect(document()).toBe(before);
 
     expect(await director.scenes.create()).toBe(true);
-    expect(await listed()).toMatchObject([{ sceneId: first, waiting: 0 }]);
+    expect(await listed()).toMatchObject([
+      { sceneId: first, waiting: 1, lanes: [{ takes: [{ lengthS: 1 }] }] },
+    ]);
     expect(await director.scenes.open(first)).toBe(true);
-    expect(document().draft).toBeNull();
-    expect(document().scene.takes).toEqual([{ ...binned, status: "dropped" }]);
+    expect(document().draft).toEqual(draft);
+    expect(document().scene.takes).toEqual([]);
   });
 
-  // Why this test matters: a take that was dropped a moment ago is in the bin
-  // of this page only.
-  it("does so with one that was dropped in this page", async () => {
+  it("lets one wait that was brought back after it was dropped in this page", async () => {
     const takeId = await leaveUndecided();
     const first = await hereId();
     await enter();
@@ -336,9 +348,8 @@ describe("going to another scene", () => {
     phone.leaveAr();
     await director.scenes.create();
     await director.scenes.open(first);
-    expect(document().scene.takes).toMatchObject([
-      { takeId, status: "dropped" },
-    ]);
+    expect(document().draft).toMatchObject({ takeId });
+    expect(document().scene.takes).toEqual([]);
   });
 
   // Why this test matters: a second way into a scene while the page is on its
@@ -615,8 +626,8 @@ describe("a take from the bin that is looked at again", () => {
     }
   }
 
-  it("is in the bin or kept, whole, wherever the page ends before Keep", async () => {
-    const ends = { bin: 0, kept: 0 };
+  it("is in the bin, waits or is kept, whole, wherever the page ends before Keep", async () => {
+    const ends = { bin: 0, waits: 0, kept: 0 };
     await endedAnywhere(
       async (takeId) => {
         lookAgain(takeId);
@@ -624,15 +635,19 @@ describe("a take from the bin that is looked at again", () => {
         director.act("keep");
       },
       async ({ takeId, sceneId }, at) => {
-        expect(document().draft, at).toBeNull();
         expect(s().page.waiting, at).toEqual([]);
-        expect(entriesOf(takeId), at).toMatchObject([LOOK]);
+        const { draft } = document();
+        const waits = draft === null ? [] : [draft];
+        expect([...entriesOf(takeId), ...waits], at).toMatchObject([
+          { takeId, ...LOOK },
+        ]);
         expect(await foldersOf(sceneId), at).toHaveLength(3);
         const isKept = keptIds().includes(takeId);
-        ends[isKept ? "kept" : "bin"] += 1;
+        ends[draft ? "waits" : isKept ? "kept" : "bin"] += 1;
         if (isKept) return;
         await enter();
-        lookAgain(takeId);
+        if (draft) director.act("watch");
+        else lookAgain(takeId);
         director.act("keep");
         await until("kept");
         expect(keptIds(), at).toEqual([takeId]);
@@ -642,8 +657,8 @@ describe("a take from the bin that is looked at again", () => {
     expect(Math.min(...Object.values(ends))).toBeGreaterThan(0);
   }, 60_000);
 
-  it("is in the bin or gone, wherever the page ends before it is deleted", async () => {
-    const ends = { bin: 0, gone: 0 };
+  it("waits, is in the bin or gone, wherever the page ends before it is deleted", async () => {
+    const ends = { waits: 0, bin: 0, gone: 0 };
     await endedAnywhere(
       async (takeId) => {
         lookAgain(takeId);
@@ -655,17 +670,17 @@ describe("a take from the bin that is looked at again", () => {
         await director.confirm();
       },
       async ({ takeId, sceneId, keptId }, at) => {
-        // It does not come back as one that nobody decided about.
-        expect(document().draft, at).toBeNull();
         expect(s().page.waiting, at).toEqual([]);
         expect(keptIds(), at).toEqual([keptId]);
-        const named = document().scene.takes.map((take) => take.takeId);
+        const { draft, scene } = document();
+        const all = [...scene.takes, ...(draft ? [draft] : [])];
+        const named = all.map((take) => take.takeId);
         for (const folder of await foldersOf(sceneId)) {
           expect(named, at).toContain(folder);
         }
-        const isThere = named.includes(takeId);
-        expect(entriesOf(takeId), at).toMatchObject(isThere ? [LOOK] : []);
-        ends[isThere ? "bin" : "gone"] += 1;
+        const own = all.filter((take) => take.takeId === takeId);
+        expect(own, at).toMatchObject(own.length > 0 ? [LOOK] : []);
+        ends[draft ? "waits" : own.length > 0 ? "bin" : "gone"] += 1;
       },
     );
     expect(Math.min(...Object.values(ends))).toBeGreaterThan(0);
@@ -685,19 +700,18 @@ describe("a take from the bin that is looked at again", () => {
     expect(await foldersOf(sceneId)).toEqual([keptId, takeId].sort());
     phone.page.die();
     await openPage();
-    expect(document().draft).toBeNull();
-    expect(entriesOf(otherId)).toEqual([]);
-    expect(entriesOf(takeId)).toMatchObject([{ ...LOOK, status: "dropped" }]);
+    expect(document().draft).toMatchObject({ takeId, ...LOOK });
+    expect([...entriesOf(otherId), ...entriesOf(takeId)]).toEqual([]);
     await enter();
-    lookAgain(takeId);
+    director.act("watch");
     director.act("keep");
     await until("kept");
   });
 
   // Why this test matters: the page still asks about it, and the file must not
-  // say anything else, in the bin or not.
+  // say anything else.
   it.each(["fails", "outlives AR"])(
-    "is in the bin of the file when its Keep %s",
+    "waits in the file when its Keep %s",
     async (what) => {
       const { takeId, sceneId } = await binned();
       lookAgain(takeId);
@@ -717,11 +731,10 @@ describe("a take from the bin that is looked at again", () => {
       }
       await settled();
       expect(document().draft).toMatchObject({ takeId, ...LOOK });
-      const stored = await takesOnDisk(sceneId);
-      expect(stored).toHaveLength(3);
-      expect(stored).toContainEqual(
-        expect.objectContaining({ takeId, ...LOOK, status: "dropped" }),
-      );
+      expect(await takesOnDisk(sceneId)).toHaveLength(2);
+      phone.page.die();
+      await openPage();
+      expect(document().draft).toMatchObject({ takeId, ...LOOK });
     },
   );
 
@@ -750,7 +763,7 @@ describe("a take from the bin that is looked at again", () => {
     const outcome = await other.store.importFile(file);
     expect(outcome).toMatchObject({ is: "imported", skipped: 0 });
     const { found, scene } = await openLast(other);
-    expect(found).toMatchObject([{ takeId }]);
+    expect(found).toMatchObject([{ takeId, ...LOOK }]);
     expect(scene.takes).toHaveLength(1);
     expect(JSON.stringify([found, scene])).not.toContain(otherId);
   });
@@ -1102,6 +1115,70 @@ describe("the last copy of a scene", () => {
     await director.saveZip();
     expect(s().page.said).toMatch(/^Saved as [^ ]+\.zip\.$/);
     expect(s().page.copy).not.toBeNull();
+  });
+
+  // Why this test matters: this recording is in no copy, and deleting the scene
+  // is the end of it. That the disk did not give it once is no reason to be
+  // silent about it.
+  it.each([
+    ["is in the play", undefined],
+    ["no write of the scene has yet", /play/],
+  ])(
+    "is none of a take that cannot be read and that %s",
+    async (_name, failOf) => {
+      await perform(1);
+      await director.saveZip();
+      const takeId = await leaveUndecided(failOf);
+      const first = s().page.sceneId!;
+      const play = await bed.disk.read(`${first}/play.json`);
+      expect((await play!.text()).includes(takeId)).toBe(failOf === undefined);
+      phone.page.die();
+      phone = theaterPhone(bed.page());
+      phone.page.unreadable = new RegExp(`${takeId}/voice-0`);
+      director = createTheaterDirector(phone.device, "");
+      await director.open();
+      await listed();
+      expect(s().page.unusable).toEqual([takeId]);
+      expect(start().card.copy?.words).toMatch(/Changed since/);
+      director.ask("scene");
+      expect(start().question?.copied).toMatch(/Changed since/);
+      expect(start().question?.zip?.label).toBe("Save a copy first");
+
+      // It is no loss any more once the person has it deleted.
+      director.ask("lost");
+      await director.confirm();
+      expect(s().page.unusable).toEqual([]);
+      expect(isCurrent()).toBe(true);
+    },
+  );
+
+  it("does not miss a take without a voice that was cleared away", async () => {
+    await perform(1);
+    await director.saveZip();
+    const takeId = await leaveUndecided();
+    const folder = `${await hereId()}/${takeId}`;
+    phone.page.die();
+    await bed.disk.remove(`${folder}/voice-0.webm`);
+    await openPage();
+    await settled();
+    expect((await bed.disk.list(folder)).files).toEqual([]);
+    expect(isCurrent()).toBe(true);
+  });
+
+  it("is not measured by what cannot be read in another scene", async () => {
+    const takeId = await leaveUndecided();
+    phone.page.die();
+    phone = theaterPhone(bed.page());
+    phone.page.unreadable = new RegExp(`${takeId}/voice-0`);
+    director = createTheaterDirector(phone.device, "");
+    await director.open();
+    await director.scenes.create();
+    const empty = markNow(s());
+    phone.page.die();
+    await openPage();
+    expect(s().page.unusable).toEqual([]);
+    expect(document().draft).toBeNull();
+    expect(markNow(s())).toBe(empty);
   });
 
   // Why this test matters: the note is about this phone. In the file it would

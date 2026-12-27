@@ -8,7 +8,12 @@
  * @see theater-document.ts.md
  */
 
-import { createSlice, type Draft, type PayloadAction } from "@reduxjs/toolkit";
+import {
+  createSlice,
+  current,
+  type Draft,
+  type PayloadAction,
+} from "@reduxjs/toolkit";
 import {
   isFiniteNumber,
   isJsonObject,
@@ -18,6 +23,7 @@ import {
   leftSecond,
   pausesIn,
   type ClipTime,
+  type Pause,
 } from "./theater/clip-time";
 import {
   partsIn,
@@ -25,6 +31,14 @@ import {
   type ScriptPart,
   type SpokenLine,
 } from "./theater/play-script";
+import type { EditedTake, SpeechBlocks } from "./theater/speech-lanes";
+import {
+  cropOf,
+  moveOf,
+  type Retimed,
+  type SpeechCrop,
+  type SpeechMove,
+} from "./theater/speech-moves";
 
 /** Where a creator put a figure at one moment of a take, as the difference to
  *  what was recorded. */
@@ -116,6 +130,13 @@ export interface NewTake extends ClipTime {
   readonly lines?: readonly SpokenLine[];
 }
 
+/** A take that waits for its decision. */
+export interface WaitingTake extends NewTake {
+  /** What it replaces when it is kept, since something was moved: where the
+   *  takes lie no longer tells. */
+  readonly over?: readonly string[];
+}
+
 interface TheaterTake extends NewTake {
   /**
    * `kept`: in the scene. `dropped`: not kept, or asked for from the bin;
@@ -168,7 +189,7 @@ interface Cut {
 
 /** One change of the scene, to be undone and done again. */
 export interface SceneStep {
-  readonly kind: "keep" | "delete" | "pin" | "rest" | Tuned;
+  readonly kind: "keep" | "delete" | "pin" | "rest" | "move" | "crop" | Tuned;
   readonly actorId: string;
   /** Of `keep`: the take that is cut; of `rest`: the one that is whole again. */
   readonly cut?: Cut;
@@ -176,6 +197,13 @@ export interface SceneStep {
   readonly pinned?: PinChange;
   /** Of `voice` and `movement`. */
   readonly tuned?: Tuning;
+  /** Of `move` and `crop`: when takes play, in the scene or waiting. */
+  readonly times?: readonly Retimed[];
+  /** Of the first of them while a take waits: what that one replaces. */
+  readonly over?: {
+    readonly takeId: string;
+    readonly takeIds: readonly string[];
+  };
   readonly changes: readonly {
     readonly takeId: string;
     readonly from: TakeStatus;
@@ -185,8 +213,9 @@ export interface SceneStep {
 
 export interface TheaterDocumentState {
   readonly scene: TheaterScene;
-  /** The take that waits for its decision. It is not in the file yet. */
-  readonly draft: NewTake | null;
+  /** The take that waits for its decision. It is not in `scene`: whoever
+   *  stores that has to store this too. */
+  readonly draft: WaitingTake | null;
   /** The last step at the end. */
   readonly past: readonly SceneStep[];
   /** The step to do again next at the end. */
@@ -224,14 +253,10 @@ type Span = Pick<NewTake, "actorId" | "startS" | "lengthS">;
 
 const endOf = (take: Span): number => take.startS + take.lengthS;
 
-/** Two takes that only touch do not overlap. */
-const overlap = (a: Span, b: Span): boolean =>
-  a.actorId === b.actorId && a.startS < endOf(b) && b.startS < endOf(a);
-
-/** The same for two that were read from a file, where an end may be off by
- *  the last digit: no play is refused for that. */
+/** Two takes that only touch do not overlap, also where the sum of an end is
+ *  off by the last digit: no take is replaced and no play refused for that. */
 const doOverlap = (a: Span, b: Span): boolean =>
-  overlap(a, b) &&
+  a.actorId === b.actorId &&
   Math.min(endOf(a), endOf(b)) - Math.max(a.startS, b.startS) > ROUNDING_S;
 
 /** The takes in the scene, the one kept last at the end. */
@@ -243,7 +268,8 @@ export const binnedTakes = ({ takes }: TheaterScene): TheaterTake[] =>
   takes.filter((take) => take.status !== "kept");
 
 /** What a take has to say of itself so that one knows what it replaces. */
-type Coming = Span & Pick<NewTake, "againId" | "continuesId">;
+type Coming = Span &
+  Pick<WaitingTake, "againId" | "continuesId" | "leftAtS" | "over">;
 
 /** Whether enough of `take` is before the scene's second `s` to be cut there. */
 export const reachesPast = (take: Span, s: number): boolean =>
@@ -255,21 +281,46 @@ const olderOf = (scene: TheaterScene, take: Coming): TheaterTake | undefined =>
     (o) =>
       o.takeId === take.continuesId &&
       o.actorId === take.actorId &&
+      !take.over?.includes(o.takeId) &&
       reachesPast(o, take.startS),
   );
 
-/** The take that `take` was acted to go on from, in the scene or in the bin:
- *  its recording still says where. */
-export const actedAfter = (
+type Later = Pick<
+  NewTake,
+  "takeId" | "actorId" | "startS" | "continuesId" | "leftAtS"
+>;
+
+/** The take that `take` names as the one it goes on from. One that does not
+ *  say where it left it began after it. */
+const namedBefore = (
   { takes }: TheaterScene,
-  take: Pick<NewTake, "actorId" | "startS" | "continuesId">,
+  take: Later,
 ): TheaterTake | undefined =>
   takes.find(
     (o) =>
       o.takeId === take.continuesId &&
       o.actorId === take.actorId &&
-      o.startS < take.startS,
+      (take.leftAtS !== undefined || o.startS < take.startS),
   );
+
+/** The take that `take` was acted to go on from, in the scene or in the bin:
+ *  its recording still says where, also when either was moved since. None for
+ *  one that a file has go on from itself through others, so whoever asks for
+ *  one after the other comes to an end. */
+export function actedAfter(
+  scene: TheaterScene,
+  take: Later,
+): TheaterTake | undefined {
+  const older = namedBefore(scene, take);
+  const seen = new Set<string>();
+  let one = older;
+  while (one !== undefined && !seen.has(one.takeId)) {
+    if (one.takeId === take.takeId) return undefined;
+    seen.add(one.takeId);
+    one = namedBefore(scene, one);
+  }
+  return older;
+}
 
 /** `take` with the second at which it left the one it goes on from. From then
  *  on that stays, whatever is done to the time of either. */
@@ -288,17 +339,16 @@ export function takesReplacedBy(
   take: Coming,
 ): TheaterTake[] {
   const older = olderOf(scene, take);
+  const isNamed = ({ takeId }: TheaterTake): boolean =>
+    takeId === take.againId || take.over?.includes(takeId) === true;
   if (older === undefined) {
-    return keptTakes(scene).filter(
-      (o) => o.takeId === take.againId || overlap(o, take),
-    );
+    return keptTakes(scene).filter((o) => isNamed(o) || doOverlap(o, take));
   }
   const { actorId, startS } = older;
   const lengthS = take.againId === null ? Infinity : endOf(take) - startS;
   return keptTakes(scene).filter(
     (o) =>
-      o !== older &&
-      (o.takeId === take.againId || overlap(o, { actorId, startS, lengthS })),
+      o !== older && (isNamed(o) || doOverlap(o, { actorId, startS, lengthS })),
   );
 }
 
@@ -309,12 +359,42 @@ export function cutBy(scene: TheaterScene, take: Coming): Cut | null {
   if (older === undefined) return null;
   const { takeId, startS, lengthS: from } = older;
   const isThere = (lengthS: number): boolean => startS + lengthS <= take.startS;
-  if (isThere(from) && take.startS - endOf(older) < ROUNDING_S) return null;
-  const wholeS = take.startS - startS;
+  // A rest that is shorter now would let it say more than it had said there.
+  const leftS = clipSecond(older, leftSecond(older, take));
+  const isLeftSooner = leftS < take.startS - startS - ROUNDING_S;
+  const wholeS = isLeftSooner
+    ? Math.max(leftS, SHORTEST_TAKE_S)
+    : take.startS - startS;
+  if (isThere(from) && Math.abs(wholeS - from) < ROUNDING_S) return null;
   let to = wholeS;
   // The sum is rounded, and may lie behind the start.
   for (let less = 1e-9; !isThere(to); less *= 2) to = wholeS - less;
   return { takeId, from, to };
+}
+
+/** The takes that are seen and heard now, each with how much of it: while one
+ *  waits, as if it were kept. What `lanesOf` and the moves of a speech ask
+ *  for. */
+export function takesToEdit({
+  scene,
+  draft,
+}: Pick<TheaterDocumentState, "scene" | "draft">): EditedTake[] {
+  const kept = keptTakes(scene);
+  if (draft === null) {
+    return kept.map((take) => ({ ...take, shownS: take.lengthS }));
+  }
+  const replaced = takesReplacedBy(scene, draft);
+  const cut = cutBy(scene, draft);
+  const cutsId = olderOf(scene, draft)?.takeId ?? null;
+  const shownOf = (take: TheaterTake): number => {
+    if (replaced.includes(take)) return 0;
+    const toS = take.takeId === cut?.takeId ? cut.to : Infinity;
+    return Math.min(take.lengthS, toS);
+  };
+  return [
+    ...kept.map((take) => ({ ...take, shownS: shownOf(take) })),
+    { ...draft, shownS: draft.lengthS, waits: { cutsId } },
+  ];
 }
 
 /** The take to bring back next, of `actorId` or of anyone. */
@@ -522,8 +602,9 @@ function headIn(
   };
 }
 
-/** Hears of a value that is left out, and where it was. */
-type LeftOut = (where: string) => void;
+/** Hears of a value that is left out, and where it was; `what` is said of
+ *  words that somebody wrote or spoke. */
+type LeftOut = (where: string, what?: "words") => void;
 
 /**
  * The scene in a parsed value. Throws an `Error` that says where it is
@@ -705,12 +786,30 @@ function tune(
   else actor[of] = settings;
 }
 
+function setTimes(
+  take: Draft<NewTake>,
+  { startS, lengthS, pauses }: Retimed["to"],
+): void {
+  Object.assign(take, { startS, lengthS });
+  if (pauses === undefined) delete take.pauses;
+  else take.pauses = pauses as Draft<Pause[]>;
+}
+
 function setSide(
   s: Doc,
-  { actorId, changes, pinned, tuned, cut }: SceneStep,
+  { actorId, changes, pinned, tuned, cut, times = [], over }: SceneStep,
   side: "from" | "to",
 ): void {
   if (cut !== undefined) takeOf(s, cut.takeId)!.lengthS = cut[side];
+  for (const one of times) {
+    // It may wait, or have been decided about since.
+    const isDraft = s.draft?.takeId === one.takeId;
+    setTimes(isDraft ? s.draft! : takeOf(s, one.takeId)!, one[side]);
+  }
+  if (over && s.draft?.takeId === over.takeId) {
+    if (side === "to") s.draft.over = [...over.takeIds];
+    else delete s.draft.over;
+  }
   for (const change of changes) {
     takeOf(s, change.takeId)!.status = change[side];
   }
@@ -747,6 +846,35 @@ function doStep(s: Doc, step: Draft<SceneStep>): void {
   s.past.push(step);
   s.future = [];
 }
+
+/** Other times for some takes, by hand, as one step. */
+function retime(
+  s: Doc,
+  kind: "move" | "crop",
+  speech: SpeechMove["speech"],
+  times: readonly Retimed[],
+): void {
+  if (times.length === 0) return;
+  const { scene, draft } = s;
+  const { actorId } =
+    draft?.takeId === speech.takeId ? draft : takeOf(s, speech.takeId)!;
+  const over = draft &&
+    !draft.over && {
+      takeId: draft.takeId,
+      takeIds: takesReplacedBy(scene, draft).map(({ takeId }) => takeId),
+    };
+  const step: SceneStep = {
+    ...{ kind, actorId, changes: [], times },
+    ...(over && { over }),
+  };
+  doStep(s, step as Draft<SceneStep>);
+}
+
+/** The take that waits as one in the bin. */
+const binned = ({
+  over: _over,
+  ...take
+}: Draft<WaitingTake>): Draft<TheaterTake> => ({ ...take, status: "dropped" });
 
 /** Whether `take` may wait for its decision: none waits yet, its actor is
  *  there, its id is new and names a folder, and a scene file that holds it
@@ -792,10 +920,11 @@ const theaterDocumentSlice = createSlice({
       if (name === null) delete s.scene.name;
       else s.scene.name = name;
     },
-    /** A take ended, or an interrupted one was found. It never takes the
-     *  place of another that waits. A take it was made for or goes on from is
-     *  forgotten when the scene does not know it. */
-    takeRecorded(s, { payload }: PayloadAction<NewTake>) {
+    /** A take ended, or one that waited before was found, with all that was
+     *  done to it. It never takes the place of another that waits. A take it
+     *  was made for or goes on from is forgotten when the scene does not know
+     *  it. */
+    takeRecorded(s, { payload }: PayloadAction<WaitingTake>) {
       if (!isRecordable(s, payload)) return;
       const { continuesId, leftAtS, joint, asActed, ...take } = payload;
       const { againId, actorId } = take;
@@ -823,11 +952,11 @@ const theaterDocumentSlice = createSlice({
       }: PayloadAction<Pick<NewTake, "takeId"> & { asActed?: boolean }>,
     ) {
       if (s.draft?.takeId !== payload.takeId) return;
-      const { asActed: _before, ...draft } = s.draft;
+      const { asActed: _before, over: _over, ...draft } = s.draft;
       const { takeId, actorId } = draft;
-      const older = olderOf(s.scene, draft);
-      const replaced = takesReplacedBy(s.scene, draft);
-      const cut = cutBy(s.scene, draft);
+      const older = olderOf(s.scene, s.draft);
+      const replaced = takesReplacedBy(s.scene, s.draft);
+      const cut = cutBy(s.scene, s.draft);
       const isAsActed = older ? older.asActed : payload.asActed;
       for (const take of s.scene.takes) {
         if (take.status === "dropped") take.status = "deleted";
@@ -865,7 +994,7 @@ const theaterDocumentSlice = createSlice({
       if (!isLength(lengthS) || lengthS <= from) return;
       const whole = { actorId, startS, lengthS };
       const inWay = keptTakes(s.scene).filter(
-        (o) => o.takeId !== takeId && overlap(o, whole),
+        (o) => o.takeId !== takeId && doOverlap(o, whole),
       );
       doStep(s, {
         kind: "rest",
@@ -876,7 +1005,7 @@ const theaterDocumentSlice = createSlice({
     },
     takeDropped(s) {
       if (s.draft === null) return;
-      s.scene.takes.push({ ...s.draft, status: "dropped" });
+      s.scene.takes.push(binned(s.draft));
       s.draft = null;
     },
     /** The take dropped last waits again. One that waited goes to the far end
@@ -885,7 +1014,7 @@ const theaterDocumentSlice = createSlice({
       const back = lastDropped(s.scene);
       if (back === undefined) return;
       s.scene.takes = s.scene.takes.filter((t) => t.takeId !== back.takeId);
-      if (s.draft) s.scene.takes.unshift({ ...s.draft, status: "dropped" });
+      if (s.draft) s.scene.takes.unshift(binned(s.draft));
       const { status: _status, ...draft } = back;
       s.draft = draft as Draft<NewTake>;
     },
@@ -1012,6 +1141,28 @@ const theaterDocumentSlice = createSlice({
       const next = s.future.filter(isIt).at(-1);
       if (next?.tuned) next.tuned.from = from;
     },
+    /** Moves a speech with all that begins together with it or later, as far
+     *  as that goes; what is not kept and does not wait stays. `blocks` is what
+     *  is said in the takes. A gesture is shown by reducing it, and one step
+     *  when the finger lets go. */
+    speechMoved(
+      s,
+      { payload }: PayloadAction<SpeechMove & { blocks: SpeechBlocks }>,
+    ) {
+      const { blocks, speech } = payload;
+      const { times } = moveOf(takesToEdit(current(s)), blocks, payload);
+      retime(s, "move", speech, times);
+    },
+    /** Takes something off one end of a speech, or puts it back: nothing else
+     *  moves, and the recording keeps it. */
+    speechCropped(
+      s,
+      { payload }: PayloadAction<SpeechCrop & { blocks: SpeechBlocks }>,
+    ) {
+      const { blocks, speech } = payload;
+      const { times } = cropOf(takesToEdit(current(s)), blocks, payload);
+      retime(s, "crop", speech, times);
+    },
     undone(s) {
       const step = s.past.pop();
       if (step === undefined) return;
@@ -1049,9 +1200,14 @@ const theaterDocumentSlice = createSlice({
         step.changes = step.changes.filter((c) => !gone.has(c.takeId));
         if (step.cut && gone.has(step.cut.takeId)) delete step.cut;
       }
+      for (const step of [...s.past, ...s.future]) {
+        if (!step.times) continue;
+        step.times = step.times.filter((one) => !gone.has(one.takeId));
+      }
       s.past = s.past.filter(
-        ({ changes, pinned, tuned, cut }) =>
+        ({ changes, pinned, tuned, cut, times = [] }) =>
           changes.length > 0 ||
+          times.length > 0 ||
           cut ||
           tuned ||
           (pinned && !gone.has(pinned.takeId ?? "")),
@@ -1061,7 +1217,9 @@ const theaterDocumentSlice = createSlice({
       const broken = s.future.map((step) =>
         takesIn(step).some((takeId) => gone.has(takeId)),
       );
-      s.future = s.future.slice(broken.lastIndexOf(true) + 1);
+      s.future = s.future
+        .slice(broken.lastIndexOf(true) + 1)
+        .filter((step) => step.times?.length !== 0);
     },
   },
 });

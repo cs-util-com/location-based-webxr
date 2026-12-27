@@ -13,6 +13,8 @@ import { movesAlike, type MovementSettings } from "./movement-settings";
 import { interpolatePose, type PoseTrack } from "./pose-track";
 import { quietStretches, type QuietStretch } from "./quiet-stretches";
 import type { StoredTake } from "./take-files";
+import { speechBlocks } from "./speech-blocks";
+import type { SpeechBlock } from "./speech-lanes";
 import { measureVoice, mouthOf, type Mouth } from "./voice-loudness";
 import { placeOf, type Place } from "./voice-sound";
 
@@ -36,6 +38,8 @@ export interface RecordedTake extends TakeMedia {
   /** How loud its voice is at `t` seconds, 0 to 1 against its own loud
    *  moments; `null` when it cannot be decoded. */
   readonly loudnessAt: ((t: number) => number) | null;
+  /** What is said in it, in its order; `null` when it cannot be decoded. */
+  readonly speeches: readonly SpeechBlock[] | null;
   /** The same with its movement corrected; itself where nothing is. What was
    *  asked for last is kept: the same object for the same settings. */
   readonly correctedBy: (movement: MovementSettings) => TakeMedia;
@@ -102,6 +106,7 @@ export async function loadTake(
   return {
     ...media,
     loudnessAt: buffer === null ? null : loudnessAt,
+    speeches: buffer === null ? null : speechBlocks(measured, recordedS),
     correctedBy(by) {
       if (last === null || !movesAlike(last.by, by)) {
         const corrected = correctedTrack(track, by);

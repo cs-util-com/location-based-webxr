@@ -114,8 +114,8 @@ export function lastCopyWords(
 }
 
 /** Said of a scene that was just taken out of a file and is open now. `n`:
- *  which copy of the same scene it is; `skipped`: how many files in it were
- *  left out. */
+ *  which copy of the same scene it is; `skipped`: how many parts of the file
+ *  were left out. */
 export function importedWords({
   n,
   skipped,

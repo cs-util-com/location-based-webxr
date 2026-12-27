@@ -257,6 +257,9 @@ export function startTryOut(
   const enter = whenChanged((variant: Variant) => {
     stage.jump();
     head = REST;
+    // A finger that is still down lifts in another way, which would not hear it.
+    fingers.send({ kind: "reset" });
+    walker.clear();
     if (variant === "b") sensor.start();
     else sensor.stop();
     if (variant === "c") playS = 0;

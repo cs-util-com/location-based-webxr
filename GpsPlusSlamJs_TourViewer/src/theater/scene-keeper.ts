@@ -15,11 +15,14 @@ import {
   binnedTakes,
   keptTakes,
   theaterDocumentActions,
-  theaterDocumentReducer,
   type TheaterDocumentState,
-  type TheaterScene,
 } from "../theater-document";
-import { pageActions, type Deletes, type PageRootState } from "./page-slice";
+import {
+  pageActions,
+  undecidedTakes,
+  type Deletes,
+  type PageRootState,
+} from "./page-slice";
 import { VOICELESS } from "./page-view";
 import { exportLog, exportScene } from "./scene-export";
 import { markNow } from "./last-copy";
@@ -92,8 +95,8 @@ interface SceneKeeper {
   /** Offers the next take a page left behind, unless one waits for its
    *  decision already. Gives whether it did. */
   offerNext(): boolean;
-  /** Writes the scene as it is now, or once a take that is being kept is
-   *  decided. */
+  /** Writes the scene and the takes that wait as they are now, or once a take
+   *  that is being kept is decided. */
   saveScene(): void;
   /** Something of the scene is on its way to the disk. */
   isWriting(): boolean;
@@ -190,9 +193,6 @@ export function createSceneKeeper({
   const writes = new Set<Promise<unknown>>();
   /** What still reads or writes the scene that is open. */
   const running = new Set<Promise<void>>();
-  /** Every take that the scene ever named. One of these that waits was
-   *  brought back out of the bin. */
-  const named = new Set<string>();
 
   const { sceneChanged, begun, ended, warned } = pageActions;
   const document = (): TheaterDocumentState => state().theater.document;
@@ -223,24 +223,19 @@ export function createSceneKeeper({
     void job.then(over, over);
     return job;
   }
-  const nameAll = ({ takes }: TheaterScene): void =>
-    takes.forEach((take) => named.add(take.takeId));
-  /** The scene as its file has it: a take that was brought back out of the bin
-   *  lies there until it is decided. Where it was put and cut is only in the
-   *  scene: one that is found by its files alone has lost that. */
-  function asStored(now: TheaterDocumentState): TheaterScene {
-    if (now.draft === null || !named.has(now.draft.takeId)) return now.scene;
-    const { takeDropped } = theaterDocumentActions;
-    return theaterDocumentReducer(now, takeDropped()).scene;
-  }
+  /** What the scene's file has when the page is in `s`: the scene, and the
+   *  takes nobody has decided about, as they are now. */
+  const toStore = (s: PageRootState): Parameters<HeldScene["saveScene"]> => [
+    s.theater.document.scene,
+    undecidedTakes(s),
+  ];
   /** While a Keep runs its take is undecided here and may be kept on the disk
    *  already: this scene must not land after that one. Every Keep ends with a
    *  write of its own when anything is left to be written.
    *  A write that fails is told by the store. */
   function saveScene(): void {
-    nameAll(document().scene);
     if (held === null || keepsRunning > 0) return;
-    const saving = held.saveScene(asStored(document()));
+    const saving = held.saveScene(...toStore(state()));
     void writing(saving).catch(() => undefined);
   }
   function saveLog(): void {
@@ -289,6 +284,7 @@ export function createSceneKeeper({
     } finally {
       const takeIds = purged.gone;
       dispatch(theaterDocumentActions.takesPurged({ takeIds }));
+      dispatch(pageActions.unusableGone(takeIds));
     }
     const { gone, failed: notGone } = purged;
     log.add("takes purged", {
@@ -317,7 +313,6 @@ export function createSceneKeeper({
     done: string,
   ): Promise<string> {
     const { gone, failed: notGone } = await purge(scene(), ids);
-    dispatch(pageActions.unusableGone(gone));
     const left = notGone.filter((takeId) => !gone.includes(takeId)).length;
     if (left > 0) {
       const what = left === 1 ? `1 ${one}` : `${left} ${many}`;
@@ -337,7 +332,7 @@ export function createSceneKeeper({
         // Told by the store when it fails; the next page can empty it again.
         const isChanged = document().scene.takes !== takes;
         if (isChanged) {
-          const saving = scene().saveScene(asStored(document()));
+          const saving = scene().saveScene(...toStore(state()));
           await saving.catch(() => undefined);
         }
       }
@@ -384,8 +379,6 @@ export function createSceneKeeper({
 
   function adopt(opened: HeldScene): void {
     held = opened;
-    named.clear();
-    nameAll(opened.scene);
     dispatch(theaterDocumentActions.sceneOpened(opened.scene));
     const lost = opened.unusable.filter((one) => one.reason !== "empty");
     dispatch(
@@ -394,6 +387,7 @@ export function createSceneKeeper({
         sceneId: opened.sceneId,
         waiting: opened.found,
         unusable: lost.map((one) => one.takeId),
+        unread: opened.unread,
         refused: opened.refused,
         copy: opened.copy,
       }),
@@ -443,12 +437,14 @@ export function createSceneKeeper({
     const now = new Date();
     // What the file holds: the scene may change while it is on its way.
     const of = markNow(state());
+    const { unusable, unread } = state().page;
+    const waiting = [...undecidedTakes(state()), ...unread];
     const { notWhole, unreadable, ...file } = await exportScene(
       from,
       document().scene,
       log.text(),
       now,
-      state().page.unusable,
+      { unusable, waiting },
     );
     if (!(await device.handOver(file, ZIP_FILE_TYPE))) {
       throw new Said(NOT_SAVED);
@@ -586,8 +582,8 @@ export function createSceneKeeper({
       await scene().save(takeId);
       const next = stepTheater(state().theater, done);
       if (next.refusal === null) {
-        const withIt = asStored(next.state.document);
-        await scene().saveScene(withIt);
+        const withIt = toStore({ ...state(), theater: next.state });
+        await scene().saveScene(...withIt);
         written = JSON.stringify(withIt);
       }
       keepsRunning -= 1;
@@ -603,7 +599,7 @@ export function createSceneKeeper({
     }
     // AR may have ended meanwhile, or a voice was withdrawn.
     const isKept = step(done);
-    const isWritten = JSON.stringify(asStored(document())) === written;
+    const isWritten = JSON.stringify(toStore(state())) === written;
     if (!isKept || !isWritten) saveScene();
   }
 
