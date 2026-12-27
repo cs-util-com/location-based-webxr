@@ -73,6 +73,44 @@ describe("the loader of the AR editing code", () => {
     },
   );
 
+  it("gives each Edit its own full wait, and keeps code that came late", async () => {
+    // Why this test matters: the load ahead may have hung for 18 seconds
+    // when Edit is tapped. A limit counted from there would say "did not
+    // load" two seconds after the tap, though the code is about to come.
+    vi.useFakeTimers();
+    try {
+      let arrive: (part: ArEditPart) => void = () => undefined;
+      const fetchPart = vi.fn(
+        () =>
+          new Promise<ArEditPart>((resolve) => {
+            arrive = resolve;
+          }),
+      );
+      const reach = vi.fn(() => Promise.resolve());
+      const loader = createArEditLoader({
+        fetchPart,
+        reachHost: reach,
+        idle: (run) => {
+          run();
+        },
+      });
+      loader.ahead();
+      await vi.advanceTimersByTimeAsync(LOADED_WITHIN_MS - 2000);
+      const tapped = loader.load().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(7000);
+      arrive(PART);
+      expect(await tapped).toBe(PART);
+      expect(fetchPart).toHaveBeenCalledTimes(1);
+      // It is there now: no request, so none a dead spot could refuse.
+      reach.mockRejectedValue(new TypeError("Failed to fetch"));
+      expect(await loader.load()).toBe(PART);
+      expect(reach).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("hands on a failure of the code itself, and tries again", async () => {
     const lost = new Error("a file is gone");
     const fetchPart = vi
