@@ -164,6 +164,7 @@ const host = createInspectorHost({
   edits: commands,
   shown: arInspectorModel,
   fallback: ({ act, selected }) => {
+    if (act === "nav:") select(null); // the crumb's whole tour
     if (act === "delete" && selected !== null) remove(selected);
   },
 });
