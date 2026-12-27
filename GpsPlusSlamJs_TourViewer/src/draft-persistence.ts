@@ -839,8 +839,10 @@ export async function readDraft(
     if (object.kind !== "picture" || object.image !== object.id) continue;
     // Copied into memory now: the store hands out a snapshot of the entry
     // (`handle.getFile()`), whose reads fail once the entry is written
-    // again or removed - and a restore writes this very entry again. A
-    // snapshot that does not read is a missing photo.
+    // again or removed - and a restore writes this very entry again. One
+    // that does not read costs its record where bytes are required, as
+    // absent ones do, but is not taken for them: the entry is named in `unread`, so the caller
+    // neither removes it nor writes over it.
     const stored = await store.getBlob(photoKey(object.id)).catch(didNotRead);
     const bytes = await stored?.arrayBuffer().catch(didNotRead);
     const blob =

@@ -209,8 +209,11 @@ photosUnread, unread }` (`photosUnread`: the photo records the phone rule
   `photos` are copies in memory, never the store's blobs: the OPFS store
   hands out a snapshot of the entry (`handle.getFile()`), whose reads fail
   once the entry is written again or removed - and a restore writes a
-  copied photo's entry again. A photo whose entry does not read is a
-  missing one (its record dropped, as for absent bytes).
+  copied photo's entry again. A photo whose file does not read costs its
+  record where bytes are required, as absent ones do, but is not a missing
+  one: its entry is named in `unread`. The editor then leaves the whole draft alone for that visit, also
+  where its records need no bytes (`photoBytesRequired: false`): the bytes may
+  be the only copy of a picture that was duplicated there.
 - `readDraft` also returns `draft.deleted` - the tombstoned ids (sorted),
   minus rejected ones; a tombstoned id's record and bytes are skipped.
   `storedIds` includes tombstone ids, so a discard or a spent draft sweeps
@@ -352,8 +355,9 @@ photo or the codes cost only themselves and are named in `unread`, an
 unreadable base is removed at its next update, and a missing or damaged file
 names nothing. And `copyDraftEntry`: each kind of entry copied over each
 other kind, ended after every possible number of changes, leaves one of the two
-versions and never a mixture; an unreadable file leaves the target alone; and
-a photo record without bytes keeps the target's. And the entries: for every entry, `removeDraftEntry` takes
+versions and never a mixture; an unreadable file leaves the target alone; a
+file of the target that cannot be removed is never beside a copy that says it
+landed; and a photo record without bytes keeps the target's. And the entries: for every entry, `removeDraftEntry` takes
 exactly the files `draftEntryOf` gives it.
 And the visits (M3b): they come back on a new read (a reload), a corrupt
 visit file costs itself and stays a stored id, a rejected visit is hidden
