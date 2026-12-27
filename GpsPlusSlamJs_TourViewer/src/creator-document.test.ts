@@ -1071,6 +1071,44 @@ const moved = (object: TourObject, n: number): TourObject => ({
   geo: { ...object.geo, lat: 48.52 + n / 100_000 },
 });
 
+describe("a late settle after a change", () => {
+  // Why: a change's outcome is said while it is the creator's last one. A
+  // settle that comes late is a step of the tour, but nothing they did, and
+  // an undo offered then would take back that settle, not their change.
+  it("is no change of the creator's, though the last step", () => {
+    const doc = fresh();
+    const tour = tourOf([pin("a"), pin("b")]);
+    doc.open(tour);
+    const settleTo = (n: number) =>
+      doc.settleLate(() => {
+        const batch = doc.settleBatch();
+        batch.move(moved(pin("a"), n));
+        batch.commit({ levels: [], hand: null }, "the settle");
+      });
+    const first = doc.edit({ ...pin("a"), caption: "First" }, "a text")!;
+    settleTo(1);
+    const gone = doc.remove("b", "the delete")!;
+    expect(doc.isLastChange(first)).toBe(false);
+    // One that moves nothing is no step.
+    doc.settleLate(() => undefined);
+    expect(doc.isLastStep(gone)).toBe(true);
+    settleTo(2);
+    settleTo(3);
+    expect(doc.isLastStep(gone)).toBe(false);
+    expect(doc.isLastChange(gone)).toBe(true);
+    expect(doc.isLastChange(first)).toBe(false);
+
+    const later = doc.edit({ ...pin("a"), caption: "Later" }, "a text")!;
+    expect(doc.isLastChange(gone)).toBe(false);
+    settleTo(4);
+    expect(doc.isLastChange(later)).toBe(true);
+    doc.undo();
+    expect(doc.isLastChange(later)).toBe(false);
+    doc.open(tour);
+    expect(doc.isLastChange(later)).toBe(false);
+  });
+});
+
 describe("the undo of a move in AR", () => {
   // Why: the document's history holds the object's pose, and the settle
   // re-poses the object from its AR placement beside it. An undo that puts

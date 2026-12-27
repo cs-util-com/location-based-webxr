@@ -1,11 +1,13 @@
 /**
  * The persistent Undo of the creator's AR action strip: one chip that takes
  * back the tour document's last step when that step is one the page offered
- * - a delete, a Move to the ring, or a settle that changed a stored code
- * automatically together with the stations and objects it moved (one step).
+ * - a delete, a Move to the ring, an item's edit in the AR sheet, or a settle
+ * that changed a stored code automatically together with the stations and
+ * objects it moved (one step).
  *
  * The callers OFFER a step right after taking it (`object-editing.ts` at a
- * delete and a move, `creator-settle.ts` at a settle's commit); the offer
+ * delete and a move, `ar-edit/ar-edit-commands.ts` at an item's edit,
+ * `creator-settle.ts` at a settle's commit); the offer
  * stands while the document stays where that step left it (the same open,
  * the same revision, every code the step set still at that text), because
  * the document's undo takes back its LAST step. Single level: a tap takes
@@ -16,7 +18,11 @@
 
 import type { CreatorDocument } from "./creator-document.js";
 import { FINISH_RUNS_WAIT } from "./finish-status.js";
-import { NOT_BACKED_UP, SAVED_AT_NEXT_FINISH } from "./object-editing.js";
+import {
+  NOT_BACKED_UP,
+  SAVED_AT_NEXT_FINISH,
+  type WrittenOutcome,
+} from "./object-editing.js";
 import type { SettleUndoneLog } from "./tour-authoring-actions.js";
 import {
   codeSavedText,
@@ -151,8 +157,8 @@ const ITEMS_UNCORRECTED =
  * which takes back the codes' texts with the stations and objects the
  * settle moved in ONE step (the hand letting go of the codes it took back
  * is `creator-codes.ts`'s listener). Logged (`tourAuthoring/settleUndone`),
- * then `changed` brings the scene and the readout along, and `say` names
- * what was undone once its draft writes settled - what actually went back,
+ * then `changed` brings the scene and the readout along, and `sayWritten`
+ * names what was undone once its draft writes settled - what actually went back,
  * that the visit's own items stand uncorrected again when they do,
  * and that the next Finish saves it when a Finish already wrote the
  * change. Null when the document refused (a Finish rebuilds) or had
@@ -173,7 +179,14 @@ export function undoSettle(deps: {
   readonly written: boolean;
   log(payload: SettleUndoneLog): void;
   changed(): void;
+  /** Says a refusal. */
   say(text: string): void;
+  /** Says the outcome once the draft writes ended
+   *  (`ObjectEditing.announceWritten`). */
+  sayWritten(
+    writes: Promise<boolean>,
+    outcome: (ok: boolean) => WrittenOutcome,
+  ): Promise<boolean>;
 }): Promise<boolean> | null {
   const { tour, target } = deps;
   const before = tour.state();
@@ -199,18 +212,16 @@ export function undoSettle(deps: {
   const uncorrected = back.objects.some((o) =>
     deps.settledItems.includes(o.id),
   );
-  return undone.backedUp.then((ok) => {
-    deps.say(
-      [
-        ok
-          ? settleUndoneSentence(target, back.levelIds.length)
-          : `Undone: ${target}, but ${NOT_BACKED_UP}`,
-        ...(uncorrected ? [ITEMS_UNCORRECTED] : []),
-        ...(deps.written ? [SAVED_AT_NEXT_FINISH] : []),
-      ].join(" "),
-    );
-    return ok;
-  });
+  return deps.sayWritten(undone.backedUp, (ok) => ({
+    text: [
+      ok
+        ? settleUndoneSentence(target, back.levelIds.length)
+        : `Undone: ${target}, but ${NOT_BACKED_UP}`,
+      ...(uncorrected ? [ITEMS_UNCORRECTED] : []),
+      ...(deps.written ? [SAVED_AT_NEXT_FINISH] : []),
+    ].join(" "),
+    failed: !ok,
+  }));
 }
 
 export interface CreatorUndoDom {
@@ -240,6 +251,15 @@ export interface CreatorUndo {
   reset(): void;
 }
 
+/** An offer, with where the document stood as it was made. */
+interface Offered {
+  readonly generation: number;
+  readonly revision: number;
+  readonly offer: UndoOffer;
+  /** The Finishes so far: one more by the tap means the zip has it. */
+  readonly finishes: number;
+}
+
 export function wireCreatorUndo(deps: {
   /** The page's tour document: where it stands in its history. */
   readonly tour: Pick<CreatorDocument, "state">;
@@ -247,21 +267,19 @@ export function wireCreatorUndo(deps: {
   /** A Finish rebuilds the zip: the document refuses an undo meanwhile
    *  (`canStep`), so the chip is disabled. */
   locked(): boolean;
-  /** Object mode: the chip steps aside with the strip's other chips. */
-  hidden(): boolean;
+  /** Object mode: the strip's other chips are away, and the chip shows
+   *  only while it has something to take back or runs. */
+  aside(): boolean;
   /** Finishes that wrote the tour since it opened. */
   finishesWritten(): number;
 }): CreatorUndo {
   const { tour, dom } = deps;
-  let offered: {
-    readonly generation: number;
-    readonly revision: number;
-    readonly offer: UndoOffer;
-    /** The Finishes so far: one more by the tap means the zip has it. */
-    readonly finishes: number;
-  } | null = null;
+  let offered: Offered | null = null;
   /** A tap's draft writes are running. */
   let busy = false;
+  /** What was offered as the finger went down on the chip; undefined
+   *  without a press (a key). */
+  let pressed: Offered | null | undefined;
 
   /** The offer goes, untaken. */
   function letGo(): void {
@@ -297,12 +315,19 @@ export function wireCreatorUndo(deps: {
     if (dom.label.textContent !== text) dom.label.textContent = text;
     const disabled = busy || offer === null || deps.locked();
     if (dom.button.disabled !== disabled) dom.button.disabled = disabled;
-    const hidden = deps.hidden();
+    const hidden = deps.aside() && offer === null && !busy;
     if (dom.button.hidden !== hidden) dom.button.hidden = hidden;
   }
 
+  dom.button.addEventListener("pointerdown", () => {
+    pressed = offered;
+  });
   dom.button.addEventListener("click", () => {
-    if (busy || deps.locked()) return;
+    // The press left a field, whose text became a newer step: the chip named
+    // another one, so its new name is read first.
+    const another = pressed !== undefined && pressed !== offered;
+    pressed = undefined;
+    if (another || busy || deps.locked()) return;
     // Checked again at the tap: a change that rendered nothing may have
     // landed since the chip was drawn.
     const standing = offered;

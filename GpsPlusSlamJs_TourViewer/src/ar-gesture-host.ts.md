@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The types through which the creator's page (`creator-setup.ts`) and the fingers' edits in AR (`ar-edit/`) meet. No code.
+The types through which the creator's page (`creator-setup.ts`, `creator-ar-edit.ts`) and the editing in AR (`ar-edit/`: the sheet and the fingers' edits) meet. No code.
 
 They have a file of their own because of the bundle: `ar-edit/` imports the desktop editor's write rules (`src/editor/`), which no module that a visitor's page loads may reach. A page that takes only its types from here cannot pull them in, and `ar-edit/` can be loaded when a creator edits.
 
@@ -10,6 +10,9 @@ They have a file of their own because of the bundle: `ar-edit/` imports the desk
 
 - `SurfaceAt`: the scanned mesh under a screen point, in the gestures' coordinates. `ar-edit/ar-ground.ts` asks it.
 - `ArGestureWriteHost`: what `ar-edit/ar-gesture-write.ts` needs of the page: `drawn` (a `DrawnItemInput`, `visit-drawn-pose.ts`), `refuses`, `editPose`. `CreatorSetup.gestures` is one.
+- `ArSheetHost`: what `ar-edit/ar-sheet.ts` needs of the page: its session (`ctx`), the overlay to stand in (`root`), the outcome's line and its Undo (`outcome`), and calls to say an outcome (`sayWritten`: one that comes late, by the rule of the page's note), log an edit, offer its Undo, read a picture and delete an item.
+- `ArSheet`: the sheet as the page drives it: `follow()` after each change of the store, and `holdsText()`, whether it keeps a text that was refused.
+- `ArEditPart`: what `ar-edit/index.ts` exports, which is what `ar-edit-loader.ts` loads.
 
 ## Example
 

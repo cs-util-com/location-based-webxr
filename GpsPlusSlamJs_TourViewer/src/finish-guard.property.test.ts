@@ -27,6 +27,7 @@ const guardInput: fc.Arbitrary<FinishGuardInput> = fc.record({
   draftPersists: fc.boolean(),
   finishFailed: fc.boolean(),
   editWaits: fc.boolean(),
+  textWaits: fc.boolean(),
 });
 
 const nothingUnsaved = guardInput.map((input): FinishGuardInput => ({
@@ -37,6 +38,7 @@ const nothingUnsaved = guardInput.map((input): FinishGuardInput => ({
   codeCount: 0,
   rebuilt: input.rebuilt === null ? null : { delivered: true },
   editWaits: false,
+  textWaits: false,
 }));
 
 describe("leaveNeedsConfirm (properties)", () => {
@@ -65,6 +67,7 @@ describe("leaveNeedsConfirm (properties)", () => {
         fc.pre(
           input.draftPersists &&
             !input.editWaits &&
+            !input.textWaits &&
             (input.rebuilt === null || input.rebuilt.delivered),
         );
         expect(leaveNeedsConfirm(input)).toBe(false);
@@ -84,13 +87,14 @@ describe("leaveNeedsConfirm (properties)", () => {
   });
 });
 
-describe("an edit waiting for the draft question (properties)", () => {
-  // Why: such an edit is held in memory only, whatever else the guard
-  // reads; leaving without asking would lose it silently.
+describe("an edit waiting for the draft question, or a refused text (properties)", () => {
+  // Why: both are held in memory only, whatever else the guard reads;
+  // leaving without asking would lose them silently.
   it("always asks while one waits", () => {
     fc.assert(
       fc.property(guardInput, (input) => {
         expect(leaveNeedsConfirm({ ...input, editWaits: true })).toBe(true);
+        expect(leaveNeedsConfirm({ ...input, textWaits: true })).toBe(true);
       }),
     );
   });

@@ -26,7 +26,7 @@ const LISTS = readdirSync(inPackage("scripts/fixtures"))
 // Why these tests matter: the lists run by hand only. A mutant whose source
 // text is gone, or stands twice, is not applied, and a test file that was
 // renamed is not run: either way the list says nothing about the code, and
-// eight entries had gone stale that way before anybody ran it.
+// nobody sees it until the next run by hand.
 describe("the sampled mutants", () => {
   it("has a list", () => {
     expect(LISTS.map((l) => l.name)).toContain("creator-setup.mutants.json");
