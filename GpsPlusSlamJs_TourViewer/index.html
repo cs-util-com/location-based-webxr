@@ -319,13 +319,40 @@
         flex-wrap: wrap;
         gap: var(--space-2);
       }
-      /* In AR the selected row's five buttons (‹ Edit Move Delete ›) share
-         ONE line: with the sheet's padding they measured wider than a
-         360 px screen and "›" wrapped below the first screen
-         (ar-layout.spec.js). Tighter padding only - the tap minimum
-         (min-width / min-height) stays. */
-      .object-row-compact .btn {
-        padding: 0 var(--space-2);
+      /* The selected item's card: what it is and how far, beside the
+         buttons, or above them where the row is too narrow. */
+      .object-card {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+      }
+      .object-words {
+        display: grid;
+        flex: 1 1 8rem;
+        min-width: 0;
+      }
+      .object-words > * {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .object-card .object-actions {
+        position: relative;
+        flex-wrap: nowrap;
+      }
+      /* Behind "More": opens upward over the scene, so the card stays where
+         the finger is. */
+      .object-menu {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 8px);
+        display: grid;
+        gap: 8px;
+        width: max-content;
+        padding: 8px;
+        border-radius: 16px;
+        background: #14161a;
       }
       /* Empty until an action ends: no margin, so it costs no height over
          the camera meanwhile. */
@@ -4447,22 +4474,19 @@
         [data-folded="true"] {
         padding: 0;
       }
-      body[data-mode="creator"][data-ar-active="true"]
-        [data-folded="true"]
-        .chip-label {
-        display: none;
-      }
       /* A chip's label wraps inside it when the row is short of room. */
-      body[data-mode="creator"][data-ar-active="true"]
-        #setup-controls
-        .chip-label {
+      body[data-mode="creator"][data-ar-active="true"] .chip-label {
         min-width: 0;
         line-height: 1.15;
         text-align: center;
       }
       body[data-mode="creator"][data-ar-active="true"]
-        #setup-controls
-        #setup-undo-label {
+        [data-folded="true"]
+        .chip-label {
+        display: none;
+      }
+      /* The Undo stands at the foot of the editing sheet too. */
+      body[data-mode="creator"][data-ar-active="true"] #setup-undo-label {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -4515,8 +4539,8 @@
         color: #ffb4a8;
         font-weight: 600;
       }
-      /* The selected object's line, and the code's size offer: cards over
-         the camera, above the strip. */
+      /* The selected object's card, and the code's size offer: over the
+         camera, above the strip. */
       body[data-mode="creator"][data-ar-active="true"]
         #object-list:has([data-selected="true"]),
       body[data-mode="creator"][data-ar-active="true"]
@@ -4528,9 +4552,10 @@
         background: rgb(20 22 26 / 66%);
         color: #fff;
       }
-      /* The selected object's actions as H1's object bar: dark pills. */
+      /* The list's buttons in AR: dark pills. */
       body[data-mode="creator"][data-ar-active="true"] #object-list .btn {
-        min-height: 40px;
+        min-width: 44px;
+        min-height: 44px;
         padding: 0 14px;
         border: 1px solid rgb(255 255 255 / 25%);
         border-radius: 999px;
@@ -4540,6 +4565,16 @@
         font-weight: 600;
         letter-spacing: normal;
         text-transform: none;
+      }
+      /* The card's one main action. The width holds "Opening…" too, so the
+         buttons beside it do not move under the finger. */
+      body[data-mode="creator"][data-ar-active="true"]
+        #object-list
+        .object-main {
+        min-width: 104px;
+        border-color: transparent;
+        background: var(--accent);
+        color: #1d1206;
       }
       /* Under the AR button, in the column the cards keep clear, and above
          them: the marker is the promise that nothing records behind the
@@ -7653,13 +7688,12 @@
                 >
                   Finish - rebuild the zip
                 </button>
-                <!-- The tour's objects with Edit text, Move to the ring and
-                 Delete. OUTSIDE
-                 #setup-controls: listing, editing and deleting need no AR,
-                 so it shows on the page too. LAST in the panel: in AR every
-                 line over the camera pushes the controls above it down, and
-                 Finish must stay on the first screen. Drawn by
-                 object-list.ts; in AR it shows the tapped object first. -->
+                <!-- The tour's objects. OUTSIDE #setup-controls: listing,
+                 editing and deleting need no AR, so it shows on the page
+                 too. LAST in the panel: in AR every line over the camera
+                 pushes the controls above it down, and Finish must stay on
+                 the first screen. Drawn by object-list.ts; in AR it is the
+                 card of the item a tap selected. -->
                 <section
                   id="object-list"
                   data-testid="object-list"

@@ -40,8 +40,10 @@ import { Vector3, type Object3D } from "three";
 import type { CreatorObject, DocumentChange } from "./creator-document.js";
 import {
   creatorSelectionActions,
+  selectCreatorBusy,
   selectCreatorSelected,
   selectCreatorSelectionHeld,
+  selectCreatorSheet,
 } from "./creator-selection-slice.js";
 import type { UndoOffer } from "./creator-undo.js";
 import { refusedByDraft } from "./draft-edit-gate.js";
@@ -118,6 +120,8 @@ export interface ObjectEditingDeps {
   readonly syncPreviews: () => void;
   /** The panel should re-read state (placement count, Finish). */
   readonly renderAuthorReadout: () => void;
+  /** "Edit" on the selected item's card: open the sheet about it. */
+  readonly openSheet?: () => void;
   /** A delete or a move was just taken: the AR strip's persistent Undo
    *  offers it (`creator-undo.ts`). Absent: a delete is offered by the
    *  note's Undo only, a move by none. */
@@ -159,6 +163,8 @@ export interface ObjectEditing {
     change: ArPoseChange,
     kind: GesturePoseKind,
   ): PoseEditOutcome;
+  /** Delete an item, as the card's menu does, with its Undo. */
+  remove(id: string): void;
   /** Whether the draft can read back a record of the item `id`: false for
    *  a captured photo whose picture is not kept beside it. A picture not
    *  read yet is read first, and the photo's record saved with it. Asked
@@ -172,9 +178,10 @@ export interface ObjectEditing {
   /** Show `text` as the list's note, held as an action's outcome is: why
    *  the strip's Undo of a settle was refused (`creator-undo.ts`). */
   announce(text: string): void;
-  /** Say how that Undo ended once its draft writes did, by the rule of
-   *  every action's outcome: not over a newer note unless it failed, and a
-   *  report waits for it. Settles as `writes` does, false when it throws. */
+  /** Say how that Undo, or an edit in the AR sheet, ended once its draft
+   *  writes did, by the rule of every action's outcome: not over a newer
+   *  note unless it failed, and a report waits for it. Settles as `writes`
+   *  does, false when it throws. */
   announceWritten(
     writes: Promise<boolean>,
     outcome: (ok: boolean) => WrittenOutcome,
@@ -278,7 +285,7 @@ interface DeletedObject {
 
 /** What the outcomes call an item: a short text's own text, quoted, else
  *  what it is ("the photo", "the long text"). */
-export function nameOf(object: TourObject): string {
+function nameOf(object: TourObject): string {
   return object.kind === "shortText"
     ? `"${object.caption}"`
     : `the ${kindNoun(object.kind)}`;
@@ -305,10 +312,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   /** The last delete, while it can be undone: offered beside its note
    *  until the hold ends, the note changes, or the document moves on. */
   let undoable: Undoable | null = null;
-  /** What runs now, the newest last. Two of one item can overlap: a finger
-   *  edits an item whose edit before is still being backed up. Its row shows
-   *  the newest, and is locked until all of them ended. */
-  let running: readonly { readonly id: string; readonly label: string }[] = [];
+  /** The actions started so far, each one's key in the store's `busy`. */
+  let started = 0;
   let asking: AskedMove | null = null;
 
   function objects(): AuthoringObject[] {
@@ -361,7 +366,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         codes: deps.codes(),
         inAr: deps.sessionLive(),
         selectedId: selectedNow(),
-        busy: new Map(running.map(({ id, label }) => [id, label])),
+        busy: selectCreatorBusy(ctx.store.getState()),
         locked: finishRunning(ctx.tourDocument.state()),
         note,
         // In AR the strip's persistent Undo is the one Undo: the
@@ -370,6 +375,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
           undoable !== null &&
           !finishRunning(ctx.tourDocument.state()) &&
           !deps.sessionLive(),
+        opening: selectCreatorSheet(ctx.store.getState()) === "opening",
         question: asking?.question ?? null,
       }),
     );
@@ -475,10 +481,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   /** Mark `id` busy with `label`; the returned function ends that, and
    *  nothing else that runs for the same item. */
   function startBusy(id: string, label: string): () => void {
-    const own = { id, label };
-    running = [...running, own];
+    started += 1;
+    const key = started;
+    ctx.store.dispatch(creatorSelectionActions.busyStarted({ key, id, label }));
     return () => {
-      running = running.filter((entry) => entry !== own);
+      ctx.store.dispatch(creatorSelectionActions.busyEnded({ key }));
     };
   }
 
@@ -699,7 +706,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const at = reticlePose();
     if (at === null) {
       say(
-        "Point the phone at a surface until the ring appears, then tap Move again.",
+        "Point the phone at a surface until the ring appears, then choose Move to the ring again.",
       );
       return;
     }
@@ -1246,6 +1253,9 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   }
 
   view.bind({
+    edit: () => {
+      deps.openSheet?.();
+    },
     editText,
     move,
     remove,
@@ -1270,7 +1280,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     noteIs("");
     undoable = null;
     stopHold();
-    running = [];
+    ctx.store.dispatch(creatorSelectionActions.busyCleared());
     reading.clear();
     render();
     // `selectionChanged` is not told: the page renders its whole readout
@@ -1280,6 +1290,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
 
   return {
     render,
+    remove,
     announce: (text) => {
       say(text);
     },
