@@ -25,7 +25,8 @@ the book, not only the one in hand.
     placement or Move reached the document after its visit's settle (it
     waited for the draft question, which in AR is answered after the
     visit), with the station it started, through that record, as one step
-    of its own; `unsettle(visit)` forgets the running visit's settle
+    of its own, which is not a change of the creator's
+    (`creator-document.ts` `settleLate`); `unsettle(visit)` forgets the running visit's settle
     (a Finish that wrote nothing, so the session end settles it again)
     and withdraws that settle's offer (`withdrawUndo`).
   - `refusalLead()`, `judgeRefusal()`, `judgeOnNewFix()`,
@@ -138,8 +139,10 @@ the book, not only the one in hand.
     settled either; with one it is, and the visit's other items still
     stand uncorrected. The note is said again for what lands while any
     item of the visit does (`uncorrectedVisits`). An error of
-    `settleLate` itself is said the same way and logged, not thrown on:
-    its caller still has the item's busy row to free. At a Finish the visit still runs: the record, if
+    `settleLate` itself is logged, not thrown on: its caller still has the
+    item's busy row to free. It is said the same way when the item was not
+    settled; an error in drawing one that was says nothing, so the item is
+    marked settled before the scene is drawn. At a Finish the visit still runs: the record, if
     any, is forgotten, the Finish writes nothing (`creator-finish.ts`), and
     the visit's end settles everything.
   - **An item is settled once per placement.** The record keeps the

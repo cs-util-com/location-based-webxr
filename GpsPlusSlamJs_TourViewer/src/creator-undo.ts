@@ -16,7 +16,11 @@
 
 import type { CreatorDocument } from "./creator-document.js";
 import { FINISH_RUNS_WAIT } from "./finish-status.js";
-import { NOT_BACKED_UP, SAVED_AT_NEXT_FINISH } from "./object-editing.js";
+import {
+  NOT_BACKED_UP,
+  SAVED_AT_NEXT_FINISH,
+  type WrittenOutcome,
+} from "./object-editing.js";
 import type { SettleUndoneLog } from "./tour-authoring-actions.js";
 import {
   codeSavedText,
@@ -151,8 +155,8 @@ const ITEMS_UNCORRECTED =
  * which takes back the codes' texts with the stations and objects the
  * settle moved in ONE step (the hand letting go of the codes it took back
  * is `creator-codes.ts`'s listener). Logged (`tourAuthoring/settleUndone`),
- * then `changed` brings the scene and the readout along, and `say` names
- * what was undone once its draft writes settled - what actually went back,
+ * then `changed` brings the scene and the readout along, and `sayWritten`
+ * names what was undone once its draft writes settled - what actually went back,
  * that the visit's own items stand uncorrected again when they do,
  * and that the next Finish saves it when a Finish already wrote the
  * change. Null when the document refused (a Finish rebuilds) or had
@@ -173,7 +177,14 @@ export function undoSettle(deps: {
   readonly written: boolean;
   log(payload: SettleUndoneLog): void;
   changed(): void;
+  /** Says a refusal. */
   say(text: string): void;
+  /** Says the outcome once the draft writes ended
+   *  (`ObjectEditing.announceWritten`). */
+  sayWritten(
+    writes: Promise<boolean>,
+    outcome: (ok: boolean) => WrittenOutcome,
+  ): Promise<boolean>;
 }): Promise<boolean> | null {
   const { tour, target } = deps;
   const before = tour.state();
@@ -199,18 +210,16 @@ export function undoSettle(deps: {
   const uncorrected = back.objects.some((o) =>
     deps.settledItems.includes(o.id),
   );
-  return undone.backedUp.then((ok) => {
-    deps.say(
-      [
-        ok
-          ? settleUndoneSentence(target, back.levelIds.length)
-          : `Undone: ${target}, but ${NOT_BACKED_UP}`,
-        ...(uncorrected ? [ITEMS_UNCORRECTED] : []),
-        ...(deps.written ? [SAVED_AT_NEXT_FINISH] : []),
-      ].join(" "),
-    );
-    return ok;
-  });
+  return deps.sayWritten(undone.backedUp, (ok) => ({
+    text: [
+      ok
+        ? settleUndoneSentence(target, back.levelIds.length)
+        : `Undone: ${target}, but ${NOT_BACKED_UP}`,
+      ...(uncorrected ? [ITEMS_UNCORRECTED] : []),
+      ...(deps.written ? [SAVED_AT_NEXT_FINISH] : []),
+    ].join(" "),
+    failed: !ok,
+  }));
 }
 
 export interface CreatorUndoDom {

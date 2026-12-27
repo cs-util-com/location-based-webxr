@@ -4016,6 +4016,35 @@ describe(
         },
       );
 
+      // Why: on the page the note's Undo is the only way back from a delete.
+      // The picture's arrival ends an older Move's note, not the delete.
+      it("the picture's arrival leaves the Undo of a delete made since, until its hold ends", async () => {
+        const slow = slowDraftStore();
+        const a = await withHostedTour(
+          [hostedPhoto("item"), hostedPin("h2", "Mill")],
+          slow.store,
+        );
+        const reads = slowReads(a);
+        await a.mint();
+        await slow.release();
+        a.pick.fn = () => "item";
+        a.setup.selectInView(null);
+        await flush();
+        a.setReticle([4, 0, 2]);
+        const list = a.dom.objectList;
+        list.listHandlers!.move("item");
+        a.endVisit();
+        list.listHandlers!.remove("h2");
+        await slow.release();
+        expect(list.lastModel).toMatchObject({ note: FAILED_MOVE, undo: true });
+        reads.arrive();
+        await flush();
+        await slow.release();
+        expect(list.lastModel).toMatchObject({ note: "", undo: true });
+        a.fireTimers();
+        expect(list.lastModel?.undo).toBe(false);
+      });
+
       it("says a moved photo is not backed up when its picture could not be read", async () => {
         const a = await withHostedTour(
           [hostedPhoto("item")],
@@ -4032,6 +4061,204 @@ describe(
         expect(a.dom.objectList.lastModel?.note).toMatch(
           /^Moved the photo, but this device could not save a backup copy/,
         );
+      });
+    });
+
+    // Why these tests matter: on a slow disk an action's outcome comes long
+    // after its tap. Said over a newer note, it takes a hint away that the
+    // creator needs now; a backup that failed is theirs to know all the same.
+    describe("a late outcome after a newer note", () => {
+      type Authoring = Awaited<ReturnType<typeof withHostedTour>>;
+      const noteOf = (a: Authoring) => a.dom.objectList.lastModel?.note;
+      const HINT = /^Point the phone at a surface/;
+      /** A tap on Move with no surface under the ring: refused, in words. */
+      const refusedTap = (a: Authoring) => {
+        const { reticle } = a.ctx;
+        a.ctx.reticle = null;
+        a.dom.objectList.listHandlers!.move("h2");
+        a.ctx.reticle = reticle;
+      };
+      /** Two pins of the file and one placed 100 m off, the draft's writes
+       *  held from here on. */
+      async function onASlowDisk() {
+        const slow = slowDraftStore();
+        const a = await withHostedTour(
+          [hostedPin("h1", "Gate"), hostedPin("h2", "Mill")],
+          slow.store,
+        );
+        await slow.release();
+        await a.placePin("Tower", [100, 0, 0]);
+        a.setReticle([9, 0, 4]);
+        // Selected, so that AR lists its row.
+        a.pick.fn = (targets) => (targets.has("h1") ? "h1" : null);
+        a.setup.selectInView(null);
+        // Edited first, so an undo of its delete writes its record back.
+        a.dom.objectList.listHandlers!.editText("h1", "Gate 2");
+        await slow.release();
+        await slow.release();
+        return { a, slow, list: a.dom.objectList.listHandlers! };
+      }
+      type Bench = Awaited<ReturnType<typeof onASlowDisk>>;
+      const ACTIONS: readonly {
+        readonly what: string;
+        readonly act: (b: Bench) => void | Promise<void>;
+        readonly done: RegExp;
+        readonly failed: RegExp;
+      }[] = [
+        {
+          what: "a Move",
+          act: ({ list }) => {
+            list.move("h1");
+          },
+          done: /^Moved "Gate 2" to the ring/,
+          failed: /^Moved "Gate 2", but this device could not/,
+        },
+        {
+          what: "a change of station",
+          act: ({ a, list }) => {
+            a.setReticle([102, 0, 2]);
+            list.move("h1");
+            expect(a.dom.objectList.lastModel?.question).not.toBeNull();
+            list.answer(true);
+          },
+          done: /is now in /,
+          failed: /^Moved "Gate 2", but this device could not/,
+        },
+        {
+          what: "a text",
+          act: ({ list }) => {
+            list.editText("h1", "Later");
+          },
+          done: /^Saved "Later"/,
+          failed: /^Changed to "Later", but this device could not/,
+        },
+        {
+          what: "a delete",
+          act: ({ list }) => {
+            list.remove("h1");
+          },
+          done: /^Deleted "Gate 2" - /,
+          failed: /^Deleted "Gate 2", but this device could not/,
+        },
+        {
+          what: "the undo of a delete",
+          act: async ({ a, slow, list }) => {
+            list.remove("h1");
+            await slow.release();
+            a.dom.undoButton.click();
+          },
+          done: /^Restored "Gate 2"\.$/,
+          failed: /^Restored "Gate 2", but this device could not/,
+        },
+        {
+          what: "the undo of a Move",
+          act: async ({ a, slow, list }) => {
+            list.move("h1");
+            await slow.release();
+            a.dom.undoButton.click();
+          },
+          done: /^"Gate 2" is back where it stood\.$/,
+          failed: /^"Gate 2" is back where it stood, but this device could not/,
+        },
+      ];
+
+      it.each(ACTIONS)("$what: said while its own note stands", async (of) => {
+        const bench = await onASlowDisk();
+        await of.act(bench);
+        await bench.slow.release();
+        await bench.slow.release();
+        expect(noteOf(bench.a)).toMatch(of.done);
+      });
+
+      it.each(ACTIONS)("$what: the newer note stays", async (of) => {
+        const bench = await onASlowDisk();
+        await of.act(bench);
+        await flush();
+        refusedTap(bench.a);
+        expect(noteOf(bench.a)).toMatch(HINT);
+        await bench.slow.release();
+        await bench.slow.release();
+        expect(noteOf(bench.a)).toMatch(HINT);
+        const rows = bench.a.dom.objectList.lastModel!.rows;
+        expect(rows.filter((r) => r.busy !== null)).toEqual([]);
+      });
+
+      it.each(ACTIONS)("$what: a failed backup is said", async (of) => {
+        const bench = await onASlowDisk();
+        await of.act(bench);
+        await flush();
+        refusedTap(bench.a);
+        bench.slow.mode.refuse = true;
+        await bench.slow.release();
+        await bench.slow.release();
+        expect(noteOf(bench.a)).toMatch(of.failed);
+      });
+
+      // Why: of two texts under way the second one's outcome is the last
+      // word; the first one's, said between them, must not silence it.
+      it("says the outcome of the last of two actions under way", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        list.editText("h1", "First");
+        list.editText("h2", "Second");
+        // A tap that only selects says nothing newer.
+        a.setup.selectInView(null);
+        await slow.release();
+        await slow.release();
+        expect(noteOf(a)).toMatch(/^Saved "Second"/);
+      });
+
+      // Why: a newer note that is gone from the screen hides nothing any more,
+      // and an outcome held back for it would never be said.
+      it("is said once the newer note was cleared", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        list.move("h1");
+        await flush();
+        refusedTap(a);
+        a.fireTimers();
+        a.setup.selectInView(null);
+        expect(noteOf(a)).toBe("");
+        await slow.release();
+        expect(noteOf(a)).toMatch(/^Moved "Gate 2" to the ring/);
+      });
+
+      // Why: "Deleting …" says that something runs. After a change that says
+      // nothing in the list (a placement has its own line) no outcome comes
+      // for it, and it would stand there for good.
+      it("lets Deleting… go when another change followed the delete", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        list.remove("h1");
+        await flush();
+        await a.placePin("Oak", [6, 0, 2]);
+        expect(noteOf(a)).toBe('Deleting "Gate 2"…');
+        await slow.release();
+        await slow.release();
+        expect(noteOf(a)).toBe("");
+      });
+
+      // Why: on the page the note's Undo is the only way back from a delete.
+      // It comes with the outcome, so an outcome that is not said must not
+      // take it along.
+      it("offers the page's Undo of a delete beside the newer note", async () => {
+        const { a, slow, list } = await onASlowDisk();
+        a.endVisit();
+        await slow.release();
+        list.remove("h1");
+        await flush();
+        // An empty text is refused, in words.
+        list.editText("h2", " ");
+        const hint = noteOf(a);
+        expect(hint).not.toBe("");
+        await slow.release();
+        expect(a.dom.objectList.lastModel).toMatchObject({
+          note: hint,
+          undo: true,
+        });
+        expect(a.timers.filter((t) => !t.cancelled)).not.toEqual([]);
+        list.undo();
+        await slow.release();
+        await slow.release();
+        expect(noteOf(a)).toBe('Restored "Gate 2".');
+        expect(a.ctx.tourDocument.deleted()).toEqual([]);
       });
     });
 
@@ -4819,6 +5046,286 @@ describe(
         ]);
         expect(a.dom.undoLabel.textContent).toBe("Undo");
         expect(a.dom.objectList.lastModel?.undo).toBe(false);
+      });
+
+      // Why: what waited together lands together, and a Move that lands after
+      // its visit is settled then, which is one more step of the tour. The
+      // creator made no change after the last one that waited: its outcome is
+      // theirs to read. A delete then offers no Undo: the tour's last step is
+      // the settle, and taken back it leaves the moved item at the place of the
+      // tap, metres off.
+      describe("a change that waited with a Move of a visit that is over", () => {
+        async function landed(second: "remove" | "move", first = "a Move") {
+          const a = await withHostedTour(
+            [
+              hostedPin("h1", "Gate"),
+              hostedPin("h2", "Mill", 40, 30),
+              hostedPin("h3", "Oak", 8, 3),
+            ],
+            memoryDraftStore(),
+          );
+          a.setAlignment(yawAlignment(7, [2, 400, -1]));
+          const { draftGate } = a.ctx.store;
+          const list = a.dom.objectList;
+          draftGate.hold(() => undefined);
+          a.setReticle([9, 0, 4]);
+          if (first === "a placement") await a.placePin("New", [5, 0, 1]);
+          else list.listHandlers!.move("h1");
+          if (first === "two Moves") {
+            a.setReticle([7, 0, 1]);
+            list.listHandlers!.move("h3");
+          }
+          a.setReticle([38, 0, 28]);
+          list.listHandlers![second]("h2");
+          await flush();
+          a.setAlignment(yawAlignment(20, [15, 401, -8]));
+          a.endVisit();
+          const revision = a.ctx.tourDocument.revision();
+          draftGate.release();
+          await flush();
+          await flush();
+          const steps = a.ctx.tourDocument.revision() - revision;
+          return { a, list, steps };
+        }
+
+        // Why: the scene is drawn as a change lands. An error there must not
+        // leave the row on its busy label for good, nor cost the item its
+        // settle: it would keep the place of the tap, metres off, unsaid.
+        it.each([
+          ["move", /^Moved "Gate" to the ring/],
+          ["remove", /^Deleted "Gate" - /],
+          ["editText", /^Saved "Later"/],
+        ] as const)(
+          "an error as a %s lands is logged, and the row is free",
+          async (action, said) => {
+            const settledAt = async (fails: boolean) => {
+              const a = await withHostedTour(
+                [hostedPin("h1", "Gate"), hostedPin("h2", "Mill", 40, 30)],
+                memoryDraftStore(),
+              );
+              a.setAlignment(yawAlignment(7, [2, 400, -1]));
+              const { draftGate } = a.ctx.store;
+              draftGate.hold(() => undefined);
+              a.setReticle([9, 0, 4]);
+              a.dom.objectList.listHandlers![action]("h1", "Later");
+              a.setAlignment(yawAlignment(20, [15, 401, -8]));
+              a.endVisit();
+              // The next visit has a scene, where the previews are drawn.
+              a.beginVisit();
+              await flush();
+              const errors: unknown[][] = [];
+              const spy = vi
+                .spyOn(console, "error")
+                .mockImplementation((...args: unknown[]) => {
+                  errors.push(args);
+                });
+              const { size } = a.ctx.placedPreviews;
+              expect(size, "drawn").toBe(2);
+              const preview = a.ctx.placedPreviews.get("h1")!;
+              let thrown = 0;
+              if (fails) {
+                a.ctx.placedPreviews.set("h1", {
+                  ...preview,
+                  dispose: () => {
+                    if (thrown > 0) return;
+                    thrown += 1;
+                    throw new Error("the scene is gone");
+                  },
+                });
+              }
+              draftGate.release();
+              await flush();
+              await flush();
+              spy.mockRestore();
+              expect(thrown).toBe(fails ? 1 : 0);
+              expect(errors.length > 0).toBe(fails);
+              a.pick.fn = (targets) => (targets.has("h1") ? "h1" : null);
+              const { note } = a.dom.objectList.lastModel!;
+              a.setup.selectInView(null);
+              const { rows } = a.dom.objectList.lastModel!;
+              return {
+                note,
+                busy: rows.filter((r) => r.busy !== null),
+                geo: a.ctx.tourDocument
+                  .objects()
+                  .find((o) => o.object.id === "h1")?.object.geo,
+              };
+            };
+            const failed = await settledAt(true);
+            expect(failed).toEqual(await settledAt(false));
+            expect(failed.note).toMatch(said);
+            expect(failed.busy).toEqual([]);
+          },
+        );
+
+        // Why: a scene that fails at every draw must not cost a landed item its
+        // settle, nor have the creator told that it stands uncorrected when
+        // it was settled.
+        it.each(["a Move", "a placement"])(
+          "a scene that throws at every draw: %s is settled, and not called uncorrected",
+          async (what) => {
+            const settled = async (broken: boolean) => {
+              const a = await withHostedTour(
+                [
+                  hostedPin("h1", "Gate"),
+                  hostedPin("h2", "Mill", 40, 30),
+                  hostedPin("h3", "Oak", 8, 3),
+                ],
+                memoryDraftStore(),
+              );
+              a.setAlignment(yawAlignment(7, [2, 400, -1]));
+              const { draftGate } = a.ctx.store;
+              draftGate.hold(() => undefined);
+              if (what === "a placement") await a.placePin("New", [9, 0, 4]);
+              else {
+                a.setReticle([9, 0, 4]);
+                a.dom.objectList.listHandlers!.move("h1");
+              }
+              // Drawn again as they land, one by each draw that throws.
+              for (const id of ["h2", "h3"]) {
+                const { object } = byId(a, id);
+                a.ctx.tourDocument.edit(
+                  { ...object, caption: "Later" } as TourObject,
+                  "a text",
+                );
+              }
+              a.setAlignment(yawAlignment(20, [15, 401, -8]));
+              a.endVisit();
+              a.beginVisit();
+              await flush();
+              expect(a.ctx.placedPreviews.size, "drawn").toBe(3);
+              let thrown = 0;
+              for (const [id, preview] of [...a.ctx.placedPreviews]) {
+                if (!broken) break;
+                a.ctx.placedPreviews.set(id, {
+                  ...preview,
+                  dispose: () => {
+                    thrown += 1;
+                    throw new Error("the scene is gone");
+                  },
+                });
+              }
+              const spy = vi
+                .spyOn(console, "error")
+                .mockImplementation(() => undefined);
+              draftGate.release();
+              await flush();
+              await flush();
+              const errors = spy.mock.calls.length;
+              spy.mockRestore();
+              expect(errors > 0).toBe(broken);
+              const item = a.ctx.tourDocument
+                .objects()
+                .map((o) => o.object)
+                .find((o) =>
+                  what === "a placement"
+                    ? o.kind === "shortText" && o.caption === "New"
+                    : o.id === "h1",
+                )!;
+              return {
+                thrown,
+                geo: item.geo,
+                uncorrected: /could not be corrected/.test(
+                  a.ctx.placementNote ?? "",
+                ),
+              };
+            };
+            const broken = await settled(true);
+            // The landing's own draw, and the late settle's.
+            expect(broken.thrown).toBeGreaterThan(1);
+            expect(broken).toEqual({
+              ...(await settled(false)),
+              thrown: broken.thrown,
+            });
+            expect(broken.uncorrected).toBe(false);
+          },
+        );
+
+        // Why: the scene can fail at the tap already. The change is made or
+        // waits all the same, and somebody has to follow it to its end.
+        it.each([
+          ["move", true, /^Moved "Gate" to the ring/],
+          ["move", false, /^Moved "Gate", but this device could not/],
+          ["editText", false, /^Changed to "Later", but this device could not/],
+        ] as const)(
+          "an error at the tap of a %s (waits: %s) leaves its outcome and its settle",
+          async (action, waits, said) => {
+            const ended = async (broken: boolean) => {
+              const slow = slowDraftStore();
+              const a = await withHostedTour(
+                [hostedPin("h1", "Gate"), hostedPin("h2", "Mill", 40, 30)],
+                slow.store,
+              );
+              await slow.release();
+              a.setAlignment(yawAlignment(7, [2, 400, -1]));
+              const { draftGate } = a.ctx.store;
+              // A change that waits draws nothing of its own at the tap, so
+              // there another item is due.
+              const drawn = waits ? "h2" : "h1";
+              if (waits) {
+                a.ctx.tourDocument.edit(
+                  hostedPin("h2", "Mill 2", 40, 30),
+                  "it",
+                );
+                draftGate.hold(() => undefined);
+              }
+              a.setReticle([9, 0, 4]);
+              const preview = a.ctx.placedPreviews.get(drawn)!;
+              let thrown = 0;
+              a.ctx.placedPreviews.set(drawn, {
+                ...preview,
+                dispose: () => {
+                  thrown += 1;
+                  if (broken) throw new Error("the scene is gone");
+                },
+              });
+              const spy = vi
+                .spyOn(console, "error")
+                .mockImplementation(() => undefined);
+              a.dom.objectList.listHandlers![action]("h1", "Later");
+              spy.mockRestore();
+              expect(thrown, "drawn again at the tap").toBe(1);
+              if (waits) {
+                a.ctx.placedPreviews.set(drawn, preview);
+                a.setAlignment(yawAlignment(20, [15, 401, -8]));
+                a.endVisit();
+                draftGate.release();
+              } else slow.mode.refuse = true;
+              await flush();
+              await slow.release();
+              const { geo } = byId(a, "h1").object;
+              const undo = a.dom.undoLabel.textContent;
+              return { note: a.dom.objectList.lastModel?.note, geo, undo };
+            };
+            const broken = await ended(true);
+            expect(broken.note).toMatch(said);
+            expect(broken).toEqual(await ended(false));
+          },
+        );
+
+        it("a second Move: its outcome is said", async () => {
+          const { list, steps } = await landed("move");
+          expect(steps, "each Move and its settle").toBe(4);
+          expect(list.lastModel?.note).toMatch(/^Moved "Mill" to the ring/);
+        });
+
+        it.each([
+          ["a Move", 3],
+          ["two Moves", 5],
+          ["a placement", 3],
+        ])("a delete after %s: said, with no Undo", async (first, count) => {
+          const { a, list, steps } = await landed("remove", first);
+          // The premise: the settle came after the delete.
+          expect(steps).toBe(count);
+          expect(list.lastModel?.note).toMatch(/^Deleted "Mill" - /);
+          expect(list.lastModel?.undo).toBe(false);
+          expect(a.dom.undoLabel.textContent).toBe("Undo");
+          const revision = a.ctx.tourDocument.revision();
+          list.listHandlers!.undo();
+          a.dom.undoButton.click();
+          await flush();
+          expect(a.ctx.tourDocument.revision()).toBe(revision);
+        });
       });
 
       it("says a Move that waited and was dropped was not made, and logs and offers one that lands only then", async () => {
@@ -6683,6 +7190,62 @@ describe(
       expect(a.dom.objectList.lastModel?.note).toMatch(
         /^Undone: the code's improvement, but this device could not save a backup copy/,
       );
+    });
+
+    // Why: a settle's undo has an outcome to come like any action. A report
+    // said while it is written stands for a moment only, and nobody reads it;
+    // and the outcome must not take a newer hint away, unless it says that
+    // this device holds no backup.
+    describe("the undo of a settle, being written", () => {
+      const UNDONE = /^Undone: the code's improvement/;
+      const HINT = /^Point the phone at a surface/;
+      async function undoing() {
+        const slow = slowDraftStore();
+        const { a } = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM: 30,
+          store: slow.store,
+        });
+        a.endVisit();
+        await slow.release();
+        a.beginVisit();
+        await slow.release();
+        a.setup.renderAuthorReadout();
+        a.dom.undoButton.click();
+        await flush();
+        expect(a.dom.undoLabel.textContent).toBe("Undoing…");
+        const note = () => a.dom.objectList.lastModel?.note;
+        return { a, slow, note };
+      }
+
+      it("a report waits for its outcome", async () => {
+        const { a, slow, note } = await undoing();
+        const before = note();
+        // An item that cannot be drawn is reported.
+        await a.placePin("Broken", [3, 0, 1]);
+        expect(note()).toBe(before);
+        await slow.release();
+        await slow.release();
+        expect(note()).toMatch(UNDONE);
+        a.fireTimers();
+        expect(note()).toMatch(/^"Broken" is not shown in AR/);
+      });
+
+      it.each([
+        ["a newer note stays", false, HINT],
+        ["a failed backup is said over a newer note", true, UNDONE],
+      ])("%s", async (_what, refuse, stands) => {
+        const { a, slow, note } = await undoing();
+        const { id } = a.ctx.tourDocument.entries()[0]!.object;
+        a.ctx.reticle = null;
+        a.dom.objectList.listHandlers!.move(id);
+        expect(note()).toMatch(HINT);
+        slow.mode.refuse = refuse;
+        await slow.release();
+        await slow.release();
+        expect(note()).toMatch(stands);
+      });
     });
 
     // Why this test matters (plan M3b): what the undo puts back must reach
@@ -9138,6 +9701,11 @@ describe(
         log: () => undefined,
         changed: () => undefined,
         say: (text) => said.push(text),
+        sayWritten: async (writes, outcome) => {
+          const ok = await writes;
+          said.push(outcome(ok).text);
+          return ok;
+        },
       });
       expect(said).toEqual([
         "Undone: the code's move - the stations and objects it moved are back, but the code changed since and keeps its newer position.",
