@@ -25,9 +25,10 @@ const MOST_COMPARED = 64;
 const MOST_PAIRS_HERE = 2500;
 
 /** Words, without case and signs. Scripts that write no spaces have a word for
- *  each sign. */
+ *  each sign, also for one that they share, as the long vowel of Japanese; so
+ *  no number or name before such a sign makes one word of all behind it. */
 const WORD =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{M}\p{N}]+/gu;
+  /(?=[\p{L}\p{M}\p{N}])[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]|(?:(?![\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}])[\p{L}\p{M}\p{N}])+/gu;
 
 type Counts = ReadonlyMap<string, number>;
 
