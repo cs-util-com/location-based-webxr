@@ -187,6 +187,8 @@ describe("a figure with a raised arm", () => {
     );
   });
 
+  // Why the named poses: a nod and a lean at once once folded a large chin, a
+  // hat and a shoulder, and random poses found that in one run out of four.
   it("never folds what is seen of it", () => {
     fc.assert(
       fc.property(
@@ -209,7 +211,15 @@ describe("a figure with a raised arm", () => {
           }
         },
       ),
-      { numRuns: 300 },
+      {
+        numRuns: 300,
+        examples: [
+          [2, 50, -30, -30, 50],
+          [7, 50, -30, -30, 50],
+          [3, -62.5, 35, 30, -37.5],
+          [9, -50, 35, -30, 50],
+        ],
+      },
     );
   });
 });
