@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 
 import { installTourViewerArFakes, measureWithGpsFirst } from "./ar-fakes.js";
+import { fieldsOutOfSight } from "./phone-keyboard.js";
 import { E2E_QR_TEXT } from "./qr-fixture.mjs";
 
 /**
@@ -18,6 +19,10 @@ import { E2E_QR_TEXT } from "./qr-fixture.mjs";
  */
 
 const RANGES_ARCHIVE = "http://127.0.0.1:5197/ranges-ok/tour.zip";
+/** Tours whose gate stands an item of each kind: a pin, pictures, a model;
+ *  and a long text. */
+const BLOCKS_ARCHIVE = "http://127.0.0.1:5197/ranges-ok/blocks-tour.zip";
+const LONG_TEXT_ARCHIVE = "http://127.0.0.1:5197/ranges-ok/long-text-tour.zip";
 
 /**
  * The visible `#ar-root` controls whose bottom edge lies more than one
@@ -142,10 +147,8 @@ for (const viewport of PHONES) {
     page,
   }) => {
     // The editing state: a hosted tour reopened, its stored code measured
-    // again, and the hosted pin selected by a tap on it - the selected
-    // row's Edit / Move / Delete / Done, the placement controls and the
-    // recording marker together. The previous layout test never reached
-    // this state.
+    // again, and the hosted pin selected by a tap on it - its card with
+    // the menu behind "More" open, and the recording marker.
     await page.setViewportSize(viewport);
     await installTourViewerArFakes(page);
     await page.goto("/?debug=1");
@@ -176,8 +179,10 @@ for (const viewport of PHONES) {
     const selected = page.locator(
       '[data-testid="object-row"][data-selected="true"]',
     );
-    await expect(selected.getByTestId("object-move")).toBeVisible();
+    await expect(selected.getByTestId("object-edit")).toBeVisible();
     await expect(selected.getByTestId("object-close")).toBeVisible();
+    await selected.getByTestId("object-more").click();
+    await expect(selected.getByTestId("object-move")).toBeVisible();
     // Object mode: the place buttons step aside.
     await expect(page.getByTestId("setup-pin")).toBeHidden();
 
@@ -209,9 +214,10 @@ const WIDE_UI_FONT =
  *
  * @param {import("@playwright/test").Page} page
  * @param {{ width: number, height: number }} viewport
+ * @param {string} [archive]
  */
-async function enterTheStrip(page, viewport) {
-  await enterBeforeTheCode(page, viewport);
+async function enterTheStrip(page, viewport, archive) {
+  await enterBeforeTheCode(page, viewport, archive);
   await measureWithGpsFirst(page);
 }
 
@@ -222,13 +228,14 @@ async function enterTheStrip(page, viewport) {
  *
  * @param {import("@playwright/test").Page} page
  * @param {{ width: number, height: number }} viewport
+ * @param {string} [archive]
  */
-async function enterBeforeTheCode(page, viewport) {
+async function enterBeforeTheCode(page, viewport, archive = RANGES_ARCHIVE) {
   await page.setViewportSize(viewport);
   await installTourViewerArFakes(page);
   await page.goto("/");
   await page.addStyleTag({ content: WIDE_UI_FONT });
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
+  await page.getByTestId("link-input").fill(archive);
   await page.getByTestId("open-button").click();
   await expect(page.locator("body")).toHaveAttribute(
     "data-tour-open",
@@ -438,13 +445,12 @@ for (const viewport of [
       '[data-testid="object-row"][data-selected="true"]',
     );
     await selected.getByTestId("object-edit").click();
-    await page.getByTestId("object-edit-input").fill(LONG_PIN_TEXT);
-    await page.getByTestId("object-edit-save").click();
+    const sheet = page.getByTestId("ar-sheet");
+    await sheet.locator('[data-field="title"]').fill(LONG_PIN_TEXT);
+    await sheet.locator('[data-act="close"]').click();
     await expect(page.getByTestId("object-list-note")).toHaveText(/^Saved/);
-    await page
-      .locator('[data-testid="object-row"][data-selected="true"]')
-      .getByTestId("object-delete")
-      .click();
+    await selected.getByTestId("object-more").click();
+    await selected.getByTestId("object-delete").click();
     const chip = page.getByTestId("setup-undo");
     await expect(chip).toBeEnabled();
     // The whole text is the chip's name; only the drawing is cut.
@@ -478,5 +484,192 @@ for (const viewport of [
       ),
     ).toEqual([]);
     expect(await controlsBelowTheFold(page)).toEqual([]);
+  });
+}
+
+/**
+ * What of `root` a finger cannot use: a control under 44 px, and whatever
+ * crosses a side of the screen. A row that scrolls sideways is one thing at
+ * the edges.
+ * @param {import("@playwright/test").Page} page
+ * @param {string} root
+ * @returns {Promise<string[]>}
+ */
+function unfitFor(page, root) {
+  return page.evaluate((selector) => {
+    const bad = [];
+    const size = `${String(innerWidth)}x${String(innerHeight)}`;
+    for (const el of document.querySelectorAll(`${selector} *`)) {
+      if (!(el instanceof HTMLElement) || el.getClientRects().length === 0) {
+        continue;
+      }
+      const { act, field, lw, testid } = el.dataset;
+      const name = `${size} ${act ?? field ?? lw ?? testid ?? `${el.tagName}.${el.className}`}`;
+      const edges = (el.closest(".lw-tools") ?? el).getBoundingClientRect();
+      if (edges.left < -0.5 || edges.right > innerWidth + 0.5) {
+        bad.push(
+          `${name} from ${String(Math.round(edges.left))} to ${String(Math.round(edges.right))}`,
+        );
+      }
+      if (!el.matches("button, input, textarea, select")) continue;
+      // A number's box and a tick's label are what the finger takes.
+      const touched = el.closest(".num, label") ?? el;
+      const { width, height } = touched.getBoundingClientRect();
+      const across = el.matches("button") ? Math.min(width, height) : height;
+      if (across < 43.5) {
+        bad.push(
+          `${name} is ${String(Math.round(width))} by ${String(Math.round(height))}`,
+        );
+      }
+    }
+    return bad;
+  }, root);
+}
+
+/** What a keyboard leaves at the least: about 30 % of a phone held
+ *  sideways. */
+const LEAST_OVER_KEYBOARD_PX = 116;
+
+for (const { item, archive, id, change } of [
+  {
+    item: "a pin",
+    archive: BLOCKS_ARCHIVE,
+    id: "gate-pin",
+    change: "short-view:sign",
+  },
+  {
+    item: "a picture",
+    archive: BLOCKS_ARCHIVE,
+    id: "gate-photo",
+    change: "picture-view:framed",
+  },
+  {
+    item: "a model",
+    archive: BLOCKS_ARCHIVE,
+    id: "gate-arch",
+    change: "view:toy",
+  },
+  {
+    item: "a long text",
+    archive: LONG_TEXT_ARCHIVE,
+    id: "gate-essay",
+    change: null,
+  },
+]) {
+  test(`the sheet about ${item} in AR leaves the scene its part and fits every screen, over a keyboard too`, async ({
+    page,
+  }) => {
+    // Why: the sheet lies over the camera and holds more than its height,
+    // so a control off the edge, one too small for a finger or a field
+    // under the keyboard cannot be used at all, and one that covers the
+    // scene hides what is being edited. Every screen is measured in the
+    // same visit, in the wide face, with an outcome and its Undo at the
+    // sheet's foot, where they take the most room.
+    test.setTimeout(120_000);
+    await enterTheStrip(page, { width: 360, height: 640 }, archive);
+    await page.addStyleTag({
+      content:
+        '.ar-sheet { --s-sans: "DejaVu Sans", Verdana, sans-serif !important; --s-mono: "DejaVu Sans Mono", monospace !important; }',
+    });
+    await page.evaluate((picked) => {
+      const t = /** @type {any} */ (window).__tourViewerTest;
+      t.pickId = picked;
+      t.tapXr();
+    }, id);
+    const card = page.locator(
+      '[data-testid="object-row"][data-selected="true"]',
+    );
+    const sheet = page.getByTestId("ar-sheet");
+    const grip = sheet.locator(".ar-sheet-grip");
+    /** The sheet's edge and what of the screen is above it. */
+    const top = async () => (await sheet.boundingBox())?.y ?? 0;
+    /** Lets the grip go at `y`. */
+    const dragTo = async (/** @type {number} */ y) => {
+      const at = await grip.boundingBox();
+      if (at === null) throw new Error("the grip has no box");
+      const x = at.x + at.width / 2;
+      const from = at.y + at.height / 2;
+      const hold = from - (await top());
+      await page.mouse.move(x, from);
+      await page.mouse.down();
+      await page.mouse.move(x, (from + y + hold) / 2);
+      await page.mouse.move(x, y + hold);
+      await page.mouse.up();
+    };
+
+    for (const viewport of [
+      { width: 360, height: 640 },
+      { width: 412, height: 915 },
+      { width: 320, height: 640 },
+      { width: 915, height: 412 },
+    ]) {
+      const { width, height } = viewport;
+      await page.setViewportSize(viewport);
+      // The card, with what is behind "More".
+      await card.getByTestId("object-more").click();
+      await expect(card.getByTestId("object-delete")).toBeVisible();
+      expect(await unfitFor(page, "#object-list")).toEqual([]);
+      expect(await controlsBelowTheFold(page)).toEqual([]);
+
+      await card.getByTestId("object-edit").click();
+      await expect(sheet).toBeVisible({ timeout: 20_000 });
+      // One change of the item, so its outcome and Undo stand at the foot.
+      const undo = page.getByTestId("setup-undo");
+      if (change !== null && (await undo.isHidden())) {
+        await sheet.locator(`[data-act="${change}"]`).click();
+      } else if (change === null) {
+        await sheet.locator('[data-field="title"]').fill(`On ${String(width)}`);
+        await sheet.locator('[data-field="title"]').blur();
+      }
+      await expect(undo).toBeEnabled();
+      expect(await top()).toBeCloseTo(height * 0.34, -1);
+      expect(
+        await sheet.evaluate((el) => getComputedStyle(el).backgroundColor),
+      ).toMatch(/^rgb\(/);
+
+      // As high as it goes: 30 % of the screen stays the scene's.
+      await dragTo(0);
+      expect(await top()).toBeGreaterThanOrEqual(height * 0.3 - 1);
+      expect(await top()).toBeLessThan(height * 0.3 + 2);
+      expect(await unfitFor(page, '[data-testid="ar-sheet"]')).toEqual([]);
+      const foot = await sheet.locator(".ar-sheet-foot").boundingBox();
+      expect((foot?.y ?? 0) + (foot?.height ?? 0)).toBeLessThanOrEqual(
+        height + 0.5,
+      );
+
+      // Low, as somebody leaves it who looks at the scene; typing in it
+      // over a keyboard shows the whole field all the same.
+      await dragTo(height * 0.75);
+      expect(await top()).toBeCloseTo(height * 0.7, -1);
+      const fields = await page.evaluate(() =>
+        [
+          ...document.querySelectorAll(
+            '[data-testid="ar-sheet"] :is(textarea, input[type="text"])',
+          ),
+        ]
+          .filter((el) => el.getClientRects().length > 0)
+          .map((el) => {
+            const { field } = /** @type {HTMLElement} */ (el).dataset;
+            return field === undefined
+              ? ".ar-sheet .lw-writer textarea"
+              : `.ar-sheet [data-field="${field}"]`;
+          }),
+      );
+      expect(fields.length).toBeGreaterThan(1);
+      const most = height - LEAST_OVER_KEYBOARD_PX;
+      expect(
+        await fieldsOutOfSight(page, {
+          fields,
+          keyboards: [...[100, 200, 260, 330].filter((px) => px < most), most],
+          topPx: 0,
+          at: [0.1, 0.5, 0.9],
+        }),
+      ).toEqual([]);
+
+      // Let go under the lowest it stays at, it is closed; the card is back.
+      await dragTo(height * 0.95);
+      await expect(sheet).toBeHidden();
+      await expect(card.getByTestId("object-edit")).toBeVisible();
+    }
   });
 }
