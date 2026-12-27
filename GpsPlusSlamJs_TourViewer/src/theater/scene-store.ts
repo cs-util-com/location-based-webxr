@@ -470,7 +470,11 @@ export function createTheaterStore({
     const found = last;
     try {
       const opened = await held(found, null, () => readIfThere(found));
-      return opened === "gone" ? await openLast(foreign) : opened;
+      if (opened === "gone") return await openLast(foreign);
+      // The next page goes on with this one, and not with one that came to be
+      // after the one that was passed over.
+      if (opened !== "busy" && foreign.size > 0) await remember(opened);
+      return opened;
     } catch (e) {
       if (!(e instanceof OtherVersion)) throw e;
       log.add("scene of another version", { sceneId: found, is: e.is });
@@ -509,10 +513,11 @@ export function createTheaterStore({
         return content && listed(sceneId, content, where(sceneId));
       } catch (e) {
         // One of another version stays so, and is no trouble of the disk.
-        if (!(e instanceof OtherVersion)) {
+        const isOtherVersion = e instanceof OtherVersion;
+        if (!isOtherVersion) {
           log.add("error", errorFields("list the scene", e));
         }
-        return listed(sceneId, null, where(sceneId));
+        return { ...listed(sceneId, null, where(sceneId)), isOtherVersion };
       }
     });
     return (await Promise.all(all)).filter((one) => one !== null);

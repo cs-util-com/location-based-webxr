@@ -207,7 +207,7 @@ describe("a play of another version", () => {
     await other.saveScene({ ...other.scene, name: "Mine" });
     expect(await page.store.list()).toMatchObject([
       { name: "Mine" },
-      { sceneId: ID, isReadable: false },
+      { sceneId: ID, isReadable: false, isOtherVersion: true },
     ]);
     expect(logged(page, "error")).toEqual([]);
     page.die();

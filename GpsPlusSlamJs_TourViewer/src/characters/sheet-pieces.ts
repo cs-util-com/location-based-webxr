@@ -161,6 +161,39 @@ function stacked(a: FigureRun, b: FigureRun): boolean {
   );
 }
 
+/** From more large pieces than this none is joined with another. That takes
+ *  a comparison of each with each, and a picture of dots has hundreds of
+ *  thousands; so many are not four poses, joined or not. */
+const MOST_JOINED = 64;
+
+/** The pieces in groups, a piece with those that it stands above or below. */
+function stacks(pieces: readonly Piece[]): Piece[][] {
+  if (pieces.length > MOST_JOINED) {
+    return pieces.map((p) => [p]);
+  }
+  let groups: Piece[][] = [];
+  for (const p of pieces) {
+    const isOver = (g: readonly Piece[]) => g.some((q) => stacked(p, q));
+    const joined = [p, ...groups.filter(isOver).flat()];
+    groups = [...groups.filter((g) => !isOver(g)), joined];
+  }
+  return groups;
+}
+
+function shapeOf(group: readonly Piece[]): FigureShape {
+  const box = { x0: Infinity, x1: -1, y0: Infinity, y1: -1, mass: 0 };
+  let sumX = 0;
+  for (const p of group) {
+    box.x0 = Math.min(box.x0, p.x0);
+    box.x1 = Math.max(box.x1, p.x1);
+    box.y0 = Math.min(box.y0, p.y0);
+    box.y1 = Math.max(box.y1, p.y1);
+    box.mass += p.mass;
+    sumX += p.sumX;
+  }
+  return { ...box, cx: sumX / box.mass };
+}
+
 /** The figure shapes, left to right: every piece of at least `looseFrac` of
  *  the largest one's pixels, stacked ones joined. Marks each piece with its
  *  shape; smaller pieces stay loose. */
@@ -170,29 +203,9 @@ export function figureShapes(
 ): FigureShape[] {
   const largest = pieces.reduce((m, p) => Math.max(m, p.mass), 0);
   const big = pieces.filter((p) => p.mass >= s.looseFrac * largest);
-  const groups: Piece[][] = [];
-  for (const p of big) {
-    const over = groups.filter((g) => g.some((q) => stacked(p, q)));
-    const joined = [p, ...over.flat()];
-    for (const g of over) {
-      groups.splice(groups.indexOf(g), 1);
-    }
-    groups.push(joined);
-  }
-  const shapes = groups.map((group) => {
-    const mass = group.reduce((m, p) => m + p.mass, 0);
-    return {
-      group,
-      x0: Math.min(...group.map((p) => p.x0)),
-      x1: Math.max(...group.map((p) => p.x1)),
-      y0: Math.min(...group.map((p) => p.y0)),
-      y1: Math.max(...group.map((p) => p.y1)),
-      mass,
-      cx: group.reduce((m, p) => m + p.sumX, 0) / mass,
-    };
-  });
-  shapes.sort((a, b) => a.cx - b.cx);
-  return shapes.map(({ group, ...shape }, i) => {
+  const shapes = stacks(big).map((group) => ({ group, shape: shapeOf(group) }));
+  shapes.sort((a, b) => a.shape.cx - b.shape.cx);
+  return shapes.map(({ group, shape }, i) => {
     for (const p of group) {
       p.shape = i + 1;
     }

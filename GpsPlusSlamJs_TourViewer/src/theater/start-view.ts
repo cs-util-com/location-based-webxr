@@ -497,8 +497,8 @@ function tileOf(
   scene: ListedScene,
   nowMs: number,
 ): TileView {
-  const { sceneId, name, lanes, waiting, open, isReadable } = scene;
-  const { unusable, refused } = scene;
+  const { sceneId, name, lanes, waiting, open } = scene;
+  const { unusable, refused, isReadable, isOtherVersion } = scene;
   const lost = unusable - refused;
   const { goingTo, busy } = s.page;
   const marks = [
@@ -511,7 +511,8 @@ function tileOf(
     refused > 0 && lanes.length === 0
       ? `${count(refused, "scene file", "scene files")} cannot be read`
       : "",
-    isReadable ? "" : "Cannot be read",
+    isOtherVersion ? "Made by another version of this page" : "",
+    isReadable || isOtherVersion ? "" : "Cannot be read right now",
   ];
   return {
     sceneId,

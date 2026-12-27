@@ -216,9 +216,9 @@ describe("a figure in two halves", () => {
   }
 });
 
-// Why this test matters: a sheet whose poses are apart by columns was cut
-// well before; its frames hold everything in the pose's columns, and the
-// search for shapes must not change one byte of them.
+// Why these tests matter: where the poses are apart by columns, a frame holds
+// everything in the pose's columns, and the search for shapes must not change
+// one byte of it.
 describe("poses with empty columns between them", () => {
   it("are taken by their columns, with no pixel owner", () => {
     for (const transparent of [false, true]) {
@@ -236,9 +236,8 @@ describe("poses with empty columns between them", () => {
     }
   });
 
-  it("give the frames they gave before shapes were searched for", () => {
-    // Taken from the cut that knew only columns; a change here means that
-    // sheets which always worked now give other pixels.
+  it("give the same frames, byte for byte", () => {
+    // A change here means that sheets which are cut well give other pixels.
     const frames = (spec: object): string => {
       const { image } = syntheticSheet({ width: 800, height: 520, ...spec });
       const r = analyzeSheet(image, S);

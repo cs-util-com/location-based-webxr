@@ -1,6 +1,8 @@
 /**
- * Test-only: plays with one of each kind of thing that a play can hold, made
- * up in code, and what is seen and heard of one that a page has opened.
+ * Test-only: plays made up in code, with takes that were cut, gone on from,
+ * put in place, binned or cut off, and what is seen and heard of one that a
+ * page has opened. No clip in them has rests or begins behind the start of its
+ * recording.
  */
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { Group } from "three";
@@ -73,7 +75,13 @@ const JOINT = { shift: [0.4, 0.1, -0.7], turn: 0.9, around: [1.1, -1.9] };
 /** As the phone wrote it into the file of the take. */
 const RECORDED_JOINT = JOINT as unknown as NonNullable<TakeStart["joint"]>;
 
-/** One of each kind of thing that a play can hold. */
+/** That a take which begins at `startS` goes on from another, as the page notes
+ *  it: `olderS` is where the other one begins. */
+const goesOn = (continuesId: string, startS: number, olderS: number) => ({
+  continuesId,
+  leftAtS: startS - olderS,
+});
+
 export const SAMPLE_PLAYS: Readonly<Record<string, SamplePlay>> = {
   "takes that were cut and gone on from": {
     scene: {
@@ -83,19 +91,23 @@ export const SAMPLE_PLAYS: Readonly<Record<string, SamplePlay>> = {
         take("k1", "king", 1, 3.3000000000000003),
         take("j1", "jester", 0.35, 5),
         take("k2", "king", 4.300000000000001, 2.8, {
-          ...{ continuesId: "k1", joint: JOINT },
+          ...{ ...goesOn("k1", 4.300000000000001, 1), joint: JOINT },
         }),
         // Its joint was never written.
-        take("k3", "king", 7.1000000000000005, 3.2, { continuesId: "k2" }),
+        take("k3", "king", 7.1000000000000005, 3.2, {
+          ...goesOn("k2", 7.1000000000000005, 4.300000000000001),
+        }),
       ],
     },
     recordings: [
       recording("k1", "king", 1, 6.2),
       recording("j1", "jester", 0.35, 5),
       recording("k2", "king", 4.300000000000001, 5.1, {
-        ...{ continuesId: "k1", joint: RECORDED_JOINT },
+        ...{ ...goesOn("k1", 4.300000000000001, 1), joint: RECORDED_JOINT },
       }),
-      recording("k3", "king", 7.1000000000000005, 3.2, { continuesId: "k2" }),
+      recording("k3", "king", 7.1000000000000005, 3.2, {
+        ...goesOn("k2", 7.1000000000000005, 4.300000000000001),
+      }),
     ],
     untilS: 12,
   },
@@ -130,7 +142,7 @@ export const SAMPLE_PLAYS: Readonly<Record<string, SamplePlay>> = {
         }),
         take("j1", "jester", 2, 3, { asActed: true }),
         take("p2", "king", 6.1, 3, {
-          ...{ continuesId: "p1", joint: JOINT },
+          ...{ ...goesOn("p1", 6.1, 0.7), joint: JOINT },
           pins: [pin(0.15, { roll: 0.3 }), pin(1.7, { lookAt: "jester" })],
         }),
         take("j2", "jester", 9.5, 2),
@@ -139,7 +151,7 @@ export const SAMPLE_PLAYS: Readonly<Record<string, SamplePlay>> = {
     recordings: [
       recording("p1", "king", 0.7, 5.5),
       recording("j1", "jester", 2, 3),
-      recording("p2", "king", 6.1, 3, { continuesId: "p1" }),
+      recording("p2", "king", 6.1, 3, goesOn("p1", 6.1, 0.7)),
       recording("j2", "jester", 9.5, 2),
     ],
     untilS: 13,
@@ -151,7 +163,7 @@ export const SAMPLE_PLAYS: Readonly<Record<string, SamplePlay>> = {
       takes: [
         take("old", "king", 0, 2.5, { status: "deleted", pins: [pin(1)] }),
         take("bad", "king", 0, 2, { status: "replaced" }),
-        take("on", "king", 2.5, 2.1, { continuesId: "old" }),
+        take("on", "king", 2.5, 2.1, goesOn("old", 2.5, 0)),
         // What it went on from was deleted for good.
         take("left", "squirrel", 1.25, 2, { joint: JOINT }),
         take("no", "jester", 3, 1, { status: "dropped", againId: "bad" }),
@@ -161,7 +173,7 @@ export const SAMPLE_PLAYS: Readonly<Record<string, SamplePlay>> = {
     recordings: [
       recording("old", "king", 0, 4),
       recording("bad", "king", 0, 2),
-      recording("on", "king", 2.5, 2.1, { continuesId: "old" }),
+      recording("on", "king", 2.5, 2.1, goesOn("old", 2.5, 0)),
       recording("left", "squirrel", 1.25, 2),
       recording("no", "jester", 3, 1),
       recording("again", "jester", 3, 1.6, { againId: "no" }),
@@ -178,7 +190,7 @@ export const SAMPLE_PLAYS: Readonly<Record<string, SamplePlay>> = {
       recording("s1", "squirrel", 1, 6),
       {
         ...recording("waits", "king", 2.7, 3, {
-          ...{ continuesId: "k1", joint: RECORDED_JOINT },
+          ...{ ...goesOn("k1", 2.7, 0.2), joint: RECORDED_JOINT },
         }),
         isCutOff: true,
       },
