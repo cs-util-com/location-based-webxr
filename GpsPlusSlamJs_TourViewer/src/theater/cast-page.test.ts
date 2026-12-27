@@ -180,6 +180,53 @@ it("makes one step of a slider, when the finger lets go", async () => {
   expect($("output").textContent).toBe("1.70\u00a0m");
 });
 
+it("shows the height that is stored after a finger that chose none", async () => {
+  // Why this test matters: a browser tells of no change when a slider ends
+  // where it began. The page waited for it, and showed no other height again.
+  click($(".main"));
+  await addAda();
+  $('[data-is="height"]').click();
+  const slider = $<HTMLInputElement>(".slider");
+  const drag = (...values: string[]): void => {
+    for (const value of values) {
+      slider.value = value;
+      slider.dispatchEvent(new Event("input"));
+    }
+  };
+  drag("1.2");
+  slider.dispatchEvent(new Event("change"));
+  drag("1.5", "1.2");
+  click($('[data-does="undo"]'));
+  expect($("output").textContent).toBe("1.70\u00a0m");
+  expect(slider.valueAsNumber).toBe(1.7);
+
+  // It is closed under the finger.
+  drag("1.5");
+  click($('[data-does="back"]'));
+  click($(".who .stands"));
+  expect($("output").textContent).toBe("1.70\u00a0m");
+  expect(slider.valueAsNumber).toBe(1.7);
+});
+
+it("puts the slider back when the height cannot be changed now", async () => {
+  const { behind, withoutBehind } = phone.device.castPictures;
+  behind.mockResolvedValue("plain");
+  withoutBehind.mockReturnValueOnce(new Promise(() => undefined));
+  click($(".main"));
+  await addAda();
+  const cut = $<HTMLButtonElement>(".notice button");
+  await vi.waitFor(() => expect($(".notice").hidden).toBe(false));
+  click(cut);
+  expect(cut.textContent).toBe("Taking it away");
+  $('[data-is="height"]').click();
+  const slider = $<HTMLInputElement>(".slider");
+  slider.value = "1.2";
+  slider.dispatchEvent(new Event("input"));
+  slider.dispatchEvent(new Event("change"));
+  expect($("output").textContent).toBe("1.70\u00a0m");
+  expect(slider.valueAsNumber).toBe(1.7);
+});
+
 it("moves the neck with a finger anywhere, and makes one step of it", async () => {
   click($(".main"));
   await addAda();

@@ -10,7 +10,7 @@ Draws the page on which a person puts together who plays, into `#cast-page` of `
 
 ## Invariants & assumptions
 
-- **A slider and the neck are shown while a finger moves them and handed over once, when it lifts.** When the browser takes the finger away nothing changes.
+- **A slider and the neck are shown while a finger moves them and handed over once, when it lifts.** When the browser takes the finger away nothing changes. A slider that is let go where it was tells of no change, so the page compares its value with the one that is stored.
 - The name in its field is that of the view at every key, so nothing of it is only here.
 - The neck follows a finger anywhere on the picture and keeps its distance to it, which would hide it.
 - The large figure is drawn in 3D as in AR (`figure-show.ts`), and let go of when it closes. Where the browser cannot, its picture stands there.

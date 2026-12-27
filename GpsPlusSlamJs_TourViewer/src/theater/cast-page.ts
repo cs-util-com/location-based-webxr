@@ -116,8 +116,9 @@ export function createCastPage(
   let isSpeaking = false;
   /** It nods as soon as it is there. */
   let isDue = false;
-  /** A finger has the slider. */
+  /** The slider stands elsewhere than at the height that is stored. */
   let isSliding = false;
+  let restsAt = "";
   /** Where a finger has the neck now. */
   let pulled: number | null = null;
 
@@ -157,6 +158,7 @@ export function createCastPage(
     moving = null;
     look = "";
     pulled = null;
+    isSliding = false;
     isDue = false;
     isSpeaking = false;
     speech.hidden = true;
@@ -219,8 +221,10 @@ export function createCastPage(
     neck.hidden = tab !== "head" || isFlat;
     if (figure !== null && !isSliding) {
       height.value = String(figure.heightM);
+      // It knows only its own steps.
+      restsAt = height.value;
+      sayHeight(figure.heightM);
     }
-    if (figure !== null && !isSliding) sayHeight(figure.heightM);
 
     notice.hidden = view.notice === null;
     if (view.notice !== null) {
@@ -266,21 +270,26 @@ export function createCastPage(
     );
   }
   height.addEventListener("input", () => {
-    isSliding = true;
-    drawHeight(height.valueAsNumber);
+    // No `change` comes from one that is let go where it was.
+    isSliding = height.value !== restsAt;
+    const heightM = shown?.figure?.figure?.heightM;
+    drawHeight(isSliding || !heightM ? height.valueAsNumber : heightM);
   });
-  height.addEventListener("change", () => {
-    isSliding = false;
-    editor.setHeight(height.valueAsNumber);
-  });
-  // The browser takes the finger away: nothing was chosen.
-  height.addEventListener("pointercancel", () => {
+  function endSlide(): void {
     const heightM = shown?.figure?.figure?.heightM;
     isSliding = false;
     if (heightM === undefined) return;
-    height.value = String(heightM);
+    height.value = restsAt;
     drawHeight(heightM);
+  }
+  height.addEventListener("change", () => {
+    isSliding = false;
+    if (height.value !== restsAt) editor.setHeight(height.valueAsNumber);
+    // It may not have been changed.
+    endSlide();
   });
+  // The browser takes the finger away: nothing was chosen.
+  height.addEventListener("pointercancel", endSlide);
 
   function pull(to: number): void {
     const crownTop = shown?.figure?.figure?.crownTop ?? 0;
