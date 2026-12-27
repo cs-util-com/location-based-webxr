@@ -18,7 +18,7 @@ import {
   type InspectorPress,
 } from "../editor/editor-shell/inspector-host.js";
 import type { InspectorModel } from "../editor/editor-shell/inspector-model.js";
-import { watchKeyboard } from "../editor/editor-shell/phone-keyboard.js";
+import { watchKeyboard } from "../phone-keyboard.js";
 import type { ShellPictures } from "../editor/editor-shell/shell-pictures.js";
 import { createArEditCommands } from "./ar-edit-commands.js";
 import { arActAnswer, arInspectorModel } from "./ar-inspector-model.js";

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A phone's on-screen keyboard for the browser tests. A browser on a desk has none, so the visual viewport is made shorter and the page answers by its real path (`src/editor/editor-shell/phone-keyboard.ts`).
+A phone's on-screen keyboard for the browser tests. A browser on a desk has none, so the visual viewport is made shorter and the page answers by its real path (`src/phone-keyboard.ts`).
 
 ## Public API
 
