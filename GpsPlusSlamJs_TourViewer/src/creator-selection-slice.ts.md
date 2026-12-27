@@ -15,7 +15,8 @@ keeps a copy that could fall behind.
 - `creatorSelectionActions`:
   - `selected({ id })`: `id` is an item's id or `station:<id>` (the
     editor's selection format, as `buildInspector` takes it); null clears
-    the selection and closes the sheet.
+    the selection and closes the sheet. Another item closes a sheet that is
+    still `opening`: "Edit" was pressed for the item before.
   - `sheetOpening()`: "Edit" was pressed; the sheet waits for its code.
     Nothing without a selection, nor for an open sheet.
   - `sheetOpened()`: the code is there. Only an `opening` sheet opens: one
@@ -70,7 +71,8 @@ store.dispatch(creatorSelectionActions.selected({ id: null })); // sheet closes 
 
 - `creator-selection-slice.test.ts`: nothing selected at the start;
   select, another, clear; a station in the editor's form; the sheet
-  opened and closed, given up while its code loads, kept open for another
+  opened and closed, given up while its code loads (by a clear, another
+  item or a close), kept open for another
   item, kept closed with nothing selected, closed by a clear;
   two actions of one item, ended in either order; a deleted item and
   unknown ids read as none; no selection action written into a recording

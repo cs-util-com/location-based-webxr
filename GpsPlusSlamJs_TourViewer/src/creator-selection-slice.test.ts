@@ -96,6 +96,22 @@ describe("the creator's selection in the store", () => {
     expect(sheet()).toBe("closed");
   });
 
+  // Why: "Edit" was pressed for one item. Its code can come seconds later,
+  // when the creator has tapped another one: the sheet would come up over an
+  // item nobody asked to edit.
+  it("gives up a sheet on its way when another item is tapped, not the same", () => {
+    const { store } = storeWith(["a", "b"]);
+    const sheet = () => selectCreatorSheet(store.getState());
+    store.dispatch(creatorSelectionActions.selected({ id: "a" }));
+    store.dispatch(creatorSelectionActions.sheetOpening());
+    store.dispatch(creatorSelectionActions.selected({ id: "a" }));
+    expect(sheet()).toBe("opening");
+    store.dispatch(creatorSelectionActions.selected({ id: "b" }));
+    expect(sheet()).toBe("closed");
+    store.dispatch(creatorSelectionActions.sheetOpened());
+    expect(sheet()).toBe("closed");
+  });
+
   // Why: "Edit" pressed twice, or a tap on another item, must not make an
   // open sheet say that it is opening again.
   it("stays open for another item and for a second Edit", () => {

@@ -51,11 +51,15 @@ const creatorSelectionSlice = createSlice({
   initialState: initialCreatorSelectionState,
   reducers: {
     /** A tap selected `id`, or cleared the selection (null), which closes
-     *  the sheet. */
+     *  the sheet. A sheet still on its way was asked for by the item before,
+     *  so another item's tap closes it too; an open one follows. */
     selected(state, action: PayloadAction<{ readonly id: string | null }>) {
       const { id } = action.payload;
+      const another = id !== state.selected;
+      if (id === null || (state.sheet === "opening" && another)) {
+        state.sheet = "closed";
+      }
       state.selected = id;
-      if (id === null) state.sheet = "closed";
     },
     /** "Edit" was pressed: the sheet comes once its code is there. Nothing
      *  without a selection, nor for a sheet that is open. */
