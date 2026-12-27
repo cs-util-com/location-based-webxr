@@ -5,8 +5,7 @@
   library, turns the reply into three.js objects with the library's
   `osm-h3/three` (`cityObjects`), and places them on the globe's
   Earth-centred group through `ecefFromCityAt` (`globe-frame.ts`: the
-  frame at the target, scaled from the library's ruler to the true
-  ellipsoid). A frame recentre therefore moves nothing. Moved out of the
+  frame at the target). A frame recentre therefore moves nothing. Moved out of the
   globe lab (`labs/globe/globe-city.js`) as a pure refactor, so the editor can
   show the full globe.
 - Public API: `createGlobeCity(options)` with `GlobeCityOptions`:

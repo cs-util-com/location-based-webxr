@@ -70,6 +70,7 @@ smoothstep(0, sin 10deg, sunDir.y))`, with the soft Lambert
   `|x2| * |1 - cos(lat1) / cos(lat2)|` (x2: the point's east coordinate in
   the current scene; lat1, lat2: the first and current origins'
   latitudes): about 10 cm at 100 m from a 5 km re-anchor north at 51 degrees.
+  North it is the same with the metres per degree of latitude, about 1 mm there.
   Converting each origin with its own frame's cosine instead jumps the
   pattern by hundreds of metres; a property test shows that variant fails.
 - The footprint is the larger length of the scene xz's screen derivatives,

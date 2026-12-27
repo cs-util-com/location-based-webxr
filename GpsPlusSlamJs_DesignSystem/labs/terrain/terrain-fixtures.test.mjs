@@ -19,16 +19,11 @@ const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 const ALL_PLACES_BUDGET_BYTES = 5_000_000;
 /** Each place's share (the T1 brief: about 1.5 MB or less). */
 const PLACE_BUDGET_BYTES = 1_500_000;
-/**
- * Each place's committed z8 tiles (fixtures/PROVENANCE.md) and their count.
- * Germany's region needs a fourth row (y 80) since the ENU frame took the AR
- * core's metres a degree: its north edge moved about 0.4 km north in
- * degrees, over a tile edge.
- */
+/** Each place's committed z8 tiles (fixtures/PROVENANCE.md) and their count. */
 const PLACES = {
   appalachians: { pattern: /^terrarium\/8\/7[0-2]\/9[7-9]\.png$/, count: 9 },
   alps: { pattern: /^terrarium\/8\/13[3-5]\/(89|9[01])\.png$/, count: 9 },
-  germany: { pattern: /^terrarium\/8\/13[3-5]\/8[0-3]\.png$/, count: 12 },
+  germany: { pattern: /^terrarium\/8\/13[3-5]\/8[1-3]\.png$/, count: 9 },
 };
 
 /** Every file under a directory, as posix paths relative to FIXTURES. */

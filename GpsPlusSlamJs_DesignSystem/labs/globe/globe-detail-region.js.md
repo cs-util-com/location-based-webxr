@@ -22,6 +22,8 @@
       - `failed`, with `message` (no tile loaded, a worker error, or a
         target that is not a finite position).
 - Invariants & assumptions:
+  - The grid carries the metres per degree of the frame its posts were placed
+    in (`metresPerDegreeAt` at the region's centre); the shader maps by them.
   - The page loads this module with a dynamic import, and only for the
     relief. Its worker reads the Osm library, which the globe's boot
     graph must not (`build-lookdev.test.mjs`).

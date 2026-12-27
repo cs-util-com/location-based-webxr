@@ -32,9 +32,9 @@ describe("flatFrameAt", () => {
   // The sidecar says how wrong they can be there. The first number is what two
   // fields can disagree by, the second is how far off both are.
   it.each([
-    [0, 0.001, 10.1],
-    [50, 0.65, 7.7],
-    [70, 1.5, 16.7],
+    [0, 0.001, 0.001],
+    [50, 0.65, 0.33],
+    [70, 1.49, 0.75],
   ])("is off by little at 3,000 m and %d degrees", (lat, planes, earth) => {
     const here = { lat, lng: 8 };
     const plane = flatFrameAt(here);
