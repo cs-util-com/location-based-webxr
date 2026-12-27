@@ -70,6 +70,7 @@ const PLATE_KEYS = [
  *    from the other side: a closed `highway` way is a LineString, so filling it would
  *    put a blob where a ribbon belongs.
  *  - **`man_made=bridge`**, drawn with the roads it carries.
+ *    Nothing draws it on flat ground, where no height says how it lies.
  */
 export function isPlateArea(tags: OsmTags): boolean {
   if (tags["building"] !== undefined) return false;

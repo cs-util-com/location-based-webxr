@@ -213,7 +213,7 @@ export function levelDecks(
     deckOf(inPieces(points), {
       half: (isRoad(way) ? roadWidthM(way.tags) : TRACK_WIDTH_M) / 2,
       // WITHOUT THE TAG a bridge is one level up.
-      layer: Number.parseInt(way.tags["layer"] ?? "", 10) || 1,
+      layer: Number.parseInt(way.tags["layer"] ?? "1", 10) || 0,
     }),
   );
   for (const deck of decks) {
@@ -323,7 +323,9 @@ export function buildBridgeSurfaces(
     for (const triangle of surfaceFor?.(feature) ?? []) {
       const [a, b, c] = triangle as [DeckCorner, DeckCorner, DeckCorner];
       const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-      if (Math.abs(area) < 1e-6) continue;
+      // NOT where the ground under its way is not known.
+      const isKnown = Number.isFinite(a.height + b.height + c.height);
+      if (!isKnown || Math.abs(area) < 1e-6) continue;
       const [first, second] = area > 0 ? [2, 1] : [1, 2];
       const corners = triangle.map(({ x, y, height }) =>
         builder.vertex(x, height - SURFACE_DROP_M, y, 0, 1, 0),

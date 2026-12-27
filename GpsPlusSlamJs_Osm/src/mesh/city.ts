@@ -728,9 +728,7 @@ function cityRoads(
   );
   const ribbons = kept(allRibbons);
   const rankStepM = ground.rankStepM ?? ROAD_RANK_STEP_M;
-  const onRoads = context.markings
-    ? roadsGround(allRibbons, ground, bridges)
-    : undefined;
+  const onRoads = roadsGround(allRibbons, ground, bridges);
   const areas = context.markings
     ? kept(
         buildPedestrianAreas(all, {

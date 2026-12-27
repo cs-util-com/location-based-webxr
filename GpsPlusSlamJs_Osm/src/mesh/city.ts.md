@@ -127,7 +127,7 @@ mitreLimit? }`:
 - **Bridges**: `buildCity` settles their decks once
   ([`withBridgeDecks`](bridge-decks.ts.md)) and gives every builder the same
   ground. A `ground` that has `heightFor` already is taken as it is.
-  - With the markings on, each bridge gets its closed surface in the road
+  - Over a sampled ground each bridge gets its closed surface in the road
     chunks: the parts its ways bring
     ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)) and its mapped outline, in
     the colour of a road without a class, with an underside. The outline lies

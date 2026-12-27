@@ -84,5 +84,7 @@ const surfaces = buildBridgeSurfaces(features, ground);
 underside, the ways above it between banks of two heights, one height in the
 middle and the old one at the banks, two bridges that stay two, layers the
 heights deny, a street without headroom, one way alone and flat ground, the
-order, two cells, and mapped outlines (rim, crossing bridge, none without a
-way, none for a building).
+order, two cells, the zebra crossings off, and mapped outlines (rim, crossing bridge, none without a
+way, none for a building). `bridge-surfaces.property.test.ts`: random ways side
+by side, on any layer, with unknown ground under some: finite vertices, the same
+in any order, and at the banks where they were.

@@ -5,6 +5,7 @@ import { withBridgeDecks } from "./bridge-decks.js";
 import { buildCity } from "./city.js";
 import { enuFrameAt } from "./enu.js";
 import type { MeshData } from "./mesh-data.js";
+import { buildRoads } from "./roads.js";
 
 /**
  * WHY THESE TESTS MATTER. The ways of a bridge are drawn apart, and between
@@ -81,6 +82,20 @@ const drawn = (
     { window, roads: true, ...options },
   ).roads.map((chunk) => chunk.mesh);
 
+/** The ways alone, without what joins them. */
+const waysOnly = (
+  features: readonly OsmFeature[],
+  groundHeightM: typeof river | "flat" = river,
+): MeshData[] =>
+  buildRoads(
+    features,
+    groundHeightM === "flat"
+      ? { frame }
+      : withBridgeDecks({ frame, groundHeightM }, features),
+  ).map(({ mesh }) => mesh);
+const triangles = (meshes: readonly MeshData[]): number =>
+  meshes.reduce((sum, { triangleCount }) => sum + triangleCount, 0);
+
 describe("the ways side by side on a bridge", () => {
   it("lie on one surface from edge to edge, with the tram, from below too", () => {
     // Road to y = 3, tram from 7.5 to 10.5, path from 14 to 16.
@@ -104,11 +119,11 @@ describe("the ways side by side on a bridge", () => {
     // WHY: each way was settled between its own ends, up to metres apart.
     const pair = [across(ROAD, 0), across(ROAD, 9)];
     const all = drawn(pair, uneven);
-    const ribbons = drawn(pair, uneven, { roads: { markings: false } });
+    const ribbons = waysOnly(pair, uneven);
     for (let x = -99.5; x < 100; x += 3.3) {
       for (const y of [-2.9, 0, 2.9, 6.1, 9, 11.9]) {
         const top = Math.max(...heightsOver(all, x, y));
-        expect(top).toBe(Math.max(...heightsOver(ribbons, x, y)));
+        expect(top).toBeCloseTo(Math.max(...heightsOver(ribbons, x, y)), 5);
       }
       expect(heightsOver(all, x, 4.5)).not.toEqual([]);
     }
@@ -167,6 +182,7 @@ describe("the ways side by side on a bridge", () => {
     const others = [
       across(ROAD, 12.5),
       across({ ...ROAD, layer: "2" }, 8),
+      across({ ...ROAD, layer: "0" }, 8),
       way(ROAD, [
         [0, 4],
         [0, 80],
@@ -210,12 +226,19 @@ describe("the ways side by side on a bridge", () => {
 
   it("change nothing of a bridge with one way, nor on flat ground", () => {
     const one = [across(ROAD, 0)];
-    const alone = { roads: { markings: false } };
-    expect(drawn(one)).toEqual(drawn(one, river, alone));
+    expect(triangles(drawn(one))).toBe(triangles(waysOnly(one)));
     const pair = [across(ROAD, 0), across(ROAD, 9)];
-    const flat = (roads: object) =>
-      buildCity(pair, { frame }, { window, roads }).roads;
-    expect(flat({})).toEqual(flat({ markings: false }));
+    const flat = buildCity(pair, { frame }, { window, roads: true }).roads;
+    expect(triangles(flat.map(({ mesh }) => mesh))).toBe(
+      triangles(waysOnly(pair, "flat")),
+    );
+  });
+
+  it("lie on it without the paint too", () => {
+    // WHY: who turns the zebra crossings off does not ask for a bridge in strips.
+    const unpainted = { roads: { markings: false } };
+    const meshes = drawn([across(ROAD, 0), across(ROAD, 9)], river, unpainted);
+    expect(heightsOver(meshes, 1, 4.5)).not.toEqual([]);
   });
 
   it("lie the same in whatever order they come", () => {
@@ -271,8 +294,7 @@ describe("a bridge mapped by its outline", () => {
     const beside = across(ROAD, 30);
     expect(heightsOver(drawn([beside, outline]), 1, 7)).toEqual([]);
     const part = { ...outline, tags: { ...outline.tags, building: "yes" } };
-    const alone = { roads: { markings: false } };
     const all = [across(ROAD, 0), part];
-    expect(drawn(all)).toEqual(drawn(all, river, alone));
+    expect(triangles(drawn(all))).toBe(triangles(waysOnly(all)));
   });
 });
