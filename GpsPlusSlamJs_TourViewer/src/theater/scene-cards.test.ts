@@ -436,6 +436,102 @@ describe("a file that was sent", () => {
   });
 });
 
+describe("a scene of another version", () => {
+  // Why these tests matter: it is deleted without anybody having seen what is
+  // in it. Only the one that was asked about may go, and only once asked.
+  const FOREIGN = "0000000zz-0001";
+  const files = async () => (await bed.disk.list(FOREIGN)).files;
+  async function withForeign(text = '{"version":99}'): Promise<void> {
+    phone.page.die();
+    await bed.disk.write(`${FOREIGN}/play.json`, text);
+    await openPage();
+    expect(idsListed()).toContain(FOREIGN);
+  }
+
+  it("is deleted after one question, and no other one with it", async () => {
+    await perform();
+    const mine = page().sceneId;
+    await withForeign();
+    director.cards.askToDelete(FOREIGN);
+    expect(page().askingId).toBe(FOREIGN);
+    expect(await files()).toEqual(["play.json"]);
+    await director.confirm();
+    expect(page()).toMatchObject({
+      ...{ askingId: null, busy: null, sceneId: mine },
+      ...{ said: "The scene is deleted.", reason: null },
+    });
+    expect(idsListed()).toEqual([mine]);
+    expect((await bed.disk.list("")).folders).toEqual([mine]);
+  });
+
+  it("stays when the answer is no", async () => {
+    await withForeign();
+    director.cards.askToDelete(FOREIGN);
+    director.ask(null);
+    await director.confirm();
+    expect(await files()).toEqual(["play.json"]);
+  });
+
+  it("is the only kind that is asked about", async () => {
+    await perform();
+    await director.cards.begin();
+    const [other] = page().scenes!.filter(
+      (one) => one.sceneId !== page().sceneId,
+    );
+    director.cards.askToDelete(other!.sceneId);
+    expect(page().askingId).toBeNull();
+  });
+
+  it("stays while another tab has it open, which is said", async () => {
+    await withForeign();
+    const other = bed.page();
+    let close = (): void => undefined;
+    void other.locks.request(`theater/${FOREIGN}`, {}, () => {
+      return new Promise<void>((go) => (close = go));
+    });
+    director.cards.askToDelete(FOREIGN);
+    await director.confirm();
+    expect(page().reason).toMatch(/open in another tab/);
+    // It can be tried again there.
+    expect(page().askingId).toBe(FOREIGN);
+    expect(await files()).toEqual(["play.json"]);
+    close();
+    await settled();
+    await director.confirm();
+    expect(page().said).toBe("The scene is deleted.");
+  });
+
+  it("stays when this page can open it by now", async () => {
+    await withForeign();
+    director.cards.askToDelete(FOREIGN);
+    const play = { version: 2, playId: "p", name: "Back" };
+    const text = JSON.stringify({ ...play, cast: [], takes: [], clips: [] });
+    await bed.disk.write(`${FOREIGN}/play.json`, text);
+    await director.confirm();
+    expect(page()).toMatchObject({ askingId: null, said: null });
+    expect(page().reason).toMatch(/was not deleted/);
+    expect(await files()).toEqual(["play.json"]);
+  });
+
+  it("stays when the disk refuses, and says so", async () => {
+    await withForeign();
+    phone.page.failOf = /create .*scene-deleted/;
+    director.cards.askToDelete(FOREIGN);
+    await director.confirm();
+    expect(page().reason).toBe("The scene could not be deleted. Try again.");
+    expect(page()).toMatchObject({ busy: null, askingId: FOREIGN });
+  });
+
+  it("is not opened any more when some of its files stay", async () => {
+    await withForeign();
+    phone.page.failOf = /remove .*play/;
+    director.cards.askToDelete(FOREIGN);
+    await director.confirm();
+    expect(page().said).toMatch(/^The scene is deleted. Some of its files/);
+    expect(idsListed()).not.toContain(FOREIGN);
+  });
+});
+
 it("asks nothing and shows nothing more once AR begins", async () => {
   await perform();
   director.cards.more(true);

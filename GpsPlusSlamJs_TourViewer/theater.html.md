@@ -10,6 +10,7 @@ Act out a scene with a phone: one person plays a character with their voice and 
   - "Start AR" stays at the lower edge, the only filled button. Below it the page asks for headphones once somebody plays along: without them the microphone hears those takes, and the first voice is in the second one's take as well.
   - The card draws who plays and when, and says whether there is a copy of the scene and whether something changed since. "Save a copy" is beside that.
   - "New scene" and "Open a file" are above the tiles. A file becomes a new scene beside the others and is open at once.
+  - A scene that another version of this page made cannot be opened. It can be deleted from the list, after one question.
   - Behind the three dots: the name, what a copy holds, the log, and what can be deleted.
   - The first time there is nothing but what the page is for and the ways to begin. When the scenes on the phone cannot be read, it says so and offers another try.
 - In AR: put the stage on the floor, tap a name on the strip, record, watch, keep. Then the next character, while the ones before play along.

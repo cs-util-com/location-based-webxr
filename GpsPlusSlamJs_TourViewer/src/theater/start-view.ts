@@ -82,6 +82,9 @@ export interface TileView {
   readonly marks: readonly string[];
   readonly isDisabled: boolean;
 }
+  /** Deletes a scene that this page cannot open and never will: what the
+   *  button is called; `null` for any other one, which can be opened first. */
+  readonly deletes: string | null;
 
 export interface CardView {
   /** What the page has:
@@ -396,6 +399,20 @@ function isBare({ theater, page }: PageRootState): boolean {
 }
 
 /** Whether it may be the first visit: only the list tells, and that is on its
+/** The same for a scene of the list, which is not open and of which only its
+ *  name in the list is known. */
+function listedQuestion(s: PageRootState, title: string): QuestionView {
+  const isUsable = s.page.scene.is !== "opening";
+  return {
+    title: titleOfQuestion("scene", title),
+    text: "This deletes the whole scene, with all recordings in it. Another version of this page made it, so this one cannot show what is in it or save a copy. This cannot be undone.",
+    copied: "",
+    zip: null,
+    yes: startButton(s, "listed", ["Delete for good", "Deleting"], isUsable),
+    no: startButton(s, null, ["Keep it", ""], isUsable),
+  };
+}
+
  *  way. */
 const isUnknown = (s: PageRootState): boolean =>
   s.page.scenes === null && s.page.unlisted === null && isBare(s);
@@ -536,6 +553,7 @@ function notesOf(s: PageRootState): string[] {
   return [
     kept + waiting + unusable + refused === 0 ? "Nothing is recorded yet." : "",
     waiting > 0 ? `${notKept(waiting)} yet. ${MORE_IN_AR}` : "",
+    deletes: isOtherVersion ? `Delete ${titleOf(all, scene, nowMs)}` : null,
     unusable > 0 ? lostNote(unusable) : "",
     refused > 0 ? refusedNote(refused) : "",
     s.page.hasAr === false ? NO_AR : "",
@@ -716,6 +734,7 @@ export function startView(
     does: isStuck ? "retry" : "start",
     start: mainButton(s, isStuck),
     hint: isNext ? headphones(s) : "",
+  const askedOf = s.page.scenes?.find((o) => o.sceneId === s.page.askingId);
     others: others.map((one) => tileOf(s, all, one, nowMs)),
     unlisted: unlistedOf(s),
     ...waysOf(s),
@@ -729,7 +748,12 @@ export function startView(
             unnamed: dayAndTime(mine.madeAtMs, nowMs),
           }
         : null,
-    question: asking === null ? null : questionOf(s, asking, title, card),
+    question:
+      asking !== null
+        ? questionOf(s, asking, title, card)
+        : askedOf === undefined
+          ? null
+          : listedQuestion(s, titleOf(all, askedOf, nowMs)),
     // It tells why a scene does not open, too.
     log: startButton(s, "log", ["Save the log", "Writing the log"], true),
     wantsLog:

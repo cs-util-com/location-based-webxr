@@ -6,7 +6,6 @@
  * Sidecar: `scene-store.ts.md`.
  */
 
-import { holdLock } from "gps-plus-slam-app-framework/storage/save-target";
 import { NEW_SCENE } from "../theater-document";
 import {
   LOG_FILE,
@@ -18,10 +17,8 @@ import {
 import { OtherVersion, playText } from "./play-file";
 import type { SceneFiles } from "./scene-files";
 import {
-  DELETED_FILE,
   IMPORTING_FILE,
   isSceneId,
-  markIn,
   nameAfter,
   PLAY_FILE,
   playInFolder,
@@ -33,12 +30,15 @@ import {
   type ListedScene,
   type WhereOpen,
 } from "./scene-list";
+import {
+  createSceneRemoval,
+  LOCKS,
+  NoLocks,
+  type Removal,
+  type SceneLocks,
+} from "./scene-removal";
 import { watchWrites } from "./scene-writes";
 import { errorFields, type TheaterLog } from "./theater-log";
-
-/** Without `query` nobody knows which scenes another tab has. */
-export type SceneLocks = Pick<LockManager, "request"> &
-  Partial<Pick<LockManager, "query">>;
 
 interface TheaterStoreOptions {
   readonly files: SceneFiles;
@@ -56,10 +56,6 @@ interface TheaterStoreOptions {
   readonly random?: () => number;
 }
 
-/** Without an answer to who has a scene open no scene is touched. The message
- *  can be shown. */
-export class NoLocks extends Error {}
-
 export interface HeldScene extends OpenScene {
   /** Lets another tab have the scene; this page writes nothing of it any
    *  more. One in which there is nothing is deleted. Rejects, and keeps it,
@@ -70,12 +66,6 @@ export interface HeldScene extends OpenScene {
    *  nothing more. */
   remove(): Promise<Removal>;
 }
-
-/** What became of a scene that was to be deleted. `left`: it is not opened
- *  any more; some of its files are still on the disk, and go when a scene is
- *  opened the next time. `unsure`: the disk did not say whether it counts as
- *  deleted. None of its files are gone, and it may be opened again. */
-type Removal = "gone" | "left" | "unsure";
 
 /** A scene is opened in place of `from`, the one this page has: all of that
  *  one is on the disk and it is let go of before the answer. When anything
@@ -103,9 +93,10 @@ export interface TheaterStore {
   importFile(file: Blob, signal?: AbortSignal): Promise<ImportOutcome>;
 }
 
-const LOCKS = "theater/";
 /** Holds the name of the scene that was opened last. */
 const LAST_USED_FILE = "last-used";
+
+export { NoLocks, type SceneLocks };
 
 /** A scene that was read, and the log file it had. */
 interface ReadScene {
@@ -124,6 +115,11 @@ export function createTheaterStore({
   random = Math.random,
 }: TheaterStoreOptions): TheaterStore {
   const writes = watchWrites(files, log, onTrouble);
+  const { hold, isMarked, markDeleted, clear } = createSceneRemoval({
+    files,
+    locks,
+    log,
+  });
   const newName = (names: Iterable<string>): string =>
     nameAfter(names, now(), random());
   let hasAsked = false;
@@ -180,10 +176,6 @@ export function createTheaterStore({
 
   const sceneIds = async (): Promise<string[]> =>
     (await files.list("")).folders.filter(isSceneId).sort();
-
-  /** Whether the folder is a scene that was deleted or that is not whole. */
-  const isMarked = async (sceneId: string): Promise<boolean> =>
-    markIn((await files.list(sceneId)).files) !== undefined;
 
   /** The scene that was opened last, as far as anybody knows. */
   async function lastUsed(): Promise<string | null> {
@@ -258,66 +250,6 @@ export function createTheaterStore({
       onTake: askToPersist,
     });
     return { opened, earlierLog };
-  }
-
-  /** The scene against other tabs. */
-  const hold = (sceneId: string): ReturnType<typeof holdLock> =>
-    holdLock(locks, sceneId, { prefix: LOCKS, withoutLocks: "refuse" });
-
-  const markOf = (sceneId: string): string => `${sceneId}/${DELETED_FILE}`;
-
-  /** From here on the scene counts as deleted. Rejects when it surely does
-   *  not. `false` when that is not known: a mark nobody can look at or take
-   *  away may be there, and what is recorded in a marked scene would be
-   *  deleted with it. */
-  async function markDeleted(sceneId: string): Promise<boolean> {
-    const mark = markOf(sceneId);
-    try {
-      await files.write(mark, "");
-      return true;
-    } catch (e) {
-      // A file that was made and not written says as much.
-      const isThere = await isMarked(sceneId).catch(() => null);
-      const isGone =
-        isThere === null
-          ? await files.remove(mark).then(
-              () => true,
-              () => false,
-            )
-          : !isThere;
-      if (isGone) throw e;
-      return isThere === true;
-    }
-  }
-
-  /** Deletes what a marked scene still has, as far as the disk lets it, the
-   *  mark last. One without a mark gets it before anything goes, or the next
-   *  page would open what is left. */
-  async function clear(sceneId: string): Promise<Removal> {
-    let result = "unsure" as Removal;
-    const attempt = async (step: () => Promise<void>): Promise<void> => {
-      try {
-        await step();
-      } catch (e) {
-        if (result === "gone") result = "left";
-        log.add("error", errorFields("delete the scene", e));
-      }
-    };
-    await attempt(async () => {
-      const { folders, files: names } = await files.list(sceneId);
-      const mark = markIn(names);
-      const isBegun = folders.length + names.length > 0;
-      if (mark === undefined && isBegun) {
-        await files.write(markOf(sceneId), "");
-      }
-      result = "gone";
-      for (const name of [...folders, ...names]) {
-        if (name === mark) continue;
-        await attempt(() => files.remove(`${sceneId}/${name}`));
-      }
-    });
-    if (result === "gone") await attempt(() => files.remove(sceneId));
-    return result;
   }
 
   /** The same for one that was seen with a mark and that nobody has open.

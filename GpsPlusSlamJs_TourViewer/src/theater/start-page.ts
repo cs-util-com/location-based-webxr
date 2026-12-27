@@ -116,11 +116,24 @@ export function createStartPage(
       button,
       onTap(() => void cards.open(sceneId)),
     );
+    const remove = doc.createElement("button");
+    remove.type = "button";
+    remove.className = "btn btn--prose";
+    remove.textContent = "Delete";
+    hear(
+      remove,
+      onTap(() => cards.askToDelete(sceneId)),
+    );
     item.append(button);
     const line = (tag: string, className: string, text: string) =>
       Object.assign(doc.createElement(tag), { className, textContent: text });
     const draw = whenChanged((view: TileView) => {
-      button.disabled = view.isDisabled;
+      button.disabled = remove.disabled = view.isDisabled;
+      if (view.deletes === null) remove.remove();
+      else {
+        remove.setAttribute("aria-label", view.deletes);
+        item.append(remove);
+      }
       const lines = [
         line("strong", "", view.title),
         line("span", "length", view.length),

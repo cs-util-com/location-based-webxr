@@ -935,6 +935,40 @@ describe("files", () => {
   });
 });
 
+describe("a scene of another version in the list", () => {
+  // Why this test matters: it cannot be opened, so the button behind the dots
+  // is never about it. Its own one must not open it, nor delete at once.
+  it("is deleted from there, after one question", async () => {
+    phone.page.die();
+    const id = "0000000zz-0001";
+    await bed.disk.write(`${id}/play.json`, '{"version":99}');
+    await openPage();
+    await arrived();
+    expect(tiles()).toHaveLength(1);
+    const remove = [...document.querySelectorAll("#tiles button")].at(-1)!;
+    expect(remove.textContent).toBe("Delete");
+    expect(remove.getAttribute("aria-label")).toMatch(/^Delete ./);
+    settle();
+    (remove as HTMLButtonElement).click();
+    expect(sheet().open).toBe(true);
+    expect($("#question-title").textContent).toMatch(/^Delete ".*"\?$/);
+    expect((await bed.disk.list(id)).files).toEqual(["play.json"]);
+    tap("Delete for good");
+    await arrived();
+    await vi.waitFor(() => expect(sheet().open).toBe(false));
+    expect(tiles()).toEqual([]);
+    expect($("#status").textContent).toBe("The scene is deleted.");
+  });
+
+  it("is the only one with such a button", async () => {
+    await perform();
+    await arrived();
+    tap("New scene");
+    await vi.waitFor(() => expect(tiles()).toHaveLength(1));
+    expect(document.querySelectorAll("#tiles button")).toHaveLength(1);
+  });
+});
+
 describe("the scenes on the page", () => {
   const stages = () => document.querySelectorAll("#card .stage").length;
 

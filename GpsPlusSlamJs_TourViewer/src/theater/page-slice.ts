@@ -26,7 +26,15 @@ export type Deletes = "bin" | "lost" | "scene";
 
 /** One thing at a time, each started by a tap. */
 type BusyWith =
-  "starting" | "microphone" | "zip" | "log" | "writes" | "scenes" | Deletes;
+  | "starting"
+  | "microphone"
+  | "zip"
+  | "log"
+  | "writes"
+  | "scenes"
+  /** A scene of the list is deleted. */
+  | "listed"
+  | Deletes;
 
 /** What the page is on its way to: a scene, a new one, or what is in a file.
  *  `isCalledOff`: the person does not want the file any more. `isTaken`: its
@@ -89,6 +97,9 @@ interface PageState {
   /** What the person is asked whether to delete. */
   readonly asking: Deletes | null;
   /** Why something is not on the disk; `null` when everything is. */
+  /** The scene of the list, made by another version of this page, about which
+   *  the person is asked that. */
+  readonly askingId: string | null;
   readonly trouble: string | null;
   /** The browser may clear the recordings, and nobody has been told. */
   readonly mayBeCleared: boolean;
@@ -164,6 +175,7 @@ const initialState: PageState = {
   mayBeCleared: false,
   takes: {},
   lengths: {},
+  askingId: null,
   silent: [],
   onFloor: null,
   hasSurface: false,
@@ -249,6 +261,7 @@ const pageSlice = createSlice({
     /** The name as far as it is written, or none is written any more. */
     nameWritten: (s, { payload }: PayloadAction<string | null>) => ({
       ...s,
+      askingId: null,
       nameDraft: payload,
     }),
     /** Something to be told that is no failure. */
@@ -296,6 +309,17 @@ const pageSlice = createSlice({
       isCutOff: false,
       said: null,
     }),
+      askingId: null,
+      hasMore: false,
+      reason: null,
+      isCutOff: false,
+      said: null,
+    }),
+    /** Asks whether to delete this scene of the list. */
+    askedOfListed: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      asking: null,
+      askingId: payload,
     /** These are deleted. */
     unusableGone: (s, { payload }: PayloadAction<readonly string[]>) => ({
       ...s,

@@ -439,6 +439,7 @@ html:has(#start-page:not([hidden])) {
 }
 #tiles li {
   display: grid;
+  gap: 6px;
 }
 .tile {
   --stage: 92px;

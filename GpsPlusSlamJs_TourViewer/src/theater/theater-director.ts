@@ -31,6 +31,7 @@ import { createSpeechEditor, type SpeechEditor } from "./speech-editor";
 import { createSceneCards, type SceneCards } from "./scene-cards";
 import { createSceneKeeper, type SceneShelf } from "./scene-keeper";
 import { createScenePlayer, type ScenePlayer } from "./scene-player";
+import { createSceneRemoval } from "./scene-removal";
 import { createTakeMaker, micWords, type TakeMaker } from "./take-maker";
 import type { TheaterDevice } from "./theater-device";
 import { createTheaterLog, errorFields } from "./theater-log";
@@ -289,6 +290,12 @@ export function createTheaterDirector(
 
   const cards = createSceneCards({
     shelf: keeper.scenes,
+    async remove(sceneId) {
+      const { locks } = device;
+      const files = await device.files();
+      return createSceneRemoval({ files, locks, log }).removeForeign(sceneId);
+    },
+    log,
     state: getState,
     dispatch,
   });
@@ -669,7 +676,8 @@ export function createTheaterDirector(
       dispatch(pageActions.asked(what));
     },
     async confirm() {
-      const { asking } = getState().page;
+      const { asking, askingId } = getState().page;
+      if (askingId !== null) return cards.deleteAsked();
       await keeper.confirm();
       if (asking !== null) await cards.refresh();
     },

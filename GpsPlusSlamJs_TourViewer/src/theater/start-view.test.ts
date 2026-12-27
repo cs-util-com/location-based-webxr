@@ -606,6 +606,31 @@ describe("the scenes of the phone", () => {
   });
 
   it("lets no scene be tapped while the page opens one by itself", () => {
+  // Why this test matters: it cannot be opened, and so not deleted there. It
+  // would stand in the list for good.
+  it("can be deleted there only when this page can never open them", () => {
+    const foreign = { ...listed(OLD, null, "no"), isOtherVersion: true };
+    const all = [foreign, listed(HERE, null, "no")];
+    const { others } = view(withOthers([foreign]));
+    expect(others[0]?.deletes).toMatch(/^Delete ./);
+    const away = view(withOthers([listed(OLD, null, "no")]));
+    expect(away.others[0]?.deletes).toBeNull();
+    const steps = [pageActions.askedOfListed(OLD)];
+    const { question } = view(withOthers(all, undefined, { steps }));
+    expect(question).toMatchObject({
+      title: `Delete "${others[0]!.title}"?`,
+      copied: "",
+      zip: null,
+      yes: { label: "Delete for good", isDisabled: false },
+      no: { label: "Keep it" },
+    });
+    expect(question!.text).toMatch(/cannot show what is in it/);
+    const after = [...steps, pageActions.asked(null)];
+    expect(view(withOthers(all, undefined, { steps: after })).question).toBe(
+      null,
+    );
+  });
+
     // Why this test matters: a tile that looks alive and does nothing is
     // tapped again and again.
     const opening = pageActions.sceneChanged({ scene: { is: "opening" } });
