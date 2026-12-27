@@ -112,7 +112,8 @@ interface TheaterActor {
 
 /** An actor that was taken out of the play. */
 interface RemovedActor extends TheaterActor {
-  /** Where among the actors it comes back. */
+  /** Where among the actors it comes back. Whoever is there only for a take
+   *  that waits is not counted. */
   readonly place: number;
 }
 
@@ -229,7 +230,12 @@ export interface SceneStep {
   readonly actorId: string;
   /** Whether the actor is in the play: of `add` and `remove`, and of the keep
    *  of a take whose actor had been removed. */
-  readonly plays?: { readonly from: boolean; readonly to: boolean };
+  readonly plays?: {
+    readonly from: boolean;
+    readonly to: boolean;
+    /** Of `keep`: the place the actor had while removed, for the undo. */
+    readonly place?: number;
+  };
   /** Of `rename` and `figure`. */
   readonly part?: { readonly from: Part; readonly to: Part };
   /** Of `height` and `neck`. */
@@ -260,8 +266,8 @@ export interface TheaterDocumentState {
    *  stores that has to store this too. */
   readonly draft: WaitingTake | null;
   /** The actor of `draft` had been removed, and is back only as long as nobody
-   *  has decided. */
-  readonly isGuest?: true;
+   *  has decided: with this place it is removed again. */
+  readonly guestPlace?: number;
   /** The last step at the end. */
   readonly past: readonly SceneStep[];
   /** The step to do again next at the end. */
@@ -935,15 +941,45 @@ function bringActor({ scene }: Doc, actorId: string): void {
   if (scene.removed.length === 0) delete scene.removed;
 }
 
-/** Takes an actor out of the play. Fine for one that is out. */
-function removeActor({ scene }: Doc, actorId: string): void {
-  const place = scene.actors.findIndex((one) => one.actorId === actorId);
-  const [actor] = place < 0 ? [] : scene.actors.splice(place, 1);
+/** Takes an actor out of the play, to come back at `place`: where it is now,
+ *  unless it was removed before. Fine for one that is out. */
+function removeActor({ scene }: Doc, actorId: string, was?: number): void {
+  const at = scene.actors.findIndex((one) => one.actorId === actorId);
+  const [actor] = at < 0 ? [] : scene.actors.splice(at, 1);
   if (actor === undefined) return;
+  const place = was ?? at;
   // In an order that does not tell what was undone in between.
   scene.removed = [...(scene.removed ?? []), { ...actor, place }].sort(
     (a, b) => (a.actorId < b.actorId ? -1 : 1),
   );
+}
+
+/** Has the actor of the take that waits in the play, for as long as it does. */
+function bringGuest(s: Doc): void {
+  const { removed = [] } = s.scene;
+  const guest = removed.find((one) => one.actorId === s.draft?.actorId);
+  if (guest === undefined) return;
+  s.guestPlace = guest.place;
+  bringActor(s, guest.actorId);
+}
+
+/** The play as it is without the take that waits. */
+function removeGuest(s: Doc): void {
+  if (s.draft && s.guestPlace !== undefined) {
+    removeActor(s, s.draft.actorId, s.guestPlace);
+  }
+  delete s.guestPlace;
+}
+
+/** The actor of a step comes or goes, among those who play for good: a place
+ *  that counted a guest would be another one once that is gone. */
+function setPlaying(s: Doc, step: SceneStep, side: "from" | "to"): void {
+  const { actorId, plays } = step;
+  if (plays === undefined) return;
+  removeGuest(s);
+  if (plays[side]) bringActor(s, actorId);
+  else removeActor(s, actorId, plays.place);
+  bringGuest(s);
 }
 
 /** Puts `figure` in place of the one with its id, or adds it. */
@@ -1022,11 +1058,7 @@ function setTimes(
 
 function setSide(s: Doc, step: SceneStep, side: "from" | "to"): void {
   const { actorId, changes, pinned, tuned, cut, times = [], over } = step;
-  if (step.plays?.[side] === true) {
-    bringActor(s, actorId);
-    if (s.draft?.actorId === actorId) delete s.isGuest;
-  }
-  if (step.plays?.[side] === false) removeActor(s, actorId);
+  setPlaying(s, step, side);
   if (step.part) Object.assign(actorOf(s, actorId)!, step.part[side]);
   if (step.figure) setFigure(s, step.figure[side]);
   if (cut !== undefined) takeOf(s, cut.takeId)!.lengthS = cut[side];
@@ -1073,27 +1105,22 @@ const leaving = (
 /** `take` waits, with its actor in the play. */
 function putDraft(s: Doc, take: WaitingTake): void {
   s.draft = take as Draft<WaitingTake>;
-  if (hasActor(s.scene, take.actorId)) return;
-  bringActor(s, take.actorId);
-  s.isGuest = true;
+  bringGuest(s);
 }
 
 /** Nothing waits any more, and an actor that was back for it is gone again.
  *  Returns what waited. */
 function takeDraft(s: Doc): Draft<WaitingTake> | null {
   const { draft } = s;
-  if (draft && s.isGuest) removeActor(s, draft.actorId);
+  removeGuest(s);
   s.draft = null;
-  delete s.isGuest;
   return draft;
 }
 
 /** The scene as a file has it: an actor who is back only while a take of theirs
  *  waits is out in it, for nobody has decided yet. */
 export const sceneToStore = (s: TheaterDocumentState): TheaterScene =>
-  s.isGuest && s.draft
-    ? createNextState(s, (doc) => removeActor(doc, s.draft!.actorId)).scene
-    : s.scene;
+  createNextState(s, removeGuest).scene;
 
 /** Does `step` for the first time; what was undone before is gone. */
 function doStep(s: Doc, step: Draft<SceneStep>): void {
@@ -1262,12 +1289,14 @@ const theaterDocumentSlice = createSlice({
         ...(isAsActed && { asActed: true }),
         status: "deleted",
       });
-      const isBack = s.isGuest === true;
+      const { guestPlace: place } = s;
       takeDraft(s);
       doStep(s, {
         kind: "keep",
         actorId,
-        ...(isBack && { plays: { from: false, to: true } }),
+        ...(place !== undefined && {
+          plays: { from: false, to: true, place },
+        }),
         changes: [
           { takeId, from: "deleted", to: "kept" },
           ...leaving(replaced),
@@ -1502,7 +1531,7 @@ const theaterDocumentSlice = createSlice({
       if (clean === null || fullOf(s) === "actors") return;
       const libraryId = takeLooks(s, looks);
       if (libraryId === null) return;
-      const place = s.scene.actors.length;
+      const place = sceneToStore(current(s)).actors.length;
       const actor = { actorId, libraryId, name: clean, place };
       s.scene.removed = [...(s.scene.removed ?? []), actor];
       const plays = { from: false, to: true };

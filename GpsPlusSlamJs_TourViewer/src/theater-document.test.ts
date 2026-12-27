@@ -19,6 +19,7 @@ import {
   MOST_ACTORS,
   NEW_SCENE,
   parseTheaterScene,
+  sceneToStore,
   takesReplacedBy,
   theaterDocumentActions as act,
   theaterDocumentReducer as reduce,
@@ -1728,6 +1729,58 @@ describe("who plays", () => {
     // An undo of the removal while the take waits brings the actor for good.
     const back = run([act.undone(), act.takeDropped()], asked);
     expect(back.scene.actors).toEqual(NEW_SCENE.actors);
+  });
+
+  // Why this test matters: an undo gives the play of before, and the order of
+  // the actors is part of it. Whoever is back only for a take in the bin
+  // stands at the end or in the middle of fewer actors, and that was noted as
+  // the place they belong to.
+  describe("and is back only for a take in the bin", () => {
+    const CAST = ["king", "jester", "squirrel"];
+    const out = (actorId: string) => act.actorRemoved({ actorId });
+    const undos = (n: number) => Array.from({ length: n }, () => act.undone());
+    const gone = run([
+      ...dropped(take("a", { actorId: "squirrel" })),
+      ...[out("squirrel"), out("king")],
+    ]);
+    const asked = run([act.takeBroughtBack()], gone);
+
+    it("leaves again for the place it had", () => {
+      expect(idsIn(asked)).toEqual(["jester", "squirrel"]);
+      const s = run([act.takeDropped()], asked);
+      expect(s).toEqual(gone);
+      expect(idsIn(run(undos(2), s))).toEqual(CAST);
+    });
+
+    it("is stored with the place it had", () => {
+      expect(sceneToStore(asked)).toEqual({ ...gone.scene, takes: [] });
+    });
+
+    it("has that place again when the keep of its take is undone", () => {
+      const keep = act.takeKept({ takeId: "a" });
+      const s = run([keep, act.undone()], asked);
+      expect(s.scene.removed).toEqual(gone.scene.removed);
+      expect(idsIn(run(undos(2), s))).toEqual(CAST);
+      const again = run([act.redone(), act.undone()], s);
+      expect(idsIn(run(undos(2), again))).toEqual(CAST);
+    });
+
+    it("counts for nobody who comes or goes in the meantime", () => {
+      // The king waits before the jester, who goes, and comes back.
+      const first = run([
+        ...dropped(take("a")),
+        ...[out("king"), out("jester"), act.undone()],
+        ...[act.takeBroughtBack(), act.redone()],
+      ]);
+      expect(idsIn(first)).toEqual(["king", "squirrel"]);
+      const s = run([act.takeDropped(), act.undone()], first);
+      expect(idsIn(s)).toEqual(["jester", "squirrel"]);
+      expect(idsIn(run([act.undone()], s))).toEqual(CAST);
+      // The jester comes back while the king waits.
+      const other = run([act.undone()], first);
+      expect(idsIn(other)).toEqual(CAST);
+      expect(idsIn(run([act.takeDropped()], other))).toEqual(idsIn(s));
+    });
   });
 
   it("changes the name and the figure of an actor, each as one step", () => {
