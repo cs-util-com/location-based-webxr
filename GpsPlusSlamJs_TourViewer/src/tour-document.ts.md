@@ -272,6 +272,10 @@ appliedDeletions, stationsAtStart, inPlaceAt? })`, `saveEnded({ generation, erro
     history position of the view the save's snapshot took) becomes
     `save.inPlaceAt`; without it (a download, the phone's Finish) that is
     null.
+  - Known limit: an item placed here and moved into a story while the write
+    ran is in the written file free, and no deletion says that it left. The
+    document then holds it twice, which no save can write (pinned as an
+    expected failure in `draft-shared-behaviour.test.ts`).
 - The page's save slot (the desktop page, `editor/edit-main.ts`):
   `saveClaimed({ by })` (it also takes a due `resave` on: a save claimed
   after a step writes the document as it stands then, or says why it could

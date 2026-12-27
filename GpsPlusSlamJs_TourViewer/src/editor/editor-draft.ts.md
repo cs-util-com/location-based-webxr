@@ -136,9 +136,10 @@ editor's own namespace, one tab at a time.
   - `writes().built(written)` - a save was built: each pending record's version in
     the written manifest (as a reader parses it, `manifestAsRead`) joins its
     base's `written` list; the setting's keep is decided again against the
-    build's value. A deleted item, or one moved into a story, that the written
-    manifest lacks adds `WRITTEN_AWAY`: brought back after a download, it is
-    then not read as deleted elsewhere in the downloaded file. When neither the version nor the removal of an older base
+    build's value. An item that the written manifest lacks (deleted, or in a
+    story there, also when it came back while the save built) adds
+    `WRITTEN_AWAY`: it is then not read as deleted elsewhere in the downloaded
+    file. When neither the version nor the removal of an older base
     lands (`noteDraftBuilt`), the backup notice is given: the built file
     would call an edit made during the build replaced.
   - `writes().landed(written, fileKey)` - an in-place write landed: pending changes
@@ -291,14 +292,14 @@ editor's own namespace, one tab at a time.
   given when it is issued, never looked up when it runs, and is always older,
   so no two queues can wait for each other.
 - **What a key move lets wait** (`moveTo`): a record or the settings wait for
-  the carried files only when they name one, or a reopen would drop them. The
-  rest is the order of a step, read over the saved file (the last build):
+  the carried files only when they name one that the saved file does not list,
+  or a reopen would drop them. The rest is the order of a step, read over the saved file (the last build):
   - the settings wait for the record of an item that stands in a story of that
     file: they take the story's copy away;
   - a deletion waits for the settings: the item may stand in a story there, and
     the deletion alone would take it out of the saved file.
   - A refused write ends each wait. Everything else lands at once.
-  - Known limit: while settings that name a large file wait for its copy, the
+  - Known limit: while settings that name such a file wait for its copy, the
     settings of later steps wait behind them, and with them the items these
     steps moved into a story. What a tab closed then leaves is listed in
     `../tour-document-draft.ts.md`.
@@ -405,7 +406,7 @@ editor's own namespace, one tab at a time.
 - A file brought in is kept as `asset:<id>` (its bytes) beside `assets` (the list of their `TourAsset`s), in that order, before the record naming it (`saveAsset(asset, blob)`, whether both landed; a write that did not land is said as any other: `noBackup("storage")`).
 - `open` reads the list and the bytes, skipping a file the opened manifest lists (its own now). A list that does not read, or a file it names that is missing, is told (`unreadDraft`, once), and an offered record naming a file held nowhere is left out (`objectAssetsHeld`), except a long text whose voice is gone: it is offered with the opened file's narration (`withFiledNarration`), its words kept. `holdsFile(id)` is false for a file whose last write did not land in this open: a key move that carries the file counts as its write, and a close forgets it (the same bytes kept by another tour's draft are held there). The offer carries `files`; with nothing offered they go, and every `asset:` entry the list does not name is removed.
 - `open` copies each file's bytes into memory. The store hands out a snapshot of the entry (`handle.getFile()`), whose reads fail once the entry is removed; a landed save or a key move removes it while the session may still need the bytes (a preview, a save after an undo brings the file back). An entry that is there and does not read ends the draft for this visit (see the invariant on files that cannot be read). The restored photos' pictures are copied the same way (`readDraft`, `draft-persistence.ts`): a restore writes a copied photo's record and picture into the very entry its snapshot read from.
-- A landed save drops the files its manifest lists; a discard drops the offered files this visit did not bring in again; a key move carries them, and its carried records that name a carried file, and its settings (a station's story may name one), wait for the carried files (each still queued at the move, in its own chain): a tab closed mid-move never leaves the new key a record naming a file it lacks. A record naming none, and a deletion, are written at once, so a tab closed while a large file is still being written does not keep them only in the old key.
+- A landed save drops the files its manifest lists; a discard drops the offered files this visit did not bring in again; a key move carries them, and its carried records and settings (a station's story may name a file) that name one the saved file does not list wait for the carried files (each still queued at the move, in its own chain): a tab closed mid-move never leaves the new key a record naming a file that both it and the saved file lack. The other records are written at once, so a tab closed while a large file is still being written does not keep them only in the old key.
 - Tests: `editor-draft.test.ts` ("the files a draft keeps").
 
 ## Examples
@@ -480,7 +481,10 @@ refused write and "Delete it" that ends and lets the lock go; an edit that
 lands while a key move still copies a large file; an item moved into or out of
 a story around a key move, with a crash (seen red: the item gone, or its old
 text back); an item deleted or moved into a story, downloaded and brought back
-(seen red: gone without any crash); an edit of the deleted id
+(seen red: gone without any crash); in `../draft-shared-behaviour.test.ts`
+every kind of story step around a key move (seen red: an item taken out of a
+story while the save built gone, and texts missing until the large file was
+copied); an edit of the deleted id
 before "Delete it" is done; a refused first meta write said, and the backup no
 longer claimed; the pre-save file reopened in this tab right
 after a key move, not "another tab". A

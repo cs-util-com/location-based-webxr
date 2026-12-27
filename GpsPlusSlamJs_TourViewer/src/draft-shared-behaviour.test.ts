@@ -20,6 +20,9 @@
  * creator sees is the same on both. A change of either turns that row
  * red on purpose.
  *
+ * Only the desktop's draft moves to another file, so the table of the steps
+ * that come while it does runs on that page alone.
+ *
  * Faults come from the one memory store (`test-support/memory-draft-stores.ts`):
  * refused writes, a refused meta write, and a crash after any number of
  * landed changes.
@@ -38,6 +41,7 @@ import {
   serializeTourManifest,
   type TourAsset,
   type TourManifest,
+  type TourObject,
   type TourPicture,
   type TourPin,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
@@ -45,7 +49,7 @@ import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 
-import { objectContentKey } from "./authoring-draft.js";
+import { manifestAsRead, objectContentKey } from "./authoring-draft.js";
 import { DRAFT_EDIT_MAKE_AGAIN } from "./draft-edit-gate.js";
 import { createDraftOffer, type DraftOfferView } from "./editor/draft-offer.js";
 import { wireCreatorSetup, type CreatorSetupDom } from "./creator-setup.js";
@@ -53,7 +57,7 @@ import { createEditorDraft } from "./editor/editor-draft.js";
 import { createEditorSession } from "./editor/editor-session.js";
 import { NOT_BACKED_UP } from "./object-editing.js";
 import type { ObjectListHandlers, ObjectListModel } from "./object-list.js";
-import { openTourFile } from "./tour-session.js";
+import { openTourFile, tourFileKeyOfFile } from "./tour-session.js";
 import {
   selectTourDraft,
   tourDraftActions,
@@ -105,6 +109,13 @@ const CAST: TourAsset = {
   height: 2,
 };
 
+/** A large model, for the tours of the key move table. */
+const STATUE: TourAsset = {
+  id: "statue",
+  path: "content/statue.glb",
+  kind: "model",
+};
+
 /** The tour both pages open: `OPENED`, its file listing `CAST`. */
 function openedTour(): TourManifest {
   const manifest = tourOf(OPENED);
@@ -128,9 +139,12 @@ const MOVED: QrGeoPose = {
   rotation: [0, 0, 0, 1],
 };
 
-async function tourFile(): Promise<File> {
+async function tourFile(tour = openedTour()): Promise<File> {
   const zip = await packFilesAsZip([
-    { path: "tour.json", data: serializeTourManifest(openedTour()) },
+    { path: "tour.json", data: serializeTourManifest(tour) },
+    ...tour.assets
+      .filter((asset) => asset.id === STATUE.id)
+      .map((asset) => ({ path: asset.path, data: "glTF-statue" })),
   ]);
   return new File([zip], "tour.zip", { type: "application/zip" });
 }
@@ -203,6 +217,20 @@ function extrasOf(store: ReturnType<typeof editorStore>): string {
     stations: (written?.stations ?? []).map((s) => [s.id, s.title ?? null]),
     characters: written?.characters ?? [],
   });
+}
+
+/** The kind of the item `id`, free or in a story. */
+function documentKind(
+  store: ReturnType<typeof editorStore>,
+  id: string,
+): string | undefined {
+  const tour = manifestToWrite(selectTourDocument(store.getState()));
+  return (tour?.stations ?? [])
+    .flatMap((s) => [
+      ...s.children,
+      ...tourStories(s).flatMap((story) => story.children),
+    ])
+    .find((item) => item.id === id)?.kind;
 }
 
 /** One page over one browser's draft, driven through its own code path. */
@@ -296,13 +324,39 @@ interface OpenOptions {
    *  Off, the page takes production's order (`edit-main.ts`): the offer
    *  first. The phone awaits its open as a whole either way. */
   readonly openWritesLand?: boolean;
+  /** The desktop: the file to open, and the tour in it, instead of the
+   *  opened tour. */
+  readonly saved?: SavedFile;
+}
+
+/** A file a page saved, as the next open reads it. */
+interface SavedFile {
+  readonly file: File;
+  readonly tour: TourManifest;
+}
+
+/** What only the desktop does: a save by download, which the draft follows. */
+interface DesktopPage extends DraftPage {
+  /** A smaller file for the statue: the draft holds its bytes. */
+  shrinkStatue(): Promise<void>;
+  /** A picture's file brought in; what places it at spot `at` (its id). */
+  bringPicture(at: number): Promise<() => Promise<string>>;
+  /** An item's own text, wherever it stands. */
+  retext(id: string, text: string): Promise<void>;
+  /** A save starts, over the tour as it stands now; the file it built. */
+  save(): Promise<SavedFile>;
+  /** `saved` was downloaded: the draft moves to its key. */
+  downloaded(saved: SavedFile): Promise<void>;
 }
 
 // --- the desktop editor -----------------------------------------------------
 
-const openDesktop: OpenPage = async (browser, options = {}) => {
-  const session = await openTourFile(await tourFile());
-  const manifest = openedTour();
+const openDesktop = async (
+  browser: MemoryDraftStores,
+  options: OpenOptions = {},
+): Promise<DesktopPage> => {
+  const session = await openTourFile(options.saved?.file ?? (await tourFile()));
+  const manifest = options.saved?.tour ?? openedTour();
   let warned = false;
   let key: string | null = null;
   // As `edit-main.ts` orders it: the store's question starts before the
@@ -323,11 +377,12 @@ const openDesktop: OpenPage = async (browser, options = {}) => {
   });
   const opened = await draft.open(session.archive.url, manifest);
   if (options.openWritesLand === true) await settle(() => [memoryDraftOps()]);
+  const writes = draft.writes();
   const editor = createEditorSession({
     session,
     manifest,
     levels: new Map(),
-    draft: draft.writes(),
+    draft: writes,
     store,
   });
   const offer = opened.offer;
@@ -377,8 +432,28 @@ const openDesktop: OpenPage = async (browser, options = {}) => {
   const pictures = new Map<string, string>();
   let placed = 0;
   const idle = async () => {
-    await draft.idle();
+    // A held write never ends: then only until nothing changes any more.
+    if (browser.holdPutsOf === null) await draft.idle();
     await flush(store);
+  };
+  // As the page's file drop brings a picture in and places it: the
+  // shelf keeps it as made, so no optimizer runs here.
+  const bringPicture = (id: string) =>
+    editor.addFile(pngBlob(4, 3), `${id}.png`, undefined, {
+      asMade: true,
+    });
+  const placePicture = async (
+    id: string,
+    lat?: number,
+    brought = bringPicture(id),
+  ) => {
+    const read = await brought;
+    // The question about the draft is open: nothing is read or placed.
+    if (store.draftGate.holding()) return idle();
+    if (read.kind === "refused") throw new Error(read.reason);
+    pictures.set(id, read.asset.id);
+    editor.place(photo(id, read.asset, lat));
+    await idle();
   };
   // The open's own writes (its meta, rewritten with the pruned rejections)
   // land before the creator acts, as on the phone.
@@ -405,18 +480,42 @@ const openDesktop: OpenPage = async (browser, options = {}) => {
       await idle();
       return id;
     },
-    placePhoto: async (id) => {
-      // As the page's file drop brings a picture in and places it: the
-      // shelf keeps it as made, so no optimizer runs here.
-      const read = await editor.addFile(pngBlob(4, 3), `${id}.png`, undefined, {
-        asMade: true,
+    placePhoto: (id) => placePicture(id),
+    bringPicture: async (at) => {
+      const id = `picture${String(at)}`;
+      const brought = bringPicture(id);
+      await brought;
+      return async () => {
+        await placePicture(id, spotLat(at), brought);
+        return id;
+      };
+    },
+    shrinkStatue: async () => {
+      const swapped = await editor.swapAsset(STATUE.id, {
+        path: STATUE.path,
+        blob: new Blob(["glTF"]),
       });
-      // The question about the draft is open: nothing is read or placed.
-      if (store.draftGate.holding()) return idle();
-      if (read.kind === "refused") throw new Error(read.reason);
-      pictures.set(id, read.asset.id);
-      editor.place(photo(id, read.asset));
+      expect(swapped.kind).toBe("swapped");
       await idle();
+    },
+    retext: async (id, text) => {
+      const kind = documentKind(store, id);
+      const field = kind === "model" ? "title" : "caption";
+      expect(editor.editBlockField(id, field, text)).toEqual({
+        kind: "edited",
+      });
+      await idle();
+    },
+    save: async () => {
+      const save = await editor.save({ keepScan: false });
+      writes.built(save.written);
+      return {
+        file: new File([save.blob], "saved.zip", { type: "application/zip" }),
+        tour: manifestAsRead(save.written),
+      };
+    },
+    downloaded: async (saved) => {
+      writes.moved(await tourFileKeyOfFile(saved.file));
     },
     moveStation: (stationId, geo) => {
       editor.moveStation(stationId, geo);
@@ -759,7 +858,7 @@ const openPhone: OpenPage = async (browser) => {
 };
 
 /** A photo object standing at pin a's station. */
-function photo(id: string, asset: TourAsset): TourPicture {
+function photo(id: string, asset: TourAsset, lat = 48.5201): TourPicture {
   return {
     id,
     kind: "picture",
@@ -768,7 +867,7 @@ function photo(id: string, asset: TourAsset): TourPicture {
     widthM: 1,
     imageAsset: asset,
     createdAtIso: "2026-11-21T00:00:00.000Z",
-    geo: { lat: 48.5201, lon: 9.05, alt: 340, rotation: [0, 0, 0, 1] },
+    geo: { lat, lon: 9.05, alt: 340, rotation: [0, 0, 0, 1] },
   };
 }
 
@@ -1601,10 +1700,13 @@ function standsAt(page: DraftPage): Map<string, string[]> {
   const at = new Map<string, string[]>();
   if (tour === null) return at;
   serializeTourManifest(tour);
-  const note = (item: { id: string; caption?: string }, where: string) => {
+  const note = (
+    item: { id: string; caption?: string; title?: string },
+    where: string,
+  ) => {
     at.set(item.id, [
       ...(at.get(item.id) ?? []),
-      `${where} "${item.caption ?? ""}"`,
+      `${where} "${item.caption ?? item.title ?? ""}"`,
     ]);
   };
   for (const station of tour.stations) {
@@ -1879,6 +1981,366 @@ describe.each(PAGES)(
     }, 60_000);
   },
 );
+
+// --- a step while the desktop's draft moves to the saved file ----------------
+
+/** The statue shown in the story of pin a's station. */
+const SHOWS_STATUE = tourDocumentActions.storyChildAdded({
+  story: "tale",
+  child: {
+    id: "shown",
+    kind: "model",
+    view: "hotspots",
+    asset: STATUE.id,
+    sizeM: 2,
+    createdAtIso: "2026-11-21T00:00:00.000Z",
+    pose: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+    advance: { mode: "tap" },
+  },
+  what: "the statue shown",
+});
+
+/** The statue standing free. */
+const statueAt = (id: string, lat: number): TourObject => ({
+  id,
+  kind: "model",
+  view: "placed",
+  asset: STATUE.id,
+  sizeM: 2,
+  createdAtIso: "2026-11-21T00:00:00.000Z",
+  geo: { lat, lon: 9.05, alt: 340, rotation: [0, 0, 0, 1] },
+});
+
+/** When the step of a row comes. */
+type Overlap =
+  | "while the save builds"
+  | "while the files are copied"
+  | "in an offer put off"
+  | "in an offer put off, the story in the file";
+
+interface MoveRow {
+  readonly step: (typeof STORY_STEPS)[number];
+  readonly overlap: Overlap;
+  /** The item of the step is the one with the large file. */
+  readonly large: boolean;
+  /** A story shows the large file. */
+  readonly shown: boolean;
+}
+
+const NEWEST = "the newest text";
+
+type Standing = ReadonlyMap<string, string[]>;
+
+/** Where every item stands (`standsAt`) before, during and after a move. */
+interface MoveOutcome {
+  /** Without the step, after it, and after its item's new text. */
+  readonly states: readonly Standing[];
+  /** The last of them: what the creator left. */
+  readonly newest: Standing;
+  /** After the saved file is opened again and its draft restored, for a tab
+   *  closed before each write to the new key. */
+  readonly crashed: readonly Standing[];
+  /** The same with every write landed but the large files'. */
+  readonly copying: Standing;
+  /** The same with everything landed. */
+  readonly whole: Standing;
+}
+
+/** What the step of `row` leaves at every moment of the draft's move. */
+async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
+  const [title, setUp, step] = row.step;
+  const plain = tourOf(
+    [
+      row.large ? statueAt("a", 48.52) : pin("a"),
+      pin("b", "pin b", 48.5202),
+      ...(row.large || row.shown ? [] : [statueAt("m", 48.4)]),
+    ],
+    { assets: [STATUE] },
+  );
+  let opened: SavedFile = { file: await tourFile(plain), tour: plain };
+  let browser = memoryDraftStores();
+  let placePicture: (() => Promise<string>) | undefined;
+  /** The page as the row's steps drive it. */
+  const driven = (page: DesktopPage): DesktopPage => ({
+    ...page,
+    ...(placePicture === undefined ? {} : { place: placePicture }),
+    act: async (action) => {
+      await page.act(action);
+      if (action === TALE && row.shown) await page.act(SHOWS_STATUE);
+    },
+  });
+  const open = async () =>
+    driven(await openDesktop(browser, { saved: opened }));
+  let page = await open();
+  await page.shrinkStatue();
+  if (row.large && /^a new pin (at|alone)/.test(title)) {
+    placePicture = await page.bringPicture(0);
+    page = driven(page);
+  }
+  if (row.shown && /^a new pin (at|alone)/.test(title)) await page.act(TALE);
+  let id = await setUp(page);
+  if (title.startsWith("a Restore")) {
+    page.close();
+    page = await open();
+    await page.restore();
+  }
+  if (row.overlap === "in an offer put off, the story in the file") {
+    const { tourId: _none, ...tour } = page.written()!;
+    page.close();
+    browser = memoryDraftStores();
+    opened = { file: await tourFile(tour), tour };
+    page = await open();
+    await page.shrinkStatue();
+  }
+  const states: Standing[] = [];
+  let newest: Standing = new Map();
+  /** The step, then a new text of its item. */
+  const act = async () => {
+    const placed = await step(page, id);
+    if (typeof placed === "string") id = placed;
+    states.push(standsAt(page));
+    await page.retext(id, NEWEST);
+    newest = standsAt(page);
+    states.push(newest);
+  };
+  type Disk = MemoryDraftStores["spaces"];
+  const disks: Disk[] = [];
+  /** The new key's part of the disk, once per state of it. */
+  const keep = () => {
+    const now: Disk = new Map(
+      [...browser.spaces]
+        .filter(([key]) => !oldKeys.has(key))
+        .map(([key, files]) => [key, new Map(files)]),
+    );
+    const flat = (disk: Disk) =>
+      [...disk.values()].flatMap((f) => [...f]).flat();
+    const last = disks.at(-1);
+    const changed =
+      last === undefined ||
+      flat(last).length !== flat(now).length ||
+      flat(last).some((part, n) => part !== flat(now)[n]);
+    if (changed) disks.push(now);
+  };
+  let oldKeys = new Set<string>();
+  /** The save landed: the draft moves, its large files not copied yet. */
+  const download = async (saved: SavedFile) => {
+    oldKeys = new Set(browser.spaces.keys());
+    browser.beforeChange = keep;
+    browser.holdPutsOf = /^asset:/;
+    await page.downloaded(saved);
+  };
+  let saved: SavedFile;
+  if (row.overlap === "while the save builds") {
+    states.push(standsAt(page));
+    const building = page.save();
+    await act();
+    saved = await building;
+    await download(saved);
+  } else if (row.overlap === "while the files are copied") {
+    states.push(standsAt(page));
+    saved = await page.save();
+    await download(saved);
+    await act();
+  } else {
+    await act();
+    page.close();
+    page = await open();
+    await page.decline();
+    states.push(standsAt(page));
+    saved = await page.save();
+    await download(saved);
+  }
+  await flush();
+  keep();
+  const held = disks.length - 1;
+  browser.releasePuts();
+  await flush();
+  keep();
+  browser.beforeChange = null;
+  page.close();
+  const crashed = await Promise.all(
+    disks.map(async (disk) => {
+      const later = memoryDraftStores();
+      for (const [key, files] of disk) later.spaces.set(key, files);
+      const next = await openDesktop(later, { saved });
+      if (next.offer() !== "") await next.restore();
+      const got = standsAt(next);
+      next.close();
+      return got;
+    }),
+  );
+  return {
+    states,
+    newest,
+    crashed,
+    copying: crashed[held]!,
+    whole: crashed.at(-1)!,
+  };
+}
+
+const OVERLAPS: readonly Overlap[] = [
+  "while the save builds",
+  "while the files are copied",
+  "in an offer put off",
+  "in an offer put off, the story in the file",
+];
+
+const MOVE_ROWS: readonly MoveRow[] = STORY_STEPS.flatMap((step) =>
+  OVERLAPS.flatMap((overlap) =>
+    [false, true].flatMap((large) =>
+      [false, true].map((shown) => ({ step, overlap, large, shown })),
+    ),
+  ),
+).filter(({ step: [title], overlap, large }) => {
+  // Left out, since no creator gets there: an Undo while a save builds (the
+  // page refuses it); a new item in a story with a file that no file on disk
+  // has yet (refused too); and a file that holds the story already for a step
+  // that needs no story, or that undoes one of an earlier visit.
+  if (overlap === "while the save builds" && title.includes("undone")) {
+    return false;
+  }
+  if (large && /^a new pin('s move| moved) into/.test(title)) return false;
+  return (
+    overlap !== "in an offer put off, the story in the file" ||
+    title.startsWith("a pin of the file moved")
+  );
+});
+
+/** Why a crash while the large file is still copied leaves a row's newest
+ *  state out of the new key; the old key has it, for the older file. */
+function copyLimit(row: MoveRow): string | null {
+  const [title] = row.step;
+  // A save keeps the file of a picture deleted here, for an Undo.
+  const kept =
+    title.startsWith("a new pin alone") &&
+    row.overlap === "while the files are copied";
+  if (row.large && /^a new pin (at|alone)/.test(title) && !kept) {
+    return "a new picture waits for its own file";
+  }
+  // The answer to the offer is open, so the saved file has no story yet, and
+  // no use of the large file either: unless an item of it is the large one.
+  const offered =
+    row.overlap === "in an offer put off" && !title.startsWith("a Restore");
+  return offered && row.shown && !row.large
+    ? "a story waits for a file that the saved file lacks"
+    : null;
+}
+
+/** The item is free in the saved file and in the story of the page: no save
+ *  of the running page can write that, with or without a draft. */
+const liveLimit = ({ step, overlap }: MoveRow): string | null =>
+  overlap === "while the save builds" &&
+  step[0] === "a new pin moved into a story"
+    ? "the page itself holds the item twice once the save ends"
+    : null;
+
+/** The rows of a table: those without a limit, or those with one, which
+ *  their titles name. */
+const rowsOf = (
+  limitOf: (row: MoveRow) => string | null,
+  limited: boolean,
+): [string, MoveRow][] =>
+  MOVE_ROWS.flatMap((row) => {
+    const limit = limitOf(row);
+    if ((limit !== null) !== limited) return [];
+    const item = row.large ? "the item with the large file" : "a plain item";
+    const story = row.shown ? "a story shows the file" : "no story shows it";
+    const known = limit === null ? "" : `; known limit: ${limit}`;
+    return [[`${row.step[0]} ${row.overlap}, ${item}, ${story}${known}`, row]];
+  });
+
+describe("a step while the desktop's draft moves to the saved file", () => {
+  const outcomes = new Map<MoveRow, Promise<MoveOutcome>>();
+  const outcomeOf = (row: MoveRow): Promise<MoveOutcome> => {
+    const outcome = outcomes.get(row) ?? moveOutcome(row);
+    outcomes.set(row, outcome);
+    return outcome;
+  };
+
+  /** The items that a tab closed at some moment leaves neither as they were
+   *  before the step nor as after it, with the moment. */
+  const strays = async (row: MoveRow): Promise<string[]> => {
+    const { states, crashed } = await outcomeOf(row);
+    const items = new Set(
+      [...states, ...crashed].flatMap((s) => [...s.keys()]),
+    );
+    return crashed.flatMap((got, landed) =>
+      [...items].flatMap((item) => {
+        const at = JSON.stringify(got.get(item));
+        return states.some((s) => JSON.stringify(s.get(item)) === at)
+          ? []
+          : [`${item} after ${String(landed)} write(s): ${at ?? "gone"}`];
+      }),
+    );
+  };
+
+  // Why: a save by download gives the draft a new key, and every record goes
+  // there again, beside those of a step that comes meanwhile. An order that is
+  // right for the step alone can be wrong there: the saved file has its own
+  // idea of where the item stands. A tab closed at any moment must leave each
+  // item as it was before the step or after it, once, in a tour that can be
+  // saved (`standsAt` throws else).
+  describe("a tab closed after any write loses no item", () => {
+    it.concurrent.each(rowsOf(liveLimit, false))(
+      "%s",
+      async (_title, row) => {
+        expect(await strays(row)).toEqual([]);
+      },
+      120_000,
+    );
+    it.concurrent.fails.each(rowsOf(liveLimit, true))(
+      "%s",
+      async (_title, row) => {
+        expect(await strays(row)).toEqual([]);
+      },
+      120_000,
+    );
+  });
+
+  // Why: a large file takes long to copy. What does not need it must not wait
+  // for it, or the newest text is missing for a creator who closes the tab
+  // right after the save.
+  describe("the newest text is there before the large file is copied", () => {
+    const limitOf = (row: MoveRow) => liveLimit(row) ?? copyLimit(row);
+    it.concurrent.each(rowsOf(limitOf, false))(
+      "%s",
+      async (_title, row) => {
+        const { newest, copying } = await outcomeOf(row);
+        expect(copying).toEqual(newest);
+      },
+      120_000,
+    );
+    it.concurrent.fails.each(rowsOf(limitOf, true))(
+      "%s",
+      async (_title, row) => {
+        const { newest, copying } = await outcomeOf(row);
+        expect(copying).toEqual(newest);
+      },
+      120_000,
+    );
+  });
+
+  // Why: with everything landed nothing is on its way any more, so no limit
+  // of the copy excuses an older text.
+  describe("the newest text is there once everything is copied", () => {
+    it.concurrent.each(rowsOf(liveLimit, false))(
+      "%s",
+      async (_title, row) => {
+        const { newest, whole } = await outcomeOf(row);
+        expect(whole).toEqual(newest);
+      },
+      120_000,
+    );
+    it.concurrent.fails.each(rowsOf(liveLimit, true))(
+      "%s",
+      async (_title, row) => {
+        const { newest, whole } = await outcomeOf(row);
+        expect(whole).toEqual(newest);
+      },
+      120_000,
+    );
+  });
+});
 
 // --- the property -----------------------------------------------------------
 

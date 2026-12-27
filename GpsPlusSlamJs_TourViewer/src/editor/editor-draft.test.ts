@@ -2531,10 +2531,10 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
     expect(await afterRestore(b, draft, downloaded)).toEqual(["free: a"]);
   });
 
-  // Why: what is left of the case above. Settings that name the file wait for
-  // it, or a reopen could drop the station that shows it. The story's copy
-  // then comes back with its old text; the item is never lost.
-  it("known limit: with a story that shows the file still copied, the item comes back in the story with its old text", async () => {
+  // Why: the same with a story that shows the file. The downloaded file lists
+  // it, so a reopen drops nothing that names it, and the settings must not
+  // wait: the story's copy with the old text came back instead.
+  it("an item taken out of a story that shows the file still copied, and edited, comes back as edited", async () => {
     const b = memoryDraftStores();
     const draft = draftIn(b);
     await draft.open(K1, NAMES_STATUE);
@@ -2546,7 +2546,9 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
     const downloaded = page.download();
     page.step(free("a"), edited("a", "The gate"));
     await settled();
-    expect(await afterRestore(b, draft, downloaded)).toEqual(["story: a"]);
+    expect(await afterRestore(b, draft, downloaded)).toEqual([
+      "free: The gate",
+    ]);
   });
 
   // Why: a move into a story made while a save builds is not in the file that

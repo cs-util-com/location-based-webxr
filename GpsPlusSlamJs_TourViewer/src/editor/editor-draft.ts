@@ -1329,12 +1329,11 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     const next = makeSpace(fileKey);
     s.next = next;
     space = next;
-    // The files first: a record or a story frame naming a file the new
-    // namespace lacks yet would, for a tab closed mid-move, be dropped by
-    // the reopen. Each record still queues now, in its own chain, so a
-    // change made after the move lands after it. Only what names a carried
-    // file waits for them: a record or settings naming none reach the new
-    // key at once.
+    // The files first: a record or a story frame naming a file that neither
+    // the new namespace nor the saved file has yet would, for a tab closed
+    // mid-move, be dropped by the reopen. Each record still queues now, in its
+    // own chain, so a change made after the move lands after it. Only what
+    // names such a file waits: the rest reaches the new key at once.
     const filesCarried = [...files.values()].map((file) =>
       keepFile(next, file),
     );
@@ -1343,7 +1342,10 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     // The order of a step (`followDocument`), read over the saved file: the
     // items that leave a story of it, the settings, then the deletions, whose
     // items may stand in a story of the settings.
-    const inStories = storyItemIds(built.at(-1) ?? { stations: [] });
+    const saved = built.at(-1);
+    const inStories = storyItemIds(saved ?? { stations: [] });
+    const inSaved = new Set(saved?.assets.map((a) => a.id));
+    const awaited = [...files.keys()].filter((id) => !inSaved.has(id));
     const left: Promise<unknown>[] = [];
     const bring = (
       id: string,
@@ -1362,7 +1364,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     const pictures = new Map([...pendingPictures, ...(offer?.pictures ?? [])]);
     for (const object of [...pending.values(), ...(offer?.objects ?? [])]) {
       if (object === null) continue;
-      const names = tourBlockAssetIds(object).some((id) => files.has(id));
+      const names = tourBlockAssetIds(object).some((id) =>
+        awaited.includes(id),
+      );
       bring(
         object.id,
         object,
@@ -1374,9 +1378,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     let landing: Promise<boolean> | undefined;
     if (settings !== undefined) {
       const text = settingsRecordText(settings);
-      const names = [...files.keys()].some((id) =>
-        text.includes(JSON.stringify(id)),
-      );
+      const names = awaited.some((id) => text.includes(JSON.stringify(id)));
       if (names) left.push(filesIn);
       landing = writeSettingsIn(next, settings, Promise.all(left));
       carried.push(landing);
@@ -1851,10 +1853,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       // A setting turned back while this save built is measured against
       // the build now.
       if (redecideSettings()) void writeSettingsIn(s, settingsPending);
-      for (const [id, change] of pending) {
-        const key =
-          readObjects.key(id) ?? (change === null ? WRITTEN_AWAY : undefined);
-        if (key === undefined) continue;
+      for (const id of pending.keys()) {
+        const key = readObjects.key(id) ?? WRITTEN_AWAY;
         bases.set(id, withBaseKey(bases.get(id), "written", key));
         // Said only when an older base stays: the built file would call an
         // edit made during the build replaced. No base is never superseded.

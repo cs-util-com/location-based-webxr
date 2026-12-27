@@ -181,9 +181,12 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   that same item writes its record again, no change of anything else does.
 
 - **Known limit: a step while the draft moves to another file** (the desktop
-  editor, `editor/editor-draft.ts`). Settings that name a large file wait until
-  its copy has landed, and so does every write that waits for them. A tab
-  closed before that leaves, in the draft of the new file:
+  editor, `editor/editor-draft.ts`). A record or settings that name a file the
+  new file does not list wait until its copy has landed, and so does every
+  write that waits for them: a new picture's record, or the story of an offer
+  that was put off. A tab closed before that leaves, in the draft of the new
+  file (the old file's draft keeps the rest):
+  - a new picture, and a story that shows such a file, not there;
   - an item moved out of a story and edited in the story again, with its old
     text;
   - an item moved into a story where it was before;
@@ -236,7 +239,11 @@ const stop = store.listenToDocument({
 - `draft-shared-behaviour.test.ts` - what a tab closed after any write of a
   step leaves, on both pages: eleven kinds of step that write an item and the
   settings, an item left twice and then deleted from the story, a refused
-  settings write, and random steps with crashes.
+  settings write, and random steps with crashes. For the desktop editor also
+  the same steps while a save builds, while the draft moves to the saved file,
+  and in an offer that was put off, with a small and a large item: nothing
+  lost, and the newest text there before the large file is copied. The rows of
+  the limit above are pinned as expected failures.
 - `tour-document-stations-draft.test.ts` - the stations through the
   record and a restore: renamed, added, deleted,
   reordered, an item copied; only the edited frames recorded, an order

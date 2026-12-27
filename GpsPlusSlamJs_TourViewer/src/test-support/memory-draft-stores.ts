@@ -29,6 +29,9 @@
  *   change of its own: a crash midway leaves the later files, as a
  *   directory emptied entry by entry does.
  *
+ * - `beforeChange` runs right before each change lands, so a test may copy the
+ *   disk as a crash at that moment leaves it.
+ *
  * `log` lists every change that landed, in order (`put <key>`,
  * `remove <key>`, `clear`), so a test can see which file a page wrote
  * first. `refused` lists every write a fault above refused (not the
@@ -78,6 +81,8 @@ export interface MemoryDraftStores {
   failReadsOf: RegExp | null;
   /** Runs before each write lands. */
   beforePut: ((key: string) => Promise<void>) | null;
+  /** Runs right before each change lands. */
+  beforeChange: (() => void) | null;
   /** Blobs read back fail once their entry is removed or replaced. */
   snapshotBlobs: boolean;
   /** The tab closes after this many more changes landed (null: never). */
@@ -165,6 +170,7 @@ function storeOver(
       if (browser.crashAfter <= 0) return false;
       browser.crashAfter -= 1;
     }
+    browser.beforeChange?.();
     browser.log.push(entry);
     return true;
   };
@@ -280,6 +286,7 @@ export function memoryDraftStores(): MemoryDraftStores {
     unreadable: new Set(),
     failReadsOf: null,
     beforePut: null,
+    beforeChange: null,
     snapshotBlobs: false,
     crashAfter: null,
     log: [],
