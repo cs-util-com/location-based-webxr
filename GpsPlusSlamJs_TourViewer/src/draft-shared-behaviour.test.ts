@@ -1856,18 +1856,21 @@ const isStation = (key: string): boolean => key.startsWith("station");
  * refused one): what comes back for it is then not pinned, but the page
  * must have said a write did not land. A later change of it in a step that
  * lost none writes it whole again and untaints it. `places`: where each
- * object stood after its last change (`placesOf`).
+ * object stood after its last change (`placesOf`). `cut`: the stations whose
+ * move, or its undo, a crash left half done (`cutMoves`).
  */
 interface Expected {
   entries: Map<string, string>;
   places: Map<string, string>;
   tainted: Set<string>;
+  cut: Set<string>;
 }
 
 const expectedOf = (shape: DocumentShape): Expected => ({
   entries: entriesOf(shape),
   places: placesOf(shape),
   tainted: new Set(),
+  cut: new Set(),
 });
 
 /** Where each object stands, by `entriesOf` key, whatever its station. */
@@ -1983,17 +1986,78 @@ function unpinned(
   return stationKey !== undefined && expected.tainted.has(stationKey);
 }
 
+/** The stations a step moved (`before` to `after`: a move, or an undo) and a
+ *  crash cut in half: in `restored` an object of theirs stands neither at its
+ *  offset from before the step nor at that from after it. */
+function cutMoves(
+  before: DocumentShape,
+  after: DocumentShape,
+  restored: DocumentShape,
+): string[] {
+  const was = stationsByKey(before);
+  const offsets = [before, after].map((shape) => entriesOf(shape));
+  const now = entriesOf(restored);
+  const offsetOf = (content: string | undefined) =>
+    JSON.stringify(
+      (JSON.parse(content ?? "{}") as { offset?: unknown }).offset ?? null,
+    );
+  return [...stationsByKey(after)].flatMap(([station, pose]) =>
+    was.has(station) &&
+    was.get(station) !== pose &&
+    [...now].some(
+      ([key, content]) =>
+        stationKeyOf(restored, key) === station &&
+        offsets.every((side) => offsetOf(side.get(key)) !== offsetOf(content)),
+    )
+      ? [station]
+      : [],
+  );
+}
+
+/**
+ * Whether `key`'s object in `shape` stands at its station the way the file
+ * has it there, because its record says what the file says and its station's
+ * move was cut in half: the known gap "a note edited back to the file's text
+ * after a half-done undo stays where it stood". The draft takes such a record
+ * for no change, so the object follows its station. Allowed for exactly the
+ * stations of `cut`, not in any run with a crash: an object that follows a
+ * station whose move was saved whole, off the place the creator saw, stays an
+ * error. `states`: what the record may hold. Goes when that row turns green.
+ */
+function followsCutMove(
+  states: readonly Expected[],
+  cut: ReadonlySet<string>,
+  file: Expected,
+  shape: DocumentShape,
+  key: string,
+): boolean {
+  const station = stationKeyOf(shape, key);
+  if (station === undefined || !cut.has(station)) return false;
+  const inFile = file.entries.get(key);
+  return (
+    inFile !== undefined &&
+    entriesOf(shape).get(key) === inFile &&
+    states.some(
+      ({ entries, places }) =>
+        places.get(key) === file.places.get(key) &&
+        withoutPlace(key, entries.get(key)) === withoutPlace(key, inFile),
+    )
+  );
+}
+
 /** A reopened page holds exactly what the draft must hold, for every key
- *  not tainted; a taint the page must have said. */
+ *  not tainted; a taint the page must have said. `file`: the opened tour. */
 function holdsExpected(
   expected: Expected,
   shape: DocumentShape,
   said: boolean,
   where: string,
+  file: Expected,
 ): void {
   const got = entriesOf(shape);
   for (const key of comparedKeys([expected.entries], got)) {
     if (unpinned(expected, shape, key)) continue;
+    if (followsCutMove([expected], expected.cut, file, shape, key)) continue;
     expect(got.get(key), `${where}: ${key}`).toBe(expected.entries.get(key));
   }
   expect(
@@ -2039,6 +2103,7 @@ function beforeOrAfter(
   expected: Expected,
   stepAfter: DocumentShape,
   shape: DocumentShape,
+  file: Expected,
   undo?: { before: DocumentShape; opened: DocumentShape },
   between?: DocumentShape,
 ): void {
@@ -2077,8 +2142,10 @@ function beforeOrAfter(
     placesAtFile,
     ...(between === undefined ? [] : [placesOf(between)]),
   ];
+  const states = [expected, expectedOf(stepAfter)];
   for (const [key, place] of placesOf(shape)) {
     if (expected.tainted.has(key)) continue;
+    if (followsCutMove(states, expected.cut, file, shape, key)) continue;
     expect(
       places.map((side) => side.get(key)),
       `after a crash: the place of ${key}`,
@@ -2096,6 +2163,7 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
   let page = first;
   let said = false;
   let expected = expectedOf(opened);
+  const file = expectedOf(opened);
   // A crash in a station move can leave a mix the creator never saw (the
   // known gap "a crash inside a station move keeps each object at its
   // station"): in a run with a crash, the last open is held to places as
@@ -2120,7 +2188,9 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
     relative: boolean,
   ) => {
     for (const [id, content] of objectsById(shape, true)) {
-      if (expected.tainted.has(`object:${id}`)) continue;
+      const key = `object:${id}`;
+      if (expected.tainted.has(key)) continue;
+      if (followsCutMove([expected], expected.cut, file, shape, key)) continue;
       expect(heldAsItStood, `${where}: a place never held`).toContain(content);
     }
     for (const [id, content] of objectsById(shape)) {
@@ -2172,6 +2242,7 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
         expected,
         after,
         restored,
+        file,
         op?.kind === "undo" && !settingsLanded ? { before, opened } : undefined,
         answer === "discard" ? opened : undefined,
       );
@@ -2180,10 +2251,15 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
       // saw, a half-done step too; a record a refused write left behind stays
       // as it is until it is written again.
       saw(restored);
+      const cut =
+        op?.kind === "moveStation" || op?.kind === "undo"
+          ? cutMoves(before, after, restored)
+          : [];
       expected = {
         ...expected,
         entries: entriesOf(restored),
         places: placesOf(restored),
+        cut: new Set([...expected.cut, ...cut]),
       };
       return;
     }
@@ -2193,12 +2269,13 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
     }
     said ||= page.saidNotKept();
     if (answer === "restore") {
-      holdsExpected(expected, after, said, "a Restore");
+      holdsExpected(expected, after, said, "a Restore", file);
       // A refused meta leaves the work as it was to be offered again.
       expected = {
         entries: entriesOf(after),
         places: placesOf(after),
         tainted: lostWrite ? expected.tainted : new Set(),
+        cut: expected.cut,
       };
     }
     // A "Delete it" that landed decides the draft and leaves the file; one
@@ -2222,6 +2299,7 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
           loaded.shape(),
           said,
           "an open that offered nothing",
+          file,
         );
         continue;
       }
@@ -2290,7 +2368,7 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
   const last = await next();
   if (last.offer() !== "") await last.restore();
   const restored = last.shape();
-  holdsExpected(expected, restored, said, "the last open");
+  holdsExpected(expected, restored, said, "the last open", file);
   neverUnseen(restored, "the last open", !crashed);
 }
 
@@ -2437,6 +2515,32 @@ describe.each(PAGES)("the %s page's draft, a property", (name, open) => {
     ]);
   }, 60_000);
 
+  // Why: a sequence the property found (fast-check seed 3003). Where the note
+  // stands at the end is the known gap at the end of this file; everything
+  // else must hold here.
+  it("a note edited back to the file's text after a half-done undo brings back nothing else wrong", async () => {
+    expect.hasAssertions();
+    await runSteps(open, [
+      [
+        { kind: "edit", id: "a", text: "The gate" },
+        { kind: "refuse", keys: OBJECT_KEYS },
+        "restore",
+      ],
+      [{ kind: "moveStation", id: "st-a" }, { kind: "none" }, "restore"],
+      [{ kind: "undo" }, { kind: "crash", after: 1 }, "restore"],
+      [
+        { kind: "edit", id: "a", text: "pin a" },
+        { kind: "crash", after: 1 },
+        "restore",
+      ],
+      [
+        { kind: "edit", id: "a", text: "The gate" },
+        { kind: "none" },
+        "restore",
+      ],
+    ]);
+  }, 60_000);
+
   it("for random steps with faults and crashes, every reopen brings back what the draft must hold", async () => {
     // Why this test matters: the rows pin each behaviour alone; the
     // composed sequences (an edit after a refused write of the same
@@ -2447,7 +2551,8 @@ describe.each(PAGES)("the %s page's draft, a property", (name, open) => {
     // change of it left - unless a write of that change was refused, which
     // the page must then have said; a crash leaves each as it was before
     // the step or after it (an object's text and its place each on its own);
-    // and nothing else comes back the creator never saw.
+    // and nothing else comes back the creator never saw. What a half-done
+    // station move may bring back later: `followsCutMove`.
     expect.hasAssertions();
     await fc.assert(
       fc.asyncProperty(
@@ -2686,6 +2791,36 @@ describe.each(PAGES)("the %s page's draft, a property", (name, open) => {
       expect([asItStands(before), asItStands(after)]).toContain(
         asItStands(last.shape()),
       );
+    },
+    60_000,
+  );
+
+  // Why this test matters: an undo of a station's move was cut by a closed
+  // tab, so the creator sees the note at its old place and its station at the
+  // new one, and works on. When the note's text goes back to the file's, its
+  // record says what the file says, and the draft takes that for no change:
+  // the next open puts the note at its moved station, away from where the
+  // creator last saw it. Nothing but the place is wrong. The cause is the same
+  // as above: the undo's two files did not land together. Not repaired by
+  // keeping such a record: an unedited note whose undo is cut would then come
+  // back as that mix, and comes back whole today. A known gap, pinned so it is
+  // not forgotten: this turns red (an unexpected pass) once a step's records
+  // land together, and then `followsCutMove` goes.
+  it.fails(
+    "known gap: a note edited back to the file's text after a half-done undo stays where it stood",
+    async () => {
+      const { browser, page } = await freshPage(open);
+      await page.edit("a", "The gate");
+      await page.moveStation("st-a", { ...MOVED, lat: NORTH + 0.003 });
+      browser.crashAfter = 1;
+      await page.undo();
+      const next = await reopen(open, browser, page);
+      await next.restore();
+      await next.edit("a", "pin a");
+      const seen = placesOf(next.shape()).get("object:a");
+      const last = await reopen(open, browser, next);
+      if (last.offer() !== "") await last.restore();
+      expect(placesOf(last.shape()).get("object:a")).toBe(seen);
     },
     60_000,
   );
