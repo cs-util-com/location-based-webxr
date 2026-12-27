@@ -5,11 +5,19 @@
  * Sidecar: `try-out-device.ts.md`.
  */
 
-import { sheetCells } from "../../character-canvas";
 import { createCharacterLibrary } from "../../characters/character-library";
 import { opfsLibraryStore } from "../../characters/opfs-library-store";
 import { characterOf, isOffered } from "../../theater/characters";
-import { performerOf, PERSON_M, type Performer } from "./library-sheet";
+import {
+  faceBoxIn,
+  faceBoxOf,
+  idleOf,
+  performerOf,
+  PERSON_M,
+  pixelsOf,
+  type Box,
+  type Performer,
+} from "./library-sheet";
 import { createPhoneSensor } from "./phone-sensor";
 import type { Candidate } from "./try-out-slice";
 import { createTryOutStage } from "./try-out-stage";
@@ -26,23 +34,15 @@ export interface TryOutDevice {
   readonly sensor: typeof createPhoneSensor;
 }
 
-/** The upper part of a figure in which its face is. */
-const FACE_PART = 0.42;
-
-function paintTop(
+/** Paints `box` of `picture` over the whole of `face`. */
+function paintBox(
   face: HTMLCanvasElement,
   picture: CanvasImageSource,
-  w: number,
-  h: number,
+  { x, y, w, h }: Box,
 ): void {
-  const side = h * FACE_PART;
   face
     .getContext("2d")!
-    .drawImage(
-      picture,
-      ...([w / 2 - side / 2, 0, side, side] as const),
-      ...([0, 0, face.width, face.height] as const),
-    );
+    .drawImage(picture, x, y, w, h, 0, 0, face.width, face.height);
 }
 
 export function tryOutDevice(): TryOutDevice {
@@ -76,14 +76,17 @@ export function tryOutDevice(): TryOutDevice {
       isOffered(id) ? painted(id) : performerOf(await framesOf(id)),
     async paintFace(id, face) {
       if (isOffered(id)) {
-        const { idle } = painted(id).sheet.pictures;
-        paintTop(face, idle, idle.width, idle.height);
+        const { pictures, layout } = painted(id).sheet;
+        paintBox(
+          face,
+          pictures.idle,
+          faceBoxOf(pixelsOf(pictures.idle), layout),
+        );
         return;
       }
-      const bitmap = await createImageBitmap(await framesOf(id));
-      const [cell] = sheetCells(bitmap.width, bitmap.height);
-      if (cell !== undefined) paintTop(face, bitmap, cell.w, cell.h);
-      bitmap.close();
+      const idle = await idleOf(await framesOf(id));
+      const box = idle && faceBoxIn(pixelsOf(idle));
+      if (idle && box) paintBox(face, idle, box);
     },
     stage: createTryOutStage,
     sensor: createPhoneSensor,

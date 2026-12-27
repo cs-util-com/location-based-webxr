@@ -27,10 +27,12 @@ A prototype to choose from. `character-try-out.html?v=a|b|c`; the figure is the 
 
 In Chromium at 360x740 and 390x844, the King, the Squirrel and characters of plain shapes saved through the library. Seven shapes at the limits of the movement (yaw 75, pitch 35, roll 30 degrees, and all at once), at 360x740: heads of 14, 25, 40 and 45 % of the figure's height, heads from 0.9 to 2.2 times as wide as high, a raised arm, a tail.
 
-- **No tear and no fold** in any of them, and every figure stayed inside the picture.
-- **Looking up is the weak spot.** Up to 20 degrees it reads well. From 25 the face is clearly too long, at 35 it is wrong. This holds for the King too, and it grows with the size of the head: at 45 % of the figure it is what one sees first.
+- **No tear and no fold** was seen in any of them, and every figure stayed inside the picture. Tests found folds that are hard to see: the chin over the neck when looking down by more than 30 degrees.
+- **Looking up** reads well to 35 degrees since the head gets shorter instead of longer. This changes recorded plays: at 10 degrees up the King's crown is about 5 cm lower than before, at 20 about 11 cm, of his 1.7 m. Looking down is as it was.
 - **Looking down** is good to 25 degrees. At 35 the mouth lies on the edge of the chin and nearly goes.
-- **A raised arm kinks** at the height of the neck, because all that is above it bends with the head, and it gets thin when the figure turns. Wrong from small tilts on.
+- **A raised arm** stays with the body, straight, while the head turns, nods and tilts beside it. A head that tilts to it lies over it.
+- **A hat that touches the arm** is cut from it at the edge of the arm. When the head turns away a gap opens there, and a small piece of the brim can stay on the arm. A smear or a bent torch looked worse.
+- **Broad shoulders without a raised arm** still bend with the head at their full width when it tilts by 30 degrees. With one they do not.
 - **A head much wider than high** (2.2 times) looks like a plate when it tilts. Up to 1.3 it is fine.
 - **A small head** (14 %) bends well but is hard to hit with a finger in a: about 40 px at 360x740. It was turned round and tilted, but not nodded.
 - **A tail** beside the body only gets narrower. It is on the other side from behind, as it should be.
@@ -46,7 +48,7 @@ These are plain shapes with thick outlines. Pictures of an image AI have soft ed
 
 ## Open questions
 
-- Should the figure's code stretch the face less when it looks up? In `figure-warp.ts` that is one number for both ways (`NOD.squash`). It would change every recorded play.
+- Should broad shoulders without a raised arm be held still as well? It would change how the King's collar moves in every recorded play.
 - Should a person be able to move the neck line when it was not found?
 - Should the maker ask how tall a character is?
 - Is b wanted here at all, or is it the first step of recording?

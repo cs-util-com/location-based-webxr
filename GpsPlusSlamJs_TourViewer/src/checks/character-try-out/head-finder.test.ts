@@ -6,7 +6,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { findHead } from "./head-finder";
-import { drawn, oval, person, rect } from "./test-pictures";
+import { drawn, oval, person, rect, torchBearer } from "./test-pictures";
 
 describe("the head of a picture", () => {
   it("ends at the narrow place under it", () => {
@@ -68,5 +68,30 @@ describe("the head of a picture", () => {
       ),
       { numRuns: 40 },
     );
+  });
+
+  // Why this test matters: a torch is narrow between hand and flame, and
+  // often larger than a small head. Taken for the neck, the figure bent there.
+  it.each(
+    ([1, -1] as const).flatMap((side) =>
+      [0.12, 0.15, 0.25].map((headPart) => ({ side, headPart })),
+    ),
+  )("is not a torch in a raised hand: $side $headPart", (one) => {
+    const { picture, layout, arm } = torchBearer({
+      ...{ ...one, gap: 0.04, over: 0.18 },
+    });
+    // Thin between a hand and a wide flame.
+    const { width, height, data } = picture;
+    for (let y = 50; y < 80; y++) {
+      const row = Array.from({ length: width }, (_, x) => x).filter((x) =>
+        arm(x, y),
+      );
+      for (const x of row.slice(6)) data[(y * width + x) * 4 + 3] = 0;
+    }
+    const found = findHead(picture)!;
+    expect(found.sure).toBe("neck");
+    expect(Math.abs(found.layout.neck - layout.neck) * height).toBeLessThan(12);
+    expect(found.layout.crownTop).toBeCloseTo(layout.crownTop, 1);
+    expect(Math.abs(found.layout.neckX!) * height).toBeLessThan(2);
   });
 });

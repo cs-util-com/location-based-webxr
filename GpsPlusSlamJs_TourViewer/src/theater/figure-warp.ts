@@ -18,6 +18,9 @@ export interface FigureLayout {
   readonly crownTop: number;
   /** The narrowest row, below the head. */
   readonly neck: number;
+  /** The neck's middle, to the right of the picture's middle; 0 unless
+   *  given. */
+  readonly neckX?: number;
 }
 
 /** How strongly a quarter turn shows; body and head apart. */
@@ -32,9 +35,16 @@ const LOOK = {
    *  picture would fold over itself. */
   slide: { body: 0.2, head: 0.34 },
 } as const;
-/** A nod towards the viewer, per radian: how much the head shortens, and how
- *  far the face slides down in it (parts of the head's height). */
-const NOD = { squash: 0.42, slide: 0.42, bodySquash: 0.15 } as const;
+/** A nod along the viewer's line of sight, per radian: how much the head
+ *  shortens, and how far the face slides in it (parts of the head's height).
+ *  Looking up shortens it as well: a head that grew instead had a face that
+ *  was clearly too long from 25 degrees on. From 1/4 over the steepest nod
+ *  in radians on, a slide folds the crown over itself. */
+const NOD = {
+  down: { squash: 0.42, slide: 0.42 },
+  up: { squash: 0.2, slide: 0.35 },
+  bodySquash: 0.15,
+} as const;
 /** The head bends off the body from here up to the neck, part of the height. */
 const BEND_BELOW_NECK = 0.06;
 /** It gets narrower by this many times what the bob makes it taller. */
@@ -50,8 +60,13 @@ interface WarpOptions {
   readonly layout: FigureLayout;
   /** The grid's points, metres: x from the middle, y from the feet. */
   readonly points: readonly { readonly x: number; readonly y: number }[];
+  /** How much of the head's movement each point takes, 0 to 1; all of it
+   *  unless given. A raised arm beside the head takes none. */
+  readonly shares?: readonly number[];
   /** The outline at a height above the feet, metres. */
   readonly outlineAt: (y: number) => OutlineRow;
+  /** That of the head alone; the same unless given. */
+  readonly headOutlineAt?: (y: number) => OutlineRow;
 }
 
 /**
@@ -69,24 +84,35 @@ export function createFigureWarp({
   sizeM,
   layout,
   points,
+  shares,
   outlineAt,
+  headOutlineAt = outlineAt,
 }: WarpOptions): FigureWarp {
   const neckY = sizeM * (1 - layout.neck);
   const crownY = sizeM * (1 - layout.crownTop);
   const headH = crownY - neckY;
   const bendM = BEND_BELOW_NECK * sizeM;
-  const grid = points.map(({ x, y }) => {
-    const { mid, half } = outlineAt(y);
-    const across = half > 0 ? (x - mid) / half : 1;
+  /** 1 in the middle of the row, 0 on the outline: the outline holds. */
+  const insideOf = ({ mid, half }: OutlineRow, x: number): number =>
+    half > 0 ? Math.max(0, 1 - ((x - mid) / half) ** 2) : 0;
+  const grid = points.map(({ x, y }, i) => {
+    const whole = outlineAt(y);
+    const own = headOutlineAt(y);
+    const inside = insideOf(own, x);
+    /** 1 on the head, 0 on the body, a soft bend between. */
+    const high = smoothstep(y, neckY - bendM, neckY);
+    const share = shares?.[i] ?? 1;
+    const head = high * share;
+    // A raised arm has no features that slide: it would bend in itself.
+    const body = whole.half * insideOf(whole, x) * (1 - high * (1 - share));
     const up = ((y - neckY) / headH) * 2 - 1;
     return {
       x,
       y,
-      half,
-      /** 1 on the head, 0 on the body, a soft bend between. */
-      head: smoothstep(y, neckY - bendM, neckY),
-      /** 1 in the middle of the row, 0 on the outline: the outline holds. */
-      inside: Math.max(0, 1 - across * across),
+      head,
+      inside,
+      /** How far it could slide. */
+      room: lerp(body, own.half * inside, head),
       insideHead: Math.max(0, 1 - up * up),
     };
   });
@@ -110,7 +136,8 @@ export function createFigureWarp({
     const headTilt = m.headPitch * headSide - m.headRoll * headFace;
     const bodyTilt = m.bodyPitch * bodySide - m.bodyRoll * bodyFace;
     const towards = -m.headPitch * headFace - m.headRoll * headSide;
-    const headTall = 1 + NOD.squash * m.headPitch * Math.abs(headFace);
+    const nod = m.headPitch > 0 ? NOD.up : NOD.down;
+    const headTall = 1 - nod.squash * Math.abs(m.headPitch * headFace);
     const tall =
       (1 + m.bob / sizeM) *
       (1 + NOD.bodySquash * m.bodyPitch * Math.abs(bodyFace));
@@ -122,12 +149,12 @@ export function createFigureWarp({
       const side = lerp(bodySide, headSide, p.head);
       const slide = lerp(LOOK.slide.body, LOOK.slide.head, p.head);
       const squash = lerp(LOOK.squash.body, LOOK.squash.head, p.head);
-      const slid = mirror * p.x + slide * side * p.half * p.inside;
+      const slid = mirror * p.x + slide * side * p.room;
       const x = slid * (1 - squash * Math.abs(side)) * wide;
       let y = p.y - neckY;
       if (y > 0) {
-        y -= NOD.slide * towards * headH * p.inside * p.insideHead;
-        y *= headTall;
+        y -= nod.slide * towards * headH * p.inside * p.insideHead * p.head;
+        y *= lerp(1, headTall, p.head);
       }
       // The head turns about the neck, the whole figure about its feet.
       const tilt = (headTilt - bodyTilt) * p.head;

@@ -4,8 +4,8 @@
  * so an uncut one would float over the floor and be too small.
  */
 import { describe, expect, it } from "vitest";
-import { PERSON_M, planSheet } from "./library-sheet";
-import { drawn, oval, person, rect } from "./test-pictures";
+import { faceBoxIn, PERSON_M, planSheet } from "./library-sheet";
+import { drawn, oval, person, rect, torchBearer } from "./test-pictures";
 
 const plain = person({ headPart: 0.25, wide: 1 }).picture;
 
@@ -53,5 +53,38 @@ describe("the plan of a saved character's pictures", () => {
   it("is nothing for an empty picture", () => {
     const empty = drawn(20, 40, []);
     expect(planSheet([empty, plain, plain])).toBeNull();
+  });
+});
+
+describe("the small picture of a saved character", () => {
+  // Why this test matters: a broad figure is made smaller until it fits its
+  // cell, so its head is low in it. A fixed upper part of the cell showed the
+  // tip of a torch in a corner, and no face.
+  it.each([
+    { headPart: 0.15, side: 1, gap: 0.03, over: 0.1 },
+    { headPart: 0.15, side: -1, gap: 0.1, over: -0.05 },
+    { headPart: 0.4, side: 1, gap: 0.03, over: 0.1 },
+  ] as const)("shows head and shoulders: %o", (one) => {
+    const { picture, layout } = torchBearer(one);
+    const { x, y, w, h } = faceBoxIn(picture)!;
+    const px = picture.height;
+    const headH = one.headPart * 0.8 * px;
+    expect(w).toBe(h);
+    expect(x + w / 2).toBeCloseTo(picture.width / 2, -0.7);
+    // All of the head, a little air, and the shoulders under it.
+    expect(y).toBeLessThan(layout.crownTop * px + 1);
+    expect(y + h).toBeGreaterThan(layout.neck * px + 0.1 * headH);
+    expect(headH / h).toBeGreaterThan(0.5);
+  });
+
+  it("holds a head that is much wider than high", () => {
+    const { picture } = person({ headPart: 0.25, wide: 2 });
+    const { x, w } = faceBoxIn(picture)!;
+    expect(w).toBeGreaterThan(0.25 * 0.92 * 256 * 2);
+    expect(Math.abs(x + w / 2 - 64)).toBeLessThan(1);
+  });
+
+  it("is nothing for an empty picture", () => {
+    expect(faceBoxIn(drawn(20, 40, []))).toBeNull();
   });
 });
