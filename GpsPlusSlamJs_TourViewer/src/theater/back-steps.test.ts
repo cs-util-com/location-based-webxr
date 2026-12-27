@@ -4,6 +4,7 @@
  * play from under the finger, and one that is out of step needs two swipes,
  * or closes two things at once.
  */
+import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createBackSteps, type BackSteps } from "./back-steps";
 
@@ -13,13 +14,16 @@ function browser() {
   let at = 1;
   let heard: (event: PopStateEvent) => void = () => undefined;
   let waiting: number[] = [];
-  const arrive = (): void => {
+  const arriveOnce = (): void => {
     const [by, ...later] = waiting;
     waiting = later;
-    if (by === undefined) return;
+    // There is nothing to go forward to.
+    if (by === undefined || at + by >= entries.length) return;
     at += by;
     heard({ state: entries[at] } as PopStateEvent);
-    arrive();
+  };
+  const arrive = (): void => {
+    while (waiting.length > 0) arriveOnce();
   };
   return {
     page: {
@@ -37,6 +41,15 @@ function browser() {
       },
     },
     arrive,
+    arriveOnce,
+    /** What it was asked to do is forgotten for the next step. */
+    forget: () => void (waiting = []),
+    isOnItsWay: () => waiting.length > 0,
+    /** A person goes back or forward before the browser is on its way. */
+    overtake(by: number) {
+      waiting = [by, ...waiting];
+      arriveOnce();
+    },
     /** A person swipes. */
     swipe(by = -1) {
       waiting.push(by);
@@ -170,6 +183,67 @@ describe("the back gesture", () => {
     tab.swipe(1);
     expect(open).toBe(0);
     expect(tab.left()).toBe(1);
+  });
+
+  it("stays on the page when somebody goes forward on its own way back", () => {
+    // Why this test matters: the page then went back once more than it had
+    // layers, and with that away from the play.
+    show(2);
+    tab.swipe();
+    show(0);
+    tab.overtake(1);
+    tab.arrive();
+    expect(open).toBe(0);
+    expect(tab.left()).toBe(1);
+  });
+
+  it("is in step after the next one where a browser drops its own way for that", () => {
+    show(2);
+    tab.swipe();
+    show(0);
+    tab.forget();
+    tab.swipe(1);
+    tab.swipe();
+    expect(open).toBe(0);
+    expect(tab.left()).toBe(1);
+  });
+
+  it("is in step in the end, whoever goes forward meanwhile", () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.oneof(
+            fc.record({
+              is: fc.constant("open" as const),
+              n: fc.nat({ max: 3 }),
+            }),
+            fc.record({
+              is: fc.constant("goes" as const),
+              n: fc.constantFrom(-1, 1),
+            }),
+            fc.record({ is: fc.constant("arrives" as const) }),
+          ),
+        ),
+        (events) => {
+          tab = browser();
+          open = 0;
+          const { signal } = new AbortController();
+          steps = createBackSteps(tab.page, () => show(open - 1), signal);
+          for (const event of events) {
+            if (event.is === "open") show(event.n);
+            else if (event.is === "arrives") tab.arriveOnce();
+            // Going back with no layer leaves the page, as it should.
+            else if (event.n > 0 || (open > 0 && !tab.isOnItsWay())) {
+              tab.overtake(event.n);
+            }
+            expect(tab.left()).toBeGreaterThan(0);
+          }
+          tab.arrive();
+          expect(tab.left()).toBe(open + 1);
+        },
+      ),
+      { numRuns: 1000 },
+    );
   });
 
   it("begins at the page itself after a reload within a layer", () => {
