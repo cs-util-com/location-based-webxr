@@ -31,6 +31,10 @@ landing page.
   11 km, and the Recorder's survey points with `surveyPoints=1`, a box of
   300 m).
 
+- The splat part says that a splat stays in the browser until it is saved:
+  "Look at it" hands it to a second tab over a channel only this site's
+  pages hear (`GpsPlusSlamJs_TourViewer/src/splat-viewer/hand-over.ts`).
+
 ## The operator and the contact address
 
 - The legal notice says the site is run by its operator, reachable at the
