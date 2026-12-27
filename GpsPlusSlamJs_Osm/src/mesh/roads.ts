@@ -442,8 +442,10 @@ function keyFraction(key: string): number {
   return (hash >>> 0) / 4294967296;
 }
 
-/** Drops consecutive duplicates, which are what make a segment degenerate. */
-/** The points without those within a micrometre of the last one kept. */
+/**
+ * The points without those within a micrometre of the last one kept:
+ * duplicates are what make a segment degenerate.
+ */
 export function dedupe(points: readonly EnuPoint[]): EnuPoint[] {
   const out: EnuPoint[] = [];
   for (const point of points) {
