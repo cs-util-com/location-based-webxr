@@ -4964,6 +4964,76 @@ describe(
           return { a, list, store, steps };
         }
 
+        // Why: the scene is drawn as a change lands. An error there must not
+        // leave the row on its busy label for good, nor cost the item its
+        // settle: it would keep the place of the tap, metres off, unsaid.
+        it.each([
+          ["move", /^Moved "Gate" to the ring/],
+          ["remove", /^Deleted "Gate" - /],
+          ["editText", /^Saved "Later"/],
+        ] as const)(
+          "an error as a %s lands is logged, and the row is free",
+          async (action, said) => {
+            const settledAt = async (fails: boolean) => {
+              const a = await withHostedTour(
+                [hostedPin("h1", "Gate"), hostedPin("h2", "Mill", 40, 30)],
+                memoryDraftStore(),
+              );
+              a.setAlignment(yawAlignment(7, [2, 400, -1]));
+              const { draftGate } = a.ctx.store;
+              draftGate.hold(() => undefined);
+              a.setReticle([9, 0, 4]);
+              a.dom.objectList.listHandlers![action]("h1", "Later");
+              a.setAlignment(yawAlignment(20, [15, 401, -8]));
+              a.endVisit();
+              // The next visit has a scene, where the previews are drawn.
+              a.beginVisit();
+              await flush();
+              const errors: unknown[][] = [];
+              const spy = vi
+                .spyOn(console, "error")
+                .mockImplementation((...args: unknown[]) => {
+                  errors.push(args);
+                });
+              const { size } = a.ctx.placedPreviews;
+              expect(size, "drawn").toBe(2);
+              const preview = a.ctx.placedPreviews.get("h1")!;
+              let thrown = 0;
+              if (fails) {
+                a.ctx.placedPreviews.set("h1", {
+                  ...preview,
+                  dispose: () => {
+                    if (thrown > 0) return;
+                    thrown += 1;
+                    throw new Error("the scene is gone");
+                  },
+                });
+              }
+              draftGate.release();
+              await flush();
+              await flush();
+              spy.mockRestore();
+              expect(thrown).toBe(fails ? 1 : 0);
+              expect(errors.length > 0).toBe(fails);
+              a.pick.fn = (targets) => (targets.has("h1") ? "h1" : null);
+              const { note } = a.dom.objectList.lastModel!;
+              a.setup.selectInView(null);
+              const { rows } = a.dom.objectList.lastModel!;
+              return {
+                note,
+                busy: rows.filter((r) => r.busy !== null),
+                geo: a.ctx.tourDocument
+                  .objects()
+                  .find((o) => o.object.id === "h1")?.object.geo,
+              };
+            };
+            const failed = await settledAt(true);
+            expect(failed).toEqual(await settledAt(false));
+            expect(failed.note).toMatch(said);
+            expect(failed.busy).toEqual([]);
+          },
+        );
+
         it("a second Move: its outcome is said", async () => {
           const { list, steps } = await landed("move");
           expect(steps, "each Move and its settle").toBe(4);
