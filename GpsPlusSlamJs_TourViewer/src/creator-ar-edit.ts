@@ -29,8 +29,8 @@ export const SHEET_BROKEN =
 export interface CreatorArEdit {
   /** "Edit" was tapped. */
   open(): void;
-  /** A creator's AR visit began: loads the code when nothing else is to
-   *  do. */
+  /** An "Edit" may come (a creator's tour opened, an AR visit began, an item
+   *  was tapped): loads the code when nothing else is to do. */
   ahead(): void;
   /** The page's store changed. */
   follow(): void;

@@ -608,8 +608,9 @@ export function wireCreatorSetup(deps: {
     return true;
   }
 
-  /** The strip's persistent Undo: a delete, a move or a settle's automatic
-   *  code change, while it is the document's last step. */
+  /** The strip's persistent Undo: a delete, a move, an item's edit in the
+   *  sheet or a settle's automatic code change, while it is the document's
+   *  last step. */
   const undo = wireCreatorUndo({
     tour: ctx.tourDocument,
     dom: undoChip(dom),
@@ -1381,6 +1382,8 @@ export function wireCreatorSetup(deps: {
       editing.render();
       // Then its draft: offered, swept as spent, or started.
       draft.present(tourUrl);
+      // Often the last moment with a good connection before the walk.
+      if (guardInput().arAvailable) arEdit?.ahead();
     },
     gestures: {
       drawn: (id) => {
@@ -1421,6 +1424,9 @@ export function wireCreatorSetup(deps: {
         [...ctx.placedPreviews].map(([id, preview]) => [id, preview.root]),
       );
       editing.select(seams.pickObjectInView(targets, tap));
+      // An "Edit" may be next, and an earlier try may have found no
+      // connection.
+      if (selectedInAr() !== null) arEdit?.ahead();
     },
   };
 }

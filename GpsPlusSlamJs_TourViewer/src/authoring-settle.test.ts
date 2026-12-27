@@ -424,6 +424,10 @@ function authoring(
     oneStore?: boolean;
     /** The late code of the sheet that edits an item in AR. */
     arEditPart?: Promise<ArEditPart>;
+    /** Told each time that code is asked for ahead of an "Edit". */
+    arEditAhead?: () => void;
+    /** The device cannot run AR (a desktop). */
+    noAr?: boolean;
   } = {},
 ) {
   /** Whether the AR session is up, as the controller reports it. */
@@ -576,7 +580,14 @@ function authoring(
     mode: options.mode ?? "creator",
     arStore,
     arController: {
-      getState: () => ({ status: device.live ? "running" : "idle" }),
+      getState: () => ({
+        status:
+          options.noAr === true
+            ? "unsupported"
+            : device.live
+              ? "running"
+              : "idle",
+      }),
       // A Finish ends the session: the entry's session end runs, as
       // `ar-entry.ts` onSessionEnd would.
       disable: () => {
@@ -620,7 +631,7 @@ function authoring(
           arEdit: {
             loader: {
               load: () => options.arEditPart!,
-              ahead: () => undefined,
+              ahead: () => options.arEditAhead?.(),
             },
             root: el() as unknown as HTMLElement,
             outcome: [],
@@ -10336,6 +10347,43 @@ describe(
       });
       await flush();
       expect(a.dom.objectList.lastModel?.rows[0]?.main?.label).toBe("Edit");
+    });
+
+    // Why: Edit is tapped outdoors, often without a connection, and works
+    // there only when its code is on the phone already. A visitor never
+    // edits, and a desktop has no AR: neither pays for it.
+    it.each([
+      ["a creator's phone", {}, 1],
+      ["a creator's desktop", { noAr: true }, 0],
+      ["a visitor's phone", { mode: "visitor" as const }, 0],
+    ])("loads the sheet's code when a tour opens on %s", (_on, on, times) => {
+      const ahead = vi.fn();
+      const a = authoring({
+        ...on,
+        arEditPart: new Promise(() => {}),
+        arEditAhead: ahead,
+      });
+      a.setup.presentDraftForTour("https://example.test/tour.zip");
+      expect(ahead).toHaveBeenCalledTimes(times);
+    });
+
+    it("tries that again with each item tapped, not with a tap beside them", async () => {
+      // Why this test matters: one try at the visit's start may fall into a
+      // dead spot, and the next chance would be the Edit that fails.
+      const ahead = vi.fn();
+      const a = authoring({
+        arEditPart: new Promise(() => {}),
+        arEditAhead: ahead,
+      });
+      await a.mint();
+      await a.placePin("Gate", [2, 0, -1]);
+      const { id } = a.ctx.tourDocument.entries().at(-1)!.object;
+      ahead.mockClear();
+      a.setup.selectInView(null);
+      expect(ahead).not.toHaveBeenCalled();
+      a.pick.fn = () => id;
+      a.setup.selectInView(null);
+      expect(ahead).toHaveBeenCalledTimes(1);
     });
 
     it("writes what is typed before a Done reads the tour", async () => {

@@ -115,7 +115,8 @@ were here. What stays is the Finish's side:
   - `arEdit` (optional) - the sheet that edits the selected item in AR
     (`creator-ar-edit.ts`): the loader of its code, the overlay it stands in
     (`#ar-root`), and the outcome's line and Undo it holds while open.
-    `beginAuthorVisit` loads the code ahead. Absent (node tests), "Edit"
+    The code is loaded ahead when a creator's tour opened on a device with
+    AR, at each visit's start and with each item tapped. Absent (node tests), "Edit"
     opens nothing.
   - `arSessionLive(status)` - whether the controller's status means a
     session is up (`starting` / `running` / `stopping`). Exported because

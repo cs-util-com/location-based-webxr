@@ -16,7 +16,11 @@ drives it. "Edit" on the item's card loads the late code
     connection (the next "Edit" tries again), `SHEET_BROKEN` when the code
     broke off on its way or the sheet could not be made. Does nothing
     without a selection or while the sheet opens or is open.
-  - `ahead()` - an AR visit began: the code is loaded when idle.
+  - `ahead()` - an "Edit" may come: the code is loaded when idle.
+    `creator-setup.ts` calls it when a creator's tour opened on a device
+    with AR, at a visit's start and for each item tapped in AR. Outdoors
+    "Edit" works without a connection only when the code came before, and a
+    try that fell into a dead spot is made again with the next tap.
   - `follow()` - the page's store changed.
   - `close()` - closes the sheet. What is still being typed is written by
     the time it returns.
