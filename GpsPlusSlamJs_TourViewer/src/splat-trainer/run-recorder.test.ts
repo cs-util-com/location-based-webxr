@@ -356,6 +356,24 @@ describe("a stretch's lines", () => {
     );
   });
 
+  // Why: the card's first error can be another one than the missing memory
+  // behind it, and only the log comes back from somebody's phone: it must
+  // name the cause the page names.
+  it("say that the memory ran out, next to another reason", async () => {
+    const t = setup();
+    await train(t, () => ({
+      outcome: "failed",
+      metrics: null,
+      trainingS: 1,
+      ply: null,
+      detail: "Buffer is invalid",
+      memoryRanOut: true,
+    }));
+    expect(t.log.text()).toContain(
+      "at the end, memory ran out, reason: Buffer is invalid",
+    );
+  });
+
   it("say why it failed, without the photo's name, also when the trainer throws", async () => {
     const t = setup();
     await train(t, () => ({

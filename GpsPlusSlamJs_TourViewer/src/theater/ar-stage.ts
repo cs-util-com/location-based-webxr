@@ -99,8 +99,9 @@ function poseOf(matrix: Matrix4): Pose {
   return { position: [p.x, p.y, p.z], rotation: [q.x, q.y, q.z, q.w] };
 }
 
-/** What tells that the phone's coordinates moved. */
-function trackingStore(
+/** The store AR reports its poses to; it tells when the phone's coordinates
+ *  moved. */
+export function trackingStore(
   onMoved: (by: ResetTransformData | null | undefined) => void,
 ) {
   const store = configureStore({

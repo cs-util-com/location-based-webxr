@@ -28,7 +28,7 @@ import type { StretchSummary } from "./window-plan.js";
 type Phase =
   "start" | "reading" | "census" | "training" | "stopped" | "done" | "refused";
 
-type RefusalKind = "phone" | "no-webgpu" | "recording";
+type RefusalKind = "no-webgpu" | "no-adapter" | "recording";
 
 type WindowStatus = "waiting" | "training" | "stopped" | "queued" | "done";
 
@@ -232,25 +232,31 @@ const trainerPageSlice = createSlice({
   name: "splatTrainer",
   initialState: initialTrainerPageState("gpu"),
   reducers: {
-    probeFinished(s, a: PayloadAction<GpuProbe["kind"]>) {
-      const rechecked = s.gpu.recheck === "checking";
-      s.gpu.recheck =
-        rechecked && s.gpu.status === a.payload ? "unchanged" : "idle";
-      s.gpu.status = a.payload;
-      if (a.payload === "no-webgpu" && s.phase !== "refused") {
-        s.phase = "refused";
-        s.refusal = { kind: "no-webgpu", reason: null };
-      }
+    probeFinished: {
+      prepare: (kind: GpuProbe["kind"], detail: string | null = null) => ({
+        payload: { kind, detail },
+      }),
+      reducer(
+        s,
+        a: PayloadAction<{ kind: GpuProbe["kind"]; detail: string | null }>,
+      ) {
+        const { kind, detail } = a.payload;
+        const rechecked = s.gpu.recheck === "checking";
+        s.gpu.recheck =
+          rechecked && s.gpu.status === kind ? "unchanged" : "idle";
+        s.gpu.status = kind;
+        const cannotRun = kind === "no-webgpu" || kind === "no-adapter";
+        if (cannotRun && s.phase !== "refused") {
+          s.phase = "refused";
+          s.refusal = { kind, reason: detail };
+        }
+      },
     },
     recheckRequested(s) {
       s.gpu.recheck = "checking";
     },
     integratedAccepted(s) {
       s.gpu.accepted = true;
-    },
-    phoneRefused(s) {
-      s.phase = "refused";
-      s.refusal = { kind: "phone", reason: null };
     },
     readingStarted(s, a: PayloadAction<{ id: string; name: string }>) {
       if (s.phase !== "start" && s.phase !== "census") return;

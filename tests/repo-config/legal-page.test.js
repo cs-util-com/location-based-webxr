@@ -59,7 +59,7 @@ function visibleText(html) {
  * The pinned hash of the visible text. When the text changes, check that it
  * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED_SHA256 = '984abf973d196db5cdbef937cabbd7fb36487a7b744a99d6d3c9c00e97a4de7d';
+const PINNED_SHA256 = '7e9f29c17408fe87044a8a41f59ddc2557924fef327ff718cf0963e00767231f';
 
 describe('the legal page text', () => {
   it('has the pinned visible text', () => {
@@ -203,7 +203,11 @@ function packageFolders() {
  * /recorder/alignment-timing.html. The legal page names them in its
  * "Developer test pages" part instead.
  */
-const EXTRA_PAGES = ['GpsPlusSlamJs_TourViewer/edit.html'];
+const EXTRA_PAGES = [
+  'GpsPlusSlamJs_TourViewer/edit.html',
+  'GpsPlusSlamJs_TourViewer/splat/index.html',
+  'GpsPlusSlamJs_TourViewer/splat/view/index.html',
+];
 
 const LINK = /href="\/legal\/(#[\w-]+)?"/;
 

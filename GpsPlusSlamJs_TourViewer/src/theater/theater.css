@@ -1256,6 +1256,46 @@ html:has(#start-page:not([hidden])) {
   font-size: var(--size-body);
   font-variant-numeric: tabular-nums;
 }
+/* Who comes along when the speech with handles is moved, in place of the time.
+   It is as high as a finger needs also where the time marks are lower. */
+.along {
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: calc(var(--names) - 6px);
+  height: 44px;
+  margin-block: calc((var(--marks) - 44px) / 2);
+  padding: 0 0 0 6px;
+  font-size: 13px;
+  line-height: 1.15;
+  text-align: left;
+}
+.along[hidden],
+.time[hidden] {
+  display: none;
+}
+.along i {
+  flex: none;
+  width: 26px;
+  height: 16px;
+  border-radius: 8px;
+  background: radial-gradient(
+      circle at 8px 50%,
+      var(--ink) 5px,
+      transparent 6px
+    )
+    var(--theater-track);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.along[aria-checked="true"] i {
+  background: radial-gradient(
+      circle at 18px 50%,
+      var(--paper) 5px,
+      transparent 6px
+    )
+    var(--ink);
+}
 /* A finger that goes up or down moves the lanes: the strip does that by
    itself, or the browser would take two fingers that zoom for one of these. */
 .timed .rows {
@@ -1507,6 +1547,37 @@ html:has(#start-page:not([hidden])) {
     var(--theater-at-once) 0 3px,
     transparent 3px 8px
   );
+}
+/* What tidying up makes of the pauses: the old length above the new one, in
+   place of the numbers of the time marks. */
+.short-pauses .band {
+  border-color: var(--ink);
+  background: var(--theater-gap-held);
+}
+.short-numbers span {
+  position: absolute;
+  top: calc((var(--marks) - 32px) / 2);
+  left: 0;
+  display: grid;
+  justify-items: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.short-numbers s {
+  color: var(--theater-dim);
+}
+.short-numbers [hidden],
+.short-pauses [hidden] {
+  display: none;
+}
+.tidies .ruler i {
+  visibility: hidden;
+}
+/* What is only shown cannot be pulled. */
+.tidies .grip {
+  display: none;
 }
 /* The number of a pull, over the time marks. */
 .pull {
@@ -1884,6 +1955,13 @@ html:has(#start-page:not([hidden])) {
     .dock
     p {
     max-width: 17rem;
+  }
+  /* A fourth button takes the room of the words: three lines, and not one more
+     row of buttons over the figure. */
+  [data-flow="takes"]:not(:has(.block.picked))
+    .dock:has(.acts > :nth-child(4))
+    p {
+    max-width: 14rem;
   }
   /* A lane without a mute button needs no more. */
   .open .lane.unused {

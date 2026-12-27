@@ -61,7 +61,9 @@ export function pageOf(
       page = pageReducer(page, step);
       theater = theaterReducer(theater, step);
     } else {
-      theater = theaterReducer(theater, theaterStepped(step as FlowEvent));
+      const stepped = theaterStepped(step as FlowEvent);
+      page = pageReducer(page, stepped);
+      theater = theaterReducer(theater, stepped);
     }
   }
   const unread = keptTakes(theater.document.scene).filter(

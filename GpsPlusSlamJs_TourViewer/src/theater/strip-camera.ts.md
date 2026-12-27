@@ -17,7 +17,7 @@ The view of the open strip as it moves: by hand, sliding on after a finger lets 
 
 ## Invariants & assumptions
 
-- It begins with about 10 s across, or with all of a shorter play. On another width as many seconds are seen as before.
+- It begins with about 10 s across, or with all of a shorter play. On another width as many seconds are seen as before, also after "Back", and a move that is under way still gets where it was going.
 - **The lanes go along with the head only while nobody has moved them**: from 0.6 of the width on, and back to a head that is out of sight. After `look`, `show` or `toggleWhole` they stay until `follow`.
 - What a hand has moved has no "Back": the view before "Whole play" is forgotten.
 - A play counts as at least 2 s long, so that there is something to show.
@@ -31,4 +31,4 @@ camera.frame(dt, headS, isPlaying, false);
 
 ## Tests
 
-- `strip-camera.test.ts` - the first view, another width, going along with the head, sliding on and caught, the whole play and back, and a gap that comes into sight.
+- `strip-camera.test.ts` - the first view, another width with its way back, going along with the head, sliding on and caught, the whole play and back, and a gap that comes into sight.

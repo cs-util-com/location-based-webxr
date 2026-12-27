@@ -1175,7 +1175,7 @@ describe("theaterReducer", () => {
   // finger lets go. One that it takes while somebody acts would move those who
   // play along.
   it("lets speeches be moved and cropped where nobody acts, also while a take waits", () => {
-    const { speechMoved, speechCropped } = theaterDocumentActions;
+    const { speechMoved, speechCropped, pausesTidied } = theaterDocumentActions;
     const blocks = { a: [{ fromS: 1, toS: 2 }], b: [{ fromS: 1, toS: 2 }] };
     const pull = (takeId: string) =>
       speechMoved({ speech: { takeId, index: 0 }, byS: 1, blocks });
@@ -1194,6 +1194,13 @@ describe("theaterReducer", () => {
       speechCropped({ ...crop, byS: -0.5, blocks }),
     );
     expect(cropped.document.past.at(-1)!.kind).toBe("crop");
+    const two = [
+      { fromS: 0.5, toS: 1.5 },
+      { fromS: 3, toS: 4 },
+    ];
+    const tidy = pausesTidied({ blocks: { a: two } });
+    const tidied = theaterReducer(run(START, ...KEPT), tidy);
+    expect(tidied.document.past.at(-1)!.kind).toBe("tidy");
 
     // The jester waits, begins later, and is made again from there.
     const next = [...KEPT, { type: "next" }, choose("jester", 3)] as const;
@@ -1212,6 +1219,7 @@ describe("theaterReducer", () => {
     ]) {
       const at = run(START, ...events);
       expect(theaterReducer(at, pull("a")), at.session.state).toBe(at);
+      expect(theaterReducer(at, tidy), at.session.state).toBe(at);
     }
   });
 

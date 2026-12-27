@@ -1295,15 +1295,12 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
 
         <div class="demos">
           <h3>Or try the live demos</h3>
-          <!-- Demo apps open new tabs too (round-10 R10-1, reversing the
-               round-9 same-tab call): every outbound click keeps the
+          <!-- Demo apps open new tabs: every outbound click keeps the
                landing alive in the background. -->
-          <!-- Order (round-14 R14-18): two demos first (Anchor Starter,
-               QR-Tracking), then the two "App" examples (Minimal Example
-               App, Recorder App). Anchor Starter stays first — the demo
-               we most want people to open. The Physics Demo
-               sits after QR-Tracking — it replays a recorded walk and drops
-               physics balls on the reconstructed mesh (the developer harness). -->
+          <!-- Order: Anchor Starter first, the demo we most want people to
+               open. The example tour stands before the page that explains
+               tours, and the splat maker beside the Recorder App, which makes
+               its input. -->
           <div class="demo-grid">
             <a
               class="demo-card"
@@ -1419,11 +1416,41 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
               <span>
                 <strong>OpenStreetMap Demo</strong>
                 <small
-                  >Where is the closest spot to spawn a treasure, a quest giver
-                  or an enemy, and which ground nearby is open enough for a
-                  fight? Scored live from OpenStreetMap into a 4 m hex grid,
-                  with NPCs that walk the real streets. On the map or straight
-                  into AR.</small
+                  >Fly over the whole Earth and down into a city in 3D, built
+                  live from OpenStreetMap. For games, it finds the closest spot
+                  for a treasure, a quest giver or an enemy and the ground that
+                  is open enough for a fight. On the map or straight into
+                  AR.</small
+                >
+              </span>
+            </a>
+            <a
+              class="demo-card"
+              href="/tour/edit?start=example"
+              target="_blank"
+              rel="noopener"
+            >
+              <svg viewBox="0 0 34 34" aria-hidden="true">
+                <path
+                  d="M6 27c5 0 4-8 10-8s5-8 12-9"
+                  fill="none"
+                  stroke="#8b8b95"
+                  stroke-width="2.4"
+                  stroke-dasharray="3 3"
+                />
+                <circle cx="6" cy="27" r="3" fill="#b9b9c2" />
+                <circle cx="16" cy="19" r="3" fill="#9fdcff" />
+                <path
+                  d="M28 3c-2.8 0-5 2.2-5 5 0 3.6 5 8.6 5 8.6s5-5 5-8.6c0-2.8-2.2-5-5-5z"
+                  fill="#4f8cff"
+                />
+              </svg>
+              <span>
+                <strong>Tour Editor</strong>
+                <small
+                  >Watch an example tour open: from the globe down into the
+                  city, with every stop on its street in 3D. Then move the
+                  stops, change them and make the tour your own.</small
                 >
               </span>
             </a>
@@ -1471,6 +1498,38 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
                   >Tap to place anchors with one part floating in GPS space and
                   one part fixed in AR space — showing the regular alignment
                   drift.</small
+                >
+              </span>
+            </a>
+            <a class="demo-card" href="/splat/" target="_blank" rel="noopener">
+              <svg viewBox="0 0 34 34" aria-hidden="true">
+                <ellipse cx="12" cy="20" rx="8" ry="5" fill="#8b8b95" />
+                <ellipse
+                  cx="21"
+                  cy="14"
+                  rx="8"
+                  ry="4.5"
+                  fill="#4f8cff"
+                  opacity="0.8"
+                  transform="rotate(-28 21 14)"
+                />
+                <ellipse
+                  cx="22"
+                  cy="24"
+                  rx="6"
+                  ry="3.5"
+                  fill="#9fdcff"
+                  opacity="0.8"
+                  transform="rotate(18 22 24)"
+                />
+              </svg>
+              <span>
+                <strong>Splat Maker</strong>
+                <small
+                  >Turn a walk recorded with the Recorder App into a Gaussian
+                  splat and walk through it again. It is computed in Chrome or
+                  Edge on your phone or computer, so your photos are not
+                  uploaded.</small
                 >
               </span>
             </a>

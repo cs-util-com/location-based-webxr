@@ -28,4 +28,5 @@ if (isPulled(target, camera.view())) editor.grab(target.spot);
 
 ## Tests
 
+- `strip-targets.property.test.ts` - for any lane, view and finger: a grip only near to where it is drawn, a handle only of the tapped speech, and a wide speech always found in its middle.
 - `strip-targets.test.ts` - each of them, a short speech between its handles, a narrow rest, and a play seen from afar.

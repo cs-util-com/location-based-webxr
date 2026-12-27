@@ -171,6 +171,7 @@
       font-weight: var(--weight-body);
       line-height: 1.4;
       min-height: 100vh;
+      min-height: 100dvh;
     }
     h1 {
       font-size: 20px;
@@ -267,11 +268,22 @@
       color: var(--ink-dim);
       white-space: nowrap;
     }
+    /* A recording's name can be longer than a phone is wide */
+    .chip[data-ref="fileChip"] {
+      display: inline-block;
+      max-width: min(100%, 24rem);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .chip[data-tone="warn"] {
       color: var(--weak);
     }
     .prose {
       line-height: 1.5;
+    }
+    .prose a {
+      color: var(--accent-ink);
+      font-weight: var(--weight-strong);
     }
     .hint {
       font-size: var(--size-hint);
@@ -300,6 +312,7 @@
   .splat-page {
     .app {
       min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       flex-direction: column;
     }
@@ -315,6 +328,7 @@
     }
     .top-title {
       display: flex;
+      min-width: 0;
       align-items: center;
       gap: var(--space-3);
       flex-wrap: wrap;
@@ -483,6 +497,12 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
+    /* Two prints side by side leave no room for their captions here */
+    @media (max-width: 560px) {
+      .sheet {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
 
     .print {
       display: flex;
@@ -574,6 +594,10 @@
       color: #fff;
       font-size: var(--size-hint);
       pointer-events: none;
+    }
+    /* The verdict goes below that note, not under it */
+    .print:has(.print-practice) .print-mark {
+      top: 42px;
     }
     .print-live-dot {
       display: inline-block;
@@ -854,10 +878,6 @@
       stroke: var(--poor);
       stroke-width: 3;
     }
-    .refusal-art .tick {
-      stroke: var(--good);
-      stroke-width: 3;
-    }
     .refusal-head {
       font-size: 22px;
       line-height: 1.25;
@@ -968,6 +988,8 @@
       flex-direction: column;
       gap: var(--space-3);
       max-height: calc(100vh - 32px);
+      /* What a phone shows with its address bar, which 100vh leaves out. */
+      max-height: calc(100dvh - 32px);
       overflow: auto;
     }
     .modal[data-wide="true"] {
@@ -1066,8 +1088,8 @@
       }
     }
 
-    /* A narrow window: the refusal, or with the phone's address the whole
-       page. The bar's strip takes a row, its words and buttons the next. */
+    /* A phone upright, or a narrow window: the bar's strip takes a row, its
+       words and buttons the next. */
     @media (max-width: 700px) {
       .top {
         padding: var(--space-3) var(--space-4);
@@ -1100,6 +1122,22 @@
       }
       .loupe {
         grid-template-columns: 1fr;
+      }
+    }
+
+    /* A phone on its side: the choose button and the refusal's own fit
+       without scrolling */
+    @media (max-height: 500px) {
+      .drop {
+        min-height: 0;
+        padding: var(--space-3);
+      }
+      .refusal {
+        place-items: start center;
+        padding: 0 0 var(--space-3);
+      }
+      .refusal-art {
+        display: none;
       }
     }
 

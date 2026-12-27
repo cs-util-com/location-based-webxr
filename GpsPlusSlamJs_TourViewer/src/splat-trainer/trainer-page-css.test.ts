@@ -64,7 +64,7 @@ describe("trainer-page.css", () => {
     for (const k of keyframes) expect(k.startsWith("splat-")).toBe(true);
   });
 
-  // Why: with the phone's address the page runs in 412 px, where one row for
+  // Why: on a phone the page runs in 412 px, where one row for
   // the strip, the words and the buttons pushed the buttons off the screen.
   it("lets the bar and its buttons wrap in a narrow window", () => {
     const narrow = css.slice(css.indexOf("@media (max-width: 700px)"));

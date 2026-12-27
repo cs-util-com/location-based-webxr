@@ -78,7 +78,10 @@ export interface TheaterDirector {
   /** Plays from exactly `s`. */
   playAt(s: number): void;
   /** When each voice speaks, changed by hand. */
-  readonly speech: Omit<SpeechEditor, "went">;
+  readonly speech: Omit<
+    SpeechEditor,
+    "went" | "tidy" | "keepTidy" | "leaveTidy" | "follow"
+  >;
   headS(): number;
   isPlaying(): boolean;
   /** Figures that are put elsewhere by hand. */
@@ -346,6 +349,8 @@ export function createTheaterDirector(
     log,
   });
 
+  store.subscribe(speech.follow);
+
   /** Looks below a small figure while its take is counted down. */
   function lookBelow({ pose }: StageFrame): void {
     const { state, actorId } = theater().session;
@@ -564,6 +569,9 @@ export function createTheaterDirector(
     "bring rest": bringRest,
     undo: () => history("undo"),
     redo: () => history("redo"),
+    tidy: () => speech.tidy(),
+    "keep tidy": () => speech.keepTidy(),
+    "leave tidy": () => speech.leaveTidy(),
     "open bin": () => step({ type: "open bin" }),
     export: () => keeper.exportInAr(),
     "open and export"() {

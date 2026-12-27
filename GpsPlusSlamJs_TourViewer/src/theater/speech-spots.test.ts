@@ -12,7 +12,12 @@ import {
   theaterDocumentReducer as reduce,
   type TheaterDocumentState,
 } from "../theater-document";
-import { lanesOf, type EditedTake, type SpeechBlocks } from "./speech-lanes";
+import {
+  lanesOf,
+  ROOM_S,
+  type EditedTake,
+  type SpeechBlocks,
+} from "./speech-lanes";
 import {
   changedSpot,
   LEAD_S,
@@ -52,6 +57,26 @@ describe("where one listens again", () => {
     const heard = replayOf(LANES, { takeId: "j", index: 0, end: "end" })!;
     expect(heard.from).toBeCloseTo(6.9 - LEAD_S, 9);
     expect(heard.to).toBeCloseTo(7, 9);
+  });
+
+  // Why this test matters: a change that is played from behind its gap, or
+  // from before the scene, is one that nobody hears.
+  it("begins before the gap and ends with it, in any play", () => {
+    const end = fc.constantFrom("start" as const, "end" as const, undefined);
+    fc.assert(
+      fc.property(madePlays(), end, ({ state, blocks }, which) => {
+        const lanes = lanesOf(takesToEdit(state), blocks);
+        for (const speech of lanes.flatMap((lane) => lane.speeches)) {
+          const { takeId, index, at, len } = speech;
+          const spot = { takeId, index, ...(which && { end: which }) };
+          const { from, to } = replayOf(lanes, spot)!;
+          expect(from).toBeGreaterThanOrEqual(0);
+          expect(from).toBeLessThanOrEqual(to + 1e-9);
+          const [due, off] = which === "end" ? [at + len, 0] : [at, ROOM_S];
+          expect(Math.abs(to - due)).toBeLessThanOrEqual(off + 1e-9);
+        }
+      }),
+    );
   });
 
   it("is nowhere for a speech that is gone", () => {

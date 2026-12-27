@@ -12,12 +12,14 @@ import {
   lastDropped,
   SAME_MOMENT_S,
   takesReplacedBy,
+  takesToEdit,
   type NewTake,
   type TheaterScene,
 } from "../theater-document";
 import { characterOf, isOffered } from "./characters";
 import { clipSecond } from "./clip-time";
 import { isMuted } from "./mutes";
+import { tidyOf, type Tidied } from "./pause-tidy";
 import { pinsOf } from "./pin-edit";
 import { troubleOf, type StartButton } from "./page-button";
 import {
@@ -32,6 +34,7 @@ import {
 import { isCarried } from "./figure-place";
 import { count } from "./scene-words";
 import { ownOf, type PageRootState, type TakeStatus } from "./page-slice";
+import type { SpeechBlocks } from "./speech-lanes";
 import { LONGEST_TAKE_S } from "./take-maker";
 import { goesOnFrom, MAY_EDIT, type FlowState } from "./theater-session-slice";
 import { clock, endOf } from "./timeline";
@@ -55,6 +58,9 @@ export type ActId =
   | "bring rest"
   | "undo"
   | "redo"
+  | "tidy"
+  | "keep tidy"
+  | "leave tidy"
   | "open bin"
   | "export"
   | "open and export"
@@ -146,10 +152,55 @@ function undoButtons({ theater }: PageRootState): Act[] {
   ).flatMap(([id, word, steps]) => {
     const step = steps.at(-1);
     if (step === undefined) return [];
+    // That is about everybody.
+    if (step.kind === "tidy")
+      return [act(id, `${word} tidying up`, { isDisabled })];
     const name = nameOf(scene, step.actorId);
     const kind = step.kind === "rest" ? "the longer take of the" : step.kind;
     return [act(id, `${word} ${kind} ${name}`, { isDisabled })];
   });
+}
+
+/** What tidying up would make of each scene, worked out once: it is asked for
+ *  in every frame. */
+const tidied = new WeakMap<
+  TheaterScene,
+  { readonly said: SpeechBlocks; readonly is: Tidied }
+>();
+
+/** What tidying up would change now; `null` for nothing, or where the pauses
+ *  are not seen or may not be changed. */
+export function tidyOffer(s: PageRootState): Tidied | null {
+  const { document, session } = s.theater;
+  const { scene, draft } = document;
+  const isSeen = OPEN.includes(session.state) && session.pickedId === null;
+  if (!isSeen || draft !== null || !canEditSpeeches(s)) return null;
+  const said = s.page.speeches;
+  let known = tidied.get(scene);
+  if (known?.said !== said) {
+    known = { said, is: tidyOf(takesToEdit(document), said) };
+    tidied.set(scene, known);
+  }
+  return known.is.pauses.length > 0 ? known.is : null;
+}
+
+/** The same while it is shown. */
+export const tidyingOf = (s: PageRootState): Tidied | null =>
+  s.page.isTidying ? tidyOffer(s) : null;
+
+function tidyButton(s: PageRootState): Act[] {
+  const n = tidyOffer(s)?.pauses.length ?? 0;
+  if (n === 0) return [];
+  return [act("tidy", `Tidy up ${count(n, "pause", "pauses")}`)];
+}
+
+function tidyingView({ pauses }: Tidied): View {
+  const lessS = pauses.reduce((sum, { fromS, toS }) => sum + fromS - toS, 0);
+  const n = count(pauses.length, "pause gets", "pauses get");
+  return {
+    text: `${n} shorter, ${lessS.toFixed(1)}\u00a0s in all. Nothing is changed yet.`,
+    acts: [main("keep tidy", "Keep"), act("leave tidy", "Leave it as it was")],
+  };
 }
 
 /** Whom the person has beside them from `headS` on: ", while the King plays". */
@@ -358,6 +409,7 @@ function takesView(s: PageRootState, headS: number): View {
         text: "Tap a figure or its name to move it, a take to change it.",
         acts: [
           main("export", "Export the scene"),
+          ...tidyButton(s),
           MOVE,
           ...undoButtons(s),
           ...fromBin(s),
@@ -403,7 +455,7 @@ const VIEWS: Readonly<
     if (keptTakes(document.scene).length > 0) {
       return {
         text: "Who do you play next? Tap a name, or a figure to move it.",
-        acts: [MOVE, ...undoButtons(s)],
+        acts: [...tidyButton(s), MOVE, ...undoButtons(s)],
       };
     }
     return {
@@ -470,10 +522,13 @@ export function dockView(
   const selectedId = selectedOf(s);
   // The sheet says and offers all there is.
   if (sheetOf(s) !== null) return { ...EMPTY, isBad: false };
+  const tidying = tidyingOf(s);
   const { text, acts } =
-    selectedId === null
-      ? VIEWS[state](s, headS)
-      : handView(s, selectedId, headS, isPlaying);
+    tidying !== null
+      ? tidyingView(tidying)
+      : selectedId === null
+        ? VIEWS[state](s, headS)
+        : handView(s, selectedId, headS, isPlaying);
   const { reason, isCutOff, note } = s.page;
   // A take that was cut off says why within its own words.
   const isBad = reason !== null && !(isCutOff && state === "recovering");
@@ -582,7 +637,9 @@ export function stripModel(s: PageRootState): StripModel {
   const isOpen = OPEN.includes(state);
   const isBusy = s.page.busy !== null;
   const selectedId = selectedOf(s);
-  const isBehind = sheetOf(s) !== null;
+  const tidying = tidyingOf(s);
+  // What is shown now is not touched, but listened to.
+  const isBehind = sheetOf(s) !== null || tidying !== null;
   const lanes = scene.actors.flatMap((actor, n) => {
     const isUsed = blocks.some((b) => b.take.actorId === actor.actorId);
     const isNow = actor.actorId === (selectedId ?? actorId);
@@ -593,7 +650,7 @@ export function stripModel(s: PageRootState): StripModel {
     const lane = { actorId: of, name, n, isUsed, isNow, tap };
     return isShown ? [{ ...lane, isMuted: isMuted(s, of) }] : [];
   });
-  // Behind a sheet no pin is gone to.
+  // There no pin is gone to.
   const pinned = isBehind ? [] : scene.actors;
   const dots = pinned.flatMap(({ actorId: of }) =>
     pinsOf(scene, of).map(({ on, n, sceneS }) => ({
@@ -608,7 +665,8 @@ export function stripModel(s: PageRootState): StripModel {
     dots,
     live:
       state === "recording" ? { actorId: actorId ?? "", startS: headS } : null,
-    canEdit: canEditSpeeches(s),
+    canEdit: tidying === null && canEditSpeeches(s),
+    tidied: tidying?.pauses ?? null,
     // Nothing to close before somebody is chosen; a take that waits for its
     // decision comes first.
     canOpen: isBehind

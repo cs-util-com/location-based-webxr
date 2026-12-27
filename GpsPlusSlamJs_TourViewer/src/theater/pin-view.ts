@@ -24,12 +24,12 @@ export const nameOf = (
 const isActing = (scene: TheaterScene, actorId: string): boolean =>
   keptTakes(scene).some((take) => take.actorId === actorId);
 
-/** Whether a figure may be touched: nothing is recorded, counted, written or
- *  waits for a decision. */
+/** Whether a figure may be touched: nothing is recorded, counted, written, only
+ *  shown or waits for a decision. */
 export function canTouch({ theater, page }: PageRootState): boolean {
   const { state, isPurging } = theater.session;
   const isFree = OPEN.includes(state) || CAN_OPEN.includes(state);
-  return isFree && !isPurging && page.busy === null;
+  return isFree && !isPurging && page.busy === null && !page.isTidying;
 }
 
 /** Why no figure may be touched, for the log; `null` where one may. */

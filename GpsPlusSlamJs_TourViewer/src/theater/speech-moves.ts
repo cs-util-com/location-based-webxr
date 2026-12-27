@@ -26,11 +26,11 @@ import {
 /** Between two speeches of one actor there is always at least this. */
 const REST_S = 0.1;
 /** Who begins this much before the moved speech belongs together with it. */
-const TOGETHER_S = 0.3;
+export const TOGETHER_S = 0.3;
 /** Who began before the moved speech still does, by a millisecond. */
 const LATER_S = TOGETHER_S + 0.001;
 /** A rest that sounds like an answer, from voice to voice. */
-const NATURAL_S = 0.4;
+export const NATURAL_S = 0.4;
 /** What is left of a speech at least. */
 const LEAST_S = 0.3;
 /** A quiet head or tail of a take that is shorter is none. */
@@ -43,6 +43,9 @@ interface TakeTimes {
   readonly startS: number;
   readonly lengthS: number;
   readonly pauses?: readonly Pause[];
+  /** In each of these seconds of the recording lies a speech before which
+   *  somebody made the pause by hand. */
+  readonly pulledAtS?: readonly number[];
 }
 
 /** Other times for one take. */
@@ -58,6 +61,8 @@ export interface SpeechMove {
   readonly byS: number;
   /** So near the rest before it is drawn to the natural one; 0 unless given. */
   readonly nearS?: number;
+  /** Nobody else comes along: only what the same actor says later. */
+  readonly only?: true;
 }
 export interface SpeechCrop {
   readonly speech: SpeechId;
@@ -83,9 +88,15 @@ const NO_MOVE: Moved = {
   ...{ byS: 0, isNatural: false, stoppedBy: null, passes: false, times: [] },
 };
 
-const timesOf = ({ startS, lengthS, pauses }: TakeTimes): TakeTimes => ({
+export const timesOf = ({
+  startS,
+  lengthS,
+  pauses,
+  pulledAtS,
+}: TakeTimes): TakeTimes => ({
   ...{ startS, lengthS },
   ...(pauses && pauses.length > 0 && { pauses }),
+  ...(pulledAtS && { pulledAtS }),
 });
 
 /** Something of a lane that moves in one: a speech, or a take in which nobody
@@ -541,16 +552,19 @@ function naturalBy(
 
 /** Moves a speech by `byS` seconds with all that begins together with it or
  *  later, in every lane. It stops where an actor would talk over itself, and
- *  where a speech that began before it would no longer. Within `nearS` seconds
+ *  where a speech that began before it would no longer; alone it may pass
+ *  others. Within `nearS` seconds
  *  of the rest that sounds like an answer it goes there instead. */
 export function moveOf(
   takes: readonly EditedTake[],
   blocks: SpeechBlocks,
-  { speech, byS, nearS = 0 }: SpeechMove,
+  { speech, byS, nearS = 0, only }: SpeechMove,
 ): Moved {
-  const rows = rowsOf(takes, blocks);
-  const found = find(rows, speech);
+  const all = rowsOf(takes, blocks);
+  const found = find(all, speech);
   if (found === null || !Number.isFinite(byS)) return NO_MOVE;
+  const { actorId } = found.row;
+  const rows = only ? all.filter((row) => row.actorId === actorId) : all;
   const plan = planOf(rows, blocks, found.row, found.n);
   const { limit, mostS } = plan;
   const within = (s: number): number =>
