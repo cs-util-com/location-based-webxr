@@ -104,6 +104,9 @@ export default defineConfig({
         // A small play that one person acts in AR, character by character
         // (`theater.html.md`), linked from nothing yet.
         theater: fileURLToPath(new URL("theater.html", import.meta.url)),
+        // A figure whose movement goes over three cuts, to be judged by eye
+        // (`soft-cut.html.md`), linked from nothing.
+        softCut: fileURLToPath(new URL("soft-cut.html", import.meta.url)),
         // Whether two phones connect without internet
         // (`two-phones-check.html.md`), linked from nothing.
         twoPhonesCheck: fileURLToPath(
