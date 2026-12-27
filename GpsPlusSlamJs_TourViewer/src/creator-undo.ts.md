@@ -60,7 +60,7 @@ log, changed, say })` - the run of a settle's offer: the document's undo, the
     the change.
   - A refusal (a Finish rebuilds, a photo's picture is gone) is said and
     returns null.
-- `wireCreatorUndo({ tour, dom: { button, label }, locked, hidden,
+- `wireCreatorUndo({ tour, dom: { button, label }, locked, aside,
 finishesWritten })` ->
   `{ offer, target, render, withdraw, endVisit, reset }`:
   - `offer(o)` - a step was just taken; the offer stands while the
@@ -144,11 +144,11 @@ finishesWritten })` ->
   same three things as a Move and are put back with them. A size touches
   none of them, so its offer is no `ofVisit`
   (`ar-edit/ar-edit-commands.ts`).
-- **Hidden in object mode.** While a selected object's actions replace
-  the strip the chip is hidden, like
-  the strip's other chips: object mode gives the bottom of the screen to
-  the selected object's actions, and one chip left among them would read
-  as one of them. The offer stays and comes back with the strip.
+- **In object mode only with something to take back** (`aside`). While an
+  item is selected its card replaces the strip. An edit just made to it can
+  be taken back without letting it go, so the chip shows while an offer
+  stands or a tap's writes run; a dimmed "Undo" that can do nothing would
+  only cost the view.
 - **Label: what it takes back.** "Undo: delete "Gate"" (the pin's quoted
   text, or "the photo"), "Undo: the code's improvement"; "Undo" with
   nothing. The chip has a line of its own, so a long pin text ends in an
@@ -182,8 +182,8 @@ finishesWritten })` ->
   store: a callback guarded by the document's generation and revision,
   read by one view - the same as `object-editing.ts`'s note Undo.
 - No DOM is read; the DOM is written only when a value changes.
-- Hidden in object mode (a selected object's actions take the strip's
-  place) and while the pin's text is typed (CSS).
+- Hidden in object mode without an offer, and while the pin's text is typed
+  (CSS).
 
 ## Known gaps
 
@@ -206,7 +206,7 @@ const undo = wireCreatorUndo({
   tour: ctx.tourDocument,
   dom: { button: element("setup-undo"), label: element("setup-undo-label") },
   locked: () => finishRunning(ctx.tourDocument.state()),
-  hidden: () => editing.selected() !== null,
+  aside: () => editing.selected() !== null,
   finishesWritten: () => settle.finishesWritten(),
 });
 undo.offer({

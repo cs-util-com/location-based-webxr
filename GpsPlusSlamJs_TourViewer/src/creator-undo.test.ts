@@ -58,7 +58,7 @@ function fakeDom() {
 function wired(
   options: {
     locked?: () => boolean;
-    hidden?: () => boolean;
+    aside?: () => boolean;
     finishesWritten?: () => number;
   } = {},
 ) {
@@ -68,7 +68,7 @@ function wired(
     tour,
     dom,
     locked: options.locked ?? (() => false),
-    hidden: options.hidden ?? (() => false),
+    aside: options.aside ?? (() => false),
     finishesWritten: options.finishesWritten ?? (() => 0),
   });
   return { at, dom, undo };
@@ -404,17 +404,35 @@ describe("the strip's Undo", () => {
     expect(dom.button.disabled).toBe(false);
   });
 
-  // Why: object mode - a selected object's actions take
-  // the strip's place, the Undo with the other chips.
-  it("steps aside with the strip in object mode, keeping its offer", () => {
-    const selected = { on: true };
-    const { dom, undo } = wired({ hidden: () => selected.on });
-    undo.offer(counted('delete "Gate"').offer);
-    expect(dom.button.hidden).toBe(true);
-    selected.on = false;
+  // Why: with an item selected its card takes the strip's place. A dimmed
+  // "Undo" that can do nothing would only cost the view, but an edit just
+  // made to that item must be taken back without letting it go first.
+  it("shows in object mode only while it has something to take back", async () => {
+    const { dom, undo, at } = wired({ aside: () => true });
     undo.render();
+    expect(dom.button.hidden).toBe(true);
+    let settle: (ok: boolean) => void = () => undefined;
+    const writes = new Promise<boolean>((resolve) => (settle = resolve));
+    undo.offer(counted('the view of "Gate"', writes).offer);
     expect(dom.button.hidden).toBe(false);
     expect(dom.button.disabled).toBe(false);
+    dom.tap();
+    at.revision += 1;
+    undo.render();
+    expect(dom.label.textContent).toBe(UNDO_BUSY);
+    expect(dom.button.hidden).toBe(false);
+    settle(true);
+    await flush();
+    expect(dom.button.hidden).toBe(true);
+  });
+
+  it("stays in place without an offer outside object mode", () => {
+    // Why this test matters: the strip must not jump when an offer comes
+    // and goes.
+    const { dom, undo } = wired();
+    undo.render();
+    expect(dom.button.hidden).toBe(false);
+    expect(dom.button.disabled).toBe(true);
   });
 
   it("forgets the offer at a reset (a tour closed)", () => {

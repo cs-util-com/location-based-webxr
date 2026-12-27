@@ -319,6 +319,41 @@
         flex-wrap: wrap;
         gap: var(--space-2);
       }
+      /* The selected item's card: what it is and how far, beside the
+         buttons, or above them where the row is too narrow. */
+      .object-card {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+      }
+      .object-words {
+        display: grid;
+        flex: 1 1 8rem;
+        min-width: 0;
+      }
+      .object-words > * {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .object-card .object-actions {
+        position: relative;
+        flex-wrap: nowrap;
+      }
+      /* Behind "More": opens upward over the scene, so the card stays where
+         the finger is. */
+      .object-menu {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 8px);
+        display: grid;
+        gap: 8px;
+        width: max-content;
+        padding: 8px;
+        border-radius: 16px;
+        background: #14161a;
+      }
       /* Empty until an action ends: no margin, so it costs no height over
          the camera meanwhile. */
       .object-list-note,
@@ -4543,41 +4578,6 @@
         border-color: transparent;
         background: var(--accent);
         color: #1d1206;
-      }
-      /* The selected item's card: what it is and how far, beside the
-         buttons, or above them where the row is too narrow. */
-      .object-card {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px 12px;
-      }
-      .object-words {
-        display: grid;
-        flex: 1 1 8rem;
-        min-width: 0;
-      }
-      .object-words > * {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .object-card .object-actions {
-        position: relative;
-        flex-wrap: nowrap;
-      }
-      /* Behind "More": opens upward over the scene, so the card stays where
-         the finger is. */
-      .object-menu {
-        position: absolute;
-        right: 0;
-        bottom: calc(100% + 8px);
-        display: grid;
-        gap: 8px;
-        width: max-content;
-        padding: 8px;
-        border-radius: 16px;
-        background: #14161a;
       }
       /* Under the AR button, in the column the cards keep clear, and above
          them: the marker is the promise that nothing records behind the

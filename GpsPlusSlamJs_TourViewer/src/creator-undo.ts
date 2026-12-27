@@ -247,8 +247,9 @@ export function wireCreatorUndo(deps: {
   /** A Finish rebuilds the zip: the document refuses an undo meanwhile
    *  (`canStep`), so the chip is disabled. */
   locked(): boolean;
-  /** Object mode: the chip steps aside with the strip's other chips. */
-  hidden(): boolean;
+  /** Object mode: the strip's other chips are away, and the chip shows
+   *  only while it has something to take back or runs. */
+  aside(): boolean;
   /** Finishes that wrote the tour since it opened. */
   finishesWritten(): number;
 }): CreatorUndo {
@@ -297,7 +298,7 @@ export function wireCreatorUndo(deps: {
     if (dom.label.textContent !== text) dom.label.textContent = text;
     const disabled = busy || offer === null || deps.locked();
     if (dom.button.disabled !== disabled) dom.button.disabled = disabled;
-    const hidden = deps.hidden();
+    const hidden = deps.aside() && offer === null && !busy;
     if (dom.button.hidden !== hidden) dom.button.hidden = hidden;
   }
 

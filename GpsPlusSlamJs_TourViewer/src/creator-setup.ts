@@ -540,8 +540,9 @@ export function wireCreatorSetup(deps: {
     tour: ctx.tourDocument,
     dom: undoChip(dom),
     locked: () => finishRunning(ctx.tourDocument.state()),
-    // Object mode: the selected object's actions take the strip's place.
-    hidden: () => selectedInAr() !== null,
+    // Object mode: the selected item's card takes the strip's place. What
+    // was just done to the item can still be taken back.
+    aside: () => selectedInAr() !== null,
     finishesWritten: () => settle.finishesWritten(),
   });
   /** The last settle's offer, by its visit: a failed Finish that forgets
