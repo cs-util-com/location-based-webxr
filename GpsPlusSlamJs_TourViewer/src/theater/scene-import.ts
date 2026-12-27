@@ -490,15 +490,22 @@ export async function importScene(
     for (const [name, entry] of pictures) {
       if (names.includes(name)) continue;
       const picture = await pictureIn(entry);
-      let isOne = false;
-      for (const figure of picture === undefined ? [] : SOME_FIGURES) {
-        isOne ||= (await whyNoPicture(picture!, figure)) === null;
-      }
+      const isOne = picture !== undefined && (await fitsSomeFigure(picture));
       goOn();
-      if (isOne) await files.write(`${folder}/${name}`, picture!);
-      else left += 1;
+      if (!isOne) {
+        left += 1;
+        continue;
+      }
+      await files.write(`${folder}/${name}`, picture);
     }
     return left;
+  }
+
+  async function fitsSomeFigure(picture: Blob): Promise<boolean> {
+    for (const figure of SOME_FIGURES) {
+      if ((await whyNoPicture(picture, figure)) === null) return true;
+    }
+    return false;
   }
 
   /** `undefined` for one that is damaged or too large. */
