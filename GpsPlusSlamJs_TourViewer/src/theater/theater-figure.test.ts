@@ -14,6 +14,8 @@ import {
 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { paintFigure } from "../character-canvas";
+import { drawn, oval, rect } from "../test-support/figure-pixels";
+import { pixelCanvases } from "../test-support/pixel-canvas";
 import type { Mouth } from "./voice-loudness";
 import { paintKingSheet } from "./king-sheet";
 import { LOUDEST } from "./talk-motion";
@@ -169,6 +171,55 @@ describe("the figure of a take", () => {
     const back = pictureOf(figure).material.map;
     expect(maps).not.toContain(back);
     expect(shown.has(back!)).toBe(true);
+  });
+
+  // Why this test matters: the back that somebody drew is what they want to see
+  // behind the figure. Seen mirrored it has its staff in the other hand.
+  it("shows the back that was drawn, the same way round", () => {
+    vi.restoreAllMocks();
+    vi.mocked(paintFigure).mockImplementation((source) => {
+      const front = source as HTMLCanvasElement;
+      const { width: figureW, height: figureH } = front;
+      return { front, back: front, figureW, figureH, pad: 0 };
+    });
+    const canvases = pixelCanvases();
+    const of = (staff: number) => {
+      const canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = [60, 120];
+      const pixels = drawn(60, 120, [
+        oval(30, 16, 12, 14),
+        rect(27, 28, 6, 10),
+        rect(18, 36, 24, 84),
+        rect(staff, 50, 4, 60),
+      ]);
+      canvases.of(canvas).data.set(pixels.data);
+      return canvas;
+    };
+    // From the front on the left, from behind on the right.
+    const [idle, back] = [of(6), of(50)];
+    const figure = createTheaterFigure(
+      { pictures: { idle, back }, layout: { crownTop: 0, neck: 0.28 } },
+      { sizeM: SIZE_M, headM: HEAD_M },
+    );
+    show(figure, { viewer: new Vector3(0, 1.5, 3) });
+    const { geometry, material } = pictureOf(figure);
+    const texture = canvases.of(shown.get(material.map!)!);
+    const { position, uv } = geometry.attributes as Record<
+      string,
+      { count: number; getX(i: number): number; getY(i: number): number }
+    >;
+    // Where on the screen the staff is: at the points whose picture has it.
+    const staff: number[] = [];
+    for (let i = 0; i < position!.count; i++) {
+      const x = Math.min(59, Math.floor(uv!.getX(i) * 60));
+      const y = Math.min(119, Math.floor((1 - uv!.getY(i)) * 120));
+      const isStaff = Math.abs(x - 30) > 18 && y > 52 && y < 108;
+      if (isStaff && texture.data[(y * 60 + x) * 4 + 3]! > 0) {
+        staff.push(position!.getX(i));
+      }
+    }
+    expect(staff.length).toBeGreaterThan(5);
+    expect(Math.min(...staff)).toBeGreaterThan(0);
   });
 
   it("jumps off the ground when its head rises", () => {

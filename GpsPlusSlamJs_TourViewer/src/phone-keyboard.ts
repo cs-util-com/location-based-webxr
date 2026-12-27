@@ -1,5 +1,5 @@
 /**
- * A phone's on-screen keyboard over the editor's panels: it lies over the
+ * A phone's on-screen keyboard over a page with fields: it lies over the
  * page without changing its size, so the page reads its height from the
  * visual viewport, gives it to the styles as `--s-keyboard-h` (a panel
  * stands on the keyboard) and `data-keyboard="up"`, and brings the field

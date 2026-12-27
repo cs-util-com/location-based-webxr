@@ -60,5 +60,5 @@ if (outcome.is === "imported") await store.open(outcome.sceneId, held);
 
 ## Tests
 
-- `scene-import.test.ts` - everything handed over is there, made speech and movement byte for byte; the page ended, the disk refusing and the person calling it off at every single step; another tab; every refusal; pictures that are missing or no good, only those that are needed, and all of them beside a scene file that was put aside; and files that mean harm: names with a way out, one name twice, a million names, a few bytes that unpack to gigabytes with an honest and with a false size, wrong types anywhere.
+- `scene-import.test.ts` - everything handed over is there, also a text that waits and lines of whoever was taken out, made speech and movement byte for byte; the page ended, the disk refusing and the person calling it off at every single step; another tab; every refusal; pictures that are missing or no good, only those that are needed, and all of them beside a scene file that was put aside; and files that mean harm: names with a way out, one name twice, a million names, a few bytes that unpack to gigabytes with an honest and with a false size, wrong types anywhere.
 - `scene-import.property.test.ts` - a made-up evening with own figures, exported and imported twice, is the same scene with the same takes.

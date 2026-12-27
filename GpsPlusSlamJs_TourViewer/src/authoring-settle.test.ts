@@ -74,7 +74,12 @@ import { blockViewWrite } from "./editor/inspector-write-rules.js";
 import { worldPartOf } from "./play-kinds.js";
 import { writeSideM } from "./printed-side.js";
 import { SELECTION_MARK_NAME } from "./selection-mark.js";
+import type { ArEditPart, ArSheetHost } from "./ar-gesture-host.js";
 import { wireCreatorSetup, type CreatorSetupDom } from "./creator-setup.js";
+import {
+  creatorSelectionActions,
+  selectCreatorSheet,
+} from "./creator-selection-slice.js";
 import type { ObjectListHandlers, ObjectListModel } from "./object-list.js";
 import type { TourViewerSeams } from "./seams.js";
 import {
@@ -417,6 +422,12 @@ function authoring(
     /** The session's state lives in the AR store, as the page wires it:
      *  every change of it then renders the readout. */
     oneStore?: boolean;
+    /** The late code of the sheet that edits an item in AR. */
+    arEditPart?: Promise<ArEditPart>;
+    /** Told each time that code is asked for ahead of an "Edit". */
+    arEditAhead?: () => void;
+    /** The device cannot run AR (a desktop). */
+    noAr?: boolean;
   } = {},
 ) {
   /** Whether the AR session is up, as the controller reports it. */
@@ -569,7 +580,14 @@ function authoring(
     mode: options.mode ?? "creator",
     arStore,
     arController: {
-      getState: () => ({ status: device.live ? "running" : "idle" }),
+      getState: () => ({
+        status:
+          options.noAr === true
+            ? "unsupported"
+            : device.live
+              ? "running"
+              : "idle",
+      }),
       // A Finish ends the session: the entry's session end runs, as
       // `ar-entry.ts` onSessionEnd would.
       disable: () => {
@@ -607,6 +625,18 @@ function authoring(
     openDraftStore: () =>
       (options.storeOpens ?? Promise.resolve()).then(() => options.store),
     ...(options.summary === undefined ? {} : { summary: options.summary }),
+    ...(options.arEditPart === undefined
+      ? {}
+      : {
+          arEdit: {
+            loader: {
+              load: () => options.arEditPart!,
+              ahead: () => options.arEditAhead?.(),
+            },
+            root: el() as unknown as HTMLElement,
+            outcome: [],
+          },
+        }),
   });
   // AFTER the wiring, which writes the page's default into the field (as
   // fused-pose-wiring.test.ts does): the creator typed this size.
@@ -4422,6 +4452,73 @@ describe(
         );
       });
 
+      // Why: the sheet lets a creator switch a picture that has a viewpoint
+      // between its views, some of them seen from that viewpoint. Whether
+      // the settle leaves the viewpoint alone was decided when the item was
+      // put down; a switch before or after that must not undo it: the
+      // picture is corrected, the spot somebody measured stays.
+      it("leaves such a viewpoint where it is through switches of the view, a Move and the settle", async () => {
+        await fc.assert(
+          fc.asyncProperty(
+            alignment,
+            alignment,
+            fc.constantFrom(...TOUR_PICTURE_VIEWPOINT_VIEWS),
+            fc.array(
+              fc.constantFrom("plane", ...TOUR_PICTURE_VIEWPOINT_VIEWS),
+              { maxLength: 3 },
+            ),
+            async (tap, end, first, later) => {
+              const a = await withHostedTour([
+                {
+                  ...hostedPhoto("photo"),
+                  view: first,
+                  viewpoint: VIEWPOINT,
+                } as TourObject,
+              ]);
+              (
+                a.ctx.session as unknown as {
+                  loadContentEntry: () => Promise<Blob>;
+                }
+              ).loadContentEntry = () => Promise.resolve(new Blob(["jpeg"]));
+              const commands = createArEditCommands({
+                ctx: a.ctx,
+                log: () => undefined,
+                report: () => undefined,
+                written: (writes) => writes,
+                changed: a.setup.gestures.changed,
+                pictureKept: a.setup.gestures.pictureKept,
+              });
+              const stood = viewpointInWorld(a, "photo");
+              a.setAlignment(tap);
+              // Seen from its viewpoint the picture cannot be moved.
+              expect(commands.view("photo", "plane")).toBe("written");
+              a.setReticle([9, 0, 4]);
+              a.dom.objectList.listHandlers!.move("photo");
+              await flush();
+              const moved = worldOf(itemOf(a, "photo").geo);
+              for (const view of later) commands.view("photo", view);
+              expect(itemOf(a, "photo").view).toBe(later.at(-1) ?? "plane");
+              expect(worldOf(itemOf(a, "photo").geo)).toEqual(moved);
+              a.setAlignment(end);
+              a.endVisit();
+              await flush();
+              expect(gap(viewpointInWorld(a, "photo"), stood).m).toBe(0);
+              // The picture took the visit's correction.
+              expect(
+                worldOf(itemOf(a, "photo").geo).distanceTo(
+                  moved.applyMatrix4(
+                    new Matrix4()
+                      .fromArray(end)
+                      .multiply(new Matrix4().fromArray(tap).invert()),
+                  ),
+                ),
+              ).toBeLessThan(1e-2);
+            },
+          ),
+          { numRuns: 20 },
+        );
+      });
+
       // Why: the settle moves a station the visit started, and with it the
       // numbers of everything in its frame. An item that joined it with a
       // viewpoint from before the visit must not take that viewpoint along,
@@ -5384,6 +5481,12 @@ describe(
           report: (r) => {
             reports.push(r.text);
           },
+          written: async (writes, outcome) => {
+            const ok = await writes;
+            const { text } = outcome(ok);
+            if (text !== "") reports.push(text);
+            return ok;
+          },
           changed: a.setup.gestures.changed,
           pictureKept: a.setup.gestures.pictureKept,
           offerUndo: a.setup.gestures.offerUndo,
@@ -5423,7 +5526,7 @@ describe(
         move: "move the photo",
         turn: "turn the photo",
         lift: "change the height of the photo",
-        size: "change the size of the photo",
+        size: "the width of a photo",
       } as const;
 
       const align = (a: Authoring, metres: number, deg: number) => {
@@ -5725,7 +5828,7 @@ describe(
         ["move", "Undo"],
         ["turn", "Undo"],
         ["lift", "Undo"],
-        ["size", "Undo: change the size of the photo"],
+        ["size", "Undo: the width of a photo"],
       ] as const)(
         "the Undo of a %s in the next visit: %s",
         async (kind, label) => {
@@ -5843,9 +5946,7 @@ describe(
         });
         a.dom.undoButton.click();
         await vi.waitFor(() => {
-          expect(reports.at(-1)).toBe(
-            "The size of the photo is back as it was.",
-          );
+          expect(reports.at(-1)).toBe("Undone: the width of a photo.");
         });
         expect(entryOf(a, "photo").object).toMatchObject({ widthM: 1 });
       });
@@ -5893,7 +5994,7 @@ describe(
           const back =
             which === "a delete"
               ? 'Restored "Gate".'
-              : "The size of the photo is back as it was.";
+              : "Undone: the width of a photo.";
           await vi.waitFor(() => {
             expect(which === "a delete" ? note(a) : reports.at(-1)).toBe(
               finish ? `${back} The next Finish saves this in the zip.` : back,
@@ -10168,6 +10269,313 @@ describe(
       expect(a.dom.objectList.lastModel?.note).toBe(
         '"Broken" is not shown in AR: it could not be drawn.',
       );
+    });
+  },
+);
+
+describe(
+  "the sheet that edits an item in AR, and what ends it",
+  { timeout: SLOW_MS },
+  () => {
+    // Why these tests matter: the sheet writes the text still being typed
+    // when it closes. A Finish or a visit's end that read the tour first
+    // would save it without that text, and a text a rule refused would be
+    // gone with the session and nobody told.
+
+    /** A creator with a placed pin, its sheet open; `onClose` runs once
+     *  when the store says it is closed, as the real one writes then. */
+    async function withOpenSheet(
+      onClose: (host: ArSheetHost) => void,
+      store?: DraftFileStore,
+    ) {
+      const page = { holds: false };
+      let shown = false;
+      const part: ArEditPart = {
+        createArSheet: (host) => ({
+          holdsText: () => page.holds,
+          follow: () => {
+            const open =
+              selectCreatorSheet(host.ctx.store.getState()) === "open";
+            const closes = shown && !open;
+            shown = open;
+            if (closes) onClose(host);
+          },
+        }),
+      };
+      const a = authoring({
+        oneStore: true,
+        arEditPart: Promise.resolve(part),
+        ...(store === undefined ? {} : { store }),
+      });
+      await openFinishableTour(a, { holdArchive: true });
+      a.setup.presentDraftForTour("https://example.test/tour.zip");
+      await flush();
+      await a.mint();
+      await a.placePin("Gate", [2, 0, -1]);
+      const { id } = a.ctx.tourDocument.entries().at(-1)!.object;
+      const openAgain = async () => {
+        a.setup.selectInView(null);
+        a.pick.fn = () => id;
+        a.setup.selectInView(null);
+        a.dom.objectList.listHandlers!.edit();
+        await flush();
+      };
+      await openAgain();
+      expect(sheetOf(a)).toBe("open");
+      return { a, id, page, openAgain };
+    }
+    const sheetOf = (a: ReturnType<typeof authoring>) =>
+      selectCreatorSheet(a.ctx.store.getState());
+    const note = (a: ReturnType<typeof authoring>) =>
+      a.dom.objectList.lastModel?.note ?? "";
+    // True for a text over its limit and for one refused while the question
+    // about earlier work was open, and it names the way back to it: another
+    // item may be selected by then, or none.
+    const TYPED =
+      "A text you typed is not saved. It is still in its field: in AR, tap the item, then Edit.";
+
+    it("says Opening on the card until the sheet is there", async () => {
+      const { a } = await withOpenSheet(() => undefined);
+      a.setup.selectInView(null);
+      a.dom.objectList.listHandlers!.deselect();
+      expect(sheetOf(a)).toBe("closed");
+      a.setup.selectInView(null);
+      a.dom.objectList.listHandlers!.edit();
+      expect(a.dom.objectList.lastModel?.rows[0]?.main).toEqual({
+        label: "Opening…",
+        enabled: false,
+      });
+      await flush();
+      expect(a.dom.objectList.lastModel?.rows[0]?.main?.label).toBe("Edit");
+    });
+
+    // Why: Edit is tapped outdoors, often without a connection, and works
+    // there only when its code is on the phone already. A visitor never
+    // edits, and a desktop has no AR: neither pays for it.
+    it.each([
+      ["a creator's phone", {}, 1],
+      ["a creator's desktop", { noAr: true }, 0],
+      ["a visitor's phone", { mode: "visitor" as const }, 0],
+    ])("loads the sheet's code when a tour opens on %s", (_on, on, times) => {
+      const ahead = vi.fn();
+      const a = authoring({
+        ...on,
+        arEditPart: new Promise(() => {}),
+        arEditAhead: ahead,
+      });
+      a.setup.presentDraftForTour("https://example.test/tour.zip");
+      expect(ahead).toHaveBeenCalledTimes(times);
+    });
+
+    it("tries that again with each item tapped, not with a tap beside them", async () => {
+      // Why this test matters: one try at the visit's start may fall into a
+      // dead spot, and the next chance would be the Edit that fails.
+      const ahead = vi.fn();
+      const a = authoring({
+        arEditPart: new Promise(() => {}),
+        arEditAhead: ahead,
+      });
+      await a.mint();
+      await a.placePin("Gate", [2, 0, -1]);
+      const { id } = a.ctx.tourDocument.entries().at(-1)!.object;
+      ahead.mockClear();
+      a.setup.selectInView(null);
+      expect(ahead).not.toHaveBeenCalled();
+      a.pick.fn = () => id;
+      a.setup.selectInView(null);
+      expect(ahead).toHaveBeenCalledTimes(1);
+    });
+
+    it("writes what is typed before a Done reads the tour", async () => {
+      const seen: boolean[] = [];
+      const { a, id } = await withOpenSheet((host) => {
+        seen.push(finishRunning(host.ctx.tourDocument.state()));
+        host.ctx.tourDocument.rename("Typed last");
+      });
+      expect(a.setup.finishNow()).toBe(true);
+      expect(seen).toEqual([false]);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(true);
+      expect(sheetOf(a)).toBe("closed");
+      expect(a.ctx.tourDocument.entries().map((e) => e.object.id)).toEqual([
+        id,
+      ]);
+    });
+
+    it("writes what is typed before the visit's end settles it", async () => {
+      const settles: number[] = [];
+      const { a } = await withOpenSheet(() => {
+        settles.push(a.settledLogs().length);
+      });
+      a.endVisit();
+      expect(settles).toEqual([0]);
+      expect(a.settledLogs()).toHaveLength(1);
+      expect(sheetOf(a)).toBe("closed");
+    });
+
+    it("keeps the creator once on a Done over a refused text, and says so", async () => {
+      const { a, page, openAgain } = await withOpenSheet(() => undefined);
+      page.holds = true;
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+      expect(sheetOf(a)).toBe("closed");
+      expect(note(a)).toBe(TYPED);
+      // Back in the sheet it asks again; from the card it goes.
+      await openAgain();
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(true);
+    });
+
+    it("holds a save that waited for a code's measurement over a refused text", async () => {
+      // Why this test matters: this save starts by itself, seconds after the
+      // Done, when the creator may be back in the sheet.
+      const { a, page, openAgain } = await withOpenSheet(() => undefined);
+      let release: () => void = () => undefined;
+      idHold.pass = 1;
+      idHold.gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      try {
+        a.seeTheCode(
+          new Matrix4().makeTranslation(1, 0, 0),
+          "https://gps.csutil.com/tour/?qr=second",
+        );
+        await vi.waitFor(() => {
+          expect(idHold.held).toBeGreaterThan(0);
+        });
+        expect(a.setup.finishNow()).toBe(true);
+        await openAgain();
+        expect(sheetOf(a)).toBe("open");
+        page.holds = true;
+        idHold.gate = null;
+        release();
+        await vi.waitFor(() => {
+          expect(sheetOf(a)).toBe("closed");
+        });
+        await flush();
+        expect(note(a)).toBe(TYPED);
+        expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+        expect(a.ctx.saves?.newest() ?? null).toBeNull();
+      } finally {
+        idHold.gate = null;
+        idHold.held = 0;
+        idHold.pass = 0;
+        release();
+      }
+    });
+
+    it("leaves the failure of a newer action standing when an edit's backup ends late", async () => {
+      // Why this test matters: the note is the one place that says a change
+      // has no backup copy. "Saved ..." of the edit before would take that
+      // warning away unread.
+      let host: ArSheetHost | null = null;
+      const slow = slowDraftStore();
+      const a = authoring({
+        store: slow.store,
+        arEditPart: Promise.resolve({
+          createArSheet: (given) => {
+            host = given;
+            return { holdsText: () => false, follow: () => undefined };
+          },
+        }),
+      });
+      await openFinishableTour(a);
+      a.setup.presentDraftForTour("https://example.test/tour.zip");
+      await slow.release();
+      await a.mint();
+      await slow.release();
+      await a.placePin("Gate", [2, 0, -1]);
+      await a.placePin("Mill", [6, 0, -1]);
+      await slow.release();
+      const [gate = "", mill = ""] = a.ctx.tourDocument
+        .entries()
+        .map((e) => e.object.id);
+      const list = a.dom.objectList;
+      a.pick.fn = () => gate;
+      a.setup.selectInView(null);
+      list.listHandlers!.edit();
+      await flush();
+      const { say, sayWritten, changed } = host!;
+      let kept: (ok: boolean) => void = () => undefined;
+      const commands = createArEditCommands({
+        ctx: a.ctx,
+        log: () => undefined,
+        report: ({ text }) => {
+          say(text);
+        },
+        written: sayWritten,
+        changed,
+        pictureKept: () =>
+          new Promise((resolve) => {
+            kept = resolve;
+          }),
+      });
+      expect(commands.text(gate, "North gate")).toBe("written");
+      expect(note(a)).toBe('Saving the text of "North gate"…');
+      await slow.release();
+
+      slow.mode.refuse = true;
+      a.pick.fn = () => mill;
+      a.setup.selectInView(null);
+      a.setReticle([4, 0, 2]);
+      list.listHandlers!.move(mill);
+      await flush();
+      await slow.release();
+      const failed = /^Moved "Mill", but this device could not save a backup/;
+      expect(note(a)).toMatch(failed);
+      kept(true);
+      await flush();
+      expect(note(a)).toMatch(failed);
+    });
+
+    it("says on the page that a text typed in AR was refused", async () => {
+      const { a, page } = await withOpenSheet(() => undefined);
+      page.holds = true;
+      a.endVisit();
+      expect(note(a)).toBe(TYPED);
+    });
+
+    // Why these tests matter: X closes the sheet and keeps the refused text,
+    // which nothing on the card shows. Whoever forgets it there would leave
+    // AR, and the page, without a word about it.
+    async function withTextLeftBehind(store?: DraftFileStore) {
+      const set = await withOpenSheet(() => undefined, store);
+      set.page.holds = true;
+      set.a.ctx.store.dispatch(creatorSelectionActions.sheetClosed());
+      expect(sheetOf(set.a)).toBe("closed");
+      return set;
+    }
+
+    it("says it at the visit's end too when the sheet was closed before", async () => {
+      const { a } = await withTextLeftBehind();
+      a.endVisit();
+      expect(note(a)).toBe(TYPED);
+    });
+
+    it("keeps the creator once on a Done over it too, in each visit", async () => {
+      const { a, page } = await withTextLeftBehind();
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+      expect(note(a)).toBe(TYPED);
+      a.endVisit();
+      a.beginVisit();
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(true);
+      expect(page.holds).toBe(true);
+    });
+
+    it("asks before the page is left, while it is kept", async () => {
+      const { a, page } = await withTextLeftBehind(memoryDraftStore());
+      a.endVisit();
+      await flush();
+      expect(a.setup.leaveNeedsConfirm()).toBe(true);
+      expect(a.setup.leaveQuestion()).toMatch(/^A text you typed in AR/);
+      // The draft has everything else.
+      page.holds = false;
+      expect(a.setup.leaveNeedsConfirm()).toBe(false);
     });
   },
 );

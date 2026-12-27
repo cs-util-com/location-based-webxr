@@ -12,14 +12,20 @@ export const PROMPT_EMPTY =
 export const PROMPT_BODY = `
 
 Layout - follow it exactly:
-- One landscape image with a 3:2 shape (for example 1536 x 1024 pixels).
-- Four full-body drawings of the SAME character side by side in a single row. Each drawing sits centred in its own quarter of the width, with clear empty space between neighbours.
-- Order from left to right:
-  1. IDLE - standing relaxed, facing the viewer, arms at rest, mouth closed, friendly expression.
+- One landscape image with a 3:2 shape, at the highest resolution you can make (for example 3072 x 2048 pixels).
+- Eight full-body drawings of the SAME character in two rows of four. Each drawing sits in the middle of its own equal cell, with clear empty space between neighbours and between the two rows. Nothing touches or overlaps a neighbour, nothing is cut off.
+- Same face, proportions, clothes, colours, held items and size in all eight. The feet of each row stand on one invisible line.
+- Top row, seen from the front, from left to right:
+  1. IDLE - standing relaxed, facing the viewer, arms slightly away from the body, mouth closed, friendly expression.
   2. TALKING A - exactly like drawing 1, only the mouth half open.
   3. TALKING B - exactly like drawing 1, only the mouth wide open, as if saying "ah".
-  4. POINTING - same stance and facing as drawing 1, one arm stretched out towards the viewer's RIGHT with an open hand; mouth closed.
-- All four drawings at the same size and scale, feet on the same invisible ground line near the bottom edge, nothing cut off.
+  4. POINTING - same stance as drawing 1, one arm stretched out towards the viewer's RIGHT with an open hand; mouth closed.
+- Bottom row, from left to right:
+  5. BACK - drawing 1 seen from directly behind: the back of the head, no face, the clothes from behind. The outline is that of drawing 1 mirrored: what is near the LEFT edge of the cell in drawing 1 is near the RIGHT edge here, held items too.
+  6. STEP - in the middle of a walking step, three-quarter view, face and chest towards the RIGHT edge.
+  7. RAISED - seen from the front, the held item (or one arm, if nothing is held) raised above the head, the elbow bent, the item slanted so that it stays inside its cell.
+  8. HURT - seen from the front, leaning back as if hit, a pained face, both feet on the ground.
+- No motion lines and no effects.
 
 Background and style:
 - Transparent background (PNG with alpha). If you cannot produce real transparency, use one flat, pure white background instead.

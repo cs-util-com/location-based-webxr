@@ -124,15 +124,26 @@ that step.
      of where it lands, else starts a new one there. "New station here" makes
      the next one start its own station even within that radius (for places
      closer together than any radius can separate); a second tap cancels it.
-   - **"Move":** a tap on any item you see selects it; "Move" then takes it to
-     the ring - a photo, a sign or a model as well as a pin - and it keeps
-     facing the way it faced. "Close" goes back to placing.
-   - **"Undo"**, above them, takes back the last delete, the last "Move" (the
-     item stands again where it stood, as if it had never been moved), or the
-     last automatic change of a code's saved position together with the pins and
-     stations it moved, and says which ("Undo: delete "Gate"", "Undo: move the
-     photo", "Undo: the code's improvement"). It stays until something else
-     changes the tour; for a "Move" it also goes when the AR visit ends.
+   - **Changing an item:** a tap on any item you see selects it. A card names
+     it, with its distance.
+     - **"Edit"** opens a sheet over the lower part of the screen with the
+       item's texts, its size and how it is shown, as the desktop editor has
+       them. The item stays selected and in view while you change it.
+       - Each change is in the tour at once, and the line at the sheet's foot
+         says so. A text that is too long stays in its field, marked, until
+         you shorten it.
+       - Drag the sheet by its upper edge to see more of it or of the scene.
+         "×" closes it, and so does letting it go at the lower edge.
+     - **"More"** has "Move to the ring" - for a photo, a sign or a model as
+       well as a pin, which keeps facing the way it faced - and "Delete".
+     - "×" on the card, or a tap on nothing, goes back to placing.
+   - **"Undo"** takes back the last delete, the last move (the item stands
+     again where it stood, as if it had never been moved), the last change made
+     in the sheet, or the last automatic change of a code's saved position
+     together with the pins and stations it moved, and says which ("Undo:
+     delete "Gate"", "Undo: move the photo", "Undo: the size of "The arch"",
+     "Undo: the code's improvement"). It stays until something else changes the
+     tour; for a move it also goes when the AR visit ends.
    - **"Done"** ends the session and writes the tour file. A creator who
      measured and then left AR finishes from the page instead, with "Finish
      and save your changes" below the step (it reads "Finish - rebuild the
@@ -397,13 +408,17 @@ Every module has a sidecar `.md` next to it. In `src/`:
   A play can have figures of its own (`theater/own-figure.ts`): each has a
   height, a crown and a neck in the `play.json`, and its picture in the folder
   of the scene, which never changes. `theater/add-actor.ts` adds one from a
-  picture or from the character maker's library. The page on
+  picture or from the character maker's library, with the back that was drawn
+  there. The page on
   which a person puts a play's cast together before AR is
   `theater/cast-page.ts`, with its rules in `theater/cast-editor.ts` and its
   words in `theater/cast-view.ts`. Whoever has only one picture nods and
   stretches with the voice (`theater/talk-motion.ts`), and one whose picture is
   lost is an outline with its name (`theater/own-looks.ts`).
-  The rules for a play that is recorded with its text are there without a page:
+  A play can have a text, which is typed or pasted on that same page
+  (`theater/text-page.ts`, `theater/text-editor.ts`); names that nobody has are
+  settled by `theater/text-speakers.ts`. A take does not follow it yet: the
+  rules for that are there without a page.
   `theater/script-text.ts` reads the text, `theater/script-ids.ts` keeps the
   lines' ids over an edit, `theater/script-turns.ts` says whose turn it is
   (with `theater/script-pace.ts`, `theater/script-follow.ts` and

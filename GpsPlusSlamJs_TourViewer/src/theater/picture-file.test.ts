@@ -14,15 +14,19 @@ import {
 
 const ONE = {};
 const THREE = { hasMouths: true } as const;
+const FOUR = { hasMouths: true, hasBack: true } as const;
 
 describe("the picture file of a figure", () => {
-  it("is one picture, or three side by side", async () => {
-    expect([picturesIn(ONE), picturesIn(THREE)]).toEqual([1, 3]);
+  it("is one picture, or up to four side by side", async () => {
+    expect([ONE, THREE, FOUR, { hasBack: true }].map(picturesIn)).toEqual([
+      ...[1, 3, 4, 2],
+    ]);
     for (const [figure, width, height] of [
       [ONE, MOST_DOTS, MOST_DOTS],
       [ONE, 1, 1],
       [THREE, 3 * MOST_DOTS, MOST_DOTS],
       [THREE, 3, 1],
+      [FOUR, 4 * MOST_DOTS, MOST_DOTS],
     ] as const) {
       expect(await whyNoPicture(pngBlob(width, height), figure)).toBeNull();
     }
@@ -40,6 +44,9 @@ describe("the picture file of a figure", () => {
   it("is none when it would be cut through a figure", async () => {
     const why = await whyNoPicture(pngBlob(4, 4), THREE);
     expect(why).toMatch(/not as many/);
+    // Four pictures that are said to be three.
+    const four = await whyNoPicture(pngBlob(4 * 512, 1024), THREE);
+    expect(four).toMatch(/not as many/);
   });
 
   it("is none when it is too heavy, or something else", async () => {

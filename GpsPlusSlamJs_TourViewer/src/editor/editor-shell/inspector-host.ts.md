@@ -69,8 +69,8 @@ page in AR can use it with fewer inputs. No page in AR does yet.
   `image:<asset>`, a story character's chips, how a story's block moves on,
   and a step's answers. A step's jump picker is answered on its `change`.
 - Delete, the crumb's whole tour, the fold and Back to the list go to the
-  page. The last two belong to docks: a page with `shown` has none, so they
-  are not drawn there, and its details are never drawn folded.
+  page. The last three belong to docks: a page with `shown` has none, so
+  they are not drawn there, and its details are never drawn folded.
 
 ## Invariants & assumptions
 
@@ -82,7 +82,7 @@ page in AR can use it with fewer inputs. No page in AR does yet.
   the typing is for, which parts are unfolded.
 - **Every way up leads to something:** a page with `shown` may show nothing
   for a level (a plain folder in AR). Back and the crumb leave such a level
-  out and go to the next one above it.
+  out and go to the next one above it; with none left, neither is drawn.
 - **No kind of edit is forgotten:** `send` switches over every kind of
   `InspectorEdit` with a `never` default. A kind whose command the page did
   not give is said ("it cannot be changed on this page") and its text kept as
@@ -106,6 +106,9 @@ page in AR can use it with fewer inputs. No page in AR does yet.
   text's writer, until the text is entered, typed back or given up.
   `holdsText()` is true while such a text exists, shown or kept for an item
   that is not selected, the writer's included, or while a field is typed in;
+  not for one whose item is gone, nor for a text whose value in the tour is
+  another one by now (put right in the AR page's list, taken back by an Undo):
+  the next draw gives that up;
   the page asks before leaving then. `isTyping()` stays "typed in now": it
   holds the autosave, which must not wait for a text no save can take.
 - **A refused pick goes back:** nothing is drawn again after a refusal, so
@@ -145,6 +148,15 @@ page in AR can use it with fewer inputs. No page in AR does yet.
   next plain key was the page's (T toggled the top view). The handler
   finds that control by its name before the commit (`controlName`) and
   focuses the one drawn again under it after (`focusControl`).
+- **A press that leaves a field still counts.** The button going down takes
+  the focus from the field, so the commit draws the inspector before the
+  button comes up; the browser sends a click only when both ends meet the
+  same element, so the first tap on the X (or any other control) after typing
+  did nothing. The host remembers the control's name and the selection when
+  the press begins and, where no click can come, presses the control drawn
+  under that name (`pressControl`). A press moved more than 10 px, or one
+  whose selection changed on the way, does nothing. Controls named by
+  `data-act` only: a field needs the focus alone, which it gets as above.
 - **A typed height is the item's altitude alone** (`groundItems` with one
   item): its place and turn stay bit for bit, so a height never moves an
   item sideways (a pose through the station's frame and back would, by
@@ -180,7 +192,9 @@ store.subscribe(() => {
 - `inspector-host.test.ts` - over AR's inputs and over the desktop's: one
   write for Enter and the blur after it, a refused text kept, marked and sent
   again only once changed, typing committed to the selection before, a text
-  not in the tour counted until it is written or given up, an unknown button
+  not in the tour counted until it is written or given up, a press that
+  begins while a text is typed carried out once, and not after it was moved
+  away or the selection changed, an unknown button
   given to the page. A page without `shown` can leave out no input but
   `fileNameOf` (held by the tests' type check). In AR, no field without a
   command, and a text without one said and kept; the way up from a picture in

@@ -146,6 +146,7 @@ function arPage(): InspectorPage {
     report: (report) => {
       reports.push(report);
     },
+    written: (writes) => writes,
     changed: () => undefined,
     pictureKept: () => Promise.resolve(true),
   });

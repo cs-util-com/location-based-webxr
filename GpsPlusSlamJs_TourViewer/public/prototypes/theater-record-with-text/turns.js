@@ -60,8 +60,11 @@ const has = (entries, index) => entries.some((e) => e.index === index);
 const isOwnLine = (run, index) => run.lines[index]?.who === run.who;
 
 function enter(run, at, beganS) {
-  const next = { ...run, at, cutS: null, over: isOwnLine(run, at) ? run.over : null };
-  return at < run.lines.length ? { ...next, phase: "line", beganS } : { ...next, phase: "done", beganS: null };
+  const next = { ...run, at, cutS: null };
+  // A voice that an own line cut into sounds on while the next line waits.
+  return at < run.lines.length
+    ? { ...next, phase: "line", beganS }
+    : { ...next, phase: "done", beganS: null, over: null };
 }
 
 /** The line at hand is over at `endS`. */
@@ -180,6 +183,7 @@ export const canCut = (run) =>
 export function soundingAt(run, now) {
   if (run.phase !== "line") return null;
   if (run.over && now < run.over.endS) return run.over;
+  if (now < run.beganS) return null;
   return roleOf(run, run.lines[run.at]) === "voiced" ? { index: run.at, beganS: run.beganS } : null;
 }
 

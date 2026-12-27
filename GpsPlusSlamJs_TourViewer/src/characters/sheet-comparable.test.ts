@@ -157,7 +157,9 @@ describe("a picture of hundreds of thousands of dots", () => {
       }
     }
     const f = findFigures(alpha, SIDE, SIDE, S);
-    expect(countError(f, SIDE, SIDE).message).toBe("Found only 1 pose");
+    expect(countError(f, SIDE, SIDE).message).toBe(
+      "Found only 1 pose instead of 4",
+    );
   });
 
   it("is refused when a tenth of it is dots", () => {
@@ -168,7 +170,9 @@ describe("a picture of hundreds of thousands of dots", () => {
       alpha[i] = seed / 2 ** 32 < 0.1 ? 255 : 0;
     }
     const f = findFigures(alpha, SIDE, SIDE, S);
-    expect(countError(f, SIDE, SIDE).message).toBe("Found only 1 pose");
+    expect(countError(f, SIDE, SIDE).message).toBe(
+      "Found only 1 pose instead of 4",
+    );
   });
 
   it("is cut when the dots are four figures with empty columns", () => {

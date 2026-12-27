@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A phone's on-screen keyboard over the editor's panels: its height for the
+A phone's on-screen keyboard over the editor's panels and the text of a play: its height for the
 styles, and the field in use brought into sight.
 
 ## Public API

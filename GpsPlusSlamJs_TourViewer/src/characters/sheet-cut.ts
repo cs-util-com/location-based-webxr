@@ -20,7 +20,9 @@ import {
   SOLID,
   type FigureRun,
   type FigureShape,
+  type Pieces,
 } from "./sheet-pieces.js";
+import { sheetRows, type SheetRows } from "./sheet-rows.js";
 
 /** The step of the cut a refusal belongs to (the page names the step). */
 export type CutPhase = "read" | "background" | "poses" | "align" | "check";
@@ -35,7 +37,9 @@ export type CutErrorCode =
   | "empty"
   | "joined"
   | "extra"
-  | "missing";
+  | "missing"
+  | "rows"
+  | "rows-joined";
 
 /** A refusal with words for the author, and the step that refused. */
 export class CutError extends Error {
@@ -351,7 +355,10 @@ function cutFlat(img: RgbaImage, s: CutSettings, known?: Rgb): Cut {
   for (let i = 0; i < n; i++) {
     if (bgMask[i] === 0) {
       alpha[i] = 255;
-      fg++;
+      // A hole that the caller's picture has is no part of the figure.
+      if (known === undefined || d[i * 4 + 3]! >= s.alphaThr) {
+        fg++;
+      }
     }
   }
   const rgb = new Uint8ClampedArray(d);
@@ -388,6 +395,11 @@ export interface Figures {
    *  were found as shapes. Absent when empty columns lie between them: then
    *  a pose is everything in its columns. */
   readonly owner?: Uint8Array;
+  /** How many drawings each of two rows has, when there are two: `runs` has
+   *  those of the upper one first. */
+  readonly rows?: readonly [top: number, bottom: number];
+  /** A drawing reaches from one row into the other. */
+  readonly rowsTouch?: boolean;
 }
 
 /** Figure pixels (alpha at least half) per column. */
@@ -481,15 +493,13 @@ function minColumn(h: number): number {
   return Math.max(1, Math.round(h * 0.002));
 }
 
-/** The pixels from which one of `four` is a pose, and not a drawing beside
+/** The pixels from which one of `runs` is a pose, and not a drawing beside
  *  the poses: `poseFrac` of what one figure has. That is the second lightest
  *  of them, as the lightest may be a drawing and a heavy one two figures or
  *  one with a large part; and at least half of the heaviest. */
-function poseMass(four: readonly FigureRun[], s: CutSettings): number {
-  const [, second = 0, , heaviest = 0] = four
-    .map((r) => r.mass)
-    .sort((a, b) => a - b);
-  return s.poseFrac * Math.max(second, heaviest / 2);
+function poseMass(runs: readonly FigureRun[], s: CutSettings): number {
+  const masses = runs.map((r) => r.mass).sort((a, b) => a - b);
+  return s.poseFrac * Math.max(masses[1] ?? 0, (masses.at(-1) ?? 0) / 2);
 }
 
 /** Four column groups are four poses unless one is too light for a pose, or
@@ -536,9 +546,10 @@ function boxesOf(
   owner: Uint8Array,
   w: number,
   h: number,
+  count: number,
 ): FigureRun[] {
-  const cols = [0, 1, 2, 3].map(() => new Uint32Array(w));
-  const rows = [0, 1, 2, 3].map(() => new Uint32Array(h));
+  const cols = Array.from({ length: count }, () => new Uint32Array(w));
+  const rows = Array.from({ length: count }, () => new Uint32Array(h));
   for (let i = 0; i < owner.length; i++) {
     const k = owner[i]!;
     if (k > 0 && alpha[i]! >= SOLID) {
@@ -558,7 +569,76 @@ function boxesOf(
   }));
 }
 
-/** The poses, left to right. Poses with empty columns between them are
+/** The gaps between the neighbours of one row. */
+const gapsOf = (runs: readonly FigureRun[]): number[] =>
+  runs.slice(1).map((r, i) => r.x0 - runs[i]!.x1 - 1);
+
+/** The figures of a sheet of two rows. What is too light for a pose belongs
+ *  to the pose beside it, as a loose piece does; too far from all of them it
+ *  counts as a drawing of its own. */
+function figuresInRows(
+  alpha: Uint8Array,
+  w: number,
+  h: number,
+  s: CutSettings,
+  found: Pieces,
+  { top, bottom, touch }: SheetRows,
+  minGap: number,
+): Figures {
+  // Each row by its own: one is often drawn a little smaller.
+  const posesOf = (row: typeof top): typeof top => {
+    const least = poseMass(
+      row.map((g) => g.shape),
+      s,
+    );
+    return row.filter((g) => g.shape.mass >= least);
+  };
+  const [upper, lower] = [posesOf(top), posesOf(bottom)];
+  const poses = [...upper, ...lower];
+  const shapes = poses.map((g) => g.shape);
+  const counted = (
+    runs: FigureRun[],
+    rows: readonly [number, number],
+    owner?: Uint8Array,
+  ): Figures => ({
+    runs,
+    gaps: [...gapsOf(runs.slice(0, rows[0])), ...gapsOf(runs.slice(rows[0]))],
+    minGap,
+    rows,
+    rowsTouch: touch,
+    ...(owner === undefined ? {} : { owner }),
+  });
+  if (upper.length !== 4 || lower.length !== 4) {
+    return counted(shapes, [upper.length, lower.length]);
+  }
+  poses.forEach(({ group }, i) => {
+    for (const p of group) {
+      p.shape = i + 1;
+    }
+  });
+  const tallest = Math.max(...shapes.map((p) => p.y1 - p.y0 + 1));
+  const owner = ownPixels(alpha, w, found, s.looseReach * tallest);
+  const largest = Math.max(...shapes.map((p) => p.mass));
+  const strays = found.pieces.filter(
+    (p) => p.shape === 0 && p.mass >= s.specFrac * largest,
+  );
+  if (strays.length === 0) {
+    return counted(boxesOf(alpha, owner, w, h, 8), [4, 4], owner);
+  }
+  const middle = (shapes[0]!.y1 + shapes[4]!.y0) / 2;
+  const above = strays.filter((p) => (p.y0 + p.y1) / 2 < middle);
+  const below = strays.filter((p) => !above.includes(p));
+  const inOrder = (row: FigureRun[]) => row.sort((a, b) => a.x0 - b.x0);
+  return counted(
+    [
+      ...inOrder([...shapes.slice(0, 4), ...above]),
+      ...inOrder([...shapes.slice(4), ...below]),
+    ],
+    [4 + above.length, 4 + below.length],
+  );
+}
+
+/** The poses, left to right, those of an upper row first. Poses with empty columns between them are
  *  taken by their columns; where the columns overlap (a torch above the
  *  neighbour's axe) they are taken as separate shapes, with a map of
  *  which pose each pixel is part of. When neither way gives four, the count
@@ -572,12 +652,17 @@ export function findFigures(
   const minGap = Math.max(2, Math.round(w * s.minGapFrac));
   const figures = (runs: FigureRun[], owner?: Uint8Array): Figures => ({
     runs,
-    gaps: runs.slice(1).map((r, i) => r.x0 - runs[i]!.x1 - 1),
+    gaps: gapsOf(runs),
     minGap,
     ...(owner === undefined ? {} : { owner }),
   });
-  const columns = columnFigures(alpha, w, h, s, minGap);
   const found = findPieces(alpha, w, h);
+  // First: two rows whose columns are apart are four groups of columns, too.
+  const rows = sheetRows(found, w, s);
+  if (rows !== null) {
+    return figuresInRows(alpha, w, h, s, found, rows, minGap);
+  }
+  const columns = columnFigures(alpha, w, h, s, minGap);
   const all = figureShapes(found.pieces, s);
   if (columnsHold(columns, all, s)) {
     return figures(columns);
@@ -591,7 +676,7 @@ export function findFigures(
       (p) => p.shape === 0 && p.mass >= s.specFrac * largest,
     );
     return strays.length === 0
-      ? figures(boxesOf(alpha, owner, w, h), owner)
+      ? figures(boxesOf(alpha, owner, w, h, 4), owner)
       : figures([...shapes, ...strays].sort((a, b) => a.x0 - b.x0));
   }
   const nearer =
@@ -623,9 +708,29 @@ export function diagnoseCount(runs: readonly FigureRun[]): {
   return { code: joined.length > 0 ? "joined" : "missing", joined };
 }
 
-/** The refusal for a count other than four, in the author's words. */
+/** The refusal for two rows that are not four and four drawings. */
+function rowsError(
+  { runs, rowsTouch }: Figures,
+  [top, bottom]: readonly [number, number],
+  w: number,
+  h: number,
+): CutError {
+  const found = `Found ${top} above and ${bottom} below instead of 4 and 4`;
+  return new CutError(
+    "poses",
+    rowsTouch === true ? "rows-joined" : "rows",
+    rowsTouch === true ? `${found}: the two rows touch` : found,
+    { runs: runs.map((r) => ({ ...r })), joined: [], w, h },
+  );
+}
+
+/** The refusal for a count other than four in one row or four in each of
+ *  two, in the author's words. */
 export function countError(figures: Figures, w: number, h: number): CutError {
   const n = figures.runs.length;
+  if (figures.rows !== undefined) {
+    return rowsError(figures, figures.rows, w, h);
+  }
   const dg = diagnoseCount(figures.runs);
   const message =
     dg.code === "joined"
@@ -634,7 +739,7 @@ export function countError(figures: Figures, w: number, h: number): CutError {
         ? `Found ${n} shapes instead of 4`
         : dg.code === "empty"
           ? "Found no pose"
-          : `Found only ${n} ${n === 1 ? "pose" : "poses"}`;
+          : `Found only ${n} ${n === 1 ? "pose" : "poses"} instead of 4`;
   return new CutError("poses", dg.code, message, {
     runs: figures.runs.map((r) => ({ ...r })),
     joined: dg.joined,

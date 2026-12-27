@@ -41,6 +41,10 @@ export interface CutSettings {
   /** How far from a pose a loose piece still belongs to it, as a share of
    *  the tallest pose's height. */
   readonly looseReach: number;
+  /** Drawings above drawings are two rows when the space between them varies
+   *  by at least this share of a drawing's height (its middle half, over the
+   *  columns); more even than that it is a belt that was cut away. */
+  readonly rowSpread: number;
   /** One cell of the canonical sheet, in pixels. */
   readonly cellW: number;
   readonly cellH: number;
@@ -75,6 +79,7 @@ export const CUT_SETTINGS: CutSettings = {
   looseFrac: 0.15,
   poseFrac: 0.7,
   looseReach: 0.15,
+  rowSpread: 0.08,
   cellW: 512,
   cellH: 1024,
   headBand: 0.3,
@@ -109,6 +114,7 @@ const RANGES: Readonly<Record<NumberKey, readonly [number, number]>> = {
   looseFrac: [0, 1],
   poseFrac: [0, 1],
   looseReach: [0, 1],
+  rowSpread: [0, 1],
   cellW: [16, 4096],
   cellH: [16, 4096],
   headBand: [0.05, 0.9],

@@ -40,6 +40,9 @@ export interface OwnSaid extends Over {
 }
 interface OtherSaid extends Over {
   readonly role: "voiced" | "silent";
+  /** The run was stopped, over or went back before this voice, which an own
+   *  line had cut into, came to its end: `endS` was not reached. */
+  readonly isHalf?: true;
 }
 export type Said = OwnSaid | OtherSaid;
 
@@ -62,7 +65,8 @@ export interface ScriptRun {
   readonly tries: readonly Said[];
   /** The own line at hand cut in so long after the voice before it began. */
   readonly cutS: number | null;
-  /** The voice that still sounds below own lines. */
+  /** The voice that an own line cut into. It sounds on to its end, below own
+   *  lines and while the next line waits for it. */
   readonly over: Over | null;
 }
 
@@ -148,12 +152,25 @@ const has = (entries: readonly Over[], index: number): boolean =>
 const isOwn = (e: Said): e is OwnSaid => e.role === "own";
 
 function enter(run: ScriptRun, at: number, beganS: number): ScriptRun {
-  const over = isOwnLine(run, at) ? run.over : null;
   const isLine = at < run.lines.length;
   return {
-    ...{ ...run, at, cutS: null, over },
+    ...{ ...run, at, cutS: null, over: isLine ? run.over : null },
     ...{ phase: isLine ? "line" : "done", beganS: isLine ? beganS : null },
   };
+}
+
+/** The voice that an own line cut into is stopped at `now`. Where it had not
+ *  ended, what is said of it tells so. */
+function hushed(run: ScriptRun, now: number): ScriptRun {
+  const { over } = run;
+  if (over === null) return run;
+  const mark = <T extends Said>(e: T): T =>
+    now < over.endS && e.index === over.index && e.beganS === over.beganS
+      ? { ...e, isHalf: true }
+      : e;
+  const tries = run.tries.map(mark);
+  const said = run.said.map((e) => tries[run.tries.indexOf(e)]!);
+  return { ...run, said, tries, over: null };
 }
 
 /** The own line at hand as it is kept when it is over at `endS`. Where no voice
@@ -189,7 +206,12 @@ function finish(
   // Whoever comes next waits for a voice that an own line cut into.
   const freeS =
     run.over && !isOwnLine(run, at + 1) ? Math.max(endS, run.over.endS) : endS;
-  return enter(next, at + 1, freeS + breathBefore(run, at + 1));
+  const isLast = at + 1 === run.lines.length;
+  return enter(
+    isLast ? hushed(next, endS) : next,
+    at + 1,
+    freeS + breathBefore(run, at + 1),
+  );
 }
 
 /** Where an own line is begun again: one that cut in only together with the
@@ -216,10 +238,11 @@ function withHalf(
 
 /** Goes back to line `index`; what was said from there on is kept in reserve. */
 function backTo(run: ScriptRun, index: number, now: number): ScriptRun {
+  const quiet = hushed(run, now);
   const later = run.said.filter(isOwn).filter((e) => e.index >= index);
   const spare = [...run.spare.filter((e) => !has(later, e.index)), ...later];
-  const said = run.said.filter((e) => e.index < index);
-  return enter({ ...run, said, spare, over: null }, index, now);
+  const said = quiet.said.filter((e) => e.index < index);
+  return enter({ ...quiet, said, spare }, index, now);
 }
 
 function tick(run: ScriptRun, now: number): ScriptRun {
@@ -246,7 +269,7 @@ function cut(run: ScriptRun, now: number): ScriptRun {
 function again(run: ScriptRun, now: number, hasSpoken: boolean): ScriptRun {
   if (!isRunning(run)) return run;
   if (run.cutS !== null) return backTo(run, startOf(run.at, run.cutS), now);
-  if (isOwnTurn(run) && hasSpoken) return { ...run, beganS: now, over: null };
+  if (isOwnTurn(run) && hasSpoken) return { ...hushed(run, now), beganS: now };
   const last = run.said.filter(isOwn).at(-1);
   if (last) return backTo(run, startOf(last.index, last.cutS), now);
   return isOwnTurn(run) ? { ...run, beganS: now } : run;
@@ -259,10 +282,10 @@ function pause(
 ): ScriptRun {
   if (!isRunning(run)) return run;
   const at = startOf(run.at, run.cutS);
+  const kept = hushed(withHalf(run, now, voice), now);
   return {
-    ...withHalf(run, now, voice),
-    ...{ phase: "paused", at, beganS: null, cutS: null, over: null },
-    said: run.said.filter((e) => e.index < at),
+    ...{ ...kept, phase: "paused", at, beganS: null, cutS: null },
+    said: kept.said.filter((e) => e.index < at),
   };
 }
 
@@ -300,7 +323,8 @@ export function reduce(run: ScriptRun, action: ScriptAction): ScriptRun {
       return run.phase === "paused" ? enter(run, run.at, action.now) : run;
     case "end": {
       const { now, voice = null } = action;
-      return end(now === undefined ? run : withHalf(run, now, voice));
+      if (now === undefined) return end(run);
+      return end(hushed(withHalf(run, now, voice), now));
     }
   }
 }
@@ -312,7 +336,8 @@ export const canCut = (run: ScriptRun): run is Running =>
   roleOf(run, run.at) === "voiced" &&
   isOwnLine(run, run.at + 1);
 
-/** The recorded voice that sounds at `now`, or `null`. */
+/** The recorded voice that sounds at `now`, or `null`: also in the breath
+ *  before a line, unless the voice before it still sounds. */
 export function soundingAt(
   run: ScriptRun,
   now: number,
@@ -320,7 +345,9 @@ export function soundingAt(
   if (!isRunning(run)) return null;
   if (run.over && now < run.over.endS) return run.over;
   const { at: index, beganS } = run;
-  return roleOf(run, index) === "voiced" ? { index, beganS } : null;
+  return now >= beganS && roleOf(run, index) === "voiced"
+    ? { index, beganS }
+    : null;
 }
 
 /** Every own line that a stop would keep now. */

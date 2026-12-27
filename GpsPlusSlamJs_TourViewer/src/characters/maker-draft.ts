@@ -67,6 +67,8 @@ export interface MakerDraft {
   readonly failure: string;
   readonly cut: CutChoice;
   readonly ground: BackdropId;
+  /** Which drawings of the lower row are not taken, 0 (back) to 3 (hurt). */
+  readonly leftOut: number[];
 }
 
 export function freshDraft(): MakerDraft {
@@ -83,6 +85,7 @@ export function freshDraft(): MakerDraft {
     failure: "",
     cut: { ...CUT_CHOICE_DEFAULTS },
     ground: "meadow",
+    leftOut: [],
   };
 }
 
@@ -118,6 +121,9 @@ export function cutChoiceOf(v: unknown): CutChoice {
   };
 }
 
+const leftOutOf = (v: unknown): number[] =>
+  Array.isArray(v) ? [0, 1, 2, 3].filter((i) => v.includes(i)) : [];
+
 /** A stored draft read back, field by field; never throws. */
 export function draftOf(v: unknown): MakerDraft {
   const f = freshDraft();
@@ -138,6 +144,7 @@ export function draftOf(v: unknown): MakerDraft {
     failure: textOf(v.failure, TEXT_MAX, f.failure),
     cut: cutChoiceOf(v.cut),
     ground,
+    leftOut: leftOutOf(v.leftOut),
   };
 }
 
@@ -182,7 +189,7 @@ export function stepInfo(d: MakerDraft, i: number, hasCut: boolean): StepInfo {
     case 3:
       if (d.failure) return { state: "failed", sub: d.failure };
       return hasCut
-        ? { state: "done", sub: "Cut into four poses" }
+        ? { state: "done", sub: "Cut into its poses" }
         : { state: "todo", sub: "Choose, paste or drop it" };
     case 4:
       return hasCut

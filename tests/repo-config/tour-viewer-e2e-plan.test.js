@@ -139,7 +139,8 @@ const repoPath = (file) => relative(ROOT, file).replaceAll("\\", "/");
 /**
  * Every file reachable from `entries` by relative imports and by the editor
  * kit's subpaths (followed into the kit's sources), as repo-relative paths,
- * plus every import the scan could not resolve to a file.
+ * plus every import the scan could not resolve to a file. An import of types
+ * alone is not followed.
  * @param {string[]} entries - absolute paths
  * @returns {{ seen: Set<string>, unresolved: string[] }}
  */
@@ -148,6 +149,8 @@ function reachable(entries) {
   /** @type {string[]} */
   const unresolved = [];
   const queue = [...entries];
+  // Types are gone before a page runs, so they lead no change to it.
+  const TYPES = /(?:import|export)\s+type\s+[^;"']*?from\s+["'][^"']+["']/g;
   const SPECIFIER =
     /(?:from\s+|import\s*\(\s*|import\s+|new URL\(\s*)["']([^"']+)["']/g;
   while (queue.length > 0) {
@@ -157,7 +160,7 @@ function reachable(entries) {
     seen.add(key);
     if (!/\.(ts|js|mjs)$/.test(file)) continue;
     const text = readFileSync(file, "utf8");
-    for (const [, raw] of text.matchAll(SPECIFIER)) {
+    for (const [, raw] of text.replaceAll(TYPES, "").matchAll(SPECIFIER)) {
       const spec = raw.replace(/\?.*$/, "");
       const kit = /^gps-plus-slam-editor-kit\/(.+)$/.exec(spec);
       if (kit) {
@@ -241,6 +244,14 @@ describe("the plan's editor-only and viewer-only folders hold", () => {
       (p) => plan.pathArea(p) === "editor",
     );
     expect(leaks).toEqual([]);
+  });
+
+  it("names no editor module as shared that no other page reaches", () => {
+    // Why: one that is no longer shared would go on running every spec for
+    // each change of it.
+    expect(
+      [...plan.SHARED_IN_EDITOR_FOLDERS].filter((p) => !fromOthers.seen.has(p)),
+    ).toEqual([]);
   });
 
   it("reaches no viewer-only module from the editor", () => {
@@ -396,9 +407,10 @@ describe("the e2e plan puts every spec in exactly one CI lane", () => {
 
   it("gives every dom spec a lane number of 1 or 2, and every webgl spec one from 1 to 5", () => {
     for (const [name, entry] of Object.entries(plan.SPECS)) {
-      expect(entry.project === "webgl" ? [1, 2, 3, 4, 5] : [1, 2], name).toContain(
-        entry.lane,
-      );
+      expect(
+        entry.project === "webgl" ? [1, 2, 3, 4, 5] : [1, 2],
+        name,
+      ).toContain(entry.lane);
     }
   });
 

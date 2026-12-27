@@ -17,6 +17,7 @@ import {
   idleOf,
   pixelsOf,
   type Box,
+  type SavedPictures,
 } from "./library-sheet";
 
 /** One of them, by the id of the library. */
@@ -29,8 +30,8 @@ export interface SavedCharacters {
   /** Newest first. Rejects, with words to show, when the browser keeps none
    *  for the page. */
   list(): Promise<readonly SavedCharacter[]>;
-  /** The sheet of one. Rejects when it is gone. */
-  framesOf(id: string): Promise<Blob>;
+  /** The sheet of one, and its lower row. Rejects when it is gone. */
+  picturesOf(id: string): Promise<SavedPictures>;
   /** Paints head and shoulders over the whole of `face`, also of one that this
    *  page paints itself. Nothing is painted when nobody is in the picture. */
   paintFace(id: string, face: HTMLCanvasElement): Promise<void>;
@@ -48,8 +49,10 @@ export function createSavedCharacters(
       library = null;
       throw e;
     }));
-  const framesOf = async (id: string): Promise<Blob> =>
-    (await (await opened()).files(id)).frames;
+  const picturesOf = async (id: string): Promise<SavedPictures> => {
+    const { frames, bottom } = await (await opened()).files(id);
+    return { frames, ...(bottom && { bottom }) };
+  };
 
   function paint(face: HTMLCanvasElement, from: HTMLCanvasElement, box: Box) {
     const pen = face.getContext("2d")!;
@@ -63,7 +66,7 @@ export function createSavedCharacters(
       const { entries } = await (await opened()).list();
       return entries.map(({ libraryId, name }) => ({ id: libraryId, name }));
     },
-    framesOf,
+    picturesOf,
     async paintFace(id, face) {
       const painted = characterOf(id);
       if (painted !== undefined) {
@@ -72,7 +75,7 @@ export function createSavedCharacters(
         paint(face, idle, faceBoxOf(pixelsOf(idle), layout));
         return;
       }
-      const idle = await idleOf(await framesOf(id));
+      const idle = await idleOf((await picturesOf(id)).frames);
       const box = idle && faceBoxIn(pixelsOf(idle));
       if (idle && box) paint(face, idle, box);
     },

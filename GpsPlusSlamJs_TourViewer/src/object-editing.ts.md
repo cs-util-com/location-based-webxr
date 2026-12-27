@@ -22,15 +22,18 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
 - `wireObjectEditing(deps): ObjectEditing` - binds the list's handlers.
   - `render()` - redraw the list (cheap when nothing changed).
   - `select(id | null)` - a tap in AR (the id `object-pick.ts` returned).
-  - the list's `deselect()` handler - the row's Close: clears the selection, same
-    note rule as a tap (polish round M3; the Previous / Next chooser is
-    gone).
+  - the list's `deselect()` handler - the card's X: clears the selection,
+    same note rule as a tap.
+  - the list's `edit()` handler - `deps.openSheet`: the page opens the
+    sheet about the selected item. Without it "Edit" does nothing.
+  - `remove(id)` - delete an item, with its Undo: the one path behind the
+    page's row, the card's menu and the sheet.
   - `selected()` - the selected id or null, read from the page's store
     (`creator-selection-slice.ts`, `selectCreatorSelected`): `select`,
-    Close, a delete and `reset` dispatch `creatorSelection/selected`, and
+    X, a delete and `reset` dispatch `creatorSelection/selected`, and
     no closure keeps a copy, so the previews, the ring and the place
     buttons (`creator-setup.ts`) read the same value from the store.
-    `deps.selectionChanged` is told after a tap or Close changed the
+    `deps.selectionChanged` is told after a tap or X changed the
     selection, so the place buttons follow object mode. A delete and
     `reset` do not tell it: the page renders its readout on every change of
     its store. A render drops a selection whose object the
@@ -65,7 +68,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   - `announce(text)` - show `text` as the list's note, held as an action's
     outcome is: why the AR strip's Undo of a settle was refused
     (`creator-undo.ts`).
-  - `announceWritten(writes, outcome)` - say how that Undo ended, as any
+  - `announceWritten(writes, outcome)` - say how that Undo, or an edit
+    in the AR sheet (`ar-edit/ar-edit-commands.ts`), ended, as any
     action's outcome (below); settles as `writes` does, false when it throws.
   - `report(text)` - the same, for a report the creator did not cause
     (`creator-previews.ts`'s items not shown in AR); `text` is a function
@@ -123,13 +127,13 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   changes the station in one step, No keeps it where the reticle put it,
   and the note says which (`moveNote`). A selection of another object, a
   `reset`, an edit of the tour or a new visit under the question withdraw
-  the Move, unwritten and said. While it asks, the row's other actions
-  (Edit, Move, Delete, and Close in AR) are off, as for any busy row, and
-  that is kept on purpose: the question names this item, so a Delete under
-  it would leave Yes and No about an item that is gone, and Close would be a
-  third, silent answer. The question's own buttons answer it, and a tap
-  that selects something else (or nothing) withdraws it. The visit's settle goes through
-  `creator-document.ts` and never asks.
+  the Move, unwritten and said. While it asks, the item's other actions
+  (Edit, Move, Delete) are off, as for any busy item: the question names
+  this item, so a Delete under it would leave Yes and No about an item that
+  is gone. The question's own buttons answer it; the card's X and a tap that
+  selects something else (or nothing) withdraw it, said as "The photo was
+  not moved." The visit's settle goes through `creator-document.ts` and
+  never asks.
 - **Every item whose drawing follows its pose can be moved**
   (`movesWithPose`, `placement/placement-rows.ts`), whatever its kind, and
   every sentence names it: a short text by its quoted text, any other by what
@@ -354,7 +358,7 @@ editing.render(); // from the panel's render
   and of a local pin with its record, its expiry at `OUTCOME_HOLD_MS`,
   Delete's "Deleting…" and Move's "Moving…" with their refused (and
   throwing) writes, an outcome held through a selecting tap, and the
-  Close letting the selection go with the place buttons back
+  X letting the selection go with the place buttons back
   (`authoring-settle.test.ts`).
 - `authoring-settle.test.ts` "a late outcome after a newer note" - for each
   action, on a slow draft store: the outcome said while its own note stands,

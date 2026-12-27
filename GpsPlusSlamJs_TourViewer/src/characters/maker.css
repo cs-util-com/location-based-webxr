@@ -908,6 +908,19 @@ li.current[data-state="failed"] .dot {
   aspect-ratio: 1 / 2;
   border: 1px solid var(--line-soft);
 }
+.frames figure {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+/* over 48 px for a thumb; the words wrap in a narrow column */
+.frames .btn {
+  min-height: 48px;
+  padding: 4px;
+}
+.frames .left-out canvas {
+  opacity: 0.25;
+}
 .talk-style {
   display: grid;
   gap: 10px;
