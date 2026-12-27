@@ -64,7 +64,10 @@ export const FLIGHT_REPLAN = Object.freeze({
   clearanceM: GLOBE_FLIGHT.clearanceM,
   /** A replanned flight lasts at least this, ms... */
   minDurationMs: 2_000,
-  /** ...and at most this (one replanned path's length, as DEC-CF-5's cap), ms. */
+  /**
+   * ...and at most this (one replanned path's length, the pin flight's safety
+   * cap), ms.
+   */
   maxDurationMs: 60_000,
   /** Rounds of `clearedLandingM`'s raise (each samples the whole flight). */
   clearanceRounds: 6,
@@ -411,9 +414,9 @@ function startFrom(flight: Flight, nowMs: number): FlightStart {
 
 /**
  * What a replan keeps of its flight unless its caller names another: the
- * beta and the landing angle (F1: a landing raise never changes the law
- * mid-flight, in its timing either), and the target's ground (DEC-R4-1: a
- * revised ground, or a new target's own, is named).
+ * beta and the landing angle (a landing raise never changes the law
+ * mid-flight, in its timing either), and the target's ground (a revised
+ * ground, or a new target's own, is named).
  */
 function keptByReplan(
   flight: Flight,
@@ -494,8 +497,8 @@ function isSettling(flight: Flight, atMs: number): boolean {
  *   that changes nothing changes nothing, in the press's ramp included)
  *   and a fresh flight's from here (L + settle over the default
  *   duration), so a replan out of the hold's slow cruise flies on at a
- *   normal pace (found by CF3: copying the instant speed crawled at 0.16
- *   e-folds per second, about a minute from 8,500 km).
+ *   normal pace (copying the instant speed crawled at 0.16 e-folds per
+ *   second, about a minute from 8,500 km).
  * - From the clock's formula v = (L + settle - s0 x ramp / 2) / (D - ramp
  *   / 2): D = (L + settle - s0 x ramp / 2) / v + ramp / 2.
  * - A path too short to reach that cruise from the camera's speed s0 (a
@@ -722,7 +725,7 @@ function landingRaiseM(
     );
     if (ground === null || !Number.isFinite(ground)) continue;
     // The ground is over the caller's ellipsoid; the altitude over the
-    // path's, lifted by its target's ground (DEC-R4-1).
+    // path's, lifted by its target's ground.
     const short =
       ground + FLIGHT_REPLAN.clearanceM - (f.altitudeM + path.groundM);
     raise = Math.max(raise, short / sensitivity);

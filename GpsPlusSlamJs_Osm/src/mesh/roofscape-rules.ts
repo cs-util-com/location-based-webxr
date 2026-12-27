@@ -70,8 +70,8 @@ export interface RoofscapeParams {
 }
 
 /**
- * The defaults the owner chose the prototype with. The large-footprint net
- * sits above 2 369 m2, where it began to flatten Meggen's village centre.
+ * The defaults the prototype was chosen with. The large-footprint net sits
+ * above 2 369 m2, where it began to flatten Meggen's village centre.
  */
 export const ROOFSCAPE_DEFAULTS: RoofscapeParams = Object.freeze({
   heightLimitM: 14,

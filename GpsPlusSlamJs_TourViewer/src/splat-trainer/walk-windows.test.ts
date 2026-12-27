@@ -227,3 +227,58 @@ describe("planWindows", () => {
     });
   });
 });
+
+/**
+ * Why these tests matter: a phone cannot train three times the stretches
+ * a dense recording gives when it is split by count, so it thins them
+ * instead. A held-out photo that slipped into the training would make the
+ * score a lie, and photos bunched at one end would leave the other end of
+ * the stretch untrained.
+ */
+describe("planWindows with a dense stretch thinned", () => {
+  const THIN: TrainerSettings = { ...SMALL, denseStretch: "thin" };
+  /** Ten photos a metre over 40 m: far more than `maxFrames` a window. */
+  const dense = straightWalk(400, 0.1);
+
+  it("keeps the stretches a walk with fewer photos has, where splitting makes more", () => {
+    const sparse = planWindows(straightWalk(40), SMALL).windows.length;
+    expect(planWindows(dense, THIN).windows).toHaveLength(sparse);
+    expect(planWindows(dense, SMALL).windows.length).toBeGreaterThan(sparse);
+  });
+
+  it("trains on at most maxFrames photos, spread evenly from end to end, and counts the rest", () => {
+    const plan = planWindows(dense, THIN);
+    const whole = planWindows(dense, { ...THIN, maxFrames: 10_000 });
+    plan.windows.forEach((w, n) => {
+      const all = whole.windows[n]?.train ?? [];
+      expect(w.train).toHaveLength(THIN.maxFrames);
+      expect(w.leftOut).toBe(all.length - w.train.length);
+      // Places among the photos it could train on, in walking order.
+      const at = w.train.map((i) => all.indexOf(i));
+      expect(at[0]).toBe(0);
+      expect(at.at(-1)).toBe(all.length - 1);
+      const gaps = at.slice(1).map((v, k) => v - (at[k] ?? 0));
+      expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+    });
+  });
+
+  it("chooses the held-out photos before thinning and never trains on one", () => {
+    const plan = planWindows(dense, THIN);
+    expect(plan.holdouts).toEqual([
+      ...holdoutIndices(dense.length, THIN.holdoutEvery),
+    ]);
+    for (const w of plan.windows) {
+      expect(w.train.some((i) => plan.holdouts.includes(i))).toBe(false);
+      expect(w.holdouts).toEqual(
+        w.core.filter((i) => plan.holdouts.includes(i)),
+      );
+    }
+  });
+
+  it("changes nothing for a walk that is not dense", () => {
+    const walk = straightWalk(40);
+    expect(planWindows(walk, { ...THIN, maxFrames: 20 })).toEqual(
+      planWindows(walk, { ...SMALL, maxFrames: 20 }),
+    );
+  });
+});

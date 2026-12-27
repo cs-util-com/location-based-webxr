@@ -1,0 +1,26 @@
+# `splat/view/index.html` - walk a saved walk again
+
+## Purpose
+
+The splat viewer page, at `/tour/splat/view/`: opens a file the splat trainer
+page saved, or a walk that page hands over, and walks through it. The page
+logic is in `src/splat-viewer/` (`viewer-main.ts`, `viewer-page.ts`).
+
+It is a Vite build entry (`vite.config.ts`). The trainer page links to it.
+
+## Head
+
+- A Content-Security-Policy meta with what the splat renderer needs:
+  `'wasm-unsafe-eval'` in `script-src` and `worker-src blob:`
+  (`src/splat-view/splat-layer.ts.md`, "Under a content security policy").
+  Everything else is this site only, so what a person opens stays on their
+  device.
+- `viewport-fit=cover`: the picture goes under a phone's rounded corners, the
+  controls keep out of them (`env(safe-area-inset-*)` in `viewer.css`).
+- `robots: noindex`, `color-scheme: dark light`, an empty icon (no favicon
+  request).
+
+## Tests
+
+`playwright-tests/splat-viewer.spec.js` opens the page under this policy, and
+once with the workers forbidden.

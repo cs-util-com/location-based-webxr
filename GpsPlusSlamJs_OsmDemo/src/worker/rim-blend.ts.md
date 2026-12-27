@@ -11,7 +11,8 @@ those, so the two surfaces meet without a step where both are drawn.
 
 ## Public API
 
-- `RIM_BAND_M`: 300 m, the width of the band.
+- `RIM_BAND_M`: 300 m, the width of the band. `EARTH_RADIUS_M`: the mean radius
+  the curve is taken with.
 - `rimPoints(near, ring)`: the border posts of the grid that the near square
   with the outer ring becomes, in the scene's frame, known before any height:
   the south row and the north row (west to east), then the west column and the

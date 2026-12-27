@@ -37,7 +37,7 @@ function fly(
 }
 
 describe("the defaults", () => {
-  it("cap the flight at 30 s (DEC-GL5-6)", () => {
+  it("cap the flight at 30 s", () => {
     expect(FLIGHT_PACE_DEFAULTS.capMs).toBe(30_000);
   });
 

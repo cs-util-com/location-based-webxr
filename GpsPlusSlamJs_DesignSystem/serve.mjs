@@ -54,7 +54,7 @@ const routes = defaultRoutes(repo);
 
 // stripTypeScriptTypes' experimental warning says nothing actionable about a
 // dev server. Only THAT warning is dropped: every other one is still printed
-// (the first version silenced all warnings; M1 milestone review).
+// (a blanket filter would hide real warnings).
 process.removeAllListeners("warning");
 process.on("warning", (warning) => {
   const strip =

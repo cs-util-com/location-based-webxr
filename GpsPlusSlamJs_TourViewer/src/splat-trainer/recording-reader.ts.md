@@ -81,7 +81,8 @@ frameHeight)` from the framework, unchanged: it already is the
 - Action streams in more than one folder (`recordingFoldersOf`): "This
   zip holds more than one recording (first/, second/). Give the trainer
   one recording at a time." The framework's parser would replay both as
-  one stream.
+  one stream. `SEVERAL_RECORDINGS` is its first words, exported so the run's
+  log can leave the folders out.
 - No `session.json` in the recording's folder.
 - An era below 4, missing or not an integer: `preflightCaptureJoin`'s own
   words, as a sentence ("The recording predates the current format (no

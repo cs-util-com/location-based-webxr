@@ -21,6 +21,11 @@ colour that matched the sky at one time of day.
     applies the sky's sun light to `sun`, sets `scene.fog.color` to the
     sky's horizon, syncs the haze. The caller places its light along the
     returned vector.
+  - `redraw()` draws the sky's tables and its environment again
+    (`SkyAtmosphere.redrawTables`) and re-reads every copy (the sun light,
+    the fog colour, the haze). The view calls it before its first draw, as
+    until then its changes of the sky only compiled their shaders and the
+    copies were read from empty tables.
   - `setExposure({ ev, adaptation })` - the light dialog's exposure:
     sets the sky's EV compensation and auto-exposure
     adaptation and re-derives every copy of its exposure (the sun light, the
@@ -41,7 +46,8 @@ colour that matched the sky at one time of day.
     number, or a start outside [0, 1), is a `RangeError`.
   - `cloudShadow` (an option, `CLOUD_SHADOW_LOOKS`): the shadows of the sky's
     clouds on every lit material, with `setCloudShadowShare(0..1)` (the
-    globe's take over), `setCloudShadows(on)` (off in AR), `castsCloudShadows`
+    globe's take over), `setCloudShadows(on)` (off in AR), `skyLight()` (the sky's light on
+    level ground, undefined in the fallback), `castsCloudShadows`
     and `driftClouds(atMs)`.
   - `setWeather(look | null)` - the live weather (`weather-look.ts`,
     `weather=live`); see "The live weather" below. `rebuildsAirFor(km)` says
@@ -90,9 +96,6 @@ riseDeg)`): full at and below the horizon, falling off over a few
       (`AtmosphereHaze.setRim`). It is on only while a veil is set: without
       one the rim would fade into the sky's own colour, which is not what
       the look without a veil showed before. Validated before any change.
-      `setGroundRim(centre, extentM, innerM)` fades from `innerM` on
-      instead, with or without a veil: the far land reaches to the far
-      plane, and without the fade its end would be a hard edge.
   - `HAZE_VISIBILITY_KM` (45) and `HAZE_START_RATIO` (0.66): the shipped
     haze, and the light dialog's defaults.
   - **What the two values are, in the haze's own terms.** The haze on a
@@ -247,7 +250,7 @@ value, so the switch moves nothing until an hour arrives.
   ones that changed (none: no configure). The weather's visibility wins over
   the light dialog's while it holds: the dialog's value is kept and comes
   back with null. `hazeVisibilityKm` is the air's (the weather's or the
-  dialog's), since the far land's haze reads it and must agree with the sky.
+  dialog's).
 - **The light.** After the sky (or the fallback) sets the sun light,
   `directSunShare(diffuseShare, elevation)` gives d, the share of the
   direct sun the weather leaves. The sun keeps `sunFloor + (1 - sunFloor) d`

@@ -175,15 +175,15 @@ export function cellToBoundingBox(cell: string): BoundingBox {
  *
  * **That run's payload figures are RETRACTED and only its verdict survives.**
  * It recorded 28.31 MB / 21,847 elements for the tile; both were withdrawn on
- * 2026-08-09 (N2/W2, `resolutions.ts` FETCH_RES) as under half the real payload
- * with no host or artefact behind them. The union-beats-regex comparison does
- * not depend on either number — a 200 against a 504 is the whole result.
+ * 2026-08-09 (`resolutions.ts` FETCH_RES) as under half the real payload with
+ * no host or artefact behind them. The union-beats-regex comparison does not
+ * depend on either number — a 200 against a 504 is the whole result.
  *
- * - **`nw` for nodes and ways, plus a SEPARATE areal-relation statement per key**
- *   (F32, adopted 2026-08-03). It was `nwr`, which took every relation touching
- *   the bbox — and that is the whole difference between 68.0 MB and 21.1 MB per
- *   res-7 tile. See the body for the measurement and for why it is provably a
- *   no-op on output.
+ * - **`nw` for nodes and ways, plus a SEPARATE areal-relation statement per
+ *   key** (adopted 2026-08-03). It was `nwr`, which took every relation
+ *   touching the bbox — and that is the whole difference between 68.0 MB and
+ *   21.1 MB per res-7 tile. See the body for the measurement and for why it is
+ *   provably a no-op on output.
  * - **One union block, one trailing `out`** — the union is a set, so each
  *   element is returned exactly once. (An earlier measurement recorded the
  *   union as duplicating elements; that was an artefact of running the
@@ -220,7 +220,7 @@ export function buildTileQuery(
   const { south, west, north, east } = bbox;
   return [
     `[out:json][timeout:${timeoutSeconds}][bbox:${south},${west},${north},${east}];`,
-    // AREAL-ONLY (F32, adopted 2026-08-03). `nw[key]` selects nodes and ways;
+    // AREAL-ONLY (adopted 2026-08-03). `nw[key]` selects nodes and ways;
     // relations are taken only when they are `multipolygon` or `boundary`.
     //
     // **MEASURED 3.2x SMALLER AT THE SAME LATENCY.** The 2026-08-03 sweep put

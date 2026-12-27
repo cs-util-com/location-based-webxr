@@ -9,8 +9,8 @@
  * argument for per-segment quads is about arbitrary geometry, so the claim has
  * to be checked over arbitrary geometry.
  *
- * Raised in review on #259, which noted the package applies property tests
- * consistently elsewhere and these two modules had none.
+ * The package applies property tests consistently elsewhere and these two
+ * modules had none.
  *
  * @see barrier-shape.ts.md
  */

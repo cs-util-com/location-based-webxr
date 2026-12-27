@@ -36,8 +36,8 @@ driftMax, speedMps, share, opacity, drift, direction, shown }`, the
       of expansion (where the motion points on screen, or null behind).
     - `dispose()`: frees the geometry and the material; safe twice.
   - `SPEED_DUST_LOOK`: `{ count: 2500, gain: 2, exposureMs: 60, widthPx:
-1.5, over: 0.25 }`, the look picked from four A/B looks (DEC-R3-17,
-    look C): the lab's knob defaults and the editor's look.
+1.5, over: 0.25 }`, the look picked from four A/B looks (look C): the lab's
+    knob defaults and the editor's look.
   - `SPEED_DUST_COLORS`: the tints (bluish white, white, warm).
   - `SPEED_DUST_MAX_COUNT`.
 - Invariants & assumptions:

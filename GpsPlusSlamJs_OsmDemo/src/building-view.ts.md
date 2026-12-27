@@ -186,16 +186,25 @@ map scored.
   second height (`terrain ±N m`) right next to it. The two numbers answer
   different questions: how many footprints had no `height` tag, and how much
   relief the DEM found.
+- **What is redrawn keeps its shader programs.** The materials of the grid's
+  faces and outlines, the underground lines and the route are held for the
+  view's life and only their geometry is replaced; `clearScene()` draws an
+  empty city instead of clearing it, so `city-parts.ts` keeps its spares. A
+  program that lost its last material would be linked again by the next frame,
+  which blocks the page. `dispose()` frees all of them.
 - **`clearScene()` clears AND repaints**, with a requested frame. The view
   renders on demand, so a clear without a repaint would leave the last frame in the drawing buffer with
   nothing to ever overwrite it — the pane would keep showing buildings that are
   no longer anywhere in the app's state.
-- **`resize()` repaints too, for the same reason (finding R2-3).** `setSize`
-  reallocates the drawing buffer, which CLEARS it, so on an on-demand renderer a
-  resize leaves the pane blank until something else schedules a frame. The next
-  thing that did was the user dragging the camera — which is how the bug was
-  reported: the picture returns the moment you touch it. **Any new caller that
-  changes the canvas size must schedule a frame**; the callers are the container
+- **`resize()` repaints too, and sets the new size only in the frame that
+  draws it.** `setSize` reallocates the drawing buffer, which CLEARS it, so a
+  size set at once leaves the pane blank until the next drawn frame: a second
+  or more while frames are held for a compile. `resize()` therefore only notes
+  that a size is due and requests a frame; the frame (or `measureLight`) takes
+  it just before drawing, and until then the style sheet stretches the last
+  picture. Without the request the picture would stay stretched until the user
+  drags the camera. **Code that changes the canvas size must go through
+  `resize()`**; the callers are the container
   `ResizeObserver` and the mobile sheet drag, and the sheet
   drag is the harsh one because it calls `resize()` on every pointer move
   (coalescing in `requestFrame` is what keeps that to one frame per animation
@@ -347,7 +356,10 @@ map scored.
   switch. Moves to `tier` (`setCityShadows`) and compiles every program for
   it with the framework's `compileAndCheckPrograms` while frames are HELD
   (`requestFrame` schedules nothing; the view keeps its last frame), so the
-  recompile never lands in a frame. A frame already scheduled when the hold
+  recompile never lands in a frame. It waits with `compileUntilReady`, not
+  three's `compileAsync`: a city part replaced meanwhile disposes its
+  material, and three's wait would then never end; the part that came
+  instead is compiled and checked too. A frame already scheduled when the hold
   starts is cancelled (`cancelFrame`, as `suspend` does); a queued
   `atNextFrame` task stays queued and runs in the frame the hold ends with.
   Resolves `null` once compiled, or the failure's message after going back
@@ -358,11 +370,25 @@ map scored.
   so the hold always ends, with one requested frame.
   `building-view-city-shadows.test.ts` runs the real methods on a minimal
   view.
-- **The first frame, and the first with a city, wait for their shaders**
+- **The first frame, the first with a city and the first with a forest wait
+  for their shaders**
   ([`first-draw-compile.ts`](./first-draw-compile.ts.md)): the frame callback
   draws nothing while the compile runs, and a queued `atNextFrame` task stays
   queued for the frame the hold ends with. The pane keeps its last picture.
   `measureLight` draws the canvas itself and ends a running hold.
+- **Until the view draws, a change of the sky only compiles** (`changeSky`).
+  The sky's tables and the environment bake each waited for their own shader
+  in the constructor, one after another, before anything was on screen. The
+  constructor's aim, a weather or a sun step now start all those compiles at
+  once, the hold above waits for them too, and `drawDueSky` draws the sky
+  as last set just before the first frame (or `measureLight`, or a
+  `suspend` for an AR session). A draw that throws is tried again before the
+  next frame; `suspend` only warns about it, so the AR start goes on. Until
+  the sky is drawn, the exposure, the sun light and the fog colour are those
+  of empty tables: nothing may read them before the first draw. **A new call that changes the sky must go through
+  `changeSky`.** Where the globe comes first (`drawsAlone`), the city's
+  shaders hold no frame, but the first one waits for the sky's (`skyDraw`, a
+  second hold of the same kind): its light is in the globe's first picture.
   `building-view-first-draw.test.ts` runs the real methods.
 - `data-sun-steps`: a monotonic counter of sun steps (`finishSunStep`), like
   `data-frames`; the timelapse e2e holds the map renders to it.
@@ -412,13 +438,15 @@ geometry it renders is tested in `osm-h3`'s `mesh/buildings.test.ts`
 `mesh/mesh-orientation.test.ts` (the frame).
 
 `building-view-dispose.test.ts` covers the one part of teardown that can be
-reached without a renderer: the **route agent** and the **cell grid** are freed
+reached without a renderer: the **route agent** is freed
 through the framework's shared `disposeObject3D`
 (`gps-plus-slam-app-framework/visualization/three-dispose`) rather than a
 private copy. That helper is NOT equivalent to the copy it replaced — it walks
 descendants and frees each material's `.map` texture — so the test pins the
-preconditions that make the swap safe (both meshes are leaves; no preset's
-material carries a texture) before it checks the wiring. Over-disposal here
+preconditions that make the swap safe (the mesh is a leaf; its material
+carries no texture) before it checks the wiring. It also runs the redraws of
+the grid, the underground lines and the route on a bare prototype: their held
+materials stay alive, every geometry is freed. Over-disposal here
 would blacken whatever else sampled a shared texture, and three.js reports
 nothing.
 
@@ -511,8 +539,8 @@ whether a node became a tick rather than nothing. Each of those broke once.
 
 **Cleanup is shared by three callers** — `renderUnderground`, `clearScene` and
 `dispose` — through one private helper. These lines live outside `this.group`,
-so they escape the group teardown; three copies of the same four lines is how
-one of them ends up missing, which is what review on #256 found.
+so they escape the group teardown; three copies of the same lines is how
+one of them ends up missing.
 
 **Why the worker converts.** The ENU frame lives there, as it does for every
 other piece of scene geometry, and `recentre` invalidates every ENU coordinate —
@@ -537,12 +565,14 @@ affordance slabs in the table while losing to them on screen.
 
 ## `setWorld(make)` and the `stencil` option
 
-For the trial `?world` ([`world-trial.ts`](./world-trial.ts.md)). `make` gets
+For the globe around the city ([`world-trial.ts`](./world-trial.ts.md)). `make` gets
 the view's renderer, scene, camera, controls and ground and returns a
 `WorldDrawer`. Each frame asks it to move the camera before the controls'
 update and to draw; when it drew, the view's own render and the ambient
 occlusion are left out; after the frame, whoever drew it, `afterFrame` gets
-its turn (the switch's fade picture). It can ask for the next frame, hears a user's gesture,
+its turn (the fade's picture). While the world draws the city (`drawsAlone`),
+the first frames' wait for the city's own shaders does not hold them, only the
+wait for the sky's before the first one. It can ask for the next frame, hears a user's gesture,
 adds the perf log's `world` section, and is released by `suspend()` and
 `dispose()`. Without it every frame is as before. `stencil` gives the
 renderer the buffer that the globe's drawing needs. `hazeAlongView` builds
@@ -590,7 +620,10 @@ location; `building-view-content.test.ts` pins the four invariants above.
   (`data-ao="off"`); `main.ts` switches it from the store at boot. It
   returns whether the pass flipped, so `main.ts` lists only such a switch in the perf log. Tested in
   `building-view-ground-paint.test.ts` ("BuildingView.setAmbientOcclusion").
-- **Every render path multiplies it on**: the frame (`requestFrame`) and
+- **Only the city's own frames have it.** The globe's frames
+  (`setWorld`, `drawsAlone`) are drawn without it, whatever the switch says; the perf log then says
+  `ao off`.
+- **Every render path of the city's own multiplies it on**: the frame (`requestFrame`) and
   `measureLight`'s reads, so the brightness readout measures the view as
   seen. In the frame it runs AFTER `lastDrawCost` is captured, because
   its own renders reset `renderer.info`, and the cost reported is the
@@ -609,7 +642,7 @@ location; `building-view-content.test.ts` pins the four invariants above.
   stays unchanged for every other caller. The stronger look was chosen
   side by side on the phone; it is fixed here, and no link or option
   changes it (`building-view-ambient-occlusion.test.ts` pins both).
-- `data-ao` ("on" / "off") on the container says which is drawn.
+- `data-ao` ("on" / "off") on the container says how the switch stands.
 - `dispose()` frees the pass with the renderer.
 - Tests: `building-view-ambient-occlusion.test.ts` (source-level: the
   fade ends before the fog, the draw order, the only importer); the frame itself in
@@ -646,20 +679,11 @@ nothing about a phone's GPU, so the cost is measured there:
    purpose, so it reads the same with the AO on and off; the cost shows
    only in the frame times.
 
-## `setFarLand()` - the land out to the horizon
+## `placeChanged()`
 
-- `setFarLand(land: FarLandMesh | undefined): void` draws the land around the
-  ground ([`far-land-view.ts`](./far-land-view.ts.md)) or takes it away.
-  `data-far-land` on the scene pane says how far it goes, or `none`.
-- While it is drawn, the camera's far plane is at least 24 km, the haze begins
-  at `farHazeM` (default 6 km) and is complete where the land ends. The light
-  dialog's haze start moves that beginning in proportion, up to 95 % of the
-  land's end. Without the sky's shader the stock fog ends with the land.
-- It is hidden, and the far plane and haze are the dial's, while the globe is
-  drawn, in the height-ramp mode and without ground. The globe's frame is asked
-  for first and may decline; the land is then shown again for that frame.
-- Until the first land arrives nothing of it exists, and the far plane, haze and
-  rim are what `setFarPlane` and `moveGroundTo` set.
+`placeChanged(): void` tells the world around the city that the scene's frame
+has moved to another place ([`world-trial.ts`](./world-trial.ts.md)). Without a
+world it does nothing.
 
 ## `setFarPlane()` — the render-distance dial (r541 Q9/Q10)
 
@@ -671,8 +695,7 @@ it exactly, and the control is inert at 1x.
   `updateProjectionMatrix()`, and moves **both** fog terms. Non-finite or
   non-positive input is ignored rather than applied: the value reaches the
   projection matrix, where a `NaN` renders nothing and raises no error.
-- `farPlaneM(): number` — read back from the **camera**; with the far land it is
-  24 km at least, whatever the dial asks for.
+- `farPlaneM(): number`: read back from the **camera**.
 - `fogNearM(): number` — read back from the **fog**.
 
 **Why the fog moves with it.** `THREE.Fog` is linear and built with
@@ -857,7 +880,11 @@ field ask that raised the default was literally about zooming further out.
   damping through the controls' `change`, a walk), and only such a frame's
   interval is measured. The first frame of a burst follows an idle pause and
   measures nothing; without this every phone would read its pauses as slow
-  frames and thin its forests.
+  frames and thin its forests. With the globe a frame after one the globe took
+  part in (`globeTookPart`) measures nothing for the governor either: a slow
+  globe must not cost the city its trees. The perf log gets the real flag and
+  counts the frame as unjudged.
+  `building-view-woods-meter.test.ts` runs the real methods.
 - **Order in the frame:** the governor is fed BEFORE the render, and a rung
   it just moved is handed to the forest renderer then (`setRung`), so the
   frame that crossed the line already draws fewer trees; an unchanged rung
@@ -1029,6 +1056,8 @@ whether the ring is on, the ring's cells, the worker's memory and its step times
 settled ring's, has reached the view; it asks for a frame, and the first
 frame drawn after it stamps the time (`performance.now()` after the render)
 and that frame's draws and triangles, so both describe the picture as drawn
-rather than the moment its data arrived. The export adds `loadPerfSection(marks,
+rather than the moment its data arrived. The first frame with a building in it
+stamps `firstBuildingAtMs` the same way. A frame that shows the globe without
+the city stamps none of them. The export adds `loadPerfSection(marks,
 readHeapMemory(performance))` as the `load` section, with or without the
 ring (only with `perf=1`, like every section).

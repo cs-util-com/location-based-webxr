@@ -61,7 +61,7 @@ export function storeAt(
   store.dispatch(A.probeFinished("ready"));
   store.dispatch(A.readingStarted({ id: "r1", name: "walk.zip" }));
   store.dispatch(
-    A.readFinished({ id: "r1", census: CENSUS, windows: plan(n) }),
+    A.readFinished({ id: "r1", census: CENSUS, line: [], windows: plan(n) }),
   );
   return store;
 }

@@ -24,6 +24,7 @@ export type {
   CellState,
   ChangeListener,
   ScoredChunk,
+  SettledRatings,
   UpdateResult,
 } from "./affordance-index.js";
 export { AffordanceIndex } from "./affordance-index.js";

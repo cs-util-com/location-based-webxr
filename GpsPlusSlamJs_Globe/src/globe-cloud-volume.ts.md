@@ -33,18 +33,18 @@ own cloud map so the swap from the cloud shell never plops.
   the noise to the ground and drifts it east with the map. `periodTiles` is
   where the noise repeats: 1 for the plain texture, 13 for the hex-tiled
   octave (the framework's `CLOUD_NOISE_PERIOD_TILES`); wrapped at one tile,
-  the hex field jumped. RangeError for a non-finite origin, a tile that
-  is not positive or a period that is not a positive whole number.
+  the hex field jumped. RangeError for a non-finite origin, a tile that is
+  not positive or a period that is not a positive whole number.
 - `cloudVolumeRecentreShift(ellipsoid, from, to, lonOffsetRad, tileM, periodTiles)`:
   the noise shift (tiles) to add once the world frame moves from `from` to
   `to` (degrees), so a ground point keeps its noise. The offset alone is
   right only along a parallel or a meridian; a recentre that changes the
-  latitude moved the noise (the owner, 2026-10-08: "the clouds jump when
-  I zoom out and back in"; measured in the lab: 0.078 tile, about 1.9 km,
-  for a 25 km diagonal move near Bern, 0.0012 with the shift). The old
-  offset plus the new origin's place in the old frame, minus the new
-  offset; callers add it up across recentres. Property-tested over random
-  places, drifts and moves up to 30 km (within 0.003 tile).
+  latitude moved the noise ("the clouds jump when I zoom out and back in";
+  measured in the lab: 0.078 tile, about 1.9 km, for a 25 km diagonal move near
+  Bern, 0.0012 with the shift). The old offset plus the new origin's place in
+  the old frame, minus the new offset; callers add it up across recentres.
+  Property-tested over random places, drifts and moves up to 30 km (within 0.003
+  tile).
 - `gaussianRadiusKm(latRad)`: the WGS84 Gaussian radius of curvature
   sqrt(M N) at a latitude, km: the radius a chord is taken back to its arc
   with (the anchor's hop, and the spherical volume's chart in
@@ -57,8 +57,8 @@ own cloud map so the swap from the cloud shell never plops.
   recentre is a translation only, so it leaves a small rotation (270-480 m
   at 80-140 km from the origin for a 20 km step near Bern, up to about
   1.5 km at latitude 70), and a closed path returns close to, not exactly
-  at, the start (out to 100 km and back: within 0.02 tile, tested). N1’s
-  anchoring per octave replaces it.
+  at, the start (out to 100 km and back: within 0.02 tile, tested). The live
+  field's anchoring per octave replaces it.
 - The live noise's anchor, for the framework's
   `SkyAtmosphere.setCloudNoiseAnchor` with `cloudNoise: 'live'`:
   `CloudNoiseAnchorKm` (`{ originKm, rotationRad }`, where the frame's
@@ -114,10 +114,10 @@ own cloud map so the swap from the cloud shell never plops.
 - **The noise belongs to the ground.** The slab reads its noise at
   `xz / tile + offset` in the target's local frame, and the frame is
   centred on the target, so with a fixed offset every place put the same
-  patch of noise under its target (a clear one: every link the owner zoomed
-  into looked down into the same hole, 2026-10-06). With
-  `cloudVolumeNoiseOffset` a ground point reads the same noise whichever
-  target the frame is centred on (exact along a parallel and a meridian).
+  patch of noise under its target (a clear one: every link zoomed into looked
+  down into the same hole). With `cloudVolumeNoiseOffset` a ground point reads
+  the same noise whichever target the frame is centred on (exact along a
+  parallel and a meridian).
 - A flat frame: within 40 km the curvature's drop is 125 m, a tenth of the
   slab's thickness, and the disc is no larger.
 

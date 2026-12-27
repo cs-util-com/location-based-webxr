@@ -18,9 +18,8 @@ true })`, which three does not create by default) and must draw the
   early stencil test can reject its fragments before its shader runs.
 - Cost: at the hold, 1.61-1.68 x a frame with the fill against without it,
   under SwiftShader (a CPU rasteriser that runs the fragment shader before
-  the stencil test); a GPU's early stencil test should make it far smaller.
-  The owner's phone measures it with the Debug panel (`bandFill=0` against
-  the default).
+  the stencil test); a GPU's early stencil test should make it far smaller. A
+  phone measures it with the Debug panel (`bandFill=0` against the default).
 - Tests: `globe-stencil-fill.test.ts` (both roles' stencil state); the
   lab's `globe-handover.smoke.spec.mjs` (no hole with the fill, holes
   without it, and the cost, logged).

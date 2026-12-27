@@ -1,11 +1,11 @@
 /**
- * The OSM map's step each frame (G1 6), moved out of the globe lab: the
- * overlay is attached the first time the map is on (its plugin registered,
- * `onAttach` shows its credit), then it is switched and faded by the
- * page's settings and given the camera's pose: its height over the drawn
- * ground (NaN where the relief draws nothing or has no ground under the
- * camera) and its speed in the Earth's frame (the world is recentred under
- * the camera, so a world-space speed would read the recentring).
+ * The OSM map's step each frame, moved out of the globe lab: the overlay is
+ * attached the first time the map is on (its plugin registered, `onAttach`
+ * shows its credit), then it is switched and faded by the page's settings and
+ * given the camera's pose: its height over the drawn ground (NaN where the
+ * relief draws nothing or has no ground under the camera) and its speed in
+ * the Earth's frame (the world is recentred under the camera, so a
+ * world-space speed would read the recentring).
  *
  * @see globe-osm-frame.ts.md
  */

@@ -29,6 +29,8 @@ export {
   resolveGlobeQuality,
   type GlobeQualityName,
 } from "./globe-quality.js";
+// The light the surface gives level ground, for a page that matches its own.
+export { skyLevel } from "./sky-level.js";
 export { creditsFor } from "./globe-credits.js";
 // The whole-Earth imagery, for a relief that draws the globe's own ground
 // under the camera (one overlay per carrier: each keeps its own textures).
@@ -45,6 +47,8 @@ export { GIBS_ACKNOWLEDGEMENT } from "./globe-sources.js";
 export { mountGlobeViewAir, type GlobeViewAir } from "./globe-view-air.js";
 // The relief under the globe's surface: the band between the two carriers.
 export { mountGlobeRelief } from "./globe-relief-mount.js";
+// Whether a carrier's coarsest picture covers the view: a first look.
+export { topLevelReady } from "./globe-band-gate.js";
 export { GLOBE_VIEW_CLOUDS, globeViewClouds } from "./globe-view-clouds.js";
 // The city (OSM's buildings, trees and roads) in the globe's scene, built
 // in an app's worker (`./city-worker`), and its per-frame step.

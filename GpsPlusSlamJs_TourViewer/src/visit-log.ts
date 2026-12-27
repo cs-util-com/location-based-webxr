@@ -26,6 +26,7 @@ import { parseGeoPose } from "gps-plus-slam-app-framework/ar/qr/geo-pose";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import type { LatLong, Matrix4 } from "gps-plus-slam-app-framework/core";
+import { approxDistanceMetres } from "gps-plus-slam-app-framework/geo/approx-distance";
 import { computeFusedPath } from "gps-plus-slam-app-framework/utils/fused-path";
 
 import type { CodeVisitPose } from "./code-visit-combine.js";
@@ -166,16 +167,6 @@ function readAlignment(alignment: ArrayLike<number> | null): Matrix4 | null {
   if (alignment === null || alignment.length !== 16) return null;
   const values = Array.from(alignment);
   return values.every(isFiniteNumber) ? (values as unknown as Matrix4) : null;
-}
-
-/** Metres between two lat/lng points (equirectangular: exact enough for a
- *  spacing threshold over a walk). */
-function latLngDistanceM(a: VisitPathPoint, b: VisitPathPoint): number {
-  const R = 6_371_000;
-  const toRad = Math.PI / 180;
-  const x = (b.lng - a.lng) * toRad * Math.cos(((a.lat + b.lat) / 2) * toRad);
-  const y = (b.lat - a.lat) * toRad;
-  return R * Math.hypot(x, y);
 }
 
 /**
@@ -326,7 +317,7 @@ export function buildVisitLogEntry(input: VisitLogInput): VisitLogEntry {
     baselineM: maxHorizontalExtentM(thinnedOdometry),
     gps: thinPath(
       samples.map((s) => s.fix),
-      latLngDistanceM,
+      (a, b) => approxDistanceMetres(a.lat, a.lng, b.lat, b.lng),
     ),
     fused,
     codes,

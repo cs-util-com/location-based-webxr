@@ -1,11 +1,9 @@
 /**
  * Ground plates: the flat areas that are neither buildings nor roads.
  *
- * WHY THEY EXIST. User feedback asked for them by name — _"Genauso alles an
- * Flächen, die so existieren, sowas wie ich Parkplatzfläche oder sowas … sollte man
- * auch alles wirklich als echte 3D-Geometrien rendern, so dass da die als flache
- * Platten quasi im 3D-Raum hängen."_ Car parks, pitches, landuse, water: every
- * polygon the scorer already reads and the 3D view never drew.
+ * WHY THEY EXIST. Mapped areas are real geometry too and lie in the scene as flat
+ * plates. Car parks, pitches, landuse, water: every polygon the scorer already
+ * reads and the 3D view never drew.
  *
  * WHY IT IS A THIN BUILDER. Almost everything it needs already exists and is tested:
  * `toGeometry` classifies the features (including the deliberately non-canonical rule
@@ -15,10 +13,10 @@
  * surface follows terrain.
  *
  * WHY THE TERRAIN SAMPLING IS PER VERTEX, unlike a building. A building takes ONE
- * sample and sits at the minimum under its footprint (DEC-R2-19), because a building
- * is a rigid box. A plate is a surface: a 30 m car park sampled once would cut into
- * the ground at one end and float at the other, which is the artefact the building
- * change was made to remove. So plates drape.
+ * sample and sits at the minimum under its footprint, because a building is a rigid
+ * box. A plate is a surface: a 30 m car park sampled once would cut into the ground
+ * at one end and float at the other, which is the artefact the building change was
+ * made to remove. So plates drape.
  *
  * WHY IT DOES NOT DEPEND ON `three`. Same as every other builder here: the package
  * emits `Float32Array` positions and normals plus `Uint32Array` indices and stops,
@@ -117,7 +115,7 @@ export interface AreaPlate {
   readonly mesh: MeshData;
   /**
    * The OUTER ring in ENU metres, kept so a consumer can ask what ground this
-   * plate covers (DEC-S1, stage 1).
+   * plate covers.
    *
    * **CARRIED RATHER THAN RE-DERIVED FROM THE FEATURE, and that distinction is
    * the whole point.** These rings are CLIPPED to the rendered extent before
@@ -223,8 +221,8 @@ function plateMesh(
     // `region-slabs.ts` does and for the same reason: `flatShading` recomputes
     // the face normal from the WINDING and ignores the per-vertex normals, so
     // an unreversed plate is lit from beneath — black under a low sun whatever
-    // its material colour says. That is very likely what the sixth testing
-    // session saw as huge black polygons on the Heidelberg hills.
+    // its material colour says. That is very likely the cause of huge black
+    // polygons once seen on the Heidelberg hills.
     //
     // The straight-up normal written below is therefore not what was keeping
     // plates lit, and never was. It is dead data (see `plateVertex`), and the

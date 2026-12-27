@@ -231,9 +231,9 @@ describe("validateCityColourScheme", () => {
 
 describe("a scheme's colours land in the buffers by the layer's rule", () => {
   // WHY: building chunks are converted to linear light and road chunks stay
-  // raw (city plan section 7). A scheme author picking one hex for both gets
-  // a lighter road; this pins that the two rules hold for a scheme's colours
-  // exactly as for today's, so the trap is a documented fact, not a surprise.
+  // raw. A scheme author picking one hex for both gets a lighter road; this
+  // pins that the two rules hold for a scheme's colours exactly as for
+  // today's, so the trap is a documented fact, not a surprise.
   const colours = {
     wall: 0x806040,
     pitched: 0x604020,
@@ -279,8 +279,8 @@ describe("a scheme's colours land in the buffers by the layer's rule", () => {
     expect(vertices).toBeGreaterThan(1000);
   });
 
-  // WHY: trees follow the scheme too (D1: a switch needs the rebuild for
-  // them), keyed by class, with the per-tree lightness jitter kept.
+  // WHY: trees follow the scheme too (a switch needs the rebuild for them),
+  // keyed by class, with the per-tree lightness jitter kept.
   it("colours trees from the scheme's palette", () => {
     const trees = fill(DEFAULT_CITY_COLOUR_SCHEME.trees, 0x204060);
     const built = buildCity(heidelbergFeatures, heidelbergGround, {
@@ -296,7 +296,7 @@ describe("a scheme's colours land in the buffers by the layer's rule", () => {
   });
 });
 
-describe("honourColourTags (owner D7)", () => {
+describe("honourColourTags", () => {
   const tagged = {
     building: "house",
     "building:colour": "#ff0000",
@@ -330,7 +330,7 @@ describe("honourColourTags (owner D7)", () => {
     ).toBe(0x333333);
   });
 
-  // WHY: the session extended D7 to a barrier's colour tag (plan 4.1); a
+  // WHY: the rule for a building's colour tag holds for a barrier's too; a
   // stylised scheme mixes no tagged colour in, but still colours by material.
   it("leaves barriers out when only the buildings' tags are wanted", () => {
     const fence = { barrier: "fence", colour: "#ff0000" };

@@ -15,7 +15,13 @@
  * from the CDN, not installed): {@link SPLAT_JS_MIN_TRAIN_DIM} (`adaptiveTrainCap` in
  * `src/io/frames.js`), and in `trainer-defaults.ts` `targetMemoryBytes`,
  * `bytesPerPixel` (the same file) and `gpuBytesPerPixel` (the packed
- * targets in `src/gs/trainer.js`); and that `src/gpu/context.js` still
+ * targets in `src/gs/trainer.js`); the three splats per seed and the cut at
+ * the end of the list in `splat-inputs.ts` (`src/gs/init.js`,
+ * `src/session.js`); the words of its lines about a lost device and a
+ * stopped training loop, that its first line after `trainer` exists comes
+ * before the photos go to the card, and what `lowMem` frees and leaves
+ * (`window-run.ts`, from `src/session.js`); when it grows splats
+ * (`trainer-defaults.ts.md`); and that `src/gpu/context.js` still
  * requests the adapter's storage binding and buffer limits for its device
  * (up to 4 GiB), since the photo budget is computed from the adapter's.
  */
@@ -65,6 +71,8 @@ export interface SplatEvent {
 export interface SplatSessionLike {
   on(type: "event", fn: (e: SplatEvent) => void): unknown;
   on(type: "metrics", fn: (m: SplatMetrics) => void): unknown;
+  /** The library's own words, a line at a time. */
+  on(type: "log", fn: (line: string) => void): unknown;
   load(files: { source: Blob; name: string }[]): Promise<unknown>;
   useKnownCameras(cams: unknown, opts: { points: SeedPoint[] }): unknown;
   seed(extra: { evalFrames: string[] }): Promise<unknown>;
@@ -77,11 +85,16 @@ export interface SplatSessionLike {
   readonly trainer: SplatTrainerLike | null;
   /** The test cameras (held out of training), once seeded. */
   readonly testCams?: readonly number[];
+  /** The loaded photos. `gray` is a copy only the search for unknown
+   *  cameras reads. */
+  readonly frames?: readonly { gray: unknown }[];
 }
 
 /** What the trainer reads of a session's model. */
 export interface SplatTrainerLike {
   readonly iter: number;
+  /** How many splats the model has. */
+  readonly n?: number;
   /** One entry per loaded photo, its camera at training resolution. */
   readonly camMeta: readonly unknown[];
   readonly excluded?: ReadonlySet<number>;
@@ -99,10 +112,19 @@ interface SplatSessionOptions {
   /** -1: no single chart hold-out; the named `evalFrames` are the test set. */
   readonly holdout: -1;
   readonly evalHoldEvery: number;
-  readonly trainer: { readonly camOpt: false; readonly expComp: false };
+  readonly trainer: {
+    readonly camOpt: false;
+    readonly expComp: false;
+    /** Most splats the model grows to (its own default: four times the
+     *  splats it starts with, at most 600,000). */
+    readonly maxSplats?: number;
+  };
   /** Splat.js's frame options: it shrinks the training photos to fit
    *  `targetBudgetBytes` (its own default 700e6 when absent). */
   readonly frames?: { readonly targetBudgetBytes?: number };
+  /** It lets go of its colour copies of the photos once the graphics card
+   *  has them. */
+  readonly lowMem?: true;
 }
 
 /** The exports of Splat.js the trainer uses. */

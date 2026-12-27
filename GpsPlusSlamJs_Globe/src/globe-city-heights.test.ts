@@ -4,8 +4,8 @@
  * Why this test matters: the city worker read a height template fixed in
  * its own code (AWS Terrarium), so with the Mapterhorn relief the city
  * stood on other heights than the ground it was drawn on, up to 12 m apart
- * in towns (the G0 spikes). The spec the worker hands the Osm library must
- * carry the template it was given, and refuse one it cannot read.
+ * in towns (measured). The spec the worker hands the Osm library must carry
+ * the template it was given, and refuse one it cannot read.
  */
 import { describe, expect, it } from "vitest";
 

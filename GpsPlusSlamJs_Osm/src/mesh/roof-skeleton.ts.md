@@ -70,7 +70,7 @@ slope, weight 0 stays put and sweeps a vertical gable.
   `END_APEX_M`. Vertical faces and faces cut flat by `maxT` are none. The
   invented roofscape chooses its own gables from these (`chooseGableEnds`).
 
-## For invented roofs (M8)
+## For invented roofs
 
 `maxT` and the caller-given ring exist for roofs nobody tagged. `rings` is
 the ring the roof STANDS ON and every check works against it: the tagged path
@@ -95,17 +95,16 @@ while an invented roof changes its weights and its ring between runs.
     from the ring's lowest corner, smallest x then y), so no two walls are
     exactly parallel and no two events coincide. No coordinate is in the key,
     so a translated, rotated-start or slightly rescaled footprint gets the
-    same nudges (M2 review finding 4, then delta review MINOR 1;
-    `roof-skeleton.test.ts`, "the same roof wherever the frame puts it").
-    What the key cannot remove: a north-south move of the ENU origin rescales
-    x by `cos(originLat)` and so moves the corners themselves by millimetres,
-    more than the 0.5 mm nudge, and a roof near a decision can still change
-    with it. Measured on the 508 ridged corpus roofs (origin moved E 300 m /
-    E 3 km / N 50 m / N 300 m / N 3 km / NE 1 km): 0 / 1 / 2 / 1 / 1 / 2
-    roofs change method or gable count, against 0 / 0 / 2 / 4 / 5 / 7 with
-    the corner-relative key. Changing the key changed the bytes of 94 of the
-    508 roofs (27 in method or vertex count; the 379 box roofs unchanged);
-    approximate 48 to 46;
+    same nudges (`roof-skeleton.test.ts`, "the same roof wherever the frame
+    puts it"). What the key cannot remove: a north-south move of the ENU
+    origin rescales x by `cos(originLat)` and so moves the corners themselves
+    by millimetres, more than the 0.5 mm nudge, and a roof near a decision can
+    still change with it. Measured on the 508 ridged corpus roofs (origin
+    moved E 300 m / E 3 km / N 50 m / N 300 m / N 3 km / NE 1 km): 0 / 1 / 2 /
+    1 / 1 / 2 roofs change method or gable count, against 0 / 0 / 2 / 4 / 5 /
+    7 with the corner-relative key. Changing the key changed the bytes of 94
+    of the 508 roofs (27 in method or vertex count; the 379 box roofs
+    unchanged); approximate 48 to 46;
   - after the run every face's eave points are snapped back to the given
     corners, and the dropped collinear corners are put back into the face of
     the wall they lay on, so the roof meets the unnudged walls exactly.

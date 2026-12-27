@@ -1,9 +1,8 @@
 /**
  * Why these tests matter: the live and replay scenes used to wire the frame
- * tiles in two copies. The one behavioural difference between them is the
- * tile cap, and the replay side's contract is "NO cap, constructed with no
- * options at all" (full-path coverage). These pin that construction, the
- * divisor reaching the decoder, the decode-failure log, and the teardown
+ * tiles in two copies. Both share one cap on the tiles; they differ in which
+ * tiles stay under it. These pin the cap reaching the visualizer, that
+ * choice, the divisor reaching the decoder, the decode-failure log, and the teardown
  * order.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -58,10 +57,20 @@ const store = {
 } as unknown as FrameTileStackDeps['store'];
 const blobSource = (): Promise<Blob | null> => Promise.resolve(null);
 
+const replayDeps: FrameTileStackDeps = {
+  arWorldGroup,
+  store,
+  blobSource,
+  divisor: 2,
+  maxTiles: 100,
+  keep: 'nearest',
+};
+
 function wirerOptions() {
   return vi.mocked(wireFrameTileSubscribers).mock.calls.at(-1)?.[0] as {
     visualizer: unknown;
     blobSource: unknown;
+    nearestFirst: boolean;
     decodeTexture: (blob: Blob) => Promise<unknown>;
     onError: (err: unknown, imageFile: string) => void;
   };
@@ -73,28 +82,37 @@ beforeEach(() => {
 });
 
 describe('wireFrameTileStack', () => {
-  it('capped (live): constructs the visualizer on arWorldGroup with the cap and feeds it', () => {
+  // Why: the cap is the only bound on the pictures' memory, and `newest`
+  // must not start to read old images again during a recording.
+  it('live: constructs the visualizer on arWorldGroup with the cap and feeds it the newest', () => {
     wireFrameTileStack({
       arWorldGroup,
       store,
       blobSource,
       divisor: 2,
       maxTiles: 50,
+      keep: 'newest',
     });
     expect(mockCtor).toHaveBeenCalledWith(arWorldGroup, { maxTiles: 50 });
     const opts = wirerOptions();
     expect(opts.visualizer).toBe(mockCtor.mock.instances[0]);
     expect(opts.blobSource).toBe(blobSource);
+    expect(opts.nearestFirst).toBe(false);
   });
 
-  it('uncapped (replay): constructs the visualizer with NO options object', () => {
-    wireFrameTileStack({ arWorldGroup, store, blobSource, divisor: 2 });
-    expect(mockCtor).toHaveBeenCalledTimes(1);
-    expect(mockCtor.mock.calls[0]).toHaveLength(1);
+  // Why: a replay has the same cap. Without one (0) every tile stays, and
+  // choosing the nearest would only cost a sort per picture.
+  it.each([
+    [50, true],
+    [0, false],
+  ])('replay: with the cap at %i, nearest first is %s', (maxTiles, nearest) => {
+    wireFrameTileStack({ ...replayDeps, maxTiles });
+    expect(mockCtor).toHaveBeenCalledWith(arWorldGroup, { maxTiles });
+    expect(wirerOptions().nearestFirst).toBe(nearest);
   });
 
   it('decodes with the display divisor and logs a decode failure by file name', async () => {
-    wireFrameTileStack({ arWorldGroup, store, blobSource, divisor: 4 });
+    wireFrameTileStack({ ...replayDeps, divisor: 4 });
     const blob = new Blob(['x']);
     await wirerOptions().decodeTexture(blob);
     expect(mockDecode).toHaveBeenCalledWith(blob, 4);
@@ -115,19 +133,12 @@ describe('wireFrameTileStack', () => {
     vi.mocked(wireFrameTileSubscribers).mockImplementationOnce(() => {
       throw new Error('wiring failed');
     });
-    expect(() =>
-      wireFrameTileStack({ arWorldGroup, store, blobSource, divisor: 2 })
-    ).toThrow('wiring failed');
+    expect(() => wireFrameTileStack(replayDeps)).toThrow('wiring failed');
     expect(calls).toEqual(['visualizer.dispose']);
   });
 
   it('teardown unsubscribes before disposing the visualizer', () => {
-    const dispose = wireFrameTileStack({
-      arWorldGroup,
-      store,
-      blobSource,
-      divisor: 2,
-    });
+    const dispose = wireFrameTileStack(replayDeps);
     dispose();
     expect(calls).toEqual(['unsubscribe', 'visualizer.dispose']);
   });

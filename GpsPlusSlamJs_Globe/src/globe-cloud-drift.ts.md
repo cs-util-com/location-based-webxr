@@ -6,8 +6,8 @@ The clouds' drift by the camera's altitude. One drift rate felt too slow while t
 whole Earth was in view and far too fast near the volumetric clouds. Seen
 straight down from the altitude h, a ground speed v moves on the screen at
 v / h radians a second, so a single rate looks 4,000 times faster at 10 km
-than at 40,000 km (r826: about 0.01 degrees a second on the screen far out,
-60 at 10 km).
+than at 40,000 km (about 0.01 degrees a second on the screen far out, 60 at 10
+km).
 
 ## Public API
 
@@ -53,10 +53,10 @@ offset = advanceCloudLonOffsetRad(offset, frameS, rate);
 ## Tests
 
 - `globe-cloud-drift.test.ts`: the far rate from `farM` up (the flight's
-  start included), the apparent speed held from 10 km to `farM` (against
-  r826's 4,000x), the wind floor, monotone in the altitude, the knobs and
-  refusals; the sum (adds and wraps, the step cap, matches rate x time at a
-  steady rate frame by frame, refusals).
+  start included), the apparent speed held from 10 km to `farM` (against a
+  single rate's 4,000x), the wind floor, monotone in the altitude, the knobs
+  and refusals; the sum (adds and wraps, the step cap, matches rate x time at
+  a steady rate frame by frame, refusals).
 - The page: `GpsPlusSlamJs_DesignSystem/labs/globe/globe-sky.smoke.spec.mjs`
   ("the clouds drift slower the nearer the camera is to the ground": the
   rate at 30,000 and 50 km, and the uniform's measured speed at 50 km).

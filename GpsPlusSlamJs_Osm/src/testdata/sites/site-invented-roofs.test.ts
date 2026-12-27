@@ -12,12 +12,12 @@ import { enuFrameAt } from "../../mesh/enu.js";
 /**
  * Invented roofs on the captured sites.
  *
- * WHY THIS FILE MATTERS. The counts are the owner's verdict on the prototype
+ * WHY THIS FILE MATTERS. The counts are the chosen look of the prototype
  * carried into the library: Meggen's village roofed, New York's blocks left
- * flat, and a regression in either shows here first. The other checks are
- * the promises every consumer leans on: a building the map describes is
- * drawn exactly as before, the drawn top is `topHeightM` (POI markers stand
- * on it), and the heights the obstacle index takes are the drawn ones.
+ * flat, and a regression in either shows here first. The other checks are the
+ * promises every consumer leans on: a building the map describes is drawn
+ * exactly as before, the drawn top is `topHeightM` (POI markers stand on it),
+ * and the heights the obstacle index takes are the drawn ones.
  */
 
 const SITES = [

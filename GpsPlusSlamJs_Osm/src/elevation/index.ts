@@ -106,3 +106,5 @@ export {
 } from "./terrain-field.js";
 export type { TerrainWindow, TerrainWindowOptions } from "./terrain-window.js";
 export { FETCH_SLACK, terrainWindowFor } from "./terrain-window.js";
+export type { SlopeSource, SlopeSourceOptions } from "./slope.js";
+export { createSlopeSource } from "./slope.js";

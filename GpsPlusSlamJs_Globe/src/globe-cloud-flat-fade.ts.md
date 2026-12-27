@@ -6,10 +6,9 @@ shows at the camera's altitude.
 
 ## Purpose
 
-The owner (2026-10-07, flying into the Alps on r793): the flat layer "is
-still too visible at 1,000 km and at 100 km; it should weaken much earlier
-and be gone at the latest when the volumetric clouds are fully in (about
-15 km)". Nothing faded it with altitude before.
+At full strength the flat layer is still too visible at 1,000 km and at 100
+km. It weakens early, and is gone at the latest when the volumetric clouds are
+fully in (about 15 km).
 
 ## Public API
 
@@ -43,8 +42,8 @@ weakShare?, shellTopKm?, shellBandKm?, flatOut? })`, 0-1:
 - With the spherical volume: 0 from the shell's top down; unchanged above
   its band; the drawers (flat, shell, slab) share 1.
 - From the volume's ceiling down it is `weakShare` x (1 - the volume's
-  share): the clouds are never drawn twice or not at all (the C2 invariant
-  of `globe-cloud-volume.ts`). Pass the values the volume is drawn with: the
+  share): the clouds are never drawn twice or not at all (the invariant of
+  `globe-cloud-volume.ts`). Pass the values the volume is drawn with: the
   module's default fade (40/10 km) and the lab's (40/25 km) differ.
 - A page without the volume passes a ceiling of 0, so the layer only
   weakens and the clouds never vanish.

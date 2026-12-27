@@ -53,11 +53,11 @@ export interface Column {
 /**
  * The default height change an agent can step up or down, in metres.
  *
- * **This is a provisional value and the design leaves it open (Q1).** The
- * anchors that bound it: a kerb is ~0.15 m and a stair riser ~0.18 m, so a
- * threshold below those makes ordinary steps impassable; a curtain wall is
- * metres, so anything under ~1 m severs it. 0.5 m sits clear of both, admitting
- * stairs and kerbs while rejecting walls, terraces and retaining edges.
+ * **This is a provisional value and the design leaves it open.** The anchors
+ * that bound it: a kerb is ~0.15 m and a stair riser ~0.18 m, so a threshold
+ * below those makes ordinary steps impassable; a curtain wall is metres, so
+ * anything under ~1 m severs it. 0.5 m sits clear of both, admitting stairs and
+ * kerbs while rejecting walls, terraces and retaining edges.
  *
  * It is a DEFAULT rather than a law — {@link columnsAdjacent} takes an override
  * so that tuning it does not mean forking the predicate.
@@ -76,9 +76,9 @@ export const STEP_THRESHOLD_M = 0.5;
  * while the `walkable` heat map rated it highly, and that is the whole defect:
  * a hillside is not a wall.
  *
- * 0.5 — 1 in 2, ~26.6° — is DEC-S2, and it is the value the evidence picks
- * rather than a defensible guess. Measured at Terrarium z13 as the share of
- * res-13 neighbour steps this refuses:
+ * 0.5 — 1 in 2, ~26.6° — is the value the evidence picks rather than a
+ * defensible guess. Measured at Terrarium z13 as the share of res-13
+ * neighbour steps this refuses:
  *
  * - **0.3 would be actively harmful** — it refuses 16.8 % of steps around the
  *   Heidelberg castle hill, ordinary walkable hillside, which is this defect
@@ -127,12 +127,9 @@ const SPACING_BY_RESOLUTION: number[] = [];
  *   `0.5 × 7.088/7.818 = 0.453` of effective gradient instead of 0.5, still far
  *   above any street.
  *
- *   ⚠️ **This bullet claimed the error "errs permissive" until PR review
- *   2026-08-18, and that was false.** It generalised a measurement taken at one
- *   latitude — 6.34–6.91 m at Cologne, where the model does happen to be
- *   permissive — to the globe. Corrected in place rather than deleted, because
- *   the wrong version was an argument that the approximation is SAFE, and a
- *   reader is entitled to know it was checked properly.
+ *   ⚠️ **The error does NOT always err permissive.** It does at one latitude —
+ *   6.34–6.91 m at Cologne — but not over the globe, so it is no argument that
+ *   the approximation is SAFE.
  *
  * A regular hexagon of edge `a` has adjacent centres `a√3` apart; H3 cells are
  * near-regular, which is what the measured spread above bounds.
@@ -298,11 +295,11 @@ export function columnsClimbable(
  * quietly stops being true.
  *
  * ⚠️ **That is a statement about this PREDICATE, not about a planner built on
- * it** (PR review, 2026-08-18). More edges mean more states below the goal's
- * cost, so a bounded search can reach its expansion cap sooner than it did — and
- * `planRouteWithIndex` reports a cap as `undefined`, which is indistinguishable
- * from "no route". Measured over 1 200 routes on the six-site corpus: no route
- * that existed before was lost. Bounded, not impossible.
+ * it**. More edges mean more states below the goal's cost, so a bounded search
+ * can reach its expansion cap sooner than it did — and `planRouteWithIndex`
+ * reports a cap as `undefined`, which is indistinguishable from "no route".
+ * Measured over 1 200 routes on the six-site corpus: no route that existed
+ * before was lost. Bounded, not impossible.
  *
  * Reading 2 is skipped when either ground is missing or non-finite: a caller
  * that cannot say where the surface is has given nothing to separate a hillside

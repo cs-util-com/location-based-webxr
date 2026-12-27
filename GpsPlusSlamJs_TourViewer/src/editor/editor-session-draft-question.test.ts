@@ -62,9 +62,6 @@ const LOOKING: ReadonlySet<string> = new Set([
   "session.save",
   "session.saveCopy",
   "session.moveWalkOut",
-  // The history is empty while the question is open.
-  "session.undo",
-  "session.redo",
   // The answer.
   "session.restore",
   // Only the session itself calls these, after an edit that was let through.

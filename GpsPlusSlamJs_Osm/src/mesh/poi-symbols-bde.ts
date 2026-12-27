@@ -1,5 +1,5 @@
 /**
- * The last six winners, from prototype galleries B, D and E (stage 0c).
+ * The last six winners, from prototype galleries B, D and E.
  *
  * SOURCES: prototype galleries B (4 models), D (1) and E (1).
  *
@@ -83,9 +83,8 @@ function school(b: MeshBuilder): void {
 /**
  * `amenity=post_office` — B3, a parcel with a tied ribbon.
  *
- * The owner's original brief asked for a yellow letter; a parcel was chosen
- * after seeing both. The ribbon keeps the post-yellow accent, so the brief's
- * colour survives its shape being overruled.
+ * A parcel was chosen over a yellow letter after seeing both. The ribbon
+ * keeps the post-yellow accent, so the letter's colour survives.
  */
 function postOffice(b: MeshBuilder): void {
   b.paint(B.parcel);
@@ -100,8 +99,8 @@ function postOffice(b: MeshBuilder): void {
 /**
  * `amenity=bank` — B1, the bank façade as a pictogram.
  *
- * The miniaturised front the owner asked for by name: a stepped base, four
- * columns, an entablature and a pediment.
+ * A miniaturised front: a stepped base, four columns, an entablature and a
+ * pediment.
  *
  * **THE PEDIMENT IS RE-EXPRESSED RATHER THAN REPLAYED, and that is the one
  * infidelity in this batch.** B draws it as a THREE-SIDED cylinder rotated a
@@ -159,19 +158,18 @@ function sportsCentre(b: MeshBuilder): void {
 }
 
 /**
- * `amenity=bar` — D1, a tilted cocktail (DEC-S11).
+ * `amenity=bar` — D1, a tilted cocktail.
  *
- * **The owner picked D1 AND D3 and only D1 is built**, which is the one place
- * the pick list is not followed as written. They are the same idea twice — a
- * violet martini bowl and a magenta tall tumbler — so combining them puts two
- * 0.7 m glass shapes side by side, which is a blob at orbit distance. It would
- * also destroy the thing D3 was drawn for: D's own note calls it _"a rectangular
- * profile distinct from the pub mug"_, a profile that only exists while it is
- * alone in the silhouette. `bar` is in the hardest confusable group, where the
- * symbol needs to get simpler rather than busier.
+ * **Both D1 AND D3 were liked and only D1 is built.** They are the same idea
+ * twice — a violet martini bowl and a magenta tall tumbler — so combining them
+ * puts two 0.7 m glass shapes side by side, which is a blob at orbit distance.
+ * It would also destroy the thing D3 was drawn for: D's own note calls it _"a
+ * rectangular profile distinct from the pub mug"_, a profile that only exists
+ * while it is alone in the silhouette. `bar` is in the hardest confusable
+ * group, where the symbol needs to get simpler rather than busier.
  *
- * **Overrulable in one line** if the owner wants D3 instead. What is not
- * recommended is shipping both in one mesh.
+ * **D3 instead is a change of one line.** What is not recommended is shipping
+ * both in one mesh.
  */
 function bar(b: MeshBuilder): void {
   b.paint(D.violet);
@@ -191,9 +189,7 @@ function bar(b: MeshBuilder): void {
 /**
  * `amenity=post_box` — E1, a German yellow box.
  *
- * **NOT the British pillar box the owner asked for in the voice note** — E2 is,
- * and the pick stands as written. Worth knowing when it is seen in the scene,
- * because it is the one winner that contradicts an explicit spoken request.
+ * **NOT the British pillar box**, which is E2.
  */
 function postBox(b: MeshBuilder): void {
   b.paint(E.yellow);

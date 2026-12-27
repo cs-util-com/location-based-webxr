@@ -120,7 +120,7 @@ describe("the column model", () => {
 
     it("takes a caller-supplied threshold", () => {
       // The constant is a default, not a hard-coded law: the design leaves the
-      // exact value open (Q1) and a caller tuning it must not have to fork the
+      // exact value open and a caller tuning it must not have to fork the
       // predicate.
       const a = { cell: FOOT, heightM: 0 };
       const b = { cell: NEIGHBOUR, heightM: 2 };
@@ -221,8 +221,8 @@ describe("ground slope, once the ground is known", () => {
     // THE PROPERTY THE DECOMPOSITION EXISTS FOR. The slope allowance applies to
     // the GROUND only: an 8 m wall top in the next cell is 8 m above that
     // cell's ground whatever the hill does, so it stays refused. A single
-    // distance-scaled threshold — the alternative considered in the plan —
-    // would have admitted it once the allowance grew past 8 m.
+    // distance-scaled threshold — the obvious alternative — would have admitted
+    // it once the allowance grew past 8 m.
     expect(
       columnsAdjacent(
         { cell: FOOT, heightM: 48.51, groundM: 48.51 },

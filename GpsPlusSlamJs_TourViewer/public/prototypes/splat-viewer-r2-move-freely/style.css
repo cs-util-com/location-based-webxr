@@ -1,0 +1,203 @@
+:root {
+  --ink: #fff;
+  --dim: #b4b7c4;
+  --paper: #232838;
+  --panel: rgb(32 37 52 / 0.86);
+  --accent: #f2971f;
+  --sky-high: #39415a;
+  --sky-low: #8b8f9e;
+  --sky-ground: #5f5c55;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --ink: #1b1b20;
+    --dim: #55555e;
+    --paper: #f2f1ed;
+    --panel: rgb(250 249 246 / 0.9);
+    --sky-high: #b9c4d2;
+    --sky-low: #ebe8e0;
+    --sky-ground: #b5b0a4;
+    color-scheme: light;
+  }
+}
+*,
+*::before {
+  box-sizing: border-box;
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 16px/1.45 Corbel, 'Noto Sans', 'Segoe UI', Roboto, system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  font: inherit;
+  color: inherit;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+#view {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+}
+#view canvas {
+  display: block;
+}
+.page {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  background: var(--paper);
+}
+.page h1 {
+  font-size: 30px;
+  line-height: 1.15;
+}
+.page p {
+  max-width: 30em;
+  text-wrap: balance;
+}
+.quiet {
+  color: var(--dim);
+  min-height: 3em;
+}
+.main {
+  padding: 12px 28px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #1b1200;
+  font-weight: 700;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+}
+.text {
+  padding: 0 12px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+body:not([data-phase='empty']) #open,
+body[data-phase='empty'] #hud {
+  display: none;
+}
+/* The controls let touches through between them. */
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#hud button {
+  pointer-events: auto;
+}
+#ways {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--panel);
+}
+#ways button {
+  padding: 0 14px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+#ways button[aria-checked='true'] {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+#log {
+  position: absolute;
+  top: calc(66px + env(safe-area-inset-top));
+  right: 8px;
+  font-size: 13px;
+}
+#hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--panel);
+  text-align: center;
+  text-wrap: balance;
+  transition: opacity 0.4s;
+}
+#hint.gone {
+  opacity: 0;
+}
+#home {
+  position: absolute;
+  left: 50%;
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  translate: -50% 0;
+}
+/* A thumb's own stick: it stands where the thumb came down. */
+#stick {
+  position: fixed;
+  width: 128px;
+  height: 128px;
+  margin: -64px 0 0 -64px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.7);
+  background: rgb(0 0 0 / 0.14);
+  pointer-events: none;
+}
+#stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+}
+#glide {
+  position: fixed;
+  width: 110px;
+  height: 110px;
+  margin: -55px 0 0 -55px;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  box-shadow: 0 0 24px rgb(242 151 31 / 0.6);
+  pointer-events: none;
+}
+@media (max-width: 380px) {
+  #ways button {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+}

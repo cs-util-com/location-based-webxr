@@ -172,9 +172,9 @@ describe("dome", () => {
 
   it("is CLOSED, unlike the prototypes' open hemisphere", () => {
     // The whole reason ours differs from the sources'. A floating symbol has
-    // nothing under it (DEC-S4), so an uncapped dome is a hole. Measured as a
-    // volume, which an open shell cannot have: a half-sphere of radius 1 is
-    // 2/3 pi, and the faceted version approaches it from below.
+    // nothing under it, so an uncapped dome is a hole. Measured as a volume,
+    // which an open shell cannot have: a half-sphere of radius 1 is 2/3 pi,
+    // and the faceted version approaches it from below.
     const half = signedVolume6(composed((b) => dome(b, 1, 0, 24, 8))) / 6;
     expect(half).toBeLessThan((2 / 3) * Math.PI);
     expect(half).toBeGreaterThan((2 / 3) * Math.PI * 0.9);
@@ -203,7 +203,7 @@ describe("torus", () => {
   it("draws a partial ring for an arc", () => {
     // The pub stein's handle is a 225-degree arc. A full ring there is a
     // recognisable but wrong object, which is the kind of defect that survives
-    // review.
+    // a glance.
     const full = composed((b) => torus(b, 1, 0.1, 0, 24, 8));
     const half = composed((b) => torus(b, 1, 0.1, 0, 24, 8, Math.PI));
     expect(half.triangleCount).toBe(full.triangleCount);

@@ -319,9 +319,9 @@ describe("the skeleton roof as a mesh (skeleton-mesh.ts)", () => {
     // Through buildRoof, so nothing the closure check rejects is discarded:
     // a roof that fails takes the next rung, and the rung it lands on must not
     // depend on the eave. The eave sweeps [-500, 500] m because eaves are
-    // frame-relative and positions float32 (M2 review finding 1: from
-    // |eave| >= 32 m the old check refused a quarter to a half of all stars and
-    // L-shapes, so they became prisms); the rise sweeps slopes from about 0.02
+    // frame-relative and positions float32 (from |eave| >= 32 m the old check
+    // refused a quarter to a half of all stars and L-shapes, so they became
+    // prisms); the rise sweeps slopes from about 0.02
     // to over 10. Not "always the skeleton": about one random star in 2,700
     // fails both nudges as a hipped roof at every eave (2026-11-08, 5,400
     // stars), which is the ladder working, and asserting it away would make
@@ -332,7 +332,7 @@ describe("the skeleton roof as a mesh (skeleton-mesh.ts)", () => {
         fc.constantFrom<"gabled" | "hipped">("gabled", "hipped"),
         // Whole millimetres, not fc.double: a double drawn from [-500, 500]
         // is nearly always a tiny number or a bound (it is uniform over bit
-        // patterns), and neither ever showed finding 1.
+        // patterns), and neither ever showed the float32 failure.
         fc.integer({ min: -500_000, max: 500_000 }).map((mm) => mm / 1000),
         fc.integer({ min: 300, max: 40_000 }).map((mm) => mm / 1000),
         (footprint, shape, eaveM, rise) => {
@@ -356,8 +356,8 @@ describe("the skeleton roof as a mesh (skeleton-mesh.ts)", () => {
   });
 
   it("is closed up to a soffit ring when it stands on an offset ring", () => {
-    // An invented roof (M8) stands on the footprint grown by its 0.32 m
-    // overhang; the open boundary is then that ring, not the walls.
+    // An invented roof stands on the footprint grown by its 0.32 m overhang;
+    // the open boundary is then that ring, not the walls.
     const o = 0.32;
     const soffit: EnuPoint[] = [
       { x: -o, y: -o },
@@ -387,9 +387,9 @@ describe("skeletonFootprint (the ladder's footprint)", () => {
       return error instanceof SkeletonFailure ? "failure" : String(error);
     }
   };
-  // Both attempts on ONE footprint, the four rungs in a random order (delta
-  // review MINOR 3): with one attempt per footprint, a cache that ignored the
-  // attempt would still have passed.
+  // Both attempts on ONE footprint, the four rungs in a random order: with
+  // one attempt per footprint, a cache that ignored the attempt would still
+  // have passed.
   it("draws exactly skeletonRoof's roofs, both attempts, the rungs in any order", () => {
     const rule = { kind: "neighbours" } as const;
     const RUNGS = ["hipped/0", "gabled/0", "hipped/1", "gabled/1"] as const;
@@ -406,7 +406,7 @@ describe("skeletonFootprint (the ladder's footprint)", () => {
             const attempt = Number(n);
             // Branch on the cache's absence, not on a nullish fallback: a
             // cache answering nullish must fail here, not fall back to the
-            // uncached roof (M7 review NIT 5).
+            // uncached roof.
             return outcome(() => {
               if (shared === undefined) {
                 return kind === "hipped"

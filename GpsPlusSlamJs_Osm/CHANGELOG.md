@@ -2,8 +2,44 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`metresPerDegreeAt(latDeg)`** (`spatial`, also as
+  `osm-h3/spatial/metres-per-degree`): metres per degree of latitude and of
+  longitude on the WGS84 ellipsoid.
+
 ### Fixed
 
+- **`metresToDegrees` never gives too small a margin** (`spatial`): its latitude
+  was up to 0.7 % short, and is now up to 1 % generous.
+- **A tile asked for again right after its last caller left is fetched anew**
+  (`source`): `InFlightRequests.join` handed out a request every caller had
+  just cancelled, so the new caller ended at once with that abort, and a
+  height tile seconds from landing was lost for that try. When the cancelled
+  request settled it also released the key of its successor.
+- **Heights that arrive after the first answer's limit are used**
+  (`elevation`): `TerrainField.replacePosts` fills posts of the current window
+  that hold nothing, or only the mean of an answer with a gap. It refused
+  them, so a place where no source had answered in time, or only in part,
+  stayed without measured heights although they came later.
+- **`TerrainField.meanFilledCount` counts the current window only**
+  (`elevation`): it counted every held post, also at places that were left, so
+  it could not say whether the ground in use has a gap.
+- **A tower is no longer drawn as its top alone** (`mesh`): a raised
+  `building:part` that nothing holds up is lengthened down to the roof under
+  it or to the ground, and `solidBuildingFootprints` treats it the same way.
+  Bridges, roofs, balconies and other gaps the map means stay open. A roof part
+  between two houses without a height does not hold up the top it lies on.
+- **An edit of the rule sheet shows on the next load** (`rules`):
+  `loadRuleTable` used a stored table for 100 minutes without asking the sheet,
+  and refused a table in which a third of the rules or a category had changed,
+  then on every later load again. Every load now asks the sheet, and a valid
+  table is always used. A vanished category, a large change and rows left out
+  are named in a warning. **Breaking:** `checkDrift`, `DEFAULT_TTL_MS`,
+  `DEFAULT_MAX_RULE_DRIFT` and the options `ttlMs` and `maxRuleDrift` are gone.
+- **A category may have a name of any length** (`rules`): over 20 characters it
+  was no category, over 40 the whole table was refused. A page that is not the
+  sheet is now told by its missing `id` column.
 - **A rule table cell with a decimal comma counts** (`rules`): `0,7` was
   dropped as "no rule" and now reads as 0.7. In the bundled table this gives
   `landuse=quarry` its factor 0.7, so scores on quarries go down.
@@ -14,6 +50,20 @@
   oversize feature**: `buildFeatureIndex` without `restrictTo` took it for
   nothing and covered all of it.
 
+- **A tile from the tile host is no longer cut while its bytes still come**
+  (`source`): `StaticTileSource` gave up on every download after 45 s, also on
+  one that was nearly there. It now gives up after 20 s in which nothing
+  arrived, however long the whole takes. **Breaking:** the option
+  `requestTimeoutMs` is now `quietLimitMs`, with that meaning. A tile whose
+  connection went dead is asked for once more before the public servers are,
+  and once more after they failed too. In Chromium the old limit ended the load
+  without asking anyone when it ran out during the body; that is gone as well.
+  Of tiles that fail side by side one makes that last request and the others
+  wait for it: no answer ends them all, an answer lets all of them ask at once.
+  A tile that asked the host itself makes none when the public servers fail
+  within 10 s.
+  A stopped load always ends in an `AbortError`, whatever reason the caller
+  gave.
 - **A corrected wall clock no longer bends durations and waits**
   (`source`, `elevation`): the `timings` of a tile from the tile host, the
   penalties of `OverpassSlotBudget` and the pause between two OpenTopoData
@@ -83,6 +133,13 @@
 
 ### Added
 
+- **Places that are the same for everyone** (`allocate`, `spatial`, `score`,
+  `elevation`): the new entry `osm-h3/allocate` spreads places of several kinds
+  over the map from plain rules, without a server. `createH3AllocationGrid` cuts
+  the map, `AffordanceIndex.settledRatings` gives ratings that no later tile
+  changes and that hang neither on the order in which the map came nor on what
+  else is asked for, and `createSlopeSource` says how steep the ground is. See
+  "Places" in the README.
 - **Old map cells can be cleaned up** (`source`):
   `CachingSource.trimStoredCells()` deletes the oldest stored cells above the
   option `maxStoredBytes` (`createCityTileSource`: 500 MB,

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater flow B: a timeline strip</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="../theater-flow-shared/flow.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="rec" hidden><b></b> <span></span></div>
+    <div class="count" role="status" hidden></div>
+    <button type="button" class="zone" hidden><i class="ring"></i><span></span></button>
+    <main class="deck">
+      <div class="dock">
+        <p role="status"></p>
+        <div class="acts"></div>
+      </div>
+      <section class="strip" aria-label="The scene's time, one lane per character"></section>
+    </main>
+    <details class="settings">
+      <summary aria-label="Settings">Settings</summary>
+      <div>
+        <label
+          >Countdown <output></output><input type="range" name="countdownS" min="0" max="10" step="1" value="3"
+        /></label>
+        <label
+          >Hold to end <output></output><input type="range" name="holdS" min="0.2" max="1.5" step="0.1" value="0.6"
+        /></label>
+        <label
+          >Longest take <output></output><input type="range" name="longestS" min="10" max="180" step="10" value="60"
+        /></label>
+        <p class="tilt">Turning with the phone starts when the stage is placed.</p>
+      </div>
+    </details>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

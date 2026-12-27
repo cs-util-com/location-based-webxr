@@ -9,15 +9,21 @@ aborting it the moment the state says otherwise), and saving.
 
 ## Public API
 
-- `TrainerPageDeps` - `{ adapter, read, plan, write, download,
-keepLook? }`: the
+- `TrainerPageDeps` - `{ adapter, read, plan, line, write, download,
+onSave?, keepLook? }`: the
   trainer, the recording reader (`read(file, onProgress)`, the page's is
   `readSplatInputs` with its `onProgress`), the window planner
-  (`windowPlanner()`), a write into a picked file handle, a download
-  that resolves false when cancelled, and `keepLook(picture)`, what a
+  (`windowPlanner()`), the walked line through its photos
+  (`line(captures)`, the page's is `walkedLine` with the planner's jump
+  speed), a write into a picked file handle, a download
+  that resolves false when cancelled, `onSave(note)`, told each step of a
+  save, and `keepLook(picture)`, what a
   finished stretch keeps of its look: `{ small, sharp }` (`kept-look.ts`;
   the page's keeps a 480 px picture and a 1200 px JPEG; absent, the
   picture is kept as it is).
+- `SaveNote` - `started`, `packed` with the file's `bytes`, `saved`,
+  `cancelled`, or `failed` with its `message` and the file `names` that may
+  stand in it.
 - `TrainerSideTables` - `files`, `inputs` and `plans` keyed by recording
   id; `previews`, `sharpLooks` (a finished stretch's encoded copy for the
   loupe) and `splats` keyed by stretch id. The recording's file
@@ -75,4 +81,4 @@ a throwing trainer, an unasked cancel, preview pictures closed, the
 small picture and sharp copy kept or the look dropped, a failure's words and no second
 try), and
 saving (picked, cancelled, download, failed then retried, the picked file
-released), with the saved zip read back.
+released, each step told), with the saved zip read back.

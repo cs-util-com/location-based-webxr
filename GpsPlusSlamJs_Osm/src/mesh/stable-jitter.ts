@@ -2,10 +2,10 @@
  * Deterministic per-feature variation — the one hash every builder shares.
  *
  * WHY IT IS ITS OWN MODULE. `stableHash` and `unit` were
- * written inside `trees.ts` for `natural=tree`, and W6 used them to stop a row
- * of untagged trees looking like a row of clones. POI markers need exactly the same
- * thing. Two copies of a hash is two hashes that can drift, and
- * the drift would be invisible: both would still look random.
+ * written inside `trees.ts` for `natural=tree`, and used to stop a row of
+ * untagged trees looking like a row of clones. POI markers need exactly the
+ * same thing. Two copies of a hash is two hashes that can drift, and the drift
+ * would be invisible: both would still look random.
  *
  * THE PROPERTY THAT MATTERS IS NOT RANDOMNESS, IT IS STABILITY. The demo
  * rebuilds its whole working set on every position change, so a value drawn
@@ -56,8 +56,8 @@ export function unit(key: string, salt: string): number {
  * FNV-1a mixes each character into the low bits only as far as the following
  * characters carry it, and the salt comes LAST, so two salts of one key share
  * most of their state: over sequential ids the wall and roof picks of the
- * building palette came out correlated (M7 review NIT 6, chi-square 140-230
- * against 74.7). The finaliser makes every input bit reach every output bit.
+ * building palette came out correlated (chi-square 140-230 against 74.7). The
+ * finaliser makes every input bit reach every output bit.
  *
  * A separate function, not a change to `unit`: every tree's yaw, every POI's
  * jitter and every skeleton nudge are pinned to `unit`'s values, and the
@@ -77,11 +77,11 @@ export function mixedUnit(key: string, salt: string): number {
  * How far a POI marker's size may stray from its model's true size, as a
  * fraction.
  *
- * DELIBERATELY SMALL, and this is a constraint rather than a taste. DEC-R6-8
- * keeps POI models at REAL-WORLD scale precisely so that a marker is evidence
- * about the extruder — a bench that measures 1.8 m says the ENU frame and the
- * ground sampling are right. Jitter wide enough to be obvious would destroy
- * that evidence, so this stays inside the range real tagging already varies by.
+ * DELIBERATELY SMALL, and this is a constraint rather than a taste. POI models
+ * stay at REAL-WORLD scale precisely so that a marker is evidence about the
+ * extruder — a bench that measures 1.8 m says the ENU frame and the ground
+ * sampling are right. Jitter wide enough to be obvious would destroy that
+ * evidence, so this stays inside the range real tagging already varies by.
  * `poi-jitter.test.ts` pins the ceiling.
  */
 export const POI_SCALE_JITTER = 0.05;

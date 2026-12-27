@@ -30,9 +30,8 @@ import { metresToDegrees } from "./clip.js";
  * and moves are ~7x rarer because a res-7 cell is crossed far less often.
  *
  * **RE-OPENED AND RE-CONFIRMED ON 2026-08-19, this time with a measurement of
- * the alternative rather than an argument against it** (DEC-T4/DEC-T11; the
- * twelfth testing session asked for res 8 to be reconsidered). Measured on the
- * `areal-only` form, FOSSGIS medians:
+ * the alternative rather than an argument against it** (res 8 was the
+ * candidate). Measured on the `areal-only` form, FOSSGIS medians:
  *
  * - res 7 — 21.2 MB — **27.7 s** (n=4)
  * - res 8 — 4.58 MB — **21.6 s** (n=5)
@@ -71,10 +70,10 @@ import { metresToDegrees } from "./clip.js";
  *   areal-only on 2026-08-03; the payload fell 3.2x, provably without changing
  *   a single cell score. **Whether latency moved with it is unknown** — the two
  *   forms were never timed under comparable load.
- * - **"18.2 s and 28.31 MB (21,847 elements)" is retracted** (N2, W2). It was
- *   under half even the `nwr` payload and had no host, query or artefact behind
- *   it; where it came from is not recoverable, most plausibly a narrower key
- *   list than `OVERPASS_SELECT_KEYS` at the time.
+ * - **"18.2 s and 28.31 MB (21,847 elements)" is retracted**. It was under half
+ *   even the `nwr` payload and had no host, query or artefact behind it; where
+ *   it came from is not recoverable, most plausibly a narrower key list than
+ *   `OVERPASS_SELECT_KEYS` at the time.
  * - **"~20 s median" is retracted, and it lasted one day (2026-08-11).** This
  *   comment carried it and fifteen other sites copied it. It came from
  *   `overpass-query.ts`'s own prose rather than from an artefact; it was the
@@ -125,8 +124,8 @@ export const FETCH_DISK_RADIUS = 1;
 export const SCORE_DISK_RADIUS = 2;
 
 /**
- * How far scoring eventually reaches, in `gridDisk` rings (W16, DEC-R2-30;
- * raised 4 -> 6 by DEC-K1, 2026-08-22).
+ * How far scoring eventually reaches, in `gridDisk` rings (raised from 4 to
+ * 6).
  *
  * 6 rings = 127 chunks = ~6 223 res-13 cells, reaching ~326 m from the user
  * (`6 x 49.6 m` centre-to-centre plus a 28.66 m edge).
@@ -134,8 +133,8 @@ export const SCORE_DISK_RADIUS = 2;
  * **RAISED ON A FIELD REPORT, once the build got fast enough to afford it.**
  * Three performance commits (typed-array mesh accumulators, an indexed POI
  * host join, an indexed building part-to-outline assignment) removed the cost
- * that justified stopping at 4, and the reporter asked for "noch einen
- * weiteren Ring oder vielleicht sogar zwei".
+ * that justified stopping at 4, and one or two more rings were wanted on
+ * screen.
  *
  * **THE CONSTRAINT THAT ALMOST STOPPED THIS WAS MISREAD, and the correction is
  * why 6 rather than 5.** A first draft argued the grid must stay under
@@ -145,11 +144,11 @@ export const SCORE_DISK_RADIUS = 2;
  * per-chunk frame budget, which is the cost of ONE chunk and does not move
  * with the ring count at all.
  *
- * ⚠️ **IT ALSO RAISES THE SCORE-CACHE CEILING, which is a separate decision
- * the owner took knowingly.** `affordance-index.ts` derives
- * `CHUNKS_PER_WORKING_SET` from this constant, so the retained-chunk cap goes
- * 488 -> 1 016 and the `scoresByCell` ceiling 23 912 -> 49 784 cells. At the
- * corpus-measured 808 bytes/cell that is ~19.3 MB -> ~40 MB serialised, and
+ * ⚠️ **IT ALSO RAISES THE SCORE-CACHE CEILING, which was accepted
+ * knowingly.** `affordance-index.ts` derives `CHUNKS_PER_WORKING_SET` from
+ * this constant, so the retained-chunk cap goes 488 -> 1 016 and the
+ * `scoresByCell` ceiling 23 912 -> 49 784 cells. At the corpus-measured 808
+ * bytes/cell that is ~19.3 MB -> ~40 MB serialised, and
  * `chunk-cap.corpus.test.ts` warns real heap is several times that. That test
  * bounds per-chunk cost only, so **no gate asserts the total** - a phone-side
  * eviction would arrive as a field report rather than a red test.
@@ -237,9 +236,9 @@ export function toFetchTile(cell: string): string {
  * ~1 % of it — which is true only at the equator. A geohash cell is a fixed
  * 0.010986° x 0.005493°, so its width shrinks with cos(latitude): 0.743 km² at
  * the equator but 0.468 km² at Cologne, against res 8's 0.7373 km² — about
- * 1.58x, not 1 %. Nothing interoperates with the C# (DEC-R6-14d/e), so the
- * comparison never mattered; what matters is that res 7 is the whole fetch tile
- * at 5.16 km² and res 9 is 0.105 km², seven times too small.
+ * 1.58x, not 1 %. Nothing interoperates with the C#, so the comparison never
+ * mattered; what matters is that res 7 is the whole fetch tile at 5.16 km² and
+ * res 9 is 0.105 km², seven times too small.
  *
  * **It reintroduces a rung the package dropped**: `FETCH_RES` was 8 until
  * 2026-07-28. The ladder is now 7 → 8 → 11 → 13, still whole levels apart.
@@ -259,7 +258,7 @@ export function toEventTile(cell: string): string {
 
 /**
  * How close, in res-13 grid steps, two quest picks have to be to count as ONE
- * spot (owner report 2026-09-04).
+ * spot.
  *
  * Two adjacent event tiles seed their candidates in overlapping bounding
  * boxes and can climb onto one heat plateau from two sides; the climb stops
@@ -357,19 +356,20 @@ export function scoreWorkingSet(
  * from the user's position needs a fudge factor; enumerating the chunks does
  * not, because each chunk reports its own parent.
  *
- * **`radius` MUST match what is about to be scored (W4, finding N1).** The
- * default is the WIDEST disk, because a caller that does not know about
- * progressive passes must not be handed a gap. A caller that scores ring by ring
- * passes its own ring, and that matters in the other direction: with the default
- * the fetch loop blocks the FIRST answer on a tile only the outer rings need,
- * which is ~15–90 s at a res-7 boundary and undoes exactly the property W16 was
- * built for (see {@link SCORE_DISK_MAX_RADIUS}).
+ * **`radius` MUST match what is about to be scored.** The default is the WIDEST
+ * disk, because a caller that does not know about progressive passes must not be
+ * handed a gap. A caller that scores ring by ring passes its own ring, and that
+ * matters in the other direction: with the default the fetch loop blocks the
+ * FIRST answer on a tile only the outer rings need, which is ~15–90 s at a res-7
+ * boundary and undoes exactly the property progressive scoring exists for (see
+ * {@link SCORE_DISK_MAX_RADIUS}).
  *
- * This parameter arrived because scoring outgrew fetching silently: W16 widened
- * the scored disk to `SCORE_DISK_MAX_RADIUS` while this function still derived
- * from `SCORE_DISK_RADIUS`, so within ~250 m of a res-7 boundary the outer rings
- * were scored against data that had never been downloaded — and an unfetched
- * cell scores as the identity, which reads as "nothing is mapped here".
+ * This parameter arrived because scoring outgrew fetching silently: the scored
+ * disk widened to `SCORE_DISK_MAX_RADIUS` while this function still derived
+ * from `SCORE_DISK_RADIUS`, so within ~250 m of a res-7 boundary the outer
+ * rings were scored against data that had never been downloaded — and an
+ * unfetched cell scores as the identity, which reads as "nothing is mapped
+ * here".
  *
  * INVARIANT (pinned by property test, at EVERY radius): every chunk in
  * `scoreWorkingSet(chunk, radius)` maps to a tile in this result.
@@ -422,6 +422,6 @@ export function cellPaddingDegrees(
 ): { lat: number; lng: number } {
   const reach = 2 * getHexagonEdgeLengthAvg(resolution, UNITS.m);
   // The metres→degrees conversion itself lives in `clip.ts`, so this function
-  // and the demo's plate-clip box cannot drift apart (PR #236).
+  // and the demo's plate-clip box cannot drift apart.
   return metresToDegrees(worstLatitudeDeg, reach);
 }

@@ -9,10 +9,17 @@ the site).
 ## What it does
 
 - "Open a tiny made-up file" builds a package in the page and draws it;
-  "Open two long thin splats" does so with one lying and one upright splat;
+  "Open three long thin splats" does so with a lying, an upright and a
+  slanting splat;
   "Open a file" takes a saved one. Nothing is sent anywhere.
 - A checkbox per stretch shows or hides it; the text below says what became
   of the file and of each stretch, and the layer's numbers.
+- **Can a phone show a whole walk?** Open the page with `?turn=1`, pick a
+  file, wait until all its stretches are in the picture, let it turn once
+  round (24 s) and press "Copy the numbers". `?stretches=2&turn=1` loads only
+  the first two stretches: the way to find how many a phone can take. A
+  walk that is too large may end in a reload of the page, which also is an
+  answer.
 
 ## The content security policy
 

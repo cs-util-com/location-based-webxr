@@ -175,6 +175,9 @@ describe("createGlobeAtmosphere", () => {
     expect(draws()).toBe(7);
   });
 
+  // Why this test matters: a device without the pass's render targets never
+  // draws it. Building its programs all the same would cost that device, a
+  // weak one, seconds of its start for nothing.
   it("compiles nothing when the device cannot draw the pass", () => {
     const { renderer, compiles } = fakeRenderer(false);
     const pass = createGlobeAtmosphere(renderer, RADII);

@@ -187,7 +187,7 @@ describe('Full integration test', () => {
 
 ## Tests
 
-Unit tests are in [browser-mocks.test.ts](browser-mocks.test.ts) and cover the geolocation serializer contract, including plain-object `toJSON()` output for stable serialization.
+Unit tests are in [browser-mocks.test.ts](browser-mocks.test.ts) and cover the geolocation serializer contract, including plain-object `toJSON()` output for stable serialization, and the removal of a folder that is not empty.
 
 ## Notes
 
@@ -196,3 +196,4 @@ Unit tests are in [browser-mocks.test.ts](browser-mocks.test.ts) and cover the g
 - Mocks are designed to be minimal but extensible
 - For full WebXR emulation in E2E tests, consider using the `webxr-polyfill` package (already installed)
 - `MockOPFSDirectoryHandle.getDirectoryHandle`/`getFileHandle` are spec-faithful on **kind mismatch** (PR #158 review): when the name is taken by an entry of the other kind they reject with a `TypeMismatchError` `DOMException` — with AND without `create: true` — instead of silently replacing the entry. Production code branches on this error name (e.g. `opfs-storage`'s `createSession` collision probe treats it as "name taken").
+- `MockOPFSDirectoryHandle.removeEntry` rejects with an `InvalidModificationError` for a folder with something in it, unless `recursive: true` is given, as a browser does. A missing name resolves, which a browser does not do.

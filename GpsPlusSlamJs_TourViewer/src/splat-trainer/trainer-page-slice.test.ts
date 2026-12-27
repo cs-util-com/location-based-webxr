@@ -33,7 +33,7 @@ describe("reading a recording", () => {
     const store = configureStore({ reducer: trainerPageReducer });
     store.dispatch(A.readingStarted({ id: "r2", name: "b.zip" }));
     store.dispatch(
-      A.readFinished({ id: "r1", census: CENSUS, windows: plan(3) }),
+      A.readFinished({ id: "r1", census: CENSUS, line: [], windows: plan(3) }),
     );
     expect(store.getState().phase).toBe("reading");
     store.dispatch(A.readRefused({ id: "r1", reason: "old" }));
@@ -43,7 +43,9 @@ describe("reading a recording", () => {
   it("refuses a recording whose plan has no stretch", () => {
     const store = configureStore({ reducer: trainerPageReducer });
     store.dispatch(A.readingStarted({ id: "r1", name: "a.zip" }));
-    store.dispatch(A.readFinished({ id: "r1", census: CENSUS, windows: [] }));
+    store.dispatch(
+      A.readFinished({ id: "r1", census: CENSUS, line: [], windows: [] }),
+    );
     expect(store.getState().refusal?.kind).toBe("recording");
   });
 
@@ -465,7 +467,7 @@ describe("reading progress", () => {
     store.dispatch(A.readingStarted({ id: "r1", name: "a.zip" }));
     store.dispatch(A.readProgressed({ id: "r1", done: 1, total: 2 }));
     store.dispatch(
-      A.readFinished({ id: "r1", census: CENSUS, windows: plan(2) }),
+      A.readFinished({ id: "r1", census: CENSUS, line: [], windows: plan(2) }),
     );
     expect(store.getState().read).toBeNull();
     const refused = configureStore({ reducer: trainerPageReducer });

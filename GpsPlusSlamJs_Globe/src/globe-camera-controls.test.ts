@@ -1,12 +1,12 @@
 /**
  * Why this test matters: the controls moved out of the globe lab as a pure
- * refactor (the owner: afterwards the globe must look and behave exactly
- * as before), so what the lab's `cameraControls` did is this module's
- * contract: the planes come from the drawn ground (or, in first person,
- * the nearest item) and change the projection only when they change; the
- * intro keeps the controls' up direction in step; a press calls `onTake`;
- * `busy` reads every sign of a gesture or a glide; `release` drops them
- * all; `pickFrom` swaps the controls' scene only when it changes.
+ * refactor (afterwards the globe must look and behave exactly as before), so
+ * what the lab's `cameraControls` did is this module's contract: the planes
+ * come from the drawn ground (or, in first person, the nearest item) and
+ * change the projection only when they change; the intro keeps the controls'
+ * up direction in step; a press calls `onTake`; `busy` reads every sign of a
+ * gesture or a glide; `release` drops them all; `pickFrom` swaps the
+ * controls' scene only when it changes.
  */
 
 import * as THREE from "three";

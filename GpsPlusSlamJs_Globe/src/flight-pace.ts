@@ -32,19 +32,19 @@ import { clampProgress } from "./globe-ease.js";
 export interface FlightPaceParams {
   /** The flight with the data already warm, ms: the shortest it can be. */
   readonly minMs: number;
-  /** The cap (DEC-GL5-6): the flight ends by then whatever the data, ms. */
+  /** The cap: the flight ends by then whatever the data, ms. */
   readonly capMs: number;
   /** The rate's lag behind its target, ms (the time constant). */
   readonly smoothingMs: number;
 }
 
 /**
- * The defaults. `capMs` is DEC-GL5-6's 30 s. `minMs` 8 s is about half
- * today's fixed 15 s dive (`GLOBE_DIVE.durationMs`): a second visit reads
- * as quick without becoming a cut. `smoothingMs` 800 ms: a tile landing
- * reaches 63 % of its speed change in 0.8 s (about 2 % per 60 Hz frame),
- * and a warm flight costs 0.6 s over `minMs`. Any positive lag keeps the
- * contract; the value is a feel, swept over 250-3,000 ms.
+ * The defaults. `capMs` 30 s bounds the wait on a slow network. `minMs` 8 s
+ * is about half today's fixed 15 s dive (`GLOBE_DIVE.durationMs`): a second
+ * visit reads as quick without becoming a cut. `smoothingMs` 800 ms: a tile
+ * landing reaches 63 % of its speed change in 0.8 s (about 2 % per 60 Hz
+ * frame), and a warm flight costs 0.6 s over `minMs`. Any positive lag keeps
+ * the contract; the value is a feel, swept over 250-3,000 ms.
  */
 export const FLIGHT_PACE_DEFAULTS: FlightPaceParams = {
   minMs: 8_000,

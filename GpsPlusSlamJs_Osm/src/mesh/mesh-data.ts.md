@@ -71,11 +71,11 @@ What a mesh IS — the buffer type and the builder that accumulates one.
   Positions and normals share one write cursor, so a mismatch would misalign
   every vertex after the join. The old element-wise loop wrote `NaN` normals
   instead — equally wrong and harder to trace back to here.
-- **And a mesh whose colours do not match its positions, for the same reason**
-  (PR #339 review). `cxLen` and `pxLen` are independent write cursors, so a
-  mismatched colours array desynchronises them permanently: every later vertex
-  writes its RGB at the wrong offset, and three.js reads the short/long buffer
-  as a plausible attribute — the wrong faces painted, no error anywhere.
+- **And a mesh whose colours do not match its positions, for the same
+  reason**. `cxLen` and `pxLen` are independent write cursors, so a mismatched
+  colours array desynchronises them permanently: every later vertex writes its
+  RGB at the wrong offset, and three.js reads the short/long buffer as a
+  plausible attribute — the wrong faces painted, no error anywhere.
 - **Typed arrays, so results TRANSFER across a worker boundary** rather than
   being copied, which matters at building
   counts.
@@ -85,8 +85,8 @@ What a mesh IS — the buffer type and the builder that accumulates one.
   - **It was `+z = north` until 2026-07-29**, which is left-handed and rendered
     a north-aligned scene mirrored north/south. Buildings stay correct relative
     to each other, so it looked like a plausible city and read as a compass or
-    heading bug somewhere else entirely. Changed on an owner decision from the
-    PR 223 review; **semver MAJOR** for any consumer that was compensating.
+    heading bug somewhere else entirely. **Semver MAJOR** for any consumer that
+    was compensating.
   - **The reflection lives in `MeshBuilder` and only there.** Emitters keep
     working in ENU; `vertex()` negates z and nz, and `triangle()` reverses.
     Both halves are required and neither is meaningful alone: for a reflection

@@ -44,14 +44,16 @@ const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 /** The materials under `scene`, as `compile` walks them. */
-function materialsOf(scene: THREE.Object3D): unknown[] {
-  const materials: unknown[] = [];
+function materialsOf(scene: THREE.Object3D): object[] {
+  const materials: object[] = [];
   scene.traverse((object) => {
-    const material = (object as { material?: unknown }).material;
+    const material = (object as { material?: object | object[] | null })
+      .material;
     if (material === undefined || material === null) return;
-    for (const m of Array.isArray(material) ? material : [material]) {
-      materials.push(m);
-    }
+    const list: readonly object[] = Array.isArray(material)
+      ? (material as readonly object[])
+      : [material];
+    materials.push(...list);
   });
   return materials;
 }
@@ -157,24 +159,43 @@ function timeout(ms: number): { done: Promise<true>; clear(): void } {
   return { done, clear: () => clearTimeout(handle) };
 }
 
+/** The materials checked with `ownsFailure`, see `hasOwnProgramCheck`. */
+const owned = new WeakSet<object>();
+
+/**
+ * Whether a `compileAndCheckPrograms` with `ownsFailure` checks, or has
+ * checked, this material's program: its caller answers for a failed link
+ * whenever the material is drawn, so another watcher of the same renderer
+ * need not.
+ */
+export function hasOwnProgramCheck(material: object): boolean {
+  return owned.has(material);
+}
+
 /**
  * Compiles `scene` as `camera` sees it and resolves `null` when every
  * program its materials now use linked, otherwise a message naming the
  * failure (a compile past `timeoutMs` is one). Never rejects. The
  * renderer's debug settings are its own again once the last overlapping
- * check on it has resolved.
+ * check on it has resolved. `ownsFailure` is for a pass that is the only one
+ * to draw these materials and has its own way out when they do not link; a
+ * check of a scene that others draw too leaves it off.
  */
 export async function compileAndCheckPrograms(
   renderer: CheckedRenderer,
   scene: THREE.Object3D,
   camera: THREE.Camera,
-  { timeoutMs = COMPILE_TIMEOUT_MS }: { readonly timeoutMs?: number } = {}
+  {
+    timeoutMs = COMPILE_TIMEOUT_MS,
+    ownsFailure = false,
+  }: { readonly timeoutMs?: number; readonly ownsFailure?: boolean } = {}
 ): Promise<string | null> {
   let shaderError = false;
   const release = borrowDebug(renderer.debug, () => {
     shaderError = true;
   });
   const limit = timeout(timeoutMs);
+  if (ownsFailure) for (const m of materialsOf(scene)) owned.add(m);
   try {
     const late = await Promise.race([
       renderer.compileAsync(scene, camera).then(() => false as const),

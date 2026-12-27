@@ -5,8 +5,8 @@
  * Everything downstream (caching, indexing, scoring, regions) consumes only
  * this interface. Swapping in a self-hosted Overpass instance, a PMTiles build,
  * or a pre-baked server index is therefore a configuration change rather than a
- * rewrite — which is the escape hatch the plan relies on if the public Overpass
- * quota ever becomes the binding constraint.
+ * rewrite — which is the escape hatch if the public Overpass quota ever becomes
+ * the binding constraint.
  *
  * @see osm-data-source.ts.md
  */
@@ -94,9 +94,9 @@ export interface OsmTileTimings {
    * pays that before it discovers there is a request to join, and the join
    * clock starts after. **That probe is now carried in {@link probeMs} on the
    * joined path too**, so the reconciliation closes rather than landing in the
-   * click-level residual (r504 review). Until 2026-08-12 it was dropped, and
-   * this docstring said so at length; the sentence is kept in corrected form
-   * because "the sum closes" has been overstated here once before.
+   * click-level residual. Until 2026-08-12 it was dropped, and this docstring
+   * said so at length; the sentence is kept in corrected form because "the sum
+   * closes" has been overstated here once before.
    */
   readonly joinedMs?: number;
   /**

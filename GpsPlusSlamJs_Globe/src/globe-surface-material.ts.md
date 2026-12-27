@@ -11,7 +11,7 @@
 }`, the defaults (lab parameters `#nightGain=`,
     `#waterRoughness=`, `#cloudOpacity=`; the phone round sets them).
     `skyShare` is the sky fill's share of the diffuse light, 1 - the
-    relief's direct share (the terrain lab's 0.8, DEC-GL5-5).
+    relief's direct share (the terrain lab's 0.8).
   - `GLOBE_CLOUD_DRIFT_DEG_PER_S` - 0.375 (0.75 x the first 0.5, a tuned
     choice), the clouds' drift FAR OUT in degrees of longitude per scene
     second (lab `#cloudDrift=`, 0-10). Nearer the ground it falls with
@@ -50,10 +50,11 @@ fill: true`) under `-band-fill`.
     `uDayWest`, `uDayEast` and `uDayReady` (a tile without its imagery, the
     first look's sphere, shows the imagery's level 0 by longitude, its water
     from the images' alpha, once ready), the ground around a city an app draws into the globe's hole (`uGroundOn` 0
-    off, the look before; `uGroundNear` its neutral, `uGroundAt` its centre's
-    direction, `uGroundMix` the way to the imagery, `uGroundGain` the city's
-    darker light, taken out again from the colour and from the land's matte
-    sheen; the sky light's floor is lowered there to 0.7, the city's light has none; `uGroundReturn` the two distances between
+    off, the look before; `uGroundNear` its neutral, `uGroundSea` its painted water, `uGroundAt` its centre's
+    direction, `uGroundMix` the way to the imagery, `uGroundPicture` 0 its
+    land in the map's colours and 1 as it is, `uGroundGain` (per channel) the
+    globe's light over the city's, taken out again from the colour and from the
+    land's matte sheen; `uGroundReturn` the two distances between
     which the land returns to the imagery; `ground-base-colour.ts` in the framework), and
     `uCloudFlat` (the flat layer's share by altitude, 1 the look before; the glint's cloud mask is
     `globeCloud x
@@ -86,15 +87,15 @@ uCloudFlat`, so faded clouds leave no cloud-shaped dull water).
 { band })` and `applyGlobeSurface(material, uniforms, { band })` prefix
     `#define GLOBE_BAND` for a page with a relief.
   - The sky fill's share on the globe's own tiles is `uSkyShare x
-uCarrierShare`, so above the band (share 0) the approved globe look is
-    unchanged and the two carriers agree where they meet; the relief's
-    tiles take `uSkyShare` in full.
+uCarrierShare`, so above the band (share 0) the globe look is unchanged and
+    the two carriers agree where they meet; the relief's tiles take
+    `uSkyShare` in full.
   - `patchGlobeSurfaceShader(shader, uniforms)` - a pure string transform,
     in place: the geodetic-normal varying (the OBJECT-space normal:
     `GeneratedSurfacePlugin` writes the geodetic ellipsoid normal and gives
     a tile only a translation, so it is ECEF whatever `tiles.group`'s
-    placement; a world normal would misplace the maps once phase 5
-    re-centres) and the terms, each after its chunk:
+    placement; a world normal would misplace the maps once an app re-centres
+    it) and the terms, each after its chunk:
     - after `alphamap_fragment` (so after `map_fragment` and `color_fragment`, over the tile
       imagery): the water from the tile's alpha (`1 - diffuseColor.a`), then the alpha set back
       to 1 so no tile turns translucent; latitude and longitude from the normal, the two global
@@ -103,26 +104,28 @@ uCarrierShare`, so above the band (share 0) the approved globe look is
       and their shadow through the B-spline's four taps, `globeCloudCubic`, so the texel grid no
       longer shows when the map is magnified; the program key went to v12 then), and the clouds
       whitening `diffuseColor` by `cloud * uCloudOpacity`;
+      around an app's city the water's shore is by the relief's heights
+      ([`globe-relief-water.ts`](./globe-relief-water.ts.md)) and its colour the city's, matte, until
+      `uGroundPicture` brings the glint, the waves and the imagery's sea back;
     - after `roughnessmap_fragment`: water with no cloud takes
       `uWaterRoughness` (the sun's glint);
     - after `emissivemap_fragment`: `night * uNightGain`, faded in across
       the terminator as `1 - smoothstep(-0.12, 0.08, n·sun)` (GLSL leaves
       smoothstep with edge0 > edge1 undefined) and dimmed 80 % under cloud.
-    - after `lights_fragment_end`: the sky fill (DEC-GL5-11), the
-      relief's light on the globe. The direct diffuse keeps
-      `1 - uSkyShare`; the sky adds `uSkyShare` x the Globe package's one
-      sky level (`sky-level.ts`, `skyLevelOf`) at the geodetic sun height
-      x the sun light's colour (its intensity included) through three's
-      Lambert. On flat ground with the sun above the floor that is the
-      direct term again (no change at noon); below it the sky holds the
-      floor and fades through the civil twilight, so a low sun's ground is
-      what the terrain lab's relief draws for flat ground (0.255 of a
-      zenith sun at 11.2 degrees, not 0.194). The specular (the glint) is
-      untouched. `uSkyFloor` 0 is exactly the look before on flat tiles
-      (the fill is then the geodetic sun height, the flat globe's own
-      direct term). Inside `#if NUM_DIR_LIGHTS > 0`: the sun light's
-      uniform exists only then. The relief's tiles (`globe-terrain.ts`)
-      carry the same patch, so relief and globe agree at a low sun.
+    - after `lights_fragment_end`: the sky fill, the relief's light on the
+      globe. The direct diffuse keeps `1 - uSkyShare`; the sky adds
+      `uSkyShare` x the Globe package's one sky level (`sky-level.ts`,
+      `skyLevelOf`) at the geodetic sun height x the sun light's colour (its
+      intensity included) through three's Lambert. On flat ground with the sun
+      above the floor that is the direct term again (no change at noon); below
+      it the sky holds the floor and fades through the civil twilight, so a
+      low sun's ground is what the terrain lab's relief draws for flat ground
+      (0.255 of a zenith sun at 11.2 degrees, not 0.194). The specular (the
+      glint) is untouched. `uSkyFloor` 0 is exactly the look before on flat
+      tiles (the fill is then the geodetic sun height, the flat globe's own
+      direct term). Inside `#if NUM_DIR_LIGHTS > 0`: the sun light's uniform
+      exists only then. The relief's tiles (`globe-terrain.ts`) carry the same
+      patch, so relief and globe agree at a low sun.
     - Throws, naming the chunk, when an anchor is missing or repeated (a
       three upgrade that renamed one), instead of dropping a term.
   - The reference look's uniforms, each 0 (off: the patch then draws
@@ -147,8 +150,8 @@ uCarrierShare`, so above the band (share 0) the approved globe look is
     `water-alpha.ts`), at the imagery's own resolution (4.9 km a pixel at level 4, 2.4
     km at level 5) and cut to the same tiles, so the glint ends where the
     imagery's coast is. It replaced a 2048 px global map (about 20 km a
-    pixel) whose blur put the glint onto the land beside every coast (the
-    owner's bright coastal line; `labs/globe/globe-coast.smoke.spec.mjs`).
+    pixel) whose blur put the glint onto the land beside every coast (a bright
+    coastal line; `labs/globe/globe-coast.smoke.spec.mjs`).
   - That reading relies on 3d-tiles-renderer 0.5.3 handing each surface
     tile its ONE imagery tile's texture directly (`RegionImageSource`'s
     single-tile fast path; the surface tiles are cut on the overlay's own
@@ -164,7 +167,7 @@ uCarrierShare`, so above the band (share 0) the approved globe look is
   - No texture is ever a material property (see `globe-surface.ts.md`).
   - Not composed with the library's overlay or fade wrappers: as built, the
     imagery is a plain `map` and no fade plugin runs, so the wrappers'
-    checks do not apply until phase 3 stacks overlays.
+    checks do not apply until overlays are stacked.
 - Tests: `globe-surface-material.property.test.ts` (over random extra lines
   anywhere in three's shader: the patch only inserts, always the same
   lines) and `globe-surface-material.test.ts`, on copies of three's real

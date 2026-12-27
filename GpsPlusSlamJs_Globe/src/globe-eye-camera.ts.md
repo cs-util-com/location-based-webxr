@@ -42,8 +42,8 @@ peakM? })`: `eyeNearM` of the clearance capped by the height above
     itself; three needs `EXT_clip_control` for it (it falls back to standard
     with a console warning), and `renderer.capabilities.reversedDepthBuffer`
     says which one it got.
-  - The near plane is never below 0.1 m (G0's 0.05-0.1 m range), so the
-    depth range stays finite at the feet; the controls' own
+  - The near plane is never below 0.1 m (the measured range is 0.05-0.1 m), so
+    the depth range stays finite at the feet; the controls' own
     `stableDistance` also uses `camera.near`.
   - Pure apart from `applyEyeControls`, which writes two numbers.
 - Example:

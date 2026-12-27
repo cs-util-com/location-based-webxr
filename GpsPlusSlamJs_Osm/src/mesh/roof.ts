@@ -263,7 +263,7 @@ const ONION_PROFILE: readonly ProfilePoint[] = [
  *
  * A map, not an object: `extrudeBuilding` is public and a JavaScript caller
  * can pass any string as the shape; on an object `toString` found an inherited
- * function and the building came back with no roof (review finding 5).
+ * function and the building came back with no roof.
  */
 const REVOLVED_PROFILES: ReadonlyMap<string, readonly ProfilePoint[]> = new Map(
   [
@@ -615,8 +615,8 @@ function trySkeleton(
       : undefined;
   } catch {
     // Any error, not only a SkeletonFailure: an unforeseen throw in one rung
-    // used to escape the ladder, so the box rung was never tried (M2 review
-    // finding 6). The next rung, and in the end the prism, is still a roof.
+    // used to escape the ladder, so the box rung was never tried. The next
+    // rung, and in the end the prism, is still a roof.
     return undefined;
   }
 }

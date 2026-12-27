@@ -49,6 +49,7 @@ import {
   type EditorViewState,
 } from "./editor-view.js";
 import { wireDraftDialog } from "./draft-dialog.js";
+import { createBrokenRestoreReload } from "./broken-restore-reload.js";
 import { createDraftOffer } from "./draft-offer.js";
 import {
   HELD_CLIPBOARD,
@@ -263,7 +264,12 @@ import {
   type StartFrom,
 } from "./start-card.js";
 import { noGpsWarnings } from "./no-gps-check.js";
-import { createView3dOpener, type View3dHandle } from "./view3d-opener.js";
+import { EXAMPLE_FETCHING, readStartLink } from "./start-link.js";
+import {
+  VIEW3D_LOADING,
+  createView3dOpener,
+  type View3dHandle,
+} from "./view3d-opener.js";
 import { wireView3dFailedPage } from "./view3d-failed-page.js";
 import {
   createEditorShell,
@@ -375,6 +381,9 @@ guardSlidersIn(document);
 
 /** The committed sample tour (`public/samples/`), beside this page. */
 const SAMPLE_URL = "samples/marienplatz-tour.zip";
+/** When the example's fetch gives up. Its about 250 kB take 40 s at
+ *  50 kbit/s, so a slow connection still gets it. */
+const EXAMPLE_LIMIT_MS = 60_000;
 const SAMPLE_NAME = "marienplatz-tour.zip";
 
 /** The page's own title (`edit.html`), after the tour's name. */
@@ -408,9 +417,15 @@ const RESAVE_QUIET_MS = 700;
 const DISCARD_FAILED =
   "The earlier work could not be deleted. It is still on this device: choose again.";
 
-/** Said when Restore broke off: the draft still holds all of it. */
+/** Said when Restore broke off: the draft still holds all of it. Not "your
+ *  tour was not changed": a save that ran before may still write the file,
+ *  with the tour as it was before the Restore. */
 const RESTORE_FAILED =
-  "The earlier work could not be restored completely. All of it is still on this device: choose again.";
+  "The earlier work could not be restored. It is still on this device, and none of it was written into your tour file. Reload the page and open the tour again to choose once more.";
+
+/** How long the reload after a Restore that broke off waits for a save that
+ *  still runs, for the draft's move to the file it wrote, and for its lock. */
+const RELOAD_WAIT_MS = 10_000;
 
 /** Said once per opened tour when its edits are not backed up in this
  *  browser. */
@@ -562,6 +577,8 @@ const linkForm = element<HTMLFormElement>("link-form");
 const linkInput = element<HTMLInputElement>("link-input");
 const openStatus = element("open-status");
 const openError = element("open-error");
+/** The loading line in place of the card while a link opens the example. */
+const startLoading = element("start-loading");
 const cancelButton = element<HTMLButtonElement>("open-cancel");
 // The start card (start-card.ts): question 1's answers, the tour picker,
 // question 2's scan, and the one button that opens the editor.
@@ -992,7 +1009,13 @@ if (import.meta.env.DEV && !import.meta.env.VITEST) {
  *  (`data-draft`: `writing`, `saved`, or `off` - the e2e's readiness
  *  mark before it closes a page, which skips `beforeunload`). */
 const draft = createEditorDraft({
-  openStore: (key) => openDraftStore(navigator, key),
+  // Without the browser's `persist`: an open writes a record of its own, and
+  // the page asks at its own moments (`keepStorage`).
+  openStore: (key) =>
+    openDraftStore(
+      { storage: { getDirectory: () => navigator.storage.getDirectory() } },
+      key,
+    ),
   holdLock: (key) => holdEditorDraftLock(navigator.locks, key),
   noBackup: (reason) => {
     document.body.dataset["draft"] = "off";
@@ -1148,7 +1171,7 @@ function renderFileItems(): void {
 }
 
 function renderSaveState(): void {
-  const count = editor?.changeCount() ?? 0;
+  const count = restoreBroken() ? 0 : (editor?.changeCount() ?? 0);
   renderFileItems();
   if (saving()) {
     // A copy is not the tour's save: the mark stays while the tour's own
@@ -1983,8 +2006,10 @@ async function writeVideoPoster(
 
 /** An edit made: the autosave's cap judged again (an edit may drop the
  *  redo steps naming a file brought in, so the next save no longer writes
- *  it), then the autosave told. */
+ *  it), then the autosave told; from here on the browser holds work worth
+ *  keeping (`keepStorage`). */
 function tourChanged(): void {
+  keepStorage();
   judgeAutosave();
   autosave.changed();
 }
@@ -2228,6 +2253,8 @@ const shelfActions = createShelfPageActions({
   pick: (kind) => filePicker.pick(kind),
   pickMany: () => filePicker.pickMany(),
   reveal: (id) => {
+    // A file brought in is work worth keeping, before any edit uses it.
+    keepStorage();
     shelfPanel?.reveal(id);
   },
   refresh,
@@ -2903,6 +2930,8 @@ const draftDialog = wireDraftDialog({
   restore: element<HTMLButtonElement>("draft-restore"),
   look: element<HTMLButtonElement>("draft-look"),
   remove: element<HTMLButtonElement>("draft-delete"),
+  explain: element("draft-explain"),
+  reload: element<HTMLButtonElement>("draft-reload"),
 });
 
 /** One of the page's dialogs shows. */
@@ -2994,8 +3023,25 @@ function showModal(on: boolean): void {
   }
 }
 
+/** A Restore broke off: the tour as it stands here is nobody's work, and
+ *  the page is only reloaded (`draft-offer.ts`). */
+function restoreBroken(): boolean {
+  return selectTourDraft(store.getState()).status === "broken";
+}
+
 /** The work of the open tour that is not in its file (`unsaved-work.ts`). */
 function openWork(): OpenWork {
+  if (restoreBroken()) {
+    return {
+      saving: saving(),
+      undelivered: false,
+      changes: 0,
+      typing: false,
+      keptText: false,
+      undoOffered: false,
+      gesture: false,
+    };
+  }
   return {
     saving: saving(),
     undelivered: undelivered !== null,
@@ -3012,8 +3058,8 @@ function unsavedWork(): boolean {
   return toSave(openWork());
 }
 
-/** Set once the page asked before leaving itself (`reloadPage`): the
- *  browser's prompt would ask a second time. */
+/** The page leaves by itself and the browser is not to ask: it asked already
+ *  (`reloadPage`), or nothing is lost (`reloadAfterBrokenRestore`). */
 let leavingOnPurpose = false;
 
 /** The page loaded again, for code that did not load (the 3D view's, the
@@ -3032,6 +3078,19 @@ function reloadPage(): void {
   leavingOnPurpose = true;
   window.location.reload();
 }
+
+/** The reload after a Restore that broke off. Nothing of the tour here is to
+ *  be kept, so the browser asks only while a save still runs. */
+const reloadAfterBrokenRestore = createBrokenRestoreReload({
+  saving,
+  savesSettled,
+  draft,
+  leave: (unasked) => {
+    leavingOnPurpose = unasked;
+    window.location.reload();
+  },
+  waitMs: RELOAD_WAIT_MS,
+});
 
 window.addEventListener("beforeunload", (event) => {
   if (!leavingOnPurpose && leavingLoses(openWork())) event.preventDefault();
@@ -3093,6 +3152,8 @@ function setBusy(on: boolean, text: string): void {
   store.dispatch(editorViewActions.busyChanged({ busy: on }));
   cancelButton.disabled = on;
   openStatus.textContent = text;
+  // The loading line keeps its last words between two steps.
+  if (text !== "") startLoading.textContent = text;
   renderStartCard();
 }
 
@@ -3128,11 +3189,27 @@ function resetStartCard(): void {
   store.dispatch(editorStartActions.startReset());
 }
 
+/** The loading line in place of the card (`editor.css`): shown before the
+ *  first paint by the page's own script, from then on as the store says. */
+function renderStartLoading(byLink: boolean): void {
+  if (byLink) document.body.dataset["start"] = "example";
+  else delete document.body.dataset["start"];
+  // Written once: a live region says each write again.
+  if (
+    byLink &&
+    ui().view3dLoad === "loading" &&
+    startLoading.textContent !== VIEW3D_LOADING
+  ) {
+    startLoading.textContent = VIEW3D_LOADING;
+  }
+}
+
 /** The start card drawn from the store (`startCardView`). */
 function renderStartCard(): void {
   const start = selectEditorStart(store.getState());
   const view = startCardView(start, linkInput.value);
   const idle = isEntryIdle(ui());
+  renderStartLoading(start.byLink);
   for (const answer of startAnswers) {
     answer.checked = answer.value === start.from;
     answer.disabled = !idle;
@@ -3846,9 +3923,8 @@ async function openFile(
   model = editor.model();
   openedLevels = outcome.levels;
   openShelfPanel(editor);
-  // The debug data switch only for a tour that carries a walk (S-D10:
-  // the saved copy leaves it out unless asked), and
-  // unticked: the walk is saved apart.
+  // The debug data switch only for a tour that carries a walk (the saved
+  // copy leaves it out unless asked), and unticked: the walk is saved apart.
   // A file opened to be written keeps its walk whatever the switch says
   // (`keepsWalk`, `attachTarget`).
   const carriesWalk =
@@ -3869,7 +3945,9 @@ async function openFile(
   toast(`Opened ${outcome.fileName}: ${openedSummary(model)}`);
   sayNoBackup();
   sayUnreadDraft();
-  keepStorage();
+  // Not for a link's visitor, who came to look: Firefox asks the person.
+  // Their first change asks (`tourChanged`).
+  if (!selectEditorStart(store.getState()).byLink) keepStorage();
   // What the reader dropped is said, never lost silently by the next
   // save; kept until closed, as an instruction.
   fileToasts.push(
@@ -3911,6 +3989,7 @@ function offerDraft(
     text: offer.text,
     render: (view) => {
       draftDialog.render(view, () => answers);
+      if (view?.reloadOnly === true) renderSaveState();
     },
     say: (text) => {
       toast(text);
@@ -3925,6 +4004,7 @@ function offerDraft(
     discard: () => draft.discard(),
     discardFailed: DISCARD_FAILED,
     restoreFailed: RESTORE_FAILED,
+    reload: reloadAfterBrokenRestore,
     changed: (count) => {
       if (count > 0) endUndo();
       refresh();
@@ -4011,12 +4091,18 @@ function openFromStart(): void {
 }
 
 /** The example tour, fetched and opened, with no save question: it is
- *  looked at first, and Save asks where once there is something to keep. */
-async function openExample(): Promise<void> {
-  setBusy(true, "Fetching the example tour…");
+ *  looked at first, and Save asks where once there is something to keep.
+ *  Whether it became the open tour; if not, `#open-error` says why. */
+async function openExample(): Promise<boolean> {
+  setBusy(true, EXAMPLE_FETCHING);
+  // The answer and its bytes together: a stalled connection never errors.
+  const giveUp = new AbortController();
+  const limit = setTimeout(() => {
+    giveUp.abort();
+  }, EXAMPLE_LIMIT_MS);
   let file: File;
   try {
-    const response = await fetch(SAMPLE_URL);
+    const response = await fetch(SAMPLE_URL, { signal: giveUp.signal });
     if (!response.ok) {
       throw new Error(`the example answered ${String(response.status)}`);
     }
@@ -4025,16 +4111,32 @@ async function openExample(): Promise<void> {
     });
   } catch (err) {
     setBusy(false, "");
-    openError.textContent = `The example tour could not be fetched: ${
-      err instanceof Error ? err.message : String(err)
-    }`;
+    const why = giveUp.signal.aborted
+      ? "no answer within a minute"
+      : err instanceof Error
+        ? err.message
+        : String(err);
+    openError.textContent = `The example tour could not be fetched: ${why}`;
     openError.hidden = false;
-    return;
+    return false;
+  } finally {
+    clearTimeout(limit);
   }
   setBusy(false, "");
-  if ((await openTourWithScan(file, null, null)).kind !== "not-opened") {
-    datedSave = true;
+  if ((await openTourWithScan(file, null, null)).kind === "not-opened") {
+    return false;
   }
+  datedSave = true;
+  return true;
+}
+
+/** The link's open (`start-link.ts`): the example, as its button opens it.
+ *  Where it does not open, the card shows with the reason and the example
+ *  chosen, so one press tries again. */
+async function openFromLink(): Promise<void> {
+  if (await openExample()) return;
+  store.dispatch(editorStartActions.linkEnded());
+  modal.hidden = false;
 }
 
 /**
@@ -4588,11 +4690,11 @@ async function keepInChosenFile(
   }
 }
 
-/** At the first open, ask the browser to keep this site's storage (the
- *  drafts of unsaved work) from being cleared to make room; once per
- *  page, shared with the ask at the first draft written
- *  (`askToKeepStorage`). A refusal changes nothing: the drafts are
- *  written either way. */
+/** Ask the browser to keep this site's storage (the drafts of unsaved
+ *  work) from being cleared to make room: at the first open, or, where a
+ *  link opened the example, at the first change or file added. Once per page
+ *  (`askToKeepStorage`). A refusal changes nothing: the drafts are written
+ *  either way. */
 function keepStorage(): void {
   askToKeepStorage(navigator.storage);
 }
@@ -4769,7 +4871,8 @@ async function saveTour(
   mode: "explicit" | "auto",
   pick: Promise<SaveFilePick> | null = null,
 ): Promise<AutosaveOutcome> {
-  if (editor === null || saving()) return "held";
+  // Refused by the session too (`RESTORE_BROKE_OFF`); here nothing is said.
+  if (editor === null || saving() || restoreBroken()) return "held";
   // A save belongs to the tour it started on: one opened meanwhile must not
   // receive it. Claimed FIRST: the commit and the undo's
   // end below poke the autosave, which must find this save running.
@@ -5137,6 +5240,13 @@ startScanInput.addEventListener("change", () => {
 startScanRemove.addEventListener("click", () => {
   holdScan(null);
 });
+// A link that opens the example holds the card back from the start; the
+// open itself runs once the page is wired (`openFromLink`, at the end).
+const startLink = readStartLink(location.search);
+if (startLink !== null) {
+  modal.hidden = true;
+  store.dispatch(editorStartActions.startedByLink({ from: startLink }));
+}
 store.subscribe(renderStartCard);
 renderStartCard();
 cancelButton.addEventListener("click", () => {
@@ -5920,3 +6030,4 @@ wireView3dFailedPage({
 // on (a keyboard press before the module ran would go nowhere - the e2e
 // waits for this).
 document.body.dataset["editor"] = "ready";
+if (startLink !== null) void openFromLink();

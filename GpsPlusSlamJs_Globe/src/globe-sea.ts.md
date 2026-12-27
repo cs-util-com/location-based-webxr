@@ -56,6 +56,24 @@ step, state }`. Throws `RangeError` on a quality the shader cannot draw.
   - The sea covers a pixel by `smoothstep( 0.5, 1.0, globeWater )`, less a
     painted cloud and less the drawn street map (`globeMapShare`, written
     by the map's fade patch in `globe-osm-fade.ts`).
+  - **The sea's programs are close to a phone's limit of texture units.** A
+    fragment program may read 16 textures on WebGL 2 as promised (many
+    phones have no more, desktops have 32); one more does not link and the
+    ground is not drawn. The sea takes 2 (`uSeaSkyView`,
+    `uSeaTransmittance`). Textures read by the whole program, with the haze
+    along the view (3 textures; 1 without it):
+    - a relief tile (imagery, bump, detail, clouds' shadow): 14, and 15
+      before its imagery is there, when the first look's two halves stand
+      in for the one map;
+    - the same with a street map over it: 15 and 16, the whole limit (no page
+      does both today: the editor's haze takes 1 texture, so 13 and 14);
+    - one of the globe's own tiles: 9 and 10.
+
+    These counts are without the scene's own textures (an environment map,
+    a light's shadow map), which take units too. So a new map in the sea, the
+    haze, the clouds' shadow or the relief must share a texture with another
+    or replace one.
+
   - The framework's water (`water-surface-material.ts`, `water-polish.ts`)
     is not reused: it is a local plane of travelling waves on three's
     standard material. This one is a planet's sea in ECEF with a slope
@@ -77,6 +95,11 @@ step, state }`. Throws `RangeError` on a quality the shader cannot draw.
   - `globe-sea.test.ts`: the share, the slopes, Fresnel, the sky gate, the
     switch, the ECEF rotation, the wind in the sea's plane (the pole too),
     the phase's wrap and the camera's travel.
+  - `globe-sea.samplers.test.ts`: the textures each program with the sea
+    reads, counted in its assembled text, stay within 16; the list for the
+    relief is the one a browser's driver gives. The count refuses a
+    texture in a slot of three's it does not know (a normal map, say), and
+    leaves out the scene's environment map and the lights' shadow maps.
   - `globe-sea.property.test.ts`: a point of the sea keeps its coordinate
     under any camera travel, and the waves run at their octave's speed.
   - `DesignSystem/labs/globe/globe-sea.smoke.spec.mjs`: compiles at the high

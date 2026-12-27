@@ -34,7 +34,7 @@
     the owner asked about matte against shiny.
   - Every swept count mixes matte (roughness >= 0.8) with shiny (<= 0.2)
     and holds exactly half metal (the pool is 18 metal of 24; a city is
-    mostly paint and plaster; round-3 review, finding 5).
+    mostly paint and plaster).
   - The material stream is seed + 0.5, which is no lot's base stream: the
     first cut used seed + 5, another lot's seed, so a lot's material
     equalled a neighbour's height draw.

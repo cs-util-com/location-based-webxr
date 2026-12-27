@@ -19,9 +19,9 @@ metres per second.
   1.5 km/s at the landing); `driftMin` 0.2 and `driftMax` 6 box units per
   second; `tauMs` 200; `fullM` 2,000 km and `goneM` 300 km; `farFromM` 8,000 km,
   `farToM` 30,000 km and `farShare` 0.5 (the streaks read a bit strong
-  while the whole Earth is in view, which it is above about 8,700 km at
-  a 50 degree view); `fadeInShare` 0.15; `nearFade` 0.05-0.15; `rimFrom`
-  0.85 and `rimTo` 0.95; `maxStepShare` 0.3.
+  while the whole Earth is in view, which it is above about 8,700 km at a 50
+  degree view); `fadeInShare` 0.15; `nearFade` 0.05-0.15; `rimFrom` 0.85 and
+  `rimTo` 0.95; `maxStepShare` 0.3.
 - `startVelocity()`, `stepVelocity(state, position, tMs, altitudeM)`: the
   camera's velocity (m/s, ECEF) from its positions, smoothed with
   alpha = 1 - exp(-dt / tau), so a steady motion reads the same at any
@@ -38,10 +38,10 @@ metres per second.
   50 / 60 / 120 ms; 60 keeps 22 % at half a second).
 - `speedShare(mps, range?)`: 0 up to `loMps`, 1 from `hiMps`, log-linear
   between (0 for a non-number); `range` `{ loMps, hiMps }` replaces the
-  defaults (the lab's knobs, D1b), RangeError unless 0 < lo < hi.
+  defaults (the lab's knobs), RangeError unless 0 < lo < hi.
 - `driftRate(share, range?)`: the field's drift, from `driftMin` to
   `driftMax`, geometric in the share; `range` `{ driftMin, driftMax }`
-  replaces the defaults (D1b), RangeError unless 0 < min < max.
+  replaces the defaults, RangeError unless 0 < min < max.
 - `speedDustOpacity(share, altitudeM, { farShare }?)`: faded in over the lowest
   `fadeInShare` of the range (a stopped camera draws nothing) and by the
   altitude (full from `fullM`, gone by `goneM`, smoothstep in its log).

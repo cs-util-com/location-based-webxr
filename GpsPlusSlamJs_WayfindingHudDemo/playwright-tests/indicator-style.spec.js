@@ -56,8 +56,7 @@ test.describe("Wayfinding HUD demo — image-indicator toggle", () => {
     // target's label (where the boot view puts one edge arrow with nothing
     // else in it), counted in procedural mode first — the orange cone adds
     // no light pixels — and again once the sprite is in. The growth is the
-    // chevron (milestone review, 2026-09-05:
-    // the accent count below proves only the diamond).
+    // chevron (the accent count below proves only the diamond).
     const canvasBox = await page.locator("#app canvas").boundingBox();
     expect(canvasBox).not.toBeNull();
     const edgeBand = {

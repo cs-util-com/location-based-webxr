@@ -2,11 +2,10 @@
  * Why these tests matter: the globe draws ORTHOMETRIC heights (the relief's
  * Terrarium and Mapterhorn tiles are in national height systems) over the
  * ellipsoid, while a phone's GPS altitude, and so a tour's `alt`, is
- * ELLIPSOIDAL: about 46-50 m apart in central Europe (G0 spikes 2026-10-17,
- * Q1 "The geoid"). An item placed without the geoid floats tens of metres
- * up; one placed with the sign wrong sinks as far. These tests pin the
- * direction (drawn = ellipsoidal - N + offset), the inverse, and the
- * defensive refusals at the module's boundary.
+ * ELLIPSOIDAL: about 46-50 m apart in central Europe (measured). An item
+ * placed without the geoid floats tens of metres up; one placed with the sign
+ * wrong sinks as far. These tests pin the direction (drawn = ellipsoidal - N +
+ * offset), the inverse, and the defensive refusals at the module's boundary.
  */
 import { describe, expect, it } from "vitest";
 
@@ -24,7 +23,7 @@ const constant = (n: number): GlobeGeoid => ({
 const MUNICH = { lat: 48.137, lng: 11.575 };
 
 describe("drawnHeightM", () => {
-  // Why: the G0 numbers, as a test. A GPS altitude of 561.68 m at
+  // Why: the measured numbers, as a test. A GPS altitude of 561.68 m at
   // Marienplatz (EGM96 N 45.68 m there) is ground drawn at 516.0 m.
   it("subtracts the geoid's undulation from an ellipsoidal height", () => {
     expect(drawnHeightM(561.68, MUNICH, constant(45.68))).toBeCloseTo(516, 9);

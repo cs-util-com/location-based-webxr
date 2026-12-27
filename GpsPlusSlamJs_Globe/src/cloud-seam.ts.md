@@ -38,7 +38,7 @@
     (8.3 mean, about the map's 99th percentile, 8.7);
   - 2, 4, 8, 16, 32 columns: the wrap 4.2-4.3 / 24-30; the band's worst
     pair 7.5-7.8, a natural pair 7 columns in, present at every width;
-    the pieces' bytes within 0.2 % of each other. 16 (the brief's) is kept.
+    the pieces' bytes within 0.2 % of each other. 16 is kept.
 - Examples:
 
   ```ts

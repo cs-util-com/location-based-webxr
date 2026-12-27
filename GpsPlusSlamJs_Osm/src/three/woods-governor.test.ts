@@ -493,10 +493,10 @@ describe("createWoodsGovernor", () => {
 });
 
 /**
- * The sweep the plan asks for (verdicts across a range, not at one value):
- * where between 33 and 250 ms a steady frame starts to thin the woods, and
- * how soon. Below the 50 ms threshold nothing moves; above it the first
- * step lands at two seconds of counted frames plus the smoothing's lag.
+ * The sweep (verdicts across a range, not at one value): where between 33 and
+ * 250 ms a steady frame starts to thin the woods, and how soon. Below the 50
+ * ms threshold nothing moves; above it the first step lands at two seconds of
+ * counted frames plus the smoothing's lag.
  */
 describe("the step-down across steady frame times", () => {
   for (const ms of [34, 40, 45, 49]) {

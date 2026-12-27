@@ -21,8 +21,8 @@ here is a copy: the atmosphere judged on this page is the code the apps run.
   copy), canvas, control plate built from `design.css` atoms.
 - `lookdev.js` — renderer, presets, sliders, tone-map A/B, haze and cloud
   controls, camera views, and the `window.__lookdev` test surface. See
-  `lookdev.js.md`. (A switch to OsmDemo's old Preetham sky was retired in
-  M3, when OsmDemo adopted this sky.)
+  `lookdev.js.md`. (A switch to OsmDemo's old Preetham sky was retired
+  when OsmDemo adopted this sky.)
 - `preset-glide.js` - the preset buttons' 5 s eased glide; `api.setPreset`
   and links stay instant.
 - `stand-in-scene.js` — the world the sky is judged against.

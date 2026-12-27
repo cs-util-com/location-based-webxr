@@ -33,8 +33,8 @@ export interface StatusPanel {
 export function createStatusPanel(deps: StatusPanelDeps): StatusPanel {
   const hintDurationMs = deps.hintDurationMs ?? 1500;
 
-  // Skip the DOM write when the rendered text is unchanged (quality-review
-  // F-12) — the store subscriber fires per action.
+  // Skip the DOM write when the rendered text is unchanged:
+  // the store subscriber fires per action.
   let lastStatusText = '';
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
 

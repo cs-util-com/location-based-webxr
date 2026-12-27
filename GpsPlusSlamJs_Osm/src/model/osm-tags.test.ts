@@ -7,8 +7,7 @@
  * feature score 1 (the multiplicative identity), and the whole index look like
  * "no rules matched here" rather than like a bug. The first test below pins the
  * separator against the values actually observed in the published sheet on
- * 2026-07-28, which is the only reason we know `_` and not `=` is correct —
- * the plan's prose says `=`.
+ * 2026-07-28, which is the only reason we know `_` and not `=` is correct.
  *
  * @see osm-tags.ts.md
  */

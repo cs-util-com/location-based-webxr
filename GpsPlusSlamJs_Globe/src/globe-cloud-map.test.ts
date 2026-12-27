@@ -207,9 +207,9 @@ describe("createGlobeCloudMap", () => {
     map.dispose();
   });
 
-  // DEC-R3-15: the first look waits for the preview only; the pieces come
-  // after it, in the background, not beside it (they would compete with
-  // the first look's own images).
+  // The first look waits for the preview only; the pieces come after it, in
+  // the background, not beside it (they would compete with the first look's
+  // own images).
   it("asks for the pieces only once the preview has settled and a renderer is known", () => {
     for (const ending of ["finish", "fail"] as const) {
       const loader = stubLoader();
@@ -224,6 +224,33 @@ describe("createGlobeCloudMap", () => {
       expect(map.state().full, ending).toBe("loading");
       map.dispose();
     }
+  });
+
+  // Why: the four pieces are 4 MB that nobody waits for. A page that flies
+  // to a place needs the line for that place's data first; the pieces are
+  // only put off, never dropped, and the preview shows meanwhile.
+  it("puts the pieces off while the page holds them, then asks for all", () => {
+    let hold = true;
+    const loader = stubLoader();
+    const { builder } = stubBuilder();
+    const map = createGlobeCloudMap({
+      source: CLOUDS,
+      loader,
+      builder,
+      holdFull: () => hold,
+    });
+    const { renderer } = stubRenderer();
+    expect(loader.paths()).toEqual([CLOUDS.path]);
+    loader.call(CLOUDS.path).finish();
+    frames(map, renderer, 3);
+    expect(loader.pieceCalls()).toEqual([]);
+    expect(map.previewSettled).toBe(true);
+    expect(map.state()).toMatchObject({ stage: "preview", full: "waiting" });
+    hold = false;
+    map.update(renderer);
+    streamAll(map, loader, renderer);
+    expect(loader.pieceCalls().map((c) => c.source.path)).toEqual(PIECES);
+    expect(map.state().full).toBe("in");
   });
 
   // Why: the four pieces held together were about 134 MB of decoded RGBA
@@ -443,9 +470,9 @@ describe("createGlobeCloudMap", () => {
     map.dispose();
   });
 
-  // DEC-R3-16: three re-uploads a texture from its image after a context
-  // loss, but the full map has no image (it was drawn from the pieces,
-  // since freed): left alone it would come back empty, a cloudless Earth.
+  // Three re-uploads a texture from its image after a context loss, but the
+  // full map has no image (it was drawn from the pieces, since freed): left
+  // alone it would come back empty, a cloudless Earth.
   it("shows the preview on a context loss and rebuilds the full map once restored", () => {
     const { loader, created, map, renderer, canvas } = started();
     streamAll(map, loader, renderer);

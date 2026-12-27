@@ -1288,7 +1288,9 @@ export interface EditorSession {
    *  tombstone; live work on an id wins, and an id the tour no longer
    *  carries is skipped. The settings likewise: a change made here since
    *  the open wins, and an applied one counts among `changed`. What was
-   *  applied is written to the draft again; it is one step to undo. */
+   *  applied is written to the draft again once all of it came through; it
+   *  is one step to undo. After a throw this session writes nothing more,
+   *  neither the tour (`RESTORE_BROKE_OFF`) nor the draft. */
   restore(work: EditorRestore): { changed: number; deleted: number };
   /** Build the saved zip from the newest bytes; edits made while it runs
    *  wait for the next save. Saves run one after another: one called
@@ -1333,6 +1335,11 @@ const answerFirst: EditorRefusal = {
 const refuse = (): EditorRefusal => answerFirst;
 const refuseLater = (): Promise<EditorRefusal> => Promise.resolve(answerFirst);
 
+/** Why no save starts after a Restore that threw: the tour may hold a part
+ *  of the earlier work. */
+const RESTORE_BROKE_OFF =
+  "The earlier work could not be restored completely, so this tour is not saved. Reload the page and open it again.";
+
 /** Every member of the session: what it answers while the draft question is
  *  open, or that it passes, since it changes nothing in the tour. */
 const HELD_SESSION: HeldAnswers<EditorSession> = {
@@ -1366,15 +1373,15 @@ const HELD_SESSION: HeldAnswers<EditorSession> = {
   save: PASSES,
   saveCopy: PASSES,
   moveWalkOut: PASSES,
-  // Nothing is in the history while the question is open.
-  undo: PASSES,
-  redo: PASSES,
   // The answer itself.
   restore: PASSES,
   // Guarded member by member.
   shelf: PASSES,
   imports: PASSES,
-  // The edits.
+  // The edits. An undo is one: a Restore that broke off leaves its step in
+  // the history, and undone it would be taken out of the draft too.
+  undo: refuse,
+  redo: refuse,
   setNeedsNoGps: () => ({ kind: "unchanged" }),
   setDetails: refuse,
   declareCharacter: refuseLater,
@@ -1528,6 +1535,10 @@ export function createEditorSession(input: {
    *  refused for one still too large says. */
   const fileNames = new Map<string, string>();
   const limits = input.fileReaders?.limits ?? TOUR_FILE_LIMITS;
+  /** The document from before a Restore, from its start until all of it
+   *  came through; null otherwise. A Restore that threw leaves it set, so
+   *  what came back of the draft reaches neither a file nor the draft. */
+  let restoringFrom: TourDocumentState | null = null;
   const saves = createTourSaves({
     tour: session,
     generation,
@@ -1539,6 +1550,7 @@ export function createEditorSession(input: {
       const phase = store.getState().assetShelf.entries[id]?.phase;
       return phase === "queued" || phase === "running";
     },
+    refuses: () => (restoringFrom === null ? null : RESTORE_BROKE_OFF),
   });
   /** What the opened file weighs: its entries' sizes. */
   const openedBytes = session.entries.reduce((sum, e) => sum + e.size, 0);
@@ -1559,6 +1571,7 @@ export function createEditorSession(input: {
           api.unsubscribe();
           return;
         }
+        if (restoringFrom !== null) return;
         followDocument(
           draft,
           selectTourDocument(api.getOriginalState()),
@@ -1697,7 +1710,8 @@ export function createEditorSession(input: {
     const read = readPicture(object)
       .then(
         (blob) => {
-          files.set(id, blob);
+          // Not over a smaller file that took its place meanwhile.
+          if (!files.has(id)) files.set(id, blob);
         },
         () => undefined,
       )
@@ -3850,6 +3864,7 @@ export function createEditorSession(input: {
     restore(work) {
       const state = mine();
       if (state === null) return { changed: 0, deleted: 0 };
+      restoringFrom = state;
       // No edit was taken before this answer (`draft-edit-gate.ts`): the
       // document holds no work of this open's, so the whole draft comes
       // back.
@@ -3923,6 +3938,12 @@ export function createEditorSession(input: {
         }
         // The files before the records naming them, likewise.
         for (const { asset, blob } of offeredFiles) files.set(asset.id, blob);
+        // A deleted photo's picture, as for a delete made here: an undo
+        // after a save needs it.
+        for (const id of deleted) {
+          const gone = find(id);
+          if (gone !== undefined) keepPicture(gone);
+        }
         store.dispatch(
           tourDocumentActions.restored({
             ...restore,
@@ -3949,6 +3970,17 @@ export function createEditorSession(input: {
       const listedNow = new Set(own().addedAssets.map((a) => a.id));
       for (const file of [...offeredFiles, ...onShelf]) {
         if (listedNow.has(file.asset.id)) shelveRestored(file);
+      }
+      // All of it came through: the draft follows in one go. A write that
+      // cannot start takes nothing back, as after any edit (the listener's
+      // errors are logged too).
+      restoringFrom = null;
+      if (draft !== undefined) {
+        try {
+          followDocument(draft, state, own(), (id) => files.get(id));
+        } catch (error) {
+          console.error("The restored work was not written again:", error);
+        }
       }
       return { changed: changed + swapped, deleted: deleted.length };
     },

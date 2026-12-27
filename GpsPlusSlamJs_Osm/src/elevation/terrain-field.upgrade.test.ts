@@ -251,7 +251,7 @@ describe("mean-filled posts are temporary, not permanent", () => {
   });
 });
 
-describe("an upgrade that arrives after the user moved (PR #328 review)", () => {
+describe("an upgrade that arrives after the user moved", () => {
   /**
    * WHY THIS BLOCK EXISTS. The all-or-nothing rule refuses a batch that would
    * leave the window standing on two DEMs — correctly. But `ensureAround` only
@@ -341,5 +341,199 @@ describe("an upgrade that arrives after the user moved (PR #328 review)", () => 
         elsewhere.map(() => 200),
       ),
     ).toBe(false);
+  });
+});
+
+describe("replacePosts - heights later than the first answer's limit", () => {
+  /** Answers nothing, and keeps what it was asked for: the late batch. */
+  function lateProvider(first: () => number | undefined) {
+    const asked: (readonly { lat: number; lng: number }[])[] = [];
+    const provider: ElevationProvider = {
+      ...flatProvider(undefined),
+      elevationAt: (positions) => {
+        asked.push(positions);
+        const height = first();
+        return Promise.resolve(positions.map(() => height));
+      },
+    };
+    return { provider, asked };
+  }
+
+  it("fills a window that holds nothing yet", async () => {
+    // Why this test matters: when no source answers in time the lattice stays
+    // empty. The better source's late answer is then the only one there will
+    // be, and refusing it left the city on flat ground for good.
+    const { provider, asked } = lateProvider(() => undefined);
+    const field = createTerrainField({ provider });
+    await field.ensureAround(CENTRE, RADIUS_M);
+    expect(field.sampleGrid(GRID).hasData).toBe(false);
+
+    const batch = asked[0] ?? [];
+    const took = field.replacePosts(
+      batch,
+      batch.map(() => 200),
+    );
+
+    expect(took).toBe(true);
+    expect(heightsOf(field).every((h) => h === 200)).toBe(true);
+    // Held like any other: the same place asks for nothing again.
+    await field.ensureAround(CENTRE, RADIUS_M);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("fills a new edge and leaves the held interior on its own source", async () => {
+    // Why this test matters: on a walk only the new edge can be late. Without
+    // its heights the edge takes the mean of the rest, so they are used as an
+    // answer in time would be, and the interior is not half replaced.
+    let height: number | undefined = 100;
+    const { provider, asked } = lateProvider(() => height);
+    const field = createTerrainField({ provider });
+    await field.ensureAround(CENTRE, RADIUS_M);
+    const held = field.postCount;
+    height = undefined;
+    await field.ensureAround(
+      { lat: CENTRE.lat + 0.0004, lng: CENTRE.lng },
+      RADIUS_M,
+    );
+    const edge = asked[1] ?? [];
+    expect(edge.length).toBeGreaterThan(0);
+
+    expect(
+      field.replacePosts(
+        edge,
+        edge.map(() => 200),
+      ),
+    ).toBe(true);
+
+    expect(field.postCount).toBe(held + edge.length);
+    expect(heightsOf(field).every((h) => h === 100)).toBe(true);
+  });
+
+  it("stores nothing for a window that was left", async () => {
+    // Why this test matters: the store is bounded by what is near the user. A
+    // late answer for a place far behind must not grow it, nor count as a
+    // change, which rebuilds the whole city.
+    const { provider, asked } = lateProvider(() => undefined);
+    const field = createTerrainField({ provider });
+    await field.ensureAround(CENTRE, RADIUS_M);
+    await field.ensureAround(
+      { lat: CENTRE.lat + 1, lng: CENTRE.lng },
+      RADIUS_M,
+    );
+    const left = asked[0] ?? [];
+    expect(
+      field.replacePosts(
+        left,
+        left.map(() => 200),
+      ),
+    ).toBe(false);
+    expect(field.postCount).toBe(0);
+  });
+
+  /** Answers each batch as `course` says, one height list per call. */
+  function scriptedProvider(
+    course: ((index: number) => number | undefined)[],
+  ): {
+    provider: ElevationProvider;
+    asked: (readonly { lat: number; lng: number }[])[];
+  } {
+    const asked: (readonly { lat: number; lng: number }[])[] = [];
+    const provider: ElevationProvider = {
+      ...flatProvider(undefined),
+      elevationAt: (positions) => {
+        const heightOf = course[asked.length] ?? (() => undefined);
+        asked.push(positions);
+        return Promise.resolve(positions.map((_, index) => heightOf(index)));
+      },
+    };
+    return { provider, asked };
+  }
+  /** The first posts of a batch, one row: they stand for a tile that failed. */
+  const GAP = 5;
+
+  it("puts late measured heights in place of made-up ones", async () => {
+    // Why this test matters: a post that took the mean of its batch has no
+    // height worth keeping. The late batch lacks another part, so it cannot
+    // replace the window, and with it refused whole the made-up heights stay.
+    const { provider, asked } = scriptedProvider([
+      (index) => (index < GAP ? undefined : 100),
+    ]);
+    const field = createTerrainField({ provider });
+    await field.ensureAround(CENTRE, RADIUS_M);
+    const batch = asked[0] ?? [];
+    expect(field.meanFilledCount).toBe(GAP);
+
+    const last = batch.length - 1;
+    const took = field.replacePosts(
+      batch,
+      batch.map((_, index) => (index === last ? undefined : 200)),
+    );
+
+    expect(took).toBe(true);
+    expect(field.meanFilledCount).toBe(0);
+    // The measured posts keep their own source: only the gap was filled.
+    expect(heightsOf(field)).toContain(100);
+    await field.ensureAround(CENTRE, RADIUS_M);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("counts the made-up posts of the current window only", async () => {
+    // Why this test matters: the count is the cue to ask for this window
+    // again. A gap at a place that was left would keep it above zero for the
+    // rest of the visit.
+    const { provider } = scriptedProvider([
+      (index) => (index < GAP ? undefined : 100),
+      () => 100,
+    ]);
+    const field = createTerrainField({ provider });
+    expect(field.meanFilledCount).toBe(0);
+    await field.ensureAround(CENTRE, RADIUS_M);
+    expect(field.meanFilledCount).toBe(GAP);
+    await field.ensureAround(
+      { lat: CENTRE.lat + 1, lng: CENTRE.lng },
+      RADIUS_M,
+    );
+    expect(field.meanFilledCount).toBe(0);
+  });
+
+  it("keeps a late measured height when a newer batch has a gap there", async () => {
+    // Why this test matters: a load asks again for posts whose first batch is
+    // still on its way. That one can fill them before the new batch is there,
+    // and the new one can lack a tile. Its mean is made up from other ground
+    // and must not replace a height that was measured.
+    const batches: {
+      positions: readonly { lat: number; lng: number }[];
+      answer: (heights: readonly (number | undefined)[]) => void;
+    }[] = [];
+    const field = createTerrainField({
+      provider: {
+        ...flatProvider(undefined),
+        elevationAt: (positions) =>
+          new Promise((answer) => {
+            batches.push({ positions, answer });
+          }),
+      },
+    });
+    const first = field.ensureAround(CENTRE, RADIUS_M);
+    const { positions = [], answer: answerFirst } = batches[0] ?? {};
+    answerFirst?.(positions.map(() => undefined));
+    await first;
+
+    const second = field.ensureAround(CENTRE, RADIUS_M);
+    expect(
+      field.replacePosts(
+        positions,
+        positions.map(() => 200),
+      ),
+    ).toBe(true);
+    // The first half of the batch is the northern half of the window.
+    const half = positions.length / 2;
+    batches[1]?.answer(
+      positions.map((_, index) => (index < half ? undefined : 100)),
+    );
+    await second;
+
+    expect(new Set(heightsOf(field))).toContain(200);
+    expect(field.meanFilledCount).toBe(0);
   });
 });

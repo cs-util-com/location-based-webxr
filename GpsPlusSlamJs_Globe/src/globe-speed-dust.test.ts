@@ -256,8 +256,8 @@ describe("the dust's opacity", () => {
     }
   });
 
-  // The lab's knob (`dustFar`): 1 is the look before round 5, 0 no streaks
-  // far out; a share outside 0..1 is refused rather than clamped.
+  // The lab's knob (`dustFar`): 1 draws the streaks far out in full, 0 none
+  // there; a share outside 0..1 is refused rather than clamped.
   it("takes the far share as an option, refusing one outside 0..1", () => {
     expect(speedDustOpacity(1, 43_600 * KM, { farShare: 1 })).toBe(1);
     expect(speedDustOpacity(1, 43_600 * KM, { farShare: 0 })).toBe(0);
@@ -282,7 +282,7 @@ describe("the dust's opacity", () => {
 // drift range are knobs. Given, they replace the defaults; without them
 // nothing changes; a range that is not a positive, rising pair is
 // refused rather than drawing nonsense.
-describe("the streaks' tunable ranges (D1b)", () => {
+describe("the streaks' tunable ranges", () => {
   it("maps a given speed range log-linearly, the default range unchanged", () => {
     const range = { loMps: 10_000, hiMps: 1_000_000 };
     expect(speedShare(10_000, range)).toBe(0);
@@ -327,7 +327,7 @@ describe("the streaks' tunable ranges (D1b)", () => {
 // a mostly-sideways motion (a tilt) nothing either. And they stop within
 // half a second of the motion stopping: a release time constant of 50 ms
 // (measured below, with 40, 60 and 120 ms either side).
-describe("the streaks by the distance only, with a short tail (DEC-R4-4)", () => {
+describe("the streaks by the distance only, with a short tail", () => {
   const R = 6_371_000;
   const at = (
     lat: number,

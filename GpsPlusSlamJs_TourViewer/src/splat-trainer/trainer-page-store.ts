@@ -22,6 +22,7 @@ import type {
   SplatInputs,
   SplatInputsRead,
 } from "./recording-reader.js";
+import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { closePicture, type KeptLook } from "./kept-look.js";
 import { buildPackage, packageFileName } from "./save-package.js";
 import {
@@ -46,6 +47,20 @@ import {
   type WindowPlanner,
 } from "./window-plan.js";
 
+/** A step of a save, for the run's log. */
+export type SaveNote =
+  | { readonly kind: "started" }
+  /** The file is made; it is not written yet. */
+  | { readonly kind: "packed"; readonly bytes: number }
+  | { readonly kind: "saved" }
+  | { readonly kind: "cancelled" }
+  /** `names` are the file names `message` may carry. */
+  | {
+      readonly kind: "failed";
+      readonly message: string;
+      readonly names: readonly string[];
+    };
+
 export interface TrainerPageDeps {
   readonly adapter: TrainerAdapter;
   /** Reads a recording, reporting entries read of the total. */
@@ -54,10 +69,14 @@ export interface TrainerPageDeps {
     onProgress: ReadProgress,
   ) => Promise<SplatInputsRead>;
   readonly plan: WindowPlanner;
+  /** The walked line through the photos (`walked-line.ts`). */
+  readonly line: (captures: SplatInputs["captures"]) => WalkedLine;
   /** Writes the saved file into a picked handle. */
   readonly write: (handle: FileSystemFileHandle, blob: Blob) => Promise<void>;
   /** Saves without a picked handle; false when the person cancelled. */
   readonly download: (blob: Blob, name: string) => Promise<boolean>;
+  /** Hears each step of a save as it happens. */
+  readonly onSave?: (note: SaveNote) => void;
   /**
    * What a finished stretch keeps of its last look in place of the
    * full-size picture for the rest of the session: a small picture and,
@@ -207,8 +226,10 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       }
       const { inputs } = read;
       let planned: readonly PlannedWindow[];
+      let line: WalkedLine;
       try {
         planned = deps.plan(inputs);
+        line = deps.line(inputs.captures);
       } catch (err) {
         // The planner's own words: an empty plan would claim the
         // recording has no camera positions.
@@ -232,6 +253,7 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
             frameHeight: c.frameHeight,
             depthSamples: c.depthSamples,
           },
+          line,
           windows: planned.map(summaryOf),
         }),
       );
@@ -374,25 +396,33 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
   async function save(pick: Promise<SaveFilePick>): Promise<void> {
     if (store.getState().save.status === "saving") return;
     store.dispatch(A.saveStarted());
+    deps.onSave?.({ kind: "started" });
+    const state = store.getState();
+    const recording = state.recording?.name ?? "";
+    const name = packageFileName(recording);
+    const names = [recording, name];
+    const cancelled = (): void => {
+      store.dispatch(A.saveCancelled());
+      deps.onSave?.({ kind: "cancelled" });
+    };
     try {
-      const state = store.getState();
-      const name = packageFileName(state.recording?.name ?? "");
       const blob = await buildPackage(state, sides.splats);
+      deps.onSave?.({ kind: "packed", bytes: blob.size });
       const picked = await pick;
-      if (picked.kind === "cancelled") {
-        store.dispatch(A.saveCancelled());
-        return;
-      }
+      if (picked.kind === "cancelled") return cancelled();
       if (picked.kind === "picked") {
+        names.push(picked.handle.name);
         await deps.write(picked.handle, blob);
       } else if (!(await deps.download(blob, name))) {
-        store.dispatch(A.saveCancelled());
-        return;
+        return cancelled();
       }
       store.dispatch(A.saveSucceeded({ count: windowsInFile(state).length }));
+      deps.onSave?.({ kind: "saved" });
     } catch (err) {
+      const message = errorText(err);
+      deps.onSave?.({ kind: "failed", message, names });
       const left = await releaseUnusedPick(pick, unwrittenPick);
-      store.dispatch(A.saveFailed({ message: errorText(err), left }));
+      store.dispatch(A.saveFailed({ message, left }));
     }
   }
 

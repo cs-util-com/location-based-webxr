@@ -406,12 +406,13 @@ describe("createQrPerfInstrument", () => {
   });
 });
 
-describe("createQrPerfInstrument fused pose (M3b b5)", () => {
+describe("createQrPerfInstrument fused pose", () => {
   // Why this test matters: the owner's phone runs come back as this JSON.
   // With the demo on the fused pose, the report must say how often the
   // joint rotation was stable, how often the views disagreed (fallback to
   // averaging), how well they fit, and how far the joint rotation sat from
-  // today's averaged one - or a field test cannot tell whether M3b helped.
+  // today's averaged one - or a field test cannot tell
+  // whether the fused pose helped.
   const result = (over: Record<string, unknown>) =>
     ({
       status: "stable",

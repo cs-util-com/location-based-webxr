@@ -6,7 +6,8 @@
  * "Delete it" end asynchronously, so their answers arrive in any order
  * against reopens and closes. Whatever the order: an answer of an earlier
  * question changes nothing; the offer's words exist exactly while the
- * draft is undecided; "Delete it" runs only on a showing offer; no answer
+ * draft is undecided or its Restore broke off, which only the next read or
+ * a close ends; "Delete it" runs only on a showing offer; no answer
  * lands while it runs; a decided or deleted draft is never offered again
  * within its question; and each status is reached only from where its
  * answer may come: Restore from an undecided draft, a deleted one from a
@@ -146,14 +147,19 @@ describe("the draft question over random sequences", () => {
             s.kind === "read" || s.kind === "end" || s.kind === "close";
           expect(state.generation).toBe(before.generation + (moves ? 1 : 0));
           if (moves) decidedInQuestion = false;
-          // The words exist exactly while undecided; "Delete it" runs
-          // only on a showing offer.
-          expect(state.text !== null).toBe(undecided(state));
+          // The words exist exactly while undecided or broken; "Delete
+          // it" runs only on a showing offer.
+          const broken = state.status === "broken";
+          expect(state.text !== null).toBe(undecided(state) || broken);
+          expect(state.failed === "restore").toBe(broken);
+          expect(before.status === "broken" && !moves).toBe(
+            broken && before.status === "broken",
+          );
           expect(!state.deleting || state.status === "offered").toBe(true);
           // A failed answer is said on a showing offer, never while the
           // next one runs.
           expect(
-            state.failed === null ||
+            state.failed !== "delete" ||
               (state.status === "offered" && !state.deleting),
           ).toBe(true);
           // Nothing but its end answers while "Delete it" runs.

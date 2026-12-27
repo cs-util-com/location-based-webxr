@@ -14,10 +14,10 @@ import { MeshBuilder, type MeshData } from "./mesh-data.js";
 import { box, composed } from "./poi-primitives.js";
 
 /**
- * WHY THESE TESTS MATTER (W20). Chunking is a pure refactor of WHERE triangles
- * live, and its failure mode is that it is not: a grouping bug drops geometry at
- * a chunk boundary, and missing buildings in an OSM scene look exactly like
- * sparse OSM data. Nothing throws, nothing counts differently unless the counter
+ * WHY THESE TESTS MATTER. Chunking is a pure refactor of WHERE triangles live,
+ * and its failure mode is that it is not: a grouping bug drops geometry at a
+ * chunk boundary, and missing buildings in an OSM scene look exactly like sparse
+ * OSM data. Nothing throws, nothing counts differently unless the counter
  * happens to be derived from the same place, and the only person who could
  * notice is someone who already knows what should be there.
  *
@@ -131,7 +131,7 @@ describe("meshCentroidEnu", () => {
   });
 });
 
-describe("chunkMeshes — per-feature colours (W22/W23)", () => {
+describe("chunkMeshes — per-feature colours", () => {
   it("gives every vertex of a feature that feature's colour, flat", () => {
     // FLAT PER FEATURE. A building whose walls faded into its neighbour's class
     // colour would read as a gradient someone chose, not as a bug.
@@ -200,7 +200,7 @@ describe("chunkMeshes — per-feature colours (W22/W23)", () => {
  * buildings breathe in lockstep, which looks deliberate too. The only way either
  * is caught is here, where the feature boundaries still exist.
  */
-describe("chunkMeshes - roof colours (bug 8, review finding 3)", () => {
+describe("chunkMeshes - roof colours (the roof block, not the upward faces)", () => {
   // WHY THESE TESTS MATTER. `roof:colour` was read nowhere and a chunk held one
   // colour per feature, so a red-tiled roof on white walls drew all white.
   // BASELINE MOVED (2026-11-07): the roof was told
@@ -435,7 +435,7 @@ describe("linearChunkColours", () => {
   // their colours through THREE.Color, which converts, while the library wrote
   // raw bytes, so tagged buildings drew lighter and greyer than the lab's own
   // houses beside them (the two-toned Heidelberg). Building chunks are
-  // converted here; road chunks stay raw, as the O3 picture the owner chose.
+  // converted here; road chunks stay raw, as the chosen O3 picture.
   const chunked = chunkMeshes(
     [cube(0, 0), cube(3, 0)],
     (m) => m,

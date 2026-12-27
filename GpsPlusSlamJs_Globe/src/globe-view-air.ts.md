@@ -23,7 +23,7 @@
     land and the sky meet in one colour; the editor's globe leaves it off.
     - `afterSky()`: call from the view's `afterSky` seam. The ground sky
       over the space sky, before the Earth (nothing above the edge).
-    - `step({ shareClouds?, visibilityKm? })`: once a frame after the camera is placed
+    - `step({ shareClouds?, visibilityKm?, hazeShare? })` (`hazeShare`, 1 by default, scales the haze and the space pass over the ground): once a frame after the camera is placed
       (the editor calls it from its `update` seam). The hand-over at the
       camera's height (`framed` while the view has a frame target), then
       the clouds' step (they read the observer's height and ask

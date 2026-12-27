@@ -100,7 +100,7 @@ describe("createGlobeSurfaceUniforms", () => {
     const u = createGlobeSurfaceUniforms(t);
     expect(u.uNight.value).toBe(t.night);
     expect(u.uClouds.value).toBe(t.clouds);
-    // The water is the tiles' alpha now, not a map (DEC-GL4-6).
+    // The water is the tiles' alpha now, not a map.
     expect("uWater" in u).toBe(false);
     // The clouds through the B-spline by default.
     expect(u.uCloudCubic.value).toBe(1);
@@ -162,15 +162,15 @@ describe("patchGlobeSurfaceShader", () => {
     expect(at("#include <roughnessmap_fragment>")).toBeLessThan(
       at("uWaterRoughness, globeWater"),
     );
-    // A tile without its imagery yet shows the first look (DEC-FR2-6), the
-    // pyramid's level 0 by longitude, once it is ready; its water too.
+    // A tile without its imagery yet shows the first look, the pyramid's
+    // level 0 by longitude, once it is ready; its water too.
     expect(fs).toContain("#ifndef USE_MAP");
     expect(fs).toContain("uDayReady");
     expect(at("#ifndef USE_MAP")).toBeGreaterThan(at("float globeU ="));
     expect(at("#ifndef USE_MAP")).toBeLessThan(
       at("globeCloud * uCloudOpacity"),
     );
-    // The glint's cloud mask fades with the flat layer (DEC-FR2-5).
+    // The glint's cloud mask fades with the flat layer.
     expect(fs).toContain("globeWater * ( 1.0 - globeCloud * uCloudFlat )");
     expect(at("#include <emissivemap_fragment>")).toBeLessThan(
       at("totalEmissiveRadiance += globeNight"),
@@ -189,9 +189,9 @@ describe("patchGlobeSurfaceShader", () => {
     patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
     const fs = shader.fragmentShader;
     expect(fs).toContain("fract( globeU + 0.5 )");
-    // The night map and the first look's two halves directly, the
-    // clouds and the clouds again for the shadow on the ground through
-    // the B-spline's taps, and the sun tint's read, every one with the seam fix's gradients.
+    // The night map and the first look's two halves directly, the clouds and
+    // the clouds again for the shadow on the ground through the B-spline's
+    // taps, and the sun tint's read, every one with the seam fix's gradients.
     expect(count(fs, "textureGrad(")).toBe(
       4 + count(GLOBE_CLOUD_FILTER_GLSL, "textureGrad("),
     );
@@ -275,15 +275,15 @@ describe("patchGlobeSurfaceShader", () => {
   // Why: the relief takes the sky's fill at a low sun (the share of the
   // light that is not direct, times the sky level). The globe's own tiles
   // take it only as far as the relief has the pixels (the band's share),
-  // so the approved globe look above the band is unchanged and globe and
-  // relief agree where they meet. The relief's tiles (GLOBE_FADE_SIDE 1)
-  // take it in full. The light is the sun's radiance by role
-  // (uSunRadiance, kept by the surface), not the first directional light.
+  // so the globe look above the band is unchanged and globe and relief agree
+  // where they meet. The relief's tiles (GLOBE_FADE_SIDE 1) take it in full.
+  // The light is the sun's radiance by role (uSunRadiance, kept by the
+  // surface), not the first directional light.
   it("fills from the shared sky level by the relief's share, in the sun's units, after the lights", () => {
     const uniforms = createGlobeSurfaceUniforms(textures());
     expect(uniforms.uSkyFloor.value).toBe(SKY_FILL.floor);
     expect(uniforms.uSkyShare.value).toBe(GLOBE_SURFACE_TUNING.skyShare);
-    // 1 - the relief's direct share (the terrain lab's 0.8, DEC-GL5-5).
+    // 1 - the relief's direct share (the terrain lab's 0.8).
     expect(GLOBE_SURFACE_TUNING.skyShare).toBeCloseTo(0.2, 12);
     expect(uniforms.uSunRadiance.value.toArray()).toEqual([0, 0, 0]);
     const shader = standardShader();
@@ -307,7 +307,7 @@ describe("patchGlobeSurfaceShader", () => {
       "reflectedLight.directDiffuse *= 1.0 - globeSkyShare;",
     );
     expect(fs).toContain(
-      "reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor * groundFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );",
+      "reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );",
     );
     const at = (x: string) => fs.indexOf(x);
     expect(at("#include <lights_fragment_end>")).toBeLessThan(
@@ -631,8 +631,9 @@ describe("the clouds in the surface or on their own shell", () => {
   it("keeps the program key in step with the shader", () => {
     // v12: the clouds through the B-spline; v13: the sea; v14: the far
     // clouds' look; v15: the ground around a city; v16: the far clouds'
-    // one look, without the screen-space shading.
-    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v16");
+    // one look, without the screen-space shading; v17: the water around a
+    // city in the map's colour.
+    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v17");
   });
 });
 
@@ -651,7 +652,7 @@ describe("the ground around a city", () => {
     // The one formula the city's side computes with too.
     expect(count(fs, GROUND_BASE_GLSL)).toBe(1);
     expect(fs).toContain(
-      "groundBaseColour( uGroundNear, diffuseColor.rgb, 1.0 - globeWater, uGroundMix, 1.0, uGroundGain ) / uGroundGain",
+      "groundBaseColour( uGroundNear, uGroundSea, diffuseColor.rgb, groundClear, 1.0 - globeWater, mix( uGroundMix, 1.0, groundAway ), 1.0, uGroundPicture, uGroundGain ) / uGroundGain",
     );
     const at = fs.indexOf("if ( uGroundOn > 0.0 ) {");
     expect(at).toBeGreaterThan(fs.indexOf("globeWater = mix("));
@@ -659,8 +660,10 @@ describe("the ground around a city", () => {
     for (const name of [
       "uGroundOn",
       "uGroundNear",
+      "uGroundSea",
       "uGroundAt",
       "uGroundMix",
+      "uGroundPicture",
       "uGroundGain",
       "uGroundReturn",
     ]) {
@@ -673,36 +676,27 @@ describe("the ground around a city", () => {
   // Why this test matters: a matte ground still has a faint sheen. Beside a
   // dark wood it is a third of the light, and the globe's stronger sun would
   // show more of it than the city's: the square stood out, most with a low sun.
-  it("has the city's share of the sheen on land, only around the city", () => {
+  // The sea's waves reflect a dark sky, so rivers turned from the map's teal to
+  // near black at the city's edge.
+  it("has the city's share of the sheen, and no sea of its own, around the city", () => {
     const shader = standardShader();
     patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
     const fs = shader.fragmentShader;
     // Whole without a city, whatever the gain.
-    expect(fs.indexOf("float groundSheen = 1.0;")).toBeLessThan(
+    expect(fs.indexOf("vec3 groundSheen = vec3( 1.0 );")).toBeLessThan(
       fs.indexOf("if ( uGroundOn > 0.0 ) {"),
     );
     expect(
       count(
         fs,
-        "groundSheen = mix( mix( 1.0 / uGroundGain, 1.0, globeWater ), 1.0, groundAway );",
+        "groundSheen = mix( 1.0 / uGroundGain, vec3( 1.0 ), uGroundPicture );",
       ),
     ).toBe(1);
+    const matte = fs.indexOf("globeWater *= uGroundPicture;");
+    expect(matte).toBeGreaterThan(fs.indexOf("/ uGroundGain;"));
+    expect(matte).toBeLessThan(fs.indexOf("uSeaBlue * globeWater"));
     const at = fs.indexOf("reflectedLight.directSpecular *= groundSheen;");
     expect(at).toBeGreaterThan(fs.indexOf("#include <lights_fragment_end>"));
     expect(at).toBeLessThan(fs.indexOf("#include <opaque_fragment>"));
-  });
-
-  // Why this test matters: the globe's sky light keeps a floor when the sun is
-  // low, the city's light has none. With the floor, the land beside the square
-  // was a fifth brighter than the city at a sun of 15 degrees.
-  it("lowers the sky light's floor around the city, and nowhere else", () => {
-    const shader = standardShader();
-    patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
-    const fs = shader.fragmentShader;
-    expect(fs.indexOf("float groundFloor = 1.0;")).toBeGreaterThan(-1);
-    expect(fs.indexOf("float groundFloor = 1.0;")).toBeLessThan(
-      fs.indexOf("if ( uGroundOn > 0.0 ) {"),
-    );
-    expect(count(fs, "groundFloor = mix( 0.7, 1.0, groundAway );")).toBe(1);
   });
 });

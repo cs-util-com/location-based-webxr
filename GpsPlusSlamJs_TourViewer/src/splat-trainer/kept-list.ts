@@ -10,6 +10,7 @@
 
 import type { CheckedDraftFileStore } from "gps-plus-slam-app-framework/storage";
 
+import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import {
   type FilesRead,
   type JobOnDisk,
@@ -24,12 +25,7 @@ import {
   openKeptStore,
   withJob,
 } from "./kept-lock.js";
-import type {
-  JobRecord,
-  KeptPlan,
-  StretchFacts,
-  WalkedLine,
-} from "./kept-records.js";
+import type { JobRecord, KeptPlan, StretchFacts } from "./kept-records.js";
 
 /** One line of the list: a plan, or what no readable plan names. */
 export interface KeptEntry {

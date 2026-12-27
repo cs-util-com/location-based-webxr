@@ -87,7 +87,7 @@ const KNOWN_SHAPES = new Set<RoofShape>([
  *
  * A map, not an object: `roof:shape` is free text, and on an object
  * `toString` or `__proto__` found an inherited member and passed it on as a
- * shape (review finding 5).
+ * shape.
  */
 const SHAPE_ALIASES: ReadonlyMap<string, RoofShape> = new Map([
   ["cone", "pyramidal"],
@@ -174,19 +174,17 @@ function parseRoofDirection(raw: string | undefined): number | undefined {
 /**
  * How tall the roof is, including when nothing tags one.
  *
- * THIS DEFAULT IS THE FIX FOR R3-1/R4-7, and its absence is why the finding
- * survived three rounds. `roof:height` and `roof:levels` are both rare, so a
- * zero default meant any part tagged with a real `roof:shape` and only a
- * `height` got `eaveHeightM === totalHeightM` — and the roof generator then
- * built a shape of ZERO height, which for `pyramidal` is a flat cap across the
- * whole footprint rather than a spire.
+ * WHY NOT ZERO. `roof:height` and `roof:levels` are both rare, so a zero
+ * default meant any part tagged with a real `roof:shape` and only a `height`
+ * got `eaveHeightM === totalHeightM` — and the roof generator then built a
+ * shape of ZERO height, which for `pyramidal` is a flat cap across the whole
+ * footprint rather than a spire.
  *
  * At Cologne Cathedral that is `way/206020152`, the 71 m lower tower body: a
  * flat-topped prism with 59 vertices across its top, standing in front of the
  * spire parts (`min_height` 71, tapering to 157 m) that were always correct.
- * "Twin towers as flat-topped prisms with a finer spire behind them" is the
- * owner's description of exactly that, and the fixture corpus is what finally
- * made it reproducible offline.
+ * On screen that read as twin towers with flat tops and a finer spire behind
+ * them.
  *
  * The ladder is OSM2World's (`LevelAndHeightData`): a single-level building gets
  * 1 m, because a 5 m ridge on a 3 m cottage is most of the building; everything

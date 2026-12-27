@@ -10,6 +10,7 @@
   - Specks: `islandMin` (a separate figure piece of fewer pixels becomes background; 0 keeps all).
   - Edge: `edgeSoft` (the width of the edge ramp in channel steps).
   - Poses: `minGapFrac` (a gap narrower than this share of the width joins two column groups), `specFrac` (a group under this share of the largest is a speck).
+  - Poses as shapes: `looseFrac` (a piece under this share of the largest is loose and belongs to the nearest pose), `poseFrac` (a shape or a column group under this share of one figure is no pose, but a part of one or a drawing), `looseReach` (how far from a pose, in tallest pose heights, a loose piece still belongs to it).
   - Frames: `cellW`, `cellH` (one frame, 512 x 1024).
   - Checks: `headBand`, `featherFrac`, `diffThr`, `jitterWarn`, `mouthMin`, `maxShift`.
   - Size: `maxPixels`, 4096 x 4096 (the tour's own cap for a picture a phone decodes); a larger picture is refused by its header before it is decoded into memory. Measured on a desktop with a synthetic sheet: 4.3 MP 0.9 s, 12 MP 2.5 s, 16 MP 2.1 s, 24 MP 2.7 s, 32 MP 4.6 s, 40 MP 6.6 s, the memory beside the picture growing from about 50 to 170 MiB; a phone is 4 to 6 times slower. A 12 MP phone photo passes, a 24 MP camera photo does not; the sheets the maker asks for are about 4 MP.

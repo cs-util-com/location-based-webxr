@@ -1,12 +1,11 @@
 /**
  * The key-filter coverage measurement.
  *
- * Why these tests matter:
- * The plan calls this "the test that makes this honest". The Overpass query
- * fetches only elements carrying one of `OVERPASS_SELECT_KEYS`, and an element
- * that never arrives scores the multiplicative identity — which downstream reads
- * as "nothing is mapped here" rather than as a missing fetch. So the size of that
- * hole has to be a MEASURED number, not an assumption.
+ * Why these tests matter: This is the test that keeps the filter honest. The
+ * Overpass query fetches only elements carrying one of `OVERPASS_SELECT_KEYS`,
+ * and an element that never arrives scores the multiplicative identity — which
+ * downstream reads as "nothing is mapped here" rather than as a missing fetch. So
+ * the size of that hole has to be a MEASURED number, not an assumption.
  *
  * These tests deliberately **report rather than assert a target**. A number that
  * moves when the sheet is edited is information; a threshold picked to make the
@@ -54,10 +53,10 @@ describe("how much of the rule table the shipped filter can reach", () => {
   });
 
   it("lists the uncovered keys, so widening the filter is an informed choice", () => {
-    // Iteration 3's deliverable is to widen the filter FROM the snapshot. This
-    // is the list to widen with — and the reason widening is not automatic is
-    // that a runtime-derived filter would couple the two riskiest external
-    // dependencies in the package to each other.
+    // The filter is widened FROM the snapshot. This is the list to widen with
+    // — and the reason widening is not automatic is that a runtime-derived
+    // filter would couple the two riskiest external dependencies in the
+    // package to each other.
     const uncovered = ruleTableKeys(table).filter((key) => !selected.has(key));
     console.info(`uncovered rule-table keys: ${uncovered.join(", ")}`);
     expect(Array.isArray(uncovered)).toBe(true);

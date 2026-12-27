@@ -1,7 +1,7 @@
 /**
- * The `M` variants — ported from `poi-markers.html` (DEC-R6-30…33).
+ * The `M` variants — ported from `poi-markers.html`.
  *
- * Four of the owner's 51 liked pairs come from this file. It is the most
+ * Four of the 51 liked pairs come from this file. It is the most
  * self-documenting of the six: it states its own conventions in a header
  * comment — _"Convention: metres, Y-up, +Z front, origin on footprint centre.
  * For bx/cy/co the `y` argument is the BOTTOM of the part (before rotation);

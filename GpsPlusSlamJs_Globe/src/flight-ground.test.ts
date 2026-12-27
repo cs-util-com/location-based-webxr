@@ -118,7 +118,7 @@ describe("liftedEllipsoid", () => {
   });
 });
 
-describe("a link lands 150 m above its ground (DEC-R4-1)", () => {
+describe("a link lands 150 m above its ground", () => {
   for (const g of GROUNDS) {
     for (const beta of BETAS) {
       it(`ground ${g} m, beta ${beta}: lands at g + 150 within a metre, looking at the target`, () => {
@@ -170,9 +170,9 @@ describe("a link lands 150 m above its ground (DEC-R4-1)", () => {
     }
   }
 
-  // WHY: the F1b continuity, extended over the ground: along the meteor
-  // line the view's direction in space does not turn (one straight line
-  // looked along), whatever the ground's height.
+  // WHY: the meteor's straight line, extended over the ground: along the
+  // meteor line the view's direction in space does not turn (one straight
+  // line looked along), whatever the ground's height.
   for (const g of GROUNDS) {
     for (const beta of BETAS) {
       it(`ground ${g} m, beta ${beta}: keeps its view's direction along the line`, () => {
@@ -382,8 +382,8 @@ describe("a revised ground replans, raise or lower, without a jump", () => {
           // across the line over the distance h / sin(beta)). The refit
           // line then eases back to the asked angle, measured at 1.2-1.7 x
           // that turn, so the bound is twice it (1.0 degree for 165 m at
-          // 5 km, 3.5 at 2 km: past the brief's one-degree wall, which is
-          // why the lab lowers only early).
+          // 5 km, 3.5 at 2 km: past the one-degree wall, which is why the lab
+          // lowers only early).
           const drop = fromM - toM;
           const h = atKm * KM - toM;
           const lineDeg = (drop * Math.sin(2 * beta * DEG)) / (2 * h) / DEG;

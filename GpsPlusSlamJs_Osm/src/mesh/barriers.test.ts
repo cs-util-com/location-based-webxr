@@ -3,16 +3,16 @@
  *
  * Why these tests matter:
  * The navigation design's motivating complaint is an agent walking up the
- * Tower's curtain wall, and DEC-R7b-14 records that the obstacle set is wider
- * than `BuildingVolume` — barriers count, and they must be DRAWN, because an
- * NPC dodging geometry the viewer cannot see demonstrates nothing.
+ * Tower's curtain wall, and the obstacle set is wider than `BuildingVolume` —
+ * barriers count, and they must be DRAWN, because an NPC dodging geometry the
+ * viewer cannot see demonstrates nothing.
  *
- * The numbers here are the owner's (DEC-R11-2), not inferred: an untagged
- * `barrier=wall` is 2 m, `barrier=hedge` is solid, and thickness comes from
- * `width` falling back to a constant. The alternative the owner rejected was
- * obstructing only where OSM tags an explicit height — honest, but most walls
- * are untagged, so the curtain wall would have stayed passable and the demo
- * would have shown nothing at the one place the session complained about.
+ * The numbers here are decisions, not inferred: an untagged `barrier=wall` is
+ * 2 m, `barrier=hedge` is solid, and thickness comes from `width` falling
+ * back to a constant. The rejected alternative was obstructing only where OSM
+ * tags an explicit height — honest, but most walls are untagged, so the
+ * curtain wall would have stayed passable and the demo would have shown
+ * nothing at the one place that matters.
  *
  * The failure mode these guard is silence in both directions: too narrow a
  * solid set leaves the wall walkable, and too wide a one turns every gate and
@@ -45,10 +45,10 @@ const way = (tags: Record<string, string>): OsmFeature => ({
 
 describe("isSolidBarrier", () => {
   it("accepts the barriers a person cannot walk through", () => {
-    // WALL AND HEDGE ARE THE OWNER'S CALL (DEC-R11-2). Fence and the wall
-    // variants follow from the same question — you cannot walk through any of
-    // them — and they are listed explicitly rather than matched by a pattern,
-    // so adding one is a decision someone makes on purpose.
+    // WALL AND HEDGE ARE DECISIONS. Fence and the wall variants follow from
+    // the same question — you cannot walk through any of them — and they are
+    // listed explicitly rather than matched by a pattern, so adding one is a
+    // decision someone makes on purpose.
     for (const value of [
       "wall",
       "city_wall",
@@ -127,8 +127,9 @@ describe("isSolidBarrier", () => {
 });
 
 describe("resolveBarrier", () => {
-  it("uses the owner's default height for an untagged wall", () => {
-    // DEC-R11-2, stated as a number so a later edit has to argue with a test.
+  it("uses the default height for an untagged wall", () => {
+    // The default, stated as a number so a later edit has to argue with a
+    // test.
     expect(resolveBarrier({ barrier: "wall" }).heightM).toBe(
       DEFAULT_BARRIER_HEIGHT_M,
     );
@@ -180,10 +181,10 @@ describe("resolveBarrier", () => {
   });
 
   it("gives historic=citywalls the city-wall height, not the general one", () => {
-    // Same reasoning as `barrier=city_wall` (DEC-R11-4): it IS a city wall, and
-    // the tag it happens to be recorded under does not change how tall it is.
-    // Reading it as a generic 2 m barrier would leave Cologne's walls looking
-    // climbable in exactly the case the design set out to fix.
+    // Same reasoning as `barrier=city_wall`: it IS a city wall, and the tag it
+    // happens to be recorded under does not change how tall it is. Reading it
+    // as a generic 2 m barrier would leave Cologne's walls looking climbable in
+    // exactly the case the design set out to fix.
     expect(resolveBarrier({ historic: "citywalls" }).heightM).toBe(
       DEFAULT_CITY_WALL_HEIGHT_M,
     );
@@ -209,10 +210,10 @@ describe("resolveBarrier", () => {
   it("gives each kind its own untagged size, and tagged values still win", () => {
     // WHY THIS MATTERS. These sizes are drawn AND indexed for navigation from
     // this one function, so a 1.2 m fence is never drawn at 1.2 m while the
-    // agent treats it as 2 m. The fence's 1.2 m is the owner's; the others
-    // are the O1 lab's guesses. The retaining
-    // wall's 1 m lowers DEC-R11-2's 2 m in navigation too, and stays an
-    // obstacle above the 0.5 m step threshold.
+    // agent treats it as 2 m. Apart from the 2 m wall and hedge and the 1.2 m
+    // fence, the sizes are the O1 lab's guesses. The retaining wall's 1 m
+    // holds in navigation too, and stays an obstacle above the 0.5 m step
+    // threshold.
     const sizes: [OsmTags, number, number][] = [
       [{ barrier: "hedge" }, 2, 0.8],
       [{ barrier: "wall" }, 2, 0.4],

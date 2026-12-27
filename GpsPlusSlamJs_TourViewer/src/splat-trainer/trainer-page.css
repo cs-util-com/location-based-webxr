@@ -210,6 +210,9 @@
         transform var(--t-fast),
         background-color var(--t-state) var(--ease-out);
     }
+    a.btn {
+      text-decoration: none;
+    }
     .btn:hover {
       box-shadow: var(--raise-big);
       transform: translate(-1px, -1px);
@@ -810,6 +813,10 @@
     .print-actions:empty {
       display: none;
     }
+    .print-look {
+      justify-self: start;
+      align-self: start;
+    }
     .print-actions .btn--quiet {
       min-height: 30px;
       padding: 0;
@@ -1059,13 +1066,27 @@
       }
     }
 
-    /* Phone: only the refusal is ever shown */
+    /* A narrow window: the refusal, or with the phone's address the whole
+       page. The bar's strip takes a row, its words and buttons the next. */
     @media (max-width: 700px) {
       .top {
         padding: var(--space-3) var(--space-4);
       }
       .top-local {
         display: none;
+      }
+      .bar {
+        flex-wrap: wrap;
+        gap: var(--space-2) var(--space-4);
+      }
+      .bar-strip {
+        flex: 1 1 100%;
+      }
+      .bar-text {
+        flex: 1 1 14rem;
+      }
+      .bar-actions {
+        flex-wrap: wrap;
       }
       .refusal {
         place-items: start center;

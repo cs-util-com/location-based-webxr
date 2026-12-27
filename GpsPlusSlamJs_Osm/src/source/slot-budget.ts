@@ -257,18 +257,16 @@ export class OverpassSlotBudget {
    * The allocation SIZE is always adopted, since a self-hosted or
    * differently-configured instance may allow more or fewer than the public 2.
    *
-   * NO LONGER CALLED FROM ANYWHERE IN THIS REPO (DEC-V3, 2026-08-19), and kept
-   * anyway — which is the opposite of what that decision expected, so here is
+   * NO LONGER CALLED FROM ANYWHERE IN THIS REPO, and kept anyway — here is
    * why.
    *
    * `OverpassSource.syncBudget` was deleted: it fetched `/api/status` to feed
    * this, had no production caller, and existed to correct a view the
-   * measurement above says does not need correcting. DEC-V3 said to delete this
-   * method too "if nothing else needs it". Something does — **this is the only
-   * way `isUnlimited` is ever set.** Removing it would make `unlimited`
-   * permanently false and take `capacity`, the "a real 429 outranks a claim of
-   * no limit" rule and their tests down with it, which is a much larger
-   * deletion of live defensive behaviour than the decision contemplated.
+   * measurement above says does not need correcting. This method stays — **it
+   * is the only way `isUnlimited` is ever set.** Removing it would make
+   * `unlimited` permanently false and take `capacity`, the "a real 429 outranks
+   * a claim of no limit" rule and their tests down with it, which is a much
+   * larger deletion of live defensive behaviour.
    *
    * So it stays as public surface on a class consumers hold directly. The
    * latent whole-pool lock it carried is fixed (see the `slots - inUse`
@@ -321,10 +319,9 @@ export class OverpassSlotBudget {
       //
       // ATTRIBUTED to the operator whose `/api/status` this is, which the
       // CALLER must name. A status page describes exactly one instance, so
-      // applying its recovery time to the whole pool would re-create the F2c
-      // bug at a second call site. (`syncBudget` used to be that caller and was
-      // deleted in DEC-V3; the parameter outlives it because the constraint
-      // does.)
+      // applying its recovery time to the whole pool would re-create the global
+      // block at a second call site. (`syncBudget` used to be that caller and
+      // was deleted; the parameter outlives it because the constraint does.)
       this.penalise(status.nextSlotAtMs - status.serverTimeMs, operator);
     }
   }

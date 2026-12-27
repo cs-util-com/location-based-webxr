@@ -1,0 +1,1976 @@
+/* Every colour that the page adds to those of `design.css`. A host gives it
+   others with a rule for `:root`, before or behind this file. Those on the
+   stage are read once, when the page starts. */
+html {
+  color-scheme: dark;
+
+  /* On the stage. */
+  --theater-stage: var(--ink);
+  --theater-mark: var(--ink);
+  --theater-pin: var(--accent);
+  --theater-free: var(--ink);
+  --theater-ask: var(--ink);
+  --theater-way: var(--accent);
+  --theater-acted: var(--ink);
+
+  /* One for each lane of the strip. The first three are told apart with any
+     kind of colour vision, and none is near the accent or the red of a
+     recording. */
+  --theater-lane-1: #8ab7f4;
+  --theater-lane-2: #e5d49b;
+  --theater-lane-3: #a57b81;
+  --theater-lane-4: #b4b28a;
+  --theater-lane-5: #6a89ce;
+  --theater-lane-6: #99e3fe;
+  --theater-on-lane: #10131c;
+
+  --theater-dot: var(--accent);
+  --theater-on-dot: var(--ink-on-accent);
+  --theater-head: var(--ink);
+  --theater-on-head: #10131c;
+
+  /* Behind words, over whatever the camera sees. */
+  --theater-panel: rgb(28 32 46 / 82%);
+  --theater-track: rgb(255 255 255 / 9%);
+  --theater-track-now: rgb(255 255 255 / 20%);
+  --theater-gap: rgb(255 255 255 / 6%);
+  --theater-gap-held: rgb(255 255 255 / 14%);
+  --theater-at-once: rgb(239 68 68 / 45%);
+  --theater-window: rgb(255 255 255 / 10%);
+  --theater-stopped: #ff8f8f;
+  --theater-frame: rgb(255 255 255 / 40%);
+
+  /* Before and after AR. */
+  --theater-card: rgb(255 255 255 / 6%);
+  --theater-card-open: rgb(255 255 255 / 9%);
+  --theater-wall: rgb(255 255 255 / 7%);
+  --theater-floor: rgb(0 0 0 / 18%);
+  --theater-below: #2c3246;
+  --theater-veil: rgb(10 12 18 / 60%);
+  --theater-line: rgb(255 255 255 / 22%);
+  --theater-dim: #b4b8c6;
+
+  --theater-record: var(--danger);
+  --theater-on-record: var(--ink-on-danger);
+}
+
+/* From here on only where things are. In AR everything sits at the bottom
+   edge, in the thumb's reach: the dock with one filled button, and below it
+   the strip. */
+body {
+  /* A pull at the top would load the page anew. */
+  overscroll-behavior: none;
+  background: var(--paper);
+  line-height: 1.35;
+}
+.strip button,
+.zone {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: var(--line-strong) solid var(--ink);
+  outline-offset: 2px;
+}
+/* A finger leaves its hover behind: the button would stay where it went. */
+.btn:hover,
+.btn:active {
+  transform: none;
+}
+.bad {
+  background: var(--state-warn);
+  color: var(--ink-on-danger);
+}
+
+/* ---- before and after AR ---- */
+
+/* What gets the focus does not stop behind the button at the lower edge. */
+html:has(#start-page:not([hidden])) {
+  scroll-padding-block: 12px 120px;
+}
+#start-page {
+  display: grid;
+  grid-template: auto auto 1fr / minmax(0, 1fr);
+  max-width: 34rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  font-size: var(--size-read);
+  -webkit-tap-highlight-color: transparent;
+}
+#start-page[hidden] {
+  display: none;
+}
+#start-page h1,
+#start-page h2 {
+  font-weight: inherit;
+  line-height: 1.2;
+}
+#start-page h1,
+#card-facts,
+#card-origin,
+#copy-words,
+#hint,
+#zip-note,
+#more p,
+#question-copied,
+.tile .dim,
+.tile .mark {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+#start-page .btn {
+  font-size: var(--size-read);
+}
+[data-unseen] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.danger {
+  background: var(--state-warn);
+  color: var(--ink-on-danger);
+}
+
+/* The open scene, and what is said about it. */
+#now {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 0;
+}
+#said:has(#status[data-unseen]):has(#log-now[hidden]) {
+  display: contents;
+}
+#said {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+#status:not([data-unseen], .bad),
+#clearing {
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--theater-card-open);
+}
+#status:not([data-unseen]) {
+  width: 100%;
+}
+#status.bad,
+#trouble,
+#answer.bad {
+  padding: 10px 14px;
+  border-radius: var(--radius-small);
+}
+#trouble,
+#unlisted,
+#clearing {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+#clearing {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+#trouble[hidden],
+#unlisted[hidden],
+#clearing[hidden] {
+  display: none;
+}
+#unlisted {
+  margin-top: 14px;
+}
+#trouble {
+  border: var(--line-strong) solid var(--state-warn);
+}
+/* The card itself says what is wrong. */
+[data-card="stuck"] #said,
+[data-card="opening"] #said {
+  order: 1;
+}
+#card {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 16px 14px 14px;
+  border-radius: var(--radius);
+  background: var(--theater-card-open);
+  box-shadow: inset 0 var(--strip) 0 -1px var(--accent-signature);
+}
+#card > :empty,
+#card > [hidden] {
+  display: none;
+}
+#card-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+#card-title {
+  font-size: 1.375rem;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+#dots {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin: -6px -8px 0 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+#dots[hidden] {
+  display: none;
+}
+#dots svg {
+  width: 24px;
+  fill: currentColor;
+}
+#card-origin,
+.tile .mark {
+  color: var(--accent-ink);
+}
+#card-play {
+  display: grid;
+  gap: 8px;
+}
+#card-notes {
+  display: grid;
+  gap: 6px;
+}
+#copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+#taking {
+  display: grid;
+  gap: 14px;
+}
+#bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--theater-track);
+  overflow: hidden;
+}
+#bar i {
+  display: block;
+  width: 30%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+  animation: along 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes along {
+  from {
+    translate: -60%;
+  }
+  to {
+    translate: 293%;
+  }
+}
+/* One that never opens is a reason for the log. Most open before that. */
+[data-card="opening"] #log-now {
+  animation: late 4s steps(1, jump-end);
+}
+
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* A scene as a picture: who is in it, and when. */
+.stage {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  height: var(--stage);
+  padding-bottom: calc(var(--stage) * 0.08);
+  border-radius: var(--radius-small);
+  background: linear-gradient(
+    var(--theater-wall) 72%,
+    var(--theater-floor) 72%
+  );
+  overflow: hidden;
+}
+.figure {
+  position: relative;
+  aspect-ratio: 0.42;
+  height: calc(var(--stage) * 0.8);
+  margin: 0 calc(var(--stage) * 0.05);
+}
+.figure.small {
+  height: calc(var(--stage) * 0.5);
+}
+/* The spot below the feet has the colour of the lane. */
+.figure::before {
+  content: "";
+  position: absolute;
+  inset: auto -12% -5%;
+  height: calc(var(--stage) * 0.1);
+  border-radius: 50%;
+  background: var(--colour);
+  opacity: 0.85;
+}
+.figure img {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  height: 100%;
+  translate: -50%;
+}
+.figure img:not([src]) {
+  display: none;
+}
+.times {
+  display: grid;
+  gap: calc(var(--played) / 2);
+}
+.played {
+  position: relative;
+  height: var(--played);
+}
+.played i {
+  position: absolute;
+  inset-block: 0;
+  min-width: 4px;
+  border-radius: 4px;
+  background: var(--colour);
+}
+/* Nobody has decided about it: it is only an outline yet. */
+.played .undecided {
+  border: 2px dashed var(--colour);
+  background: none;
+}
+#card {
+  --stage: 128px;
+  --played: 8px;
+}
+
+/* The first time. */
+#start-page[data-card="welcome"] {
+  position: relative;
+  grid-template-rows: 1fr auto auto;
+}
+[data-card="welcome"] #now {
+  align-content: end;
+  gap: 14px;
+}
+[data-card="welcome"] #card {
+  display: contents;
+}
+[data-card="welcome"] #card-play {
+  --stage: 210px;
+
+  order: 1;
+  margin-bottom: 8px;
+}
+#start-page[data-card="welcome"] h1 {
+  order: 2;
+  color: inherit;
+  font-size: 1.875rem;
+}
+#welcome {
+  order: 3;
+  display: grid;
+  gap: 10px;
+}
+#welcome[hidden] {
+  display: none;
+}
+#welcome p + p {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+[data-card="welcome"] #card-notes {
+  order: 4;
+}
+[data-card="welcome"] #card-top {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  right: 14px;
+  display: block;
+}
+
+/* The other scenes, and the ways to more of them. */
+#others {
+  padding: 22px 14px 24px;
+}
+#others[inert] {
+  opacity: 0.4;
+}
+#others h2 {
+  margin-bottom: 10px;
+  font-size: 1.125rem;
+}
+#ways {
+  display: flex;
+  gap: 10px;
+}
+#ways .btn {
+  flex: 1;
+  padding: 0 8px;
+}
+[data-card="welcome"] #others {
+  padding-top: 14px;
+}
+#tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+  padding: 0;
+  list-style: none;
+}
+#tiles:empty {
+  display: none;
+}
+#tiles li {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 6px;
+}
+.tile {
+  --stage: 92px;
+  --played: 4px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 8px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--theater-card);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tile:active {
+  background: var(--theater-card-open);
+}
+.tile strong {
+  display: -webkit-box;
+  font-weight: inherit;
+  line-height: 1.25;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* In the corner of the picture. */
+.tile .length {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--theater-panel);
+  font-size: var(--size-body);
+  font-variant-numeric: tabular-nums;
+}
+
+/* In the thumb's reach, whatever is above it. */
+#start-page footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  align-self: end;
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  background: var(--paper);
+  /* The second one: a screen of a broken height shows nothing below it. */
+  box-shadow:
+    0 -1px 0 var(--theater-line),
+    0 2px 0 var(--paper);
+  /* A card that moves goes below it. */
+  view-transition-name: start-foot;
+}
+#start-page .main {
+  width: 100%;
+  min-height: 56px;
+  font-size: 1.125rem;
+}
+#hint {
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* What comes up from the lower edge. */
+#from-below {
+  width: 100%;
+  max-width: 34rem;
+  max-height: 88dvh;
+  margin: auto auto 0;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--theater-below);
+  color: inherit;
+  overscroll-behavior: contain;
+  animation: rise 0.2s ease-out;
+}
+#from-below::backdrop {
+  background: var(--theater-veil);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+}
+#from-below h2 {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+#more,
+#question,
+#answers {
+  display: grid;
+  gap: 12px;
+}
+#more[hidden],
+#question[hidden] {
+  display: none;
+}
+#more:focus,
+#question:focus,
+#card:focus {
+  outline: 0;
+}
+#answers,
+#answer {
+  margin-top: 12px;
+}
+#naming {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+}
+#naming label {
+  grid-column: 1 / -1;
+}
+#naming label,
+#more h3 {
+  font-size: var(--size-body);
+  font-weight: inherit;
+}
+#name {
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--theater-line);
+  border-radius: var(--radius-small);
+  background: var(--theater-floor);
+  color: inherit;
+  font: inherit;
+  font-size: 1.125rem;
+}
+#name::placeholder {
+  color: var(--theater-dim);
+}
+.deed {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--theater-line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.deed:disabled {
+  opacity: 0.6;
+}
+#deeds p {
+  margin: -6px 0 12px;
+}
+#deeds {
+  border-bottom: 1px solid var(--theater-line);
+}
+
+/* Held sideways: the open scene on the left, the others go by on the right. */
+@media (height <= 480px) and (width >= 640px) {
+  #start-page {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr);
+    max-width: 60rem;
+    height: 100dvh;
+  }
+  #now,
+  #others {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #now {
+    padding-bottom: 10px;
+  }
+  #start-page:not([data-card="welcome"]) h1 {
+    display: none;
+  }
+  #others {
+    grid-area: 1 / 2 / -1;
+    padding: 10px 14px;
+  }
+  #start-page footer {
+    grid-column: 1;
+    position: static;
+  }
+  #card {
+    --stage: 76px;
+
+    gap: 6px;
+    padding-bottom: 10px;
+  }
+  #start-page .main {
+    min-height: 48px;
+  }
+  /* The picture beside the words. */
+  #start-page[data-card="welcome"] {
+    grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  [data-card="welcome"] #now {
+    grid-area: 1 / 1 / -1 / -1;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 28px;
+    padding-bottom: 10px;
+  }
+  [data-card="welcome"] #now > *,
+  [data-card="welcome"] #card > * {
+    grid-column: 2;
+  }
+  [data-card="welcome"] #card-play {
+    --stage: 250px;
+
+    grid-area: 1 / 1 / span 8;
+    align-self: center;
+    margin: 0;
+  }
+  [data-card="welcome"] #others {
+    grid-area: 2 / 2;
+    padding: 0 14px 8px;
+  }
+  #start-page[data-card="welcome"] footer {
+    grid-area: 3 / 2;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #from-below {
+    animation: none;
+  }
+  #bar i {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+/* ---- in AR ---- */
+
+#ar-overlay {
+  position: fixed;
+  inset: 0;
+}
+/* AR puts its canvas here, as large as the window. The camera picture is
+   drawn elsewhere: the canvas must only take no room and no finger. */
+#ar-overlay > canvas {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+/* The camera's picture, for the fingers: under all that can be tapped. */
+.room {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Over the figure at hand: its name, or the value that changes. */
+#ar-overlay > .badge {
+  position: fixed;
+  left: clamp(70px, var(--x), 100vw - 70px);
+  /* Never behind the strip. */
+  top: min(var(--y), 100dvh - 200px);
+  z-index: 1;
+  padding: 4px 12px;
+  background: var(--theater-panel);
+  font-size: var(--size-body);
+  text-transform: var(--case-prose);
+  letter-spacing: var(--tracking-prose);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.deck {
+  position: fixed;
+  inset: auto 0 0;
+  padding: 0 8px calc(8px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.away .dock,
+.away .bubble {
+  visibility: hidden;
+}
+.dock {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 0 4px 12px;
+}
+.dock p,
+.held-back {
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  background: var(--theater-panel);
+  text-align: center;
+  text-wrap: balance;
+  white-space: pre-line;
+}
+.dock p:empty {
+  display: none;
+}
+.dock p.bad,
+.held-back {
+  background: var(--state-warn);
+  color: var(--ink-on-danger);
+}
+.held-back {
+  position: fixed;
+  inset: calc(56px + env(safe-area-inset-top)) 16px auto;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-block: 10px;
+  white-space: normal;
+}
+.held-back[hidden] {
+  display: none;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+.acts:empty {
+  display: none;
+}
+.acts .btn {
+  padding: 0 12px;
+  pointer-events: auto;
+}
+/* The glass of the design system alone is too clear over a bright room. */
+.acts .btn:not(.main) {
+  background: var(--theater-panel);
+}
+.acts .main {
+  min-height: 56px;
+  padding: 0 20px;
+  border-radius: var(--radius);
+  font-size: var(--size-read);
+}
+.acts .record {
+  background: var(--theater-record);
+  color: var(--theater-on-record);
+}
+.acts .record::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* It works: that is no button that cannot be used. */
+.btn[aria-busy="true"] {
+  opacity: 0.85;
+  cursor: progress;
+}
+[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin: 0 10px -2px 0;
+  border: 2.5px solid;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.count {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  padding: 0 24px;
+  font-size: var(--size-read);
+  text-align: center;
+  text-shadow: var(--halo-text);
+  pointer-events: none;
+}
+.count b {
+  font-size: 7.5rem;
+  line-height: 1;
+}
+
+.bubble {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  /* The deck begins 8 px from the edge of the page. */
+  margin: 0 0 10px -8px;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: var(--theater-panel);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.bubble::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: var(--tail);
+  border: 8px solid transparent;
+  border-top-color: var(--theater-panel);
+  translate: -50%;
+}
+.bubble .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+}
+/* What is on has a line around it: the one filled button is the dock's. */
+.bubble .btn:not(.btn--accent) {
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+}
+.bubble .btn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 var(--line-strong) var(--state-engaged);
+}
+.bubble svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.bubble p {
+  padding: 0 4px 0 10px;
+  max-width: 9.5rem;
+  line-height: 1.25;
+  white-space: normal;
+}
+.pad {
+  position: relative;
+  flex: none;
+  width: 112px;
+  height: 112px;
+  /* Room for the knob at its edge. */
+  margin: 2px 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 0 3px, transparent 3.5px)
+    var(--surface-lo);
+  box-shadow: var(--carve-deep);
+  cursor: grab;
+  touch-action: none;
+}
+.pad i {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--state-engaged);
+  border-radius: 50%;
+  background: var(--paper);
+  translate: -50% -50%;
+}
+
+.sheet {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--theater-panel);
+  pointer-events: auto;
+  user-select: none;
+}
+.sheet[hidden] {
+  display: none;
+}
+/* The room keeps the upper third of the page. The strip has what its lanes
+   need, up to a part of the rest, and the settings scroll in what is left. */
+[data-sheet] .deck {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh * 2 / 3);
+}
+[data-sheet] .dock {
+  display: none;
+}
+[data-sheet] .sheet {
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  /* On a short phone the figure is seen above it. */
+  max-height: 48dvh;
+}
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* A row that is pushed sideways would give way to nothing. */
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 6px;
+  margin: 0 -8px -8px;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Over the room: nothing moves under the finger when it comes. */
+.sheet > .bad {
+  position: absolute;
+  inset: auto 0 calc(100% + 8px);
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  text-align: center;
+  text-wrap: balance;
+}
+.sheet header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sheet .who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding-left: 6px;
+  line-height: 1.25;
+}
+.sheet .btn {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.sheet .btn:not(.btn--accent) {
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+}
+/* Most voices are made before anyone could read it. */
+.making {
+  color: var(--ink-dim);
+  font-size: var(--size-hint);
+  animation: come 0.2s 0.12s backwards;
+}
+
+@keyframes come {
+  from {
+    opacity: 0;
+  }
+}
+/* One row that is pushed sideways. */
+.chips {
+  display: flex;
+  gap: 6px;
+  margin: 0 -8px;
+  padding: 2px 8px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.sheet .chips .btn {
+  flex: none;
+  background: var(--theater-track);
+}
+.ways {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+.ways span {
+  flex: 1;
+}
+.sheet .ways .btn {
+  flex: none;
+  min-width: 52px;
+  background: var(--theater-track);
+}
+.sheet .ways .btn[aria-pressed="true"],
+.sheet .chips .btn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 var(--line-strong) var(--state-engaged);
+}
+.lines {
+  display: grid;
+  gap: 2px;
+}
+.row {
+  display: grid;
+  grid-template-columns: 5.3rem minmax(0, 1fr) 6.6rem;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 6px;
+}
+.row .slider {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  touch-action: none;
+}
+.row .words {
+  color: var(--ink-dim);
+}
+.sheet .last {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding-left: 6px;
+}
+.sheet .switch {
+  flex: none;
+  gap: 8px;
+  min-height: 44px;
+}
+/* A wide letter takes a second line in the button, not in the sheet. */
+.sheet .last .own {
+  min-width: 0;
+  line-height: 1.2;
+  text-wrap: balance;
+  white-space: normal;
+  background: var(--theater-track);
+  touch-action: none;
+}
+
+.strip {
+  --lane: 15px;
+  --names: 58px;
+
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  border-radius: var(--radius);
+  background: var(--theater-panel);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+.strip > [hidden] {
+  display: none;
+}
+.run {
+  position: absolute;
+  inset: 0;
+}
+.strip > button {
+  height: var(--tap);
+  padding: 0;
+  font-size: 1.05rem;
+}
+.lanes {
+  position: relative;
+  min-height: 44px;
+  padding: 14px 0 5px;
+  display: grid;
+  align-content: center;
+}
+.lane {
+  display: grid;
+  grid-template-columns: var(--names) 1fr;
+  height: var(--lane);
+}
+.lane > .name {
+  min-width: 0;
+  padding: 0;
+  font-size: var(--size-hint);
+  line-height: 1;
+  text-align: left;
+  opacity: 0.75;
+}
+.lane.now > .name {
+  opacity: 1;
+  font-weight: 700;
+}
+.track {
+  position: relative;
+  margin: 1.5px 0;
+  border-radius: 4px;
+  background: var(--theater-track);
+}
+.strip .block {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 3px;
+  padding: 0;
+  border-radius: 4px;
+  background: var(--colour);
+  color: var(--theater-on-lane);
+  font-size: var(--size-hint);
+}
+.block.draft {
+  outline: 2px dashed var(--ink);
+  outline-offset: -2px;
+}
+.block.fades {
+  opacity: 0.35;
+}
+.block.picked {
+  outline: 3px solid var(--ink);
+}
+/* Its files are gone. */
+.strip .block.missing {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--colour) 0 4px,
+    var(--paper) 4px 8px
+  );
+  color: var(--ink);
+  text-shadow: var(--halo-text);
+}
+.over {
+  position: absolute;
+  inset: 0 0 0 var(--names);
+  pointer-events: none;
+}
+.head {
+  position: absolute;
+  top: 0;
+  bottom: 3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--theater-head);
+}
+.head b {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--theater-head);
+  color: var(--theater-on-head);
+  font-weight: 700;
+  font-size: 0.68rem;
+  line-height: 13px;
+  translate: -50%;
+}
+.thin .lane button,
+.still .lane button,
+.still {
+  pointer-events: none;
+}
+.open,
+.desk {
+  --lane: 44px;
+  --names: 104px;
+}
+
+/* ---- the lanes with a view of their own ---- */
+
+/* Above them the whole play, below them what there is to do. */
+.timed {
+  --lane: 50px;
+  --marks: 44px;
+  --pull: 20px;
+
+  grid-template: auto auto auto / 44px minmax(0, 1fr) auto 44px;
+  gap: 0 4px;
+  padding: 0 0 2px;
+}
+.timed > .overview {
+  grid-area: 1 / 1 / auto / -1;
+}
+.timed > .lanes {
+  grid-area: 2 / 1 / auto / -1;
+}
+.timed > .play {
+  grid-area: 3 / 1;
+}
+.timed > .says {
+  grid-area: 3 / 2;
+}
+.timed > .whole {
+  grid-area: 3 / 3;
+}
+.timed > .toggle {
+  grid-area: 3 / 4;
+}
+/* Nothing to close below a sheet. */
+.desk > .toggle {
+  display: none;
+}
+.desk.timed {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  padding-right: 4px;
+}
+/* The edge of the screen belongs to the phone's back gesture: the strip lies
+   8 px from it, and the lanes end 10 px before that. */
+.timed .lanes {
+  grid-template: var(--marks) auto / var(--names) minmax(0, 1fr);
+  align-content: stretch;
+  margin-right: 10px;
+  padding: 0;
+}
+.timed .time {
+  align-self: center;
+  padding-left: 12px;
+  font-size: var(--size-body);
+  font-variant-numeric: tabular-nums;
+}
+/* A finger that goes up or down moves the lanes: the strip does that by
+   itself, or the browser would take two fingers that zoom for one of these. */
+.timed .rows {
+  grid-column: 1 / -1;
+  max-height: max(105px, 28dvh);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+/* A lane without a mute button needs no more. */
+.timed .lane.unused {
+  --lane: 44px;
+}
+.stack {
+  position: relative;
+}
+.timed .lane + .lane {
+  margin-top: 5px;
+}
+.timed .over {
+  overflow: hidden;
+}
+.timed .head {
+  left: 0;
+}
+.timed .head b {
+  display: none;
+}
+.timed .head::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--marks) - 12px);
+  left: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50% 50% 50% 0;
+  background: var(--theater-head);
+  rotate: -45deg;
+}
+
+/* The room is what counts while a figure is at hand: the lane of that one is
+   seen, and that there are others. What there is to do stands beside the whole
+   play. */
+[data-hand] .timed {
+  --marks: 32px;
+  --pull: 16px;
+
+  grid-template: auto auto / 44px minmax(0, 1fr) auto 44px;
+  padding-bottom: 8px;
+
+  & > .overview {
+    grid-area: 1 / 2;
+  }
+  & > .play {
+    grid-area: 1 / 1;
+  }
+  & > .says {
+    display: none;
+  }
+  & > .whole {
+    grid-area: 1 / 3;
+  }
+  & > .toggle {
+    grid-area: 1 / 4;
+  }
+  & .rows {
+    max-height: 78px;
+  }
+}
+[data-sheet] .timed {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+
+  & .rows {
+    max-height: max(105px, 20dvh);
+  }
+}
+/* It gives way by what the strip is higher than a mere lane: the figure is
+   seen above both. */
+[data-sheet] .deck:has(.timed) .sheet {
+  max-height: calc(48dvh - 72px);
+}
+
+/* The numbers are placed one by one; the small marks are a pattern. */
+.ruler {
+  position: relative;
+  border-radius: 6px 6px 0 0;
+  overflow: hidden;
+  cursor: ew-resize;
+}
+.ruler::before {
+  content: "";
+  position: absolute;
+  inset: auto auto 2px 0;
+  width: var(--end);
+  height: 7px;
+  background:
+    linear-gradient(90deg, var(--theater-dim) 1px, transparent 0) var(--from)
+      100% / var(--big) 7px repeat-x,
+    linear-gradient(90deg, var(--theater-dim) 1px, transparent 0) var(--from)
+      100% / var(--small) 3px repeat-x;
+}
+.ruler i {
+  position: absolute;
+  bottom: 14px;
+  left: 0;
+  color: var(--theater-dim);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+/* A take is the pale ground on which its speeches lie. */
+.timed .track {
+  margin: 0;
+  overflow: hidden;
+}
+.timed .block.spoken {
+  background: none;
+}
+.block.spoken::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--colour);
+  opacity: 0.26;
+}
+.timed .block.picked {
+  outline-offset: -3px;
+}
+.speech,
+.ghost,
+.grip {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+.speech {
+  border-radius: 7px;
+  background: var(--colour);
+  cursor: grab;
+}
+.wave {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+}
+.recorded {
+  position: absolute;
+  inset-block: 0;
+}
+.recorded svg,
+.ghost svg {
+  position: absolute;
+  inset: 38% 0 0;
+  width: 100%;
+  height: 62%;
+  fill: var(--theater-on-lane);
+  opacity: 0.5;
+}
+.ghost {
+  border-radius: 7px;
+  background: var(--colour);
+  opacity: 0.45;
+  overflow: hidden;
+}
+.muted .speech {
+  opacity: 0.45;
+}
+.speech.picked {
+  z-index: 2;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+/* The two ends that crop. They stand beside the speech, so that a short one
+   can still be taken in its middle. */
+.speech.picked::before,
+.speech.picked::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 18px;
+  background:
+    linear-gradient(var(--paper), var(--paper)) center / 2px 18px no-repeat,
+    var(--ink);
+}
+.speech.picked::before {
+  right: calc(100% + 1px);
+  border-radius: 8px 0 0 8px;
+}
+.speech.picked::after {
+  left: calc(100% + 1px);
+  border-radius: 0 8px 8px 0;
+}
+.pulls .speech {
+  opacity: 0.45;
+}
+.pulls .speech.moves {
+  opacity: 1;
+}
+.speech.stops {
+  outline: 2px solid var(--danger);
+  outline-offset: -2px;
+}
+.grip {
+  z-index: 1;
+  width: 14px;
+  margin-left: -7px;
+  cursor: ew-resize;
+}
+.grip::before {
+  content: "";
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 7px;
+  background:
+    linear-gradient(var(--paper), var(--paper)) 5px center / 1.5px 14px
+      no-repeat,
+    linear-gradient(var(--paper), var(--paper)) 8px center / 1.5px 14px
+      no-repeat,
+    var(--ink);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.grip.now::before {
+  background-color: var(--accent);
+}
+
+/* The silence from one voice to the next, over all lanes. */
+.spans {
+  position: absolute;
+  inset: 0 0 0 var(--names);
+  overflow: hidden;
+  pointer-events: none;
+}
+.band {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-inline: 1.5px solid var(--theater-line);
+  background: var(--theater-gap);
+}
+.band.held {
+  border-color: var(--ink);
+  background: var(--theater-gap-held);
+}
+.band.overlaps {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--theater-at-once) 0 3px,
+    transparent 3px 8px
+  );
+}
+/* The number of a pull, over the time marks. */
+.pull {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  z-index: 1;
+  padding: 0.25em 0.6em;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--theater-on-head);
+  font-size: var(--pull);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.pull.natural {
+  background: var(--accent);
+}
+.pull.stopped {
+  background: var(--danger);
+}
+
+/* The whole play, and the window that the lanes show. */
+.overview {
+  position: relative;
+  height: var(--tap);
+  padding: 11px 26px;
+  cursor: pointer;
+}
+.whole-rows {
+  --gap: calc(2px - min(1px, max(0px, (var(--n) - 3) * 1px)));
+
+  position: relative;
+  display: grid;
+  gap: var(--gap);
+}
+.overview .row {
+  position: relative;
+  display: block;
+  height: min(6px, calc((22px - (var(--n) - 1) * var(--gap)) / var(--n)));
+  min-height: 0;
+  padding: 0;
+  border-radius: 2px;
+  background: var(--theater-track);
+}
+.overview .row i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--colour);
+}
+.overview .row .of {
+  opacity: 0.35;
+}
+.overview .muted i {
+  opacity: 0.45;
+}
+.overview .window {
+  position: absolute;
+  inset: 5px auto 5px 26px;
+  border: solid var(--ink);
+  border-width: 1.5px 0;
+  background: var(--theater-window);
+  pointer-events: none;
+}
+.overview .window i {
+  position: absolute;
+  inset: -1.5px 100% -1.5px auto;
+  width: 12px;
+  border-radius: 6px 0 0 6px;
+  background:
+    linear-gradient(var(--paper), var(--paper)) center / 2px 12px no-repeat,
+    var(--ink);
+}
+.overview .window i + i {
+  right: auto;
+  left: 100%;
+  border-radius: 0 6px 6px 0;
+}
+.map-head {
+  position: absolute;
+  inset-block: -5px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--theater-head);
+}
+
+/* What was changed or heard last; a tap plays it again. */
+.strip > .says {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 8px;
+  border-radius: var(--radius-small);
+  font-size: var(--size-hint);
+  line-height: 1.2;
+  text-align: left;
+}
+.says:not(:disabled) {
+  background: var(--theater-track);
+}
+.says:disabled {
+  color: inherit;
+  cursor: default;
+}
+.says b {
+  font-weight: inherit;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.says b:empty {
+  display: none;
+}
+.says .stopped {
+  color: var(--theater-stopped);
+}
+.says span {
+  overflow: hidden;
+  text-wrap: pretty;
+}
+.strip > .whole {
+  padding: 0 8px;
+  font-size: var(--size-body);
+  white-space: nowrap;
+}
+.open .lane,
+.desk .lane {
+  grid-template-columns: 44px calc(var(--names) - 44px) 1fr;
+}
+.open .lane > .name,
+.desk .lane > .name {
+  grid-column: 2;
+  font-size: var(--size-body);
+  line-height: var(--lane);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+}
+/* The speaker has the colour of the lane, and a plus where nobody speaks
+   yet. */
+.lane > .mute {
+  padding: 0;
+  color: var(--colour);
+}
+.mute svg {
+  display: block;
+  width: 24px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.mute .body {
+  fill: currentColor;
+}
+.mute[aria-pressed="false"] .off,
+.mute[aria-pressed="true"] .on {
+  display: none;
+}
+.mute[aria-pressed="true"] {
+  color: var(--ink);
+}
+.open .lane.unused > .name {
+  grid-column: 1 / 3;
+}
+.open .lane.unused > .name::before {
+  content: "+";
+  display: inline-block;
+  width: 44px;
+  font-weight: 700;
+  color: var(--colour);
+  text-align: center;
+}
+.open .track,
+.desk .track {
+  margin: 4px 0;
+  border-radius: 8px;
+}
+.open .block,
+.desk .block {
+  border-radius: 8px;
+}
+/* How loud it is, from the lower edge up, and how long above it. */
+.block svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  fill: var(--theater-on-lane);
+  opacity: 0.62;
+  overflow: hidden;
+  pointer-events: none;
+}
+.open .block {
+  display: grid;
+  align-content: start;
+  padding: 2px 5px 0;
+  line-height: 1.1;
+  text-align: left;
+}
+.open .block svg {
+  top: 38%;
+  height: 62%;
+}
+/* It is silent, and its words are still found. */
+.muted .block {
+  opacity: 0.45;
+}
+.open .block::after,
+.desk .block::after {
+  content: "";
+  position: absolute;
+  inset: -4px 50%;
+  min-width: 44px;
+  translate: -50%;
+}
+.strip .pin {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--theater-on-dot);
+  border-radius: 50%;
+  background: var(--theater-dot);
+  color: var(--theater-on-dot);
+  font-weight: 800;
+  font-size: var(--size-hint);
+  line-height: 1;
+  opacity: 0.8;
+  translate: -50% -50%;
+}
+.strip .pin.picked {
+  opacity: 1;
+}
+.strip .pin.picked.now {
+  z-index: 1;
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.pin::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+}
+/* During a take: a few coloured lines at the very edge. */
+.line {
+  --lane: 5px;
+  --names: 0px;
+
+  grid-template-columns: 1fr;
+  background: none;
+  pointer-events: none;
+}
+.line > button,
+.line .lane > .name,
+.line .head b {
+  display: none;
+}
+.line .lanes {
+  min-height: 0;
+  padding: 0;
+}
+.line .lane {
+  grid-template-columns: 1fr;
+}
+.line .track {
+  margin: 1px 0;
+}
+.lane.now .track {
+  background: var(--theater-track-now);
+}
+.line .head {
+  bottom: 0;
+}
+
+.zone {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 5;
+  height: 38dvh;
+  padding: 0 0 34px;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  gap: 6px;
+  text-shadow: var(--halo-text);
+}
+.ring {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--ink) calc(var(--held, 0) * 1turn),
+    var(--theater-frame) 0
+  );
+  mask: radial-gradient(
+    currentColor 0 17px,
+    transparent 18px 30px,
+    currentColor 31px
+  );
+}
+.ring::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--theater-record);
+}
+.counting .ring {
+  display: none;
+}
+.rec {
+  position: fixed;
+  inset: calc(12px + env(safe-area-inset-top)) auto auto 50%;
+  translate: -50%;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--theater-record);
+  color: var(--theater-on-record);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rec::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.25;
+  }
+}
+#ar-overlay[data-flow="recording"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  border: 4px solid var(--theater-record);
+  pointer-events: none;
+}
+/* Held sideways there is little height: words beside the buttons. */
+@media (height <= 480px) {
+  .dock {
+    grid-auto-flow: column;
+    justify-content: center;
+    align-items: center;
+    padding-bottom: 8px;
+  }
+  /* Two lines are no higher than the button beside them. */
+  .dock p {
+    padding-block: 4px;
+    line-height: 1.3;
+  }
+  /* Several buttons stand beside these: they keep to one row. Those of a
+     picked take need fewer, and its words more. */
+  :is([data-flow="takes"], [data-flow="choosing"]):not(:has(.block.picked))
+    .dock
+    p {
+    max-width: 17rem;
+  }
+  /* A lane without a mute button needs no more. */
+  .open .lane.unused {
+    --lane: 40px;
+  }
+  .acts .main {
+    min-height: 48px;
+  }
+  .count b {
+    font-size: 5rem;
+  }
+  /* The room is what counts now: words and buttons go to its side. */
+  [data-hand] .dock {
+    position: fixed;
+    inset: calc(10px + env(safe-area-inset-top)) 10px auto auto;
+    grid-auto-flow: row;
+    justify-items: end;
+    max-width: 13rem;
+    padding: 0;
+  }
+  [data-hand] .acts {
+    justify-content: end;
+  }
+  [data-hand] .held-back {
+    right: calc(13rem + 26px);
+  }
+  .bubble {
+    margin-bottom: 8px;
+  }
+  /* A column beside the room, and the strip under the room alone. */
+  .sheet {
+    position: fixed;
+    inset: auto 8px calc(8px + env(safe-area-inset-bottom)) auto;
+    width: 21.5rem;
+    margin: 0;
+  }
+  .sheet > .bad {
+    inset: auto calc(100% + 8px) auto auto;
+    width: 15rem;
+  }
+  [data-sheet] .sheet {
+    max-height: calc(100dvh - 16px);
+  }
+  [data-sheet] .strip {
+    margin-right: calc(21.5rem + 8px);
+  }
+  /* What there is to do stands beside the whole play. */
+  .timed {
+    --marks: 32px;
+    --pull: 16px;
+
+    grid-template: auto auto / 44px minmax(0, 1fr) 12.5rem auto 44px;
+    padding-bottom: 8px;
+  }
+  .timed > .overview {
+    grid-area: 1 / 2;
+  }
+  .timed > .play {
+    grid-area: 1 / 1;
+  }
+  .timed > .says {
+    grid-area: 1 / 3;
+  }
+  .timed > .whole {
+    grid-area: 1 / 4;
+  }
+  .timed > .toggle {
+    grid-area: 1 / 5;
+  }
+  /* The second one is cut a little: so one sees that there are more. */
+  .timed .rows {
+    max-height: 98px;
+  }
+  [data-sheet] .deck:has(.timed) .sheet {
+    max-height: calc(100dvh - 16px);
+  }
+  [data-sheet] .timed .rows {
+    max-height: calc(100dvh * 2 / 3 - 92px);
+  }
+  .pad {
+    width: 92px;
+    height: 92px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec::before {
+    animation: none;
+  }
+}

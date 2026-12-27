@@ -8,6 +8,7 @@ import tailwindcss from '@tailwindcss/vite';
 // Tour Viewer, read in the page by its utils/build-info.
 import { createBuildMetadataDefine } from '../../GpsPlusSlamJs_AppFramework/scripts/build-metadata-define.mjs';
 import { sentrySourceMapPlugins } from '../../GpsPlusSlamJs_AppFramework/scripts/sentry-vite-plugins.mjs';
+import { thirdPartyLicences } from '../../scripts/third-party-licences.mjs';
 
 /**
  * Uploads the source maps to the error service during a production build
@@ -68,6 +69,9 @@ export default defineConfig({
     // what that cost and for the one behavioural difference the swap has.
     tailwindcss(),
     ...sentry.plugins,
+    // The licences of the bundled libraries, the workers' included, served
+    // with the pages.
+    thirdPartyLicences(),
   ],
   // The image-quality and occluder-mesh workers are bundled separately: they
   // need the plugin too for their debug ids (the page's instance uploads and

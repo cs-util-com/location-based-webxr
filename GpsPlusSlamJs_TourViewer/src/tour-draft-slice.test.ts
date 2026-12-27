@@ -169,9 +169,10 @@ describe("the draft question in the store", () => {
     expect(landed.text).toBeNull();
   });
 
-  // Why: a Restore that broke off leaves the draft undecided. The question
-  // must stay, saying which answer failed, and only an open one can fail.
-  it("keeps the offer after a failed Restore and names the answer that failed", () => {
+  // Why: after a Restore that broke off a part of the draft may stand in
+  // the tour. The offer stays, saying so, and no answer may move it on: only
+  // the next read, which follows the reload, or a close ends it.
+  it("a failed Restore ends the answers: the offer stays, and only a read or a close moves it", () => {
     const offered = run(
       a.readStarted(),
       a.found({ generation: 1, text: "Back?" }),
@@ -180,7 +181,21 @@ describe("the draft question in the store", () => {
       offered,
       a.restoreFailed({ generation: 1 }),
     );
+    expect(failed.status).toBe("broken");
     expect(view(failed)).toMatchObject({ text: "Back?", failed: "restore" });
+    for (const answer of [
+      a.restored({ generation: 1 }),
+      a.declined({ generation: 1 }),
+      a.reshown({ generation: 1 }),
+      a.deleteStarted({ generation: 1 }),
+      a.deleteEnded({ generation: 1, landed: true }),
+      a.found({ generation: 1, text: "Other" }),
+    ]) {
+      expect(tourDraftReducer(failed, answer), answer.type).toEqual(failed);
+    }
+    for (const end of [a.readStarted(), tourDocumentActions.closed()]) {
+      expect(view(tourDraftReducer(failed, end)), end.type).toBeNull();
+    }
     expect(
       tourDraftReducer(offered, a.restoreFailed({ generation: 2 })),
     ).toEqual(offered);

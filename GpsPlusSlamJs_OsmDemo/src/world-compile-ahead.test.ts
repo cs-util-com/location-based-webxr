@@ -11,6 +11,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { Material, Mesh, PerspectiveCamera, Scene } from "three";
+import { compileAndCheckPrograms } from "gps-plus-slam-app-framework/visualization/program-compile-check";
 
 import {
   createCompileAhead,
@@ -124,6 +125,55 @@ describe("createCompileAhead", () => {
     expect(r.compile).toBe(compile);
   });
 
+  // Why: a pass binds its target or its override material, draws, and puts
+  // the old one back, often without a `finally`. A compile that throws out
+  // of such a pass leaves the wrong one bound for every later frame.
+  it("lets every pass put its state back when a compile throws, then says so", () => {
+    const { r } = fakeRenderer();
+    const { render, compile } = r;
+    const renderer = r as unknown as CompileAheadRenderer;
+    let failures = 0;
+    r.compile.mockImplementation(() => {
+      failures += 1;
+      throw new Error(`compile ${failures}`);
+    });
+    const scene = sceneOf("wall");
+    const ahead = createCompileAhead(renderer, { drawsReadyPasses: false });
+    expect(() =>
+      ahead.frame(() => {
+        r.target = "the pass's target";
+        renderer.render(scene, camera);
+        r.target = null;
+        scene.overrideMaterial = new Material();
+        renderer.render(scene, camera);
+        scene.overrideMaterial = null;
+      }),
+    ).toThrow("compile 1");
+    expect(failures).toBe(2);
+    expect(r.target).toBeNull();
+    expect(scene.overrideMaterial).toBeNull();
+    expect(r.render).toBe(render);
+    expect(r.compile).toBe(compile);
+  });
+
+  // Why: the frame's own error is then only what the failed compile led to.
+  // The first one is the reason to read in the log.
+  it("names the compile's error when the frame then throws as well", () => {
+    const { r } = fakeRenderer();
+    const { render } = r;
+    r.compile.mockImplementation(() => {
+      throw new Error("no program");
+    });
+    const ahead = createCompileAhead(r);
+    expect(() =>
+      ahead.frame(() => {
+        (r as unknown as CompileAheadRenderer).render(sceneOf("a"), camera);
+        throw new Error("nothing was drawn");
+      }),
+    ).toThrow("no program");
+    expect(r.render).toBe(render);
+  });
+
   // Why this test matters: with parallel compile a program links in the
   // background; showing the globe before it is ready moves the stall into
   // the first shown frame, the freeze this module exists to remove.
@@ -214,6 +264,178 @@ describe("createCompileAhead", () => {
       r.target = null;
     });
     expect(draws).toEqual([compose, live]);
+  });
+
+  // Why: the ambient occlusion draws the scene in one material of its own.
+  // three's `compile` ignores that override: it would build the scene's own
+  // programs a second time for the pass's target (which no frame uses) and
+  // leave the pass's own to link in the frame. Only what the pass draws
+  // counts, or programs are built for nothing.
+  it("compiles a pass's override material for the objects the pass draws", () => {
+    const { r, programs } = fakeRenderer();
+    const ahead = createCompileAhead(r);
+    const scene = sceneOf("wall", "hidden", "keeps its own");
+    const [wall, hidden, keeps] = scene.children as Mesh[];
+    hidden!.visible = false;
+    (keeps!.material as Material).allowOverride = false;
+    const own = scene.children.map((o) => (o as Mesh).material);
+    const seen: unknown[] = [];
+    r.compile.mockImplementation((s) => {
+      seen.push(...s.children.map((o) => (o as Mesh).material));
+      programs.set(override, { isReady: () => true } as FakeProgram);
+      return new Set([override]);
+    });
+    const override = new Material();
+    scene.overrideMaterial = override;
+    ahead.frame(() => {
+      (r as unknown as CompileAheadRenderer).render(scene, camera);
+    });
+    expect(wall).toBeDefined();
+    expect(seen).toEqual([override, null, own[2]]);
+    expect(scene.children.map((o) => (o as Mesh).material)).toEqual(own);
+  });
+
+  it("gives the scene its materials back when compiling an override throws", () => {
+    const { r } = fakeRenderer();
+    const ahead = createCompileAhead(r);
+    const scene = sceneOf("wall");
+    const own = (scene.children[0] as Mesh).material;
+    scene.overrideMaterial = new Material();
+    r.compile.mockImplementation(() => {
+      throw new Error("context lost");
+    });
+    expect(() =>
+      ahead.frame(() => {
+        (r as unknown as CompileAheadRenderer).render(scene, camera);
+      }),
+    ).toThrow("context lost");
+    expect((scene.children[0] as Mesh).material).toBe(own);
+  });
+
+  // Why: one override material gets a program per kind of object (a plain
+  // mesh, an instanced one). three names only the last as the material's
+  // current one; the others would still link in the shown frame.
+  it("waits for every program an override material was given", () => {
+    const { r } = fakeRenderer();
+    const slow = { ready: false, isReady: () => slow.ready };
+    const quick = { isReady: () => true };
+    const override = new Material();
+    r.properties.get = (m) =>
+      (m === override
+        ? {
+            currentProgram: quick,
+            programs: new Map([
+              ["a", slow],
+              ["b", quick],
+            ]),
+          }
+        : {}) as never;
+    r.compile.mockImplementation(() => new Set([override]));
+    const ahead = createCompileAhead(r);
+    const scene = sceneOf("wall");
+    scene.overrideMaterial = override;
+    ahead.frame(() => {
+      (r as unknown as CompileAheadRenderer).render(scene, camera);
+    });
+    expect(ahead.done()).toBe(false);
+    slow.ready = true;
+    expect(ahead.done()).toBe(true);
+  });
+
+  // Why: the city's first frames are compiled a second time when the city
+  // arrives, with the ambient occlusion's programs long ready. Its passes
+  // draw every frame, so a draw here would be the whole pass for nothing.
+  it("draws no pass at all when it is told not to", () => {
+    const { r, draws } = fakeRenderer();
+    const pass = sceneOf("pass");
+    r.compile(pass);
+    const ahead = createCompileAhead(r, { drawsReadyPasses: false });
+    ahead.frame(() => {
+      r.target = "a target";
+      (r as unknown as CompileAheadRenderer).render(pass, camera);
+      r.target = null;
+    });
+    expect(draws).toEqual([]);
+  });
+
+  // Why this test matters: a program three still links in the background
+  // stalls the page where it is drawn. A pass that compiled its own program
+  // ahead must wait for it, and then get its one draw, not lose it.
+  it("draws such a pass only once its program is ready", () => {
+    const { r, draws } = fakeRenderer({ readyAfter: 2 });
+    const renderer = r as unknown as CompileAheadRenderer;
+    const compose = sceneOf("compose");
+    r.compile(compose);
+    const ahead = createCompileAhead(renderer);
+    const pass = () => {
+      ahead.frame(() => {
+        r.target = "compose target";
+        renderer.render(compose, camera);
+        r.target = null;
+      });
+    };
+    pass();
+    pass();
+    expect(draws).toEqual([]);
+    pass();
+    expect(draws).toEqual([compose]);
+  });
+
+  // Why this test matters: the live clouds check their own shader and fall
+  // back to the fixed cloud map when it does not link. Counted here too,
+  // that one failure took the whole globe down.
+  it("leaves a program to the pass that checks it itself", async () => {
+    const { r } = fakeRenderer({ failing: "live clouds" });
+    const renderer = r as unknown as CompileAheadRenderer;
+    const live = sceneOf("live clouds");
+    const ahead = createCompileAhead(renderer);
+    const checks: Promise<string | null>[] = [];
+    ahead.frame(() => {
+      renderer.render(sceneOf("sky"), camera);
+      checks.push(
+        compileAndCheckPrograms(
+          {
+            debug: r.debug,
+            properties: r.properties,
+            // As the live clouds and three's own `compileAsync` do.
+            compileAsync: (scene, from) =>
+              Promise.resolve(renderer.compile(scene, from)),
+          },
+          live,
+          camera,
+          { ownsFailure: true },
+        ),
+      );
+    });
+    expect(await checks[0]).toContain("live clouds");
+    expect(ahead.done()).toBe(true);
+    expect(ahead.failure()).toBeNull();
+    expect(ahead.seen()).toBe(1);
+  });
+
+  // Why this test matters: the city's shadow switch checks every material of
+  // the city. Left out here from then on, the globe would no longer wait for
+  // the city's programs in its own light and would freeze where it draws them.
+  it("still waits for a program that the shadow switch checked", async () => {
+    const { r } = fakeRenderer({ readyAfter: 2 });
+    const renderer = r as unknown as CompileAheadRenderer;
+    const city = sceneOf("city");
+    await compileAndCheckPrograms(
+      {
+        debug: r.debug,
+        properties: r.properties,
+        compileAsync: (scene, from) =>
+          Promise.resolve(renderer.compile(scene, from)),
+      },
+      city,
+      camera,
+    );
+    const ahead = createCompileAhead(renderer);
+    ahead.frame(() => {
+      renderer.render(city, camera);
+    });
+    expect(ahead.seen()).toBe(1);
+    expect(ahead.done()).toBe(false);
   });
 
   // Why this test matters: the count is the measure the switch reports

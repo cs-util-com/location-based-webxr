@@ -107,3 +107,23 @@ describe("refusesDevice with the practice trainer", () => {
     expect(refusesDevice("practice", device({ narrow: true }))).toBe(true);
   });
 });
+
+describe("refusesDevice with the phone's address", () => {
+  // Why: the address exists to try a phone, which is narrow, mobile and
+  // touched; one rule left standing would refuse the trial it is for.
+  it("lets every device in, a narrow window included", () => {
+    expect(refusesDevice("phone", device({ narrow: true }))).toBe(false);
+    expect(
+      refusesDevice(
+        "phone",
+        device({
+          narrow: true,
+          mobile: true,
+          userAgent: UA.androidPhone,
+          maxTouchPoints: 5,
+          coarsePointer: true,
+        }),
+      ),
+    ).toBe(false);
+  });
+});

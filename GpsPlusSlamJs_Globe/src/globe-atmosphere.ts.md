@@ -28,25 +28,24 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
     `sunIntensity` the Earth's sun light's, so the air is lit by the same
     sun as the ground; `skyShare` (0-1, default 1; RangeError outside)
     scales the light of the rays that miss the ground, so below the
-    hand-over edge the ground sky (`globe-ground-sky.ts`, F2b) takes the
-    sky's pixels; `groundShare` (0-1, default 1; RangeError outside) scales
-    the veil over the ground (the lab keeps it at 1: fading it with the
-    sky's broke the hand-over's continuity smoke, worst step 4.8 against a
-    bound of 1). `sceneDepth` (optional, `globe-scene-depth.ts`) is the
-    drawn relief's depth; when it was drawn this frame (`fresh`), a ray
-    ends at the relief rather than the ellipsoid and a relief pixel counts
-    as ground. Without it relief standing above the ellipsoid's limb was
-    treated as sky, whose share is 0 below the edge, and drawn unveiled:
-    a hard edge at the horizon. `sceneDepthWeight` (0-1, default 1;
-    RangeError outside) scales that: a ray's end moves from the ellipsoid
-    (or the air's top) to the relief, and the pixel from sky to ground,
-    in proportion. The lab passes the hand-over's weight, so at the 80 km
-    edge the pass is exactly the one without the depth (switching it on
-    at full strength there was a jump the continuity smoke caught).
-    Nothing is drawn when both shares are 0, but the first such call
-    (and the first after a new step count) compiles the pass's program
-    for the target then bound, without drawing, so the first frame that
-    does draw it (out past the hand-over) does not stall on the link
+    hand-over edge the ground sky (`globe-ground-sky.ts`) takes the sky's
+    pixels; `groundShare` (0-1, default 1; RangeError outside) scales the veil
+    over the ground (the lab keeps it at 1: fading it with the sky's broke the
+    hand-over's continuity smoke, worst step 4.8 against a bound of 1).
+    `sceneDepth` (optional, `globe-scene-depth.ts`) is the drawn relief's
+    depth; when it was drawn this frame (`fresh`), a ray ends at the relief
+    rather than the ellipsoid and a relief pixel counts as ground. Without it
+    relief standing above the ellipsoid's limb was treated as sky, whose share
+    is 0 below the edge, and drawn unveiled: a hard edge at the horizon.
+    `sceneDepthWeight` (0-1, default 1; RangeError outside) scales that: a
+    ray's end moves from the ellipsoid (or the air's top) to the relief, and
+    the pixel from sky to ground, in proportion. The lab passes the
+    hand-over's weight, so at the 80 km edge the pass is exactly the one
+    without the depth (switching it on at full strength there was a jump the
+    continuity smoke caught). Nothing is drawn when both shares are 0, but the
+    first such call (and the first after a new step count) compiles the pass's
+    program for the target then bound, without drawing, so the first frame
+    that does draw it (out past the hand-over) does not stall on the link
     (about a quarter second, cold, on a laptop GPU);
   - `transmittance()`: the sun's transmittance table, drawn on first use
     (with the multi-scattering table), for the spherical cloud volume's sun;

@@ -37,10 +37,9 @@ insofar as an orphan's parent is gone, so its lock is reclaimable.
   - `steal` — the recorded owner is gone or the lock is past `MAX_LOCK_AGE_MS`
   - `refuse` — another live run owns the tree; `reason` is the full message
   - `override` — the escape hatch was set AND someone else holds the lock:
-    **proceed without taking ownership**. Distinct from `acquire` for a reason
-    found in review of PR #330: the first version returned `acquire` here, so an
-    overriding run overwrote the incumbent's record and then *deleted it on
-    exit* — one person opting in silently disarmed the guard for the next run,
+    **proceed without taking ownership**. Distinct from `acquire` for a reason:
+    if `acquire` were returned here, an overriding run would overwrite the incumbent's record and then *delete it on
+    exit*: one person opting in would silently disarm the guard for the next run,
     which had opted in to nothing.
 - `pidAlive(pid) → boolean` — the real liveness probe. Separate and exported
   **because it is the part that broke**: `process.kill(pid, 0)` reports by
@@ -65,7 +64,7 @@ insofar as an orphan's parent is gone, so its lock is reclaimable.
   minutes unprotected. Enforced by a property test.
 - **A live, recent, independently-owned lock is refused**, once it is on disk.
   Also a property test — this is the guarantee the module exists for.
-  - **And the simultaneous-start race is closed too (PR #338 review).** The
+  - **And the simultaneous-start race is closed too.** The
     read and the decision are still not atomic, but the WRITE now is:
     `run-gate.mjs` acquires with `exclusive`, so of two runs that both saw an
     empty slot only one lands its record — the loser gets `EEXIST` and refuses

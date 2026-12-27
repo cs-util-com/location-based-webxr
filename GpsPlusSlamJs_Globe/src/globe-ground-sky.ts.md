@@ -25,10 +25,9 @@ spaceExposure })`
     the observer's height over the ellipsoid's image
     (`observerAltitudeKm` in `globe-atmosphere-frame.ts`), `sunWorld` the
     sun's unit direction in the world, `framed` whether the world is the
-    target's local frame (F2a). `weight` is the ground sky's share of the
-    sky, `exposure` the sun's eased scale in the scene, which IS the
-    globe's sun intensity (`spaceExposure`, the lab's sun intensity, above
-    the edge).
+    target's local frame. `weight` is the ground sky's share of the sky,
+    `exposure` the sun's eased scale in the scene, which IS the globe's sun
+    intensity (`spaceExposure`, the lab's sun intensity, above the edge).
   - `render(camera)`: draws the ground sky into its own target and
     composites it over the frame with the weight; nothing at weight 0.
     After the space sky, before the Earth.
@@ -43,8 +42,10 @@ observerKm, rebuildPending, lastStage, rebuilds }`, `rebuilds` counting each sta
 
 ## Invariants & assumptions
 
-- **Its own scene** (DEC-GL5-16): the sky's environment map is baked into
-  that scene only and never reaches the globe's tiles.
+- **Its own scene, without an environment**: the sky, the cloud sheet and
+  the cloud slab are shader materials that read no `scene.environment`, so the
+  sky bakes none (`environment: false`) and `rebuilds.bake` stays 0. A lit
+  material added to this scene would get no sky light.
 - **Staged rebuilds**: `rebuild: 'staged'`, one stage a frame
   (`stepRebuild`); the observer in log steps of `stepPct` and the sun in
   0.25 degree steps (`globe-sky-hand-over.ts`), so a descent costs about
@@ -65,8 +66,8 @@ observerKm, rebuildPending, lastStage, rebuilds }`, `rebuilds` counting each sta
   value is a look. Only with the ground look (`groundLook`, the lab's
   `atmoGround` knob): the default clouds keep the framework's camera and a
   white sun.
-- **One eased exposure** (DEC-GL5-16): `easedExposure(spaceExposure,
-automatic, weight)`, in ONE unit, the sun's scale in the scene: the
+- **One eased exposure**: `easedExposure(spaceExposure, automatic, weight)`,
+  in ONE unit, the sun's scale in the scene: the
   ground sky (sun intensity 1) gets it through its exposure compensation,
   and it is the globe's sun intensity. The framework's automatic exposure
   is calibrated as pi at its reference light for a sun intensity of 1, so
@@ -104,7 +105,8 @@ renderer.render(scene, camera);
 the space view's values where unsupported, unframed or above the edge's
 reach; the weight, the eased exposure and one counted rebuild stage below
 the edge; the draw into its target with the cloud slab hidden, then the
-composite, and nothing at weight 0). The arithmetic is unit-tested in
+composite, and nothing at weight 0; no environment baked, and only shader
+materials in the scene in every cloud mode). The arithmetic is unit-tested in
 `globe-sky-hand-over.test.ts` and the staged rebuild in the framework's
 `sky-atmosphere.test.ts`. The look is exercised by the lab's
 `globe-ground-sky.smoke.spec.mjs` (the hand-over's continuity, the

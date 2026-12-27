@@ -1,12 +1,10 @@
 /**
- * Barriers → drawn volumes. The half of DEC-R11-2 that had never shipped.
+ * Barriers → drawn volumes. The drawn half of `barriers.ts`.
  *
- * `barriers.ts` has known how tall a wall is and `barrier-shape.ts` what ground
- * it covers since #259, and `nav/obstacles.ts` has been blocking agents with
- * both ever since — with nothing on screen. **DEC-R7b-14 and DEC-R11-2 are
- * explicit that this is not acceptable**: an NPC pathing around geometry the
- * viewer cannot see demonstrates nothing, and the Tower currently renders
- * without its curtain wall at all.
+ * `barriers.ts` knows how tall a wall is and `barrier-shape.ts` what ground it
+ * covers, and `nav/obstacles.ts` blocks agents with both. **So the walls must
+ * be on screen too**: an NPC pathing around geometry the viewer cannot see
+ * demonstrates nothing.
  *
  * **The centreline comes from `barrierCentrelines`, not from a local copy.**
  * The index and the drawing must agree exactly — a wall drawn where nothing is
@@ -18,8 +16,8 @@
  * `barrierFootprints` emitting one quad per segment — and it buys the terrain
  * sampling for free: each quad stands on the ground under its own midpoint, so a
  * wall running up a hill follows it. One sample per feature is the artefact
- * `buildings.ts` records (W5, R3-1) as having torn Cologne Cathedral's spires
- * off the model, and a curtain wall is far longer than a cathedral is wide.
+ * `buildings.ts` records as having torn Cologne Cathedral's spires off the
+ * model, and a curtain wall is far longer than a cathedral is wide.
  *
  * @see barrier-volumes.ts.md
  */
@@ -131,10 +129,10 @@ export function buildBarriers(
   // MATERIALISED, because `features` is an `Iterable` and the gate pass has to
   // read all of it before the barrier pass can use the result.
   const all = [...features];
-  // THE SAME GATES `nav/obstacles.ts` BUILDS, from the same feature set
-  // (DEC-R12-1). Both derive it rather than share an instance, and both are
-  // handed the same list by their caller — so what is drawn and what is indexed
-  // open in the same places, which is the property stage 3 established.
+  // THE SAME GATES `nav/obstacles.ts` BUILDS, from the same feature set. Both
+  // derive it rather than share an instance, and both are handed the same list
+  // by their caller — so what is drawn and what is indexed open in the same
+  // places.
   const gates = gateOpenings(all);
 
   for (const feature of all) {

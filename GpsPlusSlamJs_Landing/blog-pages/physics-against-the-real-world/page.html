@@ -1,0 +1,39 @@
+<a class="skip" href="#headline">Skip to the text</a>
+<article>
+  <section class="hero">
+    <figure class="stage" id="scan">
+      <img
+        class="still"
+        src="assets/still-scan.webp"
+        alt="A dark living room. The sofa, the coffee table and the lamp in its middle are scanned and have become colourful cubes; the shelf and the armchair beside them are still dark."
+      />
+      <canvas
+        tabindex="0"
+        role="application"
+        aria-label="A dark living room. Sweep to scan it, then throw a ball. Arrow keys move the phone and scan, Enter throws a ball where it points."
+      ></canvas>
+      <div class="finder" aria-hidden="true"></div>
+      <p class="say" id="say" role="status">
+        Scanned furniture stops a ball. The rest of the room does not.
+      </p>
+      <p class="tally live"><span id="seen">0 %</span> scanned</p>
+      <button class="lights live" id="lights" type="button">
+        Start dark again
+      </button>
+    </figure>
+    <h1 id="headline">{{title}}</h1>
+    <div class="intro">
+      <div class="lede">{{intro}}</div>
+      <p class="small">
+        The rooms on this page are a simplified illustration: invented furniture
+        and made-up depth readings, not the demo's code and not measured data.
+        The demo draws a smoothed surface over its cubes by default; its Mesh
+        menu can switch to plain cubes.
+        <span class="live"
+          >On a keyboard, the arrow keys sweep and Enter throws.</span
+        >
+      </p>
+    </div>
+  </section>
+  {{content}}
+</article>

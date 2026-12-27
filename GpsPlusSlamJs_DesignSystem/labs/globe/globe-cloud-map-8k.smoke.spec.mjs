@@ -17,7 +17,7 @@ import {
 const TIME = "time=2026-10-05T11:00:00Z";
 const QUIET = `spinMs=0&turnMs=0&${TIME}&cloudDrift=0&stars=0&milkyWay=0`;
 // Over the North Atlantic at 3,000 km, looking down, by day: the cloudy
-// view where the owner saw the pixels (M1's view); the ground at a coarse
+// view where a coarser map showed its pixels; the ground at a coarse
 // error target, the clouds are what these tests read.
 const ATLANTIC = `${QUIET}&view=50,-30,3000,0,-90&errorTarget=64`;
 const PIECES = "**/globe-assets/equirect/clouds-8192-*.webp";
@@ -95,8 +95,8 @@ const spreadOf = (values) => {
 // preview texel (about 18 px here) the two agree, while the same boxes
 // one box apart do not. A piece in the wrong quadrant, flipped, or drawn
 // from the wrong rows would break the agreement. Box sizes swept (20, 40,
-// 80 px). Two quadrants, so two different pieces are checked (M1b review,
-// item 6c): the North Atlantic (piece 0-0, the north-west) and the
+// 80 px). Two quadrants, so two different pieces are checked: the
+// North Atlantic (piece 0-0, the north-west) and the
 // southern Indian Ocean (piece 1-1, the south-east, by day at 11:00 UTC).
 // The frame cost after the swap against before is logged, as a ratio
 // within one page load.
@@ -460,7 +460,7 @@ test("a context loss shows the preview, and the restore rebuilds the full map", 
   expect(errors).toEqual([]);
 });
 
-// WHY (the async-feedback rule; DEC-R3-15; M1b review, items 4 and 6a): a
+// WHY (a failure must be shown, never swallowed): a
 // piece that cannot load, after its two retries, must leave the preview
 // drawn where that piece would be (never a hole or a cloudless quarter),
 // end the loading label, and say so in the error box, without counting

@@ -6,7 +6,7 @@
  * hunting stand pointed the same way, and a street of markers read as a row of
  * clones. That is a louder repetition cue than any difference between two
  * models of the same kind, which is why it is fixed before the models are
- * rebuilt (DEC-R6-20).
+ * rebuilt.
  *
  * The whole risk is in the word DETERMINISTIC, and it has a specific failure:
  * the demo republishes the working set on every move, so a yaw drawn from
@@ -99,9 +99,9 @@ describe("POI per-instance jitter", () => {
   });
 
   it("scales within a band tight enough to keep real-world dimensions", () => {
-    // DEC-R6-8 keeps POI models at real-world scale, and a marker at its true
-    // size is a check on the extruder. The jitter must therefore stay inside
-    // tagging noise — a bench that is 30 % long stops being evidence.
+    // POI models stay at real-world scale, and a marker at its true size is a
+    // check on the extruder. The jitter must therefore stay inside tagging
+    // noise — a bench that is 30 % long stops being evidence.
     const markers = buildPoiMarkers(
       Array.from({ length: 100 }, (_, i) => node({ amenity: "bench" }, i + 1)),
       { frame: FRAME },
@@ -133,9 +133,9 @@ describe("POI per-instance jitter", () => {
   });
 
   it("uses the same hash the trees already use", () => {
-    // `trees.ts` has done exactly this since W6 (`unit(key, "r")`). Sharing the
-    // function rather than writing a second one is what stops two hashes
-    // drifting apart, and it is why this variation is a refactor rather than a feature.
+    // `trees.ts` has done exactly this (`unit(key, "r")`). Sharing the function
+    // rather than writing a second one is what stops two hashes drifting apart,
+    // and it is why this variation is a refactor rather than a feature.
     const markers = buildPoiMarkers([node({ amenity: "bench" }, 42)], {
       frame: FRAME,
     });

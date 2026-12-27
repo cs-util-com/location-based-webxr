@@ -61,11 +61,11 @@ function makeSource(
   const source = new OverpassSource({
     userAgent: "osm-h3-tests/1.0 (+https://example.invalid)",
     fetchImpl: fetchImpl as unknown as typeof fetch,
-    // `random` drives TWO things since M6: the backoff jitter and the per-tile
-    // endpoint draw. Zero pins both deterministically — zero jitter, and a draw
-    // that always takes the heaviest operator first, so the default order is
-    // lz4 → maps.mail.ru → private.coffee → z. → overpass-api.de. Tests that
-    // care about the distribution rather than one sequence override it.
+    // `random` drives TWO things: the backoff jitter and the per-tile endpoint
+    // draw. Zero pins both deterministically — zero jitter, and a draw that
+    // always takes the heaviest operator first, so the default order is lz4 →
+    // maps.mail.ru → private.coffee → z. → overpass-api.de. Tests that care
+    // about the distribution rather than one sequence override it.
     random: () => 0,
     now: () => 1_000_000,
     // ONE IN-FLIGHT REQUEST, so these tests see ONE request per tile.
@@ -370,10 +370,10 @@ describe("retry, rotation and backoff", () => {
      * host. Ordering the list without removing the random start "would have
      * looked like a fix and done nothing", so the test pinned the property.
      *
-     * What the strict order then cost is what the twelfth testing session
-     * reported: EVERY client tries entry 0 first, so entry 0 hands out 429s.
-     * The property worth pinning is therefore no longer "always first" but
-     * "usually first" — the preference survives, the herd does not.
+     * What the strict order then cost: EVERY client tries entry 0 first, so
+     * entry 0 hands out 429s. The property worth pinning is therefore no
+     * longer "always first" but "usually first" — the preference survives,
+     * the herd does not.
      *
      * Both halves are asserted, because a draw that always returned the
      * heaviest would satisfy the first and reinstate the bug.
@@ -538,13 +538,13 @@ describe("retry, rotation and backoff", () => {
   });
 
   it("does NOT sleep when the next attempt goes to a different operator", async () => {
-    // THE REPORTED DEFECT (F2c). The owner saw a 429 from `lz4.overpass-api.de`
-    // followed by "another 30 seconds" before anything appeared. The loop
-    // rotated endpoints on every attempt AND slept the full backoff between
-    // them — so the client waited for FOSSGIS's quota to recover, honouring
-    // `Retry-After` up to a 30 s clamp, and then asked `maps.mail.ru`, whose
-    // quota was never the problem. The sleep bought nothing for the host that
-    // was about to be asked.
+    // THE REPORTED DEFECT: a 429 from `lz4.overpass-api.de` followed by
+    // another 30 seconds before anything appeared. The loop rotated endpoints
+    // on every attempt AND slept the full backoff between them — so the
+    // client waited for FOSSGIS's quota to recover, honouring `Retry-After`
+    // up to a 30 s clamp, and then asked `maps.mail.ru`, whose quota was
+    // never the problem. The sleep bought nothing for the host that was about
+    // to be asked.
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(errorResponse(429, { "Retry-After": "30" }))
@@ -565,9 +565,8 @@ describe("retry, rotation and backoff", () => {
     // has already refused is about to be asked again — which, with three
     // operators in the pool, is the FOURTH attempt.
     //
-    // UPDATED BY M6, and the update is the improvement rather than a
-    // regression in the test. Before the weighted draw the fixed order was
-    // lz4 → mail.ru → z., and z. is FOSSGIS again, so the first repeat came on
+    // WHY THE FOURTH. Before the weighted draw the fixed order was lz4 →
+    // mail.ru → z., and z. is FOSSGIS again, so the first repeat came on
     // attempt 2. The draw visits all three distinct operators before repeating
     // any, so the first repeat — and therefore the first wait — moved one
     // attempt later.
@@ -592,11 +591,10 @@ describe("retry, rotation and backoff", () => {
   });
 
   it("never sleeps after the LAST attempt, which nothing can use", async () => {
-    // A pure-waste sleep nobody reported, found while fixing F2c: the
-    // retryable-status path had no `attempt >= maxRetries` guard, so the final
-    // attempt slept up to 30 s and then fell out of the loop and threw. With a
-    // one-entry pool every retry sleeps, which isolates the question to whether
-    // the LAST one does.
+    // A pure-waste sleep nobody reported: the retryable-status path had no
+    // `attempt >= maxRetries` guard, so the final attempt slept up to 30 s and
+    // then fell out of the loop and threw. With a one-entry pool every retry
+    // sleeps, which isolates the question to whether the LAST one does.
     const fetchImpl = vi
       .fn()
       .mockImplementation(() =>
@@ -881,11 +879,11 @@ describe("the slot budget gates dispatch", () => {
     // and earn a second strike. The penalty belongs to the client, not to the
     // request that discovered it.
     //
-    // CHANGED 2026-08-19 (F2c, DEC-U2). This test used to assert an
-    // UNQUALIFIED `msUntilAvailable()` of 42 s and that the very next tile was
-    // refused — i.e. it pinned the defect: one operator's 429 stopping the
-    // client reaching the other two. The sharing it was written to protect is
-    // still asserted, now per operator.
+    // CHANGED 2026-08-19. This test used to assert an UNQUALIFIED
+    // `msUntilAvailable()` of 42 s and that the very next tile was refused —
+    // i.e. it pinned the defect: one operator's 429 stopping the client
+    // reaching the other two. The sharing it was written to protect is still
+    // asserted, now per operator.
     const fetchImpl = vi
       .fn()
       .mockImplementation(() =>
@@ -916,19 +914,18 @@ describe("the slot budget gates dispatch", () => {
   });
 });
 
-describe("one operator's 429 does not block the others (F2c, DEC-U2)", () => {
+describe("one operator's 429 does not block the others", () => {
   /**
-   * WHY THESE TESTS MATTER. The owner reported "a 429, then another thirty
-   * seconds before anything appeared". Round one fixed one mechanism that
-   * produces that number — the retry sleeping before it rotated — and left a
-   * second untouched: a single 429 penalised ONE GLOBAL slot budget, so the
-   * client stopped dispatching to every operator for ~35 s. On a cold start
-   * with an empty cache that is 35 s of blank screen.
+   * WHY THESE TESTS MATTER. A 429, then another thirty seconds before
+   * anything appeared, has two mechanisms: the retry sleeping before it
+   * rotated, and this one: a single 429 penalised ONE GLOBAL slot budget, so
+   * the client stopped dispatching to every operator for ~35 s. On a cold
+   * start with an empty cache that is 35 s of blank screen.
    *
-   * DEC-U2 chose to fix the second without first reproducing which one the
-   * owner actually hit, so these tests are the evidence that the second is
-   * gone; nothing here proves which mechanism caused the original report, and
-   * the docs say so rather than claiming otherwise.
+   * Both were fixed without first reproducing which one was actually hit, so
+   * these tests are the evidence that the second is gone; nothing here proves
+   * which mechanism caused the original report, and the docs say so rather
+   * than claiming otherwise.
    */
 
   it("sends the NEXT tile to a live operator instead of refusing it", async () => {
@@ -1257,11 +1254,11 @@ describe("per-attempt transport deadline", () => {
     // ASSERTS THAT THE SIGNAL NEVER FIRES, and getting to that took two
     // attempts. The first version of this test checked only that one request
     // went out - which a `fetchImpl` resolving immediately does under a 45 s
-    // deadline too, so it passed whether the opt-out worked or not (raised in
-    // review of PR #475). The second checked that NO signal reached `fetch`,
-    // which is also wrong: the in-flight de-duplication supplies one on every
-    // request, deadline or no deadline. What the opt-out actually controls is
-    // whether that signal ever ABORTS on its own.
+    // deadline too, so it passed whether the opt-out worked or not. The
+    // second checked that NO signal reached `fetch`, which is also wrong: the
+    // in-flight de-duplication supplies one on every request, deadline or no
+    // deadline. What the opt-out actually controls is whether that signal
+    // ever ABORTS on its own.
     let captured: AbortSignal | undefined;
     const fetchImpl = vi.fn((_url: string, init?: RequestInit) => {
       captured = init?.signal ?? undefined;

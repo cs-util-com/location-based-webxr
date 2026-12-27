@@ -51,9 +51,8 @@ export const GLOBE_SURFACE_TUNING = {
   /** How far a full cloud whitens the ground. */
   cloudOpacity: 0.8,
   /**
-   * The sky fill's share of the diffuse light (DEC-GL5-11): 1 - the
-   * relief's direct share, the terrain lab's 0.8 (DEC-GL5-5). The rest is
-   * the sun's direct diffuse.
+   * The sky fill's share of the diffuse light: 1 - the relief's direct share,
+   * the terrain lab's 0.8. The rest is the sun's direct diffuse.
    */
   skyShare: 1 - 0.8,
 } as const;
@@ -70,7 +69,7 @@ export const GLOBE_SURFACE_TUNING = {
 export const GLOBE_CLOUD_DRIFT_DEG_PER_S = 0.375;
 
 /** Every tile's program is the same one: three shares it by this key. */
-export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v16";
+export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v17";
 
 /** The one uniforms object every tile's shader reads. */
 export interface GlobeSurfaceUniforms
@@ -97,9 +96,9 @@ export interface GlobeSurfaceUniforms
   readonly uGrade: { value: number };
   readonly uTwilight: { value: number };
   /**
-   * The sky fill (DEC-GL5-11): its floor (`SKY_FILL.floor`; 0 is the look
-   * before, the fill then being the flat globe's own direct term) and its
-   * share of the diffuse light (`GLOBE_SURFACE_TUNING.skyShare`).
+   * The sky fill: its floor (`SKY_FILL.floor`; 0 is the look before, the fill
+   * then being the flat globe's own direct term) and its share of the diffuse
+   * light (`GLOBE_SURFACE_TUNING.skyShare`).
    */
   readonly uSkyFloor: { value: number };
   readonly uSkyShare: { value: number };
@@ -138,9 +137,8 @@ export interface GlobeSurfaceUniforms
   readonly uDayEast: { value: THREE.Texture };
   readonly uDayReady: { value: number };
   /**
-   * The soft cloud shadow on the ground (DEC-G6-4), 0 (none) to 1: the
-   * share of the diffuse colour a full cloud on the shell toward the sun
-   * takes away.
+   * The soft cloud shadow on the ground, 0 (none) to 1: the share of the
+   * diffuse colour a full cloud on the shell toward the sun takes away.
    */
   readonly uCloudShadow: { value: number };
   /** The cloud shell's height above the ground (m), for the shadow's offset. */
@@ -151,14 +149,19 @@ export interface GlobeSurfaceUniforms
    * (linear), the direction of its centre (ECEF, the geodetic normal), the
    * mix from the neutral to the imagery, and how much darker the city's light
    * shows a colour: the neutral is divided by it, so both sides look alike.
-   * The land returns to its own picture between the two distances of `uGroundReturn`,
-   * metres along the ground. The water keeps its own colour.
+   * Between the two distances of `uGroundReturn`, metres along the ground,
+   * the neutral goes over to the imagery in the map's colours at any mix.
+   * `uGroundPicture` 1 is the imagery as it is, everywhere: the look from far
+   * out. The water has the map's colour (`uGroundSea`, linear) until then; on
+   * the relief its shore comes from the heights (`globe-relief-water.ts`).
    */
   readonly uGroundOn: { value: number };
   readonly uGroundNear: { value: THREE.Vector3 };
+  readonly uGroundSea: { value: THREE.Vector3 };
   readonly uGroundAt: { value: THREE.Vector3 };
   readonly uGroundMix: { value: number };
-  readonly uGroundGain: { value: number };
+  readonly uGroundPicture: { value: number };
+  readonly uGroundGain: { value: THREE.Vector3 };
   readonly uGroundReturn: { value: THREE.Vector2 };
 }
 
@@ -213,9 +216,11 @@ export function createGlobeSurfaceUniforms(textures: {
     uCloudShellM: { value: 0 },
     uGroundOn: { value: 0 },
     uGroundNear: { value: new THREE.Vector3() },
+    uGroundSea: { value: new THREE.Vector3() },
     uGroundAt: { value: new THREE.Vector3(1, 0, 0) },
     uGroundMix: { value: 1 },
-    uGroundGain: { value: 1 },
+    uGroundPicture: { value: 0 },
+    uGroundGain: { value: new THREE.Vector3(1, 1, 1) },
     uGroundReturn: { value: new THREE.Vector2(0, 1) },
   };
 }
@@ -294,8 +299,8 @@ varying vec3 vGeoNormal;`;
 /**
  * The OBJECT-space normal: GeneratedSurfacePlugin writes the geodetic
  * ellipsoid normal there and gives a tile only a translation, so it is an
- * ECEF direction whatever tiles.group's placement in the world (phase 5
- * re-centres it; a world normal would then misplace the maps).
+ * ECEF direction whatever tiles.group's placement in the world (an app may
+ * re-centre it; a world normal would then misplace the maps).
  */
 const VERTEX_NORMAL = /* glsl */ `
 vGeoNormal = objectNormal;`;
@@ -324,9 +329,11 @@ uniform float uCloudShadow;
 uniform float uCloudShellM;
 uniform float uGroundOn;
 uniform vec3 uGroundNear;
+uniform vec3 uGroundSea;
 uniform vec3 uGroundAt;
 uniform float uGroundMix;
-uniform float uGroundGain;
+uniform float uGroundPicture;
+uniform vec3 uGroundGain;
 uniform vec2 uGroundReturn;
 ${GROUND_BASE_GLSL}
 ${GLOBE_CLOUD_FILTER_GLSL}
@@ -367,13 +374,6 @@ globeCloud = globeCloudHazeCut( globeCloud );
 `;
 
 /**
- * The share of the sky light's floor left beside a city, whose own light has
- * none. At a sun of 15 degrees the whole floor leaves the land brighter than
- * the city from 8 km up, and no floor leaves it darker from 30 km up.
- */
-const GROUND_FLOOR = 0.7;
-
-/**
  * After the overlay's colour is in diffuseColor: the water from the tile's
  * alpha (the imagery tiles carry the water mask there, 1 on land and 0 on
  * water, so the glint follows the imagery's own coastline at the imagery's
@@ -395,7 +395,7 @@ diffuseColor.a = 1.0;
 ${GLOBE_CLOUD_GLSL}
 #ifndef USE_MAP
 // No imagery on this tile yet: the first look, by longitude, with the
-// longitude's own gradients so the halves meet without a seam (DEC-FR2-6).
+// longitude's own gradients so the halves meet without a seam.
 vec2 globeDayUv = vec2( fract( globeU * 2.0 ), globeV );
 vec4 globeDay = globeU < 0.5
   ? textureGrad( uDayWest, globeDayUv, globeDx * 2.0, globeDy * 2.0 )
@@ -403,14 +403,17 @@ vec4 globeDay = globeU < 0.5
 diffuseColor.rgb = mix( diffuseColor.rgb, globeDay.rgb, uDayReady );
 globeWater = mix( globeWater, 1.0 - globeDay.a, uDayReady );
 #endif
-float groundSheen = 1.0;
-float groundFloor = 1.0;
+vec3 groundSheen = vec3( 1.0 );
 if ( uGroundOn > 0.0 ) {
   float groundAway = smoothstep( uGroundReturn.x, uGroundReturn.y, length( globeN - uGroundAt ) * 6371000.0 );
-  vec3 groundBase = groundBaseColour( uGroundNear, diffuseColor.rgb, 1.0 - globeWater, uGroundMix, 1.0, uGroundGain ) / uGroundGain;
-  diffuseColor.rgb = mix( groundBase, diffuseColor.rgb, groundAway );
-  groundSheen = mix( mix( 1.0 / uGroundGain, 1.0, globeWater ), 1.0, groundAway );
-  groundFloor = mix( ${GROUND_FLOOR.toFixed(1)}, 1.0, groundAway );
+  float groundClear = 1.0 - globeWater;
+#ifdef GLOBE_RELIEF_WATER
+  if ( uGroundPicture < 1.0 ) globeWater = mix( globeReliefWater( globeWater ), globeWater, uGroundPicture );
+#endif
+  diffuseColor.rgb = groundBaseColour( uGroundNear, uGroundSea, diffuseColor.rgb, groundClear, 1.0 - globeWater, mix( uGroundMix, 1.0, groundAway ), 1.0, uGroundPicture, uGroundGain ) / uGroundGain;
+  groundSheen = mix( 1.0 / uGroundGain, vec3( 1.0 ), uGroundPicture );
+  // Painted water is as matte as the city's: waves and glint come with the picture.
+  globeWater *= uGroundPicture;
 }
 vec3 globeNight = textureGrad( uNight, globeUv, globeDx, globeDy ).rgb;
 diffuseColor.rgb += GLOBE_SEA_BLUE * ( uSeaBlue * globeWater );
@@ -431,19 +434,19 @@ const FRAGMENT_GLINT = /* glsl */ `
 roughnessFactor = mix( roughnessFactor, uWaterRoughness, globeWater * ( 1.0 - globeCloud * uCloudFlat ) );`;
 
 /**
- * The twilight look (DEC-GL4-8 item 3) on a diffuse colour, by the sun's
- * height `globeNdl` (the cosine of its zenith angle at the normal): a faint
- * blue-grey night side and a soft band just past the terminator. Shared by
- * the surface and the cloud shell.
+ * The twilight look on a diffuse colour, by the sun's height `globeNdl` (the
+ * cosine of its zenith angle at the normal): a faint blue-grey night side and
+ * a soft band just past the terminator. Shared by the surface and the cloud
+ * shell.
  */
 export const GLOBE_TWILIGHT_GLSL = /* glsl */ `
 totalEmissiveRadiance += uTwilight * diffuseColor.rgb * ( vec3( 0.06, 0.09, 0.16 ) * ( 1.0 - smoothstep( -0.25, 0.05, globeNdl ) ) + vec3( 0.35, 0.3, 0.3 ) * smoothstep( -0.12, 0.0, globeNdl ) * ( 1.0 - smoothstep( 0.0, 0.12, globeNdl ) ) );`;
 
 /**
  * The lights fade in across the terminator (sun 4.6° above to 6.9° below
- * the horizon) and dim under cloud; the twilight look (DEC-GL4-8 item 3)
- * warms them, lights the night side faintly blue-grey (from the ground's
- * own colour) and adds a soft band just past the terminator.
+ * the horizon) and dim under cloud; the twilight look warms them, lights the
+ * night side faintly blue-grey (from the ground's own colour) and adds a soft
+ * band just past the terminator.
  */
 
 const FRAGMENT_NIGHT = /* glsl */ `
@@ -452,15 +455,15 @@ totalEmissiveRadiance += globeNight * mix( vec3( 1.0 ), GLOBE_WARM_LIGHTS, uTwil
 ${GLOBE_TWILIGHT_GLSL}`;
 
 /**
- * The sky fill (DEC-GL5-11), the relief's light: the direct diffuse keeps
- * `1 - share` and the sky gives `share` x the shared sky level at the
- * geodetic sun height, in the sun's radiance, through three's Lambert. On
- * flat ground with the sun above the floor that is the direct term again;
- * below it the sky holds the floor and fades through the twilight. The
- * specular (the water's glint) is untouched. The relief's tiles take the
- * full `uSkyShare`; the globe's own tiles take it only as far as the
- * relief has the pixels (`uCarrierShare`), so the globe's look above the
- * band is the approved one and the two agree where they meet.
+ * The sky fill, the relief's light: the direct diffuse keeps `1 - share` and
+ * the sky gives `share` x the shared sky level at the geodetic sun height, in
+ * the sun's radiance, through three's Lambert. On flat ground with the sun
+ * above the floor that is the direct term again; below it the sky holds the
+ * floor and fades through the twilight. The specular (the water's glint) is
+ * untouched. The relief's tiles take the full `uSkyShare`; the globe's own
+ * tiles take it only as far as the relief has the pixels (`uCarrierShare`),
+ * so the globe's look above the band is unchanged and the two agree where
+ * they meet.
  */
 const FRAGMENT_SKY_FILL = /* glsl */ `
 ${BAND_GUARD}
@@ -470,13 +473,13 @@ float globeSkyShare = uSkyShare * uCarrierShare;
 float globeSkyShare = uSkyShare;
 #endif
 reflectedLight.directDiffuse *= 1.0 - globeSkyShare;
-reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor * groundFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );
+reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );
 #endif`;
 
 /**
- * The land around a city has the city's light on its colour (its base is
+ * The ground around a city has the city's light on its colour (its base is
  * divided by the gain), so its sheen, three's specular on a matte ground, is
- * divided too. Water keeps its glint.
+ * divided too.
  */
 const FRAGMENT_GROUND_SHEEN = /* glsl */ `
 reflectedLight.directSpecular *= groundSheen;`;

@@ -5,13 +5,13 @@ the target, in one movement that never stops in between.
 
 - Its curve comes from `flight-travel.ts`.
 - It replaces today's dive (`globe-dive.ts`) behind the lab's `flight=2`
-  until the owner's phone run.
+  until it has been judged on a phone.
 
 ## Purpose
 
-The owner, testing r790 on a phone on 2026-10-07, reported that the dive
-"stops again near the Earth, and only then flies in". It should be "one
-continuous, clean flight, diving into the atmosphere at an angle".
+On a phone, today's dive "stops again near the Earth, and only then flies in".
+It should be "one continuous, clean flight, diving into the atmosphere at an
+angle".
 
 What today's dive does wrong:
 
@@ -42,16 +42,15 @@ Returns a `FlightPath`.
 - `start` is `{ pose, distanceM, quaternion?, pitchDeg? }`.
   - `pose` is the camera's direction from the centre and its screen's up.
   - `pitchDeg` is the start's view depression. It defaults to 90 (straight
-    down). CF2's replan passes the current one.
+    down). A replan passes the current one.
 - `target` is an orbit pose. Only its direction is used.
 - `options` is `{ landingM, durationMs?, startSpeed?, settleFactor?,
 settleLength?, viewLandingM?, rampMs?, rampFromShare?, brake? }`.
   - `startSpeed` is in geodesic length per ms.
   - `viewLandingM` is the landing the view's law refers to (default
-    `landingM`). A path that stops short of the real landing (CF3's
-    hold at 2,000 km) passes the real one, so it looks there as the whole
-    flight would; its end pitch is that law's (straight down above the
-    bend), not 45.
+    `landingM`). A path that stops short of the real landing (the pin's hold
+    at 2,000 km) passes the real one, so it looks there as the whole flight
+    would; its end pitch is that law's (straight down above the bend), not 45.
   - `rampMs` (default `FLIGHT_PATH.rampMs`) and `rampFromShare` (0-1,
     default 0): a replan continuing an old ramp passes its remaining time
     and the share of the smoothstep it had reached, so the speed follows
@@ -70,14 +69,14 @@ settleLength?, viewLandingM?, rampMs?, rampFromShare?, brake? }`.
   - a negative ramp, or a ramp share outside [0, 1);
   - a negative settle length;
   - an up parallel to the direction.
-- Also exposed, for CF2 and the tests:
+- Also exposed, for the replans and the tests:
   - `cruise`: `{ fromMs, toMs }`, between the ramp and the settle. It is
     null for a short path.
   - `travelledAt(t)`: the clock.
   - `cruiseSpeed` (0 for a short path), `rampFromShare` and `settleLength`.
   - `viewLandingM` and `endPitchDeg`.
-  - `geodesicLength` (the travel curve's length; the name is CF1's),
-    `geodesicAt` and `pitchAt` (the curve by path length) and
+  - `geodesicLength` (the travel curve's length; the name dates from when it
+    was a geodesic), `geodesicAt` and `pitchAt` (the curve by path length) and
     `diveArcRad` (the dive's own track: a nearer start backs off).
   - `cameraStart`, `cameraEnd`, `courseNormal`, and the camera's motion
     in the course's plane: `planeStart`, `offPlaneRad` and the signed
@@ -137,13 +136,13 @@ target 45 degrees down):
   h/dt)^2 + (ground speed / h)^2), so at a constant ds/dt the camera's
   speed is constant.
 
-It replaced van Wijk and Nuij's zoom-and-pan (CF1): its descent ends nearly
-vertical (its geodesics are circles meeting the ground at right angles), so
-it could not end at 45 degrees, and its view tilted to the shallow entry
-long before the camera did. The camera, not its view's centre, flies it:
-a centre-flown path slid the camera backwards at up to 137 km/s. The
-curve's share is not clamped: a back-off is a negative share, and clamped
-it stood still and only descended (found in R1).
+It replaced van Wijk and Nuij's zoom-and-pan: its descent ends nearly vertical
+(its geodesics are circles meeting the ground at right angles), so it could
+not end at 45 degrees, and its view tilted to the shallow entry long before
+the camera did. The camera, not its view's centre, flies it: a centre-flown
+path slid the camera backwards at up to 137 km/s. The curve's share is not
+clamped: a back-off is a negative share, and clamped it stood still and only
+descended.
 
 The camera moves in the course's plane, from the start's point in it by
 the curve's SIGNED angle about the course's normal. An unsigned arc to an
@@ -175,9 +174,9 @@ degrees).
   to rest.
   - Its start speed is capped at 3 x the length over the duration. Faster
     than that, the curve would pass the end.
-  - This cap is the one case where the start's speed is not kept. CF2's
-    replans brake over 2L / s0, where the speed is 2L / D, inside the cap;
-    a pinned test holds the cap itself.
+  - This cap is the one case where the start's speed is not kept. Replans
+    brake over 2L / s0, where the speed is 2L / D, inside the cap; a pinned
+    test holds the cap itself.
 
 ### The view
 
@@ -304,25 +303,24 @@ const { position, quaternion, done } = flightCamera(path, now - pressedAt);
   - the clock as a single smoothstep;
   - no course heading;
   - a view that does not look ahead.
-  - (CF1's "no climb" mutant no longer applies: the travel curve does
-    not climb.)
+  - (A "no climb" mutant does not apply: the travel curve does not climb.)
 
-## The meteor (F1, F1b)
+## The meteor
 
-`planFlight`'s `meteorDeg` (default 90, R1) and `meteorLandDeg` (absent:
-the law's default, beta for a line and 45 for R1; DEC-R3-12) are passed to
-the travel curve and kept on the path (`path.meteorDeg`,
+`planFlight`'s `meteorDeg` (default 90, the vertical law) and `meteorLandDeg`
+(absent: the law's default, beta for a line and 45 for the vertical law) are
+passed to the travel curve and kept on the path (`path.meteorDeg`,
 `path.meteorLandDeg`); the end view is the law at the landing (the landing
 angle). `retargetFlight` keeps both unless its caller passes others, so a
 landing raise never changes the law mid-flight.
 
 ## The target at its ground
 
-The owner lands about 150 m above the GROUND. A flight treated its target
-as a point on the ellipsoid, so a landing "ground + 150 above the
-ellipsoid" looked at sea level under the ground: at beta 30 over Lucerne's
-435 m the view met the ground about 750 m short, and above about 840 m of
-ground the target left the frame.
+A flight lands about 150 m above the GROUND. It used to treat its target as a
+point on the ellipsoid, so a landing "ground + 150 above the ellipsoid" looked
+at sea level under the ground: at beta 30 over Lucerne's 435 m the view met
+the ground about 750 m short, and above about 840 m of ground the target left
+the frame.
 
 - `planFlight`'s option `groundM` (default 0, >= 0) is the target's
   ground above the ellipsoid. The path flies over
@@ -349,6 +347,6 @@ ground the target left the frame.
   and 1.39 m at 20 (the camera stands 412 m back, where WGS84 lies off the
   target's radius on a north-south course at 47 N); the view's ray meets
   the target at its ground within 1 m, and within 1 % of the height above
-  it over the last 10 km; the F1b continuity holds (the view's direction
-  turns under 0.1 degree along the line). The positive control: without
-  the lift the same link misses by more than 300 m (about 750 m).
+  it over the last 10 km; the line stays straight (the view's direction turns
+  under 0.1 degree along the line). The positive control: without the lift the
+  same link misses by more than 300 m (about 750 m).

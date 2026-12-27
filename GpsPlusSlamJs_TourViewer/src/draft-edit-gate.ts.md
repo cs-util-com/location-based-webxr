@@ -83,7 +83,8 @@ is the page's own.
   slice waits or is refused, except the types named in `DRAFT_GATE_PASSES`, each with its
   reason: `opened` / `closed`, `restored` (the answer's own change),
   `undone` / `redone` (nothing of this open is in the history while the
-  draft is undecided), the save's actions (a save writes the document,
+  draft is undecided; after a desktop Restore that broke off something is,
+  and `HELD_SESSION` refuses both until the page is reloaded), the save's actions (a save writes the document,
   never the draft, so Save and Ctrl+S always run), `newStationArmed`,
   `assetsAdded`, and the codes' actions (their record re-states the
   waiting draft's). A new action of the slice therefore waits unless
@@ -107,7 +108,8 @@ is the page's own.
   edits through (a smaller file is one, `assetOptimized`).
   `editor/draft-offer.ts` releases first for that reason.
 - **The count is in the store, the edits are not:** the question's
-  status (reading, offered, put off, deleting, restored) is the store's
+  status (none, reading, offered, declined, restored, broken) and whether
+  "Delete it" runs are the store's
   `tourDraft` slice (`tour-draft-slice.ts`), shared by both pages. The
   gate reports how many edits wait there
   (`tourDraftActions.editsWaitingChanged`) before it asks, and again at

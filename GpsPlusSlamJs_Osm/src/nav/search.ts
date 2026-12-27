@@ -2,15 +2,15 @@
  * Searches over an arbitrary state space: breadth-first, and A\*.
  *
  * `findStatePath` is shortest in STEPS; `findCheapestPath` is cheapest under a
- * caller-supplied cost (DEC-R13-1). Everything below about states, keys and the
+ * caller-supplied cost. Everything below about states, keys and the
  * `candidates`/`canEnter` split is shared by both.
  *
  * **Why this is not just "pathfinding over cells".** The first version of pass A
- * keyed its visited set by H3 cell, and review on #257 showed what that costs:
- * a cell could be entered at most once, so the wall-foot state and the wall-top
- * state could not both exist in one search — and the step predicate, seeing only
- * cell strings, had to resolve one height per cell. That is a 2D model with a
- * step filter, which is exactly what the column model exists to replace.
+ * keyed its visited set by H3 cell, at a cost: a cell could be entered at most
+ * once, so the wall-foot state and the wall-top state could not both exist in
+ * one search — and the step predicate, seeing only cell strings, had to resolve
+ * one height per cell. That is a 2D model with a step filter, which is exactly
+ * what the column model exists to replace.
  *
  * So the state is whatever the caller says it is, and the caller supplies its
  * identity. `Column` is a state whose key includes a height; a bare cell is a
@@ -73,8 +73,7 @@ export const DEFAULT_MAX_EXPANSIONS = 100_000;
  * both silently disable the bound: every `expansions > NaN` comparison is
  * false, and `Infinity` has no ceiling at all. A safeguard a caller can turn
  * off by accident is not a safeguard, and the failure it exists to prevent is
- * a hung tab — the one failure mode with no error message. Raised in review
- * on #257.
+ * a hung tab — the one failure mode with no error message.
  */
 function settleCap(options: SearchOptions): number {
   const cap = options.maxExpansions ?? DEFAULT_MAX_EXPANSIONS;
@@ -307,10 +306,10 @@ class FrontierHeap<S> {
  * The CHEAPEST route from `start` to the first state satisfying `isGoal`, under
  * {@link CheapestOptions.cost}.
  *
- * The weighted counterpart of {@link findStatePath}, and the algorithm
- * DEC-R13-1 asks for. Its contract matches the BFS everywhere it can:
- * `undefined` means no route exists, and exhausting the expansion cap throws
- * rather than returning a blank a caller could not tell apart from one.
+ * The weighted counterpart of {@link findStatePath}. Its contract matches the
+ * BFS everywhere it can: `undefined` means no route exists, and exhausting
+ * the expansion cap throws rather than returning a blank a caller could not
+ * tell apart from one.
  *
  * **THE GOAL IS TESTED ON POP, NOT ON DISCOVERY, and that is the whole
  * difference from the BFS.** Breadth-first may answer the moment it touches the

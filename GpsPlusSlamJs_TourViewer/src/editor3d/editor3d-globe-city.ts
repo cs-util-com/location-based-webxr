@@ -42,6 +42,12 @@ export const EDITOR_CITY = Object.freeze({
   /** How far past the selection's own radius (m) the city turns
    *  see-through: about a street's width either side. */
   seeThroughM: 30,
+  /**
+   * How long a warm-up may keep the line for itself (ms): less than the
+   * flight's 15 s, so a height host that never answers does not cost the
+   * flight its sharp clouds.
+   */
+  lineFirstMs: 10_000,
 });
 
 /** The selection the city turns see-through around (world space). */
@@ -63,6 +69,8 @@ export interface EditorCityOptions {
   readonly zoom: number;
   /** The city's step (default: the Globe package's, over `city`). */
   readonly step?: GlobeCityStep;
+  /** The clock of `lineFirstMs` (ms; default `performance.now`). */
+  readonly now?: () => number;
 }
 
 /** The buildings' part of the editor's stats. */
@@ -113,6 +121,12 @@ export interface EditorCity {
   }): void;
   /** At the approach's start: the city's data loads during the flight. */
   warmUp(): void;
+  /**
+   * Whether other large downloads should wait for the city's: from the
+   * warm-up until its heights are in, for `EDITOR_CITY.lineFirstMs` at most.
+   * Not until its map file is in: that host can be slower than the line.
+   */
+  wantsLine(): boolean;
   /** Shown (the default) or hidden: hiding stops a running load; while
    *  hidden, nothing loads or draws. */
   setShown(on: boolean): void;
@@ -257,9 +271,17 @@ function loadStats(load: GlobeCityState["load"]): EditorCityStats["load"] {
   );
 }
 
+/** Whether a running load still waits for heights (none known yet counts). */
+function waitsForHeights({ phase, load }: GlobeCityState): boolean {
+  if (phase !== "loading" || load === null) return false;
+  const { total, warm, fetched, failed } = load.counts.dem;
+  return total === 0 || warm + fetched + failed < total;
+}
+
 /** The editor's city over `city` (`EditorCityOptions`). */
 export function mountEditorCity(options: EditorCityOptions): EditorCity {
   const { city, place, zoom } = options;
+  const now = options.now ?? (() => performance.now());
   const cityStep = options.step ?? createGlobeCityStep({ city });
   const uniforms: SeeThroughUniforms = {
     uSeeCentre: { value: new THREE.Vector3() },
@@ -274,6 +296,8 @@ export function mountEditorCity(options: EditorCityOptions): EditorCity {
   let shown = true;
   /** Why the city is held off (its worker could not be made). */
   let broken: string | null = null;
+  /** Until when the warm-up's load may keep the line for itself. */
+  let lineUntil = -Infinity;
 
   /**
    * The see-through on a material, once: the trees' materials outlive a
@@ -366,8 +390,10 @@ export function mountEditorCity(options: EditorCityOptions): EditorCity {
       if (!shown) return;
       guarded(() => {
         cityStep.warmUp(place, { zoom, law: EDITOR_CITY.law });
+        lineUntil = now() + EDITOR_CITY.lineFirstMs;
       });
     },
+    wantsLine: () => now() < lineUntil && waitsForHeights(city.state()),
     setShown(on) {
       shown = on;
       if (!on) {

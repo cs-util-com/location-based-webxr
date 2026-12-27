@@ -23,9 +23,9 @@ surfaces. The layer the feedback asked for as _"flache Platten quasi im 3D-Raum"
   from the other side: a closed `highway` way is a LineString, so filling it would
   put a blob where a ribbon belongs.
 - **Terrain is sampled PER VERTEX**, unlike a building. A building is a rigid box
-  and takes one sample at the minimum under its footprint (DEC-R2-19); a plate is
-  a surface, so a 30 m car park sampled once would cut into the ground at one end
-  and float at the other — exactly the artefact the building change removed.
+  and takes one sample at the minimum under its footprint; a plate is a surface,
+  so a 30 m car park sampled once would cut into the ground at one end and float
+  at the other — exactly the artefact the building change removed.
 - **Normals point straight up, and are not computed.** A plate is horizontal by
   construction, so a per-face normal would differ only by the noise in the terrain
   samples — which would make a flat car park look faceted.
@@ -91,10 +91,10 @@ silently ceasing to apply fails at the gate. The budget is absolute rather than 
 ratio, and deliberately does not time the unclipped path — asserting that would
 make the test itself take four seconds.
 
-**Two more added after the PR #236 review**, which pointed out that the tests
-above assert presence, absence and wall-clock time — all of which pass just as
-happily if the clip returned the box rectangle for every feature, i.e. none of
-them could tell "the clip worked" from "the clip replaced the geometry":
+**Two more, because the tests above assert presence, absence and wall-clock
+time — all of which pass just as happily if the clip returned the box
+rectangle for every feature, i.e. none of them could tell "the clip worked"
+from "the clip replaced the geometry":
 
 - **Area equivalence**, measured through the index buffer with a shoelace: a
   plate wholly inside the box is unchanged; a straddling plate keeps exactly

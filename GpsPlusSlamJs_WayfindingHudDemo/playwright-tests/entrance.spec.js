@@ -26,7 +26,7 @@ import { countAccentPixels, countInkPixels } from "./count-accent-pixels.js";
  * the size of a `runFor`, so every frame's `dt` is 16 ms and the simulator's
  * 100 ms clamp (`MAX_FRAME_DT_S`) is never reached. The ≤ 100 ms slices in
  * `advance()` are defence in depth against a future non-faked path, not a
- * requirement (M4 milestone review, 2026-09-06).
+ * requirement.
  */
 
 /** Advance the fake clock `ms`, in ≤ 100 ms slices (see the header). */
@@ -65,7 +65,7 @@ async function countMarker(page, clip) {
  * viewport height; its diamond spans about 0.46 H .. 0.54 H. The distance
  * label sits below it (centre at 0.557 H, its text ink from ~0.55 H), so the
  * clip stops at 0.545 H: the WHOLE diamond, none of the label's changing
- * text (M4 milestone review, 2026-09-06).
+ * text.
  */
 function markerClip(canvasBox) {
   return {

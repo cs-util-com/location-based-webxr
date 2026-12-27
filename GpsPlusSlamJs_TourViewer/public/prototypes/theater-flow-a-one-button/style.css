@@ -1,0 +1,106 @@
+/* One large button at the thumb; the room stays free above it. */
+:root { --ink: #25222b; --paper: #f5f0e6; --gold: #eeb63c; --red: #e2384d; --glass: rgb(37 34 43 / 82%); }
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+:is(button, input, summary):focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+svg { display: block; width: 1.5em; height: 1.5em; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.dot { flex: none; width: 16px; height: 16px; border: 2px solid var(--paper); border-radius: 50%; }
+
+.hud {
+  position: fixed; inset: calc(60px + env(safe-area-inset-top)) 0 0; z-index: 10; display: flex; flex-direction: column; align-items: center;
+  justify-content: flex-end; gap: 10px; padding: 0 12px calc(16px + env(safe-area-inset-bottom)); pointer-events: none;
+}
+.dock { flex: none; width: min(100%, 26rem); }
+#say, #sheet, .controls button { pointer-events: auto; }
+#say {
+  display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; width: fit-content; max-width: 100%;
+  margin: 0 auto 14px; padding: 9px 16px; border-radius: 16px; background: var(--glass);
+}
+#say b { font-size: 1.1rem; }
+#say span { grid-column: 1; overflow-wrap: anywhere; }
+#say span:empty { display: none; }
+#say b:has(+ span:empty) { grid-row: 1 / span 2; }
+#say button { grid-area: 1 / 2 / span 2; min-height: 48px; padding: 0 16px; border-radius: 12px; background: var(--gold); color: var(--ink); font-weight: 700; }
+#say.bad { background: #7d1f2c; }
+.controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; justify-items: center; }
+#main { display: grid; justify-items: center; gap: 6px; width: 116px; padding: 0; white-space: nowrap; font-weight: 700; text-shadow: 0 0 4px var(--ink), 0 0 10px var(--ink); }
+#main i {
+  display: grid; place-items: center; width: 88px; height: 88px; border: 5px solid var(--paper); border-radius: 50%;
+  background: var(--gold); color: var(--ink); font-size: 1.6rem; box-shadow: 0 2px 14px rgb(0 0 0 / 40%); transition: transform 0.1s;
+}
+#main:active i { transform: scale(0.94); }
+#main.record i { background: var(--glass); color: var(--red); font-size: 2.9rem; }
+#main:is(.no, .stop, .wait) i { background: var(--glass); color: var(--paper); }
+#main:disabled { cursor: default; }
+#main.place:disabled i { opacity: 0.45; }
+.side {
+  display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 60px; max-width: 100%; min-height: 48px; margin-top: 22px;
+  padding: 6px 10px; border-radius: 24px; background: var(--glass); font-weight: 600;
+}
+.side span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side b { display: grid; place-items: center; min-width: 22px; height: 22px; border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 0.85rem; }
+.turn { transform-origin: 12px 12px; animation: turn 0.9s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+
+#sheet { width: min(100%, 26rem); min-height: 0; padding: 6px 14px 14px; overflow: auto; border-radius: 22px; background: var(--ink); }
+#sheet header { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+#sheet header button, .take > :last-child { display: grid; flex: none; place-items: center; width: 48px; min-height: 48px; }
+h2, h3, #sheet p { margin: 0; }
+h2 { font-size: 1.15rem; }
+h3 { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 1rem; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.card {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 9px; min-height: 68px; padding: 8px 12px; border: 2px solid transparent;
+  border-radius: 14px; background: rgb(245 240 230 / 10%); text-align: left; cursor: pointer;
+}
+.card small { grid-column: 2; opacity: 0.8; }
+.card.add b { grid-column: 1 / -1; color: var(--gold); }
+.card:has(:checked) { border-color: var(--gold); }
+.card input { position: absolute; opacity: 0; }
+.card:has(:focus-visible) { outline: 3px solid var(--gold); }
+form { display: grid; gap: 10px; }
+.name { display: grid; gap: 4px; }
+.name input { min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--paper); color: var(--ink); font-size: 16px; }
+.wide { min-height: 52px; border-radius: 26px; background: var(--gold); color: var(--ink); font-weight: 700; }
+.take { display: flex; gap: 4px; margin-bottom: 4px; border-radius: 12px; background: rgb(245 240 230 / 10%); }
+.take > :first-child { flex: 1; min-height: 48px; padding: 0 12px; text-align: left; }
+.take small { float: right; opacity: 0.8; line-height: 1.6; }
+.take [aria-pressed="true"] small { color: var(--gold); opacity: 1; }
+
+#rec {
+  position: fixed; inset: calc(14px + env(safe-area-inset-top)) auto auto 50%; z-index: 20; display: flex; align-items: center; gap: 9px;
+  padding: 8px 16px; border-radius: 22px; background: var(--glass); font-size: 1.1rem; white-space: nowrap; transform: translateX(-50%); pointer-events: none;
+}
+#rec i { width: 15px; height: 15px; border-radius: 50%; background: var(--red); animation: blink 1.2s infinite; }
+#rec time { font-variant-numeric: tabular-nums; }
+@keyframes blink { 50% { opacity: 0.55; } }
+#count { position: fixed; inset: 14dvh 0 auto; z-index: 9; font: 800 min(38vw, 32dvh)/1 system-ui, sans-serif; text-align: center; text-shadow: 0 0 24px var(--ink); pointer-events: none; }
+/* The stop area is drawn during the countdown and invisible in the take. */
+#stop { position: fixed; inset: 55dvh 8px 8px; z-index: 8; border: 3px dashed transparent; border-radius: 24px; touch-action: none; user-select: none; }
+[data-flow="countdown"] #stop { border-color: rgb(245 240 230 / 75%); pointer-events: none; }
+#ring { position: fixed; width: 150px; height: 150px; margin: -75px; border: 9px solid var(--red); border-radius: 50%; animation: fill var(--hold) linear both; pointer-events: none; }
+@keyframes fill { from { opacity: 0.4; transform: scale(0.35); } }
+
+#settings { position: fixed; inset: calc(8px + env(safe-area-inset-top)) 8px auto auto; z-index: 40; }
+#settings summary {
+  display: grid; place-items: center; width: fit-content; min-height: 44px; margin-left: auto; padding: 0 0.75rem; border-radius: 12px;
+  background: rgb(37 34 43 / 60%); font-size: 0.85rem; list-style: none; cursor: pointer;
+}
+#settings div { display: grid; gap: 10px; width: min(18rem, calc(100vw - 16px)); margin-top: 6px; padding: 14px; border-radius: 12px; background: rgb(37 34 43 / 94%); }
+#settings label { display: grid; grid-template-columns: 1fr auto; }
+#settings input { grid-column: 1 / -1; width: 100%; min-height: 32px; accent-color: var(--gold); }
+#settings p { margin: 0; font-size: 0.85rem; }
+
+/* Held sideways: the button at the right thumb, a sheet beside it. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .hud { inset: 0; flex-direction: row; align-items: flex-end; padding: 60px 12px calc(12px + env(safe-area-inset-bottom)); }
+  .dock { width: 340px; }
+  #sheet { flex: 0 1 26rem; max-height: 100%; }
+  #stop { inset: 8px 8px 8px 55vw; }
+  #count { inset: 14dvh 45vw auto 0; }
+  form { gap: 4px; }
+  form .cards { grid-template-columns: repeat(3, 1fr); }
+  form .card { min-height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) { #rec i, .turn { animation-duration: 3s; } }

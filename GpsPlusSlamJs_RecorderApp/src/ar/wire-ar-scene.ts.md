@@ -54,10 +54,9 @@ camera follower) construct directly and will propagate a throw to
   COLMAP export and other non-visualizer consumers read the grid through
   `getOccupancyGrid()`, so a no-op sink is wired when the cubes are off.
   The stack itself — grid, cubes, occluder, feed — is built by
-  `visualization/occupancy-stack.ts`, the SAME function replay uses (since
-  2026-09-04; before that the two sites carried copies kept in parity by
-  comment). Likewise the frame tiles: `visualization/frame-tile-stack.ts`,
-  with the live-only `maxTiles` cap passed here and omitted by replay.
+  `visualization/occupancy-stack.ts`, the SAME function replay uses. Likewise
+  the frame tiles: `visualization/frame-tile-stack.ts`, with the same
+  `maxTiles` cap; here the newest tiles stay, in a replay the nearest.
 - **The QR block reads the alignment live, with the GPS extent.** Its
   `readAlignment` (`readQrMintAlignment(state, tracker)`, exported for its
   test) returns the store's alignment matrix, zero, GPS fix count

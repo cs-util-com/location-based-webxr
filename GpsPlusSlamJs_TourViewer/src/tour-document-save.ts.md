@@ -17,7 +17,7 @@ progress line and a stop check).
 
 ## Public API
 
-- `createTourSaves({ tour, generation, fileOf, picturesRead, maxFileBytes?, fileNameOf? }): TourSaves`
+- `createTourSaves({ tour, generation, fileOf, picturesRead, maxFileBytes?, fileNameOf?, refuses? }): TourSaves`
   - `maxFileBytes` (default the archive's entry cap) - a file the save
     would write that is larger, or a picture whose record is over
     `TOUR_MAX_IMAGE_PIXELS`, refuses every save of the handle (`rebuild`
@@ -42,6 +42,11 @@ progress line and a stop check).
   - `picturesRead()` - settles once the pictures being read are read: a
     save waits for it, so a picture is read before a rebuild replaces the
     bytes it may be read from.
+  - `refuses()` (optional) - why the document may not be written now, or
+    null. Asked in the one place where a snapshot is taken (`snapshotOf`),
+    so `save`, `snapshot()` and every run waiting in the queue throw these
+    words; a run whose snapshot was taken before goes on. The desktop
+    refuses after a Restore that broke off (`editor/editor-session.ts`).
 - `TourSaves` (exported, with `NewestBytes`)
   - `generation` - the open the handle belongs to: a page keeps one
     handle per open by this (`creator-finish.ts` makes a new one for a

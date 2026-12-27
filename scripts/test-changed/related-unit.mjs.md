@@ -37,14 +37,14 @@
     (`GATE_IMPACT_FILE`, written once by test-changed.mjs, see
     [graph-dependents.mjs](graph-dependents.mjs.md)) when it was written for
     the same ref, root and changed files; only without one is the graph built here (about
-    3.4k file reads, once per package before r1139).
+    3.4k file reads, once per package without the shared cache).
   - vitest is spawned through node from the package's own resolution, not a
     shell, so a long file list never meets cmd.exe's command-line limit.
   - A related run is not recorded as a timing row: its command differs from
     the stage's canonical one (`run-stage.mjs` records only that).
   - Coverage is dropped in the related run (a slice's coverage and its
     thresholds mean nothing); the Recorder's thresholds still gate in its
-    own `pnpm test`, the milestone run and CI.
+    own `pnpm test`, the browser run and CI.
 - Example: a Tour Viewer commit that edits `src/editor3d/empty-tour-view.ts`
   and its test runs 3 test files (the module's two tests and the 3D globe
   test that imports it) plus the directory scanners, instead of about 440.

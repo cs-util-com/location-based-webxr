@@ -7,6 +7,7 @@ import type {
   SplatMetrics,
   SplatSessionLike,
 } from "./splat-js.js";
+import type { RunNote } from "./trainer-adapter.js";
 import {
   runWindow,
   type RunClock,
@@ -60,6 +61,7 @@ function scripted(opts: {
   const calls: string[] = [];
   const events: ((e: SplatEvent) => void)[] = [];
   const metrics: ((m: SplatMetrics) => void)[] = [];
+  const logs: ((line: string) => void)[] = [];
   const emit = (e: SplatEvent): void => events.forEach((f) => f(e));
   const report = (m: SplatMetrics): void => metrics.forEach((f) => f(m));
   const wait = async (stage: Stage): Promise<void> => {
@@ -70,6 +72,7 @@ function scripted(opts: {
     on: (type: string, fn: (x: never) => void) => {
       if (type === "event") events.push(fn as (e: SplatEvent) => void);
       if (type === "metrics") metrics.push(fn as (m: SplatMetrics) => void);
+      if (type === "log") logs.push(fn as (line: string) => void);
     },
     load: async () => {
       await wait("load");
@@ -107,7 +110,8 @@ function scripted(opts: {
     parseCameras: (json) => json.cameras,
     TRAIN_MAX_DIM: 1600,
   };
-  return { mod, calls, emit, report, session };
+  const log = (line: string): void => logs.forEach((f) => f(line));
+  return { mod, calls, emit, report, log, session };
 }
 
 /**
@@ -309,6 +313,113 @@ describe("runWindow", () => {
     expect(r.metrics?.atCameraDb).toBe(31);
     expect(r.ply).not.toBeNull();
     expect(r.trainingS).toBe(60);
+  });
+
+  // Why: when the library's training loop throws it only says so in its log
+  // and stops for good; the stretch then stood still until its time limit,
+  // twenty minutes later, and the log called it slow.
+  it("ends as failed in the library's words when its training loop stops", async () => {
+    const s = scripted({});
+    const clock = manualClock();
+    const run = runWindow(
+      s.mod,
+      input,
+      () => {},
+      new AbortController().signal,
+      clock,
+    );
+    await tick();
+    s.log("frame loop: mapAsync failed");
+    clock.t = 1000;
+    clock.fireDue();
+    expect(await run).toMatchObject({
+      outcome: "failed",
+      ply: null,
+      detail: "frame loop: mapAsync failed",
+    });
+    expect(s.calls).not.toContain("export");
+    expect(s.calls.at(-1)).toBe("dispose");
+  });
+
+  // Why: losing the card can break the loop first and be announced a moment
+  // later; the announcement names the cause, the broken loop does not.
+  it("calls it a lost graphics card when that is announced right after", async () => {
+    const s = scripted({});
+    const clock = manualClock();
+    const run = runWindow(
+      s.mod,
+      input,
+      () => {},
+      new AbortController().signal,
+      clock,
+    );
+    await tick();
+    s.log("frame loop: GPU device lost");
+    // Whatever is due at once has its turn before the announcement.
+    clock.fireDue();
+    await tick();
+    s.emit({ kind: "device-lost" });
+    expect((await run).outcome).toBe("gpu-lost");
+  });
+
+  // Why: the model is complete once training ended; a loop that stops while
+  // it is scored and exported must not throw it away.
+  it("keeps the splat when the loop stops after the training", async () => {
+    const hold = gate();
+    const s = scripted({
+      hold: { score: hold.promise },
+      onStart: (emit) => queueMicrotask(() => emit({ kind: "train-complete" })),
+    });
+    const clock = manualClock();
+    const run = runWindow(
+      s.mod,
+      input,
+      () => {},
+      new AbortController().signal,
+      clock,
+    );
+    await tick();
+    s.log("frame loop: too late");
+    clock.t = 1000;
+    clock.fireDue();
+    hold.open();
+    expect((await run).outcome).toBe("finished");
+  });
+
+  // Why: a phone has no memory to spare: with `lowMem` the library lets go
+  // of its photo copies once the card has them. Its grey copies it frees
+  // only after finding the cameras itself, which this run never does.
+  it("lets the library save memory when asked, its grey copies included", async () => {
+    const grey: unknown[] = [];
+    const opts: unknown[] = [];
+    for (const over of [{ lowMem: true as const }, {}]) {
+      const s = scripted({
+        onStart: (emit) =>
+          queueMicrotask(() => emit({ kind: "train-complete" })),
+      });
+      const frames = [{ gray: "a" }, { gray: "b" }];
+      Object.assign(s.session, { frames });
+      const create = s.mod.createSession;
+      await runWindow(
+        {
+          ...s.mod,
+          createSession: (o) => {
+            opts.push(o.lowMem);
+            return create(o);
+          },
+        },
+        { ...input, ...over },
+        () => {},
+        new AbortController().signal,
+        manualClock(),
+      );
+      grey.push(frames.map((f) => f.gray));
+    }
+    expect(opts).toEqual([true, undefined]);
+    expect(grey).toEqual([
+      [null, null],
+      ["a", "b"],
+    ]);
   });
 
   // Why: a library that refuses (no adapter, a photo it cannot decode)
@@ -672,5 +783,137 @@ describe("runWindow", () => {
     );
     expect(r.outcome).toBe("finished");
     expect(r.ply).not.toBeNull();
+  });
+});
+
+/**
+ * Why these tests matter: the run's log is all that comes back from a
+ * trial on a phone, and only the worker knows the photo size, the splats,
+ * the steps and why the card was lost. Each note must also be sent when it
+ * happens, since a tab that dies sends nothing at its end.
+ */
+describe("runWindow's notes for the log", () => {
+  type Session = ReturnType<typeof scripted>;
+  const model = (s: Session, over: object): void => {
+    Object.assign(s.session.trainer ?? {}, over);
+  };
+  function run(s: Session, clock = manualClock()) {
+    const notes: RunNote[] = [];
+    const ended = runWindow(
+      s.mod,
+      input,
+      () => {},
+      new AbortController().signal,
+      clock,
+      undefined,
+      (n) => notes.push(n),
+    );
+    return { notes, ended, clock };
+  }
+
+  it("say the photo size, each report's steps and splats, and the end", async () => {
+    const seeded = gate();
+    const s = scripted({ hold: { seed: seeded.promise } });
+    model(s, { camMeta: [{ w: 411, h: 960 }, {}, {}], n: 90_000 });
+    const { notes, ended, clock } = run(s);
+    await tick();
+    clock.t = 8000;
+    seeded.open();
+    await tick();
+    expect(notes).toEqual([
+      {
+        kind: "prepared",
+        seconds: 8,
+        photo: { width: 411, height: 960 },
+        splats: 90_000,
+      },
+    ]);
+    clock.t = 20_000;
+    model(s, { iter: 200, n: 95_000 });
+    s.report({ iter: 200 });
+    expect(notes.at(-1)).toEqual({
+      kind: "steps",
+      done: 200,
+      planned: 4000,
+      splats: 95_000,
+    });
+    clock.t = 68_000;
+    model(s, { iter: 1500, n: 99_000 });
+    clock.fire(); // the deadline
+    await ended;
+    expect(notes.at(-1)).toEqual({
+      kind: "trained",
+      seconds: 60,
+      done: 1500,
+      planned: 4000,
+      splats: 99_000,
+    });
+  });
+
+  it("say why the graphics card was lost, in the library's own words", async () => {
+    const s = scripted({});
+    const { notes, ended } = run(s);
+    await tick();
+    s.log("initialized 60000 Gaussians");
+    s.log("GPU device lost (unknown): out of memory");
+    s.emit({ kind: "device-lost" });
+    expect((await ended).outcome).toBe("gpu-lost");
+    expect(notes.filter((n) => n.kind === "gpu-lost")).toEqual([
+      { kind: "gpu-lost", reason: "GPU device lost (unknown): out of memory" },
+    ]);
+    // The steps it got to are part of the answer.
+    expect(notes.at(-1)?.kind).toBe("trained");
+  });
+
+  // Why: a card out of memory reports it to nobody unless somebody listens,
+  // and most of its memory is asked for while it is prepared. Only the
+  // first report is told: the rest follow from it, by the thousand.
+  it("say the graphics card's first error, from its first moment on", async () => {
+    const seeded = gate();
+    const s = scripted({ hold: { seed: seeded.promise } });
+    const device = new EventTarget();
+    const fail = (error: unknown): void => {
+      device.dispatchEvent(
+        Object.assign(new Event("uncapturederror"), { error }),
+      );
+    };
+    const { notes, ended, clock } = run(s);
+    await tick();
+    model(s, { device });
+    s.log("GPU: arm valhall");
+    class GPUOutOfMemoryError extends Error {}
+    fail(new GPUOutOfMemoryError("buffer\n  too large"));
+    fail(new Error("a second one"));
+    const errors = () => notes.filter((n) => n.kind === "gpu-error");
+    expect(errors()).toEqual([
+      { kind: "gpu-error", reason: "GPUOutOfMemoryError: buffer too large" },
+    ]);
+    seeded.open();
+    await tick();
+    clock.fire(); // it trained on, to the deadline
+    expect((await ended).outcome).toBe("deadline");
+    expect(errors()).toHaveLength(1);
+  });
+
+  it("say nothing of an error after the run", async () => {
+    const s = scripted({
+      onStart: (emit) => queueMicrotask(() => emit({ kind: "train-complete" })),
+    });
+    const device = new EventTarget();
+    model(s, { device });
+    const { notes, ended } = run(s);
+    await ended;
+    device.dispatchEvent(new Event("uncapturederror"));
+    expect(notes.map((n) => n.kind)).toEqual(["prepared", "trained"]);
+  });
+
+  it("say an unknown size or count as unknown", async () => {
+    const s = scripted({
+      onStart: (emit) => queueMicrotask(() => emit({ kind: "train-complete" })),
+    });
+    const { notes, ended } = run(s);
+    await ended;
+    expect(notes[0]).toMatchObject({ kind: "prepared", photo: null });
+    expect(notes[1]).toMatchObject({ kind: "trained", splats: null });
   });
 });

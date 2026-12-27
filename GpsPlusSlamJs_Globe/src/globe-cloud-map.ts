@@ -185,6 +185,11 @@ export interface GlobeCloudMapOptions {
   readonly source: GlobeSource;
   readonly loader: GlobeSurfaceLoader;
   readonly builder?: CloudMapBuilder;
+  /**
+   * Asked each frame before the full map's first request: while true its
+   * pieces wait (the page needs the line for something else first).
+   */
+  readonly holdFull?: (() => boolean) | undefined;
   /** The page clock (ms), for the retries' backoff and `fullAtMs`. */
   readonly now?: () => number;
 }
@@ -378,6 +383,7 @@ export function createGlobeCloudMap(
     const max = (renderer as { capabilities?: { maxTextureSize?: number } })
       .capabilities?.maxTextureSize;
     if (previewState === "loading" || typeof max !== "number") return;
+    if (options.holdFull?.() === true) return;
     const fits = (s: number) => max >= cut.width * s && max >= cut.height * s;
     if (fits(1)) scale = 1;
     else if (loader.resizes === true && fits(0.5)) scale = 0.5;

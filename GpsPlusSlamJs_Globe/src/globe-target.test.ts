@@ -133,11 +133,11 @@ describe("chooseGlobeTarget", () => {
   });
 });
 
-// Why (owner, 2026-10-06): the Debug export gives the exact pose the owner
-// saw, but a link could only name a place (`at=`), so the links sent back
-// never put the owner where he was. A `view=` token carries the pose
-// (latitude, longitude, altitude km, heading and pitch degrees); a
-// malformed one must read as absent, never as a camera at (0, 0).
+// Why: the Debug export gives the exact pose of a view, but a link could only
+// name a place (`at=`), so the links sent back never led back to that view. A
+// `view=` token carries the pose (latitude, longitude, altitude km, heading
+// and pitch degrees); a malformed one must read as absent, never as a camera
+// at (0, 0).
 describe("parseViewText and formatViewText", () => {
   it("reads a pose and writes it back", () => {
     expect(parseViewText("45.70106,7.54552,17.471,352.0,-25.4")).toEqual({
