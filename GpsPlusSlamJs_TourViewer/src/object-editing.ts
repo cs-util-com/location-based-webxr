@@ -42,6 +42,7 @@ import {
   selectCreatorBusy,
   selectCreatorSelected,
   selectCreatorSelectionHeld,
+  selectCreatorSheet,
 } from "./creator-selection-slice.js";
 import type { UndoOffer } from "./creator-undo.js";
 import { refusedByDraft } from "./draft-edit-gate.js";
@@ -116,6 +117,8 @@ export interface ObjectEditingDeps {
   readonly syncPreviews: () => void;
   /** The panel should re-read state (placement count, Finish). */
   readonly renderAuthorReadout: () => void;
+  /** "Edit" on the selected item's card: open the sheet about it. */
+  readonly openSheet?: () => void;
   /** A delete or a move was just taken: the AR strip's persistent Undo
    *  offers it (`creator-undo.ts`). Absent: a delete is offered by the
    *  note's Undo only, a move by none. */
@@ -157,6 +160,8 @@ export interface ObjectEditing {
     change: ArPoseChange,
     kind: GesturePoseKind,
   ): PoseEditOutcome;
+  /** Delete an item, as the card's menu does, with its Undo. */
+  remove(id: string): void;
   /** Whether the draft can read back a record of the item `id`: false for
    *  a captured photo whose picture is not kept beside it. A picture not
    *  read yet is read first, and the photo's record saved with it. Asked
@@ -343,6 +348,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
           undoable !== null &&
           !finishRunning(ctx.tourDocument.state()) &&
           !deps.sessionLive(),
+        opening: selectCreatorSheet(ctx.store.getState()) === "opening",
         question: asking?.question ?? null,
       }),
     );
@@ -639,7 +645,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const at = reticlePose();
     if (at === null) {
       say(
-        "Point the phone at a surface until the ring appears, then tap Move again.",
+        "Point the phone at a surface until the ring appears, then choose Move to the ring again.",
       );
       return;
     }
@@ -1173,6 +1179,9 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   }
 
   view.bind({
+    edit: () => {
+      deps.openSheet?.();
+    },
     editText,
     move,
     remove,
@@ -1207,6 +1216,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
 
   return {
     render,
+    remove,
     announce: (text) => {
       say(text);
     },
