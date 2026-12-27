@@ -70,7 +70,7 @@ interface LibraryListing {
   readonly interrupted: number;
 }
 
-interface CharacterFiles {
+export interface CharacterFiles {
   readonly record: CharacterRecord;
   readonly frames: Blob;
   readonly image: Blob;

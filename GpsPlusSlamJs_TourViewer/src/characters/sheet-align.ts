@@ -104,8 +104,9 @@ export interface BottomRow {
 
 /** So much of the cell's height and half width a pose fills at most. */
 const FILL = { height: 0.92, half: 0.47 } as const;
-/** The feet's line, and how far up what sticks out may reach from it. */
-const BASELINE = 0.96;
+/** The line of the feet in a cell, a share of its height from its top. */
+export const BASELINE = 0.96;
+/** How far up from it what sticks out may reach, a share as well. */
 const HIGHEST = 0.95;
 /** A drawing that is this many times smaller or larger than the first is not
  *  a figure of the same size drawn carelessly: a crown was not found, or it

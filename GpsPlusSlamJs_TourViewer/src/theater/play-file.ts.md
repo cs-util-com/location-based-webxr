@@ -17,7 +17,7 @@ A play as it is stored: `play.json`. A **take** is a recording and what belongs 
 - `version: 2 | 3`, `playId`, `name?`, `importedFrom?`
 - `cast: [{ actorId, libraryId?, name, base?, voice?, movement? }]`
 - `removed?: [{ ..., place }]` - actors that were taken out, as in `cast`, and where they come back.
-- `figures?: [{ figureId, heightM, crownTop, neck, neckX?, hasMouths? }]` - the play's own (`own-figure.ts`). The picture of each is the file `figure-<figureId>.png` beside `play.json`.
+- `figures?: [{ figureId, heightM, crownTop, neck, neckX?, hasMouths?, hasBack? }]` - the play's own (`own-figure.ts`). The picture of each is the file `figure-<figureId>.png` beside `play.json`.
 - `takes: [{ takeId, actorId, recordedS?, againId, continuesId?, leftAtS?, joint?, asActed?, pins?, lines? }]`, all seconds are of the recording.
   - `recordedS` - how long the recording is; missing while nobody has read it. It is never worked out from a clip, which can be shorter.
   - `leftAtS` - the second of the take `continuesId` at which that one was left.

@@ -20,9 +20,10 @@ const ADA = { figureId: "ada1", heightM: 1.7, crownTop: 0.1, neck: 0.3 };
 describe("what a play says of a figure", () => {
   it("is taken without fields that nobody knows", () => {
     expect(figureIn({ ...ADA, url: "https://example.org" })).toEqual(ADA);
-    const whole = { ...ADA, neckX: -0.1, hasMouths: true };
+    const whole = { ...ADA, neckX: -0.1, hasMouths: true, hasBack: true };
     expect(figureIn(whole)).toEqual(whole);
     expect(figureIn({ ...ADA, neckX: 0, hasMouths: "yes" })).toEqual(ADA);
+    expect(figureIn({ ...ADA, hasBack: 1 })).toEqual(ADA);
   });
 
   it.each<[string, unknown]>([
