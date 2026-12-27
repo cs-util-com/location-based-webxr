@@ -35,9 +35,11 @@ export function createBackSteps(
   let at = layerOf(history.state);
   /** The browser is on its way and has not said where it is. */
   let isGoing = false;
+  /** Layers are being closed, of which the page tells step by step. */
+  let isClosing = false;
 
   function settle(): void {
-    if (isGoing) return;
+    if (isGoing || isClosing) return;
     while (at < open) {
       at += 1;
       history.pushState({ [KEY]: at }, "");
@@ -53,7 +55,12 @@ export function createBackSteps(
       const wasGoing = isGoing;
       isGoing = false;
       at = layerOf(event.state);
-      for (let n = open - at; !wasGoing && n > 0; n--) back();
+      isClosing = true;
+      try {
+        for (let n = open - at; !wasGoing && n > 0; n--) back();
+      } finally {
+        isClosing = false;
+      }
       settle();
     },
     { signal },

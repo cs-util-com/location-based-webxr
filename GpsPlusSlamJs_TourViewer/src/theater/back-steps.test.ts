@@ -1,5 +1,5 @@
 /**
- * Why these tests matter: the back gesture is how a phone's owner leaves
+ * Why these tests matter: the back gesture is how a person leaves
  * anything. One that leaves the page instead of the sheet on top takes the
  * play from under the finger, and one that is out of step needs two swipes,
  * or closes two things at once.
@@ -51,6 +51,8 @@ let tab: ReturnType<typeof browser>;
 let open: number;
 let steps: BackSteps;
 let isStuck: boolean;
+/** That what ran is over, and then that the layer is closed. */
+let isToldTwice: boolean;
 const show = (layers: number): void => {
   open = layers;
   steps.follow(open);
@@ -58,10 +60,12 @@ const show = (layers: number): void => {
 beforeEach(() => {
   tab = browser();
   isStuck = false;
+  isToldTwice = false;
   open = 0;
   steps = createBackSteps(
     tab.page,
     () => {
+      if (isToldTwice) show(open);
       if (!isStuck) show(open - 1);
     },
     new AbortController().signal,
@@ -114,6 +118,25 @@ describe("the back gesture", () => {
     isStuck = false;
     tab.swipe();
     expect(open).toBe(0);
+  });
+
+  it("asks nothing of the history when the page tells of one step twice", () => {
+    // Why this test matters: an entry that is pushed and gone back over again
+    // takes the browser a moment. A second swipe within it was lost.
+    show(3);
+    let asked = 0;
+    const { history } = tab.page;
+    const { pushState, go } = history;
+    history.pushState = (state) => void ((asked += 1), pushState(state));
+    history.go = (by) => void ((asked += 1), go(by));
+    isToldTwice = true;
+    tab.swipe();
+    tab.swipe();
+    expect(open).toBe(1);
+    expect(asked).toBe(0);
+    // It listens again afterwards.
+    show(0);
+    expect(asked).toBe(1);
   });
 
   it("goes to no layer that is closed by going forward", () => {
