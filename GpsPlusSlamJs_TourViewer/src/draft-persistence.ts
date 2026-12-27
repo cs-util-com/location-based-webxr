@@ -279,12 +279,12 @@ export async function copyDraftEntry(
 
 /**
  * Record a placement or an edit, and - when `seen` is given - that this
- * device saw that version of the object hosted (M6 E2p): the tour as the
+ * device saw that version of the object hosted: the tour as the
  * page opened it. `known`: every other version the page knows of (what it
  * built, what an earlier visit noted). They are added too, since a note of
  * one that failed took the base away, and a base without it calls this edit
  * replaced. The result is the record's write: a base that did not
- * land is removed, which falls back to the behaviour before E2p. One that
+ * land is removed, and a record without one is never called replaced. One that
  * does not go either makes it false: an older base beside the new record
  * calls it replaced, and the next open leaves the edit out. Both writes
  * run at once; callers queue an id's writes, so the base's read and write
@@ -360,7 +360,7 @@ export async function writeDraftBase(
   return store.put(baseKey(id), JSON.stringify(base));
 }
 
-/** Add one key to an object's base (M6 E2p), as `addDraftBaseKeys`. */
+/** Add one key to an object's base, as `addDraftBaseKeys`. */
 export function addDraftBaseKey(
   store: DraftFileStore,
   id: string,

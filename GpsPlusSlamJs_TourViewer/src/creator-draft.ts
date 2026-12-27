@@ -789,8 +789,10 @@ export function wireCreatorDraft(deps: {
    *  decided on and nobody stated a size since the open
    *  (`DraftOpen.sizeStated`), so the field shows the page's default or
    *  another tour's size. A Restore writes the draft's size into the field,
-   *  and poses solved with another would be scaled. Asked while the field is
-   *  still `open`'s tour's. */
+   *  and poses solved with another would be scaled. Codes that were kept
+   *  without being offered (`open.codes`) do not count: each states its own
+   *  size, and what the page measures beside them was solved with the field's.
+   *  Asked while the field is still `open`'s tour's. */
   function keepsDraftSize(open: DraftOpen): boolean {
     if (Number.isNaN(readSideM(dom.sizeInput))) return true;
     // A measured size the creator took is set without an input event.

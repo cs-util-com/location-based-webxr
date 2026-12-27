@@ -30,7 +30,7 @@ are the framework's.
   With no codes file there are no codes: the code fields a meta written
   before M3b carried are not read (plan M3b, D5: no old drafts to carry
   over), so the codes have one source.
-- `writeDraftEdit(store, object, blob, seen, known?)` (M6 E2p) - a placement
+- `writeDraftEdit(store, object, blob, seen, known?)` - a placement
   or an edit, and, when `seen` is given, that version added to the object's
   base as seen hosted (`creator-draft.ts` passes the tour as opened).
   `known`: every other version the page knows of, added with it in one write.
@@ -56,7 +56,7 @@ are the framework's.
   The one implementation for the phone's draft (`creator-draft.ts`) and
   the desktop editor's (`editor/editor-draft.ts`: `saveObject` and a key
   move's carried records).
-- `writeDraftBase(store, id, base)` (M6 E2c) - a whole `base:<id>`
+- `writeDraftBase(store, id, base)` - a whole `base:<id>`
   written at once: the desktop editor's draft moving a deletion to a new
   namespace with the versions it knows (`editor/editor-draft.ts`).
 - `addDraftBaseKey(store, id, list, key)` - one key added to `base:<id>`
