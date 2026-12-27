@@ -48,6 +48,10 @@ const LEAD_S = 0.05;
 const FADE_S = 0.01;
 /** Until another voice takes over: the browser starts nothing in the past. */
 const CHANGE_S = 0.02;
+/** So long before its moment a piece is given to the browser. A rest of an
+ *  hour has thousands of them, and no frame comes for longer than this while
+ *  the page is seen. */
+const AHEAD_S = 30;
 
 interface SceneSound {
   /** Plays `parts` from the scene's second `fromS` until `toS`; `Infinity`
@@ -83,6 +87,8 @@ export function createSceneSound(
     /** The second of the scene after which it is silent. */
     readonly endS: number;
     readonly move: (t: number, ears: Pose) => void;
+    /** Starts the pieces that come near. */
+    readonly near: () => void;
     /** Lets the voice take over that the take has by now. */
     readonly follow: () => void;
     /** Silences it, or lets it be heard again. */
@@ -124,6 +130,7 @@ export function createSceneSound(
     let isShut = isMuted();
     gate.gain.value = isShut ? 0 : 1;
     gate.connect(spot.input);
+    let heardNow = first;
     const playing = heard.map(({ piece, offset, end }) => {
       const { atS, voiceS } = piece;
       const beginsAt = at + Math.max(0, startS + atS - fromS);
@@ -139,10 +146,19 @@ export function createSceneSound(
         source.start(when, voiceS + from, end - from, isFadedIn);
         return source;
       };
-      let sounding = startAt(first, beginsAt, offset);
+      let sounding: ReturnType<typeof startAt> | null = null;
       return {
         endS: startS + atS + end,
+        near(): void {
+          const now = context.currentTime;
+          if (sounding !== null || beginsAt > now + AHEAD_S) return;
+          const isLate = beginsAt < now;
+          const when = isLate ? now + CHANGE_S : beginsAt;
+          const from = offset + when - beginsAt;
+          if (from < end) sounding = startAt(heardNow, when, from, isLate);
+        },
         follow(next: HeardVoice): void {
+          if (sounding === null) return;
           const now = context.currentTime;
           const when = Math.max(now + CHANGE_S, beginsAt);
           const from = offset + when - beginsAt;
@@ -153,17 +169,19 @@ export function createSceneSound(
           else sounding.drop();
           sounding = startAt(next, when, from, isBegun);
         },
-        stop: () => sounding.stop(context.currentTime),
+        stop: () => sounding?.stop(context.currentTime),
       };
     });
-    let { buffer } = first;
+    const near = (): void => playing.forEach((one) => one.near());
+    near();
     voices.push({
       endS: Math.max(...playing.map(({ endS }) => endS)),
       move: (t, by) => spot.move(placeIn(t), by),
+      near,
       follow() {
         const next = voice();
-        if (next.buffer === null || next.buffer === buffer) return;
-        buffer = next.buffer;
+        if (next.buffer === null || next.buffer === heardNow.buffer) return;
+        heardNow = next;
         for (const one of playing) one.follow(next);
       },
       mute() {
@@ -256,6 +274,7 @@ export function createSceneSound(
         if (now > voice.endS) continue;
         voice.move(now, ears);
         voice.follow();
+        voice.near();
         voice.mute();
       }
     },
