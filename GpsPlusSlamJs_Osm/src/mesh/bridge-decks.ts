@@ -25,6 +25,7 @@ import { inShortPieces } from "./barrier-volumes.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import type { GroundHeights, HeightAt } from "./ground-for.js";
 import { isPedestrianArea } from "./ground-tint.js";
+import { isRailTrack } from "./rail-tracks.js";
 import { isRoad } from "./roads.js";
 import { waterBankLines } from "./water.js";
 
@@ -40,15 +41,6 @@ const ALONG = Math.cos(Math.PI / 6);
 
 /** The least share of an untagged barrier that runs along a deck. */
 const ALONG_SHARE = 0.1;
-
-/** Rail tracks: not drawn, but they carry the plate of a railway bridge. */
-const TRACKS: ReadonlySet<string> = new Set([
-  "rail",
-  "light_rail",
-  "subway",
-  "tram",
-  "narrow_gauge",
-]);
 
 /** The solver stops once no node moves more than this in a round, metres. */
 const SETTLED_M = 1e-5;
@@ -75,8 +67,7 @@ function isTravelled(feature: OsmFeature): feature is Way {
     feature.type === "way" &&
     feature.geometry.length >= 2 &&
     feature.tags["highway"] !== "steps" &&
-    (isRoad(feature) || TRACKS.has(feature.tags["railway"] ?? "")) &&
-    !isBelowSurface(feature)
+    (isRailTrack(feature) || (isRoad(feature) && !isBelowSurface(feature)))
   );
 }
 

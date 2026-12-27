@@ -23,7 +23,8 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
     default (`towerWalls` is `walls`, `towerFromM` infinite, the flag false,
     no materials, jitter 0).
   - `roads` (per `highway`), `roadSurfaces` (per `surface`), `sidewalk`,
-    `defaultRoad`, `markings` (zebra paint, raw like the roads).
+    `defaultRoad`, `markings` (zebra paint, raw like the roads), `trackBed`
+    and `trackRail` (railway tracks, raw too).
   - `barriers` (per `BarrierKind`), `barrierMaterials`.
   - `trees` (per `TreeKey`), `landUse` (per `GroundClass`).
   - `fieldTones` (exactly `FIELD_TONE_COUNT`, 10), `meadowTones` (exactly

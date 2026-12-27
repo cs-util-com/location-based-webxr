@@ -444,6 +444,18 @@ describe("buildCity with roads", () => {
     expect(triangles({})).toBe(triangles(true));
   });
 
+  /** Every colour in the road chunks. */
+  const colourKeys = (city: ReturnType<typeof buildCity>) => {
+    const keys = new Set<string>();
+    for (const chunk of city.roads) {
+      const c = chunk.colors ?? new Float32Array(0);
+      for (let i = 0; i < c.length; i += 3) {
+        keys.add(`${c[i]},${c[i + 1]},${c[i + 2]}`);
+      }
+    }
+    return keys;
+  };
+
   // WHY: zebras and squares are a look decision a page can switch, and
   // buildCity is the one way every app builds roads. On by default with the
   // roads, they land in the road chunks in the scheme colour (one draw);
@@ -466,16 +478,6 @@ describe("buildCity with roads", () => {
     const on = buildCity(features, { frame }, { window: W, roads: true });
     expect(on.zebraStripeCount).toBe(8);
     expect(on.pedestrianAreaCount).toBe(1);
-    const colourKeys = (city: ReturnType<typeof buildCity>) => {
-      const keys = new Set<string>();
-      for (const chunk of city.roads) {
-        const c = chunk.colors ?? new Float32Array(0);
-        for (let i = 0; i < c.length; i += 3) {
-          keys.add(`${c[i]},${c[i + 1]},${c[i + 2]}`);
-        }
-      }
-      return keys;
-    };
     expect(
       colourKeys(on).has(unpacked(DEFAULT_ROAD_COLOURS.markings).join(",")),
     ).toBe(true);
@@ -509,6 +511,45 @@ describe("buildCity with roads", () => {
   // clearances. Here the road has vertices only at its two ends, 50 m out,
   // and the ground is a parabola, so its chord and the ground under the
   // crossing part by 25 m.
+  // WHY: the tracks share the roads' draw call, so a page pays nothing extra
+  // for them, and a cell drawn by another build must not bring them again.
+  it("draws tracks in the road chunks, switchable off and skipped by key", () => {
+    const rail: OsmFeature = {
+      ...ROAD,
+      id: 77,
+      tags: { railway: "rail" },
+    };
+    const on = buildCity([ROAD, rail], { frame }, { window: W, roads: true });
+    expect(on.trackCount).toBe(1);
+    expect(on.roadCount).toBe(1);
+    expect(on.roads).toHaveLength(1);
+    const { trackBed, trackRail } = DEFAULT_ROAD_COLOURS;
+    for (const colour of [trackBed, trackRail]) {
+      expect(colourKeys(on).has(unpacked(colour).join(","))).toBe(true);
+    }
+    const without = buildCity([ROAD], { frame }, { window: W, roads: true });
+    for (const off of [
+      buildCity(
+        [ROAD, rail],
+        { frame },
+        { window: W, roads: { tracks: false } },
+      ),
+      buildCity(
+        [ROAD, rail],
+        { frame },
+        {
+          window: W,
+          roads: true,
+          skip: (key) => key === featureKey(rail),
+        },
+      ),
+    ]) {
+      expect(off.trackCount).toBe(0);
+      expect(off.roads).toEqual(without.roads);
+    }
+    expect(buildCity([rail], { frame }, { window: W }).trackCount).toBe(0);
+  });
+
   describe("markings and squares on curved ground follow the road surface", () => {
     const enu = (x: number, y: number) => frame.toLatLng({ x, y });
     const road: OsmFeature = {

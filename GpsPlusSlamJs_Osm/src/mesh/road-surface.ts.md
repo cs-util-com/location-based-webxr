@@ -19,8 +19,9 @@ Meggen, Park Slope and Heidelberg across that whole range.
 ## Public API
 
 - `roadGroundIndex(ribbons: readonly RoadRibbon[]): RoadGround`
-  - `RoadGround.highestAt(p: EnuPoint): number | undefined` - the highest
-    ground of the ribbons covering `p` (ENU metres east, north), for paint.
+  - `RoadGround.highestAt(p: EnuPoint, maxM?): number | undefined` - the
+    highest ground of the ribbons covering `p` (ENU metres east, north), for
+    paint; with `maxM` of those not over it, for rails in a road.
   - `RoadGround.lowestAt(p: EnuPoint): number | undefined` - the lowest, for
     squares.
   - Both return `undefined` off every road; the caller then takes the

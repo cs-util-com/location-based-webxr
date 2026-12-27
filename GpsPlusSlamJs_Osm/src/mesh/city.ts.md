@@ -116,6 +116,10 @@ mitreLimit? }`:
   identity test pins that path). Lifts follow `rankStepM`: paint above the
   top rank, areas one step under the paths. The defaults themselves are not on the
   package entry: `roads.ts.md`.
+- With roads on, the railway tracks (`rail-tracks.ts`) are merged into the same
+  chunks, so they cost no draw call: the bed in the scheme's `trackBed`, the
+  rails in `trackRail`, counted in `trackCount`. `roads: { tracks: false }`
+  leaves them out; the colour identity test and the road counts use that.
 - On a sampled ground, paint and areas take their height from the roads
   (`road-surface.ts`), not from the ground under their own vertices: the
   paint the highest road ground under it, an area the lower of the ground
@@ -209,7 +213,8 @@ building's parts together (`s3db-parts.test.ts`), and
 refusing a non-positive window; the build refused without a window; roads only when asked (`null` as `false`), zebras and pedestrian areas on
 with the roads and off with `markings: false` (and the O3 scene counts in
 `site-roads.test.ts`), paint over and a square under the road on a curved
-ground stub, the roads and paths
+ground stub, the tracks in the road chunks, off with `tracks: false` and
+skipped by key, the roads and paths
 coloured by class and surface and never a tunnel, draped on the ground, kept
 within the window; the seeded palette by default (walls and flat or pitched
 roofs from the key, a pitched tag drawn as a prism in a flat grey, a part

@@ -19,14 +19,13 @@ ground's height where it leaves the land and runs straight in between.
   returns `(own) => ways`: those of the other cells that belong to a bridge of
   `own`, also through raised ways. For a caller that builds cell by cell: the
   far bank can be in another cell.
-- `isBridgeWay(feature)` - inside `mesh/` only: a road or track at or above the
+- `isBridgeWay(feature)` - inside `mesh/` only: a road or railway track at or above the
   surface with a `bridge` tag other than `no`, and no stairs.
 
 ## The rule
 
-1. **A deck** is all bridge ways joined by shared nodes, tracks included
-   (railways are not drawn, but they carry the plate of their bridge). A way
-   with `layer` above 0 counts too without the tag where both its ends are on
+1. **A deck** is all bridge ways joined by shared nodes, railway tracks
+   included (`isRailTrack`). A way with `layer` above 0 counts too without the tag where both its ends are on
    bridges, or one is and the other meets a second such way: the roadway
    through the towers of a bascule bridge.
 2. **It is held** at the ground at every node where another road or track

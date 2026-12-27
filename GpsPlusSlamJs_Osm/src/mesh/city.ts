@@ -49,6 +49,11 @@ import {
   type GroundTintLook,
 } from "./ground-tint.js";
 import { buildPedestrianAreas } from "./pedestrian-areas.js";
+import {
+  buildRailTracks,
+  type BuildRailTracksOptions,
+  type RailTrackPart,
+} from "./rail-tracks.js";
 import { buildRoadMarkings } from "./road-markings.js";
 import { roadGroundIndex } from "./road-surface.js";
 import {
@@ -120,7 +125,7 @@ export interface CityOptions {
    * before/after page can switch the class lift or the mitre off; `true`
    * and `{}` take the builder's defaults. With roads, the mapped zebra
    * crossings and pedestrian areas go into the same chunks unless
-   * `markings: false`.
+   * `markings: false`, and the railway tracks unless `tracks: false`.
    */
   readonly roads?: boolean | CityRoadOptions;
   /**
@@ -196,12 +201,13 @@ export interface CityOptions {
  * (default true): also the zebra crossings (`buildRoadMarkings`, in the
  * scheme's `markings` colour, over every road class) and the pedestrian areas
  * (`buildPedestrianAreas`, in their class colour, under every path); false
- * draws the ribbons alone, as before them.
+ * draws none of them. `tracks` (default true): also the railway tracks in use
+ * (`buildRailTracks`), in the scheme's `trackBed` and `trackRail`.
  */
 export type CityRoadOptions = Pick<
   BuildRoadsOptions,
   "mitreLimit" | "rankStepM"
-> & { readonly markings?: boolean };
+> & { readonly markings?: boolean; readonly tracks?: boolean };
 
 /** What `buildCity` returns. */
 export interface City {
@@ -235,6 +241,8 @@ export interface City {
    */
   readonly zebraStripeCount: number;
   readonly pedestrianAreaCount: number;
+  /** Railway tracks merged into `roads` (0 without them). */
+  readonly trackCount: number;
   /**
    * The street furniture of the kinds asked for (`CityOptions.furniture`),
    * in input order, within `withinM`. Never obstacles: the navigation index
@@ -425,7 +433,7 @@ export function buildCity(
     ),
   );
   const roadOptions = roadBuildOptions(options.roads, ground);
-  const { roads, roadCount, zebraStripeCount, pedestrianAreaCount } =
+  const cityRoadParts =
     roadOptions === undefined
       ? NO_ROADS
       : cityRoads(all, roadOptions, {
@@ -435,7 +443,8 @@ export function buildCity(
           colours,
           looks,
           window: options.window,
-          markings: roadMarkingsOn(options.roads),
+          markings: roadPartOn(options.roads, "markings"),
+          tracks: roadPartOn(options.roads, "tracks"),
         });
   const furniture = cityFurniture(all, ground, options, inside).filter(
     (f) => !skipped(f.key),
@@ -447,10 +456,7 @@ export function buildCity(
     buildings,
     trees,
     furniture,
-    roads,
-    roadCount,
-    zebraStripeCount,
-    pedestrianAreaCount,
+    ...cityRoadParts,
     fallbackBuildings,
   };
   const tint = () => groundTintOf(all, ground, options, colours, looks);
@@ -665,9 +671,24 @@ function roadBuildOptions(
   };
 }
 
-/** Whether the road options ask for zebras and pedestrian areas (default). */
-function roadMarkingsOn(roads: CityOptions["roads"]): boolean {
-  return !(typeof roads === "object" && roads?.markings === false);
+/** Whether the road options ask for a part that is drawn by default. */
+function roadPartOn(
+  roads: CityOptions["roads"],
+  part: "markings" | "tracks",
+): boolean {
+  return !(typeof roads === "object" && roads?.[part] === false);
+}
+
+/** The tracks, in the roads they run in where those are over the ground. */
+function tracksOnRoads(
+  all: readonly OsmFeature[],
+  ground: BuildRoadsOptions,
+  roadHeightAt: BuildRailTracksOptions["roadHeightAt"],
+): RailTrackPart[] {
+  return buildRailTracks(all, {
+    ...ground,
+    ...(roadHeightAt === undefined ? {} : { roadHeightAt }),
+  });
 }
 
 interface CityRoads {
@@ -675,6 +696,7 @@ interface CityRoads {
   readonly roadCount: number;
   readonly zebraStripeCount: number;
   readonly pedestrianAreaCount: number;
+  readonly trackCount: number;
 }
 
 const NO_ROADS: CityRoads = {
@@ -682,13 +704,15 @@ const NO_ROADS: CityRoads = {
   roadCount: 0,
   zebraStripeCount: 0,
   pedestrianAreaCount: 0,
+  trackCount: 0,
 };
 
 /**
  * The roads of a city, within its window, merged per chunk with a colour
  * per vertex (class and surface, `roadColour`), and with `markings` the
  * pedestrian areas (their class colour) and zebra stripes (the scheme's
- * `markings`) in the same chunks: one draw. OsmDemo's worker did this
+ * `markings`), and with `tracks` the railway tracks, in the same chunks: one
+ * draw. OsmDemo's worker did this
  * inline until the globe needed the same.
  */
 function cityRoads(
@@ -702,6 +726,7 @@ function cityRoads(
     readonly looks: readonly CityColourScheme[] | undefined;
     readonly window: Bbox;
     readonly markings: boolean;
+    readonly tracks: boolean;
   },
 ): CityRoads {
   const { inside, skipped, tagsByKey, colours, looks } = context;
@@ -719,9 +744,7 @@ function cityRoads(
   const bridges = new Set(all.filter(isBridgeWay).map(featureKey));
   const ribbons = kept(allRibbons);
   const rankStepM = ground.rankStepM ?? ROAD_RANK_STEP_M;
-  const onRoads = context.markings
-    ? roadsGround(allRibbons, ground, bridges)
-    : undefined;
+  const onRoads = roadsGround(allRibbons, ground, bridges);
   const areas = context.markings
     ? kept(
         buildPedestrianAreas(all, {
@@ -741,6 +764,9 @@ function cityRoads(
         }),
       )
     : [];
+  const tracks = context.tracks
+    ? kept(tracksOnRoads(all, ground, onRoads?.heightAt))
+    : [];
   // One colour per item and look; look 0 is `colours`.
   const painted = [
     ...[...ribbons, ...areas].map((item) => {
@@ -753,6 +779,11 @@ function cityRoads(
     ...zebras.map((zebra) => ({
       mesh: zebra.mesh,
       colourIn: (scheme: CityColourScheme) => scheme.markings,
+    })),
+    ...tracks.map(({ mesh, part }) => ({
+      mesh,
+      colourIn: (scheme: CityColourScheme) =>
+        part === "bed" ? scheme.trackBed : scheme.trackRail,
     })),
   ];
   return {
@@ -771,6 +802,7 @@ function cityRoads(
     roadCount: ribbons.length,
     zebraStripeCount: zebras.reduce((sum, z) => sum + z.stripeCount, 0),
     pedestrianAreaCount: areas.length,
+    trackCount: tracks.filter(({ part }) => part === "rails").length,
   };
 }
 
@@ -790,6 +822,8 @@ function roadsGround(
   | {
       readonly over: (position: LatLng) => number;
       readonly under: (position: LatLng) => number;
+      /** The highest road that is not over `maxM`. */
+      readonly heightAt: (p: EnuPoint, maxM: number) => number | undefined;
     }
   | undefined {
   const sample = ground.groundHeightM;
@@ -809,6 +843,7 @@ function roadsGround(
       const road = index.lowestAt(ground.frame.toEnu(position));
       return road !== undefined && !(here <= road) ? road : here;
     },
+    heightAt: (p, maxM) => index.highestAt(p, maxM),
   };
 }
 

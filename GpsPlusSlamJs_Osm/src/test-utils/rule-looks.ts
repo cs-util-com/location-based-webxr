@@ -67,6 +67,8 @@ export function ruleLook(
     sidewalk: d.sidewalk ^ delta,
     defaultRoad: d.defaultRoad ^ delta,
     markings: d.markings ^ delta,
+    trackBed: d.trackBed ^ delta,
+    trackRail: d.trackRail ^ delta,
     barriers: remapped(d.barriers, delta),
     barrierMaterials: remapped(d.barrierMaterials, delta),
     trees: remapped(d.trees, delta),

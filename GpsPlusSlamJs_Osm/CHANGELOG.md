@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Railway tracks are drawn** (`mesh`): `buildCity` with roads also draws the
+  tracks in use above the ground, a ballast bed with two rails, a tram's rails
+  in the street, in the chunks of the roads. `roads: { tracks: false }` leaves
+  them out, `City.trackCount` counts them. A colour scheme must name two more
+  colours, `trackBed` and `trackRail`.
 - **`metresPerDegreeAt(latDeg)`** (`spatial`, also as
   `osm-h3/spatial/metres-per-degree`): metres per degree of latitude and of
   longitude on the WGS84 ellipsoid.

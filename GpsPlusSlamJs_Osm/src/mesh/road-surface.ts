@@ -22,8 +22,11 @@ import { minMaxOf } from "../utils/min-max.js";
 
 /** The road ground at a point in plan, or undefined off every road. */
 export interface RoadGround {
-  /** The highest ground of the ribbons covering `p` (for paint on them). */
-  highestAt(p: EnuPoint): number | undefined;
+  /**
+   * The highest ground of the ribbons covering `p` (for paint on them), of
+   * those not over `maxM` when that is given.
+   */
+  highestAt(p: EnuPoint, maxM?: number): number | undefined;
   /** The lowest ground of the ribbons covering `p` (for squares under them). */
   lowestAt(p: EnuPoint): number | undefined;
 }
@@ -65,8 +68,8 @@ export function roadGroundIndex(ribbons: readonly RoadRibbon[]): RoadGround {
     return out;
   };
   return {
-    highestAt(p) {
-      const hs = heightsAt(p);
+    highestAt(p, maxM = Number.POSITIVE_INFINITY) {
+      const hs = heightsAt(p).filter((h) => h <= maxM);
       return hs.length === 0 ? undefined : minMaxOf(hs)[1];
     },
     lowestAt(p) {
