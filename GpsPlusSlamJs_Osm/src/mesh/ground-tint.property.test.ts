@@ -509,14 +509,15 @@ describe("buildGroundTint with parcels, properties", () => {
   // less than the 8e-4 scale between two frames 5 km apart, so an axis
   // chosen by lengths in the build frame turns 90 degrees from one window to
   // the next and every parcel in the overlap changes. Here the east-west
-  // edges are about 0.07 m longer in this frame (the test's degree sizes
-  // differ a little from the frame's), but 0.8 m shorter in the far one.
+  // edges are 0.40 m longer than the north-south ones in this frame (1000.10
+  // against 999.70 m), but 0.45 m shorter in the far one (999.26 against
+  // 999.71 m).
   it("cuts a near-square field the same in overlapping windows with frames 5 km apart", () => {
     const { compared, differ } = overlapDiffer([
-      { x: -500, y: -501.7 },
-      { x: 500.1, y: -501.7 },
-      { x: 500.1, y: 501.7 },
-      { x: -500, y: 501.7 },
+      { x: -500, y: -499.85 },
+      { x: 500.1, y: -499.85 },
+      { x: 500.1, y: 499.85 },
+      { x: -500, y: 499.85 },
     ]);
     expect(compared).toBeGreaterThan(5000);
     expect(differ).toBe(0);
