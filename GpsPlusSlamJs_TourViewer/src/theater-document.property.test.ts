@@ -91,7 +91,9 @@ const seconds = (max: number) =>
   fc.oneof(
     // Whole ones, so that takes touch.
     fc.integer({ min: 1, max }),
-    fc.double({ min: 0.3, max, noNaN: true }),
+    // Of 1/64 s, which add up without rounding: the prototype takes an overlap
+    // of a billionth of a second for one, and the document does not.
+    fc.integer({ min: 20, max: max * 64 }).map((n) => n / 64),
   );
 const record: fc.Arbitrary<Edit> = fc.record({
   do: fc.constant("record" as const),
