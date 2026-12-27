@@ -25,7 +25,9 @@ Meggen, Park Slope and Heidelberg across that whole range.
     them, for paint.
   - `RoadGround.lowestAt(p: EnuPoint): number | undefined` - the lowest, for
     squares.
-  - The last two return `undefined` off every road; the caller then takes the
+  - `RoadGround.highestIn(low, high)` - `highestAt` for the points of one box,
+    faster, or `undefined` when no road there has a height near the box's.
+  - `highestAt` and `lowestAt` return `undefined` off every road; the caller then takes the
     ground.
 - "Ground" here is the ribbon's mesh height at `p` minus the ribbon's own
   `liftM`, so the caller adds its own lift and the layer order (squares,

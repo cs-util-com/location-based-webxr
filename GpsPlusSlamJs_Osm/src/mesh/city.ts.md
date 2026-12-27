@@ -140,9 +140,10 @@ mitreLimit? }`:
   - **Open over a street or track it has no headroom for** (2 m). Railway viaducts in
     a flat height model lie hardly over the streets they cross, and a surface
     there would cover them. Of what the surfaces have under them at ten places,
-    between none and nine tenths is such a street. A street is known only where
-    the cell that draws the bridge has it.
-    A road or track opens nothing where it leads onto the bridge, nor one that lies over
+    between none and nine tenths is such a street. A caller that
+    builds cell by cell hands in the streets and tracks of the others (`streets`).
+    A road or track opens nothing where it leads onto the bridge or runs from one of its
+    ways to the next, nor one that lies over
     the surface, as a road along the bank does at the bridge's end.
   - At 1.5, 2, 2.5 and 4 m of headroom 8, 13, 15 and 19 % of the surfaces in
     Cologne open, and 1, 2, 2 and 7 % in Prague. 2 m is what a person needs, and

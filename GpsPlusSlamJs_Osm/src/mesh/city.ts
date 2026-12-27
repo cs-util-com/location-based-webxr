@@ -51,6 +51,7 @@ import {
 import { buildPedestrianAreas } from "./pedestrian-areas.js";
 import {
   buildRailTracks,
+  type BuildRailTracksOptions,
   isRailTrack,
   type RailTrackPart,
 } from "./rail-tracks.js";
@@ -69,12 +70,18 @@ import {
 import {
   isBridgeOutline,
   isBridgeWay,
+  nodesAmong,
   withBridgeDecks,
 } from "./bridge-decks.js";
 import {
+  BRIDGE_REACH_M,
+  boxOf,
   buildBridgeSurfaces,
+  nearestOn,
+  segmentsOf,
   SURFACE_DROP_M,
   TRACK_WIDTH_M,
+  type DeckLine,
 } from "./bridge-surfaces.js";
 import type { GroundHeights } from "./ground-for.js";
 import type { MeshData } from "./mesh-data.js";
@@ -127,6 +134,12 @@ export interface CityOptions {
    * is skipped.
    */
   readonly skip?: (key: OsmFeatureKey) => boolean;
+  /**
+   * Roads and tracks that another build of the same city draws and `features` lacks. A
+   * low bridge is open over them as over its own streets; nothing else reads
+   * them (`streetsBeyond`).
+   */
+  readonly streets?: readonly OsmFeature[];
   /**
    * Also build the roads and paths (`buildRoads`: ribbons draped per vertex
    * on the ground, tunnels and highway areas left out), chunked and
@@ -456,6 +469,7 @@ export function buildCity(
           window: options.window,
           markings: roadPartOn(options.roads, "markings"),
           tracks: roadPartOn(options.roads, "tracks"),
+          streets: options.streets ?? [],
         });
   const furniture = cityFurniture(all, ground, options, inside).filter(
     (f) => !skipped(f.key),
@@ -740,6 +754,7 @@ function cityRoads(
     readonly window: Bbox;
     readonly markings: boolean;
     readonly tracks: boolean;
+    readonly streets: readonly OsmFeature[];
   },
 ): CityRoads {
   const { inside, skipped, tagsByKey, colours, looks } = context;
@@ -756,12 +771,17 @@ function cityRoads(
   const allRibbons = buildRoads(all, ground);
   const bridges = new Set(
     all
-      .filter((f) => isBridgeWay(f) || ground.heightFor?.(f) !== undefined)
+      .filter(
+        (f) =>
+          isBridgeWay(f) ||
+          ((isRoad(f) || isRailTrack(f)) &&
+            ground.heightFor?.(f) !== undefined),
+      )
       .map(featureKey),
   );
   const ribbons = kept(allRibbons);
   const rankStepM = ground.rankStepM ?? ROAD_RANK_STEP_M;
-  const onRoads = roadsGround(allRibbons, ground, bridges);
+  const onRoads = roadsGround(allRibbons, ground, bridges, context);
   const areas = context.markings
     ? kept(
         buildPedestrianAreas(all, {
@@ -772,21 +792,23 @@ function cityRoads(
         }),
       )
     : [];
-  const allTracks = context.tracks
-    ? buildRailTracks(all, {
-        ...ground,
-        ...(onRoads && { roadHeightsAt: onRoads.heightsAt }),
-      })
-    : [];
-  const isLanding = landingsOf(all, bridges, ground.frame);
-  const onTracks = tracksOnLand(allTracks, bridges);
-  const streetAt = (p: EnuPoint): number | undefined => {
-    const street = Math.max(
-      onRoads?.onLand(p) ?? -Infinity,
-      onTracks.highestAt(p) ?? -Infinity,
-    );
-    return street === -Infinity || isLanding(p) ? undefined : street;
-  };
+  const tracksOf = (
+    from: readonly OsmFeature[],
+    roads?: BuildRailTracksOptions["roadHeightsAt"],
+  ): RailTrackPart[] =>
+    context.tracks
+      ? buildRailTracks(from, {
+          ...ground,
+          ...(roads && { roadHeightsAt: roads }),
+        })
+      : [];
+  const allTracks = tracksOf(all, onRoads?.heightsAt);
+  const beyond = context.streets.filter(
+    (f) => ground.heightFor?.(f) === undefined,
+  );
+  const isLanding = landingsOf([...all, ...beyond], bridges, ground.frame);
+  const streetsBeyond = roadGroundIndex(buildRoads(beyond, ground));
+  const onTracks = tracksOnLand([...allTracks, ...tracksOf(beyond)], bridges);
   const surfaces =
     onRoads === undefined
       ? []
@@ -801,7 +823,13 @@ function cityRoads(
               isBridgeOutline(feature) &&
               ground.heightFor?.(feature) !== undefined,
           }),
-        ]).map(({ mesh }) => bridgePlate(mesh, streetAt));
+        ]).map(({ mesh }) =>
+          bridgePlate(
+            mesh,
+            [onRoads.onLand, streetsBeyond, onTracks],
+            isLanding,
+          ),
+        );
   const zebras = context.markings
     ? kept(
         buildRoadMarkings(all, {
@@ -867,38 +895,52 @@ const LOOK_STEP_M = 2;
 
 /**
  * Whether a point is where a road leads onto a bridge: within half its width,
- * and one look more, of the node it shares with that. There it is no street
- * under the bridge, though the land beside its middle can be lower than that.
+ * and one look more, of the node it shares with that, or of the stretch
+ * between two such nodes of one bridge. There it is no street under the
+ * bridge, though the land beside its middle can be lower than that.
  */
 function landingsOf(
   all: readonly OsmFeature[],
   bridges: ReadonlySet<OsmFeatureKey>,
   frame: EnuFrame,
 ): (p: EnuPoint) => boolean {
-  const nodesOf = (feature: OsmFeature) =>
-    feature.type === "way" ? feature.geometry : [];
-  const keyOf = ({ lat, lng }: LatLng) => `${lat},${lng}`;
-  const carried = new Set(
-    all
-      .filter((f) => bridges.has(featureKey(f)))
-      .flatMap(nodesOf)
-      .map(keyOf),
-  );
-  const roads = all.filter(
-    (f) => (isRoad(f) || isRailTrack(f)) && !bridges.has(featureKey(f)),
-  );
-  const landings = roads.flatMap((road) =>
-    nodesOf(road)
-      .filter((node) => carried.has(keyOf(node)))
-      .map((node) => ({
-        ...frame.toEnu(node),
-        reach:
-          (isRoad(road) ? roadWidthM(road.tags) : TRACK_WIDTH_M) / 2 +
-          LOOK_STEP_M,
-      })),
-  );
+  const ways = all.filter((f) => f.type === "way");
+  const isCarried = nodesAmong(ways.filter((f) => bridges.has(featureKey(f))));
+  const landings: { readonly line: DeckLine; readonly reach: number }[] = [];
+  for (const road of ways) {
+    const isTrack = isRailTrack(road);
+    if (!(isTrack || isRoad(road)) || bridges.has(featureKey(road))) continue;
+    const at = road.geometry.flatMap((node, i) => (isCarried(node) ? [i] : []));
+    const widthM = isRoad(road) ? roadWidthM(road.tags) : TRACK_WIDTH_M;
+    const reach = widthM / 2 + LOOK_STEP_M;
+    at.forEach((from, k) => {
+      const points = road.geometry
+        .slice(from, (at[k + 1] ?? from) + 1)
+        .map((node) => frame.toEnu(node));
+      const length = segmentsOf(points).reduce(
+        (sum, [a, b]) => sum + Math.hypot(b.x - a.x, b.y - a.y),
+        0,
+      );
+      // FARTHER APART they are the two ends of a street that passes under.
+      const line = length > BRIDGE_REACH_M ? points.slice(0, 1) : points;
+      landings.push({ line: lineThrough(line), reach });
+    });
+  }
   return (p) =>
-    landings.some(({ x, y, reach }) => Math.hypot(x - p.x, y - p.y) < reach);
+    landings.some(
+      ({ line, reach }) => nearestOn([line], p, reach) !== undefined,
+    );
+}
+
+/** A line, or one point, to look for the nearest point of. */
+function lineThrough(line: readonly EnuPoint[]): DeckLine {
+  const points = line.map((p) => ({ p, height: 0, isJoint: false }));
+  const [first] = points;
+  const segments = segmentsOf(points);
+  return {
+    segments: segments.length > 0 ? segments : [[first!, first!]],
+    box: boxOf(line),
+  };
 }
 
 /**
@@ -908,7 +950,8 @@ function landingsOf(
  */
 function bridgePlate(
   mesh: MeshData,
-  streetAt: (p: EnuPoint) => number | undefined,
+  streets: readonly RoadGround[],
+  isLanding: (p: EnuPoint) => boolean,
 ): MeshData {
   const { positions, indices } = mesh;
   const cornerOf = (i: number) => ({
@@ -919,6 +962,18 @@ function bridgePlate(
   /** Looks at the triangle on a lattice along its two edges at `a`. */
   const isClear = (a: number, b: number, c: number): boolean => {
     const [p, q, r] = [cornerOf(a), cornerOf(b), cornerOf(c)];
+    const [low, high] = [Math.min, Math.max].map((of) => ({
+      x: of(p.x, q.x, r.x),
+      y: of(p.y, q.y, r.y),
+      height: of(p.height, q.height, r.height),
+    })) as [typeof p, typeof p];
+    // MOST OF A BRIDGE lies over no street, or far over it.
+    const near = streets.flatMap(
+      (street) =>
+        street.highestIn({ ...low, height: low.height - HEADROOM_M }, high) ??
+        [],
+    );
+    if (near.length === 0) return true;
     const [m, n] = [q, r].map((to) =>
       Math.max(1, Math.ceil(Math.hypot(to.x - p.x, to.y - p.y) / LOOK_STEP_M)),
     ) as [number, number];
@@ -927,10 +982,12 @@ function bridgePlate(
         const [v, w] = [i / m, j / n];
         const at = (axis: "x" | "y" | "height") =>
           p[axis] + v * (q[axis] - p[axis]) + w * (r[axis] - p[axis]);
-        const street = streetAt({ x: at("x"), y: at("y") });
-        // NOT A ROAD OVER IT: one along the bank crosses the bridge's end.
-        const room = street === undefined ? Infinity : at("height") - street;
-        if (room > 0 && room < HEADROOM_M) return false;
+        const here = { x: at("x"), y: at("y") };
+        for (const streetAt of near) {
+          // NOT A ROAD OVER IT: one along the bank crosses the bridge's end.
+          const room = at("height") - (streetAt(here) ?? Infinity);
+          if (room > 0 && room < HEADROOM_M && !isLanding(here)) return false;
+        }
       }
     }
     return true;
@@ -959,6 +1016,7 @@ function roadsGround(
   ribbons: readonly RoadRibbon[],
   ground: BuildRoadsOptions,
   bridges: ReadonlySet<OsmFeatureKey>,
+  asking: { readonly markings: boolean; readonly tracks: boolean },
 ):
   | {
       readonly over: (position: LatLng) => number;
@@ -968,12 +1026,13 @@ function roadsGround(
         p: EnuPoint,
         track: OsmFeatureKey,
       ) => readonly number[];
-      /** The highest road that is on no bridge. */
-      readonly onLand: (p: EnuPoint) => number | undefined;
+      /** The roads that are on no bridge. */
+      readonly onLand: RoadGround;
     }
   | undefined {
   const sample = ground.groundHeightM;
-  if (sample === undefined) return undefined;
+  const isAsked = asking.markings || asking.tracks || bridges.size > 0;
+  if (sample === undefined || !isAsked) return undefined;
   const index = roadGroundIndex(ribbons);
   const onLand =
     bridges.size === 0
@@ -994,7 +1053,7 @@ function roadsGround(
     },
     heightsAt: (p, track) =>
       (bridges.has(track) ? onBridges : onLand).heightsAt(p),
-    onLand: (p) => onLand.highestAt(p),
+    onLand,
   };
 }
 

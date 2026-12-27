@@ -27,6 +27,32 @@ function way(id: number, highway: string, points: [number, number][]) {
 }
 
 describe("roadGroundIndex", () => {
+  it("tells whether a road is near a box, and near its height", () => {
+    // WHY: most of a bridge lies high over its streets, and looking at each
+    // point of it took half the time of the bridge.
+    const [ribbon] = buildRoads(
+      [
+        way(1, "residential", [
+          [-30, 0],
+          [30, 0],
+        ]),
+      ],
+      { frame, groundHeightM: () => 5 },
+    );
+    const index = roadGroundIndex([ribbon!]);
+    const box = (x: number, y: number, height: number) =>
+      index.highestIn(
+        { x, y, height },
+        { x: x + 4, y: y + 4, height: height + 2 },
+      );
+    expect(box(0, 0, 4)?.({ x: 1, y: 1 })).toBeCloseTo(5, 4);
+    expect(box(0, 0, 4)?.({ x: 1, y: 3.9 })).toBeUndefined();
+    expect(box(0, 0, 5.5)).toBeUndefined();
+    expect(box(0, 0, 2)).toBeUndefined();
+    expect(box(0, 10, 4)).toBeUndefined();
+    expect(box(-40, -5, 4)).toBeUndefined();
+  });
+
   it("answers the ground under a ribbon without its lift, nothing off it", () => {
     const ground = (p: LatLng): number => 3 + 0.1 * frame.toEnu(p).y;
     const ribbons = buildRoads(
