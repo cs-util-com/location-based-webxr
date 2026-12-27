@@ -43,7 +43,7 @@ const AHEAD = 0.5;
 export const SURFACE_DROP_M = 0.1;
 
 /** The drawn width of a rail track's part of the deck, metres. */
-const TRACK_WIDTH_M = 3;
+export const TRACK_WIDTH_M = 3;
 
 /** A point of a deck's middle line. */
 export interface DeckPoint {

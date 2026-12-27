@@ -640,6 +640,62 @@ describe("buildCity with roads", () => {
       for (const up of underRoad) expect(up).toBeLessThan(1.1);
     });
 
+    // WHY: a flat height model lays a road bridge hardly over its track, and
+    // the rails climbed onto the bridge and ran across it.
+    it("leaves a track under a low road bridge", () => {
+      const span = { ...road, tags: { ...road.tags, bridge: "yes" } };
+      const across: OsmFeature = {
+        type: "way",
+        id: 45,
+        tags: { railway: "rail" },
+        geometry: [enu(0, -30), enu(0, 30)],
+      };
+      const highest = (track: OsmFeature): number =>
+        Math.max(
+          ...nearCrossing(
+            buildCity(
+              [span, track],
+              // The bridge from bank to bank at 0.3 m, the land under it at 0.
+              { frame, groundHeightM: (p) => 0.012 * parabola(1)(p) },
+              { window: W, roads: true },
+            ),
+            unpacked(DEFAULT_ROAD_COLOURS.trackRail),
+          ).map((v) => v.up),
+        );
+      expect(highest(across)).toBeCloseTo(0.08, 2);
+    });
+
+    // WHY: near its banks each way of a bridge goes back to its own height, and
+    // a tram's rails would sink into the road they share the bridge with.
+    it("lays a tram on the road of its bridge", () => {
+      const tram: OsmFeature = {
+        type: "way",
+        id: 46,
+        tags: { railway: "tram", bridge: "yes" },
+        geometry: [enu(-8, 1), enu(8, 1)],
+      };
+      const span = {
+        ...road,
+        tags: { ...road.tags, bridge: "yes" },
+        geometry: [enu(-8, 0), enu(8, 0)],
+      };
+      // The banks are 0.3 m higher at the road than at the tram.
+      const banks = (p: { lat: number; lng: number }): number => {
+        const { x, y } = frame.toEnu(p);
+        return Math.abs(x) > 7.9 && y < 0.2 ? 0.3 : 0;
+      };
+      const ends = nearCrossing(
+        buildCity(
+          [span, tram],
+          { frame, groundHeightM: banks },
+          { window: W, roads: true },
+        ),
+        unpacked(DEFAULT_ROAD_COLOURS.trackRail),
+      ).filter(({ x }) => Math.abs(x) > 7.9);
+      expect(ends).toHaveLength(8);
+      for (const { up } of ends) expect(up).toBeCloseTo(0.335, 2);
+    });
+
     it("keeps a square under a road that crosses it", () => {
       const square: OsmFeature = {
         type: "way",

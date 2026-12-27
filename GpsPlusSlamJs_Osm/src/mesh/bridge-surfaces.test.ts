@@ -294,6 +294,61 @@ describe("the ways side by side on a bridge", () => {
     }
   });
 
+  it("leave a railway free that they would lie on", () => {
+    // WHY: rails came up through the surface of a bridge hardly over them.
+    const low = (p: LatLng): number => (river(p) > 0 ? 1 : 0);
+    const pair = [across(ROAD, 0), across(ROAD, 9)];
+    const line: Points = [
+      [30, -80],
+      [30, 80],
+    ];
+    const surfaceAt = (x: number, extra: OsmFeature[], ground = low) =>
+      Math.max(...heightsOver(drawn([...pair, ...extra], ground), x, 4.5));
+    expect(surfaceAt(30, [])).toBeCloseTo(0.9, 1);
+    for (const railway of ["rail", "tram"]) {
+      const track = way({ railway }, line);
+      expect(surfaceAt(30, [track])).toBeLessThan(0.1);
+      expect(surfaceAt(60, [track])).toBeCloseTo(0.9, 1);
+      // With room to pass it stays closed.
+      expect(surfaceAt(30, [track], river)).toBeCloseTo(9.9, 1);
+    }
+  });
+
+  it("reach the banks, where a track leads onto the bridge", () => {
+    const pair = [across(TRAM, 0), across(TRAM, 6)];
+    const tracks = [0, 6].flatMap((y) =>
+      [-1, 1].map((end) =>
+        way({ railway: "tram" }, [
+          [100 * end, y],
+          [160 * end, y],
+        ]),
+      ),
+    );
+    /** Land that tilts across the tracks, so an edge of each lies low. */
+    const tilted = (p: LatLng): number =>
+      river(p) + (river(p) > 0 ? 0.2 * frame.toEnu(p).y : 0);
+    const meshes = drawn([...pair, ...tracks], tilted);
+    for (const x of [-99.5, -97, 97, 99.5]) {
+      expect(heightsOver(meshes, x, 3), `at ${x}`).not.toEqual([]);
+    }
+  });
+
+  it("keep their height beside a monorail, and do not reach to it", () => {
+    // WHY: its beam hangs at a height of its own, and nobody walks to it.
+    const road = across(ROAD, 0);
+    const beam = across({ railway: "monorail", bridge: "yes" }, 7);
+    const alone = withBridgeDecks({ frame, groundHeightM: uneven }, [road]);
+    const both = withBridgeDecks({ frame, groundHeightM: uneven }, [
+      road,
+      beam,
+    ]);
+    const middle = (ground: typeof both, one: OsmFeature, y: number) =>
+      ground.heightFor!(one)!(at(0, y));
+    expect(middle(both, road, 0)).toBe(middle(alone, road, 0));
+    expect(middle(both, beam, 7)).toBeCloseTo(12, 2);
+    expect(heightsOver(drawn([road, beam], uneven), 1, 4.5)).toEqual([]);
+  });
+
   it("reach the banks, where a road leads onto the bridge", () => {
     // WHY: that road has no headroom under the surface either, for it is on it.
     const pair = [across(ROAD, 0), across(ROAD, 9)];

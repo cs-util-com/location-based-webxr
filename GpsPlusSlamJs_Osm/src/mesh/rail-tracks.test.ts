@@ -250,8 +250,7 @@ describe("a track's height", () => {
   it("lies on the road it runs in, and not on one far over it", () => {
     const road = (heightM: number) => ({
       groundHeightM: () => 0,
-      roadHeightAt: (_p: EnuPoint, maxM: number) =>
-        heightM <= maxM ? heightM : undefined,
+      roadHeightsAt: () => [heightM],
     });
     const heights = (heightM: number): number[] =>
       vertices(rails(track({ railway: "tram" }), road(heightM))).map(
@@ -260,5 +259,73 @@ describe("a track's height", () => {
     for (const h of heights(0.3)) expect(h).toBeCloseTo(0.335, 4);
     for (const h of heights(6)) expect(h).toBeCloseTo(0.035, 4);
     for (const h of heights(-0.3)) expect(h).toBeCloseTo(0.035, 4);
+  });
+
+  // Why this test matters: a piece of track may hang 12 cm over a dip, and a
+  // bed that does so on a level crossing covers the edges of the street. A road
+  // can also lie under the ground, for it is straight between its points.
+  it("keeps the bed under a road that crosses it, also in a dip", () => {
+    const dip = ({ x }: EnuPoint): number => 0.1 * Math.min(1, (x / 12) ** 2);
+    const inRoad = ({ x }: EnuPoint): boolean => Math.abs(x) <= 3;
+    const line = track({ railway: "rail" }, [
+      [-30, 0],
+      [30, 0],
+    ]);
+    const highest = (sunkM: number, roads: boolean, reach = 3): number => {
+      const [bed] = buildRailTracks([line], {
+        frame,
+        groundHeightM: (p) => dip(frame.toEnu(p)),
+        ...(roads && {
+          roadHeightsAt: (p: EnuPoint) => (inRoad(p) ? [dip(p) - sunkM] : []),
+        }),
+      });
+      // Along the bed, where the road lies: how far it is over that.
+      const at = vertices(bed!.mesh).filter(({ y }) => y > 0);
+      const over = [-1, -0.5, 0, 0.5, 1].map((share) => {
+        const x = share * reach;
+        const b = at.findIndex((v) => v.x >= x);
+        const [from, to] = [at[b - 1]!, at[b]!];
+        const t = (x - from.x) / (to.x - from.x);
+        return from.h + (to.h - from.h) * t - (dip({ x, y: 0 }) - sunkM);
+      });
+      return Math.max(...over);
+    };
+    expect(highest(0, false)).toBeGreaterThan(0.05);
+    // A road's own lift is 0 or more.
+    expect(highest(0, true)).toBeLessThan(0);
+    // At a sunken road's own edge the last 1.5 m may not reach down to it.
+    expect(highest(0.2, true, 1.5)).toBeLessThan(0);
+  });
+
+  // Why this test matters: a bed is lifted onto a ridge that runs along it, and
+  // that would lift it over the street that crosses there.
+  it("is not lifted over a road by a ridge along the track", () => {
+    const ridge = ({ y }: EnuPoint): number =>
+      0.3 * Math.max(0, 1 - Math.abs(y));
+    const bed = (roads: boolean): number[] =>
+      vertices(
+        buildRailTracks([track({ railway: "rail" })], {
+          frame,
+          groundHeightM: (p) => ridge(frame.toEnu(p)),
+          ...(roads && { roadHeightsAt: (p: EnuPoint) => [ridge(p)] }),
+        })[0]!.mesh,
+      ).map(({ h }) => h);
+    expect(Math.min(...bed(false))).toBeGreaterThan(0.2);
+    expect(Math.max(...bed(true))).toBeLessThan(0);
+  });
+
+  // Why this test matters: the surface of a bridge asks what ground a track
+  // takes, and a tram's two rails alone would leave most of it out.
+  it("says which strip of ground it takes, with a bed or without", () => {
+    for (const railway of ["rail", "tram"]) {
+      const { covers } = buildRailTracks([track({ railway })], {
+        frame,
+        groundHeightM: () => 4,
+      }).at(-1)!;
+      const at = vertices(covers());
+      expect(Math.max(...at.map(({ y }) => y))).toBeCloseTo(1.5175, 3);
+      expect(Math.min(...at.map(({ y }) => y))).toBeCloseTo(-1.5175, 3);
+      for (const { h } of at) expect(h).toBeCloseTo(4, 4);
+    }
   });
 });

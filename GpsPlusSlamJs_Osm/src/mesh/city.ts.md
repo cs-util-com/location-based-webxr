@@ -83,7 +83,8 @@ fallbackBuildings }`. `fallbackBuildings` counts the
     in addition when the parts that fill it lie beyond; a barrier drawn
     without the gap of a gate beyond; a crossing or square at another height
     when the road beyond is not known (a square built apart, from the roads
-    of all downloads and with `skip` true for the rest, is right); the wall tone of a podium whose tower
+    of all downloads and with `skip` true for the rest, is right); a tram's
+    rails on the ground when their street is not known; the wall tone of a podium whose tower
     lies beyond, since the tower rule reads the tallest volume it knows. Nothing is missing and nothing is drawn
     twice, provided every cell uses one `window`.
 - `buildCityGroundTint(features, { frame }, { window, colours?, looks?, parcels?, builtUpGround? })
@@ -136,12 +137,12 @@ mitreLimit? }`:
     ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)) and its mapped outline, in
     the colour of a road without a class, with an underside. The outline lies
     20 cm and the parts 10 cm under the ways.
-  - **Open over a street it has no headroom for** (2 m). Railway viaducts in
+  - **Open over a street or track it has no headroom for** (2 m). Railway viaducts in
     a flat height model lie hardly over the streets they cross, and a surface
     there would cover them. Of what the surfaces have under them at ten places,
     between none and nine tenths is such a street. A street is known only where
     the cell that draws the bridge has it.
-    A road opens nothing where it leads onto the bridge, nor one that lies over
+    A road or track opens nothing where it leads onto the bridge, nor one that lies over
     the surface, as a road along the bank does at the bridge's end.
   - At 1.5, 2, 2.5 and 4 m of headroom 8, 13, 15 and 19 % of the surfaces in
     Cologne open, and 1, 2, 2 and 7 % in Prague. 2 m is what a person needs, and

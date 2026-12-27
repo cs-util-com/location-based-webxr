@@ -22,11 +22,10 @@ import { minMaxOf } from "../utils/min-max.js";
 
 /** The road ground at a point in plan, or undefined off every road. */
 export interface RoadGround {
-  /**
-   * The highest ground of the ribbons covering `p` (for paint on them), of
-   * those not over `maxM` when that is given.
-   */
-  highestAt(p: EnuPoint, maxM?: number): number | undefined;
+  /** The ground of every ribbon covering `p`. */
+  heightsAt(p: EnuPoint): readonly number[];
+  /** The highest ground of the ribbons covering `p` (for paint on them). */
+  highestAt(p: EnuPoint): number | undefined;
   /** The lowest ground of the ribbons covering `p` (for squares under them). */
   lowestAt(p: EnuPoint): number | undefined;
 }
@@ -52,7 +51,9 @@ interface PlanTriangle {
  * lift is not finite is skipped, so one bad way cannot poison its
  * neighbours.
  */
-export function roadGroundIndex(ribbons: readonly RoadRibbon[]): RoadGround {
+export function roadGroundIndex(
+  ribbons: readonly Pick<RoadRibbon, "mesh" | "liftM">[],
+): RoadGround {
   const cells = new Map<string, PlanTriangle[]>();
   for (const ribbon of ribbons) {
     if (!Number.isFinite(ribbon.liftM)) continue;
@@ -68,8 +69,9 @@ export function roadGroundIndex(ribbons: readonly RoadRibbon[]): RoadGround {
     return out;
   };
   return {
-    highestAt(p, maxM = Number.POSITIVE_INFINITY) {
-      const hs = heightsAt(p).filter((h) => h <= maxM);
+    heightsAt,
+    highestAt(p) {
+      const hs = heightsAt(p);
       return hs.length === 0 ? undefined : minMaxOf(hs)[1];
     },
     lowestAt(p) {
@@ -105,7 +107,9 @@ function span(values: readonly [number, number, number]): [number, number] {
 }
 
 /** The ribbon's triangles in plan, its lift taken off (mesh z is -north). */
-function planTriangles(ribbon: RoadRibbon): PlanTriangle[] {
+function planTriangles(
+  ribbon: Pick<RoadRibbon, "mesh" | "liftM">,
+): PlanTriangle[] {
   const { positions, indices } = ribbon.mesh;
   const out: PlanTriangle[] = [];
   for (let t = 0; t + 2 < indices.length; t += 3) {

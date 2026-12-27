@@ -41,9 +41,12 @@ ground's height where it leaves the land and runs straight in between.
 4. An end nothing leads to stays level with the rest. A deck nothing leads to
    at all is held at its own ends; one without ends, a closed loop, stays on
    the ground.
-5. **Ways side by side on one bridge** then take one height
+5. **A monorail is a deck of its own**: one beam. It takes no height from the
+   ways beside it and gives them none, and no wall, railing or lamp lies on it.
+   A mapped outline that holds one does.
+6. **Ways side by side on one bridge** then take one height
    ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)).
-6. Ground without a known height holds and pushes nothing: the deck goes on
+7. Ground without a known height holds and pushes nothing: the deck goes on
    over it.
 
 ## What follows a deck

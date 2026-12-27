@@ -20,6 +20,8 @@ rankStepM? }`. `heightFor?` lifts what a bridge carries ([`ground-for.ts`](groun
   - `rankStepM` (default `ROAD_RANK_STEP_M` = 0.005 m): the lift between two
     road classes. Must be finite and at least 0, else `RangeError`; 0 puts every
     road on the ground.
+- `dedupe(points)` - the points without those within a micrometre of the last
+  one kept; inside `mesh/` only.
 - `roadRank(tags) → 0 | 1 | 2 | 3` - the class order: paths (footway, path,
   steps, pedestrian, cycleway, bridleway, platform) 0, `track` / `service` 1,
   `residential` / `living_street` / `unclassified` 2, everything else 3.

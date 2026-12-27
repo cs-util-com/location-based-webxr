@@ -51,11 +51,11 @@ import {
 import { buildPedestrianAreas } from "./pedestrian-areas.js";
 import {
   buildRailTracks,
-  type BuildRailTracksOptions,
+  isRailTrack,
   type RailTrackPart,
 } from "./rail-tracks.js";
 import { buildRoadMarkings } from "./road-markings.js";
-import { roadGroundIndex } from "./road-surface.js";
+import { roadGroundIndex, type RoadGround } from "./road-surface.js";
 import {
   ROAD_RANK_STEP_M,
   buildRoads,
@@ -71,7 +71,11 @@ import {
   isBridgeWay,
   withBridgeDecks,
 } from "./bridge-decks.js";
-import { buildBridgeSurfaces, SURFACE_DROP_M } from "./bridge-surfaces.js";
+import {
+  buildBridgeSurfaces,
+  SURFACE_DROP_M,
+  TRACK_WIDTH_M,
+} from "./bridge-surfaces.js";
 import type { GroundHeights } from "./ground-for.js";
 import type { MeshData } from "./mesh-data.js";
 import { shellRandFor } from "./shell-rand.js";
@@ -686,17 +690,19 @@ function roadPartOn(
   return !(typeof roads === "object" && roads?.[part] === false);
 }
 
-/** The tracks, in the roads they run in where those are over the ground. */
-function tracksOnRoads(
-  all: readonly OsmFeature[],
-  ground: BuildRoadsOptions,
-  roadHeightAt: BuildRailTracksOptions["roadHeightAt"],
-): RailTrackPart[] {
-  return buildRailTracks(all, {
-    ...ground,
-    ...(roadHeightAt === undefined ? {} : { roadHeightAt }),
-  });
-}
+/** The ground of the tracks that are on no bridge, to be asked under one. */
+const tracksOnLand = (
+  tracks: readonly RailTrackPart[],
+  bridges: ReadonlySet<OsmFeatureKey>,
+): RoadGround =>
+  roadGroundIndex(
+    tracks
+      .filter(
+        ({ part, feature }) =>
+          bridges.size > 0 && part === "rails" && !bridges.has(feature),
+      )
+      .map(({ covers }) => ({ mesh: covers(), liftM: 0 })),
+  );
 
 interface CityRoads {
   readonly roads: MeshChunk[];
@@ -766,10 +772,20 @@ function cityRoads(
         }),
       )
     : [];
+  const allTracks = context.tracks
+    ? buildRailTracks(all, {
+        ...ground,
+        ...(onRoads && { roadHeightsAt: onRoads.heightsAt }),
+      })
+    : [];
   const isLanding = landingsOf(all, bridges, ground.frame);
+  const onTracks = tracksOnLand(allTracks, bridges);
   const streetAt = (p: EnuPoint): number | undefined => {
-    const street = onRoads?.onLand(p);
-    return street === undefined || isLanding(p) ? undefined : street;
+    const street = Math.max(
+      onRoads?.onLand(p) ?? -Infinity,
+      onTracks.highestAt(p) ?? -Infinity,
+    );
+    return street === -Infinity || isLanding(p) ? undefined : street;
   };
   const surfaces =
     onRoads === undefined
@@ -795,9 +811,7 @@ function cityRoads(
         }),
       )
     : [];
-  const tracks = context.tracks
-    ? kept(tracksOnRoads(all, ground, onRoads?.heightAt))
-    : [];
+  const tracks = kept(allTracks);
   // One colour per item and look; look 0 is `colours`.
   const painted = [
     ...[...ribbons, ...areas].map((item) => {
@@ -870,13 +884,17 @@ function landingsOf(
       .flatMap(nodesOf)
       .map(keyOf),
   );
-  const roads = all.filter((f) => isRoad(f) && !bridges.has(featureKey(f)));
+  const roads = all.filter(
+    (f) => (isRoad(f) || isRailTrack(f)) && !bridges.has(featureKey(f)),
+  );
   const landings = roads.flatMap((road) =>
     nodesOf(road)
       .filter((node) => carried.has(keyOf(node)))
       .map((node) => ({
         ...frame.toEnu(node),
-        reach: roadWidthM(road.tags) / 2 + LOOK_STEP_M,
+        reach:
+          (isRoad(road) ? roadWidthM(road.tags) : TRACK_WIDTH_M) / 2 +
+          LOOK_STEP_M,
       })),
   );
   return (p) =>
@@ -945,8 +963,11 @@ function roadsGround(
   | {
       readonly over: (position: LatLng) => number;
       readonly under: (position: LatLng) => number;
-      /** The highest road that is not over `maxM`. */
-      readonly heightAt: (p: EnuPoint, maxM: number) => number | undefined;
+      /** The roads a track can lie in: those on bridges only for one of these. */
+      readonly heightsAt: (
+        p: EnuPoint,
+        track: OsmFeatureKey,
+      ) => readonly number[];
       /** The highest road that is on no bridge. */
       readonly onLand: (p: EnuPoint) => number | undefined;
     }
@@ -958,6 +979,9 @@ function roadsGround(
     bridges.size === 0
       ? index
       : roadGroundIndex(ribbons.filter((r) => !bridges.has(r.feature)));
+  const onBridges = roadGroundIndex(
+    ribbons.filter((r) => bridges.has(r.feature)),
+  );
   return {
     over: (position) => {
       const p = ground.frame.toEnu(position);
@@ -968,7 +992,8 @@ function roadsGround(
       const road = index.lowestAt(ground.frame.toEnu(position));
       return road !== undefined && !(here <= road) ? road : here;
     },
-    heightAt: (p, maxM) => index.highestAt(p, maxM),
+    heightsAt: (p, track) =>
+      (bridges.has(track) ? onBridges : onLand).heightsAt(p),
     onLand: (p) => onLand.highestAt(p),
   };
 }

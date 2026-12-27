@@ -678,8 +678,8 @@ describe("a bridge between two cells", () => {
     const stairs = all.map((feature) =>
       feature === all[3] ? { ...feature, tags: { highway: "steps" } } : feature,
     );
-    // The road's far end moved so that 7 east make up for 1 north: a stamp that
-    // adds the two up would not see it.
+    // The road's far end moved 1 west for 7 north: a stamp that adds the two up
+    // with a weight would not see it.
     const slid = all.map((feature) =>
       feature === all[3] && feature.type === "way"
         ? {

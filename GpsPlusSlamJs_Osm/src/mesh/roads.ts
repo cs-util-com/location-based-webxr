@@ -443,7 +443,8 @@ function keyFraction(key: string): number {
 }
 
 /** Drops consecutive duplicates, which are what make a segment degenerate. */
-function dedupe(points: readonly EnuPoint[]): EnuPoint[] {
+/** The points without those within a micrometre of the last one kept. */
+export function dedupe(points: readonly EnuPoint[]): EnuPoint[] {
   const out: EnuPoint[] = [];
   for (const point of points) {
     const last = out[out.length - 1];

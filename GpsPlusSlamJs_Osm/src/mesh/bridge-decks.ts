@@ -50,7 +50,7 @@ import {
 } from "./enu.js";
 import type { GroundHeights, HeightAt } from "./ground-for.js";
 import { isPedestrianArea } from "./ground-tint.js";
-import { isTrackKind } from "./rail-tracks.js";
+import { isMonorail, isTrackKind } from "./rail-tracks.js";
 import { isRoad } from "./roads.js";
 import { waterBankLines } from "./water.js";
 
@@ -151,7 +151,11 @@ export function withBridgeDecks<T extends Ground>(
   const all = [...features];
   const lines = deckLines(all, frame, groundHeightM);
   if (lines.size === 0) return ground;
-  const decks = [...lines.values()];
+  // NOT A MONORAIL'S: nothing lies on a beam.
+  const beams = new Set(all.filter(isMonorail).map(featureKey));
+  const decks = [...lines].flatMap(([key, deck]) =>
+    beams.has(key) ? [] : [deck],
+  );
   const inWater = waterAmong(all);
 
   /**
@@ -195,7 +199,9 @@ export function withBridgeDecks<T extends Ground>(
 
   /** The deck pieces a feature lies on, when only certain ones carry it. */
   const ownLines = (feature: OsmFeature): readonly DeckLine[] | undefined => {
-    if (isBridgeOutline(feature)) return linesWithin(feature, decks, frame);
+    if (isBridgeOutline(feature)) {
+      return linesWithin(feature, [...lines.values()], frame);
+    }
     const deck = lines.get(featureKey(feature));
     return deck && [deck];
   };
@@ -353,10 +359,21 @@ function deckLines(
     }
   }
   for (const deck of connected(nodes.values())) settle(deck);
-  const level = levelDecks(
-    lines.map(({ way, line }) => ({ way, points: line.map(pointOf) })),
+  const settled = lines.map(({ way, line }) => ({
+    way,
+    points: line.map(pointOf),
+  }));
+  // A MONORAIL IS NO PART of the bridge beside it: each beam by itself.
+  const groups = [
+    settled.filter(({ way }) => !isMonorail(way)),
+    ...settled.filter(({ way }) => isMonorail(way)).map((beam) => [beam]),
+  ];
+  return new Map(
+    groups.flatMap((group) => {
+      const level = levelDecks(group);
+      return group.map(({ way }, i) => [featureKey(way), level[i]!] as const);
+    }),
   );
-  return new Map(lines.map(({ way }, i) => [featureKey(way), level[i]!]));
 }
 
 const nodesOf = (ways: readonly Way[]): Set<string> =>

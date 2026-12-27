@@ -14,6 +14,10 @@ follow yet.
   city that has any. The landing between two flights stays on the ground too.
   - A fix lets the last node of a stair take the deck's height and spreads the
     rise over the stair.
+- **A bridge that is itself a flight of stairs** (`highway=steps` with a
+  `bridge` tag) is no deck and stays on the water.
+- **5 % of the corners of mapped bridge plates** lie over 15 m from the bridge's
+  nearest way and stay down (`DECK_REACH_M`).
 - **A footbridge reached only by stairs lies at its own ends.** Where those are
   on the ground, so is the bridge. A footbridge over a street in Prague, 5 m
   up, is the clearest case in ten cities where stairs tagged as a bridge led to

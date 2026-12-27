@@ -435,6 +435,25 @@ describe("what lies on a bridge", () => {
     expect(both[1]!.groundHeightM).toBeCloseTo(8, 1);
   });
 
+  it("does not hang railings, plates and lamps on a monorail", () => {
+    // WHY: a monorail is one beam. A quay railing and a lamp in the river
+    // beside it rose to it.
+    const beam = { ...span, tags: { railway: "monorail", bridge: "yes" } };
+    const all = [water, beam];
+    const railing = way({ barrier: "fence", layer: "1" }, [
+      [-90, 4],
+      [90, 4],
+    ]);
+    const lamp = node({ highway: "street_lamp" }, 0, 3);
+    const mesh: Points = [[0, 4]];
+    expectNear(heights(beam, all, [[0, 0]]), [8]);
+    for (const thing of [railing, lamp]) {
+      expect(heights(thing, [...all, thing], mesh)).toEqual([0]);
+      const onRoad = [water, west, span, east, thing];
+      expectNear(heights(thing, onRoad, mesh), [8]);
+    }
+  });
+
   it("carries a railing that goes on far beyond the bridge", () => {
     // WHY: mapped with two points, its middle lies past the bridge's end.
     const points: Points = [

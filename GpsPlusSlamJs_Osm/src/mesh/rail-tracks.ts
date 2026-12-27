@@ -15,7 +15,12 @@ import {
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { groundFor, type GroundHeights } from "./ground-for.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
-import { isRoad, pedestrianAreaLiftM, roadMarkingLiftM } from "./roads.js";
+import {
+  dedupe,
+  isRoad,
+  pedestrianAreaLiftM,
+  roadMarkingLiftM,
+} from "./roads.js";
 
 type Way = Extract<OsmFeature, { type: "way" }>;
 
@@ -36,7 +41,7 @@ const TRACKS_IN_USE: ReadonlySet<string> = new Set([
 
 /** Metres between the rails where the map does not say (standard gauge). */
 const STANDARD_GAUGE_M = 1.435;
-/** The gauges believed, metres: a miniature railway to twice the widest. */
+/** The gauges believed, metres: from a miniature railway to over any in use. */
 const MIN_GAUGE_M = 0.3;
 const MAX_GAUGE_M = 3;
 
@@ -66,6 +71,8 @@ const RAIL_ON_BED_OVER_STREET_M = 0.055;
  */
 const BURIED_M = 0.05;
 const FLOATING_M = 0.12;
+/** The most a bed may come over the ground of a road, less than its own drop. */
+const OVER_CROSSING_M = 0.004;
 /**
  * The most a straight piece may twist from edge to edge, metres: a twisted bed
  * is two flat triangles, and one of them comes up between the rails.
@@ -86,6 +93,11 @@ const MAX_MITRE = 2;
  */
 export function isTrackKind(tags: OsmTags): boolean {
   return TRACKS_IN_USE.has(tags["railway"] ?? "");
+}
+
+/** One beam, which carries its train and nothing else. */
+export function isMonorail({ tags }: OsmFeature): boolean {
+  return tags["railway"] === "monorail";
 }
 
 /** Whether this is a track in use, at or above the surface. */
@@ -114,7 +126,7 @@ function hasBed(feature: Way): boolean {
   const { railway, embedded } = feature.tags;
   return (
     railway !== "tram" &&
-    railway !== "monorail" &&
+    !isMonorail(feature) &&
     (embedded ?? "no") === "no" &&
     !isRoad(feature)
   );
@@ -123,10 +135,13 @@ function hasBed(feature: Way): boolean {
 export interface BuildRailTracksOptions extends GroundHeights {
   readonly frame: EnuFrame;
   /**
-   * The highest road ground at a point that is not over `maxM`
-   * (`RoadGround.highestAt`). Absent: no track runs in a road.
+   * The ground of the roads at a point that a track can lie in
+   * (`RoadGround.heightsAt`). Absent: no track runs in a road.
    */
-  readonly roadHeightAt?: (p: EnuPoint, maxM: number) => number | undefined;
+  readonly roadHeightsAt?: (
+    p: EnuPoint,
+    track: OsmFeatureKey,
+  ) => readonly number[];
   /** The step between the ranks of the roads (`BuildRoadsOptions`). */
   readonly rankStepM?: number;
 }
@@ -136,6 +151,8 @@ export interface RailTrackPart {
   readonly feature: OsmFeatureKey;
   readonly part: "bed" | "rails";
   readonly mesh: MeshData;
+  /** The strip of ground the whole track takes, without a lift. */
+  readonly covers: () => MeshData;
 }
 
 /**
@@ -155,19 +172,21 @@ export function buildRailTracks(
     if (!isRailTrack(feature)) continue;
     const gauge = railGaugeM(feature.tags);
     const half = (gauge + BED_MARGIN_M) / 2;
-    const heights = trackHeights(feature, options);
+    const onBed = hasBed(feature);
+    const spotAt = spotsOf(feature, onBed, options);
     const line = divided(
-      withoutRepeats(feature.geometry.map((p) => options.frame.toEnu(p))),
+      dedupe(feature.geometry.map((p) => options.frame.toEnu(p))),
       half,
-      heights.rail,
+      spotAt,
     );
     if (line.length < 2) continue;
     const key = featureKey(feature);
-    const sections = crossSections(line, half, heights.ground);
-    const onBed = hasBed(feature);
+    const sections = crossSections(line, half, spotAt);
+    const bedAt = (liftM: number): MeshData =>
+      stripsMesh(sections, [[-1, 1]], (_p, h) => h + liftM);
+    const covers = () => bedAt(0);
     if (onBed) {
-      const mesh = stripsMesh(sections, [[-1, 1]], (_p, h) => h + bedLiftM);
-      parts.push({ feature: key, part: "bed", mesh });
+      parts.push({ feature: key, part: "bed", mesh: bedAt(bedLiftM), covers });
     }
     const rail = (centreM: number, widthM: number): Strip => [
       (centreM - widthM / 2) / half,
@@ -177,53 +196,59 @@ export function buildRailTracks(
       streetM + (onBed ? RAIL_ON_BED_OVER_STREET_M : RAIL_OVER_STREET_M);
     const mesh = stripsMesh(
       sections,
-      feature.tags["railway"] === "monorail"
+      isMonorail(feature)
         ? [rail(0, BEAM_WIDTH_M)]
         : [rail(-gauge / 2, RAIL_WIDTH_M), rail(gauge / 2, RAIL_WIDTH_M)],
-      (p, h) => heights.onRoad(p, h) + liftM,
+      (p, h) => {
+        const { railM, inRoad } = spotAt(p);
+        return (inRoad ? Math.max(h, railM) : h) + liftM;
+      },
     );
-    parts.push({ feature: key, part: "rails", mesh });
+    parts.push({ feature: key, part: "rails", mesh, covers });
   }
   return parts;
 }
 
-type HeightAtPoint = (p: EnuPoint) => number;
+/** What a track lies on at a point. */
+interface Spot {
+  /** The bed's: the ground (or the bridge), and a road where that is lower. */
+  readonly bedM: number;
+  /** The rails': the ground, and a road where that is higher. */
+  readonly railM: number;
+  /** The most a straight piece of bed may have here. */
+  readonly mostM: number;
+  readonly inRoad: boolean;
+}
 
-/** What a track lies on: the ground (or its bridge), and a road over that. */
-function trackHeights(
+type SpotAt = (p: EnuPoint) => Spot;
+
+function spotsOf(
   feature: Way,
+  onBed: boolean,
   options: BuildRailTracksOptions,
-): {
-  readonly ground: HeightAtPoint;
-  readonly onRoad: (p: EnuPoint, groundM: number) => number;
-  readonly rail: HeightAtPoint;
-} {
+): SpotAt {
   const sample = groundFor(feature, options);
-  const ground = (p: EnuPoint): number => {
-    const height = sample?.(options.frame.toLatLng(p)) ?? 0;
-    return Number.isFinite(height) ? height : 0;
+  const key = featureKey(feature);
+  return (p) => {
+    const sampled = sample?.(options.frame.toLatLng(p)) ?? 0;
+    const groundM = Number.isFinite(sampled) ? sampled : 0;
+    let [bedM, railM, mostM, inRoad] = [groundM, groundM, Infinity, false];
+    for (const roadM of options.roadHeightsAt?.(p, key) ?? []) {
+      if (Math.abs(roadM - groundM) > SAME_LEVEL_M) continue;
+      inRoad = true;
+      railM = Math.max(railM, roadM);
+      if (!onBed) continue;
+      bedM = Math.min(bedM, roadM);
+      mostM = Math.min(mostM, roadM + OVER_CROSSING_M);
+    }
+    return { bedM, railM, mostM: Math.min(mostM, bedM + FLOATING_M), inRoad };
   };
-  const onRoad = (p: EnuPoint, groundM: number): number =>
-    Math.max(
-      groundM,
-      options.roadHeightAt?.(p, groundM + SAME_LEVEL_M) ?? groundM,
-    );
-  return { ground, onRoad, rail: (p) => onRoad(p, ground(p)) };
 }
 
 const between = (a: EnuPoint, b: EnuPoint, t: number): EnuPoint => ({
   x: a.x + (b.x - a.x) * t,
   y: a.y + (b.y - a.y) * t,
 });
-
-function withoutRepeats(points: readonly EnuPoint[]): EnuPoint[] {
-  return points.filter((p, i) => {
-    const before = points[i - 1];
-    return (
-      before === undefined || Math.hypot(p.x - before.x, p.y - before.y) > 1e-6
-    );
-  });
-}
 
 /**
  * The line with a point wherever a straight piece would leave the ground, on
@@ -232,12 +257,12 @@ function withoutRepeats(points: readonly EnuPoint[]): EnuPoint[] {
 function divided(
   line: readonly EnuPoint[],
   half: number,
-  heightAt: HeightAtPoint,
+  spotAt: SpotAt,
 ): EnuPoint[] {
   const out: EnuPoint[] = line.slice(0, 1);
   const add = (a: EnuPoint, b: EnuPoint): void => {
     const length = Math.hypot(b.x - a.x, b.y - a.y);
-    if (length >= 2 * MIN_PIECE_M && !liesOnGround(a, b, half, heightAt)) {
+    if (length >= 2 * MIN_PIECE_M && !liesOnGround(a, b, half, spotAt)) {
       const middle = between(a, b, 0.5);
       add(a, middle);
       add(middle, b);
@@ -254,7 +279,7 @@ function liesOnGround(
   a: EnuPoint,
   b: EnuPoint,
   half: number,
-  heightAt: HeightAtPoint,
+  spotAt: SpotAt,
 ): boolean {
   const length = Math.hypot(b.x - a.x, b.y - a.y);
   const probes = Math.max(4, Math.ceil(length / PROBE_M));
@@ -265,12 +290,21 @@ function liesOnGround(
       y: p.y + ((b.x - a.x) / length) * side,
     });
     const [from, to] = [aside(a), aside(b)];
-    const [start, end] = [heightAt(from), heightAt(to)];
-    twist += Math.sign(side) * (end - start);
+    const [start, end] = [spotAt(from), spotAt(to)];
+    twist += Math.sign(side) * (end.bedM - start.bedM);
     for (let k = 1; k < probes; k += 1) {
       const t = k / probes;
-      const over = heightAt(between(from, to, t)) - (start + (end - start) * t);
-      if (over > BURIED_M || over < -FLOATING_M) return false;
+      const spot = spotAt(between(from, to, t));
+      const bedM = start.bedM + (end.bedM - start.bedM) * t;
+      const railM = start.railM + (end.railM - start.railM) * t;
+      if (
+        spot.bedM - bedM > BURIED_M ||
+        spot.railM - railM > BURIED_M ||
+        railM - spot.railM > FLOATING_M ||
+        bedM > spot.mostM
+      ) {
+        return false;
+      }
     }
   }
   return Math.abs(twist) <= TWIST_M;
@@ -288,7 +322,7 @@ interface Section {
 function crossSections(
   line: readonly EnuPoint[],
   half: number,
-  ground: HeightAtPoint,
+  spotAt: SpotAt,
 ): Section[] {
   const normals = line.slice(1).map((b, i) => {
     const a = line[i]!;
@@ -309,10 +343,14 @@ function crossSections(
         : { x: before.x * half, y: before.y * half };
     const left = { x: p.x + across.x, y: p.y + across.y };
     const right = { x: p.x - across.x, y: p.y - across.y };
-    const [leftM, rightM] = [ground(left), ground(right)];
-    // A ridge along the track would run through the bed: it lies on that.
-    const ridgeM = Math.max(0, ground(p) - (leftM + rightM) / 2);
-    return { left, right, leftM: leftM + ridgeM, rightM: rightM + ridgeM };
+    const [l, r] = [spotAt(left), spotAt(right)];
+    // A ridge along the track would run through the bed: it lies on that, but
+    // never over a road.
+    const ridgeM = Math.max(0, spotAt(p).bedM - (l.bedM + r.bedM) / 2);
+    const [leftM, rightM] = [l, r].map(({ bedM, inRoad }) =>
+      inRoad ? bedM : bedM + ridgeM,
+    ) as [number, number];
+    return { left, right, leftM, rightM };
   });
 }
 

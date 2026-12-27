@@ -27,7 +27,7 @@ Inside `mesh/` only.
 1. **The same bridge** is, from a way outwards on each side, every bridge way
    that runs along it (up to 30 degrees off) until the first gap between two
    edges that is wider than 6 m. Tracks count, 3 m wide:
-   they lie on the bridge too. A way that the map divides counts once.
+   they lie on the bridge too, but for a monorail. A way that the map divides counts once.
 2. **Another `layer` is another bridge**, unless the heights say the opposite.
    A promenade mapped over the roadway but settled under it is one with it, or
    the surface would hide it. A bridge without the tag counts as layer 1.
