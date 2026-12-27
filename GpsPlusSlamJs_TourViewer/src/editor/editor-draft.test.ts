@@ -472,6 +472,44 @@ describe("createEditorDraft", () => {
     });
   });
 
+  // Why: an edit made while a save builds is on the disk before the build is
+  // noted beside it. When that note fails and the older one stays, the built
+  // file takes the edit for replaced, though the page called it saved.
+  describe("an edit made during a build whose note does not land", () => {
+    async function buildUnnoted(
+      b: MemoryDraftStores,
+      disk: Pick<MemoryDraftStores, "open"> = b,
+    ) {
+      const draft = draftIn(disk);
+      await draft.open(K1, tour(pin("a")));
+      expect(await draft.saveObject(pin("a", "second"))).toBe(true);
+      b.failPutsOf = /^base:/;
+      const written = tour(pin("a", "first"));
+      draft.writes().built(written);
+      await settled();
+      b.failPutsOf = null;
+      const keeps = draft.backsUp();
+      draft.close();
+      return { said: draft.said, keeps, written };
+    }
+
+    it("is said to have no backup when the older note stays", async () => {
+      const b = memoryDraftStores();
+      const { said, keeps } = await buildUnnoted(b, notesStay(b));
+      expect(said).toEqual(["storage"]);
+      expect(keeps).toBe(false);
+    });
+
+    it("is offered on the built file, with nothing said, when the older note went", async () => {
+      const b = memoryDraftStores();
+      const { said, keeps, written } = await buildUnnoted(b);
+      expect(said).toEqual([]);
+      expect(keeps).toBe(true);
+      const opened = await draftIn(b).open(K1, written);
+      expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
+    });
+  });
+
   it("an object changed elsewhere since is not offered back, is said once, and its record goes", async () => {
     const b = memoryDraftStores();
     const first = draftIn(b);

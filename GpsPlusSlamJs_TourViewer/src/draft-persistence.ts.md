@@ -68,6 +68,11 @@ are the framework's.
 - `removeDraftBase(store, id) -> Promise<boolean>` - the base alone removed;
   whether it is gone, asked for afterwards (`removeAndCheck`). For a record
   nobody has a base for: an older one beside it could call it replaced.
+- `noteDraftBuilt(store, id, key) -> Promise<boolean>` - `key` added to the
+  base's `written` list; true also when it did not land but no base is left.
+  False only when an older one stays, which would call the record replaced
+  once the built file is the hosted one: both drafts then say that no backup
+  is kept.
 - `parseDraftBase(text)` - a stored base, or `undefined` for anything
   that does not read as two string lists with at least one key: such a
   base behaves as none (never superseded - a damaged file can only offer

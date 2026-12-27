@@ -380,6 +380,21 @@ export function addDraftBaseKey(
   return addDraftBaseKeys(store, id, withBaseKey(undefined, list, key));
 }
 
+/** Note that this device wrote version `key` of `id` into a tour file;
+ *  whether the record beside it is safe from it: the base has the version, or
+ *  there is no base. An older one that stayed would call the record replaced
+ *  once that file is the hosted one. */
+export async function noteDraftBuilt(
+  store: DraftFileStore,
+  id: string,
+  key: string,
+): Promise<boolean> {
+  return (
+    (await addDraftBaseKey(store, id, "written", key)) ||
+    removeDraftBase(store, id)
+  );
+}
+
 /** Add `keys` to an object's base, read and written in place, in one
  *  write; keys already there write nothing, and a base that cannot be read or
  *  written is removed. */

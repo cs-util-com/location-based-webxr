@@ -770,6 +770,46 @@ describe("an edit after a Finish that could not be noted", () => {
       hosted: "third",
     });
   });
+
+  // Why this matters: an edit made while the Finish runs is on the disk before
+  // the version is noted beside it. When that note fails and the older one
+  // stays, the finished file takes the edit for one replaced elsewhere, though
+  // the page called it saved.
+  it.each([
+    { older: "stays", keeps: false },
+    { older: "went", keeps: true },
+  ])(
+    "is called unsaved only when the older note stays: it $older",
+    async ({ keeps }) => {
+      const disk = memoryDraftStores();
+      const page = newPage({
+        open: async (key) => {
+          const store = await disk.open(key);
+          return (
+            store && {
+              ...store,
+              remove: (name) =>
+                !keeps && name.startsWith("base:")
+                  ? Promise.resolve()
+                  : store.remove(name),
+            }
+          );
+        },
+      });
+      page.open(TOUR);
+      await flush();
+      expect(await page.draft.writeObject(pin("hosted", "second"))).toBe(true);
+      disk.failPutsOf = /^base:/;
+      page.draft.finished(["hosted"], first);
+      await flush();
+      disk.failPutsOf = null;
+      expect(page.draft.persists()).toBe(keeps);
+      page.close();
+      expect((await nextOpen(disk, TOUR, first)).objects).toEqual({
+        hosted: keeps ? "second" : "first",
+      });
+    },
+  );
 });
 
 describe("the tour's address and printed size", () => {

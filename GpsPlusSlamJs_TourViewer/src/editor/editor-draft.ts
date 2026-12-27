@@ -84,8 +84,8 @@ import {
 } from "../authoring-draft.js";
 import type { DraftObjectWrites } from "../draft-actions.js";
 import {
-  addDraftBaseKey,
   META_KEY,
+  noteDraftBuilt,
   readDraft,
   removeDraftBase,
   removeDraftDeletion,
@@ -1837,11 +1837,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         const key = readObjects.key(id);
         if (key === undefined) continue;
         bases.set(id, withBaseKey(bases.get(id), "written", key));
-        // Not said when it fails: a base that did not land is removed,
-        // and no base is never superseded.
-        void inQueue(s, id, (store) =>
-          addDraftBaseKey(store, id, "written", key),
-        );
+        // Said only when an older base stays: the built file would call an
+        // edit made during the build replaced. No base is never superseded.
+        void writeIn(s, id, (store) => noteDraftBuilt(store, id, key));
       }
     },
 

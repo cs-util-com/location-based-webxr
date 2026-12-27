@@ -57,7 +57,10 @@ Split out of `creator-setup.ts` unchanged.
     write that did not land".
   - `finished(ids, written)` - `creator-finish.ts` after a Finish wrote
     these objects: their versions in `written` are this device's own work.
-    The ids (all of this load's Finishes) are kept for `uploaded`.
+    The ids (all of this load's Finishes) are kept for `uploaded`. When
+    neither the version nor the removal of an older base lands
+    (`noteDraftBuilt`), the "not saving a backup copy" note is given: the
+    finished file would call an edit made during the Finish replaced.
   - `forgetRefused(tourUrl)` - `tourUrl` was refused as an older format
     (a bare content key, `isTourContentKey`, deletes nothing and reads
     false: it names the recording, which another tour may share; B2a

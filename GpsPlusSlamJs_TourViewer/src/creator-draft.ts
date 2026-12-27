@@ -54,6 +54,7 @@ import {
   SETTINGS_REJECTED,
   storedMeta,
   addDraftBaseKey,
+  noteDraftBuilt,
   writeDraftCodes,
   writeDraftLiveRecord,
   writeDraftMeta,
@@ -1736,8 +1737,10 @@ export function wireCreatorDraft(deps: {
         const key = read.key(id);
         if (key === undefined) continue;
         rememberKey(id, "written", key);
-        void writeEntry(store, tourUrl, id, (s) =>
-          addDraftBaseKey(s, id, "written", key),
+        // Said only when an older base stays: the finished file would call an
+        // edit made during the Finish replaced. No base is never superseded.
+        void said(
+          writeEntry(store, tourUrl, id, (s) => noteDraftBuilt(s, id, key)),
         );
       }
     },

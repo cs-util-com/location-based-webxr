@@ -133,7 +133,9 @@ editor's own namespace, one tab at a time.
   - `writes().built(written)` - a save was built: each pending record's version in
     the written manifest (as a reader parses it, `manifestAsRead`) joins its
     base's `written` list; the setting's keep is decided again against the
-    build's value.
+    build's value. When neither the version nor the removal of an older base
+    lands (`noteDraftBuilt`), the backup notice is given: the built file
+    would call an edit made during the build replaced.
   - `writes().landed(written, fileKey)` - an in-place write landed: pending changes
     the file now carries clear, the file's versions become the `seen`
     source, the setting's keep is decided again; when `fileKey` is another
