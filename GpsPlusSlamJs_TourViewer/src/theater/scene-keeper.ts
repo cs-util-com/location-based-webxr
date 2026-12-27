@@ -6,6 +6,7 @@
  * Sidecar: `scene-keeper.ts.md`.
  */
 
+import { called } from "./actor-words";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import {
   JSON_FILE_TYPE,
@@ -158,7 +159,7 @@ interface Saved {
 /** What is wrong with a file; empty for nothing. */
 function warningOf(notWhole: readonly string[], unreadable: number): string {
   if (notWhole.length > 0) {
-    const whose = inWords.format(notWhole.map((one) => `the ${one}`));
+    const whose = inWords.format(notWhole.map(called));
     return ` Not every take of ${whose} is whole, so this file cannot be opened again.`;
   }
   if (unreadable === 0) return "";

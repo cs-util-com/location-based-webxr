@@ -960,6 +960,32 @@ describe("while a take is made", () => {
     }
   });
 
+  it("calls a person by the name, without an article", () => {
+    // Why this test matters: "You are the Ada" is read by whoever acts in a
+    // play with figures of its own, in the three seconds before the take.
+    const add = theaterDocumentActions.actorAdded({
+      ...{ actorId: "ada", name: "Ada", libraryId: "builtin:king" },
+    });
+    const steps = [
+      ...IN_AR,
+      add,
+      { type: "choose", actorId: "ada", headS: 0 } as const,
+    ];
+    const take = [takeOf("k")];
+    expect(dockView(pageOf(steps, take), 0)).toMatchObject({
+      text: expect.stringContaining("while the King plays"),
+      acts: [{ label: "Record Ada" }],
+    });
+    const counting = [
+      ...steps,
+      { type: "mic opened" } as const,
+      { type: "record", headS: 0 } as const,
+    ];
+    expect(takingView(pageOf(counting), 2, 0).count?.words).toBe(
+      "You are Ada. Ada will stand where you are.",
+    );
+  });
+
   it("says that a small figure stands in front of the phone", () => {
     const steps: FlowEvent[] = [
       ...IN_AR,

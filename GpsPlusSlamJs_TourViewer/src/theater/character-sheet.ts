@@ -7,6 +7,7 @@
  * Sidecar: `character-sheet.ts.md`.
  */
 
+import { calledFirst } from "./actor-words";
 import { onHold } from "./hold-area";
 import type { MovementSettings } from "./movement-settings";
 import { wordsOf, type SheetView } from "./sheet-view";
@@ -264,7 +265,7 @@ export function createCharacterSheet(
         settings.scrollTop = 0;
       }
       if (next === null) return;
-      name.textContent = `The ${next.name}`;
+      name.textContent = calledFirst(next.name);
       making.hidden = !next.isMaking;
       trouble.hidden = next.trouble === "";
       if (trouble.textContent !== next.trouble) {

@@ -6,6 +6,7 @@
  * Sidecar: `start-view.ts.md`.
  */
 
+import { called } from "./actor-words";
 import {
   actedAfter,
   binnedTakes,
@@ -690,7 +691,7 @@ function headphones({ theater }: PageRootState): string {
   const playing = new Set(keptTakes(scene).map((take) => take.actorId));
   if (playing.size === 0) return "";
   const [one] = scene.actors.filter((actor) => playing.has(actor.actorId));
-  const others = playing.size === 1 ? `the ${one!.name}` : "the others";
+  const others = playing.size === 1 ? called(one!.name) : "the others";
   return `Wear headphones: the microphone hears ${others} too.`;
 }
 

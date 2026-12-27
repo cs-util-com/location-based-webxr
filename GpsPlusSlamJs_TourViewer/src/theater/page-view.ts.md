@@ -15,6 +15,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
 - `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one. The one it goes on from is as short as keeping it would leave it, here and on the strip. While a take is made: the kept ones of all others.
 - `undecided(state)` - how many takes wait for a decision.
 - `inWords` - puts words into a list: `a, b and c`.
+- Whoever plays is called as `actor-words.ts` says: "the King", but "Ada".
 - `VOICELESS` - the words for a take without a sound.
 - None throws.
 
