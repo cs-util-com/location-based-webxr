@@ -251,7 +251,9 @@ rerun?, what, newStationIds? })` - a draft's work,
   order: the opened file's, then the added ones). An item the draft holds
   both free and in a story (a tab closed inside its move) stays in the story
   alone: the free one goes like one of the draft's deletions, since no file
-  may hold an id twice. Stations the record does
+  may hold an id twice. That is asked after the deleted stations went, so an
+  item moved out of a story whose station was then deleted stays. Stations the
+  record does
   not name keep the opened file's version, title and all. The ids of
   `handMadeStations` the restored tour carries join `handMade`.
   A record without these fields (written before stations were kept

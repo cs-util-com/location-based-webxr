@@ -158,6 +158,48 @@ function expectSameDocument(
   expect(manifestToWrite(restored)).toEqual(manifestToWrite(state));
 }
 
+describe("an item of the file's story and the stations a draft deleted", () => {
+  /** The item in the story of the file, moved to pin a's station. */
+  const outOfTheStory = act.childMoved({
+    id: "look",
+    to: { place: "station", station: stationIdOf("a") },
+    what: "out of the story",
+  });
+  const stationGone = act.stationDeleted({
+    stationId: "story",
+    what: "the station deleted",
+  });
+
+  // Why: the opened file still holds the item in its story. Restore takes the
+  // free one of an item that is in both places away, and the station of the
+  // story goes too: the item was then in neither, without any crash.
+  it("an item moved out of a story whose station was then deleted comes back", () => {
+    const state = [outOfTheStory, stationGone].reduce(reduce, open());
+    expect(documentObjects(state).map((o) => o.object.id)).toContain("look");
+    expectSameDocument(reloaded(state), state);
+  });
+
+  // Why: a station an object still names is not deleted by a restore, so the
+  // item is in its story again. Beside a free one no save can write the tour.
+  it("a deleted station that another item still names keeps its story: the item is there once", () => {
+    const state = [outOfTheStory, stationGone].reduce(reduce, open());
+    const restored = reduce(
+      open(),
+      act.restored({
+        objects: [
+          ...state.placed.map((p) => p.object),
+          { ...pin("late", 48.53), station: "story" },
+        ],
+        deleted: [],
+        deletedStations: ["story"],
+        what: "restore",
+      }),
+    );
+    const written = manifestToWrite(restored)!;
+    expect(serializeTourManifest(written).split('"look"')).toHaveLength(2);
+  });
+});
+
 describe("the draft keeps the stations whole", () => {
   it("a station renamed comes back renamed", () => {
     const state = reduce(
