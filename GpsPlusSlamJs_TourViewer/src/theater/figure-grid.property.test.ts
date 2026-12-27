@@ -102,12 +102,10 @@ const posed = (yaw: number, pitch: number, roll: number, bodyYaw: number) => ({
   ...{ bodyPitch: degToRad(pitch) / 3, bodyRoll: degToRad(roll) / 3 },
 });
 
-/** How far the figure bends without a fold. Looking down by more than 30
- *  degrees folds the chin over the neck, with and without a raised arm; and
- *  a head turned by more than 50 degrees against the body, which follows it
- *  within a second, folds the shoulder close to the arm. */
-const DOWN = 30;
-const TWIST = 50;
+/** How far the figure is bent here, degrees: up, down, and the head against
+ *  the body, which follows it within a second. Few heads go further. */
+const NOD = 45;
+const TWIST = 60;
 
 const FIGURES = ([1, -1] as const).flatMap((side) =>
   [
@@ -192,13 +190,7 @@ describe("a figure with a raised arm", () => {
   it("never folds what is seen of it", () => {
     fc.assert(
       fc.property(
-        ...[
-          anyFigure,
-          within(75),
-          fc.double({ min: -DOWN, max: 35, noNaN: true }),
-          within(30),
-          within(TWIST),
-        ],
+        ...[anyFigure, within(75), within(NOD), within(30), within(TWIST)],
         (which, yaw, pitch, roll, twist) => {
           const { bend, seen } = BEARERS[which]!;
           const { bent, isAway } = bend(posed(yaw, pitch, roll, yaw + twist));
