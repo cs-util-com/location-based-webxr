@@ -76,7 +76,6 @@ import { SETTINGS_KEY } from "./tour-document-draft.js";
 import { editorStore } from "./test-support/editor-store.js";
 import {
   freeLocks,
-  memoryDraftOps,
   memoryDraftStores,
   type MemoryDraftStores,
 } from "./test-support/memory-draft-stores.js";
@@ -162,9 +161,13 @@ function levelAt(geo: QrGeoPose): string {
   });
 }
 
-/** Until every draft write and the page's store have stopped changing. */
-function flush(page?: { getState(): unknown }): Promise<void> {
-  return settle(() => [memoryDraftOps(), page?.getState()]);
+/** Until the draft writes of `browser` and the page's store have stopped
+ *  changing. */
+function flush(
+  browser: MemoryDraftStores,
+  page?: { getState(): unknown },
+): Promise<void> {
+  return settle(() => [browser.ops, page?.getState()]);
 }
 
 // --- what a page shows ------------------------------------------------------
@@ -376,7 +379,7 @@ const openDesktop = async (
     },
   });
   const opened = await draft.open(session.archive.url, manifest);
-  if (options.openWritesLand === true) await settle(() => [memoryDraftOps()]);
+  if (options.openWritesLand === true) await flush(browser);
   const writes = draft.writes();
   const editor = createEditorSession({
     session,
@@ -434,7 +437,7 @@ const openDesktop = async (
   const idle = async () => {
     // A held write never ends: then only until nothing changes any more.
     if (browser.holdPutsOf === null) await draft.idle();
-    await flush(store);
+    await flush(browser, store);
   };
   // As the page's file drop brings a picture in and places it: the
   // shelf keeps it as made, so no optimizer runs here.
@@ -713,7 +716,7 @@ const openPhone: OpenPage = async (browser) => {
    *  warning. The phone says a refused write where the creator acted: the
    *  object list's row note, or the page's line. */
   const idle = async () => {
-    await flush(store);
+    await flush(browser, store);
     const notes = [ctx.placementNote ?? "", dom.objectList.note];
     if (PHONE_NOT_KEPT.some((w) => notes.some((n) => n.includes(w)))) {
       warned = true;
@@ -2150,11 +2153,11 @@ async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
     saved = await page.save();
     await download(saved);
   }
-  await flush();
+  await flush(browser);
   keep();
   const held = disks.length - 1;
   browser.releasePuts();
-  await flush();
+  await flush(browser);
   keep();
   browser.beforeChange = null;
   page.close();
