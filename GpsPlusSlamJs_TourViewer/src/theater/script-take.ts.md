@@ -28,7 +28,7 @@ What a take stores of a run through a script. One tape runs the whole time, so f
 - What plays by `clip-time.ts` is each own line of `ownKept` once, whole and in order.
 - A rest lasts at least 1 ms: one of no length cannot be played.
 - **One clip cannot play the tape in another order.** Who goes back, says a line again and stops before the lines behind it are said again too, has a new early line behind old later ones. Then all lines play with older tries, so none is missing, and the new ones are in `newer`. The other way, the new line without the later ones, would lose more. A page should tell the person.
-- The rests are measured between the spans that `voice-span.ts` gives. These hold up to 0.15 s before and 0.2 s after a voice, so from voice to voice a shortened rest is heard as 0.4 to 0.75 s..
+- The rests are measured between the spans that `voice-span.ts` gives. These hold up to 0.15 s before and 0.2 s after a voice, so from voice to voice a shortened rest is heard as 0.4 to 0.75 s.
 - `by` is always `tap`: a stop is one too.
 - `words` are the text of the line as it was acted, notes included, to compare with the script.
 
