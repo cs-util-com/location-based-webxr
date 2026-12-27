@@ -53,8 +53,8 @@ also while the finger is down. A drag the browser takes away
 each time.
 
 `ar-sheet.css` raises a low sheet while a text is typed in it, and folds its
-head away when a keyboard leaves it little room; `keepInSight` then brings
-the field back into view.
+head away when a keyboard leaves it little room, on a phone held sideways its
+foot as well; `keepInSight` then brings the field back into view.
 
 ## Examples
 

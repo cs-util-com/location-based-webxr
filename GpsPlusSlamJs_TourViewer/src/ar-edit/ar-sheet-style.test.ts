@@ -66,7 +66,10 @@ describe("the AR sheet's styles", () => {
     // Why this test matters: these stand outside the scope, on a page with
     // classes of the same names.
     const loose = selectors(OWN).filter((s) => !s.includes(".ar-sheet"));
-    expect(loose).toEqual(["@container ar-sheet (height < 270px)"]);
+    expect(loose).toEqual([
+      "@container ar-sheet (height < 270px)",
+      "@container ar-sheet (height < 170px)",
+    ]);
   });
 
   it("are put into the page once", () => {

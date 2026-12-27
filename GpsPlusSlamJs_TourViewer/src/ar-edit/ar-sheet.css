@@ -142,6 +142,13 @@ section.ar-sheet:not([data-dragging]):has(
   }
 }
 
+/* A phone held sideways: it has room for the field alone. */
+@container ar-sheet (height < 170px) {
+  .ar-sheet:has(:is(textarea, input):focus) > .ar-sheet-foot {
+    display: none;
+  }
+}
+
 /* --- what the inspector's rules count on --- */
 :where(.ar-sheet) :where(button, input, textarea, select) {
   color: inherit;
@@ -247,9 +254,13 @@ section.ar-sheet:not([data-dragging]):has(
   min-height: 44px;
 }
 
-.ar-sheet :is(.ib, .mini, .badge, .lw-wb, .lw-lnk),
+.ar-sheet :is(.ib, .chip, .mini, .badge, .lw-wb, .lw-lnk),
 .ar-sheet .stext .colwell input {
   min-width: 44px;
+}
+
+.ar-sheet .chip {
+  justify-content: center;
 }
 
 .ar-sheet button.thumb {

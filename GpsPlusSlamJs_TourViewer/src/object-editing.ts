@@ -263,7 +263,7 @@ interface DeletedObject {
 
 /** What the outcomes call an item: a short text's own text, quoted, else
  *  what it is ("the photo", "the long text"). */
-export function nameOf(object: TourObject): string {
+function nameOf(object: TourObject): string {
   return object.kind === "shortText"
     ? `"${object.caption}"`
     : `the ${kindNoun(object.kind)}`;
