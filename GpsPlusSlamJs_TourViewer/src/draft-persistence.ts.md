@@ -33,7 +33,7 @@ are the framework's.
 - `writeDraftEdit(store, object, blob, seen)` (M6 E2p) - a placement or
   an edit, and, when `seen` is given, that version added to the object's
   base as seen hosted (`creator-draft.ts` passes the tour as opened). Both
-  writes run at once; the result is the record's write (E2p review #6): a
+  writes run at once; the result is the record's write: a
   base that did not land is removed and costs nothing. One that does not go
   either makes it false, since an older base beside the new record calls it
   replaced. The page's object writes go through it.
