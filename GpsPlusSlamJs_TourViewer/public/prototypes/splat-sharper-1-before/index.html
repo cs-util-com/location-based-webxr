@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Splat choice A: decide before the start</title>
+<link rel="icon" href="data:,">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0}
+button,input{font:inherit}
+[hidden]{display:none!important}
+:root{
+  --ink:#fff;--ink-dim:#a3a6b4;--paper:#232838;--surface:rgb(36 42 58/.55);
+  --surface-gradient:linear-gradient(160deg,rgb(52 58 80/.6),rgb(20 24 36/.6));
+  --surface-read:linear-gradient(160deg,rgb(52 58 80/.96),rgb(28 32 46/.96));
+  --veil:rgb(10 12 18/.6);--accent:#f2971f;--accent-ink:#f2971f;--good:#52c98f;--ink-on-mark:#000;
+  --print-paper:#2c3142;--print-edge:#3b4157;--safelight:rgb(242 151 31/.55);
+  --raise:2px 2px 2px rgb(0 0 0/.46),-2px -2px 2px rgb(255 255 255/.12);
+  --raise-big:3px 3px 4px rgb(0 0 0/.52),-2px -2px 3px rgb(255 255 255/.14);
+  --carve:inset 3px 3px 9px rgb(0 0 0/.3),inset -3px -3px 9px rgb(255 255 255/.06);
+}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){
+  --ink:#1b1b20;--ink-dim:#55555e;--paper:#f2f1ed;--surface:rgb(255 255 255/.6);
+  --surface-gradient:linear-gradient(160deg,rgb(255 255 255/.85),rgb(0 0 0/.04));
+  --surface-read:linear-gradient(160deg,#fff,#f6f5f1);
+  --veil:rgb(60 58 52/.45);--accent-ink:#8a4b00;--good:#19784a;--ink-on-mark:#fff;
+  --print-paper:#fbfaf5;--print-edge:#dcdad2;--safelight:rgb(242 151 31/.5);
+  --raise:2px 2px 2px rgb(0 0 0/.16),-2px -2px 2px rgb(255 255 255/.9);
+  --raise-big:3px 3px 4px rgb(0 0 0/.2),-3px -3px 4px rgb(255 255 255/.95);
+  --carve:inset 3px 3px 9px rgb(0 0 0/.12),inset -3px -3px 9px rgb(255 255 255/.85);
+}}
+:root[data-theme=light]{
+  --ink:#1b1b20;--ink-dim:#55555e;--paper:#f2f1ed;--surface:rgb(255 255 255/.6);
+  --surface-gradient:linear-gradient(160deg,rgb(255 255 255/.85),rgb(0 0 0/.04));
+  --surface-read:linear-gradient(160deg,#fff,#f6f5f1);
+  --veil:rgb(60 58 52/.45);--accent-ink:#8a4b00;--good:#19784a;--ink-on-mark:#fff;
+  --print-paper:#fbfaf5;--print-edge:#dcdad2;--safelight:rgb(242 151 31/.5);
+  --raise:2px 2px 2px rgb(0 0 0/.16),-2px -2px 2px rgb(255 255 255/.9);
+  --raise-big:3px 3px 4px rgb(0 0 0/.2),-3px -3px 4px rgb(255 255 255/.95);
+  --carve:inset 3px 3px 9px rgb(0 0 0/.12),inset -3px -3px 9px rgb(255 255 255/.85);
+}
+body{background:var(--paper);color:var(--ink);font:500 14px/1.4 "Corbel","Noto Sans",ui-rounded,"Segoe UI","Roboto",system-ui,sans-serif;font-variant-numeric:lining-nums;-webkit-text-size-adjust:100%}
+h1{font-size:20px}h2,p{text-wrap:pretty}.drop h2,.drop p{text-wrap:balance}h2{font-size:18px;line-height:1.3}strong,h1,h2,h3{font-weight:700}
+.app{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:12px 24px}
+.chip{display:inline-block;border-radius:999px;padding:3px 12px;background:var(--surface);box-shadow:var(--carve);font-size:12px;color:var(--ink-dim);white-space:nowrap}
+.main{flex:1;width:100%;max-width:1440px;margin:0 auto;padding:0 24px 16px;display:flex;flex-direction:column;gap:12px}
+.hint{font-size:12px;color:var(--ink-dim)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--surface-gradient);color:var(--ink);border:0;border-radius:10px;box-shadow:var(--raise);min-height:44px;padding:0 16px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:13px;cursor:pointer;transition:box-shadow .12s,transform .12s}
+.btn:hover{box-shadow:var(--raise-big);transform:translate(-1px,-1px)}
+.btn:active{box-shadow:0 1px 3px rgb(0 0 0/.3),var(--carve);transform:translate(1px,1px)}
+.btn:focus-visible,.link:focus-visible,h2:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+h2[tabindex]:focus:not(:focus-visible){outline:0}
+.btn[disabled]{opacity:.6;cursor:default;transform:none}
+.btn--accent{background:var(--accent);color:#000}
+.link{background:none;border:0;padding:0;color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px;min-height:44px;cursor:pointer;text-align:left}
+.link:hover{color:var(--accent-ink)}
+
+/* start */
+.drop{flex:1;min-height:360px;border-radius:14px;border:2px dashed var(--print-edge);display:grid;place-items:center;padding:24px 16px}
+.card{background:var(--surface-read);border-radius:14px;box-shadow:var(--raise-big);padding:24px;display:flex;flex-direction:column;gap:12px}
+.drop .card{max-width:440px;text-align:center;align-items:center}
+.drop h2{font-size:22px}
+.track{width:100%;height:6px;border-radius:3px;background:var(--print-edge);overflow:hidden}
+.track span{display:block;height:100%;width:0;background:var(--accent)}
+
+/* the one question */
+.lead{font-size:16px;line-height:1.45}
+.lead strong{color:var(--accent-ink)}
+.ask{display:flex;flex-direction:column;gap:2px}
+fieldset{border:0;padding:0;min-width:0}
+.packs{display:grid;gap:12px}
+.pack{position:relative;display:grid;grid-template-rows:auto 1fr;border-radius:14px;overflow:hidden;background:var(--surface-read);box-shadow:var(--raise);cursor:pointer}
+.pack::after{content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;box-shadow:inset 0 0 0 1px var(--print-edge)}
+.pack:has(:checked)::after{box-shadow:inset 0 0 0 3px var(--accent)}
+.pack:has(:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
+.pack canvas{display:block;width:100%;height:104px}
+.pack-text{padding:8px 14px 10px;display:grid;grid-template-columns:20px 1fr auto;column-gap:10px;align-items:center;align-content:start}
+.pack input{appearance:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--ink-dim);outline:0;cursor:pointer}
+.pack input:checked{border:6px solid var(--accent)}
+.pack-name{font-size:17px;font-weight:700}
+.pack-name small{font-size:12px;font-weight:500;color:var(--ink-dim);margin-left:6px}
+.pack-time{font-size:16px;font-weight:700;white-space:nowrap}
+.pack p{grid-column:2/-1;color:var(--ink-dim)}
+.notes{display:flex;flex-direction:column;gap:4px}
+
+/* prints */
+.sheet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.print{display:flex;flex-direction:column;gap:8px}
+.frame{position:relative;aspect-ratio:16/10;border-radius:6px;background:var(--print-paper);box-shadow:var(--raise);overflow:hidden}
+.frame canvas{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);border-radius:2px}
+.print[data-on] .frame{box-shadow:0 0 0 2px var(--accent),0 0 26px var(--safelight)}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink-dim);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.tag{position:absolute;left:12px;bottom:12px;padding:2px 6px;border-radius:3px;background:rgb(0 0 0/.66);color:#fff;font-size:12px}
+.mark{position:absolute;top:14px;left:14px;padding:3px 8px;border-radius:5px;background:var(--good);color:var(--ink-on-mark);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;transform:rotate(-3deg);box-shadow:0 2px 6px rgb(0 0 0/.35)}
+.cap{display:flex;align-items:baseline;gap:8px;padding:0 2px}
+.cap h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.cap .made{margin-left:auto;font-size:14px}
+.acts{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;padding:0 2px}
+.acts .btn{min-height:44px}
+.parts{list-style:none;padding:0 2px;display:flex;flex-direction:column;gap:6px}
+.parts li{display:grid;grid-template-columns:18px 1fr auto;gap:8px;color:var(--ink-dim)}
+.parts li::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--ink-dim);margin:4px 0 0 2px}
+.parts li[data-s="now"]{color:var(--ink);font-weight:700}
+.parts li[data-s="now"]::before{background:var(--accent);border-color:var(--accent);animation:pulse 1.2s ease-in-out infinite}
+.parts li[data-s="done"]::before{background:var(--good);border-color:var(--good)}
+@keyframes pulse{50%{opacity:.3}}
+
+/* bar */
+.bar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:8px 16px;min-height:76px;padding:8px 24px;background:var(--paper);border-top:1px solid var(--print-edge)}
+.strip{flex:0 0 260px;display:flex;gap:3px;height:10px}
+.strip i{height:100%;border-radius:3px;background:var(--print-edge);overflow:hidden}
+.strip i b{display:block;height:100%;width:0;background:var(--accent)}
+.bar-text{flex:1;min-width:0}
+.bar-line{font-size:16px;font-weight:700}
+.foot{text-align:center;padding:4px 16px 12px}
+.foot .link{font-size:12px;font-weight:500;color:var(--ink-dim)}
+
+/* dialog */
+dialog{margin:auto;border:0;color:var(--ink);background:var(--paper);border-radius:14px;box-shadow:0 8px 40px rgb(0 0 0/.4);padding:20px;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+dialog::backdrop{background:var(--veil);backdrop-filter:blur(3px)}
+.dlg{display:flex;flex-direction:column;gap:12px}
+.pair{display:grid;gap:8px}
+.pair figure{position:relative;border-radius:6px;overflow:hidden}
+.pair canvas{display:block;width:100%;height:150px}
+.pair figcaption{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:3px;background:rgb(0 0 0/.66);color:#fff;font-weight:700}
+.pair--one canvas{height:auto;aspect-ratio:16/10}
+.dlg-acts{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+
+@media (min-width:760px){
+  .packs{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  .pack canvas{height:auto;aspect-ratio:2/1}
+}
+@media (max-width:1100px){.top,.main,.bar{padding-left:16px;padding-right:16px}}
+@media (max-width:700px){
+  .sheet{grid-template-columns:minmax(0,1fr)}
+  .strip{flex:1 1 100%}
+  .bar{flex-wrap:wrap}
+  .bar-text{flex:1 1 9rem}
+}
+@media (max-height:500px){
+  .top{padding-top:8px;padding-bottom:8px}
+  .main{gap:8px}
+  .drop{min-height:0;padding:12px}.drop .card{padding:16px}
+  .bar{min-height:60px}
+  .pack canvas{height:76px;aspect-ratio:auto}
+  .pair:not(.pair--one){grid-template-columns:1fr 1fr}
+  .pair--one canvas{height:210px;aspect-ratio:auto}
+  .strip{flex-basis:180px}.frame{aspect-ratio:auto;height:172px}.print{gap:4px}.parts{gap:2px}
+  dialog{width:min(640px,calc(100vw - 24px));padding:16px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:1ms!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top"><h1>Make a splat</h1><span class="chip" id="file" hidden>evening-walk.zip</span></header>
+  <main class="main" id="main"></main>
+  <div class="bar" id="bar" hidden></div>
+  <footer class="foot"><button class="link" id="restart">Restart the prototype</button></footer>
+</div>
+<dialog id="dlg" aria-labelledby="dlgh"></dialog>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const main = $('#main'), bar = $('#bar'), dlg = $('#dlg');
+
+/* ---------- content ---------- */
+const PACKS = [
+  { name: 'Quick', note: 'the normal way', parts: [['build', 2]],
+    say: 'Good to walk through. Fine edges stay a little soft.' },
+  { name: 'Sharper', parts: [['place', 2], ['build', 2]],
+    say: 'Edges and small things look sharper, with less doubling.' },
+  { name: 'Sharpest', parts: [['place', 2], ['build', 5]],
+    say: 'A little sharper still, if you can leave the phone alone.' },
+];
+const PART = { place: 'Finding where each photo was taken', build: 'Building the scene from the photos' };
+const STRETCH = [{ m: '0-30 m', scene: 'room' }, { m: '30-48 m', scene: 'garden' }];
+const DRAWN = 'Drawn example, not a measurement';
+const MS_PER_MIN = 1300;                       // the simulated run
+const mins = parts => parts.reduce((s, p) => s + p[1], 0);
+const total = q => mins(PACKS[q].parts) * STRETCH.length;
+// Going up reuses the photo positions when the stretch already has them.
+const upParts = from => from === 0 ? PACKS[1].parts : [['build', 5]];
+
+/* ---------- drawn pictures ---------- */
+const S = 2, W = 1200, H = 750, cache = {};
+function rnd(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+function leaf(c, x, y, a, l, col) {
+  c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = col;
+  c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(l * .5, -l * .24, l, 0); c.quadraticCurveTo(l * .5, l * .24, 0, 0); c.fill();
+  c.strokeStyle = 'rgba(235,245,210,.65)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(4, 0); c.lineTo(l * .92, 0); c.stroke(); c.restore();
+}
+function box(c, col, x, y, w, h) { c.fillStyle = col; c.fillRect(x, y, w, h); }
+function room(c) {
+  const r = rnd(7);
+  let g = c.createLinearGradient(0, 0, W, 0); g.addColorStop(0, '#d9cdb8'); g.addColorStop(1, '#b9a78c');
+  c.fillStyle = g; c.fillRect(0, 0, W, 560);
+  for (let x = 0; x < W; x += 40) box(c, 'rgba(120,95,60,.10)', x, 0, 3, 560);
+  box(c, '#8b5f3c', 0, 560, W, 190); for (let i = 0; i < 6; i++) box(c, '#6d472b', 0, 575 + i * i * 6 + i * 8, W, 3);
+  box(c, '#f4efe4', 0, 546, W, 14);
+  // window
+  box(c, '#f5f1e8', 40, 60, 330, 350); box(c, '#9cc7dd', 58, 78, 294, 314);
+  c.fillStyle = '#7fa86b'; c.beginPath(); c.moveTo(58, 392); c.lineTo(58, 300); c.quadraticCurveTo(150, 240, 230, 300); c.quadraticCurveTo(300, 260, 352, 310); c.lineTo(352, 392); c.fill();
+  box(c, '#f5f1e8', 198, 78, 12, 314); box(c, '#f5f1e8', 58, 226, 294, 12); box(c, '#fffdf6', 26, 404, 358, 18);
+  // picture on the wall
+  box(c, '#33302c', 500, 70, 220, 160); box(c, '#f1e7cf', 512, 82, 196, 136);
+  c.fillStyle = '#c4573a'; c.beginPath(); c.arc(650, 128, 24, 0, 7); c.fill();
+  c.fillStyle = '#3d6470'; c.beginPath(); c.moveTo(512, 218); c.lineTo(580, 128); c.lineTo(626, 184); c.lineTo(654, 160); c.lineTo(708, 218); c.fill();
+  // table
+  box(c, '#5f3b22', 470, 500, 22, 220); box(c, '#5f3b22', 1110, 500, 22, 220);
+  box(c, '#9b6a3f', 430, 470, 740, 26); box(c, '#c08a57', 430, 464, 740, 8); box(c, '#6e4526', 430, 496, 740, 5);
+  // books, with lettering
+  const cols = ['#a63d2f', '#2f5d73', '#e3b04b', '#3f6b4a', '#e9e1cf', '#5c3f66', '#c96f3b', '#24384a'];
+  let x = 520;
+  cols.forEach((col, i) => {
+    const w = 26 + r() * 14, h = 130 + r() * 50, y = 464 - h, ink = i === 2 || i === 4 ? '#3a2c18' : '#f6eeda';
+    box(c, col, x, y, w, h); box(c, 'rgba(0,0,0,.28)', x + w - 2, y, 2, h);
+    box(c, ink, x + 4, y + 14, w - 9, 3); box(c, ink, x + 4, y + 20, w - 9, 1.5); box(c, ink, x + 4, y + h - 18, w - 9, 3);
+    c.save(); c.translate(x + w / 2 - 5, y + 30); c.rotate(Math.PI / 2); c.fillStyle = ink; c.font = '700 15px Georgia,serif';
+    c.fillText(['GARDEN', 'RIVERS', 'BREAD', 'TREES', 'MAPS', 'STARS', 'STONES', 'WINTER'][i], 0, 0); c.restore();
+    x += w + 1;
+  });
+  // mug
+  c.strokeStyle = '#f7f5ef'; c.lineWidth = 9; c.beginPath(); c.arc(874, 428, 20, -1.4, 1.4); c.stroke();
+  box(c, '#f7f5ef', 806, 392, 68, 72); box(c, '#cfcabd', 862, 392, 12, 72); box(c, '#2e6f8e', 806, 410, 68, 6); box(c, '#2e6f8e', 806, 442, 68, 6);
+  for (let i = 0; i < 5; i++) { c.fillStyle = '#c4573a'; c.beginPath(); c.arc(815 + i * 12.5, 429, 4, 0, 7); c.fill(); }
+  // plant
+  for (let i = 0; i < 30; i++) { const a = -Math.PI * (.02 + .96 * r()); leaf(c, 1010 + Math.cos(a) * 8, 384, a, 80 + r() * 90, ['#3f7a3c', '#5b9a4b', '#2c5f35', '#79b05c'][i % 4]); }
+  c.fillStyle = '#b8623c'; c.beginPath(); c.moveTo(958, 384); c.lineTo(1062, 384); c.lineTo(1048, 464); c.lineTo(972, 464); c.fill();
+  box(c, '#cf7a50', 952, 374, 116, 16); c.strokeStyle = '#f0d3b8'; c.lineWidth = 3; c.beginPath();
+  for (let i = 0; i <= 10; i++) c.lineTo(966 + i * 9, i % 2 ? 420 : 432); c.stroke();
+  // chair
+  c.strokeStyle = '#3b2a1d'; c.lineWidth = 11; c.beginPath(); c.moveTo(120, 720); c.lineTo(138, 440); c.moveTo(290, 720); c.lineTo(276, 440); c.moveTo(132, 600); c.lineTo(284, 600); c.stroke();
+  c.lineWidth = 6; c.beginPath(); for (let i = 0; i < 6; i++) { c.moveTo(152 + i * 22, 446); c.lineTo(150 + i * 23, 596); } c.stroke(); box(c, '#a63d2f', 118, 594, 184, 18);
+}
+function garden(c) {
+  const r = rnd(23);
+  let g = c.createLinearGradient(0, 0, 0, 330); g.addColorStop(0, '#8fbfdb'); g.addColorStop(1, '#e4eee6'); c.fillStyle = g; c.fillRect(0, 0, W, 330);
+  for (let i = 0; i < 90; i++) { c.fillStyle = ['#4d7d45', '#5f9150', '#3d6a3b'][i % 3]; c.beginPath(); c.arc(r() * W, 210 + r() * 90, 26 + r() * 34, 0, 7); c.fill(); }
+  box(c, '#7ea554', 0, 330, W, 420);
+  c.fillStyle = '#cdbb98'; c.beginPath(); c.moveTo(520, 420); c.lineTo(640, 420); c.lineTo(860, 750); c.lineTo(260, 750); c.fill();
+  for (let i = 0; i < 70; i++) { c.fillStyle = i % 2 ? '#b09c78' : '#e6d8b8'; const t = r(); c.beginPath(); c.ellipse(580 - 20 * t + (r() - .5) * (120 + 440 * t), 430 + 310 * t, 4 + 9 * t, 2 + 4 * t, 0, 0, 7); c.fill(); }
+  for (let x = 10; x < W; x += 44) { c.fillStyle = '#efe6d2'; c.beginPath(); c.moveTo(x, 420); c.lineTo(x, 268); c.lineTo(x + 13, 250); c.lineTo(x + 26, 268); c.lineTo(x + 26, 420); c.fill(); box(c, '#c6b896', x + 22, 268, 4, 152); }
+  box(c, '#ddd0b2', 0, 296, W, 12); box(c, '#ddd0b2', 0, 380, W, 12);
+  // bench
+  for (let i = 0; i < 3; i++) box(c, '#8a5a34', 740, 366 + i * 26, 330, 17); for (let i = 0; i < 3; i++) box(c, '#a87245', 724, 462 + i * 13, 362, 9);
+  box(c, '#3a3d42', 756, 360, 11, 186); box(c, '#3a3d42', 1044, 360, 11, 186);
+  // watering can
+  c.fillStyle = '#3c7f86'; c.beginPath(); c.moveTo(910, 392); c.lineTo(1000, 392); c.lineTo(1008, 462); c.lineTo(902, 462); c.fill();
+  c.strokeStyle = '#3c7f86'; c.lineWidth = 9; c.beginPath(); c.moveTo(906, 446); c.lineTo(852, 384); c.moveTo(1000, 408); c.quadraticCurveTo(1052, 416, 1006, 452); c.stroke(); box(c, '#bfe0de', 912, 408, 88, 4);
+  // flowers
+  for (let i = 0; i < 46; i++) {
+    const x = (i % 2 ? 40 + r() * 330 : 870 + r() * 310), y = 575 + r() * 130, h = 50 + r() * 60;
+    c.strokeStyle = '#3c6b35'; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y + 40); c.lineTo(x, y - h); c.stroke(); leaf(c, x, y - h * .3, -.6, 30, '#4d8a43'); leaf(c, x, y - h * .2, -2.5, 30, '#5f9a50');
+    for (let k = 0; k < 6; k++) { c.fillStyle = ['#d9483b', '#f3c13a', '#f5f0e6', '#b562a6'][i % 4]; c.beginPath(); c.arc(x + Math.cos(k * 1.047) * 9, y - h + Math.sin(k * 1.047) * 9, 6, 0, 7); c.fill(); }
+    c.fillStyle = '#5a3a16'; c.beginPath(); c.arc(x, y - h, 5, 0, 7); c.fill();
+  }
+}
+function sharp(scene) {
+  if (!cache[scene]) { const k = document.createElement('canvas'); k.width = W * S; k.height = H * S; const c = k.getContext('2d'); c.scale(S, S); (scene === 'room' ? room : garden)(c); cache[scene] = k; }
+  return cache[scene];
+}
+/* level 0 soft with doubled edges, 1 clear, 2 a touch clearer; dev 0..1 = how far it has built up */
+const LOOK = [{ blur: 1.7, ghost: .4, off: 6 }, { blur: .9, ghost: .08, off: 3 }, { blur: .25, ghost: 0, off: 0 }];
+const FOCUS = { room: [500, 285, 600], garden: [700, 250, 480] };   // detail: x, y, width
+function paint(cv, scene, level, detail, dev = 1) {
+  const dpr = Math.min(devicePixelRatio || 1, 2.6), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  if (!w || !h) return;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const c = cv.getContext('2d'), src = sharp(scene), asp = w / h;
+  let sx, sy, sw, sh;
+  if (detail) { const f = FOCUS[scene]; sw = f[2]; sh = sw / asp; sx = f[0]; sy = f[1] + 90 - sh / 2;
+    if (sh > 460) { sh = 460; sw = sh * asp; } sy = Math.max(scene === 'room' ? 236 : 0, Math.min(H - sh, sy)); sx = Math.min(sx, W - sw - 10); }
+  else { sw = Math.min(W, H * asp); sh = sw / asp; sx = (W - sw) / 2; sy = (H - sh) / 2; }
+  const k = w / sw, L = LOOK[level], b = L.blur + 34 * (1 - dev) ** 2, m = 60;
+  const put = (dx, dy, a) => { c.globalAlpha = a; c.drawImage(src, (sx - m) * S, (sy - m) * S, (sw + 2 * m) * S, (sh + 2 * m) * S, -m * k + dx * k, -m * k + dy * k, w + 2 * m * k, h + 2 * m * k); };
+  c.globalAlpha = 1; c.filter = 'none'; c.drawImage(src, sx * S, sy * S, sw * S, sh * S, 0, 0, w, h);
+  c.filter = `blur(${(b * k).toFixed(2)}px)`; put(0, 0, 1);
+  if (L.ghost) put(L.off, -L.off * .35, L.ghost);
+  c.filter = 'none'; c.globalAlpha = 1;
+}
+/* While the positions are worked out there is no scene yet: photo spots settle onto the walk. */
+function paintPlaces(cv, p) {
+  const dpr = Math.min(devicePixelRatio || 1, 2.6), w = cv.width = Math.round(cv.clientWidth * dpr), h = cv.height = Math.round(cv.clientHeight * dpr);
+  const c = cv.getContext('2d'), r = rnd(5), css = getComputedStyle(document.documentElement), u = w / 380;
+  const at = t => [w * (.1 + .8 * t), h * (.46 + .2 * Math.sin(t * 6.2) * (1 - .3 * t))];
+  c.strokeStyle = css.getPropertyValue('--print-edge'); c.lineWidth = 7 * u; c.lineCap = 'round'; c.beginPath(); for (let i = 0; i <= 60; i++) c.lineTo(...at(i / 60)); c.stroke();
+  for (let i = 0; i < 26; i++) {
+    const t = i / 25, [x, y] = at(t), a = r() * 7, d = (12 + 20 * r()) * u, done = Math.max(0, Math.min(1, p * 1.5 - t * .5)), o = d * (1 - done) ** 2;
+    c.fillStyle = done > .97 ? css.getPropertyValue('--good') : css.getPropertyValue('--accent'); c.beginPath(); c.arc(x + Math.cos(a) * o, y + Math.sin(a) * o, 4.5 * u, 0, 7); c.fill();
+  }
+}
+
+/* ---------- state ---------- */
+let st, timer;
+function reset() { cancelAnimationFrame(timer); if (dlg.open) dlg.close(); st = { view: 'start', pick: 0, s: STRETCH.map(() => ({ q: null, prev: null })), run: null, saved: false }; render(); }
+const doneCount = () => st.s.filter(x => x.q !== null).length;
+const about = m => `about ${m} min`;
+function leftText(m) { return m <= 1 ? 'Less than a minute left' : `About ${Math.ceil(m)} min left`; }
+
+function start(jobs) {                         // jobs: [{i, q, parts}]
+  const parts = jobs.flatMap(j => j.parts.map(([kind, min]) => ({ i: j.i, q: j.q, kind, min })));
+  st.run = { jobs, parts, at: 0, p: 0, total: mins(parts.map(x => [0, x.min])), last: performance.now(), up: st.s[jobs[0].i].q !== null };
+  st.view = 'run'; st.saved = false; render(); scrollTo(0, 0); timer = requestAnimationFrame(tick);
+}
+function tick(now) {
+  const R = st.run; if (!R) return;
+  const part = R.parts[R.at]; R.p += Math.min(now - R.last, 200) / (part.min * MS_PER_MIN); R.last = now;
+  if (R.p >= 1) {
+    R.p = 0; R.at++;
+    const next = R.parts[R.at];
+    if (!next || next.i !== part.i) { const x = st.s[part.i]; x.prev = x.q; x.q = part.q; if (dlg.open && dlg.dataset.kind === 'stop') dlg.close(); }
+    if (!next) { st.run = null; st.view = 'done'; render(); return; }
+    render();
+  }
+  live(); timer = requestAnimationFrame(tick);
+}
+function live() {
+  const R = st.run, part = R.parts[R.at], cv = main.querySelector(`[data-cv="${part.i}"]`);
+  if (!R.up) part.kind === 'place' ? paintPlaces(cv, R.p) : paint(cv, STRETCH[part.i].scene, part.q, false, R.p);
+  bar.querySelectorAll('.strip b').forEach((b, i) => b.style.width = (i < R.at ? 100 : i === R.at ? R.p * 100 : 0) + '%');
+  const left = R.parts.slice(R.at).reduce((s, x) => s + x.min, 0) - part.min * R.p, t = leftText(left), el = $('#left');
+  if (el.textContent !== t) el.textContent = t;
+}
+function stopNow() { cancelAnimationFrame(timer); st.run = null; st.view = 'stopped'; dlg.close(); render(); }
+
+/* ---------- views ---------- */
+function setBar(html) { bar.hidden = !html; bar.innerHTML = html || ''; }
+function render() {
+  $('#file').hidden = st.view === 'start';
+  ({ start: vStart, choice: vChoice, run: vSheet, done: vSheet, stopped: vSheet })[st.view]();
+}
+function vStart() {
+  setBar('');
+  main.innerHTML = `<div class="drop"><div class="card"><h2>Turn a recorded walk into a scene you can walk through again</h2>
+    <p>Open the recording from this phone. It is read here, on this device. Nothing is uploaded.</p>
+    <button class="btn btn--accent" id="open">Choose a recording</button>
+    <div class="track" hidden><span></span></div><p class="hint" id="readsay" hidden>Reading the photos</p></div></div>`;
+  $('#open').onclick = e => {
+    e.target.disabled = true; e.target.textContent = 'Reading'; const t = main.querySelector('.track'), s = t.firstChild; t.hidden = $('#readsay').hidden = false;
+    const me = st, a = s.animate([{ width: '0%' }, { width: '100%' }], { duration: 1200, fill: 'forwards' });
+    a.onfinish = () => { if (st === me) { st.view = 'choice'; render(); scrollTo(0, 0); } };
+  };
+}
+function vChoice() {
+  main.innerHTML = `<p class="lead">Your walk: <strong>131 photos</strong> over <strong>48 m</strong>, made in <strong>2 stretches</strong>.</p>
+    <div class="ask"><h2 id="q">How long do you want to wait?</h2><p>Quick is fine. You do not have to change anything.</p><p class="hint">${DRAWN}: the same shelf three times.</p></div>
+    <fieldset aria-labelledby="q"><div class="packs">${PACKS.map((p, i) => `<label class="pack"><canvas data-pack="${i}" role="img" aria-label="Drawn example of ${p.name}"></canvas>
+      <span class="pack-text"><input type="radio" name="pack" value="${i}" ${i === st.pick ? 'checked' : ''}><span class="pack-name">${p.name}${p.note ? `<small>${p.note}</small>` : ''}</span><span class="pack-time">${about(total(i))}</span><p>${p.say}</p></span></label>`).join('')}</div></fieldset>
+    <div class="notes hint"><p>Waiting longer helps most in small rooms and when you walked around one thing. The times are estimates for this walk. You can also make a stretch sharper afterwards.</p></div>`;
+  setBar(`<div class="bar-text"><div class="bar-line" id="sum"></div><p class="hint">Keep this page open and the screen on.</p></div><button class="btn btn--accent" id="go">Make the splat</button>`);
+  const sum = () => $('#sum').textContent = `${PACKS[st.pick].name}, ${about(total(st.pick))}`; sum();
+  main.querySelectorAll('input').forEach(r => r.onchange = () => { st.pick = +r.value; sum(); });
+  $('#go').onclick = () => start(STRETCH.map((_, i) => ({ i, q: st.pick, parts: PACKS[st.pick].parts })));
+  paintAll();
+}
+function partsList(i) {
+  const R = st.run; if (!R) return '';
+  const mine = R.parts.map((p, k) => ({ ...p, k })).filter(p => p.i === i); if (!mine.length || R.parts[R.at].i !== i) return '';
+  return `<ol class="parts">${mine.map(p => { const s = p.k < R.at ? 'done' : p.k === R.at ? 'now' : 'next'; return `<li data-s="${s}" ${s === 'now' ? 'aria-current="step"' : ''}><span>${PART[p.kind]}</span><span>${s === 'done' ? 'done' : about(p.min)}</span></li>`; }).join('')}</ol>`;
+}
+function vSheet() {
+  const R = st.run, n = doneCount(), stopped = st.view === 'stopped';
+  const head = R ? (R.up ? `Making stretch ${R.jobs[0].i + 1} ${PACKS[R.jobs[0].q].name.toLowerCase()}` : R.jobs.length > 1 ? `Making stretch ${R.parts[R.at].i + 1} of ${STRETCH.length}` : `Making stretch ${R.parts[R.at].i + 1}`)
+    : n === 0 ? 'Stopped. Nothing was finished yet.' : n < STRETCH.length ? 'Stopped. The finished stretch is kept.' : stopped ? 'Stopped. Both stretches are kept.' : 'Your splat is ready';
+  main.innerHTML = `<h2 id="head" tabindex="-1">${head}</h2><div class="sheet">${STRETCH.map((d, i) => {
+    const x = st.s[i], on = R && R.parts[R.at].i === i, q = x.q;
+    let acts = '';
+    if (!R && q !== null) acts = `<button class="btn" data-look="${i}">Look at it</button>` + (q < 2 ? `<button class="link" data-up="${i}">Make it ${PACKS[q + 1].name.toLowerCase()}, ${about(mins(upParts(q)))}</button>` : '') + (x.prev !== null ? `<button class="link" data-back="${i}">Go back to ${PACKS[x.prev].name}</button>` : '');
+    if (!R && q === null && n) acts = `<button class="link" data-make="${i}">Make this stretch too, ${about(mins(PACKS[st.pick].parts))}</button>`;
+    return `<section class="print" ${on ? 'data-on' : ''}><div class="frame">${q === null && !on ? `<div class="empty">${R ? 'Waiting' : 'Not made'}</div>` : `<canvas data-cv="${i}" role="img" aria-label="Stretch ${i + 1}"></canvas>`}
+      ${q !== null && !on ? '<span class="mark">Good</span>' : ''}${q !== null || on && R.parts[R.at].kind === 'build' ? `<span class="tag">${DRAWN}</span>` : ''}</div>
+      <div class="cap"><h3>Stretch ${i + 1}</h3><span class="hint">${d.m}</span>${q !== null ? `<span class="made">${PACKS[q].name}</span>` : ''}</div>
+      ${on ? partsList(i) : ''}${on && R.up ? '<p class="hint" style="padding:0 2px">The one you have stays until the new one is ready.</p>' : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</section>`; }).join('')}</div>`;
+  if (R) {
+    setBar(`<div class="strip" aria-hidden="true">${R.parts.map(p => `<i style="flex:${p.min}"><b></b></i>`).join('')}</div><div class="bar-text"><div class="bar-line" id="left" aria-live="polite"></div><p class="hint">Keep the screen on. Closing this page loses the run.</p></div><button class="btn" id="stop">Stop</button>`);
+    $('#stop').onclick = askStop;
+  } else if (!n) {
+    setBar(`<div class="bar-text"><div class="bar-line">Your recording is still open</div></div><button class="btn btn--accent" id="again">Choose again</button>`);
+    $('#again').onclick = () => { st.view = 'choice'; render(); scrollTo(0, 0); };
+  } else {
+    setBar(`<div class="bar-text"><div class="bar-line">${st.saved ? 'Saved on this phone' : 'Ready to save'}</div><p class="hint">${n === 1 ? '1 stretch goes' : n + ' stretches go'} into the file.</p></div><button class="btn btn--accent" id="save">${st.saved ? 'Save again' : 'Save'}</button>`);
+    $('#save').onclick = e => { const me = st; e.target.disabled = true; e.target.textContent = 'Saving'; setTimeout(() => { if (st === me && !st.run) { st.saved = true; render(); } }, 700); };
+  }
+  const on = (k, f) => main.querySelectorAll(`[data-${k}]`).forEach(b => b.onclick = () => f(+b.dataset[k]));
+  on('look', look); on('up', askUp);
+  on('make', i => start([{ i, q: st.pick, parts: PACKS[st.pick].parts }]));
+  on('back', i => { const x = st.s[i]; x.q = x.prev; x.prev = null; st.saved = false; render(); });
+  paintAll(); if (R) live();
+}
+function paintAll() {
+  main.querySelectorAll('[data-pack]').forEach(c => paint(c, 'room', +c.dataset.pack, true));
+  main.querySelectorAll('[data-cv]').forEach(c => { const i = +c.dataset.cv; if (st.s[i].q !== null) paint(c, STRETCH[i].scene, st.s[i].q); });
+  dlg.querySelectorAll('[data-s]').forEach(c => paint(c, c.dataset.s, +c.dataset.l, c.dataset.d === '1'));
+}
+
+/* ---------- dialogs ---------- */
+function show(kind, html) { dlg.dataset.kind = kind; dlg.innerHTML = `<div class="dlg">${html}</div>`; dlg.showModal(); dlg.querySelectorAll('[data-close]').forEach(b => b.onclick = () => dlg.close()); paintAll(); }
+function askStop() {
+  const R = st.run, i = R.parts[R.at].i, n = doneCount();
+  show('stop', `<h2 id="dlgh">Stop now?</h2><p>${R.up ? `Stretch ${i + 1} stays as it was. The sharper one is not finished and is lost.` : n ? `The finished stretch is kept. What is made of stretch ${i + 1} so far is lost.` : 'No stretch is finished yet, so nothing would be kept.'}</p>
+    <div class="dlg-acts"><button class="btn" data-close autofocus>Keep going</button><button class="link" id="yes">Stop${n && !R.up ? ' and keep what is done' : ''}</button></div>`);
+  $('#yes').onclick = stopNow;
+}
+function askUp(i) {
+  const q = st.s[i].q, up = PACKS[q + 1], sc = STRETCH[i].scene;
+  show('up', `<h2 id="dlgh">Make stretch ${i + 1} ${up.name.toLowerCase()}?</h2>
+    <div class="pair"><figure><canvas data-s="${sc}" data-l="${q}" data-d="1"></canvas><figcaption>${PACKS[q].name}, what you have</figcaption></figure><figure><canvas data-s="${sc}" data-l="${q + 1}" data-d="1"></canvas><figcaption>${up.name}</figcaption></figure></div>
+    <p class="hint">${DRAWN}.</p><p>It takes ${about(mins(upParts(q)))} for this stretch. Usually it looks better, not always, so you can go back to ${PACKS[q].name}.</p>
+    <div class="dlg-acts"><button class="btn btn--accent" id="yes">Make it ${up.name.toLowerCase()}</button><button class="link" data-close>Leave it as it is</button></div>`);
+  $('#yes').onclick = () => { dlg.close(); start([{ i, q: q + 1, parts: upParts(q) }]); };
+}
+function look(i) {
+  const q = st.s[i].q;
+  show('look', `<h2 id="dlgh">Stretch ${i + 1}, ${PACKS[q].name}</h2><div class="pair pair--one"><figure><canvas data-s="${STRETCH[i].scene}" data-l="${q}" data-d="0"></canvas></figure></div><p class="hint">${DRAWN}. In the real page you walk through the scene here.</p><div class="dlg-acts"><button class="btn" data-close>Close</button></div>`);
+}
+$('#restart').onclick = () => { reset(); scrollTo(0, 0); };
+let rz; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(paintAll); });
+reset();
+</script>
+</body>
+</html>

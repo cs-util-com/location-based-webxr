@@ -246,7 +246,9 @@ test("the GPU trainer loads Splat.js from its pinned address, sending no Referer
   const stored = await page.evaluate(() =>
     localStorage.getItem("splat-trainer.run-log"),
   );
-  expect(stored).toContain("settings: computer; steps 150 a photo");
+  expect(stored).toContain(
+    "settings: computer; steps 3000, sharper 150 a photo",
+  );
   expect(stored).toContain("zip read in");
   expect(stored).toContain("library loaded");
   expect(stored).toMatch(/stretch 1 finished: .*held out 22\.0 dB/);

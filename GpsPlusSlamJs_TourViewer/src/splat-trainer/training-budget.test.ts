@@ -114,9 +114,14 @@ describe("photoScale", () => {
 
 describe("iterationBudget", () => {
   it("is steps per frame, clamped to the limits", () => {
-    expect(iterationBudget(100, TRAINER_DEFAULTS)).toBe(15000);
-    expect(iterationBudget(1, TRAINER_DEFAULTS)).toBe(4000);
-    expect(iterationBudget(1000, TRAINER_DEFAULTS)).toBe(30000);
+    const s = {
+      ...TRAINER_DEFAULTS,
+      minIterations: 4000,
+      maxIterations: 30_000,
+    };
+    expect(iterationBudget(100, s)).toBe(15000);
+    expect(iterationBudget(1, s)).toBe(4000);
+    expect(iterationBudget(1000, s)).toBe(30000);
   });
 
   it("rejects step limits that cannot both hold", () => {

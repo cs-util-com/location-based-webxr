@@ -35,6 +35,8 @@ const request = (index: number, attempt = 1, timeScale = 1): TrainRequest => ({
     },
   },
   attempt,
+  version: "first",
+  stepGain: 1,
   timeScale,
   inputs: {} as TrainRequest["inputs"],
   recording: new Blob(),
@@ -178,6 +180,33 @@ describe("createPracticeTrainer", () => {
     expect((await other).outcome).toBe("finished");
   });
 
+  // Why: the page's whole flow is tried on the practice trainer, minutes
+  // and comparison included, so its sharper version takes the longer time
+  // the page foretells and comes out at least as good.
+  it("takes a sharper version's longer time and makes it better, card lost or not", async () => {
+    const h = harness();
+    const ended = async (over: Partial<TrainRequest>, ms: number) => {
+      const run = h.trainer.trainWindow(
+        { ...request(1), ...over },
+        h.events,
+        new AbortController().signal,
+      );
+      h.timer.advance(ms);
+      return run;
+    };
+    const first = await ended({}, PRACTICE_STRETCH_MS);
+    const sharper = await ended(
+      { version: "sharper", stepGain: 2.5 },
+      2.5 * PRACTICE_STRETCH_MS,
+    );
+    expect(first.timing?.stepsS).toBeCloseTo(20);
+    expect(sharper.trainingS).toBeCloseTo(50);
+    expect(sharper.metrics?.heldOutDb ?? 0).toBeGreaterThan(
+      first.metrics?.heldOutDb ?? 99,
+    );
+    expect(h.timer.pending()).toBe(0);
+  });
+
   it("probes as told", async () => {
     const timer = manualTimer();
     expect(
@@ -189,13 +218,15 @@ describe("createPracticeTrainer", () => {
 
 describe("the default script", () => {
   it("makes stretch 3 weak, 5 poor and 8 run out of time, each better again", () => {
-    expect(DEFAULT_PRACTICE_SCRIPT(2, 1).verdict).toBe("weak");
-    expect(DEFAULT_PRACTICE_SCRIPT(4, 1).verdict).toBe("poor");
-    expect(DEFAULT_PRACTICE_SCRIPT(7, 1).outcome).toBe("deadline");
-    expect(DEFAULT_PRACTICE_SCRIPT(2, 2).verdict).toBe("good");
-    expect(DEFAULT_PRACTICE_SCRIPT(4, 2).verdict).toBe("weak");
-    expect(DEFAULT_PRACTICE_SCRIPT(4, 3).verdict).toBe("good");
-    expect(DEFAULT_PRACTICE_SCRIPT(0, 1).verdict).toBe("good");
+    const script = (index: number, attempt: number) =>
+      DEFAULT_PRACTICE_SCRIPT(index, attempt, "first");
+    expect(script(2, 1).verdict).toBe("weak");
+    expect(script(4, 1).verdict).toBe("poor");
+    expect(script(7, 1).outcome).toBe("deadline");
+    expect(script(2, 2).verdict).toBe("good");
+    expect(script(4, 2).verdict).toBe("weak");
+    expect(script(4, 3).verdict).toBe("good");
+    expect(script(0, 1).verdict).toBe("good");
   });
 });
 

@@ -41,6 +41,9 @@ const stop = offerWalk(name, (stretch) => partsFor(stretch));
 link.href = viewerLink({ from: name, stretch: 3 });
 ```
 
+An ask may name the `version` (`first` or `sharper`) of its stretch; without it
+the one that would be saved is handed over.
+
 ## Tests
 
 `hand-over.test.ts`; that the trainer page offers no link without the channel in

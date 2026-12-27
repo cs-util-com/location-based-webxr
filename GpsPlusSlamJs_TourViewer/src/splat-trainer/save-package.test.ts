@@ -137,6 +137,7 @@ async function saved(places: readonly Vector3[]) {
       adapter,
       read: (f) => readSplatInputs(f),
       plan: windowPlanner(),
+      stepGain: () => 1,
       line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
       write: () => Promise.reject(new Error("no file was picked")),
       download,
@@ -249,7 +250,7 @@ describe("the walked line in a saved package", () => {
     const pkg = await readSplatPackage(
       await buildPackage(
         { ...initialTrainerPageState("gpu"), windows },
-        new Map([["w0", ply]]),
+        { splats: new Map([["w0", ply]]) },
       ),
     );
     expect(pkg).toMatchObject({
@@ -280,7 +281,7 @@ describe("what the viewer is handed", () => {
     ["w1", PLY],
   ]);
   const numbers = (look: number | null, state = finished()) => {
-    const parts = partsToLookAt(state, splats, look);
+    const parts = partsToLookAt(state, { splats }, look);
     if (parts === null) return null;
     const read = openSplatParts(parts);
     if (read.kind === "refused") throw new Error(read.refusal.sentence);
@@ -314,6 +315,6 @@ describe("what the viewer is handed", () => {
 
   it("is nothing where there is no splat", () => {
     expect(numbers(3)).toBeNull();
-    expect(partsToLookAt(finished(), new Map(), null)).toBeNull();
+    expect(partsToLookAt(finished(), { splats: new Map() }, null)).toBeNull();
   });
 });

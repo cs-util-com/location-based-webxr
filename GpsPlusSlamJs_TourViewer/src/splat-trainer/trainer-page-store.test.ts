@@ -23,6 +23,7 @@ import {
   type SaveNote,
   type TrainerPageDeps,
 } from "./trainer-page-store.js";
+import { sharperSettings } from "./sharper-settings.js";
 import { trainerPageActions as A } from "./trainer-page-slice.js";
 import {
   PHONE_VALUES,
@@ -41,6 +42,7 @@ function setup(over: Partial<TrainerPageDeps> = {}, adapter?: TrainerAdapter) {
     adapter: adapter ?? createPracticeTrainer({ timer }),
     read: (file) => readSplatInputs(file),
     plan: windowPlanner(),
+    stepGain: () => 2.5,
     line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
     write: vi.fn(() => Promise.resolve()),
     download: vi.fn(() => Promise.resolve(true)),
@@ -279,7 +281,10 @@ describe("a later stretch that fails", () => {
           Promise.resolve(entries.map(() => new Blob(["jpg"]))),
         spawn,
         timer: { now: () => 0 },
-        settings,
+        settings: {
+          first: settings,
+          sharper: sharperSettings("phone", settings),
+        },
       });
       const h = await atCensus({ plan: windowPlanner(settings) }, adapter);
       h.c.store.dispatch(A.trainingStarted());
@@ -291,7 +296,7 @@ describe("a later stretch that fails", () => {
         "poor",
       ]);
       expect(s.windows[1]?.judgement?.say).toContain("out of memory");
-      const shown = partsToLookAt(s, h.c.sides.splats, null);
+      const shown = partsToLookAt(s, h.c.sides, null);
       expect(await shown?.splats.get(1)?.text()).toBe("first");
       const handle = { name: "x.zip" } as FileSystemFileHandle;
       await h.c.save(Promise.resolve({ kind: "picked", handle }));
@@ -517,6 +522,7 @@ describe("saving", () => {
     expect(h.c.store.getState().save).toMatchObject({
       status: "saved",
       savedCount: WINDOWS,
+      download: false,
     });
     const write = h.deps.write as ReturnType<typeof vi.fn>;
     expect(write).toHaveBeenCalledTimes(1);
@@ -549,7 +555,10 @@ describe("saving", () => {
       expect.any(Blob),
       "synthetic-recording-splat.zip",
     );
-    expect(h.c.store.getState().save.status).toBe("saved");
+    expect(h.c.store.getState().save).toMatchObject({
+      status: "saved",
+      download: true,
+    });
     // The same run saved again, its download cancelled this time.
     (h.deps.download as ReturnType<typeof vi.fn>).mockResolvedValueOnce(false);
     await h.c.save(Promise.resolve({ kind: "unavailable" }));

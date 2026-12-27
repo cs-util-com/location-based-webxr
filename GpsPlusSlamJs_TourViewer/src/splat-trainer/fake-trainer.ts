@@ -18,6 +18,7 @@ import type {
   TrainOutcome,
   TrainRequest,
   Verdict,
+  VersionName,
   WindowJudgement,
   WindowTrainResult,
 } from "./trainer-adapter.js";
@@ -42,7 +43,11 @@ interface PracticeEnding {
   readonly heldOutDb: number;
 }
 
-export type PracticeScript = (index: number, attempt: number) => PracticeEnding;
+export type PracticeScript = (
+  index: number,
+  attempt: number,
+  version: VersionName,
+) => PracticeEnding;
 
 export interface PracticeOptions {
   readonly timer: PracticeTimer;
@@ -73,7 +78,8 @@ const TICK_MS = 250;
 const GOOD: PracticeEnding = {
   outcome: "finished",
   verdict: "good",
-  sharpness: 0.97,
+  // Leaves a sharper version something to show.
+  sharpness: 0.85,
   ghost: false,
   say: "Sharp from every photo.",
   reasons: [],
@@ -89,8 +95,22 @@ const BETTER: PracticeEnding = {
   heldOutDb: 22.6,
 };
 
-/** The default script: three stretches go wrong, each better again. */
-export const DEFAULT_PRACTICE_SCRIPT: PracticeScript = (index, attempt) => {
+const SHARPER: PracticeEnding = {
+  ...GOOD,
+  sharpness: 1,
+  say: "Sharp from every photo, a little clearer than before.",
+  atCameraDb: 30.2,
+  heldOutDb: 23.7,
+};
+
+/** The default script: three stretches go wrong, each better again; every
+ *  sharper version is a little better. */
+export const DEFAULT_PRACTICE_SCRIPT: PracticeScript = (
+  index,
+  attempt,
+  version,
+) => {
+  if (version === "sharper") return SHARPER;
   const slot = index % 8;
   if (slot === 2 && attempt === 1) {
     return {
@@ -182,7 +202,7 @@ export function createPracticeTrainer(
   const lostStretch = options.lostStretch ?? null;
 
   const endingOf = (r: TrainRequest): PracticeEnding =>
-    script(r.window.index, r.attempt);
+    script(r.window.index, r.attempt, r.version);
 
   function trainWindow(
     request: TrainRequest,
@@ -190,10 +210,8 @@ export function createPracticeTrainer(
     signal: AbortSignal,
   ): Promise<WindowTrainResult> {
     const ending = endingOf(request);
-    const scale =
-      Number.isFinite(request.timeScale) && request.timeScale > 0
-        ? request.timeScale
-        : 1;
+    const asked = request.timeScale * request.stepGain;
+    const scale = Number.isFinite(asked) && asked > 0 ? asked : 1;
     const totalMs = (PRACTICE_STRETCH_MS * scale) / pace;
     const previewMs = PRACTICE_PREVIEW_MS / pace;
     const measureMs = PRACTICE_MEASURE_MS / pace;
@@ -201,6 +219,7 @@ export function createPracticeTrainer(
     const losesCard =
       lostStretch !== null &&
       request.window.index === lostStretch - 1 &&
+      request.version === "first" &&
       request.attempt === 1;
     const t0 = timer.now();
     let nextPreview = previewMs;
@@ -272,6 +291,7 @@ export function createPracticeTrainer(
               photosUsed: request.window.frames,
             },
             trainingS: elapsed / 1000,
+            timing: { stepsS: elapsed / 1000, otherS: 0 },
             ply: null,
           });
           return;

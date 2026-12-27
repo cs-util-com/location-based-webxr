@@ -83,6 +83,8 @@ async function request(): Promise<TrainRequest> {
     window: first,
     attempt: 1,
     timeScale: 1,
+    version: "first" as const,
+    stepGain: 1,
     inputs: read.inputs,
     recording: rec.file,
   };
@@ -187,6 +189,57 @@ describe("createGpuTrainer", () => {
     expect(r.outcome).toBe("finished");
     expect(r.metrics?.heldOutDb).toBe(22);
     expect(s.worker.terminated).toBe(true);
+  });
+
+  // Why: the minutes a sharper version is offered for are scaled from these
+  // seconds; the loading must not be scaled with the steps, and a run cut off
+  // half way would foretell half the time.
+  it("tells the steps' time, for all of them, from the rest", async () => {
+    const s = setup();
+    const run = s.trainer.trainWindow(
+      await request(),
+      s.events,
+      new AbortController().signal,
+    );
+    await settle();
+    s.timer.advance(130_000);
+    s.worker.reply({
+      type: "note",
+      note: {
+        kind: "trained",
+        seconds: 100,
+        done: 1500,
+        planned: 3000,
+        splats: null,
+      },
+    });
+    s.worker.reply(finished({ outcome: "deadline" }));
+    expect((await run).timing).toEqual({ stepsS: 200, otherS: 30 });
+  });
+
+  // Why: a sharper run that trained the first one's steps, or was cut off at
+  // its limit, would cost the wait and give nothing for it.
+  it("gives a sharper version its steps and its time", async () => {
+    const jobOf = async (version: "first" | "sharper") => {
+      const s = setup();
+      const ctrl = new AbortController();
+      void s.trainer.trainWindow(
+        { ...(await request()), version },
+        s.events,
+        ctrl.signal,
+      );
+      await settle();
+      ctrl.abort();
+      const msg = s.worker.sent[0];
+      if (msg?.type !== "train") throw new Error("no train message");
+      return msg.job;
+    };
+    const first = await jobOf("first");
+    const sharper = await jobOf("sharper");
+    expect([first.maxIters, first.deadlineMs]).toEqual([3000, 1_200_000]);
+    expect([sharper.maxIters, sharper.deadlineMs]).toEqual([8000, 3_200_000]);
+    expect(sharper.prepareCapMs).toBe(first.prepareCapMs);
+    expect(sharper.photos).toEqual(first.photos);
   });
 
   // Why: the page needs no answer from a stopped worker, and one left to

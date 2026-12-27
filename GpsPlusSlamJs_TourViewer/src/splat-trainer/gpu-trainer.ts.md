@@ -89,6 +89,10 @@ false`), then one fresh worker per stretch, sent
   judge reads held-out sharpness only. 16-21 dB for "weak" and 19-22 dB for
   "good" are plausible; a measured judge against people's ratings decides.
 
+- A run trains with `runSettings` of its version (`sharper-settings.ts`). Its
+  `timing` splits the wall time into the steps' own, scaled up to all planned
+  steps when it was cut off, and the rest.
+
 ## Tests
 
 `gpu-trainer.test.ts` with a hand-driven fake worker and timer, on the

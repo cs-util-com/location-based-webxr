@@ -28,6 +28,7 @@ import type {
   TrainStage,
   WindowTrainResult,
 } from "./trainer-adapter.js";
+import { runSettings, type VersionSettings } from "./sharper-settings.js";
 import type { TrainerSettings } from "./trainer-defaults.js";
 import type { SaveNote } from "./trainer-page-store.js";
 import type { WindowPlanner } from "./window-plan.js";
@@ -40,12 +41,13 @@ const seconds = (s: number): string => `${s.toFixed(1)} s`;
 /** The values a run trains with, under the names the address gives them. */
 export function settingsText(
   profile: "phone" | "computer",
-  s: TrainerSettings,
+  { first: s, sharper }: VersionSettings,
 ): string {
-  const steps =
-    s.minIterations === s.maxIterations
-      ? String(s.minIterations)
-      : `${String(s.itersPerFrame)} a photo, ${String(s.minIterations)} to ${String(s.maxIterations)}`;
+  const stepsOf = (v: TrainerSettings): string =>
+    v.minIterations === v.maxIterations
+      ? String(v.minIterations)
+      : `${String(v.itersPerFrame)} a photo, ${String(v.minIterations)} to ${String(v.maxIterations)}`;
+  const steps = `${stepsOf(s)}, sharper ${stepsOf(sharper)}`;
   return `settings: ${profile}; steps ${steps}, splats ${s.maxSplats === undefined ? "the library's own limit" : String(s.maxSplats)}, photomb ${String(s.targetMemoryBytes / 1e6)}, metres ${String(s.windowM)}, photos ${String(s.maxFrames)} (more are ${s.denseStretch === "thin" ? "thinned" : "split"}), time limit ${String(s.deadlineS)} s`;
 }
 
@@ -127,11 +129,12 @@ function recordStretch(
   log: RunLog,
   now: () => number,
   request: TrainRequest,
-  settings: TrainerSettings,
+  versions: VersionSettings,
 ) {
+  const settings = runSettings(request, versions);
   const w = request.window;
   const { train, holdouts, leftOut = 0 } = w.window;
-  const name = `stretch ${String(w.index + 1)}`;
+  const name = `stretch ${String(w.index + 1)}${request.version === "sharper" ? " sharper" : ""}`;
   log.line(
     `${name}, try ${String(request.attempt)}: ${String(Math.round(w.toM - w.fromM))} m, ${String(train.length)} photos to train on, ${String(holdouts.length)} held out, ${String(leftOut)} left out; time limit ${String(settings.deadlineS * request.timeScale)} s`,
   );
@@ -249,7 +252,7 @@ export interface RunRecorderDeps {
   readonly log: RunLog;
   /** A clock in ms. */
   readonly now: () => number;
-  readonly settings: TrainerSettings;
+  readonly settings: VersionSettings;
   /** The battery in words, or null where the browser does not say. */
   readonly battery: () => Promise<string | null>;
   /** Holds the screen on and watches the page (`guardRun`). */
@@ -393,7 +396,9 @@ export function createRunRecorder(deps: RunRecorderDeps) {
           log.line(`the file to save is ${saveSize}`);
           return;
         case "saved":
-          log.line(`saved, ${saveSize ?? "size unknown"}`);
+          log.line(
+            `${note.download === true ? "download started" : "saved"}, ${saveSize ?? "size unknown"}`,
+          );
           return;
         case "cancelled":
           log.line("saving cancelled");

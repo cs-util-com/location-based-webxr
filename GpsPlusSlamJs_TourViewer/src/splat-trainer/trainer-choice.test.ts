@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { runProfile, trainerChoiceFrom } from "./trainer-choice.js";
+import { sharperSettings } from "./sharper-settings.js";
 import {
   PHONE_VALUES,
   phoneSettings,
@@ -143,7 +144,10 @@ describe("runProfile", () => {
   it("gives a phone the phone's settings at the plain address", () => {
     expect(runProfile(trainerChoiceFrom(""), true)).toEqual({
       name: "phone",
-      settings: phoneSettings(PHONE_VALUES),
+      settings: {
+        first: phoneSettings(PHONE_VALUES),
+        sharper: sharperSettings("phone", phoneSettings(PHONE_VALUES)),
+      },
     });
     expect(runProfile(trainerChoiceFrom("?trainer=practice"), true).name).toBe(
       "phone",
@@ -153,13 +157,16 @@ describe("runProfile", () => {
   it("keeps a computer's settings on a computer", () => {
     expect(runProfile(trainerChoiceFrom(""), false)).toEqual({
       name: "computer",
-      settings: TRAINER_DEFAULTS,
+      settings: {
+        first: TRAINER_DEFAULTS,
+        sharper: sharperSettings("computer", TRAINER_DEFAULTS),
+      },
     });
   });
 
   it("takes the address's values with trainer=phone alone, on any device", () => {
     const steps = (q: string, handheld: boolean) =>
-      runProfile(trainerChoiceFrom(q), handheld).settings.minIterations;
+      runProfile(trainerChoiceFrom(q), handheld).settings.first.minIterations;
     expect(steps("?trainer=phone&steps=500", false)).toBe(500);
     expect(steps("?trainer=phone&steps=500", true)).toBe(500);
     expect(steps("?steps=500", true)).toBe(PHONE_VALUES.steps);

@@ -465,6 +465,27 @@ describe("serveTrainer", () => {
     ]);
   });
 
+  // Why: memory that ran out past the trainer's own handling was told as an
+  // unexplained stop, so the page did not say what helps against it. Any
+  // other error must not claim it.
+  it.each([
+    ["Array buffer allocation failed", true],
+    ["the library threw", undefined],
+  ])(
+    "says whether memory ran out when training rejects: %s",
+    async (why, ranOut) => {
+      const posted: FromWorker[] = [];
+      serveTrainer(
+        (m) => posted.push(m),
+        deps(),
+        () => Promise.reject(new Error(why)),
+      )(msg);
+      await new Promise((r) => setTimeout(r, 0));
+      const last = posted.at(-1);
+      expect(last?.type === "result" && last.result.memoryRanOut).toBe(ranOut);
+    },
+  );
+
   // Why: one window per worker; a second message must not start a
   // second training on the same graphics device.
   it("trains one window and passes its progress and result on", async () => {

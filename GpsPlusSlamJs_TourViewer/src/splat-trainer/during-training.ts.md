@@ -38,6 +38,9 @@ const dispose = duringTraining(controller.store, () => {
 });
 ```
 
+A sharper version counts as training too; stopped by hand it ends as
+`stopped`.
+
 ## Tests
 
 `during-training.test.ts`, on the page's real reducer with `guardRun` and a

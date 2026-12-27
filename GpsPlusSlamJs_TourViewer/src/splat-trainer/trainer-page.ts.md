@@ -59,7 +59,17 @@ the location privacy note, saving, failure), the closer look, and the
 refusals (no WebGPU, no graphics adapter with the probe's reason, a recording without depth by the
 reader's `no-depth` code, any other recording that cannot be used).
 
+Once the run is done: the card with "Make it sharper" and its minutes, the
+dialog with a tick for each stretch, the print of a stretch being made sharper
+(it keeps showing the first version), Stop, which asks first (only the
+unfinished sharper one is lost), the comparison (slider, a link to each version,
+keep one or decide later, changeable afterwards) and why one came to nothing.
+The words are in `sharper-texts.ts`, the slider in `compare-slider.ts`.
+
 ## Invariants
+
+- **Which stretches are ticked** is the open dialog's own, like the dialog
+  itself; the choice between two versions is the state's.
 
 - **Focus survives re-renders.** Action buttons are rebuilt only when
   their list changes; when the focus was inside the rebuilt list it moves
@@ -94,6 +104,8 @@ reader's `no-depth` code, any other recording that cannot be used).
   disabled and `aria-busy`, while the probe runs; the warning stays; a
   probe that finds built-in graphics again says "Still the built-in
   graphics."
+- A save where the browser has no save dialog reads "Download started", never
+  "Saved": whether the file was kept, no page is told.
 - The stopped bar counts in the singular for one stretch and names a save
   made while stopped. `minutesText` says nothing for a time that is not a
   finite, non-negative number.
