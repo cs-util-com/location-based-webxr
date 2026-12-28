@@ -288,6 +288,9 @@ export interface TourViewerHooks {
   /** The visitor's stations (tour kit plan K4): re-judge after a store
    *  change or a camera frame. */
   tickStations(): void;
+  /** Every frame of a creator's session, `dtS` seconds after the one before:
+   *  the fingers on the selected item (`creator-ar-edit.ts`). */
+  tickGestures(dtS: number): void;
   /** One frame of the models' views, their notes and the cutaway chip at
    *  `nowMs` (`model-visitor.ts` `tick`): run again when a station
    *  commits, so they stand against its new pose in that frame. */
@@ -319,6 +322,7 @@ export function createUnwiredHooks(): TourViewerHooks {
     visitorTap: () => undefined,
     startScanGate: () => undefined,
     tickStations: () => undefined,
+    tickGestures: () => undefined,
     tickModelViews: () => undefined,
     stationCodeLocked: () => undefined,
     unlockStationAudio: () => undefined,

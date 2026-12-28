@@ -12,7 +12,11 @@ import {
   SHEET_NOT_LOADED,
   wireCreatorArEdit,
 } from "./creator-ar-edit.js";
-import type { ArEditPart, ArSheetHost } from "./ar-gesture-host.js";
+import type {
+  ArEditPart,
+  ArGestureLayerHost,
+  ArSheetHost,
+} from "./ar-gesture-host.js";
 import {
   creatorSelectionActions,
   selectCreatorSheet,
@@ -31,17 +35,22 @@ function setUp() {
   const ahead = vi.fn();
   const sheet = { follow: vi.fn(), holdsText: vi.fn(() => false) };
   const createArSheet = vi.fn<ArEditPart["createArSheet"]>(() => sheet);
+  const layer = { follow: vi.fn(), frame: vi.fn(), end: vi.fn() };
+  const createArGestureLayer = vi.fn<ArEditPart["createArGestureLayer"]>(
+    () => layer,
+  );
   /** The loads asked for, landed by hand. */
   const loads: { land: () => void; fail: (why?: Error) => void }[] = [];
   const host = { ctx, say } as unknown as ArSheetHost;
+  const fingers = { ctx } as unknown as ArGestureLayerHost;
   const edit = wireCreatorArEdit({
-    host,
+    ...{ host, fingers },
     loader: {
       load: () =>
         new Promise((resolve, reject) => {
           loads.push({
             land: () => {
-              resolve({ createArSheet });
+              resolve({ createArSheet, createArGestureLayer });
             },
             fail: (why = new HostOutOfReach()) => {
               reject(why);
@@ -57,6 +66,7 @@ function setUp() {
     ahead,
     sheet,
     createArSheet,
+    ...{ layer, createArGestureLayer, fingers },
     host,
     loads,
     select: (id: string | null) => {
@@ -188,5 +198,65 @@ describe("editing the selected item in AR", () => {
     expect(page.edit.holdsText()).toBe(true);
     page.edit.close();
     expect(page.edit.holdsText()).toBe(true);
+  });
+});
+
+describe("the fingers on the selected item", () => {
+  it("come once an item is selected in a running session, and are made once", async () => {
+    const page = setUp();
+    page.edit.frame(0.016);
+    page.select("station:gate");
+    page.edit.frame(0.016);
+    // Nothing they could take: no code is fetched for it.
+    expect(page.loads).toHaveLength(0);
+    page.select("free-model");
+    page.edit.frame(0.016);
+    page.edit.frame(0.016);
+    expect(page.loads).toHaveLength(1);
+    page.loads[0]?.land();
+    await settled();
+    page.select("free-picture");
+    page.edit.follow();
+    page.edit.frame(0.02);
+    expect(page.createArGestureLayer.mock.calls).toEqual([[page.fingers]]);
+    expect(page.layer.follow).toHaveBeenCalled();
+    expect(page.layer.frame).toHaveBeenLastCalledWith(0.02);
+    expect(page.loads).toHaveLength(1);
+  });
+
+  // Why this test matters: nobody asked for anything by selecting an item,
+  // so a dead spot is no news; asking again with every frame would keep the
+  // phone's radio busy for nothing.
+  it("are asked for again with the next selection when they did not come", async () => {
+    const page = setUp();
+    page.select("free-model");
+    page.edit.frame(0.016);
+    page.loads[0]?.fail();
+    await settled();
+    page.edit.frame(0.016);
+    expect(page.loads).toHaveLength(1);
+    page.select(null);
+    page.edit.frame(0.016);
+    page.select("free-model");
+    page.edit.frame(0.016);
+    expect(page.loads).toHaveLength(2);
+    expect(page.say).not.toHaveBeenCalled();
+  });
+
+  it("let go when the visit ends, the sheet open or not", async () => {
+    const page = setUp();
+    page.edit.endVisit();
+    page.select("free-model");
+    page.edit.frame(0.016);
+    page.loads[0]?.land();
+    await settled();
+    page.edit.endVisit();
+    expect(page.layer.end).toHaveBeenCalledTimes(1);
+    page.edit.open();
+    page.loads[1]?.land();
+    await settled();
+    page.edit.endVisit();
+    expect(page.now()).toBe("closed");
+    expect(page.layer.end).toHaveBeenCalledTimes(2);
   });
 });

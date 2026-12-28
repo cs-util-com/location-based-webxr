@@ -54,6 +54,30 @@ export function pointerToNdc(
   };
 }
 
+const inverseProjection = new THREE.Matrix4();
+
+/**
+ * Aims `raycaster` from `camera` through the pointer NDC.
+ *
+ * `Raycaster.setFromCamera` trusts `camera.projectionMatrixInverse`. During an
+ * immersive session with a single view (a phone) three.js 0.185 copies the
+ * view's `projectionMatrix` to the camera and leaves the inverse as it was, so
+ * the ray leaves the pointer the more the closer it is to an edge. The inverse
+ * is therefore taken from `projectionMatrix` here; the camera is only read.
+ */
+function aim(raycaster: THREE.Raycaster, ndc: Ndc, camera: THREE.Camera): void {
+  raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
+  // An immersive view is never orthographic; those rays stay as they are.
+  if (!(camera as THREE.PerspectiveCamera).isPerspectiveCamera) return;
+  const { origin, direction } = raycaster.ray;
+  direction
+    .set(ndc.x, ndc.y, 0.5)
+    .applyMatrix4(inverseProjection.copy(camera.projectionMatrix).invert())
+    .applyMatrix4(camera.matrixWorld)
+    .sub(origin)
+    .normalize();
+}
+
 /**
  * The nearest ray/geometry intersection from `camera` through the pointer NDC,
  * or `null` when the ray misses every target. Recurses into children, so passing
@@ -69,7 +93,7 @@ export function raycastPointer(
   objects: readonly THREE.Object3D[],
   raycaster: THREE.Raycaster = new THREE.Raycaster()
 ): THREE.Intersection | null {
-  raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
+  aim(raycaster, ndc, camera);
   const hits = raycaster.intersectObjects(objects as THREE.Object3D[], true);
   return hits[0] ?? null;
 }

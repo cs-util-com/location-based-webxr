@@ -24,7 +24,7 @@ What happens to the times of all takes when one speech is moved or cropped. It i
   - less than 0.1 s after the last speech of the same actor. Different actors may talk at once.
   - a speech that began before the moved one and stays would no longer begin before it. One that belongs together with it goes along instead.
   - the start of a take that stays: a millisecond of the quiet before its first word is left.
-  - of a take that the waiting one cuts, `LEAST_S` (0.3 s) stay, counted from where it began before the move. Were less left, it would not be cut but replaced whole, and past its start nothing would cut it: words that nobody heard any more would be back. One that is cut before its first word and moves along may keep more than that.
+  - of a take that the waiting one cuts, `LEAST_S` (0.3 s) stay, counted from where it began before the move. Were less left, it would not be cut but replaced whole, and past its start nothing would cut it: words that nobody heard any more would be back. This holds also when the actor has an earlier take. One that is cut before its first word and moves along may keep more than that.
   - the start of the scene; and an hour towards the end.
   - Two that were recorded nearer than that are not moved nearer, and do not come so near again.
 - **The quiet at the end of a take and at the start of the next one give way alike** when their speeches come so near that not both fit. They come back to their recorded length when there is room again.

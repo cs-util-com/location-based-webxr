@@ -126,7 +126,20 @@ that step.
      the next one start its own station even within that radius (for places
      closer together than any radius can separate); a second tap cancels it.
    - **Changing an item:** a tap on any item you see selects it. A card names
-     it, with its distance.
+     it, with its distance. A ring lies under it on the ground.
+     - **Your fingers** change it at once, anywhere on the screen beside the
+       card. What an item cannot do has no part on the ring and no hint.
+       - One finger moves it over the ground.
+       - Two fingers do one thing until you lift them: twist to turn it (by
+         half of your twist), pinch to size it, or slide both up or down to
+         set its height.
+       - The ring does the same with one finger: its knob turns, its dots
+         size, and the handle beside it sets the height.
+       - A hint names a gesture until you have used it once. The value that
+         changes stands at the item, and the card fades while you hold it.
+       - Each time you let go is one change, and "Undo" below the card takes
+         it back. A change that cannot be made is said in words, and the item
+         is back where it stood.
      - **"Edit"** opens a sheet over the lower part of the screen with the
        item's texts, its size and how it is shown, as the desktop editor has
        them. The item stays selected and in view while you change it.
@@ -145,8 +158,9 @@ that step.
      ground shows it. "×" goes back to placing.
    - **"Undo"** takes back the last delete, the last move (the item stands
      again where it stood, as if it had never been moved), the last change made
-     in the sheet, or the last automatic change of a code's saved position
-     together with the pins and stations it moved, and says which ("Undo:
+     with your fingers or in the sheet, or the last automatic change of a
+     code's saved position together with the pins and stations it moved, and
+     says which ("Undo:
      delete "Gate"", "Undo: move the photo", "Undo: the size of "The arch"",
      "Undo: the code's improvement"). It stays until something else changes the
      tour; for a move it also goes when the AR visit ends.
@@ -416,6 +430,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
+- `characters/`: the character maker (`characters.html`) and its library on the
+  device. A character is handed on as one PNG that shows all its poses, with
+  its record inside (`characters/character-exchange.ts` says in which forms).
 - `theater-document.ts` and `theater/`: a scene that a person acts out with
   the phone, take by take, and `theater/scene-store.ts`, which keeps the
   scenes and their takes on the device: a scene is a `play.json`, in which

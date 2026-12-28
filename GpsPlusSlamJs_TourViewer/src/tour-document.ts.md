@@ -671,7 +671,9 @@ hosted` for a Finish, `hosted` for the draft), `hostedLevelTexts(state)`
   arrived) and `hostedLevelsUnreadable(state)`.
 - `documentObjects(state)` - the objects now (`authoringObjects` over the
   written tour with the frames), each with its entry; `hosted` is whether
-  the written file holds the object, wherever the frames put it.
+  the written file holds the object, wherever the frames put it. Computed
+  once per state (a `WeakMap`), so the same state answers with the same
+  array: readers never change it. AR asks for it several times per frame.
 - `manifestNow(state)` - the manifest the next write starts from: the
   written tour with the frames (`withFrames`), each station's card image
   as shown and written (one whose picture is gone - a deleted or moved

@@ -7,6 +7,7 @@
  *
  * @see ar-gesture-host.ts.md
  */
+import type { Camera, Object3D } from "three";
 import type { ArPoseChange } from "./ar-pose-write.js";
 import type { UndoOffer } from "./creator-undo.js";
 import type {
@@ -14,7 +15,11 @@ import type {
   ObjectEditing,
   PoseEditOutcome,
 } from "./object-editing.js";
-import type { objectEdited, stationEdited } from "./tour-authoring-actions.js";
+import type {
+  gestureTimed,
+  objectEdited,
+  stationEdited,
+} from "./tour-authoring-actions.js";
 import type { TourViewerSession } from "./tour-viewer-session.js";
 import type { DrawnItemInput } from "./visit-drawn-pose.js";
 
@@ -92,7 +97,57 @@ export interface ArSheet {
   readonly holdsText: () => boolean;
 }
 
+/** What the fingers on the selected item need of the page. */
+export interface ArGestureLayerHost
+  extends
+    ArGestureWriteHost,
+    Pick<
+      ArSheetHost,
+      | "ctx"
+      | "root"
+      | "say"
+      | "sayWritten"
+      | "changed"
+      | "pictureKept"
+      | "offerUndo"
+    > {
+  readonly surfaceAt: SurfaceAt;
+  /** The recording's store: each size that landed, and how fast the frames
+   *  came during each gesture. */
+  readonly log: (
+    action: Parameters<ArSheetHost["log"]>[0] | ReturnType<typeof gestureTimed>,
+  ) => void;
+  /** The page's address, which may set the gestures' numbers. */
+  readonly search: string;
+  /** The session's camera, as the last frame saw through it; null outside
+   *  a session. */
+  readonly camera: () => Camera | null;
+  /** The node of the odometry; null outside a session. */
+  readonly worldGroup: () => Object3D | null;
+  /** What draws the item now; null while nothing does. */
+  readonly rootOf: (id: string) => Object3D | null;
+  /** The item under a screen point (x and y from -1 to 1, y up). */
+  readonly pick: (ndc: {
+    readonly x: number;
+    readonly y: number;
+  }) => string | null;
+  /** A tap picked this item, or empty ground. */
+  readonly select: (id: string | null) => void;
+}
+
+/** The fingers' layer, as the page drives it. */
+export interface ArGestureLayer {
+  /** The page's store changed: it lets go of an item that is no longer the
+   *  one at hand. */
+  readonly follow: () => void;
+  /** One frame of the session, `dtS` seconds after the one before. */
+  readonly frame: (dtS: number) => void;
+  /** The session ends: whatever a finger holds is let go, unwritten. */
+  readonly end: () => void;
+}
+
 /** What the late part gives the page (`ar-edit/index.ts`). */
 export interface ArEditPart {
   readonly createArSheet: (host: ArSheetHost) => ArSheet;
+  readonly createArGestureLayer: (host: ArGestureLayerHost) => ArGestureLayer;
 }
