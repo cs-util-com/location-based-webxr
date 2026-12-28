@@ -424,8 +424,27 @@ export function wireCreatorPreviews(deps: {
     ]);
   }
 
+  /**
+   * New drawings of items that are drawn already, by id: hidden, and in
+   * the old one's place once their files are read, so that an edit does not
+   * make the item blink. Not in `ctx.placedPreviews` yet.
+   */
+  const arriving = new Map<string, RenderedTourObjects>();
+
+  function dropArriving(id: string): void {
+    arriving.get(id)?.dispose();
+    arriving.delete(id);
+  }
+
+  function dropPreview(id: string): void {
+    forgetParts(id);
+    ctx.placedPreviews.get(id)?.dispose();
+    ctx.placedPreviews.delete(id);
+  }
+
   /** Dispose every preview and forget what they were made from. */
   function clearPreviews(): void {
+    for (const id of arriving.keys()) dropArriving(id);
     previewKeys.clear();
     missing.clear();
     partsById.clear();
@@ -472,8 +491,8 @@ export function wireCreatorPreviews(deps: {
     followPlaces();
   }
 
-  /** Dispose each preview whose object is gone or no longer looks or sits
-   *  as it was rendered. */
+  /** Dispose each preview whose object is gone. One that no longer looks or
+   *  sits as it was rendered stays until its new drawing is there. */
   function dropStalePreviews(
     desired: ReadonlyMap<string, AuthoringObject>,
   ): void {
@@ -482,9 +501,10 @@ export function wireCreatorPreviews(deps: {
       if (entry !== undefined && previewKey(entry) === key) continue;
       previewKeys.delete(id);
       following.delete(id);
-      forgetParts(id);
-      ctx.placedPreviews.get(id)?.dispose();
-      ctx.placedPreviews.delete(id);
+      dropArriving(id);
+    }
+    for (const id of ctx.placedPreviews.keys()) {
+      if (!desired.has(id)) dropPreview(id);
     }
   }
 
@@ -648,16 +668,17 @@ export function wireCreatorPreviews(deps: {
             },
             new Map([[id, hosting.scale]]),
           );
+    /** Resolves once each part's file is read, or failed. */
+    const loaded = (): Promise<unknown> =>
+      Promise.allSettled(parts.flatMap((part) => part.ready ?? []));
     void render.then(
-      (rendered) => {
+      async (rendered) => {
         // The session may have ended while the photo decoded, or the
         // object changed or went away meanwhile.
         if (!wanted()) {
           rendered.dispose();
           return;
         }
-        ctx.placedPreviews.get(id)?.dispose();
-        ctx.placedPreviews.set(id, rendered);
         // A photo whose texture failed is left out of the render; a part
         // the renderer took away is in `skipped` too, and said already.
         if (!failedHere) {
@@ -675,7 +696,21 @@ export function wireCreatorPreviews(deps: {
             );
           }
         }
-        forgetParts(id);
+        if (ctx.placedPreviews.has(id)) {
+          rendered.root.visible = false;
+          arriving.set(id, rendered);
+          await loaded();
+          // Whoever no longer wanted it has disposed it.
+          if (arriving.get(id) !== rendered) return;
+          arriving.delete(id);
+          if (!wanted()) {
+            rendered.dispose();
+            return;
+          }
+          rendered.root.visible = true;
+        }
+        dropPreview(id);
+        ctx.placedPreviews.set(id, rendered);
         const framed = parts.filter((part) => part.update !== undefined);
         partsById.set(id, framed);
         for (const part of framed) ticked.add(part);
@@ -697,7 +732,9 @@ export function wireCreatorPreviews(deps: {
         // A throwing label or plane: said, then forgotten, so a later
         // sync may retry.
         sayNotShown("it could not be drawn");
-        if (previewKeys.get(id) === key) previewKeys.delete(id);
+        if (!wanted()) return;
+        previewKeys.delete(id);
+        dropPreview(id);
       },
     );
   }
@@ -780,6 +817,7 @@ export function wireCreatorPreviews(deps: {
       // The previews are disposed by the entry's teardown right after this
       // (`placedPreviews`); what they were made from goes now, so the next
       // visit renders everything again. The frame itself is this module's.
+      for (const id of arriving.keys()) dropArriving(id);
       previewKeys.clear();
       partsById.clear();
       ticked.clear();

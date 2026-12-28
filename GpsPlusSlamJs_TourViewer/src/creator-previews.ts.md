@@ -165,12 +165,20 @@ injectable so a node test can see which bytes a photo is decoded from.
 - **Incremental, by id** (`previewKey`: the whole object - any field may
   be part of its look now that every kind is drawn, a view, a size, a
   clip - and the local pose when rigid): a preview whose object changed
-  look or pose is replaced, one
+  look or pose is replaced (see below), one
   whose object is gone is disposed, the rest are left alone, so each
   placement decodes only its own photo and two placements cannot race each
   other's disposal. A render that lands after its visit ended, or after its
   object changed, is disposed; a throwing label or plane forgets its key so
   a later sync retries.
+- **An edit does not make an item blink:** the old drawing stays, alive and
+  tappable, until the new one's files are read; the new one waits hidden and
+  belongs to this module until then (`arriving`), which frees it when the
+  item changes again or goes, and when the visit or the tour ends. A drawing
+  a finger left at its new place (`ar-edit/ar-held-item.ts`) thus stands
+  there until it is replaced. A new drawing that fails takes the old one
+  away: the item is said to be missing, so it must not stand there as it
+  was.
 - **A photo's bytes:** this device's first (the placement's blob, or the
   bytes a Finish kept), else the hosted zip's through the session
   (`loadContentEntry`), decoded under the tour pixel cap
@@ -188,6 +196,10 @@ injectable so a node test can see which bytes a photo is decoded from.
 - `creator-previews.test.ts` - which bytes a photo preview is decoded
   from (the kept ones, else the zip's; forgotten on a tour close), with the
   decoder injected.
+- `creator-previews.test.ts` "an item drawn anew": the old drawing stays
+  and ticks until the new one has loaded, never both visible; a drawing
+  that still loads is freed at a second edit, a delete, the visit's end and
+  the tour's close; a delete and a failure take the old one away.
 - `creator-previews.test.ts` "every kind through the world door" (the door
   mocked at its boundary): every free kind drawn under its root by id;
   the edit mode, the page's model reader and this device's bytes first; a

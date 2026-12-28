@@ -506,6 +506,9 @@ function authoring(
   } as unknown as TourViewerStore;
 
   const scene = new Group();
+  /** Runs at every read of the scene; a test throws here for a scene that
+   *  cannot be drawn. */
+  const drawing: { fails: () => void } = { fails: () => undefined };
   const world = new Group();
   world.matrixAutoUpdate = false;
   scene.add(world);
@@ -555,7 +558,10 @@ function authoring(
     }),
     solveQrPose: () => null,
     getIntrinsics: () => null,
-    getScene: () => scene,
+    getScene: () => {
+      drawing.fails();
+      return scene;
+    },
     getArPose: () => null,
     getViewerCamera: () => null,
     // The print-size check measures nothing here.
@@ -795,6 +801,7 @@ function authoring(
     endVisit,
     beginVisit,
     settledLogs,
+    drawing,
     labels,
     scene,
     pick,
@@ -5145,17 +5152,13 @@ describe(
                 });
               const { size } = a.ctx.placedPreviews;
               expect(size, "drawn").toBe(2);
-              const preview = a.ctx.placedPreviews.get("h1")!;
               let thrown = 0;
               if (fails) {
-                a.ctx.placedPreviews.set("h1", {
-                  ...preview,
-                  dispose: () => {
-                    if (thrown > 0) return;
-                    thrown += 1;
-                    throw new Error("the scene is gone");
-                  },
-                });
+                a.drawing.fails = () => {
+                  if (thrown > 0) return;
+                  thrown += 1;
+                  throw new Error("the scene is gone");
+                };
               }
               draftGate.release();
               await flush();
@@ -5219,15 +5222,11 @@ describe(
               await flush();
               expect(a.ctx.placedPreviews.size, "drawn").toBe(3);
               let thrown = 0;
-              for (const [id, preview] of [...a.ctx.placedPreviews]) {
-                if (!broken) break;
-                a.ctx.placedPreviews.set(id, {
-                  ...preview,
-                  dispose: () => {
-                    thrown += 1;
-                    throw new Error("the scene is gone");
-                  },
-                });
+              if (broken) {
+                a.drawing.fails = () => {
+                  thrown += 1;
+                  throw new Error("the scene is gone");
+                };
               }
               const spy = vi
                 .spyOn(console, "error")
@@ -5283,9 +5282,6 @@ describe(
               await slow.release();
               a.setAlignment(yawAlignment(7, [2, 400, -1]));
               const { draftGate } = a.ctx.store;
-              // A change that waits draws nothing of its own at the tap, so
-              // there another item is due.
-              const drawn = waits ? "h2" : "h1";
               if (waits) {
                 a.ctx.tourDocument.edit(
                   hostedPin("h2", "Mill 2", 40, 30),
@@ -5294,23 +5290,19 @@ describe(
                 draftGate.hold(() => undefined);
               }
               a.setReticle([9, 0, 4]);
-              const preview = a.ctx.placedPreviews.get(drawn)!;
-              let thrown = 0;
-              a.ctx.placedPreviews.set(drawn, {
-                ...preview,
-                dispose: () => {
-                  thrown += 1;
-                  if (broken) throw new Error("the scene is gone");
-                },
-              });
+              let draws = 0;
+              a.drawing.fails = () => {
+                draws += 1;
+                if (broken) throw new Error("the scene is gone");
+              };
               const spy = vi
                 .spyOn(console, "error")
                 .mockImplementation(() => undefined);
               a.dom.objectList.listHandlers![action]("h1", "Later");
               spy.mockRestore();
-              expect(thrown, "drawn again at the tap").toBe(1);
+              expect(draws, "drawn at the tap").toBeGreaterThan(0);
+              a.drawing.fails = () => undefined;
               if (waits) {
-                a.ctx.placedPreviews.set(drawn, preview);
                 a.setAlignment(yawAlignment(20, [15, 401, -8]));
                 a.endVisit();
                 draftGate.release();
