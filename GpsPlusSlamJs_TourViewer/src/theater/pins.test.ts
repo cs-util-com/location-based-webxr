@@ -492,4 +492,21 @@ describe("looking at somebody", () => {
     at(4, king);
     expect(asked).toBeLessThanOrEqual(8);
   });
+
+  it("asks once a moment also in a long row of close pins", () => {
+    // Why this test matters: each look of the row begins from the ones before
+    // it. Asked for anew by each, twenty pins would be 1800 looks a frame.
+    let asked = 0;
+    const counted: Recorded = (t) => {
+      asked += 1;
+      return figureAt(0, 0, t);
+    };
+    const row = Array.from({ length: 20 }, (_, i) =>
+      pinAt(0.3 * i, { lookAt: "king" }),
+    );
+    const at = pinned(counted, ...row);
+    asked = 0;
+    at(5.9, king);
+    expect(asked).toBeLessThanOrEqual(8 * 21);
+  });
 });

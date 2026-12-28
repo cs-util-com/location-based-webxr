@@ -40,3 +40,16 @@ export function png(
     chunk("IEND", new Uint8Array(0)),
   ]);
 }
+/** A character file of the form that keeps the lower row in a chunk of its own:
+ *  `lowerPng` before the end of `file`. */
+export function withLowerRowChunk(
+  file: Uint8Array,
+  lowerPng: Uint8Array,
+): Uint8Array {
+  const end = file.length - 12;
+  return concat([
+    file.subarray(0, end),
+    chunk("gpLr", lowerPng),
+    file.subarray(end),
+  ]);
+}
