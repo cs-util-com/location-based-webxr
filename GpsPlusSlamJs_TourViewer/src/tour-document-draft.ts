@@ -744,14 +744,18 @@ export function followSave(
   // A save of a tour opened before this one changed nothing.
   if (before === after) return;
   const now = settingsRecord(after);
+  const were = new Set(before.deleted);
+  const gone = after.deleted.filter((id) => !were.has(id));
+  const told = storyItemIds(after);
+  // Written for an item in a story also when it reads the same: the write that
+  // first had it there may still be on its way, and be refused.
   const written =
-    !sameJson(settingsRecord(before), now) || draft.settingsUnsaved?.() === true
+    !sameJson(settingsRecord(before), now) ||
+    draft.settingsUnsaved?.() === true ||
+    gone.some((id) => told.has(id))
       ? draft.saveSettings(now)
       : undefined;
-  const were = new Set(before.deleted);
-  const told = storyItemIds(after);
-  for (const id of after.deleted) {
-    if (were.has(id)) continue;
+  for (const id of gone) {
     void draft.saveDeletion(id, written, told.has(id) ? written : undefined);
   }
 }

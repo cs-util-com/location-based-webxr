@@ -637,6 +637,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /** Per id, this page's latest change since the opened file: the object,
    *  or null for a deletion. */
   const pending = new Map<string, TourObject | null>();
+  /** Per pending deletion that has one, the write it needs (`saveDeletion`):
+   *  refused, the deletion is on no disk, and a key move brings none. */
+  const needed = new Map<string, Promise<boolean>>();
   /** The bases as written (a mirror, for a key move). */
   const bases = new Map<string, DraftBase>();
   /** The offer, until restored or deleted ("Just look" keeps it). */
@@ -1210,6 +1213,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     opened = null;
     offer = null;
     pending.clear();
+    needed.clear();
     pendingPictures.clear();
     files.clear();
     filesHere.clear();
@@ -1342,9 +1346,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     const filesIn = Promise.all(filesCarried);
     const carried = [writeMeta(next), ...filesCarried];
     // The order of a step (`followDocument`), read over the saved file: the
-    // items that leave a story of it, the settings, then the deletions. One
-    // whose item stands in a story of the settings needs them to land: without
-    // them the saved file's free item is all there is (`followSave`).
+    // items that leave a story of it, the settings, then the deletions, whose
+    // items may stand in a story of the settings. One left out because the
+    // write it needed was refused (`needed`) stays left out.
     const saved = built.at(-1);
     const inStories = storyItemIds(saved ?? { stations: [] });
     const inSaved = new Set(saved?.assets.map((a) => a.id));
@@ -1388,15 +1392,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       landing = writeSettingsIn(next, settings, Promise.all(left));
       carried.push(landing);
     }
-    const told = storyItemIds({
-      stations: [
-        ...(settings?.frames ?? []),
-        ...(settings?.createdStations ?? []),
-      ],
-    });
     const gone = [...pending].flatMap(([id, to]) => (to === null ? [id] : []));
     for (const id of [...gone, ...(offer?.deleted ?? [])]) {
-      bring(id, null, undefined, landing, told.has(id) ? landing : undefined);
+      bring(id, null, undefined, landing, needed.get(id));
     }
     // The old namespace goes only once the new one holds everything:
     // a tab closed right after "Saved to" - nothing
@@ -1978,6 +1976,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     },
     saveDeletion(id, after, needs) {
       pending.set(id, null);
+      if (needs === undefined) needed.delete(id);
+      else needed.set(id, needs);
       return write(
         id,
         async (store) =>

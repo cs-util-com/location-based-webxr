@@ -104,7 +104,9 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   (`generation`).
 - `followSave(draft, before, after)` - the draft follows a save that landed (the
   states around `saved`): the settings record when it reads otherwise against
-  the new file, or when its last write did not land; then a tombstone for each
+  the new file, when its last write did not land, or when a tombstone below
+  needs it (the write that first had the item in the story may still be on its
+  way); then a tombstone for each
   deletion the landing noted (an item that left while the file holding it was
   built), waiting for the settings. The tombstone of an item that stands in a
   story needs that settings write to have landed (`needs`): without the record
