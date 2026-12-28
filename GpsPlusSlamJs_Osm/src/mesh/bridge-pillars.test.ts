@@ -143,6 +143,19 @@ describe("the pillars of a bridge", () => {
     expect(pillarsOf([bridge(), along, house])).toEqual([]);
   });
 
+  it("stand in one row under ways side by side", () => {
+    // WHY: each roadway of a bridge is mapped by itself and begins elsewhere.
+    // Each with its own beat they made a comb.
+    const other = way({ ...MOTORWAY, bridge: "yes", layer: "1" }, [
+      [-138, 14],
+      [150, 14],
+    ]);
+    const pillars = pillarsOf([bridge(), other]);
+    const rows = new Set(pillars.map((pillar) => Math.round(pillar.x)));
+    expect(rows.size).toBe(10);
+    expect(pillars.length).toBeGreaterThan(17);
+  });
+
   it("are the same in any order of the features", () => {
     const pair = [bridge(), bridge({}, 4)];
     const other = way({ highway: "residential" }, [

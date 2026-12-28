@@ -13,6 +13,7 @@ import { piecesOf, squaresOf, type Piece } from "./bridge-clearance.js";
 import { isBridgeWay } from "./bridge-decks.js";
 import { wallMesh } from "./bridge-ramps.js";
 import {
+  BRIDGE_REACH_M,
   boxOf,
   isInside,
   SURFACE_DROP_M,
@@ -227,18 +228,29 @@ export function buildBridgePillars(
         const q = { x: p.x - along.y * reach, y: p.y + along.x * reach };
         return isTaken(q, deckHeight);
       });
-    /** Whether the row of a way right beside this one holds the bridge here. */
-    const isHeld = ({ p, along }: Spot): boolean =>
-      standing.some((one) => {
-        const [x, y] = [one.p.x - p.x, one.p.y - p.y];
-        return (
-          Math.abs(x * along.x + y * along.y) < spacing / 2 &&
-          Math.abs(y * along.x - x * along.y) <
-            (one.across + across) / 2 + FREE_M
-        );
-      });
+    /** The pillars that stand near a spot: how far along the way and beside. */
+    const near = ({ p, along }: Spot) =>
+      standing
+        .map((one) => {
+          const [x, y] = [one.p.x - p.x, one.p.y - p.y];
+          return {
+            ahead: x * along.x + y * along.y,
+            beside: Math.abs(y * along.x - x * along.y),
+            reach: (one.across + across) / 2 + FREE_M,
+          };
+        })
+        .filter(({ ahead }) => Math.abs(ahead) < spacing / 2);
+    /** Metres to the row of a way beside this one: ONE ROW FOR A BRIDGE. */
+    const toRow = (spot: Spot): number =>
+      near(spot)
+        .filter(({ beside }) => beside < BRIDGE_REACH_M)
+        .sort((one, two) => Math.abs(one.ahead) - Math.abs(two.ahead))[0]
+        ?.ahead ?? 0;
+    const isHeld = (spot: Spot): boolean =>
+      near(spot).some(({ beside, reach }) => beside < reach);
     for (let i = 0; i < count; i += 1) {
-      const middle = ((i + 0.5) * length) / count;
+      const own = ((i + 0.5) * length) / count;
+      const middle = own + toRow(at(own));
       const spot = ASIDE_M.map((aside) => middle + aside)
         .filter((metres) => metres >= 0 && metres <= length)
         .map(at)

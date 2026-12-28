@@ -28,9 +28,10 @@ No error modes. Without heights there are no bridges and so no pillars.
 - **Never on** a road, a path or a track at least 2 m under the deck, in a house or
   on a lower bridge: it steps aside by up to 12 m along the bridge, the shortest
   way first, or is left out.
-- **One row for ways right beside each other**, such as a roadway and its
-  footpath: the first by key. So the result does not depend on the order of the
-  features. Two map cells can disagree where only one has the other way.
+- **The ways of one bridge share their rows.** A pillar moves to the nearest one
+  that stands under a way within 40 m beside it. Where that is so close that they
+  would touch, as under a roadway and its footpath, one is enough. The ways are
+  taken by key, so the result does not depend on the order of the features. Two map cells can disagree where only one has the other way.
 - None where `bridge:structure` says suspension, cable-stayed or arch. Most
   bridges of that kind have no such tag and get pillars.
 - Water is no hindrance: a real pier stands there too.
@@ -47,4 +48,4 @@ const pillars = buildBridgePillars(features, withBridgeDecks(ground, features));
 
 `bridge-pillars.test.ts`: the distance and size, a high and a low bridge, the
 structures without any, a street, a track and a lower bridge in the way, no room
-at all, and the order of the features.
+at all, two roadways in one row, and the order of the features.
