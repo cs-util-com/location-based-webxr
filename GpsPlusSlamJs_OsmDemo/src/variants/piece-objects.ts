@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { modelGeometry, modelMaterial } from "osm-h3/three";
 
+import { drawNearOnly } from "./near-instances.js";
 import { pieceModel } from "./piece-models.js";
 import type { Assembly, Piece } from "./pieces.js";
 
@@ -99,49 +100,32 @@ export function pieceObjects<T extends Assembly>(
     mesh.userData = { sharedResources: true };
     // The colours exist from the start: added later they need a new program.
     mesh.setColorAt(0, placed[0]!.colour);
-    pack(mesh, placed);
-    if (cutM !== Infinity) drawNear(mesh, placed, cutM, again);
+    if (cutM === Infinity) mesh.count = pack(mesh, placed);
+    else {
+      const near = (eye: THREE.Vector3) =>
+        placed.filter(({ matrix }) => {
+          const [x, y, z] = [12, 13, 14].map((i) => matrix.elements[i]!);
+          return Math.hypot(x! - eye.x, y! - eye.y, z! - eye.z) < cutM;
+        });
+      drawNearOnly(mesh, REPACK_M, (eye) => pack(mesh, near(eye)), again);
+    }
     objects.push(mesh);
   }
   return objects;
 }
 
-/** Fills the mesh with these instances, and what a click reads with them. */
-function pack<T>(mesh: THREE.InstancedMesh, placed: readonly Placed<T>[]) {
+/** Fills the mesh with these instances and what a click reads; their number. */
+function pack<T>(
+  mesh: THREE.InstancedMesh,
+  placed: readonly Placed<T>[],
+): number {
   placed.forEach(({ matrix, colour }, i) => {
     mesh.setMatrixAt(i, matrix);
     mesh.setColorAt(i, colour);
   });
-  mesh.count = placed.length;
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
   mesh.boundingSphere = null;
   mesh.userData["poiInstances"] = placed.map(({ owner }) => owner);
-}
-
-function drawNear<T>(
-  mesh: THREE.InstancedMesh,
-  placed: readonly Placed<T>[],
-  cutM: number,
-  again: (() => void) | undefined,
-): void {
-  // The hook that picks runs only for a mesh that was not culled before.
-  mesh.frustumCulled = false;
-  mesh.count = 0;
-  const eye = new THREE.Vector3();
-  const packedAt = new THREE.Vector3(Infinity, 0, 0);
-  mesh.onBeforeRender = (_renderer, _scene, camera) => {
-    mesh.worldToLocal(camera.getWorldPosition(eye));
-    if (eye.distanceTo(packedAt) < REPACK_M) return;
-    packedAt.copy(eye);
-    pack(
-      mesh,
-      placed.filter(({ matrix }) => {
-        const [x, y, z] = [12, 13, 14].map((i) => matrix.elements[i]!);
-        return Math.hypot(x! - eye.x, y! - eye.y, z! - eye.z) < cutM;
-      }),
-    );
-    // The buffers of this frame are on their way already.
-    again?.();
-  };
+  return placed.length;
 }

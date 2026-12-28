@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { box, composed } from "osm-h3";
 import { modelGeometry, modelMaterial } from "osm-h3/three";
 
+import { drawNearOnly } from "./near-instances.js";
 import { ROOF_ITEM } from "./roof-details.js";
 
 /** Boxes farther from the camera than this are not drawn, metres. */
@@ -35,12 +36,12 @@ function resources() {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** The boxes within `ROOF_REACH_M` of `eye`, put to the front of `mesh`. */
+/** Puts the boxes within `ROOF_REACH_M` of `eye` to the front; their number. */
 function pack(
   mesh: THREE.InstancedMesh,
   items: Float32Array,
   eye: THREE.Vector3,
-): void {
+): number {
   const matrix = new THREE.Matrix4();
   const at = new THREE.Vector3();
   const turn = new THREE.Quaternion();
@@ -57,9 +58,9 @@ function pack(
     mesh.setColorAt(drawn, colour.setHex(items[i + 7]!));
     drawn++;
   }
-  mesh.count = drawn;
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
+  return drawn;
 }
 
 /** The mesh of one cell's boxes; none for no boxes. */
@@ -72,19 +73,7 @@ export function roofDetailObjects(
   const most = Math.min(MOST, items.length / ROOF_ITEM);
   const mesh = new THREE.InstancedMesh(geometry, material, most);
   mesh.setColorAt(0, new THREE.Color());
-  mesh.count = 0;
-  // The hook that picks runs only for a mesh that was not culled before.
-  mesh.frustumCulled = false;
   mesh.userData = { sharedResources: true };
-  const eye = new THREE.Vector3();
-  const packedAt = new THREE.Vector3(Infinity, 0, 0);
-  mesh.onBeforeRender = (_renderer, _scene, camera) => {
-    mesh.worldToLocal(camera.getWorldPosition(eye));
-    if (eye.distanceTo(packedAt) < REPACK_M) return;
-    packedAt.copy(eye);
-    pack(mesh, items, eye);
-    // The buffers of this frame are on their way already.
-    again?.();
-  };
+  drawNearOnly(mesh, REPACK_M, (eye) => pack(mesh, items, eye), again);
   return [mesh];
 }

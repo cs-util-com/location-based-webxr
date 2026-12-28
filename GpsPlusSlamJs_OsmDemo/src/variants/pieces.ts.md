@@ -20,8 +20,8 @@ places them (`statues.ts`, `signs.ts`), the page draws them.
 - `userData.poiInstances` names the owner of every drawn instance, also after
   the near ones were picked anew, so a click opens the right place.
 - Geometry and materials are shared and never disposed (`sharedResources`).
-- With a reach, the near ones are picked again after 8 m of camera movement;
-  that frame's buffers are already on their way, so `again` asks for one more.
+- With a reach, the near ones are picked again after 8 m of camera movement
+  (`near-instances.ts`).
 
 **Tests:** `statues.test.ts` and `signs.test.ts` for what is placed. The drawing
 is judged in pictures.
