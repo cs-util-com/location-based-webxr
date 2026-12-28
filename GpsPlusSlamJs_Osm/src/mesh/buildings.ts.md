@@ -178,6 +178,12 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     is nested in (a cathedral around its tower), so `buildCity` can ask it for a
     colour. A nested house without parts has none: a kiosk in a station hall is a
     building of its own.
+  - **A dome without `roof:height` or `roof:levels` is a half ball**: as high as the
+    radius of the circle with its footprint's area, under the same top, the walls
+    ending lower. At most half of a building that stands on the ground, and all of
+    a part that starts above it. 99 of 497 mapped domes in 22 city centres have no
+    height, 24 of them wider than 10 m (20 m wide on Munich's Theatine Church);
+    all of them got 5 m.
   - **A part tagged `wall=no` is a plate**: its roof surface from both sides, no
     walls and no floor (the legs of a lattice tower are mapped so). On a whole
     building the tag is ignored: there it is used for other things.

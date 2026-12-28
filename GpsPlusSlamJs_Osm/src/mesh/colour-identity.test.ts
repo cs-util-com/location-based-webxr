@@ -20,9 +20,9 @@ import { nominalFrameAt } from "./enu.js";
  * A DIGEST ALSO MOVES WITH THE GEOMETRY, because it holds a colour per vertex.
  * That is no colour change, and before such a digest is recorded again every
  * volume's wall and roof colour is compared between the two builds. The buildings
- * of eight sites were recorded again so when skillion roofs got their side walls
- * and two outlines in Park Slope gave way to their parts: of 4 762 volumes none
- * had changed its paint.
+ * of eight sites were recorded again so when skillion roofs got their side walls,
+ * two lantern domes of Cologne a wall under them, and two outlines in Park Slope
+ * gave way to their parts: of 4 762 volumes none had changed its paint.
  *
  * INVENTED ROOFS ARE OFF HERE, deliberately: an
  * invented roof is new geometry, not a colour change, so it moves the
@@ -125,7 +125,7 @@ const GOLDEN: Record<(typeof SITES)[number], Digests> = {
     trees: "e2f0094d5501901a",
   },
   "cologne-cathedral": {
-    buildings: "da45fc5f9b284bc1",
+    buildings: "68ce412b35d97706",
     roads: "1fb92154bcdf76dc",
     trees: "b690534dd59bc999",
   },

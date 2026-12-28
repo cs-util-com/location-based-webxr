@@ -1217,6 +1217,30 @@ function groundUnder(
   return { lowest, rise: highest - lowest };
 }
 
+/**
+ * `heights` with the walls of a dome of unmapped height ending where a half
+ * ball over the footprint starts. Here and not in `resolveHeights`, which has
+ * no footprint: the top does not move, so whoever asks the tags alone (the
+ * obstacle index, the floating parts) still has the drawn one.
+ *
+ * A building on the ground keeps at least half its height as walls, a modern
+ * hall's glass dome being shallow; a part that starts above it may be all dome.
+ */
+function withDomeRise(
+  heights: BuildingHeights,
+  tags: OsmTags,
+  polygons: readonly PlanarPolygon[],
+): BuildingHeights {
+  const { roofShape, totalHeightM, minHeightM } = heights;
+  const mapped = tags["roof:height"] ?? tags["roof:levels"];
+  if (roofShape !== "dome" || mapped !== undefined) return heights;
+  // The radius of the circle with the footprint's area.
+  const radius = Math.sqrt(ringArea(polygons[0]?.[0] ?? []) / Math.PI);
+  const own = totalHeightM - minHeightM;
+  const rise = Math.min(radius, minHeightM > 0 ? own : own / 2);
+  return { ...heights, eaveHeightM: totalHeightM - rise };
+}
+
 function volumeFor(
   feature: OsmFeature,
   /**
@@ -1255,8 +1279,11 @@ function volumeFor(
 ): BuildingVolume {
   const { heightM: overrideHeightM, baseM } = override;
   const tagged = resolveHeights(feature.tags);
-  const resolved =
-    baseM === undefined ? tagged : { ...tagged, minHeightM: baseM };
+  const resolved = withDomeRise(
+    baseM === undefined ? tagged : { ...tagged, minHeightM: baseM },
+    feature.tags,
+    polygons,
+  );
   const heights =
     overrideHeightM === undefined
       ? resolved

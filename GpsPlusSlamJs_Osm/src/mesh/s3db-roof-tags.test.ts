@@ -689,3 +689,65 @@ describe("a skillion roof over its walls", () => {
     }
   });
 });
+
+describe("a dome without a mapped height", () => {
+  const at = enuFrameAt({ lat: 48, lng: 11 });
+  /** A round part `wide` metres across, 32 corners. */
+  const round = (
+    id: number,
+    wide: number,
+    tags: Record<string, string>,
+  ): OsmFeature => ({
+    type: "way",
+    id,
+    tags: { "building:part": "yes", ...tags },
+    geometry: Array.from({ length: 33 }, (_, i) => {
+      const angle = (2 * Math.PI * (i % 32)) / 32;
+      return at.toLatLng({
+        x: (wide / 2) * Math.cos(angle),
+        y: (wide / 2) * Math.sin(angle),
+      });
+    }),
+  });
+  /** The dome's rise and top, with a drum up to its base when it has one. */
+  const domeOf = (wide: number, tags: Record<string, string>) => {
+    const drum = tags["min_height"];
+    const volumes = buildBuildings(
+      [
+        round(1, wide, { "roof:shape": "dome", ...tags }),
+        ...(drum === undefined ? [] : [round(2, wide, { height: drum })]),
+      ],
+      { frame: at },
+    );
+    const { eaveHeightM, totalHeightM } = volumes.find(
+      (v) => v.feature === "way/1",
+    )!.heights;
+    return { rise: totalHeightM - eaveHeightM, top: totalHeightM };
+  };
+
+  it("is half as high as it is wide, under the same top", () => {
+    // Why this test matters: every dome got 5 m, so the 20 m wide dome of a
+    // baroque church was a flat lid on a tall tube, and the lantern of a
+    // guardhouse a cone.
+    const wide = domeOf(20, { height: "71" });
+    expect(wide.rise).toBeCloseTo(10, 0);
+    expect(wide.top).toBe(71);
+    expect(domeOf(4, { height: "32" }).rise).toBeCloseTo(2, 1);
+  });
+
+  it("takes at most half of a building that stands on the ground", () => {
+    // Why: a hall 40 m wide and 12 m high has a shallow glass dome; a half ball
+    // would leave it no walls.
+    expect(domeOf(40, { height: "12" }).rise).toBe(6);
+  });
+
+  it("may be all of a part that starts on a drum", () => {
+    // Why: a part from 46 to 54 m tagged as a dome is that dome, no more.
+    expect(domeOf(19, { height: "54", min_height: "46" }).rise).toBe(8);
+  });
+
+  it("keeps a mapped roof height, in metres or in levels", () => {
+    expect(domeOf(20, { height: "71", "roof:height": "3" }).rise).toBe(3);
+    expect(domeOf(20, { height: "71", "roof:levels": "1" }).rise).toBe(3);
+  });
+});

@@ -59,6 +59,9 @@
   gives way to its parts when it says `building:part=no`, or when they cover 70 %
   of it and end at its height; until now only at 90 %. A `building:part` with
   `wall=no` is drawn as a plate, without walls.
+- **A dome without a mapped height is a half ball** (`mesh`), as high as half its
+  width, under the same top. It was 5 m high whatever its width: a flat lid on a wide
+  one.
 - **A skillion roof stands on walls** (`mesh`): the walls ended at the eaves on
   every side, so the high side under the slope was open.
 - **A bridge runs straight from bank to bank** (`mesh`): its roads, walls,
