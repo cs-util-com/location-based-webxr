@@ -30,6 +30,7 @@ import {
   Uint8ArrayWriter,
   ZipReader,
 } from "@zip.js/zip.js";
+import { onEveryScreen } from "./every-screen.js";
 
 /** Every file entry of a zip: text for JSON, the raw bytes otherwise. */
 async function zipEntries(bytes) {
@@ -338,34 +339,7 @@ test("a visitor who dismissed the location prompt is offered it once more before
   expect(fakes).toEqual({ locationRequests: 2, gpsWatch: false });
 });
 
-test("a visitor who allowed location but gets no fix starts AR with location", async ({
-  page,
-}) => {
-  // Why this matters: indoors the permission is fine and the fix is not.
-  // The framework's requester fetches a fix and answered granted: null, so
-  // enable() failed on every tap ("AR could not start") - worse off than a
-  // visitor who declined. The permission, not a fix, must start AR.
-  await page.addInitScript(() => {
-    const t = /** @type {any} */ (window).__tourViewerTest;
-    if (t) {
-      t.locationPermission = "prompt";
-      t.locationOutcome = "unavailable";
-      t.controllerLocationResult = { supported: true, granted: null };
-    }
-  });
-  await openAsVisitor(page, RANGES_ARCHIVE);
-  const button = page.getByTestId("enter-ar");
-  await expect(button).toHaveText("Allow location", { timeout: 10000 });
-  await button.click();
-  await expect(button).toHaveText("Start the tour");
-  // A benign note above the button, not the red alert (UI round 1, U1).
-  await expect(page.getByTestId("ar-hint")).toContainText(/no gps fix yet/i);
-  await expect(page.getByTestId("error")).toBeEmpty();
-  await button.click();
-  await expect(button).toHaveText("Exit AR");
-});
-
-test("a visitor with location allowed but no fix is offered the GPS escape only once a fix arrives", async ({
+test("a visitor who allowed the location but gets no fix starts AR with location, and is offered the GPS escape only once a fix arrives", async ({
   page,
 }) => {
   // Why this matters: indoors the permission holds and no fix comes.
@@ -385,6 +359,10 @@ test("a visitor with location allowed but no fix is offered the GPS escape only 
   await expect(button).toHaveText("Allow location", { timeout: 10000 });
   await button.click();
   await expect(button).toHaveText("Start the tour");
+  // A benign note above the button, not the red alert (UI round 1, U1).
+  await expect(page.getByTestId("ar-hint")).toContainText(/no gps fix yet/i);
+  await expect(page.getByTestId("error")).toBeEmpty();
+  // The permission, not a fix, starts AR: indoors the fix may never come.
   await button.click();
   await expect(button).toHaveText("Exit AR");
   await page.evaluate(() => {
@@ -487,23 +465,6 @@ test("visitor mode boots to running, and Exit AR ends it: session started, align
   await expect(button).toBeEnabled();
   await button.click();
   await expect(button).toHaveText("Start the tour");
-});
-
-test("camera frames flow through the foundation and surface in the status line", async ({
-  page,
-}) => {
-  await openAsVisitor(page, RANGES_ARCHIVE, { debug: true });
-  await enterAr(page);
-  await expect(page.getByTestId("enter-ar")).toHaveText("Exit AR");
-
-  await page.evaluate(() => {
-    /** @type {any} */ (window).__tourViewerTest.emitFrames(3);
-  });
-  // containText, not exact: the viewer QR pipeline appends its own status
-  // segment to the same line once frames start flowing (M4).
-  await expect(page.getByTestId("ar-status")).toContainText(
-    "Visitor mode - AR running · 3 camera frames",
-  );
 });
 
 test("creator mode boots the same foundation; a system session end tears it down, and a re-entry starts a clean session", async ({
@@ -1519,47 +1480,56 @@ test("the visitor's content waits for the lock; the escape after its clock place
   await expect(page.getByTestId("ar-status")).toContainText("4 placed objects");
 });
 
-for (const viewport of [
+/** Upright, and sideways with the animation beside the words. */
+const CARD_SCREENS = [
   { width: 412, height: 915 },
-  // S1's sideways layout: the animation beside the words (M4 review #8).
   { width: 915, height: 412 },
-]) {
-  test(`the visitor's scan card sits mid-screen on ${viewport.width}x${viewport.height}, offers the skip at the bottom after its clock, and closes on the lock (polish round M4b)`, async ({
-    page,
-  }) => {
-    // Why this matters: the owner chose S1 (D-P5) - a card in the middle of
-    // the camera view while the gate waits for the code, the skip at the
-    // bottom after 10 s, the card gone by itself once the code is read. A
-    // card off-centre, a skip below the edge of a DOM overlay (where nothing
-    // scrolls), or a card left over the scene would each break it, and only
-    // a browser sees them.
-    await page.setViewportSize(viewport);
-    await openAsVisitor(page, RANGES_ARCHIVE);
-    await enterAr(page);
-    await seedAlignment(page);
-    await forceTrackingReady(page);
-    const card = page.getByTestId("scan-card");
-    await expect(card).toBeVisible();
-    await expect(page.getByTestId("scan-card-line")).toHaveText(
-      "Point your phone at the tour's code (on the poster).",
-    );
-    // The line at the top steps aside while the card says it.
-    await expect(page.getByTestId("ar-status")).toBeHidden();
+];
+
+test("the visitor's scan card sits mid-screen, offers the skip at the bottom after its clock, and closes on the lock, upright and sideways", async ({
+  page,
+}) => {
+  // Why this matters: a card stands in the middle of
+  // the camera view while the gate waits for the code, the skip at the
+  // bottom after 10 s, the card gone by itself once the code is read. A
+  // card off-centre, a skip below the edge of a DOM overlay (where nothing
+  // scrolls), or a card left over the scene would each break it, and only
+  // a browser sees them.
+  await page.setViewportSize(CARD_SCREENS[0]);
+  await openAsVisitor(page, RANGES_ARCHIVE);
+  await enterAr(page);
+  await seedAlignment(page);
+  await forceTrackingReady(page);
+  const card = page.getByTestId("scan-card");
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId("scan-card-line")).toHaveText(
+    "Point your phone at the tour's code (on the poster).",
+  );
+  // The line at the top steps aside while the card says it.
+  await expect(page.getByTestId("ar-status")).toBeHidden();
+  const panelBox = async () => {
     const box = await page.getByTestId("scan-card-panel").boundingBox();
-    expect(box).not.toBeNull();
+    if (box === null) throw new Error("the card has no box");
+    return box;
+  };
+  await onEveryScreen(page, CARD_SCREENS, async (viewport) => {
+    const box = await panelBox();
     expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(
       1,
     );
     const middle = (box.y + box.height / 2) / viewport.height;
     expect(middle).toBeGreaterThan(0.35);
     expect(middle).toBeLessThan(0.55);
-    // The skip waits for its clock, then sits at the bottom, on screen.
-    const skip = page.getByTestId("scan-escape");
-    await expect(skip).toBeHidden();
-    await page.evaluate(() => {
-      /** @type {any} */ (window).__tourViewerTest.fireTimers();
-    });
-    await expect(skip).toBeVisible();
+  });
+  // The skip waits for its clock, then sits at the bottom, on screen.
+  const skip = page.getByTestId("scan-escape");
+  await expect(skip).toBeHidden();
+  await page.evaluate(() => {
+    /** @type {any} */ (window).__tourViewerTest.fireTimers();
+  });
+  await expect(skip).toBeVisible();
+  await onEveryScreen(page, CARD_SCREENS, async (viewport) => {
+    const box = await panelBox();
     const skipBox = await skip.boundingBox();
     expect(skipBox).not.toBeNull();
     expect(skipBox.y + skipBox.height).toBeLessThanOrEqual(viewport.height);
@@ -1567,12 +1537,12 @@ for (const viewport of [
     expect(
       Math.abs(skipBox.x + skipBox.width / 2 - viewport.width / 2),
     ).toBeLessThan(1);
-    // The code is read: the card closes by itself, the line comes back.
-    await lockFixtureCode(page);
-    await expect(card).toBeHidden();
-    await expect(page.getByTestId("ar-status")).toBeVisible();
   });
-}
+  // The code is read: the card closes by itself, the line comes back.
+  await lockFixtureCode(page);
+  await expect(card).toBeHidden();
+  await expect(page.getByTestId("ar-status")).toBeVisible();
+});
 
 test("a visitor reads one plain sentence per state, never the debug readout (UI round 1, U1)", async ({
   page,
@@ -1685,6 +1655,15 @@ test("a re-entered session places the tour again once ITS tracking is ready (rev
   for (const entry of [1, 2]) {
     await enterAr(page);
     await expect(page.getByTestId("enter-ar")).toHaveText("Exit AR");
+    if (entry === 1) {
+      // The camera's frames reach the page and are counted on its line.
+      await page.evaluate(() => {
+        /** @type {any} */ (window).__tourViewerTest.emitFrames(3);
+      });
+      await expect(page.getByTestId("ar-status")).toContainText(
+        "Visitor mode - AR running · 3 camera frames",
+      );
+    }
     await seedAlignment(page);
     // Each session has its own gate: the code locks anew (M5).
     await lockFixtureCode(page);
