@@ -21,11 +21,13 @@
  * to `trees.ts`; areas belong to `plates.ts` and to `region-slabs.ts`. So this
  * selects on **node-ness as well as tags** — `amenity=parking` is overwhelmingly
  * a way, and selecting on the tag alone would put a marker in the middle of
- * every car park in the tile.
+ * every car park in the tile. Nor anything below ground (`isBelowSurface`): a
+ * platform's benches are not on the square above it.
  *
  * @see poi.ts.md
  */
 
+import { isBelowSurface } from "../model/below-surface.js";
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { featureKey, type OsmFeatureKey } from "../model/osm-feature.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
@@ -137,7 +139,7 @@ export function poiKind(tags: Record<string, string>): string | undefined {
 
 /** Whether a feature is a node this builder owns. */
 export function isPoiNode(feature: OsmFeature): boolean {
-  if (feature.type !== "node") return false;
+  if (feature.type !== "node" || isBelowSurface(feature)) return false;
   const tags = feature.tags as Record<string, string> | undefined;
   if (tags === undefined) return false;
   // Trees are `trees.ts`'s. Drawn twice, a tree is a cone with a marker inside

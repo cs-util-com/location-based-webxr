@@ -18,6 +18,7 @@
  * @see street-furniture.ts.md
  */
 
+import { isBelowSurface } from "../model/below-surface.js";
 import {
   featureKey,
   type LatLng,
@@ -148,7 +149,7 @@ export function buildStreetFurniture(
   const out: FurniturePlacement[] = [];
   if (kinds.size === 0) return out;
   for (const feature of features) {
-    if (feature.type !== "node") continue;
+    if (feature.type !== "node" || isBelowSurface(feature)) continue;
     const model = furnitureModelOf(feature.tags);
     if (model === undefined) continue;
     const kind = KIND_OF_MODEL[model];

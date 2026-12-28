@@ -39,6 +39,7 @@ yawRad, heightM? (lamps and bollards only), guessed: ("height" | "yaw")[] }`.
 
 - Nodes only; a way or relation tagged as furniture is ignored (a bench or
   bollard row mapped as a line is not invented into points).
+- Nothing below ground (`isBelowSurface`: a platform's lamps and benches).
 - A tagged `height` (`parseLengthMetres`: metres, `m`, feet) wins when in
   (0, 30] m; otherwise the model default, listed in `guessed`.
 - Benches and bins carry no `heightM`: they draw their POI model at its own
