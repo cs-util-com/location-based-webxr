@@ -76,6 +76,31 @@ describe("a step back", () => {
     expect(after(other, redone())).toBe(other);
   });
 
+  // Ctrl+Z is within reach while the other hand still drags.
+  it("taken while a finger holds a point takes back that drag only", () => {
+    const one = after(shown, ...dragged("handR", [-0.3, 0.5]));
+    const held = after(one, pointDragged({ name: "handR", to: [-0.4, 0.4] }));
+    const back = after(held, undone());
+    expect(back.skeleton).toEqual(one.skeleton);
+    expect(back.past).toEqual(one.past);
+    expect(after(back, redone()).skeleton).toEqual(held.skeleton);
+  });
+
+  it("is not lost by what is done while a finger holds a point", () => {
+    const one = after(shown, ...dragged("handR", [-0.3, 0.5]));
+    const held = after(one, pointDragged({ name: "handR", to: [-0.4, 0.4] }));
+    const set = limbSet({ limb: "armR", change: { swings: false } });
+    for (const [action, steps] of [
+      [redone(), 1],
+      [set, 2],
+      [guessTaken(), 2],
+    ] as const) {
+      let state = after(held, action);
+      for (let i = 0; i < steps; i++) state = after(state, undone());
+      expect(state.skeleton, action.type).toEqual(one.skeleton);
+    }
+  });
+
   it("does nothing where there is none, nor does a finger that moved nothing", () => {
     expect(after(shown, undone())).toBe(shown);
     expect(after(shown, pointLeft())).toBe(shown);

@@ -59,6 +59,7 @@ import {
   keptPage,
   type CopyPlace,
 } from "./copy-places";
+import { createFigureAsking } from "./figure-asking";
 import { createFigureBuilder, type FigureBuilder } from "./figure-builder";
 import {
   BUILT_IN,
@@ -66,6 +67,7 @@ import {
   pictureFigure,
   savedFigures,
   type FigureChoice,
+  type FoundFigure,
 } from "./figure-source";
 import { NAMES } from "./name-places";
 import {
@@ -96,6 +98,8 @@ const LEAST_PX = 230;
 const START_PX = 300;
 /** One notch of a wheel of 100 pixels is a fifth. */
 const WHEEL = 0.0018;
+const NOT_KEPT =
+  "This browser does not keep the skeleton. You can copy it in the menu.";
 /** Between two frames the limits are measured for so long. */
 const WORK_MS = 8;
 
@@ -228,12 +232,17 @@ export function startSkeletonPage(root: Document): void {
   new ResizeObserver(fit).observe(host);
 
   // ---- who is shown ----
-  async function show({ load }: FigureChoice): Promise<boolean> {
-    dispatch(pageActions.figureAsked());
-    // The words are painted before something slow begins.
-    await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
-    try {
-      const { key, name, sheet, sure } = await load();
+  const figures = createFigureAsking<FoundFigure>({
+    async asked() {
+      dispatch(pageActions.figureAsked());
+      // The words are painted before something slow begins.
+      await new Promise((done) =>
+        requestAnimationFrame(() => setTimeout(done)),
+      );
+    },
+    show({ key, name, sheet, sure }) {
+      // What a finger did so far belongs to the figure before.
+      fingers.letGo();
       const pixels = pixelsOf(sheet.pictures.idle);
       const guess = guessSkeleton(pixels, sheet.layout, sure);
       look = createFigureLook(sheet);
@@ -254,15 +263,9 @@ export function startSkeletonPage(root: Document): void {
       const kept = keptSkeleton(key);
       dispatch(pageActions.figureShown({ figure, guess, kept }));
       seeFigure();
-      return true;
-    } catch (e) {
-      const words = e instanceof Error ? e.message : "";
-      dispatch(
-        pageActions.figureFailed(words || "This figure could not be opened."),
-      );
-      return false;
-    }
-  }
+    },
+    failed: (words) => dispatch(pageActions.figureFailed(words)),
+  });
 
   // ---- the fingers ----
   const near = (a: Place, b: Place): number => Math.hypot(a.x - b.x, a.y - b.y);
@@ -473,14 +476,16 @@ export function startSkeletonPage(root: Document): void {
     );
   };
   function drawPage(state: SkeletonPageState): void {
-    const { figure, isBusy, trouble, skeleton, guess, selected } = state;
+    const { figure, isBusy, trouble, isKept, skeleton, guess, selected } =
+      state;
     root.body.toggleAttribute("data-busy", isBusy);
     setText(button("#figure"), figure?.name ?? "Choose a figure");
+    const bad = trouble || (isKept || isBusy ? "" : NOT_KEPT);
     setLine(
       elementIn(root, "#status"),
-      trouble !== "" ? trouble : isBusy ? "Getting the figure ready…" : "",
+      bad || (isBusy ? "Getting the figure ready…" : ""),
     );
-    elementIn(root, "#status").classList.toggle("bad", trouble !== "");
+    elementIn(root, "#status").classList.toggle("bad", bad !== "");
     button("#undo").disabled = state.past.length === 0;
     button("#redo").disabled = state.future.length === 0;
     button("#to-guess").disabled = skeleton === guess;
@@ -493,19 +498,21 @@ export function startSkeletonPage(root: Document): void {
     drawPanel(panelOf(selected, skeleton, state.effects));
   }
 
-  button("#undo").addEventListener("click", () =>
-    dispatch(pageActions.undone()),
-  );
-  button("#redo").addEventListener("click", () =>
-    dispatch(pageActions.redone()),
-  );
+  /** A finger that still drags lets go first: its next move would drag the
+   *  point again. */
+  function goBack(isRedo: boolean): void {
+    fingers.letGo();
+    dispatch(isRedo ? pageActions.redone() : pageActions.undone());
+  }
+  button("#undo").addEventListener("click", () => goBack(false));
+  button("#redo").addEventListener("click", () => goBack(true));
   root.addEventListener("keydown", (event) => {
     if (!(event.ctrlKey || event.metaKey) || who.open || menu.open) return;
     const key = event.key.toLowerCase();
     const isRedo = key === "y" || (key === "z" && event.shiftKey);
     if (!isRedo && key !== "z") return;
     event.preventDefault();
-    dispatch(isRedo ? pageActions.redone() : pageActions.undone());
+    goBack(isRedo);
   });
   button("#see").addEventListener("click", () => {
     const state = getState();
@@ -571,7 +578,7 @@ export function startSkeletonPage(root: Document): void {
     row.textContent = choice.name;
     row.addEventListener("click", () => {
       who.close();
-      void show(choice);
+      void figures.ask(choice);
     });
     return row;
   }
@@ -607,7 +614,7 @@ export function startSkeletonPage(root: Document): void {
     picked.value = "";
     if (file === undefined) return;
     who.close();
-    void show(pictureFigure(file));
+    void figures.ask(pictureFigure(file));
   });
 
   // ---- what follows from a change ----
@@ -617,10 +624,13 @@ export function startSkeletonPage(root: Document): void {
     const state = getState();
     if (state === last) return;
     const { figure, skeleton, before, strength, moved } = state;
+    let isKept = state.isKept;
     if (figure !== null && skeleton !== null && before === null) {
       const isNew = skeleton !== last?.skeleton || last.before !== null;
       if (isNew && figure === last?.figure) {
-        keepSkeleton(figure.key, skeleton === state.guess ? null : skeleton);
+        const own = skeleton === state.guess ? null : skeleton;
+        // The guess is made again, so nothing is lost with it.
+        isKept = keepSkeleton(figure.key, own) || own === null;
       }
     }
     if (last && (moved !== last.moved || strength !== last.strength)) {
@@ -628,6 +638,7 @@ export function startSkeletonPage(root: Document): void {
     }
     last = state;
     isDrawn = false;
+    if (isKept !== state.isKept) dispatch(pageActions.keepingTried(isKept));
   }
   store.subscribe(follow);
 
@@ -689,11 +700,5 @@ export function startSkeletonPage(root: Document): void {
   fit();
   frame();
   /** The newest character of this device, or else a built-in one. */
-  async function begin(): Promise<void> {
-    const [newest] = await savedFigures().catch(() => []);
-    if (newest === undefined || !(await show(newest))) {
-      await show(BUILT_IN[0]!);
-    }
-  }
-  void begin();
+  void figures.begin(savedFigures(), BUILT_IN[0]!);
 }

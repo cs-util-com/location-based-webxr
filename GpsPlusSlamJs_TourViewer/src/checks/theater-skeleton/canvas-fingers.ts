@@ -42,6 +42,8 @@ export interface CanvasFingers {
   down(id: number, at: Place, isTouch: boolean): void;
   move(id: number, at: Place): void;
   up(id: number): void;
+  /** Ends a drag now; its finger pans from then on. */
+  letGo(): void;
   /** How many are down. */
   readonly count: () => number;
 }
@@ -52,7 +54,7 @@ export function createCanvasFingers<Hit>(work: FingerWork<Hit>): CanvasFingers {
     hasMoved && hit !== null && work.canDrag(hit);
 
   /** What it dragged stays where it is, and it holds nothing any more. */
-  function letGo(finger: Finger<Hit>): void {
+  function release(finger: Finger<Hit>): void {
     if (isDragging(finger)) work.dragEnd(finger.hit!);
     finger.hit = null;
     finger.hasMoved = true;
@@ -63,7 +65,7 @@ export function createCanvasFingers<Hit>(work: FingerWork<Hit>): CanvasFingers {
       // A third one has no meaning.
       if (fingers.size >= 2) return;
       const isFirst = fingers.size === 0;
-      for (const other of fingers.values()) letGo(other);
+      for (const other of fingers.values()) release(other);
       fingers.set(id, {
         ...{ landed: at, now: at },
         hit: isFirst ? work.hitAt(at, isTouch) : null,
@@ -94,8 +96,11 @@ export function createCanvasFingers<Hit>(work: FingerWork<Hit>): CanvasFingers {
       const finger = fingers.get(id);
       if (finger === undefined) return;
       fingers.delete(id);
-      if (finger.hasMoved) letGo(finger);
+      if (finger.hasMoved) release(finger);
       else work.tap(finger.hit);
+    },
+    letGo() {
+      for (const finger of fingers.values()) release(finger);
     },
     count: () => fingers.size,
   };

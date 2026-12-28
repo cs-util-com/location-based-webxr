@@ -16,4 +16,4 @@ Makes the mesh and the movements anew when a skeleton changes.
 
 ## Tests
 
-`playwright-tests/theater-skeleton.spec.js`.
+`figure-builder.test.ts`; `playwright-tests/theater-skeleton.spec.js` in the page.

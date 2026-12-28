@@ -87,3 +87,15 @@ describe("a second finger", () => {
     expect(told).toEqual([]);
   });
 });
+
+// A step back while a finger holds a point: the next move of that finger must
+// not take hold of it again.
+it("lets go of what is dragged when told to, and pans from then on", () => {
+  const canvas = fingers();
+  canvas.down(1, { x: 100, y: 100 }, true);
+  canvas.move(1, { x: 120, y: 100 });
+  canvas.letGo();
+  canvas.move(1, { x: 130, y: 100 });
+  canvas.up(1);
+  expect(told).toEqual(["drag point 20,0", "left point", "pan 10,0"]);
+});

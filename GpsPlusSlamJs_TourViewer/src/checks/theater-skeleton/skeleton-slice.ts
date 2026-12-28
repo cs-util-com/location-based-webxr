@@ -51,6 +51,8 @@ export interface SkeletonPageState {
   readonly isBusy: boolean;
   /** What went wrong, in words. */
   readonly trouble: string;
+  /** Whether this browser keeps the skeleton as it is now. */
+  readonly isKept: boolean;
   readonly guess: Skeleton | null;
   readonly skeleton: Skeleton | null;
   readonly past: readonly Skeleton[];
@@ -67,6 +69,7 @@ export interface SkeletonPageState {
 
 export const pageStart = (kept: KeptPage = NEW_PAGE): SkeletonPageState => ({
   ...{ figure: null, isBusy: true, trouble: "", effects: null },
+  isKept: true,
   ...{ guess: null, skeleton: null, past: [], future: [], before: null },
   selected: null,
   ...kept,
@@ -93,6 +96,12 @@ function step(
   };
 }
 
+/** What a finger has moved so far becomes a step of its own. */
+const settled = (state: SkeletonPageState): SkeletonPageState =>
+  state.before === null || state.skeleton === null
+    ? state
+    : step(state, state.skeleton, state.before);
+
 const slice = createSlice({
   name: "theaterSkeleton",
   initialState: pageStart(),
@@ -116,7 +125,11 @@ const slice = createSlice({
       ...state,
       ...{ figure, guess, skeleton: kept ?? guess },
       ...{ past: [], future: [], before: null, selected: null },
-      ...{ effects: null, isBusy: false, trouble: "" },
+      ...{ effects: null, isBusy: false, trouble: "", isKept: true },
+    }),
+    keepingTried: (state, { payload }: PayloadAction<boolean>) => ({
+      ...state,
+      isKept: payload,
     }),
     pointDragged: (
       state,
@@ -134,39 +147,40 @@ const slice = createSlice({
       };
     },
     /** All that one finger did is one step. */
-    pointLeft: (state) =>
-      state.before === null || state.skeleton === null
-        ? state
-        : step(state, state.skeleton, state.before),
+    pointLeft: settled,
     limbSet: (
-      state,
+      given,
       {
         payload: { limb, change },
       }: PayloadAction<{
         readonly limb: LimbName;
         readonly change: Partial<LimbSettings>;
       }>,
-    ) =>
-      state.skeleton === null
+    ) => {
+      const state = settled(given);
+      return state.skeleton === null
         ? state
-        : step(state, withLimb(state.skeleton, limb, change)),
-    guessTaken: (state) =>
-      state.guess === null || state.guess === state.skeleton
+        : step(state, withLimb(state.skeleton, limb, change));
+    },
+    guessTaken: (given) => {
+      const state = settled(given);
+      return state.guess === null || state.guess === state.skeleton
         ? state
-        : step(state, state.guess),
-    undone: (state) => {
+        : step(state, state.guess);
+    },
+    undone: (given) => {
+      const state = settled(given);
       const last = state.past.at(-1);
       if (last === undefined || state.skeleton === null) return state;
-      // A finger that still holds a point goes back with it.
       return {
         ...state,
         skeleton: last,
         past: state.past.slice(0, -1),
         future: [state.skeleton, ...state.future],
-        before: null,
       };
     },
-    redone: (state) => {
+    redone: (given) => {
+      const state = settled(given);
       const [next, ...future] = state.future;
       if (next === undefined || state.skeleton === null) return state;
       return {
@@ -174,7 +188,6 @@ const slice = createSlice({
         skeleton: next,
         past: [...state.past, state.skeleton],
         future,
-        before: null,
       };
     },
     selected: (state, { payload }: PayloadAction<Selected | null>) => ({
