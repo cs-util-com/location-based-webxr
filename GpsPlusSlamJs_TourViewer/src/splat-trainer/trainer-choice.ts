@@ -59,8 +59,8 @@ const PHONE_RANGES: Readonly<
   steps: [500, 30_000],
   splats: [50_000, 400_000],
   photomb: [100, 700],
-  metres: [10, PIECE_M],
-  photos: [40, TRAINER_DEFAULTS.maxFrames],
+  metres: [10, 2 * PIECE_M],
+  photos: [40, 300],
 };
 
 function positiveIntegerOrNull(raw: string | null): number | null {

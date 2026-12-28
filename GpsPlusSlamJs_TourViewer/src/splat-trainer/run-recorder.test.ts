@@ -150,10 +150,10 @@ const steps = (done: number): RunNote => ({
 describe("settingsText", () => {
   it("names the profile, its five values and a sharper version's steps", () => {
     expect(settingsText("phone", PHONE)).toBe(
-      "settings: phone; steps 3000, sharper 8000, splats 250000, photomb 400, metres 400, photos 400 (more are thinned), time limit 1200 s",
+      "settings: phone; steps 3000, sharper 8000, splats 250000, photomb 400, metres 90, photos 300 (more are thinned), time limit 1200 s",
     );
     expect(settingsText("computer", COMPUTER)).toBe(
-      "settings: computer; steps 3000, sharper 150 a photo, 8000 to 30000, splats the library's own limit, photomb 700, metres 400, photos 400 (more are thinned), time limit 1200 s",
+      "settings: computer; steps 3000, sharper 150 a photo, 8000 to 30000, splats the library's own limit, photomb 700, metres 90, photos 300 (more are thinned), time limit 1200 s",
     );
   });
 });

@@ -32,16 +32,23 @@ it has run.
 - `minHoldouts` 5 (3 / 5 / 8): a window with fewer borrows its
   neighbours'. A score that single frames still swing at 5 would raise
   it.
-- `windowM` `PIECE_M` (400), on phones and computers. Measured with a phone's
+- `windowM` `PIECE_M` (90), on phones and computers. Measured with a phone's
   limits (250,000 splats, 400 MB of photos), one training of 3000 steps against
-  as many steps for each of its parts, on photos never trained on: up to 90 m
-  against parts of 30 m +0.55 dB (four walks), a whole walk against parts of
-  90 m +0.47 dB (two walks: +0.83 on about 370 m with 361 training photos,
-  +0.12 on the shorter). Nothing longer is measured; a better result there
-  would raise it. The memory it takes on a phone is not measured. A device that cannot
-  hold a piece's photos at a useful size would lower it.
+  as many steps for each of its parts:
+  - up to 90 m against parts of 30 m: +0.55 dB on photos never trained on
+    (four walks), and fewer holes, in a third of the time;
+  - a whole walk against parts of 90 m: +0.47 dB (two walks: +0.83 on about
+    370 m, +0.12 on the shorter), but **visibly softer** in the pictures: signs,
+    stones and leaves lose detail. In the same memory its photos train at about
+    half the width (186 against 351 to 411 pixels), and its splats are spread
+    over the whole length. Decibels reward a soft picture where the exact place
+    of an edge is uncertain, so the pictures decide here (judged by eye, one
+    run each).
+  - Nothing between 90 m and a whole walk is measured. More memory for photos
+    would raise it; a device that cannot hold a piece's photos at a useful size
+    would lower it.
 - `minFrames` 20: a shorter window joins its neighbour.
-- `maxFrames` 400: a window with more trains on that many, spread evenly; it
+- `maxFrames` 300: a window with more trains on that many, spread evenly; it
   is never cut for the number of its photos. More photos in the same memory
   are smaller photos.
 - `maxSplats` absent: Splat.js then grows a window to four times the splats
@@ -112,7 +119,7 @@ synthetic scene's acceptance run and await field recordings.
   worker's start, before the stretch fails in words (two caps one after
   the other would leave the print stuck for twice it); a retry gets `timeScale` times it.
   It grows with the photos: 300 s, picked for 100 of them, may cut off a slow
-  integrated card that gets 400; 900 s leaves a stuck picture up for a quarter
+  integrated card that gets 300; 900 s leaves a stuck picture up for a quarter
   of an hour. A measured upload time over 600 s on a real card would raise it.
 - `goodHeldOutDb` 20, `weakHeldOutDb` 16: the judge's held-out sharpness
   for good and weak; below weak is poor. Provisional, and laxer than the
@@ -141,28 +148,26 @@ two results can be compared.
 - `lowMem` true: Splat.js lets go of its copies of the photos once the
   graphics card has them (`window-run.ts.md`). A computer keeps them.
 - `prepareCapS` 1800, not measured on a phone: up to 100 photos took 18 to
-  39 s to prepare on a laptop, 400 may take four times that, and a phone may
-  be ten times slower (assumed), so up to 1560 s. A phone that needs longer
+  39 s to prepare on a laptop, 300 may take three times that, and a phone may
+  be ten times slower (assumed), so up to 1170 s. A phone that needs longer
   would raise it; a stuck picture standing for half an hour would lower it.
 - `targetMemoryBytes` `photomb` (400e6; 100e6 to 700e6): a phone's graphics
   card shares its memory with everything else. A lost card or a tab that
   dies would lower it, blurry photos in the splat raise it.
-- `windowM` `metres` (`PIECE_M`, as on a computer; from 10, so that shorter
-  pieces can be tried).
-- `maxFrames` `photos` (400, as on a computer; 40 to 400).
+- `windowM` `metres` (`PIECE_M`, as on a computer; 10 to twice that, so that a
+  longer piece can be tried).
+- `maxFrames` `photos` (300, as on a computer; 40 to 300).
 - `deadlineS` one second per 3 steps, at least 1200: 3000 steps keep 1200 s,
   30,000 get 10,000 s. A phone slower than 3 steps a second at more than
   3600 steps (2.5 at 3000) runs out of time.
 - `photoMemoryShare` 0.5 only on a try with less memory (`sharper-settings.ts`): of
   what the target and the card allow together.
-- `photos` and `photomb` pull against each other: `photos=400` with
-  `photomb=100` leaves about 20,800 pixels a photo, under the 320 px
+- `photos` and `photomb` pull against each other: `photos=300` with
+  `photomb=100` leaves about 27,800 pixels a photo, under the 320 px
   Splat.js never goes below (76,800 pixels at 4:3), so
   fewer photos are taken: at `photomb=100` a stretch holds about 108 of 4:3,
   held-out ones included, or 190 of a tall phone screen's shape. At the
-  default 400 MB, 400 photos of 4:3 would train at about 333 x 250; with the
-  held-out ones about 434 fit at the smallest size, so a walk with more trains
-  on fewer than 400.
+  default 400 MB, 300 photos of 4:3 train at about 385 x 289.
 - Left at the library's own values, as the speed on a phone was measured
   with them: `fenceRing` (4) and `gpuChunkMs` (400), how much work it hands
   the graphics card at once. They are the next thing to try when the page
@@ -185,7 +190,7 @@ const plan = planWindows(captures, { ...TRAINER_DEFAULTS, windowM: 15 });
 `trainer-defaults.test.ts`: the phone's settings differ from the computer's
 in the named values only, the same steps for any number of photos, the time
 limit at 3000, 3600, 3601 and 30,000 steps, the reach into the neighbour at
-several lengths, 400 photos made smaller to fit, the preparation's limit and the
+several lengths, 300 photos made smaller to fit, the preparation's limit and the
 saved memory, the address's values carried,
 and the computer's values. The consumers' property tests draw the
 settings over the swept ranges above.

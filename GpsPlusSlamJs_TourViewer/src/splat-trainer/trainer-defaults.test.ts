@@ -28,7 +28,7 @@ describe("phoneSettings", () => {
 
   it("trains the same steps whatever the number of photos", () => {
     const s = phoneSettings(PHONE_VALUES);
-    expect([0, 1, 20, 100, 400].map((n) => iterationBudget(n, s))).toEqual([
+    expect([0, 1, 20, 100, 300].map((n) => iterationBudget(n, s))).toEqual([
       3000, 3000, 3000, 3000, 3000,
     ]);
   });
@@ -66,17 +66,17 @@ describe("phoneSettings", () => {
   // Why: the reach into the neighbour hides the seam. It is a length on the
   // ground, so it must not grow or shrink when the pieces do.
   it("reaches 7.5 m into the neighbour, whatever the length of a piece", () => {
-    for (const metres of [10, 30, PIECE_M]) {
+    for (const metres of [10, 30, PIECE_M, 180]) {
       const s = phoneSettings({ ...PHONE_VALUES, metres });
       expect(s.windowM * s.overlapFraction).toBeCloseTo(7.5);
     }
   });
 
-  // Why: four times the photos in the same memory must shrink them, not
+  // Why: three times the photos in the same memory must shrink them, not
   // refuse the walk.
-  it("fits 400 photos into a phone's photo memory by making them smaller", () => {
+  it("fits 300 photos into a phone's photo memory by making them smaller", () => {
     const s = phoneSettings(PHONE_VALUES);
-    const fit = photoScale(400, 1600, 1200, s.targetMemoryBytes, {
+    const fit = photoScale(300, 1600, 1200, s.targetMemoryBytes, {
       ...s,
       minShortSidePx: 240,
     });
@@ -90,8 +90,8 @@ describe("TRAINER_DEFAULTS", () => {
   // over more metres showed the unseen photos better than several short ones.
   it("gives a computer a phone's steps, length and photos, and its own memory", () => {
     expect(TRAINER_DEFAULTS).toMatchObject({
-      windowM: 400,
-      maxFrames: 400,
+      windowM: 90,
+      maxFrames: 300,
       itersPerFrame: 150,
       minIterations: 3000,
       maxIterations: 3000,
