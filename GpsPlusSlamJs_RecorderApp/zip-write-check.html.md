@@ -14,7 +14,7 @@ It is **linked from nothing** and is reached by typing its URL.
 
 ## On the phone
 
-1. Open the page in Chrome on Android (132 or newer) and press **Make the test file**. Choose where to save it.
+1. Open the page in Chrome on Android (132 or newer) and press **Make the test file**. Choose where to save it: the phone's own storage, as a cloud folder writes in its own way. It takes twice the size of the file for a moment.
 2. If the page offers a larger file, take it: the write is too short to be hit by hand otherwise.
 3. Press **Add to the file**. When the page says "Close Chrome now", open the app overview and swipe Chrome away. In some rounds the page first says "Wait": then close Chrome only when it tells you to.
 4. Open the page again, press **Check the file** and allow access.
