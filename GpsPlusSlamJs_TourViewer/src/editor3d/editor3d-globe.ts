@@ -366,6 +366,7 @@ export async function openGlobeEditor(
     | "osmGain"
     | "osmGainMode"
     | "cloudShadow"
+    | "cloudsBefore"
     | "cloudWind"
     | "buildings"
     | "grade"
@@ -683,6 +684,7 @@ export async function openGlobeEditor(
       coarsePointer,
       clouds: globeViewClouds(view, {
         shadow: knobs.cloudShadow,
+        before: knobs.cloudsBefore,
         // The buildings hide the clouds behind them, as the relief does.
         extra: () => editorCity?.extra() ?? [],
       }),

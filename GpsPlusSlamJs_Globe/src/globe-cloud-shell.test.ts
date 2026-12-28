@@ -76,7 +76,7 @@ describe("createGlobeCloudShell", () => {
     // new key, or three may reuse the old
     // program.
     expect(m.customProgramCacheKey()).toBe(
-      "gps-plus-slam-globe-cloud-shell-v5",
+      "gps-plus-slam-globe-cloud-shell-v6",
     );
   });
 
@@ -88,7 +88,7 @@ describe("createGlobeCloudShell", () => {
     expect(count(fs, GLOBE_CLOUD_GLSL)).toBe(1);
     expect(count(fs, GLOBE_TWILIGHT_GLSL)).toBe(1);
     expect(fs).toContain(
-      "diffuseColor = vec4( globeCloudSun, globeCloud * uCloudOpacity * uShellShare );",
+      "diffuseColor = vec4( globeCloudSun, globeCloudLowSunAlpha( globeCloud * uCloudOpacity, dot( globeN, uSunEcef ) ) * uShellShare );",
     );
     expect(fs).not.toContain("uNight");
     // The B-spline's functions, declared once at the program's scope.
@@ -108,6 +108,7 @@ describe("createGlobeCloudShell", () => {
       "uCloudSunKm",
       "uCloudHaze",
       "uSeaBlue",
+      "uCloudLowSun",
       "uSunEcef",
       "uTwilight",
       "uGrade",

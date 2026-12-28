@@ -13,6 +13,11 @@
 
 ### Added
 
+- **`visualization/atmosphere/cloud-soft-light`** (deep import): the light of the
+  marched clouds, scattered many times and shaded by the clouds toward the sun,
+  as TypeScript and as a GLSL chunk, for a page that marches its own clouds.
+- **`SkyAtmosphere.setCloudSoftLight(soft)`** and `setCloudSlabSoftLight`: the
+  cloud slab's soft light (the default) or, with false, the flat top's.
 - **`ar/photo-poses`** (deep import) and **`ar/photo-poses-worker`** (deep import):
   `requestPhotoPoses` gives corrected camera poses and the lens for a stretch of
   photos, or the recorded poses with the reason; `runPhotoPosesWorker` is the one
@@ -96,6 +101,12 @@
 
 ### Changed
 
+- **The cloud slab is lit softly** (`cloudMode: 'slab'`,
+  `visualization/atmosphere/cloud-slab`): at a low sun its clouds stay bright,
+  with a sunny and a shaded side, where they went dull grey; at noon little
+  changes. It reads at most 8 more columns of the noise a pixel, usually 4.
+  `setCloudSoftLight(false)` keeps the light before. Dome and sheet clouds are
+  unchanged.
 - **A haze with `alongView` takes its colour from the light along the line of
   sight** (`visualization/atmosphere/atmosphere-haze`), no longer from the sky
   at the camera's height, whose thin blue air turned land seen from 10 km up

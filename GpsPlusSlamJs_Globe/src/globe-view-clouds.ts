@@ -100,6 +100,8 @@ export const GLOBE_VIEW_CLOUDS = Object.freeze({
   cloudShadow: 0.6,
   /** How much of the slab's flat deck the shell takes (the lab's). */
   cloudShellFlat: 1,
+  /** The soft light and the high layer as ice. */
+  cloudSoft: 1,
 } as const satisfies GlobeViewCloudKnobs);
 
 /** What the clouds read and write of the view (a `GlobeView` is one). */
@@ -169,6 +171,8 @@ export interface GlobeViewClouds {
    *  `state()`; no GPU read-back): what a shadow check reads to tell an
    *  undrawn shell from an empty one. */
   shell(): { drawn: number; share: number; weight: number; slabWeight: number };
+  /** The ice's tile drawn again (`GlobeCloudShellVolume.redrawTables`). */
+  redrawTables(): void;
   /** Frees the three parts; idempotent; every part then does nothing. */
   dispose(): void;
 }
@@ -259,19 +263,30 @@ export interface GlobeViewCloudsOptions {
    * rays end at a building rather than passing through it. Absent: none.
    */
   readonly extra?: () => readonly THREE.Object3D[];
+  /**
+   * The look to compare with: the flat top's light and the high layer as a
+   * march, in place of the soft light and the ice. Absent: false.
+   */
+  readonly before?: boolean;
 }
 
 /**
  * The knobs with an app's shadow strength (the lab's without one).
  * RangeError for a strength that is not a number in 0..1.
  */
-function knobsWith({ shadow }: GlobeViewCloudsOptions): GlobeViewCloudKnobs {
-  if (shadow === undefined) return GLOBE_VIEW_CLOUDS;
+function knobsWith({
+  shadow,
+  before = false,
+}: GlobeViewCloudsOptions): GlobeViewCloudKnobs {
+  const base: GlobeViewCloudKnobs = before
+    ? Object.freeze({ ...GLOBE_VIEW_CLOUDS, cloudSoft: 0 })
+    : GLOBE_VIEW_CLOUDS;
+  if (shadow === undefined) return base;
   if (!(shadow >= 0 && shadow <= 1)) {
     throw new RangeError(`the clouds' shadow must be in 0..1, got ${shadow}`);
   }
   return Object.freeze({
-    ...GLOBE_VIEW_CLOUDS,
+    ...base,
     cloudShellShadow: shadow,
     cloudShadow: shadow,
   });
@@ -333,6 +348,7 @@ export function createGlobeViewClouds(
       const target = view.frameTarget();
       const plan = clouds.plan(now, { cameraAltM, framed: target !== null });
       const shellShare = shareClouds(plan.flat);
+      globe.surfaceUniforms.uCloudLowSun.value = plan.lowSun;
       globe.surfaceUniforms.uCloudShadow.value =
         now.cloudShadow * shellShare * plan.flatShadow * plan.shadow.mapFactor;
       last = {
@@ -388,6 +404,9 @@ export function createGlobeViewClouds(
     shell() {
       const { drawn, share, weight, slabWeight } = shellVolume.state();
       return { drawn, share, weight, slabWeight };
+    },
+    redrawTables() {
+      if (!disposed) shellVolume.redrawTables();
     },
     dispose() {
       if (disposed) return;
