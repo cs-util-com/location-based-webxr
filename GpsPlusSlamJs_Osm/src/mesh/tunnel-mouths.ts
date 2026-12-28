@@ -15,11 +15,14 @@ import {
   type OsmFeature,
   type OsmFeatureKey,
 } from "../model/osm-feature.js";
+import { segmentCrossesRing } from "../spatial/segment-crossing.js";
+import { isBridgeWay, isRaised } from "./bridge-decks.js";
 import { isPath, nodeKey } from "./bridge-ramps.js";
 import {
   boxOf,
   isInside,
   isNear,
+  segmentsOf,
   TRACK_WIDTH_M,
   type Outline,
 } from "./bridge-surfaces.js";
@@ -48,14 +51,20 @@ export const GATE_DEPTH_M = 4;
 /** The land has to rise this much within `RISE_WITHIN_M` for a gate, metres. */
 const LEAST_RISE_M = 2.5;
 const RISE_WITHIN_M = 20;
-/** The dark ramp on flat ground, metres; a shorter tunnel has no mouths. */
+/** The dark ramp on flat ground, metres. */
 const RAMP_M = 10;
+/** A tunnel shorter than this has no mouths, metres. */
+const LEAST_TUNNEL_M = 10;
 /** The low walls along it, metres. */
 const WALL_M = 1;
 /** The ramp over the ground, above every road and its markings, metres. */
 const RAMP_LIFT_M = 0.2;
+/** What meets the tunnel at its mouth, this near, is not over it, metres. */
+const AT_MOUTH_M = 0.5;
 /** How far all of it goes into the ground, whose mesh is coarser, metres. */
 const SINK_M = 0.5;
+/** A ramp with the wall at its far end, metres. */
+const RAMP_LENGTH_M = RAMP_M + FRAME_M / 2;
 
 export interface TunnelMouth {
   /** The tunnel's way. */
@@ -67,6 +76,10 @@ export interface TunnelMouth {
 /** The tags that put a way under the ground. */
 const BELOW = new Set(["tunnel", "layer", "level", "location"]);
 
+/** Whether it is a road for more than people on foot or a cycle. */
+const isStreet = (way: Way): boolean =>
+  isRoad(way) && !isPath(way) && way.tags["highway"] !== "steps";
+
 /** The kind of a way that has mouths, asked as if it ran over the ground. */
 function kindOf(way: Way): "road" | "track" | undefined {
   const tags = Object.fromEntries(
@@ -74,9 +87,7 @@ function kindOf(way: Way): "road" | "track" | undefined {
   );
   const above: Way = { ...way, tags };
   if (isRailTrack(above)) return "track";
-  return isRoad(above) && !isPath(above) && tags["highway"] !== "steps"
-    ? "road"
-    : undefined;
+  return isStreet(above) ? "road" : undefined;
 }
 
 /** A place in a mouth: metres into the tunnel, to the left, and up. */
@@ -217,7 +228,7 @@ const ramp: Mouth = (build, half) => {
   };
   wall(0, -outer, RAMP_M, -half);
   wall(0, half, RAMP_M, outer);
-  wall(RAMP_M, -outer, RAMP_M + FRAME_M / 2, outer);
+  wall(RAMP_M, -outer, RAMP_LENGTH_M, outer);
   return { frame: frame.build(), dark: dark.build() };
 };
 
@@ -253,10 +264,12 @@ const tunnelsAmong = (features: Iterable<OsmFeature>): Way[] =>
       kindOf(feature) !== undefined,
   );
 
+/** From the middle of a road or track to its edge, metres. */
+const halfWidthM = (way: Way): number =>
+  (kindOf(way) === "road" ? roadWidthM(way.tags) : TRACK_WIDTH_M) / 2;
+
 /** From the middle of a tunnel's opening to its side, metres. */
-const openingHalfM = (tunnel: Way): number =>
-  (kindOf(tunnel) === "road" ? roadWidthM(tunnel.tags) : TRACK_WIDTH_M) / 2 +
-  VERGE_M;
+const openingHalfM = (tunnel: Way): number => halfWidthM(tunnel) + VERGE_M;
 
 /** Where each end of a way lies, and the direction from there into it. */
 function endsOf(way: Way, frame: EnuFrame) {
@@ -279,10 +292,57 @@ function endsOf(way: Way, frame: EnuFrame) {
   return { lengthM, ends: ends.filter(({ into }) => Number.isFinite(into.x)) };
 }
 
+/** A place `into` metres into a tunnel from its end, and `left` beside it. */
+const placeIn = (
+  { at, into }: Pick<TunnelEnd, "at" | "into">,
+  forward: number,
+  left = 0,
+): EnuPoint => ({
+  x: at.x + into.x * forward - into.y * left,
+  y: at.y + into.y * forward + into.x * left,
+});
+
+/**
+ * Whether a road or track on the ground runs where a ramp would lie. BY ITS
+ * MIDDLE: many a street runs close beside a real ramp, and most widths are
+ * guessed. Only at the far end its edge counts, where a wall stands across.
+ */
+function streetsOnGround(
+  features: Iterable<OsmFeature>,
+  frame: EnuFrame,
+): (end: Pick<TunnelEnd, "at" | "into">, outerM: number) => boolean {
+  const streets = [...features]
+    .filter(
+      (feature): feature is Way =>
+        feature.type === "way" &&
+        (isStreet(feature) || isRailTrack(feature)) &&
+        !isRaised(feature.tags) &&
+        !isBridgeWay(feature),
+    )
+    .map((way) => {
+      const line = way.geometry.map((position) => frame.toEnu(position));
+      return { line, half: halfWidthM(way) };
+    })
+    .filter(({ line }) => line.length > 1)
+    .map((street) => ({ ...street, box: boxOf(street.line) }));
+  return (end, outerM) =>
+    streets.some(({ line, half, box }) => {
+      const far = RAMP_LENGTH_M + half;
+      if (!isNear({ box }, end.at, far + outerM)) return false;
+      const ring = [
+        placeIn(end, AT_MOUTH_M, -outerM),
+        placeIn(end, AT_MOUTH_M, outerM),
+        placeIn(end, far, outerM),
+        placeIn(end, far, -outerM),
+      ];
+      return segmentsOf(line).some(([a, b]) => segmentCrossesRing(a, b, ring));
+    });
+}
+
 /**
  * The mouths of the tunnels among `features`: at every end of a road's or a
  * track's tunnel where one of the same kind goes on over the ground. None on a
- * city without heights.
+ * city without heights. `beyond`: what else runs over them.
  */
 export function buildTunnelMouths(
   features: Iterable<OsmFeature>,
@@ -290,6 +350,7 @@ export function buildTunnelMouths(
     frame,
     groundHeightM,
   }: { readonly frame: EnuFrame; readonly groundHeightM?: HeightAt },
+  beyond: Iterable<OsmFeature> = [],
 ): TunnelMouth[] {
   // AS WITH BRIDGES: without heights nothing says which of the two it is.
   if (groundHeightM === undefined) return [];
@@ -314,23 +375,30 @@ export function buildTunnelMouths(
     return houses.some((one) => isNear(one, p, 0) && isInside(one.rings, p));
   };
 
+  const isUnderStreet = streetsOnGround([...all, ...beyond], frame);
+
   return tunnels.flatMap((tunnel): TunnelMouth[] => {
     const kind = kindOf(tunnel);
     const { lengthM, ends } = endsOf(tunnel, frame);
-    if (lengthM < RAMP_M) return [];
+    if (lengthM < LEAST_TUNNEL_M) return [];
+    const isOpen = (position: LatLng) => open.has(key(kind, position));
+    const isForTwo =
+      lengthM >= 2 * RAMP_LENGTH_M ||
+      !ends.every(({ position }) => isOpen(position));
     return ends.flatMap(({ position, at, into }): TunnelMouth[] => {
       const ground = groundHeightM(position);
-      if (!open.has(key(kind, position)) || !Number.isFinite(ground)) return [];
-      const inside = (metres: number): EnuPoint => ({
-        x: at.x + into.x * metres,
-        y: at.y + into.y * metres,
-      });
+      if (!isOpen(position) || !Number.isFinite(ground)) return [];
+      const inside = (metres: number) => placeIn({ at, into }, metres);
       const rises = [0.5, 0.75, 1].some(
         (part) =>
           groundHeightM(frame.toLatLng(inside(part * RISE_WITHIN_M))) >
           ground + LEAST_RISE_M,
       );
       const isGate = rises || isUnderHouse(inside(GATE_DEPTH_M));
+      const half = openingHalfM(tunnel);
+      const hasRoom = (): boolean =>
+        isForTwo && !isUnderStreet({ at, into }, half + FRAME_M / 2);
+      if (!isGate && !hasRoom()) return [];
       const end = groundHeightM(frame.toLatLng(inside(RAMP_M)));
       // A GATE STANDS UPRIGHT, a ramp lies on its ground.
       const slope = isGate || !Number.isFinite(end) ? 0 : (end - ground) / RAMP_M; // prettier-ignore
@@ -338,7 +406,7 @@ export function buildTunnelMouths(
       return [
         {
           feature: featureKey(tunnel),
-          ...(isGate ? gate : ramp)(build, openingHalfM(tunnel)),
+          ...(isGate ? gate : ramp)(build, half),
         },
       ];
     });

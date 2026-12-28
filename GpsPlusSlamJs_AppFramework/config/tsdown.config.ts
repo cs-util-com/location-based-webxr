@@ -47,6 +47,13 @@ const entryFiles = [
   // calculation is in the worker only - deep-imported by apps.
   'src/ar/photo-poses.ts',
   'src/ar/photo-poses-worker.ts',
+  // The file of a recording's zip that keeps them - deep-imported by apps.
+  'src/ar/photo-positions-file.ts',
+  // Which photos of a recording are used, and the rule that cuts the walk
+  // into the pieces they are calculated in - deep-imported by apps.
+  'src/ar/walk-captures.ts',
+  'src/ar/walk-window-settings.ts',
+  'src/ar/walk-windows.ts',
   // Shared scene-graph builder for live AR and replay. Both `webxr-session.ts`
   // and `replay-scene.ts` (themselves dist entries) import it, and the `./ar/*`
   // exports wildcard advertises the subpath, so it must be built per-file.
@@ -487,6 +494,9 @@ const entryFiles = [
   // tsc and vitest resolve it while Vite in the browser does not (found by
   // the recorder e2e stage, 26 minutes into a cascade).
   'src/utils/median.ts',
+  // The planning helpers of the walk's pieces, deep-imported by the Tour
+  // Viewer's splat trainer.
+  'src/utils/spacing.ts',
   // PINHOLE intrinsics from a projection matrix - deep-imported by the
   // Recorder's COLMAP export and the Tour Viewer's splat trainer reader.
   'src/utils/pinhole-from-projection.ts',

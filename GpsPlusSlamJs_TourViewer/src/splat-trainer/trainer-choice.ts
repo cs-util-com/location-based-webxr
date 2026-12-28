@@ -13,10 +13,11 @@
  * @see trainer-choice.ts.md
  */
 
+import { PIECE_M } from "gps-plus-slam-app-framework/ar/walk-window-settings";
+
 import { parsePace } from "./fake-trainer.js";
 import type { GpuProbe } from "./trainer-adapter.js";
 import {
-  PIECE_M,
   PHONE_VALUES,
   phoneSettings,
   type PhoneValues,

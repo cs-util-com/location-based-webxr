@@ -309,7 +309,11 @@ export {
   GROUND_TINT_PALETTE_LENGTH,
 } from "./ground-tint.js";
 export type { LevelWater } from "./level-water.js";
-export { createLevelWater, openWaterAmong } from "./level-water.js";
+export {
+  createLevelWater,
+  levelledByAmong,
+  openWaterAmong,
+} from "./level-water.js";
 export type { WaterSurfaceMesh, WaterSurfaceOptions } from "./water-surface.js";
 export { buildWaterSurface, WATER_WAVES } from "./water-surface.js";
 export type { CityDetails, CityDetailsOptions } from "./city-details.js";

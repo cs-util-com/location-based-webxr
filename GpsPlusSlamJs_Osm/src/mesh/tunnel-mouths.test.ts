@@ -42,8 +42,11 @@ const x = (p: LatLng): number => frame.toEnu(p).x;
 /** A hill of 10 m that begins at the mouth. */
 const HILL = (p: LatLng): number => 5 + Math.min(10, Math.max(0, x(p)));
 const FLAT = (_p: LatLng): number => 5;
-const mouthsOf = (all: readonly OsmFeature[], groundHeightM = HILL) =>
-  buildTunnelMouths(all, { frame, groundHeightM });
+const mouthsOf = (
+  all: readonly OsmFeature[],
+  groundHeightM = HILL,
+  beyond: readonly OsmFeature[] = [],
+) => buildTunnelMouths(all, { frame, groundHeightM }, beyond);
 
 /** The box round a mesh: east, up and north. */
 function boxOf({ positions }: MeshData) {
@@ -136,6 +139,83 @@ describe("where a street goes under on flat ground", () => {
     const [mouth] = mouthsOf([street, tunnel()], (p) => 5 + 0.1 * x(p));
     const { up } = boxOf(mouth!.dark);
     expect(up[1] - up[0]).toBeCloseTo(1, 2);
+  });
+
+  it("lies no ramp on a street or track over the tunnel", () => {
+    // AN UNDERPASS IS MAPPED FROM KERB TO KERB, so ten metres into it lie on
+    // the street it passes under: dark, and with walls across the lanes.
+    const across = (tags: Record<string, string>, at: number) =>
+      way(tags, [
+        [at, -50],
+        [at, 50],
+      ]);
+    const rampsUnder = (...over: OsmFeature[]) =>
+      mouthsOf([street, tunnel(), ...over], FLAT).length;
+    expect(rampsUnder(across(ROAD, 5))).toBe(0);
+    expect(rampsUnder(across({ railway: "tram" }, 9))).toBe(0);
+    // ITS EDGE, 4 m from its middle, is still under the wall at the far end.
+    expect(rampsUnder(across(ROAD, 13))).toBe(0);
+    // One that begins at the mouth and runs on over the tunnel.
+    expect(rampsUnder(tunnel(ROAD))).toBe(0);
+    // Held by the next map cell only.
+    expect(mouthsOf([street, tunnel()], FLAT, [across(ROAD, 5)])).toEqual([]);
+  });
+
+  it("keeps its ramp beside a street, under a bridge and under a path", () => {
+    const over = (tags: Record<string, string>, at: number) =>
+      way(tags, [
+        [at, -50],
+        [at, 50],
+      ]);
+    for (const other of [
+      over(ROAD, 20),
+      over(ROAD, 0),
+      over({ ...ROAD, bridge: "yes", layer: "1" }, 5),
+      over({ highway: "footway" }, 5),
+      over({ highway: "steps" }, 5),
+      over({ ...TUNNEL, layer: "-2" }, 5),
+      way(ROAD, [
+        [-50, 9],
+        [50, 9],
+      ]),
+    ]) {
+      expect(mouthsOf([street, tunnel(), other], FLAT)).toHaveLength(1);
+    }
+  });
+
+  it("lies two ramps only where the tunnel is as long as both", () => {
+    // SHORTER, the end wall of one stands on the other.
+    const through = (lengthM: number, groundHeightM: typeof FLAT) => {
+      const points = [-100, 0, lengthM, lengthM + 100].map((at) => [at, 0]);
+      const part = (tags: Record<string, string>, i: number) =>
+        way(tags, points.slice(i, i + 2) as unknown as Points);
+      const all = [part(ROAD, 0), part(TUNNEL, 1), part(ROAD, 2)];
+      return mouthsOf(all, groundHeightM).length;
+    };
+    expect(through(20, FLAT)).toBe(0);
+    expect(through(21, FLAT)).toBe(2);
+    // GATES STAND UPRIGHT and need no such room.
+    const ridge = (p: LatLng) => 5 + (x(p) > 4 && x(p) < 16 ? 10 : 0);
+    expect(through(20, ridge)).toBe(2);
+    // THE FIRST PIECE of a longer tunnel has one ramp, however short it is.
+    const piece = way(TUNNEL, [
+      [0, 0],
+      [12, 0],
+    ]);
+    const rest = way(TUNNEL, [
+      [12, 0],
+      [100, 0],
+    ]);
+    expect(mouthsOf([street, piece, rest], FLAT)).toHaveLength(1);
+  });
+
+  it("stands a gate whatever runs over it", () => {
+    // UPRIGHT AT THE MOUTH it takes no room from the street on the hill.
+    const over = way(ROAD, [
+      [5, -50],
+      [5, 50],
+    ]);
+    expect(mouthsOf([street, tunnel(), over])).toHaveLength(1);
   });
 
   it("stands a gate at a passage under a house", () => {

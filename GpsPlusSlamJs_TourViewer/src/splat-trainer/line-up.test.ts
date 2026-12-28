@@ -7,7 +7,7 @@ import {
   type GpuTrainerDeps,
   type WorkerLike,
 } from "./gpu-trainer.js";
-import { createLineUp, lineUpLimitMs } from "./line-up.js";
+import { createLineUp } from "./line-up.js";
 import { readSplatInputs } from "./recording-reader.js";
 import type { WindowJob } from "./splat-inputs.js";
 import {
@@ -455,13 +455,5 @@ describe("corrected positions that cannot be used", () => {
     vi.useRealTimers();
     await trainedAnyway(s, req, /too-slow/);
     expect(s.journal).toContain("pose worker ended");
-  });
-});
-
-describe("lineUpLimitMs", () => {
-  it("is three minutes, or three seconds a photo when that is more", () => {
-    expect(lineUpLimitMs(2)).toBe(180_000);
-    expect(lineUpLimitMs(60)).toBe(180_000);
-    expect(lineUpLimitMs(343)).toBe(1_029_000);
   });
 });

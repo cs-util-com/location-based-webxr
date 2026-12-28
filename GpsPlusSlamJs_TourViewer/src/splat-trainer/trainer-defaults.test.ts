@@ -1,7 +1,7 @@
+import { PIECE_M } from "gps-plus-slam-app-framework/ar/walk-window-settings";
 import { describe, expect, it } from "vitest";
 
 import {
-  PIECE_M,
   PHONE_VALUES,
   phoneSettings,
   TRAINER_DEFAULTS,

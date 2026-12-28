@@ -16,7 +16,7 @@ import {
   createLevelWater,
   enuFrameAt,
   gridOffsets,
-  openWaterAmong,
+  levelledByAmong,
   type HeightfieldData,
   type LatLng,
   type OsmFeature,
@@ -52,14 +52,16 @@ export function createGroundLevel(
   return (raw) => {
     const origin = sources.frameOrigin();
     if (origin === undefined) return raw;
+    const cells: string[] = [];
     const water = [...sources.held()].flatMap((cell) => {
       const result = sources.resultOf(cell);
       if (result === undefined) return [];
-      const known = waterOf.get(result) ?? openWaterAmong(result.features);
+      cells.push(cell);
+      const known = waterOf.get(result) ?? levelledByAmong(result.features);
       waterOf.set(result, known);
       return known;
     });
-    return level(raw, enuFrameAt(origin), water);
+    return level(raw, enuFrameAt(origin), water, cells);
   };
 }
 

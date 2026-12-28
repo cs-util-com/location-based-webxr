@@ -10,6 +10,8 @@
  * @see level-water.ts.md
  */
 
+import { cellToBoundary } from "h3-js";
+
 import { gridOffsets, type HeightfieldData } from "../elevation/heightfield.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import {
@@ -17,6 +19,8 @@ import {
   type OsmFeature,
   type OsmFeatureKey,
 } from "../model/osm-feature.js";
+import { isBridgeWay } from "./bridge-decks.js";
+import { nodeKey } from "./bridge-ramps.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { enuPolygons, groundClassOf } from "./ground-tint.js";
 import { coastOf, crossRows, seaMask } from "./sea.js";
@@ -36,6 +40,18 @@ const FOOT_M = 8;
 /** The widest gap between posts at which two of them are no wider than a bridge. */
 const FOOT_GAP_M = 15;
 
+/**
+ * A stored height below this is an error in open water, metres: it must not
+ * spread. The Caspian Sea lies at -28 m; of the few lower waters none is levelled.
+ */
+const PIT_M = -30;
+
+/**
+ * The mark of the posts at a bridge's end, beside 1 for water and 0 for land:
+ * land that is never cut, for the street begins there.
+ */
+const BRIDGE_END = 2;
+
 /** The open water among `features`: its areas, and the coast of the sea. */
 export function openWaterAmong(features: Iterable<OsmFeature>): OsmFeature[] {
   return [...features].filter(
@@ -44,6 +60,40 @@ export function openWaterAmong(features: Iterable<OsmFeature>): OsmFeature[] {
       (feature.tags["natural"] === "coastline" ||
         (groundClassOf(feature.tags) === "water" && !isBelowSurface(feature))),
   );
+}
+
+/** What a leveller reads of `features`: the open water, and the bridges. */
+export function levelledByAmong(features: Iterable<OsmFeature>): OsmFeature[] {
+  const all = [...features];
+  return [...openWaterAmong(all), ...all.filter(isBridgeWay)];
+}
+
+/** Where bridges meet the land: the ends that no two of their ways share. */
+function landEndsOf(
+  bridges: readonly OsmFeature[],
+  frame: EnuFrame,
+): EnuPoint[] {
+  const ends = new Map<string, EnuPoint | undefined>();
+  for (const bridge of bridges) {
+    if (bridge.type !== "way") continue;
+    const { geometry } = bridge;
+    for (const position of [geometry[0]!, geometry.at(-1)!]) {
+      const key = nodeKey(position);
+      ends.set(key, ends.has(key) ? undefined : frame.toEnu(position));
+    }
+  }
+  return [...ends.values()].filter((end) => end !== undefined);
+}
+
+/** The posts at the corners of the grid's square that holds `p`. */
+function postsAround(xs: Float64Array, ys: Float64Array, p: EnuPoint) {
+  const [col, row] = [
+    xs.findIndex((x) => x > p.x),
+    ys.findIndex((y) => y > p.y),
+  ];
+  if (col < 1 || row < 1) return [];
+  const post = row * xs.length + col;
+  return [post, post - 1, post - xs.length, post - xs.length - 1];
 }
 
 /** Marks the grid's points inside a polygon, its holes left out. */
@@ -79,8 +129,10 @@ function markPolygon(
 export type LevelWater = (
   grid: HeightfieldData,
   frame: EnuFrame,
-  /** What `openWaterAmong` found, all of it; the same one twice does no harm. */
+  /** What `levelledByAmong` found, all of it; the same one twice does no harm. */
   water: Iterable<OsmFeature>,
+  /** The map cells the water came from (H3): only there the sea is known. */
+  cells: Iterable<string>,
 ) => HeightfieldData;
 
 /** What the marks of a water mask mean: they hold for no other grid. */
@@ -95,16 +147,30 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
   const xs = offsets.map((offset) => offset + grid.centreEnu.x);
   const ys = offsets.map((offset) => offset + grid.centreEnu.y);
   const areas = new Uint8Array(grid.heights.length);
+  const held = new Uint8Array(grid.heights.length);
   const coast: OsmFeature[] = [];
+  const bridges: OsmFeature[] = [];
   const known = new Set<OsmFeatureKey>();
+  const cells = new Set<string>();
   return {
     offsets,
+    /** Marks the ground of one more map cell; false when it is marked already. */
+    addCell(cell: string): boolean {
+      if (cells.has(cell)) return false;
+      cells.add(cell);
+      const ring = cellToBoundary(cell).map(([lat, lng]) =>
+        frame.toEnu({ lat, lng }),
+      );
+      markPolygon(held, xs, ys, [ring]);
+      return true;
+    },
     /** Marks one more; false when it is marked already. */
     add(feature: OsmFeature): boolean {
       const key = featureKey(feature);
       if (known.has(key)) return false;
       known.add(key);
       if (feature.tags["natural"] === "coastline") coast.push(feature);
+      else if (isBridgeWay(feature)) bridges.push(feature);
       else {
         for (const polygon of enuPolygons(feature, frame)) {
           markPolygon(areas, xs, ys, polygon);
@@ -114,7 +180,16 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
     },
     mask(): Uint8Array {
       const sea = seaMask(coastOf(coast, frame), xs, ys);
-      return sea?.map((isSea, i) => isSea | areas[i]!) ?? areas;
+      // ONLY IN A HELD CELL: beyond them the nearest coast guesses, and what
+      // it takes for a hump in the sea is a real hill.
+      const mask =
+        sea?.map((isSea, i) => (isSea & held[i]!) | areas[i]!) ?? areas.slice();
+      // A BRIDGE ENDS ON LAND, also where the map has its end over the water's
+      // edge: lowered with the river, it dragged street and deck down.
+      for (const end of landEndsOf(bridges, frame)) {
+        for (const post of postsAround(xs, ys, end)) mask[post] = BRIDGE_END;
+      }
+      return mask;
     },
   };
 }
@@ -126,14 +201,14 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
  * height changes, so a caller can tell. Hand in the raw grid each time.
  *
  * IT REMEMBERS THE WATER IT HAS MARKED, because a map arrives cell by cell and
- * the areas of an archipelago take half a second to put together. Water that
- * is no longer handed in stays level until the grid lies elsewhere.
+ * the areas of an archipelago take half a second to put together. Water and
+ * cells that are no longer handed in count until the grid lies elsewhere.
  */
 export function createLevelWater(): LevelWater {
   let place: string | undefined;
   let marks: ReturnType<typeof waterMarks>;
   let last: { from: HeightfieldData; to: HeightfieldData } | undefined;
-  return (grid, frame, water) => {
+  return (grid, frame, water, cells) => {
     if (!grid.hasData) return grid;
     const here = placeOf(grid, frame);
     if (here !== place) {
@@ -144,8 +219,14 @@ export function createLevelWater(): LevelWater {
     for (const feature of water) {
       if (marks.add(feature)) last = undefined;
     }
+    for (const cell of cells) {
+      if (marks.addCell(cell)) last = undefined;
+    }
     if (last?.from !== grid) {
       const mask = marks.mask();
+      grid.heights.forEach((height, i) => {
+        if (height < PIT_M) mask[i] = 0;
+      });
       const heights = opened(grid.heights, mask, marks.offsets);
       cutFeet(heights, mask, marks.offsets);
       const isSame = heights.every((height, i) => height === grid.heights[i]);
@@ -293,7 +374,7 @@ function cutFeet(
   const bank = new Set<number>();
   mask.forEach((isWater, post) => {
     if (isWater !== 1 || !isWithin(post)) return;
-    for (const at of around(post, side)) if (mask[at] !== 1) bank.add(at);
+    for (const at of around(post, side)) if (mask[at] === 0) bank.add(at);
   });
   const feet = new Map<number, number>();
   for (const post of bank) {

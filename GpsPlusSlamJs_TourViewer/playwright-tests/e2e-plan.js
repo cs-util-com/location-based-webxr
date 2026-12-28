@@ -189,6 +189,7 @@ export const SPECS = {
   "theater-pins.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "theater-puppet.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "theater-room.spec.js": { project: "webgl", area: "viewer", lane: 4 },
+  "theater-skeleton.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "theater-speeches.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "theater-text.spec.js": { project: "webgl", area: "viewer", lane: 3 },
   "theater-voice.spec.js": { project: "dom", area: "viewer", lane: 1 },

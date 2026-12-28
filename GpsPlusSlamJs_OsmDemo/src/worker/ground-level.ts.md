@@ -20,7 +20,7 @@ import that file.
   - `heightsFor(position)`: the grid with its version, undefined when the held
     one was sampled for another place.
 
-No error modes: a cell without data has no water.
+No error modes: a cell without data has no water, and the sea is not levelled in it.
 
 ## Invariants & assumptions
 
@@ -54,5 +54,5 @@ const water = createGroundWater({ terrain, frameOrigin, centre });
 
 `ground-level.test.ts` joins the held terrain with the real city builder: water
 after the terrain, before it, better heights under known water, a second cell's
-water that builds only that cell, water that changes a drawn cell, ground of
+water that builds only that cell, a hill in a cell not held yet, water that changes a drawn cell, ground of
 another place.

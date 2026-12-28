@@ -1,0 +1,256 @@
+/**
+ * What is drawn over the canvas in the page's own elements, always as large on
+ * the screen: the lines and points of the skeleton, their names, and what the
+ * copies are called.
+ *
+ * Sidecar: `skeleton-overlay.ts.md`.
+ */
+
+import { POSES, type PoseId } from "../../theater/figure-poses";
+import {
+  isUnsure,
+  LIMB_POINTS,
+  LIMBS,
+  POINTS,
+  type LimbName,
+  type PointName,
+  type Skeleton,
+} from "../../theater/skeleton";
+import { toScreen, type Box, type Place } from "./canvas-view";
+import type { CopyPlace } from "./copy-places";
+import { NAMES, placeNames, type PlacedName } from "./name-places";
+import type { SkeletonPageState } from "./skeleton-slice";
+import { nameOf } from "./skeleton-words";
+
+/** Pixels. */
+const RADIUS = { point: 7, chosen: 10, held: 15 } as const;
+/** Lines of the middle: no arm and no leg. */
+const MIDDLE: readonly (readonly PointName[])[] = [
+  ["crown", "neck", "hips"],
+  ["shoulderR", "neck", "shoulderL"],
+  ["hipR", "hips", "hipL"],
+];
+const SVG = "http://www.w3.org/2000/svg";
+
+/** On which side of the figure a name stands: its own right is on the left of
+ *  the picture. Two of the middle ones go where fewer are. */
+const sideOf = (name: PointName): "left" | "right" =>
+  name.endsWith("R") || name === "crown" ? "left" : "right";
+const colourOf = (name: PointName | LimbName): string =>
+  name.endsWith("R") ? "right" : name.endsWith("L") ? "left" : "middle";
+
+interface OverlayFrame {
+  readonly state: SkeletonPageState;
+  /** Of the whole screen, what no panel covers. */
+  readonly free: Box;
+  readonly places: Readonly<Record<PoseId, CopyPlace>>;
+  /** How far the picture's lower edge is below the ground, part of its
+   *  height. */
+  readonly below: number;
+  readonly isHeld: boolean;
+}
+
+export interface SkeletonOverlay {
+  draw(frame: OverlayFrame): void;
+  /** Where the points and names were drawn last. */
+  readonly points: () => ReadonlyMap<PointName, Place>;
+  readonly nameAt: (at: Place) => PointName | null;
+  /** The widest name on each side, pixels. */
+  readonly widest: () => Readonly<Record<"left" | "right", number>>;
+}
+
+/** Where a point of a skeleton is on the canvas. */
+const pointPlace = (
+  { points }: Skeleton,
+  name: PointName,
+  below: number,
+): Place => ({ x: points[name][0], y: 1 - points[name][1] - below });
+
+/** `onName`: a name was chosen with the keyboard. */
+export function createSkeletonOverlay(
+  host: HTMLElement,
+  onName: (name: PointName) => void,
+): SkeletonOverlay {
+  const page = host.ownerDocument;
+  const svg = page.createElementNS(SVG, "svg");
+  svg.setAttribute("aria-hidden", "true");
+  const make = (tag: string, name: string): SVGElement => {
+    const one = page.createElementNS(SVG, tag);
+    one.setAttribute("class", name);
+    svg.append(one);
+    return one;
+  };
+  const threads = new Map(POINTS.map((p) => [p, make("line", "thread")]));
+  const lines = [
+    ...MIDDLE.map((names) => ({ limb: null, names })),
+    ...LIMBS.map((limb) => ({ limb, names: LIMB_POINTS[limb] })),
+  ].map((one) => ({
+    ...one,
+    under: make("polyline", "bone under"),
+    over: make("polyline", "bone"),
+  }));
+  const spots = new Map(POINTS.map((p) => [p, make("circle", "spot")]));
+  host.append(svg);
+
+  const names = new Map(
+    POINTS.map((name) => {
+      const button = page.createElement("button");
+      button.type = "button";
+      button.className = "name";
+      button.dataset["point"] = name;
+      button.dataset["colour"] = colourOf(name);
+      button.textContent = nameOf(name);
+      // A finger is heard by the canvas, which knows whether it pans.
+      button.addEventListener("click", ({ detail }) => {
+        if (detail === 0) onName(name);
+      });
+      host.append(button);
+      return [name, button];
+    }),
+  );
+  const captions = new Map(
+    POSES.map(({ id, name }) => {
+      const caption = page.createElement("p");
+      caption.className = "caption";
+      caption.dataset["copy"] = id;
+      caption.textContent = name;
+      host.append(caption);
+      return [id, caption];
+    }),
+  );
+  const widths = new Map(
+    [...names].map(([name, button]) => [
+      name,
+      // Room for the mark of an unsure one.
+      Math.ceil(button.getBoundingClientRect().width) + 10,
+    ]),
+  );
+  const at = new Map<PointName, Place>();
+  let placed: readonly PlacedName<PointName>[] = [];
+
+  const set = (
+    element: Element,
+    attributes: Readonly<Record<string, string | number>>,
+  ): void => {
+    for (const [key, value] of Object.entries(attributes)) {
+      element.setAttribute(key, String(value));
+    }
+  };
+  const move = (
+    element: HTMLElement,
+    x: number,
+    y: number,
+    then = "",
+  ): void => {
+    element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${then}`;
+  };
+
+  return {
+    draw({ state, free, places, below, isHeld }) {
+      const { skeleton, figure, view, size, selected } = state;
+      host.toggleAttribute("data-empty", skeleton === null);
+      // The ring of a copy beside the figure lies under the names.
+      host.toggleAttribute("data-copy", selected?.is === "copy");
+      host.style.setProperty(
+        "--caption",
+        `${Math.min(13, Math.max(8, view.px / 14)).toFixed(1)}px`,
+      );
+      host.style.setProperty(
+        "--caption-wide",
+        `${Math.max(48, 0.6 * view.px).toFixed(0)}px`,
+      );
+      if (skeleton === null || figure === null) return;
+      for (const name of POINTS) {
+        at.set(name, toScreen(view, size, pointPlace(skeleton, name, below)));
+      }
+      const chosen = selected?.is === "point" ? selected.name : null;
+      const limb = selected?.is === "limb" ? selected.name : null;
+      for (const line of lines) {
+        const points = line.names
+          .map((name) => `${at.get(name)!.x},${at.get(name)!.y}`)
+          .join(" ");
+        const isStill = line.limb && !skeleton.limbs[line.limb].swings;
+        set(line.under, { points });
+        set(line.over, {
+          points,
+          "data-colour": line.limb ? colourOf(line.limb) : "middle",
+          "data-still": String(isStill === true),
+          "data-chosen": String(line.limb !== null && line.limb === limb),
+        });
+      }
+      for (const [name, spot] of spots) {
+        const { x, y } = at.get(name)!;
+        const isChosen = name === chosen;
+        set(spot, {
+          ...{ cx: x, cy: y },
+          r: isChosen ? (isHeld ? RADIUS.held : RADIUS.chosen) : RADIUS.point,
+          "data-colour": colourOf(name),
+          "data-chosen": String(isChosen),
+          "data-held": String(isChosen && isHeld),
+          "data-unsure": String(isUnsure(skeleton, name)),
+        });
+      }
+
+      const corner = (x: number, y: number): Place =>
+        toScreen(view, size, { x, y });
+      const [upper, lower] = [
+        corner(-figure.aspect / 2, 1 - below),
+        corner(figure.aspect / 2, -below),
+      ];
+      placed = placeNames(
+        POINTS.map((name) => ({
+          name,
+          at: at.get(name)!,
+          side: sideOf(name),
+          width: widths.get(name)!,
+        })),
+        { left: upper.x, top: upper.y, right: lower.x, bottom: lower.y },
+        free,
+      );
+      const shown = new Map(placed.map((one) => [one.name, one]));
+      for (const [name, button] of names) {
+        const place = shown.get(name);
+        const thread = threads.get(name)!;
+        button.hidden = place === undefined;
+        thread.toggleAttribute("hidden", place === undefined);
+        if (place === undefined) continue;
+        move(button, place.left, place.top);
+        button.style.width = `${widths.get(name)!}px`;
+        button.dataset["side"] = sideOf(name);
+        button.setAttribute("aria-pressed", String(name === chosen));
+        button.dataset["unsure"] = String(isUnsure(skeleton, name));
+        const to = at.get(name)!;
+        set(thread, {
+          ...{ x1: place.from.x, y1: place.from.y, x2: to.x, y2: to.y },
+          "data-chosen": String(name === chosen),
+        });
+      }
+      for (const [id, caption] of captions) {
+        const feet = toScreen(view, size, places[id]);
+        caption.dataset["chosen"] = String(
+          selected?.is === "copy" && selected.id === id,
+        );
+        // It is as wide as its words, and stands under the middle.
+        move(caption, feet.x, feet.y + 0.07 * view.px, " translateX(-50%)");
+      }
+    },
+    points: () => at,
+    nameAt: ({ x, y }) =>
+      placed.find(
+        ({ name, left, top }) =>
+          x >= left &&
+          x <= left + widths.get(name)! &&
+          y >= top &&
+          y <= top + NAMES.height,
+      )?.name ?? null,
+    widest() {
+      const of = (side: "left" | "right"): number =>
+        Math.max(
+          ...[...widths].flatMap(([name, width]) =>
+            sideOf(name) === side ? [width] : [],
+          ),
+        );
+      return { left: of("left"), right: of("right") };
+    },
+  };
+}

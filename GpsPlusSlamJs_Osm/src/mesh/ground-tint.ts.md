@@ -47,7 +47,12 @@ skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
   The open sea is painted as water where a coast line says so (`sea.ts.md`):
   over the districts (tier 0), which often run out into the harbour, and under
   every other class, so a mapped beach or pier stays. An area below the surface
-  (a river in a tunnel, a deep car park) paints nothing.
+  (a river in a tunnel, a deep car park) paints nothing. A negative `layer` alone
+  does not put it there, for it is a drawing order: quays, squares and lawns under
+  or beside a bridge carry one. Of 14 cities with 26 cells, 18 open areas are painted
+  for that, the largest a hospital's ground of 13 ha. The price is a railway yard with
+  a street deck over it (New York). A car park with a negative `layer` is a garage,
+  unless it says `parking=surface`; `parking=underground` is one without a `layer`.
 - `DEFAULT_FIELD_TONES_RGB`, `DEFAULT_MEADOW_TONES_RGB`,
   `DEFAULT_FIELD_BOUNDARY_RGB` - derived from the default farmland and
   meadow (`field-parcels.ts.md`).
@@ -182,7 +187,8 @@ prototype's stroke and two read right.
   reaching the tint: false paints exactly the plain raster, the default
   paints parcels.
 - `ground-tint.test.ts` ("buildGroundTint at the sea") - the sea beside a
-  coast, what stays over it, and nothing from below the ground.
+  coast, what stays over it, nothing from below the ground, and open areas with a
+  negative `layer`.
 - `ground-tint.test.ts` ("buildGroundTint with parcels") - parcel and meadow
   tones counted to their class, the outline on the ring, parcels off, a
   hole left unpainted and outlined, each look's own tones, a wrong tone

@@ -5,13 +5,14 @@
  * moves houses, streets and people.
  */
 
+import { gridDisk, latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 
 import type { HeightfieldData } from "../elevation/heightfield.js";
 import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { enuFrameAt } from "./enu.js";
-import { createLevelWater, openWaterAmong } from "./level-water.js";
+import { createLevelWater, levelledByAmong } from "./level-water.js";
 
 const FRAME = enuFrameAt({ lat: 41, lng: -8 });
 const SPACING = 12;
@@ -71,8 +72,10 @@ function box(
 }
 
 const RIVER = box({ natural: "water" }, [-900, -50, 900, 50]);
+/** The map cells all of a test grid lies in. */
+const CELLS = gridDisk(latLngToCell(41, -8, 7), 1);
 const level = (grid: HeightfieldData, ...features: OsmFeature[]) =>
-  createLevelWater()(grid, FRAME, openWaterAmong(features));
+  createLevelWater()(grid, FRAME, levelledByAmong(features), CELLS);
 
 /** A hill of 30 m along x = 0, as a bridge leaves it in the heights. */
 const hump = (x: number) => Math.max(0, 30 - Math.abs(x));
@@ -115,6 +118,22 @@ describe("createLevelWater", () => {
       RIVER,
     );
     expect(postAt(grid, 100, 48)).toBe(postAt(grid, 100, 0));
+  });
+
+  it("does not spread wrong pits in the heights", () => {
+    // ONE HEIGHT SOURCE HOLDS PITS of hundreds of metres in New York's rivers.
+    // Between two of them, or at a river's end, all the water sank to them.
+    const pits: Heights = (x, y) =>
+      Math.abs(x) === 144 && y === 0 ? -864 : hump(x);
+    const grid = level(gridOf(pits), RIVER);
+    expect(postAt(grid, 144, 0)).toBe(-864);
+    for (const x of [-60, -12, 0, 12]) expect(postAt(grid, x, 0)).toBe(0);
+    // THE CASPIAN SEA lies at -28 m, and is levelled.
+    const low = level(
+      gridOf((x) => hump(x) - 28),
+      RIVER,
+    );
+    expect(postAt(low, 0, 0)).toBe(-28);
   });
 
   it("lets a river fall along its way, and drop at a weir", () => {
@@ -165,6 +184,65 @@ describe("createLevelWater", () => {
     );
     expect(postAt(grid, 0, -60)).toBe(0);
     expect(postAt(grid, 0, 60)).toBe(30);
+  });
+
+  it("leaves the ground at both ends of a bridge", () => {
+    // MAPPED FROM QUAY TO QUAY it often ends over the edge of the water. Its
+    // ends sank to the river with the posts round them, by a metre in every
+    // tenth bridge: the street dived into the water, and the deck was torn.
+    const deck = (from: number, to: number): OsmFeature => ({
+      type: "way",
+      id: nextId++,
+      tags: { highway: "tertiary", bridge: "yes" },
+      geometry: [from, to].map((y) => FRAME.toLatLng({ x: 0, y })),
+    });
+    const raw = gridOf((x) => hump(x));
+    const grid = level(raw, RIVER, deck(-46, 46));
+    for (const y of [-48, 48]) expect(postAt(grid, 0, y)).toBe(30);
+    for (const y of [-24, 0, 24]) expect(postAt(grid, 0, y)).toBe(0);
+    // IN TWO WAYS it still has two ends, and none in the river.
+    const two = level(raw, RIVER, deck(-46, 1), deck(1, 46));
+    expect(two.heights).toEqual(grid.heights);
+    // The second way comes with a later map cell.
+    const levels = createLevelWater();
+    const [first, second] = [deck(-46, 1), deck(1, 46)];
+    levels(raw, FRAME, levelledByAmong([RIVER, first]), CELLS);
+    const all = levelledByAmong([RIVER, first, second]);
+    expect(levels(raw, FRAME, all, CELLS).heights).toEqual(grid.heights);
+  });
+
+  it("takes nothing for sea where no map cell is held", () => {
+    // BEYOND THE LOADED MAP the nearest coast only guesses: real hills on the
+    // far shore of a bay were cut down to the water until their cell came.
+    const coast: OsmFeature = {
+      type: "way",
+      id: nextId++,
+      tags: { natural: "coastline" },
+      geometry: [-9000, 9000].map((x) => FRAME.toLatLng({ x, y: 5 })),
+    };
+    // The edge between two cells runs through this grid.
+    const home = latLngToCell(41, -8, 7);
+    const cellAt = (x: number, y: number) => {
+      const { lat, lng } = FRAME.toLatLng({ x, y });
+      return latLngToCell(lat, lng, 7);
+    };
+    let edge = 0;
+    while (cellAt(edge, -60) === home) edge += SPACING;
+    const centre = { x: edge, y: 0 };
+    const raw = gridOf(
+      (x) => hump(x - edge + 240) + hump(x - edge - 240),
+      centre,
+    );
+    const levels = createLevelWater();
+    const water = levelledByAmong([coast]);
+    expect(levels(raw, FRAME, water, [])).toBe(raw);
+    const first = levels(raw, FRAME, water, [home]);
+    expect(postAt(first, edge - 240, -60)).toBe(0);
+    expect(postAt(first, edge + 240, -60)).toBe(30);
+    // ITS CELL ARRIVES, and brings no water of its own.
+    const both = levels(raw, FRAME, water, [home, cellAt(edge + 240, -60)]);
+    expect(postAt(both, edge + 240, -60)).toBe(0);
+    expect(postAt(both, edge + 240, 60)).toBe(30);
   });
 
   it("reads the water where the grid lies, not at the frame's origin", () => {
@@ -230,22 +308,22 @@ describe("createLevelWater", () => {
     // THE MAP ARRIVES CELL BY CELL, the heights before, between or after it.
     const raw = gridOf((x) => hump(x));
     const north = box({ natural: "water" }, [-900, 100, 900, 200]);
-    const [first, second] = [[RIVER], [RIVER, north]].map(openWaterAmong);
+    const [first, second] = [[RIVER], [RIVER, north]].map(levelledByAmong);
     const levels = createLevelWater();
-    expect(levels(raw, FRAME, [])).toBe(raw);
-    const once = levels(raw, FRAME, first!);
+    expect(levels(raw, FRAME, [], CELLS)).toBe(raw);
+    const once = levels(raw, FRAME, first!, CELLS);
     expect(postAt(once, 0, 0)).toBe(0);
     expect(postAt(once, 0, 144)).toBe(30);
     // NOTHING NEW is the same grid again: nothing has to be built for it.
-    expect(levels(raw, FRAME, first!)).toBe(once);
-    const both = levels(raw, FRAME, second!);
+    expect(levels(raw, FRAME, first!, CELLS)).toBe(once);
+    const both = levels(raw, FRAME, second!, CELLS);
     expect(both.heights).toEqual(level(raw, north, RIVER).heights);
     // BETTER HEIGHTS under known water, and a window that moved on.
     const better = gridOf((x) => hump(x) + 1);
-    expect(postAt(levels(better, FRAME, first!), 0, 0)).toBe(1);
+    expect(postAt(levels(better, FRAME, first!, CELLS), 0, 0)).toBe(1);
     const moved = gridOf((x) => hump(x), { x: 240, y: 24 });
-    expect(postAt(levels(moved, FRAME, second!), 0, 0)).toBe(0);
-    expect(postAt(levels(moved, FRAME, second!), 0, 72)).toBe(30);
+    expect(postAt(levels(moved, FRAME, second!, CELLS), 0, 0)).toBe(0);
+    expect(postAt(levels(moved, FRAME, second!, CELLS), 0, 72)).toBe(30);
   });
 
   it("never raises a post, and of the land lowers only high narrow banks (property)", () => {

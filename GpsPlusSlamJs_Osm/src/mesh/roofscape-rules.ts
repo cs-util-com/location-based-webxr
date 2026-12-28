@@ -246,8 +246,8 @@ export function keepReason(
 /**
  * How high the roof of a building is that has floors in its roof and names no
  * shape, metres: its `roof:height`, else its floors; undefined for any other.
- * Such a roof is not a lid (94 % of those that also name a shape are pitched),
- * so the building is asked like an untagged one, at any height.
+ * Such a roof is not a lid (95 % of those that also name a shape are sloped),
+ * so the building gets a sloped one at any height and size.
  */
 export function roofFloorsRiseM(tags: OsmTags): number | undefined {
   if (tags["roof:shape"] !== undefined) return undefined;
@@ -344,8 +344,8 @@ export function refusedHeightM(
 
 /**
  * Why a building that could take an invented roof gets a flat lid instead,
- * or undefined when it gets the roof. A church or chapel keeps its roof in any
- * neighbourhood and at any size.
+ * or undefined when it gets the roof. A church or chapel, and a building with
+ * floors in its roof, keeps it in any neighbourhood and at any size.
  */
 export function inventedRoofRefusal(
   tags: OsmTags,
@@ -353,7 +353,7 @@ export function inventedRoofRefusal(
   prior: NeighbourhoodPrior | undefined,
   params: RoofscapeParams,
 ): string | undefined {
-  if (isSacred(tags)) return undefined;
+  if (isSacred(tags) || roofFloorsRiseM(tags) !== undefined) return undefined;
   if (FLAT_CLASSES.has(tags["building"] ?? "")) return "flat by class";
   if (areaM2 > params.largeFootprintM2) return "large footprint";
   if (prior !== undefined && !prior.pitched) return prior.why;

@@ -297,7 +297,7 @@ function placedRing(ring: readonly EnuPoint[], place: PlanPlace): EnuPoint[] {
  * Whether the footprint is asked about a roof, and as what; `undefined` when it
  * keeps the library's volume. A TALL HOUSE ON EVIDENCE ONLY: a block of five to
  * nine floors is as often flat as not, so it takes a roof only where the mapped
- * roofs say so.
+ * roofs say so, or its own tag.
  */
 function askedHeight(
   { key, tags, hasParts }: InventedFootprint,
@@ -308,11 +308,10 @@ function askedHeight(
     keepReason(tags, { hasParts, belowSurface: false, heightLimitM });
   const reason = keptAbove(params.heightLimitM);
   if (reason === undefined) return "low";
-  // Floors in the roof: a house of old streets, however high.
-  const tallLimitM =
-    roofFloorsRiseM(tags) === undefined ? params.tallLimitM : Infinity;
-  return reason === "tall" &&
-    keptAbove(tallLimitM) === undefined &&
+  if (reason !== "tall") return undefined;
+  // THE TAG IS EVIDENCE ENOUGH, however high the house.
+  if (roofFloorsRiseM(tags) !== undefined) return "tall";
+  return keptAbove(params.tallLimitM) === undefined &&
     priors.roofsArePitched(key)
     ? "tall"
     : undefined;
@@ -526,8 +525,9 @@ function bestRoof(
 /**
  * Which outer walls stand vertical, best first: the shared ones if a run
  * with them is sound (else none), and before them, if the house wants
- * gables and a run with them is sound too, the same plus the chosen gable
- * ends. Empty when no run at all is sound.
+ * gables, the same plus the chosen gable ends. Empty when no run at all is
+ * sound. WHETHER THE GABLED ONE IS SOUND `fitRoof` finds out: a run is dear,
+ * and nearly all are.
  */
 function verticalWalls(
   rings: Rings,
@@ -551,9 +551,7 @@ function verticalWalls(
   const ends = chooseGableEnds(wingEnds(roof), rings[0] ?? [], shared, params);
   if (ends.size === 0) return [plain];
   const withEnds = new Set([...zero, ...ends]);
-  return runSkeleton(rings, withEnds) === undefined
-    ? [plain]
-    : [{ zero: withEnds, style: "gable" }, plain];
+  return [{ zero: withEnds, style: "gable" }, plain];
 }
 
 /**

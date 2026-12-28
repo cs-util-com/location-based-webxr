@@ -282,26 +282,31 @@ function metresBeside(
   return found;
 }
 
-/** The four sides of a pillar at a spot. */
-function pillarAt(
-  { p, along, deckHeight }: Spot,
+/** The four corners of a pillar's foot, each on its ground. */
+const footOf = (
+  { p, along }: Spot,
   across: number,
   { frame, groundHeightM }: Ground,
-): DeckCorner[][] {
-  const corners = [
+): DeckCorner[] =>
+  [
     [-1, -1],
     [1, -1],
     [1, 1],
     [-1, 1],
   ].map(([u, v]) => {
     const [s, t] = [(u! * THICK_M) / 2, (v! * across) / 2];
-    return {
+    const corner = {
       x: p.x + along.x * s - along.y * t,
       y: p.y + along.y * s + along.x * t,
     };
+    return { ...corner, height: groundHeightM(frame.toLatLng(corner)) };
   });
-  const foot =
-    Math.min(...corners.map((c) => groundHeightM(frame.toLatLng(c)))) - SINK_M;
+
+/** The four sides of a pillar at a spot. */
+function pillarAt(spot: Spot, across: number, ground: Ground): DeckCorner[][] {
+  const { deckHeight } = spot;
+  const corners = footOf(spot, across, ground);
+  const foot = Math.min(...corners.map(({ height }) => height)) - SINK_M;
   const head = deckHeight - SURFACE_DROP_M;
   return corners.map((a, i) => {
     const b = corners[(i + 1) % 4]!;
@@ -352,10 +357,15 @@ export function buildBridgePillars(
     const spacing = Math.max(SPACING_M, 2 * at(length / 2).air);
     const count = Math.round(length / spacing);
     const walls: DeckCorner[][] = [];
-    const isFree = ({ p, along, deckHeight, air }: Spot): boolean =>
-      air >= LEAST_AIR_M &&
-      Number.isFinite(air) &&
+    /** NOWHERE BESIDE UNKNOWN GROUND either: one such corner breaks the mesh. */
+    const isKnown = (spot: Spot): boolean =>
+      Number.isFinite(spot.air) &&
+      footOf(spot, across, land).every(({ height }) => Number.isFinite(height));
+    const isFree = (spot: Spot): boolean =>
+      spot.air >= LEAST_AIR_M &&
+      isKnown(spot) &&
       ![-1, 0, 1].some((side) => {
+        const { p, along, deckHeight } = spot;
         const reach = (side * across) / 2;
         const q = { x: p.x - along.y * reach, y: p.y + along.x * reach };
         return isTaken(q, deckHeight);

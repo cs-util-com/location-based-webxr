@@ -9,6 +9,7 @@
  */
 
 import {
+  photoPosesLimitMs,
   requestPhotoPoses,
   type PhotoPosesProgress,
   type PhotoPosesWorkerLike,
@@ -46,19 +47,11 @@ export type LineUp = (
   },
 ) => Promise<LinedUp>;
 
-/** The longest it may take: this long, or this long a photo when that is
- *  more. Picked, not measured on a phone: 100 photos of the usual size took
- *  16 to 38 s on one core of a computer. */
-const LIMIT_S = { least: 180, perPhoto: 3 } as const;
-
 /** The most pixels of all photos together a phone calculates with. The pose
  *  worker holds every photo in grey, a byte for each, until it ends, and a
  *  phone that runs out of memory takes the page and its unsaved first version
  *  along. 300 photos of 432 x 960 are 124 million. Not measured on a phone. */
 export const HANDHELD_PIXELS = 250_000_000;
-
-export const lineUpLimitMs = (photos: number): number =>
-  1000 * Math.max(LIMIT_S.least, LIMIT_S.perPhoto * photos);
 
 /** Where each part of the calculation begins and ends on its bar. A guess at
  *  its part of the time: the search for points takes most of it. */
@@ -114,7 +107,7 @@ export function createLineUp(deps: {
         },
         {
           signal,
-          timeLimitMs: lineUpLimitMs(photos.length),
+          timeLimitMs: photoPosesLimitMs(photos.length),
           onProgress: (p) => {
             // A second solve begins its part again.
             shown = Math.max(shown, fractionOf(p));

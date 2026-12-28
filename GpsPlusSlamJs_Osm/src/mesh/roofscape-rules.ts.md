@@ -21,7 +21,8 @@ the answers into geometry.
   `"tagged roof"`, `"floating"`, `"no roof by class"`, `"tall"`), or
   `undefined` when it gets an invented roof. Any roof tag wins, but for floors in
   the roof without a shape (`roofFloorsRiseM`). The planner
-  asks a second time with `tallLimitM` for a `"tall"` one (below).
+  asks a second time with `tallLimitM` for a `"tall"` one (below), unless it has floors in
+  the roof.
 - `roofFloorsRiseM(tags)`: the roof's height where `roof:levels` is above 0 and no
   `roof:shape` is mapped: `roof:height`, else 3 m per floor. `undefined` otherwise.
 - `isHouseRoof(shape)`: a mapped sloped roof that is no vault, dome or slanted lid.
@@ -138,18 +139,16 @@ the answers into geometry.
 ## Houses with floors in the roof
 
 - `roof:levels` above 0 without a `roof:shape` says that the roof is not a lid, and
-  not which roof it is. Such a house is asked like an untagged one, without
-  `tallLimitM`, and its roof is as high as its floors: the slope is as steep as
-  they need, up to `sacredTan`, and at most half of a stated height is roof.
+  not which roof it is. Such a house always gets a sloped one, whatever stands around
+  it, at any height, size and class but those that never have one
+  (`building=roof`, garages). Its roof is as high as its floors: the slope is as steep
+  as they need, up to `sacredTan`, and at most half of a stated height is roof.
   `roof:levels=0` stays flat, and so does `roof:height` alone.
-- 4 400 houses in 22 cities (map data of 2026-12-23). Pitched now: Vienna 1054 of
-  1412, Munich 705 of 721, Berlin 349 of 395, Bern 233 of 280, Zurich 203 of 228,
-  Hamburg 164 of 271, London 110 of 329, Paris 28 of 73, New York 0 of 12, Barcelona
-  0 of 31.
-- **How often it is right:** of 898 such houses whose mapped shape was hidden from the
-  rule, 82 % were drawn right. Always sloped would be right for 95 %, since the tag
-  itself says it. The neighbours are asked all the same, so that a town of flat roofs
-  stays one.
+- **How often it is right:** 95 % of 898 such houses whose mapped shape was hidden from
+  the rule are sloped. Asking the mapped roofs around them, as for other houses, was
+  right for 82 %. The price is a sloped roof in some towns of flat ones: of 4 400
+  houses in 22 cities 12 stand in New York and 31 in Barcelona.
+- Where no sound roof fits the outline the house still ends in a lid.
 
 ## Why a town's roof colour has one answer
 

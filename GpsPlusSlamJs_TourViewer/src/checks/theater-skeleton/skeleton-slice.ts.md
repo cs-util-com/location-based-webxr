@@ -1,0 +1,20 @@
+# skeleton-slice.ts
+
+## Purpose
+
+What the page is about: the figure, its skeleton with every step back, what is selected, where the copies stand, and the view.
+
+## Public API
+
+- `pageReducer`, `pageActions`, `pageStart(kept?)`, `SkeletonPageState`.
+
+## Invariants & assumptions
+
+- All that one finger did to a point is one step. Settings and the way back to the guess are steps too. Whatever is done while a finger still holds a point makes a step of the drag first, so nothing is lost.
+- The places of the copies, the strength and the view are no steps: they change nothing of the figure.
+- Up to 200 steps are kept, until another figure is shown.
+- Pictures, meshes and three.js objects are kept beside the store.
+
+## Tests
+
+`skeleton-slice.test.ts`.

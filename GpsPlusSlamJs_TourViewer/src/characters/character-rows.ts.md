@@ -27,4 +27,4 @@ const bytes = exchangeBytes(
 
 ## Tests
 
-`character-import.test.ts` (there and back on real PNG pixels, with a canvas that copies them). `playwright-tests/character-maker.spec.js`: the picture of a saved file in the browser, and that saving, importing and saving again gives the same pixels.
+`character-rows.property.test.ts` (the two halves make up the picture again). `character-import.test.ts` (there and back on real PNG pixels, with a canvas that copies them). `playwright-tests/character-maker.spec.js`: the picture of a saved file in the browser, and that saving, importing and saving again gives the same pixels.
