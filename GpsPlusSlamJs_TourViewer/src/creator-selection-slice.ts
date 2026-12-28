@@ -129,11 +129,16 @@ const creatorSelectionSlice = createSlice({
         state.sheet === "open" && state.selected === stationKey(stationId);
       if (shown || radiusM === null) state.triedRadiusM = radiusM;
     },
-    /** The fingers' layer shows over the scene, or went. Never without a
-     *  selection or beside the sheet. */
+    /** The fingers' layer shows over the scene, or went. Only for a
+     *  selected item, never for a station or beside the sheet. */
     fingersReady(state, action: PayloadAction<{ readonly ready: boolean }>) {
+      const { selected, sheet } = state;
       if (!action.payload.ready) fingersGone(state);
-      else if (state.selected !== null && state.sheet === "closed") {
+      else if (
+        selected !== null &&
+        !selected.startsWith(STATION_PREFIX) &&
+        sheet === "closed"
+      ) {
         state.fingers.ready = true;
       }
     },

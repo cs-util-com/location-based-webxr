@@ -3,9 +3,10 @@
  * previews, the ring, the place buttons, a later sheet) acts on the object
  * it names. A selection that outlived its object's delete would point a
  * Move or an edit at nothing, and a tried radius that outlived its sheet
- * would draw a ring nobody sized. Swept over random sequences of selects
+ * would draw a ring nobody sized. An item held by no finger would leave the
+ * panel faded and deaf to every tap. Swept over random sequences of selects
  * (items, stations, unknown ids, clears), of the sheet's steps, of tried
- * radii, deletes and undos.
+ * radii, of the fingers' layer and what it holds, deletes and undos.
  */
 import fc from "fast-check";
 import type { TourPin } from "gps-plus-slam-app-framework/ar/tour-manifest";
@@ -52,6 +53,13 @@ type Op =
       /** On the selected station, as a finger does; else on `index`. */
       readonly onSelected: boolean;
       readonly radiusM: number | null;
+    }
+  | { readonly kind: "fingers"; readonly ready: boolean }
+  | {
+      readonly kind: "held";
+      readonly held: boolean;
+      /** An item was tapped and the layer came first. */
+      readonly takes: boolean;
     };
 
 const SHEET_STEPS = {
@@ -65,11 +73,15 @@ const op: fc.Arbitrary<Op> = fc.oneof(
     kind: fc.constant("select" as const),
     id: fc.option(fc.constantFrom(...IDS, "nobody"), { nil: null }),
   }),
-  fc.record({
-    kind: fc.constant("selectStation" as const),
-    index: fc.nat({ max: 6 }),
-    opens: fc.boolean(),
-  }),
+  // Heavier, with the radius: only the two in a row try one.
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      kind: fc.constant("selectStation" as const),
+      index: fc.nat({ max: 6 }),
+      opens: fc.boolean(),
+    }),
+  },
   fc.record({
     kind: fc.constant("delete" as const),
     id: fc.constantFrom(...IDS),
@@ -83,18 +95,29 @@ const op: fc.Arbitrary<Op> = fc.oneof(
       "closed" as const,
     ),
   }),
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      kind: fc.constant("radius" as const),
+      index: fc.nat({ max: 6 }),
+      onSelected: fc.boolean(),
+      radiusM: fc.option(fc.integer({ min: 5, max: 200 }), { nil: null }),
+    }),
+  },
+  fc.record({ kind: fc.constant("fingers" as const), ready: fc.boolean() }),
   fc.record({
-    kind: fc.constant("radius" as const),
-    index: fc.nat({ max: 6 }),
-    onSelected: fc.boolean(),
-    radiusM: fc.option(fc.integer({ min: 5, max: 200 }), { nil: null }),
+    kind: fc.constant("held" as const),
+    held: fc.boolean(),
+    takes: fc.boolean(),
   }),
 );
 
 describe("the creator's selection", () => {
-  it("names only what the document has, and tries a radius only on the open sheet's station", () => {
+  it("names only what the document has, tries a radius only on the open sheet's station, and is held only by the fingers' layer beside no sheet", () => {
     /** How often a tried radius stood: none would prove nothing. */
     let tried = 0;
+    /** How often a finger held an item. */
+    let heldItems = 0;
     fc.assert(
       fc.property(fc.array(op, { maxLength: 30 }), (ops) => {
         const store = createTourViewerStore();
@@ -132,12 +155,32 @@ describe("the creator's selection", () => {
             );
             const after = store.getState().creatorSelection.triedRadiusM;
             if (after !== before) triedOn = stationId;
+          } else if (o.kind === "fingers") {
+            const { ready } = o;
+            store.dispatch(creatorSelectionActions.fingersReady({ ready }));
+          } else if (o.kind === "held") {
+            if (o.takes) {
+              store.dispatch(creatorSelectionActions.selected({ id: "a" }));
+              store.dispatch(
+                creatorSelectionActions.fingersReady({ ready: true }),
+              );
+            }
+            store.dispatch(creatorSelectionActions.itemHeld({ held: o.held }));
           } else if (o.kind === "delete") {
             doc.remove(o.id, "the delete");
           } else {
             doc.undo();
           }
           const held = store.getState().creatorSelection;
+          const { fingers } = held;
+          if (fingers.held) heldItems += 1;
+          expect(!fingers.held || fingers.ready).toBe(true);
+          expect(
+            !fingers.ready ||
+              (held.selected !== null &&
+                !held.selected.startsWith("station:") &&
+                held.sheet === "closed"),
+          ).toBe(true);
           const isTried = held.triedRadiusM !== null;
           if (isTried) tried += 1;
           expect(
@@ -160,5 +203,6 @@ describe("the creator's selection", () => {
       { numRuns: 300 },
     );
     expect(tried).toBeGreaterThan(0);
+    expect(heldItems).toBeGreaterThan(0);
   });
 });

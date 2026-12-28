@@ -30,7 +30,7 @@ could fall behind.
     station's radius is not taken.
   - `fingersReady({ ready })`: the fingers' layer
     (`ar-edit/ar-gesture-layer.ts`) shows, or went. `true` does nothing
-    without a selection or while the sheet is not closed.
+    without a selected item (none, or a station) or while the sheet is not closed.
   - `itemHeld({ held })`: a finger began to change the item, or let it go;
     `true` does nothing without the layer.
   - `gestureUsed({ kind })`: a gesture changed an item; its hint is over.
