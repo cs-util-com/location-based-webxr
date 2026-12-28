@@ -62,6 +62,7 @@ vi.mock("gps-plus-slam-globe/view", async () => {
     },
     globeZoomOutLimitM: () => 1,
     skyLevel: (up: number, floor: number) => Math.max(up, floor),
+    sunThroughAir: () => [1, 1, 1],
     resolveGlobeQuality: () => "high",
     mountGlobeRelief: () => ({
       step: nothing,

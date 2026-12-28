@@ -298,9 +298,45 @@ describe("the ground beside the globe", () => {
     for (const light of scene.children) light.visible = false;
     sky.setRGB(0, 0, 0);
     base.matchGlobe(globe);
-    expect(base.gain.toArray()).toEqual([20, 20, 20]);
+    expect(base.gain.toArray()).toEqual([10_000, 10_000, 10_000]);
     base.matchGlobe(new THREE.Vector3());
     expect(base.gain.toArray()).toEqual([0.5, 0.5, 0.5]);
+  });
+
+  // Why this matters: with the sun at the horizon the globe's light is 40 to
+  // 90 times the city's. The gain was cut at 20, so the globe drew its side
+  // up to four times brighter and the city lay on it as a dark square. What
+  // both sides show, own light x lift x base and globe light x base / gain,
+  // must be one colour at every distance: dim beside the city, as its dusk
+  // is, and the globe's light from far out.
+  it("shows one colour on both sides however far their lights part", () => {
+    const { lit, base } = setup();
+    const city = compiled(lit, "standard");
+    const own = (2 * Math.SQRT1_2 + 0.5) / Math.PI;
+    for (const ratio of [0.7, 1, 6, 20, 90, 900]) {
+      for (const m of [1600, 2000, 3500, 8000, 25_000]) {
+        base.follow(m);
+        base.matchGlobe(
+          new THREE.Vector3(1, 0.5, 2).multiplyScalar(own * ratio),
+        );
+        const lift = city.uniforms["baseLift"]!.value as THREE.Vector3;
+        [1, 0.5, 2].forEach((k, i) => {
+          const gain = base.gain.getComponent(i);
+          const light = own * ratio * k;
+          if (ratio * k < 0.5) return; // the least gain still holds
+          expect((own * lift.getComponent(i) * gain) / light).toBeCloseTo(1, 4);
+          if (ratio * k <= 20) expect(lift.getComponent(i)).toBe(1);
+          if (m <= 2000) expect(lift.getComponent(i)).toBe(1);
+          if (m >= 8000) expect(gain).toBeLessThanOrEqual(20.001);
+        });
+      }
+    }
+    // Every material of the city's side takes it, or the houses stay dark.
+    expect(city.fragmentShader).toContain(
+      "diffuseColor.rgb = base * baseLift;",
+    );
+    base.follow(1000);
+    expect((city.uniforms["baseLift"]!.value as THREE.Vector3).x).toBe(1);
   });
 
   // Why this matters: without a picture (a tile that did not load) the ground

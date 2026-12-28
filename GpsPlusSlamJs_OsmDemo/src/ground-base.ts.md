@@ -27,7 +27,8 @@ without the globe never makes it.
     base with the painted map. Call it before every frame and before the haze
     patches the materials; one that is known costs a set lookup.
   - `matchGlobe(light)`: takes the light the globe gives level ground there, in
-    the city's exposure, and sets `gain` to its ratio to the city's own.
+    the city's exposure, and sets `gain` to its ratio to the city's own, less
+    what the city's side is lit up by itself.
   - `litNeutral(into)`: the neutral as level ground shows it in the light of
     now, linear; the page's first picture has that land.
   - `near`: the neutral in linear light; `sea`: the painted water; `gain`: that ratio, per channel.
@@ -69,6 +70,11 @@ the patch goes after (`common` and `begin_vertex` in the vertex shader,
   with its exposure and its sky's colour; the globe's sun is white and as
   strong all day. So no fixed factor fits every hour. The globe divides its land by the
   gain, so it takes the city's light; from 60 to 600 km both leave it.
+- **At a low sun the city is lit up from afar.** The ratio is then 40 to 90. Cut
+  at 20, as it was, the city lay on brighter land as a nearly black square. What is
+  over 20 now lights the city's side (`baseLift`: ground, wall and houses),
+  coming in from 2 to 8 km; the globe divides by the rest. Gain times lift is
+  always the whole ratio, so there is one colour on both sides.
 - A house takes the base of the ground under it, for instances each its own.
   Materials without fog, with a shader of their own, and sprites stay as they
   are, as with the haze.
