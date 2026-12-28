@@ -307,6 +307,7 @@ describe("perf log properties", () => {
             "treedetail",
             "treeform",
             "trees",
+            "water",
             "weather",
             "woodsauto",
             "world",

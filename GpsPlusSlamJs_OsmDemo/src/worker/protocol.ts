@@ -38,6 +38,8 @@ import type {
   PoiMarker,
   TreePlacement,
   FurniturePlacement,
+  FountainJet,
+  WaterSurfaceMesh,
 } from "osm-h3";
 
 import type { RoutePoint } from "../agent-route.js";
@@ -200,6 +202,8 @@ export interface DrawnCityKeys {
   readonly ground?: string;
   /** The `buildKey` of the drawn border squares; absent when there are none. */
   readonly squares?: string;
+  /** The key of the drawn open water; absent when there is none. */
+  readonly openWater?: string;
   /** The `version` of the heights the ground has; absent before the first. */
   readonly heights?: number;
 }
@@ -222,6 +226,16 @@ export interface PaintedGround {
    * largest window it is about 2 MB.
    */
   readonly tint?: GroundTint;
+}
+
+/** The exact water of the city and its fountains' jets. */
+export interface OpenWater extends CityPlacement {
+  readonly key: string;
+  /** Absent when the page asked for none, and it then drops what it has. */
+  readonly built?: {
+    readonly surface: WaterSurfaceMesh;
+    readonly jets: readonly FountainJet[];
+  };
 }
 
 /** What a reply changes about the city's parts and its ground paint. */
@@ -248,6 +262,10 @@ export interface CityUpdate {
   readonly squares?: CityPart;
   /** Why they could not be built; the page keeps the ones it has. */
   readonly squaresFailed?: string;
+  /** The exact water (`city-water.ts`), only when the page draws another. */
+  readonly openWater?: OpenWater;
+  /** Why it could not be built; the page keeps what it has. */
+  readonly waterFailed?: string;
   /**
    * The ground this city stands on, only when the page draws another: the map
    * brings water after the terrain was sent, and the ground under it is
@@ -376,6 +394,8 @@ export interface WorkerStepTimes {
   readonly cells: { readonly built: number; readonly ms: readonly number[] };
   /** The last ground paint; absent until one ended. */
   readonly paintMs?: number;
+  /** The last open water; absent until one was built. */
+  readonly waterMs?: number;
   /** Writing the downloaded map cells to the store, all so far. */
   readonly cellWrites: CellWriteTimes;
 }
@@ -636,6 +656,11 @@ export interface WorkerCalls {
        */
       readonly markings?: boolean;
       /**
+       * Whether the exact water and the fountains' jets are built, and the
+       * paint made for them. Omitted means `false`.
+       */
+      readonly water?: boolean;
+      /**
        * How far mapped building colours are pulled into the look, 0 to 1, in
        * place of the scheme's own strength. Omitted keeps the scheme's. Part
        * of the build key.
@@ -702,6 +727,7 @@ export interface WorkerCalls {
       | "groundTint"
       | "inventedRoofs"
       | "markings"
+      | "water"
       | "tagSoftening"
       | "reportMemory"
     >;

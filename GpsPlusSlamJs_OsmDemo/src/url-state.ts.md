@@ -93,6 +93,11 @@
   unless the link says exactly `ring=off`, so a plain link, `ring=1` and any
   other value draw the ring. With `dataSaver` (the browser's setting) a link
   without the key draws none; a link that names `ring` wins.
+- `waterLookAtBoot(search, { coarsePointer, reducedMotion }, warn?): WaterLook` -
+  `water`: `paint` (in the ground alone), `still` or `moving` (an exact surface
+  near the camera). Without the key `moving`, on a phone (a coarse pointer)
+  `paint`. `moving` becomes `still` where the system wants less motion, also when
+  the link asks for it. Anything else warns once and counts as no key.
 - `hazeRimAtBoot(search): number | undefined` - `hazerim`, where the haze over
   the ground's end is complete, metres from the ground's centre, 2400 to 5568;
   anything else ignored. Without it the haze follows the ground.
@@ -283,4 +288,4 @@ suite) and `ground=<mode>` (the ground picker's mode at boot,
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
 (`parseCameraAngles`), `paintevening` (the sun heights over which the painted
 light leaves, `parsePaintedEvening` in `painted-evening.ts`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
-(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `weather` (`liveWeatherAtBoot`) and `world` (`worldShownAtBoot`, the browser suite's switch) and `cloudshadow` (`cloudShadowAtBoot`) and `clouds` (`liveCloudsAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) and `tagsoft` (`tagSofteningAtBoot`: 0 to 1, how far a mapped building colour is pulled into the `warmworld` look, 0 as mapped; anything else is ignored with a warning) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
+(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `water` (`waterLookAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `weather` (`liveWeatherAtBoot`) and `world` (`worldShownAtBoot`, the browser suite's switch) and `cloudshadow` (`cloudShadowAtBoot`) and `clouds` (`liveCloudsAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) and `tagsoft` (`tagSofteningAtBoot`: 0 to 1, how far a mapped building colour is pulled into the `warmworld` look, 0 as mapped; anything else is ignored with a warning) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

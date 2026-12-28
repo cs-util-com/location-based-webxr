@@ -150,7 +150,7 @@ describe("BuildingView routes AR content through the content root", () => {
     // `cancelFrame`; the guards around this one pin the calls, this one pins
     // that the helper really cancels and forgets the id.
     expect(SOURCE).toMatch(
-      /private cancelFrame\(\): void \{\s*if \(this\.frame !== undefined\) cancelAnimationFrame\(this\.frame\);\s*this\.frame = undefined;\s*clearTimeout\(this\.cloudTimer\);\s*\}/,
+      /private cancelFrame\(\): void \{\s*if \(this\.frame !== undefined\) cancelAnimationFrame\(this\.frame\);\s*this\.frame = undefined;\s*clearTimeout\(this\.restTimer\);\s*\}/,
     );
   });
 });
@@ -170,10 +170,32 @@ describe("the clouds' shadows (`?cloudshadow`)", () => {
 
   it("drift before the frame is prepared, and ask for the next frame only while cast", () => {
     expect(SOURCE).toMatch(
-      /this\.atmosphere\.driftClouds\(atMs\);\s*this\.prepareFrame\(\);/,
+      /this\.atmosphere\.driftClouds\(atMs\);\s*this\.prepareWater\(atMs\);\s*this\.prepareFrame\(\);/,
     );
     expect(SOURCE).toMatch(
-      /\} else if \(this\.atmosphere\.castsCloudShadows\) \{\s*this\.keepCloudsMoving\(\);/,
+      /\} else if \(this\.atmosphere\.castsCloudShadows\) \{\s*this\.keepMoving\(CLOUD_FRAME_MS\);/,
+    );
+  });
+});
+
+describe("the exact water near the camera", () => {
+  // WHY: `open-water.ts` is tested without a GPU; these lines sit in a class
+  // that needs one. Without the question the water stands still at rest, and a
+  // frame asked for without it is the endless loop this view must not have.
+  it("asks for the next frame of a resting view only while water moves in it", () => {
+    expect(SOURCE).toMatch(
+      /\} else if \(this\.waterMoves\(\)\) \{\s*this\.keepMoving\(WATER_FRAME_MS\);/,
+    );
+    expect(SOURCE).toMatch(
+      /private waterMoves\(\): boolean \{\s*if \(this\.world\?\.showsCity\(\) === false\) return false;\s*return this\.openWater\?\.wantsFrame\(this\.camera\) === true;/,
+    );
+  });
+
+  // WHY: the surface lies on the painted ground; over the bare ground, the
+  // height ramp or a camera picture in AR it would float in the air.
+  it("lies on the painted ground or is not drawn", () => {
+    expect(SOURCE).toMatch(
+      /this\.landUse\.showing\(\) &&\s*this\.ground\.visible &&\s*this\.arShellMaterial === undefined;/,
     );
   });
 });

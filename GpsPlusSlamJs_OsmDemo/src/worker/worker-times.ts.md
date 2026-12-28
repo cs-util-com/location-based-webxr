@@ -4,13 +4,13 @@
 
 How long the worker's long steps took, for the perf log's `workerTimes`
 section (`perf=1` only): the last terrain load, each build of a map cell, the
-last ground paint.
+last ground paint, the last exact water.
 
 ## Public API
 
 - `new WorkerTimesLog(now)`, `now` a monotonic clock in ms.
   - `time(step, run)` runs `run`, returns what it returns and keeps its time:
-    under `"cell"` in a list, under `"paint"` as the last one.
+    under `"cell"` in a list, under `"paint"` and `"water"` as the last one.
   - `terrainLoaded(load)` keeps a `TerrainLoadTimes` as the last one.
   - `latest(cellWrites?)` is the `WorkerStepTimes` of `protocol.ts`, a copy,
     with the cell writes given (`{ stored, failed, ms }`, zeros by default).

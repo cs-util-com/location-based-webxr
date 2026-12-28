@@ -105,6 +105,8 @@ interface RefreshWorker {
       inventedRoofs?: boolean;
       /** Whether to paint zebras and draw pedestrian areas; see `protocol.ts`. */
       markings?: boolean;
+      /** Whether to build the exact water; see `protocol.ts`. */
+      water?: boolean;
       /** The asked softening of mapped colours; see `protocol.ts`. */
       tagSoftening?: number;
       /** Whether the worker reports its memory; see `protocol.ts`. */
@@ -215,6 +217,11 @@ export interface RefreshCycleOptions extends StoreAccess {
    */
   readonly markings?: () => boolean;
   /**
+   * Whether the exact water is drawn, read at post time. Omitted sends none,
+   * read as `false`.
+   */
+  readonly water?: () => boolean;
+  /**
    * How far mapped colours are pulled into the look, the link's override.
    * Omitted, or answering undefined, sends none: the scheme's own strength.
    */
@@ -307,6 +314,7 @@ function postTimeReads(options: RefreshCycleOptions): {
   groundTint?: boolean;
   inventedRoofs?: boolean;
   markings?: boolean;
+  water?: boolean;
   tagSoftening?: number;
   reportMemory?: boolean;
 } {
@@ -317,6 +325,7 @@ function postTimeReads(options: RefreshCycleOptions): {
     groundTint: options.groundTint?.(),
     inventedRoofs: options.inventedRoofs?.(),
     markings: options.markings?.(),
+    water: options.water?.(),
     tagSoftening: options.tagSoftening?.(),
     reportMemory: options.reportMemory?.(),
   });

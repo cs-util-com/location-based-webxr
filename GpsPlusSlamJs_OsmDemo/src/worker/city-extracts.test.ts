@@ -309,6 +309,7 @@ describe("the roads, areas and squares of a real quarter", () => {
         stampOf: () => 0,
         heightsFor: () => undefined,
       },
+      heightGrid: () => undefined,
       groundReachM: () => TERRAIN_EXTENT_M,
       placement: (frameOrigin) => ({ frameOrigin, referenceHeightM: 0 }),
       ground: () => ground,

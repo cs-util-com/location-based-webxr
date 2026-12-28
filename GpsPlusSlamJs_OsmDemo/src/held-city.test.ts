@@ -413,3 +413,36 @@ describe("placedCity", () => {
     expect(fallbackBuildingsOf(two)).toBe(3);
   });
 });
+
+describe("the exact water", () => {
+  const water = (key: string) => ({ key, frameOrigin: { lat: 50, lng: 7 } });
+  const reply = { cells: [], owed: 0 };
+
+  // WHY: a reply without water says "as before". Dropped then, the river goes
+  // back to pixels with every cell; not named in the next request, it is built
+  // and sent again with every cell.
+  it("stays until another comes, and is named in the next request", () => {
+    const drawn = applyCityUpdate(EMPTY_CITY, {
+      ...reply,
+      openWater: water("a"),
+    });
+    const later = applyCityUpdate(drawn, reply);
+    expect(later.openWater).toBe(drawn.openWater);
+    expect(drawnKeys(later).openWater).toBe("a");
+    expect(sameDrawing(drawn, later)).toBe(true);
+    const next = applyCityUpdate(later, { ...reply, openWater: water("b") });
+    expect(sameDrawing(later, next)).toBe(false);
+  });
+
+  // WHY: painted water looks whole, so only the note tells that some is missing.
+  it("is noted as missing until it comes", () => {
+    const failed = applyCityUpdate(EMPTY_CITY, {
+      ...reply,
+      waterFailed: "no shore",
+    });
+    expect(cityTroubleNote(failed)).toContain("the water is only painted");
+    expect(cityTroubleNote(applyCityUpdate(failed, reply))).not.toBe("");
+    const came = applyCityUpdate(failed, { ...reply, openWater: water("a") });
+    expect(cityTroubleNote(came)).toBe("");
+  });
+});

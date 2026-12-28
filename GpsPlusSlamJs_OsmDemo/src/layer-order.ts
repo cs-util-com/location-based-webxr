@@ -79,6 +79,13 @@ const LIFT_STEPS: Readonly<Record<LayerKind, number>> = {
 };
 
 /**
+ * The exact water near the camera: over the painted ground it replaces and
+ * under every road, which crosses it. No `LayerKind`, so no `groundLift`: it
+ * goes with the land-use colours.
+ */
+export const WATER_LIFT_M = STEP_M / 2;
+
+/**
  * The ground layers, lowest first.
  *
  * Exported so a test can assert the ladder is strictly increasing without

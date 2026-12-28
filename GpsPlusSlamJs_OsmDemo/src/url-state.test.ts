@@ -59,6 +59,7 @@ import {
   staticTilesEnabled,
   sunPinnedHref,
   tagSofteningAtBoot,
+  waterLookAtBoot,
   writeCamera,
   writePlace,
 } from "./url-state.js";
@@ -1213,5 +1214,40 @@ describe("every writer keeps the read-only view and look keys", () => {
         },
       ),
     );
+  });
+});
+
+describe("waterLookAtBoot", () => {
+  const desk = { coarsePointer: false, reducedMotion: false };
+  const phone = { ...desk, coarsePointer: true };
+
+  // WHY: the surface's cost per pixel is not measured on a phone, so a phone
+  // gets it only from a link that asks for it.
+  it("moves on a computer, is paint on a phone, and does as the link says", () => {
+    expect(waterLookAtBoot("", desk)).toBe("moving");
+    expect(waterLookAtBoot("", phone)).toBe("paint");
+    for (const look of ["paint", "still", "moving"] as const) {
+      expect(waterLookAtBoot(`?water=${look}`, desk)).toBe(look);
+      expect(waterLookAtBoot(`?water=${look}`, phone)).toBe(look);
+    }
+  });
+
+  // WHY: who asks the system for less motion can be made ill by it; a shared
+  // link must not overrule that.
+  it("never moves where the system wants less motion", () => {
+    const calm = { ...desk, reducedMotion: true };
+    expect(waterLookAtBoot("", calm)).toBe("still");
+    expect(waterLookAtBoot("?water=moving", calm)).toBe("still");
+    expect(waterLookAtBoot("?water=paint", calm)).toBe("paint");
+  });
+
+  // WHY: a mistyped link still opens, and says what is wrong with it.
+  it("ignores an unknown value with one warning", () => {
+    const warnings: string[] = [];
+    const look = waterLookAtBoot("?water=wavy", desk, (m) => warnings.push(m));
+    expect(look).toBe("moving");
+    expect(warnings).toEqual([
+      'water "wavy" ignored: it is paint, still or moving',
+    ]);
   });
 });

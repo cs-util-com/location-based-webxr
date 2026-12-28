@@ -265,6 +265,20 @@ describe("a single city part across the worker boundary", () => {
     const alone = { kind: "built", city: { squares } };
     expect(transferablesOf("cityPart", alone)).toEqual(moved);
   });
+
+  // WHY: Venice has four megabytes of water. Copied, the page stops for it.
+  it("moves the exact water's buffers", () => {
+    const surface = {
+      positions: new Float32Array(9),
+      waves: new Float32Array(3),
+      indices: new Uint32Array(3),
+      blocks: new Float32Array(4),
+    };
+    const city = { openWater: { key: "w", built: { surface, jets: [] } } };
+    expect(transferablesOf("cityPart", { kind: "built", city })).toEqual(
+      Object.values(surface).map(({ buffer }) => buffer),
+    );
+  });
 });
 
 describe("a forest tile across the worker boundary", () => {

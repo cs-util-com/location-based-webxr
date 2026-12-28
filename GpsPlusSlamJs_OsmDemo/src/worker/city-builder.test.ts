@@ -15,6 +15,7 @@ import { drawnKeys, wholeCityPart, type HeldCity } from "../held-city.js";
 import { buildCentre, clipBoxAround } from "./build-window.js";
 import { demoCityOptions } from "./city-options.js";
 import { buildCityPart } from "./city-part.js";
+import type { buildCityWater } from "./city-water.js";
 import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
 import {
   cityWorld,
@@ -998,6 +999,113 @@ describe("the squares at a cell's edge", () => {
     expect(build).toHaveBeenCalledTimes(tries);
     world.startUpdate();
     expect(world.finishUpdate().squaresFailed).toBeDefined();
+  });
+});
+
+describe("the exact water", () => {
+  const surface = {
+    positions: new Float32Array(9),
+    waves: new Float32Array(3),
+    indices: Uint32Array.from([0, 1, 2]),
+    blocks: new Float32Array(4),
+  };
+  const wet = (water = true) => {
+    const fillWater = vi.fn((job: Parameters<typeof buildCityWater>[0]) => ({
+      surface,
+      jets: [],
+      features: job.features.length,
+    }));
+    const world = cityWorld({ fillWater });
+    return {
+      fillWater,
+      world,
+      request: () => ({ ...world.request(), water }),
+    };
+  };
+
+  // WHY: it is one mesh over all cells. Built with each of the seven it would
+  // cost seven times, built at the end alone the river stays pixels for as
+  // long as the load takes.
+  it("comes with the first cell and again with the last one", () => {
+    const { world, fillWater, request } = wet();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const first = world.builder.forUpdate(request());
+    expect(first.openWater?.built?.surface).toBe(surface);
+    expect(first.openWater?.referenceHeightM).toBe(0);
+    const drawn = { ...request().drawn!, openWater: first.openWater!.key };
+    expect(
+      world.builder.forUpdate({ ...request(), drawn }).openWater,
+    ).toBeUndefined();
+    fillWater.mockClear();
+    for (const cell of world.wanted()) {
+      world.arrive(fileOf(cell, smallCity()));
+    }
+    const parts: Record<string, string> = { ...drawn.parts };
+    let owed = 1;
+    while (owed > 0) {
+      const reply = world.builder.forNextCell({
+        ...request(),
+        drawn: { ...drawn, parts },
+      })!;
+      if (reply.part) parts[reply.part.cell] = reply.part.buildKey;
+      owed = reply.owed;
+      expect(reply.openWater === undefined).toBe(owed > 0);
+    }
+    expect(fillWater).toHaveBeenCalledTimes(1);
+  });
+
+  // WHY: AR and a phone ask for none. What the page still draws has to go,
+  // and nothing may be built.
+  it("goes when the page wants none, and is not mentioned otherwise", () => {
+    const { world, fillWater, request } = wet(false);
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    expect(world.builder.forUpdate(request()).openWater).toBeUndefined();
+    const drawn = { ...request().drawn!, openWater: "a river" };
+    const gone = world.builder.forUpdate({ ...request(), drawn }).openWater;
+    expect(gone?.built).toBeUndefined();
+    expect(gone?.key).toBeDefined();
+    expect(fillWater).not.toHaveBeenCalled();
+  });
+
+  // WHY: the shore of the paint is given up to the surface. The paint of a
+  // page without one has to be the whole water.
+  it("asks for the paint that goes with it", () => {
+    const paint = vi.fn(() => {
+      throw new Error("not needed");
+    });
+    const world = cityWorld({ paint });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    paint.mockClear();
+    const shoreOf = (water: boolean): unknown => {
+      world.builder.forUpdate({ ...world.request(), water });
+      const [, , options] = paint.mock.calls.at(-1) as unknown as [
+        unknown,
+        unknown,
+        { shore?: boolean },
+      ];
+      return options.shore;
+    };
+    expect(shoreOf(true)).toBe(true);
+    expect(shoreOf(false)).toBeUndefined();
+  });
+
+  // WHY: a map error in one lake must not take the city, and must not be
+  // tried again on every reply.
+  it("fails alone, is named once, and is tried again by a refresh", () => {
+    const fillWater = vi.fn(() => {
+      throw new Error("no shore");
+    });
+    const world = cityWorld({ fillWater });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const request = { ...world.request(), water: true };
+    const reply = world.builder.forUpdate(request);
+    expect(reply.waterFailed).toBe("building the water failed: no shore");
+    expect(world.builder.forNextCell(request)?.waterFailed).toBeUndefined();
+    expect(world.builder.forUpdate(request).waterFailed).toBeDefined();
   });
 });
 

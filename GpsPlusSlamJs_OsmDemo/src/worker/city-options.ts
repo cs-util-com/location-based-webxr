@@ -26,6 +26,8 @@ export interface DemoCityChoices {
   readonly inventedRoofs: boolean;
   /** Whether to paint zebras and draw the mapped pedestrian areas. */
   readonly markings: boolean;
+  /** Whether the page draws the exact water over the paint near the camera. */
+  readonly water?: boolean;
   /**
    * How far mapped colours are pulled into the look, 0 to 1, in place of the
    * scheme's own value. A scheme that softens none ignores it.
@@ -73,6 +75,8 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     // schemes only: their neutral is a meadow green, so a city block with no
     // land use mapped would stand on a lawn. Every other scheme's is a grey.
     builtUpGround: scheme === "painted" || WARM_TOWNS.includes(scheme),
+    // THE PAINT GIVES THE SHORE UP to the exact water where that is drawn.
+    ...(choices.water === true ? { shore: true } : {}),
     // THE SCHEME'S COLOURS, passed even for the default: the library's
     // identity test holds that the explicit default builds byte-identical
     // buffers to none at all.

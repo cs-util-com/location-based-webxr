@@ -393,6 +393,7 @@ const cityBuilder = createCityBuilder({
     frameOrigin: heldFrameOrigin,
     centre: () => state?.terrainLoads.centre,
   }),
+  heightGrid: () => heldTerrain.grid,
   groundReachM,
   placement: placementAt,
   ground: meshOptions,
@@ -423,6 +424,7 @@ function cityRequestOf(
     inventedRoofs,
     markings,
     groundTint: payload.groundTint ?? true,
+    water: payload.water ?? false,
     tagSoftening: payload.tagSoftening,
     drawn,
   };

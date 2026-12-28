@@ -1390,6 +1390,37 @@ describe("the colour scheme", () => {
     expect(new Set(sent.slice(before))).toEqual(new Set([true]));
   });
 
+  it("sends whether the exact water is wanted", async () => {
+    // Why this test matters: AR starts in the middle of a session and has no
+    // ground for it to lie on; a value read once would go on building it.
+    const sent: (boolean | undefined)[] = [];
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    const page = { water: true };
+    const refresh = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker: {
+        call: (_kind, payload) => {
+          sent.push(payload.water);
+          return Promise.resolve({
+            snapshot: { ...snapshot(payload.category), radius: payload.radius },
+            ...builtCity(),
+            workerTimings: ZERO_WORKER_TIMINGS,
+          });
+        },
+      },
+      onCity: () => {},
+      water: () => page.water,
+    });
+    await refresh();
+    page.water = false;
+    const before = sent.length;
+    await refresh();
+    expect(new Set(sent.slice(0, before))).toEqual(new Set([true]));
+    expect(new Set(sent.slice(before))).toEqual(new Set([false]));
+  });
+
   it("reports a failed city build's choices BEFORE the error is dispatched", async () => {
     // Why this test matters: the dropdown reverts only for its own scheme's
     // failed build, and every failure also ends its wait through the store's

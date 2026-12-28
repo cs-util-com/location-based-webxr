@@ -41,7 +41,8 @@
  * layer off (all read in `main.ts`), `forests=off` with the forests switched
  * off (`forestsAtBoot`), `tagsoft=<0..1>` with that softening of the mapped
  * colours (`tagSofteningAtBoot`), `ring=off` without the neighbour ring
- * (`ringAtBoot`). `hazerim=<metres>` keeps the haze over the ground's end
+ * (`ringAtBoot`), `water=paint|still|moving` with that water
+ * (`waterLookAtBoot`). `hazerim=<metres>` keeps the haze over the ground's end
  * at that distance (see {@link hazeRimAtBoot}). `weather=live`
  * puts the hour's weather from Open-Meteo on the city's sky
  * ({@link liveWeatherAtBoot}). `ao=off` boots with the ambient
@@ -679,6 +680,34 @@ export function hazeRimAtBoot(search: string): number | undefined {
  */
 export function liveWeatherAtBoot(search: string): boolean {
   return new URLSearchParams(search).get("weather") === "live";
+}
+
+/**
+ * How water is drawn: as paint in the ground alone, or near the camera as an
+ * exact surface, standing still or moving.
+ */
+export type WaterLook = "paint" | "still" | "moving";
+
+const WATER_LOOKS: readonly WaterLook[] = ["paint", "still", "moving"];
+
+/**
+ * The `water` key, else `moving` on a computer and `paint` on a phone, where
+ * its cost is not measured. NOTHING MOVES, asked for or not, where the system
+ * wants less motion. An unknown value is ignored with one warning. Read-only
+ * (see the header).
+ */
+export function waterLookAtBoot(
+  search: string,
+  device: { readonly coarsePointer: boolean; readonly reducedMotion: boolean },
+  warn: (message: string) => void = console.warn,
+): WaterLook {
+  const raw = new URLSearchParams(search).get("water");
+  const asked = WATER_LOOKS.find((look) => look === raw);
+  if (raw !== null && asked === undefined) {
+    warn(`water "${raw}" ignored: it is paint, still or moving`);
+  }
+  const look = asked ?? (device.coarsePointer ? "paint" : "moving");
+  return look === "moving" && device.reducedMotion ? "still" : look;
 }
 
 /**
