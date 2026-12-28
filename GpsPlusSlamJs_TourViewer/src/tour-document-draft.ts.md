@@ -193,6 +193,12 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   - an item that came back with its station (an undo) without what the undo
     gave back, its text too;
   - an item deleted just before the move is back in the tour.
+- **Known limit: a new item deleted while a save builds.** The draft notes a
+  deletion when it is made, and of an item that no file has there is none: its
+  record is forgotten. The file of the running save then holds the item. The
+  page keeps it deleted and the next save takes it out, but a tab closed
+  before that save gives it back. Pinned as expected failures for the desktop
+  editor; the phone page writes its draft by the same function.
 - Fire and forget: the draft queues per id and says its own failures once.
 - A landed save is not followed (`isDocumentEdit`): it takes entries off
   the pending list, which would read as forgotten records.
@@ -237,13 +243,13 @@ const stop = store.listenToDocument({
   text or the hand changes, not for the same codes, and never for a
   draft without `saveCodes`.
 - `draft-shared-behaviour.test.ts` - what a tab closed after any write of a
-  step leaves, on both pages: eleven kinds of step that write an item and the
+  step leaves, on both pages: twelve kinds of step on an item, all but one with the
   settings, an item left twice and then deleted from the story, a refused
   settings write, and random steps with crashes. For the desktop editor also
   the same steps while a save builds, while the draft moves to the saved file,
   and in an offer that was put off, with a small and a large item: nothing
   lost, and the newest text there before the large file is copied. The rows of
-  the limit above are pinned as expected failures.
+  the last two limits above are pinned as expected failures.
 - `tour-document-stations-draft.test.ts` - the stations through the
   record and a restore: renamed, added, deleted,
   reordered, an item copied; only the edited frames recorded, an order

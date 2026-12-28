@@ -272,10 +272,15 @@ appliedDeletions, stationsAtStart, inPlaceAt? })`, `saveEnded({ generation, erro
     history position of the view the save's snapshot took) becomes
     `save.inPlaceAt`; without it (a download, the phone's Finish) that is
     null.
-  - Known limit: an item placed here and moved into a story while the write
-    ran is in the written file free, and no deletion says that it left. The
-    document then holds it twice, which no save can write (pinned as an
-    expected failure in `draft-shared-behaviour.test.ts`).
+  - An item the written file holds free and the document no longer does (moved
+    into a story, or deleted, while the write ran) becomes a pending deletion,
+    as if the file had held it all along. No file had it when it left, so
+    nothing noted that before; without it the item stood twice, which no save
+    can write, or came back though deleted. The rule covers every write that
+    lands: in place, a download and the phone's Finish
+    (`tour-document-save-meanwhile.test.ts`).
+  - The draft is not told of such a deletion: see the known limit "a new item
+    deleted while a save builds" in `tour-document-draft.ts.md`.
 - The page's save slot (the desktop page, `editor/edit-main.ts`):
   `saveClaimed({ by })` (it also takes a due `resave` on: a save claimed
   after a step writes the document as it stands then, or says why it could
@@ -1014,6 +1019,13 @@ store.dispatch(tourDocumentActions.undone());
   carried work re-seated; a card image asset only an earlier view names
   among `historyAssetIds`.
 - The save, a thunk against this slice: `tour-document-save.ts.md`.
+- `tour-document-save-meanwhile.test.ts` - steps made while a write runs leave
+  what the same steps leave when made after it landed: the tour the next save
+  writes, the deletions, and every undo and redo from there. A table of the
+  cases (moved into a story and out again, deleted, edited first, a new or a
+  deleted story, a new station, a moved one, placed after the write began), a
+  write that does not arrive or does not build, and random steps over two
+  writes in a row.
 - `tour-document.property.test.ts` - D33's rule against a model that reads
   the SET of edits each view carries (over random edits, steps, in-place
   saves, failed ones and downloads, and steps while an in-place write is in

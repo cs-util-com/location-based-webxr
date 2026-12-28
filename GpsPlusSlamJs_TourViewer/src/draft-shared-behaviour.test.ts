@@ -1762,7 +1762,8 @@ const BESIDE_TALE: readonly (readonly [
 ];
 
 /** The steps that write an item and the settings record so that the order
- *  counts: what comes before (its answer: the item's id) and the step. */
+ *  counts, and the plain deletion of a new item: what comes before (its
+ *  answer: the item's id) and the step. */
 const STORY_STEPS: readonly (readonly [
   string,
   (page: DraftPage) => Promise<string>,
@@ -1773,6 +1774,7 @@ const STORY_STEPS: readonly (readonly [
     newPinBesideTale,
     (p, id) => p.act(intoTale(id)),
   ],
+  ["a new pin deleted", newPinBesideTale, (p, id) => p.remove(id)],
   [
     "a new pin's move into a story undone",
     async (p) => {
@@ -2102,7 +2104,7 @@ async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
     const placed = await step(page, id);
     if (typeof placed === "string") id = placed;
     states.push(standsAt(page));
-    await page.retext(id, NEWEST);
+    if (standsAt(page).has(id)) await page.retext(id, NEWEST);
     newest = standsAt(page);
     states.push(newest);
   };
@@ -2203,6 +2205,8 @@ const MOVE_ROWS: readonly MoveRow[] = STORY_STEPS.flatMap((step) =>
     return false;
   }
   if (large && /^a new pin('s move| moved) into/.test(title)) return false;
+  // Its item is always a plain one.
+  if (large && title === "a new pin deleted") return false;
   return (
     overlap !== "in an offer put off, the story in the file" ||
     title.startsWith("a pin of the file moved")
@@ -2229,12 +2233,12 @@ function copyLimit(row: MoveRow): string | null {
     : null;
 }
 
-/** The item is free in the saved file and in the story of the page: no save
- *  of the running page can write that, with or without a draft. */
-const liveLimit = ({ step, overlap }: MoveRow): string | null =>
-  overlap === "while the save builds" &&
-  step[0] === "a new pin moved into a story"
-    ? "the page itself holds the item twice once the save ends"
+/** The draft notes a deletion when it is made, and of a pin that no file has
+ *  there is none. The file of the running save then has the pin, so until the
+ *  next save a tab closed gives it back. The page itself keeps it deleted. */
+const deletionLimit = ({ step: [title], overlap }: MoveRow): string | null =>
+  title === "a new pin deleted" && overlap === "while the save builds"
+    ? "the draft has no deletion of a pin no file had"
     : null;
 
 /** The rows of a table: those without a limit, or those with one, which
@@ -2284,14 +2288,7 @@ describe("a step while the desktop's draft moves to the saved file", () => {
   // item as it was before the step or after it, once, in a tour that can be
   // saved (`standsAt` throws else).
   describe("a tab closed after any write loses no item", () => {
-    it.concurrent.each(rowsOf(liveLimit, false))(
-      "%s",
-      async (_title, row) => {
-        expect(await strays(row)).toEqual([]);
-      },
-      120_000,
-    );
-    it.concurrent.fails.each(rowsOf(liveLimit, true))(
+    it.concurrent.each(rowsOf(() => null, false))(
       "%s",
       async (_title, row) => {
         expect(await strays(row)).toEqual([]);
@@ -2304,7 +2301,7 @@ describe("a step while the desktop's draft moves to the saved file", () => {
   // for it, or the newest text is missing for a creator who closes the tab
   // right after the save.
   describe("the newest text is there before the large file is copied", () => {
-    const limitOf = (row: MoveRow) => liveLimit(row) ?? copyLimit(row);
+    const limitOf = (row: MoveRow) => deletionLimit(row) ?? copyLimit(row);
     it.concurrent.each(rowsOf(limitOf, false))(
       "%s",
       async (_title, row) => {
@@ -2326,7 +2323,7 @@ describe("a step while the desktop's draft moves to the saved file", () => {
   // Why: with everything landed nothing is on its way any more, so no limit
   // of the copy excuses an older text.
   describe("the newest text is there once everything is copied", () => {
-    it.concurrent.each(rowsOf(liveLimit, false))(
+    it.concurrent.each(rowsOf(deletionLimit, false))(
       "%s",
       async (_title, row) => {
         const { newest, whole } = await outcomeOf(row);
@@ -2334,7 +2331,7 @@ describe("a step while the desktop's draft moves to the saved file", () => {
       },
       120_000,
     );
-    it.concurrent.fails.each(rowsOf(liveLimit, true))(
+    it.concurrent.fails.each(rowsOf(deletionLimit, true))(
       "%s",
       async (_title, row) => {
         const { newest, whole } = await outcomeOf(row);
