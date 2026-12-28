@@ -71,7 +71,7 @@ export function pin(id: string, caption = `pin ${id}`, lat = 48.52): TourPin {
 }
 
 /** Two pins, each in a station of its own (`st-a`, `st-b`). */
-export const OPENED = [pin("a"), pin("b", "pin b", 48.5202)];
+const OPENED = [pin("a"), pin("b", "pin b", 48.5202)];
 
 /** A picture the opened tour lists, which a character may show. */
 export const CAST: TourAsset = {
@@ -889,11 +889,7 @@ export const openPhone = async (
 };
 
 /** A photo object standing at pin a's station. */
-export function photo(
-  id: string,
-  asset: TourAsset,
-  lat = 48.5201,
-): TourPicture {
+function photo(id: string, asset: TourAsset, lat = 48.5201): TourPicture {
   return {
     id,
     kind: "picture",
