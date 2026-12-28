@@ -10,7 +10,7 @@ Adds the calculated photo positions (`photo-positions/1.json`) to the zip of a f
 - `addPhotoPositions(zip, text, { estimate, keepZipOnly }) -> Promise<AddPositionsOutcome>`. **Never rejects.**
   - `text`: the file's content, from the framework's `writePhotoPositions`.
   - `estimate`: `navigator.storage.estimate`, or an answer of `undefined`.
-  - `keepZipOnly(zip)`: keeps what the browser copy lacks of the zip (`storage/zip-only-entries.ts`). It is asked right before the write, and rejects when it could not keep all of it.
+  - `keepZipOnly(zip)`: keeps what the browser copy lacks of the zip (`storage/zip-only-entries.ts`). It is asked right before the write, and rejects when it could not keep all of it. Asked with `{ inDoubt: true }` before the comparison of a zip whose list of files cannot be read; a rejection does not end that comparison.
   - `{ kind: 'added', file, fileCount }`: written and read back. `file` is the zip as it is on the disk now.
   - `{ kind: 'not-written', why }`: the file is as it was.
   - `{ kind: 'doubtful', why }`: the file is not known to be whole. **The browser copy and the zip in memory must stay.**
@@ -53,4 +53,4 @@ if (outcome.kind !== 'doubtful') releaseBrowserCopy();
 
 ## Tests
 
-`add-photo-positions.test.ts`: the whole recording unchanged beside the new entry; one test for each refusal, each with the file untouched; a wrong byte in the list of files and a zip that no longer opens before the write; a write that fails at each step; a failed write that did change the file, by its length and by one byte; and damage of each part of the file after a write that reported success.
+`add-photo-positions.test.ts`: the whole recording unchanged beside the new entry; one test for each refusal, each with the file untouched; a wrong byte in the list of files and a zip that no longer opens before the write, the doubt noted before that one is compared; a write that fails at each step; a failed write that did change the file, by its length and by one byte; and damage of each part of the file after a write that reported success.

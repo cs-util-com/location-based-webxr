@@ -51,8 +51,13 @@ export type AddPositionsOutcome =
 export interface AddPositionsEnv {
   readonly estimate: () => Promise<StorageEstimate | undefined>;
   /** Keeps what the browser copy lacks of `zip`, until that copy goes.
-   *  Rejects when it is not all kept; nothing is written then. */
-  readonly keepZipOnly: (zip: Blob) => Promise<void>;
+   *  Rejects when it is not all kept; nothing is written then. With `inDoubt`
+   *  for a zip that was not as it should be: a sign of that stays in the
+   *  browser even when it rejects. */
+  readonly keepZipOnly: (
+    zip: Blob,
+    options?: { readonly inDoubt: boolean }
+  ) => Promise<void>;
 }
 
 const notWritten = (why: string): AddPositionsOutcome => ({
@@ -153,7 +158,7 @@ async function readyToWrite(
   zip: WrittenZip,
   file: File,
   textBytes: number,
-  estimate: () => Promise<StorageEstimate | undefined>
+  { estimate, keepZipOnly }: AddPositionsEnv
 ): Promise<AddPositionsOutcome | ParsedZipDirectory> {
   const size = file.size + textBytes;
   // One more byte must not make a zip that the splat page refuses to open.
@@ -161,7 +166,13 @@ async function readyToWrite(
     return notWritten('the zip is too large');
   }
   const directory = await inspectZipDirectory(file);
-  if (directory.kind !== 'ok') return comparedWhole(zip, directory.message);
+  if (directory.kind !== 'ok') {
+    // Before the comparison, which takes long: a page can die in it.
+    await keepZipOnly(zip.blob, { inDoubt: true }).catch((err: unknown) =>
+      log.warn('What only the zip has is not kept:', messageOf(err))
+    );
+    return comparedWhole(zip, directory.message);
+  }
   // What is on the disk now is not trusted: the write would build the new
   // list of files from it, and the check after the write rests on it.
   const { cdOffset } = directory;
@@ -188,7 +199,7 @@ async function readyToWrite(
 export async function addPhotoPositions(
   zip: WrittenZip,
   text: string,
-  { estimate, keepZipOnly }: AddPositionsEnv
+  env: AddPositionsEnv
 ): Promise<AddPositionsOutcome> {
   try {
     const file = await unchangedFile(zip);
@@ -196,12 +207,12 @@ export async function addPhotoPositions(
       return doubtful('the file is not the one that was written');
     }
     const entry = new Blob([text]);
-    const before = await readyToWrite(zip, file, entry.size, estimate);
+    const before = await readyToWrite(zip, file, entry.size, env);
     if (before.kind !== 'ok') return before;
     // The last step before the write: a page that dies in it may leave a
     // broken zip, and the browser copy lacks what only the zip has.
     try {
-      await keepZipOnly(zip.blob);
+      await env.keepZipOnly(zip.blob);
     } catch (err) {
       return notWritten(`what only the zip has is not kept: ${messageOf(err)}`);
     }

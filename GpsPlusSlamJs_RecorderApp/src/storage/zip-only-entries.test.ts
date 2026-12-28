@@ -93,7 +93,7 @@ const BROKEN: [string, (file: FileSystemFileHandle) => void][] = [
 
 /** Makes `breakIt` spoil each file that `folder` opens, once. */
 function breakFiles(
-  folder: MockOPFSDirectoryHandle,
+  folder: FileSystemDirectoryHandle,
   breakIt: (file: FileSystemFileHandle) => void
 ): void {
   const real = folder.getFileHandle.bind(folder);

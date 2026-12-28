@@ -38,6 +38,8 @@ import {
   RECORDING_DIRECTORY_LIMITS,
   withCappedZipEntries,
 } from 'gps-plus-slam-app-framework/storage/zip-reader';
+import { crc32 } from 'gps-plus-slam-app-framework/utils/crc32';
+import { isRecord } from 'gps-plus-slam-app-framework/utils/json-guards';
 import { isFileEntry } from './complete-zip';
 
 /** One piece of the walk: its photos by their entry in the zip, and how each
@@ -47,26 +49,43 @@ export interface PieceToCalculate {
   readonly shots: readonly PieceShot[];
 }
 
-export type WalkPieces =
+export type WalkPieces = (
   | {
       readonly kind: 'pieces';
       readonly pieces: readonly PieceToCalculate[];
       readonly projection: Matrix4;
     }
   /** The recorded positions stay. `why` is for the log. */
-  | { readonly kind: 'none'; readonly why: string };
+  | { readonly kind: 'none'; readonly why: string }
+) & {
+  /** The first thing that was not read as it was recorded (an action that is
+   *  damaged or cannot be used, a photo the zip lacks), or null. Then the zip
+   *  is in doubt; a walk without pieces alone is no reason for that. */
+  readonly fault: string | null;
+};
 
 /** Carries a reason out of the steps; caught in `readWalkPieces`. */
 class NoPieces extends Error {}
 
-/** The recording's captures, and the one lens they were taken with. */
+/** The photo a capture names, or null. */
+function photoOf({ payload }: RecordedAction): string | null {
+  return isRecord(payload) && typeof payload.imageFile === 'string'
+    ? payload.imageFile
+    : null;
+}
+
+/** The recording's captures, and the one lens they were taken with. Tells
+ *  `onFault` what was not read as it was recorded. */
 async function readActions(
   files: readonly FileEntry[],
   budget: DecompressionBudget,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onFault: (fault: string) => void
 ): Promise<{ captures: RecordedAction[]; projection: Matrix4 }> {
   const captures: RecordedAction[] = [];
   let projection: Matrix4 | null = null;
+  const names = new Set(files.map((e) => e.filename));
+  const encoder = new TextEncoder();
   const entries = files
     .filter((e) => isActionEntryName(e.filename))
     .sort((a, b) => a.filename.localeCompare(b.filename));
@@ -74,14 +93,24 @@ async function readActions(
   // megabytes as objects, and only the first lens of them is needed.
   for (const entry of entries) {
     signal.throwIfAborted();
-    const read = await loadActionsFromEntries([entry], (e, maxBytes) =>
-      readZipEntryText(e, budget, maxBytes)
-    );
+    const read = await loadActionsFromEntries([entry], async (e, maxBytes) => {
+      const text = await readZipEntryText(e, budget, maxBytes);
+      // A wrong letter can leave an action that only says something else.
+      if (crc32(encoder.encode(text)) !== e.signature) {
+        onFault(`${e.filename} is damaged`);
+      }
+      return text;
+    });
+    if (read.length === 0) onFault(`${entry.filename} is no action`);
     for (const { action } of read) {
       if (isSegmentingActionType(action.type)) {
         throw new NoPieces('the walk changed its coordinates on the way');
       }
-      if (action.type === CAPTURE_ACTION) captures.push(action);
+      if (action.type === CAPTURE_ACTION) {
+        captures.push(action);
+        const photo = photoOf(action);
+        if (photo !== null && !names.has(photo)) onFault(`${photo} is missing`);
+      }
       const lens = lensSampleOf(action)?.projectionMatrix;
       if (lens === undefined) continue;
       projection ??= lens;
@@ -103,6 +132,7 @@ export async function readWalkPieces(
   zip: Blob,
   signal: AbortSignal
 ): Promise<WalkPieces> {
+  let fault: string | null = null;
   try {
     return await withCappedZipEntries(
       zip,
@@ -112,7 +142,10 @@ export async function readWalkPieces(
         const { captures, projection } = await readActions(
           files,
           budget,
-          signal
+          signal,
+          (what) => {
+            fault ??= what;
+          }
         );
         const walk = selectWalkCaptures(
           captures,
@@ -133,12 +166,14 @@ export async function readWalkPieces(
             })
           )
           .map((shots) => ({ files: shots.map((s) => s.pose.entry), shots }));
-        return { kind: 'pieces', pieces, projection };
+        return { kind: 'pieces', pieces, projection, fault };
       },
       RECORDING_DIRECTORY_LIMITS
     );
   } catch (err) {
-    if (err instanceof NoPieces) return { kind: 'none', why: err.message };
+    if (err instanceof NoPieces) {
+      return { kind: 'none', why: err.message, fault };
+    }
     throw err;
   }
 }

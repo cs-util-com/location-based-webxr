@@ -248,6 +248,30 @@ describe('addPhotoPositions', () => {
       );
     });
 
+    // Why: the comparison takes long, and a page can die in it. The sign that
+    // this zip proves nothing by its names and sizes has to be there before,
+    // and a storage too full to keep the rest must not end the comparison.
+    it('and notes the doubt before it compares such a zip', async () => {
+      const t = await written();
+      const broken = t.original.slice();
+      broken[broken.length - 22] = 0;
+      const { zip } = await onDisk(t, broken);
+      const read = vi.spyOn(zip.blob, 'slice');
+      let readBefore = -1;
+      const keepZipOnly = vi.fn(() => {
+        readBefore = read.mock.calls.length;
+        return Promise.reject(new Error('full'));
+      });
+      expect(
+        await addPhotoPositions(zip, TEXT, { estimate: ROOM, keepZipOnly })
+      ).toMatchObject({ kind: 'doubtful' });
+      expect(keepZipOnly).toHaveBeenCalledExactlyOnceWith(zip.blob, {
+        inDoubt: true,
+      });
+      expect(readBefore).toBe(0);
+      expect(read).toHaveBeenCalled();
+    });
+
     // Why: the write takes the list of files from the disk. A wrong byte in
     // it would go into the new list, and a check against the list on the disk
     // would find nothing.

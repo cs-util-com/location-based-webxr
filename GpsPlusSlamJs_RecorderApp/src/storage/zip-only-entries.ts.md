@@ -16,7 +16,7 @@ Keeps in the browser what only the zip of a recording has, before that zip is wr
 
 ## Invariants & assumptions
 
-- **That the file is there is a sign of its own:** the zip may have been written to a second time, or was found damaged. A release then asks for the bytes of the zip (`recording/rewritten-zip.ts`), not only for names and sizes.
+- **That the file is there is a sign of its own:** the zip may have been written to a second time, or was in doubt. A release then asks for the bytes of the zip (`recording/rewritten-zip.ts`), not only for names and sizes.
 - An empty or cut off file reads as `unreadable`. A page that died while it kept the entries leaves one too, though its zip was not touched yet, and so does a zip in doubt whose entries could not be kept. They cannot be told apart, so the copy stays.
 - **Beside the recording's folder, never in it:** `<session>.zip-only`, a small zip. A file more in the folder would refuse the release of the browser copy, which counts the files.
 - **They go with the folder:** `deleteSessionFolder` (`session-folders.ts`) removes the folder first and this file after it, also when the folder is gone already. Only the repair of a list entry whose folder is gone removes this file alone, after a second look for the folder (`recording/unfinished-recordings.ts`), and a failed keep before an ordinary write.

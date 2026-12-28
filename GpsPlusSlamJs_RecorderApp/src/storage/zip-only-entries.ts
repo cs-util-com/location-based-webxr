@@ -45,7 +45,8 @@ interface ZipOnlyEntry {
 
 /** What the browser has beside a recording's folder. */
 export type KeptZipOnly =
-  /** Nothing: the recording's zip was never about to be written again. */
+  /** Nothing: the recording's zip was never about to be written again, nor in
+   *  doubt. */
   | { readonly kind: 'none' }
   /** As parts of a new zip; none when the zip had nothing of its own. */
   | { readonly kind: 'kept'; readonly parts: readonly ZipExportContributor[] }
