@@ -26,7 +26,7 @@ haze and the far town by it.
 - **The town share** counts 50 m squares with a house corner among the loaded
   ones within 400 m of the nearest edge point: under 15 % is no town, from 50 %
   on a whole one. A village's edge therefore keeps its fields. The two bounds
-  were set by eye on the pictures of six cities.
+  were set by eye on the pictures of three cities.
 - One corner in eight is read; a house has more, so none is missed often.
 - Every number comes from the page's own build, so nothing is validated.
 
