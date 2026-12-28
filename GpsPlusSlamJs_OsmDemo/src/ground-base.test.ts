@@ -322,12 +322,13 @@ describe("the ground beside the globe", () => {
         const lift = city.uniforms["baseLift"]!.value as THREE.Vector3;
         [1, 0.5, 2].forEach((k, i) => {
           const gain = base.gain.getComponent(i);
-          const light = own * ratio * k;
-          if (ratio * k < 0.5) return; // the least gain still holds
-          expect((own * lift.getComponent(i) * gain) / light).toBeCloseTo(1, 4);
-          if (ratio * k <= 20) expect(lift.getComponent(i)).toBe(1);
-          if (m <= 2000) expect(lift.getComponent(i)).toBe(1);
-          if (m >= 8000) expect(gain).toBeLessThanOrEqual(20.001);
+          const up = lift.getComponent(i);
+          // Under it the least gain holds, as before.
+          const seen = Math.max(ratio * k, 0.5);
+          expect((up * gain) / seen).toBeCloseTo(1, 4);
+          const cityOwn = seen <= 20 || m <= 2000;
+          expect(up === 1, `${ratio * k} at ${m} m`).toBe(cityOwn);
+          expect(gain).toBeLessThanOrEqual(m >= 8000 ? 20.001 : seen);
         });
       }
     }

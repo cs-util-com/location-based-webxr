@@ -91,7 +91,8 @@ describe("the sun through the air", () => {
       const fromAir = slope(GLOBE_SKY_HAND_OVER.exposureAdaptation);
       expect(luminance(street.rgb), `${deg}°, street`).toBeLessThan(0.8);
       expect(Math.max(...fromAir.rgb), `${deg}°, air`).toBeLessThan(0.8);
-      if (deg <= 3) expect(street.bare).toBeGreaterThan(3);
+      // Without the air, the fault: from 3 degrees down four times too bright.
+      expect(street.bare).toBeGreaterThan(deg <= 3 ? 3 : 0);
     }
   });
 

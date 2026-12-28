@@ -378,6 +378,18 @@ export function createGlobeAtmosphere(
       );
     }
   };
+  /**
+   * The rim's limit, after the camera and the sun are set: by the sun under
+   * the camera, not under the rim, for the rim beside the sun has day already
+   * while the view stands in the evening.
+   */
+  const setRim = (keepRimColour: boolean) => {
+    const { uCamera, uSun, uRimMost, uRimShare } = uniforms;
+    uRimMost.value = RIM.most / Math.max(renderer.toneMappingExposure, 1e-3);
+    uRimShare.value = keepRimColour
+      ? lowSunShare(uCamera.value.dot(uSun.value) / uCamera.value.length())
+      : 0;
+  };
   /** The two tables, drawn once (they depend on neither camera nor sun). */
   const buildTables = () => {
     if (built) return;
@@ -451,16 +463,7 @@ export function createGlobeAtmosphere(
           sunEcef.z * toModel[2],
         )
         .normalize();
-      uniforms.uRimMost.value =
-        RIM.most / Math.max(renderer.toneMappingExposure, 1e-3);
-      // By the sun under the camera, not under the rim: the rim beside the
-      // sun has day already while the view stands in the evening.
-      uniforms.uRimShare.value = keepRimColour
-        ? lowSunShare(
-            uniforms.uCamera.value.dot(uniforms.uSun.value) /
-              uniforms.uCamera.value.length(),
-          )
-        : 0;
+      setRim(keepRimColour);
       // The tables hold radiance for a sun of ATMOSPHERE_RADIANCE_SCALE:
       // per unit of that, times the scene's sun and the look's strength.
       uniforms.uRadiance.value =
