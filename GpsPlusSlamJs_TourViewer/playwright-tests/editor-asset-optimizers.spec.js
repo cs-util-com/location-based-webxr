@@ -128,9 +128,9 @@ test("pictures: WebP of the asked size, smaller, above the quality floor, over s
 /**
  * Why this test matters: it is the measurement behind the question
  * whether flat-colour pictures (cartoons, drawings, many AI-made figures)
- * need another setting than photos. It sweeps lossy WebP over qualities
- * and lossless WebP (Chromium writes lossless at quality 1) over three
- * sides, on the real photo, the generated grainy test picture and two
+ * need another setting than photos. It compares lossy WebP at the photo
+ * setting and at 0.9 with lossless WebP (Chromium writes lossless at
+ * quality 1) over three sides, on the real photo, the generated grainy test picture and two
  * generated cartoons (flat colours, and the same figure shaded), and holds
  * the facts the answer rests on, with margin below what was measured:
  *
@@ -167,7 +167,8 @@ test("pictures, flat colour against photo: size and error over lossy and lossles
         shares[source][bits] = await check.colourShare(original, 16, bits);
       }
       for (const side of [1024, 1600, 2048]) {
-        for (const quality of [0.4, 0.6, 0.75, 0.9, 1]) {
+        // The photo setting is judged at the chosen side alone.
+        for (const quality of side === 1600 ? [0.6, 0.9, 1] : [0.9, 1]) {
           const result = await check.optimizePicture(original, side, quality);
           const score = await check.comparePicture(original, result.blob);
           rows.push({
@@ -231,19 +232,6 @@ test("pictures, flat colour against photo: size and error over lossy and lossles
   for (const source of ["photo", "synthetic", "shaded"]) {
     expect(shares[source][8]).toBeLessThan(0.3);
   }
-  // The threshold sweep, for the record: which sources read as flat at
-  // each threshold and depth.
-  const sweep = [];
-  for (const threshold of [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]) {
-    for (const bits of [4, 5, 8]) {
-      sweep.push({
-        threshold,
-        bits,
-        flat: sources.filter((s) => shares[s][bits] >= threshold),
-      });
-    }
-  }
-  console.log(JSON.stringify({ thresholdSweep: sweep }));
   expect(errors).toEqual([]);
 });
 

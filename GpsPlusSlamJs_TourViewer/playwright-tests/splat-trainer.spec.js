@@ -10,6 +10,7 @@
  * shows, and that the page fits a phone in every state and a desktop.
  */
 import { expect, test } from "@playwright/test";
+import { onEveryScreen } from "./every-screen.js";
 
 /** @param {import("@playwright/test").Page} page */
 async function refuseOtherHosts(page) {
@@ -419,49 +420,59 @@ async function expectFits(page, state) {
 
 // Why: the page runs on phones, upright and on their side. A state whose
 // buttons lie outside the screen can be neither saved nor continued from.
-for (const [width, height] of [
-  [360, 740],
-  [412, 915],
-  [844, 390],
-]) {
-  test(`every state fits ${width}x${height}`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    await stubSaveDialog(page);
-    await page.goto("/splat/?trainer=practice&pace=20&poor=1");
-    await expect(
-      page.getByRole("button", { name: "Choose a recording" }),
-    ).toBeVisible();
-    await expectFits(page, "start");
-    await expect(
-      page.getByRole("button", { name: "Choose a recording" }),
-    ).toBeInViewport({ ratio: 1 });
-    await chooseRecording(page, {
-      ...WALK,
-      name: `recording-${"2026-01-01-".repeat(6)}long.zip`,
+const PHONES = [
+  { width: 360, height: 740 },
+  { width: 412, height: 915 },
+  { width: 844, height: 390 },
+];
+test("every state fits a phone, upright and on its side", async ({ page }) => {
+  /** @param {string} state
+   *  @param {(phone: { width: number, height: number }) => Promise<void>} [more] */
+  const fits = async (state, more) => {
+    await onEveryScreen(page, PHONES, async (phone) => {
+      await expectFits(page, state);
+      await more?.(phone);
     });
-    await expect(
-      page.getByRole("button", { name: "Make the splat" }),
-    ).toBeEnabled();
-    await expectFits(page, "recording read");
-    await page.getByRole("button", { name: "Make the splat" }).click();
-    await expect(page.locator('[data-ref="result"] .way-ok')).toHaveCount(1);
-    await expectFits(page, "training");
+  };
+  await page.setViewportSize(PHONES[0]);
+  await stubSaveDialog(page);
+  await page.goto("/splat/?trainer=practice&pace=20&poor=1");
+  await expect(
+    page.getByRole("button", { name: "Choose a recording" }),
+  ).toBeVisible();
+  await fits("start", () =>
+    expect(
+      page.getByRole("button", { name: "Choose a recording" }),
+    ).toBeInViewport({ ratio: 1 }),
+  );
+  await chooseRecording(page, {
+    ...WALK,
+    name: `recording-${"2026-01-01-".repeat(6)}long.zip`,
+  });
+  await expect(
+    page.getByRole("button", { name: "Make the splat" }),
+  ).toBeEnabled();
+  await fits("recording read");
+  await page.getByRole("button", { name: "Make the splat" }).click();
+  await expect(page.locator('[data-ref="result"] .way-ok')).toHaveCount(1);
+  await fits("training", async ({ height }) => {
     // Most of a low window stays for the picture.
     const box = await ref(page, "bar").boundingBox();
     expect(box?.height ?? 999).toBeLessThan(height * 0.4);
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
-    await expectFits(page, "stop question");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Stop", exact: true })
-      .click();
-    await expect(ref(page, "haltText")).toContainText("are computed and kept");
-    await expectFits(page, "stopped");
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(ref(page, "head")).toHaveText(
-      "Your splat did not turn out well",
-    );
-    await expectFits(page, "poor result");
+  });
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await fits("stop question");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Stop", exact: true })
+    .click();
+  await expect(ref(page, "haltText")).toContainText("are computed and kept");
+  await fits("stopped");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(ref(page, "head")).toHaveText(
+    "Your splat did not turn out well",
+  );
+  await fits("poor result", async () => {
     // The practice note and the verdict share a corner of the picture.
     const [note, mark] = await Promise.all(
       [".print-practice", ".print-mark"].map((part) =>
@@ -471,38 +482,40 @@ for (const [width, height] of [
     expect(mark?.y ?? 0).toBeGreaterThan(
       (note?.y ?? 0) + (note?.height ?? 999) - 2,
     );
-    await page.locator(".print-frame").click();
-    await expectFits(page, "closer look");
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.getByRole("button", { name: "Save anyway" }).click();
-    await expectFits(page, "save");
-    await page.getByRole("button", { name: "Save to disk" }).click();
-    await expect(bar(page)).toHaveText("Saved");
-    await expectFits(page, "saved");
-    for (const gpu of ["no-webgpu", "no-adapter"]) {
-      await page.goto(`/splat/?trainer=practice&gpu=${gpu}`);
-      await expect(
+  });
+  await page.locator(".print-frame").click();
+  await fits("closer look");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Save anyway" }).click();
+  await fits("save");
+  await page.getByRole("button", { name: "Save to disk" }).click();
+  await expect(bar(page)).toHaveText("Saved");
+  await fits("saved");
+  for (const gpu of ["no-webgpu", "no-adapter"]) {
+    await page.goto(`/splat/?trainer=practice&gpu=${gpu}`);
+    await fits(`refusal ${gpu}`, () =>
+      expect(
         page.getByRole("button", { name: "Copy this page's link" }),
         gpu,
-      ).toBeInViewport({ ratio: 1 });
-      await expectFits(page, `refusal ${gpu}`);
-    }
-  });
-}
+      ).toBeInViewport({ ratio: 1 }),
+    );
+  }
+});
 
-for (const [width, height] of [
-  [1024, 768],
-  [1440, 900],
-]) {
-  // Why: across a wide screen one picture would push its buttons out of the
-  // window; the page keeps the width of a phone's page, in the middle.
-  test(`layout at ${width}x${height}: one column in the middle, the next step and the bar in the window`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height });
-    await page.goto("/splat/?trainer=practice&pace=400");
-    await chooseRecording(page, WALK);
-    await page.getByRole("button", { name: "Make the splat" }).click();
+const DESKTOPS = [
+  { width: 1024, height: 768 },
+  { width: 1440, height: 900 },
+];
+// Why: across a wide screen one picture would push its buttons out of the
+// window; the page keeps the width of a phone's page, in the middle.
+test("layout on a desktop: one column in the middle, the next step and the bar in the window", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOPS[0]);
+  await page.goto("/splat/?trainer=practice&pace=400");
+  await chooseRecording(page, WALK);
+  await page.getByRole("button", { name: "Make the splat" }).click();
+  await onEveryScreen(page, DESKTOPS, async ({ width }) => {
     const look = page.getByRole("button", { name: "Look at it" });
     await expect(look).toBeInViewport({ ratio: 1 });
     await expectFits(page, "done");
@@ -512,4 +525,4 @@ for (const [width, height] of [
     expect(Math.abs(print.x + print.width / 2 - width / 2)).toBeLessThan(10);
     await expect(ref(page, "bar")).toBeInViewport({ ratio: 1 });
   });
-}
+});
