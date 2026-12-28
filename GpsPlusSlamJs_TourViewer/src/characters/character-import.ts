@@ -196,7 +196,7 @@ export function createImportFlow(deps: ImportFlowDeps): ImportFlow {
     }
     if (r.name) return r;
     const url = URL.createObjectURL(r.imageBlob);
-    askBox.innerHTML = `<div class="ask-head"><img class="thumb" alt="" src="${url}" /><div><b>This character has no name inside</b><p class="small dim">${esc(r.whyNameless ?? "The file is a good sheet, but its name did not come with it.")} What is it called?</p></div></div>
+    askBox.innerHTML = `<div class="ask-head"><img class="thumb" alt="" src="${url}" /><div><b>This character has no name inside</b><p class="small dim">${esc(r.whyNameless ?? "The file is a good sheet, but its name did not come with it.")}${r.note && ` ${esc(r.note)}`} What is it called?</p></div></div>
     <label class="field">Name<input type="text" maxlength="40" placeholder="For example: Ranger Rita" data-name /></label>
     <p class="field-msg" data-msg hidden>Give it a name first, at least one letter.</p>
     <div class="row"><button class="btn primary small" type="button" data-keep>Import it</button><button class="btn small" type="button" data-cancel>Cancel</button></div>`;

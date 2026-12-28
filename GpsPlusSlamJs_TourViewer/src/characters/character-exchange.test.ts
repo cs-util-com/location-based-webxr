@@ -6,6 +6,7 @@ import {
   exchangeFileName,
   ImportRefusal,
   inspectExchange,
+  isCharacterFile,
   TEXT_KEY,
 } from "./character-exchange.js";
 import type { CharacterRecord } from "./character-record.js";
@@ -54,16 +55,29 @@ describe("character-exchange", () => {
       expect(small.words).toContain("made smaller on the way");
     });
 
+    // Why: a finished character that is brought to the maker as a new drawing
+    // must get other advice than a drawing that cannot be cut.
+    it("knows the file of a character from any other", () => {
+      const record = text('{"format":1,"name":"Pip"}');
+      expect(isCharacterFile(png(2048, 2048, 6, [record]))).toBe(true);
+      expect(isCharacterFile(png(64, 64, 6, [text("{nope")]))).toBe(true);
+      expect(isCharacterFile(png(2048, 2048))).toBe(false);
+      expect(isCharacterFile(png(64, 64, 6, [record]).slice(0, 60))).toBe(
+        false,
+      );
+      expect(isCharacterFile(new Uint8Array(0))).toBe(false);
+    });
+
     // Why: a character of eight poses is a square picture, and so are most
     // icons and photos. Only the record tells a copy made smaller from those.
-    it("says of a square picture that it was made smaller only if a record is in it", () => {
+    it("says of a square picture without a record what holds for a copy made smaller and for any other", () => {
       for (const side of [512, 1024, 1600, 4096]) {
         const plain = refusal(() =>
           inspectExchange(png(side, side), "image/png"),
         );
         expect(plain.title).toBe("This is not a character sheet");
-        expect(plain.words).toContain("four poses side by side");
-        expect(plain.words).toContain("another shape");
+        expect(plain.words).toContain("If it shows two rows of four poses");
+        expect(plain.words).toContain("ask for the original file");
         for (const record of ['{"format":1,"name":"Pip"}', "{nope"]) {
           const file = png(side, side, 6, [text(record)]);
           const ours = refusal(() => inspectExchange(file, "image/png"));

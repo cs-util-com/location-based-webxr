@@ -131,8 +131,9 @@ describe("createImportFlow", () => {
   });
 
   // Why this test matters: said after somebody typed the name, "its name could
-  // not be read" sounds as if that name were lost. The lower row is.
-  it("says of a file without a name what is missing, each in its place", async () => {
+  // not be read" sounds as if that name were lost. The lower row is, and who
+  // hears of it before "Import it" can still ask for the original file.
+  it("says of a file without a name what is missing, before it is taken", async () => {
     const whyNameless = "Its name could not be read.";
     const note = "Its lower row is missing.";
     const s = setup(() =>
@@ -141,7 +142,7 @@ describe("createImportFlow", () => {
     const out = s.flow(picture());
     await tick();
     expect(s.askBox.textContent).toContain(whyNameless);
-    expect(s.askBox.textContent).not.toContain(note);
+    expect(s.askBox.textContent).toContain(note);
     s.askBox.querySelector<HTMLInputElement>("[data-name]")!.value = "Max";
     s.askBox.querySelector<HTMLButtonElement>("[data-keep]")?.click();
     expect(await out).toMatchObject({ name: "Max", note });

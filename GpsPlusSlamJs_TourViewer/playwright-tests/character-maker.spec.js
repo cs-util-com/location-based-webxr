@@ -340,6 +340,26 @@ test.describe("character maker", () => {
       ...[true, true, true, true],
       ...[true, false, true, true],
     ]);
+    // A lower row that is gone from the device is not passed over in silence.
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const all = await root.getDirectoryHandle("characters");
+      for await (const id of /** @type {any} */ (all).keys()) {
+        await (await all.getDirectoryHandle(id)).removeEntry("bottom.png");
+      }
+    });
+    const upper = await lookAt(page, await saveAsFile());
+    expect(upper.size).toEqual([2048, 1024]);
+    await expect(
+      page.getByText("Only the upper four poses of Two Rows are in the file"),
+    ).toBeVisible();
+    // Brought as a new drawing, the finished file is sent to the import.
+    await page.locator("#picFile").setInputFiles({
+      name: "two-rows.png",
+      mimeType: "image/png",
+      buffer: file,
+    });
+    await expect(page.locator("#cutErr")).toContainText("Import character");
   });
 
   // Why: the hint is all that tells an author of a staff that would change

@@ -87,7 +87,7 @@ const DAMAGED = (): ImportRefusal =>
 /** True where the row is missing, and where it can be seen in the picture but
  *  the record does not say how large its drawings are. */
 const NO_BOTTOM =
-  "Only its upper four poses were taken: what the lower row, with the back, needs is missing in the file.";
+  "Only its upper four poses were taken: what the lower row, with the back, needs is missing in the file. Ask for the original file to get all eight.";
 
 /** The lower row of a file whose record gives `sizes`: in the picture of a
  *  tall one, else in `chunks`, a PNG as the sheet is one. */
@@ -115,13 +115,29 @@ function bottomIn(
   return { note: "", bottom: { sizes, png } };
 }
 
+/** True for a file that holds a character's record: a finished one, and not a
+ *  new drawing to be cut. False for whatever cannot be read. */
+export function isCharacterFile(bytes: Uint8Array): boolean {
+  try {
+    return isPng(bytes) && readTextChunk(readChunks(bytes), TEXT_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** The words for a picture that has not the size of a sheet. A square is the
- *  shape of two rows, but of many other pictures, too: `hasRecord` tells. */
+ *  shape of two rows, but of many other pictures, too: `hasRecord` tells, and
+ *  without one, which a program that resizes drops, the words fit both. */
 function wrongSize(
   { width, height }: PngHeader,
   hasRecord: boolean,
 ): ImportRefusal {
   const isSheetShaped = width === height * 2 || (width === height && hasRecord);
+  if (width === height && !hasRecord) {
+    return NOT_A_SHEET(
+      "If it shows two rows of four poses, it was made smaller on the way: ask for the original file. Any other square picture is no character.",
+    );
+  }
   return NOT_A_SHEET(
     isSheetShaped
       ? "It has the right shape but not the right size, so it was probably made smaller on the way. Send the original file, not a preview of it."

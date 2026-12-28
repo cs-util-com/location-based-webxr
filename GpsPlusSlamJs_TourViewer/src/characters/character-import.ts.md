@@ -36,7 +36,8 @@ with it. Both places therefore refuse the same files with the same words.
     cancels that question (it resolves `null`).
 - Type `AcceptedCharacter` (`name`, `steady`, `describedAs`, `framesBlob`,
   `imageBlob`, `bottom?` as the library takes it, and `note`: what did not
-  come with the file, for the place to say; empty for nothing; `whyNameless`:
+  come with the file, for the name question and for the place to say after it;
+  empty for nothing; `whyNameless`:
   for the question about the name alone, never said after it).
 
 ## Invariants and assumptions
@@ -48,7 +49,8 @@ with it. Both places therefore refuse the same files with the same words.
   unread. A file of one row keeps its bytes (but for a lower row in a chunk).
   The halves of a tall one are written anew, which changes no pixel that a
   canvas wrote before (`character-rows.ts.md`).
-- A tall picture is decoded once, 16 MB; its halves are views on the same
+- A tall picture is decoded once; up to three buffers of 16 MB (bitmap, canvas,
+  pixels) are held for that moment. Its halves are views on the same
   bytes, and each is drawn on a canvas of its own (8 MB).
 - Every name and word drawn into a card is escaped.
 - An unexpected error (not an `ImportRefusal`) is still refused in words:
