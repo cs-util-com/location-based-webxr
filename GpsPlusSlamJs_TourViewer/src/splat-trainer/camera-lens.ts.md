@@ -19,11 +19,11 @@ times `1 + k r^2 + k2 r^4`.
 - `whyLensUnusable(K, bend, width, height) -> string | null` - a lens with a value
   that is no number, or one that folds back inside the picture (two places of the
   view at one place of the photo). Call it before `freePhoto`, which does not check.
-- `freePhoto(rgb, width, height, K, bend) -> Float32Array` - the photo as the
+- `freePhoto(rgb, width, height, K, bend, tall = 1) -> Float32Array` - the photo as the
   pinhole would have taken it, same size, 0 to 1, and -1 where the photo shows
   nothing.
-- `freeFrames(frames, cameras, bend) -> string | null` - exchanges the colours of
-  the photos a Splat.js session has loaded, or says why it cannot. Called after the
+- `freeFrames(frames, cameras, bend) -> string | null` - frees the photos a
+  Splat.js session has loaded, in place, or says why it cannot. Called after the
   load and before the seeding (`worker-train.ts`).
 
 ## Invariants and assumptions
@@ -41,8 +41,12 @@ times `1 + k r^2 + k2 r^4`.
   `Float32Array` of three channels). All are checked before the first is changed.
   After an answer other than null the photos must not be trained with the corrected
   cameras.
-- One photo at a time: the freed copy replaces the library's before the next is made.
-  On one core of a cloud machine a photo takes 45 ms at 432 x 960 pixels and 179 ms at
+- **Written into the library's own array.** Splat.js holds on to it in each photo's
+  `sampleColor`, so a new array in its place would keep every photo twice.
+- **Splat.js scales a camera by the photo's width alone,** although it rounds width
+  and height apart. The freed photo is laid out as that camera sees it (`tall`),
+  else its lower edge would be off by up to half a pixel.
+- On one core of a cloud machine a photo takes 45 ms at 432 x 960 pixels and 179 ms at
   864 x 1920; it grows with the pixels, whose number the photo memory bounds.
 - **Freed photos are a little smoother than the originals,** so a run on them reaches
   slightly higher sharpness numbers for the same splat. The numbers of a first
@@ -52,5 +56,6 @@ times `1 + k r^2 + k2 r^4`.
 
 `camera-lens.test.ts`: a bent line comes out straight, spots return to their place
 within 0.05 pixels, nothing changes without a bend, the mark for no photo, unusable
-lenses, and the exchange in a session's photos with every form it refuses.
+lenses, and a session's photos: freed in place, at a rounded size, and every form it
+refuses.
 `worker-train.test.ts` runs it inside a stretch.

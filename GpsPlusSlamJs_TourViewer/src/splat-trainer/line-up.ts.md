@@ -9,11 +9,14 @@ the recorded positions and a reason for the log.
 
 ## Public API
 
-- `createLineUp({ spawn, photoSize }) -> LineUp`
+- `createLineUp({ spawn, photoSize, maxPixels? }) -> LineUp`
   - `spawn`: starts the pose worker (`photo-poses-spawn.ts` in the page).
   - `photoSize(photo)`: the size of a photo as a file; the solved lens counts in its
     pixels. Asked of the first photo only: the pose worker refuses photos of
     different sizes.
+  - `maxPixels`: the most pixels of all photos together. `HANDHELD_PIXELS` on a phone
+    (250 million, not measured there): the pose worker holds a byte for each until it
+    ends.
 - `LineUp` - `({ job, photos, projection }, { signal, onFraction }) ->
 Promise<{ corrected?, said }>`. **Never rejects.**
   - `corrected`: `{ job, bend }` for the training worker (`TrainMessage.corrected`);
@@ -28,7 +31,8 @@ Promise<{ corrected?, said }>`. **Never rejects.**
 
 - The pose worker's own reasons: too few points in common, no movement, neighbours
   moved too far, points that fit no better than before, photos too large.
-- An error in it, one that does not start, the time limit.
+- An error in it, one that does not start, the time limit, more than `maxPixels`.
+- Its code did not arrive within 30 s (`gpu-trainer.ts`).
 - A lens the photos cannot be freed from, or an answer that is not one
   (`corrected-job.ts`).
 - Later, in the training worker: a trainer library that keeps its photos in another

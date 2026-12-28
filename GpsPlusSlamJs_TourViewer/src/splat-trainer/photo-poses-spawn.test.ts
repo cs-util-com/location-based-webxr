@@ -8,6 +8,25 @@ afterEach(() => {
 });
 
 describe("lineUpPhotos", () => {
+  // Why: the cap that keeps a phone's memory whole must reach the calculation.
+  it("refuses more pixels on a phone than it can hold, and starts nothing", async () => {
+    const made = vi.fn();
+    vi.stubGlobal("Worker", made);
+    vi.stubGlobal("createImageBitmap", () =>
+      Promise.resolve({ width: 5000, height: 60_000, close: () => {} }),
+    );
+    const r = await lineUpPhotos(true)(
+      {
+        job: { photos: [{}] } as unknown as WindowJob,
+        photos: [new Blob()],
+        projection: [],
+      },
+      { signal: new AbortController().signal, onFraction: () => {} },
+    );
+    expect(made).not.toHaveBeenCalled();
+    expect(r.said.why).toMatch(/too many/);
+  });
+
   // Why: a worker started from a blob: takes the page's policy along, which
   // switches WebAssembly off in it. Nothing reports that; it is only several
   // times slower.
@@ -22,7 +41,7 @@ describe("lineUpPhotos", () => {
         }
       },
     );
-    const r = await lineUpPhotos(
+    const r = await lineUpPhotos(false)(
       {
         job: { photos: [] } as unknown as WindowJob,
         photos: [],

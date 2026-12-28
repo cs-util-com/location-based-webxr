@@ -6,19 +6,21 @@
  * @see photo-poses-spawn.ts.md
  */
 
-import { createLineUp } from "./line-up.js";
+import { createLineUp, HANDHELD_PIXELS, type LineUp } from "./line-up.js";
 
-export const lineUpPhotos = createLineUp({
-  // From its own address, unlike the training worker: a `blob:` worker takes
-  // the page's policy along, which switches WebAssembly off in it.
-  spawn: () =>
-    new Worker(new URL("./photo-poses.worker.ts", import.meta.url), {
-      type: "module",
-    }),
-  photoSize: async (photo) => {
-    const bitmap = await createImageBitmap(photo);
-    const { width, height } = bitmap;
-    bitmap.close();
-    return { width, height };
-  },
-});
+export const lineUpPhotos = (handheld: boolean): LineUp =>
+  createLineUp({
+    ...(handheld ? { maxPixels: HANDHELD_PIXELS } : {}),
+    // From its own address, unlike the training worker: a `blob:` worker takes
+    // the page's policy along, which switches WebAssembly off in it.
+    spawn: () =>
+      new Worker(new URL("./photo-poses.worker.ts", import.meta.url), {
+        type: "module",
+      }),
+    photoSize: async (photo) => {
+      const bitmap = await createImageBitmap(photo);
+      const { width, height } = bitmap;
+      bitmap.close();
+      return { width, height };
+    },
+  });

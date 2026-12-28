@@ -128,7 +128,9 @@ if (root !== null) {
           ...(linesUp
             ? {
                 lineUp: () =>
-                  import("./photo-poses-spawn.js").then((m) => m.lineUpPhotos),
+                  import("./photo-poses-spawn.js").then((m) =>
+                    m.lineUpPhotos(handheld),
+                  ),
               }
             : {}),
         });

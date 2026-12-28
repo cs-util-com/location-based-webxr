@@ -418,6 +418,31 @@ describe("corrected positions that cannot be used", () => {
     expect(s.poses).toHaveLength(0);
   });
 
+  // Why: a stalled connection neither fails nor ends the request; without a
+  // limit the page would say "Lining up the photos" for ever.
+  it("train on the recorded ones: the calculation never arrives", async () => {
+    const req = await request("sharper");
+    const s = setup();
+    s.loadLineUp.mockReturnValue(new Promise(() => {}));
+    vi.useFakeTimers();
+    void s.start(req);
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(s.trains).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    vi.useRealTimers();
+    await trainedAnyway(s, req, /did not load in time/);
+  });
+
+  it("end at once on a stop while the calculation is still loading", async () => {
+    const s = setup();
+    s.loadLineUp.mockReturnValue(new Promise(() => {}));
+    const run = s.start(await request("sharper"));
+    await settle();
+    s.ctrl.abort();
+    expect((await run).outcome).toBe("cancelled");
+    expect(s.trains).toHaveLength(0);
+  });
+
   it("train on the recorded ones: the time limit", async () => {
     const req = await request("sharper");
     const s = setup();

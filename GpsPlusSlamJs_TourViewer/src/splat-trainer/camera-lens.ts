@@ -98,7 +98,8 @@ function snap(a: number): number {
 /**
  * `rgb` (row by row, three channels, 0 to 1) as the pinhole `K` would have
  * taken it: same size, 0 to 1, and {@link NO_PHOTO} where the photo shows
- * nothing.
+ * nothing. `tall` is how much taller the photo's pixels count than the
+ * pinhole's (see `freeFrames`).
  */
 export function freePhoto(
   rgb: Float32Array,
@@ -106,6 +107,7 @@ export function freePhoto(
   height: number,
   K: Pinhole,
   bend: LensBend,
+  tall = 1,
 ): Float32Array {
   const out = new Float32Array(width * height * 3).fill(NO_PHOTO);
   const wx = new Float64Array(4);
@@ -116,7 +118,7 @@ export function freePhoto(
       o += 3;
       const [u, v] = bentPosition(K, bend, x + 0.5, y + 0.5);
       const px = snap(u - 0.5);
-      const py = snap(v - 0.5);
+      const py = snap(v * tall - 0.5);
       // Only between the outermost centres is there a photo on every side.
       if (!(px >= 0 && py >= 0 && px <= width - 1 && py <= height - 1)) {
         continue;
@@ -151,7 +153,7 @@ interface LoadedPhoto {
   readonly name: string;
   readonly tw: number;
   readonly th: number;
-  rgb: Float32Array;
+  readonly rgb: Float32Array;
 }
 
 function isLoadedPhoto(f: unknown): f is LoadedPhoto {
@@ -168,10 +170,14 @@ function isLoadedPhoto(f: unknown): f is LoadedPhoto {
 }
 
 /**
- * Exchanges the colours of every photo in `frames` (a session's, after its
- * load and before its seeding) for the freed ones, with the lens of its camera
- * in `cameras` at the size the photo has there. One photo is worked on at a
- * time, so there is never a second copy of all.
+ * Writes the freed colours over those of every photo in `frames` (a session's,
+ * after its load and before its seeding), with the lens of its camera in
+ * `cameras` at the size the photo has there. Written into the library's own
+ * array, because the library holds on to it: a new one in its place would keep
+ * every photo in memory twice.
+ *
+ * The library scales a camera by the photo's width alone, although the height
+ * is rounded on its own; the freed photo is laid out as that camera sees it.
  *
  * Returns null, or why they are not all freed: the library does not keep its
  * photos as expected. They must then not be trained with these cameras.
@@ -197,13 +203,10 @@ export function freeFrames(
     pairs.push([f, camera]);
   }
   for (const [f, c] of pairs) {
-    const sx = f.tw / c.width;
-    const sy = f.th / c.height;
-    const K = { fx: c.fx * sx, fy: c.fy * sy, cx: c.cx * sx, cy: c.cy * sy };
-    const freed = freePhoto(f.rgb, f.tw, f.th, K, bend);
-    if (!Reflect.set(f, "rgb", freed) || f.rgb !== freed) {
-      return "the trainer library's photos cannot be exchanged";
-    }
+    const s = f.tw / c.width;
+    const tall = f.th / c.height / s;
+    const K = { fx: c.fx * s, fy: c.fy * s, cx: c.cx * s, cy: c.cy * s };
+    f.rgb.set(freePhoto(f.rgb, f.tw, f.th, K, bend, tall));
   }
   return null;
 }

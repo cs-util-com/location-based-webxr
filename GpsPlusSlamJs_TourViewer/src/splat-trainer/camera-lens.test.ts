@@ -151,12 +151,46 @@ describe("freeFrames", () => {
   // the pixels of the photos given, and must shrink with them.
   it("frees each of the library's copies with its own camera's lens, at its size", () => {
     const frames = [frame("a.jpg"), frame("b.jpg")];
-    const before = frames[0]?.rgb as Float32Array;
+    const before = (frames[0]?.rgb as Float32Array).slice();
     expect(
       freeFrames(frames, [camera("b.jpg"), camera("a.jpg", 2)], BEND),
     ).toBeNull();
     for (const f of frames)
       expect(f.rgb).toEqual(freePhoto(before, W, H, K, BEND));
+  });
+
+  // Why: the library holds on to the array it decoded into. A new array in its
+  // place would keep every photo twice, hundreds of MB on a phone.
+  it("writes into the library's own array", () => {
+    const f = frame("a.jpg");
+    const own = f.rgb;
+    freeFrames([f], [camera("a.jpg")], BEND);
+    expect(f.rgb).toBe(own);
+    expect((own as Float32Array)[0]).toBe(
+      freePhoto(
+        picture((u) => u / W),
+        W,
+        H,
+        K,
+        BEND,
+      )[0],
+    );
+  });
+
+  // Why: the library scales a camera by the photo's width alone, but rounds
+  // the height on its own. Half a pixel at the lower edge is as much as the
+  // corrected positions gain.
+  it("lays the photo out as the library's camera sees it", () => {
+    // Its height was rounded: 90 rows show what 93 rows of a pixel as wide
+    // as tall would.
+    const c = { ...camera("a.jpg"), height: 93 };
+    const f = frame(
+      "a.jpg",
+      picture((_u, v) => v / H),
+    );
+    freeFrames([f], [c], { k: 0, k2: 0 });
+    // Row y of the camera shows the photo's row y * 90 / 93.
+    expect(red(f.rgb as Float32Array, 60, 80)).toBeCloseTo(80.5 / 93, 4);
   });
 
   // Why: a library that keeps its photos otherwise must be noticed before the
@@ -175,10 +209,5 @@ describe("freeFrames", () => {
       freeFrames(frames, [camera("a.jpg"), camera("b.jpg")], BEND),
     ).toMatch(/photo/);
     expect(frames?.map((f) => f.rgb)).toEqual(before);
-  });
-
-  it("says so when the library's copy cannot be exchanged", () => {
-    const frozen = Object.freeze(frame("a.jpg"));
-    expect(freeFrames([frozen], [camera("a.jpg")], BEND)).toMatch(/photo/);
   });
 });

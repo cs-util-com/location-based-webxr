@@ -72,6 +72,32 @@ export interface GpuTrainerDeps {
   readonly lineUp?: () => Promise<LineUp>;
 }
 
+/** The longest the code of the corrected positions may take to arrive. A
+ *  request that neither fails nor ends would hold up the training for ever. */
+const LINE_UP_LOAD_MS = 30_000;
+
+/** `load`, or a refusal once it took too long or the run was stopped. */
+async function inTime<T>(load: Promise<T>, signal: AbortSignal): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stop = (): void => {};
+  try {
+    return await Promise.race([
+      load,
+      new Promise<never>((_, reject) => {
+        stop = () => reject(new Error("stopped"));
+        signal.addEventListener("abort", stop, { once: true });
+        timer = setTimeout(
+          () => reject(new Error("the calculation did not load in time")),
+          LINE_UP_LOAD_MS,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+  }
+}
+
 const errorText = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
 
@@ -294,8 +320,10 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
         });
       showLiningUp(0);
       const from = deps.timer.now();
-      const lined: Awaited<ReturnType<LineUp>> = await deps
-        .lineUp()
+      const lined: Awaited<ReturnType<LineUp>> = await inTime(
+        deps.lineUp(),
+        signal,
+      )
         .then((lineUp) =>
           lineUp(
             { job, photos, projection: request.inputs.projectionMatrix },

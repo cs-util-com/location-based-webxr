@@ -8,7 +8,8 @@ corrected positions, so no other visit loads it or the calculation.
 
 ## Public API
 
-- `lineUpPhotos` - a `LineUp`.
+- `lineUpPhotos(handheld)` - a `LineUp`; on a phone with the cap on the pixels of all
+  photos (`HANDHELD_PIXELS`).
 
 ## Decisions
 
@@ -24,4 +25,5 @@ corrected positions, so no other visit loads it or the calculation.
 
 ## Tests
 
-`photo-poses-spawn.test.ts`: a module worker from an address that is no `blob:`.
+`photo-poses-spawn.test.ts`: a module worker from an address that is no `blob:`, and
+the cap on a phone.

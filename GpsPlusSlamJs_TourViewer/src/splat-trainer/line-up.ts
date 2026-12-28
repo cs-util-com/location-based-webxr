@@ -51,6 +51,12 @@ export type LineUp = (
  *  16 to 38 s on one core of a computer. */
 const LIMIT_S = { least: 180, perPhoto: 3 } as const;
 
+/** The most pixels of all photos together a phone calculates with. The pose
+ *  worker holds every photo in grey, a byte for each, until it ends, and a
+ *  phone that runs out of memory takes the page and its unsaved first version
+ *  along. 300 photos of 432 x 960 are 124 million. Not measured on a phone. */
+export const HANDHELD_PIXELS = 250_000_000;
+
 export const lineUpLimitMs = (photos: number): number =>
   1000 * Math.max(LIMIT_S.least, LIMIT_S.perPhoto * photos);
 
@@ -79,10 +85,20 @@ export function createLineUp(deps: {
   readonly photoSize: (
     photo: Blob,
   ) => Promise<{ readonly width: number; readonly height: number }>;
+  /** The most pixels of all photos together; no cap without. */
+  readonly maxPixels?: number;
 }): LineUp {
   return async ({ job, photos, projection }, { signal, onFraction }) => {
     let report: LineUpSaid["report"] = null;
     try {
+      const [one] = photos;
+      const size = one === undefined ? null : await deps.photoSize(one);
+      const pixels =
+        size === null ? 0 : photos.length * size.width * size.height;
+      if (pixels > (deps.maxPixels ?? Infinity)) {
+        const why = "the photos have too many pixels for this device";
+        return notLinedUp(photos.length, why);
+      }
       let shown = 0;
       const outcome = await requestPhotoPoses(
         deps.spawn,
@@ -111,9 +127,8 @@ export function createLineUp(deps: {
         const why = `${outcome.reason} (${outcome.message})`;
         return notLinedUp(photos.length, why, report);
       }
-      const [one] = photos;
-      if (one === undefined) return notLinedUp(0, "no photos", report);
-      const made = correctedJob(job, outcome, await deps.photoSize(one));
+      if (size === null) return notLinedUp(0, "no photos", report);
+      const made = correctedJob(job, outcome, size);
       if (made.kind === "unusable") {
         return notLinedUp(photos.length, made.why, report);
       }
