@@ -2,7 +2,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { describe, expect, it, vi } from "vitest";
 
 import { TRAINER_DEFAULTS } from "../splat-trainer/trainer-defaults.js";
-import { createLiveRun, type LiveRunDeps } from "./live-run.js";
+import { createLiveRun } from "./live-run.js";
 import { liveReducer } from "./live-slice.js";
 import { liveSwitches } from "./live-switches.js";
 
@@ -25,7 +25,7 @@ describe("createLiveRun", () => {
       ...{ read: never, readPhotos: never, plan: never, line: never },
       ...{ decode: never, makeView: never, now: () => 0 },
       log: { begin() {}, line: (t) => lines.push(t), text: () => "" },
-    } as LiveRunDeps);
+    });
     // The worker is started once the device is known to be able to.
     await Promise.resolve();
     await Promise.resolve();
