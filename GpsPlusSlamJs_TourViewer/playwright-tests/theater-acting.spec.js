@@ -161,7 +161,7 @@ for (const size of [
     let before = await places();
     await expect(async () => {
       before = await places();
-      expect(before).not.toContain(NaN);
+      expect(before.every(Number.isFinite)).toBe(true);
     }).toPass({ timeout: 5000 });
 
     await page.reload();
