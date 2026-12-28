@@ -60,7 +60,7 @@ describe("invented roofs: how many, per site", () => {
   it.each([
     ["lucerne-meggen", 225, 226],
     // 195 outline ways and 2 one-polygon relations.
-    ["heidelberg-altstadt", 197, 396],
+    ["heidelberg-altstadt", 202, 396],
     ["manhattan-midtown", 0, 244],
     // Two of its outlines give way to parts that end at their height.
     ["nyc-park-slope", 0, 1481],

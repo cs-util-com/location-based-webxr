@@ -19,8 +19,14 @@ the answers into geometry.
 - `keepReason(tags, { hasParts, belowSurface, heightLimitM })`: why a building
   keeps the library's own volume (`"part"`, `"below surface"`, `"parts"`,
   `"tagged roof"`, `"floating"`, `"no roof by class"`, `"tall"`), or
-  `undefined` when it gets an invented roof. Any roof tag wins. The planner
+  `undefined` when it gets an invented roof. Any roof tag wins, but for floors in
+  the roof without a shape (`roofFloorsRiseM`). The planner
   asks a second time with `tallLimitM` for a `"tall"` one (below).
+- `roofFloorsRiseM(tags)`: the roof's height where `roof:levels` is above 0 and no
+  `roof:shape` is mapped: `roof:height`, else 3 m per floor. `undefined` otherwise.
+- `isHouseRoof(shape)`: a mapped sloped roof that is no vault, dome or slanted lid.
+- `pointsWithin(points, radiusM)`: the search behind the neighbourhoods, for
+  [`roof-colours-nearby.ts`](roof-colours-nearby.ts.md).
 - `isSacred(tags)`: church or chapel; steep and always granted.
 - `inventedEaveHeightM(tags, areaM2, key)`: the tag's height, else a seeded
   wall height by class and size (2.5-10.5 m in all cases).
@@ -67,7 +73,7 @@ the answers into geometry.
 ## Invariants and assumptions
 
 - Tags always win: every rule applies only to a building the map says nothing
-  about.
+  about, or only how many floors its roof has.
 - Never a place name: a flat-roofed district is recognised from the tags
   around a building, so the rule is the same anywhere.
 - Stable: every invented value is `mixedUnit(key, salt)` of the feature key,
@@ -128,8 +134,22 @@ the answers into geometry.
     houses end between 25 and 30 m, and above 30 m stand hardly any old houses.
   - Every shape voting: Tokyo 196 of 546 instead of 9, Vienna 740 of 866 instead
     of 727.
-- **Not covered:** a house with `roof:levels` and no `roof:shape` counts as described
-  by the map and stays flat (`docs/2026-12-28-1344-roof-levels-without-a-shape-followup.md`).
+
+## Houses with floors in the roof
+
+- `roof:levels` above 0 without a `roof:shape` says that the roof is not a lid, and
+  not which roof it is. Such a house is asked like an untagged one, without
+  `tallLimitM`, and its roof is as high as its floors: the slope is as steep as
+  they need, up to `sacredTan`, and at most half of a stated height is roof.
+  `roof:levels=0` stays flat, and so does `roof:height` alone.
+- 4 400 houses in 22 cities (map data of 2026-12-23). Pitched now: Vienna 1054 of
+  1412, Munich 705 of 721, Berlin 349 of 395, Bern 233 of 280, Zurich 203 of 228,
+  Hamburg 164 of 271, London 110 of 329, Paris 28 of 73, New York 0 of 12, Barcelona
+  0 of 31.
+- **How often it is right:** of 898 such houses whose mapped shape was hidden from the
+  rule, 82 % were drawn right. Always sloped would be right for 95 %, since the tag
+  itself says it. The neighbours are asked all the same, so that a town of flat roofs
+  stays one.
 
 ## Why a town's roof colour has one answer
 

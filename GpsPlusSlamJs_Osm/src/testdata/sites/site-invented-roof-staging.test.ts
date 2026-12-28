@@ -179,9 +179,9 @@ function stagedFlips(fraction: number): {
 
 describe("invented roofs while a city loads in stages", () => {
   it.each([
-    [0.3, { candidates: 149, shape: 0, height1cm: 2, height50cm: 2 }],
-    [0.5, { candidates: 510, shape: 13, height1cm: 5, height50cm: 4 }],
-    [0.7, { candidates: 1138, shape: 22, height1cm: 28, height50cm: 11 }],
+    [0.3, { candidates: 150, shape: 0, height1cm: 2, height50cm: 2 }],
+    [0.5, { candidates: 521, shape: 14, height1cm: 5, height50cm: 4 }],
+    [0.7, { candidates: 1195, shape: 23, height1cm: 28, height50cm: 11 }],
   ] as const)(
     "staged box %f: flips pinned, and none survives the full delivery",
     (fraction, expected) => {

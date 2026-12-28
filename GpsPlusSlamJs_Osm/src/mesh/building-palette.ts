@@ -313,7 +313,8 @@ function roofList(
  * outline's for a part; `pitched` picks the clay and slate roofs over the flat
  * greys; `heightM` is the building's height for the tower rule (absent or not
  * finite: not a tower); `flatTown` says that the town reads as
- * flat-roofed or tall. Tags first, as above. Never throws: a non-string key
+ * flat-roofed or tall; `nearbyRoofs` replaces every roof list where the mapped
+ * roofs around say what is usual (`roof-colours-nearby.ts`). Tags first, as above. Never throws: a non-string key
  * reads as "".
  */
 export function seededBuildingColours(
@@ -324,6 +325,7 @@ export function seededBuildingColours(
   colours: PaletteColours = DEFAULT_PALETTE_COLOURS,
   heightM?: number,
   flatTown = false,
+  nearbyRoofs?: readonly Rgb[],
 ): BuildingColours {
   const seed = typeof key === "string" ? key : "";
   const taggedWall = taggedColour("building:colour", tags, outline, colours);
@@ -334,7 +336,7 @@ export function seededBuildingColours(
       ? untaggedWall(tags, outline, seed, colours, heightM, flatTown)
       : soften(taggedWall, wallList(tags, outline, colours, heightM, flatTown));
   const wall = jitterLightness(picked, seed, colours.wallJitterL);
-  const roofs = roofList(colours, pitched, flatTown);
+  const roofs = nearbyRoofs ?? roofList(colours, pitched, flatTown);
   const mapped = (own: OsmTags | undefined): Rgb | undefined =>
     own === undefined ? undefined : mappedRoof(own, seed, wall, colours);
   const taggedRoof = mapped(tags) ?? mapped(outline);

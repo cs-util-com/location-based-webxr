@@ -50,6 +50,7 @@ import {
   offsetRing,
   ROOFSCAPE_DEFAULTS,
   refusedHeightM,
+  roofFloorsRiseM,
   sharedWalls,
   simplifyRing,
 } from "./roofscape-rules.js";
@@ -307,8 +308,11 @@ function askedHeight(
     keepReason(tags, { hasParts, belowSurface: false, heightLimitM });
   const reason = keptAbove(params.heightLimitM);
   if (reason === undefined) return "low";
+  // Floors in the roof: a house of old streets, however high.
+  const tallLimitM =
+    roofFloorsRiseM(tags) === undefined ? params.tallLimitM : Infinity;
   return reason === "tall" &&
-    keptAbove(params.tallLimitM) === undefined &&
+    keptAbove(tallLimitM) === undefined &&
     priors.roofsArePitched(key)
     ? "tall"
     : undefined;
@@ -360,8 +364,8 @@ function roofFor(
   walls: SegmentGrid,
   run: PlanRun,
 ): InventedPlan | undefined {
-  const { params } = run;
   const { key, tags } = footprint;
+  const params = roofParams(tags, run.params);
   const rings = orientedRings(
     footprint.polygons[0] ?? [],
     params.simplifyToleranceM,
@@ -373,7 +377,10 @@ function roofFor(
     .near(placedRing(outer, place))
     .map((s) => ({ ...s, a: toLocal(s.a, local), b: toLocal(s.b, local) }));
   const shared = sharedWalls(outer, key, near, params);
-  const best = bestRoof(rings, shared, houseOf(tags, key, params), run);
+  const best = bestRoof(rings, shared, houseOf(tags, key, params), {
+    ...run,
+    params,
+  });
   const eave = inventedEaveHeightM(tags, area, key);
   if (best === undefined) {
     return { kind: "lid", why: "no sound roof", heightM: eave };
@@ -393,7 +400,24 @@ function roofFor(
   };
 }
 
-/** The seeded slope and gable wish of one house; a sacred building's are fixed. */
+/**
+ * The parameters for one roof: with a known height it rises to that and not to
+ * `maxRiseM`, at most half of a stated height.
+ */
+function roofParams(tags: OsmTags, params: RoofscapeParams): RoofscapeParams {
+  const known = roofFloorsRiseM(tags);
+  if (known === undefined) return params;
+  const stated = parseLengthMetres(tags["height"]) ?? 0;
+  return {
+    ...params,
+    maxRiseM: stated > 0 ? Math.min(known, stated / 2) : known,
+  };
+}
+
+/**
+ * The seeded slope and gable wish of one house; a sacred building's are fixed,
+ * and floors in the roof make it as steep as they need, up to a church's.
+ */
 function houseOf(
   tags: OsmTags,
   key: string,
@@ -403,8 +427,10 @@ function houseOf(
   return {
     wantsGable: mixedUnit(key, "roofscape-gable") < params.gableShare,
     tan:
-      params.tanMin +
-      mixedUnit(key, "roofscape-pitch") * (params.tanMax - params.tanMin),
+      roofFloorsRiseM(tags) === undefined
+        ? params.tanMin +
+          mixedUnit(key, "roofscape-pitch") * (params.tanMax - params.tanMin)
+        : params.sacredTan,
   };
 }
 

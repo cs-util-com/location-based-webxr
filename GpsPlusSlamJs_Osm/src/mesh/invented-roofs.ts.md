@@ -22,7 +22,8 @@ a plan and a mesh.
   - Never planned: parts, outlines with parts, multi-polygon outlines (the
     library volume stays), and every `keepReason` of the rules, but a `"tall"`
     one up to `tallLimitM` where the mapped roofs around it are pitched
-    (`roofscape-rules.ts.md`).
+    (`roofscape-rules.ts.md`). A house with floors in its roof and no shape is
+    planned at any height, and rises by its floors instead of to `maxRiseM`.
 - `InventedPlan = InventedLid | InventedRoof`
   - A roof's `rings`, `roofRings` and `roof` are in the building's own
     coordinates; `place: PlanPlace` (`x`, `y`, `xScale`, `yScale`) maps a point `p` to

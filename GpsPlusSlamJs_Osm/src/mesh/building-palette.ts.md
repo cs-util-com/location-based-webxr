@@ -12,11 +12,12 @@ draws it.
 - `WALL_TONES` - six warm plaster and sandstone tones.
 - `PITCHED_ROOF_TONES` - five clay tones, then two slate greys.
 - `FLAT_ROOF_TONES` - four bitumen and gravel greys.
-- `seededBuildingColours(tags, outline, key, pitched, colours?, heightM?, flatTown?) → { wall, roof }`
+- `seededBuildingColours(tags, outline, key, pitched, colours?, heightM?, flatTown?, nearbyRoofs?) → { wall, roof }`
   - `wall`: `building:colour` (the part's, then the outline's), else a wall
     tone picked by `key`.
   - `roof`: `roof:colour` (the same order), else a pitched tone (`pitched`) or a
-    flat one, picked by `key`.
+    flat one, picked by `key`; from `nearbyRoofs` when given
+    ([`roof-colours-nearby.ts`](roof-colours-nearby.ts.md)).
   - `key` is the building's feature key, or its OUTLINE's for a
     `building:part`, so all parts of one building share both colours.
   - Never throws; a non-string key reads as the empty string.

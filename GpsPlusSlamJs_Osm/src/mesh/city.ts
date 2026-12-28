@@ -43,6 +43,7 @@ import {
   type MeshChunk,
 } from "./chunk-meshes.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
+import { roofTonesNearby } from "./roof-colours-nearby.js";
 import { roadColour } from "./feature-colours.js";
 import {
   buildGroundTint,
@@ -375,6 +376,13 @@ export function buildCity(
   // The building's colour for its pieces that have none, for a scheme that
   // reads the mapped colours as house colours.
   const colourOfBuilding = buildingColourTags(knownVolumes, tagsByKey);
+  // Asked only by such a scheme too: what the mapped roofs nearby are made of.
+  const readsHouseColours = [colours, ...(looks ?? [])].some(
+    (scheme) => scheme.houseColours,
+  );
+  const tonesNearby = readsHouseColours
+    ? roofTonesNearby(built, tagsByKey, ground.frame)
+    : (): undefined => undefined;
   const drawn = [
     ...volumes.map((volume) => {
       const tags = tagsByKey.get(volume.feature) ?? {};
@@ -384,6 +392,10 @@ export function buildCity(
           : tagsByKey.get(volume.parentFeature);
       const building = volume.parentFeature ?? volume.feature;
       const inherited = colourOfBuilding.get(building);
+      const nearbyRoofs =
+        volume.roofIsInvented && drawsPitchedRoof(volume)
+          ? tonesNearby(volume)
+          : undefined;
       const paint = (scheme: CityColourScheme): BuildingColours =>
         seededBuildingColours(
           tags,
@@ -395,6 +407,7 @@ export function buildCity(
           scheme,
           tallestByKey.get(building),
           flatTown,
+          scheme.houseColours ? nearbyRoofs : undefined,
         );
       return {
         mesh: volume.mesh,

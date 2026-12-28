@@ -156,6 +156,9 @@ mitreLimit? }`:
 - **Tunnels**: over a sampled ground a gate or a dark ramp marks where a road or
   track goes under, in the road chunks
   ([`tunnel-mouths.ts`](tunnel-mouths.ts.md)).
+- With a scheme that reads house colours, an invented sloped roof takes the kind of
+  tone most mapped roofs nearby have
+  ([`roof-colours-nearby.ts`](roof-colours-nearby.ts.md)).
 - A building without colour tags takes the warm palette of
   `building-palette.ts`, picked from the building's key (a part: its outline's), the roof from the clay and
   slate tones when the ladder DREW a sloped roof and the greys when it drew

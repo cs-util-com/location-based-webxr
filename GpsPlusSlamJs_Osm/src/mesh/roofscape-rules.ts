@@ -7,7 +7,9 @@
  *
  * TAGS ALWAYS WIN. Every rule here applies only to a building the map says
  * nothing about; any roof, height-of-roof, floating or part tag keeps the
- * library's own building exactly as before (`keepReason`).
+ * library's own building exactly as before (`keepReason`). Floors in the roof
+ * without a shape are no answer but half of one: they set the roof's height
+ * (`roofFloorsRiseM`), the neighbourhood its shape.
  *
  * NEVER A PLACE NAME. A flat-roofed district is recognised from the tags
  * around a building (`neighbourhoodPriors`), so the rule is the same in a town
@@ -241,12 +243,28 @@ export function keepReason(
     : undefined;
 }
 
+/**
+ * How high the roof of a building is that has floors in its roof and names no
+ * shape, metres: its `roof:height`, else its floors; undefined for any other.
+ * Such a roof is not a lid (94 % of those that also name a shape are pitched),
+ * so the building is asked like an untagged one, at any height.
+ */
+export function roofFloorsRiseM(tags: OsmTags): number | undefined {
+  if (tags["roof:shape"] !== undefined) return undefined;
+  const floors = Number(tags["roof:levels"]);
+  if (!Number.isFinite(floors) || floors <= 0) return undefined;
+  const mapped = parseLengthMetres(tags["roof:height"]);
+  if (tags["roof:height"] === undefined) return floors * DEFAULT_LEVEL_HEIGHT_M;
+  return mapped !== undefined && mapped > 0 ? mapped : undefined;
+}
+
 /** The keep reasons the building's own roof, base and class tags give. */
 function taggedKeepReason(tags: OsmTags): KeepReason | undefined {
   const roofTagged =
-    tags["roof:shape"] !== undefined ||
-    tags["roof:height"] !== undefined ||
-    tags["roof:levels"] !== undefined;
+    roofFloorsRiseM(tags) === undefined &&
+    (tags["roof:shape"] !== undefined ||
+      tags["roof:height"] !== undefined ||
+      tags["roof:levels"] !== undefined);
   if (roofTagged) return "tagged roof";
   if ((parseLengthMetres(tags["min_height"]) ?? 0) > 0) return "floating";
   if (Number(tags["building:min_level"]) > 0) return "floating";
@@ -342,11 +360,15 @@ export function inventedRoofRefusal(
   return undefined;
 }
 
-interface PriorPoint {
-  readonly key: string;
+/** A place in a frame, with true metres per frame metre there. */
+export interface RoofPoint {
   readonly at: EnuPoint;
   readonly xScale: number;
   readonly yScale: number;
+}
+
+interface PriorPoint extends RoofPoint {
+  readonly key: string;
   roof: string | undefined;
   readonly outline: boolean;
   readonly height: number | undefined;
@@ -498,6 +520,10 @@ const NOT_A_HOUSE_ROOF: ReadonlySet<string> = new Set([
   "onion",
 ]);
 
+/** Whether a mapped `roof:shape` is the sloped roof of a house. */
+export const isHouseRoof = (shape: string | undefined): boolean =>
+  shape !== undefined && shape !== "flat" && !NOT_A_HOUSE_ROOF.has(shape);
+
 /** The entries, those with a roof of `shapes` as if none was mapped. */
 function withoutVotes(
   entries: readonly PriorEntry[],
@@ -515,10 +541,10 @@ function withoutVotes(
  * A search for the `points` within `radiusM` (and the slack) of one of them,
  * measured on the ground, through a grid of cells.
  */
-function pointsWithin(
-  points: readonly PriorPoint[],
+export function pointsWithin<P extends RoofPoint>(
+  points: readonly P[],
   radiusM: number,
-): (self: PriorPoint) => PriorPoint[] {
+): (self: RoofPoint) => P[] {
   const reach = radiusM + PRIOR_EDGE_SLACK_M;
   // Cells wide enough that the 3 x 3 block around a point holds every point
   // within reach ON THE GROUND, however a frame stretches it.
@@ -527,7 +553,7 @@ function pointsWithin(
     stretch = Math.max(stretch, 1 / p.xScale, 1 / p.yScale);
   }
   const cellOf = (v: number) => Math.floor(v / (reach * stretch));
-  const grid = new Map<string, PriorPoint[]>();
+  const grid = new Map<string, P[]>();
   for (const p of points) {
     if (!Number.isFinite(p.at.x) || !Number.isFinite(p.at.y)) continue;
     const cell = `${cellOf(p.at.x)},${cellOf(p.at.y)}`;
@@ -538,7 +564,7 @@ function pointsWithin(
   return (self) => {
     const cx = cellOf(self.at.x);
     const cy = cellOf(self.at.y);
-    const out: PriorPoint[] = [];
+    const out: P[] = [];
     for (let gx = cx - 1; gx <= cx + 1; gx++) {
       for (let gy = cy - 1; gy <= cy + 1; gy++) {
         for (const other of grid.get(`${gx},${gy}`) ?? []) {
