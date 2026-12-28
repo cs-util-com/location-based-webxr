@@ -3,8 +3,9 @@
 ## Purpose
 
 The vertical wall strip of one ring between two heights. Shared by the
-building's walls (`extrude.ts`, ground to eaves) and the full-height prism a
-ridged roof falls back to (`roof.ts`, eaves to the tagged top).
+building's walls (`extrude.ts`, ground to eaves) and the walls a roof brings
+(`roof.ts`): the full-height prism a ridged roof falls back to, and the sides
+under a skillion.
 
 ## Public API
 
@@ -12,8 +13,12 @@ ridged roof falls back to (`roof.ts`, eaves to the tagged top).
   - appends two triangles per wall to `builder`;
   - `outward`: true for an outer ring, false for a courtyard, whose walls face
     into the yard;
-  - adds nothing when `topM <= bottomM` or the ring has fewer than three
-    corners; a repeated corner (zero-length wall) is skipped.
+  - `topM`: a number, or a height per corner; the top then runs straight
+    between a wall's two corners, and a wall with one end at `bottomM` is one
+    triangle;
+  - adds nothing where the top is not above `bottomM` (by a micrometre, for a
+    height per corner) or when the ring has fewer than three corners; a repeated
+    corner (zero-length wall) is skipped.
 
 ## Invariants and assumptions
 
@@ -35,4 +40,5 @@ addWalls(builder, courtyard, 0, 7, false);
 ## Tests
 
 - `mesh-orientation.test.ts` (wall winding and normals for every shape),
-  `extrude.test.ts`, and the prism rung in `s3db-roof-tags.test.ts`.
+  `extrude.test.ts`, and in `s3db-roof-tags.test.ts` the prism rung and the
+  closed skillion (sloped tops, courtyards).

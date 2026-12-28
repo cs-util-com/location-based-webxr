@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { extrudeBuilding } from "./extrude.js";
 import { buildBuildings, type BuildingVolume } from "./buildings.js";
 import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 import { enuFrameAt } from "./enu.js";
@@ -612,5 +613,79 @@ describe("a ridged roof that would overhang its walls", () => {
     );
     const top = topPoints(volume.mesh);
     expect(extent(top.map((p) => p.east))).toBeGreaterThan(15);
+  });
+});
+
+describe("a skillion roof over its walls", () => {
+  /** Every edge of the mesh by its two places, less those met both ways. */
+  const openEdges = (rings: { x: number; y: number }[][]): string[] => {
+    const { positions, indices } = extrudeBuilding(rings, {
+      minHeightM: 0,
+      eaveHeightM: 4,
+      totalHeightM: 10,
+      roofShape: "skillion",
+      roofDirectionDeg: 100,
+      includeFloor: true,
+    });
+    const at = (i: number): string =>
+      [...positions.subarray(3 * i, 3 * i + 3)]
+        .map((v) => (Math.round(v * 1e3) / 1e3 + 0).toString())
+        .join(",");
+    const count = new Map<string, number>();
+    for (let t = 0; t < indices.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => at(indices[t + k]!)) as [
+        string,
+        string,
+        string,
+      ];
+      for (const [p, q] of [
+        [a, b],
+        [b, c],
+        [c, a],
+      ] as const) {
+        const back = `${q}|${p}`;
+        const open = count.get(back) ?? 0;
+        if (open > 0) count.set(back, open - 1);
+        else count.set(`${p}|${q}`, (count.get(`${p}|${q}`) ?? 0) + 1);
+      }
+    }
+    return [...count].filter(([, n]) => n > 0).map(([edge]) => edge);
+  };
+  const BLOCK = [
+    { x: 0, y: 0 },
+    { x: 20, y: 0 },
+    { x: 20, y: 12 },
+    { x: 0, y: 12 },
+  ];
+  const YARD = [
+    { x: 6, y: 4 },
+    { x: 14, y: 4 },
+    { x: 14, y: 8 },
+    { x: 6, y: 8 },
+  ];
+
+  it("closes the building up to the slope, round a courtyard too", () => {
+    // Why this test matters: the walls stopped at the eave on every side, so
+    // under the high end of the slope one looked straight into the house and
+    // the roof floated. A closed solid meets every edge once from each side.
+    expect(openEdges([BLOCK])).toEqual([]);
+    expect(openEdges([[...BLOCK].reverse()])).toEqual([]);
+    expect(openEdges([BLOCK, YARD])).toEqual([]);
+  });
+
+  it("paints those walls as wall, and the slope alone as roof", () => {
+    // Why this test matters: the roof's vertex range decides the colour. With
+    // the new walls inside it a white house gets red gable ends.
+    const { roofVertices, normals } = extrudeBuilding([BLOCK], {
+      minHeightM: 0,
+      eaveHeightM: 4,
+      totalHeightM: 10,
+      roofShape: "skillion",
+      roofDirectionDeg: 100,
+    });
+    for (let v = 0; v < normals.length / 3; v += 1) {
+      const isRoof = v >= roofVertices.start && v < roofVertices.end;
+      expect(normals[3 * v + 1]! > 0.1).toBe(isRoof);
+    }
   });
 });
