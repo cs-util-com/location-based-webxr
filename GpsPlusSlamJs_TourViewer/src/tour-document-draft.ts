@@ -387,6 +387,17 @@ interface Holders {
   every(object: TourObject): boolean;
 }
 
+/** Each file's objects, read once: a file that was written never changes. */
+const fileObjects = new WeakMap<TourManifest, HostedObjects>();
+function objectsIn(file: TourManifest): HostedObjects {
+  let read = fileObjects.get(file);
+  if (read === undefined) {
+    read = hostedObjects(file);
+    fileObjects.set(file, read);
+  }
+  return read;
+}
+
 /** `state`'s files, each read when first asked: most steps ask none. The
  *  opened file counts while it is on disk: until a write in place arrived. */
 function holdersOf(state: TourDocumentState): Holders {
@@ -394,7 +405,7 @@ function holdersOf(state: TourDocumentState): Holders {
   const files = (): readonly HostedObjects[] =>
     (read ??= filesToOpen(state)
       .filter((m) => state.save.inPlaceAssets === null || m !== state.opened)
-      .map(hostedObjects));
+      .map(objectsIn));
   return {
     written: (id) => files().at(-1)?.key(id) !== undefined,
     some: (id) => files().some((f) => f.key(id) !== undefined),

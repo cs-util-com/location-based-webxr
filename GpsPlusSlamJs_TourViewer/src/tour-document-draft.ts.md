@@ -211,6 +211,9 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   - an item that came back with its station (an undo) without what the undo
     gave back, its text too;
   - an item deleted just before the move is back in the tour.
+- **Each file's objects are read once** (`objectsIn`, a `WeakMap` by manifest):
+  a written manifest is never changed, and reading all of them at each step
+  made a step slower with every download.
 - **Every file a reload may open counts** (`filesToOpen` of
   `tour-document.ts`): the opened one, which a download leaves on disk, and each
   file written since, the last at the end; once a write in place arrived, the
@@ -292,6 +295,8 @@ const stop = store.listenToDocument({
   sequences that were lost once, random ones, and a full disk while a save
   lands, also with an item moved into a story while that save was built (seen
   red: in neither place). Pins alone: no picture, model, narration or character.
+- `tour-document-draft-reads.test.ts` - after five downloads, eight steps read
+  each file once (seen red: at each step again).
 - `tour-document-stations-draft.test.ts` - the stations through the
   record and a restore: renamed, added, deleted,
   reordered, an item copied; only the edited frames recorded, an order
