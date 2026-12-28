@@ -1078,10 +1078,8 @@ describe("Heidelberg under the seeded palette", () => {
         volume.parentFeature === undefined
           ? undefined
           : tagsByKey.get(volume.parentFeature);
-      if (
-        (parseOsmColour(tags["roof:colour"]) ??
-          parseOsmColour(outlineTags?.["roof:colour"])) !== undefined
-      ) {
+      const colourTags = [tags, outlineTags].map((t) => t?.["roof:colour"]);
+      if (colourTags.some((c) => parseOsmColour(c) !== undefined)) {
         tagged += 1;
         continue;
       }

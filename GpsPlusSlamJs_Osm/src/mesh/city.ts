@@ -671,20 +671,26 @@ function buildingColourTags(
   for (const { feature, parentFeature, enclosingFeature } of volumes) {
     const building = parentFeature ?? feature;
     const known = colourTag(building) ?? colourTag(enclosingFeature);
+    const own = colourTag(feature);
     if (known !== undefined) answer.set(building, known);
-    else if (parentFeature !== undefined) {
-      const colour = colourTag(feature);
-      const list = pieces.get(building) ?? [];
-      if (colour !== undefined) list.push(colour);
-      pieces.set(building, list);
+    else if (own !== undefined) {
+      const list = pieces.get(building);
+      if (list === undefined) pieces.set(building, [own]);
+      else list.push(own);
     }
   }
   for (const [building, colours] of pieces) {
-    if (colours.length < MIN_COLOURED_PIECES) continue;
-    const common = mostCommon(colours);
-    if (2 * common.count >= colours.length) answer.set(building, common.value);
+    const shared = sharedColour(colours);
+    if (shared !== undefined) answer.set(building, shared);
   }
   return answer;
+}
+
+/** The colour half or more of the coloured pieces share, if they are enough. */
+function sharedColour(colours: readonly string[]): string | undefined {
+  if (colours.length < MIN_COLOURED_PIECES) return undefined;
+  const common = mostCommon(colours);
+  return 2 * common.count >= colours.length ? common.value : undefined;
 }
 
 /** The value found most often; of two found as often, the first in order. */

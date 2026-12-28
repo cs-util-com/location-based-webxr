@@ -45,20 +45,17 @@ export function addWalls(
   const ccw = isCounterClockwise(points);
   const ordered = ccw === outward ? points : [...points].reverse();
 
-  for (let i = 0; i < ordered.length; i++) {
-    const a = ordered[i];
-    const b = ordered[(i + 1) % ordered.length];
-    if (a === undefined || b === undefined) continue;
-
+  ordered.forEach((a, i) => {
+    const b = ordered[(i + 1) % ordered.length] as EnuPoint;
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const length = Math.hypot(dx, dy);
-    if (length === 0) continue; // repeated node: a zero-area wall
+    if (length === 0) return; // repeated node: a zero-area wall
     const topA = topAt(a);
     const topB = topAt(b);
     const aStands = topA - bottomM > MIN_WALL_M;
     const bStands = topB - bottomM > MIN_WALL_M;
-    if (!aStands && !bStands) continue;
+    if (!aStands && !bStands) return;
     // Outward normal of a CCW ring is (dy, -dx) normalised, with Y up in 3D.
     const nx = dy / length;
     const nz = -dx / length;
@@ -79,5 +76,5 @@ export function addWalls(
     // about the ring's own winding and would be needed either way.
     if (bStands) builder.triangle(i0, i2, i1);
     if (aStands) builder.triangle(i0, i3, i2);
-  }
+  });
 }
