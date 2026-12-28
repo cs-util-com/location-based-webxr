@@ -43,6 +43,10 @@ const entryFiles = [
   'src/ar/revisit-correction-feed.ts',
   'src/ar/revisit-worker.ts',
   'src/ar/revisit-correction-registry.ts',
+  // Photo poses: the page's request and the worker's entry, apart so that the
+  // calculation is in the worker only - deep-imported by apps.
+  'src/ar/photo-poses.ts',
+  'src/ar/photo-poses-worker.ts',
   // Shared scene-graph builder for live AR and replay. Both `webxr-session.ts`
   // and `replay-scene.ts` (themselves dist entries) import it, and the `./ar/*`
   // exports wildcard advertises the subpath, so it must be built per-file.

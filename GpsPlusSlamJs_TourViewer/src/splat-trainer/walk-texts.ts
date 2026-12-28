@@ -274,9 +274,13 @@ export function barTexts(
   if (s.phase !== "done") return null;
   const sharper = s.windows.find((w) => w.id === s.sharpen.current)?.sharper;
   if (sharper !== undefined && sharper !== null) {
+    const left = secondsLeftInSharpening(s);
     return [
       "Making it sharper",
-      leftText(sharper.stage, secondsLeftInSharpening(s)),
+      // A piece's own estimate is no time for the pieces that still wait.
+      s.linesUp && sharper.secondsLeft !== null && left === null
+        ? `${STAGE_WORDS.training}...`
+        : leftText(sharper.stage, left),
     ];
   }
   if (windowsInFile(s).length === 0) return null;

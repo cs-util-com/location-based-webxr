@@ -46,6 +46,11 @@ stopped it and what came out.
    ran out when something said so, and the reason when it failed or the
    graphics card was lost.
 
+Where a sharper version corrects the photos' positions, one line says whether they
+were used and, if not, why; WebAssembly yes or no; the seconds of each part; the photos
+linked, carried along and left out of the check; how far neighbours moved; and the
+lens. One more line says so when the training worker had to let go of them.
+
 Between them stands the first error the graphics card reported on its own
 (out of memory, a refused command), when there was one. The stretch goes on.
 

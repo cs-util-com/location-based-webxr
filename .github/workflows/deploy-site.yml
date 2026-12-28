@@ -1,0 +1,199 @@
+name: Deploy the site
+
+# Puts the site Worker of the root wrangler.toml (gps.csutil.com) live, or an
+# earlier version of it live again. Started by hand only:
+#   gh workflow run deploy-site.yml                      build main, check, go live
+#   gh workflow run deploy-site.yml -F go_live=false     stop after the check
+#   gh workflow run deploy-site.yml -f version=<id>      that version live again
+#
+# Needs the repository secret CLOUDFLARE_API_TOKEN with the account permission
+# "Workers Scripts: Edit" (the "Edit Cloudflare Workers" template has it).
+# Without it the job says so and does nothing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version id to put live again (rollback, no build). Empty: build main."
+        type: string
+        default: ""
+      go_live:
+        description: "Go live after the check. Off: stop there and print the preview address."
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+# With pipefail, which the default shell of a step lacks.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Only whether the secret exists is job-wide; the token itself reaches the
+    # wrangler steps alone, never install scripts, the build or the check.
+    env:
+      HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+      BUILD: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && inputs.version == '' }}
+      GO_LIVE: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && inputs.go_live }}
+      ROLLBACK_TO: ${{ inputs.version }}
+      SITE: https://gps.csutil.com
+      # The account of GpsPlusSlamJs_OsmTiles/wrangler.toml. Named, so that
+      # wrangler does not list accounts, which takes further permissions.
+      CLOUDFLARE_ACCOUNT_ID: 1ad957e7187b9200f60c49128bfaa57c
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check the call
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::The site is deployed from main only, not from $GITHUB_REF."
+            exit 1
+          fi
+          if [ -n "$ROLLBACK_TO" ] && ! [[ "$ROLLBACK_TO" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]; then
+            echo "::error::The input version is not a version id."
+            exit 1
+          fi
+
+      - name: Skip without the API token
+        if: env.HAS_TOKEN != 'true'
+        run: echo "CLOUDFLARE_API_TOKEN is not set; nothing deployed." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        if: env.HAS_TOKEN == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        if: env.HAS_TOKEN == 'true'
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        if: env.HAS_TOKEN == 'true'
+        with:
+          node-version: "26"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        if: env.HAS_TOKEN == 'true'
+        run: pnpm install --frozen-lockfile
+
+      # Without a browser every check is red, so nothing new goes live. A
+      # rollback still does: it switches before its check.
+      - name: Install the browser of the check
+        if: env.HAS_TOKEN == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        working-directory: GpsPlusSlamJs_TourViewer
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
+      - name: Build
+        if: env.BUILD == 'true'
+        run: pnpm run build:site
+
+      # An expired token or a missing version shows here, before any change.
+      # wrangler is called by its path: `pnpm exec` may install first, which
+      # would run with the token and print into the JSON.
+      - name: Read what is live
+        id: before
+        if: env.HAS_TOKEN == 'true'
+        timeout-minutes: 3
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node_modules/.bin/wrangler deployments status --json > "$RUNNER_TEMP/before.json"
+          live=$(jq -er '[.versions[] | "\(.version_id)@\(.percentage)%"] | join(" ")' "$RUNNER_TEMP/before.json")
+          echo "Live now: $live"
+          echo "live=$live" >> "$GITHUB_OUTPUT"
+          if [ -n "$ROLLBACK_TO" ]; then
+            node_modules/.bin/wrangler versions view "$ROLLBACK_TO"
+          fi
+
+      # wrangler can hang after its work is done. The version id in its output
+      # file, not its exit, says whether the upload is complete.
+      - name: Upload
+        id: upload
+        if: env.BUILD == 'true'
+        timeout-minutes: 15
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/upload.ndjson
+        run: |
+          timeout -k 10 600 node_modules/.bin/wrangler versions upload --message "main ${GITHUB_SHA::9}" ||
+            echo "::warning::wrangler versions upload ended with exit $?"
+          jq -er 'select(.type == "version-upload")
+            | "id=\(.version_id // error("no version id"))",
+              "preview=\(.preview_url // error("no preview address"))"' \
+            "$WRANGLER_OUTPUT_FILE_PATH" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Name the version
+        id: version
+        if: env.HAS_TOKEN == 'true'
+        env:
+          UPLOADED: ${{ steps.upload.outputs.id }}
+          PREVIEW: ${{ steps.upload.outputs.preview }}
+        run: |
+          id="${ROLLBACK_TO:-$UPLOADED}"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          # An earlier version has the address its upload printed.
+          echo "preview=${PREVIEW:-https://${id::8}-gps-plus-slam.csutil.workers.dev}" >> "$GITHUB_OUTPUT"
+
+      # Not before a rollback: that has to be quick, and an older version may
+      # lack a page of today's list.
+      - name: Check the preview
+        if: env.BUILD == 'true' || (env.HAS_TOKEN == 'true' && !inputs.go_live)
+        timeout-minutes: 15
+        env:
+          PREVIEW: ${{ steps.version.outputs.preview }}
+        run: node scripts/check-site.mjs "$PREVIEW"
+
+      - name: Go live
+        id: switch
+        if: env.GO_LIVE == 'true'
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ID: ${{ steps.version.outputs.id }}
+        run: |
+          timeout -k 10 120 node_modules/.bin/wrangler versions deploy "$ID@100%" -y ||
+            echo "::warning::wrangler versions deploy ended with exit $?"
+          node_modules/.bin/wrangler deployments status --json > "$RUNNER_TEMP/after.json"
+          jq -e --arg id "$ID" '.versions | length == 1 and .[0].version_id == $id' "$RUNNER_TEMP/after.json"
+
+      - name: Check the live site
+        id: live
+        if: env.GO_LIVE == 'true'
+        timeout-minutes: 15
+        run: |
+          sleep 20 # until the new version is everywhere
+          node scripts/check-site.mjs "$SITE"
+
+      - name: Say how to go back
+        if: failure() && steps.switch.outcome != 'skipped' && steps.switch.outcome != ''
+        env:
+          BEFORE: ${{ steps.before.outputs.live }}
+        run: |
+          echo "::error::The new version may be live and is not proven good. Live before: $BEFORE. To go back: gh workflow run deploy-site.yml -f version=<that id>"
+
+      - name: Summary
+        if: always() && env.HAS_TOKEN == 'true'
+        env:
+          ID: ${{ steps.version.outputs.id }}
+          PREVIEW: ${{ steps.version.outputs.preview }}
+          BEFORE: ${{ steps.before.outputs.live }}
+          SWITCHED: ${{ steps.switch.outcome }}
+          LIVE_CHECK: ${{ steps.live.outcome }}
+        run: |
+          {
+            echo "- main commit: $GITHUB_SHA$([ -z "$ROLLBACK_TO" ] || echo " (not built: rollback)")"
+            echo "- version id: ${ID:-none}"
+            echo "- preview address: ${PREVIEW:-none}"
+            echo "- live before: ${BEFORE:-not read}"
+            echo "- going live: ${SWITCHED:-skipped}, check of $SITE: ${LIVE_CHECK:-skipped}"
+          } >> "$GITHUB_STEP_SUMMARY"

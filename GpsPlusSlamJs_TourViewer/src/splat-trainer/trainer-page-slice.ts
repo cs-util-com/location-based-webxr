@@ -132,6 +132,9 @@ export interface TrainerPageState {
     readonly recheck: "idle" | "checking" | "unchanged";
   };
   readonly trainer: "practice" | "gpu";
+  /** A sharper version first lines up its photos. How long that takes on this
+   *  device nobody has measured, so no time that would leave it out is told. */
+  readonly linesUp: boolean;
   /** How far the read of the recording is, in text entries, while it
    *  runs; `total` is 0 until the reader knows it. Null otherwise. */
   readonly read: { readonly done: number; readonly total: number } | null;
@@ -194,11 +197,13 @@ export interface TrainerPageState {
 
 export const initialTrainerPageState = (
   trainer: TrainerPageState["trainer"],
+  linesUp = false,
 ): TrainerPageState => ({
   phase: "start",
   refusal: null,
   gpu: { status: "probing", accepted: false, recheck: "idle" },
   trainer,
+  linesUp,
   read: null,
   recording: null,
   windows: [],
@@ -345,6 +350,7 @@ const canTrain = (s: S): boolean =>
 
 const STAGES: readonly TrainStage[] = [
   "loading",
+  "lining-up",
   "preparing",
   "training",
   "checking",
@@ -795,18 +801,22 @@ export const windowsInFile = (s: TrainerPageState): WindowState[] =>
   s.windows.filter(isFinished);
 
 /** Seconds a sharper version of the walk takes, or null when nothing measured
- *  a part of it. */
+ *  a part of it, lining up the photos included. */
 export const sharperTakes = (s: TrainerPageState): number | null =>
-  sharpeningSeconds(s.windows.filter(canSharpen));
+  sharpeningSeconds(s, s.windows.filter(canSharpen));
 
 /** Seconds the sharper versions of `windows` take together, or null when
  *  one of them is not known. */
-function sharpeningSeconds(windows: readonly WindowState[]): number | null {
+function sharpeningSeconds(
+  s: TrainerPageState,
+  windows: readonly WindowState[],
+): number | null {
+  if (s.linesUp) return null;
   let sum = 0;
   for (const w of windows) {
-    const s = sharperSeconds(w);
-    if (s === null) return null;
-    sum += s;
+    const takes = sharperSeconds(w);
+    if (takes === null) return null;
+    sum += takes;
   }
   return windows.length === 0 ? null : sum;
 }
@@ -817,12 +827,12 @@ function sharpeningSeconds(windows: readonly WindowState[]): number | null {
 export function secondsLeftInSharpening(s: TrainerPageState): number | null {
   const cur = s.windows.find((w) => w.id === s.sharpen.current);
   if (cur === undefined) return null;
-  const whole = sharperSeconds(cur);
+  const whole = s.linesUp ? null : sharperSeconds(cur);
   const left =
     cur.sharper?.secondsLeft ??
     (whole === null ? null : whole * (1 - (cur.sharper?.progress ?? 0)));
   const waiting = s.windows.filter((w) => s.sharpen.queue.includes(w.id));
-  const rest = waiting.length === 0 ? 0 : sharpeningSeconds(waiting);
+  const rest = waiting.length === 0 ? 0 : sharpeningSeconds(s, waiting);
   return left === null || rest === null ? null : left + rest;
 }
 

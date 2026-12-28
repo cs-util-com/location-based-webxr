@@ -55,7 +55,9 @@ mirror, never bundled or vendored.
   "GPU device lost" to its `log` event just before `device-lost`
   and "frame loop:" when its training loop threw, its first line after it has
   the device comes before the photos go to the card, `lowMem` frees nothing
-  that is read later (all `window-run.ts`), it adds splats only in a part of
+  that is read later (all `window-run.ts`), it keeps its loaded photos as
+  `Float32Array`s of three channels and leaves a pixel below 0 out
+  (`camera-lens.ts`, which checks the form at run time), it adds splats only in a part of
   the steps (`trainer-defaults.ts.md`), and `src/gpu/context.js` requests the adapter's storage
   binding and buffer limits (up to 4 GiB) for the device it trains on, so
   the budget computed from the adapter's limits is the device's.
