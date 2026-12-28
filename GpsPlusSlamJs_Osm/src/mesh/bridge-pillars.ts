@@ -159,12 +159,14 @@ function spotsOn(
     length: pieces.reduce((sum, { length }) => sum + length, 0),
     at(metres) {
       let left = metres;
-      let piece = pieces[0]!;
-      for (piece of pieces) {
-        if (left <= piece.length) break;
-        left -= piece.length;
+      let i = 0;
+      while (i < pieces.length - 1 && left > pieces[i]!.length) {
+        left -= pieces[i]!.length;
+        i += 1;
       }
-      const { a, b, length } = piece;
+      const { a, b, length } = pieces[i]!;
+      // THE SUM OF THE PIECES can come out a little longer than they are.
+      left = Math.min(left, length);
       const along = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
       const p = { x: a.x + along.x * left, y: a.y + along.y * left };
       const position = frame.toLatLng(p);
