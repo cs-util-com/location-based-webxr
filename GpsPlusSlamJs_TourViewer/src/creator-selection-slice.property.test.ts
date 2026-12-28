@@ -49,6 +49,8 @@ type Op =
   | {
       readonly kind: "radius";
       readonly index: number;
+      /** On the selected station, as a finger does; else on `index`. */
+      readonly onSelected: boolean;
       readonly radiusM: number | null;
     };
 
@@ -84,6 +86,7 @@ const op: fc.Arbitrary<Op> = fc.oneof(
   fc.record({
     kind: fc.constant("radius" as const),
     index: fc.nat({ max: 6 }),
+    onSelected: fc.boolean(),
     radiusM: fc.option(fc.integer({ min: 5, max: 200 }), { nil: null }),
   }),
 );
@@ -115,8 +118,12 @@ describe("the creator's selection", () => {
           } else if (o.kind === "sheet") {
             store.dispatch(SHEET_STEPS[o.to]());
           } else if (o.kind === "radius") {
-            const stationId = stationIds[o.index] ?? "gone";
-            const before = store.getState().creatorSelection.triedRadiusM;
+            const { selected, triedRadiusM: before } =
+              store.getState().creatorSelection;
+            const stationId =
+              (o.onSelected ? selected?.split("station:")[1] : undefined) ??
+              stationIds[o.index] ??
+              "gone";
             store.dispatch(
               creatorSelectionActions.radiusPreviewed({
                 stationId,
