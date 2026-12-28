@@ -82,6 +82,9 @@ export type RunNote =
       readonly train: number;
       readonly heldOut: number;
     }
+  /** The corrected positions of the photos are let go of again, in the
+   *  trainer's worker: it trains on the recorded ones from the start. */
+  | { readonly kind: "positions-dropped"; readonly reason: string }
   /** The trainer library was loaded. */
   | { readonly kind: "library"; readonly seconds: number }
   /** The starting points were made from depth readings and background. */

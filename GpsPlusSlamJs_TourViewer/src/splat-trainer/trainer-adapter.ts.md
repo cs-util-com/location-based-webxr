@@ -25,7 +25,8 @@ inputs, recording: Blob }` (the recording file, for its photos); `attempt`
   `onProgress(progress)`, `onPreview(picture)`, and optionally
   `onNote(note)`.
 - `RunNote` - something the run did, for its log, sent as it happens:
-  `photos-read`, `fewer-photos` (the card cannot hold all of them), `library`, `seeds` (with their count), `prepared` (with the
+  `photos-read`, `fewer-photos` (the card cannot hold all of them), `positions-dropped`
+  (the photos could not be freed from the lens, so the recorded positions are used), `library`, `seeds` (with their count), `prepared` (with the
   size the photos train at and the number of splats, each null when
   unknown), `steps` at each report, `trained` when the training ended for any
   reason, `gpu-error` with the first error the graphics card reported on its
