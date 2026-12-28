@@ -2533,6 +2533,25 @@ function homeOf(state: TourDocumentState, id: string): string | undefined {
   return documentObjects(state).find((o) => o.object.id === id)?.object.station;
 }
 
+/** A landed write's frames with the stations started while it ran, each where
+ *  the document has it: one may stand between two that the write holds. */
+function withStarted(
+  written: readonly StationFrame[],
+  stations: readonly StationFrame[],
+  started: readonly StationFrame[],
+): readonly StationFrame[] {
+  if (started.length === 0) return written;
+  const byId = new Map(written.map((f) => [f.id, f]));
+  const here = new Set(stations.map((f) => f.id));
+  const isStarted = new Set(started);
+  return [
+    ...stations.flatMap((f) =>
+      isStarted.has(f) ? [f] : [byId.get(f.id) ?? []].flat(),
+    ),
+    ...written.filter((f) => !here.has(f.id)),
+  ];
+}
+
 /** `stationMoved`'s rule: the frame of `stationId` at `geo`, its items
  *  rigidly with it, as one step; `before` for a station it lacks. */
 function stationMove(
@@ -6250,7 +6269,7 @@ const tourDocumentSlice = createSlice({
           written.stations.some((s) => s.id === id),
         ),
         stations: unmoved
-          ? [...framesOf(written), ...startedSince]
+          ? withStarted(framesOf(written), before.stations, startedSince)
           : before.stations,
         swapsWritten: swapsWrittenAfter(before, written, action.payload.swaps),
         timingsWritten:

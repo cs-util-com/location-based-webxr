@@ -279,6 +279,8 @@ appliedDeletions, stationsAtStart, inPlaceAt? })`, `saveEnded({ generation, erro
     can write, or came back though deleted. The rule covers every write that
     lands: in place, a download and the phone's Finish
     (`tour-document-save-meanwhile.test.ts`).
+  - A station started while the write ran keeps its place among the written
+    ones.
   - The draft is not told of such a deletion: see the known limit "a step made
     while a save builds" in `tour-document-draft.ts.md`.
 - The page's save slot (the desktop page, `editor/edit-main.ts`):
