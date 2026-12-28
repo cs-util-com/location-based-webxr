@@ -272,6 +272,39 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
   };
 }
 
+/** The heights of a grid, level under the water that is marked. */
+function levelledHeights(
+  raw: Float32Array,
+  marks: ReturnType<typeof waterMarks>,
+): Float32Array {
+  const mask = marks.mask();
+  raw.forEach((height, i) => {
+    if (height < PIT_M) mask[i] = 0;
+  });
+  const heights = opened(raw, mask, marks.offsets);
+  // A BRIDGE ENDS ON LAND, also where the map has its end over the water's
+  // edge: lowered with the river, it dragged street and deck down. PUT BACK
+  // AFTERWARDS: as land from the start, two ends dammed a narrow canal.
+  const ends = marks.endPosts();
+  /** Where the heights may hold the bridge above and not the ground. */
+  const doubted: number[] = [];
+  for (const { posts, isUnderBridge } of ends) {
+    for (const post of posts) {
+      heights[post] = raw[post]!;
+      if (isUnderBridge) doubted.push(post);
+      else mask[post] = BRIDGE_END;
+    }
+  }
+  cutUpperDecks(
+    heights,
+    raw,
+    doubted.filter((post) => mask[post] !== BRIDGE_END),
+    marks.offsets,
+  );
+  cutFeet(heights, mask, marks.offsets, marks.footAsker());
+  return heights;
+}
+
 /**
  * Makes a leveller. Its result is `grid` with the ground under the open water
  * lowered or left as it is, and the land untouched but for the feet of bridges
@@ -301,31 +334,7 @@ export function createLevelWater(): LevelWater {
       if (marks.addCell(cell)) last = undefined;
     }
     if (last?.from !== grid) {
-      const mask = marks.mask();
-      grid.heights.forEach((height, i) => {
-        if (height < PIT_M) mask[i] = 0;
-      });
-      const heights = opened(grid.heights, mask, marks.offsets);
-      // A BRIDGE ENDS ON LAND, also where the map has its end over the water's
-      // edge: lowered with the river, it dragged street and deck down. PUT BACK
-      // AFTERWARDS: as land from the start, two ends dammed a narrow canal.
-      const ends = marks.endPosts();
-      /** Where the heights may hold the bridge above and not the ground. */
-      const doubted: number[] = [];
-      for (const { posts, isUnderBridge } of ends) {
-        for (const post of posts) {
-          heights[post] = grid.heights[post]!;
-          if (isUnderBridge) doubted.push(post);
-          else mask[post] = BRIDGE_END;
-        }
-      }
-      cutUpperDecks(
-        heights,
-        grid.heights,
-        doubted.filter((post) => mask[post] !== BRIDGE_END),
-        marks.offsets,
-      );
-      cutFeet(heights, mask, marks.offsets, marks.footAsker());
+      const heights = levelledHeights(grid.heights, marks);
       const isSame = heights.every((height, i) => height === grid.heights[i]);
       last = { from: grid, to: isSame ? grid : { ...grid, heights } };
     }

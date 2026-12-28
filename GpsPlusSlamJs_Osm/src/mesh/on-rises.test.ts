@@ -12,10 +12,10 @@ function strip(): Triangle[] {
     { x: 12, y: 0 },
     { x: 12, y: 4 },
     { x: 0, y: 4 },
-  ];
+  ] as const;
   return [
-    [a!, b!, c!],
-    [a!, c!, d!],
+    [a, b, c],
+    [a, c, d],
   ];
 }
 
