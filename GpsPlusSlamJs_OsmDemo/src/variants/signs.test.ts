@@ -78,7 +78,7 @@ describe("the signs of shops", () => {
     }
   });
 
-  // WHY THIS TEST MATTERS: the owner's own distinction: a house that is the
+  // WHY THIS TEST MATTERS: a house that is the
   // restaurant looks like one, a house with one in it does not.
   it("give a front only to a house that is the place itself", () => {
     const inside = placeSigns(2, [shop({ x: 6, y: 4 }, "amenity=cafe")], town);
