@@ -446,27 +446,6 @@ test("a Restore that breaks off leaves only a reload, and the whole earlier work
   await expectCaption(next, FOUNTAIN, GONE);
 });
 
-test("a delivered download clears nothing: the original reopened still offers the edits", async ({
-  page,
-  context,
-}) => {
-  // Why: "the download arrived" only means the browser started it, and
-  // whether the copy is ever put in place is not known - so the original
-  // file opened again still has its edits.
-  await noSavePicker(page);
-  const buffer = await editorTour();
-  await page.goto("/edit.html");
-  await openFile(page, buffer, "editor-fixture.zip");
-  await editText(page, TOWN_HALL, "Downloaded once");
-  const saved = await saveAndRead(page);
-  expect(JSON.stringify(saved.manifest)).toContain("Downloaded once");
-  await backedUp(page);
-  await page.close();
-  const next = await pageAfterClosed(context);
-  await openFile(next, buffer, "editor-fixture.zip");
-  await expect(next.locator("#draft-modal")).toContainText("1 change");
-});
-
 test("an edit after a download is offered by the downloaded file: the tour carries its own id from its first save", async ({
   page,
   context,
@@ -475,7 +454,9 @@ test("an edit after a download is offered by the downloaded file: the tour carri
   // rewrites - so the file a download made opened under another key and an
   // edit made after the download was not offered by it. The first save
   // writes the tour's own id; the file is keyed by it and the draft follows
-  // it there, while the original keeps what it offered.
+  // it there, while the original keeps what it offered: "the download arrived"
+  // only means that the browser started it, never that the copy was put in
+  // place.
   await noSavePicker(page);
   const buffer = await editorTour();
   await page.goto("/edit.html");

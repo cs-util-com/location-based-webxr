@@ -3,7 +3,6 @@ import { expect, test } from "@playwright/test";
 
 import {
   downloadedZip,
-  enterArAndMeasure,
   finishAndDownload,
   installTourViewerArFakes,
   levelTexts,
@@ -11,6 +10,7 @@ import {
   readZip,
   worldManifest,
 } from "./ar-fakes.js";
+import { FRAME_MS, enterArAndMeasure } from "./camera-frames.js";
 import { E2E_QR_ARCHIVE } from "./qr-fixture.mjs";
 
 /**
@@ -38,45 +38,46 @@ function row(page, title) {
   });
 }
 
-test("the list edits a hosted pin on the page - no AR needed - and the Finish writes the new text in its place", async ({
+test("a hosted pin edited in the list and a name typed in step 3 are finished at the desk without entering AR, and the hosted code's level is not rewritten", async ({
   page,
 }) => {
+  // A Finish and BOTH zips read back in node (the hosted one for the
+  // byte comparison): longer than the 30 s default allows on a loaded
+  // machine - its first runs reached "Saved as" and timed out reading.
+  test.setTimeout(90_000);
+  // Why this matters: a tour can be edited at the desk and finished
+  // there - no walk to a printed code. Finish used to need a
+  // measured code in hand. The unit tests prove the readiness rule and the
+  // rebuild; only the composed page shows that the button is offered on a
+  // desktop with no session, and that the zip it writes keeps the hosted
+  // level exactly (nothing was measured, so nothing may move).
   await openTour(page);
   // The hosted zip's pin is listed on the page (a desktop, no session).
-  const hosted = row(page, "Fixture pin");
-  await expect(hosted).toBeVisible();
-  await expect(hosted.getByTestId("object-detail")).toHaveText(
+  const listed = row(page, "Fixture pin");
+  await expect(listed).toBeVisible();
+  await expect(listed.getByTestId("object-detail")).toHaveText(
     /^Pin · in the zip · \d+ m from the code$/,
   );
   // No Move on the page: that needs the reticle.
-  await expect(hosted.getByTestId("object-move")).toHaveCount(0);
+  await expect(listed.getByTestId("object-move")).toHaveCount(0);
 
-  await hosted.getByTestId("object-edit").click();
-  await page.getByTestId("object-edit-input").fill("The renamed pin");
+  await row(page, "Fixture pin").getByTestId("object-edit").click();
+  await page.getByTestId("object-edit-input").fill("Renamed at the desk");
   await page.getByTestId("object-edit-save").click();
   await expect(page.getByTestId("object-list-note")).toHaveText(
-    /Saved "The renamed pin"/,
+    /Saved "Renamed at the desk"/,
   );
-  const renamed = row(page, "The renamed pin");
+  const renamed = row(page, "Renamed at the desk");
   await expect(renamed.getByTestId("object-detail")).toHaveText(
     /changed, not yet in the zip/,
   );
 
-  await enterArAndMeasure(page);
-  await finishAndDownload(page, 0);
-  const zip = await downloadedZip(page, 0);
-  const pins = zip.manifest.objects.filter((o) => o.id === FIXTURE_PIN);
-  // Replaced in place: one record, the new text.
-  expect(pins).toHaveLength(1);
-  expect(pins[0]?.kind === "shortText" && pins[0].caption).toBe(
-    "The renamed pin",
-  );
-});
+  // The AR session was never started.
+  await expect(page.getByTestId("enter-ar")).toBeEnabled({ timeout: 10000 });
 
-test("the tour's name typed in step 3 is the title the Finish writes", async ({
-  page,
-}) => {
-  // Why: the name is a change of the tour document, handed over when the
+  const finish = page.getByTestId("setup-finish");
+  await expect(finish).toBeEnabled();
+  // The name is a change of the tour document, handed over when the
   // field is left. A Finish started while the name is still in its field (a
   // tap that never blurs it, or a key) fires no "change", so the Finish
   // commits the field itself (`main.ts`'s `beforeFinish`). The unit tests
@@ -89,69 +90,19 @@ test("the tour's name typed in step 3 is the title the Finish writes", async ({
   // creator clicks it, in an open step 4, and the field holds a name typed
   // and never committed: its "input" events, no "change" - the state a
   // Finish that starts before the field's change finds.
-  test.setTimeout(90_000);
-  await openTour(page);
-  await row(page, "Fixture pin").getByTestId("object-edit").click();
-  await page.getByTestId("object-edit-input").fill("Renamed at the desk");
-  await page.getByTestId("object-edit-save").click();
-  await expect(page.getByTestId("object-list-note")).toHaveText(
-    /Saved "Renamed at the desk"/,
-  );
   await expect(page.getByTestId("step-measure")).toHaveAttribute("open", "");
-  const finish = page.getByTestId("setup-finish");
-  await expect(finish).toBeVisible();
-  await expect(finish).toBeEnabled();
   await page.getByTestId("tour-name-input").evaluate((field) => {
     const input = /** @type {HTMLInputElement} */ (field);
     input.value = "Castle walk";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await finish.click();
-  // As long as `finishAndDownload` waits: a Finish rebuilds the zip.
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          (key) => /** @type {any} */ (window)[key].downloads.length,
-          TEST_KEY,
-        ),
-      { timeout: 30_000 },
-    )
-    .toBe(1);
-  await expect(page.getByTestId("tour-name-error")).toBeHidden();
-  const zip = await downloadedZip(page, 0);
-  expect(zip.manifest.title).toBe("Castle walk");
-});
-
-test("a desk edit is finished without entering AR, and the hosted code's level is not rewritten", async ({
-  page,
-}) => {
-  // A Finish and BOTH zips read back in node (the hosted one for the
-  // byte comparison): longer than the 30 s default allows on a loaded
-  // machine - its first runs reached "Saved as" and timed out reading.
-  test.setTimeout(90_000);
-  // Why this matters: the owner decided a tour can be edited at the desk
-  // and finished there - no walk to a printed code. Finish used to need a
-  // measured code in hand. The unit tests prove the readiness rule and the
-  // rebuild; only the composed page shows that the button is offered on a
-  // desktop with no session, and that the zip it writes keeps the hosted
-  // level exactly (nothing was measured, so nothing may move).
-  await openTour(page);
-  await row(page, "Fixture pin").getByTestId("object-edit").click();
-  await page.getByTestId("object-edit-input").fill("Renamed at the desk");
-  await page.getByTestId("object-edit-save").click();
-  await expect(page.getByTestId("object-list-note")).toHaveText(
-    /Saved "Renamed at the desk"/,
-  );
-  // The AR session was never started.
-  await expect(page.getByTestId("enter-ar")).toBeEnabled({ timeout: 10000 });
-
-  const finish = page.getByTestId("setup-finish");
-  await expect(finish).toBeEnabled();
   await finishAndDownload(page, 0);
+  await expect(page.getByTestId("tour-name-error")).toBeHidden();
   // Nothing is left to write after it.
   await expect(finish).toBeHidden();
   const zip = await downloadedZip(page, 0);
+  expect(zip.manifest.title).toBe("Castle walk");
+  // Replaced in place: one record, the new text.
   const pins = zip.manifest.objects.filter((o) => o.id === FIXTURE_PIN);
   expect(pins).toHaveLength(1);
   expect(pins[0]?.kind === "shortText" && pins[0].caption).toBe(
@@ -518,7 +469,7 @@ test("in AR the creator sees the pin, pictures, model and characters drawn, a ta
         const drawn = await drawnIds(page);
         return items.filter((id) => drawn.includes(id));
       },
-      { timeout: 20000 },
+      { timeout: 20000, intervals: [FRAME_MS] },
     )
     .toEqual(items);
 

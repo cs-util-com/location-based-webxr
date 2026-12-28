@@ -31,7 +31,7 @@ import type {
   WindowTrainResult,
 } from "./trainer-adapter.js";
 import { runSettings, type VersionSettings } from "./sharper-settings.js";
-import type { TrainerSettings } from "./trainer-defaults.js";
+import { PHONE_VALUES, type TrainerSettings } from "./trainer-defaults.js";
 import type { SaveNote } from "./trainer-page-store.js";
 import type { WindowPlanner } from "./window-plan.js";
 
@@ -74,6 +74,29 @@ export function withoutNames(text: string, names: readonly string[]): string {
     .replace(/[^\s"'()<>,;]+/g, (word) =>
       looksLikeName(word) ? "[file]" : word,
     );
+}
+
+/** Only trainer switches belong in the log. Decode before checking names,
+ *  and discard the whole value if even part of it names a file. */
+function switches(search: string, names: readonly string[]): string {
+  const parts: string[] = [];
+  for (const [key, value] of new URLSearchParams(search)) {
+    if (
+      key !== "trainer" &&
+      key !== "positions" &&
+      !Object.hasOwn(PHONE_VALUES, key)
+    )
+      continue;
+    const safe = withoutNames(value, names);
+    const shown =
+      safe !== value || looksLikeName(value) || isAddress(value)
+        ? "[file]"
+        : /^(?:phone|gpu|exact|[0-9]+)$/.test(safe)
+          ? safe
+          : "[redacted]";
+    parts.push(`${key}=${shown}`);
+  }
+  return parts.length === 0 ? "none" : `?${parts.join("&")}`;
 }
 
 /** How long one figure of the speed row covers, at least (ms). */
@@ -297,6 +320,8 @@ function recordStretch(
 }
 
 export interface RunRecorderDeps {
+  readonly date: () => Date;
+  readonly search: string;
   readonly log: RunLog;
   /** A clock in ms. */
   readonly now: () => number;
@@ -352,7 +377,10 @@ export function createRunRecorder(deps: RunRecorderDeps) {
       ): Promise<SplatInputsRead> => {
         const t0 = now();
         const names = file instanceof File ? [file.name] : [];
-        log.begin();
+        log.begin([
+          `started: ${deps.date().toString().split(" (")[0]}`,
+          `switches: ${switches(deps.search, names)}`,
+        ]);
         log.line(`reading a zip of ${formatFileSize(file.size)}`);
         const refused = (reason: string): void => {
           // This one lists the zip's folders, which can name places.

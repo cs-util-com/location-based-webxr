@@ -10,6 +10,7 @@ import {
   tapFinish,
 } from "./ar-fakes.js";
 import { E2E_QR_ARCHIVE, E2E_QR_TEXT } from "./qr-fixture.mjs";
+import { FRAME_MS } from "./camera-frames.js";
 
 /**
  * The automatic move of a stored code, end to end: the system decides by
@@ -130,7 +131,7 @@ async function walkUnderShiftedGps(page, order = "gps-first") {
         await lookAtTheCode(page);
         return page.getByTestId("setup-status").textContent();
       },
-      { timeout: 15000 },
+      { timeout: 15000, intervals: [FRAME_MS] },
     )
     .toMatch(
       order === "gps-first"
@@ -198,11 +199,35 @@ test("a code seen 36 m from its saved spot after a reliable walk is moved at the
   expect(level.qr.spots.copies ?? []).toEqual([]);
 });
 
+/**
+ * The codes record of the fixture tour's draft on the disk, as text; "" while
+ * there is none, because `expect.poll` does not retry through a throw.
+ */
+function draftCodes(page) {
+  return page.evaluate(async (url) => {
+    try {
+      const root = await navigator.storage.getDirectory();
+      const drafts = await root.getDirectoryHandle("drafts");
+      const dir = await drafts.getDirectoryHandle(encodeURIComponent(url));
+      const file = await dir.getFileHandle("codes.blob");
+      return await (await file.getFile()).text();
+    } catch (error) {
+      if (/** @type {Error} */ (error).name === "NotFoundError") return "";
+      throw error;
+    }
+  }, E2E_QR_ARCHIVE);
+}
+
 test("the moved spot survives a reload: the draft restores it and the Finish writes it", async ({
   page,
 }) => {
   await openFixtureTour(page);
   await walkUnderShiftedGps(page);
+  // The move is written to the disk after the visit's end: a page that goes
+  // before that keeps the old spot, which is not what this test is about.
+  await expect
+    .poll(() => draftCodes(page), { timeout: 10000 })
+    .toContain("previous");
 
   // The crash.
   await page.reload();

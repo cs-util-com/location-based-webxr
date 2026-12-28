@@ -4,11 +4,11 @@ import { expect, test } from "@playwright/test";
 import {
   forceTrackingReady,
   installTourViewerArFakes,
-  lockFixtureCode,
   reportArTracking,
   seedAlignment,
   standAt,
 } from "./ar-fakes.js";
+import { lockFixtureCode } from "./camera-frames.js";
 
 /**
  * A station's story blocks in the world (station blocks plan B2b), end to

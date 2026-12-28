@@ -6,6 +6,7 @@ import {
   Uint8ArrayWriter,
   ZipReader,
 } from "@zip.js/zip.js";
+import { onEveryScreen } from "./every-screen.js";
 
 /** The pinned sift.js URL the page imports (kept in step with method-sift.ts). */
 const SIFT_URL =
@@ -1178,20 +1179,19 @@ test("the feature matching cockpit holds a light shot whose light did not change
  * taller fonts of other systems (about 30 px). Below 360 px of height the
  * dock alone scrolls, the big button still on screen without scrolling.
  */
-for (const vp of [
+const DOCK_SCREENS = [
   { width: 412, height: 915 },
   { width: 360, height: 740 },
   { width: 915, height: 412 },
   { width: 800, height: 360 },
   { width: 800, height: 300 },
   { width: 880, height: 790 },
-]) {
-  test(`the cockpit dock fits ${String(vp.width)}x${String(vp.height)}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize(vp);
-    await routeNetwork(page, fulfillSift);
-    await openCockpit(page);
+];
+test("the cockpit dock fits every screen", async ({ page }) => {
+  await page.setViewportSize(DOCK_SCREENS[0]);
+  await routeNetwork(page, fulfillSift);
+  await openCockpit(page);
+  await onEveryScreen(page, DOCK_SCREENS, async (vp) => {
     const m = await page.evaluate(() => {
       const box = (/** @type {string} */ sel) => {
         const r = /** @type {Element} */ (
@@ -1313,7 +1313,7 @@ for (const vp of [
       expect(details.bottom + 30).toBeLessThanOrEqual(vp.height);
     }
   });
-}
+});
 
 /**
  * Dims the fake camera and waits for two frames of the flat mode's video.
@@ -1690,6 +1690,8 @@ test("the flat target capture keeps the photos when the zip fails, and attaches 
   await routeNetwork(page, fulfillSift);
   await fakeCamera(page);
   await page.setViewportSize(FLAT_VIEWPORTS[0]);
+  // The countdown itself is the test's above; here its seconds are moved on.
+  await page.clock.install();
   await page.goto("/feature-match-check.html?ui=cockpit");
   await expect(page.locator("#log")).toContainText("ready");
   await openFlat(page);
@@ -1707,6 +1709,8 @@ test("the flat target capture keeps the photos when the zip fails, and attaches 
   const shoot = page.locator("#flat-shoot");
   await expect(shoot).toBeEnabled();
   await shoot.click();
+  await expect(page.locator("#flat-countdown")).toBeVisible();
+  await page.clock.runFor(3000);
   await expect(page.locator("#flat-state")).toHaveText(
     "reference taken, 320x240",
     AFTER_COUNTDOWN,
@@ -1719,6 +1723,8 @@ test("the flat target capture keeps the photos when the zip fails, and attaches 
   ]);
   await page.locator("#flat-accept").click();
   await shoot.click();
+  await expect(page.locator("#flat-countdown")).toBeVisible();
+  await page.clock.runFor(3000);
   await expect(page.locator("#flat-state")).toHaveText(
     "taken: w40-t0 q1: full light, bin b1",
     AFTER_COUNTDOWN,
@@ -1754,6 +1760,8 @@ test("the flat target capture keeps the photos when the zip fails, and attaches 
   // A shot taken after the zip was made makes it stale: its Save link goes
   // and Download counts the new shot, so the zip saved holds every photo.
   await shoot.click();
+  await expect(page.locator("#flat-countdown")).toBeVisible();
+  await page.clock.runFor(3000);
   await expect(page.locator("#flat-state")).toHaveText(
     /^taken: w40-t0 q2/,
     AFTER_COUNTDOWN,
@@ -2663,7 +2671,7 @@ test("the guided measure sheet runs the synthetic pair", async ({ page }) => {
  * scrolling (a phone on its side once clipped its steps), and the page
  * never scrolls sideways.
  */
-for (const vp of [
+const RUN_SCREENS = [
   {
     width: 412,
     height: 915,
@@ -2701,16 +2709,15 @@ for (const vp of [
     button: 76,
     split: 12,
   },
-]) {
-  test(`the guided run screen fits ${String(vp.width)}x${String(vp.height)}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: vp.width, height: vp.height });
-    await routeNetwork(page, fulfillSift);
-    await fakeCamera(page);
-    await page.goto("/feature-match-check.html");
-    await page.locator("#g-intro-start").click();
-    await expect(page.locator("#g-cam-wait")).toBeHidden();
+];
+test("the guided run screen fits every screen", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await routeNetwork(page, fulfillSift);
+  await fakeCamera(page);
+  await page.goto("/feature-match-check.html");
+  await page.locator("#g-intro-start").click();
+  await expect(page.locator("#g-cam-wait")).toBeHidden();
+  await onEveryScreen(page, RUN_SCREENS, async (vp) => {
     const m = await page.evaluate(() => {
       const box = (/** @type {string} */ sel) => {
         const e = /** @type {Element} */ (document.querySelector(sel));
@@ -2763,7 +2770,7 @@ for (const vp of [
     expect(steps.bottom).toBeLessThanOrEqual(card.bottom + 0.5);
     expect(m.scrollW).toBeLessThanOrEqual(vp.width);
   });
-}
+});
 
 /**
  * Why this test matters: the phone measures the stored PNG of a shot, not

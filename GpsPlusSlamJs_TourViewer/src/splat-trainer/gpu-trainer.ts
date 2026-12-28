@@ -362,6 +362,7 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
             else events.onPreview(data.picture);
           } else if (data.type === "note") {
             const { note } = data;
+            if (note.kind === "positions-dropped") corrected = undefined;
             if (note.kind === "trained" && note.done > 0) {
               steps = {
                 stepsS: (note.seconds * note.planned) / note.done,
@@ -373,7 +374,14 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
             const r = data.result;
             resolve({
               outcome: r.outcome,
-              metrics: r.metrics,
+              metrics:
+                r.metrics === null
+                  ? null
+                  : {
+                      ...r.metrics,
+                      positions:
+                        corrected === undefined ? "recorded" : "corrected",
+                    },
               trainingS: r.trainingS,
               ...(steps === null
                 ? {}

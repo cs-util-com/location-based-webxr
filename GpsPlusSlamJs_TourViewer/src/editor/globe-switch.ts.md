@@ -55,6 +55,9 @@ tuned by eye: the globe's visibility rule
   them); `osmGainMode=compress` compresses its luma, the A/B that lowers
   them (the measurement above was taken in that mode). Anything but
   exactly "compress" reads as "flat".
+- `clouds3d=before` - the volume clouds in the look before the soft light and
+  the streaks of ice (`GlobeViewCloudsOptions.before`), to compare the two on
+  one device. Any other value, or none, draws today's.
 - `cloudShadow` - default 0.3, range 0-1: the clouds' shadow strength,
   the shell's own on the relief and the ground's soft one from orbit
   (`GlobeViewCloudsOptions.shadow`); the lab's 0.5 and 0.6 darkened the
