@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The jets of fountains as one `THREE.Points`: 110 drops per jet that fly up from
+The jets of fountains as one `THREE.Points`: 160 drops per jet that fly up from
 its foot and fall back in a parabola.
 
 ## Public API

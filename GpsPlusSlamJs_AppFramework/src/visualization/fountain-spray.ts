@@ -20,16 +20,16 @@ import { mulberry32 } from '../utils/mulberry32.js';
 const GRAVITY = 9.81;
 
 /** Drops in one jet. */
-export const DROPS_PER_JET = 110;
+export const DROPS_PER_JET = 160;
 
 /** How far a drop lands from the foot at most, as a share of the height. */
 const SPREAD = 0.32;
 
 /** A drop's width at the foot and what it gains until it lands, metres. */
-const DROP_M = 0.05;
-const DROP_GROWS_M = 0.11;
+const DROP_M = 0.07;
+const DROP_GROWS_M = 0.12;
 
-const OPACITY = 0.6;
+const OPACITY = 0.8;
 
 /** The foot of a jet in the scene (y up) and how high it rises, metres. */
 export interface SprayJet {
@@ -190,7 +190,8 @@ function sprayGeometry(jets: readonly SprayJet[]): THREE.BufferGeometry {
         [
           (i + random()) / DROPS_PER_JET,
           2 * Math.PI * random(),
-          Math.sqrt(random()),
+          // Closer round the middle: a jet is a column that frays.
+          random(),
           heightM * (0.75 + 0.25 * random()),
         ],
         at * 4
