@@ -220,11 +220,26 @@ Asks for one more cell of the city, between two updates.
 - Reply: `CityPart.markings?` echoes it (absent means `true`).
 - `MeshBuildChoices.markings` names it in every failed build.
 
+## `nightStreets`
+
+- Request: `update.request.nightStreets?` and `cityPart.request.nightStreets?`
+  - whether the build brings what is lit at night. Omitted means `false`. Part of
+    the build key.
+- Reply: each road chunk's `glow` and the part's `streetLights` (x, y, z and
+  strength per light, `buildStreetLights`); both absent unless asked for, both
+  moved, not copied.
+
 ## `tagSoftening`
 
 - Request: `update.request.tagSoftening?` - how far mapped building colours
   are pulled into the look, 0 to 1; omitted means the scheme's own value. It
   comes from the link and never changes in a session, so no reply echoes it.
+
+## `windows`
+
+- Request: `update.request.windows?` - whether to work out where the windows of
+  the buildings are (`CityOptions.wallFronts`); omitted means not. From the
+  link, so it never changes in a session and no reply echoes it.
 
 ## `inventedRoofs`
 

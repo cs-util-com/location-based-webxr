@@ -124,9 +124,10 @@ None. Entry point only, loaded by `index.html`.
   So `index.html` hides the box, and the render-distance slider with it, while
   `data-world` says that the globe loads or draws; both are there when it
   failed and with `world=off`.
-- **The building shadows** are off by default. **`?cityShadows=`** seeds
-  the store's choice at boot (`parseCityShadows`: `1` or `on` for `auto`,
-  or a tier; an unknown value warns once and stays off).
+- **The building shadows** are on by default on a computer and off on a
+  phone. **`?cityShadows=`** seeds the store's choice at boot
+  (`parseCityShadows`: `1` or `on` for `auto`, a tier, or `off`; an unknown
+  value warns once and opens the device's default).
   `followCityShadows` (`city-shadows.ts`) calls `buildingView.setCityShadows`
   with `selectEffectiveShadowTier` for the device class (a coarse pointer is
   a phone, as for the woods governor), only when that tier changes: a
@@ -275,7 +276,13 @@ None. Entry point only, loaded by `index.html`.
 - **`?furniture=off`** boots the street furniture layer off
   (`initialLayers`); a read-only boot override like `?roofs=off`. The status
   line counts the built lamps and bollards as `N furniture`.
-- **The woods governor knobs:** `?woodsauto=off`, `?treeform=trunk` and
+- **Four trials of the light around the city, off without their keys:** `?cityhaze=` and
+  `?fartown=` (`surroundingsAtBoot`) make the `CitySurroundings` that the view and
+  the globe are given and that `drawCity` hands the placed city; `?streetlight=`
+  (`streetLightAtBoot`) makes the `NightStreets` for the view and sends
+  `nightStreets` with every build request; `?nightbase=` (`nightBaseAtBoot`) makes
+  the `NightBase` for the view and the globe.
+- **The woods governor knobs:** `?woodsauto=off`, `?treeform=` and
   `?perf=1`, read once by `readWoodsKnobs` (`woods-readout.ts`) with whether
   the pointer is coarse; auto and perf go to `BuildingView`, the tree form
   into the render context. Read-only boot overrides with no app control.

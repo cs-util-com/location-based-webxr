@@ -1,0 +1,128 @@
+import * as THREE from "three";
+import { STREET_LIGHT_STRIDE } from "osm-h3";
+import { ROAD_GLOW_ATTRIBUTE } from "osm-h3/three";
+import { describe, expect, it } from "vitest";
+
+import type { PlacedCity } from "./held-city.js";
+import {
+  createNightStreets,
+  streetLightAtBoot,
+  streetLightShare,
+} from "./night-streets.js";
+
+type Shader = THREE.WebGLProgramParametersWithUniforms;
+
+const part = (lights: number[] | undefined, shift = { x: 0, y: 0, up: 0 }) => ({
+  part: {
+    ...(lights === undefined ? {} : { streetLights: new Float32Array(lights) }),
+  },
+  shift,
+  held: true,
+});
+const city = (...parts: ReturnType<typeof part>[]) =>
+  ({ parts }) as unknown as PlacedCity;
+
+/** A road as the library makes it with a glow, and one without. */
+const road = (glows: boolean) => {
+  const geometry = new THREE.BufferGeometry();
+  if (glows) {
+    geometry.setAttribute(
+      ROAD_GLOW_ATTRIBUTE,
+      new THREE.BufferAttribute(new Uint8Array(3), 1, true),
+    );
+  }
+  return new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
+};
+
+describe("streetLightAtBoot", () => {
+  // WHY THIS TEST MATTERS. A trial: without the key neither the worker builds
+  // the lights nor the page a draw call for them.
+  it("is nothing without a strength above 0", () => {
+    for (const search of ["", "?streetlight=0", "?streetlight=off"]) {
+      expect(streetLightAtBoot(search), search).toBeUndefined();
+    }
+    expect(streetLightAtBoot("?streetlight=1")).toBe(1);
+    expect(streetLightAtBoot("?streetlight=50")).toBe(4);
+  });
+});
+
+describe("streetLightShare", () => {
+  // WHY: lamps go on at dusk. By day a lit road would be a colour error.
+  it("is 0 by day and 1 from civil twilight on", () => {
+    const at = (deg: number) =>
+      streetLightShare(Math.sin((deg * Math.PI) / 180));
+    expect(at(30)).toBe(0);
+    expect(at(0)).toBe(0);
+    expect(at(-3)).toBeGreaterThan(0);
+    expect(at(-3)).toBeLessThan(1);
+    expect(at(-6)).toBe(1);
+    expect(at(-50)).toBe(1);
+  });
+});
+
+describe("createNightStreets", () => {
+  // WHY THIS TEST MATTERS. All cells' lights are one object, so the whole city
+  // costs one draw call, and a part that was built in an older frame stands
+  // where its houses stand.
+  it("draws every part's lights as one object, moved with their parts", () => {
+    const made = createNightStreets(1);
+    made.setSunHeight(-1);
+    const root = new THREE.Group();
+    made.setCity(
+      city(
+        part([1, 6, 2, 1]),
+        part(undefined),
+        part([1, 6, 2, 0.5, 3, 6, 4, 0.4], { x: 10, y: 20, up: 3 }),
+      ),
+      root,
+    );
+    const { geometry } = made.lights;
+    const at = geometry.getAttribute("position");
+    expect(geometry.drawRange.count).toBe(3);
+    expect([at.getX(1), at.getY(1), at.getZ(1)]).toEqual([11, 9, -18]);
+    expect(geometry.getAttribute("strength").getX(1)).toBeCloseTo(0.5);
+    expect(STREET_LIGHT_STRIDE).toBe(4);
+    expect(made.lights.visible).toBe(true);
+    made.setCity(city(), root);
+    expect(made.lights.visible).toBe(false);
+    made.dispose();
+  });
+
+  // WHY: by day the lights must cost nothing, not one empty draw call.
+  it("hides the lights by day", () => {
+    const made = createNightStreets(1);
+    made.setCity(city(part([1, 6, 2, 1])), new THREE.Group());
+    made.setSunHeight(0.5);
+    expect(made.lights.visible).toBe(false);
+    made.setSunHeight(-0.5);
+    expect(made.lights.visible).toBe(true);
+    made.dispose();
+  });
+
+  // WHY: a road built without the glow has no attribute to read; patched, it
+  // would glow by whatever the driver gives for a missing one.
+  it("patches the roads that carry a glow, once", () => {
+    const made = createNightStreets(2);
+    const root = new THREE.Group();
+    const lit = road(true);
+    const plain = road(false);
+    root.add(lit, plain);
+    made.setCity(city(part([1, 6, 2, 1])), root);
+    const key = lit.material.customProgramCacheKey();
+    expect(key).toContain("night-streets");
+    expect(plain.material.customProgramCacheKey()).not.toContain(
+      "night-streets",
+    );
+    made.setCity(city(part([1, 6, 2, 1])), root);
+    expect(lit.material.customProgramCacheKey()).toBe(key);
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    const shader = { uniforms: {}, vertexShader, fragmentShader } as Shader;
+    lit.material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    expect(shader.fragmentShader).toContain("totalEmissiveRadiance +=");
+    made.setSunHeight(0.5);
+    expect(shader.uniforms["streetGlow"]!.value).toBe(0);
+    made.setSunHeight(-0.5);
+    expect(shader.uniforms["streetGlow"]!.value).toBeGreaterThan(0);
+    made.dispose();
+  });
+});

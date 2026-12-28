@@ -34,6 +34,10 @@
   `readPhotoPositions` for `photo-positions/1.json`, the file of a recording's zip
   that keeps corrected photo positions and their lens. The reader takes a file from
   anywhere and refuses in words, never by throwing.
+- **`visualization/atmosphere/haze-ground-layer`** (deep import): a low haze over
+  the ground beyond an edge that a map of distances gives, for a drawn city that
+  ends; `AtmosphereHazeOptions.groundLayer` takes it. Without it the haze's
+  shader is unchanged.
 - **`storage/capped-response-body`** (deep import): `readResponseBodyCapped`, for an
   app that reads a public data service.
 - **`geo/approx-distance`**: `approxDistanceMetres` in a module of its own, for a
@@ -126,6 +130,9 @@
 
 ### Fixed
 
+- **`createTwoMapSunShadow` no longer turns a scene black at night**: a page
+  opened with the sun below the floor had shadow-casting lights without a
+  map, and WebGL refused every draw of a lit material.
 - **A broken camera position no longer opens the mesh window** at the start and
   after a `clear`: a depth feed kept the pose of every sample, so one without a
   finite position replaced a usable one that came while the refresh throttle was

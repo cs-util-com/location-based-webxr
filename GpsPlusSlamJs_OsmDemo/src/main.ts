@@ -91,6 +91,7 @@ import {
 } from "./light-settings.js";
 import { chooseSunDriver, clockInstant, timelapseSpan } from "./sun-driver.js";
 import { createSunFollow } from "./sun-follow.js";
+import { lightWindows, windowsAtBoot } from "./city-windows.js";
 import { describeDrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { fallbackBuildingsNote } from "./fallback-note.js";
 import { readWoodsKnobs } from "./woods-readout.js";
@@ -219,6 +220,17 @@ import { ROUTE_LIFT_M } from "./layer-order.js";
 import { latestOnly } from "./latest-only.js";
 import { fetchLandAhead } from "./world-land-ahead.js";
 import { createWorldTrial, type WorldTrial } from "./world-trial.js";
+import {
+  createNightBase,
+  nightBaseAtBoot,
+  type NightBase,
+} from "./night-base.js";
+import { createNightStreets, streetLightAtBoot } from "./night-streets.js";
+import {
+  createCitySurroundings,
+  surroundingsAtBoot,
+  type CitySurroundings,
+} from "./city-surroundings.js";
 import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
 import {
@@ -574,6 +586,11 @@ async function main(): Promise<void> {
             dateBootInstant)
           : dateBootInstant;
 
+  // A coarse pointer is a phone: the building shadows' device class, the trees'
+  // form, the woods governor and the pixel ratio cap go by it.
+  const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const shadowDevice = coarsePointer ? "phone" : "desktop";
+
   const { store, actions, subscribe, onDataFailed } = createDemoStore({
     start,
     category: categorySelect.value,
@@ -588,8 +605,9 @@ async function main(): Promise<void> {
     // the roofs: the light dialog's box changes it, never the link.
     ambientOcclusion:
       new URLSearchParams(window.location.search).get("ao") !== "off",
-    // THE BUILDING SHADOWS (?cityShadows=1, a tier, or auto); off when absent.
-    cityShadows: parseCityShadows(window.location.search),
+    // THE BUILDING SHADOWS (?cityShadows=1, a tier, auto or off); when absent
+    // on for a computer, off for a phone.
+    cityShadows: parseCityShadows(window.location.search, shadowDevice),
     // THE LINK'S SCHEME; unknown names open the default with one warning.
     colourScheme: resolveLookChoice(
       new URLSearchParams(window.location.search).get("scheme"),
@@ -686,19 +704,31 @@ async function main(): Promise<void> {
   /** The forests follow the camera target; a forward reference alike. */
   let followForests: (view: CameraView) => void = () => undefined;
 
-  // THE WOODS GOVERNOR'S KNOBS (?woodsauto=off, ?treeform=trunk, ?perf=1,
+  // THE WOODS GOVERNOR'S KNOBS (?woodsauto=off, ?treeform=, ?perf=1,
   // ?forestdensity=, ?forestnear=, ?forestfar=, ?forestreach=,
   // ?trees=, ?treedetail=),
   // read-only boot overrides with no app control: read once here, never
   // written back. The governor runs only on a coarse pointer (a phone), which
   // also lowers the default pixel ratio cap.
-  const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
   const woodsKnobs = readWoodsKnobs(window.location.search, coarsePointer);
   const waterLook = waterLookAtBoot(window.location.search, {
     coarsePointer,
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
       .matches,
   });
+  // THE LAND AROUND THE CITY, two trials a link asks for (?cityhaze=,
+  // ?fartown=); without them nothing of it is built.
+  const aroundCity = surroundingsAtBoot(window.location.search);
+  const surroundings =
+    aroundCity === undefined ? undefined : createCitySurroundings(aroundCity);
+  // THE STREETS AT NIGHT, a trial too (?streetlight=<strength>).
+  const streetLight = streetLightAtBoot(window.location.search);
+  const nightLights =
+    streetLight === undefined ? undefined : createNightStreets(streetLight);
+  // A BASE LIGHT AT NIGHT, a trial too (?nightbase=<strength>).
+  const baseLight = nightBaseAtBoot(window.location.search);
+  const nightBase =
+    baseLight === undefined ? undefined : createNightBase(baseLight);
   const buildingView = new BuildingView({
     container: el("scene"),
     initialSun: sunAnglesAt(sunBootInstant, bootPlace),
@@ -723,6 +753,9 @@ async function main(): Promise<void> {
     stencil: worldShown,
     // The world view's haze takes the mean air along the line of sight.
     hazeAlongView: worldShown,
+    nightStreets: nightLights,
+    nightBase,
+    surroundings,
     onCameraMove: (view) => {
       reportCameraView(view);
       followForests(view);
@@ -897,12 +930,8 @@ async function main(): Promise<void> {
     writeLight(lightUrl, value);
   }, LIGHT_URL_SAMPLE_MS);
   const lightOpen = el("light-open");
-  // The building shadows' device class (a coarse pointer is a phone, as for
-  // the woods governor) and the choice the switch turns on: the link's tier
-  // when it named one (a forced tier for testing), else `auto`.
-  const shadowDevice = window.matchMedia("(pointer: coarse)").matches
-    ? "phone"
-    : "desktop";
+  // The choice the building shadows' switch turns on: the link's tier when it
+  // named one (a forced tier for testing), else `auto`.
   const bootShadows = selectCityShadows(store.getState());
   const shadowOn = bootShadows === "off" ? "auto" : bootShadows;
   // THE DRAW-DISTANCE READOUT, painted from the camera and the fog, never
@@ -1029,6 +1058,15 @@ async function main(): Promise<void> {
     showLight: paintRenderDistance,
   });
   // THE LINK'S DRIVER; a hand on the time controls stops it (`moveSun`).
+  // THE WINDOWS OF THE LINK (?windows=, ?windowfade=) and their lights, which
+  // follow the sun of the store like everything else that is lit by it.
+  const cityWindows = windowsAtBoot(window.location.search);
+  if (cityWindows !== undefined) {
+    const light = (): void =>
+      lightWindows(cityWindows, selectSun(store.getState()));
+    light();
+    store.subscribe(light);
+  }
   sunFollow.start(sunDriver);
   const moveSun = (next: number) => sunFollow.moveSun(next);
   showSunControl();
@@ -1686,6 +1724,7 @@ async function main(): Promise<void> {
     }
   };
   const tagSoftening = tagSofteningAtBoot(window.location.search);
+  const nightStreets = () => nightLights !== undefined;
   /**
    * What a build of the city depends on, read when a request is posted: the
    * refresh and the loop that asks for the owed cells send the same, so two
@@ -1717,6 +1756,10 @@ async function main(): Promise<void> {
     detail: () => (arSession === undefined ? cityDetail : NO_CITY_DETAIL),
     // THE LINK'S SOFTENING of mapped colours (?tagsoft=), read once at boot.
     tagSoftening: () => tagSoftening,
+    nightStreets,
+    // THE WINDOWS (?windows=), not in AR: its buildings wear another material.
+    windows: () =>
+      cityWindows !== undefined && arSession === undefined ? true : undefined,
     // THE WORKER'S MEMORY travels only for the perf log (`perf=1`).
     reportMemory: () => woodsKnobs.perf,
   };
@@ -1872,6 +1915,8 @@ async function main(): Promise<void> {
           water: cityChoices.water(),
           detail: cityChoices.detail(),
           ...(tagSoftening === undefined ? {} : { tagSoftening }),
+          nightStreets: nightStreets(),
+          ...(cityChoices.windows() === true ? { windows: true } : {}),
           reportMemory: cityChoices.reportMemory(),
         },
         { signal },
@@ -3657,8 +3702,10 @@ async function main(): Promise<void> {
       // same thing would differ one day, and silently, because each view
       // stays consistent with itself.
       const scale = scaleFor(snapshot);
+      const placed = placedCity(city, cityPlacementNow());
+      surroundings?.setCity(placed, enuFrameAt(anchors.origin));
       mesh = buildingView.render(
-        placedCity(city, cityPlacementNow()),
+        placed,
         city.ground?.tint,
         meshLayerSelection(layers),
         {
@@ -3667,6 +3714,7 @@ async function main(): Promise<void> {
             return (r << 16) | (g << 8) | b;
           },
           treeForm: woodsKnobs.treeForm,
+          ...(cityWindows === undefined ? {} : { windows: cityWindows }),
         },
       );
     } else if (!wantsMeshLayers) {
@@ -4381,6 +4429,8 @@ async function main(): Promise<void> {
         anchor: () => anchors.origin,
         sunMs: () => selectSun(store.getState()).instantMs,
         coarsePointer,
+        surroundings,
+        nightBase,
         liveClouds: liveCloudsAtBoot(window.location.search),
         savesData: savesData(navigator),
       });
@@ -4463,6 +4513,8 @@ function openWorld(options: {
   readonly anchor: () => LatLng;
   readonly sunMs: () => number;
   readonly coarsePointer: boolean;
+  readonly surroundings: CitySurroundings | undefined;
+  readonly nightBase: NightBase | undefined;
   readonly liveClouds: boolean;
   readonly savesData: boolean;
 }): WorldTrial {

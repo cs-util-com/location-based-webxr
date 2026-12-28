@@ -56,6 +56,7 @@ import {
   type LookMix,
   type LookObjectOptions,
   type TreeObjectOptions,
+  type WallWindows,
 } from "osm-h3/three";
 
 import { RENDER_ORDER, groundLift } from "./layer-order.js";
@@ -197,8 +198,8 @@ export interface MeshLayerContext {
    */
   readonly plateColour?: number;
   /**
-   * How every tree is drawn, mapped and invented alike (`?treeform=trunk`,
-   * a read-only boot knob in `url-state.ts`). Absent means the library's
+   * How every mapped tree is drawn (`?treeform=`, a read-only boot knob in
+   * `woods-readout.ts`, by default by device). Absent means the library's
    * default, the crown-only form.
    */
   readonly treeForm?: TreeForm;
@@ -208,6 +209,8 @@ export interface MeshLayerContext {
    * scheme (and set by `drawMeshLayers`, never by a caller's context).
    */
   readonly looks?: LookMix;
+  /** The windows to draw on the buildings (`city-windows.ts`), if any. */
+  readonly windows?: WallWindows;
 }
 
 /**
@@ -388,7 +391,10 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
     // flat, roughness 0.55, `userData.solid` for picking and the material's
     // `neutralSurface` for the noon brightening. Its header carries why.
     build: (mesh, context) =>
-      buildingObjects(mesh.buildings, lookOptions(context)),
+      buildingObjects(mesh.buildings, {
+        ...lookOptions(context),
+        ...(context.windows === undefined ? {} : { windows: context.windows }),
+      }),
     counters: (mesh) => ({
       volumes: mesh.volumes,
       parts: mesh.parts,

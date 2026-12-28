@@ -59,6 +59,7 @@ import {
   type RailTrackPart,
 } from "./rail-tracks.js";
 import { buildRoadMarkings } from "./road-markings.js";
+import { streetGlow } from "./street-light.js";
 import { roadGroundIndex, type RoadGround } from "./road-surface.js";
 import {
   ROAD_RANK_STEP_M,
@@ -98,6 +99,7 @@ import {
   type FurniturePlacement,
 } from "./street-furniture.js";
 import { buildTrees, type TreePlacement } from "./trees.js";
+import { wallFronts } from "./wall-fronts.js";
 
 export { MAX_CITY_LOOKS } from "./colour-scheme.js";
 
@@ -222,6 +224,12 @@ export interface CityOptions {
    * already draws benches and bins. RangeError for an unknown kind.
    */
   readonly furniture?: readonly FurnitureKind[];
+  /**
+   * Also work out where the windows of every building are
+   * (`MeshChunk.wallFronts`), for a renderer that draws them on the walls.
+   * Default false: twelve bytes per vertex that nothing else reads.
+   */
+  readonly wallFronts?: boolean;
 }
 
 /**
@@ -233,7 +241,9 @@ export interface CityOptions {
  * scheme's `markings` colour, over every road class) and the pedestrian areas
  * (`buildPedestrianAreas`, in their class colour, under every path); false
  * draws none of them. `tracks` (default true): also the railway tracks in use
- * (`buildRailTracks`), in the scheme's `trackBed` and `trackRail`.
+ * (`buildRailTracks`), in the scheme's `trackBed` and `trackRail`. `glow`
+ * (default false): also each vertex's glow at night by its road's class
+ * (`streetGlow`), as the chunks' `glow`.
  */
 export type CityRoadOptions = Pick<
   BuildRoadsOptions,
@@ -246,6 +256,7 @@ export type CityRoadOptions = Pick<
    * scheme's `sidewalk` colour, under every road. Default false.
    */
   readonly pavements?: boolean;
+  readonly glow?: boolean;
 };
 
 /** What `buildCity` returns. */
@@ -392,6 +403,15 @@ export function buildCity(
   // so a podium and its tower stay one colour too, also when another build
   // draws the tower.
   const tallestByKey = tallestVolumeByKey(knownVolumes);
+  const fronts =
+    options.wallFronts === true
+      ? wallFronts({
+          known: knownVolumes,
+          drawn: volumes,
+          tagsByKey,
+          latitudeDeg: ground.frame.origin.lat,
+        })
+      : undefined;
   // The building's colour for its pieces that have none, for a scheme that
   // reads the mapped colours as house colours.
   const colourOfBuilding = buildingColourTags(knownVolumes, tagsByKey);
@@ -430,6 +450,7 @@ export function buildCity(
         );
       return {
         mesh: volume.mesh,
+        fronts: fronts?.get(volume),
         roofVertexRanges: volume.roofVertexRanges,
         ...paint(colours),
         ...(looks === undefined ? {} : { looks: looks.map(paint) }),
@@ -439,6 +460,7 @@ export function buildCity(
       const tags = tagsByKey.get(barrier.feature) ?? {};
       return {
         mesh: barrier.mesh,
+        fronts: undefined,
         // A barrier has no roof block: it is all wall, in its own muted kind
         // colour, not a building's. Only a fountain has a second colour, its
         // water's.
@@ -477,6 +499,8 @@ export function buildCity(
       looks === undefined
         ? undefined
         : (item) => buildingLooks(item, roofPaint),
+      undefined,
+      (item) => item.fronts,
     ),
   );
   const roadOptions = roadBuildOptions(options.roads, ground);
@@ -493,6 +517,8 @@ export function buildCity(
           markings: roadPartOn(options.roads, "markings"),
           tracks: roadPartOn(options.roads, "tracks"),
           pavements: pavementsOn(options.roads),
+          glow:
+            typeof options.roads === "object" && options.roads.glow === true,
           streets: options.streets ?? [],
         });
   const furniture = cityFurniture(all, ground, options, inside).filter(
@@ -849,6 +875,7 @@ function cityRoads(
     readonly markings: boolean;
     readonly tracks: boolean;
     readonly pavements: boolean;
+    readonly glow: boolean;
     readonly streets: readonly OsmFeature[];
   },
 ): CityRoads {
@@ -970,32 +997,39 @@ function cityRoads(
       return {
         mesh: item.mesh,
         colourIn: (scheme: CityColourScheme) => roadColour(tags, scheme),
+        glow: streetGlow(tags),
       };
     }),
     // ONE COLOUR for the whole bridge, whichever way brings a piece.
     ...[...surfaces, ...walls].map((mesh) => ({
       mesh,
       colourIn: (scheme: CityColourScheme) => roadColour({}, scheme),
+      glow: 0,
     })),
     ...mouths.flatMap(({ frame, dark }) => [
       {
         mesh: frame,
         colourIn: (scheme: CityColourScheme) => roadColour({}, scheme),
+        glow: 0,
       },
-      { mesh: dark, colourIn: () => TUNNEL_DARK_RGB },
+      { mesh: dark, colourIn: () => TUNNEL_DARK_RGB, glow: 0 },
     ]),
     ...pavements.map(({ mesh }) => ({
       mesh,
       colourIn: (scheme: CityColourScheme) => scheme.sidewalk,
+      glow: 0,
     })),
     ...zebras.map((zebra) => ({
       mesh: zebra.mesh,
       colourIn: (scheme: CityColourScheme) => scheme.markings,
+      // On the glowing road under it: a dark stripe would read as a gap.
+      glow: MARKING_GLOW,
     })),
     ...tracks.map(({ mesh, part }) => ({
       mesh,
       colourIn: (scheme: CityColourScheme) =>
         part === "bed" ? scheme.trackBed : scheme.trackRail,
+      glow: 0,
     })),
   ];
   return {
@@ -1010,6 +1044,7 @@ function cityRoads(
       looks === undefined
         ? undefined
         : (item) => looks.map((scheme) => ({ colour: item.colourIn(scheme) })),
+      context.glow ? (item) => item.glow : undefined,
     ),
     roadCount: ribbons.length,
     zebraStripeCount: zebras.reduce((sum, z) => sum + z.stripeCount, 0),
@@ -1017,6 +1052,9 @@ function cityRoads(
     trackCount: tracks.filter(({ part }) => part === "rails").length,
   };
 }
+
+/** The glow of the paint on a road: between a side street's and a main road's. */
+const MARKING_GLOW = 0.6;
 
 /** The least a bridge's surface is over a street it covers, metres. */
 const HEADROOM_M = 2;

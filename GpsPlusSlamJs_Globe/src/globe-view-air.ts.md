@@ -8,7 +8,7 @@
   the sun's disc, the stars and navy space: without the air the sky is
   black at noon. Reached through the package's `./view` export.
 - Public API:
-  - `mountGlobeViewAir(view, { coarsePointer, drawers?, clouds?, hazeAlongView? })`
+  - `mountGlobeViewAir(view, { coarsePointer, drawers?, clouds?, hazeAlongView?, hazeGroundLayer? })`
     returns `GlobeViewAir`. `clouds` is a `CloudsFactory`
     (`globeViewClouds(view)`, `globe-view-clouds.ts`): made with the
     drawers, then stepped, drawn and patched in the lab's order;
@@ -16,7 +16,8 @@
     scene, camera, globe, `ecefCamera()`, `frameTarget()`); `drawers` is
     a test seam (default: the real three, made for the view's renderer
     and scene; the haze sets `scene.fog` once), called with the view and
-    `{ hazeAlongView }`. `hazeAlongView` (off by default) builds the haze
+    `{ hazeAlongView }`. `hazeGroundLayer` gives the haze a low
+    layer around a city (`createGlobeHaze`'s `groundLayer`). `hazeAlongView` (off by default) builds the haze
     with the mean air density and the light along the line of sight
     (`createGlobeHaze`'s `alongView`) and the ground sky with its clamp at
     the true horizon (`createGlobeGroundSky`'s `trueHorizon`), so the far

@@ -36,6 +36,10 @@ export interface DemoCityChoices {
    * scheme's own value. A scheme that softens none ignores it.
    */
   readonly tagSoftening?: number | undefined;
+  /** Whether each road vertex carries its glow at night. */
+  readonly nightStreets?: boolean | undefined;
+  /** Whether to work out where the windows are; absent means not. */
+  readonly windows?: boolean | undefined;
 }
 
 /** The colours of a choice, with the asked strength where it softens tags. */
@@ -68,6 +72,7 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
       ...(cityGround === "pavement" || cityGround === "both"
         ? { pavements: true }
         : {}),
+      ...(choices.nightStreets === true && { glow: true }),
     },
     // THE LAND-USE TINT: rasterised over the same window, so it ends where
     // the city's data ends. Built on every desktop full pass whatever the
@@ -101,5 +106,7 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     // The obstacle index follows it (`planRoute`), so agents walk the drawn
     // city.
     inventedRoofs,
+    // THE WINDOWS only for a link that draws them: they cost bytes per vertex.
+    wallFronts: choices.windows === true,
   };
 }

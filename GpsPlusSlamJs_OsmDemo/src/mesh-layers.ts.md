@@ -199,12 +199,15 @@ buildings counter; the status line shows it beside the guessed heights.
 
 ## The tree form
 
-`MeshLayerContext.treeForm` (`?treeform=trunk`, read by `main.ts` through
-`woods-readout.ts`) reaches the `trees` row as the library's `TreeObjectOptions.form`; absent
-draws the crown-only default. The forests have their own geometry and do
+`MeshLayerContext.treeForm` (`?treeform=`, else trunks on a computer and
+crowns alone on a phone, read by `main.ts` through `woods-readout.ts`) reaches the `trees` row as the library's `TreeObjectOptions.form`; absent
+draws the library's crown-only default. The forests have their own geometry and do
 not take it. Tested in `mesh-layers.test.ts` ("the tree form").
 
 ## The time-of-day blend
+
+`MeshLayerContext.windows` (`city-windows.ts`) is handed to `buildingObjects`,
+which draws the windows of chunks that carry `wallFronts`.
 
 `drawMeshLayers(mesh, layers, context, looks?)` takes the shared `LookMix`
 when the mesh is a time-of-day build; the building and road layers are then

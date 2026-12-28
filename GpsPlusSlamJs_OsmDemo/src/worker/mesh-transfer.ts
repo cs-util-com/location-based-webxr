@@ -72,6 +72,7 @@ export function transferablesOf(
   const { mesh, graves } = near ?? {};
   return [
     ...partBuffers(parts),
+    ...parts.map((part) => part.streetLights?.buffer),
     ...(water === undefined
       ? []
       : [water.positions, water.waves, water.indices, water.blocks].map(
@@ -105,9 +106,11 @@ const partBuffers = (parts: readonly CityPart[]) =>
       // `instanceof` filter below to drop `undefined`.
       chunk.height01?.buffer,
       chunk.featureRand?.buffer,
+      chunk.wallFronts?.buffer,
       // THE LOOK COLOURS of a time-of-day build (`look-choice.ts`): one code
       // buffer per look, fresh per build and kept by nothing in the worker,
       // so moved like the geometry; copying four of them would be the
       // time-of-day build's whole extra cost on this boundary.
       ...(chunk.lookColours ?? []).map((codes) => codes.buffer),
+      chunk.glow?.buffer,
     ]);

@@ -69,8 +69,9 @@ let schemePinAdded = false;
  * An app URL with the suite's pins, each unless the URL already names it:
  * the sun date, the forests off (`forests=off`), the ground mode
  * (`ground=cpu-slope`), the city without the globe (`world=off`) and the
- * colour scheme (`scheme=today`). Under `look=app` the token goes and none of
- * the last three is added.
+ * colour scheme (`scheme=today`), and no building shadows
+ * (`cityShadows=off`). Under `look=app` the token goes and none of the last
+ * four is added.
  *
  * THE GLOBE IS OFF BY DEFAULT IN THE SUITE: most specs measure the city's own
  * frame, and the software renderer needs seconds for one frame of air and
@@ -83,6 +84,10 @@ let schemePinAdded = false;
  * them. A spec that does passes `forests=on` (any value but `off` is on) or
  * turns the switch on.
  *
+ * THE BUILDING SHADOWS ARE OFF BY DEFAULT IN THE SUITE: a computer draws them,
+ * but the bounds on brightness and colour were measured without them. The
+ * specs about them name a tier.
+ *
  * @param {string} url
  * @returns {string}
  */
@@ -94,7 +99,14 @@ export function withPinnedSunDate(url) {
   const params = parsed.searchParams;
   const appLook = takeAppLookToken(params);
   schemePinAdded = false;
-  const pinned = ["date", "forests", "ground", "world", "scheme"];
+  const pinned = [
+    "date",
+    "forests",
+    "ground",
+    "world",
+    "scheme",
+    "cityShadows",
+  ];
   if (!appLook && pinned.every((key) => params.has(key))) return url;
   if (!params.has("date")) params.set("date", SUN_PIN_DATE);
   if (!params.has("forests")) params.set("forests", "off");
@@ -126,6 +138,7 @@ function takeAppLookToken(params) {
 function addLookPins(params) {
   if (!params.has("ground")) params.set("ground", SUITE_GROUND);
   if (!params.has("world")) params.set("world", "off");
+  if (!params.has("cityShadows")) params.set("cityShadows", "off");
   if (params.has("scheme")) return;
   params.set("scheme", SUITE_SCHEME);
   schemePinAdded = true;
@@ -135,7 +148,7 @@ function addLookPins(params) {
  * A page URL's query WITHOUT the suite's pins, for assertions about the
  * app's own URL keys (`url-state.ts` keeps parameters it does not own, so
  * the pins survive every write): the sun date, the forests default, the
- * ground mode and `world` always (the app never writes them), and `scheme=today`
+ * ground mode, `world` and `cityShadows` always (the app never writes them), and `scheme=today`
  * only when the fixture added it, never under `look=app`: the app writes
  * that name itself when the Today colours are chosen, and an assertion must
  * see it then.
@@ -149,6 +162,7 @@ export function appSearch(url) {
   params.delete("forests");
   params.delete("ground");
   params.delete("world");
+  params.delete("cityShadows");
   if (schemePinAdded && params.get("scheme") === SUITE_SCHEME) {
     params.delete("scheme");
   }

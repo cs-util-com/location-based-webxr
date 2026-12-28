@@ -136,6 +136,13 @@ export type {
 } from "./region-slabs.js";
 export { buildRegionSlabs } from "./region-slabs.js";
 
+export type { BuildStreetLightsOptions } from "./street-light.js";
+export {
+  STREET_LIGHT_STRIDE,
+  buildStreetLights,
+  streetGlow,
+} from "./street-light.js";
+
 export type { BuildRoadsOptions, RoadRibbon } from "./roads.js";
 export {
   buildRoads,

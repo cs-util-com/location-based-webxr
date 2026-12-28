@@ -26,9 +26,11 @@ the globe city can wire the same pieces with its own table.
   (a ground POI pin is an AR caster whatever layer built it), then the
   nearest `userData.cityLayer` up the parents (`drawMeshLayers` tags every
   layer object; the ground is tagged by `createCityShadows`).
-- `parseCityShadows(search, warn = console.warn)`: `?cityShadows=` as a
-  `ShadowChoice`: a tier (`off`, `low`, `phone`, `high`), `auto`, or `1` /
-  `on` / `true` for `auto`; absent, `off`; unknown, `off` with one warning.
+- `parseCityShadows(search, deviceClass, warn = console.warn)`:
+  `?cityShadows=` as a `ShadowChoice`: a tier (`off`, `low`, `phone`,
+  `high`), `auto`, or `1` / `on` / `true` for `auto`; absent, `auto` on a
+  `desktop` and `off` on a `phone`, whose frame time with shadows is
+  unmeasured; unknown, that default with one warning.
 - `followCityShadows(store, deviceClass, view) -> unsubscribe`: tells
   `view.setCityShadows` the store's tier in effect
   (`selectEffectiveShadowTier`) at once and then only when it changes. A

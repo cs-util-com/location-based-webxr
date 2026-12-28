@@ -120,6 +120,15 @@ describe("demoCityOptions", () => {
     expect(asked("town")).toEqual([true, plain]);
     expect(asked("pavement")).toEqual([undefined, paved]);
     expect(asked("both")).toEqual([true, paved]);
+    });
+
+  // Why this test matters: working out the windows costs time in every build,
+  // so it happens only for a page that asks.
+  it("works out the windows only when asked", () => {
+    const asked = (windows?: boolean) =>
+      demoCityOptions({ ...choices, scheme: "painted", windows }).wallFronts;
+    expect(asked(true)).toBe(true);
+    expect(asked() ?? false).toBe(false);
   });
 
   // Why this test matters: the link's strength exists to compare "softened"
