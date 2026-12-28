@@ -46,6 +46,9 @@ it.
 - **Not every tagged node is a POI.** A `barrier=gate` or a routing node is not
   something a user points at, and marking everything would bury the ones that
   are. Values of `""` and `no` are treated as absent.
+- **`rotationY`**: the mapped `direction`, else [`facing.ts`](facing.ts.md) (the
+  nearest path or wall among the same features), else seeded from the key. 0 for
+  the ground-aligned kinds.
 - **`groundHeightM` defaults to 0, never `NaN`.** `NaN` propagates into the
   instance transform and removes the object from the scene with nothing
   reported — the silent-absence failure this repo keeps meeting.
