@@ -10,9 +10,9 @@ says only where a tunnel begins.
 
 Inside `mesh/` only.
 
-- `buildTunnelMouths(features, { frame, groundHeightM }): TunnelMouth[]` - per
+- `buildTunnelMouths(features, { frame, groundHeightM }, beyond?): TunnelMouth[]` - per
   mouth the key of the tunnel's way, the mesh of its `frame` and the mesh of its
-  `dark` part.
+  `dark` part. `beyond`: ways of other map cells that may run over a tunnel.
 - `tunnelEnds(features, frame): TunnelEnd[]` - every end of a road's or track's
   tunnel: where, the direction into it, and half the width of its frame. For what must
   not stand in a mouth ([`barrier-volumes.ts`](barrier-volumes.ts.md)); some of them
@@ -36,6 +36,15 @@ nothing says then which of the two shapes it is.
   cities the share in a slope is from none (Rome, Hong Kong) over a tenth (Paris,
   Bern) to 38 and 44 % (Cologne, Stockholm). At 1.5 and 4 m in place of 2.5 it is
   56 and 29 % in Stockholm.
+- **No ramp where a street or track on the ground lies over it.** An underpass is
+  mapped from kerb to kerb, so its first ten metres are the street above. In 14
+  cities 57 of 254 ramps lay on one; 179 ramps are left and none does. The tunnel then
+  begins without a mouth.
+  - A street counts by its middle, from 0.5 m into the tunnel on; at the far end by
+    its edge, where the wall stands across. Beside 31 of the 179 runs a street whose
+    guessed width reaches under the ramp's side: counting by the edge everywhere
+    would take those too, most of them real ramps between two lanes.
+  - A path, stairs (31 more), a bridge and another tunnel do not count.
 - A tunnel shorter than 10 m gets none: its two ramps would lie on each other.
 - **A mapped wall across a mouth stays,** but for a retaining wall that grows. Of 432
   mouths in eight cities 15 have one, 7 of them in Porto.
@@ -54,6 +63,6 @@ const mouths = buildTunnelMouths(features, { frame, groundHeightM });
 ## Tests
 
 `tunnel-mouths.test.ts`: the gate's size, place and direction at both ends, every
-face wound as its normal says, the ramp on flat and rising ground, a passage
-under a house, and what gets none. `city.test.ts`: drawn once, and not with a
+face wound as its normal says, the ramp on flat and rising ground, what lies over a
+ramp and what may, a passage under a house, and what gets none. `city.test.ts`: drawn once, and not with a
 skipped tunnel.

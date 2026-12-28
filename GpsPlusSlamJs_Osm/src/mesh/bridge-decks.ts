@@ -89,7 +89,8 @@ type Way = Extract<OsmFeature, { type: "way" }>;
 const isBridgeTag = (value: string | undefined): boolean =>
   value !== undefined && value !== "no";
 
-const isRaised = (tags: OsmFeature["tags"]): boolean =>
+/** Whether a way lies over others by its `layer`. */
+export const isRaised = (tags: OsmFeature["tags"]): boolean =>
   Number.parseInt(tags["layer"] ?? "", 10) > 0;
 
 /**

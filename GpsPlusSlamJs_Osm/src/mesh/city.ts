@@ -141,8 +141,8 @@ export interface CityOptions {
   readonly skip?: (key: OsmFeatureKey) => boolean;
   /**
    * Roads and tracks that another build of the same city draws and `features` lacks. A
-   * low bridge is open over them as over its own streets; nothing else reads
-   * them (`streetsBeyond`).
+   * low bridge is open over them as over its own streets (`streetsBeyond`), and
+   * no pillar and no tunnel's ramp stands on them; nothing else reads them.
    */
   readonly streets?: readonly OsmFeature[];
   /**
@@ -909,7 +909,10 @@ function cityRoads(
     ...buildBridgePillars(all, ground, context.streets),
   ]).map(({ mesh }) => mesh);
   const mouths = kept(
-    buildTunnelMouths(all, ground).map((one) => ({ ...one, mesh: one.dark })),
+    buildTunnelMouths(all, ground, context.streets).map((one) => ({
+      ...one,
+      mesh: one.dark,
+    })),
   );
   const zebras = context.markings
     ? kept(

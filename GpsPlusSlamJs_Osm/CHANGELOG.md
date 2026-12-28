@@ -48,7 +48,8 @@
 ### Added
 
 - **Tunnels have mouths** (`mesh`): a gate with a dark opening where a road or
-  track goes into a slope or under a house, a dark ramp on flat ground.
+  track goes into a slope or under a house, a dark ramp on flat ground where no
+  street or track lies over it.
 - **High bridges stand on pillars** (`mesh`): invented ones about every 30 m, in
   the chunks of the roads, never on a street, a track or in a house. In open water
   only on mapped piers, under a beam bridge or a viaduct, or where the way over it is
