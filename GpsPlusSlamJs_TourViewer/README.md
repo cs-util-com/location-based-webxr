@@ -108,10 +108,20 @@ that step.
      readout asks for the printed code first (pins and photos placed before it
      is seen are less exact). Its x closes it at once, and it goes by itself
      once the code is seen.
-   - **"Add"** opens a list of what can stand at the ring: a short text, as
-     a pin, a sign, a hint at the screen's edge or an arrow on the ground, or
-     a long text to read. It faces you, it is selected at once so that your
-     fingers can move it, and "Undo" takes it away again.
+   - **"Add"** opens a list of what can stand at the ring, the same kinds as
+     in the desktop editor: a short text (as a pin, a sign, a hint at the
+     screen's edge or an arrow on the ground), a long text to read, a
+     picture, a video, a sound and a 3D model. The new item faces you, it is
+     selected at once so that your fingers can move it, and "Undo" takes it
+     away again.
+     - **A picture, a video, a sound or a 3D model** is made from a file. The
+       list shows those your tour has already, and "Choose a file" opens the
+       phone's own. A file can have up to 64 MB; a picture is made smaller by
+       itself.
+     - Should the camera view close while you choose, the file is in your tour
+       all the same, and the page says so: start creating again, and place it
+       from the list.
+     - A file that no item uses is kept on this phone, not in the saved tour.
      - The ring follows a mesh the phone builds of the surroundings from its
        depth sensor, easing over the surface and lying flat to it. The mesh is
        never drawn, so pins behind it stay visible.

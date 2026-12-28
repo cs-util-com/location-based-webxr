@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The creator's "Add" in AR in the page's store: whether its list is open. The button (`creator-ar-add.ts`) and the list (`ar-edit/ar-add-list.ts`) read it here.
+The creator's "Add" in AR in the page's store: whether its list is open, whose files it shows, and whether a chosen file is being read. The button (`creator-ar-add.ts`) and the list (`ar-edit/ar-add-list.ts`) read it here.
 
 ## Public API
 
@@ -10,7 +10,9 @@ The creator's "Add" in AR in the page's store: whether its list is open. The but
 - `creatorAddActions`:
   - `listOpening()`: "Add" was pressed; the list waits for its code. Nothing for a list that is open.
   - `listOpened()`: the code is there. Only an `opening` list opens: one given up meanwhile stays closed.
-  - `listClosed()`: the list goes.
+  - `listClosed()`: the list goes; the next one starts at the kinds.
+  - `filesShown({ kind })`: the open list goes on to the files for `kind`, or back to the kinds (null).
+  - `fileReading()`, `fileRead()`: a file that was chosen is being read into the tour, and is no more. The list may be closed meanwhile.
 - `selectCreatorAddList(root)`: `closed`, `opening` or `open`.
 
 ## Invariants & assumptions

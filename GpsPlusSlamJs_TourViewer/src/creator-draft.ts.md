@@ -40,6 +40,12 @@ Split out of `creator-setup.ts` unchanged.
     seen version: the tour document's listener writes every change through
     it (`creator-setup.ts` hands `draftObjectWrites(draft)` to
     `ctx.tourDocument.follow`).
+  - `saveFile(file)`, `holdsFile(id)` - a file brought into the tour, kept
+    before an item names it. One that found no room is said, and no record
+    names it. At the next open the files the tour's zip lacks are part of the
+    offer: those an offered item uses go with it, a poster goes with its
+    video, and any other counts as "a file you chose". A draft holding one is
+    not spent, a Finish that left it out included.
   - `saveSettings(record)` - writes the document's settings record (the
     tour's setting, details and moved stations; `SETTINGS_KEY`, the
     desktop's file name and shape, `tour-document-draft.ts`) whole; true
@@ -506,7 +512,7 @@ whole frames of the stations this page created) is one file, `settings`
 the opened tour, whose assets and characters a stored frame may name. What
 did not read is told on the status line (`DRAFT_PART_UNREAD`), beside any
 other note of the open, as is a captured photo whose bytes did not read
-(`StoredDraft.photosUnread`; `creator-draft-follow.test.ts`, seen red:
+(`StoredDraft.bytesUnread`; `creator-draft-follow.test.ts`, seen red:
 no word at all); a record with a station that did not read is kept
 though spent, since a corrected file reads it again, until the next whole
 write. The

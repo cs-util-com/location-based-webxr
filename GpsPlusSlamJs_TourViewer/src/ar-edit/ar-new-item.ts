@@ -12,7 +12,9 @@ import type {
 
 import type { UnplacedItem } from "../ar-add-host.js";
 import { newObjectId } from "../content-placement.js";
+import { newFileItem, type FileItemSource } from "../editor/new-file-item.js";
 import { newLongText, type NewItemInput } from "../editor/new-pin.js";
+import { VIDEO_DEFAULT_ASPECT } from "../kinds/video/video-look.js";
 
 /** What the editor's makers ask for: a station, whose items they count for
  *  a new one's name. All of the tour's, since the item's own is not known
@@ -42,4 +44,28 @@ function unplaced(item: TourObject): UnplacedItem {
 /** A new long text, named by its number in the tour. */
 export function arLongText(stations: readonly TourStation[]): UnplacedItem {
   return unplaced(newLongText(makerInput(stations)));
+}
+
+/** How far a video's screen reaches under its picture, for each metre of its
+ *  width: its bar and its frame (`kinds/video/video-look.ts`). */
+const SCREEN_FOOT = 0.16;
+
+/** An item made from a file of the tour, and how far its pose stands over the
+ *  ground: a picture's and a video's is their middle. */
+export function arFileItem(
+  stations: readonly TourStation[],
+  source: FileItemSource,
+): { readonly item: UnplacedItem; readonly liftM: number } {
+  const item = unplaced(newFileItem(makerInput(stations), source));
+  const { width = 0, height = 0 } =
+    (item.kind === "video" ? source.poster : source.asset) ?? {};
+  const shape = width > 0 && height > 0 ? height / width : null;
+  if (item.kind === "picture") {
+    return { item, liftM: ((item.widthM ?? 1) * (shape ?? 1)) / 2 };
+  }
+  if (item.kind === "video") {
+    const half = (shape ?? VIDEO_DEFAULT_ASPECT) / 2;
+    return { item, liftM: (item.widthM ?? 1) * (half + SCREEN_FOOT) };
+  }
+  return { item, liftM: 0 };
 }

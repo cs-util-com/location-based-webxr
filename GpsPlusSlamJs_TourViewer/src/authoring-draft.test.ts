@@ -399,6 +399,23 @@ describe("draftKeyForTour", () => {
 });
 
 describe("the words the creator reads", () => {
+  it("names a file nothing uses yet, and never says that it goes into the zip", () => {
+    // Why this test matters: such a file goes into no zip until an item is
+    // made of it, so the creator has to hear that it still waits.
+    expect(restoreOfferText(0, false, { files: 1 })).toBe(
+      "Unsaved work from this tour is still on this device: 1 file you chose. Add it back?",
+    );
+    expect(restoreOfferText(1, false, { files: 2 })).toContain(
+      "1 thing you placed and 2 files you chose. Add them back?",
+    );
+    expect(restoredText(0, false, { files: 2 })).toBe(
+      "2 files you chose are in your tour again - place them with Add.",
+    );
+    expect(restoredText(1, false, { files: 1 })).toBe(
+      "1 placed object restored - it goes into the zip on the next Finish. 1 file you chose is in your tour again - place it with Add.",
+    );
+  });
+
   it("says how much is waiting, and singular when it is one", () => {
     // The creator is being asked to decide about work they may not
     // remember doing; a count is the one fact that makes that possible.

@@ -290,3 +290,15 @@ add after a surprise.
   "Done" once and then waits for the next line hangs when its tap is quick.
 - Rule: a test taps until the state has changed (`toPass`), and asserts the
   state, not the tap.
+
+## A box that scrolls does not say that its rows overlap
+
+- The rows of the list behind "Add" had a `min-height`, and as grid items
+  they shrank to it when the list reached its greatest height: at 320 px
+  the last button of the first row lay under the second row. Every button
+  was 44 px high and inside the screen, so a layout test that asked for
+  those two things passed.
+- Rule: rows in a box with a `max-height` are `grid-auto-rows: max-content`,
+  and a layout test compares the boxes with each other and `scrollHeight`
+  with `clientHeight`, not only with the screen's edges. Look at a picture
+  of the smallest size once.

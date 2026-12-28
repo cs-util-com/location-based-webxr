@@ -65,6 +65,20 @@ interface EarlierCodeFrame {
   readonly geo: LatLong;
 }
 
+/** The bytes of the open tour's file at `path`: this page's own first, since
+ *  a file brought in here is in no zip yet. Rejects with no tour open, and as
+ *  the zip's read does. */
+export function readTourFileBytes(
+  ctx: Pick<TourViewerSession, "session" | "tourDocument">,
+  path: string,
+): Promise<Blob> {
+  if (ctx.session === null) return Promise.reject(new Error("no tour is open"));
+  const own = ctx.tourDocument.bytesAt(path);
+  return own === undefined
+    ? ctx.session.loadContentEntry(path)
+    : Promise.resolve(own);
+}
+
 /**
  * How the previews draw what the renderer does not draw itself: the
  * world door (`worldPartOf` of `play-kinds.ts`, asked in the edit mode)
@@ -527,7 +541,6 @@ export function wireCreatorPreviews(deps: {
   ): WorldEnv {
     const own = object.kind === "picture" ? object.imageAsset : null;
     const assets = assetsOf(object);
-    const session = ctx.session;
     return worldEnv(
       "edit",
       assets,
@@ -535,9 +548,7 @@ export function wireCreatorPreviews(deps: {
         if (blob !== undefined && own?.path === path) {
           return Promise.resolve(blob);
         }
-        return session === null
-          ? Promise.reject(new Error("no tour is open"))
-          : session.loadContentEntry(path);
+        return readTourFileBytes(ctx, path);
       },
       {
         parseModel: (file) => seams.loadGlbModel(file),
@@ -630,7 +641,7 @@ export function wireCreatorPreviews(deps: {
         if (blob !== undefined) return decodePhoto(blob, 2);
         if (session === null) return null;
         // A tour image is measured before it is decoded (K4 review R2).
-        return decodePhoto(await session.loadContentEntry(image), 2, {
+        return decodePhoto(await readTourFileBytes(ctx, image), 2, {
           maxPixels: TOUR_MAX_IMAGE_PIXELS,
         });
       },

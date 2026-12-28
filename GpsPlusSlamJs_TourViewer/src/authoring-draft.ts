@@ -474,6 +474,8 @@ interface OtherWork {
   readonly changed?: number;
   readonly deleted?: number;
   readonly visits?: number;
+  /** Files chosen here that no item of the draft uses. */
+  readonly files?: number;
 }
 
 function counted(count: number, one: string, many: string): string {
@@ -531,7 +533,11 @@ export function restoreOfferText(
       ),
     );
   }
-  const all = total + visits;
+  const files = other.files ?? 0;
+  if (files > 0) {
+    parts.push(counted(files, "file you chose", "files you chose"));
+  }
+  const all = total + visits + files;
   if (all === 0) {
     return "Unsaved work from this tour is still on this device: the code's measured position. Add it back?";
   }
@@ -552,6 +558,18 @@ export function restoredText(
   );
   const visits = other.visits ?? 0;
   const visitWords = counted(visits, "AR visit", "AR visits");
+  const files = other.files ?? 0;
+  const measured = hasLevel
+    ? " The code's measured position came back too, so Finish is ready without walking to the poster again."
+    : "";
+  // A file without an item goes into no zip: it waits in the list.
+  const filesBack =
+    files > 0
+      ? ` ${counted(files, "file you chose is", "files you chose are")} in your tour again - place ${files === 1 ? "it" : "them"} with Add.`
+      : "";
+  if (total === 0 && visits === 0 && files > 0) {
+    return `${filesBack.trimStart()}${measured}`;
+  }
   if (total === 0 && visits === 0) {
     // Live work on every id outranked the draft: nothing came back, and
     // no code unless one did.
@@ -559,16 +577,13 @@ export function restoredText(
       ? `The code's measured position was restored - Finish is ready without walking to the poster again.`
       : "Nothing was restored - the changes made here are newer than the saved draft.";
   }
-  const measured = hasLevel
-    ? " The code's measured position came back too, so Finish is ready without walking to the poster again."
-    : "";
   // Visits go to the summary, never into the zip: said apart.
   if (total === 0) {
-    return `${visitWords} restored - the summary after the next Finish shows ${visits === 1 ? "it" : "them"}.${measured}`;
+    return `${visitWords} restored - the summary after the next Finish shows ${visits === 1 ? "it" : "them"}.${filesBack}${measured}`;
   }
   const alsoVisits =
     visits > 0 ? ` ${visitWords} came back for the summary too.` : "";
-  return `${listed(parts)} restored - ${total === 1 ? "it goes" : "they go"} into the zip on the next Finish.${alsoVisits}${measured}`;
+  return `${listed(parts)} restored - ${total === 1 ? "it goes" : "they go"} into the zip on the next Finish.${filesBack}${alsoVisits}${measured}`;
 }
 
 /** Said when a draft gave way to newer edits in the tour file (M6 E2p;

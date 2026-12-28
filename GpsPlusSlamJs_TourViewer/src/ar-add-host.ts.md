@@ -7,7 +7,9 @@ The types through which the creator's page (`creator-setup.ts`, `creator-ar-add.
 ## Public API
 
 - `UnplacedItem`: an item without its `geo` and its `station`. The ring gives it the one, the station rule the other.
-- `ArAddHost`: what the list needs of the page: its session, the overlay to stand in, `startText(view)` (the form for a short text's words) and `place(item, liftM?)`. `CreatorSetup.adds` holds the two calls.
+- `ArAddHost`: what the list needs of the page: its session, the overlay to stand in, and
+  - `startText(view)` (the form for a short text's words) and `place(item, liftM?)`, whether the tour took it. `CreatorSetup.adds` holds these two;
+  - for a file: `say`, `inAr`, `refusesFiles` (no tour, or a question about earlier work that is still open), `tourBytes`, `readFile` (`readTourFileBytes`) and `loadModel`.
 - `ArAddList`: the list as the page drives it, `follow()` after each change of the store.
 
 ## Example

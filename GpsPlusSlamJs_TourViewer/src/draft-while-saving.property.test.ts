@@ -14,7 +14,8 @@
  * file the creator opens next - the one opened before, or the one just saved -
  * a Restore gives the tour the page showed last. For a tab closed inside the
  * writes of a landed save: with the file opened before (the saved one is
- * handed over later) exactly that tour too.
+ * handed over later) exactly that tour too. On the phone every file the
+ * creator brought in is there as well, used by an item or not.
  *
  * `DRAFT_SAVE_RUNS` raises the runs for a sweep, `DRAFT_SAVE_SEED` moves the
  * seeds.
@@ -23,6 +24,7 @@ import type { UnknownAction } from "@reduxjs/toolkit";
 import fc from "fast-check";
 import {
   serializeTourManifest,
+  type TourAsset,
   type TourManifest,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
@@ -36,7 +38,9 @@ import {
 } from "./test-support/memory-draft-stores.js";
 import {
   type DraftPage,
+  FILE_KINDS,
   flush,
+  itemFromFile,
   openDesktop,
   openPhone,
   pin,
@@ -90,11 +94,14 @@ interface SavingKind {
   readonly inPlace: boolean;
   /** The page saves only when something is unsaved. */
   readonly needsWork: boolean;
+  /** A file brought in that no item uses comes back too. */
+  readonly keepsLoose: boolean;
 }
 
 const desktop = (inPlace: boolean): SavingKind => ({
   inPlace,
   needsWork: false,
+  keepsLoose: false,
   open: async (browser, saved) => {
     const page = await openDesktop(browser, { saved });
     return {
@@ -125,6 +132,7 @@ const KINDS: readonly (readonly [string, SavingKind])[] = [
     {
       inPlace: false,
       needsWork: true,
+      keepsLoose: true,
       open: async (browser, saved) => {
         const page = await openPhone(browser, { saved });
         return { page, save: (handed) => page.finish(handed) };
@@ -186,6 +194,9 @@ function startTour({ story, named }: Start): TourManifest {
 const KINDS_OF_STEP = [
   "add an item",
   "add an item at a new station",
+  "add a long text",
+  "add an item from a file",
+  "bring in a file",
   "delete an item",
   "delete an item of a story",
   "move an item",
@@ -215,6 +226,12 @@ interface Step {
   readonly to: number;
 }
 
+/** The file brought in for a step. */
+interface BroughtIn {
+  readonly kind: (typeof FILE_KINDS)[number];
+  readonly asset: TourAsset;
+}
+
 const at = <T>(list: readonly T[], n: number): T | undefined =>
   list.length === 0 ? undefined : list[n % list.length];
 
@@ -224,6 +241,7 @@ function actionOf(
   { kind, pick, to }: Step,
   page: DraftPage,
   n: number,
+  file: BroughtIn | null,
 ): UnknownAction | null {
   const state = page.state();
   const stations = page.written()?.stations ?? [];
@@ -258,6 +276,31 @@ function actionOf(
         what,
         newStationId: `s${String(n)}`,
       });
+    case "add a long text":
+      return station === undefined
+        ? null
+        : tourDocumentActions.placed({
+            object: {
+              id,
+              kind: "longText",
+              view: "reading",
+              title: text,
+              body: text,
+              geo: { ...station.geo, lat: station.geo.lat + 0.00002 },
+              station: station.id,
+            },
+            what,
+          });
+    case "add an item from a file":
+      return station === undefined || file === null
+        ? null
+        : tourDocumentActions.placed({
+            object: itemFromFile(file.kind, file.asset, id, station),
+            what,
+          });
+    // No step of the tour: the file waits for an item.
+    case "bring in a file":
+      return null;
     case "delete an item":
       return object === undefined
         ? null
@@ -515,20 +558,31 @@ type Disk = MemoryDraftStores["spaces"];
 const copyOf = (disk: Disk): Disk =>
   new Map([...disk].map(([key, files]) => [key, new Map(files)]));
 
+/** The ids of the files the page's tour has, used by an item or not. */
+const filesOf = (page: DraftPage): ReadonlySet<string> => {
+  const { written, addedAssets } = page.state();
+  return new Set([...(written?.assets ?? []), ...addedAssets].map((a) => a.id));
+};
+
 /** The tour a Restore gives over `disk` once `file` is opened there. */
 async function restoredFrom(
   kind: SavingKind,
   disk: Disk,
   file: SavedFile,
-): Promise<{ tour: TourManifest | null; offered: boolean }> {
+): Promise<{
+  tour: TourManifest | null;
+  offered: boolean;
+  files: ReadonlySet<string>;
+}> {
   const browser = memoryDraftStores();
   for (const [key, files] of copyOf(disk)) browser.spaces.set(key, files);
   const { page } = await kind.open(browser, file);
   const offered = page.offer() !== "";
   if (offered) await page.restore();
   const tour = page.written();
+  const files = filesOf(page);
   page.close();
-  return { tour, offered };
+  return { tour, offered, files };
 }
 
 /** What a closed tab changed in the tour the page showed. */
@@ -565,6 +619,8 @@ async function firstLoss(
   const opened: SavedFile = { file: await tourFile(tour), tour };
   const browser = memoryDraftStores();
   const { page, save } = await kind.open(browser, opened);
+  /** Every file brought in so far. */
+  const brought = new Set<string>();
   /** Every station that held an item so far. */
   const held = new Set<string>();
   const seen = () => {
@@ -588,10 +644,18 @@ async function firstLoss(
         ...(await restoredFrom(kind, disk, file)),
       })),
     );
-    for (const { name, file, tour: restored, offered } of got) {
+    const loose = [...brought].filter(() => kind.keepsLoose);
+    for (const { name, file, tour: restored, offered, files } of got) {
       const loss = lossOf(`${when}, then ${name}`, shown, restored, held);
       if (loss !== null) return loss;
-      const same = linesOf(file.tour).join() === linesOf(page.written()).join();
+      const gone = loose.filter((id) => !files.has(id));
+      if (gone.length > 0) {
+        return { when: `${when}, then ${name}: files`, gone, instead: [] };
+      }
+      const inFile = new Set(file.tour.assets.map((a) => a.id));
+      const same =
+        linesOf(file.tour).join() === linesOf(page.written()).join() &&
+        loose.every((id) => inFile.has(id));
       if (offered && same) {
         return {
           when: `${when}, then ${name}: an offer of what it has`,
@@ -616,7 +680,14 @@ async function firstLoss(
       ...KINDS_OF_STEP.slice(0, from),
     ];
     for (const kind of exact ? [step.kind] : kinds) {
-      const action = actionOf({ ...step, kind }, page, n);
+      let file: BroughtIn | null = null;
+      if (kind === "add an item from a file" || kind === "bring in a file") {
+        const what = at(FILE_KINDS, step.to)!;
+        file = { kind: what, asset: await page.bring(what) };
+        brought.add(file.asset.id);
+        if (kind === "bring in a file") return kind;
+      }
+      const action = actionOf({ ...step, kind }, page, n, file);
       if (action === null) continue;
       const was = page.state().revision;
       await page.act(action);
@@ -759,6 +830,44 @@ const runArb: fc.Arbitrary<Run> = fc.record({
  *  after it, then the same for a second save. The items of a tour stand in the
  *  file's order, new ones after them: a, b (and c in the story) or a, c, b. */
 const KNOWN: readonly (readonly [string, Run])[] = [
+  ...FILE_KINDS.map(
+    (kind, i) =>
+      [
+        `a new ${kind} with its file before a save, another while it builds and after it`,
+        run(
+          { story: false, named: i % 2 === 0 },
+          [`add an item from a file 0 ${String(i)}`],
+          [`add an item from a file 1 ${String(i)}`],
+          [`add an item from a file 0 ${String(i)}`],
+        ),
+      ] as const,
+  ),
+  [
+    "an item of the file's story deleted while the save builds",
+    run(
+      { story: true, named: true },
+      ["change an item's text 0 1"],
+      ["delete an item of a story"],
+    ),
+  ],
+  [
+    "a file no item uses, brought in before a save and while it builds",
+    run(
+      { story: false, named: false },
+      ["bring in a file 0 2", "add an item"],
+      ["bring in a file 0 3"],
+      ["delete an item"],
+    ),
+  ],
+  [
+    "a new picture taken away by an undo after the save that wrote it",
+    run(
+      { story: false, named: true },
+      ["add an item from a file"],
+      [],
+      ["undo", "redo"],
+    ),
+  ],
   [
     "a new item in the file's story, taken out while the save builds and given a new text",
     run(

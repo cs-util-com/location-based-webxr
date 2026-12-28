@@ -46,6 +46,9 @@ injectable so a node test can see which bytes a photo is decoded from.
   - `notShownNow()` (on `CreatorPreviews`) - the same list as it stands
     now: what a report that waited for a held Undo words its note from,
     so an item gone in the meantime is not named.
+- `readTourFileBytes(ctx, path)` - a file of the open tour: this page's own
+  bytes first, since a file brought in here is in no zip yet. Every reader of
+  the creator's page goes through it (the previews, the sheet, the list).
 - `notShownNote(missing)` - that note, bounded for the AR view: the
   newest failure named with its cause, the rest counted
   ("\"Gate\" is not shown in AR: <why>." for one; "\"Tower\" and 2 more

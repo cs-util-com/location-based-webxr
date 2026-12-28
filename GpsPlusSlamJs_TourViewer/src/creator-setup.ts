@@ -58,6 +58,7 @@ import { wireCreatorDraft } from "./creator-draft.js";
 import { tourFileKeyOfFile } from "./tour-session.js";
 import {
   notShownNote,
+  readTourFileBytes,
   wireCreatorPreviews,
   type CreatorPreviewDrawings,
 } from "./creator-previews.js";
@@ -86,6 +87,7 @@ import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 import type { SelectTargetRay } from "gps-plus-slam-app-framework/ar";
 
 import { draftObjectWrites } from "./draft-actions.js";
+import { refusedByDraft } from "./draft-edit-gate.js";
 
 import type { SummaryPanel } from "./summary-panel.js";
 import { createVisitLog } from "./visit-log.js";
@@ -480,6 +482,8 @@ export function wireCreatorSetup(deps: {
     saveSettings: (settings) => draft.saveSettings(settings),
     settingsUnsaved: () => draft.settingsUnsaved(),
     saveCodes: (record) => draft.saveCodes(record),
+    saveFile: (file) => draft.saveFile(file),
+    holdsFile: (id) => draft.holdsFile(id),
   });
   /** The placed objects' previews and the earlier visits' frame
    *  (`creator-previews.ts`). */
@@ -542,9 +546,7 @@ export function wireCreatorSetup(deps: {
    *  §3.4, M4): edit, move and delete over the same in-memory state the
    *  placement fills, and the selection a tap in AR makes. */
   const loadPicture = (path: string): Promise<Blob> =>
-    ctx.session === null
-      ? Promise.reject(new Error("no tour is open"))
-      : ctx.session.loadContentEntry(path);
+    readTourFileBytes(ctx, path);
   const editing = wireObjectEditing({
     // Object mode moves the place buttons aside (polish round M3).
     selectionChanged: () => {
@@ -1216,9 +1218,7 @@ export function wireCreatorSetup(deps: {
     startText: (view) => {
       placement.startText(view);
     },
-    place: (item, liftM) => {
-      placement.placeNew(item, liftM);
-    },
+    place: (item, liftM) => placement.placeNew(item, liftM),
   };
 
   /** "Add" and its list (`creator-ar-add.ts`). */
@@ -1227,14 +1227,33 @@ export function wireCreatorSetup(deps: {
       ? null
       : wireCreatorArAdd({
           loader: deps.arEdit.loader,
-          host: { ...adds, ctx, root: deps.arEdit.root },
+          host: {
+            ...adds,
+            ctx,
+            root: deps.arEdit.root,
+            say: (text) => {
+              ctx.placementNote = text;
+              renderAuthorReadout();
+            },
+            inAr: () => arController.getState().status === "running",
+            refusesFiles: () =>
+              ctx.session === null
+                ? NO_TOUR_PLACING_LOCKED
+                : refusedByDraft(ctx.store),
+            tourBytes: () =>
+              ctx.tourDocument
+                .state()
+                .addedAssets.reduce(
+                  (sum, { id }) =>
+                    sum + (ctx.tourDocument.pictureOf(id)?.size ?? 0),
+                  ctx.session?.archive.size ?? 0,
+                ),
+            readFile: loadPicture,
+            loadModel: (blob) => seams.loadGlbModel(blob),
+          },
           button: dom.addButton,
           label: dom.addLabel,
           allowed: () => placement.allowed(),
-          say: (text) => {
-            ctx.placementNote = text;
-            renderAuthorReadout();
-          },
         });
 
   /** The code's measuring: the QR pipeline, the size offer, the automatic

@@ -12,6 +12,8 @@ The list behind "Add" in AR: a sheet over the lower part of the scene with the r
 
 - The rows are `ADD_CHOICES` (`kinds/edit-kinds.ts`) in its order, icons and words. A kind the editor gains is here too.
 - A short text's row is a group with a button for each view it can stand in (`SHORT_TEXT_VIEWS`), so one press says both.
+- A kind made from a file goes on to the files the tour holds of it (`ar-tour-files.ts`), each with its small picture (`ar-late-pictures.ts`). "Choose a file" stands under the rows, always in sight, and hands over to `ar-bring-file.ts`.
+- A small phone shows the kinds in pairs, without their second line, so that every one is in sight at once.
 - A press closes the list before it does anything: what follows is said in the panel, which the open list hides.
 - The sheet has the class of the editing sheet (`ar-sheet`) for its place, colours and finger sizes; `ar-add-list.css` gives it a height of its own, at most 70 % of what is in sight.
 - A tap on it is no XR select.

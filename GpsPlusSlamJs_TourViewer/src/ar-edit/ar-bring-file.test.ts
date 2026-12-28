@@ -1,0 +1,327 @@
+/**
+ * Why these tests matter: nobody knows whether a phone keeps the camera view
+ * open while a file is being chosen. A file that came after it closed must
+ * not be lost, nor land somewhere the creator no longer stands; and one that
+ * was refused must leave nothing behind that a later save would carry.
+ */
+import { Object3D, Mesh, BoxGeometry } from "three";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ArAddHost, UnplacedItem } from "../ar-add-host.js";
+import type { BroughtFile } from "../draft-persistence.js";
+import { inspectorTour } from "../test-support/inspector-tour.js";
+import { pngBlob } from "../test-support/png-blob.js";
+import {
+  createTourViewerSession,
+  createTourViewerStore,
+} from "../tour-viewer-session.js";
+import {
+  createArBringFile,
+  NOTHING_CHOSEN,
+  PHONE_FILE_MAX_BYTES,
+} from "./ar-bring-file.js";
+
+const glb = (): Blob => {
+  const text = new TextEncoder().encode(
+    '{"asset":{"version":"2.0"}}'.padEnd(28),
+  );
+  return new Blob([
+    Uint32Array.from([
+      0x46546c67,
+      2,
+      20 + text.length,
+      text.length,
+      0x4e4f534a,
+    ]),
+    text,
+  ]);
+};
+const FILES = {
+  picture: () => new File([pngBlob(40, 30)], "old mill.png"),
+  video: () => new File(["a film"], "clip.mp4"),
+  audio: () => new File(["a sound"], "bells.mp3"),
+  model: () => new File([glb()], "ferry.glb"),
+} as const;
+
+function setUp() {
+  const store = createTourViewerStore();
+  const ctx = createTourViewerSession(store);
+  ctx.tourDocument.open(inspectorTour());
+  ctx.arSessionGeneration = 1;
+  /** What the draft was handed, and whether it has room. */
+  const drafted: BroughtFile[] = [];
+  const page = {
+    inAr: true,
+    ring: true,
+    room: true,
+    refuses: null as string | null,
+  };
+  const say = vi.fn<(text: string) => void>();
+  const placed: { item: UnplacedItem; liftM: number | undefined }[] = [];
+  const nothing = () => Promise.resolve(true);
+  ctx.tourDocument.follow({
+    saveObject: nothing,
+    saveDeletion: nothing,
+    forgetDeletion: nothing,
+    forgetObject: () => Promise.resolve(),
+    saveSettings: nothing,
+    saveFile: (file) => {
+      if (page.room) drafted.push(file);
+      return Promise.resolve(page.room);
+    },
+  });
+  const host: ArAddHost = {
+    ctx,
+    root: null as never,
+    startText: vi.fn(),
+    place: (item, liftM) => {
+      if (page.ring) placed.push({ item, liftM });
+      return page.ring;
+    },
+    say,
+    inAr: () => page.inAr,
+    refusesFiles: () => page.refuses,
+    tourBytes: () => 1000,
+    readFile: () => Promise.reject(new Error("none")),
+    loadModel: () => {
+      const model = new Object3D();
+      model.add(new Mesh(new BoxGeometry(1, 2, 1)));
+      return Promise.resolve(model);
+    },
+  };
+  /** The pickers opened, each settled by hand. */
+  const chosen: ((file: File | null) => void)[] = [];
+  const smaller = vi.fn<(b: Blob) => Promise<Blob | null>>(() =>
+    Promise.resolve(null),
+  );
+  const pick = vi.fn(
+    () =>
+      new Promise<File | null>((resolve) => {
+        chosen.push(resolve);
+      }),
+  );
+  const files = createArBringFile(host, {
+    pick,
+    smaller,
+    videoLookOf: () => Promise.resolve({ poster: pngBlob(16, 9), seconds: 3 }),
+  });
+  const added = () => ctx.tourDocument.state().addedAssets;
+  const before = JSON.stringify(ctx.tourDocument.state());
+  return {
+    ...{ ctx, store, page, files, say, placed, drafted, smaller, pick, added },
+    choose: (file: File | null, at = chosen.length - 1) => {
+      chosen[at]?.(file);
+    },
+    untouched: () => JSON.stringify(ctx.tourDocument.state()) === before,
+  };
+}
+let page: ReturnType<typeof setUp>;
+beforeEach(() => {
+  page = setUp();
+});
+
+describe.each(["picture", "video", "audio", "model"] as const)(
+  "a %s chosen in AR",
+  (kind) => {
+    it("stands at the ring when the camera view outlived the choice, its file kept first", async () => {
+      const done = page.files.choose(kind);
+      page.choose(FILES[kind]());
+      await done;
+      const item = page.placed[0]?.item ?? {};
+      const name = FILES[kind]().name;
+      expect(item).toMatchObject({
+        kind,
+        title: name.replace(/\.\w+$/, ""),
+      });
+      const ids = page.added().map((a) => a.id);
+      expect(page.drafted.map((f) => f.asset.id)).toEqual(ids);
+      const file = Object.values(item).find((v) => ids.includes(v as string));
+      expect(file).toBeDefined();
+      expect(page.ctx.tourDocument.pictureOf(file as string)?.size).toBe(
+        FILES[kind]().size,
+      );
+      expect(page.say).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["is over", () => (page.page.inAr = false)],
+      ["is another one", () => (page.ctx.arSessionGeneration = 2)],
+    ])(
+      "stays in the tour, unplaced and said, when the visit %s",
+      async (_what, end) => {
+        const done = page.files.choose(kind);
+        end();
+        page.choose(FILES[kind]());
+        await done;
+        expect(page.placed).toEqual([]);
+        expect(page.drafted.length).toBeGreaterThan(0);
+        expect(page.added()).toHaveLength(page.drafted.length);
+        expect(page.say.mock.calls).toEqual([
+          [
+            `"${FILES[kind]().name}" is in your tour. Start creating again and place it with Add.`,
+          ],
+        ]);
+      },
+    );
+  },
+);
+
+describe("choosing a file in AR", () => {
+  it("leaves nothing behind when it is cancelled, and says so", async () => {
+    const done = page.files.choose("audio");
+    page.choose(null);
+    await done;
+    expect(page.say.mock.calls).toEqual([[NOTHING_CHOSEN]]);
+    expect(page.untouched()).toBe(true);
+    expect(page.drafted).toEqual([]);
+  });
+
+  it.each([
+    [
+      "another kind",
+      "audio",
+      () => FILES.picture(),
+      /is not one this tour can/,
+    ],
+    [
+      "a broken model",
+      "model",
+      () => new File(["x"], "a.glb"),
+      /cannot be used/,
+    ],
+    [
+      "a broken picture",
+      "picture",
+      () => new File(["x"], "a.png"),
+      /not added/,
+    ],
+  ] as const)(
+    "refuses %s in words and leaves nothing behind",
+    async (_what, kind, file, words) => {
+      const done = page.files.choose(kind);
+      page.choose(file());
+      await done;
+      expect(page.say).toHaveBeenCalledOnce();
+      expect(page.say.mock.calls[0]?.[0]).toMatch(words);
+      expect(page.say.mock.calls[0]?.[0]).toMatch(/Nothing was added\.$/);
+      expect(page.untouched()).toBe(true);
+      expect(page.drafted).toEqual([]);
+    },
+  );
+
+  it.each(["video", "audio", "model"] as const)(
+    "refuses a %s over the phone's limit before it is read",
+    async (kind) => {
+      // Why this test matters: reading it is what would end the page.
+      const file = FILES[kind]();
+      Object.defineProperty(file, "size", { value: PHONE_FILE_MAX_BYTES + 1 });
+      const read = vi.spyOn(file, "arrayBuffer");
+      const done = page.files.choose(kind);
+      page.choose(file);
+      await done;
+      expect(page.say.mock.calls[0]?.[0]).toMatch(/too large.*at most 64/);
+      expect(read).not.toHaveBeenCalled();
+      expect(page.untouched()).toBe(true);
+    },
+  );
+
+  it("takes a picture in its smaller form, under its own name", async () => {
+    page.smaller.mockResolvedValue(pngBlob(20, 15));
+    // A picture is told by its bytes, a step's answer by its name: this one
+    // answers with a PNG where the page's own writes WebP.
+    const done = page.files.choose("picture");
+    page.choose(FILES.picture());
+    await done;
+    const [asset] = page.added();
+    expect(asset).toMatchObject({ width: 20, height: 15 });
+    expect(asset?.path).toMatch(/\.webp$/);
+    expect(page.ctx.tourDocument.broughtFile(asset!.id)?.name).toBe(
+      "old mill.png",
+    );
+    // Half its height over the ground: its pose is its middle.
+    expect(page.placed[0]?.liftM).toBeCloseTo(0.375);
+  });
+
+  it("uses a file the tour has already, and keeps no second copy", async () => {
+    for (let i = 0; i < 2; i++) {
+      const done = page.files.choose("audio");
+      page.choose(FILES.audio());
+      await done;
+    }
+    expect(page.placed).toHaveLength(2);
+    expect(page.added()).toHaveLength(1);
+    expect(page.drafted).toHaveLength(1);
+  });
+
+  it("says a file that found no surface is in the tour, waiting", async () => {
+    page.page.ring = false;
+    const done = page.files.choose("audio");
+    page.choose(FILES.audio());
+    await done;
+    expect(page.added()).toHaveLength(1);
+    expect(page.say.mock.calls[0]?.[0]).toMatch(
+      /^"bells.mp3" is in your tour, but not placed yet\. Point the phone/,
+    );
+  });
+
+  it("says that a copy found no room on the phone", async () => {
+    page.page.room = false;
+    const done = page.files.choose("audio");
+    page.choose(FILES.audio());
+    await done;
+    expect(page.placed).toHaveLength(1);
+    expect(page.say.mock.calls[0]?.[0]).toMatch(/could not keep a copy/);
+  });
+
+  it("asks for no file while earlier work waits for its answer, and takes none that comes then", async () => {
+    // Why this test matters: "Delete it" takes every file of the draft away,
+    // one brought in under the open question with them.
+    page.page.refuses = "Answer first.";
+    await page.files.choose("audio");
+    expect(page.pick).not.toHaveBeenCalled();
+    page.page.refuses = null;
+    const done = page.files.choose("audio");
+    page.page.refuses = "Answer first.";
+    page.choose(FILES.audio());
+    await done;
+    expect(page.say.mock.calls).toEqual([
+      ["Answer first."],
+      ["Answer first. Nothing was added."],
+    ]);
+    expect(page.untouched()).toBe(true);
+  });
+
+  it("adds nothing to another tour that was opened meanwhile", async () => {
+    const done = page.files.choose("audio");
+    page.ctx.tourDocument.open(inspectorTour());
+    page.choose(FILES.audio());
+    await done;
+    expect(page.added()).toEqual([]);
+    expect(page.drafted).toEqual([]);
+    expect(page.say.mock.calls).toEqual([
+      ["The tour was closed meanwhile. Nothing was added."],
+    ]);
+  });
+
+  it("says nothing of a choice that another one took the place of", async () => {
+    const first = page.files.choose("audio");
+    const second = page.files.choose("model");
+    page.choose(null, 0);
+    page.choose(FILES.model(), 1);
+    await Promise.all([first, second]);
+    expect(page.placed).toHaveLength(1);
+    expect(page.say).not.toHaveBeenCalled();
+  });
+
+  it("is seen as reading until it ended", async () => {
+    const reading = () => page.store.getState().creatorAdd.reading;
+    const done = page.files.choose("audio");
+    expect(reading()).toBe(false);
+    page.choose(FILES.audio());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(reading()).toBe(true);
+    await done;
+    expect(reading()).toBe(false);
+  });
+});

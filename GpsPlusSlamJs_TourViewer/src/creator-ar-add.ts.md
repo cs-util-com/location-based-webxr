@@ -6,10 +6,10 @@
 
 ## Public API
 
-- `wireCreatorArAdd({ loader, host, button, label?, allowed, say })` returns a `CreatorArAdd`:
-  - `follow()`: the page's store changed, or its buttons were drawn. While the code is on its way the button is off, busy (`aria-busy`) and reads "Opening…".
+- `wireCreatorArAdd({ loader, host, button, label?, allowed })` returns a `CreatorArAdd`:
+  - `follow()`: the page's store changed, or its buttons were drawn. While the code is on its way the button is off, busy (`aria-busy`) and reads "Opening…"; while a chosen file is read, "Reading…".
   - `endVisit()`: the list goes, also one still on its way.
-- `ADD_NOT_LOADED`, `ADD_BROKEN`: what a failure says through `say`. Without a connection the next press tries again; code that broke off on its way needs a reload (`ar-edit-loader.ts` says why).
+- `ADD_NOT_LOADED`, `ADD_BROKEN`: what a failure says through `host.say`. Without a connection the next press tries again; code that broke off on its way needs a reload (`ar-edit-loader.ts` says why).
 
 ## Invariants & assumptions
 
@@ -21,7 +21,7 @@
 ## Example
 
 ```ts
-const arAdd = wireCreatorArAdd({ loader, host, button, allowed, say });
+const arAdd = wireCreatorArAdd({ loader, host, button, allowed });
 store.subscribe(() => arAdd.follow());
 ```
 

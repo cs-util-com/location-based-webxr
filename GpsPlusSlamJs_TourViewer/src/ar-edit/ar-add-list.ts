@@ -2,24 +2,31 @@
  * The list behind "Add" in AR: a sheet over the lower part of the scene with
  * the desktop editor's add menu (`ADD_CHOICES`: its rows, order, icons and
  * words, so a kind added there is here too). A short text shows its views at
- * once. The store says whether it is open (`creator-add-slice.ts`).
+ * once; a kind made from a file goes on to the files the tour holds of it, and
+ * to the phone's own. The store says what is shown (`creator-add-slice.ts`).
  *
  * @see ar-add-list.ts.md
  */
 import type { ArAddHost, ArAddList } from "../ar-add-host.js";
-import {
-  creatorAddActions,
-  selectCreatorAddList,
-} from "../creator-add-slice.js";
+import { creatorAddActions } from "../creator-add-slice.js";
+import { createFilePicker } from "../editor/file-picker.js";
 import {
   ADD_CHOICES,
   isAddable,
+  isFileAddKind,
+  KIND_EDIT,
   SHORT_TEXT_VIEWS,
   type AddChoice,
+  type FileAddKind,
 } from "../kinds/edit-kinds.js";
 import { shellIcon } from "../shell-icons.js";
-import { arLongText } from "./ar-new-item.js";
+import { createArBringFile } from "./ar-bring-file.js";
+import { latePictures, type LatePictures } from "./ar-late-pictures.js";
+import { arFileItem, arLongText } from "./ar-new-item.js";
+import { tourFilesOf, type TourFileChoice } from "./ar-tour-files.js";
 import { addSheetStyles } from "./ar-sheet-style.js";
+
+const TITLE = "Add at the ring";
 
 /** The list over `host.root`, closed until the store opens it. */
 export function createArAddList(host: ArAddHost): ArAddList {
@@ -56,13 +63,21 @@ export function createArAddList(host: ArAddHost): ArAddList {
   shut.setAttribute("aria-label", "Close the list");
   shut.dataset["testid"] = "ar-add-close";
   shut.append(shellIcon("close"));
-  head.append(
-    part("h2", "ar-add-title", "Add at the ring"),
-    part("span", "sp"),
-    shut,
-  );
+  const back = part("button", "ib");
+  back.type = "button";
+  back.setAttribute("aria-label", "Back to the kinds");
+  back.dataset["testid"] = "ar-add-back";
+  back.append(shellIcon("left"));
+  const title = part("h2", "ar-add-title", TITLE);
+  head.append(back, title, part("span", "sp"), shut);
   const body = part("div", "dbody ar-add-rows");
-  sheet.append(head, body);
+  // Under the rows, which may be many: always in sight.
+  const foot = part("div", "ar-add-foot");
+  const choose = part("button", "ar-add-choose", "Choose a file");
+  choose.type = "button";
+  choose.dataset["testid"] = "ar-add-choose";
+  foot.append(choose);
+  sheet.append(head, body, foot);
   // A tap on the overlay is a click AND an XR select, and a select picks
   // what stands behind the sheet. This cancels only the select.
   sheet.addEventListener("beforexrselect", (event) => {
@@ -99,28 +114,107 @@ export function createArAddList(host: ArAddHost): ArAddList {
     return row;
   };
 
+  const picker = createFilePicker(root);
+  const files = createArBringFile(host, {
+    pick: (kind) => picker.pick(kind),
+  });
+
   const rowOf = (choice: AddChoice): HTMLElement => {
-    if (choice.kind === "shortText") return shortText(choice);
+    const { kind } = choice;
+    if (kind === "shortText") return shortText(choice);
     const row = button("ar-add-row", () => {
+      if (isAddable(choice) && isFileAddKind(choice.kind)) {
+        ctx.store.dispatch(creatorAddActions.filesShown({ kind: choice.kind }));
+        return;
+      }
       close();
       host.place(arLongText(ctx.tourDocument.manifest()?.stations ?? []));
     });
-    row.dataset["testid"] = `ar-add-${choice.kind}`;
+    row.dataset["testid"] = `ar-add-${kind}`;
     row.append(...words(choice));
     return row;
   };
-  body.append(
-    ...ADD_CHOICES.filter(
-      (choice) => isAddable(choice) && choice.file === undefined,
-    ).map(rowOf),
-  );
+  const kinds = ADD_CHOICES.filter(isAddable).map(rowOf);
 
+  /** Takes back what the shown files hold: their pictures. */
+  let letGo: (() => void) | null = null;
+
+  /** A file of the tour: its picture (its kind's icon where it has none, or
+   *  until it is read) and its name. */
+  const fileRow = (
+    kind: FileAddKind,
+    file: TourFileChoice,
+    pictures: LatePictures,
+  ): HTMLElement => {
+    const row = button("ar-add-row ar-add-file", () => {
+      close();
+      const { asset, fileName, poster } = file;
+      const { item, liftM } = arFileItem(
+        ctx.tourDocument.manifest()?.stations ?? [],
+        {
+          kind,
+          asset,
+          fileName,
+          ...(poster === undefined ? {} : { poster }),
+        },
+      );
+      host.place(item, liftM);
+    });
+    const thumb = part("span", "ar-add-thumb");
+    thumb.append(shellIcon(KIND_EDIT[kind].look));
+    const picture = kind === "picture" ? file.asset : file.poster;
+    if (picture !== undefined) pictures.show(thumb, picture.path);
+    row.append(thumb, part("span", "ar-add-label", file.name));
+    return row;
+  };
+
+  function drawFiles(kind: FileAddKind): void {
+    const pictures = latePictures(body, host.readFile);
+    letGo = () => {
+      pictures.letGo();
+    };
+    const held = tourFilesOf(kind, ctx.tourDocument.state(), (id) =>
+      ctx.tourDocument.broughtFile(id),
+    );
+    body.replaceChildren(
+      ...(held.length === 0
+        ? [part("p", "note", "This tour has no file of this kind yet.")]
+        : held.map((file) => fileRow(kind, file, pictures))),
+    );
+    title.textContent = KIND_EDIT[kind].add.label;
+  }
+
+  back.addEventListener("click", () => {
+    ctx.store.dispatch(creatorAddActions.filesShown({ kind: null }));
+  });
+  choose.addEventListener("click", () => {
+    const { filesOf } = ctx.store.getState().creatorAdd;
+    if (filesOf === null) return;
+    close();
+    void files.choose(filesOf);
+  });
+
+  /** What was drawn last: null while closed. */
+  let drawn: FileAddKind | "kinds" | null = null;
   return {
     follow: () => {
-      const open = selectCreatorAddList(ctx.store.getState()) === "open";
-      if (open === !sheet.hidden) return;
-      sheet.hidden = !open;
-      if (open) body.scrollTop = 0;
+      const { list, filesOf } = ctx.store.getState().creatorAdd;
+      const now = list === "open" ? (filesOf ?? "kinds") : null;
+      if (now === drawn) return;
+      drawn = now;
+      letGo?.();
+      letGo = null;
+      sheet.hidden = now === null;
+      if (now === null) return;
+      const showsFiles = now !== "kinds";
+      back.hidden = !showsFiles;
+      foot.hidden = !showsFiles;
+      if (showsFiles) drawFiles(now);
+      else {
+        title.textContent = TITLE;
+        body.replaceChildren(...kinds);
+      }
+      body.scrollTop = 0;
     },
   };
 }

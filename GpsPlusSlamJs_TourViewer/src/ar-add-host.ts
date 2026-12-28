@@ -8,6 +8,7 @@
  */
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 
+import type { Object3D } from "three";
 import type { TourViewerSession } from "./tour-viewer-session.js";
 
 /** An item as it is made before it has a place: the ring gives it one, and
@@ -20,14 +21,30 @@ export type UnplacedItem = TourObject extends infer Item
 
 /** What the list needs of the page. */
 export interface ArAddHost {
-  readonly ctx: Pick<TourViewerSession, "store" | "tourDocument">;
+  readonly ctx: Pick<
+    TourViewerSession,
+    "store" | "tourDocument" | "arSessionGeneration"
+  >;
   /** Where the list is put: the overlay's root (`#ar-root`). */
   readonly root: HTMLElement;
   /** Asks for a short text's words, then places it in `view` at the ring. */
   readonly startText: (view: string) => void;
   /** Places `item` at the ring as it is now, and selects it. `liftM`: how
-   *  far its pose stands over the ground, for one whose pose is its middle. */
-  readonly place: (item: UnplacedItem, liftM?: number) => void;
+   *  far its pose stands over the ground, for one whose pose is its middle.
+   *  Whether the tour took it; why not is said. */
+  readonly place: (item: UnplacedItem, liftM?: number) => boolean;
+  /** Says how a file's way into the tour ended: in AR, and on the page once
+   *  the visit is over. */
+  readonly say: (text: string) => void;
+  /** An AR visit runs. */
+  readonly inAr: () => boolean;
+  /** Why no file can come into the tour now, in words; null: one can. */
+  readonly refusesFiles: () => string | null;
+  /** What the tour weighs now, the files brought in here with it. */
+  readonly tourBytes: () => number;
+  /** The bytes of the tour's file at `path`. */
+  readonly readFile: (path: string) => Promise<Blob>;
+  readonly loadModel: (blob: Blob) => Promise<Object3D>;
 }
 
 /** The list, as the page drives it. */

@@ -38,7 +38,9 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   `saveSettings(record, after?)` (the record whole; `after` as for the
   objects' writes), the optional
   `settingsUnsaved()` (true while the last settings write of the open
-  tour did not land; absent reads as false), and `saveCodes(codes)` for
+  tour did not land; absent reads as false), `saveFile(file)` and
+  `holdsFile(id)` for a file brought in (kept before a record names it; one
+  that was not kept is named by no record), and `saveCodes(codes)` for
   a page that keeps a
   codes record (the phone's; the desktop measures no code and has none).
 - `TourCodesRecord` `{ level, levels }` (plan M3b) - the codes a draft

@@ -29,6 +29,8 @@ export const ADD_BROKEN =
 /** The button's word, and while the code is on its way. */
 const ADD = "Add";
 const ADD_OPENING = "Opening…";
+/** While a chosen file is read into the tour. */
+const ADD_READING = "Reading…";
 
 export interface CreatorArAdd {
   /** The page's store changed, or the button was drawn anew. */
@@ -45,7 +47,6 @@ export function wireCreatorArAdd(deps: {
   readonly label?: Pick<HTMLElement, "textContent"> | undefined;
   /** An item may be placed now: asked at the press. */
   readonly allowed: () => boolean;
-  readonly say: (text: string) => void;
 }): CreatorArAdd {
   const { loader, host, button, label } = deps;
   const { store } = host.ctx;
@@ -54,9 +55,11 @@ export function wireCreatorArAdd(deps: {
 
   function follow(): void {
     const opening = state() === "opening";
-    if (opening) button.disabled = true;
-    button.setAttribute("aria-busy", String(opening));
-    const word = opening ? ADD_OPENING : ADD;
+    const { reading } = store.getState().creatorAdd;
+    const busy = opening || reading;
+    if (busy) button.disabled = true;
+    button.setAttribute("aria-busy", String(busy));
+    const word = reading ? ADD_READING : opening ? ADD_OPENING : ADD;
     if (label !== undefined && label.textContent !== word) {
       label.textContent = word;
     }
@@ -65,6 +68,7 @@ export function wireCreatorArAdd(deps: {
 
   button.addEventListener("click", () => {
     if (state() !== "closed" || !deps.allowed()) return;
+    if (store.getState().creatorAdd.reading) return;
     store.dispatch(creatorAddActions.listOpening());
     loader
       .load()
@@ -77,7 +81,7 @@ export function wireCreatorArAdd(deps: {
         // Given up meanwhile: nobody waits for it.
         if (state() === "closed") return;
         store.dispatch(creatorAddActions.listClosed());
-        deps.say(error instanceof HostOutOfReach ? ADD_NOT_LOADED : ADD_BROKEN);
+        host.say(error instanceof HostOutOfReach ? ADD_NOT_LOADED : ADD_BROKEN);
       });
   });
 

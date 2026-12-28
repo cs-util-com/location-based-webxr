@@ -69,6 +69,7 @@ describe("the AR sheet's styles", () => {
     expect(loose).toEqual([
       "@container ar-sheet (height < 270px)",
       "@container ar-sheet (height < 170px)",
+      "@media (width < 640px) and (height < 760px)",
       "@media (height < 500px) and (width >= 640px)",
     ]);
   });

@@ -8,18 +8,35 @@
  *
  * @see creator-add-slice.ts.md
  */
-import { createSlice } from "@reduxjs/toolkit";
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { creatorSelectionActions } from "./creator-selection-slice.js";
+import type { FileAddKind } from "./kinds/edit-kinds.js";
 
 /** `opening`: "Add" was pressed and the list's code is on its way. */
 export type CreatorAddList = "closed" | "opening" | "open";
 
 export interface CreatorAddState {
   readonly list: CreatorAddList;
+  /** The kind whose files the open list shows; null: it shows the kinds. */
+  readonly filesOf: FileAddKind | null;
+  /** A file that was chosen is being read into the tour. */
+  readonly reading: boolean;
 }
 
-const initialCreatorAddState: CreatorAddState = { list: "closed" };
+const initialCreatorAddState: CreatorAddState = {
+  list: "closed",
+  filesOf: null,
+  reading: false,
+};
+
+function closed(state: {
+  list: CreatorAddList;
+  filesOf: FileAddKind | null;
+}): void {
+  state.list = "closed";
+  state.filesOf = null;
+}
 
 const creatorAddSlice = createSlice({
   name: "creatorAdd",
@@ -33,15 +50,21 @@ const creatorAddSlice = createSlice({
     listOpened(state) {
       if (state.list === "opening") state.list = "open";
     },
-    listClosed(state) {
-      state.list = "closed";
+    listClosed: closed,
+    /** The open list goes on to the files for `kind`, or back (null). */
+    filesShown(state, action: PayloadAction<{ kind: FileAddKind | null }>) {
+      if (state.list === "open") state.filesOf = action.payload.kind;
+    },
+    fileReading(state) {
+      state.reading = true;
+    },
+    fileRead(state) {
+      state.reading = false;
     },
   },
   extraReducers: (builder) => {
     // One sheet at a time: a tap on an item, or on nothing, leaves the list.
-    builder.addCase(creatorSelectionActions.selected, (state) => {
-      state.list = "closed";
-    });
+    builder.addCase(creatorSelectionActions.selected, closed);
   },
 });
 

@@ -42,11 +42,10 @@ function setUp() {
   const createArAddList = vi.fn(() => list);
   const loads: { land: () => void; fail: (why: Error) => void }[] = [];
   const add = wireCreatorArAdd({
-    host: { ctx } as unknown as ArAddHost,
+    host: { ctx, say } as unknown as ArAddHost,
     button: button as unknown as HTMLButtonElement,
     label,
     allowed: () => page.allowed,
-    say,
     loader: {
       load: () =>
         new Promise((resolve, reject) => {
@@ -123,6 +122,18 @@ describe("pressing Add in AR", () => {
       expect(page.say).not.toHaveBeenCalled();
     },
   );
+
+  it("shows that a chosen file is being read, and opens nothing meanwhile", () => {
+    const page = setUp();
+    page.store.dispatch(creatorAddActions.fileReading());
+    expect(page.label.textContent).toBe("Reading…");
+    expect(page.button.disabled).toBe(true);
+    page.press();
+    expect(page.now()).toBe("closed");
+    page.store.dispatch(creatorAddActions.fileRead());
+    expect(page.label.textContent).toBe("Add");
+    expect(page.button.disabled).toBe(false);
+  });
 
   it("does nothing while placing is locked", () => {
     const page = setUp();

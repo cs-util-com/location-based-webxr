@@ -34,6 +34,19 @@ describe("the list behind Add", () => {
     expect(list()).toBe("closed");
   });
 
+  it("goes on to the files of a kind while it is open, and starts anew the next time", () => {
+    const { store } = opened();
+    const files = () => store.getState().creatorAdd.filesOf;
+    const show = creatorAddActions.filesShown({ kind: "audio" });
+    store.dispatch(show);
+    expect(files(), "not open yet").toBeNull();
+    store.dispatch(creatorAddActions.listOpened());
+    store.dispatch(show);
+    expect(files()).toBe("audio");
+    store.dispatch(creatorAddActions.listClosed());
+    expect(files()).toBeNull();
+  });
+
   it.each(["item", null])("goes at a tap on the scene (%s)", (id) => {
     const { store, list } = opened();
     store.dispatch(creatorAddActions.listOpened());

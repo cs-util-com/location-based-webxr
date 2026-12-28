@@ -26,6 +26,7 @@ import {
   objectContentKey,
 } from "./authoring-draft.js";
 import type { DraftObjectWrites } from "./draft-actions.js";
+import type { BroughtFile } from "./draft-persistence.js";
 import type { EditEntry } from "./object-edits.js";
 import { DETAIL_FIELDS, type TourDetailFields } from "./tour-details-form.js";
 import {
@@ -365,6 +366,9 @@ export interface TourDocumentDraft extends DraftObjectWrites {
   saveCodes?(codes: TourCodesRecord): Promise<boolean>;
   /** Whether the draft holds a file brought in (absent: every one). */
   holdsFile?(id: string): boolean;
+  /** Keep a file brought in, before anything names it; whether it landed
+   *  (absent: the page's draft is handed its files another way). */
+  saveFile?(file: BroughtFile): Promise<boolean>;
 }
 
 /** The settings record as the document holds it now. */

@@ -24,6 +24,7 @@ import {
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 
 import { isHeldEdit } from "./draft-edit-gate.js";
+import type { BroughtFile } from "./draft-persistence.js";
 import {
   canPlace,
   canStep,
@@ -212,6 +213,20 @@ export interface CreatorDocument {
    *  again: true once that write landed, false when there was no record to
    *  save or it did not land. */
   keepPicture(id: string, blob: Blob): Promise<boolean>;
+  /**
+   * Files brought into the tour: their bytes kept, handed to the draft, and
+   * then listed with the tour's assets, so nothing names one the draft was
+   * not asked to keep first. No step of its own: the item that names one is.
+   * False when the draft could not keep one (it is in the tour all the
+   * same); null when the tour closed meanwhile, nothing of them kept.
+   */
+  addFiles(files: readonly BroughtFile[]): Promise<boolean | null>;
+  /** What a file brought in was called, and a video's poster; undefined for
+   *  a file the opened tour came with. */
+  broughtFile(id: string): Pick<BroughtFile, "name" | "posterId"> | undefined;
+  /** The bytes this page has of the tour's file at `path` (`content/...`):
+   *  those of one brought in here, which the opened zip does not hold. */
+  bytesAt(path: string): Blob | undefined;
   /** A tour's manifest settled (null: the tour has no `tour.json`): the
    *  document opens it; anything of another tour is gone. */
   open(manifest: TourManifest | null): void;
@@ -285,7 +300,11 @@ export interface CreatorDocument {
   /** A draft's work put back, already filtered by the page's rules, with
    *  its photos' pictures: one step. */
   restore(
-    work: TourRestore & { readonly pictures: ReadonlyMap<string, Blob> },
+    work: TourRestore & {
+      readonly pictures: ReadonlyMap<string, Blob>;
+      /** The files the draft kept: listed before what names them. */
+      readonly files?: readonly BroughtFile[];
+    },
     what: string,
   ): DocumentChange;
   /** One step back, unless a write runs (`canStep`) or a photo it brings
@@ -339,8 +358,11 @@ export function createCreatorDocument(
    *  scan-to-open plan §9 #5) - so "no tour" is this empty one, told apart
    *  by identity. */
   const noTour = createEmptyTourManifest();
-  /** Photos' pictures and AR placements, by object id: never state. */
+  /** Photos' pictures and AR placements, by object id: never state. A file
+   *  brought in has its bytes here by its asset's id, as a save asks for
+   *  either. */
   const pictures = new Map<string, Blob>();
+  const brought = new Map<string, Pick<BroughtFile, "name" | "posterId">>();
   const placements = new Map<string, VisitPlacement>();
   const stationAnchors = new Map<string, StationPlacement>();
   /** Bumped when a side table changes: the entries are joined again. */
@@ -618,8 +640,17 @@ export function createCreatorDocument(
     }
   }
 
+  function holdFile({ asset, blob, name, posterId }: BroughtFile): void {
+    setPicture(asset.id, blob);
+    brought.set(asset.id, {
+      name,
+      ...(posterId === undefined ? {} : { posterId }),
+    });
+  }
+
   function reopen(manifestToOpen: TourManifest): void {
     pictures.clear();
+    brought.clear();
     placements.clear();
     stationAnchors.clear();
     stepAt.clear();
@@ -655,6 +686,28 @@ export function createCreatorDocument(
     keepPicture(id, blob) {
       setPicture(id, blob);
       return savedAgain(id);
+    },
+    async addFiles(files) {
+      const { generation } = state();
+      const mine = () => state().generation === generation;
+      let kept = true;
+      for (const file of files) {
+        const landed = await (
+          following?.saveFile?.(file) ?? Promise.resolve(true)
+        ).catch(() => false);
+        if (!landed) kept = false;
+      }
+      if (!mine()) return null;
+      for (const file of files) holdFile(file);
+      store.dispatch(
+        tourDocumentActions.assetsAdded({ assets: files.map((f) => f.asset) }),
+      );
+      return kept;
+    },
+    broughtFile: (id) => brought.get(id),
+    bytesAt(path) {
+      const asset = state().addedAssets.find((a) => a.path === path);
+      return asset === undefined ? undefined : pictures.get(asset.id);
     },
     open(opened) {
       // Nothing comes along: placing is locked while no tour is open
@@ -857,9 +910,16 @@ export function createCreatorDocument(
     },
     tourChanged: () => tourFieldChanges(state()) > 0,
     restore(work, what) {
-      for (const [id, blob] of work.pictures) setPicture(id, blob);
-      const { pictures: _pictures, ...restore } = work;
-      return change(tourDocumentActions.restored({ ...restore, what }));
+      const { pictures: back, files = [], ...restore } = work;
+      for (const [id, blob] of back) setPicture(id, blob);
+      for (const file of files) holdFile(file);
+      return change(
+        tourDocumentActions.restored({
+          ...restore,
+          ...(files.length === 0 ? {} : { assets: files.map((f) => f.asset) }),
+          what,
+        }),
+      );
     },
     undo() {
       const s = state();
@@ -960,6 +1020,7 @@ export function createCreatorDocument(
         },
         saveSettings: collected((record) => draft.saveSettings(record)),
         settingsUnsaved: () => draft.settingsUnsaved?.() === true,
+        holdsFile: (id) => draft.holdsFile?.(id) ?? true,
         ...(draft.saveCodes === undefined
           ? {}
           : { saveCodes: collected(draft.saveCodes.bind(draft)) }),

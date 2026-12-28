@@ -15,8 +15,10 @@ import {
   serializeTourManifest,
   type TourAsset,
   type TourManifest,
+  type TourObject,
   type TourPicture,
   type TourPin,
+  type TourStation,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
@@ -28,7 +30,10 @@ import {
   type DraftOfferView,
 } from "../editor/draft-offer.js";
 import { wireCreatorSetup, type CreatorSetupDom } from "../creator-setup.js";
+import type { UnplacedItem } from "../ar-add-host.js";
 import { createEditorDraft } from "../editor/editor-draft.js";
+import { newFileItem } from "../editor/new-file-item.js";
+import { KIND_EDIT, type FileAddKind } from "../kinds/edit-kinds.js";
 import { createEditorSession } from "../editor/editor-session.js";
 import { NOT_BACKED_UP } from "../object-editing.js";
 import type { ObjectListHandlers, ObjectListModel } from "../object-list.js";
@@ -226,6 +231,13 @@ export interface DraftPage {
   /** A new pin at spot `at` (0, 1 or 2), each spot beyond every other
    *  station's radius (the phone: its AR placement's Save); its id. */
   place(at: number): Promise<string>;
+  /** A new item of `kind`, as this page's creator adds it from its list (the
+   *  phone: at the ring; the desktop: at a station's free spot), its file
+   *  brought in first; its id. */
+  add(kind: AddedKind): Promise<string>;
+  /** A file for an item of `kind` brought in, which nothing uses yet; no two
+   *  calls bring the same one. */
+  bring(kind: FileAddKind): Promise<TourAsset>;
   /** A new photo `id` with its picture (the phone: a captured photo; the
    *  desktop: a picture file brought in, then placed). */
   placePhoto(id: string): Promise<void>;
@@ -275,6 +287,87 @@ export interface DraftPage {
   readonly session: TourSession;
   /** The tab closes: the page lets go of its draft. */
   close(): void;
+}
+
+/** What a creator adds from the list: a short text's views, and the kinds. */
+export const ADDED_KINDS = [
+  "sign",
+  "edgeHint",
+  "ground",
+  "longText",
+  "picture",
+  "video",
+  "audio",
+  "model",
+] as const;
+export type AddedKind = (typeof ADDED_KINDS)[number];
+
+/** Those made from a file. */
+export const FILE_KINDS = [
+  "picture",
+  "video",
+  "audio",
+  "model",
+] as const satisfies readonly (AddedKind & FileAddKind)[];
+
+const isFileKind = (kind: AddedKind): kind is (typeof FILE_KINDS)[number] =>
+  (FILE_KINDS as readonly string[]).includes(kind);
+
+/** A file for an item of `kind`, the `n`th of its page: no two are alike. */
+function sampleFile(
+  kind: FileAddKind,
+  n: number,
+): { readonly name: string; readonly blob: Blob } {
+  const name = `${kind} ${String(n)}`;
+  if (kind === "picture") return { name: `${name}.png`, blob: pngBlob(8, n) };
+  if (kind === "video") return { name: `${name}.mp4`, blob: new Blob([name]) };
+  if (kind === "audio") return { name: `${name}.mp3`, blob: new Blob([name]) };
+  // The smallest 3D model a tour takes: its header and one JSON chunk.
+  const json = JSON.stringify({ asset: { version: "2.0", generator: name } });
+  const text = new TextEncoder().encode(
+    json.padEnd(Math.ceil(json.length / 4) * 4),
+  );
+  const words = [0x46546c67, 2, 20 + text.length, text.length, 0x4e4f534a];
+  return {
+    name: `${name}.glb`,
+    blob: new Blob([Uint32Array.from(words), text]),
+  };
+}
+
+/** An item of the station `station`, made from the tour's file `asset`. */
+export function itemFromFile(
+  kind: FileAddKind,
+  asset: TourAsset,
+  id: string,
+  station: TourStation,
+  poster?: TourAsset,
+): TourObject {
+  return newFileItem(
+    { station, id, nowIso: "2026-11-21T00:00:00.000Z", groundAt: () => null },
+    { kind, asset, fileName: `${id}.file`, ...(poster ? { poster } : {}) },
+  );
+}
+
+/** A new item of `kind` without its place. */
+function unplacedItem(
+  kind: AddedKind,
+  id: string,
+  asset: TourAsset | null,
+  poster?: TourAsset,
+): UnplacedItem {
+  const shared = { id, createdAtIso: "2026-11-21T00:00:00.000Z" };
+  if (isFileKind(kind)) {
+    if (asset === null) throw new Error(`a ${kind} needs its file`);
+    const {
+      geo: _geo,
+      station: _station,
+      ...item
+    } = itemFromFile(kind, asset, id, openedTour().stations[0]!, poster);
+    return item;
+  }
+  return kind === "longText"
+    ? { ...shared, kind, view: "reading", title: "A text", body: "Its words." }
+    : { ...shared, kind: "shortText", view: kind, caption: `a ${kind}` };
 }
 
 /** A Restore said that it dropped the edit that waited; on a page where none
@@ -439,6 +532,15 @@ export const openDesktop = async (
     editor.addFile(pngBlob(4, 3), `${id}.png`, undefined, {
       asMade: true,
     });
+  let filesSoFar = 0;
+  const bring = async (kind: FileAddKind): Promise<TourAsset> => {
+    filesSoFar += 1;
+    const { name, blob } = sampleFile(kind, filesSoFar);
+    const read = await editor.addFile(blob, name, undefined, { asMade: true });
+    if (read.kind === "refused") throw new Error(read.reason);
+    await idle();
+    return read.asset;
+  };
   const placePicture = async (
     id: string,
     lat?: number,
@@ -477,6 +579,16 @@ export const openDesktop = async (
       await idle();
       return id;
     },
+    add: async (kind) => {
+      const asset = isFileKind(kind) ? await bring(kind) : null;
+      placed += 1;
+      const id = `added${String(placed)}`;
+      const item = unplacedItem(kind, id, asset);
+      editor.place({ ...item, geo: pin(id, "", NORTH).geo });
+      await idle();
+      return id;
+    },
+    bring,
     placePhoto: (id) => placePicture(id),
     bringPicture: async (at) => {
       const id = `picture${String(at)}`;
@@ -700,6 +812,7 @@ export const openPhone = async (
     } as never,
     seams: {
       getArWorldGroup: () => worldGroup,
+      getArPose: () => null,
       canShareZip: () => false,
       // The Finish's own draft writes land before the browser has the file.
       downloadZip: async (blob: Blob) => {
@@ -752,6 +865,38 @@ export const openPhone = async (
     if (bound === null) throw new Error("the object list was not bound");
     return bound;
   };
+  let brought = 0;
+  const bring = async (kind: FileAddKind): Promise<TourAsset> => {
+    brought += 1;
+    const { name, blob } = sampleFile(kind, brought);
+    const id = `${kind}-${String(brought)}`;
+    const asset: TourAsset = {
+      id,
+      path: `content/${id}${name.slice(name.lastIndexOf("."))}`,
+      kind: KIND_EDIT[kind].add.file,
+      ...(kind === "picture" ? { width: 8, height: brought } : {}),
+    };
+    // A video comes with its poster, as the page's own reader makes one.
+    const poster: TourAsset | null =
+      kind === "video"
+        ? {
+            id: `${id}-poster`,
+            path: `content/${id}-poster.png`,
+            kind: "image",
+            width: 9,
+            height: brought,
+          }
+        : null;
+    await ctx.tourDocument.addFiles([
+      ...(poster === null
+        ? []
+        : [{ asset: poster, blob: pngBlob(9, brought), name }]),
+      { asset, blob, name, ...(poster ? { posterId: poster.id } : {}) },
+    ]);
+    await idle();
+    return asset;
+  };
+  let added = 0;
   /** The step an Undo would take back, by the way the creator made it. */
   let last: "remove" | "settle" | "other" = "other";
   const answer = async (button: ReturnType<typeof phoneElement>) => {
@@ -789,6 +934,22 @@ export const openPhone = async (
       await idle();
       return undone.kind === "undone";
     },
+    add: async (kind) => {
+      last = "other";
+      const asset = isFileKind(kind) ? await bring(kind) : null;
+      added += 1;
+      const id = `added${String(added)}`;
+      spot = 0;
+      arStatus = "running";
+      const poster = selectTourDocument(store.getState()).addedAssets.find(
+        (a) => a.id === `${asset?.id ?? ""}-poster`,
+      );
+      setup.adds.place(unplacedItem(kind, id, asset, poster));
+      arStatus = "idle";
+      await idle();
+      return id;
+    },
+    bring,
     place: async (at) => {
       // The pin's text typed, then Save, as `creator-setup.test.ts` taps it.
       last = "other";

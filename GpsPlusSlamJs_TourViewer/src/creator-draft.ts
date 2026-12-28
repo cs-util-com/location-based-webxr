@@ -16,6 +16,7 @@ import {
   type TourManifest,
   type TourObject,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import { tourBlockAssetIds } from "gps-plus-slam-app-framework/ar/tour-kinds";
 import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 import {
   draftDeletionsNotYetHosted,
@@ -62,7 +63,9 @@ import {
   writeDraftMeta,
   discardOlderFormatDraft,
   isOlderVersionDraft,
+  writeDraftFile,
   writeDraftVisit,
+  type BroughtFile,
   type DraftCodes,
   type DraftMeta,
 } from "./draft-persistence.js";
@@ -176,6 +179,12 @@ export interface CreatorDraft {
   /** Remove object `id`'s draft files, after any write queued for it; not
    *  a version that did not read when the tour was opened. */
   forgetObject(id: string): Promise<void>;
+  /** Keep a file brought into the open tour, before an item names it. False,
+   *  said once, when it did not land. */
+  saveFile(file: BroughtFile): Promise<boolean>;
+  /** Whether the draft holds a file brought in: false once its write did not
+   *  land, so that no record names it (`draftableObject`). */
+  holdsFile(id: string): boolean;
   /** Write the tour document's settings record (`tour-document-draft.ts`,
    *  whole: the setting, the details once set, the stations and the
    *  characters once changed).
@@ -318,6 +327,44 @@ function withoutCodes(
 const holdsCodes = (codes: DraftCodes): boolean =>
   codes.level !== null || codes.levels.length > 0;
 
+/** `tour` with `files` among its assets: what a recorded frame may name. */
+function withFiles(
+  tour: TourManifest | null,
+  files: readonly BroughtFile[],
+): TourManifest | null {
+  if (tour === null || files.length === 0) return tour;
+  const listed = new Set(tour.assets.map((a) => a.id));
+  const more = files.map((f) => f.asset).filter((a) => !listed.has(a.id));
+  return { ...tour, assets: [...tour.assets, ...more] };
+}
+
+/** The draft's files that the opened tour does not hold (`listed`: the ids of
+ *  its assets). A poster nobody chose: it comes back with its video alone. */
+function filesToOffer(
+  files: readonly BroughtFile[],
+  listed: ReadonlySet<string>,
+): readonly BroughtFile[] {
+  const missing = files.filter((f) => !listed.has(f.asset.id));
+  const posters = new Set(files.flatMap((f) => f.posterId ?? []));
+  const wanted = new Set(missing.flatMap((f) => f.posterId ?? []));
+  return missing.filter(
+    ({ asset }) => !posters.has(asset.id) || wanted.has(asset.id),
+  );
+}
+
+/** How many of `files` neither an item among `objects` names nor a video
+ *  among the files has as its poster. */
+function looseFiles(
+  files: readonly BroughtFile[],
+  objects: readonly TourObject[],
+): number {
+  const used = new Set([
+    ...objects.flatMap((o) => tourBlockAssetIds(o)),
+    ...files.flatMap((f) => f.posterId ?? []),
+  ]);
+  return files.filter((f) => !used.has(f.asset.id)).length;
+}
+
 /** The entries that are one record for the whole draft. */
 const WHOLE_RECORDS: readonly string[] = [SETTINGS_REJECTED, CODES_REJECTED];
 
@@ -418,6 +465,10 @@ export function wireCreatorDraft(deps: {
     counts: { placed: number; changed: number; deleted: number };
     /** The draft's AR visits (M3b), for the summary after Finish. */
     visits: readonly VisitLogEntry[];
+    /** The files brought in that the opened tour does not hold, and how many
+     *  of them no offered item uses. */
+    files: readonly BroughtFile[];
+    loose: number;
     /** The settings record offered beside the objects (the tour's
      *  details, its stations - poses, frames, order, created and deleted
      *  ones - and its characters), or none: put back by the same rule as
@@ -468,6 +519,8 @@ export function wireCreatorDraft(deps: {
    *  order issued and a move holds the later ones, so the last to settle
    *  decides; one of an earlier open sets nothing (`presentEpoch`). */
   let settingsUnsaved = false;
+  /** The files whose write to the open tour's draft did not land. */
+  const filesNotKept = new Set<string>();
   /** The open tour's draft took the page's earlier work. Until then that
    *  work waits in memory. */
   let caughtUp = false;
@@ -1130,7 +1183,7 @@ export function wireCreatorDraft(deps: {
     // frames come before the objects, whose records stand in them.
     const { work } = restoreWithSettings(
       ctx.tourDocument.state(),
-      { objects, deleted },
+      { objects, deleted, assets: waiting.files.map((f) => f.asset) },
       waiting.settings,
     );
     ctx.tourDocument.restore(
@@ -1142,6 +1195,7 @@ export function wireCreatorDraft(deps: {
             return blob === undefined ? [] : [[o.id, blob] as const];
           }),
         ),
+        files: waiting.files,
       },
       "the restored draft",
     );
@@ -1283,6 +1337,7 @@ export function wireCreatorDraft(deps: {
       changed: restored.changed,
       deleted: restored.deleted,
       visits: visitsBack,
+      files: waiting.loose,
     });
     ctx.placementNote =
       dropped > 0 ? `${back} ${draftEditsMakeAgain(dropped)}` : back;
@@ -1422,7 +1477,7 @@ export function wireCreatorDraft(deps: {
         try {
           settings = parseSettingsRecord(
             await readSettingsText(store),
-            opened ?? undefined,
+            withFiles(opened, draft?.files ?? []) ?? undefined,
             (what) => lost.push(what),
           );
           open.unread.delete(SETTINGS_REJECTED);
@@ -1436,7 +1491,7 @@ export function wireCreatorDraft(deps: {
       // whose bytes are missing is dropped by the read: its restore would
       // name a content entry the zip lacks.)
       const unread = open.unread.size > 0;
-      if (lost.length > 0 || unread || (stored?.photosUnread ?? 0) > 0) {
+      if (lost.length > 0 || unread || (stored?.bytesUnread ?? 0) > 0) {
         notePartUnread();
       }
       // The meta, stamped by this version (`writeDraftMeta`), once per
@@ -1533,8 +1588,12 @@ export function wireCreatorDraft(deps: {
       const hostedLevel = (id: string): string | null =>
         hostedTexts.get(id) ?? null;
       if (stale()) return false;
+      // A file the opened tour lists is in its zip.
+      const listed = new Set(tour.assets.map((a) => a.id));
+      const files = filesToOffer(stored.files, listed);
       if (
         waitingSettings === undefined &&
+        files.length === 0 &&
         draftIsSpent(stored.draft, opened, hostedLevel, stored.visits.length)
       ) {
         // SPENT: the hosted zip carries every object AND the measurement,
@@ -1605,6 +1664,7 @@ export function wireCreatorDraft(deps: {
             : settingsChangeCount(recordChanges)),
         deleted: waitingDeletions.filter((id) => !moved.has(id)).length,
       };
+      const loose = looseFiles(files, waiting);
       offered = {
         objects: waiting,
         storedIds: stored.storedIds,
@@ -1621,6 +1681,8 @@ export function wireCreatorDraft(deps: {
         deleted: waitingDeletions,
         counts,
         visits: stored.visits,
+        files,
+        loose,
         settings: waitingSettings,
       };
       // The record's parts named as the desktop names them.
@@ -1630,6 +1692,7 @@ export function wireCreatorDraft(deps: {
         changed: counts.changed,
         deleted: counts.deleted,
         visits: stored.visits.length,
+        files: loose,
       });
       ctx.store.dispatch(
         tourDraftActions.found({
@@ -1731,6 +1794,7 @@ export function wireCreatorDraft(deps: {
       recordedIds.clear();
       knownBases.clear();
       offered = null;
+      filesNotKept.clear();
       draftStore = undefined;
       draftTourUrl = null;
       settingsUnsaved = false;
@@ -1753,6 +1817,19 @@ export function wireCreatorDraft(deps: {
       return said(writeCodes(store, tourUrl, codes, held));
     },
     recordVisit,
+    saveFile: async (file) => {
+      const { id } = file.asset;
+      const epoch = presentEpoch;
+      const kept = await said(
+        draftWrite(id, (store) => writeDraftFile(store, file)),
+      );
+      if (epoch === presentEpoch) {
+        if (kept) filesNotKept.delete(id);
+        else filesNotKept.add(id);
+      }
+      return kept;
+    },
+    holdsFile: (id) => !filesNotKept.has(id),
     // The document's writes (`draftObjectWrites`).
     write: objectWrite,
     writeObject: (object, blob) => {
