@@ -62,7 +62,8 @@ describe("invented roofs: how many, per site", () => {
     // 195 outline ways and 2 one-polygon relations.
     ["heidelberg-altstadt", 197, 396],
     ["manhattan-midtown", 0, 244],
-    ["nyc-park-slope", 0, 1483],
+    // Two of its outlines give way to parts that end at their height.
+    ["nyc-park-slope", 0, 1481],
   ] as const)("%s: %i roofed of %i volumes", (id, roofed, volumes) => {
     const { on } = build(id);
     expect(on).toHaveLength(volumes);
