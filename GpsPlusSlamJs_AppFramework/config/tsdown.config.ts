@@ -47,6 +47,8 @@ const entryFiles = [
   // calculation is in the worker only - deep-imported by apps.
   'src/ar/photo-poses.ts',
   'src/ar/photo-poses-worker.ts',
+  // The file of a recording's zip that keeps them - deep-imported by apps.
+  'src/ar/photo-positions-file.ts',
   // Which photos of a recording are used, and the rule that cuts the walk
   // into the pieces they are calculated in - deep-imported by apps.
   'src/ar/walk-captures.ts',
