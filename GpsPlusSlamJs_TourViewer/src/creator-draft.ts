@@ -33,6 +33,7 @@ import {
   supersededLine,
   restoreOfferText,
   withBaseKey,
+  WRITTEN_AWAY,
   type DraftBase,
 } from "./authoring-draft.js";
 import {
@@ -146,9 +147,11 @@ export interface CreatorDraft {
   /** One awaited write of an object's record, with its base (M6 E2p):
    *  the object list's edits, moves and undos. */
   writeObject(object: TourObject, blob?: Blob): Promise<boolean>;
-  /** A Finish wrote these objects into `written` (M6 E2p):
-   *  their versions there are this device's own work, whether or not the
-   *  creator uploads the file. */
+  /** A Finish wrote `written`: what it holds of the objects `ids` - every
+   *  one this page had an entry or a deletion of as it landed, an entry
+   *  changed again while the file was built among them - is this device's own
+   *  work, whether or not the creator uploads the file. One it lacks was
+   *  deleted or moved into a story here, not elsewhere (`WRITTEN_AWAY`). */
   finished(ids: readonly string[], written: TourManifest): void;
   /**
    * The creator said a Finish's file was uploaded (follow-up F19):
@@ -518,6 +521,9 @@ export function wireCreatorDraft(deps: {
   /** The objects this load's Finishes wrote (F19): what a yes to "did you
    *  upload it?" can be about. */
   const finishedIds = new Set<string>();
+  /** The objects this open wrote a record of. One can stand without an entry
+   *  of its own as a Finish lands: a moved station carries it. */
+  const recordedIds = new Set<string>();
   /** The versions the opened draft had noted, this load's Finishes wrote
    *  and its uploads noted, per id. Every record written gets them: a
    *  forget removes the record WITH its base, and a note that does not land
@@ -1709,6 +1715,7 @@ export function wireCreatorDraft(deps: {
       gate.release();
       ctx.store.dispatch(tourDraftActions.questionEnded());
       finishedIds.clear();
+      recordedIds.clear();
       knownBases.clear();
       offered = null;
       draftStore = undefined;
@@ -1738,20 +1745,21 @@ export function wireCreatorDraft(deps: {
     writeObject: (object, blob) => {
       const seen = seenKey(object.id);
       const known = knownBases.get(object.id);
+      recordedIds.add(object.id);
       return objectWrite(object.id, (s) =>
         writeDraftLiveRecord(s, object, blob, seen, known),
       );
     },
     finished: (ids, written) => {
-      for (const id of ids) finishedIds.add(id);
+      for (const id of [...ids, ...recordedIds]) finishedIds.add(id);
       const store = draftStore;
       const tourUrl = draftTourUrl;
       if (store === undefined || tourUrl === null) return;
       // As a reader of the written file sees it.
       const read = hostedObjects(manifestAsRead(written));
-      for (const id of ids) {
-        const key = read.key(id);
-        if (key === undefined) continue;
+      // Those of earlier Finishes too: the file may have them elsewhere now.
+      for (const id of finishedIds) {
+        const key = read.key(id) ?? WRITTEN_AWAY;
         rememberKey(id, "written", key);
         // Said only when an older base stays: the finished file would call an
         // edit made during the Finish replaced. No base is never superseded.

@@ -56,7 +56,12 @@ Split out of `creator-setup.ts` unchanged.
     `creator-draft-follow.test.ts`, "the phone draft's flag for a settings
     write that did not land".
   - `finished(ids, written)` - `creator-finish.ts` after a Finish wrote
-    these objects: their versions in `written` are this device's own work.
+    `written`, with the ids of every entry and deletion the page had as it
+    landed: what the file has of them, of every object this open wrote a record
+    of (a moved station carries one without an entry), and of the objects of this
+    load's earlier Finishes, is this device's own work, an entry edited while the file was
+    built among them. One the file lacks was deleted or moved into a story here
+    (`WRITTEN_AWAY`), so an undo that brings it back is offered.
     The ids (all of this load's Finishes) are kept for `uploaded`. When
     neither the version nor the removal of an older base lands
     (`noteDraftBuilt`), the "not saving a backup copy" note is given: the

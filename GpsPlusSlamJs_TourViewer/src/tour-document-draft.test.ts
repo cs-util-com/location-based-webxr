@@ -5,8 +5,8 @@
  * what the gestures' own writes did (`draft-actions.ts`): a tombstone for
  * a written object, a forgotten record for one only this page had, and on
  * an undo the record BEFORE its tombstone goes - so an undo cut short
- * leaves the object deleted, never half restored. Nothing is written for
- * a save, and nothing across an open.
+ * leaves the object deleted, never half restored. A save is followed by what
+ * its file changes for the draft alone, and nothing is written across an open.
  */
 
 import { describe, expect, it } from "vitest";
@@ -16,6 +16,7 @@ import type {
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import {
   followDocument,
+  followSave,
   parseSettingsRecord,
   settingsRecord,
   settingsRecordText,
@@ -92,6 +93,130 @@ function writesFor(
   }
   return { after: state, calls };
 }
+
+/** `before` after a save, begun at `start`, that landed: what it wrote, and
+ *  the writes the draft gets for the landing. */
+function landed(
+  start: TourDocumentState,
+  before = start,
+  draft = recordingDraft(),
+): { after: TourDocumentState; calls: string[] } {
+  const after = reduce(
+    before,
+    act.saved({
+      generation: start.generation,
+      written: manifestToWrite(start)!,
+      appliedDeletions: start.deleted,
+      stationsAtStart: start.stations,
+    }),
+  );
+  followSave(draft.draft, before, after);
+  return { after, calls: draft.calls };
+}
+
+describe("followSave", () => {
+  it("writes nothing for a save whose file changes nothing for the draft, the saved entries' records left alone", () => {
+    // Why: the landing takes the entries off the pending list. Read as
+    // forgotten, the opened file would no longer be offered the work.
+    const { after: edited } = writesFor(
+      opened,
+      act.edited({ object: pin("a", "new"), what: "e" }),
+      act.deleted({ id: "b", what: "d" }),
+    );
+    const { after, calls } = landed(edited);
+    expect(after.placed).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it("notes a new item gone while the file holding it was built, after the settings", () => {
+    // Why: no file had the item when it left, so its record was forgotten and
+    // no deletion noted. The settings land first: they may have the item in a
+    // story, and a tab closed between the two must not find it in neither
+    // place.
+    const title = (text: string | null) =>
+      act.stationEdited({
+        stationId: "st-b",
+        edit: { title: text },
+        what: "t",
+      });
+    const { after: start } = writesFor(
+      opened,
+      act.placed({ object: { ...pin("n"), station: "st-a" }, what: "p" }),
+      title("B"),
+    );
+    const { after: before } = writesFor(
+      start,
+      title(null),
+      act.deleted({ id: "n", what: "d" }),
+    );
+    expect(landed(start, before).calls.map((c) => c.split(" ")[0])).toEqual([
+      "saveSettings",
+      "saveDeletion",
+    ]);
+  });
+
+  it("writes the settings again when their last write did not land", () => {
+    // Why: a save may be the last thing that happens before the tab closes.
+    const draft = recordingDraft();
+    const unsaved = { ...draft.draft, settingsUnsaved: () => true };
+    const { calls } = landed(opened, opened, { ...draft, draft: unsaved });
+    expect(calls.map((c) => c.split(" ")[0])).toEqual(["saveSettings"]);
+  });
+
+  it("writes nothing for a save of a tour opened before this one", () => {
+    // Why: the draft is the open tour's; the late save is another's.
+    const reopened = reduce(opened, act.opened({ manifest: tourOf([]) }));
+    const draft = recordingDraft();
+    const unsaved = { ...draft.draft, settingsUnsaved: () => true };
+    const late = landed(opened, reopened, { ...draft, draft: unsaved });
+    expect(late.calls).toEqual([]);
+  });
+
+  it("keeps the record of an item an undo brings back to its saved text, until the file is written in place", () => {
+    // Why: a download leaves the opened file on disk, with the older text. Over
+    // a file written in place nothing is left to offer.
+    const edit = (text: string) =>
+      act.edited({ object: pin("a", text), what: "e" });
+    const { after: saved } = landed(reduce(opened, edit("saved")));
+    const undone = (from: TourDocumentState) =>
+      writesFor(from, edit("later"), act.undone()).calls;
+    expect(undone(saved)).toEqual(["saveObject a", "saveObject a"]);
+    const inPlace = reduce(
+      reduce(
+        reduce(opened, edit("saved")),
+        act.saved({
+          generation: opened.generation,
+          written: saved.written!,
+          appliedDeletions: [],
+          stationsAtStart: opened.stations,
+          inPlaceAt: 1,
+        }),
+      ),
+      act.saveDelivered({ inPlace: true, name: "tour.zip" }),
+    );
+    expect(undone(inPlace)).toEqual(["saveObject a", "forgetObject a"]);
+  });
+
+  it("measures the draft against every file written since the open, until one is written in place", () => {
+    // Why: each download stays with the creator. A story saved in the first and
+    // deleted before the second must stay deleted over the first.
+    const { after: told } = writesFor(
+      opened,
+      act.storyAdded({ stationId: "st-a", id: "t", title: "T", what: "s" }),
+    );
+    const { after: first } = landed(told);
+    const gone = reduce(first, act.storyDeleted({ story: "t", what: "d" }));
+    const { after: second } = landed(gone);
+    const recorded = (state: TourDocumentState) =>
+      settingsRecord(state).frames?.map((f) => f.id);
+    expect(recorded(second)).toEqual(["st-a"]);
+    const inPlace = reduce(
+      second,
+      act.saveDelivered({ inPlace: true, name: "tour.zip" }),
+    );
+    expect(recorded(inPlace)).toEqual([]);
+  });
+});
 
 describe("followDocument", () => {
   it("an edit writes the record; the same content again writes nothing", () => {

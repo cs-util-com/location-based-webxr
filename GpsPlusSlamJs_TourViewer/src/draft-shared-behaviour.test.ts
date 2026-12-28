@@ -145,6 +145,7 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     expect(next.shape().stations).toHaveLength(3);
   });
 
+  // Why: this device's edits are the creator's; a crash must not lose one.
   it("edit: a pin's new text is offered at the next open and restored", async () => {
     const next = await restoresWhatWasLeft(open, (p) =>
       p.edit("a", "The gate"),
@@ -1217,6 +1218,7 @@ const statueAt = (id: string, lat: number): TourObject => ({
 /** When the step of a row comes. */
 type Overlap =
   | "while the save builds"
+  | "while the save builds, the story in the file"
   | "while the files are copied"
   | "in an offer put off"
   | "in an offer put off, the story in the file";
@@ -1275,6 +1277,18 @@ async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
   const open = async () =>
     driven(await openDesktop(browser, { saved: opened }));
   let page = await open();
+  /** The tour as it stands becomes the file, opened with an empty draft. */
+  const reopenAsFile = async () => {
+    const { tourId: _none, ...tour } = page.written()!;
+    page.close();
+    browser = memoryDraftStores();
+    opened = { file: await tourFile(tour), tour };
+    page = await open();
+  };
+  if (row.overlap === "while the save builds, the story in the file") {
+    await page.act(TALE);
+    await reopenAsFile();
+  }
   await page.shrinkStatue();
   if (row.large && /^a new pin (at|alone)/.test(title)) {
     placePicture = await page.bringPicture(0);
@@ -1288,11 +1302,7 @@ async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
     await page.restore();
   }
   if (row.overlap === "in an offer put off, the story in the file") {
-    const { tourId: _none, ...tour } = page.written()!;
-    page.close();
-    browser = memoryDraftStores();
-    opened = { file: await tourFile(tour), tour };
-    page = await open();
+    await reopenAsFile();
     await page.shrinkStatue();
   }
   const states: Standing[] = [];
@@ -1339,7 +1349,7 @@ async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
     await page.downloaded(saved);
   };
   let saved: SavedFile;
-  if (row.overlap === "while the save builds") {
+  if (row.overlap.startsWith("while the save builds")) {
     states.push(standsAt(page));
     const building = page.save();
     await act();
@@ -1389,6 +1399,7 @@ async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
 
 const OVERLAPS: readonly Overlap[] = [
   "while the save builds",
+  "while the save builds, the story in the file",
   "while the files are copied",
   "in an offer put off",
   "in an offer put off, the story in the file",
@@ -1400,13 +1411,17 @@ const MOVE_ROWS: readonly MoveRow[] = STORY_STEPS.flatMap((step) =>
       [false, true].map((shown) => ({ step, overlap, large, shown })),
     ),
   ),
-).filter(({ step: [title], overlap, large }) => {
+).filter(({ step: [title], overlap, large, shown }) => {
   // Left out, since no creator gets there: an Undo while a save builds (the
   // page refuses it); a new item in a story with a file that no file on disk
   // has yet (refused too); and a file that holds the story already for a step
   // that needs no story, or that undoes one of an earlier visit.
-  if (overlap === "while the save builds" && title.includes("undone")) {
+  if (overlap.startsWith("while the save builds") && title.includes("undone")) {
     return false;
+  }
+  // The files behave as in the rows without the story in the file.
+  if (overlap === "while the save builds, the story in the file") {
+    return !large && !shown;
   }
   if (large && /^a new pin('s move| moved) into/.test(title)) return false;
   // Its item is always a plain one.
@@ -1436,14 +1451,6 @@ function copyLimit(row: MoveRow): string | null {
     ? "a story waits for a file that the saved file lacks"
     : null;
 }
-
-/** The draft notes a deletion when it is made, and of a pin that no file has
- *  there is none. The file of the running save then has the pin, so until the
- *  next save a tab closed gives it back. The page itself keeps it deleted. */
-const deletionLimit = ({ step: [title], overlap }: MoveRow): string | null =>
-  title === "a new pin deleted" && overlap === "while the save builds"
-    ? "the draft has no deletion of a pin no file had"
-    : null;
 
 /** The rows of a table: those without a limit, or those with one, which
  *  their titles name. */
@@ -1505,8 +1512,7 @@ describe("a step while the desktop's draft moves to the saved file", () => {
   // for it, or the newest text is missing for a creator who closes the tab
   // right after the save.
   describe("the newest text is there before the large file is copied", () => {
-    const limitOf = (row: MoveRow) => deletionLimit(row) ?? copyLimit(row);
-    it.concurrent.each(rowsOf(limitOf, false))(
+    it.concurrent.each(rowsOf(copyLimit, false))(
       "%s",
       async (_title, row) => {
         const { newest, copying } = await outcomeOf(row);
@@ -1514,7 +1520,7 @@ describe("a step while the desktop's draft moves to the saved file", () => {
       },
       120_000,
     );
-    it.concurrent.fails.each(rowsOf(limitOf, true))(
+    it.concurrent.fails.each(rowsOf(copyLimit, true))(
       "%s",
       async (_title, row) => {
         const { newest, copying } = await outcomeOf(row);
@@ -1525,17 +1531,10 @@ describe("a step while the desktop's draft moves to the saved file", () => {
   });
 
   // Why: with everything landed nothing is on its way any more, so no limit
-  // of the copy excuses an older text.
+  // of the copy excuses an older text. A pin that no file had is deleted while
+  // the file that has it is built: it must stay deleted there.
   describe("the newest text is there once everything is copied", () => {
-    it.concurrent.each(rowsOf(deletionLimit, false))(
-      "%s",
-      async (_title, row) => {
-        const { newest, whole } = await outcomeOf(row);
-        expect(whole).toEqual(newest);
-      },
-      120_000,
-    );
-    it.concurrent.fails.each(rowsOf(deletionLimit, true))(
+    it.concurrent.each(rowsOf(() => null, false))(
       "%s",
       async (_title, row) => {
         const { newest, whole } = await outcomeOf(row);

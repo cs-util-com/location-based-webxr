@@ -366,6 +366,11 @@ export interface TourDocumentState {
   readonly opened: TourManifest | null;
   /** The tour as last written (the opened one until a save landed). */
   readonly written: TourManifest | null;
+  /** What the saves before the last one wrote, oldest first: files the creator
+   *  has beside the opened one (a download leaves them all, and the newest may
+   *  never be handed over), so a draft is measured against them too
+   *  (`filesToOpen`). Emptied once a write in place arrived. */
+  readonly writtenBefore: readonly TourManifest[];
   /** The station frames as they stand (the written ones, moved). */
   readonly stations: readonly StationFrame[];
   /** Objects placed, edited or moved and not yet in the written file -
@@ -680,6 +685,7 @@ export const initialTourDocumentState: TourDocumentState = {
   generation: 0,
   opened: null,
   written: null,
+  writtenBefore: [],
   stations: [],
   placed: [],
   deleted: [],
@@ -718,12 +724,16 @@ export function framesOf(manifest: TourManifest): StationFrame[] {
   }));
 }
 
-/** The frames of the stations this page created (the station rule, "New
- *  station here"): the document's frames the tour as OPENED lacks. What a
- *  draft keeps whole, so a reload brings a pin's station back with it. */
+/** The frames of the stations a reload would not find in its file: those the
+ *  page created (the station rule, "New station here"), and one a save dropped
+ *  that an undo brought back. The document's frames that one of
+ *  `filesToOpen` lacks. What a draft keeps whole, so a reload
+ *  brings a pin's station back with it. */
 export function createdStationFrames(state: TourDocumentState): StationFrame[] {
-  const opened = new Set((state.opened?.stations ?? []).map((s) => s.id));
-  return state.stations.filter((f) => !opened.has(f.id));
+  const files = filesToOpen(state).map(
+    (m) => new Set(m.stations.map((s) => s.id)),
+  );
+  return state.stations.filter((f) => files.some((ids) => !ids.has(f.id)));
 }
 
 /** Every station the next write carries, whole and in its order, as the
@@ -756,23 +766,24 @@ export function sameBeyondPose(a: StationFrame, b: StationFrame): boolean {
   return sameJson({ ...a, geo: null }, { ...b, geo: null });
 }
 
-/** The tours a draft's record is read against on a reload: the one opened
- *  here (a download leaves it on disk), and the one last written over it
- *  in place. */
-function filesOf(state: TourDocumentState): TourManifest[] {
-  return [state.opened, state.written].filter((m) => m !== null);
+/** The tours a draft may be read against on a reload: the one opened here (a
+ *  download leaves it on disk), and every one written since, the last at the
+ *  end. */
+export function filesToOpen(state: TourDocumentState): TourManifest[] {
+  return [state.opened, ...state.writtenBefore, state.written].filter(
+    (m) => m !== null,
+  );
 }
 
 /**
  * The frames a draft records once the stations were edited beyond a pose
- * (`framesRecorded`): those of `documentFrames` that the tour as opened or
- * as last written lacks (added or copied here), or carries otherwise beyond
- * its pose (edited here). A frame alike in both is no edit of this page's,
- * so a restore over a file changed elsewhere keeps that file's version of
- * it - and a pose is the poses' record's to bring back (`stationsRecorded`).
+ * (`framesRecorded`): those of `documentFrames` that one of `filesToOpen`
+ * lacks (added or copied here), or carries otherwise beyond its pose (edited
+ * here). A frame alike in all is no edit of this page's, so a restore over a
+ * file changed elsewhere keeps that file's version of it - and a pose is the poses' record's to bring back (`stationsRecorded`).
  */
 export function recordedFrames(state: TourDocumentState): StationFrame[] {
-  const files = filesOf(state).map(
+  const files = filesToOpen(state).map(
     (m) => new Map(framesOf(m).map((f) => [f.id, f])),
   );
   return documentFrames(state).filter((frame) =>
@@ -786,14 +797,14 @@ export function recordedFrames(state: TourDocumentState): StationFrame[] {
 /**
  * The stations' order a draft records with the frames: every id of
  * `documentFrames` in its order, when a restore without it would order them
- * otherwise over the tour as opened or as last written - that tour's
- * stations in their order, then the ones it lacks in the document's - and
- * undefined when it would not (a delete or an edit alone orders nothing).
+ * otherwise over one of `filesToOpen` - that tour's stations in their order,
+ * then the ones it lacks in the document's - and undefined when it would not
+ * (a delete or an edit alone orders nothing).
  */
 export function recordedOrder(state: TourDocumentState): string[] | undefined {
   const ids = documentFrames(state).map((f) => f.id);
   const kept = new Set(ids);
-  const needed = filesOf(state).some((file) => {
+  const needed = filesToOpen(state).some((file) => {
     const fileIds = file.stations.map((s) => s.id);
     const inFile = new Set(fileIds);
     const unordered = [
@@ -806,8 +817,8 @@ export function recordedOrder(state: TourDocumentState): string[] | undefined {
 }
 
 /**
- * The stations of the tour as opened or last written that the next write
- * no longer carries: deleted here, or dropped - except one a write dropped
+ * The stations of any of `filesToOpen` that the next write no longer
+ * carries: deleted here, or dropped - except one a write dropped
  * as an emptied automatic station (bare, no `keepsItself`, holding items
  * in every file that carries it, and no station's delete pending for it):
  * it follows its items, as it does while the document holds their deletes
@@ -818,7 +829,7 @@ export function stationsGoneSinceOpen(state: TourDocumentState): string[] {
     (manifestNow(state)?.stations ?? []).map((s) => s.id),
   );
   const listed = new Set<string>();
-  for (const file of filesOf(state)) {
+  for (const file of filesToOpen(state)) {
     const imageAssets = imageAssetIds(file);
     for (const station of file.stations) {
       if (carried.has(station.id)) continue;
@@ -6258,9 +6269,16 @@ const tourDocumentSlice = createSlice({
       const left = tourObjects(written)
         .map((o) => o.id)
         .filter((id) => !free.has(id) && !pending.deleted.includes(id));
+      // The opened tour is kept as `opened`; the first save's `written` before
+      // it is that same tour with an id.
+      const { written: was } = before;
+      const kept = was === null || was.stations === before.opened?.stations;
       return {
         ...before,
         written,
+        writtenBefore: kept
+          ? before.writtenBefore
+          : [...before.writtenBefore, was],
         placed: pending.placed,
         deleted: [...pending.deleted, ...left],
         // A station the write left out is gone for good; one deleted while
@@ -6387,6 +6405,7 @@ const tourDocumentSlice = createSlice({
       const before = plain(state);
       return {
         ...before,
+        writtenBefore: action.payload.inPlace ? [] : before.writtenBefore,
         save: saveWith(before.save, {
           delivered: action.payload,
           error: null,
