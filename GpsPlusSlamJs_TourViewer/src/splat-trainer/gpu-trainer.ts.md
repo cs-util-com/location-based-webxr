@@ -3,8 +3,8 @@
 ## Purpose
 
 The GPU trainer as the page sees it: a `TrainerAdapter` of kind `gpu`
-that plans a stretch's job, refuses in words a stretch whose photos the
-graphics card cannot hold, reads its photos from the recording, and
+that plans a stretch's job, takes fewer photos where the graphics card
+cannot hold them all, reads its photos from the recording, and
 trains it in a worker running Splat.js, so the page stays responsive.
 
 ## Public API
@@ -15,7 +15,7 @@ trains it in a worker running Splat.js, so the page stays responsive.
 timer: { now }, settings? }`.
 - `createGpuTrainer(deps) -> TrainerAdapter`.
 - Internal, not exported: `cardFit(photos, width, height, limits,
-settings) -> { budgetBytes, tooLarge } | null` - the card's memory
+settings) -> { budgetBytes, holds } | null` - the card's memory
   budget for the stretch's photos (`memoryBudgetBytes` of
   `training-budget.ts`) and how many of the photos a card with
   `limits` holds at their smallest (`photoScale`), all of them when they fit;
@@ -53,7 +53,8 @@ false`), then one fresh worker per stretch, sent
   `failed`, "The trainer stopped unexpectedly (...)", with a retry still
   offered.
 - A second try with `lessMemory` trains on at most 150 photos, and gets half
-  the photo memory as its budget also on a card that does not tell its limits.
+  of the photo memory the settings and the card allow together, also on a card
+  that does not tell its limits.
 - `onNote` gets the seconds the photos took to read and every note of the
   worker, none after a stop.
 - Stop: an abort ends the worker at once and the stretch as `cancelled`
@@ -86,7 +87,7 @@ false`), then one fresh worker per stretch, sent
   ran out of time is at best weak; a stretch without a test set is weak.
   A failed run is judged by `failedJudgement`: "Training stopped: <detail>"
   (or "Training stopped with an error." without one), passing
-  `retryHelps: false` on, so the page offers no "Train again" for it.
+  `retryHelps: false` on, so it gets no second try by itself.
 - The thresholds (20 dB good, 16 dB weak) are provisional and laxer than
   the stricter bars the trainer aims for (good at 21 dB held out and 27 dB at the camera with
   SSIM 0.70; not good under 19 dB held out or 25 dB at the camera): this
@@ -104,7 +105,7 @@ synthetic recording: a stretch trained with its photos in job order, a
 stop ending the worker at once, a stop before the start, a lost device
 and a deadline passed on, a refused library (its detail and
 `retryHelps` passed on) and a crashed worker as failed in words,
-unreadable photos, a stretch too large for the card refused before any
+unreadable photos, a card that holds too few photos refused before any
 worker (probed first or not), one that fits only below the trainer's
 smallest photo size trained on fewer photos and one that fits above it but under a
 320 px shorter side trained (so the floor is on the longer side), one

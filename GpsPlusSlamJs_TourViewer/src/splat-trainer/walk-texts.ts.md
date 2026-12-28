@@ -31,7 +31,7 @@ the state alone.
 - **No sentence numbers a piece or calls it a stretch:** a part of the walk is
   named by its metres.
 - **"Ran out of memory" is said only when the trainer reported it.** Else the
-  computing "stopped unexpectedly", or "ran out of time" for a time limit. "Two
+  computing "stopped unexpectedly". "Two
   times" is said only when it was tried twice.
 - No gain is promised for a sharper version, and no time before this device
   was measured.

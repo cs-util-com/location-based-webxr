@@ -42,8 +42,9 @@ async function chooseRecording(page, options) {
   }, options);
 }
 
-/** A 240 m walk at walking pace: three pieces for the real planner. */
-const WALK = { frames: 200, spacingM: 1.2, intervalMs: 1000 };
+/** A walk of over 800 m, slower than a tracking jump: three pieces for the
+ *  real planner. */
+const WALK = { frames: 200, spacingM: 5.4, intervalMs: 2000 };
 
 /**
  * A save dialog stand-in: records what was written, or fails the write.
@@ -90,7 +91,7 @@ test("a practice run gives one splat of a walk in three pieces, and saves a plac
   await expect(page.getByText("Practice run")).toBeVisible();
   await chooseRecording(page, WALK);
   await expect(page.locator(".census-lead")).toContainText(
-    "Your walk is 239 m long and has 200 photos. It becomes one splat.",
+    "Your walk is 1075 m long and has 200 photos. It becomes one splat.",
   );
   await page.getByRole("button", { name: "Make the splat" }).click();
   await expect(ref(page, "head")).toHaveText("Your splat is ready");
@@ -101,7 +102,7 @@ test("a practice run gives one splat of a walk in three pieces, and saves a plac
   ).toBeVisible();
   // The practice script makes the third piece weak.
   await expect(ref(page, "weaker")).toHaveText(
-    /^It is softer between 18\d and 239 m\.$/,
+    /^It is softer between (79|80)\d and 1075 m\.$/,
   );
   await expect(page.locator("body")).not.toContainText(/stretch/i);
 
@@ -178,7 +179,7 @@ test("a piece that runs out of memory twice is missing, can be saved without, an
   await chooseRecording(page, WALK);
   await page.getByRole("button", { name: "Make the splat" }).click();
   await expect(ref(page, "missingText")).toHaveText(
-    /^The last 5\d m are missing\. This device ran out of memory there, two times\.$/,
+    /^The last 27\d m are missing\. This device ran out of memory there, two times\.$/,
   );
   await expectFits(page, "missing part");
   // Dots, where the finished part is a line.
@@ -193,7 +194,7 @@ test("a piece that runs out of memory twice is missing, can be saved without, an
     .click();
   await expect(bar(page)).toHaveText("Saved");
   await page.getByRole("button", { name: /^Try the missing/ }).click();
-  await expect(ref(page, "wayText")).toHaveText("Your whole walk, 239 m");
+  await expect(ref(page, "wayText")).toHaveText("Your whole walk, 1075 m");
   await expect(bar(page)).toHaveText("One file, without a splat");
 });
 

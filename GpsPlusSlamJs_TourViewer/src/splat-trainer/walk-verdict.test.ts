@@ -104,6 +104,12 @@ describe("the walk's verdict", () => {
     expect(verdict([piece(0, null), piece(1, 22)])).toBe("good");
   });
 
+  // Why: a short piece between two jumps may have no photo to check it on;
+  // calling it soft would be a guess.
+  it("never calls a piece softer that no photo checked", () => {
+    expect(weakerSpans([piece(0, 25), piece(1, null)])).toEqual([]);
+  });
+
   it("reads the version that is kept", () => {
     const p = piece(0, 18);
     const sharper = {

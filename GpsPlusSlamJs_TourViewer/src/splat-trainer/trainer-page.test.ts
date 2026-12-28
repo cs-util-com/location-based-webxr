@@ -272,10 +272,6 @@ describe("a part that is missing", () => {
       "The last 30 m are missing. The computing stopped unexpectedly there, two times.",
     );
     mounted?.dispose();
-    expect(gone(2, { judgement: POOR, outcome: "deadline" }).text).toContain(
-      "The computing ran out of time there, two times.",
-    );
-    mounted?.dispose();
     // Tried once: a second try could not have helped.
     expect(gone(2, { judgement: { ...POOR, retryHelps: false } }).text).toMatch(
       /unexpectedly there\.$/,

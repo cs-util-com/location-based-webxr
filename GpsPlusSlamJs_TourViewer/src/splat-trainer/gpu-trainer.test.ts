@@ -16,6 +16,7 @@ import type {
   WindowTrainResult,
 } from "./trainer-adapter.js";
 import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
+import { memoryBudgetBytes } from "./training-budget.js";
 import { windowPlanner } from "./window-plan.js";
 import type { FromWorker, ToWorker } from "./worker-train.js";
 
@@ -589,6 +590,22 @@ it("gives a second try with less memory fewer photos, half their memory and half
   expect(job?.photos.filter((p) => p.train)).toHaveLength(150);
   expect(job?.photoBudgetBytes).toBe(TRAINER_DEFAULTS.targetMemoryBytes / 2);
   expect(job?.maxSplats).toBe(300_000);
+});
+
+// Why: where the card allows less than the settings ask for, half of what the
+// settings ask for is what the first try already had and ran out with.
+it("halves what a small card allows for the second try", async () => {
+  const small = {
+    maxStorageBufferBindingSize: 2 ** 27,
+    maxBufferSize: 2 ** 28,
+  };
+  const at = (share?: number) =>
+    memoryBudgetBytes(small, {
+      ...TRAINER_DEFAULTS,
+      ...(share === undefined ? {} : { photoMemoryShare: share }),
+    });
+  expect(at()).toBeLessThan(TRAINER_DEFAULTS.targetMemoryBytes / 2);
+  expect(at(0.5)).toBe(Math.floor(at() / 2));
 });
 
 describe("judgeGpuRun", () => {

@@ -77,8 +77,7 @@ recheck }`; `recheck` is `idle | checking | unchanged`: "Check again" runs
   has no stage.
   `windowFinished` (ignored unless that stretch and attempt is the one
   training; a finished stretch makes a saved run unsaved, since the file
-  no longer holds everything). One that did not finish (failed, card lost,
-  time limit) goes to the front of the queue once more with `lessMemory`,
+  no longer holds everything). One that failed or lost the card goes to the front of the queue once more with `lessMemory`,
   unless its judgement says `retryHelps: false`; after the second time it is
   done without a splat (`isMissing`) and the run goes on.
 - Stop: `stopAsked`, `stopDismissed` (starts a held stretch),
@@ -86,8 +85,8 @@ recheck }`; `recheck` is `idle | checking | unchanged`: "Check again" runs
   stretch still training becomes `stopped`, loses its progress and goes to
   the front of the queue).
 - `continued`.
-- `missingAsked` - tries the stretches without a splat again, with all the memory
-  and twice the time; the rest of the walk stays.
+- `missingAsked` - tries the stretches without a splat again, with twice the time
+  and no more memory than their last try had; the rest of the walk stays.
 - `trainAgainAsked`, `trainAgainDismissed`, `trainAgainConfirmed` - a walk that is
   not good enough: only the yes to the open question lets go of its poor
   stretches and trains them again, with twice the time. `poorKept` keeps them.

@@ -101,13 +101,21 @@ export function headText(s: TrainerPageState): string {
   return s.save.status === "saved" ? savedWord(s) : "Your splat is ready";
 }
 
+/** What trains now is another try with less memory. A sharper version that
+ *  began with less, as its first version did, is not. */
+function triesAgain(s: TrainerPageState): boolean {
+  const w = currentWindow(s);
+  if (w !== undefined) return w.lessMemory;
+  const first = s.windows.find((x) => x.id === s.sharpen.current);
+  return first?.sharper?.lessMemory === true && !first.lessMemory;
+}
+
 /** The line on the picture while something trains; "" otherwise. */
 export function liveText(s: TrainerPageState): string {
   const w = currentWindow(s);
-  const sharper = s.windows.find((x) => x.id === s.sharpen.current)?.sharper;
-  const now = w ?? sharper;
+  const now = w ?? s.windows.find((x) => x.id === s.sharpen.current)?.sharper;
   if (now === undefined || now === null) return "";
-  if (now.lessMemory) return "Trying this place again with less memory";
+  if (triesAgain(s)) return "Trying this place again with less memory";
   const stage = now.stage ?? "training";
   if (stage !== "training") return STAGE_WORDS[stage];
   return w === undefined ? "Making it sharper" : "Computing the picture";
@@ -152,9 +160,8 @@ export function firstInsteadText(s: TrainerPageState): string {
 /** Why there is no splat of `w`, without its end: "ran out of memory" only
  *  when the trainer said so. */
 function whyMissing(w: WindowState): string {
-  if (w.memoryRanOut) return "This device ran out of memory";
-  return w.outcome === "deadline"
-    ? "The computing ran out of time"
+  return w.memoryRanOut
+    ? "This device ran out of memory"
     : "The computing stopped unexpectedly";
 }
 
@@ -201,7 +208,7 @@ export function nothingText(s: TrainerPageState): string {
     .join(" ");
   // The trainer's own sentence says more than "unexpectedly".
   const said =
-    first === undefined || first.memoryRanOut || first.outcome === "deadline"
+    first === undefined || first.memoryRanOut
       ? ""
       : ` ${first.judgement?.say ?? ""}`;
   const help = missing.some((w) => w.memoryRanOut)
@@ -305,14 +312,10 @@ const sizeText = (bytes: number): string =>
 
 /** What somebody who does not see the page hears of a change; "" for nothing. */
 export function heardText(s: TrainerPageState): string {
-  const w =
-    currentWindow(s) ??
-    s.windows.find((x) => x.id === s.sharpen.current)?.sharper;
-  if (w?.lessMemory === true) {
-    const out = "memoryRanOut" in w && w.memoryRanOut;
-    return out
+  if (triesAgain(s)) {
+    return currentWindow(s)?.memoryRanOut === true
       ? "That part ran out of memory. Trying it again with less."
-      : "That part stopped unexpectedly. Trying it again with less memory.";
+      : "That part did not work. Trying it again with less memory.";
   }
   if (s.phase !== "done" || s.sharpen.current !== null) return "";
   return windowsInFile(s).length === 0

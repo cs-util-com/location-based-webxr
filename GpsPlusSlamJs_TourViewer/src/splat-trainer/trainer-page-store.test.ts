@@ -218,8 +218,8 @@ describe("a piece that fails", () => {
 
   it("reaches the trainer again with less memory, and later with twice the time", async () => {
     const { requests, ends, adapter } = scripted();
-    // The time limit leaves a splat of too few steps: it counts as none.
-    ends.push(LOST, { outcome: "deadline" });
+    // The time limit left nothing of the second try.
+    ends.push(LOST, { outcome: "deadline", ply: null });
     const h = await atCensus({}, adapter);
     h.c.store.dispatch(A.trainingStarted());
     await h.settled();
@@ -232,8 +232,24 @@ describe("a piece that fails", () => {
     expect(h.c.sides.previews.has("w0")).toBe(false);
     h.c.store.dispatch(A.missingAsked());
     await h.settled();
-    expect(requests.slice(3).map(asked)).toEqual([["w0", 3, 2, false]]);
+    expect(requests.slice(3).map(asked)).toEqual([["w0", 3, 2, true]]);
     expect([...h.c.sides.splats.keys()].sort()).toEqual(["w0", "w1"]);
+  });
+
+  // Why: a slow phone worked twenty minutes for this splat, and a second try
+  // with the same time ends at the same limit.
+  it("keeps the splat a try has at its time limit, and does not try again", async () => {
+    const { requests, ends, adapter } = scripted();
+    ends.push({ outcome: "deadline" });
+    const h = await atCensus({}, adapter);
+    h.c.store.dispatch(A.trainingStarted());
+    await h.settled();
+    expect(requests.map(asked)).toEqual([
+      ["w0", 1, 1, false],
+      ["w1", 1, 1, false],
+    ]);
+    expect([...h.c.sides.splats.keys()].sort()).toEqual(["w0", "w1"]);
+    expect(h.c.store.getState().windows[0]?.outcome).toBe("deadline");
   });
 
   it("counts a finished try without a splat as failed", async () => {

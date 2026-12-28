@@ -69,9 +69,9 @@ save, dispose }`.
   judged as `failed`: only the page's own stop is never judged.
 - A request carries the stretch's `timeScale` and, for a second try after a
   failure, `lessMemory`.
-- **Only a finished run leaves a splat and a picture.** What a failed one or one
-  cut off by its time limit left is dropped; a finished one without a splat
-  (but in practice) counts as failed.
+- **A run that ended by itself or at its time limit leaves a splat and a
+  picture; a failed one leaves neither.** One that should have a splat and has
+  none (but in practice) counts as failed.
 - A trainer that throws, or a judge that throws, ends the try as failed ("the
   trainer stopped"), so the run never hangs. A failed run is judged by `failedJudgement`, so the
   stretch says why ("Training stopped: ...") and carries `retryHelps:

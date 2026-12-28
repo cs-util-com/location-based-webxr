@@ -221,6 +221,19 @@ describe("what is offered", () => {
 describe("a piece of the sharper version that fails", () => {
   const failed = { outcome: "failed", judgement: MEMORY_RAN_OUT } as const;
 
+  // Why: all the memory again is more than what just failed, and a tab that
+  // dies takes the finished first version with it.
+  it("starts with less memory where the first version needed that, and once only", () => {
+    const store = storeAt(1);
+    store.dispatch(A.trainingStarted());
+    failCurrent(store);
+    finishCurrent(store);
+    store.dispatch(A.sharperAsked());
+    expect(store.getState().windows[0]?.sharper?.lessMemory).toBe(true);
+    finishSharper(store, failed);
+    expect(store.getState().sharpen.current).toBeNull();
+  });
+
   it("is tried once more with less memory, then its first version stands in", () => {
     const store = sharperStoreAt(3);
     store.dispatch(A.sharperAsked());

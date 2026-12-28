@@ -128,14 +128,20 @@ export function spansOf(pieces: readonly WalkSpan[]): WalkSpan[] {
   return out;
 }
 
-/** The parts of the walk whose piece is a class below the walk's verdict. */
+/** The parts of the walk whose piece is a class below the walk's verdict. A
+ *  piece no held-out photo checked is not known to be. */
 export function weakerSpans(pieces: readonly WalkPiece[]): WalkSpan[] {
   const whole = walkResult(pieces)?.judgement?.verdict;
   if (whole === undefined) return [];
   return spansOf(
     pieces.filter((p) => {
-      const own = isFinished(p) ? keptResult(p).judgement?.verdict : undefined;
-      return own !== undefined && RANK[own] < RANK[whole];
+      if (!isFinished(p)) return false;
+      const { judgement, metrics } = keptResult(p);
+      return (
+        judgement !== null &&
+        (metrics?.heldOutDb ?? null) !== null &&
+        RANK[judgement.verdict] < RANK[whole]
+      );
     }),
   );
 }

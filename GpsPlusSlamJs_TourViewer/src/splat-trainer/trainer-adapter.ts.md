@@ -35,10 +35,10 @@ inputs, recording: Blob }` (the recording file, for its photos); `attempt`
 - `WindowTrainResult` - `{ outcome, metrics | null, trainingS, ply: Blob
 | null, detail?, retryHelps?, memoryRanOut? }`: `detail` says why a `failed` run
   failed; `retryHelps: false` that a second try cannot fix it (a library
-  of the wrong version, a photo that will not read, a stretch too large
-  for the card).
+  of the wrong version, a photo that will not read, a card too
+  small for even a few photos).
 - `WindowJudgement` - `{ verdict: good | weak | poor, reasons, say,
-retryHelps? }`; `retryHelps: false` keeps "Train again" off the print.
+retryHelps? }`; `retryHelps: false` keeps a second try from starting.
 - `failedJudgement(result)` - poor, "the trainer stopped", saying
   "Training stopped: <detail>" (or "Training stopped with an error."
   without one) and passing `retryHelps: false` on.

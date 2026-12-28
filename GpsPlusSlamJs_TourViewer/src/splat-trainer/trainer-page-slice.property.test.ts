@@ -42,7 +42,7 @@ const command = fc.oneof(
   fc.record({ k: fc.constant("continue") }),
   fc.record({
     k: fc.constant("fail"),
-    o: fc.constantFrom("deadline", "gpu-lost", "failed"),
+    o: fc.constantFrom("gpu-lost", "failed"),
     helps: fc.boolean(),
   }),
   fc.record({ k: fc.constant("againAsk") }),

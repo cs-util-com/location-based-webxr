@@ -288,8 +288,8 @@ function picture(scene,look){
 }
 function paint(el){for(const c of el.querySelectorAll('canvas[data-pic]')){const[s,l]=c.dataset.pic.split(' ');c.width=W;c.height=H;c.getContext('2d').drawImage(picture(s,l),0,0)}}
 
-/* One recording, one splat. The walk is computed in pieces (the phone's memory
-   asks for it), and the page never shows them as separate results. */
+/* One recording, one splat. The walk is computed in pieces (phone memory
+   asks for it), and the visitor sees a single result. */
 const MIN=1400,WALK=83,PIECE=[30,31,22],FROM=[0,30,61];   // a minute lasts 1.4 s here
 const COST={first:2,better:4};
 const PATHS=['M8 44C30 52 40 20 66 22S98 50 118 42','M118 42C140 32 148 10 176 14S204 44 226 38','M226 38C246 32 254 14 274 16S300 34 312 26'];

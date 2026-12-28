@@ -30,6 +30,7 @@ import {
   canSharpen,
   isFinished,
   keptVersion,
+  leavesSplat,
   sharperRetryHelps,
   sharperSeconds,
   type SharperVersion,
@@ -325,12 +326,12 @@ function queueAgain(s: S, w: WindowDraft): void {
   s.queue.push(w.id);
 }
 
-/** A run for `again` alone, which the person asked for: with twice the time,
- *  and with all the memory at first. */
+/** A run for `again` alone, which the person asked for: with twice the time.
+ *  A piece that needed less memory gets no more now: running out again could
+ *  take the tab down, and the finished pieces with it. */
 function runAgain(s: S, again: readonly WindowDraft[]): void {
   for (const w of again) {
     queueAgain(s, w);
-    w.lessMemory = false;
     w.timeScale *= 2;
     w.sharper = null;
   }
@@ -502,7 +503,7 @@ const trainerPageSlice = createSlice({
       if (p.outcome === "cancelled" || !isRunning(s, p.id, p.attempt)) return;
       const w = windowOf(s, p.id);
       if (w === undefined) return;
-      const finished = p.outcome === "finished";
+      const finished = leavesSplat(p.outcome);
       if (!finished && !w.lessMemory && p.judgement.retryHelps !== false) {
         // Once more by itself, before the others, with less memory.
         queueAgain(s, w);
@@ -617,7 +618,7 @@ const trainerPageSlice = createSlice({
       if (!sharperOffered(s) || !canTrain(s)) return;
       const asked = s.windows.filter(canSharpen);
       for (const w of asked)
-        w.sharper = askedVersion() as Draft<SharperVersion>;
+        w.sharper = askedVersion(w.lessMemory) as Draft<SharperVersion>;
       s.sharpen.queue = asked.map((w) => w.id);
       s.sharpen.asked = [...s.sharpen.queue];
       s.sharpen.stopped = false;
@@ -658,8 +659,11 @@ const trainerPageSlice = createSlice({
       const p = a.payload;
       const v = sharpening(s, p.id, p.run);
       if (v === undefined || v === null) return;
-      const failed = p.outcome !== "finished";
-      if (failed && !v.lessMemory && p.judgement.retryHelps !== false) {
+      if (
+        !leavesSplat(p.outcome) &&
+        !v.lessMemory &&
+        p.judgement.retryHelps !== false
+      ) {
         v.lessMemory = true;
         v.progress = 0;
         v.secondsLeft = null;

@@ -35,12 +35,18 @@ export interface SharperVersion extends VersionResult {
   readonly why: string | null;
   /** True when another run may end better than the one that failed. */
   readonly retryHelps: boolean;
-  /** This is its second try, with less memory. */
+  /** It trains with less memory: on its second try, or from the start where
+   *  the first version already needed that. */
   readonly lessMemory: boolean;
   /** The version the person chose for the whole walk; null while they have
    *  not. */
   readonly choice: VersionName | null;
 }
+
+/** Whether a first run that ended so left a splat. The time limit scores and
+ *  exports what is there, so it does; a run it left nothing of is `failed`. */
+export const leavesSplat = (outcome: TrainOutcome | null): boolean =>
+  outcome === "finished" || outcome === "deadline";
 
 /** What the rules read of a stretch. */
 export interface TwoVersions extends VersionResult {
@@ -54,7 +60,7 @@ export interface TwoVersions extends VersionResult {
 }
 
 /** A sharper version that was asked for and has not begun. */
-export const askedVersion = (): SharperVersion => ({
+export const askedVersion = (lessMemory: boolean): SharperVersion => ({
   status: "queued",
   progress: 0,
   secondsLeft: null,
@@ -64,15 +70,15 @@ export const askedVersion = (): SharperVersion => ({
   trainingS: null,
   why: null,
   retryHelps: false,
-  lessMemory: false,
+  lessMemory,
   choice: null,
 });
 
-/** The first version is there: trained to its end. A run that failed, or was
- *  cut off by its time limit, is over too and left nothing. */
+/** The first version is there: trained to its end, or as far as its time limit
+ *  let it. A run that failed is over too and left nothing. */
 export const isFinished = (
   w: Pick<TwoVersions, "status" | "outcome">,
-): boolean => w.status === "done" && w.outcome === "finished";
+): boolean => w.status === "done" && leavesSplat(w.outcome);
 
 /** A finished stretch can have one sharper version, when that has more steps
  *  than the first, and another try when the first try failed for a cause that

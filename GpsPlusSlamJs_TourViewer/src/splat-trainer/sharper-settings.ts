@@ -33,7 +33,7 @@ const LIBRARY_MAX_SPLATS = 600_000;
  *  stay: less memory makes a step cheaper, not worth less. */
 const withLessMemory = (s: TrainerSettings): TrainerSettings => ({
   ...s,
-  targetMemoryBytes: s.targetMemoryBytes / 2,
+  photoMemoryShare: 0.5,
   maxSplats: (s.maxSplats ?? LIBRARY_MAX_SPLATS) / 2,
   maxFrames: Math.min(s.maxFrames, LESS_MEMORY_PHOTOS),
 });

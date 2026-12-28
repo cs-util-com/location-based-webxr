@@ -217,7 +217,8 @@ its stations to your first GPS fix, in memory only
 
 A **splat package** is the zip the splat trainer page (`splat/index.html`)
 saves: a walk as Gaussian splats, one per piece ("stretch") that was trained at
-once. A walk of up to 90 m is one piece.
+once. A walk of up to 400 m is one piece, unless the
+phone's tracking jumped on the way.
 
 - `splat-package.json`, the manifest: the format's name and version, who
   trained it, the walk's numbers, and per stretch its place along the walk,
@@ -266,19 +267,20 @@ looking at and saving a splat all work on a phone and on a computer.
     With fewer than about 3400 steps a piece gets no splats beyond those
     it starts with, so this only limits the start;
   - `photomb`, memory for the photos in MB: 100 to 700, default 400;
-  - `metres`, length of a piece trained at once: 10 to 180, default 90;
-  - `photos`, most training photos per piece: 40 to 300, default 300. A
+  - `metres`, length of a piece trained at once: 10 to 400, default 400;
+  - `photos`, most training photos per piece: 40 to 400, default 400. A
     piece with more is thinned evenly. Many photos in little memory are made
     smaller, and where even that is not enough, fewer are taken.
-- **One recording gives one splat.** A longer walk is trained in pieces of up to
-  90 m, one after the other, because a device's memory holds no more; the page
-  shows one picture, one verdict, one time left and one file, and names a part of
+- **One recording gives one splat.** A walk is trained in one go, which shows the
+  places between the photos better than several short trainings. Only where the
+  phone's tracking jumped, and every 400 m (nothing longer was measured), it is cut
+  into pieces that are trained one after the other; the page still shows one picture, one verdict, one time left and one file, and names a part of
   the walk by its metres only. The verdict is that of all held-out photos
   together; a part that is a class below it is said to be softer.
-- **When a piece fails** (out of memory, the graphics card lost, a crash, the time
-  limit) it is tried once more by itself, with half the memory for photos, half
+- **When a piece fails** (out of memory, the graphics card lost, a crash) it is tried once more by itself, with half the memory for photos, half
   the splats and at most 150 photos. If that fails too, the rest is the splat,
   the missing part is dotted on the walked line, and a button tries it again.
+  One that reaches the time limit keeps the splat it has by then, at best as weak.
 - **A first version soon, a sharper one on request:** every piece first trains
   3000 steps, on a phone and on a computer. When all are done the page offers
   "Make it sharper" for the whole walk, with the minutes it will take, worked out

@@ -25,7 +25,7 @@ import type {
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { closePicture, type KeptLook } from "./kept-look.js";
 import { buildPackage, packageFileName } from "./save-package.js";
-import { isFinished, sharperSeconds } from "./sharper-version.js";
+import { isFinished, leavesSplat, sharperSeconds } from "./sharper-version.js";
 import {
   failedJudgement,
   type TrainerAdapter,
@@ -162,18 +162,21 @@ const runKeyOf = (s: TrainerPageState): string | null =>
   wantedRun(s)?.key ?? null;
 
 /** `result` as it is judged: a cancel nobody asked for (a trainer that gave
- *  up), and a finished run without a splat, are failures. A run that did not
- *  finish leaves no splat: it is tried again or is missing. */
+ *  up), and a run without a splat, are failures. A run the time limit ended
+ *  keeps what it has; a failed one leaves nothing. */
 function asJudged(
   result: WindowTrainResult,
   needsSplat: boolean,
 ): WindowTrainResult {
   if (result.outcome === "cancelled")
     return { ...result, outcome: "failed", ply: null };
-  if (result.outcome !== "finished") return { ...result, ply: null };
-  return needsSplat && result.ply === null
-    ? { ...result, outcome: "failed", detail: "It gave no splat." }
-    : result;
+  if (!leavesSplat(result.outcome)) return { ...result, ply: null };
+  if (!needsSplat || result.ply !== null) return result;
+  const detail =
+    result.outcome === "deadline"
+      ? "It ran out of time before there was a splat."
+      : "It gave no splat.";
+  return { ...result, outcome: "failed", detail };
 }
 
 export function createTrainerPageStore(deps: TrainerPageDeps) {
@@ -345,7 +348,9 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
           windows: planned.map((p) => ({
             ...summaryOf(p),
             stepGain: deps.stepGain(p),
-            holdouts: p.window.holdouts.length,
+            // Its own only: a borrowed one counts where it lies.
+            holdouts: p.window.holdouts.filter((i) => p.window.core.includes(i))
+              .length,
           })),
         }),
       );
@@ -456,7 +461,7 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
     if (!live()) return;
     // The practice trainer makes no splats.
     result = asJudged(result, deps.adapter.kind === "gpu");
-    if (result.outcome === "finished") await keepSmallPreview(tables, id);
+    if (leavesSplat(result.outcome)) await keepSmallPreview(tables, id);
     else dropPreview(tables, id);
     if (!live()) return;
     if (job?.ctrl === ctrl) job = null;

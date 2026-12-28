@@ -63,6 +63,9 @@ export interface TrainerSettings {
    *  training photos as RGBA8, one 32-bit word a pixel, in one buffer the
    *  card's binding and buffer limits apply to. */
   readonly gpuBytesPerPixel: number;
+  /** The part of the photo memory that the target and the card allow together
+   *  which is used; all of it when absent. */
+  readonly photoMemoryShare?: number;
   /** Shortest photo side the trainer may scale down to (px); below it
    *  fewer photos are taken instead. The GPU trainer counts the
    *  larger of this and Splat.js's own floor (320 px on the longer side:
@@ -99,7 +102,7 @@ export interface TrainerSettings {
    *  together, one cap from the worker's start, before the stretch fails
    *  in words; "train again" scales it. Picked, not measured: it grows with the
    *  photos, and 300 s, picked for 100 of them, may cut off a slow
-   *  integrated card that gets 300; 900 s leaves the creator watching a
+   *  integrated card that gets 400; 900 s leaves the creator watching a
    *  stuck print for a quarter of an hour; 600 s sits between. A measured
    *  upload time on a slow card would replace it. */
   readonly prepareCapS: number;
@@ -121,12 +124,13 @@ export const FIRST_STEPS = 3000;
 
 /**
  * How much of the walk one training covers (m), on any device: THE length of
- * a piece, and the only place it is written. One training over up to 90 m
- * showed photos it never saw 0.55 dB better than three trainings of 30 m
- * with three times the steps in all (same result on every walk measured,
- * within a phone's limits). Longer pieces may be better still.
+ * a piece, and the only place it is written. Longer was better at every length
+ * measured, within a phone's limits and with a third of the steps in all: up to
+ * 90 m against its parts of 30 m by 0.55 dB on photos never trained on, a whole
+ * walk against its parts of 90 m by 0.47 dB (two walks, the longest about
+ * 370 m). So a walk is cut only beyond what was measured.
  */
-export const PIECE_M = 90;
+export const PIECE_M = 400;
 
 /** How far a piece also trains on its neighbours' photos (m), so that no seam
  *  shows. A length on the ground: it does not grow with the piece. */
@@ -139,7 +143,7 @@ export const TRAINER_DEFAULTS: TrainerSettings = Object.freeze({
   minHoldouts: 5,
   windowM: PIECE_M,
   minFrames: 20,
-  maxFrames: 300,
+  maxFrames: 400,
   overlapFraction: REACH_M / PIECE_M,
   ownRangeM: 40,
   keepFraction: 0.8,
@@ -192,8 +196,8 @@ export const PHONE_VALUES: PhoneValues = Object.freeze({
 const PHONE_STEPS_PER_S = 3;
 
 /** A phone's `prepareCapS`. PROVISIONAL: up to 100 photos took 18 to 39 s to
- *  prepare on a laptop, 300 may take three times that, and a phone may be ten
- *  times slower (assumed): up to 1170 s. */
+ *  prepare on a laptop, 400 may take four times that, and a phone may be ten
+ *  times slower (assumed): up to 1560 s. */
 const PHONE_PREPARE_CAP_S = 1800;
 
 /**

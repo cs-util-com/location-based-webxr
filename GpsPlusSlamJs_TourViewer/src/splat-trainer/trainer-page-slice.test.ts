@@ -293,7 +293,7 @@ const inFile = (s: TrainerPageState) => windowsInFile(s).map((w) => w.id);
 // Why: a phone that runs out of memory in one place would otherwise lose that
 // place for good, or, tried the same way again, lose it a second time.
 describe("a piece that fails", () => {
-  it.each(["failed", "gpu-lost", "deadline"] as const)(
+  it.each(["failed", "gpu-lost"] as const)(
     "is tried once more at once, with less memory and the same time: %s",
     (outcome) => {
       const store = storeAt(3);
@@ -393,7 +393,7 @@ describe("trying the missing part again", () => {
     return store;
   }
 
-  it("trains it alone, with all the memory and twice the time, and keeps the rest", () => {
+  it("trains it alone, with twice the time and no more memory than it had, and keeps the rest", () => {
     const store = withGap();
     const [w0, , w2] = store.getState().windows;
     store.dispatch(A.missingAsked());
@@ -401,7 +401,7 @@ describe("trying the missing part again", () => {
     expect(s).toMatchObject({ phase: "training", current: "w1", queue: [] });
     expect(s.windows[1]).toMatchObject({
       attempt: 3,
-      lessMemory: false,
+      lessMemory: true,
       timeScale: 2,
     });
     expect([s.windows[0], s.windows[2]]).toEqual([w0, w2]);
