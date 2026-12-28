@@ -31,6 +31,7 @@
 import { srgbToLinear } from "./srgb.js";
 import type { EnuPoint } from "./enu.js";
 import { mergeMeshes } from "./extrude.js";
+import { WALL_FRONT_BYTES } from "./wall-fronts.js";
 import type { VertexRange } from "./extrude.js";
 import type { MeshData } from "./mesh-data.js";
 
@@ -93,6 +94,12 @@ export interface MeshChunk {
    * cost 3 B per vertex each, so four take what one Float32 colour takes.
    */
   readonly lookColours?: readonly Uint8Array[];
+  /**
+   * Where the windows are, `WALL_FRONT_BYTES` per vertex (`wall-fronts.ts`);
+   * zero on every surface without windows. Present only when `frontsOf` was
+   * supplied and an item of the chunk has some.
+   */
+  readonly wallFronts?: Uint8Array;
 }
 
 /**
@@ -169,6 +176,8 @@ export function chunkMeshes<T>(
    * contract); RangeError without it, or when items disagree on the count.
    */
   looksOf?: (item: T) => readonly LookPaint[],
+  /** The item's own packed fronts (`MeshChunk.wallFronts`), if it has any. */
+  frontsOf?: (item: T) => Uint8Array | undefined,
 ): MeshChunk[] {
   if (looksOf !== undefined && colourOf === undefined) {
     throw new RangeError("chunkMeshes: looks need a colour function");
@@ -179,6 +188,7 @@ export function chunkMeshes<T>(
     roof: roofOf?.(item),
     rand: shellRandOf?.(item) ?? 0,
     looks: looksOf?.(item),
+    fronts: frontsOf?.(item),
   });
   let lookCount: number | undefined;
   const grouped = new Map<string, ChunkPart[]>();
@@ -202,10 +212,11 @@ export function chunkMeshes<T>(
       shellRandOf === undefined
         ? undefined
         : shellAttributes(parts, mesh.positions.length / 3);
-    if (colourOf === undefined) {
-      return shell === undefined ? { key, mesh } : { key, mesh, ...shell };
-    }
     const vertexCount = mesh.positions.length / 3;
+    const fronts = frontsBlock(parts, vertexCount);
+    if (colourOf === undefined) {
+      return { key, mesh, ...shell, ...fronts };
+    }
     const colors = fillColours(
       new Float32Array(vertexCount * 3),
       parts,
@@ -216,10 +227,23 @@ export function chunkMeshes<T>(
       lookCount === undefined
         ? {}
         : { lookColours: lookColoursOf(parts, lookCount, vertexCount) };
-    return shell === undefined
-      ? { key, mesh, colors, ...looks }
-      : { key, mesh, colors, ...shell, ...looks };
+    return { key, mesh, colors, ...shell, ...looks, ...fronts };
   });
+}
+
+/** The parts' packed fronts in merge order, or nothing when none has any. */
+function frontsBlock(
+  parts: readonly ChunkPart[],
+  vertexCount: number,
+): { wallFronts?: Uint8Array } {
+  if (parts.every((part) => part.fronts === undefined)) return {};
+  const wallFronts = new Uint8Array(vertexCount * WALL_FRONT_BYTES);
+  let at = 0;
+  for (const part of parts) {
+    if (part.fronts !== undefined) wallFronts.set(part.fronts, at);
+    at += (part.mesh.positions.length / 3) * WALL_FRONT_BYTES;
+  }
+  return { wallFronts };
 }
 
 /**
@@ -262,6 +286,7 @@ interface ChunkPart {
   readonly roof: RoofPaint | undefined;
   readonly rand: number;
   readonly looks: readonly LookPaint[] | undefined;
+  readonly fronts: Uint8Array | undefined;
 }
 
 /** A roof colour and the vertices of the item's mesh it applies to. */

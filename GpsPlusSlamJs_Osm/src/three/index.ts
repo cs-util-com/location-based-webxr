@@ -3,6 +3,7 @@
  * point so the package's core stays free of three.js; three is an optional peer, needed only here.
  */
 export type {
+  BuildingObjectOptions,
   LookObjectOptions,
   TreeForm,
   TreeObjectOptions,
@@ -47,6 +48,13 @@ export {
   groundPaletteTexture,
   groundTintTexture,
 } from "./ground-tint.js";
+export type { WallWindows, WindowLook } from "./wall-windows.js";
+export {
+  createWallWindows,
+  setWindowLight,
+  WINDOW_LOOKS,
+  windowLightAt,
+} from "./wall-windows.js";
 export type { LookMix } from "./look-colours.js";
 export {
   applyLookColours,

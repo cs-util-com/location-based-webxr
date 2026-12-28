@@ -403,6 +403,7 @@ function cityRequestOf(
     markings,
     groundTint: payload.groundTint ?? true,
     tagSoftening: payload.tagSoftening,
+    windows: payload.windows,
     drawn,
   };
 }

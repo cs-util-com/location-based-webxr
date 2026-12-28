@@ -107,6 +107,8 @@ interface RefreshWorker {
       markings?: boolean;
       /** The asked softening of mapped colours; see `protocol.ts`. */
       tagSoftening?: number;
+      /** Whether to work out the windows; see `protocol.ts`. */
+      windows?: boolean;
       /** Whether the worker reports its memory; see `protocol.ts`. */
       reportMemory?: boolean;
     },
@@ -219,6 +221,8 @@ export interface RefreshCycleOptions extends StoreAccess {
    * Omitted, or answering undefined, sends none: the scheme's own strength.
    */
   readonly tagSoftening?: () => number | undefined;
+  /** Whether the page draws windows. Omitted sends none, which means not. */
+  readonly windows?: () => boolean | undefined;
   /**
    * A city build failed in the worker: the choices it was built with. Called
    * BEFORE the error reaches the store, so a switch can tell its own failed
@@ -308,6 +312,7 @@ function postTimeReads(options: RefreshCycleOptions): {
   inventedRoofs?: boolean;
   markings?: boolean;
   tagSoftening?: number;
+  windows?: boolean;
   reportMemory?: boolean;
 } {
   return definedOnly({
@@ -318,6 +323,7 @@ function postTimeReads(options: RefreshCycleOptions): {
     inventedRoofs: options.inventedRoofs?.(),
     markings: options.markings?.(),
     tagSoftening: options.tagSoftening?.(),
+    windows: options.windows?.(),
     reportMemory: options.reportMemory?.(),
   });
 }

@@ -93,6 +93,7 @@ import {
   type FurniturePlacement,
 } from "./street-furniture.js";
 import { buildTrees, type TreePlacement } from "./trees.js";
+import { wallFronts } from "./wall-fronts.js";
 
 export { MAX_CITY_LOOKS } from "./colour-scheme.js";
 
@@ -216,6 +217,12 @@ export interface CityOptions {
    * already draws benches and bins. RangeError for an unknown kind.
    */
   readonly furniture?: readonly FurnitureKind[];
+  /**
+   * Also work out where the windows of every building are
+   * (`MeshChunk.wallFronts`), for a renderer that draws them on the walls.
+   * Default false: twelve bytes per vertex that nothing else reads.
+   */
+  readonly wallFronts?: boolean;
 }
 
 /**
@@ -383,6 +390,15 @@ export function buildCity(
   // so a podium and its tower stay one colour too, also when another build
   // draws the tower.
   const tallestByKey = tallestVolumeByKey(knownVolumes);
+  const fronts =
+    options.wallFronts === true
+      ? wallFronts({
+          known: knownVolumes,
+          drawn: volumes,
+          tagsByKey,
+          latitudeDeg: ground.frame.origin.lat,
+        })
+      : undefined;
   const drawn = [
     ...volumes.map((volume) => {
       const tags = tagsByKey.get(volume.feature) ?? {};
@@ -409,6 +425,7 @@ export function buildCity(
             };
       return {
         mesh: volume.mesh,
+        fronts: fronts?.get(volume),
         roofVertexRanges: volume.roofVertexRanges,
         ...paint(colours),
         ...(looks === undefined ? {} : { looks: looks.map(paint) }),
@@ -418,6 +435,7 @@ export function buildCity(
       const tags = tagsByKey.get(barrier.feature) ?? {};
       return {
         mesh: barrier.mesh,
+        fronts: undefined,
         // A barrier has no roof block: it is all wall, in its own muted kind
         // colour, not a building's.
         roofVertexRanges: [],
@@ -455,6 +473,7 @@ export function buildCity(
       looks === undefined
         ? undefined
         : (item) => buildingLooks(item, roofPaint),
+      (item) => item.fronts,
     ),
   );
   const roadOptions = roadBuildOptions(options.roads, ground);

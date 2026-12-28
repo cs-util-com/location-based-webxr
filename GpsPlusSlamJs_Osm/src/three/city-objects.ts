@@ -34,6 +34,7 @@ import {
   mixTreeLooks,
 } from "./tree-looks.js";
 import { setTrunkTreeLookWeights, trunkTreeObjects } from "./trunk-trees.js";
+import { applyWallWindows, type WallWindows } from "./wall-windows.js";
 
 /**
  * Wraps a builder's buffers in a geometry. The buffers are already validated.
@@ -114,7 +115,7 @@ export function geometryFrom(
  */
 export function buildingObjects(
   chunks: readonly MeshChunk[],
-  options: LookObjectOptions = {},
+  options: BuildingObjectOptions = {},
 ): THREE.Mesh[] {
   return chunks.map((chunk) => {
     const object = new THREE.Mesh(
@@ -133,6 +134,15 @@ export function buildingObjects(
       }),
     );
     withLooks(object, chunk, "linear", options);
+    // AFTER THE LOOKS, so a window darkens the wall's final colour.
+    if (options.windows !== undefined && chunk.wallFronts !== undefined) {
+      applyWallWindows(
+        object.geometry,
+        object.material,
+        chunk.wallFronts,
+        options.windows,
+      );
+    }
     object.userData["solid"] = true;
     object.userData["cityLayer"] = "buildings";
     return object;
@@ -143,6 +153,12 @@ export function buildingObjects(
 export interface LookObjectOptions {
   /** The shared mix to draw a chunk's `lookColours` by; absent: `colors`. */
   readonly looks?: LookMix;
+}
+
+/** {@link LookObjectOptions}, and what only buildings have. */
+export interface BuildingObjectOptions extends LookObjectOptions {
+  /** Draw the windows of chunks that carry `wallFronts`; absent: smooth walls. */
+  readonly windows?: WallWindows;
 }
 
 /** Switches `object` to its chunk's looks when it has them and a mix is given. */
