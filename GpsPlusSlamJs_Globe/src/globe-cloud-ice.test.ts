@@ -178,6 +178,19 @@ describe("createIceStreaks", () => {
     expect(draws).toHaveLength(strips.length + 1);
   });
 
+  // WHY: an app that compiles the globe's programs ahead turns the first
+  // frames' draws into compiles. The strips of those frames are never drawn,
+  // and without this the tile stays black for as long as the page is open.
+  it("draws again when asked, for a caller that took its draws", () => {
+    const { renderer, draws } = recorder();
+    const ice = createIceStreaks(renderer, lattice);
+    for (let i = 0; i < 300; i++) ice.step(i * 16);
+    ice.redraw();
+    draws.length = 0;
+    for (let i = 0; i < strips.length; i++) expect(ice.step(i * 16)).toBe(0);
+    expect(draws).toHaveLength(strips.length);
+  });
+
   it("frees its two targets and its listener", () => {
     const { renderer, draws, listening } = recorder();
     const ice = createIceStreaks(renderer, lattice);

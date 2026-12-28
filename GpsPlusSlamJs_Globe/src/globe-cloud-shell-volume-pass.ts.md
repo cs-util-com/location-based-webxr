@@ -50,7 +50,8 @@ radiusM }` from its state, the centre null on the camera, where its flat
   per horizontal band (debug, slow); `alphaGrid(nx, ny, which)` a target's
   alpha at a grid of pixel centres, bottom row first (`"deck"`, `"high"`,
   `"shadow"`; zeros for the shadow while it is off); both null before a
-  frame was drawn; `state()`; `dispose()`.
+  frame was drawn; `state()`; `redrawTables()` (the ice's tile again, for a
+  caller whose compile-only frames took its draws); `dispose()`.
 - The law is taken in `update` even while off (it refuses stations the
   shares would refuse); a cascade without a field is a RangeError.
 

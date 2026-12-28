@@ -161,6 +161,11 @@ export interface IceStreaks {
    * Puts the render target back. A restored context starts it again.
    */
   step(nowMs: number): number;
+  /**
+   * Draws the tile again from its first strip, and fades it in again: for a
+   * caller whose compile-only frames took the draws of `step`.
+   */
+  redraw(): void;
   dispose(): void;
 }
 
@@ -228,11 +233,11 @@ export function createIceStreaks(
   let next = 0;
   let share = 0;
   let lastMs = 0;
-  const restart = () => {
+  const redraw = () => {
     next = 0;
     share = 0;
   };
-  renderer.domElement.addEventListener("webglcontextrestored", restart);
+  renderer.domElement.addEventListener("webglcontextrestored", redraw);
 
   const draw = ({ pass, y, rows }: IceBakeStrip) => {
     const target = targets[pass];
@@ -260,8 +265,9 @@ export function createIceStreaks(
       lastMs = nowMs;
       return share;
     },
+    redraw,
     dispose() {
-      renderer.domElement.removeEventListener("webglcontextrestored", restart);
+      renderer.domElement.removeEventListener("webglcontextrestored", redraw);
       for (const pass of ["tufts", "smear"] as const) {
         targets[pass].dispose();
         passes[pass].dispose();

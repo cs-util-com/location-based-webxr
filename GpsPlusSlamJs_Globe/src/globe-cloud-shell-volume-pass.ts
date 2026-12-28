@@ -757,6 +757,11 @@ export interface GlobeCloudShellVolume {
    */
   alphaGrid(nx: number, ny: number, which?: CloudShellTarget): number[] | null;
   state(): GlobeCloudShellVolumeState;
+  /**
+   * Draws the ice's tile again, for a caller whose compile-only frames took
+   * its draws (`GlobeViewAir.redrawTables`).
+   */
+  redrawTables(): void;
   dispose(): void;
 }
 
@@ -1306,6 +1311,9 @@ export function createGlobeCloudShellVolume(
             ? null
             : { ...high, inFront: cameraKm > high.altitudeKm },
       };
+    },
+    redrawTables() {
+      ice.redraw();
     },
     dispose() {
       target.dispose();

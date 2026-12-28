@@ -24,6 +24,7 @@ is used here.
     fades in once the tile is whole; returns the sheet's share, 0 to 1. The
     render target is put back.
   - `texture`: the tile, to be read only once `step` has returned more than 0.
+  - `redraw()`: the drawing and the fade again from the start.
   - `dispose()`: both targets, both programs and the context listener.
 - `CLOUD_ICE_GLSL`: `iceSheet`, a chunk of the shell's fragment. It uses the
   shell's uniforms and map read and `atmSoftPhase` of the framework's soft
@@ -41,6 +42,9 @@ is used here.
   fades in by the time passed, at most 50 ms a frame, so a slow frame or a page
   that slept does not jump it in.
 - The mipmaps are made with the last strip only.
+- **Frames that only compile must be followed by `redraw()`** (through
+  `GlobeViewAir.redrawTables`): an app that compiles the programs ahead turns
+  their draws into compiles, and the strips they took would leave the tile black.
 - A restored graphics context starts the drawing and the fade again: three gives
   the targets back empty.
 - The streaks repeat after 16 of the lattice's cells and the wider read after
@@ -59,5 +63,5 @@ is used here.
 `globe-cloud-ice.test.ts`: the reads of a frame and in all, counted from the
 shaders' own text; every row of both passes once and in order; the period; one
 strip a frame and mipmaps with the last; the fade-in without a jump; a lost
-context; dispose. What the sheet is drawn with is in
+context and a redraw; dispose. What the sheet is drawn with is in
 `globe-cloud-shell-volume-pass.test.ts`.

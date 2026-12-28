@@ -55,6 +55,8 @@
       reads it), then, with them on, the slab and the shell.
     - `sceneDepth()`: the depth `render` draws, for the air's ground
       veil.
+    - `redrawTables()`: the ice's tile drawn again, after frames that only
+      compiled.
     - `setOn(on)`: the switch (off is the lab's `cloudVolume=0`: no slab,
       no shell; the flat layer only weakens near the ground). Off keeps
       the render targets allocated: the switch saves frame time, not

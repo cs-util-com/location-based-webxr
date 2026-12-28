@@ -171,6 +171,8 @@ export interface GlobeViewClouds {
    *  `state()`; no GPU read-back): what a shadow check reads to tell an
    *  undrawn shell from an empty one. */
   shell(): { drawn: number; share: number; weight: number; slabWeight: number };
+  /** The ice's tile drawn again (`GlobeCloudShellVolume.redrawTables`). */
+  redrawTables(): void;
   /** Frees the three parts; idempotent; every part then does nothing. */
   dispose(): void;
 }
@@ -402,6 +404,9 @@ export function createGlobeViewClouds(
     shell() {
       const { drawn, share, weight, slabWeight } = shellVolume.state();
       return { drawn, share, weight, slabWeight };
+    },
+    redrawTables() {
+      if (!disposed) shellVolume.redrawTables();
     },
     dispose() {
       if (disposed) return;

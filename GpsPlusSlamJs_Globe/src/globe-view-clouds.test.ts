@@ -124,6 +124,7 @@ function fakeParts() {
         slabWeight: 0.6,
         enabled: true,
       }),
+      redrawTables: () => log.push("redraw shell"),
       dispose: () => log.push("dispose shell"),
     },
   };
@@ -469,6 +470,16 @@ describe("createGlobeViewClouds", () => {
 
   // WHY: without the write the flat clouds stay dull at a low sun and light up
   // as the volume takes them over.
+  it("hands a redraw of the tables to the shell, until it is disposed", () => {
+    const { parts, log } = fakeParts();
+    const clouds = createGlobeViewClouds(fakeView(60_000), parts);
+    clouds.redrawTables();
+    expect(log).toEqual(["redraw shell"]);
+    clouds.dispose();
+    clouds.redrawTables();
+    expect(log.filter((l) => l === "redraw shell")).toHaveLength(1);
+  });
+
   it("gives the surface the low sun's lift of the plan", () => {
     for (const [km, lift] of [
       [5000, 0],

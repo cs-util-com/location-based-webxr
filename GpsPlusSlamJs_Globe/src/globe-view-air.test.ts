@@ -517,6 +517,7 @@ describe("mountGlobeViewAir", () => {
             surfaceShadow: 0,
           }),
           shell: () => ({ drawn: 1, share: 1, weight: 0, slabWeight: 1 }),
+          redrawTables: () => fakes.log.push("redraw clouds"),
           dispose: () => fakes.log.push("dispose clouds"),
         };
       },
@@ -553,8 +554,11 @@ describe("mountGlobeViewAir", () => {
       weight: 0,
       slabWeight: 1,
     });
+    air.redrawTables();
     air.dispose();
     expect(fakes.log).toContain("dispose clouds");
+    // The clouds' ice is drawn once, in frames an app may only compile.
+    expect(fakes.log).toContain("redraw clouds");
   });
 
   // Why: without the clouds the flat layer is whole, so the page's cloud

@@ -795,6 +795,20 @@ describe("createGlobeCloudShellVolume", () => {
     expect(first.sheet?.uniforms.uIceIn?.value).toBeLessThan(0.1);
   });
 
+  // WHY: the pages' one way to reach the tile after frames that only compiled.
+  it("draws the ice's tile again when its tables are asked for", () => {
+    const { shell, draws } = setUp();
+    shell.setEnabled(true);
+    shell.update(frameAt({ altitudeKm: 300, highLayer: { on: true } }));
+    const tiles = () => draws.filter((d) => d.kind === "ice").length;
+    for (const _ of iceBakeStrips()) shell.render(camera(), renderOptions);
+    shell.render(camera(), renderOptions);
+    const whole = tiles();
+    shell.redrawTables();
+    shell.render(camera(), renderOptions);
+    expect(tiles()).toBe(whole + 1);
+  });
+
   it("draws no tile while the high layer is off or a march", () => {
     for (const over of [{}, { highLayer: { on: true }, soft: false }]) {
       const { shell, draws } = setUp();
