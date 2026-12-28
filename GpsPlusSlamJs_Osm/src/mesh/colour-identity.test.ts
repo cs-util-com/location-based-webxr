@@ -5,7 +5,7 @@ import { loadSite } from "../test-utils/load-fixtures.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import { barrierKind } from "./barriers.js";
-import { buildCity, type City, type CityOptions } from "./city.js";
+import { buildCity, type City } from "./city.js";
 import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
 import type { MeshChunk } from "./chunk-meshes.js";
 import { nominalFrameAt } from "./enu.js";
