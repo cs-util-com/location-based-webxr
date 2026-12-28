@@ -604,7 +604,10 @@ function localBox(window: Bbox, frame: EnuFrame): EnuBox {
 }
 
 /** A feature's polygons in `frame`, ring lists; none for a line or a node. */
-export function enuPolygons(feature: OsmFeature, frame: EnuFrame): EnuPoint[][][] {
+export function enuPolygons(
+  feature: OsmFeature,
+  frame: EnuFrame,
+): EnuPoint[][][] {
   const result = toGeometry(feature);
   const raw = !result.ok
     ? undefined
