@@ -176,6 +176,17 @@ describe("NearView", () => {
     expect(Math.max(...steps)).toBeLessThan(1);
   });
 
+  // Why this test matters: at noon the roads are brightened. White paint that
+  // is not comes out darker than the road it lies on.
+  it("wears the brightening of the roads", () => {
+    const near = view({ mesh: linesAt(0), graves: stonesAt(0) });
+    near.setGain(1.7);
+    for (const mesh of [lines(near), stones(near)]) {
+      const { color } = mesh.material as THREE.MeshStandardMaterial;
+      expect(color.toArray()).toEqual([1.7, 1.7, 1.7]);
+    }
+  });
+
   // Why this test matters: a click on a street must reach the street, not the
   // paint on it, and three.js renames shader chunks: a patch that finds none
   // has to fail here and not draw black in the browser.

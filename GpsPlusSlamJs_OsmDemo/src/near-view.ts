@@ -73,8 +73,6 @@ function detailMaterial(): THREE.MeshStandardMaterial {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
-  // The noon brightening of the roads they lie on (`city-look.ts`).
-  material.userData["neutralSurface"] = true;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = after(
       after(
@@ -148,7 +146,6 @@ function stoneMaterial(): THREE.MeshStandardMaterial {
     roughness: 0.95,
     flatShading: true,
   });
-  material.userData["neutralSurface"] = true;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = after(
       after(
@@ -270,6 +267,15 @@ export class NearView {
       this.object.add(mesh);
     }
     parent.add(this.object);
+  }
+
+  /**
+   * The noon brightening the roads under it wear (`CityLook`): the details are
+   * no part of the city it is given to.
+   */
+  setGain(gain: number): void {
+    this.lines.material.color.setScalar(gain);
+    this.stones.material.color.setScalar(gain);
   }
 
   /** What the last `follow` drew, for the readouts and the tests. */

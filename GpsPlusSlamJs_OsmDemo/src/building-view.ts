@@ -2229,6 +2229,7 @@ export class BuildingView {
     // BEFORE THE RENDER, so this frame shows where the agent now is rather
     // than where it was one frame ago.
     const walking = this.advanceWalk();
+    this.near.setGain(this.cityLook.neutralSurfaceFactor);
     this.near.follow(
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,

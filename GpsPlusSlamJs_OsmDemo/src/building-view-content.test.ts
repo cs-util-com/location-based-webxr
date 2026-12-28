@@ -202,11 +202,11 @@ describe("the exact water near the camera", () => {
 
 describe("the details near the camera", () => {
   // WHY: `near-view.ts` is tested without a GPU; these lines sit in a class
-  // that needs one. Without the first nothing is ever chosen to be drawn, and
-  // in AR it would hang in the picture of the real street.
+  // that needs one. Without the first lane lines are darker than the road at
+  // noon, without the second nothing is ever chosen to be drawn, and in AR it would hang in the picture of the real street.
   it("follow the camera over the drawn ground, and are freed", () => {
     expect(SOURCE).toMatch(
-      /this\.near\.follow\(\s*this\.camera,\s*this\.ground\.visible && this\.arShellMaterial === undefined,\s*\);/,
+      /this\.near\.setGain\(this\.cityLook\.neutralSurfaceFactor\);\s*this\.near\.follow\(\s*this\.camera,\s*this\.ground\.visible && this\.arShellMaterial === undefined,\s*\);/,
     );
     expect(SOURCE).toMatch(
       /dispose\(\): void \{[\s\S]*?this\.near\.dispose\(\)/,
