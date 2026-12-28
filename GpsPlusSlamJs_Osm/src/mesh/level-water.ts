@@ -27,6 +27,15 @@ import { coastOf, crossRows, seaMask } from "./sea.js";
  */
 const REACH_M = 180;
 
+/**
+ * A peak on the bank goes when it is at most two posts wide and stands at least
+ * this far over what lies around it, metres (`level-water.ts.md`).
+ */
+const FOOT_M = 8;
+
+/** The widest gap between posts at which two of them are no wider than a bridge. */
+const FOOT_GAP_M = 15;
+
 /** The open water among `features`: its areas, and the coast of the sea. */
 export function openWaterAmong(features: Iterable<OsmFeature>): OsmFeature[] {
   return [...features].filter(
@@ -112,7 +121,8 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
 
 /**
  * Makes a leveller. Its result is `grid` with the ground under the open water
- * lowered or left as it is, and the land untouched: THE SAME OBJECT when no
+ * lowered or left as it is, and the land untouched but for the feet of bridges
+ * right beside the water (`cutFeet`): THE SAME OBJECT when no
  * height changes, so a caller can tell. Hand in the raw grid each time.
  *
  * IT REMEMBERS THE WATER IT HAS MARKED, because a map arrives cell by cell and
@@ -135,7 +145,9 @@ export function createLevelWater(): LevelWater {
       if (marks.add(feature)) last = undefined;
     }
     if (last?.from !== grid) {
-      const heights = opened(grid.heights, marks.mask(), marks.offsets);
+      const mask = marks.mask();
+      const heights = opened(grid.heights, mask, marks.offsets);
+      cutFeet(heights, mask, marks.offsets);
       const isSame = heights.every((height, i) => height === grid.heights[i]);
       last = { from: grid, to: isSame ? grid : { ...grid, heights } };
     }
@@ -241,4 +253,45 @@ function opened(
     now = step(now, round, (a, b) => a > b);
   }
   return now;
+}
+
+/** The posts of the three by three around `post`, which is not on the rim. */
+const around = (post: number, side: number): number[] =>
+  [post - side, post, post + side].flatMap((at) => [at - 1, at, at + 1]);
+
+/**
+ * Takes the feet of bridges off the bank, in place. The heights hold a bridge
+ * over land too, and from its last post there the ground falls to the water
+ * within one square: a face of 40 m that the water climbs. ON LAND A PEAK CAN
+ * BE REAL, so only one that is narrow, high and right beside the water goes: the
+ * post takes the highest of the lowest heights around it (a grey opening).
+ */
+function cutFeet(
+  heights: Float32Array,
+  mask: Uint8Array,
+  offsets: Float64Array,
+): void {
+  const side = offsets.length;
+  const isFine = (i: number) =>
+    offsets[i + 1]! - offsets[i]! <= FOOT_GAP_M &&
+    offsets[i]! - offsets[i - 1]! <= FOOT_GAP_M;
+  const isWithin = (post: number): boolean => {
+    const [row, col] = [Math.floor(post / side), post % side];
+    return row > 1 && col > 1 && row < side - 2 && col < side - 2;
+  };
+  const lowest = (post: number) =>
+    Math.min(...around(post, side).map((at) => heights[at]!));
+  const feet = new Map<number, number>();
+  for (let post = 0; post < mask.length; post += 1) {
+    if (mask[post] !== 1 || !isWithin(post)) continue;
+    for (const at of around(post, side)) {
+      if (mask[at] === 1 || feet.has(at) || !isWithin(at)) continue;
+      if (!isFine(at % side) || !isFine(Math.floor(at / side))) continue;
+      // MOST BANKS END HERE: nothing around them is that much lower.
+      if (heights[at]! - lowest(at) < FOOT_M) continue;
+      const open = Math.max(...around(at, side).map(lowest));
+      if (heights[at]! - open >= FOOT_M) feet.set(at, open);
+    }
+  }
+  for (const [at, height] of feet) heights[at] = height;
 }

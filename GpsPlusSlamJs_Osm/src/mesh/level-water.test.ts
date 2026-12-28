@@ -78,15 +78,35 @@ const level = (grid: HeightfieldData, ...features: OsmFeature[]) =>
 const hump = (x: number) => Math.max(0, 30 - Math.abs(x));
 
 describe("createLevelWater", () => {
-  it("takes the hump of a bridge out of the river, and leaves the land", () => {
+  it("takes the hump of a bridge out of the river, and leaves the land behind the bank", () => {
     const raw = gridOf((x) => hump(x));
     const grid = level(raw, RIVER);
     expect(postAt(grid, 0, 0)).toBe(0);
     expect(postAt(grid, 0, 48)).toBe(0);
-    expect(postAt(grid, 0, 60)).toBe(30);
+    expect(postAt(grid, 0, 72)).toBe(30);
     // THE RAW GRID IS KEPT: the next map cell levels it again.
     expect(postAt(raw, 0, 0)).toBe(30);
     expect(grid.datum).toBe(raw.datum);
+  });
+
+  it("takes the foot of a bridge off the bank, and leaves a quay and a cliff", () => {
+    // Behind the bank the bridge goes on over land, as wide as the grid sees.
+    const abutment = (x: number, y: number) =>
+      y > 50 ? (Math.abs(x) < 13 ? 40 : 6) : 0;
+    const cut = level(gridOf(abutment), RIVER);
+    expect(postAt(cut, 0, 60)).toBe(40);
+    const narrow = (x: number, y: number) =>
+      y > 50 ? (Math.abs(x) < 7 ? 40 : 6) : 0;
+    const grid = level(gridOf(narrow), RIVER);
+    expect(postAt(grid, 0, 60)).toBe(6);
+    // ONLY BESIDE THE WATER: farther in it may be a house or a rock.
+    expect(postAt(grid, 0, 72)).toBe(40);
+    // A quay that ends, and a low mound, are real as often as not.
+    const mound = (x: number, y: number) =>
+      y > 50 ? (Math.abs(x) < 7 ? 13 : 6) : 0;
+    expect(postAt(level(gridOf(mound), RIVER), 0, 60)).toBe(13);
+    const cliff = (_: number, y: number) => (y > 50 ? 60 : 0);
+    expect(postAt(level(gridOf(cliff), RIVER), 0, 60)).toBe(60);
   });
 
   it("levels a river across, whose banks the heights smear into it", () => {
@@ -153,7 +173,7 @@ describe("createLevelWater", () => {
     const raw = gridOf((x) => hump(x - 450), { x: 240, y: 0 });
     const grid = level(raw, lake);
     expect(postAt(grid, 456, 0)).toBe(0);
-    expect(postAt(grid, 456, 60)).toBe(postAt(raw, 456, 60));
+    expect(postAt(grid, 456, 72)).toBe(postAt(raw, 456, 72));
     expect(postAt(grid, 216, 0)).toBe(postAt(raw, 216, 0));
   });
 
@@ -228,7 +248,7 @@ describe("createLevelWater", () => {
     expect(postAt(levels(moved, FRAME, second!), 0, 72)).toBe(30);
   });
 
-  it("never raises a post and never touches the land (property)", () => {
+  it("never raises a post, and of the land lowers only high narrow banks (property)", () => {
     fc.assert(
       fc.property(
         fc.array(fc.integer({ min: 0, max: 40 }), {
@@ -242,7 +262,11 @@ describe("createLevelWater", () => {
             const y = Math.floor(i / raw.side) * SPACING - 480;
             const after = grid.heights[i]!;
             const isWater = Math.abs(y) < 50;
-            expect(isWater ? after <= height : after === height).toBe(true);
+            const isBank = Math.abs(y) === 60;
+            const isFoot = isBank && height - after >= 8;
+            expect(isWater ? after <= height : after === height || isFoot).toBe(
+              true,
+            );
           });
           // Levelled again it stays: a further cell does not lower it more.
           expect(level(grid, RIVER)).toBe(grid);
