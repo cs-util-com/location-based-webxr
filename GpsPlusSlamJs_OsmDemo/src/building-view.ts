@@ -43,6 +43,7 @@ import { disposeObject3D } from "gps-plus-slam-app-framework/visualization/three
 import type { CellMesh } from "./cell-mesh.js";
 import { type GroundAppearance, type GroundStrategy } from "./ground-mode.js";
 import type { PartShift } from "./held-city.js";
+import { NearView } from "./near-view.js";
 import { OpenWaterView, WATER_NEAR } from "./open-water.js";
 import {
   DEFAULT_PIXEL_RATIO_CAP,
@@ -173,6 +174,7 @@ import {
 } from "./atmosphere-rig.js";
 import type { PlacedCity } from "./held-city.js";
 import type { WeatherLook } from "./weather-look.js";
+import type { CityDetails } from "osm-h3";
 import type { CityWater } from "./worker/city-water.js";
 
 // Re-exported so the many call sites that import these from the view keep working.
@@ -631,6 +633,8 @@ export class BuildingView {
   private waterColour = 0x000000;
   /** The exact water near the camera; absent with painted water alone. */
   private readonly openWater: OpenWaterView | undefined;
+  /** Lines, steps, jetties and gravestones close to the camera. */
+  private readonly near: NearView;
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
@@ -889,6 +893,7 @@ export class BuildingView {
     // grid happened to be rebuilt — so they were absent on a fresh view and the
     // e2e caught it by measuring nothing when they were cleared.
     this.content.add(this.questBeacons.root);
+    this.near = new NearView(this.content.root);
     const waterLook = options.waterLook ?? "paint";
     this.container.dataset["water"] = waterLook;
     if (waterLook !== "paint") {
@@ -2224,6 +2229,10 @@ export class BuildingView {
     // BEFORE THE RENDER, so this frame shows where the agent now is rather
     // than where it was one frame ago.
     const walking = this.advanceWalk();
+    this.near.follow(
+      this.camera,
+      this.ground.visible && this.arShellMaterial === undefined,
+    );
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
     this.prepareFrame();
@@ -2335,6 +2344,18 @@ export class BuildingView {
     water.follow(this.camera, isPainted);
     this.landUse.setShore(water.isShown ? WATER_NEAR.shore : undefined);
     water.advance(atMs);
+  }
+
+  /**
+   * Draws the details near the camera, moved by `shift` into the frame of now;
+   * undefined draws none.
+   */
+  renderNear(
+    built: CityDetails | undefined,
+    shift: PartShift | undefined,
+  ): void {
+    this.near.show(built, shift);
+    this.requestFrame();
   }
 
   /**
@@ -3430,6 +3451,7 @@ export class BuildingView {
     this.forests?.dispose();
     this.forests = undefined;
     this.openWater?.dispose();
+    this.near.dispose();
     this.cityShadows.dispose();
     this.perfReadout?.remove();
     this.perfLog?.dispose();

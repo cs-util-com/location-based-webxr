@@ -200,6 +200,20 @@ describe("the exact water near the camera", () => {
   });
 });
 
+describe("the details near the camera", () => {
+  // WHY: `near-view.ts` is tested without a GPU; these lines sit in a class
+  // that needs one. Without the first nothing is ever chosen to be drawn, and
+  // in AR it would hang in the picture of the real street.
+  it("follow the camera over the drawn ground, and are freed", () => {
+    expect(SOURCE).toMatch(
+      /this\.near\.follow\(\s*this\.camera,\s*this\.ground\.visible && this\.arShellMaterial === undefined,\s*\);/,
+    );
+    expect(SOURCE).toMatch(
+      /dispose\(\): void \{[\s\S]*?this\.near\.dispose\(\)/,
+    );
+  });
+});
+
 describe("the world around the city", () => {
   // WHY, for all of these: `world-trial.ts` is tested with fakes, and the
   // lines that call it sit in a class that needs a WebGL context.

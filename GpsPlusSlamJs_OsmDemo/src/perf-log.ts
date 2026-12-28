@@ -70,6 +70,11 @@ const QUERY_KNOBS = [
   "roofs",
   "markings",
   "water",
+  "cityground",
+  "details",
+  "graves",
+  "lanelines",
+  "parktrees",
   "furniture",
   "lookWeights",
   "paintevening",
@@ -310,10 +315,11 @@ export function workerTimesPerfSection(
   times: WorkerStepTimes | undefined,
 ): PerfSection {
   if (times === undefined) return { lines: ["not reported"], json: null };
-  const { terrain, paintMs, waterMs } = times;
+  const { terrain, paintMs, waterMs, nearMs } = times;
   const cells = { built: times.cells.built, ms: times.cells.ms.map(tenthMs) };
   const paint = paintMs === undefined ? null : tenthMs(paintMs);
   const water = waterMs === undefined ? {} : { waterMs: tenthMs(waterMs) };
+  const near = nearMs === undefined ? {} : { nearMs: tenthMs(nearMs) };
   const cellWrites = {
     ...times.cellWrites,
     ms: tenthMs(times.cellWrites.ms),
@@ -338,7 +344,14 @@ export function workerTimesPerfSection(
       cellWritesLine(cellWrites),
       "the wait holds downloads and whatever else the worker did meanwhile; the other times are the step's own",
     ],
-    json: { terrain: load, cells, paintMs: paint, ...water, cellWrites },
+    json: {
+      terrain: load,
+      cells,
+      paintMs: paint,
+      ...water,
+      ...near,
+      cellWrites,
+    },
   };
 }
 

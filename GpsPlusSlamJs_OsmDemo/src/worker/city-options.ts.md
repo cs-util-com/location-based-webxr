@@ -9,13 +9,15 @@ what the demo asks of the library is worth pinning.
 
 ## Public API
 
-- `demoCityOptions({ window, scheme, groundTint, inventedRoofs, markings, water?, tagSoftening? }) -> CityOptions`:
+- `demoCityOptions({ window, scheme, groundTint, inventedRoofs, markings, water?, detail?, tagSoftening? }) -> CityOptions`:
   - `window` passed as is (the fetched tiles cut to the drawn ground, or the
     plate clip; the worker picks it);
   - `furniture: ["lamp", "bollard"]` (the POI layer draws benches and bins);
   - `roads: { markings }`;
   - `groundTint` as given (false while AR runs);
   - `parcels`: true for `oldtown` and `warmworld` alone (below);
+  - `denseTown` and `roads.pavements` as `detail.cityGround` says
+    (`../city-detail.ts`), none without it;
   - `shore: true` only with `water`: the paint gives its shore up to the exact
     water near the camera;
   - `builtUpGround`: true for `painted`, `oldtown` and `warmworld` (below);

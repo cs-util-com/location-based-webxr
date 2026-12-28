@@ -1,0 +1,21 @@
+# `worker/city-near.ts`
+
+## Purpose
+
+Builds the city's details near the camera over all its map cells, for `near-view.ts`.
+
+## Public API
+
+- `buildCityNear({ features, ground, grid, window, scheme, detail }): CityDetails` -
+  `buildCityDetails` of the library, on the painted ground and within 2400 m of the
+  heights' middle, in the scheme's colours, over the paths as the page lifts them.
+
+## Invariants & assumptions
+
+- All cells at once: one mesh is one draw. `city-builder.ts` builds it with the first
+  cell and again with the last one, and reports an error as `nearFailed`.
+
+## Tests
+
+`city-near.test.ts`: both ends, steps over their path. `city-builder.test.ts` ("the
+details near the camera"): when it is built.

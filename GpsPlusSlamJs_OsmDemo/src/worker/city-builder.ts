@@ -34,6 +34,7 @@ import {
   touches,
   type Bounds,
 } from "../fetch-extent.js";
+import { NO_CITY_DETAIL, type CityDetail } from "../city-detail.js";
 import type { LookChoice } from "../look-choice.js";
 import { buildArea, type BuildArea } from "./build-window.js";
 import {
@@ -43,7 +44,8 @@ import {
   ringFlower,
   userFirst,
 } from "./cell-order.js";
-import { buildCityWater } from "./city-water.js";
+import { buildCityNear } from "./city-near.js";
+import { buildCityWater, type CityWaterJob } from "./city-water.js";
 import { demoCityOptions, type DemoCityChoices } from "./city-options.js";
 import { buildCityPart, type CityPartJob } from "./city-part.js";
 import { openSquares, roadsOver } from "./open-squares.js";
@@ -69,6 +71,8 @@ export interface CityRequest {
   readonly groundTint: boolean;
   /** Whether the page draws the exact water. */
   readonly water?: boolean;
+  /** The ground of towns and what is drawn near the camera; absent is none. */
+  readonly detail?: CityDetail;
   /** The asked softening of mapped colours; absent keeps the scheme's. */
   readonly tagSoftening?: number | undefined;
   /** The builds the page draws; absent when it draws none. */
@@ -103,8 +107,12 @@ export interface CitySources {
   readonly build?: typeof buildCityPart;
   readonly paint?: typeof buildCityGroundTint;
   readonly fillWater?: typeof buildCityWater;
+  readonly buildNear?: typeof buildCityNear;
   /** Runs a step and keeps its time (`worker-times.ts`); absent times none. */
-  readonly timed?: <T>(step: "cell" | "paint" | "water", run: () => T) => T;
+  readonly timed?: <T>(
+    step: "cell" | "paint" | "water" | "near",
+    run: () => T,
+  ) => T;
 }
 
 /** What the builder needs of the ground's water (`ground-level.ts`). */
@@ -148,8 +156,8 @@ interface CellBridges {
 /** The key of the border squares where there are none to draw. */
 const NO_SQUARES = "none";
 
-/** The key of the open water where the page wants none. */
-const NO_WATER = "none";
+/** The key of the open water or the details where the page wants none. */
+const NOT_WANTED = "none";
 
 /** One look at the city: its cells in order, and each one's build key. */
 interface Plan {
@@ -178,6 +186,7 @@ const choicesOf = (request: CityRequest, window: Bounds): DemoCityChoices => ({
   inventedRoofs: request.inventedRoofs,
   markings: request.markings,
   water: request.water === true,
+  ...(request.detail === undefined ? {} : { detail: request.detail }),
   tagSoftening: request.tagSoftening,
 });
 
@@ -222,6 +231,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   const build = sources.build ?? buildCityPart;
   const paint = sources.paint ?? buildCityGroundTint;
   const fillWater = sources.fillWater ?? buildCityWater;
+  const buildNear = sources.buildNear ?? buildCityNear;
   const timed = sources.timed ?? ((_step, run) => run());
   let order: readonly string[] = [];
   /**
@@ -236,8 +246,8 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   const features = new Map<string, Features>();
   /** The border squares that last failed, for the same reason. */
   let failedSquares: string | undefined;
-  /** The water that last failed, likewise. */
-  let failedWater: string | undefined;
+  /** The water and the details that last failed, likewise. */
+  const failedWhole = new Map<"water" | "near", string>();
 
   /** Which download a cell's data is: another one may hold other features. */
   const versionOf = (cell: string): string => {
@@ -317,6 +327,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       inventedRoofs,
       markings,
       request.tagSoftening,
+      request.detail?.cityGround,
     ];
     const ownKey = (cell: string): string =>
       JSON.stringify([versionOf(cell), ...inputs]);
@@ -468,6 +479,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     ...groundOf(planned),
     ...squaresOf(planned, owed),
     ...openWaterOf(planned, owed),
+    ...nearOf(planned, owed),
     ...heightsOf(planned),
   });
 
@@ -518,6 +530,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       request.scheme,
       reached.map(versionOf),
       request.water === true,
+      request.detail?.cityGround,
     ]);
     if (request.drawn?.ground === key || failedPaint === key) return {};
     try {
@@ -541,34 +554,48 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   };
 
   /**
-   * The exact water when the page has another one, or what went wrong. ONCE AT
-   * THE START AND ONCE AT THE END of a load, like the squares: it is one mesh
-   * over all cells.
+   * What is built from all cells at once and drawn on the painted ground, when
+   * the page has another one, or what went wrong. ONCE AT THE START AND ONCE AT
+   * THE END of a load, like the squares: it is one mesh over all cells.
    */
-  const openWaterOf = (
+  const overAllCells = <T>(
     planned: Plan,
     owed: number,
-  ): Pick<CityUpdate, "openWater" | "waterFailed"> => {
+    ask: {
+      readonly step: "water" | "near";
+      readonly isWanted: boolean;
+      readonly drawn: string | undefined;
+      /** What it hangs on beside the map and the heights. */
+      readonly choices: unknown;
+      readonly build: (job: CityWaterJob) => T;
+    },
+  ):
+    | { readonly answer: CityPlacement & { key: string; built?: T } }
+    | { readonly failure: string }
+    | undefined => {
     const { request } = planned;
-    const drawn = request.drawn?.openWater;
+    const { step, drawn } = ask;
     const placement = sources.placement(request.frameOrigin);
-    if (request.water !== true || !request.groundTint) {
-      return (drawn ?? NO_WATER) === NO_WATER
-        ? {}
-        : { openWater: { key: NO_WATER, ...placement } };
+    if (!ask.isWanted || !request.groundTint) {
+      return (drawn ?? NOT_WANTED) === NOT_WANTED
+        ? undefined
+        : { answer: { key: NOT_WANTED, ...placement } };
     }
-    if (owed > 0 && drawn !== undefined && drawn !== NO_WATER) return {};
+    if (owed > 0 && drawn !== undefined && drawn !== NOT_WANTED) {
+      return undefined;
+    }
     const { window, reached } = paintedGround(planned);
     const key = JSON.stringify([
       window,
       request.frameOrigin,
       sources.gridStamp(),
       reached.map((cell) => [versionOf(cell), sources.water.stampOf(cell)]),
+      ask.choices,
     ]);
-    if (drawn === key || failedWater === key) return {};
+    if (drawn === key || failedWhole.get(step) === key) return undefined;
     try {
-      const built = timed("water", () =>
-        fillWater({
+      const built = timed(step, () =>
+        ask.build({
           features: firstOfEach(
             reached.map((cell) => sources.resultOf(cell)?.features ?? []),
           ),
@@ -577,12 +604,51 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
           window,
         }),
       );
-      failedWater = undefined;
-      return { openWater: { key, ...placement, built } };
+      failedWhole.delete(step);
+      return { answer: { key, ...placement, built } };
     } catch (error) {
-      failedWater = key;
-      return { waterFailed: `building the water failed: ${messageOf(error)}` };
+      failedWhole.set(step, key);
+      return { failure: messageOf(error) };
     }
+  };
+
+  /** The exact water (`city-water.ts`). */
+  const openWaterOf = (
+    planned: Plan,
+    owed: number,
+  ): Pick<CityUpdate, "openWater" | "waterFailed"> => {
+    const { request } = planned;
+    const reply = overAllCells(planned, owed, {
+      step: "water",
+      isWanted: request.water === true,
+      drawn: request.drawn?.openWater,
+      choices: null,
+      build: fillWater,
+    });
+    if (reply === undefined) return {};
+    return "failure" in reply
+      ? { waterFailed: `building the water failed: ${reply.failure}` }
+      : { openWater: reply.answer };
+  };
+
+  /** What is seen near the camera only (`city-near.ts`). */
+  const nearOf = (
+    planned: Plan,
+    owed: number,
+  ): Pick<CityUpdate, "near" | "nearFailed"> => {
+    const { request } = planned;
+    const { scheme, detail = NO_CITY_DETAIL } = request;
+    const reply = overAllCells(planned, owed, {
+      step: "near",
+      isWanted: detail.near,
+      drawn: request.drawn?.near,
+      choices: [scheme, detail.graves, detail.laneLines],
+      build: (job) => buildNear({ ...job, scheme, detail }),
+    });
+    if (reply === undefined) return {};
+    return "failure" in reply
+      ? { nearFailed: `building the details failed: ${reply.failure}` }
+      : { near: reply.answer };
   };
 
   /** Builds `cell` of the plan, and answers for the whole city. */
@@ -626,7 +692,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       failed.clear();
       failedPaint = undefined;
       failedSquares = undefined;
-      failedWater = undefined;
+      failedWhole.clear();
       const planned = plan(request);
       const own = cellUnder(request.position);
       return answer(

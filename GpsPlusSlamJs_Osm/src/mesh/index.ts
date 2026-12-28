@@ -312,6 +312,16 @@ export type { LevelWater } from "./level-water.js";
 export { createLevelWater, openWaterAmong } from "./level-water.js";
 export type { WaterSurfaceMesh, WaterSurfaceOptions } from "./water-surface.js";
 export { buildWaterSurface, WATER_WAVES } from "./water-surface.js";
+export type { CityDetails, CityDetailsOptions } from "./city-details.js";
+export { buildCityDetails } from "./city-details.js";
+export type { NearDetailMesh } from "./near-details.js";
+export { NEAR_BLOCK_FIELDS, REACH_UNIT_M } from "./near-details.js";
+export type { Graves } from "./graves.js";
+export {
+  GRAVE_BLOCK_FIELDS,
+  GRAVE_LOOK_FIELDS,
+  GRAVE_OUTLINES,
+} from "./graves.js";
 export type { FountainJet, FountainJetOptions } from "./fountain-jets.js";
 export { fountainJets } from "./fountain-jets.js";
 export {

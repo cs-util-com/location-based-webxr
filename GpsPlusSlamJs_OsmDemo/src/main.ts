@@ -78,6 +78,7 @@ import {
   groundPaintKnobs,
   pixelRatioCap,
 } from "./url-state.js";
+import { cityDetailAtBoot, NO_CITY_DETAIL } from "./city-detail.js";
 import { createLightDialog } from "./light-dialog.js";
 import { followLiveWeather, selectWeatherLook } from "./live-weather.js";
 import { OPEN_METEO_CREDIT } from "./open-meteo.js";
@@ -510,12 +511,17 @@ async function main(): Promise<void> {
     window.location.search,
     false,
   ).forestDensityPerHa;
+  const cityDetail = cityDetailAtBoot(window.location.search, {
+    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
+  });
   if (worldShown) fetchGlobeAhead();
   const start = parseStartPosition(window.location.search);
   const loaded = await worker.call("init", {
     startAt: start,
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
+    parkTrees: cityDetail.parkTrees,
+    cemeteryTrees: cityDetail.graves,
     ...(ringOn ? { ring: true } : {}),
     ...(skipNeighbours ? { skipNeighbours } : {}),
     ...(worldShown ? { besideGlobe: true } : {}),
@@ -1707,6 +1713,8 @@ async function main(): Promise<void> {
     markings: () => selectMarkings(store.getState()),
     // THE EXACT WATER lies on the ground plane, which AR does not draw.
     water: () => waterLook !== "paint" && arSession === undefined,
+    // SO DO THE DETAILS of the ground and of what stands near the camera.
+    detail: () => (arSession === undefined ? cityDetail : NO_CITY_DETAIL),
     // THE LINK'S SOFTENING of mapped colours (?tagsoft=), read once at boot.
     tagSoftening: () => tagSoftening,
     // THE WORKER'S MEMORY travels only for the perf log (`perf=1`).
@@ -1862,6 +1870,7 @@ async function main(): Promise<void> {
           inventedRoofs: cityChoices.inventedRoofs(),
           markings: cityChoices.markings(),
           water: cityChoices.water(),
+          detail: cityChoices.detail(),
           ...(tagSoftening === undefined ? {} : { tagSoftening }),
           reportMemory: cityChoices.reportMemory(),
         },
@@ -3665,12 +3674,16 @@ async function main(): Promise<void> {
       mesh = undefined;
     }
 
-    const { openWater } = city;
+    const { openWater, near } = city;
     buildingView.renderWater(
       openWater?.built,
       openWater === undefined
         ? undefined
         : partShift(openWater, cityPlacementNow()),
+    );
+    buildingView.renderNear(
+      near?.built,
+      near === undefined ? undefined : partShift(near, cityPlacementNow()),
     );
 
     // The below-surface outlines, in ENU, packed by the worker alongside every

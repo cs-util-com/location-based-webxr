@@ -68,11 +68,23 @@ export function transferablesOf(
   // out is silently COPIED instead of moved, which is invisible except as the
   // thing this list exists to avoid.
   const water = city?.openWater?.built?.surface;
+  const near = city?.near?.built;
+  const { mesh, graves } = near ?? {};
   return [
     ...partBuffers(parts),
     ...(water === undefined
       ? []
       : [water.positions, water.waves, water.indices, water.blocks].map(
+          ({ buffer }) => buffer,
+        )),
+    ...(mesh === undefined
+      ? []
+      : [mesh.positions, mesh.paint, mesh.indices, mesh.blocks].map(
+          ({ buffer }) => buffer,
+        )),
+    ...(graves === undefined
+      ? []
+      : [graves.places, graves.looks, graves.blocks].map(
           ({ buffer }) => buffer,
         )),
   ].filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);

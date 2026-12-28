@@ -279,6 +279,34 @@ describe("a single city part across the worker boundary", () => {
       Object.values(surface).map(({ buffer }) => buffer),
     );
   });
+
+  // WHY: a harbour city has some megabytes of steps and jetties, a city with a
+  // large cemetery as much again in stones.
+  it("moves the buffers of the details near the camera", () => {
+    const mesh = {
+      positions: new Float32Array(9),
+      paint: new Uint8Array(12),
+      indices: new Uint32Array(3),
+      blocks: new Float32Array(7),
+    };
+    const graves = {
+      places: new Float32Array(4),
+      looks: new Uint8Array(6),
+      blocks: new Float32Array(6),
+    };
+    const moved = (built: object) =>
+      transferablesOf("cityPart", {
+        kind: "built",
+        city: { near: { key: "n", built } },
+      });
+    const buffers = (of: object) =>
+      Object.values(of).map(({ buffer }: { buffer: ArrayBuffer }) => buffer);
+    expect(moved({ mesh })).toEqual(buffers(mesh));
+    expect(moved({ mesh, graves })).toEqual([
+      ...buffers(mesh),
+      ...buffers(graves),
+    ]);
+  });
 });
 
 describe("a forest tile across the worker boundary", () => {

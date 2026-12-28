@@ -42,7 +42,8 @@
  * off (`forestsAtBoot`), `tagsoft=<0..1>` with that softening of the mapped
  * colours (`tagSofteningAtBoot`), `ring=off` without the neighbour ring
  * (`ringAtBoot`), `water=paint|still|moving` with that water
- * (`waterLookAtBoot`). `hazerim=<metres>` keeps the haze over the ground's end
+ * (`waterLookAtBoot`), `cityground` with that ground of towns
+ * (`city-detail.ts`). `hazerim=<metres>` keeps the haze over the ground's end
  * at that distance (see {@link hazeRimAtBoot}). `weather=live`
  * puts the hour's weather from Open-Meteo on the city's sky
  * ({@link liveWeatherAtBoot}). `ao=off` boots with the ambient

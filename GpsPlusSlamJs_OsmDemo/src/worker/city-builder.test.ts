@@ -15,6 +15,8 @@ import { drawnKeys, wholeCityPart, type HeldCity } from "../held-city.js";
 import { buildCentre, clipBoxAround } from "./build-window.js";
 import { demoCityOptions } from "./city-options.js";
 import { buildCityPart } from "./city-part.js";
+import type { CityDetails } from "osm-h3";
+import { NO_CITY_DETAIL, type CityDetail } from "../city-detail.js";
 import type { buildCityWater } from "./city-water.js";
 import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
 import {
@@ -1106,6 +1108,81 @@ describe("the exact water", () => {
     expect(reply.waterFailed).toBe("building the water failed: no shore");
     expect(world.builder.forNextCell(request)?.waterFailed).toBeUndefined();
     expect(world.builder.forUpdate(request).waterFailed).toBeDefined();
+  });
+});
+
+describe("the details near the camera", () => {
+  const detail = { ...NO_CITY_DETAIL, near: true };
+  const seen = (more: Partial<CityDetail> = {}) => {
+    const buildNear = vi.fn(() => ({ mesh: {} }) as CityDetails);
+    const world = cityWorld({ buildNear });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const ask = (over: Partial<CityDetail> = more, drawn?: string) =>
+      world.builder.forUpdate({
+        ...world.request(),
+        detail: { ...detail, ...over },
+        drawn: {
+          ...world.request().drawn!,
+          ...(drawn === undefined ? {} : { near: drawn }),
+        },
+      }).near;
+    return { buildNear, ask, world };
+  };
+
+  // WHY: they are one mesh over all cells, kept until something they are made
+  // of changes. Another switch in the link is another build.
+  it("come once, and again when a choice changes", () => {
+    const { ask, buildNear } = seen();
+    const first = ask()!;
+    expect(first.built).toBeDefined();
+    expect(ask({}, first.key)).toBeUndefined();
+    expect(ask({ graves: true }, first.key)?.built).toBeDefined();
+    expect(ask({ laneLines: true }, first.key)?.built).toBeDefined();
+    expect(buildNear).toHaveBeenCalledTimes(3);
+  });
+
+  // WHY: AR asks for none, and what the page still draws has to go.
+  it("go when the page wants none", () => {
+    const { ask, buildNear } = seen({ near: false });
+    expect(ask()).toBeUndefined();
+    const gone = ask({ near: false }, "steps");
+    expect(gone?.built).toBeUndefined();
+    expect(gone?.key).toBeDefined();
+    expect(buildNear).not.toHaveBeenCalled();
+  });
+
+  // WHY: one broken flight of stairs must not take the city or the water.
+  it("fail alone", () => {
+    const world = cityWorld({
+      buildNear: () => {
+        throw new Error("no step");
+      },
+    });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const request = { ...world.request(), detail };
+    const reply = world.builder.forUpdate(request);
+    expect(reply.nearFailed).toBe("building the details failed: no step");
+    expect(reply.part).toBeDefined();
+    expect(world.builder.forNextCell(request)?.nearFailed).toBeUndefined();
+  });
+
+  // WHY: the pavement lies in each cell's roads, the town's ground in the
+  // paint: a key without the choice would keep the old picture for ever.
+  it("ask for the paint and the cells of the ground they name", () => {
+    const { world } = seen();
+    const keys = (cityGround: CityDetail["cityGround"]) => {
+      const reply = world.builder.forUpdate({
+        ...world.request(),
+        detail: { ...detail, cityGround },
+      });
+      return [reply.ground?.key, reply.part?.buildKey];
+    };
+    const [off, both] = [keys("off"), keys("both")];
+    expect(off.every((key) => key !== undefined)).toBe(true);
+    expect(both[0]).not.toBe(off[0]);
+    expect(both[1]).not.toBe(off[1]);
   });
 });
 

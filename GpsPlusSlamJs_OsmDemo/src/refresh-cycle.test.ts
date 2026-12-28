@@ -15,6 +15,11 @@
  */
 
 import {
+  cityDetailAtBoot,
+  NO_CITY_DETAIL,
+  type CityDetail,
+} from "./city-detail.js";
+import {
   ZERO_STAGE_TIMINGS,
   ZERO_WORKER_TIMINGS,
 } from "./snapshot-timings-fixture.js";
@@ -1419,6 +1424,38 @@ describe("the colour scheme", () => {
     await refresh();
     expect(new Set(sent.slice(0, before))).toEqual(new Set([true]));
     expect(new Set(sent.slice(before))).toEqual(new Set([false]));
+  });
+
+  it("sends the details of the city that are wanted now", async () => {
+    // Why this test matters: AR starts in the middle of a session and has no
+    // ground for them; a value read once would lay pavements over the real one.
+    const sent: (CityDetail | undefined)[] = [];
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    const all = cityDetailAtBoot("", { coarsePointer: false });
+    const page = { detail: all };
+    const refresh = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker: {
+        call: (_kind, payload) => {
+          sent.push(payload.detail);
+          return Promise.resolve({
+            snapshot: { ...snapshot(payload.category), radius: payload.radius },
+            ...builtCity(),
+            workerTimings: ZERO_WORKER_TIMINGS,
+          });
+        },
+      },
+      onCity: () => {},
+      detail: () => page.detail,
+    });
+    await refresh();
+    page.detail = NO_CITY_DETAIL;
+    const before = sent.length;
+    await refresh();
+    expect(new Set(sent.slice(0, before))).toEqual(new Set([all]));
+    expect(new Set(sent.slice(before))).toEqual(new Set([NO_CITY_DETAIL]));
   });
 
   it("reports a failed city build's choices BEFORE the error is dispatched", async () => {

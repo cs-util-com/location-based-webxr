@@ -113,6 +113,7 @@ export interface CityWorldOptions {
   readonly paint?: CitySources["paint"];
   readonly timed?: CitySources["timed"];
   readonly fillWater?: CitySources["fillWater"];
+  readonly buildNear?: CitySources["buildNear"];
   /** The ground's water; absent: there is none. */
   readonly water?: CitySources["water"];
   /** False as with `ring=off`. */
@@ -129,6 +130,7 @@ export function cityWorld({
   paint,
   timed,
   fillWater,
+  buildNear,
   water = {
     relevel: () => undefined,
     stampOf: () => 0,
@@ -171,6 +173,7 @@ export function cityWorld({
     ...(paint === undefined ? {} : { paint }),
     ...(timed === undefined ? {} : { timed }),
     ...(fillWater === undefined ? {} : { fillWater }),
+    ...(buildNear === undefined ? {} : { buildNear }),
   };
   const builder = createCityBuilder(sources);
 

@@ -4,7 +4,7 @@
 
 How long the worker's long steps took, for the perf log's `workerTimes`
 section (`perf=1` only): the last terrain load, each build of a map cell, the
-last ground paint, the last exact water.
+last ground paint, the last exact water, the last details near the camera.
 
 ## Public API
 

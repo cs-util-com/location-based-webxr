@@ -446,3 +446,28 @@ describe("the exact water", () => {
     expect(cityTroubleNote(came)).toBe("");
   });
 });
+
+describe("the details near the camera", () => {
+  const near = (key: string) => ({ key, frameOrigin: { lat: 50, lng: 7 } });
+  const reply = { cells: [], owed: 0 };
+
+  // WHY: as for the water: a reply that does not name them says "as before".
+  it("stay until others come, and are named in the next request", () => {
+    const drawn = applyCityUpdate(EMPTY_CITY, { ...reply, near: near("a") });
+    const later = applyCityUpdate(drawn, reply);
+    expect(drawnKeys(later).near).toBe("a");
+    expect(sameDrawing(drawn, later)).toBe(true);
+    const next = applyCityUpdate(later, { ...reply, near: near("b") });
+    expect(sameDrawing(later, next)).toBe(false);
+  });
+
+  it("are noted as missing until they come", () => {
+    const failed = applyCityUpdate(EMPTY_CITY, {
+      ...reply,
+      nearFailed: "no step",
+    });
+    expect(cityTroubleNote(failed)).toContain("details near the camera");
+    const came = applyCityUpdate(failed, { ...reply, near: near("a") });
+    expect(cityTroubleNote(came)).toBe("");
+  });
+});
