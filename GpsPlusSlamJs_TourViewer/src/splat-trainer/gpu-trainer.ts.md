@@ -25,6 +25,9 @@ settings) -> { budgetBytes, holds } | null` - the card's memory
   the larger of the settings' `minShortSidePx` and Splat.js's own floor
   (`SPLAT_JS_MIN_TRAIN_DIM` on the longer side), since the library never
   shrinks a photo below that.
+- `trainedOn(window, most) -> PlannedWindow` - the window with at most `most`
+  photos to train on, its held-out ones thinned in the same share; the run log
+  counts with it too.
 - `judgeGpuRun(result, { goodHeldOutDb, weakHeldOutDb }) -> WindowJudgement`.
 
 ## Behaviour
