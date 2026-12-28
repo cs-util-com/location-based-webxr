@@ -75,6 +75,18 @@ import {
   cloudShellFrame,
   cloudShellVolumeLaw,
 } from "./globe-cloud-shell-volume.js";
+import {
+  CLOUD_ICE,
+  CLOUD_ICE_BAKE_GLSL,
+  CLOUD_ICE_GLSL,
+  CLOUD_TRIAL_LIGHT,
+  CLOUD_TRIAL_LIGHT_GLSL,
+  CLOUD_TRIAL_OFF,
+  CLOUD_TRIAL_TALL,
+  CLOUD_TRIAL_TALL_GLSL,
+  type CloudTrial,
+  requireCloudTrial,
+} from "./globe-cloud-trial.js";
 import type { GlobeSceneDepth } from "./globe-scene-depth.js";
 import type { GlobeSurfaceUniforms } from "./globe-surface-material.js";
 import type { LatLng } from "./globe-target.js";
@@ -158,6 +170,11 @@ uniform vec4 uBasis[ATM_LIVE_OCTAVES];
 uniform vec4 uBasisB[ATM_LIVE_OCTAVES];
 uniform float uAmp[ATM_LIVE_OCTAVES];
 uniform vec3 uZenith[${ZENITH_MU.entries}];
+// The trial looks (globe-cloud-trial.ts), each 0 off.
+uniform float uSunSide;
+uniform float uScatter;
+uniform float uTall;
+uniform float uIce;
 varying vec3 vDirection;
 
 const int SHELL_MAX_STEPS = ${MAX_STEPS};
@@ -248,6 +265,7 @@ float shellNoise( vec2 pKm, float footprintKm ) {
   return ATM_LIVE_FIELD_MEAN + d;
 }
 
+${CLOUD_TRIAL_TALL_GLSL}
 vec3 shellZenith( float mu ) {
   float x = clamp( ( mu - SHELL_ZENITH_FROM ) / ( SHELL_ZENITH_TO - SHELL_ZENITH_FROM ), 0.0, 1.0 ) * float( ${ZENITH_MU.entries - 1} );
   int k = int( min( floor( x ), float( ${ZENITH_MU.entries - 2} ) ) );
@@ -294,8 +312,11 @@ void shellNode( vec3 o, vec3 dir, float t, float stepKm, out float raw, out floa
   threshold = cover > 0.0 ? shellThreshold( cover ) : 2.0;
   noise = shellNoise( chart, footprint );
   raw = ( SHELL_T0 + SHELL_HEIGHT_SCALE * uNoiseShare * ( noise - threshold ) ) * uThickness;
+  if ( uTall > 0.0 ) raw += uTall * trialTallRise( chart, footprint, noise - threshold );
 }
 
+${CLOUD_TRIAL_LIGHT_GLSL}
+${CLOUD_ICE_GLSL}
 // The shadow on the ground under this pixel: where the view ray meets the
 // ground, the cloud column that the sun's ray from there crosses at the
 // deck's middle, read once with this pass's own field, chart, drift and
@@ -405,6 +426,17 @@ void main() {
   // The high layer is thin ice, lit through: the deck's dark underside drew
   // it brown on a bright sky.
   vec3 thinLight = max( top, sunUnder + skyUnder );
+  if ( uIce > 0.5 ) {
+    vec4 ice = iceSheet( pMid, 0.5 * ( tIn + tOut ), abs( slant ), dir, sunT, zenith );
+    if ( ice.a < 1e-4 ) discard;
+    gl_FragColor = vec4( min( ice.rgb / ice.a * uRadiance, vec3( SHELL_MAX_RADIANCE ) ) * ice.a, ice.a );
+    return;
+  }
+  // The trials' light: read anew where the ray enters a cloud.
+  bool trialLight = uSunSide + uScatter > 0.0;
+  int entries = 0;
+  float sideDepth = 0.0;
+  float hollow = 0.0;
   highp float sunScale = SHELL_SIGMA * SHELL_SUN_DEPTH / max( mu, SHELL_SUN_MU_FLOOR );
   float deck = ( uDeckTopKm - uDeckBaseKm ) * 1000.0;
   float jitter = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
@@ -414,15 +446,38 @@ void main() {
   float transmittance = 1.0;
   float ta = tIn;
   float ra; float ha; float na; float tha;
-  shellNode( o, dir, ta, lengthKm / steps, ra, ha, na, tha );
-  for ( int i = 0; i <= SHELL_MAX_STEPS; i++ ) {
-    if ( i > uSteps ) break;
-    float u = i == uSteps ? 1.0 : ( float( i ) + jitter ) / steps;
+  // A heap's flanks are closed in on by reads of ever shorter steps, which
+  // must see the same column: there the pixel alone sets the detail.
+  float stepDetail = 1.0 - uTall;
+  shellNode( o, dir, ta, stepDetail * lengthKm / steps, ra, ha, na, tha );
+  for ( int i = 0; i <= SHELL_MAX_STEPS + ${CLOUD_TRIAL_TALL.extra}; i++ ) {
+    // Closing in on a heap can end the last step early: a few more walk the
+    // rest of the ray.
+    if ( i > uSteps && ( uTall <= 0.0 || i > uSteps + ${CLOUD_TRIAL_TALL.extra} || ta >= tOut - 1e-4 ) ) break;
+    float u = i >= uSteps ? 1.0 : ( float( i ) + jitter ) / steps;
     float tb = tIn + u * lengthKm;
     float rb; float hb; float nb; float thb;
-    shellNode( o, dir, tb, tb - ta, rb, hb, nb, thb );
+    shellNode( o, dir, tb, stepDetail * ( tb - ta ), rb, hb, nb, thb );
     float da = ra - ha;
     float db = rb - hb;
+    // Both ends just outside a heap: its thin rim may stand between them.
+    if ( uTall > 0.0 && da < 0.0 && db < 0.0 && max( da, db ) > -${glslFloat(CLOUD_TRIAL_TALL.nearM)} ) {
+      float tm = 0.5 * ( ta + tb );
+      float rm; float hm; float nm; float thm;
+      shellNode( o, dir, tm, 0.0, rm, hm, nm, thm );
+      if ( rm >= hm ) { tb = tm; rb = rm; hb = hm; nb = nm; thb = thm; db = rm - hm; }
+    }
+    // A heap's steep flank between two nodes: close in on it, or the entry
+    // jumps from pixel to pixel by the jitter.
+    if ( uTall > 0.0 && da < 0.0 && db >= 0.0 ) {
+      for ( int k = 0; k < ${CLOUD_TRIAL_TALL.refine}; k++ ) {
+        float tm = mix( ta, tb, clamp( da / ( da - db ), 0.15, 0.85 ) );
+        float rm; float hm; float nm; float thm;
+        shellNode( o, dir, tm, 0.0, rm, hm, nm, thm );
+        if ( rm < hm ) { ta = tm; ra = rm; ha = hm; na = nm; tha = thm; da = rm - hm; }
+        else { tb = tm; rb = rm; hb = hm; nb = nm; thb = thm; db = rm - hm; }
+      }
+    }
     if ( tb > ta && ( da >= 0.0 || db >= 0.0 ) ) {
       float fa = da >= 0.0 ? 0.0 : da / ( da - db );
       float fb = db >= 0.0 ? 1.0 : da / ( da - db );
@@ -452,9 +507,31 @@ void main() {
       float th = 0.5 * ( tha + thb );
       float density = smoothstep( 0.0, 1.0, clamp( ( noise - th ) / ( 2.0 * SHELL_EDGE ) + 0.5, 0.0, 1.0 ) );
       vec3 under = uBothSides > 0.5 ? thinLight : sunUnder * ( 1.0 - SHELL_THICKNESS_DARK * density ) + skyUnder;
+      vec3 over = top;
+      if ( trialLight ) {
+        if ( entries == 0 || ( fa > 0.0 && entries < ${CLOUD_TRIAL_LIGHT.entries} ) ) {
+          vec3 pLit = o + dir * t0;
+          entries++;
+          if ( uSunSide > 0.0 ) sideDepth = trialSunDepth( pLit, h0, mu, t0 * uPixelAngle );
+          if ( uScatter > 0.0 ) hollow = trialHollow( pLit, mix( ra, rb, fa ) );
+        }
+        vec3 sun = ATM_RADIANCE_SCALE * sunT * smoothstep( -0.02, 0.06, mu );
+        float side = mix( 1.0, trialSunSide( sideDepth ), uSunSide );
+        vec3 sky = zenith * SHELL_SKY_AMBIENT;
+        vec3 plainOver = sky + ( top - sky ) * side;
+        vec3 plainUnder = skyUnder + ( under - skyUnder ) * side;
+        // The column's own depth down to its foot, along the sun's ray.
+        float own = SHELL_SIGMA * shellCumulative( max( c0, c1 ) / uThickness ) / max( mu, 0.2 );
+        float depth = uSunSide * sideDepth;
+        vec3 softSky = sky * ( 1.0 - 0.5 * hollow );
+        vec3 softOver = sun * trialScatter( depth, cosToSun, hollow ) / ATM_PI + softSky;
+        vec3 softUnder = sun * trialScatter( depth + own, cosToSun, hollow ) / ATM_PI + 0.7 * softSky;
+        over = mix( plainOver, softOver, uScatter );
+        under = mix( plainUnder, softUnder, uScatter );
+      }
       // Thin ice fades out by its density; the deck's opacity drew it as flat sheets.
       if ( uBothSides > 0.5 ) w *= SHELL_THIN_VEIL * density;
-      colour += transmittance * w * ( under * a + ( top - under ) * shellInStepLight( tau, sunA, sunB ) );
+      colour += transmittance * w * ( under * a + ( over - under ) * shellInStepLight( tau, sunA, sunB ) );
       alpha += transmittance * a * w;
       transmittance *= exp( -tau );
       if ( transmittance < SHELL_EARLY_EXIT ) break;
@@ -466,6 +543,13 @@ void main() {
   vec3 lit = min( colour / alpha * uRadiance, vec3( SHELL_MAX_RADIANCE ) );
   float outAlpha = min( alpha, 1.0 );
   gl_FragColor = vec4( lit * outAlpha, outAlpha + ( 1.0 - outAlpha ) * shadow );
+}`;
+
+const BAKE_VERTEX = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  gl_Position = vec4( position.xy, 0.0, 1.0 );
 }`;
 
 /** A full-screen triangle with `material`, in its own scene. */
@@ -621,6 +705,8 @@ export interface CloudShellVolumeFrame {
   highLayer?: CloudHighLayerKnobs;
   /** The shell's own ground shadow (`cloudShellShadowStrengths`; 0 none). */
   shadow?: number;
+  /** The trial looks (default all off: `CLOUD_TRIAL_OFF`). */
+  trial?: CloudTrial;
 }
 
 /** The slab's disc as the shell weighs it per pixel. */
@@ -846,6 +932,11 @@ export function createGlobeCloudShellVolume(
     uZenith: {
       value: ZENITH_TABLE.map((rgb) => new THREE.Vector3(...rgb)),
     },
+    uSunSide: { value: 0 },
+    uScatter: { value: 0 },
+    uTall: { value: 0 },
+    uIce: { value: 0 },
+    uIceStreaks: { value: null as THREE.Texture | null },
     uShellWorldFromEcef: { value: frameMatrix },
     uShellRadii: { value: new THREE.Vector3(ra, rb, rc) },
     uShellGroundKm: { value: groundKm },
@@ -893,6 +984,34 @@ export function createGlobeCloudShellVolume(
   let cameraKm = 0;
   /** The shell's own shadow this frame (its pass; 0: none). */
   let shadowStrength = 0;
+  let trial: CloudTrial = CLOUD_TRIAL_OFF;
+  /** The ice trial's streaks, drawn the first time it is on. */
+  let streaks: THREE.WebGLRenderTarget | null = null;
+
+  /** The streaks' texture, drawn once into its own mipmapped target. */
+  const bakeStreaks = (): THREE.WebGLRenderTarget => {
+    const baked = new THREE.WebGLRenderTarget(CLOUD_ICE.size, CLOUD_ICE.size, {
+      depthBuffer: false,
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.RepeatWrapping,
+      minFilter: THREE.LinearMipmapLinearFilter,
+      generateMipmaps: true,
+    });
+    const bakeMaterial = new THREE.ShaderMaterial({
+      uniforms: { uLattice: uniforms.uLattice },
+      vertexShader: BAKE_VERTEX,
+      fragmentShader: CLOUD_ICE_BAKE_GLSL,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.NoBlending,
+    });
+    const quad = fullScreen(bakeMaterial);
+    renderer.setRenderTarget(baked);
+    renderer.render(quad.scene, quadCamera);
+    quad.geometry.dispose();
+    bakeMaterial.dispose();
+    return baked;
+  };
   const swappable = uniforms as unknown as Record<string, THREE.IUniform>;
 
   /**
@@ -922,6 +1041,10 @@ export function createGlobeCloudShellVolume(
     set("uAerial", 0);
     set("uSteps", law.marchSteps);
     set("uBasis", highBasis);
+    set("uSunSide", 0);
+    set("uScatter", 0);
+    set("uTall", 0);
+    set("uIce", trial.ice > 0 ? 1 : 0);
     renderer.render(march.scene, quadCamera);
     for (const [name, value] of saved) {
       (swappable[name] as THREE.IUniform).value = value;
@@ -975,6 +1098,14 @@ export function createGlobeCloudShellVolume(
   const applyFrame = (frame: CloudShellVolumeFrame, frameAt: LatLng) => {
     const { cascade, cover = 1, shadow = 0 } = frame;
     applyLaw(frame.deckKm);
+    trial = requireCloudTrial(frame.trial ?? CLOUD_TRIAL_OFF);
+    uniforms.uSunSide.value = trial.sunSide;
+    uniforms.uScatter.value = trial.scatter;
+    uniforms.uTall.value = trial.tall;
+    if (trial.tall > 0) {
+      uniforms.uDeckTopKm.value += trial.tall * CLOUD_TRIAL_TALL.riseKm;
+      uniforms.uSteps.value = CLOUD_TRIAL_TALL.steps;
+    }
     // The noise's two fields (the cascade's; one at the bottom, the second
     // then weighted 0): fixed scales, decorrelated offsets, cos / sin
     // weights, so the clouds morph at one speed all the way down.
@@ -1125,6 +1256,10 @@ export function createGlobeCloudShellVolume(
       uniforms.uShadow.value = 0;
     }
     if (high !== null) {
+      if (trial.ice > 0) {
+        streaks ??= bakeStreaks();
+        uniforms.uIceStreaks.value = streaks.texture;
+      }
       renderer.setRenderTarget(highTarget);
       renderer.clear(true, false, false);
       marchHighLayer(high);
@@ -1245,6 +1380,7 @@ export function createGlobeCloudShellVolume(
       target.dispose();
       highTarget.dispose();
       shadowTarget.dispose();
+      streaks?.dispose();
       material.dispose();
       composite.dispose();
       march.geometry.dispose();

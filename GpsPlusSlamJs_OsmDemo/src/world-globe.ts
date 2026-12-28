@@ -20,6 +20,7 @@ import {
   GLOBE_CLOUD_DRIFT_LAW,
   GLOBE_INTRO,
   globeViewClouds,
+  cloudTrialFromNames,
   globeZoomOutLimitM,
   mountGlobeRelief,
   mountGlobeViewAir,
@@ -142,6 +143,8 @@ export interface WorldGlobeOptions {
   readonly groundBase: GroundBase;
   /** Today's satellite clouds (`clouds=live`); without, none are fetched. */
   readonly liveClouds?: boolean;
+  /** The trial looks of the clouds (`cloudtry=`); without, today's. */
+  readonly cloudTry?: string | null;
   /** The browser was told to save data: the live picture comes at half size. */
   readonly savesData?: boolean;
 }
@@ -391,6 +394,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
         shadow: CLOUD_SHADOW,
+        trial: cloudTrialFromNames(options.cloudTry ?? null),
         coverShare: () => cloudCoverShareAt(altitudeM),
         extra: () => (nearDrawn() && !nearLast ? [blockers.root] : []),
       }),

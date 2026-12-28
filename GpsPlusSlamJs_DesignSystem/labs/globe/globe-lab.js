@@ -633,6 +633,15 @@ const PARAMS = {
   cloudHighCell: { fallback: CLOUD_HIGH_LAYER.cellScale, min: 1, max: 16 },
   cloudHighCover: { fallback: CLOUD_HIGH_LAYER.cover, min: 0, max: 1.5 },
   cloudHighShare: { fallback: CLOUD_HIGH_LAYER.noiseShare, min: 0.05, max: 1 },
+  // Four trial looks of the volume clouds (`/globe/globe-cloud-trial.js`),
+  // off by default, each 0 to 1: the clouds toward the sun shade a cloud;
+  // the light scattered many times; rounded heaps
+  // up to about 2 km high in place of the thin sheet; the high layer (`cloudHigh`) as streaks.
+  // The first three keep the slab out above 10 km.
+  cloudSunSide: { fallback: 0, min: 0, max: 1 },
+  cloudScatter: { fallback: 0, min: 0, max: 1 },
+  cloudTall: { fallback: 0, min: 0, max: 1 },
+  cloudIce: { fallback: 0, min: 0, max: 1 },
   // The shell's deck flat where the slab draws (round-5 C4; 0 the sphere's
   // everywhere, for the A/B and the smoke's control).
   cloudShellFlat: { fallback: 1, min: 0, max: 1 },

@@ -889,6 +889,16 @@ export function liveCloudsAtBoot(search: string): boolean {
   return new URLSearchParams(search).get("clouds") === "live";
 }
 
+/**
+ * `cloudtry=<names>`: trial looks of the globe's volume clouds, names with
+ * commas (`sunside`, `scatter`, `tall`, `ice`). The text as the link has it,
+ * since the globe that knows the names loads later; null without the key.
+ * Read once by `main.ts`, never written.
+ */
+export function cloudTryAtBoot(search: string): string | null {
+  return new URLSearchParams(search).get("cloudtry");
+}
+
 /** The lengths of the run out to the whole Earth, in seconds. */
 const ZOOM_RUN_SECONDS_RANGE = [20, 600] as const;
 

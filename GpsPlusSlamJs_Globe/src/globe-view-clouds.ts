@@ -38,6 +38,7 @@ import {
   createGlobeCloudVolume,
   type GlobeCloudVolume,
 } from "./globe-cloud-volume-pass.js";
+import type { CloudTrial } from "./globe-cloud-trial.js";
 import type { GlobeAtmosphere } from "./globe-atmosphere.js";
 import type { GlobeGroundSky } from "./globe-ground-sky.js";
 import {
@@ -259,19 +260,34 @@ export interface GlobeViewCloudsOptions {
    * rays end at a building rather than passing through it. Absent: none.
    */
   readonly extra?: () => readonly THREE.Object3D[];
+  /** The trial looks (`globe-cloud-trial.ts`). Absent: today's clouds. */
+  readonly trial?: CloudTrial;
 }
 
 /**
  * The knobs with an app's shadow strength (the lab's without one).
  * RangeError for a strength that is not a number in 0..1.
  */
-function knobsWith({ shadow }: GlobeViewCloudsOptions): GlobeViewCloudKnobs {
-  if (shadow === undefined) return GLOBE_VIEW_CLOUDS;
+function knobsWith({
+  shadow,
+  trial,
+}: GlobeViewCloudsOptions): GlobeViewCloudKnobs {
+  const base: GlobeViewCloudKnobs =
+    trial === undefined
+      ? GLOBE_VIEW_CLOUDS
+      : Object.freeze({
+          ...GLOBE_VIEW_CLOUDS,
+          cloudSunSide: trial.sunSide,
+          cloudScatter: trial.scatter,
+          cloudTall: trial.tall,
+          cloudIce: trial.ice,
+        });
+  if (shadow === undefined) return base;
   if (!(shadow >= 0 && shadow <= 1)) {
     throw new RangeError(`the clouds' shadow must be in 0..1, got ${shadow}`);
   }
   return Object.freeze({
-    ...GLOBE_VIEW_CLOUDS,
+    ...base,
     cloudShellShadow: shadow,
     cloudShadow: shadow,
   });

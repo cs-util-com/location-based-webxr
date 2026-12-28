@@ -312,6 +312,32 @@ describe("createGlobeCloudStep: plan", () => {
   });
 });
 
+describe("createGlobeCloudStep: the trial looks", () => {
+  // WHY: the slab knows no trial, so where it mixed in at 40-15 km it would
+  // draw today's flat sheet through the heaps; the ice is not its business.
+  it("keep the slab out down to 10 km when they change the shell, and hand the trial on", () => {
+    const at20km = (over: Partial<GlobeCloudKnobs>) => {
+      const log: unknown[][] = [];
+      const step = createGlobeCloudStep({
+        cloudVolume: fakeSlab(log, { share: 1, radiusM: 80_000 }).volume,
+        shellVolume: fakeShell(log, { share: 1, slabWeight: 0 }),
+      });
+      const p = knobs(over);
+      const { shares } = step.plan(p, { cameraAltM: 20_000, framed: true });
+      step.updateVolumes(p, volumesFrame(log));
+      const update = log.find(([name]) => name === "shell.update")?.[1];
+      return { slab: shares?.slab, update };
+    };
+    expect(at20km({}).slab).toBeGreaterThan(0.5);
+    expect(at20km({}).update).not.toHaveProperty("trial");
+    expect(at20km({ cloudIce: 1 }).slab).toBe(at20km({}).slab);
+    expect(at20km({ cloudIce: 1 }).update).toHaveProperty("trial.ice", 1);
+    const tall = at20km({ cloudTall: 1 });
+    expect(tall.slab).toBe(0);
+    expect(tall.update).toHaveProperty("trial.tall", 1);
+  });
+});
+
 describe("createGlobeCloudStep: updateVolumes", () => {
   it("updates the slab, cuts the shell's hole, then updates the spherical volume, in that order", () => {
     const log: unknown[][] = [];

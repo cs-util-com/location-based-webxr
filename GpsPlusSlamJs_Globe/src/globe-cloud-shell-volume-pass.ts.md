@@ -53,6 +53,11 @@ radiusM }` from its state, the centre null on the camera, where its flat
 - The law is taken in `update` even while off (it refuses stations the
   shares would refuse); a cascade without a field is a RangeError.
 
+- `update`'s `trial` (default all off): the trial looks of
+  `globe-cloud-trial.ts`. `tall` raises the deck and marches 12 steps; `ice`
+  replaces the high layer's march by one sheet and draws its streaks' texture
+  the first time. RangeError for a share outside 0..1.
+
 ## The march (twin of the slab's, on a sphere)
 
 - The ray in the model frame (the ellipsoid as the atmosphere's ground

@@ -120,6 +120,12 @@ export const GLOBE_SWITCH = Object.freeze({
     fallback: "flat",
   }),
   /**
+   * Trial looks of the volume clouds, names with commas (`sunside`,
+   * `scatter`, `tall`, `ice`; `cloudTrialFromNames` in the Globe package
+   * reads them). None without it.
+   */
+  cloudTry: Object.freeze({ param: "cloudtry" }),
+  /**
    * The clouds' shadow strength on the ground and the tour's 3D models
    * (0 none, 1 black under a full cloud): weaker than the globe lab's 0.5,
    * so the tour reads under a cloud. The interface (pins, rings, titles)
@@ -185,6 +191,8 @@ export interface GlobeSwitch {
   readonly osmGain: number;
   /** How the gain darkens: "flat" or "compress". */
   readonly osmGainMode: "flat" | "compress";
+  /** The trial looks of the clouds the link names; null: today's clouds. */
+  readonly cloudTry: string | null;
   /** The clouds' shadow strength, in [0, 1]. */
   readonly cloudShadow: number;
   /** The clouds' wind floor (m/s at the equator). */
@@ -238,6 +246,7 @@ export function readGlobeSwitch(search: string): GlobeSwitch {
       params.get(GLOBE_SWITCH.osmGainMode.param) === "compress"
         ? "compress"
         : GLOBE_SWITCH.osmGainMode.fallback,
+    cloudTry: params.get(GLOBE_SWITCH.cloudTry.param),
     cloudShadow: knob(params, GLOBE_SWITCH.cloudShadow),
     cloudWind: knob(params, GLOBE_SWITCH.cloudWind),
     buildings: Math.round(knob(params, GLOBE_SWITCH.buildings)),

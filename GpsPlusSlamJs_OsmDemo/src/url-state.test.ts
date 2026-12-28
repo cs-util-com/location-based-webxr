@@ -47,6 +47,7 @@ import {
   orbitSecondsAtBoot,
   worldShownAtBoot,
   liveCloudsAtBoot,
+  cloudTryAtBoot,
   zoomRunSecondsAtBoot,
   parseCameraAngles,
   parseCameraTarget,
@@ -1116,6 +1117,15 @@ describe("the live clouds' boot key (read-only, clouds)", () => {
       expect(liveCloudsAtBoot(`?clouds=${value}`)).toBe(false);
     }
     expect(liveCloudsAtBoot("")).toBe(false);
+  });
+});
+
+describe("the clouds' trial key (read-only, cloudtry)", () => {
+  // WHY: a link without the key must hand the globe nothing, or a look under
+  // trial becomes everyone's.
+  it("hands on what the link says, and null without it", () => {
+    expect(cloudTryAtBoot("?cloudtry=tall,ice")).toBe("tall,ice");
+    expect(cloudTryAtBoot("?clouds=live")).toBeNull();
   });
 });
 

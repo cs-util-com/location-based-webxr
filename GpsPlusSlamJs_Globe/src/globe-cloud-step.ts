@@ -28,6 +28,11 @@ import type {
   CloudShellSlabDisc,
   GlobeCloudShellVolume,
 } from "./globe-cloud-shell-volume-pass.js";
+import {
+  CLOUD_TRIAL_SLAB,
+  type CloudTrial,
+  cloudTrialShapesShell,
+} from "./globe-cloud-trial.js";
 import { CLOUD_VOLUME } from "./globe-cloud-volume.js";
 import type { GlobeCloudVolume } from "./globe-cloud-volume-pass.js";
 import type { LatLng } from "./globe-target.js";
@@ -67,7 +72,33 @@ export interface GlobeCloudKnobs extends CloudShellLawKnobs {
   readonly cloudHighCell: number;
   readonly cloudHighCover: number;
   readonly cloudHighShare: number;
+  /** The trial looks, each 0 (absent: off) to 1 (`globe-cloud-trial.ts`). */
+  readonly cloudSunSide?: number;
+  readonly cloudScatter?: number;
+  readonly cloudTall?: number;
+  readonly cloudIce?: number;
 }
+
+/** The trials' shares from the knobs. */
+const trialFrom = (p: GlobeCloudKnobs): CloudTrial => ({
+  sunSide: p.cloudSunSide ?? 0,
+  scatter: p.cloudScatter ?? 0,
+  tall: p.cloudTall ?? 0,
+  ice: p.cloudIce ?? 0,
+});
+
+/**
+ * The knobs a frame is drawn by: as given, but with the slab's ceiling and
+ * fade lowered to `CLOUD_TRIAL_SLAB` while a trial changes the shell.
+ */
+const withTrialSlab = (p: GlobeCloudKnobs): GlobeCloudKnobs =>
+  cloudTrialShapesShell(trialFrom(p))
+    ? {
+        ...p,
+        cloudVolumeCeilingKm: CLOUD_TRIAL_SLAB.ceilingKm,
+        cloudVolumeFadeKm: CLOUD_TRIAL_SLAB.fadeKm,
+      }
+    : p;
 
 /**
  * The spherical cloud volume's law from the knobs: the module's
@@ -303,6 +334,7 @@ function shellFrame(
   const altitudeKm = Number.isFinite(frame.cameraAltM)
     ? Math.max(0, frame.cameraAltM / 1000)
     : 0;
+  const trial = trialFrom(p);
   return {
     altitudeKm,
     shares: shares ?? { shellIn: 0, shell: 0, slab: 0 },
@@ -320,6 +352,7 @@ function shellFrame(
       shadow: p.cloudShellShadow,
     },
     shadow,
+    ...(cloudTrialShapesShell(trial) || trial.ice > 0 ? { trial } : {}),
   };
 }
 
@@ -373,7 +406,8 @@ export function createGlobeCloudStep({
   };
 
   return {
-    plan(p, { cameraAltM, framed }) {
+    plan(knobs, { cameraAltM, framed }) {
+      const p = withTrialSlab(knobs);
       const volumeOn = Boolean(cloudVolume) && p.cloudVolume > 0;
       const shellOn =
         volumeOn && shellVolume !== null && shellWanted(p, framed);
@@ -396,7 +430,8 @@ export function createGlobeCloudStep({
       });
       return { shellOn, flat, flatShadow, shares, shadow };
     },
-    updateVolumes(p, frame) {
+    updateVolumes(knobs, frame) {
+      const p = withTrialSlab(knobs);
       if (cloudVolume) updateSlab(cloudVolume, p, frame);
       // The spherical volume's law and weights this frame.
       if (shellVolume) {

@@ -63,6 +63,10 @@ const MARCH_KEYS = [
   "uFlatten",
   "uAerial",
   "uSteps",
+  "uSunSide",
+  "uScatter",
+  "uTall",
+  "uIce",
 ] as const;
 const COMPOSITE_KEYS = [
   "uShellWeight",
@@ -744,6 +748,37 @@ describe("createGlobeCloudShellVolume", () => {
     ]);
     expect(shell.alphaGrid(2, 4)).toEqual([1, 1, 0.5, 0, 0.5, 0, 0.5, 0]);
     expect(shell.alphaGrid(3, 1, "shadow")).toEqual([0, 0, 0]);
+  });
+
+  // WHY: every page draws this pass, so a trial that leaks into a frame that
+  // asked for none, or into the high layer's march, changes everyone's clouds.
+  it("draws the trial looks only when asked, and never in the high layer's march", () => {
+    const { shell, draws } = setUp();
+    shell.setEnabled(true);
+    const plain = { uSunSide: 0, uScatter: 0, uTall: 0, uIce: 0 };
+    const all = { sunSide: 1, scatter: 1, tall: 1, ice: 1 };
+    const marches = (trial?: typeof all) => {
+      draws.length = 0;
+      shell.update(
+        frameAt({ highLayer: { on: true }, ...(trial ? { trial } : {}) }),
+      );
+      shell.render(camera(), renderOptions);
+      // The streaks' one-time drawing has none of the march's uniforms.
+      return draws
+        .filter((d) => d.kind === "march" && "uSteps" in d.uniforms)
+        .map((d) => d.snapshot);
+    };
+    const [deckBefore, highBefore] = marches();
+    expect(deckBefore).toMatchObject(plain);
+    expect(highBefore).toMatchObject(plain);
+    const [deck, high] = marches(all);
+    expect(deck).toMatchObject({ uSunSide: 1, uScatter: 1, uTall: 1, uIce: 0 });
+    expect(deck?.uDeckTopKm).toBeGreaterThan(Number(deckBefore?.uDeckTopKm));
+    expect(high).toMatchObject({ ...plain, uIce: 1 });
+    expect(marches()).toEqual([deckBefore, highBefore]);
+    expect(() => shell.update(frameAt({ trial: { ...all, tall: 2 } }))).toThrow(
+      RangeError,
+    );
   });
 
   it("toggles idempotently and disposes its targets and materials", () => {

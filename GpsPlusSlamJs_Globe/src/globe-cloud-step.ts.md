@@ -46,6 +46,9 @@ shares, shadow }`. The shell draws only with the slab on
     the shell's on (while it has shares), resolution and frame (the law's
     stations, the cascade at the camera's height, the high layer's knobs,
     the shell's shadow).
+    The knobs `cloudSunSide`, `cloudScatter`, `cloudTall` and `cloudIce`
+    (absent: 0) are handed to the shell as its `trial`; the first three also
+    lower the slab's ceiling to `CLOUD_TRIAL_SLAB` in the plan and here.
   - `render(camera, { relief, extra, worldFromEcef, sunEcef,
 sunIntensity, sceneDepthWeight, flatten })`: the slab over the Earth
     (its own composite unless the shell mixes it), then the shell with

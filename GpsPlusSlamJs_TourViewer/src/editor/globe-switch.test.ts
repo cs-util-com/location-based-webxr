@@ -37,6 +37,7 @@ describe("readGlobeSwitch", () => {
       dust: 1,
       osmGain: GLOBE_SWITCH.osmGain.fallback,
       osmGainMode: "flat",
+      cloudTry: null,
       cloudShadow: GLOBE_SWITCH.cloudShadow.fallback,
       cloudWind: GLOBE_SWITCH.cloudWind.fallback,
       buildings: 1,

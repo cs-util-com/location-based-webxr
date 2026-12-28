@@ -812,6 +812,8 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   `cloudHigh` (0; 1 a persistent high layer),
   `cloudHighKm` (9; 3-20), `cloudHighCell` (6; 1-16), `cloudHighCover`
   (0.35; 0-1.5) and `cloudHighShare` (0.3; 0.05-1, lower is wispier);
+  `cloudSunSide`, `cloudScatter`, `cloudTall` and `cloudIce` (0; 0-1 each): trial
+  looks of the volume clouds (`globe-cloud-trial.ts` in the Globe package);
   `cloudShellShadow` (0, off; 0-1: the shell's own cloud shadow and the
   high layer's:
   the shell's to the ground, in its own target under both cloud layers;
