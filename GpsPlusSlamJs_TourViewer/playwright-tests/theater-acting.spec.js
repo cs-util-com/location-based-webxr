@@ -142,9 +142,7 @@ for (const size of [
         const boxes = all.map((one) => one.getBoundingClientRect());
         const px = Math.max(...boxes.map(({ width }) => width));
         const left = Math.min(...boxes.map((box) => box.left));
-        return boxes.map((box) =>
-          [(box.left - left) / px, box.width / px].map((n) => n.toFixed(2)),
-        );
+        return boxes.flatMap((box) => [(box.left - left) / px, box.width / px]);
       });
     await tap("Another take", "choosing");
     await expect(blocks).toHaveCount(2);
@@ -163,7 +161,7 @@ for (const size of [
     let before = await places();
     await expect(async () => {
       before = await places();
-      expect(before.flat()).not.toContain("NaN");
+      expect(before).not.toContain(NaN);
     }).toPass({ timeout: 5000 });
 
     await page.reload();
@@ -174,7 +172,14 @@ for (const size of [
     // the tap was taken.
     await tap("Put the stage here", "takes");
     await expect(blocks).toHaveCount(2);
-    await expect.poll(places).toEqual(before);
+    // Within a part of a pixel, which a rounded number would tell apart.
+    await expect(async () => {
+      const after = await places();
+      expect(after).toHaveLength(before.length);
+      for (const [i, part] of after.entries()) {
+        expect(Math.abs(part - (before[i] ?? NaN))).toBeLessThan(0.005);
+      }
+    }).toPass({ timeout: 5000 });
     expect(errors).toEqual([]);
   });
 }
