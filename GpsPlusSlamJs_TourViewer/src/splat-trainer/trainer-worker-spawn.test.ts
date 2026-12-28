@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SHIM_IMPORT_KEY } from "./splat-js.js";
-import { workerShimSource } from "./trainer-worker-spawn.js";
+import { keepScript, workerShimSource } from "./trainer-worker-spawn.js";
 
 describe("workerShimSource", () => {
   // Why: the shim is the module the worker starts from; an address with a
@@ -27,5 +27,41 @@ describe("workerShimSource", () => {
         `globalThis[${JSON.stringify(SHIM_IMPORT_KEY)}] = (u) => import(u);\n`,
       ),
     ).toBe(true);
+  });
+});
+
+describe("keepScript", () => {
+  const url = "https://a.test/w.js";
+  const answer = (body: string, status: number, type: string) => () =>
+    Promise.resolve(
+      new Response(body, { status, headers: { "content-type": type } }),
+    );
+
+  // Why: an update of the site removes the worker script. A page that was
+  // open before could train once and then failed at every further start.
+  it("gives an address for a copy that needs the site no more", async () => {
+    let kept: Blob | null = null;
+    const address = await keepScript(
+      url,
+      answer("work()", 200, "text/javascript; charset=utf-8"),
+      (b) => {
+        kept = b;
+        return "blob:kept";
+      },
+    );
+    expect(address).toBe("blob:kept");
+    expect(await (kept as Blob | null)?.text()).toBe("work()");
+    expect((kept as Blob | null)?.type).toBe("text/javascript");
+  });
+
+  // Why: anything but the script must leave the page as it works today, with
+  // the script's own address, never start a worker from an error page.
+  it.each([
+    ["a missing file", answer("", 404, "text/javascript")],
+    ["a page in its place", answer("<html>", 200, "text/html")],
+    ["no connection", () => Promise.reject(new TypeError("offline"))],
+  ])("gives none for %s", async (_what, fetchIt) => {
+    const address = await keepScript(url, fetchIt, () => "blob:wrong");
+    expect(address).toBeNull();
   });
 });

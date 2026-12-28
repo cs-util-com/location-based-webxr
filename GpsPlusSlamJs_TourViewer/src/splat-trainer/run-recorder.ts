@@ -13,6 +13,7 @@ import { formatFileSize } from "gps-plus-slam-app-framework/utils/format-file-si
 
 import type { RunGuardNote } from "../run-guard.js";
 import type { TrainingEnd } from "./during-training.js";
+import { trainedOn } from "./gpu-trainer.js";
 import {
   type ReadProgress,
   SEVERAL_RECORDINGS,
@@ -133,12 +134,12 @@ function recordStretch(
 ) {
   const settings = runSettings(request, versions);
   const w = request.window;
-  const { holdouts } = w.window;
   const could = w.window.train.length + (w.window.leftOut ?? 0);
-  const train = Math.min(w.window.train.length, settings.maxFrames);
+  const used = trainedOn(w, settings.maxFrames).window;
+  const train = used.train.length;
   const name = `stretch ${String(w.index + 1)}${request.version === "sharper" ? " sharper" : ""}`;
   log.line(
-    `${name}, try ${String(request.attempt)}${request.lessMemory === true ? " with less memory" : ""}: ${String(Math.round(w.toM - w.fromM))} m, ${String(train)} photos to train on, ${String(holdouts.length)} held out, ${String(could - train)} left out; time limit ${String(settings.deadlineS * request.timeScale)} s`,
+    `${name}, try ${String(request.attempt)}${request.lessMemory === true ? " with less memory" : ""}: ${String(Math.round(w.toM - w.fromM))} m, ${String(train)} photos to train on, ${String(used.holdouts.length)} held out, ${String(could - train)} left out; time limit ${String(settings.deadlineS * request.timeScale)} s`,
   );
   const steps: string[] = [];
   let stage: TrainStage | null = "loading";

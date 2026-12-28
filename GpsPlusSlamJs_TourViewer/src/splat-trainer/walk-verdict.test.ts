@@ -126,6 +126,23 @@ describe("the walk's verdict", () => {
   });
 });
 
+// Why: a piece cut off by its time limit is weak at any sharpness. A mean alone
+// called such a walk good, and softer over its whole length.
+it("calls no walk better than its best piece", () => {
+  const late = (n: number) =>
+    piece(n, 21, 10, {
+      outcome: "deadline",
+      judgement: { verdict: "weak", reasons: ["ran out of time"], say: "" },
+    });
+  const pieces = [late(0), late(1)];
+  expect(walkResult(pieces)?.judgement).toMatchObject({
+    verdict: "weak",
+    reasons: ["ran out of time"],
+  });
+  expect(weakerSpans(pieces)).toEqual([]);
+  expect(verdict([late(0), piece(1, 21)])).toBe("good");
+});
+
 describe("where the walk is weaker", () => {
   it("names the parts a class below, those that touch as one", () => {
     const pieces = [
