@@ -5,4 +5,5 @@
  *
  * @see index.ts.md
  */
+export { createArGestureLayer } from "./ar-gesture-layer.js";
 export { createArSheet } from "./ar-sheet.js";

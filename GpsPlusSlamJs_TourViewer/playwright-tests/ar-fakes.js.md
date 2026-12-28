@@ -136,6 +136,17 @@ camera, so `installTourViewerArFakes(page)` installs
   camera's matrices), so use the option only with texts whose words show
   at the bottom; a travel smoke stays a phone test. Without the
   option the seam is absent and the real one gives no camera, as before.
+- `installTourViewerArFakes(page, { camera: true })` is for the creator's
+  fingers on an item: `getViewerCamera` gives a camera that projects
+  (`viewerCamera`, null until `look(eye, at, groundUp)` sets it down in
+  GPS-world north, up, east), the frame updates run at the browser's own
+  animation frames beside `emitFrames`, the mesh shows level ground at
+  `groundUp`, and the world group's matrix is the alignment for its children
+  too, so `drawnAt(id)` reads an item where it is seen. `screenOf(point)`
+  says where a point is drawn in CSS px. `lookAtItem(page, id, { back, eyeM?,
+groundUp? })` waits until the item is drawn, then stands south of it and
+  looks at it. Without the option nothing of this is there, so the fingers'
+  layer never shows in the other specs.
 - The fake controller deps grant every permission and resolve `initAR`
   immediately, so the controller walks `checking → ready → running` — the
   specs prove the COMPOSED wiring, not the framework internals (those have
@@ -145,8 +156,8 @@ camera, so `installTourViewerArFakes(page)` installs
 
 ## Tests
 
-Consumed by `ar-mode.spec.js`, `ar-layout.spec.js` and
-`object-editing.spec.js`. Not a test file itself; the prod-inert
+Consumed by `ar-mode.spec.js`, `ar-layout.spec.js`, `ar-finger-edit.spec.js`
+and `object-editing.spec.js`. Not a test file itself; the prod-inert
 guarantee it relies on is unit-tested in `src/seams.test.ts`.
 
 ## The downloaded zip

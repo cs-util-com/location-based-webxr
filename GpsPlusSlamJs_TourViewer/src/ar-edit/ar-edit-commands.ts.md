@@ -71,7 +71,9 @@ and the outcome in words.
 - **Every edit offers itself to the one Undo**, which takes back
   the tour's last step only. It outlives the visit: no edit here goes
   through an alignment. An Undo is logged as the edit back: an item as it
-  was, a station's changed fields as they were (null for an absent text). A
+  was, a station's changed fields as they were (null for an absent text). Of a
+  radius it names `foundRadiusM` only: `activateRadiusM` follows from it in
+  every edit, so a replay computes it again. A
   text of a station's story offers none: that way back names the station's
   own name, description and radius only.
 - **Every write goes through** `tourDocument.edit` or `.editStation`: one

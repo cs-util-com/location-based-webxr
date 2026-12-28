@@ -13,25 +13,12 @@ import { angleDiffDeg } from "../editor3d/gizmo-maths.js";
 import type { PoseEditOutcome } from "../object-editing.js";
 import type { ArEditCommands } from "./ar-edit-commands.js";
 import { changesPose, type ArEdit } from "./ar-gesture.js";
+import { hasEdit } from "./ar-gesture-words.js";
 import { arItemOf, overGround, type ArItem } from "./ar-item.js";
 
 /** `unchanged`: nothing was written and nothing is said, the finger having
  *  changed nothing, or something the item does not have. */
 export type ArGestureWritten = PoseEditOutcome | "unchanged";
-
-/** Whether the item has what `kind` changes. */
-function has(item: ArItem, kind: ArEdit["kind"]): boolean {
-  switch (kind) {
-    case "move":
-      return true;
-    case "turn":
-      return item.turns;
-    case "lift":
-      return item.lifts;
-    case "size":
-      return item.sizes;
-  }
-}
 
 /** `edit` as a change of the pose the item is drawn at. */
 function poseChange(
@@ -67,7 +54,9 @@ export function createArGestureWriter(deps: {
     const item = drawn === null ? null : arItemOf(drawn);
     if (
       item !== null &&
-      !(has(item, edit.kind) && changesPose(overGround(item, groundY), edit))
+      !(
+        hasEdit(item, edit.kind) && changesPose(overGround(item, groundY), edit)
+      )
     ) {
       return "unchanged";
     }

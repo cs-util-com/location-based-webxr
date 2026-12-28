@@ -4325,6 +4325,15 @@
       }
       body[data-mode="creator"][data-ar-active="true"] #setup-panel > * {
         pointer-events: auto;
+        transition: opacity 150ms;
+      }
+      /* A finger holds the item: the controls fade and let it, and a second
+         one, through. */
+      body[data-mode="creator"][data-ar-active="true"]
+        #setup-panel[data-held="true"]
+        > * {
+        opacity: 0.15;
+        pointer-events: none;
       }
       body[data-mode="creator"][data-ar-active="true"] #setup-panel::before {
         content: "";
