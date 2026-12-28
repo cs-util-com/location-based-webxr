@@ -2,7 +2,11 @@ import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { inChosenFile, walkZip } from '../test-utils/walk-zip';
-import { photoPositionsStarter } from './photo-positions-app';
+import {
+  endPositionsWithPage,
+  photoPositionsStarter,
+} from './photo-positions-app';
+import { startPhotoPositionsJob } from './photo-positions-job';
 
 /**
  * Why these tests matter: the calculation has not been tried on a phone, and
@@ -68,5 +72,62 @@ describe('photoPositionsStarter', () => {
     expect(made[0]?.[0]).not.toMatch(/^blob:/);
     expect(made[0]?.[1]).toEqual({ type: 'module' });
     expect(release).toHaveBeenCalledExactlyOnceWith(zip.size);
+  });
+});
+
+// Why: a page that goes must not begin a write into the only finished zip, and
+// the browser copy waits for the end of the calculation.
+describe('endPositionsWithPage', () => {
+  it('ends the job without a write when the page goes, not when it is kept', async () => {
+    const chosen = await inChosenFile(
+      new MockOPFSDirectoryHandle('downloads'),
+      await walkZip()
+    );
+    const writes = vi.spyOn(chosen.zip.handle, 'createWritable');
+    const terminate = vi.fn();
+    let asked = 0;
+    const job = startPhotoPositionsJob(
+      {
+        sessionName: 'walk',
+        zip: chosen.zip,
+        dispatch: () => {},
+        onAdded: () => {},
+        release: () => Promise.resolve(),
+        keepZipOnly: () => Promise.resolve(),
+      },
+      {
+        calculation: {
+          // One that never answers.
+          spawn: () => ({
+            onmessage: null,
+            onmessageerror: null,
+            onerror: null,
+            postMessage: () => {
+              asked += 1;
+            },
+            terminate,
+          }),
+          photoSize: () => Promise.resolve({ width: 64, height: 48 }),
+        },
+        libraryVersion: () => '1',
+        estimate: () => Promise.resolve({ quota: 1e9, usage: 0 }),
+        keepAwake: () => ({ end: () => {} }),
+        warnOnLeave: () => {},
+      }
+    );
+    const page = new EventTarget();
+    const goes = (persisted: boolean) =>
+      page.dispatchEvent(Object.assign(new Event('pagehide'), { persisted }));
+    endPositionsWithPage(page, () => {
+      job.end();
+      return job.settled;
+    });
+    await vi.waitFor(() => expect(asked).toBe(1));
+    goes(true);
+    expect(terminate).not.toHaveBeenCalled();
+    goes(false);
+    expect(terminate).toHaveBeenCalled();
+    await job.settled;
+    expect(writes).not.toHaveBeenCalled();
   });
 });

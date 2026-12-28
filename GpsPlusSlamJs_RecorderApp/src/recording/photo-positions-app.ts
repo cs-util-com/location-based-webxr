@@ -63,3 +63,15 @@ export function photoPositionsStarter(
     ? (request) => startPhotoPositionsJob(request, env)
     : undefined;
 }
+
+/** Calls `end` when the page goes for good, not when the browser keeps it to
+ *  come back to: a page that goes cannot use the calculation, and the browser
+ *  copy waits for its end. */
+export function endPositionsWithPage(
+  page: EventTarget,
+  end: () => Promise<void>
+): void {
+  page.addEventListener('pagehide', (event) => {
+    if (!(event as PageTransitionEvent).persisted) void end();
+  });
+}

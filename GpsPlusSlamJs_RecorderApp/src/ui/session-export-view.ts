@@ -19,6 +19,7 @@ import {
   type StopStep,
 } from '../state/session-export-slice';
 import {
+  selectPhotoPositions,
   selectSavingPositions,
   type WithPhotoPositions,
 } from '../state/photo-positions-slice';
@@ -30,6 +31,8 @@ const NEW_RECORDING_LABEL = '🔄 New Recording';
 /** Said while more is written into the finished zip: by the line under the
  *  title, and by each button that waits for it. */
 export const SAVING_LABEL = 'Saving, a moment';
+/** On New Recording once it was tapped, until the summary is left. */
+export const LEAVING_LABEL = 'One moment';
 
 export interface SessionExportView {
   readonly share: {
@@ -67,10 +70,15 @@ function tooLargeNote(zipSizeBytes: number | null): string {
     : '';
 }
 
-/** `saving`: more is being written into the ready zip, for some seconds. */
+/** What the buttons wait for, some seconds at most: `saving` while more is
+ *  written into the ready zip, `leaving` once the person goes on. */
+type Waiting = 'saving' | 'leaving' | null;
+
+const WAITING_LABEL = { saving: SAVING_LABEL, leaving: LEAVING_LABEL };
+
 export function describeSessionExport(
   s: SessionExportState,
-  saving = false
+  waiting: Waiting = null
 ): SessionExportView {
   const noStats = {
     zipSize: '—',
@@ -96,15 +104,16 @@ export function describeSessionExport(
       return {
         share: {
           hidden: false,
-          disabled: saving,
-          busy: saving,
-          label: saving ? SAVING_LABEL : SHARE_LABEL,
+          disabled: waiting !== null,
+          busy: waiting === 'saving',
+          label: waiting === 'saving' ? SAVING_LABEL : SHARE_LABEL,
         },
         zipSize: s.zipSizeBytes != null ? formatFileSize(s.zipSizeBytes) : '—',
         zipFiles: s.zipFileCount != null ? String(s.zipFileCount) : '—',
         footnote: `Zip ready. The recording is also stored on this device.${tooLargeNote(s.zipSizeBytes)}`,
-        newRecordingDisabled: saving,
-        newRecordingLabel: saving ? SAVING_LABEL : NEW_RECORDING_LABEL,
+        newRecordingDisabled: waiting !== null,
+        newRecordingLabel:
+          waiting === null ? NEW_RECORDING_LABEL : WAITING_LABEL[waiting],
         qrAnchors: s.qrAnchors,
       };
     case 'failed':
@@ -173,6 +182,11 @@ export function summaryExitConfirmMessage(s: SessionExportState): string {
   return 'The zip of this recording could not be built. Leave anyway? The recording stays stored on this device.';
 }
 
+function waitingOf(state: WithPhotoPositions): Waiting {
+  if (selectSavingPositions(state)) return 'saving';
+  return selectPhotoPositions(state).leaving ? 'leaving' : null;
+}
+
 interface ExportViewStore {
   getState(): { sessionExport?: SessionExportState } & WithPhotoPositions;
   subscribe(listener: () => void): () => void;
@@ -192,20 +206,20 @@ export function wireSessionExportView(
   renderers: SessionExportRenderers
 ): () => void {
   let last: SessionExportState | null = null;
-  let wasSaving = false;
+  let lastWaiting: Waiting = null;
   const render = (): void => {
     const state = store.getState();
     const s = selectSessionExport(state);
-    const saving = selectSavingPositions(state);
-    if (s === last && saving === wasSaving) return;
+    const waiting = waitingOf(state);
+    if (s === last && waiting === lastWaiting) return;
     const previous = last;
     last = s;
-    wasSaving = saving;
+    lastWaiting = waiting;
     if (s.stopStep !== null && s.stopStep !== previous?.stopStep) {
       const label = stopStepLabel(s.stopStep);
       if (label !== null) renderers.renderStopStep(label);
     }
-    renderers.renderSummary(describeSessionExport(s, saving));
+    renderers.renderSummary(describeSessionExport(s, waiting));
   };
   render();
   return store.subscribe(render);

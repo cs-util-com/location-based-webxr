@@ -2,6 +2,7 @@ import type { UnknownAction } from '@reduxjs/toolkit';
 import { describe, expect, it } from 'vitest';
 
 import {
+  photoPositionsAwaited,
   photoPositionsEnded,
   photoPositionsProgressed,
   photoPositionsReducer,
@@ -63,6 +64,17 @@ describe('photoPositions slice', () => {
       photoPositionsStarted('b'),
     ])
       expect(photoPositionsReducer(s, late)).toEqual(s);
+  });
+
+  // Why: the button that says it waits is drawn from this. Without a
+  // calculation it would wait for nothing, and nothing would end it.
+  it('is waited for only while there is a calculation', () => {
+    expect(run(photoPositionsAwaited(true)).leaving).toBe(false);
+    const waits = run(started, photoPositionsAwaited(true));
+    expect(waits.leaving).toBe(true);
+    expect(
+      photoPositionsReducer(waits, photoPositionsAwaited(false)).leaving
+    ).toBe(false);
   });
 
   it('says when nobody may leave', () => {

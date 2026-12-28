@@ -360,16 +360,18 @@
           </h1>
 
           <!-- The exact photo positions (ui/photo-positions-line.ts): stays
-               hidden unless they are calculated. -->
+               empty and without height unless they are calculated. -->
           <div
             id="summary-positions"
-            class="hidden bg-gray-700/50 rounded-lg p-3 mb-4"
+            data-phase="off"
+            class="bg-gray-700/50 rounded-lg p-3 mb-4 data-[phase=off]:p-0 data-[phase=off]:mb-0"
           >
             <div class="flex items-center justify-between gap-3">
               <p
                 id="summary-positions-text"
-                class="text-sm text-gray-200 text-balance"
+                class="text-sm text-gray-200 text-balance focus:outline-none"
                 role="status"
+                tabindex="-1"
               ></p>
               <button
                 id="btn-skip-positions"

@@ -10,6 +10,7 @@ import {
   type SessionExportState,
 } from '../state/session-export-slice';
 import {
+  photoPositionsAwaited,
   photoPositionsEnded,
   photoPositionsSaving,
   photoPositionsStarted,
@@ -60,7 +61,7 @@ describe('describeSessionExport', () => {
       started,
       packagingSucceeded({ zipSizeBytes: 5, zipFileCount: 2, qrAnchors: [] })
     );
-    const v = describeSessionExport(ready, true);
+    const v = describeSessionExport(ready, 'saving');
     expect(v.share).toEqual({
       hidden: false,
       disabled: true,
@@ -99,6 +100,37 @@ describe('describeSessionExport', () => {
       'Saving, a moment',
       '🔄 New Recording',
     ]);
+  });
+
+  // Why: after the tap the page waits up to 3 s for the calculation to end. A
+  // button that looks as before is tapped again, and Share would share a zip
+  // that is about to go.
+  it('says that it waits once New Recording was tapped, until the reset', () => {
+    const store = createRecorderStore({
+      storageBackend: new NullStorageBackend(),
+    });
+    store.dispatch(started);
+    store.dispatch(
+      packagingSucceeded({ zipSizeBytes: 1, zipFileCount: 1, qrAnchors: [] })
+    );
+    store.dispatch(photoPositionsStarted('r'));
+    const drawn: SessionExportView[] = [];
+    wireSessionExportView(store, {
+      renderSummary: (v) => drawn.push(v),
+      renderStopStep: () => {},
+    });
+    store.dispatch(photoPositionsAwaited(true));
+    expect(drawn.at(-1)).toMatchObject({
+      share: { disabled: true, busy: false, label: SHARE_LABEL },
+      newRecordingDisabled: true,
+      newRecordingLabel: 'One moment',
+    });
+    // A leave that failed gives the buttons back.
+    store.dispatch(photoPositionsAwaited(false));
+    expect(drawn.at(-1)).toEqual(drawn[0]);
+    store.dispatch(photoPositionsAwaited(true));
+    store.dispatch(resetSlamAppState());
+    expect(drawn.at(-1)?.newRecordingLabel).toBe('🔄 New Recording');
   });
 
   // Why: after the last session file the contributors still run; the label

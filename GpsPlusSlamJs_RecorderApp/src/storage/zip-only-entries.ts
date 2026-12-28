@@ -10,12 +10,7 @@
  * @see zip-only-entries.ts.md
  */
 
-import {
-  BlobReader,
-  BlobWriter,
-  ZipWriter,
-  type FileEntry,
-} from '@zip.js/zip.js';
+import { BlobReader, BlobWriter, ZipWriter } from '@zip.js/zip.js';
 import {
   DecompressionBudget,
   readZipEntryBlob,
@@ -61,7 +56,7 @@ function readEntries(zip: Blob): Promise<ZipOnlyEntry[]> {
           folder,
           path: rest.join('/'),
           blob: await readZipEntryBlob(
-            entry as FileEntry,
+            entry,
             budget,
             'application/octet-stream'
           ),

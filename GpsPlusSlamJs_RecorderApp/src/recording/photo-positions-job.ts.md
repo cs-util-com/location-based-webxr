@@ -38,6 +38,7 @@ It tells the store how far it is (`state/photo-positions-slice.ts`).
 - The end is told to the store before anything else, so that no error leaves a person on a summary they cannot leave.
 - Pieces are checked one by one before the write, since the writer refuses a file for one bad piece.
 - There is no limit on the total time: the person can skip, and each piece has its own limit.
+- **The write has no time limit either.** Cutting it short is the one thing that could harm the zip, and a limit that only let the buttons go would let a new recording begin beside the write. It is safe all the same: a write that hangs holds up the summary and nothing else, closing the page asks first and is then possible, and the browser still has the recording and what only the zip had, which the next start offers to complete.
 
 ## Example
 

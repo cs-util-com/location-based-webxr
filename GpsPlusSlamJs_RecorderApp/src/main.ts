@@ -202,8 +202,14 @@ import { createArSessionResources } from './ar/ar-session-resources';
 import { wireArScene } from './ar/wire-ar-scene';
 import { createArFrameTick } from './ar/create-ar-frame-tick';
 import { createNwSurveyPointSource } from './survey-points/alkis-wfs-source';
-import { photoPositionsStarter } from './recording/photo-positions-app';
-import { selectSavingPositions } from './state/photo-positions-slice';
+import {
+  endPositionsWithPage,
+  photoPositionsStarter,
+} from './recording/photo-positions-app';
+import {
+  photoPositionsAwaited,
+  selectSavingPositions,
+} from './state/photo-positions-slice';
 import { wirePhotoPositionsLine } from './ui/photo-positions-line';
 import { surveyPointsEnabledFromSearch } from './survey-points/survey-points-flag';
 import { mountSurveyPointsNote } from './ui/survey-points-note';
@@ -615,6 +621,7 @@ export function resetMainState(): void {
   replayHandlers.reset();
   setSaveLocationSelected(false);
   refusedStartReload = null;
+  summaryLeave = null;
 }
 
 /**
@@ -692,28 +699,39 @@ export function getReplaySessionEntriesForTesting(): SessionEntry[] {
   return replayHandlers.getSessionEntries();
 }
 
+/** The leave that runs, if any; true once the summary is left. */
+let summaryLeave: Promise<boolean> | null = null;
+
 /**
- * Leave the summary (New Recording, or Back). Not while the zip is being
- * built: the summary stays and says why. After a failed packaging, or with a
- * zip that never left the device, only on confirmation (the recording stays
- * in OPFS and on the recovery list). On Back the navigation already moved
- * to setup, so staying re-pushes the summary.
+ * Leave the summary (New Recording, or Back). One leave at a time: a second
+ * tap while the first one waits joins it, because a reset of its own would
+ * come later, when the next AR session may be running. On Back the navigation
+ * already moved to setup, so staying re-pushes the summary.
  */
 async function leaveSummary(via: 'button' | 'back'): Promise<void> {
+  summaryLeave ??= tryLeaveSummary().finally(() => {
+    summaryLeave = null;
+  });
+  const left = await summaryLeave;
+  if (!left && via === 'back') pushScreenState('summary');
+}
+
+/**
+ * Not while the zip is being built: the summary stays and says why. After a
+ * failed packaging, or with a zip that never left the device, only on
+ * confirmation (the recording stays in OPFS and on the recovery list).
+ */
+async function tryLeaveSummary(): Promise<boolean> {
   const exported = selectSessionExport(store.getState());
   const saving = selectSavingPositions(store.getState());
   const decision = summaryExitDecision(exported, saving);
-  const stay = (): void => {
-    if (via === 'back') pushScreenState('summary');
-  };
   if (decision === 'block') {
     showToast(
       saving
         ? SAVING_LABEL
         : 'Still packaging the recording - wait until Share is ready.'
     );
-    stay();
-    return;
+    return false;
   }
   if (decision === 'confirm') {
     const leave = await showConfirmDialog({
@@ -721,13 +739,18 @@ async function leaveSummary(via: 'button' | 'back'): Promise<void> {
       confirmLabel: 'Leave',
       cancelLabel: 'Stay',
     });
-    if (!leave) {
-      stay();
-      return;
-    }
+    if (!leave) return false;
   }
-  await recordingSessionHandlers.endPhotoPositions();
-  await resetForNewRecording();
+  // The buttons say that they wait; the reset clears it, and so does a leave
+  // that fails.
+  store.dispatch(photoPositionsAwaited(true));
+  try {
+    await recordingSessionHandlers.endPhotoPositions();
+    await resetForNewRecording();
+  } finally {
+    store.dispatch(photoPositionsAwaited(false));
+  }
+  return true;
 }
 
 /**
@@ -1023,9 +1046,9 @@ function wirePhotoPositions(): void {
   wirePhotoPositionsLine(store, () =>
     recordingSessionHandlers.skipPhotoPositions()
   );
-  window.addEventListener('pagehide', (event) => {
-    if (!event.persisted) void recordingSessionHandlers.endPhotoPositions();
-  });
+  endPositionsWithPage(window, () =>
+    recordingSessionHandlers.endPhotoPositions()
+  );
 }
 
 async function main(): Promise<void> {

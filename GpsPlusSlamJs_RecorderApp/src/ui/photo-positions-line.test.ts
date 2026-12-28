@@ -41,21 +41,53 @@ function setup() {
   return { store, onSkip, dispose, at, line };
 }
 
+const page = () =>
+  new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
+
 beforeEach(() => {
-  document.body.innerHTML = new DOMParser().parseFromString(
-    html,
-    'text/html'
-  ).body.innerHTML;
+  document.body.innerHTML = page();
 });
 
 describe('the photo positions line', () => {
-  it('stands directly under the title, hidden until something runs', () => {
+  it('stands directly under the title, and is off until something runs', () => {
     const t = setup();
-    expect(shown('summary-positions')).toBe(false);
+    expect(get('summary-positions').dataset.phase).toBe('off');
     const title = document.querySelector('#session-summary-panel h1');
     expect(title?.nextElementSibling).toBe(get('summary-positions'));
     t.store.dispatch(photoPositionsStarted('a'));
-    expect(shown('summary-positions')).toBe(true);
+    expect(get('summary-positions').dataset.phase).toBe('running');
+  });
+
+  // Why: a screen reader may miss the first text of a status that was not on
+  // the page before. The first one says that minutes of work begin.
+  it('is on the page before its first text', () => {
+    setup();
+    for (
+      let e: Element | null = get('summary-positions-text');
+      e !== null && e.id !== 'session-summary-panel';
+      e = e.parentElement
+    )
+      expect(e.classList.contains('hidden')).toBe(false);
+    expect(get('summary-positions-text').textContent).toBe('');
+  });
+
+  // Why: a button that goes with the focus on it sends a keyboard or a screen
+  // reader back to the top of the page.
+  it('takes the focus from Skip when that goes, and only then', () => {
+    const t = setup();
+    t.store.dispatch(photoPositionsStarted('a'));
+    get('btn-new-recording').focus();
+    t.store.dispatch(photoPositionsSaving('a'));
+    expect(document.activeElement).toBe(get('btn-new-recording'));
+
+    document.body.innerHTML = page();
+    const again = setup();
+    again.store.dispatch(photoPositionsStarted('a'));
+    get('btn-skip-positions').focus();
+    again.at(1, 2, 0.5);
+    expect(document.activeElement).toBe(get('btn-skip-positions'));
+    again.store.dispatch(photoPositionsSaving('a'));
+    expect(document.activeElement).toBe(get('summary-positions-text'));
   });
 
   it('shows the piece and the bar, with Skip', () => {
@@ -88,7 +120,12 @@ describe('the photo positions line', () => {
   it.each([
     ['done', 'Photo positions improved'],
     ['kept', 'Kept the recorded positions'],
-    ['failed', expect.stringMatching(/Save it again with Share.*still stored/)],
+    [
+      'failed',
+      expect.stringMatching(
+        /may not be whole.*Save it again with Share.*still stored/
+      ),
+    ],
   ] as const)('says how it ended: %s', (phase, text) => {
     const t = setup();
     t.store.dispatch(photoPositionsStarted('a'));
@@ -110,6 +147,6 @@ describe('the photo positions line', () => {
     get('btn-skip-positions').click();
     t.store.dispatch(photoPositionsStarted('a'));
     expect(t.onSkip).toHaveBeenCalledOnce();
-    expect(shown('summary-positions')).toBe(false);
+    expect(get('summary-positions').dataset.phase).toBe('off');
   });
 });

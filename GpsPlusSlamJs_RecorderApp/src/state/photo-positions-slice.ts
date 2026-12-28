@@ -6,6 +6,7 @@
  * - One recording at a time: every action names its recording, and one that
  *   names another (a late answer after the reset) is ignored.
  * - `running` starts from `off` only and never counts down.
+ * - `leaving` is set only while a calculation belongs to the summary.
  * - `saving` comes from `running` only, `done` from `saving` only.
  * Anything else is ignored, never thrown.
  *
@@ -19,7 +20,7 @@ import { createSlice } from '@reduxjs/toolkit';
 
 export interface PhotoPositionsState {
   /** `kept`: the recorded positions stay. `failed`: the zip is not known to be
-   *  whole after the write. */
+   *  whole, after the write or before it. */
   phase: 'off' | 'running' | 'saving' | 'done' | 'kept' | 'failed';
   sessionName: string | null;
   /** The piece of the walk that is calculated (from 1), and how many there
@@ -28,6 +29,8 @@ export interface PhotoPositionsState {
   pieces: number;
   /** How far all of it is, 0 to 1. */
   fraction: number;
+  /** The person has left the summary, which waits for the end of this. */
+  leaving: boolean;
 }
 
 const initialState: PhotoPositionsState = {
@@ -36,6 +39,7 @@ const initialState: PhotoPositionsState = {
   piece: 0,
   pieces: 0,
   fraction: 0,
+  leaving: false,
 };
 
 interface Progress {
@@ -77,6 +81,11 @@ const photoPositionsSlice = createSlice({
       }
       state.phase = 'saving';
     },
+    /** Whether leaving the summary waits for the end. Without a calculation
+     *  there is nothing to wait for. */
+    photoPositionsAwaited(state, action: PayloadAction<boolean>) {
+      if (state.phase !== 'off') state.leaving = action.payload;
+    },
     photoPositionsEnded(state, action: PayloadAction<Ended>) {
       const { sessionName, phase } = action.payload;
       if (sessionName !== state.sessionName) return;
@@ -92,6 +101,7 @@ export const {
   photoPositionsStarted,
   photoPositionsProgressed,
   photoPositionsSaving,
+  photoPositionsAwaited,
   photoPositionsEnded,
 } = photoPositionsSlice.actions;
 export const photoPositionsReducer = photoPositionsSlice.reducer;

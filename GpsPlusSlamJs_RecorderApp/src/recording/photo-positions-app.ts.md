@@ -7,6 +7,7 @@ Binds the exact photo positions to this page: the switch in the address, the pos
 ## Public API
 
 - `photoPositionsStarter(search)`: what starts the calculation after a recording (`startPhotoPositionsJob` with this page's means), when the address says exactly `positions=exact`; else `undefined`. The splat page uses the same key.
+- `endPositionsWithPage(page, end)`: calls `end` on `pagehide`, unless the browser keeps the page to come back to.
 
 ## Invariants & assumptions
 
@@ -23,4 +24,4 @@ const startPhotoPositions = photoPositionsStarter(window.location.search);
 
 ## Tests
 
-`photo-positions-app.test.ts`: every other address gives none, and the worker's address.
+`photo-positions-app.test.ts`: every other address gives none, the worker's address, and the end with the page: the job ends and writes nothing.

@@ -44,7 +44,7 @@ function describePhotoPositions(
       return { text: 'Kept the recorded positions', bar: null, skip: false };
     case 'failed':
       return {
-        text: 'The zip could not be checked after the last write. Save it again with Share. The recording is still stored in this browser.',
+        text: 'The zip may not be whole. Save it again with Share. The recording is still stored in this browser.',
         bar: null,
         skip: false,
       };
@@ -71,7 +71,8 @@ export function wirePhotoPositionsLine(
     if (state === drawn) return;
     drawn = state;
     const view = describePhotoPositions(state);
-    line.classList.toggle('hidden', view === null);
+    // Never `display: none`: a screen reader may miss the first text of a
+    // status that was not on the page before. Empty, it takes no room.
     line.dataset.phase = state.phase;
     // Written only when it changes: a screen reader reads each write.
     const words = view?.text ?? '';
@@ -80,7 +81,12 @@ export function wirePhotoPositionsLine(
     track.classList.toggle('hidden', view === null || view.bar === null);
     track.setAttribute('aria-valuenow', String(percent));
     bar.style.width = `${percent}%`;
-    skip.classList.toggle('hidden', view?.skip !== true);
+    const canSkip = view?.skip === true;
+    // The button takes the focus along when it goes, back to the page's top.
+    if (!canSkip && document.activeElement === skip) {
+      text.focus({ preventScroll: true });
+    }
+    skip.classList.toggle('hidden', !canSkip);
   };
   render();
   skip.addEventListener('click', onSkip);

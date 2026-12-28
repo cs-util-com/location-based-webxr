@@ -13,7 +13,9 @@ at the end of a recording, plus the follower that redraws it on every change
 - `SHARE_LABEL`, `RETRY_LABEL`: the zip button's two actionable labels.
 - `SAVING_LABEL`: "Saving, a moment", for everything that waits while more is
   written into the finished zip.
-- `describeSessionExport(state, saving?): SessionExportView`:
+- `LEAVING_LABEL`: "One moment", on New Recording between its tap and the end of
+  the summary.
+- `describeSessionExport(state, waiting?): SessionExportView`:
   - `share`: `{ hidden, disabled, busy, label }`. Hidden when idle; busy and
     disabled while packaging, labelled "Packaging N / M files…" (or
     "Finishing zip…" once all files are in); Share when ready; Retry when
@@ -25,8 +27,9 @@ at the end of a recording, plus the follower that redraws it on every change
     `DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes`, that it is complete but too
     large for the splat trainer.
   - `newRecordingDisabled`, `newRecordingLabel`: disabled while packaging. While
-    `saving`, both buttons are disabled and say "Saving, a moment", since the
-    line that says it scrolls out of view.
+    `waiting` is `'saving'`, both buttons are disabled and say "Saving, a moment", since the
+    line that says it scrolls out of view. While it is `'leaving'`, both are
+    disabled and New Recording says "One moment".
   - `qrAnchors`: the QR verdicts once ready, else `null` (leave as drawn).
 - `stopStepLabel(step)`: the Stop button label for each step, `null` for done.
 - `summaryExitDecision(state, saving?)`: `'block'` while packaging or saving, `'confirm'` after a
@@ -36,7 +39,8 @@ at the end of a recording, plus the follower that redraws it on every change
   could not be built, or it was not shared yet (the recording stays stored,
   and the setup screen's unfinished-zips sheet offers to complete its zip).
 - `wireSessionExportView(store, { renderSummary, renderStopStep })`:
-  subscribes to the store (the export and whether the zip is being written) and
+  subscribes to the store (the export, whether the zip is being written and whether the summary is
+  being left) and
   calls the renderers; returns a disposer.
 
 ## Invariants and defensive measures
