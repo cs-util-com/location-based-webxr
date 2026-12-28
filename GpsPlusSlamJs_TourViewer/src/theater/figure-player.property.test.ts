@@ -1,0 +1,114 @@
+/**
+ * Why these tests matter: a figure must never look torn, whatever a person
+ * draws, wherever the points are put and however wild it moves. A triangle
+ * that lies the other way round is a fold in its face, and one that is pulled
+ * long is a smear.
+ */
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { DRAWN_FIGURES } from "../checks/theater-skeleton/drawn-figures";
+import { BUILT_IN_OUTLINES } from "../test-support/built-in-outlines";
+import { cutTo, pixelsOfDrawn } from "../test-support/shape-pixels";
+import { bendFigure, isAwayAt, strainOf } from "./figure-bend";
+import { groundOf } from "./figure-ground";
+import {
+  BEARABLE,
+  createFigurePlayer,
+  limitsOf,
+  STRENGTH,
+} from "./figure-player";
+import { POSES } from "./figure-poses";
+import { createSkin, type FigureSkin } from "./figure-skin";
+import { planSheet } from "./library-sheet";
+import { withPoint, type Skeleton, type Spot } from "./skeleton";
+import { guessSkeleton } from "./skeleton-guess";
+
+const FIGURES = [
+  ...BUILT_IN_OUTLINES.map((one) => ({ ...one, sure: "neck" as const })),
+  ...DRAWN_FIGURES.map((figure) => {
+    const whole = pixelsOfDrawn(figure);
+    const { box, layout, sure } = planSheet([whole])!;
+    return { id: figure.id, pixels: cutTo(whole, box), layout, sure };
+  }),
+];
+
+/** The lowest of what stands, at a bent mesh. */
+const lowestOf = ({ soles }: FigureSkin, at: Float32Array): number =>
+  Math.min(
+    ...soles.map(({ corners, parts }) =>
+      corners.reduce((sum, i, k) => sum + at[2 * i + 1]! * parts[k]!, 0),
+    ),
+  );
+
+/** Where a movement tears the figure or lifts it off the ground. */
+function faultsOf(
+  skeleton: Skeleton,
+  pixels: Parameters<typeof groundOf>[0],
+  strength: number,
+  moments: readonly (readonly [part: number, heading: number])[],
+): string[] {
+  const faults: string[] = [];
+  const skin = createSkin(groundOf(pixels), skeleton);
+  const limits = limitsOf(skin, skeleton.limbs, strength);
+  const player = createFigurePlayer(skin, skeleton.limbs, {
+    ...{ strength, limits, hasMouths: false },
+  });
+  const at = new Float32Array(2 * skin.count);
+  for (const { id, seconds } of POSES) {
+    for (const [part, heading] of moments) {
+      const { moment } = player(id, part * seconds, heading);
+      bendFigure(skin, moment, at);
+      const strain = strainOf(skin, at, isAwayAt(moment));
+      const where = `${id} at ${part}, turned by ${heading}`;
+      if (strain.isFolded) faults.push(`${where}: folded`);
+      if (strain.most > BEARABLE.never.most) {
+        faults.push(`${where}: stretched ${strain.most} times`);
+      }
+      if (strain.least < BEARABLE.never.least) {
+        faults.push(`${where}: pressed to ${strain.least}`);
+      }
+      const high = lowestOf(skin, at) - moment.hop;
+      if (!(Math.abs(high) < 1e-5)) faults.push(`${where}: ${high} too high`);
+    }
+  }
+  return faults;
+}
+
+const MOMENTS = Array.from(
+  { length: 48 },
+  (_, n) => [n / 48, n % 3 === 0 ? 0 : (n * 2.4) % (2 * Math.PI)] as const,
+);
+
+describe.each(FIGURES)("$id", ({ pixels, layout, sure }) => {
+  const guess = guessSkeleton(pixels, layout, sure);
+
+  it.each([STRENGTH.start, STRENGTH.most])(
+    "stays whole and on the ground in every movement at strength %d",
+    (strength) =>
+      expect(faultsOf(guess, pixels, strength, MOMENTS)).toEqual([]),
+    30_000,
+  );
+});
+
+it("does so wherever the points of a figure are put", () => {
+  const by = fc.double({ min: -0.05, max: 0.05, noNaN: true });
+  const names = ["handR", "elbowL", "hips", "kneeR", "neck"] as const;
+  fc.assert(
+    fc.property(
+      fc.constantFrom(...FIGURES),
+      fc.array(fc.tuple(by, by), { minLength: 5, maxLength: 5 }),
+      fc.double({ min: STRENGTH.least, max: STRENGTH.most, noNaN: true }),
+      ({ pixels, layout, sure }, ways, strength) => {
+        const guess = guessSkeleton(pixels, layout, sure);
+        const skeleton = names.reduce((all, name, i) => {
+          const [x, y] = all.points[name];
+          const to: Spot = [x + ways[i]![0], y + ways[i]![1]];
+          return withPoint(all, name, to, pixels.width / pixels.height);
+        }, guess);
+        const some = MOMENTS.filter((_, n) => n % 4 === 1);
+        expect(faultsOf(skeleton, pixels, strength, some)).toEqual([]);
+      },
+    ),
+    { numRuns: 4, endOnFailure: true },
+  );
+}, 60_000);

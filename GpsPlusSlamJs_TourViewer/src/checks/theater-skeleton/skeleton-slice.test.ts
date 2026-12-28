@@ -1,0 +1,91 @@
+/**
+ * Why these tests matter: a person tries things out only as long as every one
+ * of them can be taken back in one step. A drag that is a hundred steps is as
+ * bad as none.
+ */
+import { describe, expect, it } from "vitest";
+import { madeSkeleton } from "../../test-support/made-skeleton";
+import type { PointName, Spot } from "../../theater/skeleton";
+import {
+  pageActions,
+  pageReducer,
+  pageStart,
+  type SkeletonPageState,
+} from "./skeleton-slice";
+
+const {
+  figureShown,
+  guessTaken,
+  limbSet,
+  pointDragged,
+  pointLeft,
+  redone,
+  undone,
+} = pageActions;
+type Action = Parameters<typeof pageReducer>[1];
+
+const after = (
+  state: SkeletonPageState,
+  ...actions: Action[]
+): SkeletonPageState => actions.reduce(pageReducer, state);
+const guess = madeSkeleton();
+const shown = after(
+  pageStart(),
+  figureShown({
+    ...{ figure: { key: "k", name: "K", aspect: 0.8 }, guess, kept: null },
+  }),
+);
+const dragged = (name: PointName, ...ways: Spot[]): Action[] => [
+  ...ways.map((to) => pointDragged({ name, to })),
+  pointLeft(),
+];
+
+describe("a step back", () => {
+  it("takes back all that one finger did, with the hip joints", () => {
+    const moved = after(shown, ...dragged("hips", [0.1, 0.5], [0.2, 0.6]));
+    expect(moved.skeleton!.points.hipR[0]).toBeCloseTo(0.15, 6);
+    expect(moved.past).toHaveLength(1);
+    const back = after(moved, undone());
+    expect(back.skeleton).toEqual(guess);
+    expect(after(back, redone()).skeleton).toEqual(moved.skeleton);
+  });
+
+  it("goes over settings and the way back to the guess as well", () => {
+    const set = limbSet({ limb: "armR", change: { swings: false } });
+    const all = after(
+      shown,
+      ...dragged("handR", [-0.3, 0.5]),
+      ...[set, guessTaken()],
+    );
+    expect(all.skeleton).toEqual(guess);
+    const one = after(all, undone());
+    expect(one.skeleton!.limbs.armR.swings).toBe(false);
+    const two = after(one, undone());
+    expect(two.skeleton!.limbs.armR.swings).toBe(true);
+    expect(two.skeleton!.points.handR).toEqual([-0.3, 0.5]);
+  });
+
+  it("is forgotten by what is done instead", () => {
+    const other = after(
+      shown,
+      ...dragged("handR", [-0.3, 0.5]),
+      undone(),
+      ...dragged("handL", [0.3, 0.5]),
+    );
+    expect(other.future).toEqual([]);
+    expect(after(other, redone())).toBe(other);
+  });
+
+  it("does nothing where there is none, nor does a finger that moved nothing", () => {
+    expect(after(shown, undone())).toBe(shown);
+    expect(after(shown, pointLeft())).toBe(shown);
+  });
+});
+
+it("shows what was kept, and can still go back to the guess", () => {
+  const kept = after(shown, ...dragged("neck", [0.01, 0.2])).skeleton;
+  const figure = shown.figure!;
+  const again = after(shown, figureShown({ figure, guess, kept }));
+  expect(again.skeleton).toEqual(kept);
+  expect(after(again, guessTaken()).skeleton).toEqual(guess);
+});
