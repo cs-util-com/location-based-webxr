@@ -15,6 +15,7 @@ export default defineConfig({
       'scripts/test-changed/**/*.test.mjs',
       'scripts/ci/**/*.test.mjs',
       'scripts/e2e/**/*.test.mjs',
+      'scripts/map-picture/**/*.test.mjs',
     ],
     environment: 'node',
     // The shared fast-check time limit (every interruption is red), so a
