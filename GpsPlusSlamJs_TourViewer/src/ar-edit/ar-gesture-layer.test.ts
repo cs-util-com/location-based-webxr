@@ -366,12 +366,9 @@ describe("two fingers", () => {
 
 describe("a gesture that is not written", () => {
   // Why: after a refusal the screen must show the tour, not the wish.
-  it.each([
-    ["refused", (p: Page) => (p.page.refused = true)],
-    ["asked about", (p: Page) => (p.page.outcome = "asking")],
-  ])("leaves the item where it stands when it is %s", (_, arrange) => {
+  it("leaves the item where it stands when it is refused", () => {
     const page = setUp();
-    arrange(page);
+    page.page.refused = true;
     page.take("free-model");
     page.drag([[206, 600]], [[206, 480]]);
     expect(seen(page, "free-model").toArray()).toEqual([
@@ -379,6 +376,23 @@ describe("a gesture that is not written", () => {
       expect.closeTo(0, 6),
       expect.closeTo(-1, 6),
     ]);
+    expect(page.fingers()).toMatchObject({ held: false, used: [] });
+  });
+
+  // Why: the page draws the item anew at the place it asks about, and that
+  // takes as long as its file does. Shown at its old place until then, it
+  // would jump back under the question and forth again.
+  it("leaves the item where the finger put it while the page asks about it", () => {
+    const page = setUp();
+    page.page.outcome = "asking";
+    page.take("free-model");
+    page.drag([[206, 600]], [[206, 480]], false);
+    const put = seen(page, "free-model");
+    expect(put.x).toBeGreaterThan(4.5);
+    page.up([206, 480]);
+    page.frame();
+    expect(page.editPose).toHaveBeenCalledTimes(1);
+    expect(seen(page, "free-model").distanceTo(put)).toBeLessThan(1e-6);
     expect(page.fingers()).toMatchObject({ held: false, used: [] });
   });
 
