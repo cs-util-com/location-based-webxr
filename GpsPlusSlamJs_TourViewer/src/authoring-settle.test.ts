@@ -74,7 +74,11 @@ import { blockViewWrite } from "./editor/inspector-write-rules.js";
 import { worldPartOf } from "./play-kinds.js";
 import { writeSideM } from "./printed-side.js";
 import { SELECTION_MARK_NAME } from "./selection-mark.js";
-import type { ArEditPart, ArSheetHost } from "./ar-gesture-host.js";
+import type {
+  ArEditPart,
+  ArGestureLayerHost,
+  ArSheetHost,
+} from "./ar-gesture-host.js";
 import { wireCreatorSetup, type CreatorSetupDom } from "./creator-setup.js";
 import {
   creatorSelectionActions,
@@ -637,6 +641,7 @@ function authoring(
             },
             root: el() as unknown as HTMLElement,
             outcome: [],
+            search: "",
           },
         }),
   });
@@ -10286,6 +10291,12 @@ describe(
     // would save it without that text, and a text a rule refused would be
     // gone with the session and nobody told.
 
+    const noFingers: ArEditPart["createArGestureLayer"] = () => ({
+      follow: () => undefined,
+      frame: () => undefined,
+      end: () => undefined,
+    });
+
     /** A creator with a placed pin, its sheet open; `onClose` runs once
      *  when the store says it is closed, as the real one writes then. */
     async function withOpenSheet(
@@ -10305,6 +10316,7 @@ describe(
             if (closes) onClose(host);
           },
         }),
+        createArGestureLayer: noFingers,
       };
       const a = authoring({
         oneStore: true,
@@ -10538,6 +10550,7 @@ describe(
             host = given;
             return { holdsText: () => false, follow: () => undefined };
           },
+          createArGestureLayer: noFingers,
         }),
       });
       await openFinishableTour(a);
@@ -10636,6 +10649,107 @@ describe(
       // The draft has everything else.
       page.holds = false;
       expect(a.setup.leaveNeedsConfirm()).toBe(false);
+    });
+  },
+);
+
+describe(
+  "the fingers on the selected item, as the page wires them",
+  { timeout: SLOW_MS },
+  () => {
+    // Why these tests matter: the layer is tested on a played page. What the
+    // real one hands it decides whether a finger moves the item that is
+    // drawn there, and whether a visit's end still writes.
+
+    /** A creator in AR with two placed pins, the first selected, and the
+     *  layer's page as it was handed over. */
+    async function withFingers() {
+      let fingers: ArGestureLayerHost | null = null;
+      const calls: string[] = [];
+      const a = authoring({
+        oneStore: true,
+        arEditPart: Promise.resolve({
+          createArSheet: () => ({
+            holdsText: () => false,
+            follow: () => undefined,
+          }),
+          createArGestureLayer: (host) => {
+            fingers = host;
+            return {
+              follow: () => undefined,
+              frame: (dtS) => {
+                calls.push(`frame ${dtS}`);
+              },
+              end: () => {
+                const { placement } = host.drawn(gate) ?? {};
+                calls.push(`end, placed here: ${placement !== undefined}`);
+              },
+            };
+          },
+        }),
+      });
+      await openFinishableTour(a);
+      await a.mint();
+      await a.placePin("Gate", [2, 0, -1]);
+      await a.placePin("Mill", [6, 0, -1]);
+      await flush();
+      const [gate = "", mill = ""] = a.ctx.tourDocument
+        .entries()
+        .map((e) => e.object.id);
+      a.pick.fn = () => gate;
+      a.setup.selectInView(null);
+      a.setup.tickGestures(0.01);
+      await flush();
+      return { a, gate, mill, calls, fingers: fingers! };
+    }
+    type Set = Awaited<ReturnType<typeof withFingers>>;
+    const selection = ({ a }: Set) =>
+      a.ctx.store.getState().creatorSelection.selected;
+    const ringOn = ({ a }: Set, id: string) =>
+      (a.ctx.placedPreviews.get(id)?.root.children ?? []).some(
+        (c) => c.name === SELECTION_MARK_NAME,
+      );
+
+    it("hands it the item that is drawn, and takes its taps", async () => {
+      const set = await withFingers();
+      const { a, gate, mill, fingers, calls } = set;
+      a.setup.tickGestures(0.02);
+      expect(calls).toEqual(["frame 0.02"]);
+      expect(fingers.rootOf(gate)).toBe(a.ctx.placedPreviews.get(gate)!.root);
+      const taps: unknown[] = [];
+      a.pick.fn = (targets, tap) => {
+        taps.push(tap);
+        return targets.has(mill) ? mill : null;
+      };
+      expect(fingers.pick({ x: 0.5, y: -0.25 })).toBe(mill);
+      expect(taps).toEqual([{ ndc: { x: 0.5, y: -0.25 } }]);
+      fingers.select(mill);
+      expect(selection(set)).toBe(mill);
+      fingers.select(null);
+      expect(selection(set)).toBeNull();
+    });
+
+    // Why: two rings around one item, and a card over the place the item is
+    // carried to.
+    it("steps aside for it: no ring of its own, and the card fades", async () => {
+      const set = await withFingers();
+      const { a, gate } = set;
+      expect(ringOn(set, gate)).toBe(true);
+      const { fingersReady, itemHeld } = creatorSelectionActions;
+      a.ctx.store.dispatch(fingersReady({ ready: true }));
+      expect(ringOn(set, gate)).toBe(false);
+      a.ctx.store.dispatch(itemHeld({ held: true }));
+      expect(a.dom.panel.dataset["held"]).toBe("true");
+      a.ctx.store.dispatch(itemHeld({ held: false }));
+      expect(a.dom.panel.dataset["held"]).toBe("false");
+      a.ctx.store.dispatch(fingersReady({ ready: false }));
+      expect(ringOn(set, gate)).toBe(true);
+    });
+
+    it("lets go before the visit settles", async () => {
+      const { a, calls } = await withFingers();
+      a.endVisit();
+      expect(calls).toEqual(["end, placed here: true"]);
     });
   },
 );

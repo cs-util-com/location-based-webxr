@@ -91,9 +91,14 @@ import type { SummaryPanel } from "./summary-panel.js";
 import { createVisitLog } from "./visit-log.js";
 import { wireObjectEditing } from "./object-editing.js";
 import type { ArEditLoader } from "./ar-edit-loader.js";
-import type { ArGestureWriteHost, SurfaceAt } from "./ar-gesture-host.js";
+import type {
+  ArGestureLayerHost,
+  ArGestureWriteHost,
+  SurfaceAt,
+} from "./ar-gesture-host.js";
 import { wireCreatorArEdit } from "./creator-ar-edit.js";
 import {
+  selectCreatorFingers,
   selectCreatorSelected,
   selectCreatorStationSheet,
 } from "./creator-selection-slice.js";
@@ -328,6 +333,9 @@ export interface CreatorSetup {
   /** Every camera frame of a creator's session: the open station's line
    *  and ring (`creator-stations.ts`). */
   tickStations: () => void;
+  /** Every frame of a creator's session: the fingers on the selected item
+   *  (`creator-ar-edit.ts`). */
+  tickGestures: (dtS: number) => void;
   /** The tour's name from step 3's field (plan W2): a change of the tour
    *  document, saved by the next Finish like any other. Null when taken
    *  (or the same name), else why not, in words (over 80 characters). */
@@ -391,6 +399,8 @@ export function wireCreatorSetup(deps: {
     loader: ArEditLoader;
     root: HTMLElement;
     outcome: readonly HTMLElement[];
+    /** The page's address, which may set the gestures' numbers. */
+    search: string;
   };
 }): CreatorSetup {
   const { ctx, mode, arStore, arController, seams, wizard, dom } = deps;
@@ -572,33 +582,104 @@ export function wireCreatorSetup(deps: {
     renderAuthorReadout();
   }
 
-  /** The sheet about the selection (`creator-ar-edit.ts`). */
+  const gestures: CreatorGestures = {
+    drawn: (id) => {
+      const entry = editing.shownObjects().find((o) => o.object.id === id);
+      if (entry === undefined || !sessionLive()) return null;
+      const state = arStore.getState();
+      return {
+        visit: ctx.arSessionGeneration,
+        alignment: selectAlignmentMatrix(state),
+        zero: selectZeroReference(state),
+        object: entry.object,
+        placement: entry.placed?.placement,
+        drawnThrough: previews.drawnThrough(entry.object.geo),
+      };
+    },
+    surfaceAt: (ndc) => {
+      const hit = ctx.surfacePick?.(ndc) ?? null;
+      const group = seams.getArWorldGroup();
+      if (hit === null || group === null) return null;
+      // The group turns about up only, so what faces up in one frame does
+      // in the other.
+      const [north, up, east] = group
+        .worldToLocal(hit.position.clone())
+        .toArray();
+      return { x: east, y: up, z: -north, up: hit.normal.y };
+    },
+    refuses: (id, kind) => editing.refusesGesture(id, kind),
+    editPose: (id, change, kind) => editing.editPose(id, change, kind),
+    changed: tourEdited,
+    pictureKept: (id) => editing.pictureKept(id),
+    offerUndo: (offer) => {
+      undo.offer(offer);
+    },
+  };
+
+  /** What a tap in AR hits: each item by what draws it. */
+  const pickInAr = (
+    tap: Parameters<TourViewerSeams["pickObjectInView"]>[1],
+  ): string | null =>
+    seams.pickObjectInView(
+      new Map(
+        [...ctx.placedPreviews].map(([id, preview]) => [id, preview.root]),
+      ),
+      tap,
+    );
+
+  /** A tap in AR picked this item, or nothing. */
+  function pickedInAr(id: string | null): void {
+    editing.select(id);
+    // An "Edit" may be next, and an earlier try may have found no
+    // connection.
+    if (selectedInAr() !== null) arEdit?.ahead();
+  }
+
+  /** What the sheet and the fingers' layer tell the page alike. */
+  const arEditSays = {
+    ctx,
+    log: (action: Parameters<ArGestureLayerHost["log"]>[0]) => {
+      arStore.dispatch(action);
+    },
+    say: (text: string) => {
+      editing.announce(text);
+    },
+    sayWritten: ((writes, outcome) =>
+      editing.announceWritten(
+        writes,
+        outcome,
+      )) satisfies ArGestureLayerHost["sayWritten"],
+  };
+
+  /** The editing of the selection: its sheet and the fingers' layer
+   *  (`creator-ar-edit.ts`). */
   const arEdit =
     deps.arEdit === undefined
       ? null
       : wireCreatorArEdit({
           loader: deps.arEdit.loader,
           host: {
-            ctx,
+            ...arEditSays,
             root: deps.arEdit.root,
             outcome: deps.arEdit.outcome,
-            log: (action) => {
-              arStore.dispatch(action);
-            },
-            say: (text) => {
-              editing.announce(text);
-            },
-            sayWritten: (writes, outcome) =>
-              editing.announceWritten(writes, outcome),
-            changed: tourEdited,
-            pictureKept: (id) => editing.pictureKept(id),
-            offerUndo: (offer) => {
-              undo.offer(offer);
-            },
+            changed: gestures.changed,
+            pictureKept: gestures.pictureKept,
+            offerUndo: gestures.offerUndo,
             loadPicture,
             remove: (id) => {
               editing.remove(id);
             },
+          },
+          fingers: {
+            ...gestures,
+            ...arEditSays,
+            root: deps.arEdit.root,
+            search: deps.arEdit.search,
+            camera: () => (sessionLive() ? seams.getViewerCamera() : null),
+            worldGroup: () => seams.getArWorldGroup(),
+            rootOf: (id) => ctx.placedPreviews.get(id)?.root ?? null,
+            pick: (ndc) => pickInAr({ ndc }),
+            select: pickedInAr,
           },
         });
 
@@ -816,12 +897,21 @@ export function wireCreatorSetup(deps: {
   /** The selected object wears a ring in the scene (polish round M3, B2);
    *  idempotent, and it follows a preview redrawn by a move. */
   function renderSelectionMark(): void {
-    const selected = selectedInAr();
+    // The fingers' layer draws a ring of its own, with its controls on it.
+    const { ready } = selectCreatorFingers(ctx.store.getState());
+    const selected = ready ? null : selectedInAr();
     selectionMark.show(
       selected === null
         ? null
         : (ctx.placedPreviews.get(selected)?.root ?? null),
     );
+  }
+
+  /** The controls fade while a finger holds the item, so that they cover
+   *  nothing of where it goes. */
+  function renderHeld(): void {
+    const { held } = selectCreatorFingers(ctx.store.getState());
+    dom.panel.dataset["held"] = held ? "true" : "false";
   }
 
   function renderAuthorReadout(): void {
@@ -838,6 +928,7 @@ export function wireCreatorSetup(deps: {
     settle.judgeOnNewFix();
     editing.render();
     arEdit?.follow();
+    renderHeld();
     undo.render();
     renderSelectionMark();
     // F11: the AR controls belong to the AR session. On the setup page they
@@ -1300,6 +1391,9 @@ export function wireCreatorSetup(deps: {
       stations.tick();
       previews.tick(performance.now());
     },
+    tickGestures: (dtS) => {
+      if (creator) arEdit?.frame(dtS);
+    },
     renameTour: (name) => {
       const renamed = ctx.tourDocument.rename(name);
       if (renamed.kind === "refused") return renamed.reason;
@@ -1342,7 +1436,7 @@ export function wireCreatorSetup(deps: {
       if (!creator) return;
       // Before the settle, which reads the tour: what is being typed is in
       // it.
-      arEdit?.close();
+      arEdit?.endVisit();
       typedTextSaid = false;
       // The settle's own changes render the readout already.
       measuring.endVisit();
@@ -1420,48 +1514,10 @@ export function wireCreatorSetup(deps: {
       // Often the last moment with a good connection before the walk.
       if (guardInput().arAvailable) arEdit?.ahead();
     },
-    gestures: {
-      drawn: (id) => {
-        const entry = editing.shownObjects().find((o) => o.object.id === id);
-        if (entry === undefined || !sessionLive()) return null;
-        const state = arStore.getState();
-        return {
-          visit: ctx.arSessionGeneration,
-          alignment: selectAlignmentMatrix(state),
-          zero: selectZeroReference(state),
-          object: entry.object,
-          placement: entry.placed?.placement,
-          drawnThrough: previews.drawnThrough(entry.object.geo),
-        };
-      },
-      surfaceAt: (ndc) => {
-        const hit = ctx.surfacePick?.(ndc) ?? null;
-        const group = seams.getArWorldGroup();
-        if (hit === null || group === null) return null;
-        // The group turns about up only, so what faces up in one frame does
-        // in the other.
-        const [north, up, east] = group
-          .worldToLocal(hit.position.clone())
-          .toArray();
-        return { x: east, y: up, z: -north, up: hit.normal.y };
-      },
-      refuses: (id, kind) => editing.refusesGesture(id, kind),
-      editPose: (id, change, kind) => editing.editPose(id, change, kind),
-      changed: tourEdited,
-      pictureKept: (id) => editing.pictureKept(id),
-      offerUndo: (offer) => {
-        undo.offer(offer);
-      },
-    },
+    gestures,
     selectInView: (tap) => {
       if (!creator || !sessionLive()) return;
-      const targets = new Map(
-        [...ctx.placedPreviews].map(([id, preview]) => [id, preview.root]),
-      );
-      editing.select(seams.pickObjectInView(targets, tap));
-      // An "Edit" may be next, and an earlier try may have found no
-      // connection.
-      if (selectedInAr() !== null) arEdit?.ahead();
+      pickedInAr(pickInAr(tap));
     },
   };
 }
