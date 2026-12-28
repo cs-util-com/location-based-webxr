@@ -811,7 +811,9 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   set (`cloudShellNoiseCascade`);
   `cloudHigh` (0; 1 a persistent high layer),
   `cloudHighKm` (9; 3-20), `cloudHighCell` (6; 1-16), `cloudHighCover`
-  (0.35; 0-1.5) and `cloudHighShare` (0.3; 0.05-1, lower is wispier);
+  (0.35; 0-1.5) and `cloudHighShare` (0.3; 0.05-1, lower is wispier; only the
+  march's); `cloudSoft` (1; 0 the clouds' flat top's light and the high layer as
+  a march, in place of the soft light and the streaks of ice, to compare);
   `cloudShellShadow` (0, off; 0-1: the shell's own cloud shadow and the
   high layer's:
   the shell's to the ground, in its own target under both cloud layers;

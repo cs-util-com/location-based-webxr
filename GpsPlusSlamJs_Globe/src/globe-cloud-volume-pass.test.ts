@@ -342,6 +342,16 @@ describe("createGlobeCloudVolume", () => {
     expect(volume.alphaGrid(2, 2)).toEqual([1, 1, 0, 0]);
   });
 
+  // WHY: the globe lights its slab as its shell; the switch has to reach the
+  // framework's slab, or the two part in the mix.
+  it("hands the soft light's switch to the sky", () => {
+    const { volume, atmosphere } = setUp();
+    const told = vi.spyOn(atmosphere, "setCloudSoftLight");
+    volume.setSoftLight(false);
+    volume.setSoftLight(true);
+    expect(told.mock.calls).toEqual([[false], [true]]);
+  });
+
   // The noise switch reconfigures the sky once per change; the older hex
   // switch is the same switch. The fine gain is handed over only on change.
   it("switches the noise and the fine gain idempotently", () => {

@@ -120,6 +120,11 @@ export const GLOBE_SWITCH = Object.freeze({
     fallback: "flat",
   }),
   /**
+   * `before`: the volume clouds in the look before the soft light and the
+   * streaks of ice, to compare the two. Anything else: today's.
+   */
+  cloudsBefore: Object.freeze({ param: "clouds3d" }),
+  /**
    * The clouds' shadow strength on the ground and the tour's 3D models
    * (0 none, 1 black under a full cloud): weaker than the globe lab's 0.5,
    * so the tour reads under a cloud. The interface (pins, rings, titles)
@@ -185,6 +190,8 @@ export interface GlobeSwitch {
   readonly osmGain: number;
   /** How the gain darkens: "flat" or "compress". */
   readonly osmGainMode: "flat" | "compress";
+  /** The clouds in the look before, to compare. */
+  readonly cloudsBefore: boolean;
   /** The clouds' shadow strength, in [0, 1]. */
   readonly cloudShadow: number;
   /** The clouds' wind floor (m/s at the equator). */
@@ -238,6 +245,7 @@ export function readGlobeSwitch(search: string): GlobeSwitch {
       params.get(GLOBE_SWITCH.osmGainMode.param) === "compress"
         ? "compress"
         : GLOBE_SWITCH.osmGainMode.fallback,
+    cloudsBefore: params.get(GLOBE_SWITCH.cloudsBefore.param) === "before",
     cloudShadow: knob(params, GLOBE_SWITCH.cloudShadow),
     cloudWind: knob(params, GLOBE_SWITCH.cloudWind),
     buildings: Math.round(knob(params, GLOBE_SWITCH.buildings)),

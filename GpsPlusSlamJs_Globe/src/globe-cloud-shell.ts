@@ -22,7 +22,7 @@ import {
 } from "./globe-surface-material.js";
 
 /** The shell's program key (its shader differs from every tile's). */
-const PROGRAM_KEY = "gps-plus-slam-globe-cloud-shell-v5";
+const PROGRAM_KEY = "gps-plus-slam-globe-cloud-shell-v6";
 
 /**
  * Segments around and from pole to pole: at 256 x 128 a facet's chord sags
@@ -83,7 +83,7 @@ ${GLOBE_CLOUD_LOOK_GLSL}`;
 /** In place of the map: the cloud shade, the cloud as alpha, the grade. */
 const FRAGMENT_CLOUD = /* glsl */ `
 ${GLOBE_CLOUD_GLSL}
-diffuseColor = vec4( globeCloudSun, globeCloud * uCloudOpacity * uShellShare );
+diffuseColor = vec4( globeCloudSun, globeCloudLowSunAlpha( globeCloud * uCloudOpacity, dot( globeN, uSunEcef ) ) * uShellShare );
 if ( uShellHole.y > 0.0 ) {
   float shellDistance = length( vViewPosition );
   float shellAcross = sqrt( max( shellDistance * shellDistance - uShellHole.z * uShellHole.z, 0.0 ) );
@@ -148,6 +148,7 @@ export function createGlobeCloudShell(options: {
       uCloudSunKm: uniforms.uCloudSunKm,
       uCloudHaze: uniforms.uCloudHaze,
       uSeaBlue: uniforms.uSeaBlue,
+      uCloudLowSun: uniforms.uCloudLowSun,
       uGrade: uniforms.uGrade,
       uTwilight: uniforms.uTwilight,
     });
