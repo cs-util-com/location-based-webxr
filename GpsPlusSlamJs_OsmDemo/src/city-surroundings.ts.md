@@ -45,7 +45,7 @@ map of the edge (`city-edge.ts`).
 - **The town is invented** and says nothing about a place: blocks of 90 by 70 m
   turned by the district, a fifth of them green, in quarters of different
   lightness and between parks, frayed out by noise until about 11 km from the
-  edge. A block that is smaller than a few pixels becomes the mean
+  edge. A park is made of whole blocks, so its edge has corners. A block that is smaller than a few pixels becomes the mean
   colour, so it does not flicker.
 - The height ramp's unlit material has the haze and no town: it is a look for
   measuring.

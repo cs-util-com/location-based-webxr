@@ -89,7 +89,8 @@ vec3 surroundTownOver( vec3 land, vec2 at ) {
   float fray = town * ( 1.0 - beyond / 11000.0 ) + 0.5 * surroundNoise( at / 700.0 ) - 0.35;
   float share = surroundTownShare * town * smoothstep( 0.0, 0.25, fray ) * smoothstep( 0.0, 120.0, beyond );
   float turn = 1.5708 * surroundHash( floor( at / 1100.0 ) );
-  vec2 grid = mat2( cos( turn ), sin( turn ), -sin( turn ), cos( turn ) ) * at;
+  mat2 turned = mat2( cos( turn ), sin( turn ), -sin( turn ), cos( turn ) );
+  vec2 grid = turned * at;
   vec2 size = vec2( 90.0, 70.0 );
   vec2 block = floor( grid / size );
   vec2 rim = ( 0.5 - abs( fract( grid / size ) - 0.5 ) ) * size;
@@ -100,9 +101,12 @@ vec3 surroundTownOver( vec3 land, vec2 at ) {
   vec3 detail = mix( roof, surroundTown * 1.1, street );
   vec3 colour = mix( detail, surroundTown * 0.9, smoothstep( 25.0, 90.0, seen ) );
   // Quarters lighter and darker than others, and parks: what is left of a town
-  // where a block is smaller than a pixel.
+  // where a block is smaller than a pixel. A park is made of whole blocks, so
+  // its edge has corners, until they are too small to see.
   colour *= 0.82 + 0.36 * surroundNoise( at / 260.0 );
-  share *= 1.0 - 0.85 * smoothstep( 0.6, 0.72, surroundNoise( at / 480.0 + 31.0 ) );
+  vec2 middle = ( ( block + 0.5 ) * size ) * turned;
+  vec2 parkAt = mix( middle, at, smoothstep( 25.0, 90.0, seen ) );
+  share *= 1.0 - 0.85 * smoothstep( 0.64, 0.7, surroundNoise( parkAt / 230.0 + 31.0 ) );
   return mix( land, colour, share );
 }`;
 
