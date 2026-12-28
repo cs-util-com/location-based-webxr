@@ -232,6 +232,29 @@ describe("the strip", () => {
     expect(block().textContent).toBe("0:06");
   });
 
+  // Frames of an AR session do not wait for the page: one that shows blocks
+  // without a place would let every take jump to the left and back.
+  it.each(["open", "thin", "desk"] as const)(
+    "has each take and the play head in place before the next frame, drawn anew as %s",
+    (look) => {
+      draw({ look });
+      const { left, width } = block().style;
+      const old = block();
+      const headNow = () => {
+        const head = root.querySelector<HTMLElement>(".head")!;
+        const { left: at, translate } = head.style;
+        return [at || translate, head.textContent];
+      };
+      const wasHead = headNow();
+      expect(wasHead).not.toContain("");
+      strip.render({ ...MODEL, look });
+      expect(block()).not.toBe(old);
+      expect([left, width]).not.toContain("");
+      expect([block().style.left, block().style.width]).toEqual([left, width]);
+      expect(headNow()).toEqual(wasHead);
+    },
+  );
+
   it("lets the take that is recorded grow", () => {
     draw({
       look: "line",

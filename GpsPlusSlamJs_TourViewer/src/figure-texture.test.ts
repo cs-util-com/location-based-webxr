@@ -3,8 +3,9 @@
  * neighbours by the graphics chip. A canvas leaves those black, so without
  * their colour every figure would stand in a thin dark line again.
  */
+import { SRGBColorSpace } from "three";
 import { describe, expect, it } from "vitest";
-import { bleedColours, type Pixels } from "./figure-texture";
+import { bleedColours, figureTexture, type Pixels } from "./figure-texture";
 
 const RED = [200, 20, 10];
 const BLUE = [10, 20, 200];
@@ -63,5 +64,26 @@ describe("the colours under a soft edge", () => {
       [0, 0, 0],
       [0, 0, 0],
     ]);
+  });
+});
+
+describe("the texture of a figure", () => {
+  // A texture of the canvas itself would bring the black pixels back, with
+  // every test of the colours above still green.
+  it("is made from the pixels with their colours filled in", () => {
+    const pixels = pixelsOf(2, [[...RED, 255], CLEAR]);
+    const canvas = {
+      width: 2,
+      height: 1,
+      getContext: () => ({ getImageData: () => pixels }),
+    } as unknown as HTMLCanvasElement;
+
+    const texture = figureTexture(canvas, { anisotropy: 4 });
+
+    expect(texture.image).toBe(pixels);
+    expect(colours(pixels)).toEqual([RED, RED]);
+    expect(alphas(pixels)).toEqual([255, 0]);
+    expect(texture.colorSpace).toBe(SRGBColorSpace);
+    expect(texture.anisotropy).toBe(4);
   });
 });

@@ -5,6 +5,7 @@
  */
 import { Euler, Quaternion } from "three";
 import { describe, expect, it } from "vitest";
+import { wrapAngle } from "../angle-easing";
 import type { Pin } from "../theater-document";
 import type { PlacedFigure } from "./figure-place";
 import { correctTake, isActedAtBase, type Held } from "./pins";
@@ -388,6 +389,31 @@ describe("looking at somebody", () => {
       expect(Math.abs(yaw - yaws[i]!)).toBeLessThan(0.17);
     });
   });
+
+  // Why this test matters: both turns add up to more than half a circle where
+  // the pins turn the figure the other way meanwhile. The short way round is
+  // then another one than at the start, and the head would snap by a third of
+  // a circle in one frame.
+  it.each([-0.4, -0.16, 0, 0.2])(
+    "does not snap round when that one comes on %s s after the pin",
+    (cameS) => {
+      const at = pinned(
+        () => figureAt(0, 0, -0.891521),
+        pinAt(0, { lookAt: "king", turn: 2.462352 }),
+        pinAt(1.6, { turn: -0.679236 }),
+      );
+      const frames = Array.from({ length: 1200 }, (_, i) =>
+        yawOf(at(i / 1000, kingFor(i / 1000 - cameS))),
+      );
+      const steps = frames
+        .slice(1)
+        .map((yaw, i) => Math.abs(wrapAngle(yaw - frames[i]!)));
+      // Two looks at once, each half a circle within half a second.
+      const mostS = 2 * ((1.5 * Math.PI) / 0.5);
+      expect(Math.max(...steps)).toBeLessThan(mostS / 1000);
+      expect(wrapAngle(frames.at(-1)! - RIGHT)).toBeCloseTo(0, 9);
+    },
+  );
 
   it("goes on from where it had come to at a pin soon after another", () => {
     // Why this test matters: two pins may be 0.05 s apart, and the look to
