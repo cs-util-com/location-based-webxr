@@ -85,10 +85,12 @@ export function walkResult(pieces: readonly WalkPiece[]): VersionResult | null {
     (r) => r.metrics?.photosUsed ?? 0,
   );
   const judged = results.flatMap((r) => r.judgement ?? []);
-  const verdict = verdictOf(
-    heldOutDb,
-    judged.map((j) => j.verdict),
-  );
+  const verdicts = judged.map((j) => j.verdict);
+  const byMean = verdictOf(heldOutDb, verdicts);
+  // A piece can be worse than its sharpness says: one that ran out of time.
+  const verdict = verdicts.some((v) => RANK[v] >= RANK[byMean])
+    ? byMean
+    : verdicts.reduce((a, b) => (RANK[b] > RANK[a] ? b : a), "poor");
   const reasons =
     verdict === "good"
       ? []

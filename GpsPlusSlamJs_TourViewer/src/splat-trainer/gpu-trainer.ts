@@ -123,7 +123,7 @@ const NO_LIMITS: AdapterLimits = {
 
 /** `w` with at most `most` photos to train on, and its held-out ones in the
  *  share they had: both lie in the same memory. */
-function trainedOn(w: PlannedWindow, most: number): PlannedWindow {
+export function trainedOn(w: PlannedWindow, most: number): PlannedWindow {
   const { train, holdouts } = w.window;
   if (train.length <= most) return w;
   return thinned(w, most, Math.floor((holdouts.length * most) / train.length));

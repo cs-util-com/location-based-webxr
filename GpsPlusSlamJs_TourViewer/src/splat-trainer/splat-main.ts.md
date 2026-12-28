@@ -13,7 +13,7 @@ graphics card.
   `runProfile` of the address and the device (`isHandheld`).
 - By default - the GPU trainer (`gpu-trainer.ts`): the real probe,
   photos read with `readRecordingPhotos`, one worker per stretch started
-  by `spawnTrainerWorker` (no Referer reaches the CDN).
+  by `trainerWorkerSpawner` (no Referer reaches the CDN).
 - `?trainer=practice` - the practice trainer on the window's timers, with
   `pace`, `gpu`, `lost`, `memory`, `sharpermemory` and `poor` from the address and painted practice pictures.
 - The reader's progress (`readSplatInputs`'s `onProgress`) reaches the

@@ -9,6 +9,10 @@
  * send this page's address as the Referer. The `blob:` address is released when the worker
  * is ended.
  *
+ * The page keeps a copy of the worker script from the moment it opens: an
+ * update of the site removes the script's address, and a page that stayed
+ * open would then start no further training.
+ *
  * @see trainer-worker-spawn.ts.md
  */
 
@@ -29,10 +33,46 @@ export function workerShimSource(url: string): string {
   );
 }
 
-export function spawnTrainerWorker(): WorkerLike {
+/**
+ * Fetches the script at `url` and gives an address of its own for the copy,
+ * or null when it could not be had: the caller then uses `url` itself.
+ * Never rejects. The copy lives as long as the page.
+ */
+export async function keepScript(
+  url: string,
+  fetchIt: (url: string) => Promise<Response> = (u) => fetch(u),
+  addressOf: (b: Blob) => string = (b) => URL.createObjectURL(b),
+): Promise<string | null> {
+  try {
+    const answer = await fetchIt(url);
+    // A site can answer a removed address with a page of its own.
+    const type = answer.headers.get("content-type") ?? "";
+    if (!answer.ok || !type.includes("javascript")) return null;
+    return addressOf(
+      new Blob([await answer.text()], { type: "text/javascript" }),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the worker script and returns what starts a worker from it. */
+export function trainerWorkerSpawner(): () => WorkerLike {
   const absolute = new URL(workerUrl, location.href).href;
+  let from = absolute;
+  // The dev server's script imports its modules by address, which a copy
+  // under a `blob:` address could not resolve; the built one is one file.
+  if (import.meta.env.PROD) {
+    void keepScript(absolute).then((kept) => {
+      from = kept ?? absolute;
+    });
+  }
+  return () => spawnFrom(from);
+}
+
+function spawnFrom(script: string): WorkerLike {
   const shim = URL.createObjectURL(
-    new Blob([workerShimSource(absolute)], { type: "text/javascript" }),
+    new Blob([workerShimSource(script)], { type: "text/javascript" }),
   );
   const worker = new Worker(shim, { type: "module" });
   const terminate = worker.terminate.bind(worker);

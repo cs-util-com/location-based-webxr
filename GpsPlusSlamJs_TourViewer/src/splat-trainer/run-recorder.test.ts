@@ -172,6 +172,21 @@ it("says that a try has less memory, and with how many photos", async () => {
   );
 });
 
+// Why: how far the sharpness can be trusted depends on how many held-out
+// photos it was measured on.
+it("counts the held-out photos a try with fewer photos really checks on", async () => {
+  const t = setup();
+  await train(t, () => FINISHED, {
+    ...request({
+      train: Array.from({ length: 300 }, (_, i) => i),
+      holdouts: Array.from({ length: 43 }, (_, i) => 300 + i),
+    }),
+    attempt: 2,
+    lessMemory: true,
+  });
+  expect(t.log.text()).toContain("150 photos to train on, 21 held out,");
+});
+
 describe("a sharper version's lines", () => {
   // Why: both versions of a stretch stand in one log, and only the lines tell
   // which of them ran out of time, and what it was given.
