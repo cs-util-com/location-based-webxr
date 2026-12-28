@@ -37,6 +37,7 @@ import {
   type MemoryDraftStores,
 } from "./test-support/memory-draft-stores.js";
 import {
+  ADDED_KINDS,
   type DraftPage,
   FILE_KINDS,
   flush,
@@ -46,8 +47,10 @@ import {
   pin,
   type SavedFile,
   tourFile,
+  unplacedItem,
 } from "./test-support/draft-pages.js";
 import { tourOf } from "./test-support/tour-of.js";
+import { openTourFile } from "./tour-session.js";
 import {
   canStep,
   documentObjects,
@@ -1140,6 +1143,113 @@ describe.each(KINDS)("%s: a full disk around a save", (_name, kind) => {
       expect(placesOf(after.tour)).toEqual([]);
       page.close();
     },
+  );
+});
+
+// Why: every kind that can be added has a record of its own and four have a
+// file besides; the random steps add only some of them, and none fails a save.
+describe("the phone page: an item of each kind around a Finish", () => {
+  const FILES: readonly string[] = FILE_KINDS;
+
+  /** The phone's page with its save held: `end` lets it go on, or fail. */
+  async function heldFinish() {
+    const tour = startTour({ story: false, named: true });
+    const opened: SavedFile = { file: await tourFile(tour), tour };
+    const browser = memoryDraftStores();
+    const page = await openPhone(browser, { saved: opened });
+    let end = (_failure?: Error): void => undefined;
+    builds.set(
+      page.session,
+      new Promise((resolve, reject) => {
+        end = (failure) => {
+          if (failure === undefined) resolve();
+          else reject(failure);
+        };
+      }),
+    );
+    return {
+      opened,
+      browser,
+      page,
+      end: (failure?: Error) => {
+        end(failure);
+      },
+    };
+  }
+
+  /** The item and its file are what a Restore over `file` gives, and the
+   *  file's bytes go into the next save. */
+  async function comesBack(
+    browser: MemoryDraftStores,
+    file: SavedFile,
+    id: string,
+    withFile: boolean,
+  ): Promise<void> {
+    const next = await openPhone(browser, { saved: file });
+    expect(next.offer()).not.toBe("");
+    await next.restore();
+    expect([...textsOf(next.written()).keys()]).toContain(id);
+    const { addedAssets } = next.state();
+    expect(addedAssets.length > 0).toBe(withFile);
+    const saved = await next.finish();
+    const { entries } = await openTourFile(saved.file);
+    const sizes = new Map(entries.map((e) => [e.filename, e.size]));
+    for (const { path } of addedAssets) {
+      expect(sizes.get(path), path).toBeGreaterThan(0);
+    }
+    next.close();
+  }
+
+  it.each(ADDED_KINDS)(
+    "a new %s and its file outlive a Finish that fails",
+    async (kind) => {
+      const { opened, browser, page, end } = await heldFinish();
+      const id = await page.add(kind);
+      void page.finish();
+      end(new Error("disk full"));
+      await vi.waitFor(() => {
+        expect(page.state().save.error).toContain("disk full");
+      });
+      await flush(browser);
+      page.close();
+      await comesBack(browser, opened, id, FILES.includes(kind));
+    },
+    60_000,
+  );
+
+  // Why: the page takes no item while the Finish builds, but a file whose
+  // picker answers then is taken; and whatever does reach the tour in that
+  // time is in no finished file, so the draft alone has it.
+  it.each(ADDED_KINDS)(
+    "a new %s is refused by the page while the Finish builds; one that reached the tour, and its file, come back beside the finished file",
+    async (kind) => {
+      const { browser, page, end } = await heldFinish();
+      await page.add("sign");
+      const saving = page.finish();
+      const refused = await page.add(kind);
+      expect([...textsOf(page.written()).keys()]).not.toContain(refused);
+      const { addedAssets, written } = page.state();
+      const station = written!.stations[0]!;
+      const item = unplacedItem(
+        kind,
+        "late",
+        addedAssets.find((a) => !a.id.endsWith("-poster")) ?? null,
+        addedAssets.find((a) => a.id.endsWith("-poster")),
+      );
+      await page.act(
+        tourDocumentActions.placed({
+          object: { ...item, geo: station.geo, station: station.id },
+          what: "",
+        }),
+      );
+      end();
+      const file = await saving;
+      await flush(browser);
+      expect([...textsOf(file.tour).keys()]).not.toContain("late");
+      page.close();
+      await comesBack(browser, file, "late", FILES.includes(kind));
+    },
+    60_000,
   );
 });
 

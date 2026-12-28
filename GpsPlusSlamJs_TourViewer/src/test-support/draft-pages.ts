@@ -349,7 +349,7 @@ export function itemFromFile(
 }
 
 /** A new item of `kind` without its place. */
-function unplacedItem(
+export function unplacedItem(
   kind: AddedKind,
   id: string,
   asset: TourAsset | null,
