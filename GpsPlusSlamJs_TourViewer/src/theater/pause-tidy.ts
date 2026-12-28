@@ -84,7 +84,7 @@ function isByHand(
 ): boolean {
   return lanes
     .flatMap((lane) => lane.speeches)
-    .filter((one) => one.at >= at && one.at <= at + TOGETHER_S)
+    .filter((one) => one.at > at - ROUNDING_S && one.at <= at + TOGETHER_S)
     .some((one) => isMarked(takes, one));
 }
 

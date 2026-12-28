@@ -241,7 +241,8 @@ export function pauseOf(lanes: readonly Lane[], speech: SpeechId): Rest | null {
   const to = it.at + roomLeft(it.cutA);
   let last: { readonly end: number; readonly of: SpeechId } | null = null;
   for (const [i, one] of all.entries()) {
-    if (one.at > it.at || (one.at === it.at && i >= n)) continue;
+    const isAtOnce = Math.abs(one.at - it.at) < ROUNDING_S;
+    if (isAtOnce ? i >= n : one.at > it.at) continue;
     const end = one.at + one.len - roomLeft(one.cutB);
     const { takeId, index } = one;
     if (last === null || end > last.end) last = { end, of: { takeId, index } };
