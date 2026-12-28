@@ -2104,7 +2104,13 @@ async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
     const placed = await step(page, id);
     if (typeof placed === "string") id = placed;
     states.push(standsAt(page));
-    if (standsAt(page).has(id)) await page.retext(id, NEWEST);
+    // Only a deleted pin has no text to edit; any other item must still stand,
+    // or the edit fails the row.
+    if (title === "a new pin deleted") {
+      expect(standsAt(page).has(id)).toBe(false);
+    } else {
+      await page.retext(id, NEWEST);
+    }
     newest = standsAt(page);
     states.push(newest);
   };

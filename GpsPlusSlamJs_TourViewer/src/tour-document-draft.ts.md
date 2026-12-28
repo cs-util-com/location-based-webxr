@@ -193,12 +193,24 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   - an item that came back with its station (an undo) without what the undo
     gave back, its text too;
   - an item deleted just before the move is back in the tour.
-- **Known limit: a new item deleted while a save builds.** The draft notes a
-  deletion when it is made, and of an item that no file has there is none: its
-  record is forgotten. The file of the running save then holds the item. The
-  page keeps it deleted and the next save takes it out, but a tab closed
-  before that save gives it back. Pinned as expected failures for the desktop
-  editor; the phone page writes its draft by the same function.
+- **Known limit: a step made while a save builds.** The draft compares with
+  the file known when the step is made, and a landed save writes nothing to
+  it. The page is right and so is the next save, but a tab closed before that
+  save can restore the state of the file just written:
+  - a new item deleted while the save builds comes back: no file had it, so
+    its record is forgotten and no deletion noted. Pinned as expected failures
+    for the desktop editor; the phone page writes its draft by the same
+    function;
+  - a new item moved into a story while the save builds and deleted there at
+    any time before the next save comes back too, free (by reading);
+  - a new station or story deleted while the save builds comes back, unless
+    another step follows the landing (by reading);
+  - an item moved into a story of the file, saved, and taken out again and
+    edited while that save builds comes back in the story **without the new
+    text**: the station equals the opened file again, so the settings leave
+    it out. The same way an item taken out, saved and put back at its old
+    place while that save builds comes back free. Both only when no other step
+    follows the landing (by reading).
 - Fire and forget: the draft queues per id and says its own failures once.
 - A landed save is not followed (`isDocumentEdit`): it takes entries off
   the pending list, which would read as forgotten records.
