@@ -270,7 +270,9 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
           const isKnown = (key: string) => byKey.has(key);
           // ONLY WHAT THE CELL LACKS: it reads its own ways itself.
           const ways = beyond(atBridges, isKnown);
-          const streets = passing(atBridges, isKnown);
+          // ALSO UNDER THE BRIDGES OF OTHERS: a street there lifts a bridge,
+          // and with it the ways of this cell behind its end.
+          const streets = passing([...atBridges, ...ways], isKnown);
           const stamps = [...ways, ...streets].map(lineStamp).sort();
           return [cell, { ways, streets, stamps }];
         }),

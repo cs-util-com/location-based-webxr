@@ -96,7 +96,8 @@ repaint of the ground and the squares at the cells' edges.
   ways the planned cells know of its bridges (`bridgeWaysBeyond`), also those that run beside them, so the deck
   is level while the far bank is missing and is built again when it arrives. A
   cell without a bridge gets those that raise one of its ways. So
-  are the streets of other cells under its bridges (`streetsBeyond`).
+  are the streets of other cells under its bridges and under those it gets
+  (`streetsBeyond`), since they lift a bridge.
 - The planned cells' features are kept by key until the cell leaves the plan or
   its file changes.
 

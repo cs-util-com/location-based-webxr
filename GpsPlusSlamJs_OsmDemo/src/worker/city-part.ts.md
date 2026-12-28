@@ -20,8 +20,8 @@ bridgeWays?, streets? }) -> { geometry, groundTint? }`
     out.
   - `bridgeWays`: ways of other cells that belong to this one's bridges. Read
     for the height of the decks, never drawn.
-  - `streets`: roads of other cells that a low bridge of this one stays open
-    over (`CityOptions.streets`). Never drawn.
+  - `streets`: roads of other cells under its bridges: they lift those bridges,
+    and a low one stays open over them (`CityOptions.streets`). Never drawn.
 
 ## Invariants & assumptions
 

@@ -7,8 +7,8 @@
  * a bridge keep the ground's height where they leave the land, and run
  * straight between those points, level or evenly rising.
  *
- * NOTHING IS INVENTED: no pier, no arch, no clearance per `layer`. Only
- * heights the ground has at a bridge's own ends are used.
+ * Only heights the ground has are used: at the bridge's own ends, and under it
+ * where it needs room over a street (`bridge-clearance.ts`).
  *
  * @see bridge-decks.ts.md
  */
@@ -28,8 +28,10 @@ import {
   type Bbox,
 } from "../spatial/clip.js";
 import type { PlanarPoint } from "../spatial/point-in-ring.js";
+import { clearancesOf } from "./bridge-clearance.js";
 import {
   heightOnRamp,
+  isPath,
   nearTo,
   nodeKey,
   rampsAt,
@@ -132,6 +134,8 @@ interface DeckNode {
   readonly p: EnuPoint;
   /** Minus infinity where it is not known: it holds and pushes nothing. */
   readonly ground: number;
+  /** The lowest it may lie: the ground, or what keeps a street under it free. */
+  floor: number;
   readonly next: { readonly node: DeckNode; readonly weight: number }[];
   /** Held at the ground: here the bridge meets the land. */
   held: boolean;
@@ -381,7 +385,14 @@ function deckNodes(frame: EnuFrame, groundHeightM: HeightAt) {
       const sampled = groundHeightM(position);
       const ground = Number.isFinite(sampled) ? sampled : -Infinity;
       const p = frame.toEnu(position);
-      node = { p, ground, next: [], held: false, height: ground };
+      node = {
+        p,
+        ground,
+        floor: ground,
+        next: [],
+        held: false,
+        height: ground,
+      };
       nodes.set(key, node);
     }
     return node;
@@ -446,9 +457,17 @@ function deckLines(
     travelled.filter(isTravelled),
     (way) => isBridgeWay(way) || joining.has(way),
     { frame, groundHeightM },
+    clearancesOf(
+      lines.map(({ way }) => way).filter((way) => !isMonorail(way)),
+      travelled.filter((way) => isOnLand(way) && !carries(way) && !isPath(way)),
+      { frame, groundHeightM },
+    ),
   );
-  for (const [node, position] of joints) {
-    node.height = Math.max(node.ground, leastAt(position));
+  for (const { way, line } of lines) {
+    line.forEach((node, i) => {
+      node.floor = Math.max(node.ground, leastAt(way.geometry[i]!));
+      node.height = node.floor;
+    });
   }
   for (const deck of connected(nodes.values())) settle(deck);
   const settled = lines.map(({ way, line }) => ({
@@ -795,7 +814,7 @@ function settle(deck: readonly DeckNode[]): void {
   if (held.length === 0) return;
   const free = deck.filter((node) => !node.held && node.next.length > 0);
   const start = Math.max(...held.map((node) => node.height));
-  for (const node of free) node.height = Math.max(start, node.ground);
+  for (const node of free) node.height = Math.max(start, node.floor);
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
     let moved = 0;
     for (const node of free) {
@@ -806,7 +825,7 @@ function settle(deck: readonly DeckNode[]): void {
         weights += weight;
       }
       const aim = node.height + RELAXATION * (sum / weights - node.height);
-      const height = Math.max(node.ground, aim);
+      const height = Math.max(node.floor, aim);
       moved = Math.max(moved, Math.abs(height - node.height));
       node.height = height;
     }

@@ -45,9 +45,9 @@ const SOURCE_REACH_M = 20;
 
 /**
  * How far along the ways a bridge can raise one, for what other cells have to
- * hand over, metres: the farthest node raised in eight cities is at 51 m.
+ * hand over, metres: a track comes down 4.5 m over a street in 113 m.
  */
-const RAMP_REACH_M = 60;
+const RAMP_REACH_M = 120;
 
 /** Less than this over the ground is no ramp, metres. */
 const LEAST_RISE_M = 0.05;
@@ -57,6 +57,10 @@ const WALL_SINK_M = 0.5;
 
 /** The ways that people walk or ride: they may be as steep as a hill. */
 const PATHS = new Set(["footway", "path", "cycleway", "bridleway"]);
+
+/** Whether only people on foot or a cycle use the way. */
+export const isPath = ({ tags }: Way): boolean =>
+  PATHS.has(tags["highway"] ?? "");
 
 /**
  * The most a way loses per metre: sources and the sweep behind each number
@@ -88,6 +92,12 @@ interface Step {
   readonly length: number;
   readonly slope: number;
   readonly isDeck: boolean;
+}
+
+/** A node of a deck, and how high it must lie to leave the way under it free. */
+export interface Clearance {
+  readonly at: LatLng;
+  readonly height: number;
 }
 
 export interface Ramp {
@@ -174,9 +184,10 @@ export function rampsAt(
   ways: readonly Way[],
   isDeck: (way: Way) => boolean,
   { frame, groundHeightM }: { frame: EnuFrame; groundHeightM: HeightAt },
+  clear: readonly Clearance[] = [],
 ): { readonly leastAt: (p: LatLng) => number; readonly ramps: Ramp[] } {
-  // TWICE THE REACH: a ramp cut off there would end in a step.
-  const at = waysByNode(ways, nearTo(joints, 2 * RAMP_REACH_M));
+  const seeds = [...joints, ...clear.map(({ at }) => at)];
+  const at = waysByNode(ways, nearTo(seeds));
   const nodes = new Map<string, Place>();
   /** The nodes whose ways are not read yet. */
   const closed = new Map<Place, string>();
@@ -240,6 +251,12 @@ export function rampsAt(
 
   const lifted = placesNear(joints.map(nodeAt), nextOf);
   for (const place of lifted) place.least = place.ground;
+  for (const { at: position, height } of clear) {
+    const node = nodeAt(position);
+    if (height <= node.least) continue;
+    node.least = height;
+    lifted.push(node);
+  }
   for (const from of lifted) {
     for (const { to, length, slope } of nextOf(from)) {
       const height = from.least - slope * length;

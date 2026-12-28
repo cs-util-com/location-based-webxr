@@ -24,6 +24,10 @@
 - **Open water with a negative `layer` is at the surface** (`model`), unless a
   tunnel, a cover or a cellar lies over it. Ratings of such water become 0.
 
+- **A bridge keeps 4.5 m of air over a street or track** (`mesh`) and comes down
+  on both sides by the slope of its way. A caller that builds cell by cell hands
+  the streets of the other cells to `withBridgeDecks` too.
+
 ### Added
 
 - **Railway tracks are drawn** (`mesh`): `buildCity` with roads also draws the

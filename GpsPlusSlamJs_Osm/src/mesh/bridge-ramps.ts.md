@@ -12,9 +12,10 @@ hold it, and the ways behind it, up by that slope.
 
 Inside `mesh/` only.
 
-- `rampsAt(joints, ways, isDeck, { frame, groundHeightM })` -
+- `rampsAt(joints, ways, isDeck, { frame, groundHeightM }, clear?)` -
   `{ leastAt, ramps }`: the least height at each node round the `joints`
-  (where bridges meet the land; minus infinity where nothing says one), and the
+  (where bridges meet the land; minus infinity where nothing says one) and of the
+  decks, and the
   ways on land that lie over the ground, with their points in pieces.
 - `waysToward(joints, at)` - the ways within `RAMP_REACH_M` along the ways:
   what one cell must know of another. `waysByNode(ways, isNear?)` gives `at`, for
@@ -32,6 +33,9 @@ Inside `mesh/` only.
    Each point there holds its neighbours at its own height less the slope times
    the distance, over all connected ways, also through the bridge to its other
    end. The highest such line wins.
+   What a deck needs over a street (`clear`,
+   [`bridge-clearance.ts`](bridge-clearance.ts.md)) is a reason too, from the
+   deck's own nodes.
 2. **A bridge's end** is held at that height or the ground's, the higher.
 3. **A way on land** follows the line until it meets the ground. Ways that share
    a node share its height; a way that only passes below is not touched.
@@ -78,7 +82,8 @@ New York, Tokyo, Heidelberg and Prague.
 - **The reach of a reason, 20 m**: 10 m loses half of Cologne's track ends raised
   by more than 2 m (78 to 41); 40 m raises more that is only a hill (a
   kilometre of footway in Prague). 80 m changes little for tracks.
-- **The reach of a ramp, 60 m**: the farthest raised node is 51 m from a bridge.
+- **The reach of a ramp, 120 m**: a track comes down 4.5 m over a street in
+  113 m. Without a street under the bridge the farthest raised node is at 51 m.
 - **Joining the ends of bridges side by side** was tried and dropped: it raised
   800 m of track in Hamburg in place of 110 m.
 - What it does: in Cologne 104 of 155 track ends rise by more than 1 m, by 5.5 m
