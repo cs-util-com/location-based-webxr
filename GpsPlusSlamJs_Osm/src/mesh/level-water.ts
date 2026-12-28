@@ -279,19 +279,27 @@ function cutFeet(
     const [row, col] = [Math.floor(post / side), post % side];
     return row > 1 && col > 1 && row < side - 2 && col < side - 2;
   };
+  const isFineSquare = (post: number): boolean =>
+    isFine(post % side) && isFine(Math.floor(post / side));
   const lowest = (post: number) =>
     Math.min(...around(post, side).map((at) => heights[at]!));
+  /** What a foot is cut down to; undefined for any other post. */
+  const cutTo = (post: number): number | undefined => {
+    // MOST BANKS END HERE: nothing around them is that much lower.
+    if (heights[post]! - lowest(post) < FOOT_M) return undefined;
+    const open = Math.max(...around(post, side).map(lowest));
+    return heights[post]! - open >= FOOT_M ? open : undefined;
+  };
+  const bank = new Set<number>();
+  mask.forEach((isWater, post) => {
+    if (isWater !== 1 || !isWithin(post)) return;
+    for (const at of around(post, side)) if (mask[at] !== 1) bank.add(at);
+  });
   const feet = new Map<number, number>();
-  for (let post = 0; post < mask.length; post += 1) {
-    if (mask[post] !== 1 || !isWithin(post)) continue;
-    for (const at of around(post, side)) {
-      if (mask[at] === 1 || feet.has(at) || !isWithin(at)) continue;
-      if (!isFine(at % side) || !isFine(Math.floor(at / side))) continue;
-      // MOST BANKS END HERE: nothing around them is that much lower.
-      if (heights[at]! - lowest(at) < FOOT_M) continue;
-      const open = Math.max(...around(at, side).map(lowest));
-      if (heights[at]! - open >= FOOT_M) feet.set(at, open);
-    }
+  for (const post of bank) {
+    if (!isWithin(post) || !isFineSquare(post)) continue;
+    const height = cutTo(post);
+    if (height !== undefined) feet.set(post, height);
   }
   for (const [at, height] of feet) heights[at] = height;
 }

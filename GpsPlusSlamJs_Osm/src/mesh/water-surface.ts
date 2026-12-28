@@ -543,6 +543,55 @@ function wavesIn(bodies: ReadonlySet<Body>): number {
   return waves;
 }
 
+/** Lets the spans of a band go on from those below; returns the ones that end. */
+function goOn(below: readonly Span[], spans: readonly Span[]): Span[] {
+  return below.filter((ends) => {
+    const next = spans.find(
+      ({ left, right, waves }) =>
+        left === ends.left && right === ends.right && waves === ends.waves,
+    );
+    if (next !== undefined) next.low = ends.low;
+    return next === undefined;
+  });
+}
+
+type Piece = CutSquare["pieces"][number];
+
+/** The edges crossed on the west side between a post and a height, upward. */
+function stepsUpWest(
+  pieces: readonly Piece[],
+  west: number,
+  south: number,
+  top: number,
+): { readonly y: number; readonly body: Body; readonly isSea: boolean }[] {
+  return pieces
+    .flatMap(({ edge: [a, b], body }) => {
+      if (a.x < west === b.x < west) return [];
+      const y = a.y + ((west - a.x) / (b.x - a.x)) * (b.y - a.y);
+      return y >= south && y < top ? [{ y, body, isSea: b.x < a.x }] : [];
+    })
+    .sort((p, q) => p.y - q.y);
+}
+
+/** The edges crossed at a height between the two sides, from the west. */
+function stepsEast(
+  pieces: readonly Piece[],
+  west: number,
+  east: number,
+  y: number,
+) {
+  return pieces
+    .flatMap(({ edge, body }) => {
+      const [a, b] = edge;
+      if (a.y < y === b.y < y) return [];
+      const x = xOn(edge, y);
+      return x > west && x < east
+        ? [{ x, line: edge, body, isSea: b.y > a.y }]
+        : [];
+    })
+    .sort((p, q) => p.x - q.x);
+}
+
 /**
  * The water in a square some edge runs through: cut into bands between which
  * nothing begins, ends or crosses, each walked from west to east.
@@ -606,25 +655,10 @@ function addCutSquare(
       else now.delete(body);
     };
     // UP THE WEST SIDE first, from the post to this band.
-    const climbed = pieces
-      .flatMap(({ edge: [a, b], body }) => {
-        if (a.x < west === b.x < west) return [];
-        const y = a.y + ((west - a.x) / (b.x - a.x)) * (b.y - a.y);
-        return y >= south && y < middle ? [{ y, body, isSea: b.x < a.x }] : [];
-      })
-      .sort((p, q) => p.y - q.y);
+    const climbed = stepsUpWest(pieces, west, south, middle);
     for (const { body, isSea } of climbed) step(body, isSea);
 
-    const steps = pieces
-      .flatMap(({ edge, body }) => {
-        const [a, b] = edge;
-        if (a.y < middle === b.y < middle) return [];
-        const x = xOn(edge, middle);
-        return x > west && x < east
-          ? [{ x, line: edge, body, isSea: b.y > a.y }]
-          : [];
-      })
-      .sort((p, q) => p.x - q.x);
+    const steps = stepsEast(pieces, west, east, middle);
     let left = westSide;
     let waves = wavesIn(now);
     let isEast = false;
@@ -643,16 +677,7 @@ function addCutSquare(
     }
     if (!isEast) upTo(diagonal, waves, true);
     upTo(eastSide, 0, true);
-    for (const below of open) {
-      const goesOn = spans.find(
-        (span) =>
-          span.left === below.left &&
-          span.right === below.right &&
-          span.waves === below.waves,
-      );
-      if (goesOn === undefined) add(below);
-      else goesOn.low = below.low;
-    }
+    goOn(open, spans).forEach(add);
     open = spans;
   }
   open.forEach(add);

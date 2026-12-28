@@ -263,6 +263,23 @@ diffuseColor.a *= waterFade;`;
 /** The geometry's attribute of `WaterSurfaceOptions.sized`. */
 export const WATER_SIZE_ATTRIBUTE = 'waterSize';
 
+const SIZED_VERTEX_PARS = `${VERTEX_PARS}
+attribute float ${WATER_SIZE_ATTRIBUTE};
+varying float vWaterSize;`;
+
+const SIZED_VERTEX = `${VERTEX}
+vWaterSize = ${WATER_SIZE_ATTRIBUTE};`;
+
+/** Code after an anchor of the fragment shader, by option. */
+const SIZED_FRAGMENT = [
+  ['#include <common>', '\nvarying float vWaterSize;'],
+] as const;
+const NEAR_FRAGMENT = [
+  ['#include <common>', '\nuniform vec2 uWaterNear;'],
+  ['#include <clipping_planes_fragment>', NEAR_DISCARD],
+  ['#include <color_fragment>', NEAR_FADE],
+] as const;
+
 export interface WaterSurfaceOptions {
   /**
    * Draw the surface near the camera only, blended over whatever lies below:
@@ -292,6 +309,19 @@ export interface WaterSurfaceOptions {
    * exactly the unpolished water's.
    */
   readonly polish?: WaterPolishFlags;
+}
+
+/** What `sized` and `near` add to the shader and to its key. */
+function variantOf({ sized, near }: WaterSurfaceOptions) {
+  return {
+    fragmentExtras: [
+      ...(sized === true ? SIZED_FRAGMENT : []),
+      ...(near === undefined ? [] : NEAR_FRAGMENT),
+    ],
+    vertexPars: sized === true ? SIZED_VERTEX_PARS : VERTEX_PARS,
+    vertex: sized === true ? SIZED_VERTEX : VERTEX,
+    keySuffix: `${sized === true ? '|sized' : ''}${near ? '|near' : ''}`,
+  };
 }
 
 /** A custom slope must define the function the normal patch calls. */
@@ -342,15 +372,9 @@ export class WaterSurface {
     if (isSized && polish.active) {
       throw new RangeError('sized water has no polish');
     }
-    if (near !== undefined) {
-      const { fromM, toM } = near;
-      if (!(fromM >= 0 && toM > fromM && Number.isFinite(toM))) {
-        throw new RangeError('near water needs 0 <= fromM < toM');
-      }
-      this.uniforms.uWaterNear.value.set(fromM, toM);
-      this.material.transparent = true;
-      this.material.depthWrite = false;
-    }
+    this.fadeOver(near);
+    const { fragmentExtras, vertexPars, vertex, keySuffix } =
+      variantOf(options);
     const uniforms = this.uniforms;
     const polishUniforms = this.polishUniforms;
     const heldRamp = this.polish.lostVariance;
@@ -358,15 +382,13 @@ export class WaterSurface {
       shader.vertexShader = insertAfterAnchor(
         shader.vertexShader,
         '#include <common>',
-        isSized
-          ? `${VERTEX_PARS}\nattribute float ${WATER_SIZE_ATTRIBUTE};\nvarying float vWaterSize;`
-          : VERTEX_PARS,
+        vertexPars,
         VERTEX_WHERE
       );
       shader.vertexShader = insertAfterAnchor(
         shader.vertexShader,
         '#include <project_vertex>',
-        isSized ? `${VERTEX}\nvWaterSize = ${WATER_SIZE_ATTRIBUTE};` : VERTEX,
+        vertex,
         VERTEX_WHERE
       );
       shader.fragmentShader = insertAfterAnchor(
@@ -377,27 +399,13 @@ export class WaterSurface {
           : `${FRAGMENT_DECLARATIONS}\n${slopeGlsl}`,
         FRAGMENT_WHERE
       );
-      if (isSized) {
+      for (const [anchor, code] of fragmentExtras) {
         shader.fragmentShader = insertAfterAnchor(
           shader.fragmentShader,
-          '#include <common>',
-          '\nvarying float vWaterSize;',
+          anchor,
+          code,
           FRAGMENT_WHERE
         );
-      }
-      if (near !== undefined) {
-        for (const [anchor, code] of [
-          ['#include <common>', '\nuniform vec2 uWaterNear;'],
-          ['#include <clipping_planes_fragment>', NEAR_DISCARD],
-          ['#include <color_fragment>', NEAR_FADE],
-        ] as const) {
-          shader.fragmentShader = insertAfterAnchor(
-            shader.fragmentShader,
-            anchor,
-            code,
-            FRAGMENT_WHERE
-          );
-        }
       }
       shader.fragmentShader = insertAfterAnchor(
         shader.fragmentShader,
@@ -428,8 +436,7 @@ export class WaterSurface {
         );
       }
       shader.uniforms['uWaterTime'] = uniforms.uWaterTime;
-      if (near !== undefined)
-        shader.uniforms['uWaterNear'] = uniforms.uWaterNear;
+      if (near) shader.uniforms['uWaterNear'] = uniforms.uWaterNear;
       if (polish.active) Object.assign(shader.uniforms, polishUniforms);
     };
     // ONE PROGRAM PER SLOPE: three shares programs between materials whose
@@ -438,8 +445,20 @@ export class WaterSurface {
     // The polish's switches join the key only when one is on, so the
     // unpolished water keeps its key (and its program).
     const on = WATER_POLISH_SWITCHES.filter((name) => this.polish[name]);
-    const key = `water-surface|${options.slopeGlsl ?? 'built-in'}${on.length ? `|polish:${on.join(',')}` : ''}${isSized ? '|sized' : ''}${near ? '|near' : ''}`;
+    const key = `water-surface|${options.slopeGlsl ?? 'built-in'}${on.length ? `|polish:${on.join(',')}` : ''}${keySuffix}`;
     this.material.customProgramCacheKey = () => key;
+  }
+
+  /** Sets the range the surface fades over and what blending asks for. */
+  private fadeOver(near: WaterNearRange | undefined): void {
+    if (near === undefined) return;
+    const { fromM, toM } = near;
+    if (!(fromM >= 0 && toM > fromM && Number.isFinite(toM))) {
+      throw new RangeError('near water needs 0 <= fromM < toM');
+    }
+    this.uniforms.uWaterNear.value.set(fromM, toM);
+    this.material.transparent = true;
+    this.material.depthWrite = false;
   }
 
   /**
