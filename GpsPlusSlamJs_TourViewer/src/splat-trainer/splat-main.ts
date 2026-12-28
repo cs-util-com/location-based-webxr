@@ -45,7 +45,7 @@ import type { GpuLike } from "./trainer-adapter.js";
 import { runProfile, trainerChoiceFrom } from "./trainer-choice.js";
 import { isHandheld } from "./trainer-device.js";
 import { stepGainOf } from "./sharper-settings.js";
-import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
+import { trainerWorkerSpawner } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
 import { createTrainerPageStore } from "./trainer-page-store.js";
 import { offerWalk, pageName, viewerLinks } from "../splat-viewer/hand-over.js";
@@ -119,7 +119,7 @@ if (root !== null) {
       : createGpuTrainer({
           gpu,
           readPhotos: readRecordingPhotos,
-          spawn: spawnTrainerWorker,
+          spawn: trainerWorkerSpawner(),
           timer,
           settings,
         });
