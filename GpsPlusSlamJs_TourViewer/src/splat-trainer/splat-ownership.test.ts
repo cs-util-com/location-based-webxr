@@ -13,7 +13,10 @@ import {
   type OwnershipCamera,
 } from "./splat-ownership.js";
 import { SHORT_PIECES } from "../test-support/splat-trainer-fixtures.js";
-import { planWindows, type WalkFrame } from "./walk-windows.js";
+import {
+  planWindows,
+  type WalkFrame,
+} from "gps-plus-slam-app-framework/ar/walk-windows";
 
 /** Looking along -z (WebXR's forward) with no rotation. */
 const FORWARD: Quaternion = [0, 0, 0, 1];

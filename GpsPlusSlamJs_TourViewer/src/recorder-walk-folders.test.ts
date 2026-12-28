@@ -54,6 +54,12 @@ const DECIDED: Record<string, "walk" | "visitor"> = {
   qr: "visitor", // the code levels a visitor's viewer relocalizes against
 };
 
+/** Folders added to a recording's zip after the recorder wrote it, so no
+ *  contributor declares them. */
+const ADDED_LATER: Record<string, "walk" | "visitor"> = {
+  "photo-positions": "walk", // where every photo of the walk was taken
+};
+
 describe("the Recorder's zip folders are each decided for the lean copy", () => {
   it("every contributor's folder is known here", () => {
     const subdirs = [...contributorSubdirs().values()].sort();
@@ -67,11 +73,16 @@ describe("the Recorder's zip folders are each decided for the lean copy", () => 
       "sparse/0/points3D.txt",
       "sparse/0/images.txt",
       "refPoints/ref-1.json",
+      "photo-positions/1.json",
       "qr/abc123.json",
     ];
     const walk = scanEntryNames(names, createEmptyTourManifest(), "");
-    for (const [folder, decision] of Object.entries(DECIDED)) {
+    for (const [folder, decision] of Object.entries({
+      ...DECIDED,
+      ...ADDED_LATER,
+    })) {
       const inFolder = names.filter((n) => n.startsWith(`${folder}/`));
+      expect(inFolder, folder).not.toEqual([]);
       for (const name of inFolder) {
         expect(walk.includes(name), name).toBe(decision === "walk");
       }

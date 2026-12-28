@@ -12,7 +12,7 @@ most one window however many trained it.
 - `OwnershipCamera` - `{ position, rotation, window, along }`: a training
   camera of a window's core, raw WebXR pose, looking along its local -z;
   `along` is its distance along its segment's walk (`WalkPlan.along` of
-  `walk-windows.ts`).
+  the framework's `ar/walk-windows`).
 - `OwnershipWindow` - `{ segment }`, for revisits.
 - `sees(camera, projection, point) -> boolean` - in front of the camera
   and inside the projection's side planes (column-major `Matrix4`; clip
@@ -97,7 +97,7 @@ swept with them (`trainer-defaults.ts.md`).
   for points nothing sees in range.
 - The revisit test merges the two windows' sorted `along` lists, so it
   costs their length, not its square.
-- `distance` and `requirePositive` come from `splat-math.ts`.
+- `distance` and `requirePositive` come from the framework's `utils/spacing`.
 
 ## Examples
 

@@ -49,3 +49,11 @@ export const SESSION_IMAGES_DIR = 'images';
  * so old recordings still replay.
  */
 export const LEGACY_SESSION_IMAGES_DIR = 'frames';
+
+/**
+ * The folder of a recording's zip that holds photo positions calculated
+ * after the recording (`photo-positions/1.json`). It is part of the walk, so
+ * a published tour that leaves the walk out leaves it out, but it is no part
+ * of what identifies a recording: it can be added to a zip later.
+ */
+export const PHOTO_POSITIONS_DIR = 'photo-positions';

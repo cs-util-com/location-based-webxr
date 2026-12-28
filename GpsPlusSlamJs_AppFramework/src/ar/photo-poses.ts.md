@@ -11,6 +11,7 @@ The page side of the photo poses: hands the photos of one stretch to a worker an
   - `job`: the photos (all of one size, in the order of capture) with their recorded raw AR poses, and the 16 numbers of the projection they were taken with.
   - `options`: `onProgress`, `signal`, `timeLimitMs` (default 3 minutes) and `licenseKey` (default the community key).
   - **Resolves in every case but a refused license key,** which rejects before a worker is made. A stop, the time limit and every error resolve to `used: false` with the recorded poses, a `reason` and a `message`.
+- `photoPosesLimitMs(photos) -> number`: the `timeLimitMs` every app gives a piece of a walk: 3 minutes, or 3 s for each photo when that is more. Picked, not measured on a phone.
 - Types passed on: `PhotoPosesJob`, `PhotoPosesOutcome`, `PhotoPosesLens`, `PhotoPosesProgress`, `PhotoPosesReport`, `PhotoPosesWorkerLike`.
 
 ## Invariants & assumptions
@@ -35,4 +36,4 @@ const outcome = await requestPhotoPoses(
 
 ## Tests
 
-- `photo-poses.test.ts`: a request without a store, the key sent to the worker, a refused key, and that the worker entry is not imported. The library tests the calculation and every way out.
+- `photo-poses.test.ts`: a request without a store, the key sent to the worker, a refused key, that the worker entry is not imported, and the time limit of a piece. The library tests the calculation and every way out.

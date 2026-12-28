@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isFiniteNumber, isJsonObject, isRecord } from './json-guards.js';
+import {
+  isFiniteNumber,
+  isFiniteTuple,
+  isJsonObject,
+  isRecord,
+} from './json-guards.js';
 
 describe('json guards', () => {
   // Why this test matters: the Tour Viewer's stored-record readers rely on
@@ -29,6 +34,15 @@ describe('json guards', () => {
     expect(isFiniteNumber(-1.5)).toBe(true);
     for (const v of [Number.NaN, Infinity, -Infinity, '1', null]) {
       expect(isFiniteNumber(v), String(v)).toBe(false);
+    }
+  });
+
+  // Why: a pose of a file is computed with once this says yes, so a missing
+  // component, one too many or a null (what JSON makes of NaN) must not pass.
+  it('isFiniteTuple takes exactly that many finite numbers', () => {
+    expect(isFiniteTuple([0, -1.5, 2], 3)).toBe(true);
+    for (const v of [[0, 1], [0, 1, 2, 3], [0, 1, null], [0, 1, NaN], 'abc']) {
+      expect(isFiniteTuple(v, 3), String(v)).toBe(false);
     }
   });
 });
