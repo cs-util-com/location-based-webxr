@@ -78,6 +78,7 @@ const fakeSlab = (
     setNoise: (mode: string) => log.push(["slab.setNoise", mode]),
     setFineGain: (g: number) => log.push(["slab.setFineGain", g]),
     setSoftLight: (soft: boolean) => log.push(["slab.setSoftLight", soft]),
+    setGroundLight: () => undefined,
     update: (frame: unknown) => {
       log.push(["slab.update", frame]);
       return { share: state.share, radiusM: state.radiusM };
@@ -498,6 +499,7 @@ describe("createGlobeCloudStep: render", () => {
     worldFromEcef: new THREE.Matrix4(),
     sunEcef: new THREE.Vector3(1, 0, 0),
     sunIntensity: 2,
+    groundAmbient: 0.9,
     sceneDepthWeight: 0.75,
     flatten: 0.5,
   };
@@ -542,6 +544,7 @@ describe("createGlobeCloudStep: render", () => {
           worldFromEcef: renderFrame.worldFromEcef,
           sunEcef: renderFrame.sunEcef,
           sunIntensity: 2,
+          groundAmbient: 0.9,
           slabTexture: texture,
           sceneDepthWeight: 0.75,
           disc: { centre: { x: 5, z: -7 }, deckY: 3000, radiusM: 9000 },

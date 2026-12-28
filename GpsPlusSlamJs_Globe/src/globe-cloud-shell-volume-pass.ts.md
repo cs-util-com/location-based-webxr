@@ -35,7 +35,7 @@ highLayer, shadow, soft })` (`CloudShellVolumeFrame`): the
   and the two fields' bases (the law's `cells`): the slab's own at scale
   1, else the same carried anchor over the scale through `cloudLiveBasis`. Returns `{ weight, slabWeight }`.
 - `render(camera, { worldFromEcef, sunEcef, sunIntensity, slabTexture,
-sceneDepthWeight, disc, flatten })` (`CloudShellVolumeRenderOptions`): the march into its own half-float target
+sceneDepthWeight, disc, flatten, groundAmbient })` (`CloudShellVolumeRenderOptions`): the march into its own half-float target
   (cleared to 0, premultiplied; `disc`: the slab's `{ centre, deckY,
 radiusM }` from its state, the centre null on the camera, where its flat
   deck and its haze apply), then ONE composite over the frame
@@ -225,3 +225,13 @@ With `soft: false` the high layer is a march of flat, translucent columns: its o
   angle, target size, chart radius), never the pixels.
 - The arithmetic: `globe-cloud-shell-volume.test.ts` and
   `.property.test.ts`.
+
+## At a low sun
+
+- The sky's light on a cloud holds the floor the land has
+  (`globe-cloud-fill.ts`; `groundAmbient` is the app's own light on the land),
+  and the sun lights the deck a little longer than the ground.
+- Far clouds are read by the pixel's size on the deck and with softer edges
+  (`globe-cloud-far.ts`).
+- Both by the sun over each ray's clouds: none from 20 degrees up, none in the
+  look before (`soft` false). They cost arithmetic only, no texture read.

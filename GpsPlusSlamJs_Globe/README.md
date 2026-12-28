@@ -112,6 +112,9 @@ from, so every source carries its credit.
   framework's soft light, so the hand-over keeps brightness and colour.
 - **High ice clouds** about 9 km up are streaks on one sheet
   (`globe-cloud-ice.ts`), from 1,050 km down to the ground.
+- **At a low sun** (none of it from 20 degrees up) the clouds take the floor of
+  light the land has, so they are never dark holes over it, and far clouds are
+  read softer (`globe-cloud-fill.ts`, `globe-cloud-far.ts`).
 - `clouds3d=before` in a link (the globe lab: `cloudSoft=0`) draws the look
   before the soft light and the ice, to compare.
 

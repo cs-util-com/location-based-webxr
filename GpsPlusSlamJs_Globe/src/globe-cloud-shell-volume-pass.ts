@@ -65,6 +65,8 @@ import type { SkyAtmosphere } from "gps-plus-slam-app-framework/visualization/at
 
 import type { GlobeAtmosphere } from "./globe-atmosphere.js";
 import { createGlobeCloudComposite } from "./globe-cloud-composite.js";
+import { GLOBE_CLOUD_FAR_GLSL } from "./globe-cloud-far.js";
+import { GLOBE_CLOUD_FILL_GLSL } from "./globe-cloud-fill.js";
 import { GLOBE_CLOUD_FILTER_GLSL } from "./globe-cloud-filter.js";
 import { CLOUD_ICE_GLSL, createIceStreaks } from "./globe-cloud-ice.js";
 import { ZENITH_MU, ZENITH_TABLE } from "./globe-cloud-shell-light.js";
@@ -109,6 +111,8 @@ uniform sampler2D atmTransmittanceLut;
 ${CLOUD_LIVE_NOISE_GLSL}
 ${GLOBE_CLOUD_FILTER_GLSL}
 ${GLOBE_CLOUD_SHELL_GLSL}
+${GLOBE_CLOUD_FILL_GLSL}
+${GLOBE_CLOUD_FAR_GLSL}
 uniform vec3 uCamera;
 uniform vec3 uSun;
 uniform float uRadiance;
@@ -165,6 +169,8 @@ uniform vec3 uZenith[${ZENITH_MU.entries}];
 // The soft light and the high layer as a sheet of ice (1), or the flat top's
 // light and the high layer as a march, to compare (0).
 uniform float uSoft;
+// The ground's own light beside the sun's, over the sun's radiance.
+uniform float uGroundAmbient;
 varying vec3 vDirection;
 
 const int SHELL_MAX_STEPS = ${MAX_STEPS};
@@ -277,6 +283,10 @@ float shellDiscMask( vec3 p ) {
   return 1.0 - smoothstep( 0.7 * uDiscRadiusKm, uDiscRadiusKm, d );
 }
 
+// How low the sun stands over this ray's clouds (globeLowSunShare); the
+// ground's shadow is read before it is set, at 0.
+float shellLowSun = 0.0;
+
 // The column at a point p: its raw thickness (m, before its clamp, scaled),
 // the deck height of p (m), the noise and the threshold.
 // A threshold over 0 is taken as the cover's; else the cloud map is read.
@@ -298,7 +308,8 @@ void shellColumn( vec3 p, float footprint, out float raw, out float height, out 
     threshold = cover > 0.0 ? shellThreshold( cover ) : 2.0;
   }
   noise = shellNoise( chart, footprint );
-  raw = ( SHELL_T0 + SHELL_HEIGHT_SCALE * uNoiseShare * ( noise - threshold ) ) * uThickness;
+  float edge = globeCloudFarEdge( footprint / ( ATM_LIVE_CELL[0] * uCells.x ), shellLowSun );
+  raw = ( SHELL_T0 + SHELL_HEIGHT_SCALE * uNoiseShare * edge * ( noise - threshold ) ) * uThickness;
 }
 
 // The same at t along a ray, the footprint the pixel's there or the ground a
@@ -308,7 +319,8 @@ void shellNode( vec3 o, vec3 dir, float t, float stepKm, out float raw, out floa
   float vertical = dot( dir, normalize( p ) );
   float horizontal = sqrt( max( 0.0, 1.0 - vertical * vertical ) );
   threshold = 0.0;
-  shellColumn( p, max( t * uPixelAngle, stepKm * horizontal ), raw, height, noise, threshold );
+  float pixelKm = t * uPixelAngle * globeCloudGrazing( abs( vertical ), shellLowSun );
+  shellColumn( p, max( pixelKm, stepKm * horizontal ), raw, height, noise, threshold );
 }
 
 ${CLOUD_SOFT_LIGHT_GLSL}
@@ -418,6 +430,7 @@ void main() {
   float aerialHere = uAerial * shellDiscMask( pMid );
   vec3 up = normalize( pMid );
   float mu = dot( up, uSun );
+  if ( uSoft > 0.5 ) shellLowSun = globeLowSunShare( mu );
   vec3 sunT = atmSampleTransmittance( atmTransmittanceLut, uShellGroundKm + 0.5 * ( uDeckBaseKm + uDeckTopKm ), mu );
   vec3 zenith = shellZenith( mu );
   float cosToSun = dot( dir, uSun );
@@ -436,7 +449,8 @@ void main() {
     return;
   }
   // The soft light, read anew where the ray enters a cloud.
-  vec3 softSun = ATM_RADIANCE_SCALE * sunT * atmSoftSunShare( mu );
+  vec3 softSun = ATM_RADIANCE_SCALE * sunT * atmSoftSunShare( mu + globeCloudDip( mu ) );
+  vec3 softSky = atmSoftFill( zenith * SHELL_SKY_AMBIENT, ATM_RADIANCE_SCALE * globeCloudFill( mu, uGroundAmbient ) );
   float cell = uFieldWeights.x >= uFieldWeights.y ? uCells.x : uCells.y;
   int entries = 0;
   float side = 0.0;
@@ -498,7 +512,7 @@ void main() {
           hollow = atmSoftHollow( lit, dir, mix( ra, rb, fa ), cell, uThickness * max( uNoiseShare, 0.2 ), thLit );
         }
         float column = SHELL_SIGMA * shellCumulative( max( c0, c1 ) / uThickness );
-        atmSoftLit( softSun, zenith * SHELL_SKY_AMBIENT, side, column, mu, cosToSun, hollow, over, under );
+        atmSoftLit( softSun, softSky, side, column, mu, cosToSun, hollow, over, under );
       }
       // Thin ice fades out by its density; the deck's opacity drew it as flat sheets.
       if ( uBothSides > 0.5 ) w *= SHELL_THIN_VEIL * density;
@@ -695,6 +709,8 @@ interface CloudShellVolumeRenderOptions {
   sunEcef: THREE.Vector3;
   /** The scene's sun. */
   sunIntensity: number;
+  /** The ground's light beside the sun's, a radiance as the sun's (default 0). */
+  groundAmbient?: number;
   /** The slab drawn this frame at its full share, or null (default). */
   slabTexture?: THREE.Texture | null;
   /** How much the relief's depth ends the rays (the space pass's; default 0). */
@@ -908,6 +924,7 @@ export function createGlobeCloudShellVolume(
       value: ZENITH_TABLE.map((rgb) => new THREE.Vector3(...rgb)),
     },
     uSoft: { value: 1 },
+    uGroundAmbient: { value: 0 },
     uIceStreaks: { value: null as THREE.Texture | null },
     uIceIn: { value: 0 },
     uShellWorldFromEcef: { value: frameMatrix },
@@ -1233,6 +1250,8 @@ export function createGlobeCloudShellVolume(
       options.sunEcef,
       options.sunIntensity,
     );
+    uniforms.uGroundAmbient.value =
+      (options.groundAmbient ?? 0) / Math.max(options.sunIntensity, 1e-6);
     applyDisc(camera, slabTexture, disc, flatten);
   };
 

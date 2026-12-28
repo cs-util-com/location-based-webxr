@@ -251,6 +251,8 @@ interface GlobeCloudRenderFrame {
   readonly worldFromEcef: THREE.Matrix4;
   readonly sunEcef: THREE.Vector3;
   readonly sunIntensity: number;
+  /** The ground's light beside the sun's (`groundAmbient`). */
+  readonly groundAmbient: number;
   /** The space pass's weight, which the relief's depth ends the rays by. */
   readonly sceneDepthWeight: number;
   /** How much of the slab's flat deck the shell takes (`cloudShellFlat`). */
@@ -446,6 +448,7 @@ export function createGlobeCloudStep({
           worldFromEcef: frame.worldFromEcef,
           sunEcef: frame.sunEcef,
           sunIntensity: frame.sunIntensity,
+          groundAmbient: frame.groundAmbient,
           slabTexture: slabDrawn ? cloudVolume.texture : null,
           sceneDepthWeight: frame.sceneDepthWeight,
           disc: slabDisc(),

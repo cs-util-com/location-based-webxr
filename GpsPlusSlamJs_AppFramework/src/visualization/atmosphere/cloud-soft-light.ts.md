@@ -26,9 +26,12 @@ grey, with no sunny and no shaded side.
   12 km away. `CloudSoftColumn` is the drawer's column.
 - `cloudSoftHollow(rawM, aroundM)`: how deep a column stands under the smoothed
   cloud around it, 0 to 1.
+- `cloudSoftFill(sky, least)`: the sky's light raised to a luminance of at least
+  `least`, in a soft blue, for a scene that lights its ground at dusk by more
+  than the real sky gives. RangeError for a `least` under 0.
 - `cloudSoftLit(input)`: the light of a sunlit top and of an underside.
 - `CLOUD_SOFT_LIGHT_GLSL`: the twins (`atmSoftScatter`, `atmSoftSunShare`,
-  `atmSoftSunDepth`, `atmSoftHollow`, `atmSoftLit`, `atmSoftPhase`), include
+  `atmSoftFill`, `atmSoftSunDepth`, `atmSoftHollow`, `atmSoftLit`, `atmSoftPhase`), include
   guarded, without a uniform or a texture. Its drawer defines `atmSoftColumn`.
 
 ## Invariants and assumptions

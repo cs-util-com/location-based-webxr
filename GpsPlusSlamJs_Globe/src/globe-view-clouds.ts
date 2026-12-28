@@ -264,6 +264,12 @@ export interface GlobeViewCloudsOptions {
    */
   readonly extra?: () => readonly THREE.Object3D[];
   /**
+   * The light an app's ground has beside the sun and its fill, a radiance as
+   * the sun's (a hemisphere light's intensity), asked each step: at a low sun
+   * the clouds take it too, or they are darker than the land. Absent: 0.
+   */
+  readonly groundAmbient?: () => number;
+  /**
    * The look to compare with: the flat top's light and the high layer as a
    * march, in place of the soft light and the ice. Absent: false.
    */
@@ -331,6 +337,25 @@ export function createGlobeViewClouds(
   let last = { flat: 1, shellOn: false, shellShadow: 0, surfaceShadow: 0 };
   let disposed = false;
   const direction = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  /** The ground's light this step (`groundAmbient`). */
+  let ambient = 0;
+  /** The slab's light: it has one sun, that of the frame's target. */
+  const lightSlab = (target: LatLng | null) => {
+    if (target === null) return;
+    const { surfaceUniforms, sunExposure } = view.globe;
+    const lat = THREE.MathUtils.degToRad(target.lat);
+    const lng = THREE.MathUtils.degToRad(target.lng);
+    up.set(
+      Math.cos(lat) * Math.cos(lng),
+      Math.cos(lat) * Math.sin(lng),
+      Math.sin(lat),
+    );
+    cloudVolume.setGroundLight(
+      up.dot(surfaceUniforms.uSunEcef.value),
+      ambient / Math.max(sunExposure.value, 1e-6),
+    );
+  };
   return {
     patch(tiles) {
       if (disposed) return;
@@ -357,6 +382,8 @@ export function createGlobeViewClouds(
         shellShadow: plan.shadow.shell,
         surfaceShadow: globe.surfaceUniforms.uCloudShadow.value,
       };
+      ambient = options.groundAmbient?.() ?? 0;
+      lightSlab(target);
       clouds.updateVolumes(now, {
         observerKm,
         cameraAltM,
@@ -388,6 +415,7 @@ export function createGlobeViewClouds(
         worldFromEcef: globe.tiles.group.matrixWorld,
         sunEcef: globe.surfaceUniforms.uSunEcef.value,
         sunIntensity: globe.sunExposure.value,
+        groundAmbient: ambient,
         sceneDepthWeight: weight,
         flatten: knobs.cloudShellFlat,
       });
