@@ -1,3 +1,4 @@
+import { TUNNEL_DARK_RGB } from "./tunnel-mouths.js";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -24,7 +25,8 @@ import {
   roadColour,
   parseOsmColour,
 } from "./feature-colours.js";
-import { roadWidthM } from "./roads.js";
+import { roadGroundIndex } from "./road-surface.js";
+import { buildRoads, roadWidthM } from "./roads.js";
 import { srgbToLinear } from "./srgb.js";
 
 /**
@@ -662,6 +664,51 @@ describe("buildCity with roads", () => {
       expect(highest(across)).toBeCloseTo(0.08, 2);
     });
 
+    // WHY: a pillar nobody draws is no pillar. It rides in the road chunks, in
+    // the colour of the bridge, and goes with the bridge when another cell
+    // draws that.
+    it("stands a high bridge on pillars, and leaves out a skipped one's", () => {
+      const span = { ...road, tags: { ...road.tags, bridge: "yes" } };
+      const lowest = (skip?: () => boolean): number =>
+        Math.min(
+          ...nearCrossing(
+            buildCity(
+              [span],
+              { frame, groundHeightM: (p) => 0.3 * parabola(1)(p) },
+              { window: W, roads: true, ...(skip && { skip }) },
+            ),
+          ).map((v) => v.up),
+        );
+      // The deck is at 7.5 m, the valley at 0.
+      expect(lowest()).toBeLessThan(1);
+      expect(lowest(() => true)).toBe(Infinity);
+    });
+
+    // WHY: a street that ends on bare ground looks forgotten. The mouth goes
+    // with its tunnel when another cell draws that.
+    it("marks where a street goes under, and leaves out a skipped one", () => {
+      const tunnel: OsmFeature = {
+        type: "way",
+        id: 46,
+        tags: { highway: "residential", tunnel: "yes", layer: "-1" },
+        geometry: [enu(50, 0), enu(100, 0)],
+      };
+      const darkIn = (skip?: (key: string) => boolean) =>
+        buildCity(
+          [road, tunnel],
+          { frame, groundHeightM: () => 0 },
+          { window: W, roads: true, ...(skip && { skip }) },
+        ).roads.flatMap(({ colors }) => {
+          const dark = unpacked(TUNNEL_DARK_RGB).join(",");
+          const c = [...(colors ?? [])];
+          return c.filter(
+            (_, i) => i % 3 === 0 && c.slice(i, i + 3).join(",") === dark,
+          );
+        }).length;
+      expect(darkIn()).toBe(4);
+      expect(darkIn((key) => key === "way/46")).toBe(0);
+    });
+
     // WHY: near its banks each way of a bridge goes back to its own height, and
     // a tram's rails would sink into the road they share the bridge with.
     it("lays a tram on the road of its bridge", () => {
@@ -712,13 +759,25 @@ describe("buildCity with roads", () => {
         { window: W, roads: true },
       );
       expect(city.pedestrianAreaCount).toBe(1);
-      const half = roadWidthM(road.tags) / 2;
-      const underRoad = nearCrossing(city).filter(
-        (v) => Math.abs(v.north) < half,
-      );
-      expect(underRoad.length).toBeGreaterThan(0);
-      // The road lies at -25 m plus its lift (at least 2 steps, rank 2).
-      for (const v of underRoad) expect(v.up).toBeLessThan(-25 + 2 * 0.005);
+      const ribbons = buildRoads([road], {
+        frame,
+        groundHeightM: parabola(-1),
+      });
+      const roadAt = roadGroundIndex(ribbons).lowestAt;
+      const under = nearCrossing(
+        city,
+        unpacked(roadColour(square.tags, DEFAULT_ROAD_COLOURS)),
+      ).flatMap(({ x, up, north }) => {
+        const roadM = roadAt({ x, y: north });
+        return roadM === undefined
+          ? []
+          : [{ up, roadM, groundM: -x * x * 0.01 }];
+      });
+      // Some of it lies where the ground is over the road, or the ground alone
+      // would do.
+      expect(under.some((v) => v.groundM > v.roadM + 0.005)).toBe(true);
+      const lift = ribbons[0]!.liftM;
+      for (const v of under) expect(v.up).toBeLessThan(v.roadM + lift);
     });
   });
 

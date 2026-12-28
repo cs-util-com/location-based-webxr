@@ -1,0 +1,244 @@
+/**
+ * Levels the heights under open water.
+ *
+ * The height data holds a bridge as part of the ground, and between two posts
+ * it smears the bank into the river. So the water climbed a hill under every
+ * larger bridge, and the bridge, which never goes under the ground, climbed
+ * over it. A river has no one level, for it falls along its way: here a height
+ * gives way only where the water on both sides of it is lower.
+ *
+ * @see level-water.ts.md
+ */
+
+import { gridOffsets, type HeightfieldData } from "../elevation/heightfield.js";
+import { isBelowSurface } from "../model/below-surface.js";
+import {
+  featureKey,
+  type OsmFeature,
+  type OsmFeatureKey,
+} from "../model/osm-feature.js";
+import type { EnuFrame, EnuPoint } from "./enu.js";
+import { enuPolygons, groundClassOf } from "./ground-tint.js";
+import { coastOf, crossRows, seaMask } from "./sea.js";
+
+/**
+ * A hump goes when it is at most twice this wide along the water, metres
+ * (`level-water.ts.md` has the sweep).
+ */
+const REACH_M = 180;
+
+/** The open water among `features`: its areas, and the coast of the sea. */
+export function openWaterAmong(features: Iterable<OsmFeature>): OsmFeature[] {
+  return [...features].filter(
+    (feature) =>
+      feature.type !== "node" &&
+      (feature.tags["natural"] === "coastline" ||
+        (groundClassOf(feature.tags) === "water" && !isBelowSurface(feature))),
+  );
+}
+
+/** Marks the grid's points inside a polygon, its holes left out. */
+function markPolygon(
+  mask: Uint8Array,
+  xs: Float64Array,
+  ys: Float64Array,
+  polygon: readonly (readonly EnuPoint[])[],
+): void {
+  const rows = new Map<number, number[]>();
+  for (const ring of polygon) {
+    ring.forEach((a, i) => {
+      crossRows(ys, a, ring[(i + 1) % ring.length]!, (row, x) => {
+        const found = rows.get(row);
+        if (found === undefined) rows.set(row, [x]);
+        else found.push(x);
+      });
+    });
+  }
+  for (const [row, crossings] of rows) {
+    crossings.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < crossings.length; k += 2) {
+      const end = crossings[k + 1]!;
+      let col = xs.findIndex((x) => x >= crossings[k]!);
+      for (; col >= 0 && xs[col]! < end; col += 1) {
+        mask[row * xs.length + col] = 1;
+      }
+    }
+  }
+}
+
+/** Levels a grid for the open water known so far. */
+export type LevelWater = (
+  grid: HeightfieldData,
+  frame: EnuFrame,
+  /** What `openWaterAmong` found, all of it; the same one twice does no harm. */
+  water: Iterable<OsmFeature>,
+) => HeightfieldData;
+
+/** What the marks of a water mask mean: they hold for no other grid. */
+const placeOf = (
+  { side, extentM, fine, centreEnu }: HeightfieldData,
+  { origin }: EnuFrame,
+): string => JSON.stringify([side, extentM, fine, centreEnu, origin]);
+
+/** The water marked on one grid so far. */
+function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
+  const offsets = gridOffsets(grid);
+  const xs = offsets.map((offset) => offset + grid.centreEnu.x);
+  const ys = offsets.map((offset) => offset + grid.centreEnu.y);
+  const areas = new Uint8Array(grid.heights.length);
+  const coast: OsmFeature[] = [];
+  const known = new Set<OsmFeatureKey>();
+  return {
+    offsets,
+    /** Marks one more; false when it is marked already. */
+    add(feature: OsmFeature): boolean {
+      const key = featureKey(feature);
+      if (known.has(key)) return false;
+      known.add(key);
+      if (feature.tags["natural"] === "coastline") coast.push(feature);
+      else {
+        for (const polygon of enuPolygons(feature, frame)) {
+          markPolygon(areas, xs, ys, polygon);
+        }
+      }
+      return true;
+    },
+    mask(): Uint8Array {
+      const sea = seaMask(coastOf(coast, frame), xs, ys);
+      return sea?.map((isSea, i) => isSea | areas[i]!) ?? areas;
+    },
+  };
+}
+
+/**
+ * Makes a leveller. Its result is `grid` with the ground under the open water
+ * lowered or left as it is, and the land untouched: THE SAME OBJECT when no
+ * height changes, so a caller can tell. Hand in the raw grid each time.
+ *
+ * IT REMEMBERS THE WATER IT HAS MARKED, because a map arrives cell by cell and
+ * the areas of an archipelago take half a second to put together. Water that
+ * is no longer handed in stays level until the grid lies elsewhere.
+ */
+export function createLevelWater(): LevelWater {
+  let place: string | undefined;
+  let marks: ReturnType<typeof waterMarks>;
+  let last: { from: HeightfieldData; to: HeightfieldData } | undefined;
+  return (grid, frame, water) => {
+    if (!grid.hasData) return grid;
+    const here = placeOf(grid, frame);
+    if (here !== place) {
+      place = here;
+      marks = waterMarks(grid, frame);
+      last = undefined;
+    }
+    for (const feature of water) {
+      if (marks.add(feature)) last = undefined;
+    }
+    if (last?.from !== grid) {
+      const heights = opened(grid.heights, marks.mask(), marks.offsets);
+      const isSame = heights.every((height, i) => height === grid.heights[i]);
+      last = { from: grid, to: isSame ? grid : { ...grid, heights } };
+    }
+    return last.to;
+  };
+}
+
+/**
+ * The posts in the water within `rounds` steps through it of a change of
+ * height. ALL OTHERS STAY: around them it is level already, as nearly
+ * everywhere at sea.
+ */
+function unevenPosts(
+  heights: Float32Array,
+  mask: Uint8Array,
+  side: number,
+  rounds: number,
+): number[] {
+  const near = (post: number): number[] => {
+    const col = post % side;
+    const found: number[] = [];
+    for (const row of [post - side, post, post + side]) {
+      for (const at of [row - 1, row, row + 1]) {
+        if (mask[at] === 1 && Math.abs((at % side) - col) <= 1) found.push(at);
+      }
+    }
+    return found;
+  };
+  const taken = new Uint8Array(mask.length);
+  let front: number[] = [];
+  for (let post = 0; post < mask.length; post += 1) {
+    if (mask[post] !== 1) continue;
+    const height = heights[post];
+    if (near(post).every((at) => heights[at] === height)) continue;
+    taken[post] = 1;
+    front.push(post);
+  }
+  const posts = [...front];
+  for (let round = 0; round <= rounds; round += 1) {
+    const next: number[] = [];
+    for (const at of front.flatMap(near)) {
+      if (taken[at] === 1) continue;
+      taken[at] = 1;
+      next.push(at);
+    }
+    for (const at of next) posts.push(at);
+    front = next;
+  }
+  return posts;
+}
+
+/**
+ * The heights with every hump in the water cut off: first each post takes the
+ * lowest height within reach, then the highest of those within reach. What
+ * only falls or only rises comes back, what stands between two lower waters
+ * does not (a grey opening). The steps go through the water alone, so a dam
+ * parts what lies on its two sides.
+ */
+function opened(
+  heights: Float32Array,
+  mask: Uint8Array,
+  offsets: Float64Array,
+): Float32Array {
+  const side = offsets.length;
+  const gaps = offsets.slice(1).map((offset, i) => offset - offsets[i]!);
+  const spacing = Math.min(...gaps);
+  const rounds = Math.round(REACH_M / spacing);
+  const posts = unevenPosts(heights, mask, side, rounds);
+  /** In how many rounds a step over the gap behind line `i` is taken once. */
+  const every = gaps.map((gap) => Math.round(gap / spacing));
+  const step = (
+    from: Float32Array,
+    round: number,
+    isBetter: (a: number, b: number) => boolean,
+  ): Float32Array => {
+    const to = from.slice();
+    /** The first and last line a post on line `i` can step to. */
+    const first = (i: number) =>
+      i > 0 && round % every[i - 1]! === 0 ? i - 1 : i;
+    const last = (i: number) =>
+      i < side - 1 && round % every[i]! === 0 ? i + 1 : i;
+    for (const post of posts) {
+      const col = post % side;
+      const row = (post - col) / side;
+      let best = from[post]!;
+      const [west, east] = [first(col), last(col)];
+      for (let y = first(row), north = last(row); y <= north; y += 1) {
+        for (let x = west; x <= east; x += 1) {
+          const at = y * side + x;
+          if (mask[at] === 1 && isBetter(from[at]!, best)) best = from[at]!;
+        }
+      }
+      to[post] = best;
+    }
+    return to;
+  };
+  let now = heights;
+  for (let round = 1; round <= rounds; round += 1) {
+    now = step(now, round, (a, b) => a < b);
+  }
+  // BACK IN THE OPPOSITE ORDER, or a post could end higher than it was.
+  for (let round = rounds; round >= 1; round -= 1) {
+    now = step(now, round, (a, b) => a > b);
+  }
+  return now;
+}

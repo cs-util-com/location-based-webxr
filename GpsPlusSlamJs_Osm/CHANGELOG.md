@@ -30,9 +30,24 @@
   with no roof mapped they all ended in a flat lid. Now the mapped roofs around
   decide, within 200 m or, when there are too few, 600 m
   (`RoofscapeParams.tallLimitM`, `wideRadiusM`). New York and Barcelona stay flat.
+- **The ground is level under open water** (`city`): `loadCityData` delivers its
+  heights without the humps that bridges leave in rivers. A caller with its own
+  grid uses `createLevelWater` and `openWaterAmong` (`mesh`).
+- **The open sea is painted as water** (`mesh`): `buildGroundTint` reads the
+  coast line. Areas below the ground no longer paint it.
+- **Open water with a negative `layer` is at the surface** (`model`), unless a
+  tunnel, a cover or a cellar lies over it. Ratings of such water become 0.
+
+- **A bridge keeps 4.5 m of air over a street or track** (`mesh`) and comes down
+  on both sides by the slope of its way. A caller that builds cell by cell hands
+  the streets of the other cells to `withBridgeDecks` too.
 
 ### Added
 
+- **Tunnels have mouths** (`mesh`): a gate with a dark opening where a road or
+  track goes into a slope or under a house, a dark ramp on flat ground.
+- **High bridges stand on pillars** (`mesh`): invented ones about every 30 m, in
+  the chunks of the roads, never on a street, a track or in a house.
 - **Railway tracks are drawn** (`mesh`): `buildCity` with roads also draws the
   tracks in use above the ground, a ballast bed with two rails, a tram's rails
   in the street, in the chunks of the roads. `roads: { tracks: false }` leaves

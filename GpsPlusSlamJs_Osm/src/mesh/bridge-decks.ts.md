@@ -15,7 +15,7 @@ ground's height where it leaves the land and runs straight in between.
   Returns `ground` itself when it is flat, has decks already, or there is no
   bridge.
 - `waysAtBridges(features)` - the bridge ways, the raised ways (`layer` above 0),
-  every way that shares a node with one or lies within 60 m behind it along the
+  every way that shares a node with one or lies within 120 m behind it along the
   ways, and the mapped outlines: all that decides how the decks lie.
 - `bridgeWaysBeyond(cells)` - reads every cell's `waysAtBridges` once and
   returns `(atOwn, isKnown?) => ways`: those of the other cells that belong to a bridge of
@@ -42,12 +42,13 @@ ground's height where it leaves the land and runs straight in between.
 2. **It is held** at the ground at every node where another road or track
    joins, or a square at ground level. At a joint with a way it is held higher
    where the ways there prove the ground too low
-   ([`bridge-ramps.ts`](bridge-ramps.ts.md)). Stairs are never part of a
+   ([`bridge-ramps.ts`](bridge-ramps.ts.md)) or the bridge needs room over a
+   street ([`bridge-clearance.ts`](bridge-clearance.ts.md)). Stairs are never part of a
    deck and do not hold it, also with a `bridge` tag: they climb to it from the
    quay. They stay on the ground.
 3. **Every other node** takes the height a straight line between its
-   neighbours has there, or the ground's where that is higher: a string pulled
-   tight over the ground.
+   neighbours has there, or the ground's where that is higher, or what a street
+   under it needs: a string pulled tight over the ground.
 4. An end nothing leads to stays level with the rest. A deck nothing leads to
    at all is held at its own ends; one without ends, a closed loop, stays on
    the ground.
@@ -82,8 +83,8 @@ that road. See the
 
 ## Invariants & assumptions
 
-- **Nothing is invented**: no pier, no arch, no clearance per `layer`. Two
-  bridges over each other lie as their own ends say.
+- **Two bridges over each other** lie as their own ends say: only what is on land
+  under a bridge asks for room.
 - **Never under the ground**, so nothing is drawn lower than without a deck.
 - **A road that is no part of a deck does not change**, but for the ways right
   behind its ends (`bridge-ramps.ts`).

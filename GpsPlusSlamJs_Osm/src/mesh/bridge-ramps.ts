@@ -32,7 +32,7 @@ import {
   type EnuPoint,
 } from "./enu.js";
 import type { DeckCorner, GroundHeights, HeightAt } from "./ground-for.js";
-import { MeshBuilder } from "./mesh-data.js";
+import { MeshBuilder, type MeshData } from "./mesh-data.js";
 import { isMonorail } from "./rail-tracks.js";
 
 type Way = Extract<OsmFeature, { type: "way" }>;
@@ -45,9 +45,9 @@ const SOURCE_REACH_M = 20;
 
 /**
  * How far along the ways a bridge can raise one, for what other cells have to
- * hand over, metres: the farthest node raised in eight cities is at 51 m.
+ * hand over, metres: a track comes down 4.5 m over a street in 113 m.
  */
-const RAMP_REACH_M = 60;
+const RAMP_REACH_M = 120;
 
 /** Less than this over the ground is no ramp, metres. */
 const LEAST_RISE_M = 0.05;
@@ -58,14 +58,21 @@ const WALL_SINK_M = 0.5;
 /** The ways that people walk or ride: they may be as steep as a hill. */
 const PATHS = new Set(["footway", "path", "cycleway", "bridleway"]);
 
+/** Whether only people on foot or a cycle use the way. */
+export const isPath = ({ tags }: Way): boolean =>
+  PATHS.has(tags["highway"] ?? "");
+
 /**
  * The most a way loses per metre: sources and the sweep behind each number
  * are in `bridge-ramps.ts.md`. Undefined for a way that says nothing: a
- * funicular climbs like stairs, and a monorail's beam is no ground.
+ * funicular and a rack railway climb like stairs, and a monorail's beam is no
+ * ground.
  */
 function slopeOf(way: Way): number | undefined {
-  const { railway, highway } = way.tags;
-  if (isMonorail(way) || railway === "funicular") return undefined;
+  const { railway, highway, rack = "no" } = way.tags;
+  if (isMonorail(way) || railway === "funicular" || rack !== "no") {
+    return undefined;
+  }
   if (railway === "tram") return 0.08;
   if (highway === undefined) return 0.04;
   return PATHS.has(highway) ? 0.25 : 0.15;
@@ -88,6 +95,12 @@ interface Step {
   readonly length: number;
   readonly slope: number;
   readonly isDeck: boolean;
+}
+
+/** A node of a deck, and how high it must lie to leave the way under it free. */
+export interface Clearance {
+  readonly at: LatLng;
+  readonly height: number;
 }
 
 export interface Ramp {
@@ -174,9 +187,10 @@ export function rampsAt(
   ways: readonly Way[],
   isDeck: (way: Way) => boolean,
   { frame, groundHeightM }: { frame: EnuFrame; groundHeightM: HeightAt },
+  clear: readonly Clearance[] = [],
 ): { readonly leastAt: (p: LatLng) => number; readonly ramps: Ramp[] } {
-  // TWICE THE REACH: a ramp cut off there would end in a step.
-  const at = waysByNode(ways, nearTo(joints, 2 * RAMP_REACH_M));
+  const seeds = [...joints, ...clear.map(({ at }) => at)];
+  const at = waysByNode(ways, nearTo(seeds));
   const nodes = new Map<string, Place>();
   /** The nodes whose ways are not read yet. */
   const closed = new Map<Place, string>();
@@ -240,6 +254,12 @@ export function rampsAt(
 
   const lifted = placesNear(joints.map(nodeAt), nextOf);
   for (const place of lifted) place.least = place.ground;
+  for (const { at: position, height } of clear) {
+    const node = nodeAt(position);
+    if (height <= node.least) continue;
+    node.least = height;
+    lifted.push(node);
+  }
   for (const from of lifted) {
     for (const { to, length, slope } of nextOf(from)) {
       const height = from.least - slope * length;
@@ -389,6 +409,22 @@ export function wallsOf(
   return walls;
 }
 
+/** Upright walls as one mesh, each seen from its outer side. */
+export function wallMesh(walls: Iterable<readonly DeckCorner[]>): MeshData {
+  const builder = new MeshBuilder();
+  for (const wall of walls) {
+    const [a, b] = wall as Wall;
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const [east, north] = [(b.y - a.y) / length, (a.x - b.x) / length];
+    const corners = wall.map(({ x, y, height }) =>
+      builder.vertex(x, height, y, east, 0, north),
+    );
+    builder.triangle(corners[0]!, corners[1]!, corners[2]!);
+    builder.triangle(corners[0]!, corners[2]!, corners[3]!);
+  }
+  return builder.build();
+}
+
 /** The walls under the ramps among `features`, one mesh per way. */
 export function buildRampWalls(
   features: Iterable<OsmFeature>,
@@ -396,18 +432,8 @@ export function buildRampWalls(
 ): BridgeSurface[] {
   return [...features].flatMap((feature): BridgeSurface[] => {
     const walls = wallsFor?.(feature) ?? [];
-    if (walls.length === 0) return [];
-    const builder = new MeshBuilder();
-    for (const wall of walls) {
-      const [a, b] = wall as Wall;
-      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      const [east, north] = [(b.y - a.y) / length, (a.x - b.x) / length];
-      const corners = wall.map(({ x, y, height }) =>
-        builder.vertex(x, height, y, east, 0, north),
-      );
-      builder.triangle(corners[0]!, corners[1]!, corners[2]!);
-      builder.triangle(corners[0]!, corners[2]!, corners[3]!);
-    }
-    return [{ feature: featureKey(feature), mesh: builder.build() }];
+    return walls.length === 0
+      ? []
+      : [{ feature: featureKey(feature), mesh: wallMesh(walls) }];
   });
 }

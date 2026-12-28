@@ -409,6 +409,57 @@ describe("loadCityData", () => {
     expect(last?.ground.groundHeightM?.(LUCERNE)).toBeCloseTo(435, 3);
   });
 
+  // WHY: the heights hold bridges as ridges of ground. A loader that samples
+  // its own grid must level the water like every other, or the same bridge
+  // climbs a hill in one app and not in the next.
+  it("levels the ground under the water its tiles bring", async () => {
+    const plan = cityDataPlan(LUCERNE, { heights: RELIEF });
+    const source = fakeSource();
+    const [south, west, north, east] = [
+      LUCERNE.lat - 0.004,
+      LUCERNE.lng - 0.006,
+      LUCERNE.lat + 0.004,
+      LUCERNE.lng + 0.006,
+    ];
+    const lake: OsmFeature = {
+      type: "way",
+      id: 9_000,
+      tags: { natural: "water" },
+      geometry: [
+        { lat: south, lng: west },
+        { lat: south, lng: east },
+        { lat: north, lng: east },
+        { lat: north, lng: west },
+        { lat: south, lng: west },
+      ],
+    };
+    /** Tiles with a ridge of 30 m in every sixteenth column of pixels. */
+    const ridged = flatTile(435);
+    const ridge = flatTile(465);
+    for (let i = 0; i < ridged.data.length; i += 4) {
+      if ((i / 4) % 16 !== 0) continue;
+      ridged.data.set(ridge.data.subarray(i, i + 4), i);
+    }
+    const { delivered } = await run(plan, {
+      source: {
+        ...source,
+        fetchTile: async (tile, options) => {
+          const result = await source.fetchTile(tile, options);
+          return { ...result, features: [...result.features, lake] };
+        },
+      },
+      heightFetch: fakeHeights().fetch,
+      decodePng: () => Promise.resolve(ridged),
+    });
+    const heightAt = delivered.at(-1)!.ground.groundHeightM!;
+    const across = (lat: number) =>
+      Array.from({ length: 60 }, (_, i) =>
+        heightAt({ lat, lng: west + 0.0005 + (i / 60) * 0.011 }),
+      );
+    expect(Math.max(...across(LUCERNE.lat))).toBeCloseTo(435, 1);
+    expect(Math.max(...across(north + 0.001))).toBeGreaterThan(450);
+  });
+
   it("delivers the city after the first ring, then again with the rest (as OsmDemo draws its first ring first)", async () => {
     const plan = multiTilePlan();
     const firstTiles = plan.rings[0]?.tiles ?? [];

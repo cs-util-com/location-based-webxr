@@ -19,7 +19,9 @@ union, and two runtime guards. No behaviour.
   the `cell`, the `buildKey`, the choices it was built with, and its
   `CityPlacement` (`frameOrigin`, `referenceHeightM`), so the page can move an
   old part into the present frame.
-- `DrawnCityKeys` - the builds the page draws, sent with every request.
+- `DrawnCityKeys` - the builds the page draws, sent with every request, and the
+  version of the heights its ground has. `DrawnHeights` is the answer when those
+  are not the ones the city stands on.
 - `CityUpdate` - what a reply changes: at most one `part` or one `failed`
   build, the `cells` of the city in order, how many are still `owed`, and the
   `ground` paint and the border `squares` when their key changed.

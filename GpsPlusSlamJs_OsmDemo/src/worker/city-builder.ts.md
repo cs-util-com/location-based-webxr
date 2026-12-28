@@ -60,6 +60,11 @@ repaint of the ground and the squares at the cells' edges.
   again. The cells behind it are planned without it and draw the ground it
   shared with them. Every reply lists the excluded cells still in view in
   `failedCells` so the page can retain their old parts even after a lost reply.
+- **The water of the held cells is levelled before any key is made**
+  ([`ground-level.ts`](ground-level.ts.md)). A part's key holds the stamp of the
+  water in its own cell, not of the whole grid, so a river that comes with
+  another cell builds nothing again here. The reply carries the heights
+  (`CityUpdate.heights`) when the page names others.
 - **The ground paint is one picture.** Over the seven cells where the ground
   reaches past them, so it stays while the user walks about the cell and the
   visited cells do not make its texels coarser; their ground beyond it keeps
@@ -91,7 +96,8 @@ repaint of the ground and the squares at the cells' edges.
   ways the planned cells know of its bridges (`bridgeWaysBeyond`), also those that run beside them, so the deck
   is level while the far bank is missing and is built again when it arrives. A
   cell without a bridge gets those that raise one of its ways. So
-  are the streets of other cells under its bridges (`streetsBeyond`).
+  are the streets of other cells under its bridges and under those it gets
+  (`streetsBeyond`), since they lift a bridge.
 - The planned cells' features are kept by key until the cell leaves the plan or
   its file changes.
 

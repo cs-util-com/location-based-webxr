@@ -61,6 +61,8 @@ export interface TerrainState {
    * field was never sampled through.
    */
   readonly demSourceId: string;
+  /** Which heights `field` holds (`DrawnCityKeys.heights`). */
+  readonly heightsVersion?: number | undefined;
   /**
    * Which member of the composition served, as position counts — the worker's
    * snapshot of the provider's cumulative stats at this load.
