@@ -103,7 +103,6 @@ const PAGE_HTML = `
       <span class="chip" data-ref="fileChip" hidden></span>
       <span class="chip" data-ref="gpuChip" hidden></span>
       <button type="button" class="btn btn--small btn--quiet" data-ref="logBtn" hidden>Copy log</button>
-      <button type="button" class="btn btn--small btn--quiet" data-ref="lastLogBtn" hidden>Copy the last run's log</button>
     </div>
     <p class="top-local">${LOCK} Everything happens on this device. Nothing is uploaded.</p>
   </header>
@@ -308,10 +307,8 @@ export interface PageEnvironment {
    *  or from its start; with `version`, the walk in that version. Absent
    *  (a practice run), "Look at it" opens the closer look instead. */
   readonly viewer?: (stretch: number | null, version?: VersionName) => string;
-  /** The run's log (`run-log.ts`), copied by "Copy log"; `previous` is the
-   *  log of the last run before the page opened, offered beside it. Absent, neither
-   *  button shows. */
-  readonly log?: Pick<RunLog, "text" | "previous" | "hasRun">;
+  /** The live run and the logs stored when the page opened. */
+  readonly log?: Pick<RunLog, "text" | "kept" | "hasRun">;
 }
 
 /** What the page needs of its store (`createTrainerPageStore` provides it). */
@@ -360,7 +357,6 @@ export function mountSplatTrainerPage(
     fileChip: ref("fileChip"),
     gpuChip: ref("gpuChip"),
     logBtn: ref<HTMLButtonElement>("logBtn"),
-    lastLogBtn: ref<HTMLButtonElement>("lastLogBtn"),
     drop: ref("drop"),
     chooseBtn: ref<HTMLButtonElement>("chooseBtn"),
     fileInput: ref<HTMLInputElement>("fileInput"),
@@ -1192,8 +1188,8 @@ export function mountSplatTrainerPage(
 
     const logs = env.log;
     els.logBtn.hidden =
-      logs === undefined || (phase === "start" && !logs.hasRun());
-    els.lastLogBtn.hidden = (logs?.previous ?? null) === null;
+      logs === undefined ||
+      (phase !== "reading" && !logs.hasRun() && logs.kept.length === 0);
 
     const reading = phase === "reading";
     els.chooseBtn.disabled = reading;
@@ -1338,12 +1334,16 @@ export function mountSplatTrainerPage(
     }
     copy(b, env.win.location.href, "Link copied", "Could not copy the link");
   });
-  const copyLog = (b: HTMLButtonElement, text: string): void =>
-    copy(b, text, "Log copied", "Could not copy the log");
-  on(els.logBtn, "click", () => copyLog(els.logBtn, env.log?.text() ?? ""));
-  on(els.lastLogBtn, "click", () =>
-    copyLog(els.lastLogBtn, env.log?.previous ?? ""),
-  );
+  on(els.logBtn, "click", () => {
+    const { log } = env;
+    if (log === undefined) return;
+    const logs = log.kept.map(
+      (text, i, all) =>
+        `--- an earlier log, ${String(i + 1)} of ${String(all.length)} ---\n${text}`,
+    );
+    if (log.hasRun()) logs.unshift(log.text());
+    copy(els.logBtn, logs.join("\n\n"), "Log copied", "Could not copy the log");
+  });
   on(els.modal, "click", (e) => {
     const b = (e.target as Element).closest<HTMLElement>("[data-act]");
     const act = b?.dataset.act;

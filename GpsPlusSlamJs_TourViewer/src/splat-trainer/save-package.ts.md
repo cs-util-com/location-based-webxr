@@ -26,8 +26,9 @@ placeholder ones. The names, the version and the manifest's type are in
 - Internal, not exported: `packageManifest(state, splats) ->
 PackageManifest`. Only stretches that go into the file are listed
   (`windowsInFile`); `marked` is true for anything not good.
-- `buildPackage(state, splats) -> Promise<Blob>` - packs with the
-  framework's `packFilesAsZip`.
+- `buildPackage(state, splats, logText?) -> Promise<Blob>` packs with the
+  framework's `packFilesAsZip`. Nonempty text becomes `run-log.txt` in UTF-8.
+  The caller supplies only the current run with names removed.
 - `partsToLookAt(state, splats, look) -> SplatParts | null` - the same
   unpacked, for the viewer page: the manifest and the stretches' own Blobs, so
   nothing is copied. Null when the stretch numbered `look`, where it is
@@ -52,11 +53,13 @@ PackageManifest`. Only stretches that go into the file are listed
 take the splats of both versions (`SplatTables`) and use, with its numbers, the
 one `keptVersion` names: the first until the person keeps the sharper one.
 `version` shows the whole walk in that version, kept or not; a stretch without a
-sharper one in its first.
+sharper one in its first. Each PLY has its own `version` and `positions`
+in the manifest. Results without correction information use `recorded`.
 
 ## Tests
 
-`save-package.test.ts` holds what the viewer is handed to the saved walk, and
+`sharper-store.test.ts` checks a walk with both versions in one file.
+`save-package.test.ts` checks the optional log at packing time and holds what the viewer is handed to the saved walk, and
 takes made-up recordings through the reader, the
 plan, the job, the worker's training with a stand-in for Splat.js that draws
 a splat at each camera, the crop and the save, and reads the file back: the

@@ -90,7 +90,9 @@ function packageManifest(
           },
     line: state.recording?.line ?? null,
     stretches: windows.map((w) => {
-      const { metrics, judgement } = resultOf(w, versionOf(w));
+      const version = versionOf(w);
+      const { metrics, judgement } = resultOf(w, version);
+      const hasSplat = splatOf(splats, w, version) !== undefined;
       return {
         number: stretchNo(w),
         // As fine as the line's metres, so that each point of the line falls
@@ -104,10 +106,13 @@ function packageManifest(
         reasons: judgement?.reasons ?? [],
         atCameraDb: metrics?.atCameraDb ?? null,
         heldOutDb: metrics?.heldOutDb ?? null,
-        splat:
-          splatOf(splats, w, versionOf(w)) === undefined
-            ? null
-            : stretchPath(stretchNo(w)),
+        ...(hasSplat
+          ? {
+              splat: stretchPath(stretchNo(w)),
+              version,
+              positions: metrics?.positions ?? "recorded",
+            }
+          : { splat: null }),
       };
     }),
   };
@@ -150,6 +155,7 @@ export function partsToLookAt(
 export function buildPackage(
   state: TrainerPageState,
   splats: SplatTables,
+  logText?: string,
 ): Promise<Blob> {
   const entries: ZipEntryInput[] = [
     {
@@ -159,6 +165,9 @@ export function buildPackage(
       data: `${JSON.stringify(packageManifest(state, splats))}\n`,
     },
   ];
+  if (logText !== undefined && logText !== "") {
+    entries.push({ path: "run-log.txt", data: logText });
+  }
   for (const w of windowsInFile(state)) {
     const ply = splatOf(splats, w);
     if (ply !== undefined) {

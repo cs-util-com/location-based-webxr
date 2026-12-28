@@ -10,10 +10,14 @@ stopped it and what came out.
 
 ## Public API
 
-- `createRunRecorder({ log, now, settings, battery, guard, hasWakeLock })`:
+- `createRunRecorder({ log, now, date, search, settings, battery, guard, hasWakeLock })`:
   - `reader(read)` - a reader that begins a new log and writes the zip's
     size, the time it took, the photos and depth readings, or why the
-    recording was refused.
+    recording was refused. Each read starts with the local date and time
+    from `date()`, including the UTC offset, then the trainer switches from
+    `search` or `none`. Only trainer, positions and phone settings are logged.
+    Values are decoded before `withoutNames`. A file or address hides the
+    whole value, and free text is redacted.
   - `planner(plan)` - a planner that writes how many stretches there are and
     how many photos the thinning left out, or why planning failed (the error
     goes on to the caller).
@@ -93,7 +97,7 @@ lines begin with "stretch N sharper".
 
 ## Tests
 
-`run-recorder.test.ts`: the settings of both profiles; names taken out and
+`run-recorder.test.ts` checks run dates, switch redaction, the settings of both profiles; names taken out and
 words kept; the recording's lines, read, refused and thrown, without its
 name; the cause in brackets kept and the folders left out; a planner that
 throws; a whole stretch line by line; the stage and last step at every

@@ -21,10 +21,9 @@ dialog is open.
     `viewer(stretch, version?)` is the address of the viewer page
     (`src/splat-viewer/`) for the whole walk; without it (a practice run, a
     browser without a channel between tabs) "Look at it" opens the closer look
-    instead. `log` is the run's log (`run-log.ts`): "Copy log" copies its text
-    as it is at the tap, from the read of a recording on, and "Copy the last
-    run's log" the one of the last run before the page opened. Neither shows
-    without `log`.
+    instead. "Copy log" copies the live text at the tap if a run has begun,
+    followed by every entry of `log.kept` under numbered headings, newest
+    first. It stays hidden without a live or stored run.
 
 ## States it shows
 
@@ -72,6 +71,8 @@ dialog is open.
   the click's user activation).
 
 ## Tests
+
+`trainer-page.test.ts` checks visibility and clipboard order before and during a run.
 
 `trainer-page.test.ts` and `sharper-page.test.ts` (jsdom), and
 `playwright-tests/splat-trainer.spec.js` in a browser, including the layout of

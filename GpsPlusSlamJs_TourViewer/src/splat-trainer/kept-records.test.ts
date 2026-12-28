@@ -32,6 +32,16 @@ const judgeJob = (value: unknown) =>
   judgeRecord(JSON.stringify(value), JOB_READERS).kind;
 
 describe("judgeRecord", () => {
+  // A stored result can supply the positions in a saved file, even after a reload.
+  it("checks positions when present and accepts earlier measurements", () => {
+    const metrics = { atCameraDb: 20, heldOutDb: null, photosUsed: 3 };
+    for (const positions of [undefined, "recorded", "corrected", "other", 1]) {
+      expect(
+        judgeStretch({ ...stretch, metrics: { ...metrics, positions } }),
+      ).toBe(positions === "other" || positions === 1 ? "damaged" : "ok");
+    }
+  });
+
   // Why this test matters: a record the page wrote itself must come back
   // as it was, or every finished stretch is trained again.
   it("reads back a whole record, and keeps fields it does not know", () => {

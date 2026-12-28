@@ -33,9 +33,9 @@ export interface LogLine {
 export interface RunLog {
   /** A line about the page or the device: every run's log opens with it. */
   fact(text: string): void;
-  /** Starts a run: the log is emptied but for the facts, and with it this
-   *  page's stored log. Those of other pages stay. */
-  begin(): void;
+  /** Starts this page's log with this run's header and the shared facts.
+   *  The stored logs of other pages stay. */
+  begin(header?: readonly string[]): void;
   /** `keep`: it stays when the log is cut, as a fact does, but is of this run
    *  only. */
   line(text: string, keep?: boolean): LogLine;
@@ -177,10 +177,11 @@ export function createRunLog(deps: {
       push(text, true);
       store();
     },
-    begin() {
+    begin(header = []) {
       startedAt = deps.now();
       begun = true;
       lines = [];
+      for (const line of header) push(line, true);
       for (const f of facts) push(f, true);
       if (storage === null) pushNoCopy();
       store();

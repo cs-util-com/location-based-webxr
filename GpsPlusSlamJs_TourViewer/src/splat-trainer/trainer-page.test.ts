@@ -1034,7 +1034,6 @@ describe("the picture while the walk is computed", () => {
  */
 describe("the run's log", () => {
   const LOG = '[data-ref="logBtn"]';
-  const LAST = '[data-ref="lastLogBtn"]';
   const clipboard = () => {
     const writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal("navigator", { clipboard: { writeText } });
@@ -1047,7 +1046,10 @@ describe("the run's log", () => {
   it("is not offered without a log, nor before there is a run", () => {
     const { q } = mount(storeAt(2, "gpu"));
     expect(q(LOG).hidden).toBe(true);
-    expect(q(LAST).hidden).toBe(true);
+    // A second log button makes it unclear which runs will be copied.
+    expect(
+      document.querySelectorAll('button[data-ref$="LogBtn"]'),
+    ).toHaveLength(0);
     mounted?.dispose();
     const fresh = configureStore({
       reducer: trainerPageReducer,
@@ -1055,7 +1057,7 @@ describe("the run's log", () => {
     });
     const start = mount(fresh, false, undefined, {
       text: () => "0:00 a fact",
-      previous: null,
+      kept: [],
       hasRun: () => false,
     });
     expect(start.q(LOG).hidden).toBe(true);
@@ -1069,7 +1071,7 @@ describe("the run's log", () => {
     const { q } = mount(storeAt(2, "gpu"), false, undefined, {
       ...RAN,
       text: () => text,
-      previous: null,
+      kept: [],
     });
     text = "0:00 reading\n1:00 stretch 1";
     q(LOG).click();
@@ -1085,29 +1087,55 @@ describe("the run's log", () => {
     const { q, store } = mount(storeAt(2, "gpu"), false, undefined, {
       ...RAN,
       text: () => "0:00 stretch 1 failed",
-      previous: null,
+      kept: [],
     });
     store.dispatch(A.anotherRecordingChosen());
     expect(store.getState().phase).toBe("start");
     expect(q(LOG).hidden).toBe(false);
   });
 
-  it("offers the last run's log beside it", async () => {
-    const writeText = clipboard();
-    const { q } = mount(storeAt(2, "gpu"), false, undefined, {
-      ...RAN,
-      text: () => "now",
-      previous: "0:00 the run that died",
+  // A crash can leave several tabs' logs and no live run to copy.
+  it.each([false, true])(
+    "copies all earlier logs with a live run %s",
+    async (begun) => {
+      const writeText = clipboard();
+      const store = configureStore({
+        reducer: trainerPageReducer,
+        preloadedState: initialTrainerPageState("gpu"),
+      });
+      const { q } = mount(store, false, undefined, {
+        hasRun: () => begun,
+        text: () => (begun ? "now" : "device facts"),
+        kept: ["newer", "older"],
+      });
+      expect(q(LOG).hidden).toBe(false);
+      q(LOG).click();
+      await vi.waitFor(() => expect(q(LOG).textContent).toBe("Log copied"));
+      expect(writeText).toHaveBeenCalledWith(
+        (begun ? "now\n\n" : "") +
+          "--- an earlier log, 1 of 2 ---\nnewer\n\n--- an earlier log, 2 of 2 ---\nolder",
+      );
+    },
+  );
+
+  // A blocked browser has device facts but may have no run to share.
+  it("hides the button without any run on a browser without WebGPU", () => {
+    const store = configureStore({
+      reducer: trainerPageReducer,
+      preloadedState: initialTrainerPageState("gpu"),
     });
-    expect(q(LAST).hidden).toBe(false);
-    expect(q(LAST).textContent).toBe("Copy the last run's log");
-    q(LAST).click();
-    await vi.waitFor(() => expect(q(LAST).textContent).toBe("Log copied"));
-    expect(writeText).toHaveBeenCalledWith("0:00 the run that died");
+    store.dispatch(A.probeFinished("no-webgpu"));
+    expect(
+      mount(store, false, undefined, {
+        text: () => "device",
+        kept: [],
+        hasRun: () => false,
+      }).q(LOG).hidden,
+    ).toBe(true);
   });
 
   it("is offered where the browser has no WebGPU", () => {
-    const log = { text: () => "a fact", previous: "old", hasRun: () => false };
+    const log = { text: () => "a fact", kept: ["old"], hasRun: () => false };
     const noGpu = configureStore({
       reducer: trainerPageReducer,
       preloadedState: initialTrainerPageState("gpu"),

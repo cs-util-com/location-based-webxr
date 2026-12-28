@@ -30,6 +30,21 @@ function setup(storage: LogStorage | null = fakeStorage()) {
 }
 
 describe("createRunLog", () => {
+  // Long runs need their own start details even after the oldest lines go.
+  it("keeps the run header before facts until the next run", () => {
+    const { log, open } = setup();
+    log.fact("device");
+    log.begin(["start", "switches"]);
+    for (let i = 0; i < RUN_LOG_LINES; i++) log.line("step");
+    expect(open().previous?.split("\n").slice(0, 3)).toEqual([
+      "0:00 start",
+      "0:00 switches",
+      "0:00 device",
+    ]);
+    log.begin();
+    expect(log.text()).toBe("0:00 device");
+  });
+
   it("writes each line with the time since the run began, the facts first", () => {
     const { log, at } = setup();
     log.fact("device: a phone");
