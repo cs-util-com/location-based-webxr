@@ -41,7 +41,7 @@ export function nameOf(name: PointName | LimbName): string {
 }
 const useOf = (name: PointName): string => PARTS[name.replace(/[RL]$/, "")]![1];
 
-export interface Choice {
+interface Choice {
   readonly setting: keyof LimbSettings;
   readonly asks: string;
   readonly options: readonly {

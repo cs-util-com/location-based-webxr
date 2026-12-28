@@ -28,7 +28,7 @@ export const MOST_BONES = 4;
 
 /** Over which way one bone's share goes over into the next, part of the
  *  height. */
-export const SEAM = 0.06;
+const SEAM = 0.06;
 
 /** A point of the picture, held by the triangle it lies in. */
 interface Pinned {

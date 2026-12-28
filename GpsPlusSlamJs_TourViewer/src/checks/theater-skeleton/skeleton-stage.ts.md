@@ -7,7 +7,6 @@ What is drawn in 3D: the still figure, its copies, and the ring at the feet of t
 ## Public API
 
 - `createSkeletonStage(canvas) -> SkeletonStage`: `show(look)`, `wear(built)`, `resize(size)`, `frame(now)`, `ring()`. Throws when the browser draws no 3D.
-- `isInView(view, size, at, aspect)`: with room for an arm that reaches out.
 
 ## Invariants & assumptions
 

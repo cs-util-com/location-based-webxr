@@ -7,7 +7,7 @@ One connected mesh over a figure's picture, and how much of each bone's movement
 ## Public API
 
 - `createSkin(ground, skeleton, seam = SEAM) -> FigureSkin`: places, triangles, up to four bones with their shares for each point, what slides in a turn, and `soles`, the lowest places of the figure.
-- `BONE`, `BONES`, `MOST_BONES`: the numbers of the bones. `SEAM`: how softly one bone goes over into the next. Nothing throws.
+- `BONE`, `BONES`, `MOST_BONES`: the numbers of the bones. Nothing throws.
 
 ## Invariants & assumptions
 

@@ -39,7 +39,7 @@ const sideOf = (name: PointName): "left" | "right" =>
 const colourOf = (name: PointName | LimbName): string =>
   name.endsWith("R") ? "right" : name.endsWith("L") ? "left" : "middle";
 
-export interface OverlayFrame {
+interface OverlayFrame {
   readonly state: SkeletonPageState;
   /** Of the whole screen, what no panel covers. */
   readonly free: Box;
@@ -60,7 +60,7 @@ export interface SkeletonOverlay {
 }
 
 /** Where a point of a skeleton is on the canvas. */
-export const pointPlace = (
+const pointPlace = (
   { points }: Skeleton,
   name: PointName,
   below: number,

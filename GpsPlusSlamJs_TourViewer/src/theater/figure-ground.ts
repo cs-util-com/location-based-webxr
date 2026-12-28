@@ -17,7 +17,7 @@ export interface Ground {
 }
 
 /** Rows of the grid. A gap narrower than one of them is closed. */
-export const GROUND_ROWS = 240;
+const GROUND_ROWS = 240;
 const SOLID = 127;
 
 /** A cell is solid when the pixel in its middle is. */

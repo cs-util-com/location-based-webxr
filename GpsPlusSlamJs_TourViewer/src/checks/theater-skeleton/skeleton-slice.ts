@@ -27,7 +27,7 @@ import {
 } from "./copy-places";
 
 /** Who is on the canvas; its pictures are kept beside the store. */
-export interface ShownFigure {
+interface ShownFigure {
   /** Its skeleton is kept under this. */
   readonly key: string;
   readonly name: string;

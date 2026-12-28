@@ -54,12 +54,7 @@ export interface SkeletonStage {
 }
 
 /** Whether any of a figure with its feet at `at` can be on the screen. */
-export function isInView(
-  view: View,
-  size: Size,
-  at: Place,
-  aspect: number,
-): boolean {
+function isInView(view: View, size: Size, at: Place, aspect: number): boolean {
   const feet = toScreen(view, size, at);
   // An arm reaches out further than the picture is wide.
   const half = (aspect / 2 + 0.35) * view.px;

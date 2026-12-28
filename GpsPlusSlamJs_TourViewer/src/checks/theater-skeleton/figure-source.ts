@@ -19,7 +19,7 @@ import { createSavedCharacters } from "../../theater/saved-characters";
 import type { FigureSheet } from "../../theater/sheet-paint";
 import { DRAWN_FIGURES, DRAWN_SIZE, paintDrawn } from "./drawn-figures";
 
-export interface FoundFigure {
+interface FoundFigure {
   readonly key: string;
   readonly name: string;
   readonly sheet: FigureSheet;

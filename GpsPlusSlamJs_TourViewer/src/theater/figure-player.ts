@@ -34,7 +34,7 @@ import {
 
 /** What a mesh bears: the longest and the shortest that a length in one of
  *  its triangles may become, times its own. */
-export interface Bearable {
+interface Bearable {
   readonly most: number;
   readonly least: number;
 }
@@ -172,7 +172,7 @@ export interface FigureLimits {
   readonly overlaps: Readonly<Record<LimbName, boolean>>;
 }
 
-export interface PoseMoment {
+interface PoseMoment {
   readonly moment: Moment;
   /** How loud it speaks, 0 to 1. */
   readonly loud: number;
