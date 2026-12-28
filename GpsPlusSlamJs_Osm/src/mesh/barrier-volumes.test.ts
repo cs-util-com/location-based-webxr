@@ -167,8 +167,7 @@ describe("buildBarriers", () => {
 
   it("carries the feature key, so a consumer can colour it by its tags", () => {
     // The demo looks the tags up by this key to colour the chunk (barriers
-    // are drawn with the buildings, so they go through `buildingColour` like
-    // everything else).
+    // are drawn with the buildings).
     const volumes = buildBarriers([wall()], { frame: FRAME });
 
     expect(volumes[0]!.feature).toBe("way/1");

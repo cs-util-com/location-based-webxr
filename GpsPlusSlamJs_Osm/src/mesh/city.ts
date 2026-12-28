@@ -19,12 +19,13 @@ import {
   type LatLng,
   type OsmFeature,
   type OsmFeatureKey,
+  type OsmTags,
 } from "../model/osm-feature.js";
 import { barrierColour } from "./barrier-colours.js";
 import { buildBarriers, type BarrierVolume } from "./barrier-volumes.js";
 import {
   seededBuildingColours,
-  type BuildingPalette,
+  type BuildingColours,
 } from "./building-palette.js";
 import { buildBuildings, type BuildingVolume } from "./buildings.js";
 import {
@@ -42,7 +43,7 @@ import {
   type MeshChunk,
 } from "./chunk-meshes.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
-import { buildingColour, roadColour, roofColour } from "./feature-colours.js";
+import { roadColour } from "./feature-colours.js";
 import {
   buildGroundTint,
   type GroundTint,
@@ -155,18 +156,9 @@ export interface CityOptions {
    */
   readonly roads?: boolean | CityRoadOptions;
   /**
-   * Which colours a building without a colour tag takes.
-   * `"seeded"` (default): the warm palette of
-   * `building-palette.ts`, picked per building from its key, its roof by
-   * its shape. `"class"`: `buildingColour` and `roofColour` by tag and
-   * material, the older colours. Colour tags win under both.
-   */
-  readonly palette?: BuildingPalette;
-  /**
    * Every colour the city is painted in (`colour-scheme.ts`).
    * Absent: `DEFAULT_CITY_COLOUR_SCHEME`, today's colours byte for byte.
-   * Under `palette: "class"` a scheme changes everything but the class
-   * colours of buildings. A malformed scheme throws `RangeError`.
+   * A malformed scheme throws `RangeError`.
    */
   readonly colours?: CityColourScheme;
   /**
@@ -312,17 +304,12 @@ export function cityGround(
 
 /** RangeError for options no city can be built with. */
 function requireCityOptions(options: CityOptions): void {
-  const { window, withinM, palette = "seeded" } = options;
+  const { window, withinM } = options;
   if (window === undefined) {
     throw new RangeError("buildCity needs a window (the fetched bbox)");
   }
   if (withinM !== undefined && !(withinM > 0)) {
     throw new RangeError(`withinM must be a positive number, got ${withinM}`);
-  }
-  if (palette !== "seeded" && palette !== "class") {
-    throw new RangeError(
-      `palette must be "seeded" or "class", got ${String(palette)}`,
-    );
   }
 }
 
@@ -337,7 +324,7 @@ export function buildCity(
   plainGround: CityGround,
   options: CityOptions,
 ): City {
-  const { withinM, palette = "seeded" } = options;
+  const { withinM } = options;
   const looks = cityLooks(options);
   const colours = cityColours(options, looks);
   requireCityOptions(options);
@@ -379,12 +366,12 @@ export function buildCity(
     all.map((feature) => [featureKey(feature), feature.tags]),
   );
   // A `building:part` is coloured by its OWN colour tags first and by its
-  // outline's when it has none (`buildingColour`): an untagged part stays the
+  // outline's when it has none: an untagged part stays the
   // colour of the building it belongs to, so an untagged cathedral is not
   // striped, and a part a mapper coloured is drawn that colour. A barrier has
   // no outline and is simply itself.
   //
-  // Under the seeded palette a part passes its OUTLINE's key, so an untagged
+  // A part passes its OUTLINE's key, so an untagged
   // cathedral draws one wall tone and one roof tone across all its parts.
   // The tower rule reads the height of the same building, its tallest volume,
   // so a podium and its tower stay one colour too, also when another build
@@ -399,6 +386,9 @@ export function buildCity(
           latitudeDeg: ground.frame.origin.lat,
         })
       : undefined;
+  // The building's colour for its pieces that have none, for a scheme that
+  // reads the mapped colours as house colours.
+  const colourOfBuilding = buildingColourTags(knownVolumes, tagsByKey);
   const drawn = [
     ...volumes.map((volume) => {
       const tags = tagsByKey.get(volume.feature) ?? {};
@@ -406,23 +396,20 @@ export function buildCity(
         volume.parentFeature === undefined
           ? undefined
           : tagsByKey.get(volume.parentFeature);
-      const paint = (
-        scheme: CityColourScheme,
-      ): { readonly wall: number; readonly roof?: number | undefined } =>
-        palette === "seeded"
-          ? seededBuildingColours(
-              tags,
-              outline,
-              volume.parentFeature ?? volume.feature,
-              drawsPitchedRoof(volume),
-              scheme,
-              tallestByKey.get(volume.parentFeature ?? volume.feature),
-              flatTown,
-            )
-          : {
-              wall: buildingColour(tags, outline),
-              roof: roofColour(tags, outline),
-            };
+      const building = volume.parentFeature ?? volume.feature;
+      const inherited = colourOfBuilding.get(building);
+      const paint = (scheme: CityColourScheme): BuildingColours =>
+        seededBuildingColours(
+          tags,
+          scheme.houseColours && inherited !== undefined
+            ? { ...outline, "building:colour": inherited }
+            : outline,
+          building,
+          drawsPitchedRoof(volume),
+          scheme,
+          tallestByKey.get(building),
+          flatTown,
+        );
       return {
         mesh: volume.mesh,
         fronts: fronts?.get(volume),
@@ -682,6 +669,60 @@ function tallestVolumeByKey(
     tallest.set(k, Math.max(h, tallest.get(k) ?? h));
   }
   return tallest;
+}
+
+/** One coloured piece is the exception it was mapped as; two can be a rule. */
+const MIN_COLOURED_PIECES = 2;
+
+/**
+ * The `building:colour` of each building that has pieces without one: its own,
+ * else that of the outline it is nested in, else the one half or more of its
+ * coloured pieces share. A building where none of these answers is left out.
+ */
+function buildingColourTags(
+  volumes: readonly BuildingVolume[],
+  tagsByKey: ReadonlyMap<OsmFeatureKey, OsmTags>,
+): Map<OsmFeatureKey, string> {
+  const colourTag = (key: OsmFeatureKey | undefined): string | undefined =>
+    key === undefined ? undefined : tagsByKey.get(key)?.["building:colour"];
+  const answer = new Map<OsmFeatureKey, string>();
+  const pieces = new Map<OsmFeatureKey, string[]>();
+  for (const { feature, parentFeature, enclosingFeature } of volumes) {
+    const building = parentFeature ?? feature;
+    const known = colourTag(building) ?? colourTag(enclosingFeature);
+    const own = colourTag(feature);
+    if (known !== undefined) answer.set(building, known);
+    else if (own !== undefined) {
+      const list = pieces.get(building);
+      if (list === undefined) pieces.set(building, [own]);
+      else list.push(own);
+    }
+  }
+  for (const [building, colours] of pieces) {
+    const shared = sharedColour(colours);
+    if (shared !== undefined) answer.set(building, shared);
+  }
+  return answer;
+}
+
+/** The colour half or more of the coloured pieces share, if they are enough. */
+function sharedColour(colours: readonly string[]): string | undefined {
+  if (colours.length < MIN_COLOURED_PIECES) return undefined;
+  const common = mostCommon(colours);
+  return 2 * common.count >= colours.length ? common.value : undefined;
+}
+
+/** The value found most often; of two found as often, the first in order. */
+function mostCommon(values: readonly string[]): {
+  readonly value: string;
+  readonly count: number;
+} {
+  const counts = new Map<string, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  const [value, count] = [...counts].reduce((a, b) =>
+    b[1] > a[1] || (b[1] === a[1] && b[0] < a[0]) ? b : a,
+  );
+  return { value, count };
 }
 
 /**

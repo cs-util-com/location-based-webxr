@@ -9,6 +9,8 @@ Measures how much of a building outline its `building:part`s cover, so
 
 - `PART_COVERAGE_TO_HIDE_OUTLINE = 0.9` - the share at or above which the
   outline is hidden. Accepted recommendation, 2026-11-07; OSM2World uses the same 90 %.
+- `PART_COVERAGE_AT_FULL_HEIGHT = 0.7` - the share that is enough when the
+  highest part ends at the outline's own tagged height (see below).
 - `partCoverage(outline, parts) -> number` - the share, 0-1, of the outline's
   area inside at least one part. `outline` is the outline's polygons (each an
   outer ring first, then holes); `parts` is one polygon list per part. Never
@@ -50,6 +52,23 @@ Measures how much of a building outline its `building:part`s cover, so
   51 m outline), which 0.9 draws over its own detail. Drawing the uncovered
   remainder instead of the whole outline would remove both the swallowing and
   the coplanar roofs; it needs a polygon difference and is filed.
+
+## Parts that are the whole building (sweep of 22 city tiles)
+
+- An outline tagged `building:part=no` is hidden at any share, as soon as it
+  has a part: it says itself that it is no volume. Two drawn outlines say so
+  and have parts, the Eiffel Tower (76 % covered, its lower half is open) and
+  Castel Sant'Angelo.
+- Parts that end at the outline's tagged height were measured with it. "At
+  least as high" is wrong: both towers of Tower Bridge have a 9 m outline and a
+  58 m part, and would lose their body. Equal heights match 60 outlines below
+  90 %; at any share that would take the walls of 18 Vienna blocks with a
+  roofed yard at the building's height (about 20 % covered).
+- So it needs a share too. 0.5 takes real bodies as well (the Berlin Zeughaus
+  at 0.58, a station building), 0.8 leaves a tower with an open base covered by
+  its box when it lacks the tag; 0.7 hides about ten more outlines, all of them
+  modelled buildings with a small gap.
+- The Tower Hotel's parts are all lower than its outline, so its box stays.
 
 ## Examples
 
