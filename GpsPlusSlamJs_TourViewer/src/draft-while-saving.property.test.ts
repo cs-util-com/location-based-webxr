@@ -344,7 +344,7 @@ function actionOf(
               ...object,
               // One in four back to the words the file opened with.
               [textField(object)]: to === 0 ? `pin ${object.id}` : text,
-            } as typeof object,
+            },
             what,
           });
     case "change a story item's text":
@@ -512,8 +512,8 @@ function textsOf(tour: TourManifest | null): Map<string, string[]> {
       ...station.children.filter((c) => !isStory.has(c)),
       ...stories.flatMap((story) => story.children),
     ]) {
-      const own = item as unknown as Readonly<Record<string, unknown>>;
-      const text = String(own[textField(item)] ?? "");
+      const own: { readonly caption?: string; readonly title?: string } = item;
+      const text = own[textField(item)] ?? "";
       texts.set(item.id, [...(texts.get(item.id) ?? []), text]);
     }
   }
