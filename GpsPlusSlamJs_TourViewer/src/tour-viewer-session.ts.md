@@ -105,7 +105,8 @@ lives here.
   - the visitor's stations (tour kit plan K4, `visitor-stations.ts`):
     no session fields (the station run lives in the guide, keyed by the
     open tour's stations); the hooks `tickStations` (a store change or a
-    camera frame), `tickModelViews(nowMs)` (the models' views, notes and
+    camera frame), `tickGestures(dtS)` (every frame of a creator's session:
+    the fingers on the selected item), `tickModelViews(nowMs)` (the models' views, notes and
     cutaway chip; per frame from `tickStations`, and again on a station's
     commit, `viewer-placement.ts` `stationCommitRetick`), `stationCodeLocked(levelId)` (a trusted lock, after the
     scan gate's part), `unlockStationAudio` (inside the start tap) and

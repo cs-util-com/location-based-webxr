@@ -13,14 +13,18 @@
  * @see gpu-trainer.ts.md
  */
 
+import { evenlySpaced } from "gps-plus-slam-app-framework/utils/spacing";
+
 import { closePicture } from "./kept-look.js";
+import type { LineUp } from "./line-up.js";
 import { SPLAT_JS_MIN_TRAIN_DIM } from "./splat-js.js";
 import { planWindowJob } from "./splat-inputs.js";
-import { evenlySpaced } from "./splat-math.js";
 import {
   failedJudgement,
   probeWebGpu,
+  LINE_UP_SHARE,
   MEMORY_RAN_OUT,
+  notLinedUp,
   saysMemoryRanOut,
   type GpuLike,
   type GpuProbe,
@@ -42,7 +46,7 @@ import {
   type PhotoScale,
 } from "./training-budget.js";
 import type { PlannedWindow } from "./window-plan.js";
-import type { FromWorker, ToWorker } from "./worker-train.js";
+import type { FromWorker, ToWorker, TrainMessage } from "./worker-train.js";
 
 /** The parts of a Worker the trainer uses. */
 export interface WorkerLike {
@@ -63,6 +67,36 @@ export interface GpuTrainerDeps {
   readonly spawn: () => WorkerLike;
   readonly timer: { now(): number };
   readonly settings?: VersionSettings;
+  /** Loads what corrects the photos' positions before a sharper version
+   *  trains (`line-up.ts`). Absent, every version trains on the recorded
+   *  ones; a first version always does. */
+  readonly lineUp?: () => Promise<LineUp>;
+}
+
+/** The longest the code of the corrected positions may take to arrive. A
+ *  request that neither fails nor ends would hold up the training for ever. */
+const LINE_UP_LOAD_MS = 30_000;
+
+/** `load`, or a refusal once it took too long or the run was stopped. */
+async function inTime<T>(load: Promise<T>, signal: AbortSignal): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stop = (): void => {};
+  try {
+    return await Promise.race([
+      load,
+      new Promise<never>((_, reject) => {
+        stop = () => reject(new Error("stopped"));
+        signal.addEventListener("abort", stop, { once: true });
+        timer = setTimeout(
+          () => reject(new Error("the calculation did not load in time")),
+          LINE_UP_LOAD_MS,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+  }
 }
 
 const errorText = (err: unknown): string =>
@@ -273,6 +307,40 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
       seconds: (deps.timer.now() - readFrom) / 1000,
     });
 
+    /** The part of the bar that is over before the training worker starts. */
+    let over = 0;
+    let corrected: TrainMessage["corrected"];
+    if (deps.lineUp !== undefined && request.version === "sharper") {
+      over = LINE_UP_SHARE;
+      const showLiningUp = (fraction: number): void =>
+        events.onProgress({
+          stage: "lining-up",
+          fraction: fraction * LINE_UP_SHARE,
+          secondsLeft: null,
+          previewEveryS: null,
+        });
+      showLiningUp(0);
+      const from = deps.timer.now();
+      const lined: Awaited<ReturnType<LineUp>> = await inTime(
+        deps.lineUp(),
+        signal,
+      )
+        .then((lineUp) =>
+          lineUp(
+            { job, photos, projection: request.inputs.projectionMatrix },
+            { signal, onFraction: showLiningUp },
+          ),
+        )
+        .catch((err: unknown) => notLinedUp(photos.length, errorText(err)));
+      if (signal.aborted) return ended("cancelled");
+      corrected = lined.corrected;
+      events.onNote?.({
+        kind: "lined-up",
+        ...lined.said,
+        seconds: (deps.timer.now() - from) / 1000,
+      });
+    }
+
     /** The steps' own time, for all of them, once the training ended. */
     let steps: { readonly stepsS: number; readonly tookS: number } | null =
       null;
@@ -285,7 +353,7 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
             if (signal.aborted) return;
             events.onProgress({
               stage: data.progress.stage,
-              fraction: data.progress.fraction,
+              fraction: over + (1 - over) * data.progress.fraction,
               secondsLeft: data.progress.secondsLeft,
               previewEveryS: data.progress.previewEveryS,
             });
@@ -349,7 +417,12 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
           resolve(ended("cancelled"));
         };
         signal.addEventListener("abort", onAbort, { once: true });
-        worker.postMessage({ type: "train", job, photos: [...photos] });
+        worker.postMessage({
+          type: "train",
+          job,
+          photos: [...photos],
+          ...(corrected === undefined ? {} : { corrected }),
+        });
       });
       // The page's own stop always reads as cancelled, whatever the worker
       // managed to finish before it heard of it.

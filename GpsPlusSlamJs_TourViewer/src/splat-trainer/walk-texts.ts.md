@@ -22,7 +22,8 @@ the state alone.
 - `stoppedText(s)`, `nothingText(s)`, `stopDialogText(s)`, `fileText(s)` - the
   cards of a stopped and of a fruitless run, the stop and the save dialog.
 - `barTexts(s, bytes)` - the bar's two lines, null hides it; `bytes` is the
-  size of the splats a save would write.
+  size of the splats a save would write. While a stage nobody measured is still to
+  come for a waiting piece (`linesUp`), it says what it does and no time.
 - `heardText(s)` - what a screen reader hears of a change.
 - `walkMetres(s)`, `KEEP_OPEN`.
 

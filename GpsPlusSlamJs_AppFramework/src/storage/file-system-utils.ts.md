@@ -34,6 +34,13 @@ for the first million actions — that is what lets readers enumerate a session'
 exported ZIP is a textbook COLMAP tree (`images/frame-NNNNNN.jpg` beside
 `sparse/0/`).
 
+### `PHOTO_POSITIONS_DIR`
+
+`'photo-positions'`: the folder of the photo positions calculated after the
+recording. The Tour Viewer reads it in two rules: it is part of the walk (a
+published copy without the walk leaves it out) and no part of a recording's
+identity (adding it keeps the recording's key).
+
 ## Invariants & assumptions
 
 - **The OPFS write path and the recorder's persisted `imageFile` value must use

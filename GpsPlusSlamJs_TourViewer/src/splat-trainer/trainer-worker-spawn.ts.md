@@ -13,6 +13,8 @@ no page, and so that it still starts after the site was updated.
 - `keepScript(url) -> Promise<string | null>` - fetches the script and gives
   a `blob:` address for the copy; null for a missing file, an answer that is
   no script, or no connection. Never rejects.
+- `startAddress(own, kept) -> () => string` - the script's own address until
+  `kept` gives one, then that.
 - `trainerWorkerSpawner() -> () => WorkerLike` - called once when the page
   opens: keeps the built worker script
   (`splat-trainer.worker.ts?worker&url`) and returns what starts a module
@@ -46,7 +48,8 @@ is terminated (revoking it at once could race the worker's load).
 
 ## Tests
 
-`trainer-worker-spawn.test.ts`: what is kept and when nothing is; the shim imports exactly the given
+`trainer-worker-spawn.test.ts`: what is kept and when nothing is, and which address a worker then starts
+from; the shim imports exactly the given
 address, a quote staying inside the string, and its first line leaves an
 `import()` under the shared key. The e2e
 `playwright-tests/splat-trainer-gpu.spec.js` asserts the CDN request

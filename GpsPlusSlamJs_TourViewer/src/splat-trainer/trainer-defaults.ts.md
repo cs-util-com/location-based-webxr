@@ -3,19 +3,19 @@
 ## Purpose
 
 The splat trainer's tuning values in one constants block, so a sweep
-that settles them changes one file. `windowM` and `itersPerFrame` are
+that settles them changes one file. What cuts the walk into pieces comes from
+the framework (`ar/walk-window-settings`), whose sidecar says what those
+values rest on: other apps must cut the same pieces. `itersPerFrame` is
 measured; every other value is PROVISIONAL until the sweep that measures
 it has run.
 
 ## Public API
 
-- `TrainerSettings` - the tuning read by the window plan
-  (`walk-windows.ts`), ownership (`splat-ownership.ts`) and the budgets
+- `TrainerSettings` - the framework's `WalkWindowSettings`, read by the window
+  plan, and the tuning read by ownership (`splat-ownership.ts`) and the budgets
   (`training-budget.ts`). Every function takes it as a parameter, so a
   test or a sweep passes its own values without touching the defaults.
-- `PIECE_M` - the length of a piece of the walk (m), the only place it is
-  written.
-- `TRAINER_DEFAULTS` - the values below, frozen.
+- `TRAINER_DEFAULTS` - `WALK_WINDOW_DEFAULTS` and the values below, frozen.
 - `PhoneValues`, `PHONE_VALUES` - the five values the phone's address may
   set (`trainer-choice.ts`) and what they are without it, frozen.
 - `phoneSettings(values) -> TrainerSettings` - `TRAINER_DEFAULTS` with what
@@ -24,40 +24,9 @@ it has run.
 
 ## The values, their swept range, and what would move them
 
-- `jumpSpeedMPerS` 3 (swept 2 / 3 / 5): a walk is about 1.4 m/s. Lower
-  would cut brisk walks into pieces; higher would let a tracking
-  relocalisation through as a step.
-- `holdoutEvery` 8 (4 / 8 / 16): every 8th capture is for evaluation
-  only. Fewer hold-outs give a noisy score, more starve training.
-- `minHoldouts` 5 (3 / 5 / 8): a window with fewer borrows its
-  neighbours'. A score that single frames still swing at 5 would raise
-  it.
-- `windowM` `PIECE_M` (90), on phones and computers. Measured with a phone's
-  limits (250,000 splats, 400 MB of photos), one training of 3000 steps against
-  as many steps for each of its parts:
-  - up to 90 m against parts of 30 m: +0.55 dB on photos never trained on
-    (four walks), and fewer holes, in a third of the time;
-  - a whole walk against parts of 90 m: +0.47 dB (two walks: +0.83 on about
-    370 m, +0.12 on the shorter), but **visibly softer** in the pictures: signs,
-    stones and leaves lose detail. In the same memory its photos train at about
-    half the width (186 against 351 to 411 pixels), and its splats are spread
-    over the whole length. Decibels reward a soft picture where the exact place
-    of an edge is uncertain, so the pictures decide here (judged by eye, one
-    run each).
-  - Nothing between 90 m and a whole walk is measured. More memory for photos
-    would raise it; a device that cannot hold a piece's photos at a useful size
-    would lower it.
-- `minFrames` 20: a shorter window joins its neighbour.
-- `maxFrames` 300: a window with more trains on that many, spread evenly; it
-  is never cut for the number of its photos. More photos in the same memory
-  are smaller photos.
 - `maxSplats` absent: Splat.js then grows a window to four times the splats
   it starts with, at most 600,000 (`src/gs/trainer.js` at the pinned
   commit).
-- `overlapFraction` 7.5 m of `windowM`: how far into its neighbours a window
-  trains, as a fraction. The reach is a length on the ground and stays the
-  same whatever the length of a window. Visible seams
-  would raise it; memory pressure would lower it.
 - `ownRangeM` 40 (20 / 40 / 80): a camera claims the splats it sees within
   this range first.
 - `keepFraction` 0.8 (0.5 / 0.8 / 1.0): a window keeps splats within this

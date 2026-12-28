@@ -5,10 +5,11 @@
 The entry of the AR page's late part. Everything that edits an item in the
 scene is reached through it, and it is reached only by the `import()` in
 `../ar-edit-loader.ts`: it brings the desktop editor's inspector along,
-which a visitor never needs and a creator needs only on the first "Edit".
+which a visitor never needs and a creator needs only once an item is selected in AR.
 
 ## Public API
 
+- `createArGestureLayer(host)` - `ar-gesture-layer.ts`'s.
 - `createArSheet(host)` - `ar-sheet.ts`'s. What the page may call is the
   type `ArEditPart` in `../ar-gesture-host.ts`.
 

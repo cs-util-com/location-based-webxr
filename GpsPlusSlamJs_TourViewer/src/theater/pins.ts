@@ -289,7 +289,19 @@ export function correctTake(
     otherAt: OtherAt,
     isStill: boolean,
   ): number {
-    const placeOf = (t: number): Place => (t === now ? here : placeAt(t));
+    // In a row of close pins each moment is asked for by all later ones.
+    const places = new Map([[now, here]]);
+    const placeOf = (t: number): Place => {
+      const place = places.get(t) ?? placeAt(t);
+      places.set(t, place);
+      return place;
+    };
+    const calms = new Map<number, number>();
+    const calmAt = (t: number): number => {
+      const yaw = calms.get(t) ?? calmYaw(recorded, t);
+      calms.set(t, yaw);
+      return yaw;
+    };
     const turnAt = (t: number): Turn => {
       const { last, holds } = placeOf(t);
       const angle = holds.pin.turn;
@@ -300,7 +312,7 @@ export function correctTake(
     const towards = (lookAt: string | null, t: number): Turn => {
       const other = lookAt === null ? null : otherAt(lookAt, now - t);
       if (other === null) return turnAt(t);
-      const to = turnTo(placeOf(t).feet, other.feet, calmYaw(recorded, t));
+      const to = turnTo(placeOf(t).feet, other.feet, calmAt(t));
       return to === null ? turnAt(t) : { angle: to, led: 0 };
     };
     if (isStill && times[here.last] === now) {

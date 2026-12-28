@@ -29,6 +29,11 @@ that path stays in the consumer, never here.
 
 - **Caller owns world matrices.** The camera's and objects' `matrixWorld` must be
   current (they are after a render; call `updateMatrixWorld()` otherwise).
+- **Right inside an immersive session.** The ray is built from the camera's
+  `projectionMatrix`, never from its `projectionMatrixInverse`: with one view
+  (a phone) three.js 0.185 leaves that inverse stale, and a ray through it misses
+  what lies under the finger, more so towards the edges. The camera is only read.
+  An orthographic camera takes `Raycaster.setFromCamera` unchanged.
 - **Depth-only geometry is raycastable.** The occlusion mesh's `colorWrite:false`
   invisibility does not affect `THREE.Raycaster` (a test pins this), and its
   `frustumCulled:false` is fine for raycasting.
@@ -60,4 +65,6 @@ canvas.addEventListener('pointerdown', (e) => {
   non-zero rect offset, zero-size rect → finite centre); a centre ray hits a box
   front face at the expected WORLD point from a non-origin camera (a dropped world
   transform would move the hit); `pickWorldPoint` agrees; a corner ray misses →
-  `null`; and a hit still lands against a `colorWrite:false` (depth-only) mesh.
+  `null`; a ray goes through the pointer although the camera's inverse projection
+  is stale, and leaves the camera as it was; an orthographic camera's rays stay
+  parallel; and a hit still lands against a `colorWrite:false` (depth-only) mesh.

@@ -67,6 +67,11 @@ export interface ControlledItem {
   readonly changing: ArEditKind | null;
   readonly shape: ItemShape;
   readonly groundY: number;
+  /** Whether it has the knob, the dots and the height handle; each unless
+   *  said otherwise. */
+  readonly turns?: boolean;
+  readonly sizes?: boolean;
+  readonly lifts?: boolean;
 }
 
 export interface ArControls {
@@ -145,7 +150,9 @@ export function createArControls(
         groundY: next.groundY,
         pose: next.shown,
         shape: next.shape,
-        turns: true,
+        turns: next.turns ?? true,
+        sizes: next.sizes ?? true,
+        lifts: next.lifts ?? true,
         side,
         ...(held && { held: held.ring }),
         ...(held?.ring.kind === "lift" && { keepHandle: held.place }),

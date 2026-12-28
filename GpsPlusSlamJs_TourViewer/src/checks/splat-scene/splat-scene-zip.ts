@@ -16,11 +16,9 @@ import {
   DEPTH_SAMPLE_ACTION_TYPE,
   packDepthAction,
 } from "gps-plus-slam-app-framework/storage/depth-sample-codec";
+import { CAPTURE_ACTION } from "gps-plus-slam-app-framework/ar/walk-captures";
 
-import {
-  CAPTURE_ACTION,
-  NEWEST_KNOWN_ODOM_COORD_VERSION,
-} from "../../capture-geo-join.js";
+import { NEWEST_KNOWN_ODOM_COORD_VERSION } from "../../capture-geo-join.js";
 
 /** One frame of the walk: its photo and the depth measured with it. */
 export interface SceneFrame {

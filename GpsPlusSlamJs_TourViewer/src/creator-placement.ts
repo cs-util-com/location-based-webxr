@@ -103,6 +103,9 @@ export function wireCreatorPlacement(deps: {
   /** An object is selected (object mode): the place buttons step aside
    *  (polish round M3). Absent: never. */
   objectSelected?: () => boolean;
+  /** The pin's form opened: a sheet still on its way must not come over it.
+   *  Absent: none can. */
+  pinFormOpened?: () => void;
   ctx: TourViewerSession;
   arStore: Pick<TourViewerStore, "getState" | "dispatch">;
   arController: Pick<ArController, "getState">;
@@ -450,6 +453,7 @@ export function wireCreatorPlacement(deps: {
     // The label input: an overlay input, not window.prompt (unavailable in
     // an XR session). The position is read at SAVE, not now - the creator
     // may still move the phone while typing.
+    deps.pinFormOpened?.();
     showLabelInput(true);
     dom.pinLabel.focus();
     deps.render();

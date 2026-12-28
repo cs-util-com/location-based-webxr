@@ -403,7 +403,7 @@ test.describe("local GPU acceptance", () => {
         const trainer = gpu.createGpuTrainer({
           gpu: /** @type {any} */ (navigator).gpu,
           readPhotos: reader.readRecordingPhotos,
-          spawn: spawn.spawnTrainerWorker,
+          spawn: spawn.trainerWorkerSpawner(),
           timer: { now: () => performance.now() },
         });
         const probe = await trainer.probe();

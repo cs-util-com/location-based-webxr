@@ -6,7 +6,7 @@
 
 - `BACKDROPS` (`{ id, label, css }`), `Backdrop` (a backdrop id or `checks`). Painting a backdrop (`paintBackdrop`) is module-private.
 - `talkIndex(t)`, `beckonIndex(t)`: the frame shown at `t` ms (a 2.8 s talking loop, a 3.2 s pointing loop).
-- `canvasOf(img)`, `pngOf(canvas)` (rejects when the browser writes no PNG).
+- `canvasOf(img)` (draws from the picture's own bytes, without a copy), `pngOf(canvas)` (rejects when the browser writes no PNG).
 - `drawFigure(canvas, frame, kind)`; `drawFeet(canvas, frame, kind)` (the bottom of the frame enlarged without smoothing, so stray dots show).
 - `createAnimSet<T>()`: preview animations by slot (the maker uses each canvas's id). `put(slot, anim)` replaces the one there, so a re-cut that rebuilds the talk-style canvases leaves one animation each and lets the old canvases go; `all()`, `size`.
 

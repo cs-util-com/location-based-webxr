@@ -89,7 +89,9 @@ since the flows plan M6.
     `renderArStatus()` then `hooks.tickStations()` at the capture cadence
     (`CAMERA_FRAME_INTERVAL_MS`, about 8 Hz, kept on its grid unless a
     stall left it a whole step behind; a non-finite frame time ticks
-    nothing). A capture the tracker gate vetoes therefore never slows the
+    nothing). A creator's session registers one more, which calls
+    `hooks.tickGestures(dt)` with every frame: the item goes with the
+    finger. A capture the tracker gate vetoes therefore never slows the
     stations, the HUD or the status line. Every session end clears the
     frame loop's registrations, so it is registered per session and never
     unregistered by hand; a failed start registers none. It also runs during

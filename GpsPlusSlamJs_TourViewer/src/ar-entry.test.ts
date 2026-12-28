@@ -2077,6 +2077,23 @@ describe("the per-frame UI runs on the render loop, not on captured frames", () 
     expect(ticks.count).toBeLessThanOrEqual(9);
   });
 
+  // Why this test matters: the item goes with the creator's finger; at the
+  // stations' pace of 8 Hz it would jerk behind it. A visitor edits nothing.
+  it.each([
+    ["creator", 60],
+    ["visitor", 0],
+  ] as const)("tells a %s's gestures of %i of 60 frames", async (mode, n) => {
+    const h = harness({ enableOk: true, mode });
+    const told: number[] = [];
+    h.hooks.tickGestures = (dtS) => {
+      told.push(dtS);
+    };
+    await h.enter();
+    h.frames.run(60);
+    expect(told).toHaveLength(n);
+    for (const dtS of told) expect(dtS).toBeCloseTo(1 / 60, 6);
+  });
+
   // Why this test matters: a start that failed has no session whose end
   // would clear a registration; it must leave none behind.
   it("a failed start registers no tick", async () => {

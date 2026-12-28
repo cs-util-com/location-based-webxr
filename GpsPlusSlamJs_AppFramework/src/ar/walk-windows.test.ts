@@ -1,13 +1,16 @@
-import { describe, expect, it } from "vitest";
-import type { Vector3 } from "gps-plus-slam-app-framework/core";
+import { describe, expect, it } from 'vitest';
+import type { Vector3 } from 'gps-plus-slam-js';
 
-import { TRAINER_DEFAULTS, type TrainerSettings } from "./trainer-defaults.js";
+import {
+  WALK_WINDOW_DEFAULTS as TRAINER_DEFAULTS,
+  type WalkWindowSettings as TrainerSettings,
+} from './walk-window-settings.js';
 import {
   holdoutIndices,
   jumpSegments,
   planWindows,
   type WalkFrame,
-} from "./walk-windows.js";
+} from './walk-windows.js';
 
 /** A straight walk along x: `count` frames `stepM` apart, `dtMs` apart. */
 function straightWalk(count: number, stepM = 1, dtMs = 1000): WalkFrame[] {
@@ -27,13 +30,13 @@ const SMALL: TrainerSettings = {
   overlapFraction: 0.2,
 };
 
-describe("jumpSegments", () => {
-  it("keeps a walk at walking speed in one segment", () => {
+describe('jumpSegments', () => {
+  it('keeps a walk at walking speed in one segment', () => {
     // Why: a normal walk must never be cut; 1 m/s is under any jump speed.
     expect(jumpSegments(straightWalk(5), 3)).toEqual([[0, 1, 2, 3, 4]]);
   });
 
-  it("cuts where the camera moved faster than the jump speed", () => {
+  it('cuts where the camera moved faster than the jump speed', () => {
     // Why: a tracking relocalisation shows as a step no walker makes; the
     // frames on either side are in different frames of reference.
     const walk = straightWalk(6);
@@ -46,7 +49,7 @@ describe("jumpSegments", () => {
     ]);
   });
 
-  it("cuts a step taken in no time, and never cuts at an untimed frame", () => {
+  it('cuts a step taken in no time, and never cuts at an untimed frame', () => {
     // Why: a zero time step with movement is an infinite speed; without a
     // time there is no speed to judge, so the walk is kept whole.
     const sameTime: WalkFrame[] = [
@@ -61,15 +64,15 @@ describe("jumpSegments", () => {
     expect(jumpSegments(untimed, 3)).toEqual([[0, 1]]);
   });
 
-  it("returns no segment for no frames and rejects a bad jump speed", () => {
+  it('returns no segment for no frames and rejects a bad jump speed', () => {
     expect(jumpSegments([], 3)).toEqual([]);
     expect(() => jumpSegments(straightWalk(2), 0)).toThrow(RangeError);
     expect(() => jumpSegments(straightWalk(2), Number.NaN)).toThrow(RangeError);
   });
 });
 
-describe("holdoutIndices", () => {
-  it("holds out the middle frame of every block, never the first frame", () => {
+describe('holdoutIndices', () => {
+  it('holds out the middle frame of every block, never the first frame', () => {
     // Why: a hold-out between two trained frames is scored on a view the
     // trainer saw around, not at the walk's open end.
     expect([...holdoutIndices(20, 8)]).toEqual([4, 12]);
@@ -77,14 +80,14 @@ describe("holdoutIndices", () => {
     expect([...holdoutIndices(6, 2)]).toEqual([1, 3, 5]);
   });
 
-  it("rejects a hold-out step below 2", () => {
+  it('rejects a hold-out step below 2', () => {
     expect(() => holdoutIndices(10, 1)).toThrow(RangeError);
     expect(() => holdoutIndices(10, 2.5)).toThrow(RangeError);
   });
 });
 
-describe("planWindows", () => {
-  it("cuts a long walk into windows of about the window length", () => {
+describe('planWindows', () => {
+  it('cuts a long walk into windows of about the window length', () => {
     // Why: a window is what fits in memory; its length is the knob.
     const plan = planWindows(straightWalk(40), SMALL);
     expect(plan.windows.map((w) => [w.core[0], w.core.at(-1)])).toEqual([
@@ -105,7 +108,7 @@ describe("planWindows", () => {
     expect(second?.train).toEqual([8, 9, 11, 12, 13, 15, 16, 17, 19, 20, 21]);
   });
 
-  it("merges a window with too few training frames into its neighbour", () => {
+  it('merges a window with too few training frames into its neighbour', () => {
     // Why: a window of a handful of frames trains a poor splat; its frames
     // are better spent in the window next to it.
     const plan = planWindows(straightWalk(24), SMALL);
@@ -115,7 +118,7 @@ describe("planWindows", () => {
     ]);
   });
 
-  it("borrows hold-outs from neighbouring windows when its own are too few", () => {
+  it('borrows hold-outs from neighbouring windows when its own are too few', () => {
     // Why: one or two hold-outs give a score too noisy to trust.
     const plan = planWindows(straightWalk(40), { ...SMALL, minHoldouts: 4 });
     const first = plan.windows[0];
@@ -123,7 +126,7 @@ describe("planWindows", () => {
     expect(first?.tooFewHoldouts).toBe(false);
   });
 
-  it("borrows the hold-outs nearest its core along the walk, from either side", () => {
+  it('borrows the hold-outs nearest its core along the walk, from either side', () => {
     // Why: a window is scored on views of the place it modelled; a
     // hold-out from the far end of the window before lies where it barely
     // trained, and would push a good window towards "not good enough".
@@ -132,7 +135,7 @@ describe("planWindows", () => {
     // before's far end) is 8 m away.
     const plan = planWindows(straightWalk(40), { ...SMALL, minHoldouts: 5 });
     expect(plan.windows[1]?.core).toEqual(
-      [...Array(10).keys()].map((i) => i + 10),
+      [...Array(10).keys()].map((i) => i + 10)
     );
     expect(plan.windows[1]?.holdouts).toEqual([6, 10, 14, 18, 22]);
   });
@@ -150,7 +153,7 @@ describe("planWindows", () => {
     expect(planWindows(walk, SMALL).along).toEqual([0, 2, 4, 0, 1]);
   });
 
-  it("drops a window with no frame to train on", () => {
+  it('drops a window with no frame to train on', () => {
     // Why: a segment of a single held-out frame (a tracking glitch between
     // two jumps) would give a window with nothing to train; the budgets
     // cannot size it and the trainer cannot run it. Its frame stays a
@@ -171,14 +174,14 @@ describe("planWindows", () => {
     expect(plan.windows.some((w) => w.core.includes(6))).toBe(false);
   });
 
-  it("flags a window whose hold-outs stay too few after borrowing", () => {
+  it('flags a window whose hold-outs stay too few after borrowing', () => {
     const plan = planWindows(straightWalk(10), { ...SMALL, minHoldouts: 4 });
     expect(plan.windows).toHaveLength(1);
     expect(plan.windows[0]?.holdouts).toEqual([2, 6]);
     expect(plan.windows[0]?.tooFewHoldouts).toBe(true);
   });
 
-  it("never lets a window reach across a jump", () => {
+  it('never lets a window reach across a jump', () => {
     // Why: the two sides of a jump are in different frames of reference;
     // one splat over both would be torn.
     const walk = [
@@ -197,18 +200,18 @@ describe("planWindows", () => {
     expect(plan.windows[0]?.train.every((i) => i < 12)).toBe(true);
   });
 
-  it("rejects settings that cannot hold", () => {
+  it('rejects settings that cannot hold', () => {
     // Why: no photo to train on, or a window of no length, is a programming
     // mistake; planned anyway it would give an empty training.
     expect(() =>
-      planWindows(straightWalk(4), { ...SMALL, maxFrames: 0 }),
+      planWindows(straightWalk(4), { ...SMALL, maxFrames: 0 })
     ).toThrow(RangeError);
     expect(() =>
-      planWindows(straightWalk(4), { ...SMALL, windowM: 0 }),
+      planWindows(straightWalk(4), { ...SMALL, windowM: 0 })
     ).toThrow(RangeError);
   });
 
-  it("plans nothing for no frames", () => {
+  it('plans nothing for no frames', () => {
     expect(planWindows([], SMALL)).toEqual({
       segments: [],
       holdouts: [],
@@ -224,16 +227,16 @@ describe("planWindows", () => {
  * score a lie, and photos bunched at one end would leave the other end of
  * the stretch untrained.
  */
-describe("planWindows of a dense walk", () => {
+describe('planWindows of a dense walk', () => {
   /** Ten photos a metre over 40 m: far more than `maxFrames` a window. */
   const dense = straightWalk(400, 0.1);
 
-  it("is cut as a walk with fewer photos is, never by the number of photos", () => {
+  it('is cut as a walk with fewer photos is, never by the number of photos', () => {
     const sparse = planWindows(straightWalk(40), SMALL).windows.length;
     expect(planWindows(dense, SMALL).windows).toHaveLength(sparse);
   });
 
-  it("trains on at most maxFrames photos, spread evenly from end to end, and counts the rest", () => {
+  it('trains on at most maxFrames photos, spread evenly from end to end, and counts the rest', () => {
     const plan = planWindows(dense, SMALL);
     const whole = planWindows(dense, { ...SMALL, maxFrames: 10_000 });
     plan.windows.forEach((w, n) => {
@@ -249,7 +252,7 @@ describe("planWindows of a dense walk", () => {
     });
   });
 
-  it("chooses the held-out photos before thinning and never trains on one", () => {
+  it('chooses the held-out photos before thinning and never trains on one', () => {
     const plan = planWindows(dense, SMALL);
     expect(plan.holdouts).toEqual([
       ...holdoutIndices(dense.length, SMALL.holdoutEvery),
@@ -257,7 +260,7 @@ describe("planWindows of a dense walk", () => {
     for (const w of plan.windows) {
       expect(w.train.some((i) => plan.holdouts.includes(i))).toBe(false);
       expect(w.holdouts).toEqual(
-        w.core.filter((i) => plan.holdouts.includes(i)),
+        w.core.filter((i) => plan.holdouts.includes(i))
       );
     }
   });

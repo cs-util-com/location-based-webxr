@@ -61,7 +61,12 @@ entirely after confirming they were only transitively pulled in.
   renderer narrows to. The nearby-targets kernel, its position source and the tracker capture
   gate (`src/ar/targets/nearby-targets.ts`, `src/ar/targets/nearby-position.ts`,
   `src/ar/targets/tracker-capture-gate.ts`) are deep-import entries for the
-  same reason. `dpdm` is in `ignoreDependencies` because the framework's
+  same reason, and so are the worker entry `src/ar/photo-poses-worker.ts` and the two
+  modules every app plans a walk with (`src/ar/walk-captures.ts`,
+  `src/ar/walk-window-settings.ts`: the Tour Viewer imports their constants
+  and types, knip sees no use across the package boundary). The file of the stored photo
+  positions (`src/ar/photo-positions-file.ts`) is a public module whose
+  writer and reader no app calls yet. `dpdm` is in `ignoreDependencies` because the framework's
   `check:cycles` command moved from an inline package.json script into
   `scripts/test-timing/projects.mjs` (2026-07-21 gate wiring), where
   knip's package.json-script analysis cannot see it — the standard

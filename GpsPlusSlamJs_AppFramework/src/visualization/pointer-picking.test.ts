@@ -75,6 +75,59 @@ describe('raycastPointer / pickWorldPoint', () => {
     expect(hit!.point.z).toBeCloseTo(1, 5);
   });
 
+  // Why this test matters: in an immersive session with one view (a phone),
+  // three.js copies the view's projection to the camera but not its inverse.
+  // A ray through the old inverse is right in the middle of the screen and
+  // further off the closer the finger is to an edge, so a tap missed its item.
+  it.each([
+    [0, 0],
+    [0.8, 0],
+    [-0.4, 0.9],
+    [0.9, -0.9],
+  ])(
+    'goes through the pointer at (%f, %f) when the camera holds an old inverse projection',
+    (x, y) => {
+      const { camera } = scene();
+      const wall = new THREE.Mesh(
+        new THREE.PlaneGeometry(100, 100),
+        new THREE.MeshBasicMaterial()
+      );
+      camera.position.set(1, 2, 10);
+      camera.rotation.set(0.1, 0.2, 0);
+      camera.updateMatrixWorld(true);
+      const stale = camera.projectionMatrixInverse.clone();
+      camera.projectionMatrix.makePerspective(
+        -0.05,
+        0.04,
+        0.09,
+        -0.08,
+        0.1,
+        100
+      );
+
+      const point = pickWorldPoint(camera, { x, y }, [wall]);
+
+      const seen = point!.clone().project(camera);
+      expect(seen.x).toBeCloseTo(x, 5);
+      expect(seen.y).toBeCloseTo(y, 5);
+      // The camera is three.js's own: it is only read.
+      expect(camera.projectionMatrixInverse.equals(stale)).toBe(true);
+    }
+  );
+
+  it('casts from an orthographic camera too', () => {
+    // Why this test matters: its rays are parallel, so the correction for a
+    // perspective camera must leave them alone.
+    const { box } = scene();
+    const camera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
+    camera.position.set(0, 0, 10);
+    camera.updateMatrixWorld(true);
+    const point = pickWorldPoint(camera, { x: 0.2, y: -0.2 }, [box]);
+    expect(point!.x).toBeCloseTo(0.8, 5);
+    expect(point!.y).toBeCloseTo(-0.8, 5);
+    expect(point!.z).toBeCloseTo(1, 5);
+  });
+
   it('pickWorldPoint returns that same hit point', () => {
     const { camera, box } = scene();
     const point = pickWorldPoint(camera, { x: 0, y: 0 }, [box]);
