@@ -32,9 +32,27 @@ No error modes. Without heights there are no bridges and so no pillars.
   that stands under a way within 40 m beside it. Where that is so close that they
   would touch, as under a roadway and its footpath, one is enough. The ways are
   taken by key, so the result does not depend on the order of the features. Two map cells can disagree where only one has the other way.
-- None where `bridge:structure` says suspension, cable-stayed or arch. Most
-  bridges of that kind have no such tag and get pillars.
-- Water is no hindrance: a real pier stands there too.
+- None where the way's own `bridge:structure` says suspension, cable-stayed or arch.
+- **In open water only on evidence.** Piers in a river are few and large; a dense row
+  of posts under a bridge that crosses in one leap is worse than none. In this order:
+  - Mapped supports (`bridge:support` of `pier`, `pylon`, `lift_pier`, `yes`) in the
+    same stretch of water: a pillar on each, and no other.
+  - The structure, of the way or of the mapped outline it lies in: none for the three
+    kinds above, the usual rows for `beam`, `viaduct` and `trestle`.
+  - Else the usual rows where the way over the water is at most 60 m
+    ([`water-crossings.ts`](water-crossings.ts.md)).
+- **On land nothing depends on that:** a row that is left out still holds its place, so
+  its neighbours stand where they would, and none steps from the river to the bank.
+- **The 60 m,** swept from 0 to 250 m over nine cities (map data of 2026-12-23, bridges
+  without a mapped structure): from 40 to 100 m the pillars in the water stay nearly the
+  same (Hamburg 38 to 43, Amsterdam 67 to 71, Paris 58, Bern 4 to 6). At 150 m
+  one of the great bridges over the Seine gets a comb.
+- **The heights show no pier.** Of 40 mapped piers and pylons under decks in nine cities,
+  26 stand where levelling the water takes nothing off the raw height grid (a height
+  every 12 m), and at the others the whole deck is smeared into it.
+- In the water before and after: New York 73 to 0, Porto 19 to 0, Budapest 34 to 0, Prague
+  70 to 0, Sydney 75 to 11, Cologne 289 to 86, Paris 132 to 58, Bern 25 to 6, Vienna 37
+  to 29, Hamburg 67 to 41, Amsterdam 73 to 67, London 17 to 17. On land no change.
 - Cost: 36 to 568 pillars of 8 triangles in one map cell (Rome, Cologne), in the
   meshes of the roads, so no draw call; 0.1 s in Node on a server CPU.
 
@@ -47,5 +65,6 @@ const pillars = buildBridgePillars(features, withBridgeDecks(ground, features));
 ## Tests
 
 `bridge-pillars.test.ts`: the distance and size, a high and a low bridge, the
-structures without any, a street, a track and a lower bridge in the way, no room
+structures without any, long and short ways over water, mapped piers, the outline's
+structure, a street, a track and a lower bridge in the way, no room
 at all, two roadways in one row, and the order of the features.

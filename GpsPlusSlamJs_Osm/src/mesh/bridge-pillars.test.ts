@@ -173,4 +173,80 @@ describe("the pillars of a bridge", () => {
     // ONE ROW for two ways that lie closer than a pillar is wide.
     expect(one).toHaveLength(10);
   });
+
+  describe("over open water", () => {
+    // WHY: a dense row of thin posts stood in the river under New York's and
+    // Porto's great bridges, which cross it in one leap. Piers in a river are
+    // rare and large, so one stands there only on evidence.
+    const river = (from: number, to: number) =>
+      way({ natural: "water" }, [
+        [from, -400],
+        [to, -400],
+        [to, 400],
+        [from, 400],
+        [from, -400],
+      ]);
+    const inWater = (all: OsmFeature[], from: number, to: number) =>
+      pillarsOf(all).filter(({ x }) => x > from && x < to);
+
+    it("are none on a long crossing, and as before on its banks", () => {
+      const deck = bridge();
+      const pillars = pillarsOf([deck, river(-90, 90)]);
+      expect(pillars.map(({ x }) => Math.round(x))).toEqual([
+        -135, -105, 105, 135,
+      ]);
+    });
+
+    it("stand in a brook or a canal", () => {
+      expect(inWater([bridge(), river(-20, 20)], -20, 20)).toHaveLength(2);
+    });
+
+    it("stand where the bridge is mapped as a beam or a viaduct", () => {
+      const water = river(-90, 90);
+      const onPosts: Record<string, string>[] = [
+        { "bridge:structure": "beam" },
+        { bridge: "viaduct" },
+        { bridge: "trestle" },
+      ];
+      for (const tags of onPosts) {
+        expect(inWater([bridge(tags), water], -90, 90)).toHaveLength(6);
+      }
+    });
+
+    it("go by the structure of the mapped outline too", () => {
+      const outline = (structure: string) =>
+        way({ man_made: "bridge", "bridge:structure": structure }, [
+          [-150, -10],
+          [150, -10],
+          [150, 10],
+          [-150, 10],
+          [-150, -10],
+        ]);
+      const water = river(-90, 90);
+      expect(inWater([bridge(), water, outline("beam")], -90, 90)).toHaveLength(
+        6,
+      );
+      // An arch leaps over a canal as well; the land keeps
+      // its pillars, and gets none that would have stood in the water.
+      const canal = [bridge(), river(-20, 20), outline("arch")];
+      expect(inWater(canal, -20, 20)).toEqual([]);
+      expect(pillarsOf(canal)).toHaveLength(8);
+    });
+
+    it("stand on the mapped piers, and then nowhere else in that water", () => {
+      const pier = (x: number) =>
+        way({ "bridge:support": "pier" }, [
+          [x - 2, -8],
+          [x + 2, -8],
+          [x + 2, 8],
+          [x - 2, 8],
+          [x - 2, -8],
+        ]);
+      const tagged = bridge({ "bridge:structure": "beam" });
+      const all = [tagged, river(-90, 90), pier(-31), pier(40)];
+      expect(inWater(all, -90, 90).map(({ x }) => Math.round(x))).toEqual([
+        -31, 40,
+      ]);
+    });
+  });
 });

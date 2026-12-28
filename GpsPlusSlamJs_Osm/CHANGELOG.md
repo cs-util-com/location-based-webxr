@@ -50,7 +50,9 @@
 - **Tunnels have mouths** (`mesh`): a gate with a dark opening where a road or
   track goes into a slope or under a house, a dark ramp on flat ground.
 - **High bridges stand on pillars** (`mesh`): invented ones about every 30 m, in
-  the chunks of the roads, never on a street, a track or in a house.
+  the chunks of the roads, never on a street, a track or in a house. In open water
+  only on mapped piers, under a beam bridge or a viaduct, or where the way over it is
+  at most 60 m.
 - **Railway tracks are drawn** (`mesh`): `buildCity` with roads also draws the
   tracks in use above the ground, a ballast bed with two rails, a tram's rails
   in the street, in the chunks of the roads. `roads: { tracks: false }` leaves

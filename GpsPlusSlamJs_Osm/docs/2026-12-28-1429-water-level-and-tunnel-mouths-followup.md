@@ -22,9 +22,10 @@ rule; none stops the rules from working.
   viaduct that is level in truth goes up and down over each street, by 4 % at most.
 - **A house beside a raised track does not rise with it.** A station hall over a
   lifted track can be cut by it.
-- **Pillars know no kind of bridge** but by the tag `bridge:structure`, which few
-  have. Arch, truss and suspension bridges get pillars in the river
-  ([`bridge-pillars.ts.md`](../src/mesh/bridge-pillars.ts.md)).
+- **Great bridges over water stand on nothing** unless the map has their piers or calls
+  them a beam bridge or a viaduct ([`bridge-pillars.ts.md`](../src/mesh/bridge-pillars.ts.md)).
+  Their arches, towers and cables are not drawn. Over a bay whose far coast lies in
+  another map cell a bridge still gets its rows, since the water is not known there.
 - **A ramp at a tunnel on flat ground lies on it, it does not go down**
   ([`tunnel-mouths.ts.md`](../src/mesh/tunnel-mouths.ts.md)). A real one needs a
   hole in the terrain.
