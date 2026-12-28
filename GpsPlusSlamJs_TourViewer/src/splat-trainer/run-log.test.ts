@@ -191,6 +191,7 @@ describe("createRunLog", () => {
     const { log, open } = setup();
     log.fact("device: a phone");
     expect(log.copyText()).toBeNull();
+    expect(log.copyText(true)).toBe("0:00 device: a phone");
     log.begin();
     const other = open();
     other.begin();
