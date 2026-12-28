@@ -33,6 +33,9 @@ import {
 } from "osm-h3";
 
 import type { Bounds } from "../fetch-extent.js";
+import { NO_VARIANTS, type VariantChoice } from "../variants/choice.js";
+import { roofDetails } from "../variants/roof-details.js";
+import { markersInLooks } from "../variants/town.js";
 import { demoCityOptions, type DemoCityChoices } from "./city-options.js";
 import type { TransferableMesh } from "./protocol.js";
 
@@ -65,6 +68,8 @@ export interface CityPartJob {
    * over them, and a low one is open there.
    */
   readonly streets?: readonly OsmFeature[];
+  /** The looks on trial for markers and roofs; absent draws none. */
+  readonly variants?: VariantChoice;
 }
 
 type Skip = NonNullable<CityOptions["skip"]>;
@@ -124,7 +129,12 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
         (plate) => meshCentroidEnu(plate.mesh),
       ),
       plateCount: plates.length,
-      poi: cityMarkers(all, ground, city.knownVolumes, knownPlates, skip),
+      poi: markersInLooks(
+        cityMarkers(all, ground, city.knownVolumes, knownPlates, skip),
+        job.variants ?? NO_VARIANTS,
+        { features: all, ground, volumes: city.knownVolumes },
+      ),
+      ...roofDetailsIn(job.variants, volumes, all),
       roads: city.roads,
       roadCount: city.roadCount,
       volumes: volumes.length,
@@ -139,6 +149,20 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
     },
     ...(city.groundTint === undefined ? {} : { groundTint: city.groundTint }),
   };
+}
+
+/** The boxes on the roofs this part draws, when a look asks for them. */
+function roofDetailsIn(
+  variants: VariantChoice | undefined,
+  volumes: readonly BuildingVolume[],
+  all: readonly OsmFeature[],
+): Pick<TransferableMesh, "roofDetails"> {
+  const look = variants?.roofdetails ?? 0;
+  if (look === 0) return {};
+  const tags = new Map<string, OsmFeature["tags"]>(
+    all.map((feature) => [featureKey(feature), feature.tags]),
+  );
+  return { roofDetails: roofDetails(look, volumes, (key) => tags.get(key)) };
 }
 
 /**

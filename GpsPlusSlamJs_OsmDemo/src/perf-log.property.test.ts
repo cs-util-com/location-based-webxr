@@ -275,6 +275,7 @@ describe("perf log properties", () => {
           );
           expect(Object.keys(knobs).sort()).toEqual([
             "ao",
+            "areas",
             "cityShadows",
             "cityground",
             "cityhaze",
@@ -307,8 +308,11 @@ describe("perf log properties", () => {
             "perf",
             "pr",
             "ring",
+            "roofdetails",
             "roofs",
             "scheme",
+            "signs",
+            "statues",
             "streetlight",
             "tagsoft",
             "tiles",

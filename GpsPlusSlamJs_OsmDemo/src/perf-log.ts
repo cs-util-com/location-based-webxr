@@ -88,6 +88,10 @@ const QUERY_KNOBS = [
   "timelapse",
   "tiles",
   "damping",
+  "areas",
+  "statues",
+  "signs",
+  "roofdetails",
 ] as const;
 
 const OSMDEMO_PRIVACY_NOTE = `Contains no location, camera position, tile or cell ids; of the URL only these knobs: ${QUERY_KNOBS.join(", ")}.`;

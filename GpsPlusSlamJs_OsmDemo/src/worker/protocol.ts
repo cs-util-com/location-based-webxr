@@ -26,6 +26,9 @@
  * @see protocol.ts.md
  */
 
+import type { AreaTiles } from "../variants/area-tiles.js";
+import type { VariantChoice } from "../variants/choice.js";
+import type { LookMarker } from "../variants/pieces.js";
 import type { ForestTileReply } from "osm-h3";
 import type {
   GroundTint,
@@ -35,7 +38,6 @@ import type {
   GeoEvent,
   LatLng,
   MeshData,
-  PoiMarker,
   TreePlacement,
   FurniturePlacement,
   FountainJet,
@@ -107,7 +109,9 @@ export interface TransferableMesh {
    * Deriving the label again on this side from tags the worker still holds would
    * be a second source of truth for what a POI is called.
    */
-  readonly poi: readonly PoiMarker[];
+  readonly poi: readonly LookMarker[];
+  /** Boxes on the roofs, only for a look on trial (`roof-details.ts`). */
+  readonly roofDetails?: Float32Array;
   /**
    * Roads (W13), CHUNKED like the plates and for the same reason (W20).
    *
@@ -344,6 +348,8 @@ interface RegionSlabData {
   /** So a click on the slab resolves back to the region it draws (DEC-R7b-3a). */
   readonly id: string;
   readonly mesh: MeshData;
+  /** The area as single tiles, only for a look on trial (`areas=`). */
+  readonly tiles?: AreaTiles;
 }
 
 /** What the worker reports once its rule table is loaded. */
@@ -610,6 +616,8 @@ export interface WorkerCalls {
        * rule sheet is on its way.
        */
       readonly startAt: LatLng;
+      /** The looks on trial (`variants/choice.ts`); absent builds none. */
+      readonly variants?: VariantChoice;
     };
     readonly result: InitResult;
   };

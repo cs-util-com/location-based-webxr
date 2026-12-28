@@ -1,0 +1,24 @@
+# `area-tiles.ts`
+
+**Purpose:** a game area as its single tiles, for the looks of `areas=`. Built
+in the worker, only when a look is asked for.
+
+**Public API**
+
+- `buildAreaTiles(area, ground, wallM = 0)` gives `{ mesh, field }`. `area`
+  holds the H3 cells and the outline of a `Region`. Six triangles per tile,
+  and two per edge of the outline for a wall. Never throws; no cells give an
+  empty mesh.
+- `field` holds four numbers per vertex: metres to the area's edge (at most
+  `RIM_REACH_M`), metres to the tile's edge, height in the wall (0 to 1),
+  metres from the tile's middle.
+
+**Invariants**
+
+- Every point lies on the ground's height at its own place, so an area follows
+  a slope, which the outline's long triangles do not.
+- A tile's edge inside the area whose two ends lie on the outline gets a point
+  in its middle, or it would be drawn as outline (an area one tile wide).
+- Heights that are not finite count as 0.
+
+**Tests:** `area-tiles.test.ts`.

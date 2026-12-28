@@ -2626,6 +2626,11 @@ export class BuildingView {
     // THE CITY LOOK DRAWS, so the look mix, the trees' mix, the plates'
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
+    // A LOOK THAT MOVES gets the few frames a second the cloud shadows get.
+    context = context && {
+      ...context,
+      keepMoving: () => this.keepMoving(CLOUD_FRAME_MS),
+    };
     const stats = this.cityLook.draw(city, layers, context);
     this.nightStreets?.setCity(city, this.group);
     if (city.parts.length > 0) this.firstDraw.arrived("city");
