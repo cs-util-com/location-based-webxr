@@ -153,7 +153,7 @@ were here. What stays is the Finish's side:
     working copy through the Finish's own writer and keeps no state of its
     own; a visitor's page does nothing),
     `tickGestures(dtS)` (every frame of a creator's session: the fingers on
-    the selected item), `finishNow` (polish round M3, Q-Done: the creator's
+    the selected item), `finishNow` (the creator's
     Done in AR starts a Finish through `CreatorFinish.start`, or, while a
     code is being measured, keeps the session, LEADS the status with "the
     tour saves as soon as it is measured" (first, so AR's two-line clamp

@@ -158,8 +158,9 @@ that step.
      ground shows it. "×" goes back to placing.
    - **"Undo"** takes back the last delete, the last move (the item stands
      again where it stood, as if it had never been moved), the last change made
-     with your fingers or in the sheet, or the last automatic change of a code's saved position
-     together with the pins and stations it moved, and says which ("Undo:
+     with your fingers or in the sheet, or the last automatic change of a
+     code's saved position together with the pins and stations it moved, and
+     says which ("Undo:
      delete "Gate"", "Undo: move the photo", "Undo: the size of "The arch"",
      "Undo: the code's improvement"). It stays until something else changes the
      tour; for a move it also goes when the AR visit ends.

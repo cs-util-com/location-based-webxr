@@ -250,8 +250,14 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
       store.dispatch(creatorSelectionActions.gestureUsed({ kind: edit.kind }));
       return;
     }
-    if (outcome === "unchanged") held.release();
-    else dropGesture();
+    if (outcome === "unchanged") {
+      held.release();
+      return;
+    }
+    // The page draws it anew where it asks about it, and again with the
+    // answer.
+    if (outcome === "asking") held.leave();
+    dropGesture();
   }
 
   function send(event: GestureEvent): void {

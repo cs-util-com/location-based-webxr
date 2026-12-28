@@ -18,8 +18,8 @@ The layer wires the modules of this folder to the page: `ar-gesture.ts` does the
 - **Where it is.** Over the scene while an item is selected, its sheet is closed and the item is drawn. Never for a station. The store knows (`selectCreatorFingers`): the page then draws no ring of its own.
 - **It takes every touch it covers.** It cancels `beforexrselect` and picks by itself, so a tap does not select twice. It stands under the page's controls (`z-index` 4 under the panel's 5), so each button stays a button.
 - **A gesture is written once, when it ends, as one step with one Undo.** Until then only the drawing moves.
-- **A gesture is dropped** when the selection changes, the sheet is asked for, the session ends or the edit is refused, and when a move raises the question about the other station. The item is then shown where the tour has it, and the fingers still down do nothing more.
-- After a written edit the old drawing stays where the finger left it until the page has the new one.
+- **A gesture is dropped** when the selection changes, the sheet is asked for, the session ends or the edit is refused. The item is then shown where the tour has it, and the fingers still down do nothing more. So it is when a move raises the question about the other station, but there the item stays where the finger left it: the page draws it there until the answer, and anew with it.
+- After a written edit, and while that question is open, the old drawing stays where the finger left it until the page has the new one.
 - What the item does not have (`arItemOf`: `turns`, `sizes`, `lifts`) has no control, no hint and no effect: a twist on an item that cannot turn leaves it still.
 - The ground is looked for when the item is taken, after each edit and every half second between gestures, never while a finger is down.
 - One hint at a time, each until its gesture changed an item once on this page.
