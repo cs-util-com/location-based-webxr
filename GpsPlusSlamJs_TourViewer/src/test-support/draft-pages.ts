@@ -90,7 +90,7 @@ export const STATUE: TourAsset = {
 };
 
 /** The tour both pages open: `OPENED`, its file listing `CAST`. */
-function openedTour(): TourManifest {
+export function openedTour(): TourManifest {
   const manifest = tourOf(OPENED);
   return { ...manifest, assets: [...manifest.assets, CAST] };
 }

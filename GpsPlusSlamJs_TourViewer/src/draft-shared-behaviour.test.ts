@@ -35,6 +35,7 @@ import {
   type TourObject,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
+import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import { DRAFT_EDIT_MAKE_AGAIN } from "./draft-edit-gate.js";
 import { tourDocumentActions } from "./tour-document.js";
@@ -46,6 +47,7 @@ import {
 } from "./test-support/memory-draft-stores.js";
 import { tourOf } from "./test-support/tour-of.js";
 import {
+  openedTour,
   pin,
   CAST,
   STATUE,
