@@ -443,14 +443,12 @@ function validatedOptions(options: BuildRoadsOptions): {
 }
 
 /**
- * The most the ground may rise over an edge of a street, metres: less than the
- * 8 cm that streets are drawn over the ground.
+ * The most the ground may rise over a street, metres: half of the 8 cm that
+ * streets are drawn over the ground, or the two mix in the depth buffer.
  */
 const MAX_RISE_M = 0.04;
-/** The same between its edges, where streets are drawn that high. */
-const MAX_INNER_RISE_M = 0.08;
-/** How often an edge looks at the ground, metres: the posts are 12 m apart. */
-const PROBE_M = 3;
+/** How often an edge looks at the ground, metres: a crest can lie anywhere. */
+const PROBE_M = 1.5;
 
 /** A stable [0, 1) per OSM key (FNV-1a), so a way's tie lift never moves. */
 function keyFraction(key: string): number {
@@ -584,7 +582,7 @@ function highestRise(
   heightAt: (corner: Corner) => number,
 ): Corner | undefined {
   const count = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / PROBE_M);
-  let mostM = MAX_INNER_RISE_M;
+  let mostM = MAX_RISE_M;
   let highest: Corner | undefined;
   for (let k = 1; k < count; k += 1) {
     const t = k / count;

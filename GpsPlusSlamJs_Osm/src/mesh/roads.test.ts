@@ -440,6 +440,31 @@ describe("buildRoads — geometry", () => {
     }
   });
 
+  // WHY: a rise of a few centimetres is as visible as a high one: seen from
+  // 150 m the depth buffer mixes street and ground, and brown specks lay on a
+  // quay street. A crest beside the middle fell between two looks at the ground.
+  it("follows a low crest, and one beside the middle of the street", () => {
+    const road = way({ highway: "residential" }, [at(0, 0), at(200, 0)]);
+    const crests = [
+      (y: number) => 0.07 * (1 - Math.abs(y) / 3),
+      (y: number) => 0.18 * (1 - Math.abs(y - 1.6) / 1.4),
+    ].map((crest) => (y: number) => Math.max(0, crest(y)));
+    for (const crest of crests) {
+      const { mesh } = buildRoads([road], {
+        frame: FRAME,
+        rankStepM: 0,
+        groundHeightM: (p) => crest(FRAME.toEnu(p).y),
+      })[0]!;
+      const { lowestAt } = roadGroundIndex([{ mesh, liftM: 0 }]);
+      for (let x = 5; x < 196; x += 3) {
+        for (const y of [0.01, 0.8, 1.6]) {
+          const under = crest(y) - lowestAt({ x, y })!;
+          expect(under, `at ${x}, ${y}`).toBeLessThan(0.041);
+        }
+      }
+    }
+  });
+
   // WHY: a dip under a street is often a culvert or an underpass that the map
   // does not have; the street stays over it and gets no points for it.
   it("stays straight over a dip", () => {

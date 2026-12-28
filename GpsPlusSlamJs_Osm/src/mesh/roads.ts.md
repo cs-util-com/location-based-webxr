@@ -151,7 +151,7 @@ mitreLimit, rankStepM }` (`CityRoadOptions`, see `city.ts.md`), which passes
     [`2026-11-09-1241-road-class-order-ignores-bridge-and-layer-followup.md`](../../docs/2026-11-09-1241-road-class-order-ignores-bridge-and-layer-followup.md).
 - **An edge gets extra points where the ground rises over it** (`pointsOnRises`).
   Between two mapped points a street is a straight strip, and the ground came
-  through it. Each edge of each segment looks at the ground every `PROBE_M` (3 m)
+  through it. Each edge of each segment looks at the ground every `PROBE_M` (1.5 m)
   and gets a point at the highest rise over its line when that is more than
   `MAX_RISE_M` (4 cm), then again on both halves. Both edges are tested, each
   for itself: on a cross slope only one of them is under the ground. The points
@@ -165,19 +165,24 @@ mitreLimit, rankStepM }` (`CityRoadOptions`, see `city.ts.md`), which passes
 - **Between its edges it follows a rise too** (`onRises`). A crease of the ground
   can run along a street, mostly beside a quay: both edges lay on the ground, and
   it came through the middle by 0.4 m. Every edge of the strip's triangles is
-  split where the ground rises more than 8 cm over it, the height streets are
-  drawn at.
+  split where the ground rises more than `MAX_RISE_M` over it too. Streets are drawn
+  8 cm over the ground: a rise of 5 cm left so little between them that the depth
+  buffer mixed the two from 150 m, and brown specks lay on a quay street.
   - Share of the area more than 8 cm under the ground, without any extra points,
     with those of the outer edges, and with these: Porto 19.7, 1.4 and 0.2 %, Bern
     14.3, 0.6 and 0.1, Hamburg 20.0, 0.6 and 0.1, Cologne 8.5, 1.1 and 0.4, San
     Francisco 13.6, 0.2 and 0.0.
-  - Triangles: 0.3 to 2.9 % more than with the outer points alone. At 12 and 20 cm
-    in place of 8 the share in Porto is 0.4 and 0.7 %.
+  - Those shares are from 8 cm between the edges and a look every 3 m. With 4 cm
+    and 1.5 m the share of the area more than 4 cm under the ground falls again: Porto 1.13
+    to 0.25 %, Bern 0.66 to 0.08, Hamburg 0.68 to 0.13, Cologne 0.94 to 0.50, San
+    Francisco 0.37 to 0.05.
+  - The price: 1.6 % (San Francisco) to 4.6 % (Porto) more street triangles, 0.1 s per
+    map cell in Node on a server CPU.
+  - Swept in the same cities: 6 cm costs half of that and leaves about twice the share;
+    a look every 1 m gains little more; 4 cm with a look every 3 m leaves the crests that
+    lie between two looks.
   - Without the outer points first, the same share cost 5 to 25 % more
     triangles.
-  - Swept in Porto and Bern: 1.5 m between looks changes nothing that shows
-    (Porto 0.0 %), 6 m leaves 0.7 %; 2 cm costs 3 % more triangles for the same
-    share, 7 cm leaves 1.4 % more than 5 cm under.
 - **Terrain is sampled PER VERTEX**, like the plates and unlike a building. A
   road is a long surface; one sample would cut into the hill at one end and float
   at the other — the artefact `buildings.ts` removed.
