@@ -102,6 +102,7 @@ SETUP ----------------+                                         |
 
 - The status line also shows GPS accuracy (green below 10 m, yellow below 30 m, red above), AR tracking, sync, compass heading, QR status, frame count and tracking quality. Tapping it opens the log panel.
 - `?debug=1` adds the developer panels to the HUD menu.
+- `?positions=exact` adds a line to the summary: the exact photo positions, calculated after the recording (see [Session Summary Panel](#session-summary-panel-summary-state)).
 - `?surveyPoints=1` adds a note below the status while recording: the number of official boundary marks around you, their source, a warning and the state of the loading (see [Survey points](#survey-points)).
 
 | UI element                    | REPLAY_SETUP                  | REPLAYING                           |
@@ -132,6 +133,16 @@ When a recording stops, the summary shows:
    - **Share Session** opens the share sheet or saves the zip. It shows the packaging progress first, and offers a retry when packaging failed.
    - **New Recording** returns to a fresh setup screen without a reload (the folder permission is kept).
    - **View Full Logs** opens the scrollable log.
+
+**Exact photo positions,** only with `?positions=exact` in the address, the key the splat page uses. Once the zip is in the chosen file, the app calculates where each photo was taken more exactly than the phone recorded it, and adds the result to the zip, so that the splat page need not calculate it again:
+
+- A line under the title shows the piece of the walk that is calculated, with "Skip", which keeps the finished pieces. Share, New Recording and leaving work at once and end it without a write.
+- Only while the zip is written (seconds) the buttons wait and say "Saving, a moment".
+- The recorded positions are never changed, and nothing else in the zip is. When anything is in doubt, nothing is written.
+- The browser copy of the recording stays until the zip was read back whole, or until the calculation ended without writing.
+- It needs depth samples and a chosen save file. It is a trial: the time and the heat on a phone have not been measured.
+
+The code starts in [`src/recording/photo-positions-job.ts`](src/recording/photo-positions-job.ts.md).
 
 ### Incomplete Zips (SETUP State)
 
@@ -302,6 +313,7 @@ The zip in the chosen save location is updated regularly during the recording an
 - `qr/`: data of the QR codes that were seen
 - `sparse/0/`: the COLMAP model (`cameras.txt`, `images.txt`, `points3D.txt`). It needs depth samples, because the camera intrinsics come from them.
 - `diagnostics/logs.txt`: the session log
+- `photo-positions/1.json`: the exact photo positions, when they were calculated after the recording (see [Session Summary Panel](#session-summary-panel-summary-state)). The format is the framework's [`ar/photo-positions-file.ts`](../GpsPlusSlamJs_AppFramework/src/ar/photo-positions-file.ts.md).
 
 Rules for the format:
 

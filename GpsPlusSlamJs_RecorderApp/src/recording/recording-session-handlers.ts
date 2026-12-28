@@ -80,6 +80,7 @@ import {
   stopReset,
   zipDelivered,
 } from '../state/session-export-slice';
+import { selectSavingPositions } from '../state/photo-positions-slice';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
@@ -88,6 +89,7 @@ import { buildZipContributors } from './zip-contributors';
 import {
   performStop,
   startPackaging,
+  type StopRecordingDeps,
   stopAbsCompassHudUpdates,
   stopLiveFeeds,
 } from './stop-recording';
@@ -173,6 +175,8 @@ export interface RecordingSessionDeps {
     dispatchNote: (note: DiagnosticNote) => void,
     onSwitchApplied: (applyMs: number) => void
   ) => { finish(): void } | null;
+  /** See `StopRecordingDeps`; absent when it is switched off. */
+  startPhotoPositions?: StopRecordingDeps['startPhotoPositions'];
 }
 
 export interface RecordingSessionHandlers {
@@ -226,6 +230,13 @@ export interface RecordingSessionHandlers {
    */
   refreshMap(): void;
 
+  /** End the calculation of the photo positions; the finished pieces are
+   *  added to the zip. */
+  skipPhotoPositions(): void;
+  /** End it and write nothing, because the page goes. A write that has begun
+   *  goes on. */
+  endPhotoPositions(): void;
+
   /** Clean up recording-session state for soft reset (new recording). */
   cleanupForNewRecording(): void;
   /** Full reset of all state. */
@@ -258,6 +269,7 @@ export function createRecordingSessionHandlers(
     syncManager: null,
     latestQrAnchorOutcomes: [],
     keptZip: null,
+    photoPositions: null,
     unsubscribeStore: null,
     imageQualityClient: null,
     absCompassHudTimer: null,
@@ -802,6 +814,10 @@ export function createRecordingSessionHandlers(
       return;
     }
     if (state.packaging !== 'ready') return;
+    // The zip on the disk is being written, and Share says so itself.
+    if (selectSavingPositions(deps.getStore().getState())) return;
+    // Before the share and without an await, which needs the tap.
+    runtime.photoPositions?.end();
     const kept = keptZipFor(state.sessionName);
     if (!kept) return;
     // A zip that left the page lifts the leave warning; the recording
@@ -849,6 +865,8 @@ export function createRecordingSessionHandlers(
       runtime.syncManager.stop();
       runtime.syncManager = null;
     }
+    runtime.photoPositions?.end();
+    runtime.photoPositions = null;
     runtime.keptZip = null;
     disableBeforeUnloadWarning();
     // Never carry a previous recording's verdicts into this one's summary:
@@ -885,6 +903,8 @@ export function createRecordingSessionHandlers(
     recordCaptureSuccess: () => runtime.captureFailureTracker?.recordSuccess(),
     recordCaptureFailure: () => runtime.captureFailureTracker?.recordFailure(),
     refreshMap: () => runtime.unsubscribeStore?.refreshMap(),
+    skipPhotoPositions: () => runtime.photoPositions?.skip(),
+    endPhotoPositions: () => runtime.photoPositions?.end(),
     cleanupForNewRecording,
     reset,
   };

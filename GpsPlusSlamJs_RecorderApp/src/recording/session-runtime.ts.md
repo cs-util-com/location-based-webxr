@@ -7,7 +7,7 @@ scenario name used when it has none.
 
 ## Public API
 
-- `SessionRuntime`: interface, eleven mutable fields:
+- `SessionRuntime`: interface, twelve mutable fields:
   - `writeFailureTracker` / `captureFailureTracker` — warn-once trackers,
     created on start, collected and nulled on stop.
   - `currentSessionName` — `recording-<timestamp>`; the folder and zip name.
@@ -21,7 +21,11 @@ scenario name used when it has none.
     OPFS-generated) with the session it was built from, kept for the
     summary's Share button. A Blob is not serialisable, so it lives here and
     not in the store; Share uses it only when its session matches the
-    `sessionExport` slice's.
+    `sessionExport` slice's. Once photo positions were added to the zip, it is
+    the file on the disk.
+  - `photoPositions`: the calculation of this recording's exact photo positions
+    (`photo-positions-job.ts`), from the written zip until the summary is left;
+    `null` without `?positions=exact`.
   - `unsubscribeStore`: teardown for this recording's store subscriptions;
     its `refreshMap()` redraws the live map once when it is shown again.
   - `imageQualityClient` — the off-thread analyzer worker, `null` when the
@@ -78,6 +82,7 @@ const runtime: SessionRuntime = {
   syncManager: null,
   latestQrAnchorOutcomes: [],
   keptZip: null,
+  photoPositions: null,
   unsubscribeStore: null,
   imageQualityClient: null,
   absCompassHudTimer: null,

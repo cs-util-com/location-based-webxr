@@ -56,6 +56,7 @@ import {
   renderSessionExport,
 } from './ui/session-summary';
 import {
+  SAVING_LABEL,
   summaryExitConfirmMessage,
   summaryExitDecision,
   wireSessionExportView,
@@ -200,6 +201,9 @@ import { createArSessionResources } from './ar/ar-session-resources';
 import { wireArScene } from './ar/wire-ar-scene';
 import { createArFrameTick } from './ar/create-ar-frame-tick';
 import { createNwSurveyPointSource } from './survey-points/alkis-wfs-source';
+import { photoPositionsStarter } from './recording/photo-positions-app';
+import { selectSavingPositions } from './state/photo-positions-slice';
+import { wirePhotoPositionsLine } from './ui/photo-positions-line';
 import { surveyPointsEnabledFromSearch } from './survey-points/survey-points-flag';
 import { mountSurveyPointsNote } from './ui/survey-points-note';
 import { subscribeHudToTrackingQuality } from './ui/hud-tracking-quality-subscriber';
@@ -370,6 +374,9 @@ let uaChPrefetch: UaChPrefetch = { read: () => null };
 // (Finding #7 decomposition: extracted from main.ts to replay/replay-handlers.ts)
 const replayHandlers = createReplayHandlers();
 
+// The exact photo positions after a recording, only with `?positions=exact`.
+const startPhotoPositions = photoPositionsStarter(window.location.search);
+
 // Recording session handlers — encapsulates start/stop recording lifecycle
 // (Finding #7 decomposition Step 3: extracted from main.ts to recording/recording-session-handlers.ts)
 const recordingSessionHandlers = createRecordingSessionHandlers({
@@ -419,6 +426,7 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
   applyAlignmentMatrix: (matrix: readonly number[]) =>
     arSessionResources.alignmentLerper?.setTarget(matrix),
   endArSession: () => endARSession(),
+  ...(startPhotoPositions === undefined ? {} : { startPhotoPositions }),
   onNewGpsLatLng: (lat: number, lng: number) => {
     const nearby = refPointHandlers.checkNearbyRefPoint(lat, lng);
     updateRefPointButtonLabel(nearby?.displayName);
@@ -692,12 +700,17 @@ export function getReplaySessionEntriesForTesting(): SessionEntry[] {
  */
 async function leaveSummary(via: 'button' | 'back'): Promise<void> {
   const exported = selectSessionExport(store.getState());
-  const decision = summaryExitDecision(exported);
+  const saving = selectSavingPositions(store.getState());
+  const decision = summaryExitDecision(exported, saving);
   const stay = (): void => {
     if (via === 'back') pushScreenState('summary');
   };
   if (decision === 'block') {
-    showToast('Still packaging the recording - wait until Share is ready.');
+    showToast(
+      saving
+        ? SAVING_LABEL
+        : 'Still packaging the recording - wait until Share is ready.'
+    );
     stay();
     return;
   }
@@ -997,6 +1010,21 @@ function wireUnfinishedRecordingsSheet(): void {
   );
 }
 
+/**
+ * The exact photo positions, when they are switched on: their line, and their
+ * end with the page. The browser copy waits for them, and a page that goes
+ * cannot use them.
+ */
+function wirePhotoPositions(): void {
+  if (startPhotoPositions === undefined) return;
+  wirePhotoPositionsLine(store, () =>
+    recordingSessionHandlers.skipPhotoPositions()
+  );
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) recordingSessionHandlers.endPhotoPositions();
+  });
+}
+
 async function main(): Promise<void> {
   log.info('Initializing...');
 
@@ -1154,6 +1182,8 @@ async function main(): Promise<void> {
     renderSummary: renderSessionExport,
     renderStopStep: (label) => setStopButtonBusy(true, label),
   });
+
+  wirePhotoPositions();
 
   // The setup screen's blocking sheet: recordings whose zip on the phone
   // is incomplete. Each one is completed (into the picked file, or a new

@@ -18,10 +18,18 @@ import {
   type SessionExportState,
   type StopStep,
 } from '../state/session-export-slice';
+import {
+  selectSavingPositions,
+  type WithPhotoPositions,
+} from '../state/photo-positions-slice';
 import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
 
 export const SHARE_LABEL = '📤 Share Session';
 export const RETRY_LABEL = '🔁 Retry packaging';
+export const NEW_RECORDING_LABEL = '🔄 New Recording';
+/** Said while more is written into the finished zip: by the line under the
+ *  title, and by each button that waits for it. */
+export const SAVING_LABEL = 'Saving, a moment';
 
 export interface SessionExportView {
   readonly share: {
@@ -34,6 +42,7 @@ export interface SessionExportView {
   readonly zipFiles: string;
   readonly footnote: string;
   readonly newRecordingDisabled: boolean;
+  readonly newRecordingLabel: string;
   /** The QR verdicts to show once the zip is built; null leaves the block as is. */
   readonly qrAnchors: readonly QrAnchorOutcome[] | null;
 }
@@ -58,10 +67,17 @@ function tooLargeNote(zipSizeBytes: number | null): string {
     : '';
 }
 
+/** `saving`: more is being written into the ready zip, for some seconds. */
 export function describeSessionExport(
-  s: SessionExportState
+  s: SessionExportState,
+  saving = false
 ): SessionExportView {
-  const noStats = { zipSize: '—', zipFiles: '—', qrAnchors: null };
+  const noStats = {
+    zipSize: '—',
+    zipFiles: '—',
+    qrAnchors: null,
+    newRecordingLabel: NEW_RECORDING_LABEL,
+  };
   switch (s.packaging) {
     case 'packaging':
       return {
@@ -80,14 +96,15 @@ export function describeSessionExport(
       return {
         share: {
           hidden: false,
-          disabled: false,
-          busy: false,
-          label: SHARE_LABEL,
+          disabled: saving,
+          busy: saving,
+          label: saving ? SAVING_LABEL : SHARE_LABEL,
         },
         zipSize: s.zipSizeBytes != null ? formatFileSize(s.zipSizeBytes) : '—',
         zipFiles: s.zipFileCount != null ? String(s.zipFileCount) : '—',
         footnote: `Zip ready. The recording is also stored on this device.${tooLargeNote(s.zipSizeBytes)}`,
-        newRecordingDisabled: false,
+        newRecordingDisabled: saving,
+        newRecordingLabel: saving ? SAVING_LABEL : NEW_RECORDING_LABEL,
         qrAnchors: s.qrAnchors,
       };
     case 'failed':
@@ -133,14 +150,16 @@ export function stopStepLabel(step: StopStep): string | null {
 
 /**
  * May the user leave the summary (New Recording, Back)? Not while the zip is
- * being built: that would end the job's page state and lose the zip. After a
+ * being built, which would end the job's page state and lose the zip, nor
+ * while more is written into it (`saving`). After a
  * failure, or while a built zip has not left the device, only with a
  * confirmation ({@link summaryExitConfirmMessage}).
  */
 export function summaryExitDecision(
-  s: SessionExportState
+  s: SessionExportState,
+  saving = false
 ): 'allow' | 'block' | 'confirm' {
-  if (s.packaging === 'packaging') return 'block';
+  if (saving || s.packaging === 'packaging') return 'block';
   if (s.packaging === 'failed') return 'confirm';
   if (s.packaging === 'ready' && !s.delivered) return 'confirm';
   return 'allow';
@@ -155,7 +174,7 @@ export function summaryExitConfirmMessage(s: SessionExportState): string {
 }
 
 interface ExportViewStore {
-  getState(): { sessionExport?: SessionExportState };
+  getState(): { sessionExport?: SessionExportState } & WithPhotoPositions;
   subscribe(listener: () => void): () => void;
 }
 
@@ -173,16 +192,20 @@ export function wireSessionExportView(
   renderers: SessionExportRenderers
 ): () => void {
   let last: SessionExportState | null = null;
+  let wasSaving = false;
   const render = (): void => {
-    const s = selectSessionExport(store.getState());
-    if (s === last) return;
+    const state = store.getState();
+    const s = selectSessionExport(state);
+    const saving = selectSavingPositions(state);
+    if (s === last && saving === wasSaving) return;
     const previous = last;
     last = s;
+    wasSaving = saving;
     if (s.stopStep !== null && s.stopStep !== previous?.stopStep) {
       const label = stopStepLabel(s.stopStep);
       if (label !== null) renderers.renderStopStep(label);
     }
-    renderers.renderSummary(describeSessionExport(s));
+    renderers.renderSummary(describeSessionExport(s, saving));
   };
   render();
   return store.subscribe(render);

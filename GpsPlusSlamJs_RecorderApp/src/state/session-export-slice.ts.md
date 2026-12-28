@@ -25,6 +25,8 @@ every view reads one source.
   - `packagingSucceeded({ zipSizeBytes, zipFileCount, qrAnchors })`: valid
     counts only, only while packaging.
   - `packagingFailed({ error })`: an empty error becomes `Unknown error`.
+  - `zipExtended({ sessionName, zipSizeBytes, zipFileCount })`: the ready zip of
+    that session has more in it now (the photo positions); ignored otherwise.
   - `zipDelivered(sessionName)`: the ready zip of `sessionName` left the
     device (a delivered share or download, or the picked save file);
     ignored unless `ready` and unless it names the slice's session (a

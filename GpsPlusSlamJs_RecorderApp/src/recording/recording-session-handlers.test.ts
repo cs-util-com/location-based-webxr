@@ -464,6 +464,8 @@ import {
   SESSION_JSON_NOT_SAVED,
 } from './stop-recording';
 import { pickedZipHandles } from '../storage/picked-zip-handles';
+import { selectPhotoPositions } from '../state/photo-positions-slice';
+import type { PhotoPositionsRequest } from './photo-positions-job';
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -1832,6 +1834,133 @@ describe('handleStopRecording', () => {
     expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
     expect(selectSessionExport(mockStore.getState()).delivered).toBe(true);
     mockGetSaveFileHandle.mockReturnValue(null);
+  });
+
+  // Why: the photo positions are written into the same file a second time.
+  // Between the two writes the browser copy is what a damaged zip is made
+  // whole from, so its release has to wait for the end of that job.
+  describe('with the exact photo positions switched on', () => {
+    const job = { skip: vi.fn(), end: vi.fn(), settled: Promise.resolve() };
+    const startPhotoPositions = vi.fn((_: PhotoPositionsRequest) => job);
+    const zip = new Blob(['zip-bytes']);
+    const picked = (file: object) => ({
+      name: 'picked.zip',
+      getFile: () => Promise.resolve(file),
+    });
+
+    async function stopWith(handle: object | null) {
+      handlers = createRecordingSessionHandlers({
+        ...deps,
+        startPhotoPositions,
+      });
+      await handlers.handleStartRecording();
+      mockGetSaveFileHandle.mockReturnValue(handle);
+      const build =
+        handle === null ? mockExportSessionAsZip : mockSyncToExternalZip;
+      build.mockResolvedValueOnce({ blob: zip, fileCount: 2 });
+      await handlers.handleStopRecording();
+      await vi.waitFor(() => expect(packaging()).toBe('ready'));
+      return handlers.getCurrentSessionName();
+    }
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+    });
+    afterEach(() => {
+      mockGetSaveFileHandle.mockReturnValue(null);
+    });
+
+    it('starts them on the written zip and holds the release back until they say so', async () => {
+      const handle = picked({ size: 9, lastModified: 77 });
+      const sessionName = await stopWith(handle);
+      const request = startPhotoPositions.mock.calls[0]?.[0];
+      expect(request).toMatchObject({
+        sessionName,
+        zip: { handle, size: 9, lastModified: 77, blob: zip },
+      });
+      expect(mockReleaseRecordingFolder).not.toHaveBeenCalled();
+      // The zip is in the file: closing the page asks nothing, as before.
+      expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
+      expect(selectSessionExport(mockStore.getState()).delivered).toBe(true);
+
+      request?.release(12);
+      expect(mockReleaseRecordingFolder).toHaveBeenCalledExactlyOnceWith(
+        { scenarioName: expect.any(String), sessionName },
+        { kind: 'verified-write', bytes: 12, sizeReadBack: 12, filesInZip: 3 }
+      );
+      // By now another recording may run, and its warning must stay.
+      expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
+    });
+
+    // Why: a zip that is not known to be whole is nothing to add to, and its
+    // recording must be offered again as before.
+    it.each([
+      ['another size was read back', picked({ size: 8, lastModified: 77 })],
+      [
+        'the file cannot be read back',
+        { name: 'p.zip', getFile: () => Promise.reject(new Error('gone')) },
+      ],
+    ])('starts none when %s', async (_what, handle) => {
+      await stopWith(handle);
+      expect(startPhotoPositions).not.toHaveBeenCalled();
+      // As without the switch: the release decides, and refuses this proof.
+      expect(mockReleaseRecordingFolder).toHaveBeenCalledOnce();
+    });
+
+    it('starts none without a chosen file', async () => {
+      await stopWith(null);
+      expect(startPhotoPositions).not.toHaveBeenCalled();
+      expect(mockReleaseRecordingFolder).not.toHaveBeenCalled();
+    });
+
+    // Why: Share needs the tap, so nothing may be waited for before it.
+    it('ends them on Share, before the zip is shared', async () => {
+      await stopWith(picked({ size: 9, lastModified: 77 }));
+      const shared = handlers.handleSharePressed();
+      expect(job.end).toHaveBeenCalledOnce();
+      expect(mockShareSessionZip).toHaveBeenCalledWith(zip, expect.any(String));
+      await shared;
+    });
+
+    it('shares the file from the disk once they are in it', async () => {
+      await stopWith(picked({ size: 9, lastModified: 77 }));
+      const file = new File(['zip-bytes-and-more'], 'picked.zip');
+      startPhotoPositions.mock.calls[0]?.[0].onAdded(file, 3);
+      expect(selectSessionExport(mockStore.getState())).toMatchObject({
+        zipSizeBytes: file.size,
+        zipFileCount: 3,
+      });
+      await handlers.handleSharePressed();
+      expect(mockShareSessionZip).toHaveBeenCalledWith(
+        file,
+        expect.any(String)
+      );
+    });
+
+    it('shares nothing while the zip is written', async () => {
+      await stopWith(picked({ size: 9, lastModified: 77 }));
+      const state = mockStore.getState();
+      vi.mocked(mockStore.getState).mockReturnValue({
+        ...state,
+        photoPositions: { ...selectPhotoPositions({}), phase: 'saving' },
+      });
+      await handlers.handleSharePressed();
+      expect(mockShareSessionZip).not.toHaveBeenCalled();
+      expect(job.end).not.toHaveBeenCalled();
+    });
+
+    it('ends them for a new recording and with the page, and passes on Skip', async () => {
+      await stopWith(picked({ size: 9, lastModified: 77 }));
+      handlers.skipPhotoPositions();
+      expect(job.skip).toHaveBeenCalledOnce();
+      handlers.endPhotoPositions();
+      expect(job.end).toHaveBeenCalledTimes(1);
+      handlers.cleanupForNewRecording();
+      expect(job.end).toHaveBeenCalledTimes(2);
+      // The next recording has none of its own yet.
+      handlers.skipPhotoPositions();
+      expect(job.skip).toHaveBeenCalledOnce();
+    });
   });
 
   // Why: the async-ui failure path - a failed zip is shown where the user

@@ -135,6 +135,7 @@ vi.mock('../storage/ref-point-loader', () => ({
 vi.mock('gps-plus-slam-app-framework/storage/file-system-utils', () => ({
   formatTimestamp: vi.fn(),
   SESSION_IMAGES_DIR: 'images',
+  PHOTO_POSITIONS_DIR: 'photo-positions',
 }));
 
 vi.mock('gps-plus-slam-app-framework/utils/fused-path', () => ({

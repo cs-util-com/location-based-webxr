@@ -1,0 +1,54 @@
+# `recording/photo-positions-job.ts`
+
+## Purpose
+
+Calculates the exact photo positions of a finished recording while its summary is on the screen, and adds them to its zip, so that the splat page does not have to calculate them each time the recording is opened.
+
+## Public API
+
+- `startPhotoPositionsJob(request, env) -> PhotoPositionsJob`: starts at once.
+  - `request.zip`: the zip as Stop wrote it (`WrittenZip`). The job keeps this file handle, so a new recording cannot change what it writes to.
+  - `request.onAdded(file, fileCount)`: the zip has the positions; share this file from now on.
+  - `request.release(size)`: the zip is whole, so the browser copy may go. Called at most once.
+  - `env`: the pose worker, the free room, the screen that stays on and the warning before leaving (`photo-positions-app.ts`; fakes in tests).
+- `PhotoPositionsJob`
+  - `skip()`: ends the calculation and writes the finished pieces.
+  - `end()`: ends it and writes nothing. For Share, a new recording and a page that goes. Without effect once the write has begun.
+  - `settled`: resolves when the job is over. Never rejects.
+
+It tells the store how far it is (`state/photo-positions-slice.ts`).
+
+## The way it runs
+
+1. The file must still have the size and time of the write at Stop. The walk is read from it (`walk-pieces.ts`).
+2. One piece after the other: its photos are read, one worker calculates, and the worker has ended before the next one starts. A piece without a usable result costs only itself.
+3. One write at the end with every finished piece (`add-photo-positions.ts`), since each write makes the browser copy the whole zip. Without a finished piece nothing is written.
+
+## When the browser copy goes
+
+- **After a write:** once the zip was read back whole.
+- **Without a write** (ended, nothing usable, refused): when the file still has the size and time of Stop.
+- **Never** when the file changed, is gone, cannot be read or is not whole after the write. The summary then says so, Share still has the zip of Stop in memory, and the setup screen offers the recording again.
+- A page that dies leaves it, during the calculation and during the write.
+
+## Invariants & assumptions
+
+- `end` and the start of the write cannot cross: the job looks at it and begins the write without waiting in between.
+- The end is told to the store before anything else, so that no error leaves a person on a summary they cannot leave.
+- Pieces are checked one by one before the write, since the writer refuses a file for one bad piece.
+- There is no limit on the total time: the person can skip, and each piece has its own limit.
+
+## Example
+
+```ts
+const job = startPhotoPositionsJob(
+  { sessionName, zip, dispatch, onAdded, release },
+  env
+);
+skipButton.onclick = job.skip;
+```
+
+## Tests
+
+- `photo-positions-job.test.ts`, on a walk's zip in a fake file with fake workers: the write and its order, one worker at a time, skip, unusable pieces, each way to release without a write, each way to keep the copy, and no end during the write.
+- `playwright-tests/photo-positions.spec.js`, in a real browser with a stand-in for the calculation: a whole recording with every old entry compared, a page that dies or is left in the calculation, and one that dies in the write.

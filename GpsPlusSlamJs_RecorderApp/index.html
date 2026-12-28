@@ -359,6 +359,42 @@
             📊 Recording Complete
           </h1>
 
+          <!-- The exact photo positions (ui/photo-positions-line.ts): stays
+               hidden unless they are calculated. -->
+          <div
+            id="summary-positions"
+            class="hidden bg-gray-700/50 rounded-lg p-3 mb-4"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <p
+                id="summary-positions-text"
+                class="text-sm text-gray-200"
+                role="status"
+              ></p>
+              <button
+                id="btn-skip-positions"
+                type="button"
+                class="hidden shrink-0 px-3 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg text-sm font-medium"
+              >
+                Skip
+              </button>
+            </div>
+            <div
+              id="summary-positions-track"
+              class="hidden mt-2 h-2 rounded bg-gray-600 overflow-hidden"
+              role="progressbar"
+              aria-labelledby="summary-positions-text"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <div
+                id="summary-positions-bar"
+                class="h-full bg-green-500 rounded transition-all"
+              ></div>
+            </div>
+          </div>
+
           <!-- Session Stats Grid -->
           <div class="grid grid-cols-2 gap-3 mb-4">
             <div class="bg-gray-700/50 rounded-lg p-3 text-center">

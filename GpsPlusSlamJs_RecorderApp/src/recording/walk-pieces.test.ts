@@ -1,0 +1,112 @@
+import { SEGMENTING_ACTION_TYPES } from 'gps-plus-slam-app-framework/state/segmenting-actions';
+import { describe, expect, it } from 'vitest';
+
+import {
+  WALK_PROJECTION,
+  walkPhoto,
+  walkZip,
+  type WalkZipOptions,
+} from '../test-utils/walk-zip';
+import { readPiecePhotos, readWalkPieces } from './walk-pieces';
+
+/**
+ * Why these tests matter: the splat page uses a stored piece only when its
+ * photos and its held-out photos are exactly those of its own piece. And a
+ * recording it refuses must not cost a phone minutes of full load.
+ */
+
+const running = () => new AbortController().signal;
+
+async function piecesOf(o: WalkZipOptions) {
+  const read = await readWalkPieces(await walkZip(o), running());
+  if (read.kind === 'none') throw new Error(read.why);
+  return read;
+}
+
+describe('readWalkPieces', () => {
+  it('gives every photo with its pose, every eighth held out, and the lens', async () => {
+    const { pieces, projection } = await piecesOf({ photos: 30 });
+    expect(projection).toEqual(WALK_PROJECTION);
+    expect(pieces).toHaveLength(1);
+    const [piece] = pieces;
+    expect(piece?.files).toEqual(
+      Array.from({ length: 30 }, (_, i) => walkPhoto(i))
+    );
+    expect(piece?.shots.flatMap((s, i) => (s.train ? [] : [i]))).toEqual([
+      4, 12, 20, 28,
+    ]);
+    expect(piece?.shots[3]?.pose.position).toEqual([1.5, 1.5, 0]);
+  });
+
+  // Why: neighbours share the photos at their seam; the rule is the
+  // framework's, and this holds that it is the one used here.
+  it('cuts a long walk into pieces that share photos at the seam', async () => {
+    const { pieces } = await piecesOf({ photos: 100, stepM: 1.5 });
+    expect(pieces).toHaveLength(2);
+    const [a, b] = pieces.map((p) => new Set(p.files));
+    expect([...(a ?? [])].filter((f) => b?.has(f)).length).toBeGreaterThan(5);
+  });
+
+  it('leaves out a photo the zip does not have', async () => {
+    const { pieces } = await piecesOf({ photos: 30, missing: [3] });
+    expect(pieces[0]?.files).toHaveLength(29);
+    expect(pieces[0]?.files).not.toContain(walkPhoto(3));
+  });
+
+  const depth = (m: readonly number[]) => ({
+    type: 'recording/recordDepthSample',
+    payload: {
+      timestamp: 1,
+      cameraPos: [0, 0, 0],
+      cameraRot: [0, 0, 0, 1],
+      points: [],
+      projectionMatrix: m,
+    },
+  });
+  it.each<[string, WalkZipOptions, RegExp]>([
+    ['no depth', { depth: false }, /no lens/],
+    ['no photo', { photos: 0, extra: [depth(WALK_PROJECTION)] }, /no camera/],
+    [
+      'another lens on the way',
+      { extra: [depth([2, ...WALK_PROJECTION.slice(1)])] },
+      /lens changed/,
+    ],
+    ...SEGMENTING_ACTION_TYPES.map((type): [string, WalkZipOptions, RegExp] => [
+      type,
+      { extra: [{ type, payload: {} }] },
+      /coordinates/,
+    ]),
+  ])('gives none for a walk with %s', async (_what, o, why) => {
+    expect(await readWalkPieces(await walkZip(o), running())).toEqual({
+      kind: 'none',
+      why: expect.stringMatching(why) as string,
+    });
+  });
+
+  it('rejects for a file that is no zip, and on a stop', async () => {
+    await expect(readWalkPieces(new Blob(['x']), running())).rejects.toThrow();
+    const stop = new AbortController();
+    stop.abort();
+    await expect(readWalkPieces(await walkZip(), stop.signal)).rejects.toThrow(
+      /abort/i
+    );
+  });
+});
+
+describe('readPiecePhotos', () => {
+  it('reads the named photos in that order, and no others', async () => {
+    const zip = await walkZip({ photos: 5 });
+    const photos = await readPiecePhotos(
+      zip,
+      [walkPhoto(3), walkPhoto(1)],
+      running()
+    );
+    expect(await Promise.all(photos.map((p) => p.text()))).toEqual([
+      'photo 3',
+      'photo 1',
+    ]);
+    await expect(
+      readPiecePhotos(zip, [walkPhoto(9)], running())
+    ).rejects.toThrow(walkPhoto(9));
+  });
+});

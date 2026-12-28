@@ -23,6 +23,10 @@ recording counts as safe is written once.
   through `releaseRecordingFolder` (`unfinished-recordings-app.ts`), which
   checks the proof (size read back, no file added since) before it deletes
   the folder. Synchronous; the release runs in the background.
+- `releaseWrittenRecording(ref, proof)`: that release alone, for a recording
+  whose warning was lifted before: when the browser copy had to wait for a
+  second write into the same file (`photo-positions-job.ts`). It leaves the
+  warning as it is, since another recording may run by then.
 
 ## When a recording is released
 

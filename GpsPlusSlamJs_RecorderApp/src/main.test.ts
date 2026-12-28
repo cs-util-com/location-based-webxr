@@ -609,6 +609,7 @@ import {
 } from './ui/hud';
 import { showToast } from './ui/toast';
 import { recordingBytesWritten } from './state/recording-size-slice';
+import { selectPhotoPositions } from './state/photo-positions-slice';
 import {
   listScenariosFromFolder,
   extractScenarioNamesFromZips,
@@ -2861,6 +2862,10 @@ describe('leaveSummary', () => {
     undefined,
     packagingStarted({ sessionName: 'rec-leave', zipFilename: 'rec.zip' })
   );
+  const ready = sessionExportReducer(
+    started,
+    packagingSucceeded({ zipSizeBytes: 4, zipFileCount: 1, qrAnchors: [] })
+  );
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -2869,6 +2874,7 @@ describe('leaveSummary', () => {
 
   afterEach(() => {
     delete state.sessionExport;
+    delete state.photoPositions;
   });
 
   // Why: while the zip is still being built, leaving would drop the only
@@ -2883,6 +2889,26 @@ describe('leaveSummary', () => {
     expect(pushScreenState).toHaveBeenCalledWith('summary');
     expect(hideSessionSummary).not.toHaveBeenCalled();
   });
+
+  // Why: for these seconds the zip on the phone is being written; leaving
+  // would let a new recording and its share begin beside that write.
+  it.each(['back', 'button'] as const)(
+    'stays while the photo positions are written (%s)',
+    async (via) => {
+      state.sessionExport = sessionExportReducer(
+        ready,
+        zipDelivered('rec-leave')
+      );
+      state.photoPositions = { ...selectPhotoPositions({}), phase: 'saving' };
+      await leaveSummaryForTesting(via);
+      expect(showToast).toHaveBeenCalledWith('Saving, a moment');
+      expect(showConfirmDialog).not.toHaveBeenCalled();
+      expect(hideSessionSummary).not.toHaveBeenCalled();
+      expect(vi.mocked(pushScreenState).mock.calls).toEqual(
+        via === 'back' ? [['summary']] : []
+      );
+    }
+  );
 
   // Why: after a failed packaging no zip exists; leaving needs a yes, and
   // a no keeps the summary (and its Retry button).
@@ -2911,11 +2937,6 @@ describe('leaveSummary', () => {
     expect(hideSessionSummary).toHaveBeenCalled();
     expect(pendingExportStore.remove).not.toHaveBeenCalled();
   });
-
-  const ready = sessionExportReducer(
-    started,
-    packagingSucceeded({ zipSizeBytes: 4, zipFileCount: 1, qrAnchors: [] })
-  );
 
   // Why: a built zip that never left the device is dropped with the page
   // state on leave; one tap must not do that unasked, and Stay keeps the

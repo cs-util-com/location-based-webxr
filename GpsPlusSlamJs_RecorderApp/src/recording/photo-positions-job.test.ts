@@ -1,0 +1,406 @@
+import { configureStore } from '@reduxjs/toolkit';
+import type { PhotoPosesWorkerLike } from 'gps-plus-slam-app-framework/ar/photo-poses';
+import {
+  PHOTO_POSITIONS_ENTRY,
+  readPhotoPositions,
+} from 'gps-plus-slam-app-framework/ar/photo-positions-file';
+import {
+  DecompressionBudget,
+  readZipEntryText,
+} from 'gps-plus-slam-app-framework/storage';
+import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { photoPositionsReducer } from '../state/photo-positions-slice';
+import {
+  inChosenFile,
+  walkPhoto,
+  walkZip,
+  type WalkZipOptions,
+} from '../test-utils/walk-zip';
+import { isFileEntry } from './complete-zip';
+import { startPhotoPositionsJob } from './photo-positions-job';
+
+/**
+ * Why these tests matter: the browser copy of a walk goes on the word of this
+ * job. It must go once and only when the zip is whole, never during the write,
+ * and the calculation must end at once when the person wants to go on.
+ */
+
+const LENS = { fx: 40, fy: 40, cx: 31.5, cy: 23.5, k: 0, k2: 0 };
+
+interface Sent {
+  readonly photos: {
+    readonly index: number;
+    readonly position: number[];
+    readonly rotation: number[];
+    readonly heldOut: boolean;
+  }[];
+}
+
+/** Two workers at a time would take a phone's memory twice. */
+let alive = 0;
+let mostAlive = 0;
+
+class PoseWorker implements PhotoPosesWorkerLike {
+  sent: Sent | null = null;
+  ended = false;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onmessageerror: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: ErrorEvent) => void) | null = null;
+  constructor() {
+    alive += 1;
+    mostAlive = Math.max(mostAlive, alive);
+  }
+  postMessage(message: unknown): void {
+    this.sent = message as Sent;
+  }
+  terminate(): void {
+    if (!this.ended) alive -= 1;
+    this.ended = true;
+  }
+  reply(data: unknown): void {
+    this.onmessage?.({ data } as MessageEvent);
+  }
+  /** Every photo 10 cm to the side. */
+  finish(lens: object = LENS): void {
+    this.reply({
+      type: 'done',
+      photos: (this.sent?.photos ?? []).map((p) => ({
+        index: p.index,
+        position: [(p.position[0] ?? 0) + 0.1, 1.5, 0],
+        rotation: [...p.rotation],
+        heldOut: p.heldOut,
+        carried: false,
+      })),
+      lens,
+      report: {},
+    });
+  }
+  refuse(): void {
+    this.reply({
+      type: 'not-used',
+      reason: 'no-movement',
+      message: 'one place',
+      report: null,
+    });
+  }
+}
+
+/** Three pieces. */
+const LONG: WalkZipOptions = { photos: 150, stepM: 1.6 };
+
+async function setup(
+  o: WalkZipOptions = LONG,
+  over: { room?: number; failSpawn?: boolean } = {}
+) {
+  alive = 0;
+  mostAlive = 0;
+  const file = await inChosenFile(await walkZip(o));
+  const store = configureStore({
+    reducer: { photoPositions: photoPositionsReducer },
+  });
+  const journal: string[] = [];
+  store.subscribe(() => {
+    const { phase } = store.getState().photoPositions;
+    if (journal.at(-1) !== phase) journal.push(phase);
+  });
+  const workers: PoseWorker[] = [];
+  const release = vi.fn((size: number) => void journal.push(`release ${size}`));
+  const onAdded = vi.fn();
+  const awake = { end: vi.fn() };
+  const warnOnLeave = vi.fn((on: boolean) => void journal.push(`warn ${on}`));
+  const start = () =>
+    startPhotoPositionsJob(
+      {
+        sessionName: 'walk',
+        zip: file.zip,
+        dispatch: store.dispatch,
+        release,
+        onAdded,
+      },
+      {
+        calculation: {
+          spawn: () => {
+            if (over.failSpawn === true) throw new Error('no worker');
+            const w = new PoseWorker();
+            workers.push(w);
+            return w;
+          },
+          photoSize: () => Promise.resolve({ width: 64, height: 48 }),
+        },
+        libraryVersion: () => '1.33.0',
+        estimate: () => Promise.resolve({ quota: over.room ?? 1e9, usage: 0 }),
+        keepAwake: () => awake,
+        warnOnLeave,
+      }
+    );
+  const nth = (n: number) =>
+    vi.waitFor(() => {
+      const w = workers[n - 1];
+      if (w?.sent == null) throw new Error(`no worker ${n}`);
+      return w;
+    });
+  const phase = () => store.getState().photoPositions.phase;
+  return {
+    ...file,
+    store,
+    journal,
+    workers,
+    release,
+    onAdded,
+    awake,
+    start,
+    nth,
+    phase,
+  };
+}
+
+async function storedPositions(zip: Blob) {
+  const text = await withCappedZipEntries(zip, async (entries) => {
+    const entry = entries
+      .filter(isFileEntry)
+      .find((e) => e.filename === PHOTO_POSITIONS_ENTRY);
+    return entry === undefined
+      ? null
+      : readZipEntryText(entry, DecompressionBudget.forArchive(zip.size));
+  });
+  if (text === null) return null;
+  const read = readPhotoPositions(text);
+  if (read.kind !== 'read') throw new Error('not readable');
+  return read.positions;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('the photo positions job', () => {
+  it('calculates piece after piece and adds them all in one write', async () => {
+    const t = await setup();
+    const writes = vi.spyOn(t.zip.handle, 'createWritable');
+    const job = t.start();
+    for (const n of [1, 2, 3]) (await t.nth(n)).finish();
+    await job.settled;
+    expect(mostAlive).toBe(1);
+    expect(writes).toHaveBeenCalledOnce();
+    const zip = t.stored();
+    const stored = await storedPositions(zip);
+    expect(stored).toMatchObject({ calculation: 1, library: '1.33.0' });
+    expect(stored?.pieces).toHaveLength(3);
+    expect(stored?.pieces[0]).toMatchObject({
+      lens: LENS,
+      photoSize: { width: 64, height: 48 },
+    });
+    expect(stored?.pieces[0]?.photos[4]).toEqual({
+      file: walkPhoto(4),
+      position: [6.5, 1.5, 0],
+      rotation: [0, 0, 0, 1],
+      heldOut: true,
+      carried: false,
+    });
+    // The browser copy goes last, and only after the write was over.
+    expect(t.journal).toEqual([
+      'running',
+      'saving',
+      'warn true',
+      'warn false',
+      'done',
+      `release ${zip.size}`,
+    ]);
+    const [shared, count] = t.onAdded.mock.calls[0] as [File, number];
+    expect(shared.size).toBe(zip.size);
+    expect(count).toBe(1 + 300 + 150 + 1);
+    expect(t.awake.end).toHaveBeenCalledOnce();
+  });
+
+  it('shows which piece runs and how far all of it is', async () => {
+    const t = await setup();
+    const job = t.start();
+    (await t.nth(1)).finish();
+    const w = await t.nth(2);
+    w.reply({
+      type: 'progress',
+      progress: { part: 'reading', done: 10, total: 10 },
+    });
+    expect(t.store.getState().photoPositions).toMatchObject({
+      piece: 2,
+      pieces: 3,
+      fraction: 1.1 / 3,
+    });
+    job.end();
+    await job.settled;
+  });
+
+  // Why: "Skip" must not throw away minutes of work that are done.
+  it('writes the finished pieces on a skip', async () => {
+    const t = await setup();
+    const job = t.start();
+    (await t.nth(1)).finish();
+    const second = await t.nth(2);
+    job.skip();
+    expect(second.ended).toBe(true);
+    await job.settled;
+    expect((await storedPositions(t.stored()))?.pieces).toHaveLength(1);
+    expect(t.phase()).toBe('done');
+    expect(t.workers).toHaveLength(2);
+  });
+
+  // Why: a piece that is refused or cannot be stored costs only itself.
+  it('leaves out the pieces that gave nothing usable', async () => {
+    const t = await setup();
+    const job = t.start();
+    (await t.nth(1)).refuse();
+    (await t.nth(2)).finish({ ...LENS, fx: -1 });
+    (await t.nth(3)).finish();
+    await job.settled;
+    const pieces = (await storedPositions(t.stored()))?.pieces;
+    expect(pieces).toHaveLength(1);
+    expect(pieces?.[0]?.photos.at(-1)?.file).toBe(walkPhoto(149));
+  });
+
+  describe('releases the browser copy without a write', () => {
+    /** How it ended, and what the page was told. */
+    async function ending(
+      t: Awaited<ReturnType<typeof setup>>,
+      settled: Promise<void>
+    ) {
+      await settled;
+      return {
+        journal: t.journal.slice(-2),
+        released: t.release.mock.calls,
+        added: t.onAdded.mock.calls.length,
+        size: t.stored().size,
+        awake: t.awake.end.mock.calls.length === 0,
+      };
+    }
+    const released = (t: Awaited<ReturnType<typeof setup>>) => ({
+      journal: ['kept', `release ${t.zip.size}`],
+      released: [[t.zip.size]],
+      added: 0,
+      size: t.zip.size,
+      awake: false,
+    });
+
+    it('when it is ended, whatever is finished', async () => {
+      const t = await setup();
+      const writes = vi.spyOn(t.zip.handle, 'createWritable');
+      const job = t.start();
+      (await t.nth(1)).finish();
+      const second = await t.nth(2);
+      job.end();
+      expect(second.ended).toBe(true);
+      expect(await ending(t, job.settled)).toEqual(released(t));
+      expect(writes).not.toHaveBeenCalled();
+    });
+
+    it('when it is ended before the walk is read', async () => {
+      const t = await setup();
+      const job = t.start();
+      job.end();
+      expect(await ending(t, job.settled)).toEqual(released(t));
+      expect(t.workers).toHaveLength(0);
+    });
+
+    it('when it is skipped before a piece is finished', async () => {
+      const t = await setup();
+      const job = t.start();
+      await t.nth(1);
+      job.skip();
+      expect(await ending(t, job.settled)).toEqual(released(t));
+    });
+
+    it('when there is no depth', async () => {
+      const t = await setup({ depth: false });
+      expect(await ending(t, t.start().settled)).toEqual(released(t));
+      expect(t.workers).toHaveLength(0);
+    });
+
+    it('when no worker starts', async () => {
+      const t = await setup(LONG, { failSpawn: true });
+      expect(await ending(t, t.start().settled)).toEqual(released(t));
+    });
+
+    it('when there is no room', async () => {
+      const t = await setup({}, { room: 10 });
+      const job = t.start();
+      (await t.nth(1)).finish();
+      expect(await ending(t, job.settled)).toEqual(released(t));
+    });
+  });
+
+  describe('keeps the browser copy', () => {
+    async function ending(
+      t: Awaited<ReturnType<typeof setup>>,
+      settled: Promise<void>
+    ) {
+      await settled;
+      return [
+        t.phase(),
+        t.release.mock.calls.length,
+        t.onAdded.mock.calls.length,
+      ];
+    }
+    const KEPT = ['failed', 0, 0];
+
+    it('when the zip is not whole after the write', async () => {
+      const t = await setup({});
+      const real = t.zip.handle.createWritable.bind(t.zip.handle);
+      vi.spyOn(t.zip.handle, 'createWritable').mockImplementation(async () => {
+        const w = await real({ keepExistingData: true });
+        vi.spyOn(w, 'close').mockImplementation(async () => {
+          t.put(await new Blob(['half a zip']).arrayBuffer());
+        });
+        return w;
+      });
+      const job = t.start();
+      (await t.nth(1)).finish();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+    });
+
+    // Why: what was proven at Stop was proven about another file.
+    it('when somebody changed the file during the calculation', async () => {
+      const t = await setup({});
+      const job = t.start();
+      const w = await t.nth(1);
+      t.put(await new Blob(['another file']).arrayBuffer());
+      w.finish();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+      expect(await t.stored().text()).toBe('another file');
+    });
+
+    it('when it is ended after somebody removed the file', async () => {
+      const t = await setup({});
+      const job = t.start();
+      await t.nth(1);
+      vi.spyOn(t.zip.handle, 'getFile').mockRejectedValue(new Error('gone'));
+      job.end();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+    });
+  });
+
+  // Why: cutting a write short is the one thing that could harm the zip.
+  it('is not ended once the write has begun', async () => {
+    const t = await setup({});
+    const job = t.start();
+    t.store.subscribe(() => {
+      if (t.phase() === 'saving') job.end();
+    });
+    (await t.nth(1)).finish();
+    await job.settled;
+    expect(t.phase()).toBe('done');
+    expect((await storedPositions(t.stored()))?.pieces).toHaveLength(1);
+  });
+
+  // Why: a page that shows "Saving, a moment" for ever cannot be left.
+  it('says it is over even when the page cannot take the new file', async () => {
+    const t = await setup({});
+    t.onAdded.mockImplementation(() => {
+      throw new Error('odd');
+    });
+    const job = t.start();
+    (await t.nth(1)).finish();
+    await job.settled;
+    expect(t.phase()).toBe('done');
+  });
+});
