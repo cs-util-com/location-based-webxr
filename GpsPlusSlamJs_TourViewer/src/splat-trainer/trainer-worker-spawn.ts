@@ -56,18 +56,26 @@ export async function keepScript(
   }
 }
 
+/** What says where to start from: `own` until `kept` gives an address. */
+export function startAddress(
+  own: string,
+  kept: Promise<string | null>,
+): () => string {
+  let from = own;
+  void kept.then((address) => {
+    from = address ?? own;
+  });
+  return () => from;
+}
+
 /** Keeps the worker script and returns what starts a worker from it. */
 export function trainerWorkerSpawner(): () => WorkerLike {
-  const absolute = new URL(workerUrl, location.href).href;
-  let from = absolute;
+  const own = new URL(workerUrl, location.href).href;
   // The dev server's script imports its modules by address, which a copy
   // under a `blob:` address could not resolve; the built one is one file.
-  if (import.meta.env.PROD) {
-    void keepScript(absolute).then((kept) => {
-      from = kept ?? absolute;
-    });
-  }
-  return () => spawnFrom(from);
+  const kept = import.meta.env.PROD ? keepScript(own) : Promise.resolve(null);
+  const address = startAddress(own, kept);
+  return () => spawnFrom(address());
 }
 
 function spawnFrom(script: string): WorkerLike {
