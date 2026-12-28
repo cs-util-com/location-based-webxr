@@ -12,7 +12,8 @@ ground of its towns, and the small things drawn near the camera only.
   - `town`: dense towns get a paved ground of their own (`denseTown` of the
     library's ground tint);
   - `pavement`: a pavement along their streets (`roads.pavements` of the city);
-  - `both`.
+  - `both`, the default. On a phone it is `town`: the pavements add 130,000 to 250,000
+    triangles in a dense city, which nobody has measured there.
   - `near`: whatever is seen near by only; off with `details=off`.
   - `graves`: gravestones, `graves=on|off`; off on a phone without it.
   - `laneLines` (`lanelines=1`) and `parkTrees` (`parktrees=1`): trials, off without.
@@ -30,5 +31,5 @@ ground of its towns, and the small things drawn near the camera only.
 
 ## Tests
 
-`city-detail.test.ts`: the link's values, the default, the warning.
+`city-detail.test.ts`: the link's values, the defaults of a computer and a phone, the warning.
 `worker/city-options.test.ts`: what each look asks of the library.

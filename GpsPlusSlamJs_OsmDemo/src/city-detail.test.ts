@@ -24,6 +24,17 @@ describe("cityDetailAtBoot", () => {
     ]);
   });
 
+  // Why this test matters: the pavements are 130,000 to 250,000 triangles in a
+  // dense city, and nobody has measured that on a phone. The paint costs none.
+  it("lays no pavements on a phone unless asked", () => {
+    expect(DEFAULT_CITY_GROUND).toBe("both");
+    expect(cityDetailAtBoot("", phone).cityGround).toBe("town");
+    const asked = cityDetailAtBoot("?cityground=both", phone);
+    expect(asked.cityGround).toBe("both");
+    const mistyped = cityDetailAtBoot("?cityground=mud", phone, () => {});
+    expect(mistyped.cityGround).toBe("town");
+  });
+
   // Why this test matters: what is shown to try (lane lines, park trees) must
   // stay off for every visitor until a link asks for it.
   it("shows the finished details, and the trials only when asked", () => {

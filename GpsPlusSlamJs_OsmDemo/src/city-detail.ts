@@ -22,6 +22,11 @@ const CITY_GROUNDS: readonly CityGroundLook[] = [
 
 /** The look a link without `cityground` shows. */
 export const DEFAULT_CITY_GROUND: CityGroundLook = "both";
+/**
+ * And on a phone: the pavements are 130,000 to 250,000 triangles in a dense
+ * city, not measured there yet. `town` is paint only.
+ */
+const PHONE_CITY_GROUND: CityGroundLook = "town";
 
 /** The choices of one page, the same for all its builds. */
 export interface CityDetail {
@@ -49,7 +54,7 @@ export const NO_CITY_DETAIL: CityDetail = Object.freeze({
  * The choices of a link. Read-only boot keys (`url-state.ts`):
  *
  * - `cityground=off|town|pavement|both`; an unknown value is ignored with one
- *   warning.
+ *   warning. Without one `both`, on a phone `town`.
  * - `details=off` draws nothing near the camera, the gravestones included.
  * - `graves=on|off`: on, but off on a phone, where their cost is not measured.
  * - `lanelines=1` and `parktrees=1`: off without them.
@@ -68,7 +73,8 @@ export function cityDetailAtBoot(
   const near = params.get("details") !== "off";
   const graves = params.get("graves");
   return {
-    cityGround: asked ?? DEFAULT_CITY_GROUND,
+    cityGround:
+      asked ?? (device.coarsePointer ? PHONE_CITY_GROUND : DEFAULT_CITY_GROUND),
     near,
     graves:
       near && (graves === "on" || (graves !== "off" && !device.coarsePointer)),
