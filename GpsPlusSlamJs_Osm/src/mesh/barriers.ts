@@ -133,6 +133,14 @@ export function isFountainArea(feature: OsmFeature): boolean {
   return feature.type === "relation" || isAreaWay(feature);
 }
 
+/** A retaining wall whose height the map leaves to the ground it holds. */
+export function isUntaggedRetainingWall(tags: OsmTags): boolean {
+  return (
+    barrierKind(tags) === "retaining_wall" &&
+    parseLengthMetres(tags["height"]) === undefined
+  );
+}
+
 /** The solid barrier kinds, each with its own untagged size and colour. */
 export type BarrierKind =
   "wall" | "city_wall" | "retaining_wall" | "fence" | "hedge" | "fountain";

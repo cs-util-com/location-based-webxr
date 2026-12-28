@@ -52,6 +52,9 @@ tag set of no known kind keeps the 2 m / 0.5 m constants.
 - `barrierKind(tags) => BarrierKind | undefined` — `wall`, `city_wall`,
   `retaining_wall`, `fence`, `hedge` or `fountain`; a city wall under either tag first.
   Its colour is `barrierColour` in [`barrier-colours.ts`](./barrier-colours.ts.md).
+- `isFountainArea(feature) => boolean` - a fountain with a rim (see below).
+- `isUntaggedRetainingWall(tags) => boolean` - one whose drawn height the ground
+  decides ([`barrier-volumes.ts`](./barrier-volumes.ts.md)).
 - `barrierCentrelines(feature, gates) => readonly (readonly LatLng[])[]` — every
   lat/lng line the barrier runs along, **with mapped gates opened**. Empty when
   the geometry is unusable; a line of fewer than two nodes is dropped.
