@@ -427,7 +427,7 @@ describe("trying the missing part again", () => {
     expect(store.getState().phase).toBe("done");
     store.dispatch(A.missingAsked());
     expect(store.getState().current).toBe("w0");
-    failCurrent(store);
+    // It has less memory already, so there is no second try of this one.
     failCurrent(store);
     store.dispatch(A.anotherRecordingChosen());
     expect(store.getState().phase).toBe("start");

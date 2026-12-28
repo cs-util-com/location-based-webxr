@@ -313,9 +313,12 @@ const sizeText = (bytes: number): string =>
 /** What somebody who does not see the page hears of a change; "" for nothing. */
 export function heardText(s: TrainerPageState): string {
   if (triesAgain(s)) {
-    return currentWindow(s)?.memoryRanOut === true
+    const w = currentWindow(s);
+    if (w === undefined)
+      return "That part did not work. Trying it again with less memory.";
+    return w.memoryRanOut
       ? "That part ran out of memory. Trying it again with less."
-      : "That part did not work. Trying it again with less memory.";
+      : "That part stopped unexpectedly. Trying it again with less memory.";
   }
   if (s.phase !== "done" || s.sharpen.current !== null) return "";
   return windowsInFile(s).length === 0

@@ -25,7 +25,7 @@ const walk = (n: number, spacing = 1.2) => ({
 
 describe("stretchesFromPlan", () => {
   it("gives one stretch per planned window, in order, with its core count", () => {
-    const input = walk(200);
+    const input = walk(800);
     const plan = planWindows(input.captures, TRAINER_DEFAULTS);
     const stretches = windowPlanner()(input);
     expect(stretches.length).toBe(plan.windows.length);
@@ -39,7 +39,7 @@ describe("stretchesFromPlan", () => {
       expect(s.window).toEqual(plan.windows[i]);
     });
     expect(stretches[0]?.fromM).toBe(0);
-    expect(stretches.at(-1)?.toM).toBeCloseTo(199 * 1.2);
+    expect(stretches.at(-1)?.toM).toBeCloseTo(799 * 1.2);
   });
 
   it("gives no stretch for an empty walk", () => {

@@ -181,10 +181,12 @@ describe("the first version's splat, picture and file", () => {
       end(page.last());
       await page.settled();
       // A failure is tried once more by itself, with less memory; a splat that
-      // came out poor is not.
+      // came out poor, or a time that ran out, is not.
       const seconds = page.runs.slice(1).filter((r) => r.request.lessMemory);
       expect(seconds.map((r) => r.request.version)).toEqual(
-        name === "comes out poor" ? [] : ["sharper"],
+        ["comes out poor", "runs out of time"].includes(name)
+          ? []
+          : ["sharper"],
       );
       for (const second of seconds) end(second);
       await page.settled();

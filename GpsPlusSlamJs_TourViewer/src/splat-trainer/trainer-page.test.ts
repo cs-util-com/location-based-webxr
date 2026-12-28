@@ -309,7 +309,6 @@ describe("a part that is missing", () => {
     q(ref("retryBtn")).click();
     expect(store.getState().current).toBe("w0");
     failCurrent(store);
-    failCurrent(store);
     expect(q(ref("haltText")).textContent).toContain(
       "This device ran out of memory, two times. Closing other apps",
     );

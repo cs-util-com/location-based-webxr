@@ -137,10 +137,7 @@ describe("while a sharper version trains", () => {
     const { store, ref } = mount(sharperStoreAt(1));
     const late = { outcome: "deadline", judgement: judged("weak") } as const;
     store.dispatch(A.sharperAsked());
-    finishSharper(store, late);
-    expect(ref("live").textContent).toBe(
-      "Trying this place again with less memory",
-    );
+    // Once: the same time would end at the same limit.
     finishSharper(store, late);
     expect(ref("noSharper").textContent).toBe(
       "There is no sharper version. Your first version is unchanged. It ran out of time before it was done.",
@@ -153,6 +150,9 @@ describe("while a sharper version trains", () => {
     const lost = { outcome: "gpu-lost", judgement: judged("poor") } as const;
     store.dispatch(A.sharperAsked());
     finishSharper(store, lost);
+    expect(ref("live").textContent).toBe(
+      "Trying this place again with less memory",
+    );
     finishSharper(store, lost);
     expect(ref("nextText").textContent).toContain(
       "There is no sharper version. Your first version is unchanged.",

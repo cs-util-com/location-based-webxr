@@ -107,14 +107,14 @@ describe("a second try with less memory", () => {
   it("gets half the photo memory, half the splats and at most 150 photos", () => {
     for (const version of ["first", "sharper"] as const) {
       expect(less(version, phoneWith(3000))).toMatchObject({
-        targetMemoryBytes: 200e6,
+        photoMemoryShare: 0.5,
         maxSplats: 125_000,
         maxFrames: 150,
       });
     }
     // A computer sets no limit of splats; the library's own is 600,000.
     expect(less("first", computer)).toMatchObject({
-      targetMemoryBytes: 350e6,
+      photoMemoryShare: 0.5,
       maxSplats: 300_000,
       maxFrames: 150,
     });
