@@ -106,6 +106,8 @@ function recordingRenderer() {
     render: (scene: THREE.Scene) => {
       const mesh = scene.children[0] as THREE.Mesh;
       const { uniforms } = mesh.material as THREE.ShaderMaterial;
+      // three calls it after each real draw of the mesh.
+      (mesh.onAfterRender as () => void)();
       // The ice's tile is drawn in the first frames, not each.
       if (!("tShell" in uniforms || "uSoft" in uniforms)) return;
       const kind = "tShell" in uniforms ? "composite" : "march";
