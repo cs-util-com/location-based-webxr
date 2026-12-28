@@ -26,6 +26,8 @@
  * @see protocol.ts.md
  */
 
+import type { AreaTiles } from "../variants/area-tiles.js";
+import type { VariantChoice } from "../variants/choice.js";
 import type { ForestTileReply } from "osm-h3";
 import type {
   GroundTint,
@@ -306,6 +308,8 @@ interface RegionSlabData {
   /** So a click on the slab resolves back to the region it draws (DEC-R7b-3a). */
   readonly id: string;
   readonly mesh: MeshData;
+  /** The area as single tiles, only for a look on trial (`areas=`). */
+  readonly tiles?: AreaTiles;
 }
 
 /** What the worker reports once its rule table is loaded. */
@@ -564,6 +568,8 @@ export interface WorkerCalls {
        * rule sheet is on its way.
        */
       readonly startAt: LatLng;
+      /** The looks on trial (`variants/choice.ts`); absent builds none. */
+      readonly variants?: VariantChoice;
     };
     readonly result: InitResult;
   };

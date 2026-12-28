@@ -71,6 +71,9 @@ import { createHeightfieldCache, TERRAIN_EXTENT_M } from "osm-h3";
 import { createTerrainField } from "osm-h3";
 import { AR_COLOUR_SCHEME } from "../colour-schemes.js";
 import { isLookChoice } from "../look-choice.js";
+import { areaWallM } from "../variants/area-walls.js";
+import { buildAreaTiles } from "../variants/area-tiles.js";
+import { NO_VARIANTS } from "../variants/choice.js";
 import { clipBoxAround } from "./build-window.js";
 import { createCityBuilder, type CityRequest } from "./city-builder.js";
 import { BuildMemoryLog } from "./build-memory.js";
@@ -382,6 +385,9 @@ function heldFrameOrigin(): LatLng | undefined {
 /** How long the long steps took; sent when the page asks (`reportMemory`). */
 const workerTimes = new WorkerTimesLog(nowMs);
 
+/** The looks on trial that the link asked for, set once by `init`. */
+let variants = NO_VARIANTS;
+
 /** Builds the city, one map cell per call (`city-builder.ts`). */
 const cityBuilder = createCityBuilder({
   updating: () => updatesInFlight > 0,
@@ -541,7 +547,9 @@ async function handle<K extends WorkerCallKind>(
         besideGlobe,
         skipNeighbours,
         startAt,
+        variants: asked,
       } = payload as WorkerCalls["init"]["request"];
+      variants = asked ?? NO_VARIANTS;
       // THE NEIGHBOUR RING, unless the link says `ring=off` or the data saver
       // is on: the page holds that default and sends an explicit true.
       const ring = ringKey === true ? createRingCells() : undefined;
@@ -835,7 +843,18 @@ async function handle<K extends WorkerCallKind>(
       const ground = meshOptions(origin);
       const slabs = {
         ...placementAt(origin),
-        regions: buildRegionSlabs(snapshot.regions, ground),
+        regions: buildRegionSlabs(snapshot.regions, ground).map((slab, i) =>
+          variants.areas === 0
+            ? slab
+            : {
+                ...slab,
+                tiles: buildAreaTiles(
+                  snapshot.regions[i]!,
+                  ground,
+                  areaWallM(variants.areas),
+                ),
+              },
+        ),
       };
       const underground = packUnderground(
         snapshot.undergroundOutlines,
