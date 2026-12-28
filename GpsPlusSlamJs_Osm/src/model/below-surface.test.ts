@@ -107,7 +107,7 @@ describe("isBelowSurface — what must NOT count, because deleting ground is the
 });
 
 describe("isBelowSurface - open water", () => {
-  const WATER = [
+  const WATER: Record<string, string>[] = [
     { natural: "water" },
     { waterway: "riverbank" },
     { waterway: "dock" },
@@ -134,8 +134,7 @@ describe("isBelowSurface - open water", () => {
         { location: "underground" },
         { level: "-1" },
       ] as Record<string, string>[]) {
-        const under = { ...tags, ...over } as Record<string, string>;
-        expect(isBelowSurface(feature(under))).toBe(true);
+        expect(isBelowSurface(feature({ ...tags, ...over }))).toBe(true);
       }
       expect(
         isBelowSurface(

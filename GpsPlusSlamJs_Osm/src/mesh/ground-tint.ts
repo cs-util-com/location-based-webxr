@@ -40,6 +40,7 @@ import {
   parcelLayout,
 } from "./field-parcels.js";
 import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
+import { coastOf, seaMask, type CoastPiece } from "./sea.js";
 
 /** The land-use classes the tint paints. */
 export const GROUND_CLASS_NAMES = [
@@ -643,6 +644,23 @@ function paintTowns(
   paintBuiltUpGround(classes, plan, covered, cells, classValue("residential"));
 }
 
+/** Paints the open sea, which no area maps (`sea.ts`). */
+function paintSea(
+  classes: Uint8Array,
+  { width, height, texelM }: GroundTintPlan,
+  { minX, minY }: EnuBox,
+  coast: readonly CoastPiece[],
+): void {
+  const centres = (from: number, length: number) =>
+    Float64Array.from({ length }, (_, i) => from + (i + 0.5) * texelM);
+  const water = classValue("water");
+  const sea = seaMask(coast, centres(minX, width), centres(minY, height));
+  if (sea === undefined) return;
+  for (let i = 0; i < sea.length; i += 1) {
+    if (sea[i] === 1) classes[i] = water;
+  }
+}
+
 /** Every land-use area of `features` with its class and polygons. */
 function groundTintEntries(
   features: Iterable<OsmFeature>,
@@ -651,7 +669,7 @@ function groundTintEntries(
   const entries: GroundTintEntry[] = [];
   let skipped = 0;
   for (const feature of features) {
-    if (feature.type === "node") continue;
+    if (feature.type === "node" || isBelowSurface(feature)) continue;
     const cls = groundClassOf(feature.tags);
     if (cls === undefined) continue;
     const polygons = enuPolygons(feature, frame);
@@ -673,8 +691,8 @@ export function buildGroundTint(
   input: Iterable<OsmFeature>,
   options: BuildGroundTintOptions,
 ): GroundTint {
-  // The town rule reads the features a second time.
-  const features = options.builtUpGround === true ? [...input] : input;
+  // Read more than once: for the areas, the coast and the towns.
+  const features = [...input];
   const box = localBox(options.window, options.frame);
   const plan = groundTintPlan(
     box,
@@ -688,11 +706,19 @@ export function buildGroundTint(
   const { entries, skipped } = groundTintEntries(features, options.frame);
   const classes = new Uint8Array(plan.width * plan.height);
   const parcelFrame = options.parcels === false ? undefined : options.frame;
-  for (const entry of paintOrder(entries)) {
+  const paint = (entry: GroundTintEntry): void => {
     entry.polygons.forEach((polygon, index) => {
       paintPolygon(classes, plan, box, entry, polygon, index, parcelFrame);
     });
-  }
+  };
+  const ordered = paintOrder(entries);
+  const isDistrict = ({ cls }: GroundTintEntry): boolean =>
+    GROUND_CLASS_TIERS.get(cls) === 0;
+  ordered.filter(isDistrict).forEach(paint);
+  // THE SEA OVER THE DISTRICTS, which often run out into the harbour, and
+  // under all else: a beach and a pier are mapped where they are.
+  paintSea(classes, plan, box, coastOf(features, options.frame));
+  ordered.filter((entry) => !isDistrict(entry)).forEach(paint);
   if (options.builtUpGround === true) {
     paintTowns(classes, plan, box, features, options.frame);
   }

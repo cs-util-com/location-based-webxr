@@ -45,6 +45,10 @@ skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
   (`built-up-ground.ts.md`); unmapped ground away from buildings stays 0.
   Buildings are the footprints the building mesh reads: outlines and parts,
   nothing below the surface. `features` is any iterable, read once.
+  The open sea is painted as water where a coast line says so (`sea.ts.md`):
+  over the districts (tier 0), which often run out into the harbour, and under
+  every other class, so a mapped beach or pier stays. An area below the surface
+  (a river in a tunnel, a deep car park) paints nothing.
 - `DEFAULT_FIELD_TONES_RGB`, `DEFAULT_MEADOW_TONES_RGB`,
   `DEFAULT_FIELD_BOUNDARY_RGB` - derived from the default farmland and
   meadow (`field-parcels.ts.md`).
@@ -178,6 +182,8 @@ prototype's stroke and two read right.
 - `ground-tint.test.ts` ("buildCity's ground tint") - `CityOptions.parcels`
   reaching the tint: false paints exactly the plain raster, the default
   paints parcels.
+- `ground-tint.test.ts` ("buildGroundTint at the sea") - the sea beside a
+  coast, what stays over it, and nothing from below the ground.
 - `ground-tint.test.ts` ("buildGroundTint with parcels") - parcel and meadow
   tones counted to their class, the outline on the ring, parcels off, a
   hole left unpainted and outlined, each look's own tones, a wrong tone
