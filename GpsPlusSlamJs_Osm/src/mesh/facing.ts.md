@@ -17,7 +17,8 @@ benches, bins, boards, machines, statues.
 
 1. A machine or board (`WALL_FIRST_KINDS`) within 1 m of a building outline
    faces away from it.
-2. Towards the nearest path (`isRoad`) within 10 m.
+2. Towards the nearest path (`isRoad`) within 10 m. The outline of a square is
+   no path: people cross it.
 3. Away from the nearest building outline within 10 m.
 4. Undefined; the caller seeds a yaw from the feature key.
 
@@ -35,6 +36,9 @@ within 45 degrees; chance is 25 %):
   from 1 to 2 m, 1 of 5 from 2 to 3 m; the nearest path does better there.
   Few samples: provisional.
 - Statues and memorials towards the path: 72 of 95 right.
+- The outline of a square is the nearest line for 410 of 6,498 benches in nine
+  cities. The 14 of them with a `direction`: 6 right and 8 opposite when it
+  counts as a path, 7 right and 3 opposite when it does not. Provisional.
 
 ## Invariants & assumptions
 
@@ -47,6 +51,6 @@ within 45 degrees; chance is 25 %):
 
 ## Tests
 
-`facing.test.ts` - each rule and its reach, the order, neighbours alike, below
-ground, the yaw range. `testdata/sites/site-facing.test.ts` - against tagged
+`facing.test.ts` - each rule and its reach, the order, neighbours alike, squares,
+below ground, the yaw range. `testdata/sites/site-facing.test.ts` - against tagged
 directions in the captured sites.

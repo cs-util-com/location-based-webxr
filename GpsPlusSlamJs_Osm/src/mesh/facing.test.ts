@@ -88,6 +88,29 @@ describe("facingYaws", () => {
     expect(bearing([path(0.1), house(3)])).toBe(180);
   });
 
+  it("takes the outline of a square for no path", () => {
+    // WHY: people walk across a square, not along its outline. A bench on the
+    // edge would look out of the square, or stand "on" the path and be seeded.
+    const square = (y: number): OsmFeature => {
+      const outline = [
+        [-9, y],
+        [9, y],
+        [9, y + 30],
+        [-9, y + 30],
+        [-9, y],
+      ].map(([x, north]) => frame.toLatLng({ x: x!, y: north! }));
+      return {
+        type: "relation",
+        id: id++,
+        tags: { type: "multipolygon", highway: "pedestrian" },
+        members: [{ type: "way", ref: 1, role: "outer", geometry: outline }],
+      };
+    };
+    expect(bearing([square(-1), path(4)])).toBe(0);
+    expect(bearing([square(-0.1), path(4)])).toBe(0);
+    expect(bearing([square(-1), house(3)])).toBe(180);
+  });
+
   it("answers in [0, 2 pi)", () => {
     for (const yaw of [-1e-20, -0.1, 0, 7, -9 * Math.PI]) {
       expect(normalYaw(yaw)).toBeGreaterThanOrEqual(0);

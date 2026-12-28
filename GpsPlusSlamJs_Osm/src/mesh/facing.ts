@@ -61,7 +61,7 @@ export function facingYaws(
 ): (number | undefined)[] {
   if (items.length === 0) return [];
   const near = nearestTo(items);
-  const paths = near(linesOf(features, isRoad, frame), ON_LINE_M);
+  const paths = near(linesOf(features, isPath, frame), ON_LINE_M);
   const walls = near(linesOf(features, isBuilding, frame), ON_WALL_M);
   return items.map((item, i) => {
     const path = paths[i];
@@ -74,6 +74,13 @@ export function facingYaws(
     return wall === undefined ? undefined : yawTowards(-wall.x, -wall.y);
   });
 }
+
+/**
+ * A way people go along. A relation is the outline of a square, which they
+ * cross; `isRoad` leaves out a square mapped as a way.
+ */
+const isPath = (feature: OsmFeature) =>
+  feature.type === "way" && isRoad(feature);
 
 const yawTowards = (x: number, y: number) => normalYaw(-Math.atan2(x, y));
 
