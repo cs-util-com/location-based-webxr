@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  BOX,
+  FRAME,
+  groundOf,
+  nodeOf,
+  rectOf,
+  wayOf,
+} from "../test-utils/enu-features.js";
+import type { OsmFeature } from "../model/osm-feature.js";
+import {
+  buildGraves,
+  GRAVE_BLOCK_FIELDS,
+  GRAVE_LOOK_FIELDS,
+  rowDirection,
+} from "./graves.js";
+
+const yard = (more: Record<string, string> = {}, degrees = 0) =>
+  rectOf(1, { landuse: "cemetery", ...more }, [120, 80], degrees);
+const path = wayOf(2, { highway: "footway" }, [
+  [-60, 0],
+  [60, 0],
+]);
+
+function graves(features: readonly OsmFeature[], box = BOX) {
+  const built = buildGraves(features, {
+    frame: FRAME,
+    box,
+    groundHeightM: groundOf((x) => x * 0.1),
+  });
+  const stones = Array.from({ length: built.places.length / 4 }, (_, i) => {
+    const [x, h, z, yaw] = built.places.subarray(i * 4, i * 4 + 4);
+    const look = built.looks.subarray(
+      i * GRAVE_LOOK_FIELDS,
+      (i + 1) * GRAVE_LOOK_FIELDS,
+    );
+    const [outline, width, height, depth, tone, tilt] = look;
+    return {
+      ...{ x: x!, y: -z!, h: h!, yaw: yaw! },
+      ...{ outline, width: width!, height: height!, depth: depth!, tone, tilt },
+    };
+  });
+  return { built, stones };
+}
+
+const isWithin = (
+  { x, y }: { readonly x: number; readonly y: number },
+  halfX: number,
+  halfY: number,
+): boolean => Math.abs(x) <= halfX && Math.abs(y) <= halfY;
+
+describe("buildGraves", () => {
+  // Why this test matters: a stone on the path, in the wall or in the chapel
+  // is the first thing one sees, and it would look careless in this place.
+  it("fills a cemetery with stones, clear of paths, walls, houses and trees", () => {
+    const chapel = rectOf(3, { building: "chapel" }, [16, 10]);
+    const tree = nodeOf(4, { natural: "tree" }, [30, 20]);
+    const pond = rectOf(5, { natural: "water" }, [40, 24]);
+    const { stones } = graves([yard(), path, chapel, tree]);
+    expect(stones.length).toBeGreaterThan(400);
+    expect(stones.length).toBeLessThan(1200);
+    for (const stone of stones) {
+      expect(isWithin(stone, 59.5, 39.5)).toBe(true);
+      expect(Math.abs(stone.y)).toBeGreaterThan(1.5);
+      expect(isWithin(stone, 8.5, 5.5)).toBe(false);
+      expect(Math.hypot(stone.x - 30, stone.y - 20)).toBeGreaterThan(0.9);
+      expect(stone.h).toBeCloseTo(stone.x * 0.1, 3);
+    }
+    const wet = graves([yard(), pond]).stones;
+    expect(wet.some((stone) => isWithin(stone, 20, 12))).toBe(false);
+    expect(wet.length).toBeGreaterThan(300);
+  });
+
+  // Why this test matters: no cemetery, no stone; a grave under the ground or
+  // a single mapped tomb in a park must not start a field of them.
+  it("draws none without a cemetery", () => {
+    const park = rectOf(1, { leisure: "park" }, [120, 80]);
+    const tomb = nodeOf(2, { cemetery: "grave" }, [0, 0]);
+    expect(graves([park, tomb, path]).stones).toEqual([]);
+  });
+
+  // Why this test matters: rows follow the paths, as people walk along them.
+  it("runs its rows along the paths", () => {
+    const slanted = wayOf(2, { highway: "footway" }, [
+      [-40, -40],
+      [40, 40],
+    ]);
+    const yaws = graves([yard(), slanted]).stones.map(({ yaw }) => yaw);
+    const quarter = Math.PI / 2;
+    for (const yaw of yaws) {
+      const off = ((yaw % quarter) + quarter) % quarter;
+      expect(Math.abs(off - Math.PI / 4)).toBeLessThan(0.07);
+    }
+    const ring = [
+      { x: 0, y: 0 },
+      { x: 50, y: 0 },
+      { x: 50, y: 20 },
+      { x: 0, y: 20 },
+    ];
+    expect(rowDirection([], ring)).toEqual({ x: 1, y: 0 });
+  });
+
+  // Why this test matters: a visitor comes back to the same cemetery, and
+  // from another place: no stone may have moved.
+  it("puts the same stones at every visit", () => {
+    const all = graves([yard({}, 20), path]);
+    expect(graves([yard({}, 20), path]).built).toEqual(all.built);
+    const east = graves([yard({}, 20), path], { ...BOX, minX: 0 }).stones;
+    expect(east).toHaveLength(all.stones.filter(({ x }) => x >= 0).length);
+  });
+
+  // Why this test matters: not every culture has the same stones, and a war
+  // cemetery is known by stones that are all alike.
+  it("chooses the form by what the map names", () => {
+    const of = (more: Record<string, string>) =>
+      graves([yard(more), path]).stones;
+    const mean = (more: Record<string, string>, k: "width" | "depth") => {
+      const stones = of(more);
+      return stones.reduce((sum, s) => sum + s[k], 0) / stones.length;
+    };
+    expect(mean({ religion: "muslim" }, "width")).toBeLessThan(
+      mean({ religion: "christian" }, "width") - 15,
+    );
+    expect(mean({ religion: "buddhist" }, "depth")).toBeGreaterThan(29);
+    const looks = (more: Record<string, string>) =>
+      new Set(
+        of(more).map((s) => [s.outline, s.width, s.height, s.tone].join()),
+      ).size;
+    expect(looks({ cemetery: "war_cemetery" })).toBe(1);
+    expect(looks({})).toBeGreaterThan(100);
+  });
+
+  // Why this test matters: what the map names wins over what is guessed.
+  it("gives a mapped grave its own stone and its own room", () => {
+    const grave = nodeOf(7, { cemetery: "grave" }, [20, 20]);
+    const near = graves([yard(), path, grave]).stones.filter(
+      ({ x, y }) => Math.hypot(x - 20, y - 20) < 2,
+    );
+    expect(near).toHaveLength(1);
+    expect(near[0]!.x).toBeCloseTo(20, 2);
+  });
+
+  // Why this test matters: a churchyard inside a cemetery, or one mapped
+  // twice, would put two stones into each other.
+  it("puts one stone in a place where two cemeteries overlap", () => {
+    const twice = { ...yard(), id: 8 };
+    const { stones } = graves([yard(), twice, path]);
+    const places = stones.map(
+      ({ x, y }) => `${Math.floor(x / 1.6)},${Math.floor(y / 1.6)}`,
+    );
+    expect(new Set(places).size).toBe(places.length);
+  });
+
+  // Why this test matters: the page draws the blocks that are near from these
+  // numbers; a stone outside its block's sphere would vanish close by.
+  it("sorts the stones into blocks that hold them", () => {
+    const { built, stones } = graves([yard(), path]);
+    let next = 0;
+    for (let b = 0; b < built.blocks.length; b += GRAVE_BLOCK_FIELDS) {
+      const [x, y, z, radius, first, count] = built.blocks.subarray(b, b + 6);
+      expect(first).toBe(next);
+      next += count!;
+      for (const stone of stones.slice(first, next)) {
+        const away = Math.hypot(stone.x - x!, stone.h - y!, -stone.y - z!);
+        expect(away).toBeLessThanOrEqual(radius!);
+      }
+    }
+    expect(next).toBe(stones.length);
+  });
+});
