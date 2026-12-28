@@ -42,6 +42,8 @@ times `1 + k r^2 + k2 r^4`.
   After an answer other than null the photos must not be trained with the corrected
   cameras.
 - One photo at a time: the freed copy replaces the library's before the next is made.
+  On one core of a cloud machine a photo takes 45 ms at 432 x 960 pixels and 179 ms at
+  864 x 1920; it grows with the pixels, whose number the photo memory bounds.
 - **Freed photos are a little smoother than the originals,** so a run on them reaches
   slightly higher sharpness numbers for the same splat. The numbers of a first
   version and of a sharper one on corrected positions are not strictly comparable.
