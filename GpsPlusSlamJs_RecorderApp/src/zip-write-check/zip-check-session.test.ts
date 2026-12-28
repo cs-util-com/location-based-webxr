@@ -152,7 +152,9 @@ describe('the zip write check session', () => {
     kept.put = () => Promise.reject(new Error('storage full'));
     await session.add();
     expect(store.getState().message).toContain('storage full');
-    expect(await readBytes(await file())).toEqual(before);
+    // Compared as one block: `toEqual` takes seconds for a megabyte.
+    const same = Buffer.compare(await readBytes(await file()), before) === 0;
+    expect(same).toBe(true);
     kept.put = put;
     await session.check();
     expect(store.getState().shown?.counted).toBe(false);
