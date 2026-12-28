@@ -4,11 +4,11 @@ import { expect, test } from "@playwright/test";
 import {
   forceTrackingReady,
   installTourViewerArFakes,
-  lockFixtureCode,
   reportArTracking,
   seedAlignment,
   standAt,
 } from "./ar-fakes.js";
+import { lockFixtureCode } from "./camera-frames.js";
 
 /**
  * Why these tests matter: a station with several stories used to play only

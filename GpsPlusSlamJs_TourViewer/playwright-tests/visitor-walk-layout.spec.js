@@ -5,13 +5,12 @@ import {
   faceBearing,
   forceTrackingReady,
   installTourViewerArFakes,
-  lockFixtureCode,
   reportArTracking,
   seedAlignment,
   standAt,
-  waitForTheGuess,
   walkRowControl,
 } from "./ar-fakes.js";
+import { lockFixtureCode, waitForTheGuess } from "./camera-frames.js";
 
 /**
  * Why these tests matter: the walk's

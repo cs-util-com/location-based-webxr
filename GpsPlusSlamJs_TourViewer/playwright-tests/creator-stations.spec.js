@@ -4,12 +4,12 @@ import { Uint8ArrayReader, ZipReader } from "@zip.js/zip.js";
 
 import {
   downloadedZip,
-  enterArAndMeasure,
   finishAndDownload,
   installTourViewerArFakes,
   openFixtureTour,
   standAt,
 } from "./ar-fakes.js";
+import { enterArAndMeasure } from "./camera-frames.js";
 import { stationBlocks } from "./tour-fixture.mjs";
 
 /**

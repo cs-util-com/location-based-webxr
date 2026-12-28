@@ -3,7 +3,6 @@ import { expect, test } from "@playwright/test";
 
 import {
   downloadedZip,
-  enterArAndMeasure,
   finishAndDownload,
   installTourViewerArFakes,
   levelTexts,
@@ -11,6 +10,7 @@ import {
   readZip,
   worldManifest,
 } from "./ar-fakes.js";
+import { enterArAndMeasure } from "./camera-frames.js";
 import { E2E_QR_ARCHIVE } from "./qr-fixture.mjs";
 
 /**

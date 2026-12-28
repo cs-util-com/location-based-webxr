@@ -2,11 +2,11 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  enterArAndMeasure,
   installTourViewerArFakes,
   openFixtureTour,
   tapFinish,
 } from "./ar-fakes.js";
+import { enterArAndMeasure, framesUntil } from "./camera-frames.js";
 import { E2E_QR_ARCHIVE, E2E_QR_TEXT } from "./qr-fixture.mjs";
 
 /**
@@ -225,16 +225,11 @@ test("a visitor's page never loads Leaflet", async ({ page }) => {
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").getAttribute("data-gate");
-      },
-      { timeout: 20000 },
-    )
+  await framesUntil(
+    page,
+    () => page.getByTestId("ar-status").getAttribute("data-gate"),
+    { timeout: 20000 },
+  )
     // Seen, measured and voted: since QR-first M1 the code sets the session
     // zero itself, so its lock passes the scan gate without waiting for GPS
     // (the line itself then reports tracking, which the fakes do not feed) -

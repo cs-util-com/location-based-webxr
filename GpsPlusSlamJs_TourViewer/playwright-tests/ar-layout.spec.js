@@ -1,11 +1,8 @@
 // @ts-check
 import { expect, test } from "@playwright/test";
 
-import {
-  installTourViewerArFakes,
-  measureWithGpsFirst,
-  standAt,
-} from "./ar-fakes.js";
+import { installTourViewerArFakes, standAt } from "./ar-fakes.js";
+import { framesUntil, measureWithGpsFirst } from "./camera-frames.js";
 import { fieldsOutOfSight } from "./phone-keyboard.js";
 import { E2E_QR_TEXT } from "./qr-fixture.mjs";
 
@@ -87,17 +84,11 @@ for (const viewport of PHONES) {
     await page.evaluate((text) => {
       /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
     }, E2E_QR_TEXT);
-    await expect
-      .poll(
-        async () => {
-          await page.evaluate(() => {
-            /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-          });
-          return page.getByTestId("size-offer-use").isVisible();
-        },
-        { timeout: 20000 },
-      )
-      .toBe(true);
+    await framesUntil(
+      page,
+      () => page.getByTestId("size-offer-use").isVisible(),
+      { timeout: 20000 },
+    ).toBe(true);
 
     expect(await controlsBelowTheFold(page)).toEqual([]);
     // The offer sits above the status line (the owner's decision).
@@ -130,17 +121,11 @@ for (const viewport of PHONES) {
     await page.evaluate((text) => {
       /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
     }, missing);
-    await expect
-      .poll(
-        async () => {
-          await page.evaluate(() => {
-            /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-          });
-          return page.getByTestId("setup-status").textContent();
-        },
-        { timeout: 20000 },
-      )
-      .toMatch(/in view to try again/);
+    await framesUntil(
+      page,
+      () => page.getByTestId("setup-status").textContent(),
+      { timeout: 20000 },
+    ).toMatch(/in view to try again/);
 
     expect(await controlsBelowTheFold(page)).toEqual([]);
   });

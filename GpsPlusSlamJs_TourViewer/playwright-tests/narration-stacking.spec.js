@@ -3,10 +3,10 @@ import { expect, test } from "@playwright/test";
 
 import {
   installTourViewerArFakes,
-  lockFixtureCode,
   seedAlignment,
   standAt,
 } from "./ar-fakes.js";
+import { lockFixtureCode } from "./camera-frames.js";
 
 /**
  * A narrated text's words at the bottom (the narration box) beside a

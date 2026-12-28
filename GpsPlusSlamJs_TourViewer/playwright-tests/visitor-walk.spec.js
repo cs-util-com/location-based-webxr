@@ -4,13 +4,12 @@ import { expect, test } from "@playwright/test";
 import {
   forceTrackingReady,
   installTourViewerArFakes,
-  lockFixtureCode,
   reportArTracking,
   seedAlignment,
   standAt,
-  waitForTheGuess,
   walkRowControl,
 } from "./ar-fakes.js";
+import { lockFixtureCode, waitForTheGuess } from "./camera-frames.js";
 
 /**
  * The visitor's walk in AR: the sheet with

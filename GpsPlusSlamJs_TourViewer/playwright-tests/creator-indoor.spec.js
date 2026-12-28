@@ -6,9 +6,9 @@ import {
   downloadedZip,
   finishAndDownload,
   installTourViewerArFakes,
-  measureWithGpsFirst,
   openFixtureTour,
 } from "./ar-fakes.js";
+import { measureWithGpsFirst } from "./camera-frames.js";
 import { E2E_QR_TEXT } from "./qr-fixture.mjs";
 
 /**

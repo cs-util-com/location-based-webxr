@@ -7,12 +7,11 @@ import {
   faceBearing,
   forceTrackingReady,
   installTourViewerArFakes,
-  lockFixtureCode,
   reportArTracking,
   seedAlignment,
   standAt,
-  waitForTheGuess,
 } from "./ar-fakes.js";
+import { lockFixtureCode, waitForTheGuess } from "./camera-frames.js";
 
 /**
  * The radar and the precision chip: the radar at the top right opens the list; the chip under

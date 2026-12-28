@@ -3,10 +3,10 @@ import { expect, test } from "@playwright/test";
 
 import {
   installTourViewerArFakes,
-  lockFixtureCode,
   seedAlignment,
   standAt,
 } from "./ar-fakes.js";
+import { lockFixtureCode } from "./camera-frames.js";
 
 /**
  * The visitor's view switch: inside a station, on a long text its creator

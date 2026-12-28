@@ -2,16 +2,19 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  enterArAndMeasure,
   forceTrackingReady,
   installTourViewerArFakes,
-  lockFixtureCode,
-  measureWithGpsFirst,
   openFixtureTour,
   seedAlignment,
   tapFinish,
   worldManifest,
 } from "./ar-fakes.js";
+import {
+  enterArAndMeasure,
+  framesUntil,
+  lockFixtureCode,
+  measureWithGpsFirst,
+} from "./camera-frames.js";
 import {
   E2E_QR_ARCHIVE,
   E2E_QR_TEXT,
@@ -253,18 +256,14 @@ test("a visitor who refuses the location starts the tour on codes alone: no loca
   // ...and the code places the tour on its own: the visitor's state reaches
   // "placed", not only the gate.
   await lockFixtureCode(page);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        await forceTrackingReady(page);
-        return page.getByTestId("ar-status").getAttribute("data-state");
-      },
-      { timeout: 20000 },
-    )
-    .toBe("placed");
+  await framesUntil(
+    page,
+    async () => {
+      await forceTrackingReady(page);
+      return page.getByTestId("ar-status").getAttribute("data-state");
+    },
+    { timeout: 20000 },
+  ).toBe("placed");
 });
 
 test("a visitor of a tour that needs no GPS is never asked for the location and starts on codes alone (Q-QF-1)", async ({
@@ -675,17 +674,9 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   }, E2E_QR_TEXT);
   // One frame per poll tick: detects are async and coalesced, so a burst
   // would collapse into one observation. Stability needs ≥5.
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/waiting for GPS alignment/i);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/waiting for GPS alignment/i);
   // Nothing is measured before the gate opens: Finish stays off.
   await expect(page.getByTestId("setup-finish")).toBeDisabled();
   // The size input is locked while the session runs — the solves used the
@@ -921,17 +912,9 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   // The stored code, seen again before any fix of this visit: the visit
   // waits for GPS (its wait for a first fix never runs out here), and the
   // count reads this visit's fixes, not the dead session's.
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/0 of 3 fixes/i);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/0 of 3 fixes/i);
   // Placement waits for THIS session's alignment too (M4 review #2): the
   // level survived the session end, the fixes did not.
   await expect(page.getByTestId("setup-pin")).toBeDisabled();
@@ -1020,17 +1003,9 @@ test("a first measurement of a code the tour does not store is minted into the r
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/waiting for GPS alignment/i);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/waiting for GPS alignment/i);
   // Three fixes before the tap (ids distinct from `seedAlignment`'s, which
   // adds three more after it).
   await page.evaluate(() => {
@@ -1182,17 +1157,9 @@ test("two new codes 20 m apart, measured in one visit, both reach the zip with o
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/waiting for GPS alignment/i);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/waiting for GPS alignment/i);
   await seedAlignment(page);
   await expect(page.getByTestId("setup-status")).toContainText(
     /Code measured/,
@@ -1329,16 +1296,7 @@ test("the creator's AR visit first asks for the tour's code on the scan card, an
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
+  await framesUntil(page, () => page.getByTestId("setup-status").textContent())
     // No fix in this visit, and its wait for one never runs out here (the
     // page's timers fire only on demand): the visit waits for GPS, so the
     // stored code is not voted and the readout is the plain "Pose stable".
@@ -1540,17 +1498,9 @@ test("a tour.json carrying debug camera captures shows a visitor its own content
   });
   await forceTrackingReady(page);
   await lockFixtureCode(page);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 20000 },
-    )
-    .toMatch(/1 placed object/);
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+    timeout: 20000,
+  }).toMatch(/1 placed object/);
   // The pin's station is drawn, and no frame stands in any station.
   await expect.poll(() => drawnGroups(page)).toBe(1);
   expect(await photoPlanes(page)).toBe(0);
@@ -1589,17 +1539,11 @@ test("a visitor of a tour without stations reads that it is not finished, with w
   );
   await seedAlignment(page);
   await forceTrackingReady(page);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").getAttribute("data-state");
-      },
-      { timeout: 20000 },
-    )
-    .toBe("unfinished");
+  await framesUntil(
+    page,
+    () => page.getByTestId("ar-status").getAttribute("data-state"),
+    { timeout: 20000 },
+  ).toBe("unfinished");
   await expect(page.getByTestId("ar-status")).toHaveText(
     "This tour is not finished yet. Questions about this tour? Contact its maker: guide@example.org",
   );
@@ -1740,21 +1684,17 @@ test("a visitor reads one plain sentence per state, never the debug readout (UI 
     "Point your phone at the tour's code (on the poster).",
   );
   await lockFixtureCode(page);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        // The fakes send frames but no poses, so tracking quality decays to
-        // "lost", which the placed line reports; a real session keeps
-        // reporting. Re-assert it is fine.
-        await forceTrackingReady(page);
-        return status.getAttribute("data-state");
-      },
-      { timeout: 20000 },
-    )
-    .toBe("placed");
+  await framesUntil(
+    page,
+    async () => {
+      // The fakes send frames but no poses, so tracking quality decays to
+      // "lost", which the placed line reports; a real session keeps
+      // reporting. Re-assert it is fine.
+      await forceTrackingReady(page);
+      return status.getAttribute("data-state");
+    },
+    { timeout: 20000 },
+  ).toBe("placed");
   await expect(status).toHaveText("Tour placed. Look around.");
   // The screen reader's copy says the same, once.
   await expect(page.getByTestId("ar-status-live")).toHaveText(
@@ -1789,17 +1729,11 @@ test("a visitor's plain line says when GPS placed the tour", async ({
     "data-gate",
     "passed-skipped",
   );
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").getAttribute("data-state");
-      },
-      { timeout: 20000 },
-    )
-    .toBe("placed-gps");
+  await framesUntil(
+    page,
+    () => page.getByTestId("ar-status").getAttribute("data-state"),
+    { timeout: 20000 },
+  ).toBe("placed-gps");
   await expect(page.getByTestId("ar-status")).toContainText(
     "Tour placed by GPS (less exact).",
   );
@@ -1822,17 +1756,9 @@ test("without a QR detector the tour's content still stands at its stations", as
   await enterAr(page);
   await seedAlignment(page);
   await forceTrackingReady(page);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 20000 },
-    )
-    .toMatch(/4 placed objects/);
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+    timeout: 20000,
+  }).toMatch(/4 placed objects/);
   // Its three photos decoded and stand.
   await expect.poll(() => photoPlanes(page)).toBe(3);
 });
@@ -1854,17 +1780,9 @@ test("a re-entered session places the tour again once ITS tracking is ready (rev
     // Each session has its own gate: the code locks anew (M5).
     await lockFixtureCode(page);
     await forceTrackingReady(page);
-    await expect
-      .poll(
-        async () => {
-          await page.evaluate(() => {
-            /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-          });
-          return page.getByTestId("ar-status").textContent();
-        },
-        { timeout: 20000 },
-      )
-      .toMatch(/4 placed objects/);
+    await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+      timeout: 20000,
+    }).toMatch(/4 placed objects/);
     // Drawn once decoded, after the line (visitor plan M2).
     await expect
       .poll(() => drawnGroups(page), { message: `entry ${String(entry)}` })
@@ -1928,17 +1846,9 @@ test("viewer mode relocalizes against the tour's level: budgeted votes, marker, 
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_TEXT);
   // Frames until the budget is SPENT — proves votes flowed and then stopped.
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 20000 },
-    )
-    .toMatch(/the code holds the placement/i);
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+    timeout: 20000,
+  }).toMatch(/the code holds the placement/i);
   // The photos and the pin are drawn once decoded (one station, one group).
   await expect.poll(() => photoPlanes(page)).toBe(3);
 
@@ -2011,16 +1921,7 @@ test("a scanned code with no level reads as unknown instead of flapping", async 
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_UNKNOWN_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 15000 },
-    )
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent())
     // The readout names the code by its OWN identity - the hash of the
     // exact printed text - so an author can match the message to a poster
     // and to the file name they need to add.
@@ -2297,17 +2198,9 @@ test("step 4 opens the tour its printed code names, and stays on step 4", async 
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/Tour: tour.zip/);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/Tour: tour.zip/);
   // Still on step 4, and the tour behind the code is the one open.
   await expect(page.getByTestId("step-measure")).toHaveAttribute("open", "");
   // One link of record: step 1's input carries what the code named, and
@@ -2331,34 +2224,18 @@ test("a code whose tour cannot be opened says why, and one that names no tour sa
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, missing);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/Could not open the tour: file not found.*in view to try again/);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/Could not open the tour: file not found.*in view to try again/);
 
   await page.evaluate(() => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(
       "https://menu.example/today",
     );
   });
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/does not point to a tour/);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/does not point to a tour/);
 });
 
 test("the print step builds a real PDF of numbered codes", async ({ page }) => {
@@ -3881,17 +3758,9 @@ test("a visitor records only with ?debug=1 and the switch: the scan lock, its vo
   // was placed at a voted lock (the relocalization e2e's path). The
   // spent-budget line is the code's hold ("Relocalized - the code holds the
   // placement for N s more"), as in the relocalization e2e.
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 20000 },
-    )
-    .toMatch(/the code holds the placement/i);
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+    timeout: 20000,
+  }).toMatch(/the code holds the placement/i);
   // The three photos and the fixture pin's label, in the one station's
   // group.
   await expect.poll(() => photoPlanes(page)).toBe(3);
@@ -4033,17 +3902,9 @@ test("a code hung far from its saved spot is ignored after a minute of walking: 
     },
     { text: E2E_QR_TEXT, CODE },
   );
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 20000 },
-    )
-    .toMatch(/the code holds the placement/i);
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+    timeout: 20000,
+  }).toMatch(/the code holds the placement/i);
   await expect(page.getByTestId("ar-status")).toContainText("Code recognised");
   expect(await votesStored()).toBeGreaterThan(0);
   // The detection stops; the visitor walks for a minute.
