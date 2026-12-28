@@ -1142,6 +1142,39 @@ describe("the details near the camera", () => {
     expect(buildNear).toHaveBeenCalledTimes(3);
   });
 
+  // WHY: they are small things, and built with the first cell they kept the city
+  // back for half a second. Nor may they come while a neighbour is on its way,
+  // for its arrival builds them again.
+  it("wait until every neighbour is there or given up", () => {
+    const buildNear = vi.fn(() => ({ mesh: {} }) as CityDetails);
+    let isComplete = false;
+    const world = cityWorld({ buildNear, complete: () => isComplete });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const ask = (near = true, drawn?: string) =>
+      world.builder.forUpdate({
+        ...world.request(),
+        detail: { ...detail, near },
+        drawn: {
+          ...world.request().drawn!,
+          ...(drawn === undefined ? {} : { near: drawn }),
+        },
+      }).near;
+    expect(ask()).toBeUndefined();
+    expect(ask(true, "those of before")).toBeUndefined();
+    expect(buildNear).not.toHaveBeenCalled();
+    // What is not wanted goes at once.
+    expect(ask(false, "those of before")?.built).toBeUndefined();
+    expect(ask(false, "those of before")).toBeDefined();
+    isComplete = true;
+    expect(ask()?.built).toBeDefined();
+    expect(buildNear).toHaveBeenCalledTimes(1);
+    // A cell that is there but not built yet is waited for as well.
+    world.arrive(fileOf(world.wanted()[0]!, smallCity()));
+    world.arrive(fileOf(world.wanted()[0]!, smallCity()));
+    expect(ask()).toBeUndefined();
+  });
+
   // WHY: AR asks for none, and what the page still draws has to go.
   it("go when the page wants none", () => {
     const { ask, buildNear } = seen({ near: false });
