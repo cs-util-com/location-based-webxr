@@ -401,13 +401,18 @@ export function buildRoads(
       feature: key,
       widthM,
       liftM,
-      mesh: ribbonMesh(mitreStrip(points, widthM / 2, mitreLimit), {
-        points,
-        half: widthM / 2,
-        liftM,
-        frame: options.frame,
-        sample,
-      }),
+      mesh: ribbonMesh(
+        mitreStrip(points, widthM / 2, mitreLimit, (from, to) =>
+          pointsOnRises(from, to, options.frame, sample),
+        ),
+        {
+          points,
+          half: widthM / 2,
+          liftM,
+          frame: options.frame,
+          sample,
+        },
+      ),
     });
   }
   return ribbons;
@@ -432,6 +437,14 @@ function validatedOptions(options: BuildRoadsOptions): {
   }
   return { mitreLimit, rankStepM };
 }
+
+/**
+ * The most the ground may rise over an edge of a street, metres: less than the
+ * 8 cm that streets are drawn over the ground.
+ */
+const MAX_RISE_M = 0.04;
+/** How often an edge looks at the ground, metres: the posts are 12 m apart. */
+const PROBE_M = 3;
 
 /** A stable [0, 1) per OSM key (FNV-1a), so a way's tie lift never moves. */
 function keyFraction(key: string): number {
@@ -479,6 +492,83 @@ interface Strip {
   readonly discs: readonly number[];
 }
 
+/** A point of an edge, and how far along the edge it is, 0 to 1. */
+interface EdgePoint {
+  readonly t: number;
+  readonly corner: Corner;
+}
+
+/**
+ * The points an edge of the strip needs between its two corners so that the
+ * ground does not come through it: at the highest rise over the straight line,
+ * then the same for the two halves. Dips are bridged and get no point.
+ */
+function pointsOnRises(
+  from: Corner,
+  to: Corner,
+  frame: EnuFrame,
+  sample: HeightAt | undefined,
+): EdgePoint[] {
+  const count = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / PROBE_M);
+  if (sample === undefined || count < 2) return [];
+  const cornerAt = (k: number): Corner => ({
+    x: from.x + ((to.x - from.x) * k) / count,
+    y: from.y + ((to.y - from.y) * k) / count,
+  });
+  const heights: number[] = [];
+  for (let k = 0; k <= count; k += 1) {
+    const height = sample(frame.toLatLng(cornerAt(k)));
+    heights.push(Number.isFinite(height) ? height : 0);
+  }
+  const out: EdgePoint[] = [];
+  const split = (a: number, b: number): void => {
+    const [start, end] = [heights[a]!, heights[b]!];
+    let highest = a;
+    let mostM = MAX_RISE_M;
+    for (let k = a + 1; k < b; k += 1) {
+      const lineM = start + ((end - start) * (k - a)) / (b - a);
+      const riseM = heights[k]! - lineM;
+      if (riseM > mostM) [highest, mostM] = [k, riseM];
+    }
+    if (highest === a) return;
+    split(a, highest);
+    out.push({ t: highest / count, corner: cornerAt(highest) });
+    split(highest, b);
+  };
+  split(0, count);
+  return out;
+}
+
+/** The strip between two sections, with the extra points of each edge. */
+function segmentTriangles(
+  s: Section,
+  e: Section,
+  extra: (from: Corner, to: Corner) => EdgePoint[],
+): (readonly [Corner, Corner, Corner])[] {
+  const edge = (from: Corner, to: Corner): EdgePoint[] => [
+    { t: 0, corner: from },
+    ...extra(from, to),
+    { t: 1, corner: to },
+  ];
+  const left = edge(s.left, e.left);
+  const right = edge(s.right, e.right);
+  const triangles: (readonly [Corner, Corner, Corner])[] = [];
+  let [l, r] = [0, 0];
+  while (l + 1 < left.length || r + 1 < right.length) {
+    const nextLeft = left[l + 1];
+    const nextRight = right[r + 1];
+    const at = [right[r]!.corner, left[l]!.corner] as const;
+    if (nextLeft && (!nextRight || nextLeft.t <= nextRight.t)) {
+      triangles.push([at[0], nextLeft.corner, at[1]]);
+      l += 1;
+    } else {
+      triangles.push([at[0], nextRight!.corner, at[1]]);
+      r += 1;
+    }
+  }
+  return triangles;
+}
+
 /**
  * One way's continuous strip with mitre joins. `points` are ENU metres
  * without consecutive duplicates (at least two), `half` the half width.
@@ -494,6 +584,7 @@ function mitreStrip(
   points: readonly EnuPoint[],
   half: number,
   mitreLimit: number,
+  extra: (from: Corner, to: Corner) => EdgePoint[],
 ): Strip {
   const n = points.length;
   const dirs: { x: number; y: number; len: number }[] = [];
@@ -567,9 +658,9 @@ function mitreStrip(
   ends[n - 2] = plain(n - 1, dir(n - 2));
   discs.push(n - 1);
   for (let i = 0; i + 1 < n; i += 1) {
-    const s = starts[i] as Section;
-    const e = ends[i] as Section;
-    triangles.push([s.right, e.right, e.left], [s.right, e.left, s.left]);
+    triangles.push(
+      ...segmentTriangles(starts[i] as Section, ends[i] as Section, extra),
+    );
   }
   return { triangles, discs };
 }

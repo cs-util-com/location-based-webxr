@@ -25,7 +25,8 @@ import {
   roadColour,
   roofColour,
 } from "./feature-colours.js";
-import { roadWidthM } from "./roads.js";
+import { roadGroundIndex } from "./road-surface.js";
+import { buildRoads, roadWidthM } from "./roads.js";
 import { srgbToLinear } from "./srgb.js";
 
 /**
@@ -715,13 +716,25 @@ describe("buildCity with roads", () => {
         { window: W, roads: true },
       );
       expect(city.pedestrianAreaCount).toBe(1);
-      const half = roadWidthM(road.tags) / 2;
-      const underRoad = nearCrossing(city).filter(
-        (v) => Math.abs(v.north) < half,
-      );
-      expect(underRoad.length).toBeGreaterThan(0);
-      // The road lies at -25 m plus its lift (at least 2 steps, rank 2).
-      for (const v of underRoad) expect(v.up).toBeLessThan(-25 + 2 * 0.005);
+      const ribbons = buildRoads([road], {
+        frame,
+        groundHeightM: parabola(-1),
+      });
+      const roadAt = roadGroundIndex(ribbons).lowestAt;
+      const under = nearCrossing(
+        city,
+        unpacked(roadColour(square.tags, DEFAULT_ROAD_COLOURS)),
+      ).flatMap(({ x, up, north }) => {
+        const roadM = roadAt({ x, y: north });
+        return roadM === undefined
+          ? []
+          : [{ up, roadM, groundM: -x * x * 0.01 }];
+      });
+      // Some of it lies where the ground is over the road, or the ground alone
+      // would do.
+      expect(under.some((v) => v.groundM > v.roadM + 0.005)).toBe(true);
+      const lift = ribbons[0]!.liftM;
+      for (const v of under) expect(v.up).toBeLessThan(v.roadM + lift);
     });
   });
 

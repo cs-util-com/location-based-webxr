@@ -22,6 +22,7 @@ import type { OsmFeature } from "../model/osm-feature.js";
 import { enuFrameAt } from "./enu.js";
 import { PEDESTRIAN_CLASSES, roadColour } from "./feature-colours.js";
 import type { MeshData } from "./mesh-data.js";
+import { roadGroundIndex } from "./road-surface.js";
 import {
   ROAD_MITRE_LIMIT,
   ROAD_RANK_STEP_M,
@@ -334,6 +335,69 @@ describe("buildRoads — geometry", () => {
       heights.add(Math.round(mesh.positions[i] ?? 0));
     }
     expect(heights.size).toBeGreaterThan(1);
+  });
+
+  /** How far the ground is over the road's edge, at most and at least. */
+  const groundOverEdges = (
+    mesh: MeshData,
+    ground: (x: number, y: number) => number,
+    half: number,
+  ): { mostM: number; leastM: number } => {
+    let [mostM, leastM] = [-Infinity, Infinity];
+    const { lowestAt } = roadGroundIndex([{ mesh, liftM: 0 }]);
+    for (let x = 1; x < 199; x += 1) {
+      for (const y of [half - 1e-4, 1e-4 - half]) {
+        const overM = ground(x, y) - lowestAt({ x, y })!;
+        [mostM, leastM] = [Math.max(mostM, overM), Math.min(leastM, overM)];
+      }
+    }
+    return { mostM, leastM };
+  };
+
+  const ridge = (at: number, height: number, x: number): number =>
+    Math.max(0, height * (1 - Math.abs(x - at) / 30));
+
+  // WHY: a street was straight between its mapped points, and the ground
+  // between them came through it. A cross slope hides one edge only, so a rule
+  // that looks at the middle of the street misses it.
+  it("puts points where the ground rises over one edge, and only there", () => {
+    const road = way({ highway: "residential" }, [at(0, 0), at(200, 0)]);
+    const half = roadWidthM(road.tags) / 2;
+    const build = (ground: (x: number, y: number) => number): MeshData =>
+      buildRoads([road], {
+        frame: FRAME,
+        rankStepM: 0,
+        groundHeightM: (p) => {
+          const { x, y } = FRAME.toEnu(p);
+          return ground(x, y);
+        },
+      })[0]!.mesh;
+    const flat = build(() => 5);
+    const slope = build((x, y) => 0.1 * x + 0.2 * y);
+    expect(slope.triangleCount).toBe(flat.triangleCount);
+    expect(flat.triangleCount).toBe(2 + 2 * 8);
+
+    // Two metres of rise on the left side, nothing on the right.
+    const oneSided = (x: number, y: number): number =>
+      y > 0 ? (ridge(90, 2, x) * y) / half : 0;
+    const mesh = build(oneSided);
+    expect(mesh.triangleCount).toBeGreaterThan(flat.triangleCount);
+    expect(mesh.triangleCount).toBeLessThan(flat.triangleCount + 12);
+    expect(groundOverEdges(mesh, oneSided, half).mostM).toBeLessThan(0.1);
+    for (let i = 0; i < mesh.indices.length; i += 3) {
+      expect(faceUpness(mesh, i)).toBeGreaterThan(0);
+    }
+  });
+
+  // WHY: a dip under a street is often a culvert or an underpass that the map
+  // does not have; the street stays over it and gets no points for it.
+  it("stays straight over a dip", () => {
+    const road = way({ highway: "residential" }, [at(0, 0), at(200, 0)]);
+    const mesh = buildRoads([road], {
+      frame: FRAME,
+      groundHeightM: (p) => -ridge(90, 2, FRAME.toEnu(p).x),
+    })[0]!.mesh;
+    expect(mesh.triangleCount).toBe(2 + 2 * 8);
   });
 
   it("skips a way with fewer than two distinct points", () => {
