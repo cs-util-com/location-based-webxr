@@ -76,7 +76,6 @@ const A = {
   crimson: 0xc02a2a,
   glass: 0xcfd8dc,
   water: 0x5f8ba8,
-  deepwater: 0x4a7691,
   grass: 0x4f7a3a,
   soil: 0x53392a,
   noteGreen: 0x6f8f6a,

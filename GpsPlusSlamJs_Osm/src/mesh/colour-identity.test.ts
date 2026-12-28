@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { loadSite } from "../test-utils/load-fixtures.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import type { OsmFeature } from "../model/osm-feature.js";
-import { barrierKind, isFountainArea } from "./barriers.js";
+import { barrierKind } from "./barriers.js";
 import { buildCity, type City, type CityOptions } from "./city.js";
 import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
 import type { MeshChunk } from "./chunk-meshes.js";
@@ -42,17 +42,17 @@ import { nominalFrameAt } from "./enu.js";
  */
 
 /**
- * The features with every wall on the surface and no fountain areas, as the
- * city drew them when the digests were recorded.
+ * The features with every wall on the surface and no fountain as a
+ * fountain (one also tagged as a wall was that wall), as the city drew them when the digests were recorded.
  */
 function asRecorded(features: readonly OsmFeature[]): OsmFeature[] {
-  return features
-    .filter((f) => f.type === "node" || !isFountainArea(f.tags))
-    .map((f) => {
-      if (barrierKind(f.tags) === undefined) return f;
-      const { layer: _layer, level: _level, ...tags } = f.tags;
-      return { ...f, tags };
-    });
+  return features.map((f) => {
+    const kind = barrierKind(f.tags);
+    if (f.type === "node" || kind === undefined) return f;
+    const dropped = ["layer", "level", kind === "fountain" ? "amenity" : ""];
+    const tags = Object.entries(f.tags).filter(([k]) => !dropped.includes(k));
+    return { ...f, tags: Object.fromEntries(tags) };
+  });
 }
 
 /** sha256 of the parts of a city that carry colour, hex, first 16 chars. */

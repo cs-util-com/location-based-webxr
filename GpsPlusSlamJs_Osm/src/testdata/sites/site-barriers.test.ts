@@ -283,7 +283,7 @@ describe("site barriers", () => {
         const barrier = feature.tags["barrier"];
         if (barrier !== "gate" && barrier !== "kerb") continue;
         // A fountain edged with a kerb is still a basin of water.
-        if (isFountainArea(feature.tags)) continue;
+        if (isFountainArea(feature)) continue;
         // Not just "isSolidBarrier says no" — that would restate the selector.
         // Nothing must have been DRAWN for it.
         expect(drawn.has(`${feature.type}/${feature.id}`)).toBe(false);

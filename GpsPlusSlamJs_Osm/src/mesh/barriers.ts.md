@@ -87,6 +87,7 @@ tag set of no known kind keeps the 2 m / 0.5 m constants.
     outline is a building question and banding it would wall off the bailey.
   - **Plus `amenity=fountain` on an area**: its rim, 0.6 m high and 0.4 m thick
     whatever `height` and `width` say (those are the jet's and the basin's).
+    Not a `fountain=splash_pad`, which people walk across, nor an unclosed way.
     [`fountain-basin.ts`](./fountain-basin.ts.md) draws it with its water.
   - Not solid: `gate`, `lift_gate`, `entrance`, `cycle_barrier` — **a gate is a
     hole in a wall.** Sealing them would close the very route the design's own

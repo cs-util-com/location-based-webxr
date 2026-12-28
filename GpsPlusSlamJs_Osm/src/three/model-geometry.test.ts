@@ -19,7 +19,7 @@ describe("modelGeometry", () => {
     for (let i = 0; i < attribute.count; i++) {
       out.add(
         new THREE.Color()
-          .fromBufferAttribute(attribute as THREE.BufferAttribute, i)
+          .fromBufferAttribute(attribute, i)
           .multiply(factor)
           .getHex(),
       );

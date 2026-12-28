@@ -157,7 +157,7 @@ export function buildBarriers(
     const dimensions = resolveBarrier(feature.tags);
     const carried = options.heightFor?.(feature);
     const groundAt = carried ?? options.groundHeightM ?? (() => 0);
-    if (isFountainArea(feature.tags)) {
+    if (isFountainArea(feature)) {
       const basin = fountainBasin(
         lines.map((line) => line.map((p) => frame.toEnu(p))),
         dimensions,

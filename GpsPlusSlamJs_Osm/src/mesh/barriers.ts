@@ -18,7 +18,7 @@
 
 import { isBelowSurface } from "../model/below-surface.js";
 import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
-import { toGeometry } from "../model/osm-geometry.js";
+import { isAreaWay, toGeometry } from "../model/osm-geometry.js";
 import { type GateOpenings, splitAtGates } from "./barrier-gates.js";
 import { parseLengthMetres } from "./building-heights.js";
 
@@ -92,7 +92,7 @@ export interface BarrierDimensions {
  */
 export function isSolidBarrier(feature: OsmFeature): boolean {
   if (feature.type === "node" || isBelowSurface(feature)) return false;
-  if (isCityWall(feature.tags) || isFountainArea(feature.tags)) return true;
+  if (isCityWall(feature.tags) || isFountainArea(feature)) return true;
   const value = feature.tags["barrier"];
   return value !== undefined && SOLID_BARRIERS.has(value);
 }
@@ -116,11 +116,21 @@ function isCityWall(tags: OsmTags): boolean {
 }
 
 /**
- * A fountain, whose rim is a barrier when it is mapped as an area. One tagged
- * as a building too belongs to the building builder.
+ * A fountain that holds water. One tagged as a building too belongs to the
+ * building builder, and a splash pad is paving people walk across.
  */
-export function isFountainArea(tags: OsmTags): boolean {
-  return tags["amenity"] === "fountain" && tags["building"] === undefined;
+function isFountain(tags: OsmTags): boolean {
+  return (
+    tags["amenity"] === "fountain" &&
+    tags["building"] === undefined &&
+    tags["fountain"] !== "splash_pad"
+  );
+}
+
+/** A fountain mapped as an area, whose rim is a barrier. */
+export function isFountainArea(feature: OsmFeature): boolean {
+  if (feature.type === "node" || !isFountain(feature.tags)) return false;
+  return feature.type === "relation" || isAreaWay(feature);
 }
 
 /** The solid barrier kinds, each with its own untagged size and colour. */
@@ -158,7 +168,7 @@ const BARRIER_SIZES: ReadonlyMap<BarrierKind, BarrierDimensions> = new Map([
  */
 export function barrierKind(tags: OsmTags): BarrierKind | undefined {
   if (isCityWall(tags)) return "city_wall";
-  if (isFountainArea(tags)) return "fountain";
+  if (isFountain(tags)) return "fountain";
   const value = tags["barrier"] ?? "";
   return SOLID_BARRIERS.has(value) ? (value as BarrierKind) : undefined;
 }

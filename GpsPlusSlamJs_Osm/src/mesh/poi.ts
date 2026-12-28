@@ -157,7 +157,7 @@ export function buildPoiMarkers(
   const all = [...features];
   const places = all.flatMap((feature) => {
     if (!isPoiNode(feature) || feature.type !== "node") return [];
-    const kind = poiKind(feature.tags as Record<string, string>);
+    const kind = poiKind(feature.tags);
     if (kind === undefined) return [];
     return [{ feature, kind, position: options.frame.toEnu(feature.position) }];
   });
