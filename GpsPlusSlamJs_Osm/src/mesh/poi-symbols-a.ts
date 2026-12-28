@@ -76,7 +76,6 @@ const A = {
   crimson: 0xc02a2a,
   glass: 0xcfd8dc,
   water: 0x5f8ba8,
-  deepwater: 0x4a7691,
   grass: 0x4f7a3a,
   soil: 0x53392a,
   noteGreen: 0x6f8f6a,
@@ -334,6 +333,9 @@ function garden(b: MeshBuilder): void {
  * throughout, where a fountain is grey stone with WATER-BLUE horizontals. A's
  * palette answers exactly that — `stone` for the structure and a grey-blue
  * `water` for the two flat surfaces.
+ *
+ * NO JET: the upper water surface, on the axis at the model's full height, is
+ * where moving water starts.
  */
 function fountain(b: MeshBuilder): void {
   b.paint(A.stone);
@@ -345,10 +347,6 @@ function fountain(b: MeshBuilder): void {
   prism(b, 0.16, 0.22, 0.07, 14, 0.35);
   b.paint(A.water);
   prism(b, 0.185, 0.185, 0.015, 14, 0.4125);
-  b.paint(A.deepwater);
-  prism(b, 0.05, 0.04, 0.18, 8, 0.42);
-  b.paint(A.water);
-  sphere(b, 0.055, 0.62, 8, 6);
 }
 
 /** `historic=yes` — A1, a crenellated tower. */

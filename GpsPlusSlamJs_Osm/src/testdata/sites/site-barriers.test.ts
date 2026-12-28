@@ -11,6 +11,7 @@ import {
 import {
   barrierCentrelines,
   barrierKind,
+  isFountainArea,
   isSolidBarrier,
   resolveBarrier,
 } from "../../mesh/barriers.js";
@@ -125,12 +126,11 @@ describe("site barriers", () => {
     expect([...entry.indexed].sort()).toEqual([...drawn].sort());
   });
 
-  it("sees Cologne's city walls, which carry no barrier tag", () => {
-    // THE REGRESSION THIS FILE WAS WRITTEN FOR, pinned as a literal count.
-    // Four `historic=citywalls` ways, none of them tagged `barrier=*`. Keying
-    // the solid set on `barrier` alone dropped all four — and a city wall is
-    // the design's motivating example, so the feature could not see the one
-    // thing it exists for.
+  it("sees Cologne's city walls without a barrier tag, minus the buried ones", () => {
+    // WHY THIS TEST MATTERS. Four `historic=citywalls` ways, none of them
+    // tagged `barrier=*`: keying the solid set on `barrier` alone dropped all
+    // four. Those with a negative `level` are excavated foundations under the
+    // square; drawn on it they are 6 m walls nobody finds there.
     const entry = built.get("cologne-cathedral");
     if (entry === undefined) throw new Error("no build for cologne-cathedral");
 
@@ -140,7 +140,7 @@ describe("site barriers", () => {
     expect(cityWalls.length).toBe(4);
     for (const wall of cityWalls) {
       expect(wall.tags["barrier"]).toBeUndefined();
-      expect(isSolidBarrier(wall)).toBe(true);
+      expect(isSolidBarrier(wall)).toBe(!(Number(wall.tags["level"]) < 0));
     }
   });
 
@@ -282,6 +282,8 @@ describe("site barriers", () => {
       for (const feature of entry.features) {
         const barrier = feature.tags["barrier"];
         if (barrier !== "gate" && barrier !== "kerb") continue;
+        // A fountain edged with a kerb is still a basin of water.
+        if (isFountainArea(feature)) continue;
         // Not just "isSolidBarrier says no" — that would restate the selector.
         // Nothing must have been DRAWN for it.
         expect(drawn.has(`${feature.type}/${feature.id}`)).toBe(false);
@@ -307,13 +309,14 @@ describe("site barriers", () => {
       expect(volume.heightM, volume.feature).toBe(resolveBarrier(tags).heightM);
       expect(entry.indexed.has(volume.feature), volume.feature).toBe(true);
     }
-    // The extract tags 25 walls, 16 retaining walls, 10 fences and 2 hedges
+    // The extract maps one fountain as an area and tags 25 walls, 16 retaining walls, 10 fences and 2 hedges
     // as ways; 3 of the fences are not drawn.
     expect(Object.fromEntries(byKind)).toEqual({
       wall: 25,
       retaining_wall: 16,
       fence: 7,
       hedge: 2,
+      fountain: 1,
     });
   });
 });

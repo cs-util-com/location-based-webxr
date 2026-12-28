@@ -419,16 +419,17 @@ export function buildCity(
       return {
         mesh: barrier.mesh,
         // A barrier has no roof block: it is all wall, in its own muted kind
-        // colour, not a building's.
-        roofVertexRanges: [],
+        // colour, not a building's. Only a fountain has a second colour, its
+        // water's.
+        roofVertexRanges: barrier.water ?? [],
         wall: barrierColour(tags, colours),
-        roof: undefined,
+        roof: waterOf(barrier, colours),
         ...(looks === undefined
           ? {}
           : {
               looks: looks.map((scheme) => ({
                 wall: barrierColour(tags, scheme),
-                roof: undefined,
+                roof: waterOf(barrier, scheme),
               })),
             }),
       };
@@ -542,6 +543,14 @@ function treeLookOptions(looks: readonly CityColourScheme[] | undefined): {
   readonly lookPalettes?: readonly CityColourScheme["trees"][];
 } {
   return looks === undefined ? {} : { lookPalettes: looks.map((l) => l.trees) };
+}
+
+/** The colour of a fountain's water, or undefined for any other barrier. */
+function waterOf(
+  barrier: BarrierVolume,
+  scheme: CityColourScheme,
+): number | undefined {
+  return barrier.water === undefined ? undefined : scheme.landUse.get("water");
 }
 
 /** A drawn building's or barrier's paint per look, for `chunkMeshes`. */

@@ -1214,15 +1214,23 @@ describe("Heidelberg under the seeded palette", () => {
         allowed.add(linearUnpacked(barrierColour(f.tags)).join(","));
       }
     }
+    // The town's one fountain mapped as an area shows its water.
+    const water = linearUnpacked(
+      DEFAULT_CITY_COLOUR_SCHEME.landUse.get("water")!,
+    ).join(",");
+    allowed.add(water);
     const stray: string[] = [];
+    const seen = new Set<string>();
     for (const chunk of city.buildings) {
       const c = chunk.colors ?? [];
       for (let i = 0; i < c.length; i += 3) {
         const k = `${c[i]},${c[i + 1]},${c[i + 2]}`;
         if (!allowed.has(k)) stray.push(k);
+        seen.add(k);
       }
     }
     expect(new Set(stray)).toEqual(new Set());
+    expect(seen.has(water)).toBe(true);
   });
 });
 

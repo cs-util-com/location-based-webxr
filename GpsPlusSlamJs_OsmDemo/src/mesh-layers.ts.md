@@ -133,10 +133,11 @@ into a new texture); `k = 1` or no environment restores three's own path;
 only adding or removing the envMap recompiles; `RangeError` for a `k` that
 is not positive and finite.
 
-The building and road materials carry `userData.neutralSurface`, and
+The building, road and placed-model materials carry
+`userData.neutralSurface`, and
 `applySurfaceGain(root, gain)` sets their colour factor (absolute, so a
 re-apply after a rebuild is idempotent; `RangeError` for a gain that is not
-positive and finite). Only those two layers: they are nearly grey, so a lift
+positive and finite). Only those layers: they are nearly grey, so a lift
 adds brightness without the colour that competes with the heat grid.
 A mesh wearing a swapped material (the AR shell) is
 skipped, since the tag is on the desktop material.
@@ -144,7 +145,7 @@ skipped, since the tag is on the desktop material.
 ## Tests
 
 `mesh-layers.test.ts` — the groups below, plus the noon brightening (only
-the two tagged materials scale, idempotent, bad gains refused):
+the tagged materials scale, idempotent, bad gains refused):
 
 - **the table itself** — coverage against `DRAWN_BY_MESH`, ids are real registry
   members, no duplicate rows, defaults reproduce W10's baseline.

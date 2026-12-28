@@ -1099,11 +1099,12 @@ describe("applyBuildingSkyLight (light dialog)", () => {
 });
 
 describe("applySurfaceGain - the noon brightening", () => {
-  // WHY: buildings and roads are nearly grey, so brightening them lifts a
-  // dark noon without adding the colour that would compete with the heat grid
+  // WHY: buildings, roads and placed models are nearly grey, so brightening
+  // them lifts a dark noon without adding the colour that would compete with the heat grid
   // (measured: the June noon's DEC-R4-5 margin unchanged at x1.6, while an
-  // exposure lift to the same brightness broke it). Only those two layers:
-  // the ground, plates, trees, POI and area slabs keep their colour.
+  // exposure lift to the same brightness broke it). Models get it too, or a
+  // statue is the one dark thing among lit houses. The ground, plates, trees
+  // and area slabs keep their colour.
   const materialsOf = (root: THREE.Object3D) => {
     const out: THREE.MeshStandardMaterial[] = [];
     root.traverse((object) => {
@@ -1116,7 +1117,7 @@ describe("applySurfaceGain - the noon brightening", () => {
     return out;
   };
 
-  it("scales the building and road materials only, and is idempotent", () => {
+  it("scales buildings, roads and placed models only, and is idempotent", () => {
     const group = new THREE.Group();
     group.add(...drawMeshLayers(fullMesh(), ALL_ON).objects);
     const before = new Map(
@@ -1127,8 +1128,8 @@ describe("applySurfaceGain - the noon brightening", () => {
     const scaled = materialsOf(group).filter(
       (m) => m.userData["neutralSurface"] === true,
     );
-    // Buildings and roads.
-    expect(scaled).toHaveLength(2);
+    // Buildings, roads, one POI model and one furniture model.
+    expect(scaled).toHaveLength(4);
     for (const m of scaled) {
       expect([m.color.r, m.color.g, m.color.b]).toEqual([1.3, 1.3, 1.3]);
     }

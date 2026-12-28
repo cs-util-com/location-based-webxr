@@ -20,8 +20,10 @@ with that answer; this puts the wall on screen.
   - `options.groundHeightM?` — `(position: LatLng) => number`, sampled once per
     **segment** at the segment's midpoint. Defaults to flat zero.
   - Returns one `BarrierVolume` per feature that produced at least one quad:
-    `{ feature, heightM, mesh }`.
+    `{ feature, heightM, mesh, water? }`; `water` marks a fountain's water surface
+    ([`fountain-basin.ts`](./fountain-basin.ts.md)).
 - `BarrierVolume`, `BuildBarriersOptions` — the types above.
+- `RETAINED_REACH_M` - see the retaining wall below.
 
 **Error modes: none.** Nothing here throws. A feature whose geometry cannot form
 a line is skipped, matching `buildBuildings` and the rest of the package — the
@@ -45,6 +47,14 @@ cost itself and nothing else.
   real data at all eight sites.
 - **`heightM` on the volume is the same number the index records.** A pinned
   property, not a coincidence: both go through `resolveBarrier`.
+- **An untagged retaining wall is drawn up to the ground it holds**
+  (`retainedHeight`), per segment: the height `RETAINED_REACH_M` (6 m) to the
+  left of its middle, never below its 1 m. Its low side is mapped on the right,
+  and where the ground there is higher the wall keeps 1 m. `heightM` stays
+  1 m, for the index knows no terrain and 1 m already blocks the step.
+  - A step in the ground is a slope about 12 m wide in the terrain, with the
+    wall in its middle, so the wall covers the upper half of the drop and the
+    lower half stays a slope.
 - **One extrusion per segment, one ground sample per segment.** Falls out of
   `barrierFootprints` emitting per-segment quads, and it is what makes a wall
   follow a hillside. One sample per feature is the artefact `buildings.ts`
@@ -72,7 +82,7 @@ const drawn = [...buildingVolumes, ...volumes];
 ## Tests
 
 - `barrier-volumes.test.ts` — defaults per tag (2 m wall, 6 m city wall), a
-  tagged `height` winning, terrain offset, per-segment slope following, the skip
+  tagged `height` winning, a retaining wall reaching the ground it holds, terrain offset, per-segment slope following, the skip
   paths, and the carried feature key.
 - `barrier-volumes.property.test.ts` — over arbitrary ways and tags: **drawn iff
   indexed**, **drawn height equals indexed height**, and every vertex inside

@@ -16,8 +16,9 @@
  * @see barriers.ts.md
  */
 
+import { isBelowSurface } from "../model/below-surface.js";
 import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
-import { toGeometry } from "../model/osm-geometry.js";
+import { isAreaWay, toGeometry } from "../model/osm-geometry.js";
 import { type GateOpenings, splitAtGates } from "./barrier-gates.js";
 import { parseLengthMetres } from "./building-heights.js";
 
@@ -83,10 +84,15 @@ export interface BarrierDimensions {
  * cheaper error: an invented obstacle produces a detour with no visible cause,
  * which reads as a pathfinding bug, while a missed one at least looks like what
  * it is.
+ *
+ * **A wall below ground is no barrier on the surface**: excavated foundations
+ * and basement walls are mapped with a negative `level` or `layer`, and drawn
+ * at ground height they stand across a square nobody finds a wall on. Asked
+ * here, so the drawing and the obstacle index cannot disagree.
  */
 export function isSolidBarrier(feature: OsmFeature): boolean {
-  if (feature.type === "node") return false;
-  if (isCityWall(feature.tags)) return true;
+  if (feature.type === "node" || isBelowSurface(feature)) return false;
+  if (isCityWall(feature.tags) || isFountainArea(feature)) return true;
   const value = feature.tags["barrier"];
   return value !== undefined && SOLID_BARRIERS.has(value);
 }
@@ -109,9 +115,35 @@ function isCityWall(tags: OsmTags): boolean {
   return tags["barrier"] === "city_wall" || tags["historic"] === "citywalls";
 }
 
+/**
+ * A fountain that holds water. One tagged as a building too belongs to the
+ * building builder, and a splash pad is paving people walk across.
+ */
+function isFountain(tags: OsmTags): boolean {
+  return (
+    tags["amenity"] === "fountain" &&
+    tags["building"] === undefined &&
+    tags["fountain"] !== "splash_pad"
+  );
+}
+
+/** A fountain mapped as an area, whose rim is a barrier. */
+export function isFountainArea(feature: OsmFeature): boolean {
+  if (feature.type === "node" || !isFountain(feature.tags)) return false;
+  return feature.type === "relation" || isAreaWay(feature);
+}
+
+/** A retaining wall whose height the map leaves to the ground it holds. */
+export function isUntaggedRetainingWall(tags: OsmTags): boolean {
+  return (
+    barrierKind(tags) === "retaining_wall" &&
+    parseLengthMetres(tags["height"]) === undefined
+  );
+}
+
 /** The solid barrier kinds, each with its own untagged size and colour. */
 export type BarrierKind =
-  "wall" | "city_wall" | "retaining_wall" | "fence" | "hedge";
+  "wall" | "city_wall" | "retaining_wall" | "fence" | "hedge" | "fountain";
 
 /**
  * The untagged size of each kind, metres. THE ONE SOURCE: navigation and drawing both read it through
@@ -121,6 +153,7 @@ export type BarrierKind =
  * - city wall 6 m: `DEFAULT_CITY_WALL_HEIGHT_M`;
  * - retaining wall 1 m: it holds a slope rather than standing free, and 1 m
  *   is still an obstacle above `STEP_THRESHOLD_M` (0.5 m), in navigation too;
+ * - fountain rim 0.6 m, just above that threshold;
  * - every thickness (the O1 lab's guesses): hedge 0.8, wall and retaining
  *   wall 0.4, city wall 1.2, fence 0.12. The navigation veto is a segment
  *   crossing, blind to thickness, so thickness moves the drawing and the
@@ -134,6 +167,7 @@ const BARRIER_SIZES: ReadonlyMap<BarrierKind, BarrierDimensions> = new Map([
   ["city_wall", { heightM: DEFAULT_CITY_WALL_HEIGHT_M, thicknessM: 1.2 }],
   ["retaining_wall", { heightM: 1, thicknessM: 0.4 }],
   ["fence", { heightM: 1.2, thicknessM: 0.12 }],
+  ["fountain", { heightM: 0.6, thicknessM: 0.4 }],
 ]);
 
 /**
@@ -142,6 +176,7 @@ const BARRIER_SIZES: ReadonlyMap<BarrierKind, BarrierDimensions> = new Map([
  */
 export function barrierKind(tags: OsmTags): BarrierKind | undefined {
   if (isCityWall(tags)) return "city_wall";
+  if (isFountain(tags)) return "fountain";
   const value = tags["barrier"] ?? "";
   return SOLID_BARRIERS.has(value) ? (value as BarrierKind) : undefined;
 }
@@ -168,6 +203,8 @@ export function resolveBarrier(tags: OsmTags): BarrierDimensions {
     heightM: DEFAULT_BARRIER_HEIGHT_M,
     thicknessM: DEFAULT_BARRIER_THICKNESS_M,
   };
+  // A fountain's `height` is its jet or statue and its `width` the basin's.
+  if (kind === "fountain") return fallback;
 
   return {
     heightM: positiveOr(parseLengthMetres(tags["height"]), fallback.heightM),

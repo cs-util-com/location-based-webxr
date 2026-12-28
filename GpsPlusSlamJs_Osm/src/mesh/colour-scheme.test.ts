@@ -248,9 +248,10 @@ describe("a scheme's colours land in the buffers by the layer's rule", () => {
     colours: flatScheme(colours),
   });
 
-  it("converts building, roof and barrier colours to linear", () => {
-    const allowed = [colours.wall, colours.pitched, colours.flat].map((c) =>
-      [16, 8, 0].map((s) => srgbToLinear(((c >> s) & 0xff) / 255)),
+  it("converts building, roof, barrier and fountain colours to linear", () => {
+    const water = flatScheme(colours).landUse.get("water")!;
+    const allowed = [colours.wall, colours.pitched, colours.flat, water].map(
+      (c) => [16, 8, 0].map((s) => srgbToLinear(((c >> s) & 0xff) / 255)),
     );
     let vertices = 0;
     for (const chunk of city.buildings) {

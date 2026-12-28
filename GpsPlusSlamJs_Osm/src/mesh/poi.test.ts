@@ -67,6 +67,20 @@ describe("isPoiNode", () => {
     expect(isPoiNode(node({}))).toBe(false);
   });
 
+  it("rejects a place below ground", () => {
+    // WHY THIS TEST MATTERS: a station's platforms are full of benches, ticket
+    // machines and boards with a negative level. Placed at ground height they
+    // cover the open square above the station.
+    expect(isPoiNode(node({ amenity: "bench", level: "-1" }))).toBe(false);
+    expect(isPoiNode(node({ shop: "kiosk", layer: "-2" }))).toBe(false);
+    expect(
+      isPoiNode(node({ amenity: "toilets", location: "underground" })),
+    ).toBe(false);
+    // A shop upstairs or on a list of floors that touches the street stays.
+    expect(isPoiNode(node({ shop: "kiosk", level: "1" }))).toBe(true);
+    expect(isPoiNode(node({ shop: "kiosk", level: "-1;0" }))).toBe(true);
+  });
+
   it("rejects a TREE, because `trees.ts` already draws it", () => {
     // The rule that stops two builders drawing the same feature, stated as an
     // assertion rather than as a hope that the tag sets do not overlap. A tree
