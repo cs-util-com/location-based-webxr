@@ -125,12 +125,11 @@ describe("site barriers", () => {
     expect([...entry.indexed].sort()).toEqual([...drawn].sort());
   });
 
-  it("sees Cologne's city walls, which carry no barrier tag", () => {
-    // THE REGRESSION THIS FILE WAS WRITTEN FOR, pinned as a literal count.
-    // Four `historic=citywalls` ways, none of them tagged `barrier=*`. Keying
-    // the solid set on `barrier` alone dropped all four — and a city wall is
-    // the design's motivating example, so the feature could not see the one
-    // thing it exists for.
+  it("sees Cologne's city walls without a barrier tag, minus the buried ones", () => {
+    // WHY THIS TEST MATTERS. Four `historic=citywalls` ways, none of them
+    // tagged `barrier=*`: keying the solid set on `barrier` alone dropped all
+    // four. Those with a negative `level` are excavated foundations under the
+    // square; drawn on it they are 6 m walls nobody finds there.
     const entry = built.get("cologne-cathedral");
     if (entry === undefined) throw new Error("no build for cologne-cathedral");
 
@@ -140,7 +139,7 @@ describe("site barriers", () => {
     expect(cityWalls.length).toBe(4);
     for (const wall of cityWalls) {
       expect(wall.tags["barrier"]).toBeUndefined();
-      expect(isSolidBarrier(wall)).toBe(true);
+      expect(isSolidBarrier(wall)).toBe(!(Number(wall.tags["level"]) < 0));
     }
   });
 

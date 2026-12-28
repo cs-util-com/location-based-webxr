@@ -92,6 +92,9 @@ tag set of no known kind keeps the 2 m / 0.5 m constants.
   - Not solid: `kerb`, `bollard`, `block` — all inside `STEP_THRESHOLD_M`, so
     treating them as obstacles would contradict the column model rather than
     complement it.
+- **A wall below ground is never a barrier** (`isBelowSurface`: negative
+  `level` or `layer`, `location=underground`, `tunnel=yes`). Buried foundations
+  are neither drawn nor obstacles.
 - **A node is never a barrier.** It has no extent to obstruct, and
   `barrier=gate` on a node is the common tagging.
 - **An unknown value is passable.** Failing towards passable is the cheaper

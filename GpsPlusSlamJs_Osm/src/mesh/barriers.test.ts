@@ -31,6 +31,9 @@ import {
   isSolidBarrier,
   resolveBarrier,
 } from "./barriers.js";
+import { buildBarriers } from "./barrier-volumes.js";
+import { enuFrameAt } from "./enu.js";
+import { buildObstacleIndex } from "../nav/obstacles.js";
 import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
 
 const way = (tags: Record<string, string>): OsmFeature => ({
@@ -67,6 +70,28 @@ describe("isSolidBarrier", () => {
     for (const value of ["gate", "lift_gate", "entrance", "cycle_barrier"]) {
       expect(isSolidBarrier(way({ barrier: value })), value).toBe(false);
     }
+  });
+
+  it("rejects a wall below ground, for the drawing and the obstacles alike", () => {
+    // WHY THIS TEST MATTERS: excavated walls under a square are mapped with a
+    // negative level. Drawn at ground height they fence off open pavement, and
+    // the two consumers must agree, or an agent detours around thin air.
+    const buried = [
+      { historic: "citywalls", level: "-1" },
+      { barrier: "wall", layer: "-1" },
+      { barrier: "wall", location: "underground" },
+    ];
+    for (const tags of buried) {
+      const wall = way(tags);
+      expect(isSolidBarrier(wall), JSON.stringify(tags)).toBe(false);
+      expect(
+        buildBarriers([wall], { frame: enuFrameAt({ lat: 50.94, lng: 6.95 }) }),
+      ).toHaveLength(0);
+      expect(buildObstacleIndex([wall]).cells.size).toBe(0);
+    }
+    // An upper terrace and an unreadable level stay on the surface.
+    expect(isSolidBarrier(way({ barrier: "wall", level: "1" }))).toBe(true);
+    expect(isSolidBarrier(way({ barrier: "wall", level: "-1;0" }))).toBe(true);
   });
 
   it("rejects barriers below the step threshold", () => {

@@ -16,6 +16,7 @@
  * @see barriers.ts.md
  */
 
+import { isBelowSurface } from "../model/below-surface.js";
 import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { toGeometry } from "../model/osm-geometry.js";
 import { type GateOpenings, splitAtGates } from "./barrier-gates.js";
@@ -83,9 +84,14 @@ export interface BarrierDimensions {
  * cheaper error: an invented obstacle produces a detour with no visible cause,
  * which reads as a pathfinding bug, while a missed one at least looks like what
  * it is.
+ *
+ * **A wall below ground is no barrier on the surface**: excavated foundations
+ * and basement walls are mapped with a negative `level` or `layer`, and drawn
+ * at ground height they stand across a square nobody finds a wall on. Asked
+ * here, so the drawing and the obstacle index cannot disagree.
  */
 export function isSolidBarrier(feature: OsmFeature): boolean {
-  if (feature.type === "node") return false;
+  if (feature.type === "node" || isBelowSurface(feature)) return false;
   if (isCityWall(feature.tags)) return true;
   const value = feature.tags["barrier"];
   return value !== undefined && SOLID_BARRIERS.has(value);
