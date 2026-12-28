@@ -214,6 +214,23 @@ function alongWalk(
   return along;
 }
 
+/** The segment's frames by their distance along the walk, `windowM` a bin,
+ *  in walk order. */
+function binsAlong(
+  segment: readonly number[],
+  along: readonly number[],
+  windowM: number
+): Iterable<number[]> {
+  const bins = new Map<number, number[]>();
+  for (const i of segment) {
+    const bin = Math.floor((along[i] ?? 0) / windowM);
+    const list = bins.get(bin) ?? [];
+    list.push(i);
+    bins.set(bin, list);
+  }
+  return bins.values();
+}
+
 function segmentCores(
   segment: readonly number[],
   along: readonly number[],
@@ -222,15 +239,8 @@ function segmentCores(
 ): number[][] {
   const trainCount = (core: readonly number[]): number =>
     core.filter((i) => !held.has(i)).length;
-  const bins = new Map<number, number[]>();
-  for (const i of segment) {
-    const bin = Math.floor((along[i] ?? 0) / settings.windowM);
-    const list = bins.get(bin) ?? [];
-    list.push(i);
-    bins.set(bin, list);
-  }
   const merged: number[][] = [];
-  for (const bin of bins.values()) {
+  for (const bin of binsAlong(segment, along, settings.windowM)) {
     const last = merged[merged.length - 1];
     if (last !== undefined && trainCount(last) < settings.minFrames) {
       last.push(...bin);
