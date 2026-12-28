@@ -22,7 +22,7 @@ import {
 } from "./take-recording";
 import type { TakeStart } from "./take-files";
 import { errorFields, type TheaterLog } from "./theater-log";
-import { roleOf } from "./script-turns";
+import { ownKept, roleOf } from "./script-turns";
 import type {
   FlowEvent,
   RunAction,
@@ -421,9 +421,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     const { trackS } = live.reached();
     // The frame that finds it may come late: both go back by as much.
     const { script } = o.session();
-    const isOwn = [...(script?.said ?? []), ...(script?.spare ?? [])].some(
-      ({ role }) => role === "own",
-    );
+    const isOwn = script !== undefined && ownKept(script).length > 0;
     endTake("timeout", {
       recordedS: LONGEST_TAKE_S,
       trackS: trackS === null ? null : trackS - overS,

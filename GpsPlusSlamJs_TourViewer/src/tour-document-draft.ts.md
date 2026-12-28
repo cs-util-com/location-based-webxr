@@ -193,6 +193,24 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   - an item that came back with its station (an undo) without what the undo
     gave back, its text too;
   - an item deleted just before the move is back in the tour.
+- **Known limit: a step made while a save builds.** The draft compares with
+  the file known when the step is made, and a landed save writes nothing to
+  it. The page is right and so is the next save, but a tab closed before that
+  save can restore the state of the file just written:
+  - a new item deleted while the save builds comes back: no file had it, so
+    its record is forgotten and no deletion noted. Pinned as expected failures
+    for the desktop editor; the phone page writes its draft by the same
+    function;
+  - a new item moved into a story while the save builds and deleted there at
+    any time before the next save comes back too, free (by reading);
+  - a new station or story deleted while the save builds comes back, unless
+    another step follows the landing (by reading);
+  - an item moved into a story of the file, saved, and taken out again and
+    edited while that save builds comes back in the story **without the new
+    text**: the station equals the opened file again, so the settings leave
+    it out. The same way an item taken out, saved and put back at its old
+    place while that save builds comes back free. Both only when no other step
+    follows the landing (by reading).
 - Fire and forget: the draft queues per id and says its own failures once.
 - A landed save is not followed (`isDocumentEdit`): it takes entries off
   the pending list, which would read as forgotten records.
@@ -237,13 +255,13 @@ const stop = store.listenToDocument({
   text or the hand changes, not for the same codes, and never for a
   draft without `saveCodes`.
 - `draft-shared-behaviour.test.ts` - what a tab closed after any write of a
-  step leaves, on both pages: eleven kinds of step that write an item and the
+  step leaves, on both pages: twelve kinds of step on an item, all but one with the
   settings, an item left twice and then deleted from the story, a refused
   settings write, and random steps with crashes. For the desktop editor also
   the same steps while a save builds, while the draft moves to the saved file,
   and in an offer that was put off, with a small and a large item: nothing
   lost, and the newest text there before the large file is copied. The rows of
-  the limit above are pinned as expected failures.
+  the last two limits above are pinned as expected failures.
 - `tour-document-stations-draft.test.ts` - the stations through the
   record and a restore: renamed, added, deleted,
   reordered, an item copied; only the edited frames recorded, an order

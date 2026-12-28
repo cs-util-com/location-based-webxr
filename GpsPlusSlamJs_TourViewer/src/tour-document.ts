@@ -6213,11 +6213,18 @@ const tourDocumentSlice = createSlice({
             ),
         appliedDeletions,
       );
+      // An item the write holds free and the document does not left while it
+      // ran, into a story or for good. No file had it then, so nothing noted
+      // its deletion: it is one from now on, as for any item of the file.
+      const free = new Set(documentObjects(before).map((o) => o.object.id));
+      const left = tourObjects(written)
+        .map((o) => o.id)
+        .filter((id) => !free.has(id) && !pending.deleted.includes(id));
       return {
         ...before,
         written,
         placed: pending.placed,
-        deleted: pending.deleted,
+        deleted: [...pending.deleted, ...left],
         // A station the write left out is gone for good; one deleted while
         // it ran is still to be left out.
         deletedStations: before.deletedStations.filter((id) =>
