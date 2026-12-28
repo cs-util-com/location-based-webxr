@@ -594,7 +594,7 @@ it("gives a second try with less memory fewer photos, half their memory and half
 
 // Why: where the card allows less than the settings ask for, half of what the
 // settings ask for is what the first try already had and ran out with.
-it("halves what a small card allows for the second try", async () => {
+it("halves what a small card allows for the second try", () => {
   const small = {
     maxStorageBufferBindingSize: 2 ** 27,
     maxBufferSize: 2 ** 28,
