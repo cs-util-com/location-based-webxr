@@ -33,8 +33,8 @@ Promise<{ corrected?, said }>`. **Never rejects.**
   moved too far, points that fit no better than before, photos too large.
 - An error in it, one that does not start, the time limit, more than `maxPixels`.
 - Its code did not arrive within 30 s (`gpu-trainer.ts`).
-- A lens the photos cannot be freed from, or an answer that is not one
-  (`corrected-job.ts`).
+- A lens the photos cannot be freed from, an answer that is not one, or no held-out
+  photo left with a place of its own (`corrected-job.ts`).
 - Later, in the training worker: a trainer library that keeps its photos in another
   form (`worker-train.ts.md`).
 
