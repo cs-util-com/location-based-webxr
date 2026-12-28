@@ -55,13 +55,14 @@ describe("lanesOf", () => {
       undefined,
     );
     expect(lanesOf({ highway: "motorway" })).toEqual({ count: 2, forward: 2 });
-    for (const tags of [
+    const unsure: Record<string, string>[] = [
       { highway: "secondary" },
       { highway: "residential", lanes: "2" },
       { highway: "primary", lanes: "2;3" },
       { highway: "primary", lanes: "0" },
       { highway: "primary", lanes: "4", lane_markings: "no" },
-    ]) {
+    ];
+    for (const tags of unsure) {
       expect(lanesOf(tags)).toBeUndefined();
     }
   });

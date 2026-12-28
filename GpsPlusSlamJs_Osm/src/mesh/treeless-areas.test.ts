@@ -5,6 +5,7 @@ import type { OsmFeature } from "../model/osm-feature.js";
 import {
   forestTileCacheKey,
   inventForestTrees,
+  type ForestArea,
   type ForestTileOptions,
 } from "./forest-tiles.js";
 import { treelessAreas } from "./treeless-areas.js";
@@ -19,7 +20,7 @@ const kinds = (features: readonly OsmFeature[]) => [
 
 const low = FRAME.toLatLng({ x: -300, y: -300 });
 const high = FRAME.toLatLng({ x: 300, y: 300 });
-const area = {
+const area: ForestArea = {
   box: { south: low.lat, west: low.lng, north: high.lat, east: high.lng },
   owns: () => true,
 };
