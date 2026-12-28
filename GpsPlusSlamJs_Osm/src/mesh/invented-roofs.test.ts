@@ -431,15 +431,24 @@ describe("a house with floors in its roof and no shape", () => {
     return plan.totalM - plan.eaveM;
   };
 
-  it("takes a roof among pitched ones, at any height", () => {
-    expect(planOf([floors({}), ...town("gabled")], "way/1")?.kind).toBe("roof");
-    expect(
-      planOf([floors({ height: "36" }), ...town("gabled")], "way/1")?.kind,
-    ).toBe("roof");
+  it("takes a roof whatever stands around it, at any height and size", () => {
+    // THE TAG ITSELF SAYS IT: asking the neighbours was right for 82 % of the
+    // houses that name both, always sloped is right for 95 %.
+    const wide = rect(0, 0, 70, 40);
+    for (const around of [town("gabled"), town("flat"), []]) {
+      for (const house of [
+        floors({}),
+        floors({ height: "36" }),
+        floors({ "building:levels": "2" }, wide),
+        floors({ building: "commercial" }),
+        floors({ building: "commercial", height: "36" }, wide),
+      ]) {
+        expect(planOf([house, ...around], "way/1")?.kind).toBe("roof");
+      }
+    }
   });
 
-  it("stays flat among flat ones, and where the map says 0 floors", () => {
-    expect(planOf([floors({}), ...town("flat")], "way/1")).toBeUndefined();
+  it("stays flat where the map says 0 floors", () => {
     expect(
       planOf([floors({ "roof:levels": "0" }), ...town("gabled")], "way/1"),
     ).toBeUndefined();

@@ -30,8 +30,9 @@
   with no roof mapped they all ended in a flat lid. Now the mapped roofs around
   decide, within 200 m or, when there are too few, 600 m
   (`RoofscapeParams.tallLimitM`, `wideRadiusM`). New York and Barcelona stay flat.
-- **A house with floors in its roof (`roof:levels`) and no `roof:shape` is asked about
-  a roof too** (`mesh`): it was drawn flat. Its floors set the height of the roof.
+- **A house with floors in its roof (`roof:levels`) and no `roof:shape` gets a sloped
+  roof** (`mesh`), whatever stands around it: it was drawn flat. Its floors set the
+  height of the roof.
 - **Invented roofs take the colour of the mapped roofs nearby** (`mesh`), for a scheme
   with `houseColours`: clay, slate or grey, where at least 5 roofs name one.
 - **The ground is level under open water** (`city`): `loadCityData` delivers its

@@ -297,7 +297,7 @@ function placedRing(ring: readonly EnuPoint[], place: PlanPlace): EnuPoint[] {
  * Whether the footprint is asked about a roof, and as what; `undefined` when it
  * keeps the library's volume. A TALL HOUSE ON EVIDENCE ONLY: a block of five to
  * nine floors is as often flat as not, so it takes a roof only where the mapped
- * roofs say so.
+ * roofs say so, or its own tag.
  */
 function askedHeight(
   { key, tags, hasParts }: InventedFootprint,
@@ -308,11 +308,10 @@ function askedHeight(
     keepReason(tags, { hasParts, belowSurface: false, heightLimitM });
   const reason = keptAbove(params.heightLimitM);
   if (reason === undefined) return "low";
-  // Floors in the roof: a house of old streets, however high.
-  const tallLimitM =
-    roofFloorsRiseM(tags) === undefined ? params.tallLimitM : Infinity;
-  return reason === "tall" &&
-    keptAbove(tallLimitM) === undefined &&
+  if (reason !== "tall") return undefined;
+  // THE TAG IS EVIDENCE ENOUGH, however high the house.
+  if (roofFloorsRiseM(tags) !== undefined) return "tall";
+  return keptAbove(params.tallLimitM) === undefined &&
     priors.roofsArePitched(key)
     ? "tall"
     : undefined;
