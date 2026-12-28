@@ -5632,11 +5632,12 @@ async function writeMovedTour(
   walkName: string,
 ): Promise<WalkMoveOutcome> {
   const name = into?.name ?? move.save.filename;
-  // A save landed between the two clicks: this move's tour would drop it.
+  // A save landed between the two clicks, or an item placed since uses a file
+  // this move's tour left out: writing it would drop that.
   if (!move.current()) {
     return {
       kind: "refused",
-      reason: `${name} was saved meanwhile, so the debug data was not taken out of it - move it again.`,
+      reason: `${name} changed meanwhile, so the debug data was not taken out of it - move it again.`,
     };
   }
   tourDraft?.built(move.save.written);

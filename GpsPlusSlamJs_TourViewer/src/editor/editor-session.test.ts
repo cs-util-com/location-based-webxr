@@ -20,6 +20,7 @@ import {
   parseTourManifest,
   serializeTourManifest,
   type TourManifest,
+  type TourAsset,
   type TourObject,
   type TourPicture,
   type TourPin,
@@ -2222,6 +2223,13 @@ function withSpots(manifest: TourManifest, spots: boolean): string {
     : json;
 }
 
+/** A model for `walkTour`'s `unused`. */
+const BUST: TourAsset = {
+  id: "bust",
+  path: "content/bust.glb",
+  kind: "model",
+};
+
 /** The walk's entries and their bytes, as the phone records them. */
 const WALK_ENTRIES: Readonly<Record<string, string>> = {
   "session.json": '{"version":1}',
@@ -2232,15 +2240,24 @@ const WALK_ENTRIES: Readonly<Record<string, string>> = {
 /** A tour with a pin and the walk, a second frame
  *  (`images/frame-000002.jpg`) among it; `withCaptures`: the file
  *  carries capture spots for that frame, as an earlier one written while
- *  the frames were baked into the tour did. */
-async function walkTour(withCaptures = true): Promise<{
+ *  the frames were baked into the tour did. `unused`: files it lists and
+ *  nothing uses. */
+async function walkTour(
+  withCaptures = true,
+  unused: readonly TourAsset[] = [],
+): Promise<{
   session: TourSession;
   manifest: TourManifest;
   bytes: Uint8Array;
 }> {
-  const manifest: TourManifest = tourOf([pin("a")]);
+  const tour = tourOf([pin("a")]);
+  const manifest: TourManifest = {
+    ...tour,
+    assets: [...tour.assets, ...unused],
+  };
   const zip = await packFilesAsZip([
     { path: "tour.json", data: withSpots(manifest, withCaptures) },
+    ...unused.map(({ path }) => ({ path, data: "a file nothing uses" })),
     { path: "images/frame-000002.jpg", data: "the baked photo" },
     ...Object.entries(WALK_ENTRIES).map(([path, data]) => ({ path, data })),
   ]);
@@ -2413,6 +2430,37 @@ describe("moving the walk out (W2, D19)", () => {
     // Nothing of the move was taken: the newest bytes still carry the walk.
     // (Was walkNames; the named frame is the walk too now.)
     expect((await editor.walkEntries()).sort()).toEqual(recording);
+    await session.close();
+  });
+
+  it("does not commit a move whose tour left out a file an item uses since", async () => {
+    // Why: the move's tour is built, and waits for the creator's second click.
+    // An item placed meanwhile with a file nothing used before names one that
+    // tour lacks, so every save after the move threw. The page says "move it
+    // again".
+    const { session, manifest } = await walkTour(true, [BUST]);
+    const editor = createEditorSession({
+      session,
+      manifest,
+      levels: new Map(),
+    });
+    const move = await editor.moveWalkOut();
+    if (move.kind !== "ready") throw new Error(move.reason);
+    expect(move.current()).toBe(true);
+    const { caption: _none, ...at } = pin("m");
+    editor.place({
+      ...at,
+      kind: "model",
+      view: "placed",
+      asset: BUST.id,
+      sizeM: 1,
+    } as unknown as TourObject);
+    expect(move.current()).toBe(false);
+    expect(() => {
+      move.commit();
+    }).toThrow(/changed while the walk was moved out/);
+    const saved = await editor.save({ keepScan: true });
+    expect(await namesIn(saved.blob)).toContain(BUST.path);
     await session.close();
   });
 

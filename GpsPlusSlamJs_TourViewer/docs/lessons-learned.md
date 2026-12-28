@@ -204,6 +204,17 @@ add after a surprise.
   file, not only the newest, and by random steps: the named cases passed long
   before the last gap was found, which only longer sequences reached.
 
+## What a save leaves out is decided at its start
+
+- A save drops each file that nothing uses, by the document as it stood when the
+  save began. An item placed with such a file while the zip was built named a
+  file no save had: every later save threw.
+- Listing the file again as the save lands is not enough: its bytes went too,
+  and the draft never had them.
+- Rule: whatever a write takes away is judged once more against the document at
+  the moment it lands (`leftOut` in `src/tour-document-save.ts`), and a test
+  reads the bytes in the saved file, not only its list.
+
 ## An opened file that has the item may be older than the one without it
 
 - The phone's draft notes that a file of its own lacks an item, so that the item

@@ -1197,3 +1197,65 @@ describe("a free video's poster from one of its frames", () => {
     await session.close();
   });
 });
+
+describe("a file the tour holds, brought in again while a save leaves it out", () => {
+  // Why: a video is looked at for its poster after its bytes were found in the
+  // tour. A save landing meanwhile leaves that file out, as one nothing uses,
+  // and the item placed then named a file the tour no longer had: every later
+  // save threw.
+  it("is a new file then, saved with its item", async () => {
+    const film = new Blob(["fake-mp4-bytes-of-the-flood"]);
+    const at: FileAddTarget = { kind: "station", stationId: STATION };
+    const session = await openedTour();
+    const first = setup(session);
+    await first.add("video", at, film, "flood.mp4", "v1");
+    const film1 = documentObjects(first.store.getState().tourDocument).find(
+      (o) => o.object.id === "v1",
+    )?.object;
+    if (film1?.kind !== "video") throw new Error("no video");
+    await first.editor.save({ keepScan: false });
+    first.editor.remove("v1");
+    // An undo of the delete may still need it: the file stays, unused.
+    const left = await first.editor.save({ keepScan: false });
+    await session.close();
+    expect(left.written.assets.map((a) => a.id)).toEqual([film1.video]);
+
+    const again = await openTourFile(new File([left.blob], "tour.zip"));
+    let look = (): void => undefined;
+    const looking = new Promise<void>((resolve) => {
+      look = resolve;
+    });
+    let asked = (): void => undefined;
+    const reached = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    const { editor, add } = setup(again, {
+      manifest: parseTourManifest(
+        JSON.parse(serializeTourManifest(left.written)),
+      ),
+      fileReaders: {
+        videoLookOf: async () => {
+          asked();
+          await looking;
+          return { poster: null, seconds: null };
+        },
+      },
+    });
+    const adding = add("video", at, film, "flood.mp4", "v2");
+    await reached;
+    const between = await editor.save({ keepScan: false });
+    expect(between.written.assets).toEqual([]);
+    look();
+    expect(await adding).toEqual({ kind: "added", id: "v2" });
+    const saved = await editor.save({ keepScan: false });
+    const path = `content/${film1.video}.mp4`;
+    expect(saved.written.assets.map((a) => a.path)).toEqual([path]);
+    expect(
+      readStoredEntryBytes(
+        new Uint8Array(await saved.blob.arrayBuffer()),
+        path,
+      ),
+    ).toEqual(new Uint8Array(await film.arrayBuffer()));
+    await again.close();
+  });
+});

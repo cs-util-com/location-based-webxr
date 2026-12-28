@@ -112,12 +112,16 @@ export const MOVED: QrGeoPose = {
   rotation: [0, 0, 0, 1],
 };
 
+/** What the entry of `asset` holds in a file `tourFile` makes. */
+export const fileText = (asset: TourAsset): string => `file-${asset.id}`;
+
 export async function tourFile(tour = openedTour()): Promise<File> {
   const zip = await packFilesAsZip([
     { path: "tour.json", data: serializeTourManifest(tour) },
+    // `CAST` has no bytes: no test of it reads any.
     ...tour.assets
-      .filter((asset) => asset.id === STATUE.id)
-      .map((asset) => ({ path: asset.path, data: "glTF-statue" })),
+      .filter((asset) => asset.id !== CAST.id)
+      .map((asset) => ({ path: asset.path, data: fileText(asset) })),
   ]);
   return new File([zip], "tour.zip", { type: "application/zip" });
 }

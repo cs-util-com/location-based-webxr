@@ -83,13 +83,20 @@ progress line and a stop check).
   - `picturesRead()` - settles after the input's `picturesRead()`
     (before a rebuild replaces the bytes a picture may be read from; the
     desktop's move of the walk waits for it too).
-  - `rebuild(snap, keepScan, whole?, options?)` - `rebuildFinishedTour`
+  - `rebuild(snap, keepScan, whole?, options?)` - thunk; `rebuildFinishedTour`
     from the newest bytes, or from `whole` (the opened file as the caller
     already read it, so it is not read twice). `options`
     (`TourRebuildOptions`): `levels` (the code files to write; none by
     default), `onProgress(done, total)` and `shouldContinue()` (the
     phone's progress line and stop check). Throws what the rebuild throws,
-    and "the save was stopped" for a stopped one.
+    and "the save was stopped" for a stopped one. It reads the document again
+    once the file is built: see "A file used while the save builds".
+  - `leftOut(state, written)` - the ids of the files that the tour's newest
+    bytes hold, `written` lacks, and a save of `state` would write (an item, a
+    story, a card, the cover, a character or a step of the history names
+    them). Empty for another open. `rebuild` asks it, and so does the
+    desktop's move of the walk, whose file waits for a second click before it
+    lands.
   - `land(finished, snap, inPlace = false)` - thunk; `finished` becomes the newest bytes
     and the document's written file (`saved` with the snapshot's
     deletions and frames, and `inPlaceAt: snap.position` when `inPlace`;
@@ -127,6 +134,22 @@ progress line and a stop check).
   for after builds nothing (`TOUR_REPLACED`).
 - Blobs are never state: the newest bytes and the pictures stay outside
   the store.
+
+## A file used while the save builds
+
+- A write leaves out every file that nothing uses, since a visitor downloads
+  each file a tour lists. Its snapshot is the document at the start, so a step
+  made since may use such a file. Landed so, the document would name a file no
+  save has: each later save throws, and a closed tab loses the item.
+- `rebuild` therefore asks `leftOut` before it hands the file over, and builds
+  again from the same bytes (`source`, read once) with those files kept. It
+  repeats while steps made meanwhile use another one, at most once per file.
+- The written file holds the bytes then, so the draft, which keeps no bytes of
+  a file the opened tour had, needs nothing of its own on either page.
+- The price: such a save takes twice as long. A save during which no step uses
+  a left-out file is built once, as before.
+- Between that check and the landing no step can come in: only promise
+  callbacks run there. A caller that waits in between asks `leftOut` itself.
 
 ## What the snapshot keeps for an undo
 
@@ -170,6 +193,11 @@ handle (the snapshot at the tap, undo refused until its completion step,
 the progress line, a stop by a tour switch, a second Finish from the
 first's bytes) in `creator-finish.test.ts`, its delivered save in
 `creator-handoff.test.ts`.
+
+`draft-dropped-file.test.ts` holds "A file used while the save builds" on both
+pages: each way a step can use such a file, the bytes in that save and the next,
+a tab closed after it, an undo and redo, a second save at once, a failed build
+(either of the two), and that no second build runs without need.
 
 ## Narration files
 
