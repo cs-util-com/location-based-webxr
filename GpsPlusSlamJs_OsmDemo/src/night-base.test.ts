@@ -111,7 +111,7 @@ describe("createNightBase", () => {
     const light = () =>
       scene.children
         .filter((o) => o instanceof THREE.Light)
-        .reduce((sum, l) => sum + (l as THREE.Light).intensity, 0);
+        .reduce((sum, l) => sum + l.intensity, 0);
 
     base.setSun(20 * DEG);
     expect([light(), share.value]).toEqual([0, 0]);

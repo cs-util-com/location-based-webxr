@@ -29,7 +29,6 @@ that part of the curve, which looks like dusk.
   horizon up, 1 from 8 degrees below it, smooth between.
 - `nightBaseShareAt(heightM) -> number`: 1 up to 15 km over the city, 0 from 60 km,
   where the globe's own night lights are.
-- `NIGHT_BASE`: the two lights' colours and intensities at strength 1.
 - `tonedAtNight(colour, share) -> number[]`: the shader's arithmetic, for the tests.
 - `NIGHT_TOE_GLSL`: that arithmetic in the shader.
 - `createNightBase(strength) -> NightBase`:

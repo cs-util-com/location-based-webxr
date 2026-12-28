@@ -28,7 +28,7 @@ const DUSK = Object.freeze({ fromDeg: 0, toDeg: -8 });
  * on level ground is a cool grey. The moon stands still, high in the south
  * east; it only tells one wall of a house from the next.
  */
-export const NIGHT_BASE = Object.freeze({
+const NIGHT_BASE = Object.freeze({
   sky: 0xbcc8de,
   ground: 0x9a9ca2,
   skyIntensity: 0.18,
