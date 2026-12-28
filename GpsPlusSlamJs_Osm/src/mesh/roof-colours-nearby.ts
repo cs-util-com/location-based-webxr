@@ -25,11 +25,15 @@ import {
 /** What most roofs of a town are covered with. */
 export type RoofKind = "clay" | "slate" | "grey";
 
-/** The tones of each kind; a building picks one by its key. */
+/**
+ * The tones of each kind; a building picks one by its key. The grey is darker and
+ * without the blue of mapped metal: the sky adds that, and a whole block of it
+ * looked pale blue.
+ */
 export const ROOF_KIND_TONES: Readonly<Record<RoofKind, readonly Rgb[]>> = {
   clay: [0x8c6152, 0x7c5a4e, 0x96705f, 0x86604f],
   slate: [0x5c5a5c, 0x54575b, 0x64656a],
-  grey: [0xa2a7aa, 0x969b9e, 0x8e9295],
+  grey: [0x8b8a87, 0x7e7d7b, 0x94928e],
 };
 
 /** Below this CIE chroma a roof is grey or slate, above it has a hue. */
