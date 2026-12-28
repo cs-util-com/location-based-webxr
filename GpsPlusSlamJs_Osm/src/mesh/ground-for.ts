@@ -33,6 +33,14 @@ export interface GroundHeights {
    * it (`bridge-surfaces.ts`); none for every other feature.
    */
   readonly surfaceFor?: (feature: OsmFeature) => readonly DeckCorner[][];
+  /**
+   * The walls under a way on land that a bridge's end holds over the ground
+   * (`bridge-ramps.ts`), each by its four corners; undefined for every other
+   * feature.
+   */
+  readonly wallsFor?: (
+    feature: OsmFeature,
+  ) => readonly (readonly DeckCorner[])[] | undefined;
 }
 
 /** What `feature` stands on; undefined when that is flat at 0. */

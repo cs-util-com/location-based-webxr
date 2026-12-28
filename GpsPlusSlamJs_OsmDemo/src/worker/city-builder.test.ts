@@ -597,6 +597,55 @@ describe("a bridge between two cells", () => {
       .flatMap((part) => part.roads)
       .flatMap((chunk) => [...chunk.mesh.positions]);
 
+  it("raises a way of a cell that has no bridge itself", () => {
+    // WHY: the track behind the bridge's end is drawn by the first cell that
+    // has it. Built without the bridge it falls to the ground, and the
+    // neighbour's half of the same track ends metres over it.
+    const make = featureMaker();
+    const track = make.way({ railway: "rail" }, [
+      [edge - 200, 0],
+      [edge - 20, 0],
+      [edge + 20, 0],
+    ]);
+    const all = [
+      track,
+      make.way({ railway: "rail", bridge: "yes" }, [
+        [edge + 20, 0],
+        [edge + 120, 0],
+      ]),
+      make.way({ railway: "rail" }, [
+        [edge + 120, 0],
+        [edge + 200, 0],
+      ]),
+    ];
+    // The ground is 5 m lower everywhere but at the bridge's end.
+    const heightAt = (x: number) => (x > edge + 10 ? 5 : 0);
+    const world = cityWorld();
+    const ground = world.sources.ground.bind(world.sources);
+    world.sources.ground = (origin) => {
+      const flat = ground(origin);
+      return {
+        ...flat,
+        groundHeightM: (p) => heightAt(flat.frame.toEnu(p).x),
+      };
+    };
+    const known = fileOf(own, all);
+    world.startUpdate();
+    world.finishUpdate({ ...known, features: [track] });
+    const highest = (): number =>
+      Math.max(
+        ...roadsOf(world, own).filter(
+          (_, i, corners) => i % 3 === 1 && corners[i - 1]! < edge - 15,
+        ),
+      );
+    expect(highest()).toBeLessThan(1);
+    const [far] = nearestFirst(world.wanted(), at(edge + 100, 0));
+    world.arrive(fileOf(far!, all));
+    expect(world.settle()).toContain(own);
+    // 4 % down from the ground's edge at 5 m, 35 m and more before it.
+    expect(highest()).toBeGreaterThan(3);
+  });
+
   it("settles when its far bank arrives, and builds no other cell again", () => {
     // WHY: the first cell draws the bridge before it knows where it ends. Left
     // like that, its half hangs level and meets the other half in a step.
@@ -761,7 +810,16 @@ describe("a bridge between two cells", () => {
         ? { ...feature, tags: { ...feature.tags, width: "9" } }
         : feature,
     );
-    const keys = [all, moved, stairs, slid, wide].map((city) => {
+    // The gauge decides how wide a track opens the surface.
+    const railAt = (gauge: string) =>
+      all.map((feature) =>
+        feature === all[3]
+          ? { ...feature, tags: { railway: "rail", gauge } }
+          : feature,
+      );
+    const cities = [all, moved, stairs, slid, wide];
+    cities.push(railAt("1435"), railAt("1000"));
+    const keys = cities.map((city) => {
       const world = cityWorld();
       world.startUpdate();
       world.finishUpdate(known);
@@ -771,7 +829,7 @@ describe("a bridge between two cells", () => {
       return drawnKeys(world.held())?.parts[own];
     });
     expect(keys[0]).toBeDefined();
-    expect(new Set(keys).size).toBe(5);
+    expect(new Set(keys).size).toBe(7);
   });
 });
 

@@ -550,6 +550,48 @@ describe("a bridge mapped by its outline", () => {
     }
   });
 
+  it("leaves a track under it free where its ways are in another build", () => {
+    // WHY: without a bridge way of its own a build did not look for tracks, so
+    // the surface hid one, depending on which download came first.
+    const low = (p: LatLng): number => (river(p) > 0 ? 1 : 0);
+    const settled = withBridgeDecks({ frame, groundHeightM: low }, [
+      across(ROAD, 0),
+      outline,
+    ]);
+    const rail = way({ railway: "rail" }, [
+      [30, -80],
+      [30, 80],
+    ]);
+    const topAt = (
+      x: number,
+      features: readonly OsmFeature[],
+      streets: readonly OsmFeature[],
+    ) => {
+      const options = { window, roads: true, streets };
+      const { roads } = buildCity(features, settled, options);
+      const meshes = roads.map(({ mesh }) => mesh);
+      return Math.max(0, ...heightsOver(meshes, x, 5));
+    };
+    expect(topAt(60, [outline, rail], [])).toBeCloseTo(0.8, 2);
+    expect(topAt(30, [outline, rail], [])).toBeLessThan(0.2);
+    expect(topAt(30, [outline], [rail])).toBe(0);
+  });
+
+  it("takes the height of its road, not of a monorail beside it", () => {
+    // WHY: the beam hangs at a height of its own. The surface would rise to it
+    // over the edge of the road.
+    const road = across(ROAD, 0);
+    const beam = across({ railway: "monorail", bridge: "yes" }, 7);
+    const meshes = drawn([road, beam, outline], uneven);
+    for (const y of [2.9, 4.5, 6]) {
+      const heights = heightsOver(meshes, 1, y);
+      expect(Math.max(...heights), `at ${y}`).toBeLessThan(10.1);
+    }
+    // Alone in it, the beam is all the outline has.
+    const [alone] = heightsOver(drawn([beam, outline], uneven), 1, 0);
+    expect(alone).toBeCloseTo(11.8, 2);
+  });
+
   it("takes the height of its own ways, not of a bridge that crosses it", () => {
     // WHY: the one below is nearer to most of the outline's corners.
     const low = way({ ...ROAD, layer: "-0" }, [

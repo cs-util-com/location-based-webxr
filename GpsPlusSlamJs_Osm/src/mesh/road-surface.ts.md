@@ -18,7 +18,8 @@ Meggen, Park Slope and Heidelberg across that whole range.
 
 ## Public API
 
-- `roadGroundIndex(ribbons: readonly RoadRibbon[]): RoadGround`
+- `roadGroundIndex(ribbons): RoadGround`, which reads only the `mesh` and the
+  `liftM` of each ribbon, so the strip under a track can be one too.
   - `RoadGround.heightsAt(p: EnuPoint): readonly number[]` - the ground of
     every ribbon covering `p` (ENU metres east, north), for tracks.
   - `RoadGround.highestAt(p: EnuPoint): number | undefined` - the highest of
