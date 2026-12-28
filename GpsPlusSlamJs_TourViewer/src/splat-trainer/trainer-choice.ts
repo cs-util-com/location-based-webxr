@@ -15,6 +15,7 @@
 import { parsePace } from "./fake-trainer.js";
 import type { GpuProbe } from "./trainer-adapter.js";
 import {
+  PIECE_M,
   PHONE_VALUES,
   phoneSettings,
   type PhoneValues,
@@ -32,6 +33,14 @@ export interface TrainerChoice {
   /** The stretch (1-based) whose first try loses the graphics card in
    *  the practice run (`lost=<n>`), or null. */
   readonly lost: number | null;
+  /** The stretch (1-based) that runs out of memory in the practice run, two
+   *  times (`memory=<n>`), and the one whose sharper version always does
+   *  (`sharpermemory=<n>`), or null. */
+  readonly memory: number | null;
+  readonly sharperMemory: number | null;
+  /** Every first try of the practice run comes out not good enough
+   *  (`poor=1`). */
+  readonly poor: boolean;
   /** The phone's values, with `trainer` `phone` only. */
   readonly phone?: PhoneValues;
 }
@@ -50,7 +59,7 @@ const PHONE_RANGES: Readonly<
   steps: [500, 30_000],
   splats: [50_000, 400_000],
   photomb: [100, 700],
-  metres: [10, 30],
+  metres: [10, 2 * PIECE_M],
   photos: [40, 300],
 };
 
@@ -76,6 +85,9 @@ export function trainerChoiceFrom(search: string): TrainerChoice {
     gpu: gpu ?? "ready",
     pace: parsePace(q.get("pace")),
     lost: positiveIntegerOrNull(q.get("lost")),
+    memory: positiveIntegerOrNull(q.get("memory")),
+    sharperMemory: positiveIntegerOrNull(q.get("sharpermemory")),
+    poor: q.get("poor") === "1",
     ...(asked === "phone"
       ? {
           phone: {

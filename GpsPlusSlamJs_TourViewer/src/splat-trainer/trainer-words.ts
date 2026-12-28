@@ -6,9 +6,9 @@
  */
 
 import type { TrainStage } from "./trainer-adapter.js";
-import { stretchNo, type TrainerPageState } from "./trainer-page-slice.js";
+import type { TrainerPageState } from "./trainer-page-slice.js";
 
-/** What a print says over its picture while its stretch trains. */
+/** What the trainer does, for the picture and the bar. */
 export const STAGE_WORDS: Readonly<Record<TrainStage, string>> = {
   loading: "Loading the trainer",
   preparing: "Preparing the graphics card",
@@ -27,14 +27,3 @@ export function minutesText(seconds: number): string {
 /** What the last save did, as far as the page knows. */
 export const savedWord = (s: TrainerPageState): string =>
   s.save.download ? "Download started" : "Saved";
-
-/** "stretch 2", "stretches 1 and 3", "stretches 1, 2 and 3". */
-export function stretchesText(
-  windows: readonly { readonly index: number }[],
-): string {
-  const numbers = windows.map((w) => String(stretchNo(w)));
-  const last = numbers.pop() ?? "";
-  return numbers.length === 0
-    ? `stretch ${last}`
-    : `stretches ${numbers.join(", ")} and ${last}`;
-}

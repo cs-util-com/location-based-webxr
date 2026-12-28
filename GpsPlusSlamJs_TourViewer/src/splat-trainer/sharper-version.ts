@@ -35,13 +35,23 @@ export interface SharperVersion extends VersionResult {
   readonly why: string | null;
   /** True when another run may end better than the one that failed. */
   readonly retryHelps: boolean;
-  /** The version the person chose; null while they have not. */
+  /** It trains with less memory: on its second try, or from the start where
+   *  the first version already needed that. */
+  readonly lessMemory: boolean;
+  /** The version the person chose for the whole walk; null while they have
+   *  not. */
   readonly choice: VersionName | null;
 }
+
+/** Whether a first run that ended so left a splat. The time limit scores and
+ *  exports what is there, so it does; a run it left nothing of is `failed`. */
+export const leavesSplat = (outcome: TrainOutcome | null): boolean =>
+  outcome === "finished" || outcome === "deadline";
 
 /** What the rules read of a stretch. */
 export interface TwoVersions extends VersionResult {
   readonly status: string;
+  readonly outcome: TrainOutcome | null;
   /** How long the first version took; null when nothing measured it. */
   readonly timing: TrainTiming | null;
   /** How many times the first version's steps a sharper one trains. */
@@ -50,7 +60,7 @@ export interface TwoVersions extends VersionResult {
 }
 
 /** A sharper version that was asked for and has not begun. */
-export const askedVersion = (): SharperVersion => ({
+export const askedVersion = (lessMemory: boolean): SharperVersion => ({
   status: "queued",
   progress: 0,
   secondsLeft: null,
@@ -60,16 +70,21 @@ export const askedVersion = (): SharperVersion => ({
   trainingS: null,
   why: null,
   retryHelps: false,
+  lessMemory,
   choice: null,
 });
 
-/** A finished stretch that did not come out poor is offered one sharper
- *  version, when that has more steps than the first, and another try when
- *  the first try failed for a cause that can pass. */
+/** The first version is there: trained to its end, or as far as its time limit
+ *  let it. A run that failed is over too and left nothing. */
+export const isFinished = (
+  w: Pick<TwoVersions, "status" | "outcome">,
+): boolean => w.status === "done" && leavesSplat(w.outcome);
+
+/** A finished stretch can have one sharper version, when that has more steps
+ *  than the first, and another try when the first try failed for a cause that
+ *  can pass. */
 export const canSharpen = (w: TwoVersions): boolean =>
-  w.status === "done" &&
-  w.judgement !== null &&
-  w.judgement.verdict !== "poor" &&
+  isFinished(w) &&
   (w.sharper === null ||
     (w.sharper.status === "failed" && w.sharper.retryHelps)) &&
   w.stepGain > 1;

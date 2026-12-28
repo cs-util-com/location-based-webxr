@@ -13,7 +13,7 @@ two for its device (up to 4 GiB each), so they are the device's too
 
 - `memoryBudgetBytes({ maxStorageBufferBindingSize, maxBufferSize },
 settings) -> number` - `min(targetMemoryBytes, binding / 2 * k,
-maxBufferSize * k)` with `k = bytesPerPixel / gpuBytesPerPixel`,
+maxBufferSize * k) * photoMemoryShare` with `k = bytesPerPixel / gpuBytesPerPixel`,
   rounded down: the budget counts `bytesPerPixel` (12) a pixel, the card
   holds one in `gpuBytesPerPixel` (4), so the card's limits are converted
   into the budget's count (`k` 3 by default). RangeError for limits or
@@ -24,7 +24,7 @@ maxBufferSize * k)` with `k = bytesPerPixel / gpuBytesPerPixel`,
     one factor on both sides, rounded down;
   - `{ kind: "too-large", neededBytes, budgetBytes }` when the shorter
     side would fall under `minShortSidePx` (or the photo's own, if
-    smaller): the window must be cut smaller.
+    smaller): fewer photos must be taken.
   - RangeError for sizes that are not positive integers, or a
     `bytesPerPixel` that is not positive (at 0 every window would fit at
     full size in 0 bytes).

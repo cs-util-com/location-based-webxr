@@ -10,6 +10,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { settle } from "../test-support/settle.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
+import { SHORT_PIECES } from "../test-support/splat-trainer-fixtures.js";
 import { readSplatInputs } from "./recording-reader.js";
 import { buildPackage, partsToLookAt } from "./save-package.js";
 import { judgeGpuRun } from "./gpu-trainer.js";
@@ -73,7 +74,7 @@ async function done() {
   const c = createTrainerPageStore({
     adapter,
     read: (file) => readSplatInputs(file),
-    plan: windowPlanner(),
+    plan: windowPlanner(SHORT_PIECES),
     line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
     stepGain: () => 2.5,
     write: () => Promise.resolve(),
@@ -124,8 +125,7 @@ async function firsts({ c }: Page) {
   };
 }
 
-const sharpen = (page: Page, ids = ["w0"]) =>
-  page.c.store.dispatch(A.sharperAsked({ ids }));
+const sharpen = (page: Page) => page.c.store.dispatch(A.sharperAsked());
 
 const nothingSharper = ({ c }: Page) => {
   const { previews, sharpLooks, splats } = c.sides.sharper;
@@ -170,26 +170,42 @@ describe("the first version's splat, picture and file", () => {
       /9\.0 dB/,
     ],
     ["finishes without a splat", (r) => r.end({ ply: null }), /gave no splat/],
-  ])("stay when the sharper run %s, and it says why", async (_n, end, why) => {
-    const page = await done();
-    const before = await firsts(page);
-    sharpen(page);
-    const late = picture();
-    page.last().look(late);
-    end(page.last());
-    await page.settled();
-    expect(await firsts(page)).toEqual(before);
-    const { sharper } = page.c.store.getState().windows[0] ?? {};
-    expect(sharper?.status).toBe("failed");
-    expect(sharper?.why).toMatch(why);
-    nothingSharper(page);
-    expect(late.close).toHaveBeenCalledTimes(1);
-  });
+  ])(
+    "stay when the sharper run %s, and it says why",
+    async (name, end, why) => {
+      const page = await done();
+      const before = await firsts(page);
+      sharpen(page);
+      const late = picture();
+      page.last().look(late);
+      end(page.last());
+      await page.settled();
+      // A failure is tried once more by itself, with less memory; a splat that
+      // came out poor, or a time that ran out, is not.
+      const seconds = page.runs.slice(1).filter((r) => r.request.lessMemory);
+      expect(seconds.map((r) => r.request.version)).toEqual(
+        ["comes out poor", "runs out of time"].includes(name)
+          ? []
+          : ["sharper"],
+      );
+      for (const second of seconds) end(second);
+      await page.settled();
+      // The other piece is another matter.
+      page.c.store.dispatch(A.sharperStopped());
+      await page.settled();
+      expect(await firsts(page)).toEqual(before);
+      const { sharper } = page.c.store.getState().windows[0] ?? {};
+      expect(sharper?.status).toBe("failed");
+      expect(sharper?.why).toMatch(why);
+      nothingSharper(page);
+      expect(late.close).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("stay when the sharper run is stopped, and the next one is not begun", async () => {
     const page = await done();
     const before = await firsts(page);
-    sharpen(page, ["w0", "w1"]);
+    sharpen(page);
     const run = page.last();
     const look = picture();
     run.look(look);
@@ -218,22 +234,28 @@ describe("the first version's splat, picture and file", () => {
       stepGain: 2.5,
     });
     expect(await firsts(page)).toEqual(before);
-    page.last().look(picture());
-    page.last().end();
-    await page.settled();
+    for (const _ of [0, 1]) {
+      page.last().look(picture());
+      page.last().end();
+      await page.settled();
+    }
     expect(await firsts(page)).toEqual(before);
     const { c } = page;
     expect(c.sides.sharper.sharpLooks.has("w0")).toBe(true);
-    const shown = async (version?: "first" | "sharper") =>
-      partsToLookAt(c.store.getState(), c.sides, 1, version)
-        ?.splats.get(1)
-        ?.text();
-    expect(await shown()).toBe("first 0");
-    expect(await shown("sharper")).toBe("sharper 0");
-    c.store.dispatch(A.versionChosen({ id: "w0", version: "sharper" }));
-    expect(await shown()).toBe("sharper 0");
-    expect(await shown("first")).toBe("first 0");
-    c.store.dispatch(A.versionChosen({ id: "w0", version: "first" }));
+    const shown = async (version?: "first" | "sharper") => {
+      const parts = partsToLookAt(c.store.getState(), c.sides, 1, version);
+      return Promise.all(
+        [...(parts?.splats.values() ?? [])].map((b) => b.text()),
+      );
+    };
+    const first = ["first 0", "first 1"];
+    const sharper = ["sharper 0", "sharper 1"];
+    expect(await shown()).toEqual(first);
+    expect(await shown("sharper")).toEqual(sharper);
+    c.store.dispatch(A.versionChosen({ version: "sharper" }));
+    expect(await shown()).toEqual(sharper);
+    expect(await shown("first")).toEqual(first);
+    c.store.dispatch(A.versionChosen({ version: "first" }));
     expect(await firsts(page)).toEqual(before);
   });
 });
@@ -241,7 +263,7 @@ describe("the first version's splat, picture and file", () => {
 it("trains one version at a time, one after the other", async () => {
   // Why: two trainings at once do not fit a phone's memory.
   const page = await done();
-  sharpen(page, ["w0", "w1"]);
+  sharpen(page);
   expect(page.runs).toHaveLength(1);
   page.last().end();
   await page.settled();

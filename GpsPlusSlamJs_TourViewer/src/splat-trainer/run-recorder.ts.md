@@ -33,7 +33,7 @@ stopped it and what came out.
 
 ## A stretch's lines
 
-1. Its length, its photos (to train on, held out, left out) and its time
+1. Its length, "with less memory" for a second try after a failure, its photos (to train on, held out, left out) and its time
    limit.
 2. The way to training, growing in place: photos read, library loaded,
    seeds made, graphics card prepared, each with its seconds, the size the

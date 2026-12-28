@@ -52,8 +52,7 @@ save, dispose }`.
 ## Invariants
 
 - **A sharper run touches only `sides.sharper`:** it is given those tables
-  alone. What a stopped, failed or poor one left there is dropped; a finished
-  one without a splat (but in practice) counts as failed.
+  alone. What a stopped, failed or poor one left there is dropped.
 
 - Exactly one job runs, keyed by stretch id and attempt; any change of
   that key aborts the old job first. A stopped or queued stretch loses
@@ -68,10 +67,13 @@ save, dispose }`.
   one's in the loupe.
 - A trainer that reports `cancelled` without the page asking for it is
   judged as `failed`: only the page's own stop is never judged.
-- Each attempt's `timeScale` is the slice's `attemptTimeScale`.
-- A trainer that throws, or a judge that throws, ends the stretch as not
-  good enough ("the trainer stopped"), so the run never hangs at
-  "Training". A failed run is judged by `failedJudgement`, so the
+- A request carries the stretch's `timeScale` and, for a second try after a
+  failure, `lessMemory`.
+- **A run that ended by itself or at its time limit leaves a splat and a
+  picture; a failed one leaves neither.** One that should have a splat and has
+  none (but in practice) counts as failed.
+- A trainer that throws, or a judge that throws, ends the try as failed ("the
+  trainer stopped"), so the run never hangs. A failed run is judged by `failedJudgement`, so the
   stretch says why ("Training stopped: ...") and carries `retryHelps:
 false` when a second try cannot help.
 - The reader's progress becomes `readProgressed` only when its whole
@@ -92,7 +94,6 @@ splat, picture, sharp copy and saved file compared before and after.
 steps, the practice trainer on a manual
 clock (a whole run, stop aborting the job with no timer left, continue,
 a throwing trainer, an unasked cancel, preview pictures closed, the
-small picture and sharp copy kept or the look dropped, a failure's words and no second
-try), and
+small picture and sharp copy kept or the look dropped, a failure's words, the second try with less memory and what it is asked with), and
 saving (picked, cancelled, download, failed then retried, the picked file
 released, each step told), with the saved zip read back.

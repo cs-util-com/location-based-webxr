@@ -8,7 +8,8 @@ with.
 
 ## Public API
 
-- `trainerChoiceFrom(search) -> { trainer, gpu, pace, lost, phone? }`
+- `trainerChoiceFrom(search) -> { trainer, gpu, pace, lost, memory,
+sharperMemory, poor, phone? }`
   - `trainer`: `practice` for exactly `trainer=practice`, `phone` for
     exactly `trainer=phone` (the real trainer with a phone's settings, on
     any device), else `gpu` (the real trainer is the default; any other value, `gpu` included,
@@ -20,6 +21,11 @@ with.
   - `lost`: the stretch (1-based) whose first try loses the graphics card
     in the practice run, from `lost=<n>` with `n` a positive whole number;
     null otherwise (the e2e of a lost card uses it).
+  - `memory`, `sharperMemory`: the stretch that runs out of memory twice
+    (`memory=<n>`), and the one whose sharper version always does
+    (`sharpermemory=<n>`), read as `lost` is.
+  - `poor`: true for exactly `poor=1`: every first try of the practice run is
+    not good enough.
   - `phone`: present only with `trainer` `phone`; the five values
     `phoneSettings` (`trainer-defaults.ts`) is made from. Each is a whole
     number written in plain digits within its range; anything else gives
@@ -27,11 +33,11 @@ with.
     - `steps`, training steps per stretch: 500 to 30000, default 3000;
     - `splats`, most splats per stretch: 50000 to 400000, default 250000;
     - `photomb`, photo memory target in MB: 100 to 700, default 400;
-    - `metres`, length of a stretch: 10 to 30, default 30;
-    - `photos`, most training photos per stretch: 40 to 300, default 100.
-  - Values that do not fit each other are not refused here: `photos=300`
-    with `photomb=100` leaves too little for each photo, so every stretch
-    with that many is refused as too large (`trainer-defaults.ts.md`).
+    - `metres`, length of a stretch: 10 to twice `PIECE_M`, default `PIECE_M`;
+    - `photos`, most training photos per stretch: 40 to 300, default 300.
+  - Values that do not fit each other are not refused here: with
+    `photos=300` and `photomb=100` the trainer takes as many photos as fit
+    (`trainer-defaults.ts.md`).
 - `runProfile(choice, handheld) -> { name, settings }`: `phone` with
   `phoneSettings` on a device in the hand (`isHandheld`), the practice trainer
   included, and for `?trainer=phone`, whose values it then takes; else

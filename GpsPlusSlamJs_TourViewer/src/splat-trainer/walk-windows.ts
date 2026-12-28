@@ -28,9 +28,8 @@ interface WalkWindow {
    *  alone, whose frames no window stands for. */
   readonly core: readonly number[];
   /** The frames it trains on: its core's non-hold-outs plus its
-   *  neighbours' within the overlap reach, never a hold-out. A dense
-   *  window under `denseStretch: "thin"` has `maxFrames` of them, spread
-   *  evenly. */
+   *  neighbours' within the overlap reach, never a hold-out; of more than
+   *  `maxFrames`, that many spread evenly. */
   readonly train: readonly number[];
   /** How many frames that thinning left out; absent when it left none. */
   readonly leftOut?: number;
@@ -112,17 +111,15 @@ export function holdoutIndices(count: number, every: number): Set<number> {
  * frames are binned by their distance along the walk into bins of
  * `windowM`; a group with fewer than `minFrames` training frames absorbs
  * the bins after it until it reaches `minFrames`, and a short last group
- * joins the one before it; a window with more than `maxFrames` is split
- * into equal parts by training count, or with `denseStretch: "thin"` kept
- * whole and its training frames, overlap included, thinned evenly to
+ * joins the one before it. A window is never cut for the number of its
+ * frames: its training frames, overlap included, are thinned evenly to
  * `maxFrames`. A window with no training frame at
  * all (only possible for a segment of hold-outs alone) is dropped, its
  * frames left to no window. Each window then trains on its neighbours'
  * frames within `overlapFraction * windowM` along the walk of its core,
  * and, while it has fewer than `minHoldouts`, borrows the hold-outs of
  * its segment nearest its core along the walk. Throws a RangeError for
- * settings that cannot hold
- * (`maxFrames < 2 * minFrames`, or a non-positive length).
+ * settings that cannot hold (a length or a count that is not positive).
  */
 export function planWindows(
   frames: readonly WalkFrame[],
@@ -147,10 +144,7 @@ export function planWindows(
       held,
       reach,
     );
-    const train =
-      settings.denseStretch === "thin"
-        ? evenlySpaced(all, settings.maxFrames)
-        : all;
+    const train = evenlySpaced(all, settings.maxFrames);
     const holdouts = pooledHoldouts(
       core,
       segments[segment] ?? [],
@@ -195,11 +189,6 @@ function validate(settings: TrainerSettings): void {
         `${key} must be a positive integer, got ${String(settings[key])}`,
       );
     }
-  }
-  if (settings.maxFrames < 2 * settings.minFrames) {
-    throw new RangeError(
-      `maxFrames (${String(settings.maxFrames)}) must be at least twice minFrames (${String(settings.minFrames)}), or a split could leave a part under the minimum`,
-    );
   }
 }
 
@@ -257,31 +246,7 @@ function segmentCores(
     merged.pop();
     merged[merged.length - 1]?.push(...tail);
   }
-  if (settings.denseStretch === "thin") return merged;
-  return merged.flatMap((core) => splitByCount(core, held, settings.maxFrames));
-}
-
-/** `core` cut into `ceil(train / max)` parts of equal training count (to
- *  one frame); a hold-out goes with the training frame before it. */
-function splitByCount(
-  core: readonly number[],
-  held: ReadonlySet<number>,
-  max: number,
-): number[][] {
-  const train = core.filter((i) => !held.has(i)).length;
-  if (train <= max) return [[...core]];
-  const parts = Math.ceil(train / max);
-  const out: number[][] = Array.from({ length: parts }, () => []);
-  let trained = 0;
-  let part = 0;
-  for (const i of core) {
-    if (!held.has(i)) {
-      part = Math.floor((trained * parts) / train);
-      trained += 1;
-    }
-    out[part]?.push(i);
-  }
-  return out;
+  return merged;
 }
 
 function trainingFrames(

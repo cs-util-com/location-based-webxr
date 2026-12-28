@@ -75,8 +75,8 @@ the answers into geometry.
   entries of one key the later one counts.
 - `neighbourhoodPriors` does not depend on the order of its input and finds
   exactly the neighbours a scan of every pair finds (grid of cell size
-  `priorRadiusM` plus the slack below, times the largest east-west stretch
-  `1 / xScale` or `1 / yScale`, 3x3 cells searched). Non-finite centres are left out of the
+  `priorRadiusM` plus the slack below, times the largest stretch of either
+  axis, `1 / xScale` or `1 / yScale`, 3x3 cells searched). Non-finite centres are left out of the
   grid.
 - The neighbourhood reaches a micrometre past `priorRadiusM` (both the
   distance test and the grid cell). Two frames reach the same ground distance

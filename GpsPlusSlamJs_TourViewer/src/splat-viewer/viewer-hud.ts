@@ -79,7 +79,7 @@ const HUD_HTML = `
   </div>
 </div>
 
-<section id="card" aria-label="About this stretch" hidden>
+<section id="card" aria-label="About this place" hidden>
   <button id="card-close" type="button" aria-label="Close">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>
   </button>
@@ -149,6 +149,10 @@ const numbersOf = (s: PackageStretch): [string, string][] => [
   ["Match with photos it never saw", db(s.heldOutDb)],
 ];
 
+/** What a walk of one piece is called: its number would say nothing. */
+const WHOLE = "Your walk";
+const isWhole = (s: ViewerState): boolean => s.stretches.length === 1;
+
 /** The state as of where the camera is. */
 const seenFrom = (s: ViewerState, atM: number): ViewerState =>
   atM === s.atM ? s : { ...s, atM };
@@ -208,7 +212,9 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
     const last = Math.max(0, ...s.stretches.map((x) => x.number));
     return here === undefined
       ? ""
-      : `Stretch ${String(here.number)} of ${String(last)}`;
+      : isWhole(s)
+        ? WHOLE
+        : `Stretch ${String(here.number)} of ${String(last)}`;
   };
 
   function renderTrouble(s: ViewerState): void {
@@ -272,9 +278,9 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
     const metre = (m: number): string => String(Math.round(m - from));
     text(
       "card-title",
-      `Stretch ${String(here.number)}: ${metre(here.fromM)} to ${metre(here.toM)} m`,
+      `${isWhole(s) ? WHOLE : `Stretch ${String(here.number)}`}: ${metre(here.fromM)} to ${metre(here.toM)} m`,
     );
-    text("card-long", longOf(lookAt(s, here)));
+    text("card-long", longOf(lookAt(s, here), isWhole(s)));
     const why = reasonsOf(here);
     text("card-why", why === "" ? "" : `Why: ${why}.`);
     text("card-tip", tipOf(here));
