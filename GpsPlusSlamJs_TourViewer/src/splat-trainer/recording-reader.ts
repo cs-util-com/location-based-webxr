@@ -14,6 +14,11 @@ import {
   type RecordedAction,
   type WalkCapture,
 } from "gps-plus-slam-app-framework/ar/walk-captures";
+import {
+  lensSampleOf,
+  lensSpread,
+  PROJ_TOL,
+} from "gps-plus-slam-app-framework/ar/walk-lens";
 import type { Matrix4 } from "gps-plus-slam-app-framework/core";
 import type { DepthSample } from "gps-plus-slam-app-framework/state";
 import {
@@ -44,26 +49,6 @@ import {
 import { tourFileKey } from "../tour-file-key.js";
 import { recordingFoldersOf } from "../tour-read-set.js";
 import { withZipBlobDirectory } from "../zip-blob.js";
-
-/**
- * How far two depth samples' lenses may differ and still be one lens: per
- * lens element of the projection (`LENS_ELEMENTS`), relative to the larger
- * magnitude of the two, with a floor of 1 so that elements near zero
- * compare in absolute terms. A session's matrix is constant up to float
- * round-off (about 1e-7 for float32), so 1e-4 passes jitter and refuses
- * any real change of lens: a zoom or crop moves the focal terms by
- * percent, not by parts per ten thousand. One device measured so far
- * (spread 0); the census reports the spread for any other.
- */
-export const PROJ_TOL = 1e-4;
-
-/**
- * The projection elements the lens is made of: the focal terms (0, 5) and
- * the centre terms (8, 9), the only ones `pinholeFromProjection` reads.
- * The clip planes (10, 14) are left out on purpose: an app may move them
- * mid-session without any change of lens.
- */
-const LENS_ELEMENTS = [0, 5, 8, 9] as const;
 
 /**
  * How far the lens's pixels may be from square, as `|fx / fy - 1|`: the
@@ -309,17 +294,13 @@ async function readEntries(
   const selected = selectWalkCaptures(actions, folder, new Set(names));
   if (selected.kind === "refused") throw new Refusal(selected.reason);
   const { captures, frame } = selected;
-  const depthSamples = depthSamplesOf(actions);
+  const depthSamples = actions.flatMap((a) => lensSampleOf(a) ?? []);
   const reference = depthSamples[0]?.projectionMatrix;
   if (reference === undefined) {
     throw depthRefusal(actions);
   }
   const projectionSpread = depthSamples.reduce(
-    (spread, s) =>
-      Math.max(
-        spread,
-        matrixSpread(reference, s.projectionMatrix ?? reference),
-      ),
+    (spread, s) => Math.max(spread, lensSpread(reference, s.projectionMatrix)),
     0,
   );
   if (projectionSpread > PROJ_TOL) {
@@ -422,40 +403,6 @@ function depthRefusal(actions: readonly RecordedAction[]): Refusal {
       ? "This recording's depth data carries the camera's lens, but its camera poses or depth points are unreadable, so the lens cannot be used."
       : "This recording's depth data does not include the camera's lens, so the lens is unknown. Recordings from a current recorder include it.",
   );
-}
-
-/** The depth samples carrying a well-formed projection matrix, camera
- *  pose and point list. */
-function depthSamplesOf(actions: readonly RecordedAction[]): DepthSample[] {
-  const samples: DepthSample[] = [];
-  for (const action of actions) {
-    if (action.type !== DEPTH_SAMPLE_ACTION_TYPE) continue;
-    const s = action.payload as Partial<DepthSample> | null | undefined;
-    if (
-      typeof s === "object" &&
-      s !== null &&
-      isFiniteTuple(s.projectionMatrix, 16) &&
-      isFiniteTuple(s.cameraPos, 3) &&
-      isFiniteTuple(s.cameraRot, 4) &&
-      Array.isArray(s.points)
-    ) {
-      samples.push(s as DepthSample);
-    }
-  }
-  return samples;
-}
-
-/** Largest difference of `m`'s lens elements from `ref`'s, relative to
- *  the larger magnitude of the two with a floor of 1 (see `PROJ_TOL`). */
-function matrixSpread(ref: Matrix4, m: Matrix4): number {
-  let spread = 0;
-  for (const i of LENS_ELEMENTS) {
-    const a = ref[i] ?? 0;
-    const b = m[i] ?? 0;
-    const diff = Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1);
-    if (diff > spread) spread = diff;
-  }
-  return spread;
 }
 
 function spacingOf(captures: readonly WalkCapture[]): {

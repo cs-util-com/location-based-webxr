@@ -35,4 +35,4 @@ if (guard.wasHidden()) errors.push(HIDDEN_DURING_RUNS);
 
 ## Tests
 
-`run-guard.test.ts` with a fake page and lock: held for the run and released at the end, a hidden page recorded and the lock taken again when visible, a page hidden at the start, a refused lock logged, a lock granted after the end released, no wake lock API, and the notes in order. The fake is `src/test-support/fake-guard-env.ts`; `src/splat-trainer/during-training.test.ts` uses it too. `playwright-tests/feature-match-check.spec.js` checks the report line for a page hidden during a speed test.
+`run-guard.test.ts` with a fake page and lock: held for the run and released at the end, a hidden page recorded and the lock taken again when visible, a page hidden at the start, a refused lock logged, a lock granted after the end released, no wake lock API, and the notes in order. The fake is `test-utils/fake-guard-env.ts`; the Tour Viewer's `during-training.test.ts` uses it too. The Tour Viewer's `playwright-tests/feature-match-check.spec.js` checks the report line for a page hidden during a speed test.

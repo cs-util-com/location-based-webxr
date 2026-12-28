@@ -8,25 +8,25 @@
  */
 
 /** The report's error line for a run during which the page was hidden. */
-export const HIDDEN_DURING_RUNS = "page was hidden during runs";
+export const HIDDEN_DURING_RUNS = 'page was hidden during runs';
 
 interface WakeLockLike {
   release(): Promise<void>;
-  addEventListener(type: "release", listener: () => void): void;
+  addEventListener(type: 'release', listener: () => void): void;
 }
 
 /** What happened to the lock or the page while the guard was on. */
-export type RunGuardNote = "held" | "released" | "hidden" | "visible";
+export type RunGuardNote = 'held' | 'released' | 'hidden' | 'visible';
 
 export interface RunGuardEnv {
   readonly doc: {
     readonly visibilityState: DocumentVisibilityState;
-    addEventListener(type: "visibilitychange", listener: () => void): void;
-    removeEventListener(type: "visibilitychange", listener: () => void): void;
+    addEventListener(type: 'visibilitychange', listener: () => void): void;
+    removeEventListener(type: 'visibilitychange', listener: () => void): void;
   };
   /** `navigator.wakeLock`, or undefined where the browser has none. */
   readonly wakeLock:
-    { request(type: "screen"): Promise<WakeLockLike> } | undefined;
+    { request(type: 'screen'): Promise<WakeLockLike> } | undefined;
   readonly log: (line: string) => void;
   /** Told each change as it happens: the lock taken, or let go by the
    *  browser (not by `end`), the page hidden or back. */
@@ -60,24 +60,24 @@ export function guardRun(env: RunGuardEnv): RunGuard {
       lock !== null ||
       requesting ||
       env.wakeLock === undefined ||
-      env.doc.visibilityState !== "visible"
+      env.doc.visibilityState !== 'visible'
     ) {
       return;
     }
     requesting = true;
     try {
-      const l = await env.wakeLock.request("screen");
+      const l = await env.wakeLock.request('screen');
       if (ended) {
         releaseQuietly(l);
         return;
       }
       lock = l;
-      env.note?.("held");
+      env.note?.('held');
       // The browser releases it when the page is hidden.
-      l.addEventListener("release", () => {
+      l.addEventListener('release', () => {
         if (lock === l) {
           lock = null;
-          env.note?.("released");
+          env.note?.('released');
         }
       });
     } catch (e) {
@@ -88,19 +88,19 @@ export function guardRun(env: RunGuardEnv): RunGuard {
   };
 
   const onVisibility = (): void => {
-    if (env.doc.visibilityState === "hidden") {
+    if (env.doc.visibilityState === 'hidden') {
       hidden = true;
-      env.note?.("hidden");
+      env.note?.('hidden');
     } else {
-      env.note?.("visible");
+      env.note?.('visible');
       void hold();
     }
   };
 
-  if (env.doc.visibilityState === "hidden") {
+  if (env.doc.visibilityState === 'hidden') {
     hidden = true;
   }
-  env.doc.addEventListener("visibilitychange", onVisibility);
+  env.doc.addEventListener('visibilitychange', onVisibility);
   void hold();
 
   return {
@@ -110,7 +110,7 @@ export function guardRun(env: RunGuardEnv): RunGuard {
         return;
       }
       ended = true;
-      env.doc.removeEventListener("visibilitychange", onVisibility);
+      env.doc.removeEventListener('visibilitychange', onVisibility);
       const l = lock;
       lock = null;
       if (l) {

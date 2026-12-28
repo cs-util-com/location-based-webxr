@@ -4,7 +4,7 @@
 
 Runs something for exactly as long as the splat trainer page trains. The
 page's entry (`splat-main.ts`) holds the screen wake lock with it
-(`src/run-guard.ts`): a computer that goes to sleep, or a phone whose
+(the framework's `utils/run-guard.ts`): a computer that goes to sleep, or a phone whose
 screen turns off, stops the training.
 
 ## Public API

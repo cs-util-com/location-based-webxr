@@ -49,6 +49,10 @@ const entryFiles = [
   'src/ar/photo-poses-worker.ts',
   // The file of a recording's zip that keeps them - deep-imported by apps.
   'src/ar/photo-positions-file.ts',
+  // One piece's calculation and the lens it is made with - deep-imported by
+  // apps.
+  'src/ar/photo-poses-piece.ts',
+  'src/ar/walk-lens.ts',
   // Which photos of a recording are used, and the rule that cuts the walk
   // into the pieces they are calculated in - deep-imported by apps.
   'src/ar/walk-captures.ts',
@@ -384,6 +388,9 @@ const entryFiles = [
   // the objects a drift correction re-places (reference points, the stats
   // row) so both packages build corrections the same way.
   'src/test-utils/revisit-correction-fixtures.ts',
+  // The page and wake lock `utils/run-guard` works on, shared with the Tour
+  // Viewer's tests of a training.
+  'src/test-utils/fake-guard-env.ts',
 
   // types/
   'src/types/index.ts',
@@ -424,6 +431,9 @@ const entryFiles = [
   // Deep-imported by the Tour Viewer's recording folder; built per-file for
   // the ./utils/* exports wildcard.
   'src/utils/drop-empty-file.ts',
+  // Keeps the screen on during a long run and notices a hidden page; deep-
+  // imported by apps.
+  'src/utils/run-guard.ts',
   // The free storage of a quota estimate, for both apps' low-storage
   // warnings; deep-imported through ./utils/*.
   'src/utils/free-storage.ts',

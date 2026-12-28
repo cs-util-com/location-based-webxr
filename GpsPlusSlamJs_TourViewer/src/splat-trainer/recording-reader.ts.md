@@ -69,7 +69,6 @@ frameHeight)` from the framework, unchanged: it already is the
     positions added after the recording (`photo-positions/`), so a tour and the
     recording under it share the key, and a re-zip that adds or drops a
     wrapping folder keeps it.
-- `PROJ_TOL` - 1e-4, the lens tolerance (below).
 - `ASPECT_TOL` - 0.02, the lens-to-photo shape tolerance (below).
 
 ## Refusals
@@ -155,17 +154,9 @@ frameHeight)` from the framework, unchanged: it already is the
 - **Which photos, and their order,** is the framework's `selectWalkCaptures`
   (`ar/walk-captures`, whose sidecar says why): other apps must plan the same
   pieces. `medianSpacingS` is null when a kept capture carries no time.
-- **`PROJ_TOL`.** Over the lens elements only (0 and 5 focal, 8 and 9
-  centre: what `pinholeFromProjection` reads; the clip-plane elements 10
-  and 14 may move without a change of lens), `|a - b| / max(|a|, |b|, 1)`
-  against the first sample; the floor of 1 makes elements near zero compare in
-  absolute terms. A session's matrix is constant up to float round-off
-  (about 1e-7 in float32), while a real change of lens moves the focal
-  terms by percent; 1e-4 sits between. A value that would change it: a
-  device whose matrix drifts by more than 1e-4 within one session (none
-  is known; the census reports the spread so it would show). One device
-  measured: its spread was exactly 0 on two recordings, so the value
-  refuses neither; other devices are not yet measured.
+- **`PROJ_TOL`**, which depth samples count and how two lenses are compared
+  are the framework's (`ar/walk-lens`, whose sidecar says why), for the same
+  reason.
 - **`ASPECT_TOL`.** `|fx / fy - 1|` with the photos' size. Real lenses
   show a fraction of a percent; a frustum for another frame shape is off
   by tens of percent. A value that would change it: a device whose

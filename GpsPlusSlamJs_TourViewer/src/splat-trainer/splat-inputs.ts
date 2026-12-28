@@ -12,6 +12,7 @@
 
 import type { Quaternion, Vector3 } from "gps-plus-slam-app-framework/core";
 import { createDepthUnprojector } from "gps-plus-slam-app-framework/ar/depth-unprojection";
+import { pieceFrames } from "gps-plus-slam-app-framework/ar/photo-poses-piece";
 import { rotateVectorByQuaternion } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { DepthSample } from "gps-plus-slam-app-framework/state";
 import type { PinholeIntrinsics } from "gps-plus-slam-app-framework/utils/pinhole-from-projection";
@@ -288,16 +289,12 @@ export function planWindowJob(
   settings: TrainerSettings,
 ): WindowJob {
   const { frameWidth: width, frameHeight: height } = inputs.census;
-  const train = new Set(planned.window.train);
-  const frames = [
-    ...new Set([...planned.window.train, ...planned.window.holdouts]),
-  ].sort((a, b) => a - b);
+  const frames = pieceFrames(planned.window);
   let trainSeen = 0;
   const photos: WindowPhoto[] = [];
-  for (const i of frames) {
+  for (const { frame: i, train: isTrain } of frames) {
     const c = inputs.captures[i];
     if (c === undefined) continue;
-    const isTrain = train.has(i);
     const name = photoName(i);
     const shell = isTrain && trainSeen % settings.shellEveryPhoto === 0;
     if (isTrain) trainSeen++;
@@ -323,9 +320,9 @@ export function planWindowJob(
     prepareCapMs: settings.prepareCapS * 1000 * scale,
     keepM: settings.keepFraction * settings.shellDistanceM,
     trainPositions: frames
-      .filter((i) => train.has(i))
-      .flatMap((i) => {
-        const c = inputs.captures[i];
+      .filter((f) => f.train)
+      .flatMap((f) => {
+        const c = inputs.captures[f.frame];
         return c === undefined ? [] : [c.position];
       }),
     seedVoxelM: settings.seedVoxelM,

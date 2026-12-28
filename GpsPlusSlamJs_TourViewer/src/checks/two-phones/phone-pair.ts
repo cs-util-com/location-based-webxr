@@ -6,7 +6,10 @@
  * Sidecar: `phone-pair.ts.md`.
  */
 
-import { guardRun, type RunGuardEnv } from "../../run-guard";
+import {
+  guardRun,
+  type RunGuardEnv,
+} from "gps-plus-slam-app-framework/utils/run-guard";
 import { errorText, failureOf } from "../step-page";
 import {
   describeLock,
