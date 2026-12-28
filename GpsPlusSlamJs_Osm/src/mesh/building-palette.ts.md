@@ -141,10 +141,12 @@ buildCity(features, ground, { window }); // draws it
 
 - `houseColours` (default false) reads both colour tags through
   [`house-colours.ts`](house-colours.ts.md): words as house tones, loud numbers
-  calmed. False takes both as written. `tagSoftening`, when a scheme sets it
+  calmed. A roof without a colour takes the tones of its `roof:material`, stone the
+  wall's colour. The part's colour, its material, then the outline's colour and
+  material. False takes colours as written and reads no roof material. `tagSoftening`, when a scheme sets it
   too, comes after.
 - Tests: `house-colours.test.ts`, `building-palette.test.ts` ("mapped colours as
-  house colours").
+  house colours", "a mapped roof material under house colours").
 
 ## Softened tags and the roofs of a flat town
 

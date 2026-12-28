@@ -447,3 +447,63 @@ describe("mapped colours as house colours", () => {
     expect(paint(true, {})).toEqual(paint(false, {}));
   });
 });
+
+describe("a mapped roof material under house colours", () => {
+  const roofOf = (
+    tags: Record<string, string>,
+    outline?: Record<string, string>,
+    houseColours = true,
+    key = "way/5",
+  ) =>
+    seededBuildingColours(tags, outline, key, true, {
+      ...DEFAULT_PALETTE_COLOURS,
+      houseColours,
+    });
+  const lab = (rgb: number) => rgbToLab(rgb);
+
+  it("decides the roof where no colour is mapped", () => {
+    // Why: 6 100 mapped tile roofs took a random tone, two in seven of them
+    // slate grey, and green copper roofs came out brown.
+    for (let i = 0; i < 40; i++) {
+      const at = (material: string) =>
+        lab(
+          roofOf({ "roof:material": material }, undefined, true, `way/${i}`)
+            .roof,
+        );
+      expect(at("roof_tiles").a).toBeGreaterThan(8);
+      expect(at("copper").a).toBeLessThan(-5);
+      expect(Math.hypot(at("slate").a, at("slate").b)).toBeLessThan(6);
+    }
+  });
+
+  it("takes the wall's colour for stone", () => {
+    // Why: a stone tower wore a ring of red tiles under its stone spire.
+    const { wall, roof } = roofOf({
+      "building:colour": "#726555",
+      "roof:material": "stone",
+    });
+    expect(roof).toBe(wall);
+  });
+
+  it("asks the part first, then its outline, and a colour before a material", () => {
+    // Why: a stone part of a building with a red roof is not red.
+    const red = { "roof:colour": "#8a4a3a" };
+    const stone = roofOf({ "roof:material": "stone" }, red);
+    expect(stone.roof).toBe(stone.wall);
+    expect(roofOf({}, { "roof:material": "stone" }).roof).toBe(roofOf({}).wall);
+    expect(roofOf({ ...red, "roof:material": "copper" }).roof).toBe(
+      roofOf(red).roof,
+    );
+  });
+
+  it("changes nothing for an unknown material or a scheme that does not ask", () => {
+    // Why: `roof:material` is free text, and the other apps' cities stay as
+    // they are.
+    const plain = roofOf({});
+    for (const material of ["constructor", "", "asbestos"])
+      expect(roofOf({ "roof:material": material })).toEqual(plain);
+    expect(roofOf({ "roof:material": "copper" }, undefined, false)).toEqual(
+      plain,
+    );
+  });
+});

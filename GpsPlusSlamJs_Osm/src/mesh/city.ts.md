@@ -171,7 +171,12 @@ mitreLimit? }`:
 - **A `building:part` is coloured by its own `building:colour` first, and
   by its parent's when it has none**, so a mapped copper spire is copper and an
   untagged cathedral is still one colour. A part without its parent in the set
-  keeps its own. **Roofs take `roof:colour`** (the part's, then the parent's)
+  keeps its own. **With `houseColours`** a building that has pieces without a
+  colour gives them its own, else that of the outline it is nested in, else the one
+  that half or more of its coloured pieces share, from two coloured pieces on
+  (`buildingColourTags`). Among the buildings with some coloured and some plain
+  pieces in 8 city centres (London, New York, Prague, Venice, Cologne, Berlin,
+  Vienna, Paris: 172) this answers 123; from one piece on 163, from three on 98. **Roofs take `roof:colour`** (the part's, then the parent's)
   through `chunkMeshes`'s `roofOf`, on each volume's `roofVertexRanges` (the
   roof block, not the upward faces). A barrier has no roof block.
 - **A barrier takes `barrierColour`**, its kind's muted colour, a tagged

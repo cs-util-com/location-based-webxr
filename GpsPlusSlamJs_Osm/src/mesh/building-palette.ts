@@ -34,7 +34,7 @@
 import type { OsmTags } from "../model/osm-feature.js";
 import { labToRgb, rgbToLab, type Lab } from "./cielab.js";
 import { parseOsmColour, type Rgb } from "./feature-colours.js";
-import { houseColour } from "./house-colours.js";
+import { houseColour, roofMaterialTones } from "./house-colours.js";
 import { mixedUnit } from "./stable-jitter.js";
 
 /** Wall tones: sandstone and plaster. */
@@ -61,7 +61,8 @@ export interface PaletteColours {
   readonly honourColourTags: boolean;
   /**
    * Read the mapped colours as a house wears them (`house-colours.ts`): colour
-   * words as house tones, loud numbers calmed. False takes both as written.
+   * words as house tones, loud numbers calmed, `roof:material` where a roof has
+   * no colour. False takes colours as written and reads no material.
    */
   readonly houseColours: boolean;
   readonly walls: readonly Rgb[];
@@ -326,7 +327,6 @@ export function seededBuildingColours(
 ): BuildingColours {
   const seed = typeof key === "string" ? key : "";
   const taggedWall = taggedColour("building:colour", tags, outline, colours);
-  const taggedRoof = taggedColour("roof:colour", tags, outline, colours);
   const soften = (tone: Rgb, list: readonly Rgb[]): Rgb =>
     softenTagged(tone, list, colours.tagSoftening);
   const picked =
@@ -335,11 +335,27 @@ export function seededBuildingColours(
       : soften(taggedWall, wallList(tags, outline, colours, heightM, flatTown));
   const wall = jitterLightness(picked, seed, colours.wallJitterL);
   const roofs = roofList(colours, pitched, flatTown);
+  const mapped = (own: OsmTags | undefined): Rgb | undefined =>
+    own === undefined ? undefined : mappedRoof(own, seed, wall, colours);
+  const taggedRoof = mapped(tags) ?? mapped(outline);
   const roof =
     taggedRoof === undefined
       ? pick(roofs, seed, pitched ? "roof" : "lid")
       : soften(taggedRoof, roofs);
   return { wall, roof };
+}
+
+/** What `own` alone says about the roof: its colour, else its material's tone. */
+function mappedRoof(
+  own: OsmTags,
+  seed: string,
+  wall: Rgb,
+  colours: PaletteColours,
+): Rgb | undefined {
+  const colour = taggedColour("roof:colour", own, undefined, colours);
+  if (colour !== undefined || !colours.houseColours) return colour;
+  const tones = roofMaterialTones(own["roof:material"], wall);
+  return tones === undefined ? undefined : pick(tones, seed, "roof");
 }
 
 /**

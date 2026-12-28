@@ -174,6 +174,10 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     outline says `building:part=no`, and 70 % when the highest part ends at the
     outline's tagged height. Why the height alone does not do is in the sidecar
     of `part-coverage.ts`.
+  - **`BuildingVolume.enclosingFeature`** names the outline that a building WITH parts
+    is nested in (a cathedral around its tower), so `buildCity` can ask it for a
+    colour. A nested house without parts has none: a kiosk in a station hall is a
+    building of its own.
   - **A part tagged `wall=no` is a plate**: its roof surface from both sides, no
     walls and no floor (the legs of a lattice tower are mapped so). On a whole
     building the tag is ignored: there it is used for other things.

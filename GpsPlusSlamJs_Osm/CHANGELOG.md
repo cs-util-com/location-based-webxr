@@ -19,7 +19,8 @@
 - **Mapped building colours can be read as house colours** (`mesh`): a colour
   scheme with `houseColours: true` paints `blue` as a dusty tile blue and `red` as
   brick, knows about 25 more colour words, and calms loud numbers without turning
-  their hue. The default scheme takes them as written, as before. **Breaking:** a
+  their hue. There a roof without a colour takes the tones of its `roof:material`,
+  and a piece of a building without a colour that of its building. The default scheme takes them as written, as before. **Breaking:** a
   scheme that is not spread from the default must name the new field.
 - **Buildings are no longer coloured by their type** (`mesh`). **Breaking:**
   `CityOptions.palette` is gone, with `buildingColour`, `allBuildingColours`,

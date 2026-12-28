@@ -4,7 +4,8 @@
  * A mapper who writes `blue` means a painted or tiled front, not the screen's
  * pure blue, and a `#ff5500` picked in an editor is louder than any clay tile.
  * Colour words become the tone of the paint, brick or stone they stand for;
- * a number keeps its hue and lightness and loses only what is loud in it.
+ * a number keeps its hue and lightness and loses only what is loud in it. A roof
+ * whose material is mapped and whose colour is not takes the material's tones.
  *
  * @see house-colours.ts.md
  */
@@ -104,6 +105,66 @@ export function houseColour(raw: string | undefined): Rgb | undefined {
   if (word !== undefined) return word;
   const mapped = parseOsmColour(raw);
   return mapped === undefined ? undefined : calmed(mapped);
+}
+
+const CLAY = [0x8c6152, 0x7c5a4e, 0x96705f, 0x86604f];
+const SLATE = [0x5c5a5c, 0x54575b, 0x64656a];
+const METAL = [0xa2a7aa, 0x969b9e];
+const MINERAL = [0x97938c, 0x8a8782];
+const BITUMEN = [0x6f6d6a, 0x7a7772];
+const GREEN = [0x7d8a5e, 0x87925f];
+
+/**
+ * Roof tones per `roof:material`. Copper is the pale green of an old roof: new
+ * copper is brown, but the mapped ones are churches and theatres.
+ */
+const ROOF_MATERIAL_TONES: ReadonlyMap<string, readonly Rgb[]> = new Map(
+  Object.entries({
+    roof_tiles: CLAY,
+    tile: CLAY,
+    tiles: CLAY,
+    brick: CLAY,
+    slate: SLATE,
+    copper: [0x86a896, 0x7c9f8e],
+    metal: METAL,
+    stainless_steel: METAL,
+    tin: METAL,
+    zinc: METAL,
+    zink: METAL,
+    lead: METAL,
+    glass: [0x8fa3ae, 0x9aaeb8],
+    concrete: MINERAL,
+    cement: MINERAL,
+    gravel: MINERAL,
+    tar_paper: BITUMEN,
+    asphalt: BITUMEN,
+    grass: GREEN,
+    plants: GREEN,
+    wood: [0x8a7058, 0x7d6650],
+    thatch: [0x9c8a64, 0x8f7e5c],
+  }),
+);
+
+/** Roofs built of what the walls are built of. */
+const WALL_MATERIALS: ReadonlySet<string> = new Set([
+  "stone",
+  "limestone",
+  "sandstone",
+  "granite",
+  "marble",
+]);
+
+/**
+ * The tones a roof of this `roof:material` takes, its wall's one for stone;
+ * `undefined` for a material that is absent or not in the table.
+ */
+export function roofMaterialTones(
+  raw: string | undefined,
+  wall: Rgb,
+): readonly Rgb[] | undefined {
+  const material = raw?.trim().toLowerCase() ?? "";
+  if (WALL_MATERIALS.has(material)) return [wall];
+  return ROOF_MATERIAL_TONES.get(material);
 }
 
 /** Every tone a colour word can give, for the palette checks. */

@@ -79,6 +79,11 @@ export interface BuildingVolume {
   readonly feature: OsmFeatureKey;
   /** The outline this volume belongs to, when it is a part. */
   readonly parentFeature?: OsmFeatureKey;
+  /**
+   * The outline that one is nested in, for a building with parts: a cathedral
+   * around its tower. For colours only; the parts belong to `parentFeature`.
+   */
+  readonly enclosingFeature?: OsmFeatureKey;
   readonly heights: BuildingHeights;
   readonly mesh: MeshData;
   /**
@@ -319,7 +324,7 @@ export function buildBuildings(
   options: BuildBuildingsOptions,
 ): BuildingVolume[] {
   const { outlines, parts } = collectFootprints(features, options.frame);
-  const { claimed, partsByOutline } = assignPartsToOutlines(
+  const { claimed, partsByOutline, parentOf } = assignPartsToOutlines(
     outlines,
     parts,
     options.partCoverageToHideOutline,
@@ -436,7 +441,15 @@ export function buildBuildings(
     );
   }
 
-  return volumes;
+  return volumes.map((volume) => {
+    const key = volume.parentFeature ?? volume.feature;
+    const enclosingFeature = partsByOutline.has(key)
+      ? parentOf.get(key)
+      : undefined;
+    return enclosingFeature === undefined
+      ? volume
+      : { ...volume, enclosingFeature };
+  });
 }
 
 /**
@@ -873,6 +886,8 @@ function assignPartsToOutlines<F extends PlanarFootprint>(
 ): {
   claimed: Set<OsmFeatureKey>;
   partsByOutline: Map<OsmFeatureKey, F[]>;
+  /** The outline each nested outline stands in (`enclosingOutlines`). */
+  parentOf: Map<OsmFeatureKey, OsmFeatureKey>;
 } {
   const partsByOutline = new Map<OsmFeatureKey, F[]>();
 
@@ -917,14 +932,11 @@ function assignPartsToOutlines<F extends PlanarFootprint>(
     list.push(part);
     partsByOutline.set(best, list);
   }
+  const parentOf = enclosingOutlines(outlines, indexed, grid);
   return {
-    claimed: filledOutlines(
-      outlines,
-      partsByOutline,
-      hideAtCoverage,
-      enclosingOutlines(outlines, indexed, grid),
-    ),
+    claimed: filledOutlines(outlines, partsByOutline, hideAtCoverage, parentOf),
     partsByOutline,
+    parentOf,
   };
 }
 

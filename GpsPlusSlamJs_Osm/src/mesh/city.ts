@@ -19,6 +19,7 @@ import {
   type LatLng,
   type OsmFeature,
   type OsmFeatureKey,
+  type OsmTags,
 } from "../model/osm-feature.js";
 import { barrierColour } from "./barrier-colours.js";
 import { buildBarriers, type BarrierVolume } from "./barrier-volumes.js";
@@ -369,6 +370,9 @@ export function buildCity(
   // so a podium and its tower stay one colour too, also when another build
   // draws the tower.
   const tallestByKey = tallestVolumeByKey(knownVolumes);
+  // The building's colour for its pieces that have none, for a scheme that
+  // reads the mapped colours as house colours.
+  const colourOfBuilding = buildingColourTags(knownVolumes, tagsByKey);
   const drawn = [
     ...volumes.map((volume) => {
       const tags = tagsByKey.get(volume.feature) ?? {};
@@ -376,14 +380,18 @@ export function buildCity(
         volume.parentFeature === undefined
           ? undefined
           : tagsByKey.get(volume.parentFeature);
+      const building = volume.parentFeature ?? volume.feature;
+      const inherited = colourOfBuilding.get(building);
       const paint = (scheme: CityColourScheme): BuildingColours =>
         seededBuildingColours(
           tags,
-          outline,
-          volume.parentFeature ?? volume.feature,
+          scheme.houseColours && inherited !== undefined
+            ? { ...outline, "building:colour": inherited }
+            : outline,
+          building,
           drawsPitchedRoof(volume),
           scheme,
-          tallestByKey.get(volume.parentFeature ?? volume.feature),
+          tallestByKey.get(building),
           flatTown,
         );
       return {
@@ -642,6 +650,54 @@ function tallestVolumeByKey(
     tallest.set(k, Math.max(h, tallest.get(k) ?? h));
   }
   return tallest;
+}
+
+/** One coloured piece is the exception it was mapped as; two can be a rule. */
+const MIN_COLOURED_PIECES = 2;
+
+/**
+ * The `building:colour` of each building that has pieces without one: its own,
+ * else that of the outline it is nested in, else the one half or more of its
+ * coloured pieces share. A building where none of these answers is left out.
+ */
+function buildingColourTags(
+  volumes: readonly BuildingVolume[],
+  tagsByKey: ReadonlyMap<OsmFeatureKey, OsmTags>,
+): Map<OsmFeatureKey, string> {
+  const colourTag = (key: OsmFeatureKey | undefined): string | undefined =>
+    key === undefined ? undefined : tagsByKey.get(key)?.["building:colour"];
+  const answer = new Map<OsmFeatureKey, string>();
+  const pieces = new Map<OsmFeatureKey, string[]>();
+  for (const { feature, parentFeature, enclosingFeature } of volumes) {
+    const building = parentFeature ?? feature;
+    const known = colourTag(building) ?? colourTag(enclosingFeature);
+    if (known !== undefined) answer.set(building, known);
+    else if (parentFeature !== undefined) {
+      const colour = colourTag(feature);
+      const list = pieces.get(building) ?? [];
+      if (colour !== undefined) list.push(colour);
+      pieces.set(building, list);
+    }
+  }
+  for (const [building, colours] of pieces) {
+    if (colours.length < MIN_COLOURED_PIECES) continue;
+    const common = mostCommon(colours);
+    if (2 * common.count >= colours.length) answer.set(building, common.value);
+  }
+  return answer;
+}
+
+/** The value found most often; of two found as often, the first in order. */
+function mostCommon(values: readonly string[]): {
+  readonly value: string;
+  readonly count: number;
+} {
+  const counts = new Map<string, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  const [value, count] = [...counts].reduce((a, b) =>
+    b[1] > a[1] || (b[1] === a[1] && b[0] < a[0]) ? b : a,
+  );
+  return { value, count };
 }
 
 /**
