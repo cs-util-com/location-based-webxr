@@ -12,6 +12,10 @@
   - `sunThroughAir(sunUp)` - `[r, g, b]`, each 0 to 1, for the sine of the
     sun's height: 1 from 20 degrees up, 0 once the sun has set. RangeError for
     a height that is not finite.
+  - `levelGroundLight(sunUp, { share, floor, carrier })` - the light of level
+    ground over the sun's radiance: the sun through the air and the sky's fill,
+    the fill only as far as the relief is drawn (`carrier`). RangeError as
+    above.
   - `lowSunShare(sunUp)` - 1 at and below 8 degrees, 0 from 20 up, eased.
     RangeError as above.
   - `lowSunAdaptationShare(sunUp, altitudeKm)` - the share of the calmer camera
@@ -30,4 +34,4 @@
   `[0.40, 0.23, 0.09]`.
 - Tests: `globe-sun-air.test.ts` (the day unchanged; the fit; the sunset; a
   slope towards the sun stays under the tone curve's knee at every low sun; the
-  adaptation's steps; the shader's text).
+  adaptation's steps; level ground's light with and without the relief; the shader's text).

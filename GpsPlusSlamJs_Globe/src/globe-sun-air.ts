@@ -9,6 +9,7 @@
 import { glslFloat } from "gps-plus-slam-app-framework/utils/glsl-float";
 
 import { smoothstep } from "./globe-ease.js";
+import { skyLevel } from "./sky-level.js";
 
 const DEG = Math.PI / 180;
 
@@ -90,6 +91,30 @@ export function lowSunAdaptationShare(
   const { groundKm, airKm } = LOW_SUN;
   const up = Math.log(Math.max(altitudeKm, 1e-3) / groundKm);
   return lowSunShare(sunUp) * smoothstep(up / Math.log(airKm / groundKm));
+}
+
+/**
+ * The light the surface gives level ground at a sun of sine `sunUp`, over the
+ * sun's radiance, [r, g, b]: the sun through the air and the sky's fill
+ * (`uSkyShare`, `uSkyFloor`). The relief has the whole fill, the globe's own
+ * tiles only the relief's share of the pixels (`carrier`, `uCarrierShare`),
+ * so none while the relief is not drawn; between the two, their mean.
+ *
+ * @throws RangeError for a sun height that is not finite.
+ */
+export function levelGroundLight(
+  sunUp: number,
+  sky: {
+    readonly share: number;
+    readonly floor: number;
+    readonly carrier: number;
+  },
+): [number, number, number] {
+  const share = sky.share * sky.carrier * (2 - sky.carrier);
+  const direct = (1 - share) * Math.max(0, sunUp);
+  const fill = share * skyLevel(sunUp, sky.floor);
+  const [r, g, b] = sunThroughAir(sunUp);
+  return [direct * r + fill, direct * g + fill, direct * b + fill];
 }
 
 /** The GLSL twins, at a program's global scope. */

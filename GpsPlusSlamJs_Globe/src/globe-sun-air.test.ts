@@ -6,6 +6,7 @@ import { sunLight } from "gps-plus-slam-app-framework/visualization/atmosphere/a
 
 import { GLOBE_SKY_HAND_OVER } from "./globe-sky-hand-over.js";
 import {
+  levelGroundLight,
   LOW_SUN,
   lowSunAdaptationShare,
   lowSunShare,
@@ -17,6 +18,7 @@ import {
   createGlobeSurfaceUniforms,
   patchGlobeSurfaceShader,
 } from "./globe-surface-material.js";
+import { skyLevel } from "./sky-level.js";
 
 const AIR = { visibilityKm: 60, observerAltitudeKm: 0 };
 const sine = (deg: number) => Math.sin(THREE.MathUtils.degToRad(deg));
@@ -116,6 +118,34 @@ describe("the camera's adaptation at a low sun", () => {
       expect(share - last).toBeGreaterThanOrEqual(0);
       expect(share - last).toBeLessThan(0.05);
       last = share;
+    }
+  });
+});
+
+describe("the light of level ground", () => {
+  const SKY = { share: 0.2, floor: 0.5 };
+
+  // Why this test matters: a page lights its own ground by this number. The
+  // sky's fill is compiled for the relief: until the relief is drawn the
+  // globe's own tiles have none. Counted all the same, a city on a globe whose
+  // land was still loading lay there as a bright square after sunset.
+  it("has the sky's fill only as far as the relief is drawn", () => {
+    const sunset = sine(-1);
+    expect(levelGroundLight(sunset, { ...SKY, carrier: 0 })).toEqual([0, 0, 0]);
+    const whole = levelGroundLight(sunset, { ...SKY, carrier: 1 });
+    expect(whole[0]).toBeCloseTo(0.2 * skyLevel(sunset, 0.5), 9);
+    let last = 0;
+    for (let carrier = 0; carrier <= 1; carrier += 0.05) {
+      const [now] = levelGroundLight(sunset, { ...SKY, carrier });
+      expect(now).toBeGreaterThanOrEqual(last);
+      last = now;
+    }
+  });
+
+  it("is the sun's height by day, with the relief or without", () => {
+    for (const carrier of [0, 0.4, 1]) {
+      const light = levelGroundLight(sine(50), { ...SKY, carrier });
+      light.forEach((c) => expect(c).toBeCloseTo(sine(50), 9));
     }
   });
 });

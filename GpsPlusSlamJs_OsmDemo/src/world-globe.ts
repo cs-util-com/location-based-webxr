@@ -21,11 +21,10 @@ import {
   GLOBE_INTRO,
   globeViewClouds,
   globeZoomOutLimitM,
+  levelGroundLight,
   mountGlobeRelief,
   mountGlobeViewAir,
   resolveGlobeQuality,
-  skyLevel,
-  sunThroughAir,
   topLevelReady,
   type GlobeViewAir,
   type GlobeViewSettings,
@@ -440,21 +439,20 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       cut.dispose();
     });
     const flatLight = new THREE.Vector3();
-    const airLight = new THREE.Vector3();
+    const sunlit = new THREE.Vector3();
     /** The globe's light on level ground at the place, as the city sees it. */
     const globeLight = (at: LatLng) => {
       const up = Math.sin(solarPosition(sunMs(), at.lat, at.lng).elevationRad);
-      const sky = base.uSkyShare.value;
-      const sun = globe.sunExposure.value;
-      const [red, green, blue] = sunThroughAir(up);
-      const direct = sun * (1 - sky) * Math.max(0, up);
-      const fill = sun * sky * skyLevel(up, base.uSkyFloor.value);
+      const [red, green, blue] = levelGroundLight(up, {
+        share: base.uSkyShare.value,
+        floor: base.uSkyFloor.value,
+        carrier: base.uCarrierShare.value,
+      });
       const { r, g, b } = skyFill.color;
       return flatLight
         .set(r, g, b)
         .multiplyScalar(skyFill.intensity)
-        .addScalar(fill)
-        .add(airLight.set(red, green, blue).multiplyScalar(direct))
+        .addScaledVector(sunlit.set(red, green, blue), globe.sunExposure.value)
         .multiplyScalar(globeExposure / demoExposure / Math.PI);
     };
     /** The field whose heights the ground's water is drawn by. */
