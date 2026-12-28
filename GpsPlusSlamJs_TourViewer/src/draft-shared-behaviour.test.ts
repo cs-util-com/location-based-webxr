@@ -47,7 +47,6 @@ import {
 import { tourOf } from "./test-support/tour-of.js";
 import {
   pin,
-  OPENED,
   CAST,
   STATUE,
   NORTH,
@@ -61,7 +60,6 @@ import {
   type SavedFile,
   type DesktopPage,
   openDesktop,
-  photo,
   PAGES,
 } from "./test-support/draft-pages.js";
 
@@ -132,6 +130,20 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     });
     expect(holds(next, id)).toBe(true);
   }, 60_000);
+
+  // Why: an untitled station added by hand keeps itself on the page and in the
+  // next save, but its draft was not offered while nothing else had changed.
+  it("create: an untitled, empty station alone is offered at the next open and restored", async () => {
+    const next = await restoresWhatWasLeft(open, (page) =>
+      page.act(
+        tourDocumentActions.stationAdded({
+          at: { lat: 48.6, lon: 9.05, alt: 340 },
+          what: "a station",
+        }),
+      ),
+    );
+    expect(next.shape().stations).toHaveLength(3);
+  });
 
   it("edit: a pin's new text is offered at the next open and restored", async () => {
     const next = await restoresWhatWasLeft(open, (p) =>
