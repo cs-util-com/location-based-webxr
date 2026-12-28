@@ -575,6 +575,14 @@ wired into its logic: every interaction is faked.
   a theater script that scrolls by itself, one's own lines marked all through
   it. A tap on an own line goes back to it, and one's own line can cut into a
   recorded voice. `?v=a|b` prints it on paper or on glass.
+- `theater-skeleton-shared/` - a flat figure that nods, turns and walks by a
+  rough skeleton, guessed from its outline. Its `index.html` shows six at once.
+- `theater-skeleton-a-fix/` - the figure moves at once by the guess; "Fix" opens
+  the picture with a stick figure whose points can be pulled.
+- `theater-skeleton-b-guide/` - the same marks asked for one after the other, in
+  plain words, with the guess already shown. Each answer makes that part move.
+- `theater-skeleton-c-grab/` - the figure as a paper puppet with pins on a table:
+  its parts are pulled by hand, a wrong pin is dragged, an arm is taped down.
 - `splat-one-walk-one-splat/` - when a visitor turns a walk into a splat and gets
   one result, also where the page computes it in pieces: the walked line fills
   in, and a piece that fails is dotted on it and can be tried again.

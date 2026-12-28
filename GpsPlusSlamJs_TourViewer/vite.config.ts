@@ -109,6 +109,11 @@ export default defineConfig({
         theaterPuppet: fileURLToPath(
           new URL("theater-puppet.html", import.meta.url),
         ),
+        // A figure with its skeleton and its moving copies on an endless
+        // canvas (`theater-skeleton.html.md`), linked from nothing.
+        theaterSkeleton: fileURLToPath(
+          new URL("theater-skeleton.html", import.meta.url),
+        ),
         // A figure whose movement goes over three cuts, to be judged by eye
         // (`soft-cut.html.md`), linked from nothing.
         softCut: fileURLToPath(new URL("soft-cut.html", import.meta.url)),

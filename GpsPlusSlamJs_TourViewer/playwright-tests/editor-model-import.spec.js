@@ -48,30 +48,6 @@ test("a glTF folder dropped as its files is converted, optimized and in the tour
   await expect(page.locator("#shell-shelf .as-card")).toHaveCount(before + 1);
 });
 
-test("a zip of a glTF folder, made here, is converted, optimized and in the tour", async ({
-  page,
-}) => {
-  test.setTimeout(300_000);
-  const writer = new ZipWriter(new Uint8ArrayWriter());
-  for (const file of bustFolder()) {
-    await writer.add(
-      `bust/${file.name}`,
-      new BlobReader(new Blob([file.bytes])),
-    );
-  }
-  // A Mac's zip carries its metadata: it is skipped, never a part.
-  await writer.add(
-    "__MACOSX/bust/._bust.gltf",
-    new BlobReader(new Blob(["x"])),
-  );
-  const zip = await writer.close();
-  await openTour(page);
-  await dropOnPage(page, [
-    { name: "bust.zip", type: "application/zip", bytes: zip },
-  ]);
-  await expectConvertedAndOptimized(page, "bust.zip");
-});
-
 test("a glTF dropped without its .bin is not converted, says why, and adds nothing", async ({
   page,
 }) => {
@@ -95,7 +71,7 @@ test("a glTF dropped without its .bin is not converted, says why, and adds nothi
   await expect(page.locator("#shell-shelf .as-card")).toHaveCount(before + 1);
 });
 
-test("a model naming a picture on the internet is converted without it, and nothing leaves the page's origin", async ({
+test("a zip of a glTF folder is converted without the picture it names on the internet, optimized and in the tour, and nothing leaves the page's origin", async ({
   page,
   context,
 }) => {
@@ -114,15 +90,31 @@ test("a model naming a picture on the internet is converted without it, and noth
   page.on("request", (request) => {
     if (request.url().includes("example.invalid")) outside.push(request.url());
   });
-  // The folder holds no file for the picture the model names online (a
-  // dropped picture the model does not use would be let go to the shelf
-  // on its own, and its card brought into sight instead).
+  // The zip holds no file for the picture the model names online.
   const files = bustFolder((json) => {
     json.images[0].uri = "https://example.invalid/x.png";
   }).filter((f) => f.name !== "marble_bust_01_nor_gl.jpg");
   expect(files).toHaveLength(4);
-  await dropOnPage(page, files);
-  const made = await expectConvertedAndOptimized(page, "bust.gltf");
+  const writer = new ZipWriter(new Uint8ArrayWriter());
+  for (const file of files) {
+    await writer.add(
+      `bust/${file.name}`,
+      new BlobReader(new Blob([file.bytes])),
+    );
+  }
+  // A Mac's zip carries its metadata: it is skipped, never a part.
+  await writer.add(
+    "__MACOSX/bust/._bust.gltf",
+    new BlobReader(new Blob(["x"])),
+  );
+  await dropOnPage(page, [
+    {
+      name: "bust.zip",
+      type: "application/zip",
+      bytes: await writer.close(),
+    },
+  ]);
+  const made = await expectConvertedAndOptimized(page, "bust.zip");
   await expect(made.locator(".as-made")).toContainText(
     'Made without its picture "x.png", which is on the internet',
   );

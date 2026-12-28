@@ -4,12 +4,12 @@ import { expect, test } from "@playwright/test";
 import {
   forceTrackingReady,
   installTourViewerArFakes,
-  lockFixtureCode,
   reportArTracking,
   seedAlignment,
   standAt,
   walkRowControl,
 } from "./ar-fakes.js";
+import { framesUntil, lockFixtureCode } from "./camera-frames.js";
 
 /**
  * The visitor's stations end to end, through the AR fakes: the station
@@ -198,17 +198,7 @@ test("a station tour: the visitor at the code finds the first station, its knigh
   await expect(line).toHaveText("Tour complete - 1 skipped.");
   await page.getByTestId("walk-close").click();
   await expect(skip).toHaveText("Undo: bring back The tower");
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return skip.isHidden();
-      },
-      { timeout: 15000 },
-    )
-    .toBe(true);
+  await framesUntil(page, () => skip.isHidden()).toBe(true);
   await expect
     .poll(() =>
       page.evaluate(

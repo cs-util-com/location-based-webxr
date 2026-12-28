@@ -4,13 +4,12 @@ import { expect, test } from "@playwright/test";
 import {
   forceTrackingReady,
   installTourViewerArFakes,
-  lockFixtureCode,
   reportArTracking,
   seedAlignment,
   standAt,
-  waitForTheGuess,
   walkRowControl,
 } from "./ar-fakes.js";
+import { FRAME_MS, lockFixtureCode, waitForTheGuess } from "./camera-frames.js";
 
 /**
  * The visitor's walk in AR: the sheet with
@@ -115,7 +114,7 @@ async function statusWith(page, state, expected) {
         await reportTracking(page, state);
         return page.getByTestId("ar-status").getAttribute("data-state");
       },
-      { timeout: 20000 },
+      { timeout: 20000, intervals: [FRAME_MS] },
     )
     .toBe(expected);
 }
@@ -161,12 +160,12 @@ async function visit(page, station, second) {
         await fireTimers(page);
         return page.getByTestId("walk-story").isHidden();
       },
-      { timeout: 15000 },
+      { timeout: 15000, intervals: [FRAME_MS] },
     )
     .toBe(true);
 }
 
-test("the peek names the nearest station; the list opens by the grab and by a drag, and closes @pr", async ({
+test("the peek names the nearest station; the list opens by the grab and by a drag, and closes; a chosen target leads until it is tapped again @pr", async ({
   page,
 }) => {
   // Why this test matters: the sheet replaces the
@@ -254,6 +253,41 @@ test("the peek names the nearest station; the list opens by the grab and by a dr
   await page.mouse.move(grab.x + grab.width / 2, grab.y + 60, { steps: 6 });
   await page.mouse.up();
   await expect(sheet).toHaveAttribute("data-sheet", "peek");
+
+  // Why this test matters: "Guide me here" on a
+  // row makes that station the walk's target - the peek, the hidden line
+  // and the row say so - whatever is nearest; tapped again, the nearest
+  // leads again.
+  await expect(page.getByTestId("walk-title")).toHaveText("The gate");
+  await page.getByTestId("walk-grab").click();
+  const tower = walkRowControl(page, "The tower", "main");
+  await expect(tower).toHaveAttribute(
+    "aria-label",
+    /^The tower: \d+ m.*\. Guide me here$/,
+  );
+  await tower.click();
+  const row = page.getByTestId("walk-row").filter({ hasText: "The tower" });
+  await expect(row).toHaveAttribute("data-chosen", "true");
+  await expect(row).toHaveAttribute("data-state", "next");
+  await expect(tower).toHaveAttribute("aria-pressed", "true");
+  await expect(tower).toBeFocused();
+  await expect(row.getByTestId("walk-row-sub")).toHaveText(
+    /^\d+ m.* - your choice$/,
+  );
+  await expect(page.getByTestId("walk-eyebrow")).toHaveText(
+    "4 stations to find - your choice",
+  );
+  await expect(page.getByTestId("walk-title")).toHaveText("The tower");
+  await expect(page.getByTestId("station-line")).toHaveText(
+    /^4 stations to find - your choice: The tower, \d+ m$/,
+  );
+  // Tapped again: no choice, the nearest leads.
+  await tower.click();
+  await expect(row).not.toHaveAttribute("data-chosen", "true");
+  await expect(page.getByTestId("walk-title")).toHaveText("The gate");
+  await expect(page.getByTestId("walk-eyebrow")).toHaveText(
+    "4 stations to find - nearest",
+  );
 });
 
 test("a found station's story takes the peek's place with its dots, and its end is the card's", async ({
@@ -413,7 +447,7 @@ test("a tour of stories placed by GPS still asks for steps while no heading is e
   );
 });
 
-test("'Can't get there?' opens the list on its row; the confirm skips, the row's undo brings it back; each is said in a toast", async ({
+test("'Can't get there?' opens the list on its row, the confirm skips and the undo brings it back, each said in a toast; no skip while tracking is lost; a row's metres change in place", async ({
   page,
 }) => {
   // Why this test matters: the quick
@@ -476,44 +510,11 @@ test("'Can't get there?' opens the list on its row; the confirm skips, the row's
   await quick.click();
   await expect(toast).toHaveText("Brought back The tower.");
   await expect(quick).toHaveText("Can't get there?");
-});
 
-test("a row's metres change in place as the visitor walks: the row and the focus on it survive", async ({
-  page,
-}) => {
-  // Why this test matters: every guide call redraws the sheet, and a row
-  // rebuilt for a new metre or direction word drops a tap in flight and the
-  // keyboard's or screen reader's focus. The sub line and the title's
-  // accessible name are written in place; the row is the same element after
-  // the walk.
-  await openTheWalk(page);
-  await enterAtTheCode(page);
-  await page.getByTestId("walk-grab").click();
-  const row = page.getByTestId("walk-row").filter({ hasText: "The well" });
-  const sub = row.getByTestId("walk-row-sub");
-  const main = row.getByTestId("walk-row-main");
-  await expect(sub).toHaveText(/^89 m/);
-  await main.focus();
-  await row.evaluate((li) => {
-    li.dataset["kept"] = "yes";
-  });
-  await standAt(page, 6, 0, 1);
-  await expect(sub).toHaveText(/^83 m/);
-  await expect(main).toHaveAttribute("aria-label", /^The well: 83 m/);
-  await expect(row).toHaveAttribute("data-kept", "yes");
-  await expect(main).toBeFocused();
-});
-
-test("while tracking is lost no skip is offered, and it comes back with the tracking", async ({
-  page,
-}) => {
   // Why this test matters: with tracking lost the guide cannot tell where
   // the visitor is, so the peek's quick action and the rows' Skip are
   // hidden (a skip made then would be made blind); they return with the
   // tracking.
-  await openTheWalk(page);
-  await enterAtTheCode(page);
-  const quick = page.getByTestId("station-skip");
   await expect(quick).toHaveText("Can't get there?");
   await page.getByTestId("walk-grab").click();
   await expect(walkRowControl(page, "The gate", "act")).toHaveText("Skip");
@@ -529,47 +530,26 @@ test("while tracking is lost no skip is offered, and it comes back with the trac
     "Placed by a code",
   );
   await expect(quick).toHaveText("Can't get there?");
-});
 
-test("a chosen target leads the peek, the line and its row until it is tapped again", async ({
-  page,
-}) => {
-  // Why this test matters: "Guide me here" on a
-  // row makes that station the walk's target - the peek, the hidden line
-  // and the row say so - whatever is nearest; tapped again, the nearest
-  // leads again.
-  await openTheWalk(page);
-  await enterAtTheCode(page);
-  await expect(page.getByTestId("walk-title")).toHaveText("The gate");
+  // Why this test matters: every guide call redraws the sheet, and a row
+  // rebuilt for a new metre or direction word drops a tap in flight and the
+  // keyboard's or screen reader's focus. The sub line and the title's
+  // accessible name are written in place; the row is the same element after
+  // the walk.
   await page.getByTestId("walk-grab").click();
-  const tower = walkRowControl(page, "The tower", "main");
-  await expect(tower).toHaveAttribute(
-    "aria-label",
-    /^The tower: \d+ m.*\. Guide me here$/,
-  );
-  await tower.click();
-  const row = page.getByTestId("walk-row").filter({ hasText: "The tower" });
-  await expect(row).toHaveAttribute("data-chosen", "true");
-  await expect(row).toHaveAttribute("data-state", "next");
-  await expect(tower).toHaveAttribute("aria-pressed", "true");
-  await expect(tower).toBeFocused();
-  await expect(row.getByTestId("walk-row-sub")).toHaveText(
-    /^\d+ m.* - your choice$/,
-  );
-  await expect(page.getByTestId("walk-eyebrow")).toHaveText(
-    "4 stations to find - your choice",
-  );
-  await expect(page.getByTestId("walk-title")).toHaveText("The tower");
-  await expect(page.getByTestId("station-line")).toHaveText(
-    /^4 stations to find - your choice: The tower, \d+ m$/,
-  );
-  // Tapped again: no choice, the nearest leads.
-  await tower.click();
-  await expect(row).not.toHaveAttribute("data-chosen", "true");
-  await expect(page.getByTestId("walk-title")).toHaveText("The gate");
-  await expect(page.getByTestId("walk-eyebrow")).toHaveText(
-    "4 stations to find - nearest",
-  );
+  const row = page.getByTestId("walk-row").filter({ hasText: "The well" });
+  const sub = row.getByTestId("walk-row-sub");
+  const main = row.getByTestId("walk-row-main");
+  await expect(sub).toHaveText(/^89 m/);
+  await main.focus();
+  await row.evaluate((li) => {
+    li.dataset["kept"] = "yes";
+  });
+  await standAt(page, 6, 0, 1);
+  await expect(sub).toHaveText(/^83 m/);
+  await expect(main).toHaveAttribute("aria-label", /^The well: 83 m/);
+  await expect(row).toHaveAttribute("data-kept", "yes");
+  await expect(main).toBeFocused();
 });
 
 test("with no position the walk names no station: the chooser asks which one, and one tap on a row skips it", async ({

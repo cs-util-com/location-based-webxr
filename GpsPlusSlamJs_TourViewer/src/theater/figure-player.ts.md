@@ -1,0 +1,37 @@
+# figure-player.ts
+
+## Purpose
+
+How far each joint of a figure can go before its picture looks broken, and where all of it is at a moment of a movement.
+
+## Public API
+
+- `limitsOf(skin, limbs, strength) -> FigureLimits`, and `measureLimits(...)`, the same bit by bit for a page that must not stand still.
+- `createFigurePlayer(skin, limbs, { strength, limits, hasMouths }) -> FigurePlayer`: `(id, second, heading) -> { moment, loud }`. Takes no time, also with the limits of a moment ago.
+- `isMovable(limits, limb)`, `limits.overlaps[limb]`: whether a setting of the limb can change anything.
+- `BEARABLE`, `STRENGTH`: the limits and the range of the one number for all movements. Nothing throws.
+
+## Invariants & assumptions
+
+- First each joint alone is turned both ways until a triangle is stretched 2.8 times, pressed to 0.22, or folds. A movement that wants more shrinks as a whole: one that stopped at its limit would stand still in its middle.
+- Then each movement is looked at from eight sides at 10 to 16 moments, and is followed less (first the head, then the rest) until nothing is stretched more than 3.4 times or pressed under 0.13. Between those moments it stays within `never` (3.8 and 0.05), and nothing folds: that is what the test holds.
+- `strength` makes swings larger. An arm that points somewhere is there from 1 on; below it goes part of the way.
+- Limits of a joint were tried from 1.6 and 0.5 to 6 and 0.04. At the tight end an arm stops at 45 degrees and a robe hardly moves. At the loose end the king's sleeve, which lies on his body, folds up beside him like a wing.
+- Strengths 0.2 to 1.8: below 0.5 a walk is a shuffle, 1 reads at a glance, 1.8 is a caricature and still whole.
+- All values were chosen on seven figures: king, jester, squirrel, a robot, arms far from the body, a spear across it, a robe. They can be wrong for a painted picture.
+
+## Example
+
+```ts
+const limits = limitsOf(skin, skeleton.limbs, 1);
+const play = createFigurePlayer(skin, skeleton.limbs, {
+  strength: 1,
+  limits,
+  hasMouths: false,
+});
+bendFigure(skin, play("walking", 0.4, 0).moment, out);
+```
+
+## Tests
+
+`figure-player.property.test.ts`: seven figures, two strengths, every movement, and points put elsewhere at random.
