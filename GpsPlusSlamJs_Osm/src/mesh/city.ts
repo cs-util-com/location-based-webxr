@@ -517,8 +517,7 @@ export function buildCity(
           markings: roadPartOn(options.roads, "markings"),
           tracks: roadPartOn(options.roads, "tracks"),
           pavements: pavementsOn(options.roads),
-          glow:
-            typeof options.roads === "object" && options.roads.glow === true,
+          glow: glowOn(options.roads),
           streets: options.streets ?? [],
         });
   const furniture = cityFurniture(all, ground, options, inside).filter(
@@ -824,6 +823,10 @@ function roadPartOn(
 const pavementsOn = (roads: CityOptions["roads"]): boolean =>
   typeof roads === "object" && roads?.pavements === true;
 
+/** Whether each road vertex gets its glow at night; only where asked for. */
+const glowOn = (roads: CityOptions["roads"]): boolean =>
+  typeof roads === "object" && roads?.glow === true;
+
 /** The ground of the tracks that are on no bridge, to be asked under one. */
 const tracksOnLand = (
   tracks: readonly RailTrackPart[],
@@ -1044,7 +1047,7 @@ function cityRoads(
       looks === undefined
         ? undefined
         : (item) => looks.map((scheme) => ({ colour: item.colourIn(scheme) })),
-      context.glow ? (item) => item.glow : undefined,
+      glowOf(context.glow),
     ),
     roadCount: ribbons.length,
     zebraStripeCount: zebras.reduce((sum, z) => sum + z.stripeCount, 0),
@@ -1052,6 +1055,10 @@ function cityRoads(
     trackCount: tracks.filter(({ part }) => part === "rails").length,
   };
 }
+
+/** How a chunk reads an item's glow; undefined builds none. */
+const glowOf = (isAsked: boolean) =>
+  isAsked ? (item: { readonly glow: number }) => item.glow : undefined;
 
 /** The glow of the paint on a road: between a side street's and a main road's. */
 const MARKING_GLOW = 0.6;
