@@ -69,7 +69,6 @@ frameHeight)` from the framework, unchanged: it already is the
     positions added after the recording (`photo-positions/`), so a tour and the
     recording under it share the key, and a re-zip that adds or drops a
     wrapping folder keeps it.
-- `ASPECT_TOL` - 0.02, the lens-to-photo shape tolerance (below).
 
 ## Refusals
 
@@ -112,7 +111,7 @@ frameHeight)` from the framework, unchanged: it already is the
   camera's lens, but its camera poses or depth points are unreadable, so
   the lens cannot be used."
 - Lens elements that differ beyond `PROJ_TOL`, naming the spread.
-- A degenerate projection (`pinholeFromProjection` throws).
+- A degenerate projection (`no-lens` of the framework's `lensFor`).
 - A lens whose pixels are not square within `ASPECT_TOL` on the photos'
   size (a frustum made for another frame shape): "The recording's lens
   does not fit the shape of its photos (it would stretch them by N %)."
@@ -154,14 +153,9 @@ frameHeight)` from the framework, unchanged: it already is the
 - **Which photos, and their order,** is the framework's `selectWalkCaptures`
   (`ar/walk-captures`, whose sidecar says why): other apps must plan the same
   pieces. `medianSpacingS` is null when a kept capture carries no time.
-- **`PROJ_TOL`**, which depth samples count and how two lenses are compared
-  are the framework's (`ar/walk-lens`, whose sidecar says why), for the same
+- **`PROJ_TOL`** and **`ASPECT_TOL`**, which depth samples count, how two lenses are
+  compared and whether a lens fits the photos are the framework's (`ar/walk-lens`, whose sidecar says why), for the same
   reason.
-- **`ASPECT_TOL`.** `|fx / fy - 1|` with the photos' size. Real lenses
-  show a fraction of a percent; a frustum for another frame shape is off
-  by tens of percent. A value that would change it: a device whose
-  genuine pixel aspect is off by more than 2 %, or a mismatch under 2 %
-  that visibly stretches a splat.
 - **Caps.** One `DecompressionBudget` serves every read of the archive;
   text entries are read under `maxTextEntryBytes`, actions additionally
   under the framework's `MAX_ACTION_FILE_SIZE`. A file over

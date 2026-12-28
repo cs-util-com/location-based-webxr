@@ -303,3 +303,22 @@ function pooledHoldouts(
     .slice(0, minHoldouts - own.length);
   return [...own, ...borrowed].sort((a, b) => a - b);
 }
+
+/** One photo's part in a piece: its index in the walk's captures, and whether
+ *  it is trained on (or held out, to measure the quality). */
+interface PieceFrame {
+  readonly frame: number;
+  readonly train: boolean;
+}
+
+/** The photos of a window of `planWindows`: those it trains on and those held
+ *  out, in walk order, each once. */
+export function pieceFrames(window: {
+  readonly train: readonly number[];
+  readonly holdouts: readonly number[];
+}): readonly PieceFrame[] {
+  const train = new Set(window.train);
+  return [...new Set([...window.train, ...window.holdouts])]
+    .sort((a, b) => a - b)
+    .map((frame) => ({ frame, train: train.has(frame) }));
+}

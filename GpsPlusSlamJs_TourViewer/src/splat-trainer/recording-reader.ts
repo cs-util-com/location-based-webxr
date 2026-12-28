@@ -15,6 +15,8 @@ import {
   type WalkCapture,
 } from "gps-plus-slam-app-framework/ar/walk-captures";
 import {
+  ASPECT_TOL,
+  lensFor,
   lensSampleOf,
   lensSpread,
   PROJ_TOL,
@@ -37,10 +39,7 @@ import {
 } from "gps-plus-slam-app-framework/storage/zip-reader";
 import { isFiniteTuple } from "gps-plus-slam-app-framework/utils/json-guards";
 import { interpolatingMedian } from "gps-plus-slam-app-framework/utils/median";
-import {
-  pinholeFromProjection,
-  type PinholeIntrinsics,
-} from "gps-plus-slam-app-framework/utils/pinhole-from-projection";
+import type { PinholeIntrinsics } from "gps-plus-slam-app-framework/utils/pinhole-from-projection";
 
 import {
   NEWEST_KNOWN_ODOM_COORD_VERSION,
@@ -49,17 +48,6 @@ import {
 import { tourFileKey } from "../tour-file-key.js";
 import { recordingFoldersOf } from "../tour-read-set.js";
 import { withZipBlobDirectory } from "../zip-blob.js";
-
-/**
- * How far the lens's pixels may be from square, as `|fx / fy - 1|`: the
- * frustum's shape must match the photos' shape. Real lenses show a
- * fraction of a percent; a frustum made for another frame shape (a square
- * one on 4:3 photos, or landscape on portrait) is off by tens of percent.
- * 2 % sits between. A value that would change it: a device whose genuine
- * pixel aspect is off by more than 2 % (it would be refused), or a frame
- * mismatch smaller than 2 % that visibly stretches a splat.
- */
-export const ASPECT_TOL = 0.02;
 
 /** What the page shows before any training; nothing here decodes a photo. */
 interface SplatCensus {
@@ -308,22 +296,19 @@ async function readEntries(
       `The camera's lens changed during the recording: its projection differs by up to ${projectionSpread.toPrecision(2)}, more than the ${String(PROJ_TOL)} allowed.`,
     );
   }
-  let intrinsics: PinholeIntrinsics;
-  try {
-    intrinsics = pinholeFromProjection(reference, frame.width, frame.height);
-  } catch {
+  const lens = lensFor(reference, frame);
+  if (lens.kind === "no-lens") {
     throw new Refusal("The recording's lens data cannot be used.");
   }
-  const stretch = Math.abs(intrinsics.fx / intrinsics.fy - 1);
-  if (stretch > ASPECT_TOL) {
+  if (lens.kind === "stretched") {
     throw new Refusal(
-      `The recording's lens does not fit the shape of its photos (it would stretch them by ${stretchText(stretch)}).`,
+      `The recording's lens does not fit the shape of its photos (it would stretch them by ${stretchText(lens.stretch)}).`,
     );
   }
 
   return {
     captures,
-    intrinsics,
+    intrinsics: lens.intrinsics,
     projectionMatrix: reference,
     depthSamples,
     census: {

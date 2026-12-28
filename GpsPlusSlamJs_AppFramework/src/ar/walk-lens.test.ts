@@ -2,7 +2,14 @@ import type { Matrix4 } from 'gps-plus-slam-js';
 import { describe, expect, it } from 'vitest';
 
 import { DEPTH_SAMPLE_ACTION_TYPE } from '../storage/depth-sample-codec';
-import { lensSampleOf, lensSpread, PROJ_TOL } from './walk-lens';
+import type { RecordedAction } from './walk-captures';
+import {
+  ASPECT_TOL,
+  lensFor,
+  lensSampleOf,
+  lensSpread,
+  PROJ_TOL,
+} from './walk-lens';
 
 /**
  * Why these tests matter: the lens is what the photos' positions are
@@ -47,6 +54,12 @@ describe('lensSampleOf', () => {
   ])('takes nothing from %s', (_what, action) => {
     expect(lensSampleOf(action)).toBeNull();
   });
+
+  // Why: an entry of a recording is any JSON. One that throws here would end
+  // the reading of a walk whose other entries are fine.
+  it.each([null, undefined, 3, 'text'])('takes nothing from %s', (entry) => {
+    expect(lensSampleOf(entry as unknown as RecordedAction)).toBeNull();
+  });
 });
 
 describe('lensSpread', () => {
@@ -64,5 +77,34 @@ describe('lensSpread', () => {
     expect(
       lensSpread(P, P.map(Math.fround) as unknown as Matrix4)
     ).toBeLessThan(PROJ_TOL);
+  });
+});
+
+// Why: the splat page refuses a walk by this rule. An app that calculated its
+// photos' positions all the same would spend minutes on something nobody uses.
+describe('lensFor', () => {
+  const FRAME = { width: 64, height: 50 };
+  const wider = (by: number): Matrix4 => changed(0, (P[0] ?? 0) * by);
+
+  it('gives the lens in pixels of the photos', () => {
+    expect(lensFor(P, FRAME)).toEqual({
+      kind: 'fits',
+      intrinsics: { fx: 40, fy: 40, cx: 31.68, cy: 25.5 },
+    });
+  });
+
+  it('gives none for a projection that is no pinhole, or photos without a size', () => {
+    expect(lensFor(changed(5, -1.6), FRAME)).toEqual({ kind: 'no-lens' });
+    expect(lensFor(P, { width: 0, height: 50 })).toEqual({ kind: 'no-lens' });
+  });
+
+  it('refuses a lens of another shape than the photos, past the tolerance', () => {
+    for (const side of [1, -1]) {
+      expect(lensFor(wider(side * ASPECT_TOL * 0.9), FRAME).kind).toBe('fits');
+      expect(lensFor(wider(side * ASPECT_TOL * 1.1), FRAME)).toEqual({
+        kind: 'stretched',
+        stretch: expect.closeTo(ASPECT_TOL * 1.1) as number,
+      });
+    }
   });
 });

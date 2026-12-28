@@ -71,6 +71,16 @@ describe('readWalkPieces', () => {
       { extra: [depth([2, ...WALK_PROJECTION.slice(1)])] },
       /lens changed/,
     ],
+    [
+      'a projection that is no lens',
+      { projection: [-1.25, ...WALK_PROJECTION.slice(1)] },
+      /no-lens/,
+    ],
+    [
+      'a lens for photos of another shape',
+      { projection: [1.25 * 1.03, ...WALK_PROJECTION.slice(1)] },
+      /stretched/,
+    ],
     ...SEGMENTING_ACTION_TYPES.map((type): [string, WalkZipOptions, RegExp] => [
       type,
       { extra: [{ type, payload: {} }] },

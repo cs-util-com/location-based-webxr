@@ -8,22 +8,23 @@
  */
 
 import type { FileEntry } from '@zip.js/zip.js';
-import {
-  pieceFrames,
-  type PieceShot,
-} from 'gps-plus-slam-app-framework/ar/photo-poses-piece';
+import type { PieceShot } from 'gps-plus-slam-app-framework/ar/photo-poses-piece';
 import {
   CAPTURE_ACTION,
   selectWalkCaptures,
   type RecordedAction,
 } from 'gps-plus-slam-app-framework/ar/walk-captures';
 import {
+  lensFor,
   lensSampleOf,
   lensSpread,
   PROJ_TOL,
 } from 'gps-plus-slam-app-framework/ar/walk-lens';
 import { WALK_WINDOW_DEFAULTS } from 'gps-plus-slam-app-framework/ar/walk-window-settings';
-import { planWindows } from 'gps-plus-slam-app-framework/ar/walk-windows';
+import {
+  pieceFrames,
+  planWindows,
+} from 'gps-plus-slam-app-framework/ar/walk-windows';
 import type { Matrix4 } from 'gps-plus-slam-app-framework/core';
 import { isSegmentingActionType } from 'gps-plus-slam-app-framework/state/segmenting-actions';
 import {
@@ -119,6 +120,10 @@ export async function readWalkPieces(
           new Set(files.map((e) => e.filename))
         );
         if (walk.kind === 'refused') throw new NoPieces(walk.reason);
+        const lens = lensFor(projection, walk.frame);
+        if (lens.kind !== 'fits') {
+          throw new NoPieces(`the lens does not fit the photos (${lens.kind})`);
+        }
         const pieces = planWindows(walk.captures, WALK_WINDOW_DEFAULTS)
           .windows.map(pieceFrames)
           .map((frames) =>

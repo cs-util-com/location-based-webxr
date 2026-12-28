@@ -7,8 +7,24 @@ import { packDepthAction } from 'gps-plus-slam-app-framework/storage/depth-sampl
 
 import type { WrittenZip } from '../recording/add-photo-positions';
 
+/** Square pixels on photos of 64 x 48. */
 export const WALK_PROJECTION = [
-  1.25, 0, 0, 0, 0, 1.6, 0, 0, 0, 0, -1, -1, 0, 0, -0.02, 0,
+  1.25,
+  0,
+  0,
+  0,
+  0,
+  5 / 3,
+  0,
+  0,
+  0,
+  0,
+  -1,
+  -1,
+  0,
+  0,
+  -0.02,
+  0,
 ];
 
 export const walkPhoto = (i: number): string =>
@@ -19,6 +35,8 @@ export interface WalkZipOptions {
   readonly photos?: number;
   readonly stepM?: number;
   readonly depth?: boolean;
+  /** Of every depth sample (default {@link WALK_PROJECTION}). */
+  readonly projection?: readonly number[];
   /** Extra actions at the end of the walk. */
   readonly extra?: readonly object[];
   /** Photos the zip does not carry. */
@@ -52,7 +70,7 @@ function actionsOf(o: WalkZipOptions): object[] {
           cameraPos: position,
           cameraRot: rotation,
           points: [{ screenX: 0.5, screenY: 0.5, depthM: 2 }],
-          projectionMatrix: WALK_PROJECTION,
+          projectionMatrix: o.projection ?? WALK_PROJECTION,
         },
       }) as object
     );

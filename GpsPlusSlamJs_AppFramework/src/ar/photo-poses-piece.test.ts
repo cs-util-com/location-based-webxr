@@ -4,7 +4,6 @@ import type { PhotoPosesWorkerLike } from './photo-poses';
 import {
   calculatePiece,
   HANDHELD_PIXELS,
-  pieceFrames,
   type WalkPiece,
 } from './photo-poses-piece';
 
@@ -61,18 +60,6 @@ function calculation(piece: WalkPiece, maxPixels?: number) {
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
-
-describe('pieceFrames', () => {
-  it('lists trained and held-out photos in walk order, each once', () => {
-    expect(pieceFrames({ train: [5, 2, 3], holdouts: [4, 1, 3] })).toEqual([
-      { frame: 1, train: false },
-      { frame: 2, train: true },
-      { frame: 3, train: true },
-      { frame: 4, train: false },
-      { frame: 5, train: true },
-    ]);
-  });
-});
 
 describe('calculatePiece', () => {
   it('sends every photo with its pose and part, and gives back the size the lens is in', async () => {

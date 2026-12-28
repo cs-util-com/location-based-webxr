@@ -2,17 +2,14 @@
 
 ## Purpose
 
-The calculation of one piece of a walk, one way for every app: which photos it
-takes and in which order, the most pixels a phone holds, the time limit, and how
-far it is. An app that sent other photos, or another order, would get positions
-that do not fit the ones another app calculated for the same piece.
+The calculation of one piece of a walk, one way for every app: the job its
+photos make, the most pixels a phone holds, the time limit, and how far it is.
+Which photos a piece has, and in which order, is `pieceFrames` of
+`walk-windows.ts`: an app that sent others would get positions that do not fit
+the ones another app calculated for the same piece.
 
 ## Public API
 
-- `pieceFrames(window) -> { frame, train }[]`: the photos of a window of
-  `planWindows` (`walk-windows.ts`): those it trains on and those held out, in walk
-  order, each once. `frame` is the index in the walk's captures. A frame in both
-  lists counts as trained on.
 - `calculatePiece(piece, deps, hooks) -> Promise<PieceResult>`. **Never rejects.**
   - `piece`: `shots` (recorded pose and `train`, in the order of `pieceFrames`),
     `photos` (the files, one per shot) and `projection` (16 numbers).
@@ -55,7 +52,7 @@ const result = await calculatePiece(
 
 ## Tests
 
-- `photo-poses-piece.test.ts`: the order and the parts of the photos, the job that
+- `photo-poses-piece.test.ts`: the job that
   reaches the worker, the cap at and past its value, the bar, a stop, and the ways
   to "not used".
 - The Tour Viewer's `line-up.test.ts` runs it inside a whole training.

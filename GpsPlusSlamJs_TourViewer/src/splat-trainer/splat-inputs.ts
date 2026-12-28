@@ -12,7 +12,7 @@
 
 import type { Quaternion, Vector3 } from "gps-plus-slam-app-framework/core";
 import { createDepthUnprojector } from "gps-plus-slam-app-framework/ar/depth-unprojection";
-import { pieceFrames } from "gps-plus-slam-app-framework/ar/photo-poses-piece";
+import { pieceFrames } from "gps-plus-slam-app-framework/ar/walk-windows";
 import { rotateVectorByQuaternion } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { DepthSample } from "gps-plus-slam-app-framework/state";
 import type { PinholeIntrinsics } from "gps-plus-slam-app-framework/utils/pinhole-from-projection";

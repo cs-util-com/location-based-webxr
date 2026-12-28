@@ -1,7 +1,7 @@
 /**
- * The calculation of one piece of a walk, one way for every app: which photos
- * it takes and in which order, the most pixels a phone holds, the time limit,
- * and how far it is. Two ways would give positions for the same piece that do
+ * The calculation of one piece of a walk, one way for every app: the job that
+ * its photos make, the most pixels a phone holds, the time limit, and how far
+ * it is. Two ways would give positions for the same piece that do
  * not fit each other.
  *
  * @see photo-poses-piece.ts.md
@@ -23,25 +23,6 @@ import {
  *  along. 300 photos of 432 x 960 are 124 million. Not measured on a phone. */
 export const HANDHELD_PIXELS = 250_000_000;
 
-/** One photo's part in a piece: its index in the walk's captures, and whether
- *  it is trained on (or held out, to measure the quality). */
-interface PieceFrame {
-  readonly frame: number;
-  readonly train: boolean;
-}
-
-/** The photos of a window of `planWindows`: those it trains on and those held
- *  out, in walk order, each once. */
-export function pieceFrames(window: {
-  readonly train: readonly number[];
-  readonly holdouts: readonly number[];
-}): readonly PieceFrame[] {
-  const train = new Set(window.train);
-  return [...new Set([...window.train, ...window.holdouts])]
-    .sort((a, b) => a - b)
-    .map((frame) => ({ frame, train: train.has(frame) }));
-}
-
 /** A photo of the piece as it was recorded. */
 export interface PieceShot {
   /** Raw WebXR: metres, and `[x, y, z, w]`. */
@@ -53,7 +34,7 @@ export interface PieceShot {
 }
 
 export interface WalkPiece {
-  /** In the order of `pieceFrames`. */
+  /** In the order of `pieceFrames` (`walk-windows.ts`). */
   readonly shots: readonly PieceShot[];
   /** The photo files, one per shot. */
   readonly photos: readonly Blob[];
