@@ -505,7 +505,8 @@ async function scoreOf(s: SplatSessionLike): Promise<WindowMetrics> {
   const held = await s.evalTestPsnr();
   return {
     atCameraDb: n > 0 ? sum / n : 0,
-    heldOutDb: held === null ? null : held.psnr,
+    // Not a number is not measured.
+    heldOutDb: held !== null && Number.isFinite(held.psnr) ? held.psnr : null,
     photosUsed: n,
   };
 }

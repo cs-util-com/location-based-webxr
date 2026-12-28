@@ -137,6 +137,9 @@ mitreLimit? }`:
     ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)) and its mapped outline, in
     the colour of a road without a class, with an underside. The outline lies
     20 cm and the parts 10 cm under the ways.
+  - A way on land that a bridge's end raises stands on walls in the same colour
+    ([`bridge-ramps.ts`](bridge-ramps.ts.md)). It counts as land: a surface
+    stays open over it.
   - **Open over a street or track it has no headroom for** (2 m). Railway viaducts in
     a flat height model lie hardly over the streets they cross, and a surface
     there would cover them. Of what the surfaces have under them at ten places,

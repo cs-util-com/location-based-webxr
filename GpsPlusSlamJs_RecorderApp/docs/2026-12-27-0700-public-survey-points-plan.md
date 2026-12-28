@@ -306,7 +306,7 @@ east  += 0.0192 m * years
 
 ### The scale of the local plane
 
-The installed library (1.31.1) uses one length per degree for the whole earth. Its 1.32.0 changelog gives the resulting error as up to 0.27 m per 100 m at 51 degrees, growing from the middle of the path that was fitted. A mark 300 m from there is then shown up to 0.8 m off, as much as the plate motion corrected above. Once the published 1.32.0 is installed the error is gone. Nothing is built around it here; until then the README names it as part of how exact a symbol is.
+The core library converts degrees to true metres since 1.32.0, so nothing is built around the scale here. Before that it used one length per degree for the whole earth, which could show a mark 300 m from the middle of the fitted path up to 0.8 m off.
 
 ## 6. Requests
 

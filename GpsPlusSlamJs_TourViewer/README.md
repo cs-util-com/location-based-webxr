@@ -216,7 +216,9 @@ its stations to your first GPS fix, in memory only
 ## Splat packages
 
 A **splat package** is the zip the splat trainer page (`splat/index.html`)
-saves: a walk as Gaussian splats, cut into stretches.
+saves: a walk as Gaussian splats, one per piece ("stretch") that was trained at
+once. A walk of up to 90 m is one piece, unless the
+phone's tracking jumped on the way.
 
 - `splat-package.json`, the manifest: the format's name and version, who
   trained it, the walk's numbers, and per stretch its place along the walk,
@@ -241,8 +243,8 @@ viewer page below opens packages; `splat-view-check.html` is a test page.
 
 ## The splat trainer page (`/splat/`)
 
-It turns a recording from the recorder app into Gaussian splats, one per
-stretch of the walk, on the device's own graphics card; the recording is
+It turns a recording from the recorder app into one Gaussian splat of the walk,
+on the device's own graphics card; the recording is
 never uploaded. The start page of the site links to it. It is built with this package
 and moved to its address by the site build (`scripts/splat-pages-deploy.mjs`);
 the dev server has it at the same path, and the site forwards its old address
@@ -251,36 +253,46 @@ Recorder app on an Android phone, and the same phone can train on it: making,
 looking at and saving a splat all work on a phone and on a computer.
 
 - **Who can use it:** a browser with WebGPU that gives the page a graphics
-  adapter. Nothing else is refused beforehand but a stretch whose photos do not
-  fit what the adapter allows, even at their smallest. How much graphics memory
-  is free no browser tells: when it runs out, that stretch says so, and the
-  finished ones stay to look at and to save.
+  adapter. Nothing else is refused beforehand but an adapter that allows too little
+  memory for even a few small photos. How much graphics memory
+  is free no browser tells: when it runs out,
+  the page tries that place once more with less (see below).
 - **On a phone, a tablet or a headset** it trains with smaller settings. The
   log says which ran ("settings: phone" or "settings: computer").
 - **To try other settings:** `/splat/?trainer=phone` gives the phone's
   settings to any device. Added to that address, these change them
   (a value outside its range counts as not given):
-  - `steps`, training steps of a stretch's first version: 500 to 30000, default 3000;
-  - `splats`, most splats per stretch: 50000 to 400000, default 250000.
-    With fewer than about 3400 steps a stretch gets no splats beyond those
+  - `steps`, training steps of the first version, per piece: 500 to 30000, default 3000;
+  - `splats`, most splats per piece: 50000 to 400000, default 250000.
+    With fewer than about 3400 steps a piece gets no splats beyond those
     it starts with, so this only limits the start;
   - `photomb`, memory for the photos in MB: 100 to 700, default 400;
-  - `metres`, length of a stretch: 10 to 30, default 30;
-  - `photos`, most training photos per stretch: 40 to 300, default 100. A
-    stretch with more is thinned evenly, where a computer cuts it into
-    several. Many photos need memory: `photos=300` with `photomb=100` leaves
-    too little for each, and a stretch with that many is refused.
-- **A first version soon, a sharper one on request:** every stretch first
-  trains 3000 steps, on a phone and on a computer. When all are done the page
-  offers "Make it sharper" once for each good or weak stretch, with the
-  minutes it will take, worked out from what the first version took on this
-  device. It trains from the start again with 8000 steps on a phone, and with
-  150 per photo (8000 to 30000) on a computer. The first version stays to look
-  at and to save; a slider compares the two, and until one is chosen the first
-  one goes into the file. A sharper run that is stopped, fails or runs out of
-  time or memory changes nothing about it. The gain is small and often not
-  visible. A stretch that came out poor is trained again instead. With
-  `steps` of 8000 or more nothing sharper is offered.
+  - `metres`, length of a piece trained at once: 10 to 180, default 90;
+  - `photos`, most training photos per piece: 40 to 300, default 300. A
+    piece with more is thinned evenly. Many photos in little memory are made
+    smaller, and where even that is not enough, fewer are taken.
+- **One recording gives one splat.** A longer walk is trained in pieces of up to
+  90 m, one after the other, and cut where the phone's tracking jumped: longer
+  pieces have to share the memory among more photos and come out softer. The page
+  still shows one picture, one verdict, one time left and one file, and names a
+  part of the walk by its metres only. The verdict is that of all held-out photos
+  together; a part that is a class below it is said to be softer.
+- **When a piece fails** (out of memory, the graphics card lost, a crash) it is tried once more by itself, with half the memory for photos, half
+  the splats and at most 150 photos. If that fails too, the rest is the splat,
+  the missing part is dotted on the walked line, and a button tries it again.
+  One that reaches the time limit keeps the splat it has by then, at best as weak.
+- **A first version soon, a sharper one on request:** every piece first trains
+  3000 steps, on a phone and on a computer. When all are done the page offers
+  "Make it sharper" for the whole walk, with the minutes it will take, worked out
+  from what the first version took on this device. It trains from the start again
+  with 8000 steps a piece on a phone, and with 150 per photo (8000 to 30000) on a
+  computer. The first version stays to look at and to save; a slider compares the
+  two, and until one is chosen the first one goes into the file. A sharper run
+  that is stopped, fails or runs out of time or memory changes nothing about it,
+  and where only a part of it fails, the first version stands in there. The gain
+  is small and often not visible. A walk that came out not good enough is trained
+  again instead, after a question. With `steps` of 8000 or more nothing sharper is
+  offered.
 - **What a trial brings back:** "Copy log" at the top of the page copies
   what the run did as text: the settings, the graphics card, the times, the
   speed for each half minute, the sharpness, the saving and why anything
@@ -289,7 +301,9 @@ looking at and saving a splat all work on a phone and on a computer.
   run's log" before starting a new run, which overwrites it. Use one tab;
   two share the stored log.
 - **Without a graphics card:** `/splat/?trainer=practice` runs a
-  scripted practice trainer that draws pictures instead.
+  scripted practice trainer that draws pictures instead. `memory=<n>` lets piece
+  n fail twice, `sharpermemory=<n>` its sharper version, `lost=<n>` once, and
+  `poor=1` makes the walk not good enough.
 - The code is in `src/splat-trainer/`; the settings and what each rests on
   are in `src/splat-trainer/trainer-defaults.ts.md`.
 
@@ -309,10 +323,10 @@ looking where the camera looked. It runs on phones and computers.
 - **Gaps** where the tracking jumped or a stretch is missing are crossed by a
   blink, never by a guessed way. A file without a line, or with a damaged one,
   shows each stretch from outside instead.
-- **The splat trainer page links to it** ("Look at it") for each finished
-  stretch and for the saved walk. The walk is handed over between the two tabs
+- **The splat trainer page links to it** ("Look at it") for the walk, saved or not. The walk is handed over between the two tabs
   without a file and without a copy, for as long as the trainer page is open.
-- **From a comparison** each version opens in the viewer, in its place in the walk
+- **From a comparison** the walk opens in the viewer in either version, at the place
+  that was compared
   (`&version=first` or `&version=sharper` in the link).
 - **`/splat/view/?stretches=N`** holds at most N stretches at once instead
   of 2 on a phone and 5 on a computer. How many a phone can hold was not

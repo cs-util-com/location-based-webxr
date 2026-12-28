@@ -575,6 +575,9 @@ wired into its logic: every interaction is faked.
   a theater script that scrolls by itself, one's own lines marked all through
   it. A tap on an own line goes back to it, and one's own line can cut into a
   recorded voice. `?v=a|b` prints it on paper or on glass.
+- `splat-one-walk-one-splat/` - when a visitor turns a walk into a splat and gets
+  one result, also where the page computes it in pieces: the walked line fills
+  in, and a piece that fails is dotted on it and can be tried again.
 - `splat-sharper-1-before/`, `splat-sharper-2-afterwards/`,
   `splat-sharper-3-timer/` - when a visitor of the splat trainer page chooses a
   sharper result that takes longer: before the start, afterwards with a slider

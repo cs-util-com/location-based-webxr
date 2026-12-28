@@ -12,7 +12,8 @@ Inside `mesh/` only.
 
 - `levelDecks(ways, outlines?) -> Deck[]` - the settled lines of
   [`bridge-decks.ts`](bridge-decks.ts.md), in pieces of at most 12 m, with one
-  height across each bridge.
+  height across each bridge. A ramp (`isRamp`, from
+  [`bridge-ramps.ts`](bridge-ramps.ts.md)) keeps its heights and changes none.
 - `stripsOf(deck) -> DeckCorner[][]` - the triangles of the surface that belong
   to one way: under it, and to the edges of the ways beside it. None for a way
   that runs alone.
@@ -45,7 +46,8 @@ Inside `mesh/` only.
    would leave a step to its road. Where two ways meet, both take the mean; where a
    way with none beside it leaves the bridge, it takes the height of the bridge.
 4. **The surface** of a way runs from its middle to its edge, and on to the near
-   edge of the next way. Both ways at a gap draw it,
+   edge of the next way. Each corner lies as low as the lowest way over it, or
+   it would cover a track beside a higher one. A ramp has only the gaps. Both ways at a gap draw it,
    so a map built cell by cell shows it whichever way it has.
 
 The outline of a bridge (`man_made=bridge`), where the map has one, is drawn

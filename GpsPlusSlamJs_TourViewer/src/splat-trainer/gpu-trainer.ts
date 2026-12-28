@@ -1,7 +1,7 @@
 /**
  * The GPU trainer as the page sees it: a {@link TrainerAdapter} that plans
- * a window's job (`splat-inputs.ts`), refuses in words a window whose
- * photos the graphics card cannot hold, reads the window's photos from the
+ * a window's job (`splat-inputs.ts`), takes fewer photos, spread evenly, where the
+ * graphics card cannot hold all of them, reads the window's photos from the
  * recording, and trains it in a worker running Splat.js
  * (`splat-trainer.worker.ts`), so the page stays responsive. It says it is
  * loading from the first moment, passes on the worker's stage, progress,
@@ -16,6 +16,7 @@
 import { closePicture } from "./kept-look.js";
 import { SPLAT_JS_MIN_TRAIN_DIM } from "./splat-js.js";
 import { planWindowJob } from "./splat-inputs.js";
+import { evenlySpaced } from "./splat-math.js";
 import {
   failedJudgement,
   probeWebGpu,
@@ -40,6 +41,7 @@ import {
   type AdapterLimits,
   type PhotoScale,
 } from "./training-budget.js";
+import type { PlannedWindow } from "./window-plan.js";
 import type { FromWorker, ToWorker } from "./worker-train.js";
 
 /** The parts of a Worker the trainer uses. */
@@ -66,12 +68,10 @@ export interface GpuTrainerDeps {
 const errorText = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
 
-const megabytes = (bytes: number): string => String(Math.ceil(bytes / 1e6));
-
 /**
  * The photo memory budget of a card with `limits` for a window of
- * `photos` photos of `width` x `height`, and why the window cannot train
- * on it, in words (null when it fits). The smallest size counted is the
+ * `photos` photos of `width` x `height`, and how many of them it holds at
+ * their smallest (all of them when they fit). The smallest size counted is the
  * larger of `minShortSidePx` and the one Splat.js stops shrinking at
  * (for camera photos the library's, see `minShortSidePx`). Null when
  * the limits are not ones the budget can read; sizes it cannot judge keep
@@ -83,7 +83,7 @@ function cardFit(
   height: number,
   limits: AdapterLimits,
   settings: TrainerSettings,
-): { readonly budgetBytes: number; readonly tooLarge: string | null } | null {
+): { readonly budgetBytes: number; readonly holds: number } | null {
   const long = Math.max(width, height);
   const short = Math.min(width, height);
   const libraryFloor =
@@ -104,15 +104,61 @@ function cardFit(
       minShortSidePx: Math.max(settings.minShortSidePx, libraryFloor),
     });
   } catch {
-    return { budgetBytes, tooLarge: null };
+    return { budgetBytes, holds: photos };
   }
   return {
     budgetBytes,
-    tooLarge:
+    holds:
       fit.kind === "fits"
-        ? null
-        : `The stretch's ${String(photos)} photos need ${megabytes(fit.neededBytes)} MB of graphics memory even at their smallest, and this graphics card allows ${megabytes(fit.budgetBytes)} MB, so it cannot be trained on this device.`,
+        ? photos
+        : Math.floor((photos * budgetBytes) / fit.neededBytes),
   };
+}
+
+/** Limits that bind nothing: the settings alone say how much memory. */
+const NO_LIMITS: AdapterLimits = {
+  maxStorageBufferBindingSize: Number.MAX_SAFE_INTEGER,
+  maxBufferSize: Number.MAX_SAFE_INTEGER,
+};
+
+/** `w` with at most `most` photos to train on, and its held-out ones in the
+ *  share they had: both lie in the same memory. */
+function trainedOn(w: PlannedWindow, most: number): PlannedWindow {
+  const { train, holdouts } = w.window;
+  if (train.length <= most) return w;
+  return thinned(w, most, Math.floor((holdouts.length * most) / train.length));
+}
+
+/** `w` with this many photos to train on and at most `heldOut` held out, one
+ *  at least where it had any, each spread evenly. */
+function thinned(
+  w: PlannedWindow,
+  train: number,
+  heldOut: number,
+): PlannedWindow {
+  const all = w.window.holdouts;
+  const holdouts =
+    all.length === 0 ? [] : evenlySpaced(all, Math.max(1, heldOut));
+  return {
+    ...w,
+    window: {
+      ...w.window,
+      train: evenlySpaced(w.window.train, Math.max(1, train)),
+      holdouts,
+    },
+  };
+}
+
+/** `w` with at most `photos` photos in all, trained and held out in the share
+ *  they had, each spread evenly. */
+function withPhotos(w: PlannedWindow, photos: number): PlannedWindow {
+  const { train, holdouts } = w.window;
+  const share = photos / (train.length + holdouts.length);
+  const heldOut =
+    holdouts.length === 0
+      ? 0
+      : Math.max(1, Math.floor(holdouts.length * share));
+  return thinned(w, photos - heldOut, heldOut);
 }
 
 export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
@@ -156,34 +202,53 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
       previewEveryS: null,
     });
     const settings = runSettings(request, versions);
-    const planned = planWindowJob(
-      request.inputs,
-      request.window,
-      request.timeScale,
-      settings,
-    );
+    const jobOf = (w: PlannedWindow) =>
+      planWindowJob(request.inputs, w, request.timeScale, settings);
+    const window = trainedOn(request.window, settings.maxFrames);
+    const planned = jobOf(window);
     const found = probed ?? (await probe());
     if (signal.aborted) return ended("cancelled");
     const { frameWidth, frameHeight } = request.inputs.census;
+    // A card of unknown limits leaves the library to its own budget, but for
+    // a second try, whose point is to take less.
+    const limits =
+      ("limits" in found ? found.limits : undefined) ??
+      (request.lessMemory === true ? NO_LIMITS : undefined);
     const fit =
-      "limits" in found && found.limits !== undefined
-        ? cardFit(
+      limits === undefined
+        ? null
+        : cardFit(
             planned.photos.length,
             frameWidth,
             frameHeight,
-            found.limits,
+            limits,
             settings,
-          )
-        : null;
-    if (fit !== null && fit.tooLarge !== null) {
-      return ended("failed", { detail: fit.tooLarge, retryHelps: false });
+          );
+    const all = planned.photos.length;
+    const some =
+      fit !== null && fit.holds < all ? withPhotos(window, fit.holds) : null;
+    if (
+      some !== null &&
+      some.window.train.length < Math.min(settings.minFrames, all)
+    ) {
+      return ended("failed", {
+        detail: "This graphics card allows too little memory for the photos.",
+        retryHelps: false,
+      });
+    }
+    if (some !== null) {
+      events.onNote?.({
+        kind: "fewer-photos",
+        train: some.window.train.length,
+        heldOut: some.window.holdouts.length,
+      });
     }
     // Splat.js shrinks its photos to its own fixed budget unless told
     // the card's, which on a card with small limits is several times less.
-    const job =
-      fit === null
-        ? planned
-        : { ...planned, photoBudgetBytes: fit.budgetBytes };
+    const job = {
+      ...(some === null ? planned : jobOf(some)),
+      ...(fit === null ? {} : { photoBudgetBytes: fit.budgetBytes }),
+    };
     let photos: readonly Blob[];
     const readFrom = deps.timer.now();
     try {

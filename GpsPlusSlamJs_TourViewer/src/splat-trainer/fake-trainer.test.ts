@@ -13,10 +13,12 @@ import {
   createPracticeTrainer,
   DEFAULT_PRACTICE_SCRIPT,
   parsePace,
+  POOR_PRACTICE_SCRIPT,
   PRACTICE_STRETCH_MS,
   sharpnessAt,
 } from "./fake-trainer.js";
 import type { TrainProgress, TrainRequest } from "./trainer-adapter.js";
+import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
 
 const request = (index: number, attempt = 1, timeScale = 1): TrainRequest => ({
   window: {
@@ -256,4 +258,61 @@ describe("sharpnessAt", () => {
     expect(sharpnessAt(0.9, 1)).toBeCloseTo(0.9);
     expect(Number.isFinite(sharpnessAt(Number.NaN, Number.NaN))).toBe(true);
   });
+});
+
+// Why: only the practice run shows what the page does when memory runs out:
+// two times, so that the place is missing, and a third try that works.
+describe("a practice piece that runs out of memory", () => {
+  const run = async (r: TrainRequest, option: object) => {
+    const timer = manualTimer();
+    const trainer = createPracticeTrainer({ timer, ...option });
+    const done = trainer.trainWindow(
+      r,
+      { onProgress: () => {}, onPreview: () => {} },
+      new AbortController().signal,
+    );
+    timer.advance(PRACTICE_STRETCH_MS);
+    const result = await done;
+    return [result.outcome, result.memoryRanOut, trainer.judge(r, result).say];
+  };
+  const OUT = ["failed", true, expect.stringContaining("out of memory")];
+
+  it("does so on its first two tries, and no other piece does", async () => {
+    const option = { memoryStretch: 2 };
+    expect(await run(request(1), option)).toEqual(OUT);
+    expect(await run(request(1, 2), option)).toEqual(OUT);
+    expect((await run(request(1, 3), option))[0]).toBe("finished");
+    expect((await run(request(0), option))[0]).toBe("finished");
+  });
+
+  it("does so in its sharper version alone when that is asked for", async () => {
+    const option = { sharperMemoryStretch: 1 };
+    const sharper = { ...request(0), version: "sharper" as const };
+    expect(await run(sharper, option)).toEqual(OUT);
+    expect((await run(request(0), option))[0]).toBe("finished");
+  });
+});
+
+it("can make every first try not good enough", () => {
+  // Why: the page's words for a walk that did not turn out need a run to
+  // be looked at.
+  expect(
+    [0, 1, 4].map((i) => POOR_PRACTICE_SCRIPT(i, 1, "first").verdict),
+  ).toEqual(["poor", "poor", "poor"]);
+  expect(POOR_PRACTICE_SCRIPT(0, 2, "first").verdict).toBe("weak");
+});
+
+it("measures on the same side of the judge's bars as it judges", () => {
+  // Why: the page judges the whole walk by the numbers; a poor piece with a
+  // weak one's number would show a verdict nobody meets with the real trainer.
+  for (const attempt of [1, 2, 3]) {
+    for (let i = 0; i < 8; i++) {
+      const e = DEFAULT_PRACTICE_SCRIPT(i, attempt, "first");
+      if (e.outcome !== "finished") continue;
+      const { goodHeldOutDb: good, weakHeldOutDb: weak } = TRAINER_DEFAULTS;
+      expect(
+        e.heldOutDb >= good ? "good" : e.heldOutDb >= weak ? "weak" : "poor",
+      ).toBe(e.verdict);
+    }
+  }
 });

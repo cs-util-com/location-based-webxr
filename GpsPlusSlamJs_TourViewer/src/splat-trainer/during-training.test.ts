@@ -9,16 +9,13 @@ import { describe, expect, it } from "vitest";
 import { guardRun } from "../run-guard.js";
 import { fakeGuardEnv } from "../test-support/fake-guard-env.js";
 import {
+  failCurrent,
   finishCurrent,
   finishSharper,
-  judged,
   storeAt,
 } from "../test-support/splat-trainer-fixtures.js";
 import { duringTraining, type TrainingEnd } from "./during-training.js";
-import {
-  currentWindow,
-  trainerPageActions as A,
-} from "./trainer-page-slice.js";
+import { trainerPageActions as A } from "./trainer-page-slice.js";
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -50,11 +47,12 @@ describe("duringTraining with the wake lock", () => {
     const { page, store, ends } = await training(2);
     finishCurrent(store);
     finishCurrent(store, "poor");
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    store.dispatch(A.sharperAsked());
     await settle();
     expect(page.held()).toBe(1);
     store.dispatch(A.sharperStopped());
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    store.dispatch(A.sharperAsked());
+    finishSharper(store);
     finishSharper(store);
     await settle();
     expect(page.held()).toBe(0);
@@ -121,17 +119,11 @@ describe("duringTraining with the wake lock", () => {
 
   it("lets go when the last stretch fails", async () => {
     const { page, store } = await training(1);
-    const cur = currentWindow(store.getState());
-    store.dispatch(
-      A.windowFinished({
-        id: cur?.id ?? "",
-        attempt: 1,
-        outcome: "gpu-lost",
-        metrics: null,
-        judgement: judged("poor"),
-        trainingS: 5,
-      }),
-    );
+    failCurrent(store, { outcome: "gpu-lost" });
+    // Its second try needs the screen as much as the first.
+    await settle();
+    expect(page.held()).toBe(1);
+    failCurrent(store, { outcome: "gpu-lost" });
     await settle();
     expect(page.held()).toBe(0);
   });
