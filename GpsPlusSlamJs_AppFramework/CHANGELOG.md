@@ -13,6 +13,10 @@
 
 ### Added
 
+- **`AtmosphereHazeOptions.groundLayer`**
+  (`visualization/atmosphere/haze-ground-layer`, a deep import): a low haze over
+  the ground beyond an edge that a map of distances gives, for a drawn city that
+  ends. Without it the haze's shader is unchanged.
 - **`storage/capped-response-body`** (deep import): `readResponseBodyCapped`, for an
   app that reads a public data service.
 - **`geo/approx-distance`**: `approxDistanceMetres` in a module of its own, for a

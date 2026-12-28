@@ -59,6 +59,10 @@ import {
   HORIZON_VEIL_GLSL,
   horizonVeilRise,
 } from './horizon-veil.js';
+import {
+  HAZE_GROUND_LAYER_GLSL,
+  type HazeGroundLayer,
+} from './haze-ground-layer.js';
 
 /** Thrown when three's shader no longer contains a chunk the patch hooks. */
 export class HazeAnchorError extends Error {
@@ -551,6 +555,20 @@ const FRAGMENT_HAZE_ALONG_VIEW = FRAGMENT_HAZE.replace(
   .replace(`${SKY_COVER}\n`, '')
   .replace(KEEP_AT_CAMERA, KEEP_ALONG_VIEW);
 
+/** The haze's last line: what is kept of the surface under the haze. */
+const HAZE_MIX = '  gl_FragColor.rgb = gl_FragColor.rgb * atmHazeKeep';
+
+/**
+ * With a ground layer its share goes into what is kept, before the mix. A
+ * material that knows its water keeps the layer off it (`ATM_HAZE_LAND`).
+ */
+const KEEP_UNDER_LAYER = /* glsl */ `  float atmLayerKept = atmLayerKeep(cameraPosition, atmViewDir, atmHazeWay);
+  #ifdef ATM_HAZE_LAND
+    atmLayerKept = mix(1.0, atmLayerKept, ATM_HAZE_LAND);
+  #endif
+  atmHazeKeep *= atmLayerKept;
+`;
+
 const FRAGMENT_FOG = /* glsl */ `#ifdef USE_FOG
 if (atmHazeMode < 0.5) {
 #include <fog_fragment>
@@ -650,6 +668,11 @@ export interface AtmosphereHazeOptions {
    * first). Off by default: the shader is then exactly the one without it.
    */
   readonly alongView?: boolean;
+  /**
+   * Compile in a low haze over the ground beyond an edge
+   * (`haze-ground-layer.ts`). Without it the shader has no trace of it.
+   */
+  readonly groundLayer?: HazeGroundLayer | undefined;
 }
 
 /**
@@ -713,6 +736,7 @@ export class AtmosphereHaze {
   private skyBalanceGain: Rgb | null = null;
   private rimState: HazeRim | null = null;
   private readonly alongView: boolean;
+  private readonly groundLayer: HazeGroundLayer | undefined;
 
   constructor(options: AtmosphereHazeOptions) {
     mieExtinctionForVisibility(options.visibilityKm);
@@ -722,6 +746,7 @@ export class AtmosphereHaze {
     );
     this.densityScale = options.densityScale ?? 1;
     this.alongView = options.alongView === true;
+    this.groundLayer = options.groundLayer;
     this.neutral = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     this.neutral.needsUpdate = true;
     this.uniforms = {
@@ -1019,12 +1044,20 @@ export class AtmosphereHaze {
     }
     if (patch !== undefined && material.onBeforeCompile === patch.hook) return;
     const uniforms = this.uniforms;
-    const fragmentPars = this.alongView
+    const layer = this.groundLayer;
+    let fragmentPars = this.alongView
       ? FRAGMENT_PARS_ALONG_VIEW
       : FRAGMENT_PARS;
-    const fragmentHaze = this.alongView
+    let fragmentHaze = this.alongView
       ? FRAGMENT_HAZE_ALONG_VIEW
       : FRAGMENT_HAZE;
+    if (layer !== undefined) {
+      fragmentPars = `${fragmentPars}${HAZE_GROUND_LAYER_GLSL}`;
+      fragmentHaze = fragmentHaze.replace(
+        HAZE_MIX,
+        `${KEEP_UNDER_LAYER}${HAZE_MIX}`
+      );
+    }
     const hazePatch: ShaderPatch = (shader) => {
       // A CHAINING installer that ran after the haze already called the
       // haze's earlier hook; patching again would declare its varyings and
@@ -1055,14 +1088,14 @@ export class AtmosphereHaze {
         '#include <fog_fragment>',
         FRAGMENT_FOG
       );
-      Object.assign(shader.uniforms, uniforms);
+      Object.assign(shader.uniforms, uniforms, layer?.uniforms);
     };
     // On a heal, the haze's own key is still installed and describes the
     // OLD hook, so it is not a prefix: it is passed as the stale key.
     const { hook, key } = chainShaderPatch(
       material,
       hazePatch,
-      this.alongView ? 'atmosphere-haze-along-view' : 'atmosphere-haze',
+      `atmosphere-haze${this.alongView ? '-along-view' : ''}${layer === undefined ? '' : '-ground-layer'}`,
       { staleKey: patch?.key }
     );
     OWNER.set(material, { haze: this, hook, key });
