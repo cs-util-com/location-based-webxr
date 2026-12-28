@@ -10,6 +10,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { settle } from "../test-support/settle.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
+import { SHORT_PIECES } from "../test-support/splat-trainer-fixtures.js";
 import { readSplatInputs } from "./recording-reader.js";
 import { buildPackage, partsToLookAt } from "./save-package.js";
 import { judgeGpuRun } from "./gpu-trainer.js";
@@ -73,7 +74,7 @@ async function done() {
   const c = createTrainerPageStore({
     adapter,
     read: (file) => readSplatInputs(file),
-    plan: windowPlanner(),
+    plan: windowPlanner(SHORT_PIECES),
     line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
     stepGain: () => 2.5,
     write: () => Promise.resolve(),

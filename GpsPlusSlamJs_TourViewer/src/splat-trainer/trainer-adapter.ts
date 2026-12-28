@@ -72,6 +72,13 @@ export interface TrainProgress {
 export type RunNote =
   /** The stretch's photos were read from the recording. */
   | { readonly kind: "photos-read"; readonly seconds: number }
+  /** The card cannot hold every photo even at its smallest: this many are
+   *  taken instead, spread evenly. */
+  | {
+      readonly kind: "fewer-photos";
+      readonly train: number;
+      readonly heldOut: number;
+    }
   /** The trainer library was loaded. */
   | { readonly kind: "library"; readonly seconds: number }
   /** The starting points were made from depth readings and background. */

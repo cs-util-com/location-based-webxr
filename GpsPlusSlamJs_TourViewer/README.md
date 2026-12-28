@@ -251,8 +251,8 @@ Recorder app on an Android phone, and the same phone can train on it: making,
 looking at and saving a splat all work on a phone and on a computer.
 
 - **Who can use it:** a browser with WebGPU that gives the page a graphics
-  adapter. Nothing else is refused beforehand but a stretch whose photos do not
-  fit what the adapter allows, even at their smallest. How much graphics memory
+  adapter. Nothing else is refused beforehand but an adapter that allows too little
+  memory for even a few small photos. How much graphics memory
   is free no browser tells: when it runs out, that stretch says so, and the
   finished ones stay to look at and to save.
 - **On a phone, a tablet or a headset** it trains with smaller settings. The
@@ -265,11 +265,10 @@ looking at and saving a splat all work on a phone and on a computer.
     With fewer than about 3400 steps a stretch gets no splats beyond those
     it starts with, so this only limits the start;
   - `photomb`, memory for the photos in MB: 100 to 700, default 400;
-  - `metres`, length of a stretch: 10 to 30, default 30;
-  - `photos`, most training photos per stretch: 40 to 300, default 100. A
-    stretch with more is thinned evenly, where a computer cuts it into
-    several. Many photos need memory: `photos=300` with `photomb=100` leaves
-    too little for each, and a stretch with that many is refused.
+  - `metres`, length of a piece trained at once: 10 to 180, default 90;
+  - `photos`, most training photos per piece: 40 to 300, default 300. A
+    piece with more is thinned evenly. Many photos in little memory are made
+    smaller, and where even that is not enough, fewer are taken.
 - **A first version soon, a sharper one on request:** every stretch first
   trains 3000 steps, on a phone and on a computer. When all are done the page
   offers "Make it sharper" once for each good or weak stretch, with the

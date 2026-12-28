@@ -72,8 +72,8 @@ function manualTimer() {
   };
 }
 
-async function request(): Promise<TrainRequest> {
-  const rec = await buildSyntheticRecording();
+async function request(frames = 6): Promise<TrainRequest> {
+  const rec = await buildSyntheticRecording({ frames });
   const read = await readSplatInputs(rec.file);
   if (read.kind !== "read") throw new Error(read.reason);
   const planned = windowPlanner()(read.inputs);
@@ -113,11 +113,14 @@ function setup(
     timer,
   });
   const previews: unknown[] = [];
+  const notes: RunNote[] = [];
   const events = {
     onProgress: (p: TrainProgress) => progress.push(p),
     onPreview: (p: CanvasImageSource) => previews.push(p),
+    onNote: (n: RunNote) => notes.push(n),
   };
   return {
+    notes,
     worker,
     timer,
     progress,
@@ -397,7 +400,7 @@ describe("createGpuTrainer", () => {
         new AbortController().signal,
       );
       expect(r).toMatchObject({ outcome: "failed", retryHelps: false });
-      expect(r.detail).toMatch(/graphics memory/);
+      expect(r.detail).toMatch(/too little memory/);
       expect(s.spawned()).toBe(0);
     }
   });
@@ -485,8 +488,8 @@ describe("createGpuTrainer", () => {
   // overflow the card; it is refused like any other too large for it.
   /** A 1600 x 1200 stretch and a card whose photo budget is about
    *  `bytesPerPhoto` for each of its photos. */
-  async function bigPhotosOnCard(bytesPerPhoto: number) {
-    const base = await request();
+  async function bigPhotosOnCard(bytesPerPhoto: number, frames?: number) {
+    const base = await request(frames);
     const req: TrainRequest = {
       ...base,
       inputs: {
@@ -516,18 +519,37 @@ describe("createGpuTrainer", () => {
     return { req, s };
   }
 
-  it("refuses a stretch that fits only below the trainer's smallest photo size", async () => {
+  // Why: a person who stands still takes hundreds of photos. A walk is not
+  // refused for that: fewer of them train, spread as evenly as before, and
+  // held-out ones go in the same share, or the check would eat the memory.
+  it("takes fewer photos, evenly, when all of them do not fit at their smallest", async () => {
     // Room for every photo at 1600 x 1200 shrunk to about 190 px high
-    // (above the 128 px the budget allows), not at the 320 x 240 floor.
-    const { req, s } = await bigPhotosOnCard(600_000);
-    const r = await s.trainer.trainWindow(
+    // (above the 128 px the budget allows), not at the 320 x 240 floor:
+    // 600,000 of the 921,600 bytes each needs there.
+    const { req, s } = await bigPhotosOnCard(600_000, 60);
+    const run = s.trainer.trainWindow(
       req,
       s.events,
       new AbortController().signal,
     );
-    expect(r).toMatchObject({ outcome: "failed", retryHelps: false });
-    expect(r.detail).toMatch(/graphics memory/);
-    expect(s.spawned()).toBe(0);
+    await settle();
+    s.worker.reply(finished());
+    expect((await run).outcome).toBe("finished");
+    const all = planWindowJob(req.inputs, req.window, 1, TRAINER_DEFAULTS);
+    const job = s.worker.sent[0]?.job;
+    const share = 600_000 / (320 * 240 * 12);
+    expect(job?.photos.length).toBeLessThanOrEqual(all.photos.length * share);
+    expect(job?.photos.length).toBeGreaterThan(all.photos.length * share - 3);
+    expect(job?.evalFrames.length).toBeGreaterThan(0);
+    const trained = job?.photos.filter((p) => p.train).map((p) => p.name);
+    const could = all.photos.filter((p) => p.train).map((p) => p.name);
+    expect(trained?.[0]).toBe(could[0]);
+    expect(trained?.at(-1)).toBe(could.at(-1));
+    expect(s.notes).toContainEqual({
+      kind: "fewer-photos",
+      train: trained?.length,
+      heldOut: job?.evalFrames.length,
+    });
   });
 
   // Why: the library's floor is 320 px on the LONGER side, so 1600 x 1200

@@ -19,6 +19,7 @@ import { stretchAt } from "../splat-view/splat-package-format.js";
 import {
   finishCurrent,
   storeAt,
+  SHORT_PIECES,
 } from "../test-support/splat-trainer-fixtures.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
 import { readPly } from "./ply-crop.js";
@@ -136,7 +137,7 @@ async function saved(places: readonly Vector3[]) {
     {
       adapter,
       read: (f) => readSplatInputs(f),
-      plan: windowPlanner(),
+      plan: windowPlanner(SHORT_PIECES),
       stepGain: () => 1,
       line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
       write: () => Promise.reject(new Error("no file was picked")),

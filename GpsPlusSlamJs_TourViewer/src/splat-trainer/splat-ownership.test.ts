@@ -12,7 +12,7 @@ import {
   shellCrop,
   type OwnershipCamera,
 } from "./splat-ownership.js";
-import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
+import { SHORT_PIECES } from "../test-support/splat-trainer-fixtures.js";
 import { planWindows, type WalkFrame } from "./walk-windows.js";
 
 /** Looking along -z (WebXR's forward) with no rotation. */
@@ -68,7 +68,7 @@ function camerasOf(walk: Walk): {
   cameras: OwnershipCamera[];
   windows: { segment: number }[];
 } {
-  const plan = planWindows(walk.frames, TRAINER_DEFAULTS);
+  const plan = planWindows(walk.frames, SHORT_PIECES);
   const held = new Set(plan.holdouts);
   const cameras = plan.windows.flatMap((w, window) =>
     w.core

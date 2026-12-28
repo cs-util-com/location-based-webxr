@@ -13,6 +13,7 @@ import { isWalkedLine } from "../splat-view/splat-package-format.js";
 import { manualTimer } from "../test-support/manual-timer.js";
 import { settle } from "../test-support/settle.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
+import { SHORT_PIECES } from "../test-support/splat-trainer-fixtures.js";
 import { createPracticeTrainer, PRACTICE_STRETCH_MS } from "./fake-trainer.js";
 import { createGpuTrainer, type WorkerLike } from "./gpu-trainer.js";
 import { readSplatInputs } from "./recording-reader.js";
@@ -33,7 +34,7 @@ import {
 import { walkedLine } from "./walked-line.js";
 import { windowPlanner } from "./window-plan.js";
 
-/** Windows the real planner makes of the 60-photo, 71 m test walk. */
+/** Pieces of 30 m the real planner makes of the 60-photo, 71 m test walk. */
 const WINDOWS = 2;
 
 function setup(over: Partial<TrainerPageDeps> = {}, adapter?: TrainerAdapter) {
@@ -41,7 +42,7 @@ function setup(over: Partial<TrainerPageDeps> = {}, adapter?: TrainerAdapter) {
   const deps: TrainerPageDeps = {
     adapter: adapter ?? createPracticeTrainer({ timer }),
     read: (file) => readSplatInputs(file),
-    plan: windowPlanner(),
+    plan: windowPlanner(SHORT_PIECES),
     stepGain: () => 2.5,
     line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
     write: vi.fn(() => Promise.resolve()),
@@ -246,7 +247,7 @@ describe("a later stretch that fails", () => {
   ])(
     "leaves the finished ones to look at and to save when it %s",
     async (_name, outcome) => {
-      const settings = phoneSettings(PHONE_VALUES);
+      const settings = phoneSettings({ ...PHONE_VALUES, metres: 30 });
       let stretch = 0;
       const spawn = (): WorkerLike => {
         const ends: TrainOutcome = stretch++ === 0 ? "finished" : outcome;

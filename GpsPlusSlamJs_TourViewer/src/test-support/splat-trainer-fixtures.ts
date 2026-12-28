@@ -14,6 +14,18 @@ import {
 } from "../splat-trainer/trainer-page-slice.js";
 import type { NewStretch } from "../splat-trainer/trainer-page-slice.js";
 import type { PlannedWindow } from "../splat-trainer/window-plan.js";
+import {
+  TRAINER_DEFAULTS,
+  type TrainerSettings,
+} from "../splat-trainer/trainer-defaults.js";
+
+/** The page's settings with pieces so short that a test's walk, which takes
+ *  long to build, has several. */
+export const SHORT_PIECES: TrainerSettings = {
+  ...TRAINER_DEFAULTS,
+  windowM: 30,
+  overlapFraction: 0.25,
+};
 
 /** `stepGain`: how many times the first version's steps a sharper one gets. */
 export const plan = (

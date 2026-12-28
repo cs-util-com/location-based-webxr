@@ -15,6 +15,7 @@
 import { parsePace } from "./fake-trainer.js";
 import type { GpuProbe } from "./trainer-adapter.js";
 import {
+  PIECE_M,
   PHONE_VALUES,
   phoneSettings,
   type PhoneValues,
@@ -50,7 +51,7 @@ const PHONE_RANGES: Readonly<
   steps: [500, 30_000],
   splats: [50_000, 400_000],
   photomb: [100, 700],
-  metres: [10, 30],
+  metres: [10, 2 * PIECE_M],
   photos: [40, 300],
 };
 

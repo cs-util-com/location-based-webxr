@@ -27,11 +27,11 @@ with.
     - `steps`, training steps per stretch: 500 to 30000, default 3000;
     - `splats`, most splats per stretch: 50000 to 400000, default 250000;
     - `photomb`, photo memory target in MB: 100 to 700, default 400;
-    - `metres`, length of a stretch: 10 to 30, default 30;
-    - `photos`, most training photos per stretch: 40 to 300, default 100.
-  - Values that do not fit each other are not refused here: `photos=300`
-    with `photomb=100` leaves too little for each photo, so every stretch
-    with that many is refused as too large (`trainer-defaults.ts.md`).
+    - `metres`, length of a stretch: 10 to twice `PIECE_M`, default `PIECE_M`;
+    - `photos`, most training photos per stretch: 40 to 300, default 300.
+  - Values that do not fit each other are not refused here: with
+    `photos=300` and `photomb=100` the trainer takes as many photos as fit
+    (`trainer-defaults.ts.md`).
 - `runProfile(choice, handheld) -> { name, settings }`: `phone` with
   `phoneSettings` on a device in the hand (`isHandheld`), the practice trainer
   included, and for `?trainer=phone`, whose values it then takes; else

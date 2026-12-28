@@ -17,10 +17,10 @@ timer: { now }, settings? }`.
 - Internal, not exported: `cardFit(photos, width, height, limits,
 settings) -> { budgetBytes, tooLarge } | null` - the card's memory
   budget for the stretch's photos (`memoryBudgetBytes` of
-  `training-budget.ts`) and, in words, why the stretch cannot train on a
-  card with `limits` (`photoScale`), or null in `tooLarge` when it fits;
+  `training-budget.ts`) and how many of the photos a card with
+  `limits` holds at their smallest (`photoScale`), all of them when they fit;
   null when the limits cannot be read; sizes it cannot judge keep the
-  budget (still sent to the library) and refuse nothing. The budget and
+  budget (still sent to the library) and leave out nothing. The budget and
   the size check are separate steps for that reason. The smallest photo it accepts is
   the larger of the settings' `minShortSidePx` and Splat.js's own floor
   (`SPLAT_JS_MIN_TRAIN_DIM` on the longer side), since the library never
@@ -32,9 +32,11 @@ settings) -> { budgetBytes, tooLarge } | null` - the card's memory
 - `probe` is `probeWebGpu(gpu)`; the trainer keeps the newest result,
   and `trainWindow` probes itself when the page has not.
 - `trainWindow`: says `loading` at once, then `planWindowJob`, then the
-  card check: with the adapter's limits known, a stretch that `cardFit`
-  refuses ends as `failed` with that sentence and `retryHelps: false`,
-  before any photo is read or worker started; a stretch that fits is sent
+  card check: with the adapter's limits known, a stretch with more
+  photos than the card holds takes fewer, trained and held out in the share
+  they had, each spread evenly (`fewer-photos` in the log); only when fewer
+  than `minFrames` are left to train on it ends as `failed` with
+  `retryHelps: false`, before any photo is read or worker started. It is sent
   with the budget as the job's `photoBudgetBytes`, which Splat.js shrinks
   its photos to (without limits, none is sent and Splat.js uses its own
   default). Then `readPhotos`
@@ -71,7 +73,7 @@ false`), then one fresh worker per stretch, sent
   weak one stays weak and says it next to its own words.
 - Memory that ran out is also named, with another try offered, when the
   worker crashes on it or the photos cannot be read for it.
-- **What is refused beforehand and what is not:** only `cardFit` refuses, from
+- **What is refused beforehand and what is not:** only the card check refuses, from
   what the card allows in one buffer and one binding. How much graphics memory
   is free no browser tells, so running out of it shows only once it happens,
   and is named only when the card, the library or an error says so. A card
@@ -102,7 +104,7 @@ and a deadline passed on, a refused library (its detail and
 `retryHelps` passed on) and a crashed worker as failed in words,
 unreadable photos, a stretch too large for the card refused before any
 worker (probed first or not), one that fits only below the trainer's
-smallest photo size refused and one that fits above it but under a
+smallest photo size trained on fewer photos and one that fits above it but under a
 320 px shorter side trained (so the floor is on the longer side), one
 that fits the default limits trained with the card's budget (192 MiB for
 a 128 MiB binding), the budget kept when the photo size cannot be judged,

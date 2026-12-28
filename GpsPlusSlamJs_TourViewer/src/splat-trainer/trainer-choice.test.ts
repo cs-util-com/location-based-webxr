@@ -66,8 +66,8 @@ describe("trainerChoiceFrom with the phone's address", () => {
     steps: 3000,
     splats: 250_000,
     photomb: 400,
-    metres: 30,
-    photos: 100,
+    metres: 90,
+    photos: 300,
   };
 
   it("runs the phone settings only for exactly trainer=phone", () => {
@@ -92,13 +92,13 @@ describe("trainerChoiceFrom with the phone's address", () => {
     });
     expect(
       trainerChoiceFrom(
-        "?trainer=phone&steps=30000&splats=400000&photomb=700&metres=30&photos=300",
+        "?trainer=phone&steps=30000&splats=400000&photomb=700&metres=180&photos=300",
       ).phone,
     ).toEqual({
       steps: 30_000,
       splats: 400_000,
       photomb: 700,
-      metres: 30,
+      metres: 180,
       photos: 300,
     });
   });
@@ -107,7 +107,7 @@ describe("trainerChoiceFrom with the phone's address", () => {
     ["steps", 500, 30_000],
     ["splats", 50_000, 400_000],
     ["photomb", 100, 700],
-    ["metres", 10, 30],
+    ["metres", 10, 180],
     ["photos", 40, 300],
   ] as const)("falls back to the default for a bad %s", (key, min, max) => {
     const bad = [
