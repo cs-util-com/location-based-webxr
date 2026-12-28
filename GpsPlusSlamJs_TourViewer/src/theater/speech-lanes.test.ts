@@ -94,6 +94,16 @@ describe("the lanes of a play", () => {
       { takeId: "waits", len: 10 },
     ]);
   });
+
+  // Why this test matters: every move adds up seconds anew. A speech that is
+  // there after one sum and not after the other changes what a finger holds.
+  it("have the same speeches where a cut leaves only the room of one, however the sum is rounded", () => {
+    const blocks = { a: [{ fromS: 0.4, toS: 0.9 }] };
+    for (const shownS of [0.5 - 1e-9, 0.5, 0.5 + 1e-9]) {
+      const [lane] = lanesOf([take({ shownS })], blocks);
+      expect(lane!.speeches).toEqual([]);
+    }
+  });
 });
 
 // Why this test matters: whoever hands a play on has to know that a word they

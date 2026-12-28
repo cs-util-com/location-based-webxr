@@ -373,3 +373,34 @@ describe("cropping a speech", () => {
     expect(withTimes(takes, back.times)).toEqual(cropped);
   });
 });
+
+// Why this test matters: a take that waits cuts the one it goes on from. Pulled
+// too near to its start, or past it, it cuts nothing any more: words that
+// nobody heard are back, and the actor says them over the new ones.
+describe("a take that waits and goes on from another", () => {
+  const pulled = (startS: number, wordS: number, kingSays: SpeechBlock[]) => {
+    const takes = [
+      take("k", "king", startS, 4, { shownS: 0.5 }),
+      take("w", "king", startS + 0.5, 1, { waits: { cutsId: "k" } }),
+    ];
+    const blocks = { k: kingSays, w: [{ fromS: wordS, toS: 1 }] };
+    const move = { speech: { takeId: "w", index: 0 }, byS: -9 };
+    const { stoppedBy, times } = moveOf(takes, blocks, move);
+    expect(stoppedBy).toBe("king");
+    const startOf = (takeId: string) =>
+      times.find((one) => one.takeId === takeId)?.to.startS;
+    return startOf("w")! - (startOf("k") ?? startS);
+  };
+
+  it.each([
+    ["its first word is short", [{ fromS: 0, toS: 0.11 }]],
+    ["it is cut before its first word", [{ fromS: 1, toS: 3 }]],
+  ])("leaves enough of that one to be cut where %s", (_, kingSays) => {
+    for (const startS of [0, 3]) {
+      // The first word at once, and after a quiet that gives way.
+      for (const wordS of [0, 0.15]) {
+        expect(pulled(startS, wordS, kingSays)).toBeCloseTo(0.3, 6);
+      }
+    }
+  });
+});
