@@ -55,8 +55,9 @@ follow yet.
   - Holding the common height up to the end makes a step of up to 2 m to the
     tracks on land. A fix has to fade on the land, so it lifts or lowers roads
     and tracks that are no part of the bridge.
-- **A pale patch lies over the tracks** at the east end of Cologne's main
-  station, about 3 by 10 m, where a track way ends. It was there before the
+- **Two pale patches lie over the tracks** at the east end of Cologne's main
+  station: a small one at the hall, and one of about 3 by 10 m where a track way
+  ends. The large one was there before the
   ends were raised, and a build of the same cells outside the app does not show
   it; the cause is not known.
 - **What stands beside a raised way behind a bridge stays down**: stairs that end

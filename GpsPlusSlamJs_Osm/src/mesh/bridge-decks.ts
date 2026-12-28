@@ -279,9 +279,11 @@ export function withBridgeDecks<T extends Ground>(
       const on = corners.map((corner) => {
         const position = frame.toLatLng(corner);
         const land = groundHeightM(position);
-        const isUp = heightAt(position) > land && corner.height > land;
-        rises ||= isUp && corner.height > land + 0.1;
-        return isUp ? corner : { ...corner, height: land };
+        if (heightAt(position) <= land) {
+          return { ...corner, height: Math.min(land, corner.height) };
+        }
+        rises ||= corner.height > land + 0.1;
+        return corner;
       });
       return rises ? [on] : [];
     });
