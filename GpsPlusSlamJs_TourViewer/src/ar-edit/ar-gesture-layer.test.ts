@@ -160,17 +160,37 @@ function setUp(search = "") {
   const down = (...at: At[]) => {
     at.forEach((p, id) => fire("pointerdown", id, p, timeMs));
   };
-  const move = (...at: At[]) => {
+  /** The fingers move, and no frame comes. */
+  const slide = (...at: At[]) => {
     at.forEach((p, id) => fire("pointermove", id, p, timeMs));
+  };
+  const move = (...at: At[]) => {
+    slide(...at);
     frame();
   };
-  const up = (...at: At[]) => {
+  /** The fingers go up, and no frame comes. */
+  const lift = (...at: At[]) => {
     at.forEach((p, id) => fire("pointerup", id, p, timeMs));
+  };
+  const up = (...at: At[]) => {
+    lift(...at);
     frame();
   };
   return {
     ...{ store, ctx, page, layer, el, root, group, stands, roots, object },
-    ...{ editPose, offers, log, say, select, frame, down, move, up },
+    ...{
+      editPose,
+      offers,
+      log,
+      say,
+      select,
+      frame,
+      down,
+      move,
+      slide,
+      lift,
+      up,
+    },
     fingers: () => selectCreatorFingers(store.getState()),
     text: (name: string) =>
       el.querySelector<HTMLElement>(`.ar-gestures-${name}`)!.textContent,
@@ -433,6 +453,32 @@ describe("a gesture that is not written", () => {
   });
 });
 
+/** A level mesh, `heightAt` an easting, as the phone's rays meet it. */
+function floorOf(
+  page: Page,
+  heightAt: (east: number) => number,
+): NonNullable<ArGestureLayerHost["surfaceAt"]> {
+  const camera = page.group.children.find(
+    (c) => c instanceof THREE.PerspectiveCamera,
+  ) as THREE.PerspectiveCamera;
+  return ({ x, y }) => {
+    const eye = camera.position;
+    const far = page.group.worldToLocal(
+      new THREE.Vector3(x, y, 0.5).unproject(camera),
+    );
+    // The higher surface is met first.
+    for (const height of [0.5, 0]) {
+      const t = (eye.y - height) / (eye.y - far.y);
+      const north = eye.x + (far.x - eye.x) * t;
+      const east = eye.z + (far.z - eye.z) * t;
+      if (t > 0 && heightAt(east) === height) {
+        return { x: east, y: height, z: -north, up: 1 };
+      }
+    }
+    return null;
+  };
+}
+
 describe("the ground", () => {
   // Why: the item would leap under the finger if the mesh found a floor in
   // the middle of a drag.
@@ -449,6 +495,30 @@ describe("the ground", () => {
     expect(asked).toHaveBeenCalled();
   });
 
+  // Why: an Undo, or the visit finding its place better, moves the item while
+  // the ground is looked for. A table's height under an item that stands
+  // beside the table now would be the plane the next finger drags it on.
+  it("is looked for from the start again where the item was moved meanwhile", () => {
+    const page = setUp();
+    const stand = page.stands.get("free-model")!;
+    stand.at[1] = 1;
+    page.take("free-model");
+    page.frame();
+    // A table 0.5 m high under the item, the floor beside it.
+    let answers = 0;
+    page.page.surfaceAt = floorOf(page, (east) => (east < -0.5 ? 0.5 : 0));
+    const inner = page.page.surfaceAt;
+    page.page.surfaceAt = (ndc) => {
+      answers += 1;
+      return inner(ndc);
+    };
+    while (answers === 0) page.frame();
+    stand.at = [4, 1, 0.6];
+    for (let i = 0; i < 16; i++) page.frame();
+    page.drag(pair(160), pair(160, 0, 700));
+    expect(stand.at[1]).toBeCloseTo(0, 2);
+  });
+
   // Why: one question is a raycast over the whole scanned mesh. All of a
   // look's in one frame would hold the picture up twice a second for as long
   // as an item is only selected.
@@ -458,22 +528,11 @@ describe("the ground", () => {
     page.take("free-model");
     page.frame();
     const asked: number[] = [];
-    // A floor under the odometry's zero, seen by every ray that looks down.
     let answers = 0;
-    page.page.surfaceAt = ({ x, y }) => {
+    const floor = floorOf(page, () => 0);
+    page.page.surfaceAt = (ndc) => {
       answers += 1;
-      const camera = page.group.children.find(
-        (c) => c instanceof THREE.PerspectiveCamera,
-      ) as THREE.PerspectiveCamera;
-      const far = page.group.worldToLocal(
-        new THREE.Vector3(x, y, 0.5).unproject(camera),
-      );
-      const eye = camera.position;
-      const t = eye.y / (eye.y - far.y);
-      if (t <= 0) return null;
-      const north = eye.x + (far.x - eye.x) * t;
-      const east = eye.z + (far.z - eye.z) * t;
-      return { x: east, y: 0, z: -north, up: 1 };
+      return floor(ndc);
     };
     for (let i = 0; i < 120; i++) {
       answers = 0;
@@ -521,6 +580,23 @@ describe("the frame times", () => {
       arVisitIndex: 1,
     });
     expect((only!.payload as { frames: number }).frames).toBeGreaterThan(5);
+  });
+
+  // Why: a phone can be slower than the fingers. Two gestures in one entry
+  // read as one long one.
+  it("of two gestures are two entries, also when no frame came between them", () => {
+    const page = setUp();
+    page.take("free-model");
+    page.drag([[206, 600]], [[206, 480]], false);
+    page.lift([206, 480]);
+    page.down([206, 600]);
+    page.slide([206, 560]);
+    page.slide([206, 520]);
+    page.frame();
+    expect(page.fingers().held).toBe(true);
+    page.up([206, 520]);
+    page.frame();
+    expect(timed(page)).toHaveLength(2);
   });
 });
 

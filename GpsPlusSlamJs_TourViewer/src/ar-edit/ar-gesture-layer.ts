@@ -19,7 +19,7 @@ import {
   selectCreatorSelected,
   selectCreatorSheet,
 } from "../creator-selection-slice.js";
-import type { ScreenPoint } from "../editor3d/gizmo-maths.js";
+import type { ScreenPoint, WorldPoint } from "../editor3d/gizmo-maths.js";
 import { STATION_PREFIX } from "../station-key.js";
 import { gestureTimed } from "../tour-authoring-actions.js";
 import {
@@ -56,6 +56,10 @@ const log = createLogger("ar-gesture-layer");
  *  over the whole mesh, one per frame while the item only rests. */
 const GROUND_EVERY_S = 0.5;
 
+/** A look at the ground begins again for an item that moved farther than
+ *  this meanwhile (m): what is under it may be another surface. */
+const SAME_SPOT_M = 0.05;
+
 /** The gestures' axes (x east, y up, z south) in the odometry's (x north,
  *  y up, z east). */
 const AXES = new Matrix4().makeRotationY(-Math.PI / 2);
@@ -69,7 +73,10 @@ interface AtHand {
   /** When its ground is looked for next, on the layer's clock. */
   groundDueS: number;
   /** A look that is on, one question per frame. */
-  search: Generator<undefined, number> | null;
+  search: {
+    readonly foot: WorldPoint;
+    readonly steps: Generator<undefined, number>;
+  } | null;
   /** It was moved: its next look is done in one frame, so that the finger
    *  that comes down next finds the ground there. */
   moved: boolean;
@@ -277,6 +284,7 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
       params,
     );
     step = next;
+    if (next.changing !== timing?.kind) endTiming();
     if (next.edit !== null) writeEdit(now, next.edit);
     if (next.tap !== null) host.select(next.tap.itemId);
     // The tap may have taken another item, or none.
@@ -364,15 +372,23 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
       return;
     }
     if (now.search === null && clockS < now.groundDueS) return;
-    now.search ??= searchGround({
-      view: () => view ?? from,
-      foot: () => now.item.foot,
-      surfaceAt: host.surfaceAt,
-      last: now.groundY,
-      maxLiftM: params.maxLiftM,
-    });
-    const { done, value } = now.search.next();
-    if (done === true) found(now, value);
+    const { foot } = now.item;
+    const begun = now.search?.foot ?? foot;
+    if (Math.hypot(foot.x - begun.x, foot.z - begun.z) > SAME_SPOT_M) {
+      now.search = null;
+    }
+    now.search ??= {
+      foot,
+      steps: searchGround({
+        view: () => view ?? from,
+        foot: () => now.item.foot,
+        surfaceAt: host.surfaceAt,
+        last: now.groundY,
+        maxLiftM: params.maxLiftM,
+      }),
+    };
+    const next = now.search.steps.next();
+    if (next.done === true) found(now, next.value);
   }
 
   function take(
