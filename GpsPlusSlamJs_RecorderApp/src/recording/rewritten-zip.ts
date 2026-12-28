@@ -123,10 +123,10 @@ async function ownFiles(
       read: async () => (await dirHandle.getFileHandle(name)).getFile(),
     })
   );
-  for (const { subdir, contribute } of parts) {
-    await contribute((path, blob) => {
+  for (const part of parts) {
+    await part.contribute((path, blob) => {
       out.push({
-        path: `${subdir}/${path}`,
+        path: `${part.subdir}/${path}`,
         read: () => Promise.resolve(blob),
       });
       return Promise.resolve();

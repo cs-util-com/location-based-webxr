@@ -21,6 +21,7 @@ import {
   RECORDING_BYTES_PER_MINUTE,
 } from '../storage/storage-space';
 import type { CompleteOutcome } from './complete-zip';
+import type { ZipToCompare } from './rewritten-zip';
 import {
   createUnfinishedSheetActions,
   LOAD_TIMEOUT_MS,
@@ -33,6 +34,7 @@ import {
   loadUnfinished,
   releaseUnfinished,
   type ReleaseOutcome,
+  type ReleaseProof,
   type UnfinishedDeps,
 } from './unfinished-recordings';
 import {
@@ -59,6 +61,14 @@ function written(over: Partial<CompleteOutcome> = {}): CompleteOutcome {
     carriedOver: true,
     ...over,
   } as CompleteOutcome;
+}
+
+/** The zip a proof shows the release. */
+function zipShownBy(proof: ReleaseProof): ZipToCompare {
+  if (proof.kind === 'accepted-loss' || typeof proof.zip !== 'object') {
+    throw new Error('the proof shows no zip');
+  }
+  return proof.zip;
 }
 
 /** The two ends of a load the test answers by hand. */
@@ -300,6 +310,7 @@ describe('unfinished sheet actions', () => {
     try {
       const file = new File(['zip'], 'a.zip');
       let hung = false;
+      let shownFile: Blob | null = null;
       const t = setup({
         complete: vi.fn(() =>
           Promise.resolve(
@@ -310,17 +321,15 @@ describe('unfinished sheet actions', () => {
             })
           )
         ),
-        release: vi.fn(async (_ref, proof): Promise<ReleaseOutcome> => {
-          if (proof.kind !== 'verified-write') throw new Error(proof.kind);
-          if (typeof proof.zip !== 'object') throw new Error('no zip');
-          const { zip } = proof;
-          expect(await zip.file()).toBe(file);
+        release: vi.fn(async (_ref: unknown, proof: ReleaseProof) => {
+          const zip = zipShownBy(proof);
+          shownFile = await zip.file();
           zip.onStep?.();
           hung = true;
           await new Promise((stopped) => {
             zip.signal?.addEventListener('abort', stopped);
           });
-          return { kind: 'refused', reason: 'not-compared' };
+          return { kind: 'refused', reason: 'not-compared' } as const;
         }),
       });
       await t.actions.refresh();
@@ -330,6 +339,7 @@ describe('unfinished sheet actions', () => {
       expect(t.card(keyA)?.phase).toBe('writing');
       await vi.advanceTimersByTimeAsync(200);
       await completing;
+      expect(shownFile).toBe(file);
       expect(t.card(keyA)?.phase).toBe('open');
     } finally {
       vi.useRealTimers();
@@ -2276,6 +2286,7 @@ describe('a finished scan frees the complete copies by itself', () => {
       expect(t.card(keyA)?.phase).toBe(freed ? 'done' : 'open');
       expect(t.card(keyA)?.zipMatch?.status).toBe('complete');
       expect(t.deps.release).toHaveBeenCalledTimes(freed ? 2 : 0);
+      const zip: unknown = expect.anything();
       expect(vi.mocked(t.deps.release).mock.calls[0]).toEqual(
         freed
           ? [
@@ -2285,7 +2296,7 @@ describe('a finished scan frees the complete copies by itself', () => {
                 identity: 'same',
                 filesChecked: images + 2,
                 filesFound: images + 2,
-                zip: expect.anything(),
+                zip,
               },
             ]
           : undefined
@@ -2484,12 +2495,10 @@ describe('the free of complete copies can be stopped and is never left waiting',
     const started = new Promise<void>((resolve) => {
       comparing = resolve;
     });
+    let shownBytes = 0;
     vi.mocked(t.deps.release).mockImplementationOnce(async (_ref, proof) => {
-      if (proof.kind !== 'matched-zip' || typeof proof.zip !== 'object') {
-        throw new Error('no zip');
-      }
-      const { zip } = proof;
-      expect((await zip.file()).size).toBeGreaterThan(0);
+      const zip = zipShownBy(proof);
+      shownBytes = (await zip.file()).size;
       zip.onStep?.();
       comparing();
       await new Promise((stopped) => {
@@ -2503,6 +2512,7 @@ describe('the free of complete copies can be stopped and is never left waiting',
     t.actions.stopFree();
     await scan;
 
+    expect(shownBytes).toBeGreaterThan(0);
     expect(t.deps.release).toHaveBeenCalledTimes(1);
     expect(t.card(keyA)).toMatchObject({ phase: 'open', notice: null });
     expect(t.card(keyB)?.phase).toBe('open');

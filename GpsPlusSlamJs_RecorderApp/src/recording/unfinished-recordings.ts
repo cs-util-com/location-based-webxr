@@ -316,6 +316,17 @@ async function refusal(
   if ((await countFolderFiles(folder)) > provenFileCount(proof)) {
     return 'grown';
   }
+  return bytesRefusal(appDir, ref, folder, proof);
+}
+
+/** Why the bytes of a zip that may have been written to a second time do not
+ *  prove it whole; null when they do, or for any other zip. */
+async function bytesRefusal(
+  appDir: FileSystemDirectoryHandle,
+  ref: SessionFolderRef,
+  folder: FileSystemDirectoryHandle,
+  proof: Exclude<ReleaseProof, { kind: 'accepted-loss' }>
+): Promise<ReleaseRefusal | null> {
   if (proof.zip === 'compared') return null;
   const kept = await keptZipOnlyEntries(appDir, ref);
   return kept.kind === 'none'
