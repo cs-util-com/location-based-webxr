@@ -47,7 +47,8 @@ Inside `mesh/` only.
    - tram: 0.08
    - roads: 0.15
    - footways, paths, cycleways, bridleways: 0.25
-   - A funicular, a monorail and stairs say nothing and are not raised.
+   - A funicular, a rack railway (`rack`), a monorail and stairs say nothing and
+     are not raised.
 
 ## Invariants & assumptions
 

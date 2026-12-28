@@ -65,11 +65,14 @@ export const isPath = ({ tags }: Way): boolean =>
 /**
  * The most a way loses per metre: sources and the sweep behind each number
  * are in `bridge-ramps.ts.md`. Undefined for a way that says nothing: a
- * funicular climbs like stairs, and a monorail's beam is no ground.
+ * funicular and a rack railway climb like stairs, and a monorail's beam is no
+ * ground.
  */
 function slopeOf(way: Way): number | undefined {
-  const { railway, highway } = way.tags;
-  if (isMonorail(way) || railway === "funicular") return undefined;
+  const { railway, highway, rack = "no" } = way.tags;
+  if (isMonorail(way) || railway === "funicular" || rack !== "no") {
+    return undefined;
+  }
   if (railway === "tram") return 0.08;
   if (highway === undefined) return 0.04;
   return PATHS.has(highway) ? 0.25 : 0.15;
