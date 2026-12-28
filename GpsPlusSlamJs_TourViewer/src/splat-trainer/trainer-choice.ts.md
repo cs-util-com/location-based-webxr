@@ -9,7 +9,7 @@ with.
 ## Public API
 
 - `trainerChoiceFrom(search) -> { trainer, gpu, pace, lost, memory,
-sharperMemory, poor, phone? }`
+sharperMemory, poor, exactPositions?, phone? }`
   - `trainer`: `practice` for exactly `trainer=practice`, `phone` for
     exactly `trainer=phone` (the real trainer with a phone's settings, on
     any device), else `gpu` (the real trainer is the default; any other value, `gpu` included,
@@ -26,6 +26,9 @@ sharperMemory, poor, phone? }`
     (`sharpermemory=<n>`), read as `lost` is.
   - `poor`: true for exactly `poor=1`: every first try of the practice run is
     not good enough.
+  - `exactPositions`: true for exactly `positions=exact`, with any trainer, else
+    absent: a sharper version first corrects where its photos were taken
+    (`line-up.ts`). Off by default while it is on trial.
   - `phone`: present only with `trainer` `phone`; the five values
     `phoneSettings` (`trainer-defaults.ts`) is made from. Each is a whole
     number written in plain digits within its range; anything else gives
@@ -51,6 +54,8 @@ sharperMemory, poor, phone? }`
   faster than its normal pace.
 - `/splat/?trainer=practice&gpu=integrated` - the built-in graphics
   warning.
+- `/splat/?positions=exact` - the real trainer, its sharper versions on corrected
+  positions; `/splat/?trainer=practice&positions=exact` shows the stage.
 - `/splat/?trainer=phone` - the real trainer with a phone's settings, on
   a computer too.
 - `/splat/?trainer=phone&steps=8000&splats=150000` - the same with
@@ -64,6 +69,6 @@ sharperMemory, poor, phone? }`
 `trainer-choice.test.ts`: the GPU trainer by default and for every value
 but the exact `practice`, the flags, and unknown values
 falling back (never NaN), the phone's values with their limits, bad input
-and their absence without `trainer=phone`, and `lost` refusing anything but a positive
+`positions` exact or absent, and their absence without `trainer=phone`, and `lost` refusing anything but a positive
 whole number; and whose settings a phone and a computer get at the plain
 address and with `trainer=phone`.

@@ -9,7 +9,7 @@ aborting it the moment the state says otherwise), and saving.
 
 ## Public API
 
-- `TrainerPageDeps` - `{ adapter, handheld?, read, plan, line, write, download,
+- `TrainerPageDeps` - `{ adapter, handheld?, linesUp?, read, plan, line, write, download,
 onSave?, keepLook? }`: the
   trainer, the recording reader (`read(file, onProgress)`, the page's is
   `readSplatInputs` with its `onProgress`), the window planner

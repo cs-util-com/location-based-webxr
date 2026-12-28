@@ -293,6 +293,12 @@ looking at and saving a splat all work on a phone and on a computer.
   is small and often not visible. A walk that came out not good enough is trained
   again instead, after a question. With `steps` of 8000 or more nothing sharper is
   offered.
+- **On trial, corrected positions:** `/splat/?positions=exact` (with `trainer=phone`
+  or without) corrects where the photos were taken, and the bend of the lens, before
+  a sharper version trains: the stage "Lining up the photos". The first version never
+  waits for it. It takes seconds to minutes, at most 3 minutes or 3 s per photo, and
+  the page tells no time left that would leave it out. Where the result cannot be
+  used the piece trains on the recorded positions, and the log says why.
 - **What a trial brings back:** "Copy log" at the top of the page copies
   what the run did as text: the settings, the graphics card, the times, the
   speed for each half minute, the sharpness, the saving and why anything
@@ -302,8 +308,9 @@ looking at and saving a splat all work on a phone and on a computer.
   two share the stored log.
 - **Without a graphics card:** `/splat/?trainer=practice` runs a
   scripted practice trainer that draws pictures instead. `memory=<n>` lets piece
-  n fail twice, `sharpermemory=<n>` its sharper version, `lost=<n>` once, and
-  `poor=1` makes the walk not good enough.
+  n fail twice, `sharpermemory=<n>` its sharper version, `lost=<n>` once,
+  `poor=1` makes the walk not good enough, and `positions=exact` shows the stage that
+  lines up the photos.
 - The code is in `src/splat-trainer/`; the settings and what each rests on
   are in `src/splat-trainer/trainer-defaults.ts.md`.
 

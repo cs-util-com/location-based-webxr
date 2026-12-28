@@ -16,7 +16,10 @@ scripted practice trainer (`fake-trainer.ts`), behind the same interface.
 inputs, recording: Blob }` (the recording file, for its photos); `attempt`
   counts every try, `timeScale` doubles when the person asks for one, and
   `lessMemory` marks the second try after a failure.
-- `TrainStage` - `loading | preparing | training | checking`: loading the
+- `LINE_UP_SHARE` - the part of a run's bar the stage `lining-up` takes, where a run
+  has it: 0.2, a guess. `LinedUpNote` and `notLinedUp(photos, why, report?)`: what is
+  told of it.
+- `TrainStage` - `loading | lining-up | preparing | training | checking`: loading the
   trainer, preparing the graphics card (photos and seeds uploaded, before
   the first step), training, and checking the result (scoring, export).
 - `TrainProgress` - `{ stage, fraction, secondsLeft | null, previewEveryS
@@ -25,7 +28,8 @@ inputs, recording: Blob }` (the recording file, for its photos); `attempt`
   `onProgress(progress)`, `onPreview(picture)`, and optionally
   `onNote(note)`.
 - `RunNote` - something the run did, for its log, sent as it happens:
-  `photos-read`, `fewer-photos` (the card cannot hold all of them), `positions-dropped`
+  `photos-read`, `fewer-photos` (the card cannot hold all of them), `lined-up` (whether a sharper version trains on corrected
+  positions, why not, and the numbers behind it), `positions-dropped`
   (the photos could not be freed from the lens, so the recorded positions are used), `library`, `seeds` (with their count), `prepared` (with the
   size the photos train at and the number of splats, each null when
   unknown), `steps` at each report, `trained` when the training ended for any
