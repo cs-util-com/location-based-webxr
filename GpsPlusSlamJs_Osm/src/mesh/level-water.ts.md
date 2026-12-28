@@ -34,7 +34,9 @@ geometry gives no polygon is skipped.
   lower: each post takes the lowest height within reach, then the highest of
   those within reach (a grey opening). A slope and a step stay as they are.
 - **The ground at a bridge's end stays.** The four posts around each end that no other
-  way of the bridge shares count as land. Many a bridge is mapped to the edge of the
+  way of the bridge shares get their own height back after the levelling, which passes
+  through them: taken as land from the start, the ends on both banks dammed a canal two
+  or three posts wide, and the water behind them stayed up to 13 m too high. Many a bridge is mapped to the edge of the
   water or beyond it: of 4,846 ends in 15 map cells 1,261 sank by more than 0.3 m, 517
   by more than 1 m and 67 by more than 3 m, and street, tracks and deck dived with
   them. Now none moves. A small mound at the abutment stays in the water.
@@ -95,7 +97,9 @@ const field = heightfieldFrom(
 
 ## Tests
 
-`level-water.test.ts` - a hump, a bridge's foot against a wide one, a mound and a cliff, a cross slope, a falling river with a weir, a
-pond, pits in the heights, a lock, the two ends of a bridge, the sea with and without its map cell, a window away from the frame's origin, the unchanged grid,
+`level-water.test.ts` - a hump, a bridge's foot against a wide one, a mound and a cliff,
+a cross slope, a falling river with a weir, a pond, pits in the heights, a lock, the two
+ends of a bridge, a canal two posts wide under two bridges, the sea with and without its
+map cell, a window away from the frame's origin, the unchanged grid,
 the coarse ring, every order of arrival, and a property: no post rises, no land
 moves but high narrow banks, and a second pass changes nothing.

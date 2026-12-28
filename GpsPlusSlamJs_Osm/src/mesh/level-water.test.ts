@@ -211,6 +211,27 @@ describe("createLevelWater", () => {
     expect(levels(raw, FRAME, all, CELLS).heights).toEqual(grid.heights);
   });
 
+  it("levels a narrow canal through the ends of its bridges", () => {
+    // TWO POSTS WIDE, it is closed from bank to bank by the posts that keep
+    // their ground there: the water behind a bridge stayed metres too high.
+    const canal = box({ natural: "water" }, [-900, -6, 900, 18]);
+    const decks = [-30, 30].map((x): OsmFeature => ({
+      type: "way",
+      id: nextId++,
+      tags: { highway: "residential", bridge: "yes" },
+      geometry: [-5, 17].map((y) => FRAME.toLatLng({ x, y })),
+    }));
+    const raw = gridOf((x) => hump(x / 2));
+    const grid = level(raw, canal, ...decks);
+    for (const y of [0, 12]) {
+      for (const x of [-48, -12, 0, 12, 48]) expect(postAt(grid, x, y)).toBe(0);
+      // THE ENDS KEEP THEIRS, in the water as on the bank.
+      for (const x of [-36, -24, 24, 36]) {
+        expect(postAt(grid, x, y)).toBe(postAt(raw, x, y));
+      }
+    }
+  });
+
   it("takes nothing for sea where no map cell is held", () => {
     // BEYOND THE LOADED MAP the nearest coast only guesses: real hills on the
     // far shore of a bay were cut down to the water until their cell came.

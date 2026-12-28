@@ -182,15 +182,13 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
       const sea = seaMask(coastOf(coast, frame), xs, ys);
       // ONLY IN A HELD CELL: beyond them the nearest coast guesses, and what
       // it takes for a hump in the sea is a real hill.
-      const mask =
-        sea?.map((isSea, i) => (isSea & held[i]!) | areas[i]!) ?? areas.slice();
-      // A BRIDGE ENDS ON LAND, also where the map has its end over the water's
-      // edge: lowered with the river, it dragged street and deck down.
-      for (const end of landEndsOf(bridges, frame)) {
-        for (const post of postsAround(xs, ys, end)) mask[post] = BRIDGE_END;
-      }
-      return mask;
+      return (
+        sea?.map((isSea, i) => (isSea & held[i]!) | areas[i]!) ?? areas.slice()
+      );
     },
+    /** The posts round the places where a bridge meets the land. */
+    endPosts: (): number[] =>
+      landEndsOf(bridges, frame).flatMap((end) => postsAround(xs, ys, end)),
   };
 }
 
@@ -228,6 +226,13 @@ export function createLevelWater(): LevelWater {
         if (height < PIT_M) mask[i] = 0;
       });
       const heights = opened(grid.heights, mask, marks.offsets);
+      // A BRIDGE ENDS ON LAND, also where the map has its end over the water's
+      // edge: lowered with the river, it dragged street and deck down. PUT BACK
+      // AFTERWARDS: as land from the start, two ends dammed a narrow canal.
+      for (const post of marks.endPosts()) {
+        heights[post] = grid.heights[post]!;
+        mask[post] = BRIDGE_END;
+      }
       cutFeet(heights, mask, marks.offsets);
       const isSame = heights.every((height, i) => height === grid.heights[i]);
       last = { from: grid, to: isSame ? grid : { ...grid, heights } };
