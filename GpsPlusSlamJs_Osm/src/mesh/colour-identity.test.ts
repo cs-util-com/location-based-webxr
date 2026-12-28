@@ -6,7 +6,7 @@ import { parseOverpassJson } from "../model/overpass-parser.js";
 import { buildCity, type City, type CityOptions } from "./city.js";
 import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
 import type { MeshChunk } from "./chunk-meshes.js";
-import { enuFrameAt } from "./enu.js";
+import { nominalFrameAt } from "./enu.js";
 
 /**
  * WHY THIS TEST MATTERS. It is the guard that every consumer which builds a
@@ -23,6 +23,11 @@ import { enuFrameAt } from "./enu.js";
  * buildings digest by construction. Off, the city draws the buildings it
  * drew when the digests were recorded, which is what this test guards; the
  * roofs themselves are held by `site-invented-roofs.test.ts`.
+ *
+ * THE FRAME IS THE ONE THEY WERE RECORDED IN (`nominalFrameAt`). A digest reads
+ * the colours chunk by chunk, and a few buildings at a chunk's edge change
+ * chunks with the length of a metre; in this frame a red is a colour and never
+ * the ruler.
  *
  * The options mirror the Globe's call (`globe-city-worker-core.ts`: roads on)
  * and no `withinM` (everything kept, the widest coverage), under both
@@ -241,13 +246,13 @@ describe("city colours without a scheme are byte-identical to before schemes", (
   for (const id of SITES) {
     const site = loadSite(id);
     const features = parseOverpassJson(site.payload).features;
-    const ground = { frame: enuFrameAt(site.centre) };
+    const ground = { frame: nominalFrameAt(site.centre) };
     for (const palette of ["seeded", "class"] as const) {
       it(`${id}, ${palette} palette`, () => {
         const city = buildCity(features, ground, {
           window: site.bbox,
-          // Off reproduces the roads before zebras, pedestrian areas and tracks:
-          // what this identity guards changed deliberately with them.
+          // The goldens hold the plain roads only: no zebras, pedestrian areas
+          // or tracks.
           roads: { markings: false, tracks: false },
           inventedRoofs: false,
           palette,
@@ -258,8 +263,8 @@ describe("city colours without a scheme are byte-identical to before schemes", (
       it(`${id}, ${palette} palette, the default scheme passed explicitly`, () => {
         const city = buildCity(features, ground, {
           window: site.bbox,
-          // Off reproduces the roads before zebras, pedestrian areas and tracks:
-          // what this identity guards changed deliberately with them.
+          // The goldens hold the plain roads only: no zebras, pedestrian areas
+          // or tracks.
           roads: { markings: false, tracks: false },
           inventedRoofs: false,
           palette,
@@ -278,7 +283,7 @@ describe("city colours without a scheme are byte-identical to before schemes", (
     const site = loadSite(id);
     const city = buildCity(
       parseOverpassJson(site.payload).features,
-      { frame: enuFrameAt(site.centre) },
+      { frame: nominalFrameAt(site.centre) },
       {
         window: site.bbox,
         roads: { markings: false, tracks: false },

@@ -23,9 +23,10 @@ import { toGeometry, type OsmGeometry } from "../model/osm-geometry.js";
 import type { Bbox } from "../spatial/clip.js";
 import { containsPoint, type PlanarPoint } from "../spatial/point-in-ring.js";
 import {
-  ENU_METRES_PER_DEG_LAT,
-  ENU_METRES_PER_DEG_LNG_EQUATOR,
+  NOMINAL_METRES_PER_DEG_LAT,
+  NOMINAL_METRES_PER_DEG_LNG_EQUATOR,
   enuFrameAt,
+  nominalFrameAt,
   type EnuFrame,
   type EnuPoint,
 } from "./enu.js";
@@ -139,12 +140,12 @@ export function* woodGridSpots(
   const box = boxOf(rings);
   if (box === undefined) return;
   const stepM = 1 / Math.sqrt(densityPerM2);
-  const dLat = stepM / ENU_METRES_PER_DEG_LAT;
+  const dLat = stepM / NOMINAL_METRES_PER_DEG_LAT;
   for (let j = Math.floor(box.south / dLat); j * dLat <= box.north; j++) {
     const rowLat = (j + 0.5) * dLat;
     const cosLat = Math.cos((rowLat * Math.PI) / 180);
     if (!(cosLat > 1e-9)) continue;
-    const dLng = stepM / (ENU_METRES_PER_DEG_LNG_EQUATOR * cosLat);
+    const dLng = stepM / (NOMINAL_METRES_PER_DEG_LNG_EQUATOR * cosLat);
     for (let i = Math.floor(box.west / dLng); i * dLng <= box.east; i++) {
       const cell = `${i}:${j}`;
       if (taken.has(cell)) continue;
@@ -175,7 +176,7 @@ export function* orchardGridSpots(
   const outer = rings[0];
   const first = outer?.[0];
   if (outer === undefined || first === undefined || outer.length < 3) return;
-  const local = enuFrameAt(first);
+  const local = nominalFrameAt(first);
   const { cos, sin } = longestEdgeDirection(outer.map((p) => local.toEnu(p)));
   // The clipped rings bound the loop: an orchard is rarely cut by the
   // window, but a box of a cut one would iterate cells nothing can use.
@@ -248,7 +249,7 @@ export function* treeRowSpots(
   for (const [l, line] of lines.entries()) {
     const first = line[0];
     if (first === undefined) continue;
-    const local = enuFrameAt(first);
+    const local = nominalFrameAt(first);
     const points = line.map((p) => local.toEnu(p));
     let next = spacingM / 2;
     let walked = 0;

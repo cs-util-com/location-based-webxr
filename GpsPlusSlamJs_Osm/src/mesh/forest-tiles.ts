@@ -46,7 +46,7 @@ import { FETCH_RES } from "../spatial/resolutions.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { isBuilding, isBuildingPart } from "./building-heights.js";
 import { isTallStructure, tallStructureHeightM } from "./tall-structures.js";
-import { ENU_METRES_PER_DEG_LAT, enuFrameAt, type EnuFrame } from "./enu.js";
+import { enuFrameAt, type EnuFrame } from "./enu.js";
 import {
   forestTreeCount,
   decodeForestTree,
@@ -282,7 +282,8 @@ export function forestTilesAround(centre: LatLng, radiusM: number): string[] {
   }
   const own = tileIndex(centre.lat, centre.lng);
   const frame = enuFrameAt(centre);
-  const dLat = radiusM / ENU_METRES_PER_DEG_LAT;
+  // By the frame's own ruler, or a row at the very edge of the radius is missed.
+  const dLat = radiusM / metresPerDegreeAt(centre.lat).north;
   const north = tileIndex(Math.min(centre.lat + dLat, MERCATOR_MAX_LAT), 0).y;
   const south = tileIndex(Math.max(centre.lat - dLat, -MERCATOR_MAX_LAT), 0).y;
   // Where a degree of longitude is shortest within the radius.
@@ -377,25 +378,27 @@ export function forestTileFetchCells(key: string): string[] {
 
 /**
  * Where a tile's frame lies in `frame`: a tree stored at (x, y) stands at
- * `(x * xScale + offsetX, y + offsetY)`. Exact for `enuFrameAt` frames, whose
- * east scale is fixed at the origin's latitude; without `xScale` a frame 5 km
+ * `(x * xScale + offsetX, y * yScale + offsetY)`. Exact for `enuFrameAt` frames,
+ * whose scales are fixed at the origin's latitude; without `xScale` a frame 5 km
  * north of a tile at 50 deg N would misplace its edge trees by about 18 cm.
+ * Without `yScale` it is about 2 mm, so the renderer leaves that one out.
  */
 export function forestTileTransform(
   key: string,
   frame: EnuFrame,
-): { offsetX: number; offsetY: number; xScale: number } {
+): { offsetX: number; offsetY: number; xScale: number; yScale: number } {
   const centre = forestTileCentre(key);
   // Shifted by whole turns to the side nearest the frame, as the columns of
   // `forestTilesAround` wrap: a tile across the antimeridian is next door.
   const shift = Math.round((frame.origin.lng - centre.lng) / 360) * 360;
   const offset = frame.toEnu({ lat: centre.lat, lng: centre.lng + shift });
+  const here = metresPerDegreeAt(centre.lat);
+  const there = metresPerDegreeAt(frame.origin.lat);
   return {
     offsetX: offset.x,
     offsetY: offset.y,
-    xScale:
-      Math.cos((frame.origin.lat * Math.PI) / 180) /
-      Math.cos((centre.lat * Math.PI) / 180),
+    xScale: there.east / here.east,
+    yScale: there.north / here.north,
   };
 }
 

@@ -29,6 +29,9 @@
  *   change of its own: a crash midway leaves the later files, as a
  *   directory emptied entry by entry does.
  *
+ * - `beforeChange` runs right before each change lands, so a test may copy the
+ *   disk as a crash at that moment leaves it.
+ *
  * `log` lists every change that landed, in order (`put <key>`,
  * `remove <key>`, `clear`), so a test can see which file a page wrote
  * first. `refused` lists every write a fault above refused (not the
@@ -78,6 +81,10 @@ export interface MemoryDraftStores {
   failReadsOf: RegExp | null;
   /** Runs before each write lands. */
   beforePut: ((key: string) => Promise<void>) | null;
+  /** `memoryDraftOps` of this browser alone, for tests that run at once. */
+  ops: number;
+  /** Runs right before each change lands. */
+  beforeChange: (() => void) | null;
   /** Blobs read back fail once their entry is removed or replaced. */
   snapshotBlobs: boolean;
   /** The tab closes after this many more changes landed (null: never). */
@@ -97,6 +104,11 @@ let opsSoFar = 0;
 /** What a `settle` watches: changes while any memory store is busy. */
 export function memoryDraftOps(): number {
   return opsSoFar;
+}
+
+function counted(browser: MemoryDraftStores): void {
+  opsSoFar += 1;
+  browser.ops += 1;
 }
 
 /** A Blob whose reads fail once `alive()` is false, as a File read from
@@ -152,7 +164,7 @@ function storeOver(
   held: ((ok: boolean) => void)[],
 ): DraftFileStore {
   const read = (k: string): Blob | string | undefined => {
-    opsSoFar += 1;
+    counted(browser);
     if (browser.failReadsOf?.test(k) === true) {
       throw new DOMException("the read failed", "NotReadableError");
     }
@@ -165,6 +177,7 @@ function storeOver(
       if (browser.crashAfter <= 0) return false;
       browser.crashAfter -= 1;
     }
+    browser.beforeChange?.();
     browser.log.push(entry);
     return true;
   };
@@ -172,7 +185,7 @@ function storeOver(
     const bytes = data instanceof SnapshotBlob ? data.stored() : data;
     if (bytes === null || !changes(`put ${k}`)) return false;
     files.set(k, bytes);
-    opsSoFar += 1;
+    counted(browser);
     return true;
   };
   const write = (k: string, data: Blob | string): Promise<boolean> => {
@@ -196,7 +209,7 @@ function storeOver(
   };
   return {
     put: async (k, data) => {
-      opsSoFar += 1;
+      counted(browser);
       const before = browser.beforePut;
       if (before !== null) await before(k);
       return write(k, data as Blob | string);
@@ -205,7 +218,7 @@ function storeOver(
       if (browser.failRemoveOf.has(k)) {
         return Promise.reject(new Error("the removal failed"));
       }
-      opsSoFar += 1;
+      counted(browser);
       const lands = (): void => {
         if (changes(`remove ${k}`)) files.delete(k);
       };
@@ -234,11 +247,11 @@ function storeOver(
         : blob;
     },
     keys: () => {
-      opsSoFar += 1;
+      counted(browser);
       return Promise.resolve([...files.keys()]);
     },
     clear: () => {
-      opsSoFar += 1;
+      counted(browser);
       if (browser.crashAfter === null) {
         if (changes("clear")) files.clear();
         return Promise.resolve();
@@ -280,12 +293,14 @@ export function memoryDraftStores(): MemoryDraftStores {
     unreadable: new Set(),
     failReadsOf: null,
     beforePut: null,
+    beforeChange: null,
+    ops: 0,
     snapshotBlobs: false,
     crashAfter: null,
     log: [],
     refused: [],
     open: (key) => {
-      opsSoFar += 1;
+      counted(browser);
       browser.opened.push(key);
       const files = spaces.get(key) ?? new Map<string, Blob | string>();
       spaces.set(key, files);

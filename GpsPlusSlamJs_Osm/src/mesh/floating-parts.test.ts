@@ -11,7 +11,7 @@ import { CORPUS_SITES } from "../places/sites.js";
 import {
   bases,
   box,
-  DEG_PER_METRE,
+  DEG_PER_METRE_EAST,
   OUTLINE,
   part,
   PLOT,
@@ -138,7 +138,7 @@ describe("a block whose lower part is not there", () => {
       tags: { "building:part": "yes", height: "150" },
       geometry: [
         { lat: 0, lng: 0 },
-        { lat: 0, lng: 40 * DEG_PER_METRE },
+        { lat: 0, lng: 40 * DEG_PER_METRE_EAST },
       ],
     };
     const drawn = bases([OUTLINE, broken, part(2, 150, 200, PLOT)]);
@@ -269,7 +269,7 @@ describe("a block whose lower part is not there", () => {
     const cellEdge = 20;
     const reaches = (f: OsmFeature) =>
       f.type === "way" &&
-      f.geometry.some((p) => p.lng < cellEdge * DEG_PER_METRE);
+      f.geometry.some((p) => p.lng < cellEdge * DEG_PER_METRE_EAST);
     const inCell = [outline, block, ...columns].filter(reaches);
     expect(inCell).toEqual([outline, block]);
     expect(bases(inCell)).toEqual({ "way/2": 0 });

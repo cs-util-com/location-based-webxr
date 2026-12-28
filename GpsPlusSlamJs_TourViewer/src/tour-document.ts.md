@@ -248,7 +248,12 @@ rerun?, what, newStationIds? })` - a draft's work,
   the written tour lacks is skipped); each deleted station no restored
   object names goes (a written one joins `deletedStations`); and the stations
   follow the recorded `order`, those it does not name after them (no
-  order: the opened file's, then the added ones). Stations the record does
+  order: the opened file's, then the added ones). An item the draft holds
+  both free and in a story (a tab closed inside its move) stays in the story
+  alone: the free one goes like one of the draft's deletions, since no file
+  may hold an id twice. That is asked after the deleted stations went, so an
+  item moved out of a story whose station was then deleted stays. Stations the
+  record does
   not name keep the opened file's version, title and all. The ids of
   `handMadeStations` the restored tour carries join `handMade`.
   A record without these fields (written before stations were kept
@@ -267,6 +272,10 @@ appliedDeletions, stationsAtStart, inPlaceAt? })`, `saveEnded({ generation, erro
     history position of the view the save's snapshot took) becomes
     `save.inPlaceAt`; without it (a download, the phone's Finish) that is
     null.
+  - Known limit: an item placed here and moved into a story while the write
+    ran is in the written file free, and no deletion says that it left. The
+    document then holds it twice, which no save can write (pinned as an
+    expected failure in `draft-shared-behaviour.test.ts`).
 - The page's save slot (the desktop page, `editor/edit-main.ts`):
   `saveClaimed({ by })` (it also takes a due `resave` on: a save claimed
   after a step writes the document as it stands then, or says why it could
@@ -727,6 +736,8 @@ hosted` for a Finish, `hosted` for the draft), `hostedLevelTexts(state)`
   least one station) or null.
 - `documentFrames(state)` - every frame the next write carries, whole and
   in its order: what the record below is cut from.
+- `storyItemIds(state)` - the ids of every item in a story of the document's
+  stations.
 - `recordedFrames(state)`, `recordedOrder(state)` and
   `stationsGoneSinceOpen(state)` - what the draft's settings record keeps
   when `framesRecorded`, measured against the tour as opened (a download

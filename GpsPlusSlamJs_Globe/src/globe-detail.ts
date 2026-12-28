@@ -12,14 +12,6 @@ import * as THREE from "three";
 import { smoothstep } from "./globe-camera.js";
 
 export const GLOBE_DETAIL = Object.freeze({
-  /**
-   * The lab's ENU frame (the Osm library's `enuFrameAt`): metres a degree
-   * of latitude, and of longitude at the equator (times cos(lat)). The AR
-   * core's numbers; they must equal the frame's or the detail slides
-   * against the region it was baked for.
-   */
-  metresPerDegLat: 39_940_652.7422 / 360,
-  metresPerDegLngEquator: 40_075_016.6856 / 360,
   /** The detail fades out from this share of the drawn half extent. */
   fadeFrom: 0.9,
 });
@@ -30,6 +22,12 @@ export interface GlobeDetailGrid {
   readonly side: number;
   readonly extentM: number;
   readonly halfM: number;
+  /**
+   * The ruler of the frame the grid was baked in, metres per degree at its
+   * centre (the Osm library's `metresPerDegreeAt`, which its `enuFrameAt`
+   * uses). The grid brings it, so the detail cannot slide against its region.
+   */
+  readonly metresPerDegree: { readonly north: number; readonly east: number };
 }
 
 /** The uniforms every relief tile's shader shares. */
@@ -40,6 +38,8 @@ export interface GlobeDetailUniforms {
   /** (centre latitude, centre longitude in degrees, extentM, side). */
   readonly uDetailRegion: { value: THREE.Vector4 };
   readonly uDetailHalfM: { value: number };
+  /** The grid's metres per degree of longitude (x) and latitude (y). */
+  readonly uDetailMetresPerDeg: { value: THREE.Vector2 };
 }
 
 /**
@@ -53,15 +53,12 @@ export function detailPlace(
   latDeg: number,
   lngDeg: number,
   centre: { lat: number; lng: number },
-  grid: { side: number; extentM: number; halfM: number },
+  grid: Omit<GlobeDetailGrid, "ratio">,
 ): { u: number; v: number; fade: number } {
   let dLng = lngDeg - centre.lng;
   dLng -= 360 * Math.floor((dLng + 180) / 360);
-  const x =
-    dLng *
-    Math.cos(centre.lat * THREE.MathUtils.DEG2RAD) *
-    GLOBE_DETAIL.metresPerDegLngEquator;
-  const y = (latDeg - centre.lat) * GLOBE_DETAIL.metresPerDegLat;
+  const x = dLng * grid.metresPerDegree.east;
+  const y = (latDeg - centre.lat) * grid.metresPerDegree.north;
   const spacing = (2 * grid.extentM) / (grid.side - 1);
   const edge = Math.max(Math.abs(x), Math.abs(y));
   return {
@@ -107,6 +104,7 @@ export function createGlobeDetailUniforms(): GlobeDetailUniforms {
     uDetailOn: { value: 0 },
     uDetailRegion: { value: new THREE.Vector4(0, 0, 1, 2) },
     uDetailHalfM: { value: 1 },
+    uDetailMetresPerDeg: { value: new THREE.Vector2(1, 1) },
   };
 }
 
@@ -114,7 +112,8 @@ export function createGlobeDetailUniforms(): GlobeDetailUniforms {
  * Sets the grid the relief's tiles read (a half-float red texture, row 0
  * south, linearly filtered as the lab's is) at `centre`, or switches the
  * detail off for null. The previous texture is disposed. RangeError when
- * the grid does not hold `side`^2 factors or its sizes are not positive.
+ * the grid does not hold `side`^2 factors or its sizes or its metres per
+ * degree are not positive.
  */
 export function setGlobeDetail(
   uniforms: GlobeDetailUniforms,
@@ -125,10 +124,11 @@ export function setGlobeDetail(
     if (
       !(Number.isInteger(grid.side) && grid.side >= 2) ||
       grid.ratio.length !== grid.side * grid.side ||
-      !(grid.extentM > 0 && grid.halfM > 0)
+      !(grid.extentM > 0 && grid.halfM > 0) ||
+      !(grid.metresPerDegree.north > 0 && grid.metresPerDegree.east > 0)
     ) {
       throw new RangeError(
-        `a detail grid needs side^2 factors and positive extents, got ${grid.ratio.length} for side ${grid.side}`,
+        `a detail grid needs side^2 factors, positive extents and metres per degree, got ${grid.ratio.length} for side ${grid.side}`,
       );
     }
   }
@@ -146,6 +146,10 @@ export function setGlobeDetail(
     grid.side,
   );
   uniforms.uDetailHalfM.value = grid.halfM;
+  uniforms.uDetailMetresPerDeg.value.set(
+    grid.metresPerDegree.east,
+    grid.metresPerDegree.north,
+  );
   uniforms.uDetailOn.value = 1;
 }
 
@@ -154,7 +158,8 @@ export const DETAIL_DECLARATIONS = /* glsl */ `
 uniform sampler2D uDetail;
 uniform float uDetailOn;
 uniform vec4 uDetailRegion;
-uniform float uDetailHalfM;`;
+uniform float uDetailHalfM;
+uniform vec2 uDetailMetresPerDeg;`;
 
 /**
  * After `#include <map_fragment>` (the imagery in `diffuseColor`, linear):
@@ -167,7 +172,7 @@ export const DETAIL_FRAGMENT = /* glsl */ `
   float detailLat = degrees( asin( clamp( detailN.z, -1.0, 1.0 ) ) );
   float detailLng = degrees( atan( detailN.y, detailN.x ) ) - uDetailRegion.y;
   detailLng -= 360.0 * floor( ( detailLng + 180.0 ) / 360.0 );
-  vec2 detailEnu = vec2( detailLng * cos( radians( uDetailRegion.x ) ) * ${GLOBE_DETAIL.metresPerDegLngEquator.toFixed(4)}, ( detailLat - uDetailRegion.x ) * ${GLOBE_DETAIL.metresPerDegLat.toFixed(4)} );
+  vec2 detailEnu = vec2( detailLng, detailLat - uDetailRegion.x ) * uDetailMetresPerDeg;
   float detailSpacing = 2.0 * uDetailRegion.z / ( uDetailRegion.w - 1.0 );
   vec2 detailUv = ( ( detailEnu + uDetailRegion.z ) / detailSpacing + 0.5 ) / uDetailRegion.w;
   float detailEdge = max( abs( detailEnu.x ), abs( detailEnu.y ) );

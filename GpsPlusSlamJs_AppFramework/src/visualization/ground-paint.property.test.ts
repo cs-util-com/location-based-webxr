@@ -8,6 +8,7 @@
  * re-anchors or at the period's wrap, and the sun term only exaggerates
  * relief (flat ground keeps its colour at every sun elevation).
  */
+import { metersPerDegreeAt } from 'gps-plus-slam-js';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -25,22 +26,21 @@ type LatLng = { lat: number; lng: number };
 /**
  * A local equirectangular ENU frame, the same arithmetic as the Osm
  * package's `enuFrameAt` (this package cannot import that one): the
- * longitude scale is the cosine of the ORIGIN's latitude, fixed per frame.
+ * metres per degree are the ellipsoid's at the ORIGIN, fixed per frame.
  */
-const M_LAT = 39_940_652.7422 / 360;
-const M_LNG_EQ = 40_075_016.6856 / 360;
 function enuFrame(origin: LatLng) {
-  const mLng = M_LNG_EQ * Math.cos((origin.lat * Math.PI) / 180);
+  const { north: mLat, east: mLng } = metersPerDegreeAt(origin.lat);
   return {
     origin,
+    mLat,
     mLng,
     toEnu: (p: LatLng) => ({
       x: (p.lng - origin.lng) * mLng,
-      y: (p.lat - origin.lat) * M_LAT,
+      y: (p.lat - origin.lat) * mLat,
     }),
     toLatLng: (e: number, n: number): LatLng => ({
       lng: origin.lng + e / mLng,
-      lat: origin.lat + n / M_LAT,
+      lat: origin.lat + n / mLat,
     }),
   };
 }
@@ -156,12 +156,17 @@ describe('the noise plane', () => {
     const [e2, n2] = offsetFor(second);
     const dx = wrapHalf(s2.x + e2 - (s1.x + e1));
     const dy = wrapHalf(s2.y + n2 - (s1.y + n1));
-    // The residual: the current frame's longitude scale against the first's.
-    const bound = Math.abs(s2.x) * Math.abs(1 - f1.mLng / f2.mLng) + 1e-6;
-    if (Math.abs(dx) > bound || Math.abs(dy) > 1e-6) return false;
+    // The residual: the current frame's scales against the first's. North it is
+    // about 1 mm at 100 m, as a degree of latitude grows towards the poles.
+    const east = Math.abs(s2.x) * Math.abs(1 - f1.mLng / f2.mLng) + 1e-6;
+    const north = Math.abs(s2.y) * Math.abs(1 - f1.mLat / f2.mLat) + 1e-6;
+    if (Math.abs(dx) > east || Math.abs(dy) > north) return false;
     const a = groundPaintFactor(s1.x, -s1.y, 0, UP, UP, { offset: [e1, n1] });
     const b = groundPaintFactor(s2.x, -s2.y, 0, UP, UP, { offset: [e2, n2] });
-    return Math.abs(a - b) <= gradientBound(GROUND_PAINT.amplitude) * bound;
+    return (
+      Math.abs(a - b) <=
+      gradientBound(GROUND_PAINT.amplitude) * Math.hypot(east, north)
+    );
   }
 
   /** The property over origins up to 5 km apart and points within 100 m. */
@@ -204,7 +209,7 @@ describe('the noise plane', () => {
     const ownCosine = (o: LatLng): readonly [number, number] => {
       const mod = (v: number) =>
         ((v % PAINT_PERIOD_M) + PAINT_PERIOD_M) % PAINT_PERIOD_M;
-      return [mod(o.lng * enuFrame(o).mLng), mod(o.lat * M_LAT)];
+      return [mod(o.lng * enuFrame(o).mLng), mod(o.lat * enuFrame(o).mLat)];
     };
     expect(fc.check(reanchor(() => ownCosine)).failed).toBe(true);
     // The worked case: 5 km north at 51 N, 7 E jumps by about 470 m.

@@ -16,16 +16,31 @@ import {
 } from "./draft-persistence.js";
 
 /** The writes a page's draft offers its object actions; each resolves
- *  whether it landed (`forgetObject` reports nothing). */
+ *  whether it landed (`forgetObject` reports nothing). `after` is a write
+ *  issued before it that must have ended first, landed or not: a draft with
+ *  a queue per file waits for it, one with a single queue has it already. */
 export interface DraftObjectWrites {
   /** An edit, a move or a placement: the record, with its base. */
-  readonly saveObject: (object: TourObject, blob?: Blob) => Promise<boolean>;
+  readonly saveObject: (
+    object: TourObject,
+    blob?: Blob,
+    after?: Promise<unknown>,
+  ) => Promise<boolean>;
   /** A deletion's tombstone (it removes the record too). */
-  readonly saveDeletion: (id: string) => Promise<boolean>;
+  readonly saveDeletion: (
+    id: string,
+    after?: Promise<unknown>,
+  ) => Promise<boolean>;
   /** Take a deletion back (an Undo). */
-  readonly forgetDeletion: (id: string) => Promise<boolean>;
+  readonly forgetDeletion: (
+    id: string,
+    after?: Promise<unknown>,
+  ) => Promise<boolean>;
   /** Drop a record only this device had. */
-  readonly forgetObject: (id: string) => Promise<void>;
+  readonly forgetObject: (
+    id: string,
+    after?: Promise<unknown>,
+  ) => Promise<void>;
 }
 
 /**

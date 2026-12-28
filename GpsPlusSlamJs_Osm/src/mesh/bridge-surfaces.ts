@@ -475,21 +475,51 @@ const isFar = (a: EnuPoint, b: EnuPoint, p: EnuPoint, reach: number) =>
   Math.min(a.y, b.y) - p.y > reach ||
   p.y - Math.max(a.y, b.y) > reach;
 
-/** The nearest point of `lines` to `p`; the higher of two equally near. */
+/**
+ * Two points whose distances differ by less than this are equally near, metres.
+ * Far above the rounding of a frame (about 1e-9), and so small that points a
+ * few millimetres along a deck, nearly as near as its foot point, do not count.
+ */
+const EQUALLY_NEAR_M = 1e-6;
+
+interface Candidate {
+  readonly away: number;
+  readonly on: OnSegment;
+}
+
+/** The highest of the points that are as near as the `nearest` one. */
+function highestOfNearest(
+  close: readonly Candidate[],
+  nearest: number,
+): OnSegment | undefined {
+  let found: OnSegment | undefined;
+  for (const { away, on } of close) {
+    if (away > nearest + EQUALLY_NEAR_M) continue;
+    if (!found || heightOn(on) > heightOn(found)) found = on;
+  }
+  return found;
+}
+
+/**
+ * The nearest point of `lines` to `p`; THE HIGHER of those equally near, so
+ * neither their order nor the rounding of the frame decides.
+ */
 export function nearestOn(
   lines: readonly DeckLine[],
   p: EnuPoint,
   reach: number,
 ): OnSegment | undefined {
-  let nearest = reach;
-  let found: OnSegment | undefined;
+  let nearest = Infinity;
+  // Every point that was equally near or nearer when its turn came.
+  const close: Candidate[] = [];
   for (const line of lines) {
-    if (!isNear(line, p, nearest)) continue;
+    if (!isNear(line, p, Math.min(reach, nearest + EQUALLY_NEAR_M))) continue;
     for (const segment of line.segments) {
       const a = segment[0].p;
       const b = segment[1].p;
+      const limit = Math.min(reach, nearest + EQUALLY_NEAR_M);
       // SEGMENTS TOO FAR FIRST: this runs for every point of every surface.
-      if (isFar(a, b, p, nearest)) continue;
+      if (isFar(a, b, p, limit)) continue;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const square = dx * dx + dy * dy || 1;
@@ -498,15 +528,10 @@ export function nearestOn(
       const x = a.x + dx * t;
       const y = a.y + dy * t;
       const away = Math.sqrt((x - p.x) ** 2 + (y - p.y) ** 2);
-      if (away > nearest) continue;
-      const one = { p: { x, y }, segment, t };
-      // SO THEIR ORDER does not decide.
-      if (away === nearest && found && heightOn(found) >= heightOn(one)) {
-        continue;
-      }
-      nearest = away;
-      found = one;
+      if (away > limit) continue;
+      nearest = Math.min(nearest, away);
+      close.push({ away, on: { p: { x, y }, segment, t } });
     }
   }
-  return found;
+  return highestOfNearest(close, nearest);
 }

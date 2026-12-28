@@ -3155,7 +3155,20 @@ void main() {
           ratio[r * side + c] = x > 0 ? eastFactor : 1;
         }
       }
-      terrain.setDetail({ ratio, side, extentM, halfM: extentM }, target);
+      // Rounded metres per degree: only the step at the target itself counts,
+      // and the exact ones would bring the Osm library into the boot graph.
+      const north = 111_000;
+      const east = north * Math.cos(target.lat * DEG);
+      terrain.setDetail(
+        {
+          ratio,
+          side,
+          extentM,
+          halfM: extentM,
+          metresPerDegree: { north, east },
+        },
+        target,
+      );
       return target;
     },
     /**

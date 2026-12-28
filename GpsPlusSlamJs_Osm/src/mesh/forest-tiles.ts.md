@@ -25,9 +25,11 @@ rowSpacingM: 8, roadMarginM: 1 }`.
   change the tile touches it (`forest-feature-index.ts` picks by it).
 - `forestTileFetchCells(key) → sorted H3 res-7 cells` overlapping the box
   grown by `FOREST_EXCLUSION_REACH_M` (polygon overlap).
-- `forestTileTransform(key, frame) → { offsetX, offsetY, xScale }`: a tree
-  stored at (x, y) stands at `(x * xScale + offsetX, y + offsetY)` in
-  `frame`; `xScale = cos(frameLat) / cos(tileLat)`. The tile's centre is
+- `forestTileTransform(key, frame) → { offsetX, offsetY, xScale, yScale }`: a tree
+  stored at (x, y) stands at `(x * xScale + offsetX, y * yScale + offsetY)` in
+  `frame`; the scales are the metres per degree at the
+  frame's origin over those at the tile's centre. The renderer leaves `yScale`
+  out: about 2 mm for a frame 5 km away. The tile's centre is
   shifted by whole turns to the side nearest the frame, so a tile across the
   antimeridian lies next door.
 - `forestTileCacheKey(key, options, generations) → string`: the key, every
@@ -138,7 +140,7 @@ const result = buildForestTile(forestTileKey(lat, lng), {
 });
 if (result.status === "ok") {
   const t = forestTileTransform(result.tile.key, sceneFrame);
-  // tree (x, y) is at (x * t.xScale + t.offsetX, y + t.offsetY)
+  // tree (x, y) is at (x * t.xScale + t.offsetX, y * t.yScale + t.offsetY)
 }
 ```
 

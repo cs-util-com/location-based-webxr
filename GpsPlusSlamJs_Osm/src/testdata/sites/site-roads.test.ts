@@ -44,19 +44,19 @@ describe("road triangles on the O3 scenes", () => {
 /**
  * WHY THESE TESTS MATTER. Zebras and pedestrian areas are drawn from the map alone,
  * so their counts on the O3 scenes are what the port is held to: Park Slope's 1,089
- * stripes are O3's number exactly; Meggen's 111 against O3's 109 is UNEXPLAINED:
+ * stripes are O3's number exactly; Meggen's 112 against O3's 109 is UNEXPLAINED:
  * the two lone island nodes (`crossing:island`) draw 6 stripes each here, and
- * taking O3's rank-first choice of the carrying road (tried 2026-11-11) still gives
- * 111; Heidelberg's four squares are the ones the O3 street camera stands on. Swept
- * (2026-11-11): pitch 0.8 / 1 / 1.2 m gives Park Slope 1,375 / 1,089 / 904 stripes,
- * Meggen 139 / 111 / 91; cutting at 12 / 24 / 48 m or not at all gives Heidelberg's
+ * O3's rank-first choice of the carrying road gives the same 112;
+ * Heidelberg's four squares are the ones the O3 street camera stands on. Swept:
+ * pitch 0.8 / 1 / 1.2 m gives Park Slope 1,375 / 1,089 / 904 stripes,
+ * Meggen 140 / 112 / 91; cutting at 12 / 24 / 48 m or not at all gives Heidelberg's
  * areas 1,275 / 639 / 391 / 171 triangles (Reuss's 28 areas: 2,885 at 12 m). The
  * terrain's own 12 m is the default (every vertex on a post cell), the cost the
  * sweep names.
  */
 const MARKINGS: Record<string, { stripes: number; areas: number }> = {
   "heidelberg-altstadt": { stripes: 6, areas: 4 },
-  "lucerne-meggen": { stripes: 111, areas: 0 },
+  "lucerne-meggen": { stripes: 112, areas: 0 },
   "nyc-park-slope": { stripes: 1089, areas: 0 },
 };
 

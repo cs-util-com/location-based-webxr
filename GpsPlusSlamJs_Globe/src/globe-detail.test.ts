@@ -4,7 +4,7 @@
  * light factors the lab computes over its region. The shader finds a
  * fragment's place in that grid from its geodetic normal; the lab placed
  * its posts with an equirectangular frame at the region's centre
- * (`enuFrameAt`, the AR core's metres a degree). A different mapping would shift the
+ * (`enuFrameAt`), whose metres per degree the grid brings. A different mapping would shift the
  * detail against the relief by kilometres at the region's edge, and
  * nothing would look broken, only wrong. So the shader's mapping has a
  * twin here, checked against posts placed the lab's way, and the texture
@@ -22,16 +22,18 @@ import {
 } from "./globe-detail.js";
 
 const centre = { lat: 46.5, lng: 8.0 };
-const grid = { side: 5, extentM: 2_000, halfM: 1_500 };
+const grid = {
+  side: 5,
+  extentM: 2_000,
+  halfM: 1_500,
+  // The ellipsoid's at 46.5 degrees; any other ruler would do for the mapping.
+  metresPerDegree: { north: 111_161.1, east: 76_763.4 },
+};
 
 /** A post's lat/lng the lab's way (enuFrameAt's inverse). */
 const postLatLng = (x: number, y: number) => ({
-  lat: centre.lat + y / GLOBE_DETAIL.metresPerDegLat,
-  lng:
-    centre.lng +
-    x /
-      (GLOBE_DETAIL.metresPerDegLngEquator *
-        Math.cos((centre.lat * Math.PI) / 180)),
+  lat: centre.lat + y / grid.metresPerDegree.north,
+  lng: centre.lng + x / grid.metresPerDegree.east,
 });
 
 describe("detailPlace", () => {
@@ -89,6 +91,11 @@ describe("setGlobeDetail", () => {
       grid.side,
     ]);
     expect(u.uDetailHalfM.value).toBe(grid.halfM);
+    // East first: the shader multiplies (longitude, latitude) by it.
+    expect(u.uDetailMetresPerDeg.value.toArray()).toEqual([
+      grid.metresPerDegree.east,
+      grid.metresPerDegree.north,
+    ]);
   });
 
   it("switches off and frees the texture for null, and refuses a grid of the wrong size", () => {
@@ -105,17 +112,30 @@ describe("setGlobeDetail", () => {
     expect(() =>
       setGlobeDetail(u, { ratio: new Float32Array(24), ...grid }, centre),
     ).toThrow(RangeError);
+    // Why: a ruler of 0 or NaN would draw the whole grid's middle everywhere.
+    for (const east of [0, Number.NaN]) {
+      expect(() =>
+        setGlobeDetail(
+          u,
+          {
+            ratio: new Float32Array(25),
+            ...grid,
+            metresPerDegree: { north: 111_161.1, east },
+          },
+          centre,
+        ),
+      ).toThrow(RangeError);
+    }
   });
 });
 
 describe("DETAIL_FRAGMENT", () => {
-  // The shader's copy of detailPlace: the same constant and the same
+  // The shader's copy of detailPlace: the grid's own ruler and the same
   // fade, multiplying the imagery's colour (linear) by the factor.
-  it("maps by the geodetic normal with the lab's metres a degree and fades at the edge", () => {
+  it("maps by the geodetic normal with the grid's metres a degree and fades at the edge", () => {
     expect(DETAIL_FRAGMENT).toContain("vGeoNormal");
-    expect(DETAIL_FRAGMENT).toContain(GLOBE_DETAIL.metresPerDegLat.toFixed(4));
     expect(DETAIL_FRAGMENT).toContain(
-      GLOBE_DETAIL.metresPerDegLngEquator.toFixed(4),
+      "vec2( detailLng, detailLat - uDetailRegion.x ) * uDetailMetresPerDeg;",
     );
     expect(DETAIL_FRAGMENT).toContain(
       `smoothstep( ${GLOBE_DETAIL.fadeFrom.toFixed(2)} * uDetailHalfM, uDetailHalfM`,

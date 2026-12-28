@@ -81,6 +81,9 @@ that road. See the
   bridges over each other lie as their own ends say.
 - **Never under the ground**, so nothing is drawn lower than without a deck.
 - **A road that is no part of a deck does not change.**
+- Between two decks the nearer one counts, and the higher of two equally near.
+  Equally near is within 0.001 mm: a frame rounds a distance by about 1e-9 m, so an
+  exact comparison would let each download's own frame pick the deck.
 - The result does not depend on the order of the features. A deck whose far
   bank is missing lies level and settles when it is there.
 

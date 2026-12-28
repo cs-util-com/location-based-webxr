@@ -76,6 +76,7 @@ import {
 import { createKeyedChain } from "gps-plus-slam-app-framework/utils/keyed-chain";
 import { isTourContentKey } from "./tour-file-key.js";
 import {
+  forgetStoryCopies,
   DRAFT_PART_UNREAD,
   parseSettingsRecord,
   settingsRecordText,
@@ -1090,6 +1091,20 @@ export function wireCreatorDraft(deps: {
     }).catch(() => false);
   }
 
+  function forgetObject(id: string): Promise<void> {
+    const store = draftStore;
+    const tourUrl = draftTourUrl;
+    if (store === undefined || tourUrl === null) return Promise.resolve();
+    const open = held;
+    // Queued: a placement's write still in flight lands first, and this
+    // removal after it. A record this open did not read is not the one
+    // forgotten: it stays (`objectWrite`).
+    return inFolder(tourUrl, async () => {
+      if (await holdsUnread(store, id, open).catch(() => true)) return;
+      await removeDraftEntry(store, id);
+    });
+  }
+
   /** Put a restored draft's objects and deletions back into the tour
    *  document, as one step (see the restore below). Every edit waited for
    *  this answer (`draft-edit-gate.ts`), so the document holds nothing of
@@ -1120,6 +1135,7 @@ export function wireCreatorDraft(deps: {
       },
       "the restored draft",
     );
+    forgetStoryCopies({ forgetObject }, objects, ctx.tourDocument.state());
     return {
       placed: waiting.counts.placed,
       changed: waiting.counts.changed,
@@ -1763,19 +1779,7 @@ export function wireCreatorDraft(deps: {
       });
       return (await Promise.all(notes)).every(Boolean);
     },
-    forgetObject: (id) => {
-      const store = draftStore;
-      const tourUrl = draftTourUrl;
-      if (store === undefined || tourUrl === null) return Promise.resolve();
-      const open = held;
-      // Queued: a placement's write still in flight lands first, and this
-      // removal after it. A record this open did not read is not the one
-      // forgotten: it stays (`objectWrite`).
-      return inFolder(tourUrl, async () => {
-        if (await holdsUnread(store, id, open).catch(() => true)) return;
-        await removeDraftEntry(store, id);
-      });
-    },
+    forgetObject,
     follow,
     warnNoBackup: noteNoPersistence,
     persists: () =>

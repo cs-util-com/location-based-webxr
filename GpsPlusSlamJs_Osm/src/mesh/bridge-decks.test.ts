@@ -521,6 +521,27 @@ describe("what lies on a bridge", () => {
     expectNear([one!], [7]);
   });
 
+  it("answers the same between two decks in the frame of any download", () => {
+    // WHY: every download has a frame of its own, and each rounds the two
+    // distances differently. Half way between the decks that must not pick one.
+    const deck = (y: number, length: number) =>
+      way(BRIDGE, [
+        [-100, y],
+        [length, y],
+      ]);
+    const all = [west, deck(0, 100), east, deck(14, 90)];
+    const lamp = node({ highway: "street_lamp", layer: "1" }, 50, 7);
+    const got = Array.from({ length: 20 }, (_, i) => {
+      const other = enuFrameAt(at(-900 + 97 * i, 1100 - 113 * i));
+      const ground = { frame: other, groundHeightM: river };
+      return withBridgeDecks(ground, all).heightFor!(lamp)!(at(50, 7));
+    });
+    expectNear(
+      got,
+      got.map(() => 7),
+    );
+  });
+
   it("leaves a zebra under the bridge on its road", () => {
     const under = way({ highway: "residential" }, [
       [0, -30],
