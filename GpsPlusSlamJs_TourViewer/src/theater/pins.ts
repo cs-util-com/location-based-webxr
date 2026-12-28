@@ -87,11 +87,25 @@ function turnTo(feet: Point, other: Point, calm: number): number | null {
     : Math.atan2(-dx, -dz) - calm;
 }
 
-/** From the angle `a` (0) to `b` (1), both as they are by now, the way round
- *  that was the shorter one, `way`, when it began: were the other one taken
- *  as soon as it is shorter, the head would snap round. */
-const easeOn = (a: number, b: number, way: number, k: number): number =>
-  a + (way + wrapAngle(b - a - way)) * k;
+/** A turn at one moment. */
+interface Turn {
+  readonly angle: number;
+  /** How far it has come up to then, from wherever that is counted, without
+   *  a jump where the angle is a full circle round. */
+  readonly led: number;
+}
+/** The shorter way from `a` to `b`, without how far both had been led: with
+ *  how far they are led later it says on which side that way still goes. */
+const wayOf = (a: Turn, b: Turn): number =>
+  wrapAngle(b.angle - a.angle) - (b.led - a.led);
+/** From `a` (0) to `b` (1), both as they are by now, the way round that was
+ *  the shorter one, `way`, when it began: were the other one taken as soon as
+ *  it is shorter, the head would snap round. */
+function easeOn(a: Turn, b: Turn, way: number, k: number): Turn {
+  const about = way + b.led - a.led;
+  const by = (about + wrapAngle(b.angle - a.angle - about)) * k;
+  return { angle: a.angle + by, led: a.led + by };
+}
 
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 /** The same for sizes. */
@@ -231,6 +245,11 @@ export function correctTake(
     times.unshift(-Infinity);
   }
   if (held.length === 0) return null;
+  /** How far the pins have turned the figure up to each. */
+  const leds = [0];
+  held.slice(1).forEach(({ pin }, i) => {
+    leds.push(leds[i]! + wrapAngle(pin.turn - held[i]!.pin.turn));
+  });
   /** What holds all the time before the first pin of the take. */
   function firstHeld(): Held | null {
     if (start === undefined) {
@@ -271,65 +290,61 @@ export function correctTake(
     isStill: boolean,
   ): number {
     const placeOf = (t: number): Place => (t === now ? here : placeAt(t));
-    const turnAt = (t: number): number => placeOf(t).holds.pin.turn;
+    const turnAt = (t: number): Turn => {
+      const { last, holds } = placeOf(t);
+      const angle = holds.pin.turn;
+      const i = Math.max(0, last);
+      return { angle, led: leds[i]! + wrapAngle(angle - held[i]!.pin.turn) };
+    };
     /** Towards whom the pin says; its own turn while nobody is there. */
-    const towards = (lookAt: string | null, t: number): number => {
-      const { feet, holds } = placeOf(t);
-      const { turn } = holds.pin;
+    const towards = (lookAt: string | null, t: number): Turn => {
       const other = lookAt === null ? null : otherAt(lookAt, now - t);
-      if (other === null) return turn;
-      const to = turnTo(feet, other.feet, calmYaw(recorded, t));
-      return to ?? turn;
+      if (other === null) return turnAt(t);
+      const to = turnTo(placeOf(t).feet, other.feet, calmYaw(recorded, t));
+      return to === null ? turnAt(t) : { angle: to, led: 0 };
     };
     if (isStill && times[here.last] === now) {
-      return towards(here.holds.pin.lookAt, now);
+      return towards(here.holds.pin.lookAt, now).angle;
     }
-    /** The same, but one who comes on is not looked at all at once. `goneOn`:
-     *  how far the turn to that one has led by then, on which side it does. */
-    const wanted = (i: number, t: number): { to: number; goneOn: number } => {
+    // Nobody is looked at before the pin that says so, and each look begins
+    // where the ones before had come to, which may not be all of their way.
+    // So the first that counts is the last that came to its end before the
+    // next one began.
+    const isDone = (i: number): boolean =>
+      (i === here.last ? now : times[i + 1]!) - times[i]! >= LOOK_S;
+    let first = Math.max(0, here.last);
+    while (first > 0 && !isDone(first)) first -= 1;
+    const isAllDone = first === here.last && isDone(first);
+    /** The same, but one who comes on is not looked at all at once. */
+    const wanted = (i: number, t: number): Turn => {
       const { lookAt } = held[i]!.pin;
       const sinceS = lookAt === null ? null : otherAt(lookAt, now - t)?.sinceS;
       const to = towards(lookAt, t);
-      if (sinceS == null) return { to, goneOn: 0 };
-      // Whether it had ended when the look of the pin began, or both have by
-      // now: then nobody has to know the side any more.
-      const beganS = times[i]!;
+      if (sinceS == null) return to;
+      // Nobody has to know the side any more once all looks are over that
+      // began before the turn to that one had ended.
       const endedS = t - sinceS + LOOK_S;
-      const isOver = endedS <= beganS || t - beganS >= LOOK_S;
-      if (sinceS >= LOOK_S && isOver) return { to, goneOn: 0 };
+      if (sinceS >= LOOK_S && (isAllDone || endedS <= times[first]!)) return to;
       // A moment later, lest it is not there yet.
       const cameS = t - sinceS + 1e-6;
-      const way = wrapAngle(towards(lookAt, cameS) - turnAt(cameS));
-      const from = turnAt(t);
-      const eased = easeOn(from, to, way, smoothstep(0, LOOK_S, sinceS));
-      return { to: eased, goneOn: eased - from };
+      const way = wayOf(turnAt(cameS), towards(lookAt, cameS));
+      return easeOn(turnAt(t), to, way, smoothstep(0, LOOK_S, sinceS));
     };
-    // Nobody is looked at before the pin that says so, and each look begins
-    // where the ones before had come to, which may not be all of their way.
-    const done = times.filter((atS) => atS <= now - LOOK_S).length - 1;
-    const first = Math.max(0, done);
     const ways: number[] = [];
-    const reached = (t: number, until: number): number => {
+    const reached = (t: number, until: number): Turn => {
       let turn = turnAt(t);
       for (let i = first; i <= until; i++) {
         const k = smoothstep(0, LOOK_S, t - times[i]!);
-        const { to, goneOn } = wanted(i, t);
-        // The turn to one who comes on leads further meanwhile: together both
-        // may be more than half a circle, which is not to become less than one.
-        turn = easeOn(turn, to, ways[i - first]! + goneOn, k);
+        turn = easeOn(turn, wanted(i, t), ways[i - first]!, k);
       }
       return turn;
     };
     for (let i = first; i <= here.last; i++) {
       const atS = times[i]!;
-      if (i === done) {
-        ways.push(0);
-        continue;
-      }
-      const { to, goneOn } = wanted(i, atS);
-      ways.push(wrapAngle(to - reached(atS, i - 1)) - goneOn);
+      const isEnded = i === first && isDone(i);
+      ways.push(isEnded ? 0 : wayOf(reached(atS, i - 1), wanted(i, atS)));
     }
-    return reached(now, here.last);
+    return reached(now, here.last).angle;
   }
 
   const exact = (t: number): number =>

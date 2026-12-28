@@ -255,6 +255,26 @@ describe("the strip", () => {
     },
   );
 
+  // Why this test matters: a play that grew needs a longer strip. By the old
+  // length its last take would be off the strip for one frame.
+  it.each(["open", "thin"] as const)(
+    "has all in place at once when a longer play is drawn as thin after %s",
+    (look) => {
+      draw({ look });
+      const longer = {
+        ...MODEL.blocks[0]!,
+        take: { ...TAKE, startS: 25 },
+      };
+      plays([longer]);
+      strip.render({ ...MODEL, look: "thin", blocks: [longer] });
+      const placeNow = () => [block().style.left, block().style.width];
+      const atOnce = placeNow();
+      strip.frame(0, false);
+      expect(atOnce).toEqual(placeNow());
+      expect(parseFloat(atOnce[0]!)).toBeLessThan(100);
+    },
+  );
+
   it("lets the take that is recorded grow", () => {
     draw({
       look: "line",
