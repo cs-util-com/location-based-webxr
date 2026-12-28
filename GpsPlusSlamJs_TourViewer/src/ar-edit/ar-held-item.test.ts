@@ -117,7 +117,7 @@ describe("an item in the hand", () => {
     const before = seen(root, group).at;
     root.position.y += 0.25;
     held.show(root, group, from, to);
-    expect(seen(root, group).at[1]! - before[1]!).toBeCloseTo(0.25 * 1.5, 5);
+    expect(seen(root, group).at[1] - before[1]).toBeCloseTo(0.25 * 1.5, 5);
   });
 
   // Why: the new drawing of a model takes a moment. Until then the old one

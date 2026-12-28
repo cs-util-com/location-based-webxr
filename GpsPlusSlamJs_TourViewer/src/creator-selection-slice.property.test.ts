@@ -138,15 +138,16 @@ describe("the creator's selection", () => {
             doc.undo();
           }
           const held = store.getState().creatorSelection;
-          if (held.triedRadiusM !== null) {
-            tried += 1;
-            expect(held.sheet).toBe("open");
-            expect(held.selected).toBe(`station:${triedOn}`);
-          }
+          const isTried = held.triedRadiusM !== null;
+          if (isTried) tried += 1;
+          expect(
+            !isTried ||
+              (held.sheet === "open" && held.selected === `station:${triedOn}`),
+          ).toBe(true);
           const about = selectCreatorStationSheet(store.getState());
-          if (about !== null && about.radiusM !== null) {
-            expect(about.sheet).toBe("open");
-          }
+          expect(
+            about === null || about.radiusM === null || about.sheet === "open",
+          ).toBe(true);
           const selected = selectCreatorSelected(store.getState());
           if (selected === null) continue;
           const s = doc.state();
