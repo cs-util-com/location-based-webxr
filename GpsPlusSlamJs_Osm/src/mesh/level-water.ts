@@ -19,6 +19,8 @@ import {
   type OsmFeature,
   type OsmFeatureKey,
 } from "../model/osm-feature.js";
+import { isBridgeWay } from "./bridge-decks.js";
+import { nodeKey } from "./bridge-ramps.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { enuPolygons, groundClassOf } from "./ground-tint.js";
 import { coastOf, crossRows, seaMask } from "./sea.js";
@@ -37,6 +39,40 @@ export function openWaterAmong(features: Iterable<OsmFeature>): OsmFeature[] {
       (feature.tags["natural"] === "coastline" ||
         (groundClassOf(feature.tags) === "water" && !isBelowSurface(feature))),
   );
+}
+
+/** What a leveller reads of `features`: the open water, and the bridges. */
+export function levelledByAmong(features: Iterable<OsmFeature>): OsmFeature[] {
+  const all = [...features];
+  return [...openWaterAmong(all), ...all.filter(isBridgeWay)];
+}
+
+/** Where bridges meet the land: the ends that no two of their ways share. */
+function landEndsOf(
+  bridges: readonly OsmFeature[],
+  frame: EnuFrame,
+): EnuPoint[] {
+  const ends = new Map<string, EnuPoint | undefined>();
+  for (const bridge of bridges) {
+    if (bridge.type !== "way") continue;
+    const { geometry } = bridge;
+    for (const position of [geometry[0]!, geometry.at(-1)!]) {
+      const key = nodeKey(position);
+      ends.set(key, ends.has(key) ? undefined : frame.toEnu(position));
+    }
+  }
+  return [...ends.values()].filter((end) => end !== undefined);
+}
+
+/** The posts at the corners of the grid's square that holds `p`. */
+function postsAround(xs: Float64Array, ys: Float64Array, p: EnuPoint) {
+  const [col, row] = [
+    xs.findIndex((x) => x > p.x),
+    ys.findIndex((y) => y > p.y),
+  ];
+  if (col < 1 || row < 1) return [];
+  const post = row * xs.length + col;
+  return [post, post - 1, post - xs.length, post - xs.length - 1];
 }
 
 /** Marks the grid's points inside a polygon, its holes left out. */
@@ -72,7 +108,7 @@ function markPolygon(
 export type LevelWater = (
   grid: HeightfieldData,
   frame: EnuFrame,
-  /** What `openWaterAmong` found, all of it; the same one twice does no harm. */
+  /** What `levelledByAmong` found, all of it; the same one twice does no harm. */
   water: Iterable<OsmFeature>,
   /** The map cells the water came from (H3): only there the sea is known. */
   cells: Iterable<string>,
@@ -92,6 +128,7 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
   const areas = new Uint8Array(grid.heights.length);
   const held = new Uint8Array(grid.heights.length);
   const coast: OsmFeature[] = [];
+  const bridges: OsmFeature[] = [];
   const known = new Set<OsmFeatureKey>();
   const cells = new Set<string>();
   return {
@@ -112,6 +149,7 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
       if (known.has(key)) return false;
       known.add(key);
       if (feature.tags["natural"] === "coastline") coast.push(feature);
+      else if (isBridgeWay(feature)) bridges.push(feature);
       else {
         for (const polygon of enuPolygons(feature, frame)) {
           markPolygon(areas, xs, ys, polygon);
@@ -123,7 +161,14 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
       const sea = seaMask(coastOf(coast, frame), xs, ys);
       // ONLY IN A HELD CELL: beyond them the nearest coast guesses, and what
       // it takes for a hump in the sea is a real hill.
-      return sea?.map((isSea, i) => (isSea & held[i]!) | areas[i]!) ?? areas;
+      const mask =
+        sea?.map((isSea, i) => (isSea & held[i]!) | areas[i]!) ?? areas.slice();
+      // A BRIDGE ENDS ON LAND, also where the map has its end over the water's
+      // edge: lowered with the river, it dragged street and deck down.
+      for (const end of landEndsOf(bridges, frame)) {
+        for (const post of postsAround(xs, ys, end)) mask[post] = 0;
+      }
+      return mask;
     },
   };
 }

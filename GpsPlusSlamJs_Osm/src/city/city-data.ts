@@ -57,7 +57,7 @@ import {
 } from "../elevation/terrarium.js";
 import { cityGround, type CityGround } from "../mesh/city.js";
 import { NOMINAL_METRES_PER_DEG_LNG_EQUATOR } from "../mesh/enu.js";
-import { createLevelWater, openWaterAmong } from "../mesh/level-water.js";
+import { createLevelWater, levelledByAmong } from "../mesh/level-water.js";
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { loadTiles } from "../source/area-loader.js";
 import { sleep as abortableSleep } from "../source/backoff.js";
@@ -669,7 +669,7 @@ export function loadCityData(
     features: readonly OsmFeature[],
   ): CityGround => {
     const { frame } = plan.window;
-    const water = openWaterAmong(features);
+    const water = levelledByAmong(features);
     const level = levelWater(grid, frame, water, tiles.results.keys());
     return cityGround(frame, heightfieldFrom(level));
   };

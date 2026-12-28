@@ -37,7 +37,7 @@
   with `houseColours`: clay, slate or grey, where at least 5 roofs name one.
 - **The ground is level under open water** (`city`): `loadCityData` delivers its
   heights without the humps that bridges leave in rivers. A caller with its own
-  grid uses `createLevelWater` and `openWaterAmong` (`mesh`), and names the map cells
+  grid uses `createLevelWater` and `levelledByAmong` (`mesh`), and names the map cells
   it has: the sea is levelled only inside them.
 - **The open sea is painted as water** (`mesh`): `buildGroundTint` reads the
   coast line. Areas below the ground no longer paint it; a negative `layer` alone

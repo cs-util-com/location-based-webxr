@@ -12,7 +12,7 @@ import fc from "fast-check";
 import type { HeightfieldData } from "../elevation/heightfield.js";
 import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { enuFrameAt } from "./enu.js";
-import { createLevelWater, openWaterAmong } from "./level-water.js";
+import { createLevelWater, levelledByAmong } from "./level-water.js";
 
 const FRAME = enuFrameAt({ lat: 41, lng: -8 });
 const SPACING = 12;
@@ -75,7 +75,7 @@ const RIVER = box({ natural: "water" }, [-900, -50, 900, 50]);
 /** The map cells all of a test grid lies in. */
 const CELLS = gridDisk(latLngToCell(41, -8, 7), 1);
 const level = (grid: HeightfieldData, ...features: OsmFeature[]) =>
-  createLevelWater()(grid, FRAME, openWaterAmong(features), CELLS);
+  createLevelWater()(grid, FRAME, levelledByAmong(features), CELLS);
 
 /** A hill of 30 m along x = 0, as a bridge leaves it in the heights. */
 const hump = (x: number) => Math.max(0, 30 - Math.abs(x));
@@ -150,6 +150,31 @@ describe("createLevelWater", () => {
     expect(postAt(grid, 0, 60)).toBe(30);
   });
 
+  it("leaves the ground at both ends of a bridge", () => {
+    // MAPPED FROM QUAY TO QUAY it often ends over the edge of the water. Its
+    // ends sank to the river with the posts round them, by a metre in every
+    // tenth bridge: the street dived into the water, and the deck was torn.
+    const deck = (from: number, to: number): OsmFeature => ({
+      type: "way",
+      id: nextId++,
+      tags: { highway: "tertiary", bridge: "yes" },
+      geometry: [from, to].map((y) => FRAME.toLatLng({ x: 0, y })),
+    });
+    const raw = gridOf((x) => hump(x));
+    const grid = level(raw, RIVER, deck(-46, 46));
+    for (const y of [-48, 48]) expect(postAt(grid, 0, y)).toBe(30);
+    for (const y of [-24, 0, 24]) expect(postAt(grid, 0, y)).toBe(0);
+    // IN TWO WAYS it still has two ends, and none in the river.
+    const two = level(raw, RIVER, deck(-46, 1), deck(1, 46));
+    expect(two.heights).toEqual(grid.heights);
+    // The second way comes with a later map cell.
+    const levels = createLevelWater();
+    const [first, second] = [deck(-46, 1), deck(1, 46)];
+    levels(raw, FRAME, levelledByAmong([RIVER, first]), CELLS);
+    const all = levelledByAmong([RIVER, first, second]);
+    expect(levels(raw, FRAME, all, CELLS).heights).toEqual(grid.heights);
+  });
+
   it("takes nothing for sea where no map cell is held", () => {
     // BEYOND THE LOADED MAP the nearest coast only guesses: real hills on the
     // far shore of a bay were cut down to the water until their cell came.
@@ -173,7 +198,7 @@ describe("createLevelWater", () => {
       centre,
     );
     const levels = createLevelWater();
-    const water = openWaterAmong([coast]);
+    const water = levelledByAmong([coast]);
     expect(levels(raw, FRAME, water, [])).toBe(raw);
     const first = levels(raw, FRAME, water, [home]);
     expect(postAt(first, edge - 240, -60)).toBe(0);
@@ -247,7 +272,7 @@ describe("createLevelWater", () => {
     // THE MAP ARRIVES CELL BY CELL, the heights before, between or after it.
     const raw = gridOf((x) => hump(x));
     const north = box({ natural: "water" }, [-900, 100, 900, 200]);
-    const [first, second] = [[RIVER], [RIVER, north]].map(openWaterAmong);
+    const [first, second] = [[RIVER], [RIVER, north]].map(levelledByAmong);
     const levels = createLevelWater();
     expect(levels(raw, FRAME, [], CELLS)).toBe(raw);
     const once = levels(raw, FRAME, first!, CELLS);

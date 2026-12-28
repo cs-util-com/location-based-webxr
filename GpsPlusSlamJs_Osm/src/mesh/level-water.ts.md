@@ -11,6 +11,8 @@ hill of 50 m under its bridges, and each bridge climbed over that hill.
 - `openWaterAmong(features): OsmFeature[]` - the areas the ground tint paints as
   water (`groundClassOf`) that lie at the surface (`isBelowSurface`), and the
   coast lines of the open sea.
+- `levelledByAmong(features): OsmFeature[]` - what a leveller reads: that water, and
+  the ways of the bridges.
 - `createLevelWater(): LevelWater` - makes a leveller,
   `(grid, frame, water, cells) => grid`, `cells` being the H3 cells of the map the
   water came from:
@@ -31,6 +33,11 @@ geometry gives no polygon is skipped.
   height gives way only where the water within 180 m on both sides along it is
   lower: each post takes the lowest height within reach, then the highest of
   those within reach (a grey opening). A slope and a step stay as they are.
+- **The ground at a bridge's end stays.** The four posts around each end that no other
+  way of the bridge shares count as land. Many a bridge is mapped to the edge of the
+  water or beyond it: of 4,846 ends in 15 map cells 1,261 sank by more than 0.3 m, 517
+  by more than 1 m and 67 by more than 3 m, and street, tracks and deck dived with
+  them. Now none moves. A small mound at the abutment stays in the water.
 - **The upper end of a river is the exception:** its last 180 m take the lowest
   height within reach, as nothing above them holds them up. A pond on a slope
   becomes level that way, at its lowest height.
@@ -62,13 +69,13 @@ geometry gives no polygon is skipped.
 ```ts
 const levels = createLevelWater();
 const field = heightfieldFrom(
-  levels(raw, frame, openWaterAmong(features), cells),
+  levels(raw, frame, levelledByAmong(features), cells),
 );
 ```
 
 ## Tests
 
 `level-water.test.ts` - a hump, a cross slope, a falling river with a weir, a
-pond, a lock, the sea with and without its map cell, a window away from the frame's origin, the unchanged grid,
+pond, a lock, the two ends of a bridge, the sea with and without its map cell, a window away from the frame's origin, the unchanged grid,
 the coarse ring, every order of arrival, and a property: no post rises, no land
 moves, and a second pass changes nothing.
