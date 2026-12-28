@@ -100,6 +100,22 @@ describe("createLevelWater", () => {
     expect(postAt(grid, 100, 48)).toBe(postAt(grid, 100, 0));
   });
 
+  it("does not spread wrong pits in the heights", () => {
+    // ONE HEIGHT SOURCE HOLDS PITS of hundreds of metres in New York's rivers.
+    // Between two of them, or at a river's end, all the water sank to them.
+    const pits: Heights = (x, y) =>
+      Math.abs(x) === 144 && y === 0 ? -864 : hump(x);
+    const grid = level(gridOf(pits), RIVER);
+    expect(postAt(grid, 144, 0)).toBe(-864);
+    for (const x of [-60, -12, 0, 12]) expect(postAt(grid, x, 0)).toBe(0);
+    // THE CASPIAN SEA lies at -28 m, and is levelled.
+    const low = level(
+      gridOf((x) => hump(x) - 28),
+      RIVER,
+    );
+    expect(postAt(low, 0, 0)).toBe(-28);
+  });
+
   it("lets a river fall along its way, and drop at a weir", () => {
     // ONE LEVEL PER RIVER would put its lower end on a dam.
     const fall: Heights = (x) => x / 100 + (x > 0 ? 3 : 0);

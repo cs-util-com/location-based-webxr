@@ -31,6 +31,12 @@ import { coastOf, crossRows, seaMask } from "./sea.js";
  */
 const REACH_M = 180;
 
+/**
+ * A stored height below this is an error in open water, metres: it must not
+ * spread. The Caspian Sea lies at -28 m; of the few lower waters none is levelled.
+ */
+const PIT_M = -30;
+
 /** The open water among `features`: its areas, and the coast of the sea. */
 export function openWaterAmong(features: Iterable<OsmFeature>): OsmFeature[] {
   return [...features].filter(
@@ -201,7 +207,11 @@ export function createLevelWater(): LevelWater {
       if (marks.addCell(cell)) last = undefined;
     }
     if (last?.from !== grid) {
-      const heights = opened(grid.heights, marks.mask(), marks.offsets);
+      const mask = marks.mask();
+      grid.heights.forEach((height, i) => {
+        if (height < PIT_M) mask[i] = 0;
+      });
+      const heights = opened(grid.heights, mask, marks.offsets);
       const isSame = heights.every((height, i) => height === grid.heights[i]);
       last = { from: grid, to: isSame ? grid : { ...grid, heights } };
     }

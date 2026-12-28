@@ -55,6 +55,11 @@ geometry gives no polygon is skipped.
   time and lowers more of a river's upper end.
 - **The reach is in metres** also in the coarse outer ring of a grid, whose posts
   stand 48 m apart: a step there is taken in every fourth round only.
+- **A height below -30 m is no water level** but an error of the source, and does not
+  count: one source holds pits down to -1,089 m in New York's rivers. Between two pits,
+  and at a river's end, all the water sank to them: 223 posts below -30 m became 613,
+  now they stay 223. The Caspian Sea lies at -28 m. The few lower waters (the Dead Sea,
+  the Salton Sea) are not levelled.
 - A water narrower than the 12 m between two posts is levelled only where a post
   falls into it. A street beside the water keeps its post, so the last 12 m of
   bank slope down to the water, as before.
@@ -76,6 +81,6 @@ const field = heightfieldFrom(
 ## Tests
 
 `level-water.test.ts` - a hump, a cross slope, a falling river with a weir, a
-pond, a lock, the two ends of a bridge, the sea with and without its map cell, a window away from the frame's origin, the unchanged grid,
+pond, pits in the heights, a lock, the two ends of a bridge, the sea with and without its map cell, a window away from the frame's origin, the unchanged grid,
 the coarse ring, every order of arrival, and a property: no post rises, no land
 moves, and a second pass changes nothing.
