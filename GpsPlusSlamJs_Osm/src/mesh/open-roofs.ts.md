@@ -32,3 +32,6 @@ open (`solidBuildingFootprints`).
 
 `open-roofs.test.ts`: how much of the outline is wall at several heights, slopes,
 carports, sloped ground, and what is left alone.
+
+`open-roofs.property.test.ts`: the slab leaves 2 m of room and stays inside the
+roof's height, and no post leaves the box of its roof.

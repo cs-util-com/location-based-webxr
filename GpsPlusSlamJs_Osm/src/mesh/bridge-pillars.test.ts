@@ -13,6 +13,7 @@ import {
   type LatLng,
   type OsmFeature,
 } from "../model/osm-feature.js";
+import { uniformIn } from "../test-utils/uniform-arbitrary.js";
 import { withBridgeDecks } from "./bridge-decks.js";
 import { buildBridgePillars } from "./bridge-pillars.js";
 import { enuFrameAt } from "./enu.js";
@@ -194,7 +195,7 @@ describe("the pillars of a bridge", () => {
       [-90, 400],
       [-90, -400],
     ]);
-    const cuts = fc.array(fc.double({ min: -150, max: 150, noNaN: true }), {
+    const cuts = fc.array(uniformIn(-150, 150), {
       maxLength: 12,
     });
     const twice = fc.boolean();
