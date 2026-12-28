@@ -863,6 +863,9 @@ function paintSea(
   }
 }
 
+/** `parking` values under the open sky: a lot, and bays along a street. */
+const OPEN_PARKING = new Set(["surface", "street_side", "lane"]);
+
 /**
  * Marks each water texel beside land with that land. ALL EIGHT NEIGHBOURS: a
  * filtered sample past the water's edge reads the texel across a corner too.
@@ -911,7 +914,7 @@ function isUnderPaint(feature: OsmFeature, cls: GroundClass): boolean {
   const { parking } = tags;
   if (cls === "parking") {
     if (parking === "underground") return true;
-    if (parking !== "surface") return isBelowSurface(feature);
+    if (!OPEN_PARKING.has(parking ?? "")) return isBelowSurface(feature);
   }
   return isBelowSurface({ ...feature, tags });
 }

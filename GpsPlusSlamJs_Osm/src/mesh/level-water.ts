@@ -45,8 +45,9 @@ const FOOT_BRIDGE_M = 30;
 const FOOT_GAP_M = 15;
 
 /**
- * A stored height below this is an error in open water, metres: it must not
- * spread. The Caspian Sea lies at -28 m; of the few lower waters none is levelled.
+ * A stored height below this is not the water's surface, metres: a pit by error,
+ * or the bed of the sea, which one source holds. It stays and must not spread.
+ * The Caspian Sea lies at -28 m; of the few lower waters none is levelled.
  */
 const PIT_M = -30;
 
@@ -273,7 +274,7 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
 }
 
 /** The heights of a grid, level under the water that is marked. */
-function levelledHeights(
+function levelled(
   raw: Float32Array,
   marks: ReturnType<typeof waterMarks>,
 ): Float32Array {
@@ -334,7 +335,7 @@ export function createLevelWater(): LevelWater {
       if (marks.addCell(cell)) last = undefined;
     }
     if (last?.from !== grid) {
-      const heights = levelledHeights(grid.heights, marks);
+      const heights = levelled(grid.heights, marks);
       const isSame = heights.every((height, i) => height === grid.heights[i]);
       last = { from: grid, to: isSame ? grid : { ...grid, heights } };
     }

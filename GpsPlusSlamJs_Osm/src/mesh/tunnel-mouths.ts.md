@@ -67,3 +67,6 @@ const mouths = buildTunnelMouths(features, { frame, groundHeightM });
 face wound as its normal says, the ramp on flat and rising ground, what lies over a
 ramp and what may, a tunnel too short for two, a passage under a house, and what gets none. `city.test.ts`: drawn once, and not with a
 skipped tunnel.
+
+`tunnel-mouths.property.test.ts`: the same mouths in any order of the features, at
+most one per end, every number finite.
