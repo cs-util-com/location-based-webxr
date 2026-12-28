@@ -512,7 +512,11 @@ function textsOf(tour: TourManifest | null): Map<string, string[]> {
       ...station.children.filter((c) => !isStory.has(c)),
       ...stories.flatMap((story) => story.children),
     ]) {
-      const own: { readonly caption?: string; readonly title?: string } = item;
+      const own: {
+        readonly id: string;
+        readonly caption?: string;
+        readonly title?: string;
+      } = item;
       const text = own[textField(item)] ?? "";
       texts.set(item.id, [...(texts.get(item.id) ?? []), text]);
     }
