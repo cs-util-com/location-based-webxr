@@ -398,6 +398,18 @@ describe('addPhotoPositions', () => {
       });
     });
 
+    // Why: the list still reads as a list then, and every byte of the
+    // recording before it is right, so only its own comparison finds it. A
+    // wrong checksum in it makes a photo that programs refuse to unpack.
+    it.each([
+      ['the time of a file', 12],
+      ['the checksum of a file', 16],
+    ])('when %s in the list has another byte', async (_what, at) => {
+      expect(
+        await damagedBy(flip((b) => find(b, 'session.json', true) - 46 + at))
+      ).toEqual({ kind: 'doubtful', why: 'its list of files changed' });
+    });
+
     it('when the file cannot be read back', async () => {
       const t = await written();
       afterNextWrite(t, () => {

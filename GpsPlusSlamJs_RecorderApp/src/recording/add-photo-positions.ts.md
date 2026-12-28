@@ -14,7 +14,7 @@ Adds the calculated photo positions (`photo-positions/1.json`) to the zip of a f
   - `{ kind: 'added', file, fileCount }`: written and read back. `file` is the zip as it is on the disk now.
   - `{ kind: 'not-written', why }`: the file is as it was.
   - `{ kind: 'doubtful', why }`: the file is not known to be whole. **The browser copy and the zip in memory must stay.**
-- `comparedWhole(zip, why) -> Promise<AddPositionsOutcome>`: reads all of the file; `not-written` for `why` when every byte is what Stop wrote, else `doubtful`. For whenever reading the file went wrong once. Never rejects.
+- `comparedWhole(zip, why, signal?) -> Promise<AddPositionsOutcome>`: reads all of the file; `not-written` for `why` when every byte is what Stop wrote, else `doubtful`, also when `signal` stops it. For whenever reading the file went wrong once. Never rejects.
 - `unchangedFile(zip) -> Promise<File | null>`: the file, when it still has that size and time. Never rejects.
 
 ## Before the write
@@ -37,7 +37,7 @@ Nothing is written, and the answer is `not-written` unless another is named, whe
 ## Invariants & assumptions
 
 - The browser writes into a copy and puts it in place at the end, so a failed write leaves the old file; the comparison above checks that. **On Android the last step copies the bytes over the old file, so a page that dies in it can leave a broken one.** The browser copy and what `keepZipOnly` kept give the whole recording back then.
-- The files are compared in parts of 4 MiB, so no whole zip is read into memory.
+- The files are compared in parts (`storage/same-bytes.ts`), so no whole zip is read into memory.
 - `navigator.storage.estimate()` tells this site's share of the disk, not the disk's free space, so a write can still run out of room. It then fails, which leaves the old file.
 - The recording lies at the top of its zip, without a folder around it, as the recorder writes it.
 

@@ -73,8 +73,9 @@ export interface PhotoPositionsEnv {
 export interface PhotoPositionsJob {
   /** Ends the calculation and writes the pieces that are finished. */
   readonly skip: () => void;
-  /** Ends the calculation and writes nothing. Without effect once the write
-   *  has begun: a write is never cut short. */
+  /** Ends the calculation and writes nothing. A comparison of the zip that
+   *  still runs stops, and the browser copy stays then. Without effect once
+   *  the write has begun: a write is never cut short. */
   readonly end: () => void;
   /** Resolves once the job is over, the release of the browser copy included;
    *  never rejects. */
@@ -120,18 +121,29 @@ export function startPhotoPositionsJob(
 ): PhotoPositionsJob {
   const { sessionName, zip, dispatch } = request;
   const stop = new AbortController();
-  /** Set by `end`: what is finished is not written. */
-  let dropped = false;
-  /** Why the zip on the disk is in doubt: reading it threw, or a piece gave
-   *  nothing, which a damaged photo does too. Its size and time do not release
-   *  the browser copy then. */
-  let doubt: string | null = null;
+  /** Aborted by `end` alone: what is finished is not written, and a comparison
+   *  that runs stops. */
+  const left = new AbortController();
+  /** All of the zip compared with what Stop wrote, once something about it was
+   *  not as it should be; its size and time do not release the browser copy
+   *  then. */
+  let compared: Promise<AddPositionsOutcome> | null = null;
+
+  /**
+   * The zip on the disk is in doubt: reading it threw, or it gave no pieces or
+   * a piece nothing, which a damaged byte does too. It is compared at once,
+   * beside the calculation, so that a person who goes on later rarely meets
+   * it. One comparison answers for every doubt, since it reads every byte.
+   */
+  function doubt(why: string): void {
+    compared ??= comparedWhole(zip, why, left.signal);
+  }
 
   /** Notes what reading the zip threw, unless a stop did it. */
   function noteFault(what: string, err: unknown): void {
     log.info(`${what}:`, err);
     if (stop.signal.aborted && err === stop.signal.reason) return;
-    doubt ??= `${what}: ${err instanceof Error ? err.message : String(err)}`;
+    doubt(`${what}: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   async function calculateOne(
@@ -148,7 +160,7 @@ export function startPhotoPositionsJob(
     );
     if (!result.used) {
       log.info(`A piece keeps its recorded positions: ${result.why}`);
-      if (!stop.signal.aborted) doubt ??= result.why;
+      if (!stop.signal.aborted) doubt(result.why);
       return null;
     }
     return {
@@ -168,6 +180,9 @@ export function startPhotoPositionsJob(
     const walk = await readWalkPieces(file, stop.signal);
     if (walk.kind === 'none') {
       log.info(`No positions to calculate: ${walk.why}`);
+      // An action that is no JSON any more is skipped by its reader, so a
+      // damaged walk can look like one without depth.
+      doubt(walk.why);
       return;
     }
     const { pieces, projection } = walk;
@@ -244,14 +259,18 @@ export function startPhotoPositionsJob(
       } catch (err) {
         noteFault('The walk cannot be read', err);
       }
-      const text = textOf(finished, env.libraryVersion);
-      const compared = doubt === null ? null : await comparedWhole(zip, doubt);
-      // No await between this look at `dropped` and the start of the write.
-      if (compared?.kind === 'doubtful') outcome = compared;
-      else if (dropped) outcome = { kind: 'not-written', why: 'ended' };
-      else if (text !== null) {
-        outcome = { kind: 'doubtful', why: 'the write did not end' };
-        outcome = await save(text);
+      // Before anything else can fail: what is wrong with the zip must be the
+      // outcome then.
+      if (compared !== null) outcome = await compared;
+      // No await between this look at `left` and the start of the write.
+      if (outcome.kind !== 'doubtful' && left.signal.aborted) {
+        outcome = { kind: 'not-written', why: 'ended' };
+      } else if (outcome.kind !== 'doubtful') {
+        const text = textOf(finished, env.libraryVersion);
+        if (text !== null) {
+          outcome = { kind: 'doubtful', why: 'the write did not end' };
+          outcome = await save(text);
+        }
       }
     } catch (err) {
       log.error('The photo positions failed:', err);
@@ -269,7 +288,7 @@ export function startPhotoPositionsJob(
   return {
     skip: () => stop.abort(),
     end: () => {
-      dropped = true;
+      left.abort();
       stop.abort();
     },
     settled,
