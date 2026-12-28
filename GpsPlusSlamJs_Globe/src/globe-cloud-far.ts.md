@@ -11,8 +11,12 @@
   - `cloudFarEdge(pixelShare, share)` - what is left of a column's steepness for
     a pixel of `pixelShare` of the field's largest cell. RangeError for a
     negative or missing pixel share, or a share outside 0..1.
+  - `cloudLimbSlope(day, share)` - the slope of a view ray up to which the
+    clouds fade towards the horizon: 0.03 by day, 0.07 at a low sun. RangeError
+    for a share outside 0..1.
   - `CLOUD_FAR` - the constants, chosen by eye.
-  - `GLOBE_CLOUD_FAR_GLSL` - the twins `globeCloudGrazing`, `globeCloudFarEdge`.
+  - `GLOBE_CLOUD_FAR_GLSL` - the twins `globeCloudGrazing`, `globeCloudFarEdge`,
+    `globeCloudLimbSlope`.
 - Invariants & assumptions:
   - `share` is the low sun's (`lowSunShare`): at 0 nothing changes, so by day
     the far clouds still have both faults, less visibly.

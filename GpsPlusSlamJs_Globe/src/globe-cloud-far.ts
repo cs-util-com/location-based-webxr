@@ -15,6 +15,8 @@ export const CLOUD_FAR = Object.freeze({
   leastSlope: 0.02,
   /** How soon an edge widens with the pixel's share of a cloud's cell. */
   edge: 12,
+  /** The slope up to which the last clouds before the horizon fade in. */
+  limbSlope: 0.07,
 });
 
 function requireShare(share: number): void {
@@ -54,6 +56,19 @@ export function cloudFarEdge(pixelShare: number, share: number): number {
   return 1 / (1 + CLOUD_FAR.edge * share * pixelShare);
 }
 
+/**
+ * The slope up to which the clouds fade towards the horizon: `day`, the pass's
+ * own, widened by the low sun's `share`. From a few km over the deck no ray
+ * that meets the ground is as flat as the day's 0.03, and the last thin rows
+ * stood lit over the horizon. The shader's `globeCloudLimbSlope`.
+ *
+ * @throws RangeError for a share outside 0..1.
+ */
+export function cloudLimbSlope(day: number, share: number): number {
+  requireShare(share);
+  return day + (CLOUD_FAR.limbSlope - day) * share;
+}
+
 /** The GLSL twins. */
 export const GLOBE_CLOUD_FAR_GLSL = /* glsl */ `
 float globeCloudGrazing( float slope, float share ) {
@@ -61,4 +76,7 @@ float globeCloudGrazing( float slope, float share ) {
 }
 float globeCloudFarEdge( float pixelShare, float share ) {
   return 1.0 / ( 1.0 + ${glslFloat(CLOUD_FAR.edge)} * share * pixelShare );
+}
+float globeCloudLimbSlope( float day, float share ) {
+  return mix( day, ${glslFloat(CLOUD_FAR.limbSlope)}, share );
 }`;

@@ -418,7 +418,8 @@ void main() {
   // From below (the high layer only, uBothSides) a ray rising through the
   // deck counts too; the deck itself is seen from above (the slab below).
   float slant = -dot( dir, normalize( o + dir * tIn ) );
-  float limb = smoothstep( 0.0, SHELL_LIMB_SLOPE, uBothSides > 0.5 ? abs( slant ) : slant );
+  float limbLow = uSoft > 0.5 && uBothSides < 0.5 ? globeLowSunShare( dot( normalize( o + dir * tIn ), uSun ) ) : 0.0;
+  float limb = smoothstep( 0.0, globeCloudLimbSlope( SHELL_LIMB_SLOPE, limbLow ), uBothSides > 0.5 ? abs( slant ) : slant );
   if ( limb <= 0.0 ) SHELL_SHADOW_ONLY
   float lengthKm = tOut - tIn;
   // The light at the interval's middle: the sun's own elevation there.

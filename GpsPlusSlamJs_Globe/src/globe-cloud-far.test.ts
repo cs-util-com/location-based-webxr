@@ -4,6 +4,7 @@ import {
   CLOUD_FAR,
   cloudFarEdge,
   cloudGrazing,
+  cloudLimbSlope,
   GLOBE_CLOUD_FAR_GLSL,
 } from "./globe-cloud-far.js";
 
@@ -32,6 +33,16 @@ describe("the clouds far away at a low sun", () => {
     expect(cloudFarEdge(0.001, 1)).toBeGreaterThan(0.98);
     expect(cloudFarEdge(0.25, 1)).toBeCloseTo(0.25);
     expect(cloudFarEdge(0.5, 1)).toBeLessThan(cloudFarEdge(0.25, 1));
+  });
+
+  // Why this test matters: seen from 7.5 km up, the flattest ray that still
+  // meets the ground crosses the deck (3 km) at a slope of 0.031. The day's
+  // fade ends below that, so the last rows stood whole and lit on the horizon.
+  it("fades the last clouds before the horizon at a low sun", () => {
+    const flattest = Math.sqrt((2 * 3) / 6371);
+    expect(flattest).toBeGreaterThan(cloudLimbSlope(0.03, 0));
+    expect(flattest).toBeLessThan(0.5 * cloudLimbSlope(0.03, 1));
+    expect(cloudLimbSlope(0.03, 0)).toBe(0.03);
   });
 
   // Why this test matters: the day's clouds were judged as they are.
