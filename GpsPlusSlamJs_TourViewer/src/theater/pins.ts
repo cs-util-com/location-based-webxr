@@ -300,9 +300,9 @@ export function correctTake(
       // A moment later, lest it is not there yet.
       const cameS = t - sinceS + 1e-6;
       const way = wrapAngle(towards(lookAt, cameS) - turnAt(cameS));
-      const own = turnAt(t);
-      const eased = easeOn(own, to, way, smoothstep(0, LOOK_S, sinceS));
-      return { to: eased, goneOn: eased - own };
+      const from = turnAt(t);
+      const eased = easeOn(from, to, way, smoothstep(0, LOOK_S, sinceS));
+      return { to: eased, goneOn: eased - from };
     };
     // Nobody is looked at before the pin that says so, and each look begins
     // where the ones before had come to, which may not be all of their way.
