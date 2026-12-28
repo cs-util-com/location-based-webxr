@@ -15,7 +15,8 @@ import {
   sharperStoreAt,
   storeAt,
 } from "../test-support/splat-trainer-fixtures.js";
-import { MEMORY_RAN_OUT } from "./trainer-adapter.js";
+import { MEMORY_RAN_OUT, type TrainStage } from "./trainer-adapter.js";
+import { barTexts } from "./walk-texts.js";
 import {
   secondsLeftInSharpening,
   mustChoose,
@@ -329,5 +330,37 @@ describe("the minutes", () => {
       }),
     );
     expect(secondsLeftInSharpening(store.getState())).toBe(160);
+  });
+
+  // Why: nobody has measured how long lining up the photos takes here. A
+  // number without it would be short by minutes, for every piece that waits.
+  it("are not told where a stage nobody measured is still to come", () => {
+    const store = sharperStoreAt(2, 2, true);
+    expect(sharperTakes(store.getState())).toBeNull();
+    store.dispatch(A.sharperAsked());
+    expect(secondsLeftInSharpening(store.getState())).toBeNull();
+    const progressed = (secondsLeft: number | null, stage: TrainStage) => {
+      const { current, run } = store.getState().sharpen;
+      store.dispatch(
+        A.sharperProgressed({
+          id: current ?? "",
+          run,
+          fraction: 0.3,
+          secondsLeft,
+          stage,
+        }),
+      );
+    };
+    progressed(null, "lining-up");
+    expect(secondsLeftInSharpening(store.getState())).toBeNull();
+    expect(barTexts(store.getState(), 0)?.[1]).toBe("Lining up the photos...");
+    // The next piece has its own to line up.
+    progressed(40, "training");
+    expect(secondsLeftInSharpening(store.getState())).toBeNull();
+    expect(barTexts(store.getState(), 0)?.[1]).toBe("Training...");
+    finishSharper(store);
+    // The last one trains: the trainer's own estimate is the whole of it.
+    progressed(40, "training");
+    expect(secondsLeftInSharpening(store.getState())).toBe(40);
   });
 });

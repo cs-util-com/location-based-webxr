@@ -29,13 +29,16 @@ recheck }`; `recheck` is `idle | checking | unchanged`: "Check again" runs
   and no side table: it is small and plain, and the saved file is built
   from the state alone, whether the line came from a recording or from the
   kept stretches of one.
+- `linesUp`: a sharper version first corrects its photos' positions. Nobody has
+  measured how long that takes on this device, so no time is told that would leave
+  it out.
 - `windows`: one `WindowState` per stretch - the `StretchSummary` fields
   plus `status` (`waiting | training | stopped | queued | done`),
   `holdouts` (photos held out, the weight of its score), `attempt` (every
   try), `lessMemory` (this try is the second one after a failure), `timeScale`
   (doubled each time the person asks for the piece again), `memoryRanOut` (the
   try that failed said so), `progress`, `secondsLeft`, `previewEveryS`, `stage`
-  (`loading | preparing | training | checking` while it trains, else
+  (`loading | lining-up | preparing | training | checking` while it trains, else
   null), `previews`,
   `outcome`, `metrics`, `judgement`, `trainingS`, `decision` (`keep` once a piece that is not
   good enough is kept all the same; `discard` is only read from what was kept
@@ -109,13 +112,16 @@ recheck }`; `recheck` is `idle | checking | unchanged`: "Check again" runs
   `stretchNo` (for the log, the file and the viewer's address).
 - `canTrainAgain`, `needsDecision` - the walk's verdict (`walk-verdict.ts`) is
   poor, and nobody said to keep it.
-- `sharperOffered`, `sharperTakes` (its seconds, null when unknown).
+- `sharperOffered`, `sharperTakes` (its seconds, null when unknown, and always with
+  `linesUp`).
 - `canChoose`, `mustChoose`, `chosenVersion` - two versions of the walk, and the
   choice. Not while the rest of a stopped sharper run waits.
 - `runFraction` - how far the run is over all its stretches; each trains the same
   steps, so each counts the same.
 - `secondsLeftInRun`, `secondsLeftInSharpening` - the training stretch's own
   estimate plus the waiting ones' average; null until measured, never NaN.
+  With `linesUp` the second is the training stretch's own estimate, and null while
+  another waits.
 - `wouldBeLost` - closing the page would lose something.
 
 ## Invariants (held by the property test)
