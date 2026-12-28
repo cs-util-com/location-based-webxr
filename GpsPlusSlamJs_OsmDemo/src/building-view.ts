@@ -145,7 +145,7 @@ import {
   undergroundMaterial,
 } from "./underground-lines.js";
 import type { DrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
-import { RENDER_ORDER } from "./layer-order.js";
+import { GROUND_OFFSET, RENDER_ORDER } from "./layer-order.js";
 import {
   followerAt,
   followerSettled,
@@ -983,6 +983,7 @@ export class BuildingView {
       // relationship is measured from the rendered frame instead of asserted
       // between two arrays.
       new THREE.MeshStandardMaterial({
+        ...GROUND_OFFSET,
         // Paired with `PLATE_COLOUR` (DEC-R6b-7): moving this one alone is what
         // inverted the two in round 6, so the relationship is now asserted in
         // `surface-colours.test.ts` rather than left to whoever edits next.

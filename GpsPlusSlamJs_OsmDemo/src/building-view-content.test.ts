@@ -191,6 +191,14 @@ describe("the exact water near the camera", () => {
     );
   });
 
+  // WHY: far out the 2 cm between ground and water are less than the depth
+  // buffer can tell. Without this line the paint flickers through the water.
+  it("has the ground drawn a little behind it", () => {
+    expect(SOURCE).toMatch(
+      /new THREE\.MeshStandardMaterial\(\{\s*\.\.\.GROUND_OFFSET,/,
+    );
+  });
+
   // WHY: the surface lies on the painted ground; over the bare ground, the
   // height ramp or a camera picture in AR it would float in the air.
   it("lies on the painted ground or is not drawn", () => {
