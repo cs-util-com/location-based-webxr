@@ -243,7 +243,8 @@ phone's tracking jumped on the way.
 - `splat-package.json`, the manifest: the format's name and version, who
   trained it, the walk's numbers, and per stretch its place along the walk,
   its verdict and its file. Each saved splat lists its version (first or
-  sharper) and the positions it trained on (recorded or corrected).
+  sharper) and the positions it trained on (recorded or corrected); a sharper
+  one whose positions were not noted leaves `positions` out.
 - `run-log.txt` holds the current run's log when saving begins, in UTF-8.
   It also describes the device, its browser and graphics card, and when the
   training ran; the save dialog says so. Practice runs have no log.

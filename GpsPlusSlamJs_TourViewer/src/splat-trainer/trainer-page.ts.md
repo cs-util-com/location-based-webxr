@@ -22,7 +22,8 @@ dialog is open.
     (`src/splat-viewer/`) for the whole walk; without it (a practice run, a
     browser without a channel between tabs) "Look at it" opens the closer look
     instead. "Copy log" copies `log.copyText()` as it is at the tap and
-    stays hidden while that is null, except while a recording is read. With a
+    stays hidden while that is null, except while a recording is read. A
+    refused device offers its own facts (`copyText(true)`). With a
     log the save dialog also says that the file holds it and describes the
     device.
 

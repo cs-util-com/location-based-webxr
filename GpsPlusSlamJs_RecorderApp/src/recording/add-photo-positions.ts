@@ -24,6 +24,7 @@ import {
 } from 'gps-plus-slam-app-framework/storage/zip-reader';
 import { freeStorageBytes } from 'gps-plus-slam-app-framework/utils/free-storage';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import { sameBytes, sameStart } from '../storage/same-bytes';
 import { isFileEntry } from './complete-zip';
 
 const log = createLogger('AddPhotoPositions');
@@ -81,30 +82,6 @@ export async function unchangedFile(zip: WrittenZip): Promise<File | null> {
   }
 }
 
-/** Bytes compared at a time, so that no whole zip is read into memory. */
-const COMPARE_BYTES = 4 * 1024 * 1024;
-
-/** Whether `a` and `b` begin with the same `length` bytes. */
-async function sameStart(a: Blob, b: Blob, length: number): Promise<boolean> {
-  if (a.size < length || b.size < length) return false;
-  for (let from = 0; from < length; from += COMPARE_BYTES) {
-    const to = Math.min(from + COMPARE_BYTES, length);
-    const [x, y] = await Promise.all(
-      [a, b].map(
-        async (blob) => new Uint8Array(await blob.slice(from, to).arrayBuffer())
-      )
-    );
-    if (x === undefined || y === undefined || x.length !== y.length) {
-      return false;
-    }
-    for (let i = 0; i < x.length; i += 1) if (x[i] !== y[i]) return false;
-  }
-  return true;
-}
-
-const sameBytes = async (a: Blob, b: Blob): Promise<boolean> =>
-  a.size === b.size && (await sameStart(a, b, a.size));
-
 /**
  * What is wrong with the file after the write, or null when it is whole: the
  * recording's bytes and its old directory records are those of the zip that was
@@ -153,14 +130,18 @@ async function faultAfterWrite(
 
 /** Reads all of the file: `not-written` for `why` when it is still what was
  *  written, else `doubtful`. For whenever something about the file was not as
- *  it should be: its size and time prove nothing then. Never rejects. */
+ *  it should be: its size and time prove nothing then. `doubtful` too when
+ *  `signal` stops it. Never rejects. */
 export async function comparedWhole(
   zip: WrittenZip,
-  why: string
+  why: string,
+  signal?: AbortSignal
 ): Promise<AddPositionsOutcome> {
   try {
     const file = await zip.handle.getFile();
-    return (await sameBytes(file, zip.blob)) ? notWritten(why) : doubtful(why);
+    return (await sameBytes(file, zip.blob, signal))
+      ? notWritten(why)
+      : doubtful(why);
   } catch (err) {
     return doubtful(`${why}; ${messageOf(err)}`);
   }

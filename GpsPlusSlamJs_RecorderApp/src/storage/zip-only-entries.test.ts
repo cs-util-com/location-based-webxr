@@ -50,7 +50,9 @@ async function storage() {
 /** Everything kept, by its path in a zip. */
 async function kept(appDir: FileSystemDirectoryHandle) {
   const out: Record<string, string> = {};
-  for (const part of await keptZipOnlyEntries(appDir, REF)) {
+  const read = await keptZipOnlyEntries(appDir, REF);
+  if (read.kind !== 'kept') return read.kind;
+  for (const part of read.parts) {
     const count = await part.contribute(async (path, blob) => {
       out[`${part.subdir}/${path}`] = await blob.text();
     });
@@ -73,11 +75,14 @@ describe('what only the zip has', () => {
     expect(await t.names()).toEqual(['recording-a', 'recording-a.zip-only']);
   });
 
-  it('is nothing for a zip without any of it', async () => {
+  // Why: the file itself tells a later release that the zip may have been
+  // written to again, and that needs no log and no code in it.
+  it('is an empty file for a zip without any of it, and none before', async () => {
     const t = await storage();
+    expect(await kept(t.appDir)).toBe('none');
     await keepZipOnlyEntries(t.appDir, REF, await zipOf(ALSO_IN_THE_BROWSER));
     expect(await kept(t.appDir)).toEqual({});
-    expect(await t.names()).toEqual(['recording-a']);
+    expect(await t.names()).toEqual(['recording-a', 'recording-a.zip-only']);
   });
 
   // Why: the zip is written to next. Going on without them is the loss this
@@ -93,6 +98,23 @@ describe('what only the zip has', () => {
       'the browser gives back something else',
       (file) => {
         vi.spyOn(file, 'getFile').mockResolvedValue(new File(['x'], 'x'));
+      },
+    ],
+    // Why: the names and the sizes are right, and a code's place is not.
+    [
+      'the browser gives back a file with one other byte',
+      (file) => {
+        const real = file.getFile.bind(file);
+        vi.spyOn(file, 'getFile').mockImplementation(async () => {
+          const text = new TextDecoder('latin1').decode(
+            await (await real()).arrayBuffer()
+          );
+          const wrong = text.replace('{"lat":1}', '{"lat":9}');
+          return new File(
+            [Uint8Array.from(wrong, (c) => c.charCodeAt(0))],
+            'x'
+          );
+        });
       },
     ],
   ])('rejects and leaves nothing when %s', async (_what, breakIt) => {
@@ -121,10 +143,11 @@ describe('what only the zip has', () => {
     expect(await t.names()).toEqual([]);
   });
 
-  // Why: the recording itself must still be completed then.
-  it('reads as nothing when the file is damaged', async () => {
+  // Why: read as "none", a completed zip would lack them without a word, and
+  // the release would then delete the file that may still give them back.
+  it('is told from nothing when the file is damaged', async () => {
     const t = await storage();
     await openZipOnlyFile(t.appDir, REF, { create: true });
-    expect(await keptZipOnlyEntries(t.appDir, REF)).toEqual([]);
+    expect(await kept(t.appDir)).toBe('unreadable');
   });
 });

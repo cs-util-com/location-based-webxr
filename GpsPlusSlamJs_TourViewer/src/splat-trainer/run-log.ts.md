@@ -25,9 +25,11 @@ is offered at the next visit, however the run ended.
     left the log.
   - `hasRun()` - whether a run has begun since the page opened.
   - `text()` - the log as it is now.
-  - `copyText()` - what "Copy log" gives on both pages: this page's log once a
+  - `copyText(withoutRun?)` - what "Copy log" gives on both pages: this page's log once a
     run has begun, then each of `kept` under `--- an earlier log, 1 of 3 ---`.
-    Null when there is nothing to offer; the button then stays hidden.
+    Null when there is nothing to offer; the button then stays hidden. With
+    `withoutRun` this page's lines come first even before a run: a device the
+    trainer refuses can begin none, and its facts say why.
   - `kept` - all the stored logs at that time, the last one written first: of
     earlier visits and of other tabs. Both pages copy them all.
 - `RUN_LOG_KEY`, `RUN_LOG_LINES` (200), `LogStorage`.

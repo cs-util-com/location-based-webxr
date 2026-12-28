@@ -1100,18 +1100,22 @@ describe("the run's log", () => {
     expect(q(LOG).hidden).toBe(false);
   });
 
-  // Why: that page can train nothing, yet the log of a run from before it was
-  // opened may be the one that is wanted.
-  it.each([
-    [null, true],
-    ["an earlier log", false],
-  ])("without WebGPU, a log of %s hides the button: %s", (text, hidden) => {
+  // Why: that page can begin no run, so its browser and graphics card lines
+  // are all there is to tell why the device was refused.
+  it("offers a refused device's own facts, which no run follows", async () => {
+    const writeText = clipboard();
     const store = configureStore({
       reducer: trainerPageReducer,
       preloadedState: initialTrainerPageState("gpu"),
     });
     store.dispatch(A.probeFinished("no-webgpu"));
-    const { q } = mount(store, false, undefined, { copyText: () => text });
-    expect(q(LOG).hidden).toBe(hidden);
+    const { q } = mount(store, false, undefined, {
+      copyText: (withoutRun) => (withoutRun === true ? "0:00 browser" : null),
+    });
+    expect(q(LOG).hidden).toBe(false);
+    q(LOG).click();
+    await vi.waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("0:00 browser"),
+    );
   });
 });

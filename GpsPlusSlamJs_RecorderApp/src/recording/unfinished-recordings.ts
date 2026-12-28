@@ -10,7 +10,9 @@
  * - THE RELEASE. A folder is deleted only with a proof: a zip written to a
  *   picked file whose size read back equals the bytes written (and the
  *   folder holds no file it did not hold when that zip was built), or a
- *   loss the user confirmed. The order is fixed so a crash at any step
+ *   loss the user confirmed. A zip that may have been written to a second
+ *   time (something was kept of it beside the folder) must also hold every
+ *   byte of the browser copy (`rewritten-zip.ts`). The order is fixed so a crash at any step
  *   leaves either the folder and its entry, or nothing: mark the entry
  *   released, delete the folder, remove the entry.
  * - THE REPAIR. A load finishes what a crash interrupted: a released entry
@@ -39,12 +41,19 @@ import {
   deleteSessionFolder,
   listSessionFolders,
   openSessionFolder,
+  removeZipOnlyFile,
   SESSION_LOCK_PREFIX,
   sessionLockKey,
   type SessionFolderRef,
 } from '../storage/session-folders';
+import { keptZipOnlyEntries } from '../storage/zip-only-entries';
 import type { ZipIdentity } from './complete-zip';
 import { hasBareEndMarkerLastAction } from './match-picked-zips';
+import {
+  rewrittenZipFault,
+  type RewrittenZipFault,
+  type ZipToCompare,
+} from './rewritten-zip';
 
 const log = createLogger('UnfinishedRecordings');
 
@@ -61,6 +70,10 @@ export interface UnfinishedRecordings {
   readonly unlisted: readonly UnlistedRecording[];
 }
 
+/** What shows the bytes of the zip, for one that may have been written to a
+ *  second time: the zip, or that its writer has just compared them all. */
+type ZipBytes = ZipToCompare | 'compared';
+
 /** Why a folder may be deleted. */
 export type ReleaseProof =
   /** A complete zip was written to a picked file. */
@@ -70,6 +83,7 @@ export type ReleaseProof =
       readonly sizeReadBack: number | null;
       /** The folder's file count when that zip was built. */
       readonly filesInZip: number;
+      readonly zip?: ZipBytes;
     }
   /** A picked zip on the phone matched this recording and holds every file
    *  of the browser copy with equal uncompressed size (or misses only the
@@ -81,6 +95,7 @@ export type ReleaseProof =
       readonly filesChecked: number;
       readonly filesFound: number;
       readonly endMarkerOnly?: boolean;
+      readonly zip?: ZipBytes;
     }
   /** The user confirmed that the recording is to be lost. */
   | { readonly kind: 'accepted-loss'; readonly confirmed: true };
@@ -95,6 +110,9 @@ export type ReleaseOutcome =
   | { readonly kind: 'interrupted' };
 
 type ReleaseRefusal =
+  /** The zip may have been written to a second time, and its bytes do not
+   *  prove it whole. */
+  | RewrittenZipFault
   /** The proof does not hold (size differs, nothing written, no confirm). */
   | 'unproven'
   /** The folder holds files the zip does not: written after it was built. */
@@ -183,8 +201,9 @@ async function keepsCard(
       await finishRelease(appDir, entry, deps);
       log.info(`Finished the interrupted release of ${key}`);
     } else if (exists === false) {
-      // What was kept beside the folder goes too.
-      await deleteSessionFolder(appDir, refOf(entry));
+      // What was kept beside the folder goes too. Only that: one look that did
+      // not find the folder must not delete one that is there.
+      await removeZipOnlyFile(appDir, refOf(entry));
       await deps.list.remove(refOf(entry));
       await deps.handles.forget(sessionLockKey(refOf(entry)));
       log.info(`Dropped the entry of ${key}: its folder is gone`);
@@ -294,9 +313,30 @@ async function refusal(
   if (folder === null) return null;
   if (!(await hasMetadata(folder))) return 'no-metadata';
   if (await endMarkerUnproven(folder, proof)) return 'unproven';
-  return (await countFolderFiles(folder)) > provenFileCount(proof)
-    ? 'grown'
-    : null;
+  if ((await countFolderFiles(folder)) > provenFileCount(proof)) {
+    return 'grown';
+  }
+  return bytesRefusal(appDir, ref, folder, proof);
+}
+
+/** Why the bytes of a zip that may have been written to a second time do not
+ *  prove it whole; null when they do, or for any other zip. */
+async function bytesRefusal(
+  appDir: FileSystemDirectoryHandle,
+  ref: SessionFolderRef,
+  folder: FileSystemDirectoryHandle,
+  proof: Exclude<ReleaseProof, { kind: 'accepted-loss' }>
+): Promise<ReleaseRefusal | null> {
+  if (proof.zip === 'compared') return null;
+  const kept = await keptZipOnlyEntries(appDir, ref);
+  return kept.kind === 'none'
+    ? null
+    : rewrittenZipFault(
+        folder,
+        kept,
+        proof.zip,
+        proof.kind === 'matched-zip' && proof.endMarkerOnly === true
+      );
 }
 
 /** Whether `folder` holds a non-empty `session.json`. */

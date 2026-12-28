@@ -4,10 +4,12 @@ import {
   PHOTO_POSITIONS_ENTRY,
   readPhotoPositions,
 } from 'gps-plus-slam-app-framework/ar/photo-positions-file';
+import type * as PositionsFile from 'gps-plus-slam-app-framework/ar/photo-positions-file';
 import {
   DecompressionBudget,
   readZipEntryText,
 } from 'gps-plus-slam-app-framework/storage';
+import { packDepthAction } from 'gps-plus-slam-app-framework/storage/depth-sample-codec';
 import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
 import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { photoPositionsReducer } from '../state/photo-positions-slice';
 import {
   inChosenFile,
+  WALK_PROJECTION,
   walkPhoto,
   walkZip,
   type WalkZipOptions,
@@ -24,7 +27,21 @@ import { isFileEntry } from './complete-zip';
 import { startPhotoPositionsJob } from './photo-positions-job';
 import type * as WalkPieces from './walk-pieces';
 
-const failing = vi.hoisted((): { photo: string | null } => ({ photo: null }));
+const failing = vi.hoisted((): { photo: string | null; text: boolean } => ({
+  photo: null,
+  text: false,
+}));
+vi.mock(
+  'gps-plus-slam-app-framework/ar/photo-positions-file',
+  async (importOriginal) => {
+    const real = await importOriginal<typeof PositionsFile>();
+    const writePhotoPositions: typeof real.writePhotoPositions = (file) => {
+      if (failing.text && file.pieces.length > 1) throw new Error('too long');
+      return real.writePhotoPositions(file);
+    };
+    return { ...real, writePhotoPositions };
+  }
+);
 vi.mock('./walk-pieces', async (importOriginal) => {
   const real = await importOriginal<typeof WalkPieces>();
   const readPiecePhotos: typeof real.readPiecePhotos = (zip, files, signal) => {
@@ -201,6 +218,23 @@ async function damage(
   Object.assign(t.zip, { lastModified });
 }
 
+/** Holds every read of the zip that Stop built, which only a comparison
+ *  reads, until `open`. */
+function holdComparison(t: Setup) {
+  let open = (): void => {};
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const real = t.zip.blob.slice.bind(t.zip.blob);
+  const reads = vi.spyOn(t.zip.blob, 'slice').mockImplementation((...range) => {
+    const part = real(...range);
+    const bytes = part.arrayBuffer.bind(part);
+    part.arrayBuffer = () => gate.then(bytes);
+    return part;
+  });
+  return { open, reads };
+}
+
 /** The first piece that asks for `photo` gets an error from the disk; the
  *  bytes themselves are right. */
 function failReadsOf(photo: string): void {
@@ -224,6 +258,7 @@ async function storedPositions(zip: Blob) {
 
 afterEach(() => {
   failing.photo = null;
+  failing.text = false;
   vi.restoreAllMocks();
 });
 
@@ -398,6 +433,36 @@ describe('the photo positions job', () => {
       expect(await ending(t, t.start().settled)).toEqual(released(t));
     });
 
+    // Why: compared only at the end, a whole recording would still be in the
+    // comparison when the person goes on, and be asked about for nothing.
+    it('when it is ended after a doubt that was compared meanwhile', async () => {
+      const t = await setup();
+      const { open, reads } = holdComparison(t);
+      open();
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      await t.nth(2);
+      await vi.waitFor(() => expect(reads).toHaveBeenCalled());
+      // The zip is one part long, so its comparison is over with it.
+      await new Promise((done) => setTimeout(done, 20));
+      job.end();
+      expect(await ending(t, job.settled)).toEqual(released(t));
+      expect(reads).toHaveBeenCalledOnce();
+    });
+
+    // Why: only its end is about leaving. A skip still wants the pieces.
+    it('when it is skipped in the comparison, which goes on', async () => {
+      const t = await setup();
+      const { open, reads } = holdComparison(t);
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      await t.nth(2);
+      await vi.waitFor(() => expect(reads).toHaveBeenCalled());
+      job.skip();
+      open();
+      expect(await ending(t, job.settled)).toEqual(released(t));
+    });
+
     it('when what only the zip has cannot be kept', async () => {
       const t = await setup({});
       t.keepZipOnly.mockRejectedValue(new Error('full'));
@@ -441,6 +506,9 @@ describe('the photo positions job', () => {
       const job = t.start();
       (await t.nth(1)).finish();
       expect(await ending(t, job.settled)).toEqual(KEPT);
+      // Before the write, and never again: a second try that failed would
+      // take away what the first one kept.
+      expect(t.keepZipOnly).toHaveBeenCalledOnce();
     });
 
     // Why: the size and the time say nothing about a byte that the disk got
@@ -501,6 +569,56 @@ describe('the photo positions job', () => {
       expect(await ending(t, job.settled)).toEqual(KEPT);
     });
 
+    // Why: a reader of actions skips one that is no JSON. With the only depth
+    // sample of the walk gone so, the walk looks like one without depth, and
+    // the damaged zip like a whole one.
+    it('when a damaged action leaves the walk without pieces', async () => {
+      const depth = packDepthAction({
+        type: 'recording/recordDepthSample',
+        payload: {
+          timestamp: 1_000_000,
+          cameraPos: [0, 1.5, 0],
+          cameraRot: [0, 0, 0, 1],
+          points: [{ screenX: 0.5, screenY: 0.5, depthM: 2 }],
+          projectionMatrix: WALK_PROJECTION,
+        },
+      }) as object;
+      const t = await setup({ depth: false, extra: [depth] });
+      await damage(t, (_, text) =>
+        text.indexOf('{"type":"recording/recordDepthSample"')
+      );
+      expect(await ending(t, t.start().settled)).toEqual(KEPT);
+      expect(t.workers).toHaveLength(0);
+    });
+
+    // Why: the text of a very long walk can be refused. What is wrong with the
+    // zip must be known by then, or its size and time release the copy.
+    it('when the text cannot be built and a byte of the zip is wrong', async () => {
+      const t = await setup();
+      failing.text = true;
+      await damage(t, (_, text) => text.indexOf('photo 3'));
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      (await t.nth(2)).finish();
+      (await t.nth(3)).finish();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+    });
+
+    // Why: a person who goes on must not wait for hundreds of megabytes, and
+    // the old job must not hold the zip beside a new recording. What was not
+    // compared to its end proves nothing.
+    it('when it is ended in the comparison, which stops', async () => {
+      const t = await setup({});
+      const { open, reads } = holdComparison(t);
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      await vi.waitFor(() => expect(reads).toHaveBeenCalled());
+      job.end();
+      open();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+      expect(reads).toHaveBeenCalledOnce();
+    });
+
     // Why: what was proven at Stop was proven about another file.
     it('when somebody changed the file during the calculation', async () => {
       const t = await setup({});
@@ -510,6 +628,18 @@ describe('the photo positions job', () => {
       w.finish();
       expect(await ending(t, job.settled)).toEqual(KEPT);
       expect(await t.stored().text()).toBe('another file');
+    });
+
+    // Why: what was kept tells the next start that names and sizes prove
+    // nothing about this zip. It also saves what only the zip has, while the
+    // page still holds the one that Stop built.
+    it('and what only the zip has, once the zip is in doubt', async () => {
+      const t = await setup({});
+      await damage(t, (_, text) => text.indexOf('photo 3'));
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+      expect(t.keepZipOnly).toHaveBeenCalledExactlyOnceWith(t.zip.blob);
     });
 
     it('when it is ended after somebody removed the file', async () => {

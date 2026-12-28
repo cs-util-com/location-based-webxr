@@ -21,6 +21,7 @@ import {
   RECORDING_BYTES_PER_MINUTE,
 } from '../storage/storage-space';
 import type { CompleteOutcome } from './complete-zip';
+import type { ZipToCompare } from './rewritten-zip';
 import {
   createUnfinishedSheetActions,
   LOAD_TIMEOUT_MS,
@@ -33,6 +34,7 @@ import {
   loadUnfinished,
   releaseUnfinished,
   type ReleaseOutcome,
+  type ReleaseProof,
   type UnfinishedDeps,
 } from './unfinished-recordings';
 import {
@@ -59,6 +61,14 @@ function written(over: Partial<CompleteOutcome> = {}): CompleteOutcome {
     carriedOver: true,
     ...over,
   } as CompleteOutcome;
+}
+
+/** The zip a proof shows the release. */
+function zipShownBy(proof: ReleaseProof): ZipToCompare {
+  if (proof.kind === 'accepted-loss' || typeof proof.zip !== 'object') {
+    throw new Error('the proof shows no zip');
+  }
+  return proof.zip;
 }
 
 /** The two ends of a load the test answers by hand. */
@@ -181,6 +191,7 @@ describe('unfinished sheet actions', () => {
       bytes: 100,
       sizeReadBack: 100,
       filesInZip: 7,
+      zip: expect.anything(),
     });
     expect(t.card(keyA)).toMatchObject({
       phase: 'done',
@@ -263,6 +274,76 @@ describe('unfinished sheet actions', () => {
     await thrown.actions.complete(keyA, 'new-file');
     expect(thrown.card(keyA)?.phase).toBe('open');
     expect(thrown.card(keyA)?.notice?.text).toContain(ZIP_UNCHANGED);
+  });
+
+  // Why this test matters: a zip written to a second time is released only on
+  // its bytes. The text must not call one complete that is not, nor promise
+  // that another try helps, and it must name what the new zip may lack.
+  it.each([
+    ['zip-differs', /a\.zip does not hold.*Save as a new file/, /complete in/],
+    [
+      'zip-only-unreadable',
+      /a\.zip holds the recording, but .*QR.*log.*may be missing.*Accept loss/,
+      /[Tt]ry again/,
+    ],
+    ['not-compared', /a\.zip was not compared.*Try again/, /complete in/],
+  ] as const)(
+    'says truthfully why a copy is kept: %s',
+    async (reason, says, never) => {
+      const t = setup({
+        release: vi.fn((): Promise<ReleaseOutcome> =>
+          Promise.resolve({ kind: 'refused', reason })
+        ),
+      });
+      await t.actions.refresh();
+      await t.actions.complete(keyA, 'same-file');
+      expect(t.card(keyA)?.phase).toBe('open');
+      expect(t.card(keyA)?.notice?.text).toMatch(says);
+      expect(t.card(keyA)?.notice?.text).not.toMatch(never);
+    }
+  );
+
+  // Why this test matters: the release can prove the bytes only of the file
+  // that was written, and a drive that hangs must not hold the card for ever.
+  it('shows the release the file that was written, for a limited time', async () => {
+    vi.useFakeTimers();
+    try {
+      const file = new File(['zip'], 'a.zip');
+      let hung = false;
+      let shownFile: Blob | null = null;
+      const t = setup({
+        complete: vi.fn(() =>
+          Promise.resolve(
+            written({
+              handle: {
+                getFile: () => Promise.resolve(file),
+              } as FileSystemFileHandle,
+            })
+          )
+        ),
+        release: vi.fn(async (_ref: unknown, proof: ReleaseProof) => {
+          const zip = zipShownBy(proof);
+          shownFile = await zip.file();
+          zip.onStep?.();
+          hung = true;
+          await new Promise((stopped) => {
+            zip.signal?.addEventListener('abort', stopped);
+          });
+          return { kind: 'refused', reason: 'not-compared' } as const;
+        }),
+      });
+      await t.actions.refresh();
+      const completing = t.actions.complete(keyA, 'same-file');
+      await vi.waitFor(() => expect(hung).toBe(true));
+      await vi.advanceTimersByTimeAsync(RECHECK_TIMEOUT_MS - 100);
+      expect(t.card(keyA)?.phase).toBe('writing');
+      await vi.advanceTimersByTimeAsync(200);
+      await completing;
+      expect(shownFile).toBe(file);
+      expect(t.card(keyA)?.phase).toBe('open');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // Why this test matters: a new file reads the kept zip for its
@@ -711,6 +792,7 @@ describe('unfinished sheet actions', () => {
       identity: 'same',
       filesChecked: 2,
       filesFound: 2,
+      zip: expect.anything(),
     });
     expect(t.card(keyA)?.phase).toBe('done');
     expect(t.card(keyA)?.zipMatch).toMatchObject({
@@ -1880,6 +1962,7 @@ describe('a finished scan frees the complete copies by itself', () => {
       identity: 'same',
       filesChecked: 4,
       filesFound: 4,
+      zip: expect.anything(),
     });
     expect(t.deps.release).toHaveBeenCalledTimes(2);
     expect(left).toEqual([2, 1]);
@@ -1994,6 +2077,7 @@ describe('a finished scan frees the complete copies by itself', () => {
       filesChecked: 5,
       filesFound: 4,
       endMarkerOnly: true,
+      zip: expect.anything(),
     });
     expect(t.card(keyA)?.phase).toBe('done');
     expect(t.card(keyA)?.notice?.text).toContain('end marker');
@@ -2202,6 +2286,7 @@ describe('a finished scan frees the complete copies by itself', () => {
       expect(t.card(keyA)?.phase).toBe(freed ? 'done' : 'open');
       expect(t.card(keyA)?.zipMatch?.status).toBe('complete');
       expect(t.deps.release).toHaveBeenCalledTimes(freed ? 2 : 0);
+      const zip: unknown = expect.anything();
       expect(vi.mocked(t.deps.release).mock.calls[0]).toEqual(
         freed
           ? [
@@ -2211,6 +2296,7 @@ describe('a finished scan frees the complete copies by itself', () => {
                 identity: 'same',
                 filesChecked: images + 2,
                 filesFound: images + 2,
+                zip,
               },
             ]
           : undefined
@@ -2299,6 +2385,7 @@ describe('a finished scan frees the complete copies by itself', () => {
       identity: 'same',
       filesChecked: 5,
       filesFound: 5,
+      zip: expect.anything(),
     });
     expect(t.card(keyA)?.phase).toBe('done');
   });
@@ -2399,6 +2486,39 @@ describe('the free of complete copies can be stopped and is never left waiting',
     expect(t.sheet().cards.some(isBusy)).toBe(false);
   });
 
+  // Why this test matters: before it deletes, a release may compare hundreds
+  // of megabytes. Stop must end that as it ends the read before it: nothing
+  // freed, no word on the card, and the next scan tries again.
+  it('ends the comparison of a release when Stop is tapped', async () => {
+    const t = await freeFixture();
+    let comparing = (): void => undefined;
+    const started = new Promise<void>((resolve) => {
+      comparing = resolve;
+    });
+    let shownBytes = 0;
+    vi.mocked(t.deps.release).mockImplementationOnce(async (_ref, proof) => {
+      const zip = zipShownBy(proof);
+      shownBytes = (await zip.file()).size;
+      zip.onStep?.();
+      comparing();
+      await new Promise((stopped) => {
+        zip.signal?.addEventListener('abort', stopped);
+      });
+      return { kind: 'refused', reason: 'not-compared' };
+    });
+
+    const scan = t.scan();
+    await started;
+    t.actions.stopFree();
+    await scan;
+
+    expect(shownBytes).toBeGreaterThan(0);
+    expect(t.deps.release).toHaveBeenCalledTimes(1);
+    expect(t.card(keyA)).toMatchObject({ phase: 'open', notice: null });
+    expect(t.card(keyB)?.phase).toBe('open');
+    expect(t.sheet().autoFreeStatus).toBeNull();
+  });
+
   // Why this test matters: no release may run while a scan runs. A picker
   // opened during one scan can be confirmed after that scan's free began; a
   // scan started then would run beside the releases, and its own free
@@ -2471,6 +2591,7 @@ describe('the free of complete copies can be stopped and is never left waiting',
       identity: 'same',
       filesChecked: 4,
       filesFound: 4,
+      zip: expect.anything(),
     });
     expect(t.card(keyB)?.phase).toBe('done');
     expect(t.sheet().autoFreeStatus).toBeNull();
