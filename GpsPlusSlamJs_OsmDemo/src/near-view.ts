@@ -26,7 +26,7 @@ import { glslFloat } from "gps-plus-slam-app-framework/utils/glsl-float";
 import type { PartShift } from "./held-city.js";
 
 /** How far gravestones are seen, metres. */
-export const GRAVES_REACH_M = 150;
+export const GRAVES_REACH_M = 120;
 
 /** Where a thing begins to dissolve, as a share of how far it is seen. */
 const FADE_FROM = 0.75;

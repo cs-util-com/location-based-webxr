@@ -18,7 +18,7 @@ Wooden decks for jetties and piers, also for those mapped only as a line.
 - `surface` metal, concrete and the like make it grey. Boards differ a little by the
   pier's own key.
 - A pier with a `building` tag is drawn as that building.
-- Decks are seen up to 300 m.
+- Decks are seen up to 200 m: a marina in view stays near 10,000 triangles.
 
 ## Tests
 

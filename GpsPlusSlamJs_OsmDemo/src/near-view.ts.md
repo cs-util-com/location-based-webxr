@@ -14,7 +14,7 @@ for the gravestones.
     the ground is there to stand on.
   - `drawn`: the triangles and stones of the last choice.
   - `dispose()`.
-- `GRAVES_REACH_M` (150).
+- `GRAVES_REACH_M` (120): in the largest cemeteries about 8,000 stones of 18 triangles.
 
 A shader chunk that three.js renamed throws when the material is compiled.
 

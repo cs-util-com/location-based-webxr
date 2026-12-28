@@ -22,7 +22,7 @@ import { walkLine } from "./stair-steps.js";
 import { triangulate } from "./triangulate.js";
 
 /** How far decks are seen, metres. */
-const DECKS_REACH_M = 300;
+const DECKS_REACH_M = 200;
 /** The width of a jetty mapped as a line, metres. */
 const LINE_WIDTH_M = 2;
 /** A deck this far over the ground or water at it, metres. */

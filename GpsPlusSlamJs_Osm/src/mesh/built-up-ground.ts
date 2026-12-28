@@ -90,16 +90,22 @@ export function builtShares(
   };
 }
 
+/** The two cells a place lies between along one axis, and how far it is. */
+function between(
+  metres: number,
+  texelM: number,
+  count: number,
+): readonly [low: number, high: number, share: number] {
+  const cell = Math.min(count - 1, Math.max(0, metres / texelM - 0.5));
+  const low = Math.floor(cell);
+  return [low, Math.min(count - 1, low + 1), cell - low];
+}
+
 /** The share at a point `x` east and `y` north of the raster's corner, metres. */
 export function builtShareAt(built: BuiltShares, x: number, y: number): number {
   const { cells, shares } = built;
-  const at = (metres: number, last: number): [number, number, number] => {
-    const cell = Math.min(last, Math.max(0, metres / cells.texelM - 0.5));
-    const low = Math.floor(cell);
-    return [low, Math.min(last, low + 1), cell - low];
-  };
-  const [c0, c1, fx] = at(x, cells.width - 1);
-  const [r0, r1, fy] = at(y, cells.height - 1);
+  const [c0, c1, fx] = between(x, cells.texelM, cells.width);
+  const [r0, r1, fy] = between(y, cells.texelM, cells.height);
   const row = (r: number): number =>
     (shares[r * cells.width + c0] as number) * (1 - fx) +
     (shares[r * cells.width + c1] as number) * fx;
@@ -127,12 +133,27 @@ export function paintBuiltGround(
   built: BuiltShares,
   paint: BuiltPaint,
 ): void {
+  const { cells, shares } = built;
+  // ONE LINE OF CELLS PER ROW: a raster has four million texels.
+  const line = new Float32Array(cells.width);
   for (let r = 0; r < plan.height; r++) {
     const y = (r + 0.5) * plan.texelM;
+    const [r0, r1, fy] = between(y, cells.texelM, cells.height);
+    for (let c = 0; c < cells.width; c++) {
+      line[c] =
+        (shares[r0 * cells.width + c] as number) * (1 - fy) +
+        (shares[r1 * cells.width + c] as number) * fy;
+    }
     for (let c = 0; c < plan.width; c++) {
       const at = r * plan.width + c;
       if (paint.over[classes[at] as number] !== 1) continue;
-      const share = builtShareAt(built, (c + 0.5) * plan.texelM, y);
+      const x = ((c + 0.5) * plan.texelM) / cells.texelM - 0.5;
+      const cell = Math.min(cells.width - 1, Math.max(0, x));
+      const low = Math.floor(cell);
+      const high = Math.min(cells.width - 1, low + 1);
+      const share =
+        (line[low] as number) * (1 - (cell - low)) +
+        (line[high] as number) * (cell - low);
       if (share >= paint.minShare) classes[at] = paint.value;
     }
   }
