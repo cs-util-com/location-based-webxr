@@ -65,6 +65,7 @@ import { areaLookObject } from "./variants/area-looks.js";
 import type { VariantChoice } from "./variants/choice.js";
 import { pieceObjects } from "./variants/piece-objects.js";
 import type { LookMarker } from "./variants/pieces.js";
+import { roofDetailObjects } from "./variants/roof-objects.js";
 import type { TransferableMesh } from "./worker/protocol.js";
 
 /**
@@ -401,8 +402,10 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
     // chunk, a material per chunk, white plus vertex colours, single-sided,
     // flat, roughness 0.55, `userData.solid` for picking and the material's
     // `neutralSurface` for the noon brightening. Its header carries why.
-    build: (mesh, context) =>
-      buildingObjects(mesh.buildings, lookOptions(context)),
+    build: (mesh, context) => [
+      ...buildingObjects(mesh.buildings, lookOptions(context)),
+      ...roofDetailObjects(mesh.roofDetails, context.keepMoving),
+    ],
     counters: (mesh) => ({
       volumes: mesh.volumes,
       parts: mesh.parts,

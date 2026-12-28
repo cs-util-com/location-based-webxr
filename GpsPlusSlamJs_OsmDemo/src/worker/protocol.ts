@@ -102,6 +102,8 @@ export interface TransferableMesh {
    * be a second source of truth for what a POI is called.
    */
   readonly poi: readonly LookMarker[];
+  /** Boxes on the roofs, only for a look on trial (`roof-details.ts`). */
+  readonly roofDetails?: Float32Array;
   /**
    * Roads (W13), CHUNKED like the plates and for the same reason (W20).
    *
