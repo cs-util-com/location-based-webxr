@@ -16,6 +16,11 @@
 - **`forestTileTransform` also returns `yScale`** (`mesh`), since the northern
   scale of a frame depends on its latitude too.
 
+- **Houses of 14 to 25 m get a pitched roof where the town has them** (`mesh`):
+  with no roof mapped they all ended in a flat lid. Now the mapped roofs around
+  decide, within 200 m or, when there are too few, 600 m
+  (`RoofscapeParams.tallLimitM`, `wideRadiusM`). New York and Barcelona stay flat.
+
 ### Added
 
 - **Railway tracks are drawn** (`mesh`): `buildCity` with roads also draws the

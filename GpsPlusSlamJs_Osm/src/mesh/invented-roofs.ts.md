@@ -20,7 +20,9 @@ a plan and a mesh.
     `outlineKey?` (for a part), `hasParts` (an outline with parts, or one not
     drawn because what stands inside it fills it; both are kept).
   - Never planned: parts, outlines with parts, multi-polygon outlines (the
-    library volume stays), and every `keepReason` of the rules.
+    library volume stays), and every `keepReason` of the rules, but a `"tall"`
+    one up to `tallLimitM` where the mapped roofs around it are pitched
+    (`roofscape-rules.ts.md`).
 - `InventedPlan = InventedLid | InventedRoof`
   - A roof's `rings`, `roofRings` and `roof` are in the building's own
     coordinates; `place: PlanPlace` (`x`, `y`, `xScale`, `yScale`) maps a point `p` to
@@ -132,6 +134,9 @@ iterations after 3 warm-ups. Means, 2026-11-11 (off to on):
 - Heidelberg, central half: 49 ms to 93 ms (x1.9).
 - Heidelberg, whole box: 78 ms to 308 ms (x3.9).
 - Meggen, central half: 14 ms to 47 ms (x3.3).
+- Roofs on houses of 14 to 25 m, one resolution 7 cell, all buildings (best of
+  4, a cloud machine): Vienna 1.35 s to 2.4 s and 321 000 to 359 000 triangles,
+  Paris 2.3 s to 3.6 s and 401 000 to 480 000.
 - Meggen, whole box: 54 ms to 243 ms (x4.5).
 
 The warm delivery more than doubles, so the globe builds with

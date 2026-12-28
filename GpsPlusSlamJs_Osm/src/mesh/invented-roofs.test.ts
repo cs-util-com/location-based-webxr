@@ -302,3 +302,107 @@ describe("inventedRoofMesh", () => {
     expect(soffits).toBeGreaterThan(0);
   });
 });
+
+describe("a tall house without a mapped roof", () => {
+  // Why this block matters: old towns of five to eight floors were seas of
+  // flat lids, because every house stating more than 14 m kept its flat top.
+  // The mapped roofs around it tell an old town from a modern grid; without
+  // them nothing is invented, or Manhattan gets gables.
+  const tall = footprint("way/tall", rect(0, 0, 14, 12), {
+    building: "yes",
+    "building:levels": "6",
+  });
+  /** `n` mapped roofs in a row, the first `x` metres east. */
+  const roofs = (
+    n: number,
+    x: number,
+    shape: string,
+    tags: OsmTags = {},
+  ): InventedFootprint[] =>
+    Array.from({ length: n }, (_, i) =>
+      footprint(`way/${shape}${i}`, rect(x + i * 12, 40, 10, 10), {
+        building: "yes",
+        "roof:shape": shape,
+        ...tags,
+      }),
+    );
+
+  it("takes a roof where most mapped roofs nearby are pitched", () => {
+    const plan = roofOf([tall, ...roofs(5, 0, "gabled")], "way/tall");
+    // Six levels are the walls; the roof stands on them.
+    expect(plan.eaveM).toBe(18);
+    expect(plan.totalM).toBeGreaterThan(19);
+  });
+
+  it("keeps its flat top where they are flat, or too few to tell", () => {
+    for (const around of [
+      [],
+      roofs(4, 0, "gabled"),
+      roofs(5, 0, "flat"),
+      [...roofs(5, 0, "gabled"), ...roofs(5, 60, "flat")],
+    ]) {
+      expect(planOf([tall, ...around], "way/tall")).toBeUndefined();
+    }
+  });
+
+  it("looks further out when the roofs nearby are too few", () => {
+    // Why: one city in two maps a roof here and there. Within 200 m a quarter
+    // of Amsterdam's tall houses had evidence, within 600 m nearly all, and
+    // the answers were right as often.
+    expect(planOf([tall, ...roofs(5, 400, "gabled")], "way/tall")?.kind).toBe(
+      "roof",
+    );
+    expect(
+      planOf([tall, ...roofs(5, 700, "gabled")], "way/tall"),
+    ).toBeUndefined();
+    // The near ones decide when they are enough.
+    expect(
+      planOf(
+        [tall, ...roofs(5, 0, "flat"), ...roofs(9, 400, "gabled")],
+        "way/tall",
+      ),
+    ).toBeUndefined();
+  });
+
+  it("does not ask low houses further out", () => {
+    // Why: in Tokyo the mapped roofs are those of small wooden houses, which
+    // put gables on concrete blocks half a kilometre away.
+    const cottages = roofs(5, 400, "gabled", { "building:levels": "2" });
+    expect(planOf([tall, ...cottages], "way/tall")).toBeUndefined();
+  });
+
+  it("does not take a hall's vault or a slanted lid for a house roof", () => {
+    // Why: a modern centre maps few roofs, and those are its station vaults
+    // and slanted tops. They gave a third of Tokyo's blocks gables.
+    for (const shape of ["round", "skillion", "dome"]) {
+      const around = roofs(5, 0, shape);
+      expect(planOf([tall, ...around], "way/tall")).toBeUndefined();
+    }
+  });
+
+  it("stays flat above the tall limit and by its class", () => {
+    const around = roofs(5, 0, "gabled");
+    const tower = footprint("way/tall", rect(0, 0, 14, 12), {
+      building: "yes",
+      height: "25.5",
+    });
+    expect(planOf([tower, ...around], "way/tall")).toBeUndefined();
+    const office = footprint("way/tall", rect(0, 0, 14, 12), {
+      building: "commercial",
+      height: "20",
+    });
+    const plan = planOf([office, ...around], "way/tall");
+    expect(plan).toMatchObject({ kind: "lid", heightM: 20 });
+  });
+
+  it("ends at the height it states", () => {
+    // Why: a stated height is measured to the ridge. A roof on top of it would
+    // raise every such house by up to 5.5 m.
+    const stated = footprint("way/tall", rect(0, 0, 14, 12), {
+      building: "yes",
+      height: "20",
+    });
+    const plan = roofOf([stated, ...roofs(5, 0, "gabled")], "way/tall");
+    expect(plan.totalM).toBeCloseTo(20, 9);
+  });
+});

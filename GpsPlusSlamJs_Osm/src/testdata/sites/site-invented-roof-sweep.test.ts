@@ -41,6 +41,8 @@ const RANGES: Readonly<Partial<Record<keyof RoofscapeParams, number[]>>> = {
   tallShareMin: [0.3, 0.5, 0.9],
   largeFootprintM2: [450, 2500],
   heightLimitM: [10, 14, 20],
+  tallLimitM: [20, 25, 30],
+  wideRadiusM: [400, 600, 800],
 };
 
 const inputs = new Map(
@@ -76,8 +78,9 @@ function roofed(id: Site, params: RoofscapeParams): number {
  * (the prototype report saw the same flip); `tallM` 12 roofs 11 there (the
  * prototype saw 13); `tallShareMin` 0.9 roofs 31 there; `priorRadiusM` 75
  * and `flatShareMin` 0.9 roof a few of Midtown (3 and 7). Meggen holds at
- * 225 everywhere but `largeFootprintM2` 450 (206). `heightLimitM` moves
- * nothing on these sites.
+ * 225 everywhere but `largeFootprintM2` 450 (206). `heightLimitM`,
+ * `tallLimitM` and `wideRadiusM` move nothing on these sites: New York must
+ * stay flat at every one of them.
  */
 const EXPECTED: Readonly<Record<string, readonly [number, number, number]>> = {
   "priorRadiusM 75": [0, 3, 225],
@@ -100,6 +103,12 @@ const EXPECTED: Readonly<Record<string, readonly [number, number, number]>> = {
   "heightLimitM 10": [0, 0, 225],
   "heightLimitM 14": [0, 0, 225],
   "heightLimitM 20": [0, 0, 225],
+  "tallLimitM 20": [0, 0, 225],
+  "tallLimitM 25": [0, 0, 225],
+  "tallLimitM 30": [0, 0, 225],
+  "wideRadiusM 400": [0, 0, 225],
+  "wideRadiusM 600": [0, 0, 225],
+  "wideRadiusM 800": [0, 0, 225],
 };
 
 describe("invented roofs across each rule's range", () => {

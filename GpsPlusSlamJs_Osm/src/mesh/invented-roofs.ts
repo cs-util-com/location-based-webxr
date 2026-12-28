@@ -307,16 +307,25 @@ function planOne(
   const polygons = footprint.polygons.map((rings) =>
     rings.map((ring) => ring.map((p) => toLocal(p, local))),
   );
-  const reason = keepReason(tags, {
-    hasParts: footprint.hasParts,
-    belowSurface: false,
-    heightLimitM: params.heightLimitM,
-  });
-  if (reason !== undefined) return undefined;
+  const keptAbove = (heightLimitM: number) =>
+    keepReason(tags, {
+      hasParts: footprint.hasParts,
+      belowSurface: false,
+      heightLimitM,
+    });
+  const reason = keptAbove(params.heightLimitM);
+  // A TALL HOUSE ON EVIDENCE ONLY: a block of five to eight floors is as often
+  // flat as not, so it takes a roof only where the mapped roofs say so.
+  const tall = reason === "tall";
+  if (tall ? keptAbove(params.tallLimitM) !== undefined : reason) {
+    return undefined;
+  }
   const given = polygons[0] ?? [];
   const area = Math.abs(signedArea2(dropClosingPoint(given[0] ?? []))) / 2;
   if (!(area > 0)) return undefined;
-  const prior = priors.get(key);
+  if (tall && !priors.roofsArePitched(key)) return undefined;
+  // The evidence has spoken for a tall one; its own 200 m may hold too little.
+  const prior = tall ? undefined : priors.get(key);
   const why = inventedRoofRefusal(tags, area, prior, params);
   if (why !== undefined) {
     return {
