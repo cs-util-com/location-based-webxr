@@ -258,6 +258,12 @@ section.ar-sheet:not([data-dragging]):has(
   min-width: 44px;
 }
 
+/* The way up to the station. */
+.ar-sheet .crumbs .crumb {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 .ar-sheet .chip {
   justify-content: center;
 }
