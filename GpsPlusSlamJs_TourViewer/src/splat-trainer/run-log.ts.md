@@ -14,9 +14,10 @@ is offered at the next visit, however the run ended.
   `localStorage` or null, `now` a clock in ms, `key` the page's own place in
   the storage (the trainer page's, `RUN_LOG_KEY`, if absent).
   - `fact(text)` - a line about the page or the device; every run's log
-    opens with the facts, and one that arrives during a run is also added
+    includes the facts, and one that arrives during a run is also added
     there.
-  - `begin()` - a new run: the log holds the facts only, the time starts at
+  - `begin(header?)` starts a run with optional lines before the facts. These
+    lines survive trimming until the next run. Time starts at
     0:00, and this page's stored log is overwritten. Those of other pages stay.
   - `line(text, keep?) -> LogLine` - a line; with `keep` it stays when the log is
     cut. `set(text)` replaces its text in its
@@ -24,11 +25,11 @@ is offered at the next visit, however the run ended.
     left the log.
   - `hasRun()` - whether a run has begun since the page opened.
   - `text()` - the log as it is now.
-  - `previous` - the stored log of the last run, as it was when this log was
-    made; null when none is stored.
+  - `copyText()` - what "Copy log" gives on both pages: this page's log once a
+    run has begun, then each of `kept` under `--- an earlier log, 1 of 3 ---`.
+    Null when there is nothing to offer; the button then stays hidden.
   - `kept` - all the stored logs at that time, the last one written first: of
-    earlier visits and of other tabs. The viewer copies them all, the trainer
-    page `previous`.
+    earlier visits and of other tabs. Both pages copy them all.
 - `RUN_LOG_KEY`, `RUN_LOG_LINES` (200), `LogStorage`.
 
 ## Invariants & assumptions
@@ -69,7 +70,7 @@ steps.set("200 steps");
 
 ## Tests
 
-`run-log.test.ts`: the times and the facts, a line replaced in place, the
+`run-log.test.ts`: run headers, the times and the facts, a line replaced in place, the
 200 lines with the facts kept, the stored log offered however its run ended
 and left alone until a new run begins, whether a run has begun, stored values
 that are no log, one in the older format, several open tabs, the five that are kept, and a storage that is missing or refuses.
