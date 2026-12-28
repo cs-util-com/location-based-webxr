@@ -104,12 +104,15 @@ export async function keepZipOnly(
   await keepZipOnlyEntries(await appDir(), ref, zip);
 }
 
-/** What was kept so of `ref`; empty when nothing was. Never rejects. */
+/** What was kept so of `ref`; empty when nothing was or it cannot be read: the
+ *  completion goes on without it, and the release looks again. Never
+ *  rejects. */
 export async function recallZipOnly(
   ref: SessionFolderRef
 ): Promise<readonly ZipExportContributor[]> {
   try {
-    return await keptZipOnlyEntries(await appDir(), ref);
+    const kept = await keptZipOnlyEntries(await appDir(), ref);
+    return kept.kind === 'kept' ? kept.parts : [];
   } catch (err) {
     log.warn('The browser storage cannot be opened:', err);
     return [];

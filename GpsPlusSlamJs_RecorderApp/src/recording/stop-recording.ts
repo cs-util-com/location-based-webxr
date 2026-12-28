@@ -593,6 +593,8 @@ export function startPackaging(
           ...proof,
           bytes: size,
           sizeReadBack: size,
+          // The job read all of it back when it wrote to it.
+          zip: 'compared',
         })
       );
     },

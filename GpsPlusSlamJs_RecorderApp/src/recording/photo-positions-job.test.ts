@@ -27,9 +27,10 @@ import { isFileEntry } from './complete-zip';
 import { startPhotoPositionsJob } from './photo-positions-job';
 import type * as WalkPieces from './walk-pieces';
 
-const failing = vi.hoisted(
-  (): { photo: string | null; text: boolean } => ({ photo: null, text: false })
-);
+const failing = vi.hoisted((): { photo: string | null; text: boolean } => ({
+  photo: null,
+  text: false,
+}));
 vi.mock(
   'gps-plus-slam-app-framework/ar/photo-positions-file',
   async (importOriginal) => {
@@ -225,14 +226,12 @@ function holdComparison(t: Setup) {
     open = resolve;
   });
   const real = t.zip.blob.slice.bind(t.zip.blob);
-  const reads = vi
-    .spyOn(t.zip.blob, 'slice')
-    .mockImplementation((...range) => {
-      const part = real(...range);
-      const bytes = part.arrayBuffer.bind(part);
-      part.arrayBuffer = () => gate.then(bytes);
-      return part;
-    });
+  const reads = vi.spyOn(t.zip.blob, 'slice').mockImplementation((...range) => {
+    const part = real(...range);
+    const bytes = part.arrayBuffer.bind(part);
+    part.arrayBuffer = () => gate.then(bytes);
+    return part;
+  });
   return { open, reads };
 }
 
@@ -507,6 +506,9 @@ describe('the photo positions job', () => {
       const job = t.start();
       (await t.nth(1)).finish();
       expect(await ending(t, job.settled)).toEqual(KEPT);
+      // Before the write, and never again: a second try that failed would
+      // take away what the first one kept.
+      expect(t.keepZipOnly).toHaveBeenCalledOnce();
     });
 
     // Why: the size and the time say nothing about a byte that the disk got
@@ -626,6 +628,18 @@ describe('the photo positions job', () => {
       w.finish();
       expect(await ending(t, job.settled)).toEqual(KEPT);
       expect(await t.stored().text()).toBe('another file');
+    });
+
+    // Why: what was kept tells the next start that names and sizes prove
+    // nothing about this zip. It also saves what only the zip has, while the
+    // page still holds the one that Stop built.
+    it('and what only the zip has, once the zip is in doubt', async () => {
+      const t = await setup({});
+      await damage(t, (_, text) => text.indexOf('photo 3'));
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+      expect(t.keepZipOnly).toHaveBeenCalledExactlyOnceWith(t.zip.blob);
     });
 
     it('when it is ended after somebody removed the file', async () => {

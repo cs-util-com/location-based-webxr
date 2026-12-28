@@ -8,7 +8,8 @@ Compares two files byte by byte. A size and a time do not show a wrong byte, and
 
 - `sameBytes(a, b, signal?) -> Promise<boolean>`: whether all of both is the same.
 - `sameStart(a, b, length, signal?) -> Promise<boolean>`: whether both begin with the same `length` bytes; false when one is shorter.
-- Both **reject** when a file cannot be read, and once `signal` is aborted. The caller must take a rejection as "not proven".
+- `sameArrays(a, b) -> boolean`: the same for bytes already in memory.
+- The first two **reject** when a file cannot be read, and once `signal` is aborted. The caller must take a rejection as "not proven".
 
 ## Invariants & assumptions
 

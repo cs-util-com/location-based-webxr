@@ -10,7 +10,7 @@ Calculates the exact photo positions of a finished recording while its summary i
   - `request.zip`: the zip as Stop wrote it (`WrittenZip`). The job keeps this file handle, so a new recording cannot change what it writes to.
   - `request.onAdded(file, fileCount)`: the zip has the positions; share this file from now on.
   - `request.release(size)`: the zip is whole, so the browser copy may go. Called at most once; the job waits for it.
-  - `request.keepZipOnly(zip)`: keeps what the browser copy lacks of the zip before the write (`add-photo-positions.ts`).
+  - `request.keepZipOnly(zip)`: keeps what the browser copy lacks of the zip. Asked before the write (`add-photo-positions.ts`), and at the end when the zip is in doubt and nothing was kept yet. Called again only when the first call failed.
   - `env`: the pose worker, the free room, the screen that stays on and the warning before leaving (`photo-positions-app.ts`; fakes in tests).
 - `PhotoPositionsJob`
   - `skip()`: ends the calculation and writes the finished pieces.
@@ -31,6 +31,7 @@ It tells the store how far it is (`state/photo-positions-slice.ts`).
 - **After a write:** once the zip was read back whole.
 - **Without a write** (ended, nothing usable, refused): when the file still has the size and time of Stop. That is not enough when the zip is in doubt: reading it failed once, a piece gave nothing (which a damaged photo does too, since no checksum is looked at), or the walk gave no pieces (a damaged action is skipped by its reader, so the walk can look like one without depth). Then all of it is compared with what Stop wrote, before a write too, and one other byte keeps the copy. What a stop did is no doubt.
 - **Never** when the file changed, is gone, cannot be read or is not whole after the write, or when `end` stopped the comparison. The summary then says so, Share still has the zip of Stop in memory, and the setup screen offers the recording again.
+- **A zip in doubt is remembered:** what only the zip has is kept beside the browser copy, taken from the zip in memory. It would be lost with the page otherwise, and the next start then asks for the bytes of the zip before it frees the copy, not only for names and sizes.
 - A page that dies leaves it, during the calculation and during the write, and beside it what only the zip had.
 
 ## Invariants & assumptions

@@ -139,7 +139,7 @@ When a recording stops, the summary shows:
 - A line under the title shows the piece of the walk that is calculated, with "Skip", which keeps the finished pieces. Share, New Recording and leaving work at once and end it without a write.
 - Only while the zip is written (seconds) the buttons wait and say "Saving, a moment".
 - The recorded positions are never changed, and nothing else in the zip is. When anything is in doubt, nothing is written.
-- The browser copy of the recording stays until the zip was read back whole, or until the calculation ended without writing and the zip is still the one of Stop.
+- The browser copy of the recording stays until the zip was read back whole, or until the calculation ended without writing and the zip is still the one of Stop. When anything about the zip was odd, that means every byte; a person who goes on before that comparison is over is asked about the recording at the setup screen.
 - Before the zip is written to, what the browser copy lacks of it (`qr/`, `sparse/` and the session log) is kept in the browser too. If the page dies in the write and the zip is broken, a complete zip can still be saved as a new file.
 - It needs depth samples and a chosen save file. It is a trial: the time and the heat on a phone have not been measured.
 
@@ -176,6 +176,7 @@ While the list has not been read, the hint says "Checking for incomplete zips…
 
 - Copies are freed only after a scan that finished, one at a time, never while a scan runs or a zip is being written. A cancelled scan frees nothing, and Stop ends the freeing at once; the remaining copies wait for the next finished scan.
 - Each zip is read again just before its browser copy is deleted, because it may have been replaced by an older copy or deleted since the scan. If it no longer matches, nothing is freed and the card returns with the new result.
+- A zip that may have been written to a second time (see [Session Summary Panel](#session-summary-panel-summary-state)), or that was found damaged, must hold every byte of the browser copy and of what was kept beside it, not only the names and sizes. The same holds for "Complete zip" and "Save as a new file" of such a recording. When what was kept cannot be read any more, the zip is written and the copy stays until its loss is accepted.
 - That read gives up after 20 s without progress, counted per card. A large recording that is read slowly is still freed, and one stalled copy does not hold up the others.
 - A copy that could not be freed is listed under "Zip complete, copy kept" with the reason and is tried again after the next scan.
 - Every release first marks the recording as released in the list and then deletes the browser copy. If it fails before the mark, nothing is deleted and the card stays open. If it fails after the mark, part of the copy may be gone, so the card counts as decided and the rest is removed at the next check for incomplete zips.

@@ -62,6 +62,7 @@ import {
   withCappedZipEntries,
 } from 'gps-plus-slam-app-framework/storage/zip-reader';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import { sameArrays } from '../storage/same-bytes';
 import { countFolderFiles } from '../storage/session-folders';
 
 const log = createLogger('CompleteZip');
@@ -146,7 +147,7 @@ function messageOf(err: unknown): string {
 }
 
 /** A zip entry's path without a leading `./`. */
-function entryPath(entry: Entry): string {
+export function entryPath(entry: Entry): string {
   return entry.filename.startsWith('./')
     ? entry.filename.slice(2)
     : entry.filename;
@@ -187,14 +188,6 @@ export async function readZipFirstAction(
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.byteLength !== b.byteLength) return false;
-  for (let i = 0; i < a.byteLength; i += 1) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-}
-
 /**
  * Compare a zip's first action against a session's own first action:
  * `'unknown'` when the session has none, `'same'` when byte-equal, else `'other'`.
@@ -205,7 +198,7 @@ export function matchFirstAction(
 ): 'same' | 'other' | 'unknown' {
   if (sessionFirst === null) return 'unknown';
   if (zipFirst === null) return 'other';
-  return sameBytes(zipFirst, sessionFirst) ? 'same' : 'other';
+  return sameArrays(zipFirst, sessionFirst) ? 'same' : 'other';
 }
 
 /**

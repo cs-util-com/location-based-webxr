@@ -1895,7 +1895,14 @@ describe('handleStopRecording', () => {
       await request?.release(12);
       expect(mockReleaseRecordingFolder).toHaveBeenCalledExactlyOnceWith(
         { scenarioName: expect.any(String), sessionName },
-        { kind: 'verified-write', bytes: 12, sizeReadBack: 12, filesInZip: 3 }
+        {
+          kind: 'verified-write',
+          bytes: 12,
+          sizeReadBack: 12,
+          filesInZip: 3,
+          // The job read it all back, so the release need not do it again.
+          zip: 'compared',
+        }
       );
       // By now another recording may run, and its warning must stay.
       expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);

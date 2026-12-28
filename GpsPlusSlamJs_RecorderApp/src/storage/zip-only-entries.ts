@@ -22,6 +22,7 @@ import {
   withCappedZipEntries,
 } from 'gps-plus-slam-app-framework/storage/zip-reader';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import { sameBytes } from './same-bytes';
 import {
   openSessionFolder,
   openZipOnlyFile,
@@ -41,6 +42,16 @@ interface ZipOnlyEntry {
   readonly path: string;
   readonly blob: Blob;
 }
+
+/** What the browser has beside a recording's folder. */
+export type KeptZipOnly =
+  /** Nothing: the recording's zip was never about to be written again. */
+  | { readonly kind: 'none' }
+  /** As parts of a new zip; none when the zip had nothing of its own. */
+  | { readonly kind: 'kept'; readonly parts: readonly ZipExportContributor[] }
+  /** Something was kept and cannot be read, so nobody can say what a zip
+   *  without it lacks. */
+  | { readonly kind: 'unreadable' };
 
 /** The entries of `zip` in those folders, read whole. */
 function readEntries(zip: Blob): Promise<ZipOnlyEntry[]> {
@@ -68,9 +79,26 @@ function readEntries(zip: Blob): Promise<ZipOnlyEntry[]> {
   );
 }
 
+/** Whether both lists have the same entries, byte for byte. */
+async function sameEntries(
+  a: readonly ZipOnlyEntry[],
+  b: readonly ZipOnlyEntry[]
+): Promise<boolean> {
+  if (a.length !== b.length) return false;
+  for (const [i, { folder, path, blob }] of a.entries()) {
+    const other = b[i];
+    if (other?.folder !== folder || other.path !== path) return false;
+    if (!(await sameBytes(blob, other.blob))) return false;
+  }
+  return true;
+}
+
 /**
  * Keeps those entries of `zip` for the recording `ref`, and reads them back.
  * Rejects when they are not all kept; nothing half written stays then.
+ *
+ * The file is made even when `zip` has none of them: that it is there tells
+ * the release that this zip may have been written to again.
  */
 export async function keepZipOnlyEntries(
   appDir: FileSystemDirectoryHandle,
@@ -78,7 +106,6 @@ export async function keepZipOnlyEntries(
   zip: Blob
 ): Promise<void> {
   const entries = await readEntries(zip);
-  if (entries.length === 0) return;
   const writer = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
   for (const { folder, path, blob } of entries) {
     await writer.add(`${folder}/${path}`, new BlobReader(blob));
@@ -92,9 +119,7 @@ export async function keepZipOnlyEntries(
     if (handle === null) throw new Error('the recording has no folder');
     await writeFileOrAbort(handle, kept);
     const back = await readEntries(await handle.getFile());
-    const sizes = (list: readonly ZipOnlyEntry[]): string =>
-      JSON.stringify(list.map((e) => [e.folder, e.path, e.blob.size]));
-    if (sizes(back) !== sizes(entries)) {
+    if (!(await sameEntries(back, entries))) {
       throw new Error('they read back differently');
     }
   } catch (err) {
@@ -103,19 +128,18 @@ export async function keepZipOnlyEntries(
   }
 }
 
-/**
- * The kept entries of the recording `ref`, as parts of a new zip; empty when
- * none are kept or they cannot be read (logged). Never rejects.
- */
+/** The kept entries of the recording `ref`, and whether there are any. Never
+ *  rejects. */
 export async function keptZipOnlyEntries(
   appDir: FileSystemDirectoryHandle,
   ref: SessionFolderRef
-): Promise<ZipExportContributor[]> {
+): Promise<KeptZipOnly> {
   try {
     const handle = await openZipOnlyFile(appDir, ref);
-    if (handle === null) return [];
+    if (handle === null) return { kind: 'none' };
     const entries = await readEntries(await handle.getFile());
-    return [...new Set(entries.map((e) => e.folder))].map((subdir) => ({
+    const folders = [...new Set(entries.map((e) => e.folder))];
+    const parts = folders.map((subdir): ZipExportContributor => ({
       subdir,
       contribute: async (addFile) => {
         const own = entries.filter((e) => e.folder === subdir);
@@ -123,11 +147,12 @@ export async function keptZipOnlyEntries(
         return own.length;
       },
     }));
+    return { kind: 'kept', parts };
   } catch (err) {
     log.warn(
       `What only the zip of ${ref.sessionName} had cannot be read:`,
       err
     );
-    return [];
+    return { kind: 'unreadable' };
   }
 }

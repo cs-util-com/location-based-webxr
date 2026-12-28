@@ -139,6 +139,14 @@ export function startPhotoPositionsJob(
     compared ??= comparedWhole(zip, why, left.signal);
   }
 
+  /** Whether what only the zip has is kept. Not twice: a second try that
+   *  fails takes away what the first one kept. */
+  let zipOnlyKept = false;
+  async function keepZipOnly(built: Blob): Promise<void> {
+    await request.keepZipOnly(built);
+    zipOnlyKept = true;
+  }
+
   /** Notes what reading the zip threw, unless a stop did it. */
   function noteFault(what: string, err: unknown): void {
     log.info(`${what}:`, err);
@@ -216,7 +224,7 @@ export function startPhotoPositionsJob(
     try {
       return await addPhotoPositions(zip, text, {
         estimate: env.estimate,
-        keepZipOnly: request.keepZipOnly,
+        keepZipOnly,
       });
     } finally {
       env.warnOnLeave(false);
@@ -242,6 +250,10 @@ export function startPhotoPositionsJob(
       photoPositionsEnded({ sessionName, phase: whole ? 'kept' : 'failed' })
     );
     if (whole) await request.release(zip.size);
+    // The next start would find this zip complete by its names and sizes. That
+    // something is kept makes it compare the bytes; and only this page still
+    // has the zip of Stop to keep it from.
+    else if (!zipOnlyKept) await keepZipOnly(zip.blob);
   }
 
   async function run(): Promise<void> {

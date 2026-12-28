@@ -7,6 +7,13 @@
 /** Bytes compared at a time. */
 const COMPARE_BYTES = 4 * 1024 * 1024;
 
+/** Whether two arrays hold the same bytes. */
+export function sameArrays(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 /**
  * Whether `a` and `b` begin with the same `length` bytes. Rejects when one
  * cannot be read, and once `signal` is aborted: what was not compared to its
@@ -27,10 +34,7 @@ export async function sameStart(
       )
     );
     signal?.throwIfAborted();
-    if (x === undefined || y === undefined || x.length !== y.length) {
-      return false;
-    }
-    for (let i = 0; i < x.length; i += 1) if (x[i] !== y[i]) return false;
+    if (x === undefined || y === undefined || !sameArrays(x, y)) return false;
   }
   return true;
 }
