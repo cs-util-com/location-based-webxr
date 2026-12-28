@@ -204,6 +204,9 @@ export function createForestProvider(
       key,
       {
         features: featureIndex().near(key),
+        ...(tileOptions.parkTrees === true || tileOptions.cemeteryTrees === true
+          ? { treeless: featureIndex().treeless() }
+          : {}),
         heightAt: heights.heightAt,
         loadedCells: { has: (cell) => generations.has(cell) },
         window,

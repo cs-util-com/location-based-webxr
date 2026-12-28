@@ -1,0 +1,29 @@
+# `treeless-areas.ts`
+
+## Purpose
+
+Finds the parks and cemeteries whose trees nobody mapped, so that the forest tiles can
+scatter a few over them (`ForestTileOptions.parkTrees`, `cemeteryTrees`).
+
+## Public API
+
+Internal to the library; reached through `ForestFeatureIndex.treeless()`.
+
+- `treelessAreas(features) -> Map<key, "park" | "cemetery">`. No error modes.
+- `TREELESS_MIN_AREA_M2` (3000), `TREELESS_M2_PER_TREE` (5000).
+
+## Invariants & assumptions
+
+- An area counts from 3000 m2, with less than one mapped tree in 5000 m2 and with no
+  wood, orchard or tree row that begins in it. Parks and gardens are `park`.
+- **Asked of the whole area,** so each forest tile over a park gets the same answer.
+- Only what is loaded is counted: a park on the edge of the loaded map can lose its
+  invented trees when the next map cell brings mapped ones.
+- What is planted, in `forest-tiles.ts`: in a park one place in 260 m2, in a cemetery
+  one in 520 m2, of which half are left out more than 14 m from the outline. Never on
+  a path, a building, water, a sports ground, a playground or a square.
+
+## Tests
+
+`treeless-areas.test.ts`: which areas count, density, clear ground, the edge, off by
+default, conifers, the same from every tile.

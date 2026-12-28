@@ -35,6 +35,11 @@
  * @see forest-tiles.ts.md
  */
 
+import type { OsmFeatureKey } from "../model/osm-feature.js";
+import { pointToSegment } from "../spatial/segment-distance.js";
+import { containsPoint } from "../spatial/point-in-ring.js";
+import { enuPolygons, groundClassOf, type GroundClass } from "./ground-tint.js";
+import type { TreelessArea } from "./treeless-areas.js";
 import { POLYGON_TO_CELLS_FLAGS, polygonToCellsExperimental } from "h3-js";
 
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
@@ -46,7 +51,7 @@ import { FETCH_RES } from "../spatial/resolutions.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { isBuilding, isBuildingPart } from "./building-heights.js";
 import { isTallStructure, tallStructureHeightM } from "./tall-structures.js";
-import { enuFrameAt, type EnuFrame } from "./enu.js";
+import { enuFrameAt, type EnuFrame, type EnuPoint } from "./enu.js";
 import {
   forestTreeCount,
   decodeForestTree,
@@ -100,6 +105,10 @@ export interface ForestTileOptions {
   readonly rowSpacingM?: number;
   /** Clearance beyond a road's half width, metres, 0-10. Default 1. */
   readonly roadMarginM?: number;
+  /** A few trees in parks without any (`treeless-areas.ts`). Default false. */
+  readonly parkTrees?: boolean;
+  /** A few dark ones in cemeteries without any. Default false. */
+  readonly cemeteryTrees?: boolean;
 }
 
 export const DEFAULT_FOREST_TILE_OPTIONS: Required<ForestTileOptions> = {
@@ -107,6 +116,8 @@ export const DEFAULT_FOREST_TILE_OPTIONS: Required<ForestTileOptions> = {
   orchardSpacingM: 6,
   rowSpacingM: 8,
   roadMarginM: 1,
+  parkTrees: false,
+  cemeteryTrees: false,
 };
 
 /** What a tile is generated from. */
@@ -125,6 +136,8 @@ export interface ForestTileInput {
   readonly loadedCells: { has(cell: string): boolean };
   /** The consumer's terrain window; a tile not wholly inside it is refused. */
   readonly window?: Bbox;
+  /** The parks and cemeteries without trees (`ForestFeatureIndex.treeless`). */
+  readonly treeless?: TreelessAreas;
 }
 
 /** One generated tile, structured-cloneable. */
@@ -423,7 +436,7 @@ export function forestTileCacheKey(
   const cells = forestTileFetchCells(key)
     .map((c) => `${c}:${generations.get(c) ?? "-"}`)
     .join(",");
-  return `${key}|w${o.woodDensityPerHa}|o${o.orchardSpacingM}|r${o.rowSpacingM}|m${o.roadMarginM}|${cells}`;
+  return `${key}|w${o.woodDensityPerHa}|o${o.orchardSpacingM}|r${o.rowSpacingM}|m${o.roadMarginM}${o.parkTrees ? "|p" : ""}${o.cemeteryTrees ? "|c" : ""}|${cells}`;
 }
 
 // ------------------------------------------------------------- generation
@@ -467,6 +480,7 @@ export function buildForestTile(
       },
     },
     opts,
+    input.treeless,
   );
   return { status: "ok", tile: packTile(key, centre, trees, input.heightAt) };
 }
@@ -520,12 +534,42 @@ function checkedOptions(
     }
     o[name] = value;
   }
+  o.parkTrees = options.parkTrees === true;
+  o.cemeteryTrees = options.cemeteryTrees === true;
   return o;
 }
 
+type TreelessAreas = ReadonlyMap<OsmFeatureKey, TreelessArea>;
+
+/** What implies a tree: mapped trees of some kind, or an area without any. */
+type TreeSource = CosmeticTreeSource | TreelessArea;
+
+const isScattered = (source: TreeSource): source is TreelessArea =>
+  source === "park" || source === "cemetery";
+
+/** Square metres per place for a scattered tree, before places are left out. */
+const SCATTER_M2 = { park: 260, cemetery: 520 } as const;
+/** The share of the places that keep their tree away from the edge. */
+const SCATTER_INSIDE = 0.5;
+/** This near to its outline is the edge of an area, metres. */
+const SCATTER_EDGE_M = 14;
+
+/** Ground in a park that is used: no tree is scattered on it. */
+const OPEN_GROUND: ReadonlySet<GroundClass> = new Set<GroundClass>([
+  "water",
+  "pitch",
+  "court",
+  "clay",
+  "sand",
+  "playground",
+  "parking",
+  "square",
+  "sport",
+]);
+
 interface Source {
   readonly feature: OsmFeature;
-  readonly source: CosmeticTreeSource;
+  readonly source: TreeSource;
   readonly key: string;
   /** The feature's own tree class, read once per feature. */
   readonly cls: TreeClass;
@@ -540,10 +584,11 @@ export function inventForestTrees(
   features: Iterable<OsmFeature>,
   area: ForestArea,
   options: ForestTileOptions = {},
+  treeless: TreelessAreas = new Map(),
 ): InventedForestTree[] {
   const opts = checkedOptions(options);
   const all = uniqueByKey(features);
-  const sources = sortedSources(all);
+  const sources = sortedSources(all, treeless, opts);
   if (sources.length === 0) return [];
   const frame = enuFrameAt(centreOf(area.box));
   const reachBox = grownBox(frame, area.box, FOREST_EXCLUSION_REACH_M);
@@ -558,6 +603,9 @@ export function inventForestTrees(
       maxReachM: FOREST_EXCLUSION_REACH_M,
     },
   );
+  const used = sources.some(({ source }) => isScattered(source))
+    ? openGround(all, frame)
+    : [];
   const mapped = all.flatMap((f) =>
     f.type === "node" && isTree(f) ? [f.position] : [],
   );
@@ -573,7 +621,9 @@ export function inventForestTrees(
             area,
             clipBox,
             taken,
-            blocked,
+            blocked: isScattered(source.source)
+              ? (at) => blocked(at) || isUsed(used, frame.toEnu(at))
+              : blocked,
             opts,
           });
     for (const spot of spots) trees.push(treeAt(source, spot.at, spot.key));
@@ -638,10 +688,59 @@ function canonicalContent(f: OsmFeature): string {
   return JSON.stringify([tags, shape]);
 }
 
-function sortedSources(all: readonly OsmFeature[]): Source[] {
+/** The outlines of the used ground, each with its box. */
+function openGround(all: readonly OsmFeature[], frame: EnuFrame) {
+  return all.flatMap((feature) => {
+    const cls = groundClassOf(feature.tags);
+    if (cls === undefined || !OPEN_GROUND.has(cls)) return [];
+    return enuPolygons(feature, frame).map(([outer = []]) => outer);
+  });
+}
+
+const isUsed = (
+  rings: readonly (readonly EnuPoint[])[],
+  p: EnuPoint,
+): boolean => rings.some((ring) => containsPoint(ring, p));
+
+/** A few more at the edge than in the middle, where people lie in the sun. */
+function keepsScattered(
+  at: LatLng,
+  key: string,
+  outline: readonly LatLng[],
+): boolean {
+  if (unit(key, "scatter") < SCATTER_INSIDE) return true;
+  const local = enuFrameAt(at);
+  const ring = outline.map((p) => local.toEnu(p));
+  const origin = { x: 0, y: 0 };
+  return ring.some(
+    (a, i) =>
+      pointToSegment(origin, a, ring[(i + 1) % ring.length]!) < SCATTER_EDGE_M,
+  );
+}
+
+/** The kind of a feature's trees; an area without any only when asked. */
+function treeSourceOf(
+  feature: OsmFeature,
+  treeless: TreelessAreas,
+  { parkTrees, cemeteryTrees }: Required<ForestTileOptions>,
+): TreeSource | undefined {
+  const mapped = cosmeticTreeSource(feature);
+  if (mapped !== undefined || !(parkTrees || cemeteryTrees)) return mapped;
+  const kind = treeless.get(featureKey(feature));
+  return (kind === "park" && parkTrees) ||
+    (kind === "cemetery" && cemeteryTrees)
+    ? kind
+    : undefined;
+}
+
+function sortedSources(
+  all: readonly OsmFeature[],
+  treeless: TreelessAreas,
+  opts: Required<ForestTileOptions>,
+): Source[] {
   const sources: Source[] = [];
   for (const feature of all) {
-    const source = cosmeticTreeSource(feature);
+    const source = treeSourceOf(feature, treeless, opts);
     if (source !== undefined) {
       sources.push({
         feature,
@@ -718,11 +817,13 @@ function areaSpots(
     if (clipped === undefined || clipped.kind !== "polygon") continue;
     const inside = planarRings(clipped.rings);
     const spots =
-      source === "wood"
+      source !== "orchard"
         ? woodGridSpots(
             clipped.rings,
             key,
-            opts.woodDensityPerHa / 10_000,
+            isScattered(source)
+              ? 1 / SCATTER_M2[source]
+              : opts.woodDensityPerHa / 10_000,
             taken,
           )
         : orchardGridSpots(rings, clipped.rings, key, opts.orchardSpacingM);
@@ -730,6 +831,12 @@ function areaSpots(
       if (!area.owns(spot.at)) continue;
       if (!insideByParity({ x: spot.at.lng, y: spot.at.lat }, inside)) continue;
       if (blocked(spot.at)) continue;
+      if (
+        isScattered(source) &&
+        !keepsScattered(spot.at, spot.key, rings[0] ?? [])
+      ) {
+        continue;
+      }
       if (source === "wood") taken.add(spot.cell);
       out.push(spot);
     }
@@ -743,10 +850,13 @@ function treeAt(
   at: LatLng,
   key: string,
 ): { tree: InventedForestTree; order: number } {
-  const cls = resolvedLeafClass(source, sourceClass, key);
+  const cls = isScattered(source)
+    ? sourceClass
+    : resolvedLeafClass(source, sourceClass, key);
   const order = treeRank(key);
+  // DARK TREES between graves: yews and cypresses, narrow and evergreen.
   const leaf: ForestLeaf =
-    cls.leafType === "needleleaved"
+    cls.leafType === "needleleaved" || source === "cemetery"
       ? "needle"
       : cls.leafType === "broadleaved" || source !== "wood"
         ? "broad"
@@ -757,7 +867,8 @@ function treeAt(
   const tree: InventedForestTree = {
     at,
     key,
-    source: source === "tree_row" ? "row" : source,
+    source:
+      source === "tree_row" ? "row" : isScattered(source) ? "wood" : source,
     leaf,
     heightM,
     widthM,
@@ -770,7 +881,7 @@ function treeAt(
 }
 
 function sizeOf(
-  source: CosmeticTreeSource,
+  source: TreeSource,
   leaf: ForestLeaf,
   key: string,
 ): { heightM: number; widthM: number } {
@@ -780,7 +891,8 @@ function sizeOf(
     const heightM = ORCHARD_HEIGHT_M * (0.75 + 0.5 * h);
     return { heightM, widthM: heightM * DEFAULT_CROWN_RATIO };
   }
-  const scale = source === "tree_row" ? ROW_SCALE : 1;
+  const scale =
+    source === "tree_row" ? ROW_SCALE : source === "cemetery" ? 0.7 : 1;
   if (leaf === "needle") {
     return {
       widthM: scale * lerp(NEEDLE_WIDTH_M, w),
