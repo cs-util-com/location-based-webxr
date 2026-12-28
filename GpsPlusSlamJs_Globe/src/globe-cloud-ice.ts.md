@@ -42,9 +42,13 @@ is used here.
   fades in by the time passed, at most 50 ms a frame, so a slow frame or a page
   that slept does not jump it in.
 - The mipmaps are made with the last strip only.
-- **Frames that only compile must be followed by `redraw()`** (through
-  `GlobeViewAir.redrawTables`): an app that compiles the programs ahead turns
-  their draws into compiles, and the strips they took would leave the tile black.
+- **A strip counts only when it was drawn** (the mesh's `onAfterRender`). An app
+  that compiles programs ahead turns draws into compiles; such a strip is drawn
+  in the next real frame, so the tile never keeps an empty band. An app that
+  runs a compile-only frame before each shown one can draw two strips in a
+  shown frame once their programs are ready: up to 2.62 million reads.
+- `redraw()` (through `GlobeViewAir.redrawTables`) is for the end of a phase
+  nobody saw: the sheet then fades in before the user's eyes.
 - A restored graphics context starts the drawing and the fade again: three gives
   the targets back empty.
 - The streaks repeat after 16 of the lattice's cells and the wider read after
@@ -62,6 +66,7 @@ is used here.
 
 `globe-cloud-ice.test.ts`: the reads of a frame and in all, counted from the
 shaders' own text; every row of both passes once and in order; the period; one
-strip a frame and mipmaps with the last; the fade-in without a jump; a lost
+strip a frame and mipmaps with the last; no strip counted that was only
+compiled; the fade-in without a jump; a lost
 context and a redraw; dispose. What the sheet is drawn with is in
 `globe-cloud-shell-volume-pass.test.ts`.

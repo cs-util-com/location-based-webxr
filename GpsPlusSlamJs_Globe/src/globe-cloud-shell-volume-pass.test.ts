@@ -135,6 +135,8 @@ const fakeRenderer = () => {
         snapshot,
       });
       log.push(`render ${kind} into ${target ? "a target" : "the canvas"}`);
+      // three calls it after each real draw of the mesh.
+      (mesh.onAfterRender as () => void)();
     },
     readRenderTargetPixels: (
       t: THREE.WebGLRenderTarget,

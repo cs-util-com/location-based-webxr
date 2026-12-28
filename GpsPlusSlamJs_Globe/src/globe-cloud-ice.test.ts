@@ -31,6 +31,8 @@ function recorder() {
     fragment: string;
   }[] = [];
   let target: THREE.WebGLRenderTarget | null = null;
+  /** While true a draw is only compiled, as an app does ahead of time. */
+  const only = { compiles: false };
   const listeners = new Map<string, () => void>();
   const renderer = {
     domElement: {
@@ -47,6 +49,7 @@ function recorder() {
     },
     render: (scene: THREE.Scene) => {
       if (target === null) throw new Error("drawn into the page");
+      if (only.compiles) return;
       expect(target.scissorTest).toBe(true);
       const mesh = scene.children[0] as THREE.Mesh;
       draws.push({
@@ -56,11 +59,14 @@ function recorder() {
         mips: target.texture.generateMipmaps,
         fragment: (mesh.material as THREE.ShaderMaterial).fragmentShader,
       });
+      // three calls it after each real draw of the mesh.
+      (mesh.onAfterRender as () => void)();
     },
   };
   return {
     renderer: renderer as unknown as THREE.WebGLRenderer,
     draws,
+    only,
     restore: () => listeners.get("webglcontextrestored")?.(),
     listening: () => listeners.size,
   };
@@ -189,6 +195,24 @@ describe("createIceStreaks", () => {
     draws.length = 0;
     for (let i = 0; i < strips.length; i++) expect(ice.step(i * 16)).toBe(0);
     expect(draws).toHaveLength(strips.length);
+  });
+
+  // WHY: an app compiles the next level of a globe that is already shown, a
+  // compile-only frame before each drawn one. A strip counted there without
+  // being drawn leaves a band of the tile empty for as long as the page is open.
+  it("counts a strip only when it was drawn", () => {
+    const { renderer, draws, only } = recorder();
+    const ice = createIceStreaks(renderer, lattice);
+    for (let i = 0; i < strips.length; i++) {
+      only.compiles = true;
+      expect(ice.step(i * 16)).toBe(0);
+      only.compiles = false;
+      expect(ice.step(i * 16)).toBe(0);
+    }
+    expect(draws.map(({ y, rows }) => ({ y, rows }))).toEqual(
+      strips.map(({ y, rows }) => ({ y, rows })),
+    );
+    expect(ice.step(1_000)).toBeGreaterThan(0);
   });
 
   it("frees its two targets and its listener", () => {

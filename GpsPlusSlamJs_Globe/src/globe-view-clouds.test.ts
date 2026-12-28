@@ -444,9 +444,6 @@ describe("createGlobeViewClouds", () => {
     expect(fakes.depthDrawn).toEqual([tiles.group]);
   });
 
-  // Why: an app's city stands on the ground: the clouds' rays must end
-  // at its buildings as at the relief, in the depth pass and in the slab's
-  // own, and the list is asked each frame (a city shown, then hidden).
   // WHY: a link compares the looks with one key; every page without it must
   // get the soft light and the ice.
   it("draws the look before only when asked", () => {
@@ -468,8 +465,8 @@ describe("createGlobeViewClouds", () => {
     }
   });
 
-  // WHY: without the write the flat clouds stay dull at a low sun and light up
-  // as the volume takes them over.
+  // WHY: an app whose compile-only frames took the draws asks through here; a
+  // call that ends at the view leaves the sheet as those frames left it.
   it("hands a redraw of the tables to the shell, until it is disposed", () => {
     const { parts, log } = fakeParts();
     const clouds = createGlobeViewClouds(fakeView(60_000), parts);
@@ -480,6 +477,8 @@ describe("createGlobeViewClouds", () => {
     expect(log.filter((l) => l === "redraw shell")).toHaveLength(1);
   });
 
+  // WHY: without the write the flat clouds stay dull at a low sun and light up
+  // as the volume takes them over.
   it("gives the surface the low sun's lift of the plan", () => {
     for (const [km, lift] of [
       [5000, 0],
@@ -492,6 +491,9 @@ describe("createGlobeViewClouds", () => {
     }
   });
 
+  // Why: an app's city stands on the ground: the clouds' rays must end
+  // at its buildings as at the relief, in the depth pass and in the slab's
+  // own, and the list is asked each frame (a city shown, then hidden).
   it("draws an app's extra objects into the clouds' depth, asked each frame", () => {
     const fakes = fakeParts();
     const city = new THREE.Group();

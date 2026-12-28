@@ -182,10 +182,12 @@ const tileTarget = (minFilter: THREE.MinificationTextureFilter) => {
   return target;
 };
 
-/** A full-screen triangle drawing `fragment` with `uniforms`. */
+/** A full-screen triangle drawing `fragment` with `uniforms`; `onDrawn` after
+ *  each real draw, not after one that was only compiled. */
 function bakePass(
   fragment: string,
   uniforms: Record<string, THREE.IUniform>,
+  onDrawn: () => void,
 ): { scene: THREE.Scene; dispose(): void } {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute(
@@ -202,6 +204,7 @@ function bakePass(
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
+  mesh.onAfterRender = onDrawn;
   const scene = new THREE.Scene();
   scene.add(mesh);
   return {
@@ -223,14 +226,19 @@ export function createIceStreaks(
     tufts: tileTarget(THREE.LinearFilter),
     smear: tileTarget(THREE.LinearMipmapLinearFilter),
   };
+  let next = 0;
+  const counted = () => {
+    next += 1;
+  };
   const passes = {
-    tufts: bakePass(CLOUD_ICE_TUFTS_GLSL, { uLattice: lattice }),
-    smear: bakePass(CLOUD_ICE_SMEAR_GLSL, {
-      uTufts: { value: targets.tufts.texture },
-    }),
+    tufts: bakePass(CLOUD_ICE_TUFTS_GLSL, { uLattice: lattice }, counted),
+    smear: bakePass(
+      CLOUD_ICE_SMEAR_GLSL,
+      { uTufts: { value: targets.tufts.texture } },
+      counted,
+    ),
   };
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  let next = 0;
   let share = 0;
   let lastMs = 0;
   const redraw = () => {
@@ -257,7 +265,6 @@ export function createIceStreaks(
       const strip = strips[next];
       if (strip !== undefined) {
         draw(strip);
-        next += 1;
       } else if (share < 1) {
         const passed = Math.min(Math.max(nowMs - lastMs, 1), CLOUD_ICE.frameMs);
         share = Math.min(1, share + passed / CLOUD_ICE.fadeMs);
