@@ -12,10 +12,10 @@ capture and never runs a join.
 
 ## Public API
 
-- `CAPTURE_ACTION` (`"gpsData/add2dImage"`), the recorder's photo action,
-  and `NEWEST_KNOWN_ODOM_COORD_VERSION` (**5**), the newest era this viewer
+- `NEWEST_KNOWN_ODOM_COORD_VERSION` (**5**), the newest era this viewer
   knows. The preflight lets a NEWER era replay, so `debug-captures.ts`
-  uses both to decide whether an empty replay may be read as "the walk
+  uses it and the framework's `CAPTURE_ACTION` (`ar/walk-captures`, the
+  recorder's photo action) to decide whether an empty replay may be read as "the walk
   took no camera capture" (only for a known era with no capture action;
   PR #638 review) - else its decline says none could be placed.
 - `preflightCaptureJoin(meta, actionTypes, options?)` — the BEFORE-replay half (the era

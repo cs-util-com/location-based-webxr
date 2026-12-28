@@ -18,6 +18,11 @@
   photos, or the recorded poses with the reason; `runPhotoPosesWorker` is the one
   call in an app's module worker that does the calculation. The request
   activates the license itself, so a page without a store can use it.
+- **`ar/walk-captures`**, **`ar/walk-windows`** and **`ar/walk-window-settings`**
+  (deep imports): which photos of a recording a walk is planned with, and the rule
+  and values that cut it into the pieces its photo positions are calculated in, so
+  that every app gets the same pieces. `photoPosesLimitMs` (`ar/photo-poses`) is the
+  time a piece may take. `utils/spacing` holds the helpers they share.
 - **`storage/capped-response-body`** (deep import): `readResponseBodyCapped`, for an
   app that reads a public data service.
 - **`geo/approx-distance`**: `approxDistanceMetres` in a module of its own, for a

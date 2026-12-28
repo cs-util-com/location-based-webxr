@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
-import * as fc from "fast-check";
-import type { Vector3 } from "gps-plus-slam-app-framework/core";
+import { describe, expect, it } from 'vitest';
+import * as fc from 'fast-check';
+import type { Vector3 } from 'gps-plus-slam-js';
 
-import { TRAINER_DEFAULTS, type TrainerSettings } from "./trainer-defaults.js";
-import { planWindows, type WalkFrame } from "./walk-windows.js";
+import {
+  WALK_WINDOW_DEFAULTS as TRAINER_DEFAULTS,
+  type WalkWindowSettings as TrainerSettings,
+} from './walk-window-settings.js';
+import { planWindows, type WalkFrame } from './walk-windows.js';
 
 /**
  * Why these properties matter: the trainer trusts the plan blindly. A
@@ -25,7 +28,7 @@ const walkArb = fc
       untimed: fc.integer({ min: 0, max: 30 }).map((n) => n === 0),
       heading: fc.double({ min: 0, max: 2 * Math.PI, noNaN: true }),
     }),
-    { minLength: 0, maxLength: 160 },
+    { minLength: 0, maxLength: 160 }
   )
   .map((steps) => {
     let x = 0;
@@ -57,8 +60,8 @@ const settingsArb = fc
 
 const RUNS = { numRuns: 200 };
 
-describe("planWindows (property)", () => {
-  it("puts every frame in exactly one window core, but those of a segment with nothing to train", () => {
+describe('planWindows (property)', () => {
+  it('puts every frame in exactly one window core, but those of a segment with nothing to train', () => {
     fc.assert(
       fc.property(walkArb, settingsArb, (walk, settings) => {
         const plan = planWindows(walk, settings);
@@ -71,7 +74,7 @@ describe("planWindows (property)", () => {
         expect(seen).toEqual(trainable);
         expect(plan.windows.every((w) => w.train.length > 0)).toBe(true);
       }),
-      RUNS,
+      RUNS
     );
   });
 
@@ -91,11 +94,11 @@ describe("planWindows (property)", () => {
         }
         expect(plan.along).toEqual(expected);
       }),
-      RUNS,
+      RUNS
     );
   });
 
-  it("never trains on a hold-out, overlap included", () => {
+  it('never trains on a hold-out, overlap included', () => {
     fc.assert(
       fc.property(walkArb, settingsArb, (walk, settings) => {
         const plan = planWindows(walk, settings);
@@ -105,11 +108,11 @@ describe("planWindows (property)", () => {
           expect(w.holdouts.every((i) => held.has(i))).toBe(true);
         }
       }),
-      RUNS,
+      RUNS
     );
   });
 
-  it("keeps every window, its overlap and its borrowed hold-outs inside one segment", () => {
+  it('keeps every window, its overlap and its borrowed hold-outs inside one segment', () => {
     fc.assert(
       fc.property(walkArb, settingsArb, (walk, settings) => {
         const plan = planWindows(walk, settings);
@@ -120,7 +123,7 @@ describe("planWindows (property)", () => {
           }
         }
       }),
-      RUNS,
+      RUNS
     );
   });
 
@@ -133,20 +136,20 @@ describe("planWindows (property)", () => {
         for (const w of plan.windows) {
           const count = w.core.filter((i) => !held.has(i)).length;
           const segmentCount = (plan.segments[w.segment] ?? []).filter(
-            (i) => !held.has(i),
+            (i) => !held.has(i)
           ).length;
           // Under the minimum only for a segment that short as a whole.
           expect(w.tooFewFrames).toBe(count < settings.minFrames);
           expect(
-            count >= settings.minFrames || segmentCount < settings.minFrames,
+            count >= settings.minFrames || segmentCount < settings.minFrames
           ).toBe(true);
         }
       }),
-      RUNS,
+      RUNS
     );
   });
 
-  it("borrows hold-outs only while short, and flags a shortfall exactly", () => {
+  it('borrows hold-outs only while short, and flags a shortfall exactly', () => {
     fc.assert(
       fc.property(walkArb, settingsArb, (walk, settings) => {
         const plan = planWindows(walk, settings);
@@ -154,29 +157,29 @@ describe("planWindows (property)", () => {
         for (const w of plan.windows) {
           const own = w.core.filter((i) => held.has(i));
           const segmentHeld = (plan.segments[w.segment] ?? []).filter((i) =>
-            held.has(i),
+            held.has(i)
           ).length;
           // Its own when enough, else borrowed up to the minimum or until
           // the segment has no more.
           expect(w.holdouts.length).toBe(
             own.length >= settings.minHoldouts
               ? own.length
-              : Math.min(settings.minHoldouts, segmentHeld),
+              : Math.min(settings.minHoldouts, segmentHeld)
           );
           expect(own.every((i) => w.holdouts.includes(i))).toBe(true);
           expect(w.tooFewHoldouts).toBe(
-            w.holdouts.length < settings.minHoldouts,
+            w.holdouts.length < settings.minHoldouts
           );
         }
       }),
-      RUNS,
+      RUNS
     );
   });
 
   // Why: thinning may only take training photos away: the stretches, what
   // they stand for and what they are scored on must be the ones a plan
   // without any limit makes, for every walk.
-  it("thins a dense stretch without moving its ends or its hold-outs", () => {
+  it('thins a dense stretch without moving its ends or its hold-outs', () => {
     fc.assert(
       fc.property(walkArb, settingsArb, (walk, s) => {
         const thin = planWindows(walk, s);
@@ -184,7 +187,7 @@ describe("planWindows (property)", () => {
         expect(thin.windows.length).toBe(free.windows.length);
         thin.windows.forEach((w, n) => {
           const all = free.windows[n];
-          if (all === undefined) throw new Error("no window");
+          if (all === undefined) throw new Error('no window');
           expect(w.core).toEqual(all.core);
           expect(w.holdouts).toEqual(all.holdouts);
           expect(w.train.length).toBe(Math.min(all.train.length, s.maxFrames));
@@ -193,7 +196,7 @@ describe("planWindows (property)", () => {
           expect(w.leftOut ?? 0).toBe(all.train.length - w.train.length);
         });
       }),
-      RUNS,
+      RUNS
     );
   });
 });

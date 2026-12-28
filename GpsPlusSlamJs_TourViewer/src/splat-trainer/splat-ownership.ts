@@ -18,8 +18,10 @@ import {
   cellCoordsInKeyRange,
   packCellKey,
 } from "gps-plus-slam-app-framework/ar/cell-key";
-
-import { distance, requirePositive } from "./splat-math.js";
+import {
+  distance,
+  requirePositive,
+} from "gps-plus-slam-app-framework/utils/spacing";
 
 /** A training camera of a window's core, raw WebXR pose (looking along
  *  its local -z). */

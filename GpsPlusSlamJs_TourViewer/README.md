@@ -318,7 +318,9 @@ looking at and saving a splat all work on a phone and on a computer.
   `poor=1` makes the walk not good enough, and `positions=exact` shows the stage that
   lines up the photos.
 - The code is in `src/splat-trainer/`; the settings and what each rests on
-  are in `src/splat-trainer/trainer-defaults.ts.md`.
+  are in `src/splat-trainer/trainer-defaults.ts.md`. The rule that cuts a walk
+  into pieces and its values are the framework's (`ar/walk-windows`,
+  `ar/walk-window-settings`), so that other apps get the same pieces.
 
 ## The splat viewer page (`/splat/view/`)
 

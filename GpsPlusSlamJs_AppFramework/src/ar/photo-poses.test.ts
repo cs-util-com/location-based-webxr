@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import {
+  photoPosesLimitMs as lineUpLimitMs,
   requestPhotoPoses,
   type PhotoPosesJob,
   type PhotoPosesWorkerLike,
@@ -88,5 +89,15 @@ describe('requestPhotoPoses', () => {
     const imported = [...source.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
     expect(imported.length).toBeGreaterThan(0);
     expect(imported.filter((m) => m?.includes('worker'))).toEqual([]);
+  });
+});
+
+describe('photoPosesLimitMs', () => {
+  // Why: every app must give a piece the same time, or one would refuse what
+  // another one solved.
+  it('is three minutes, or three seconds a photo when that is more', () => {
+    expect(lineUpLimitMs(2)).toBe(180_000);
+    expect(lineUpLimitMs(60)).toBe(180_000);
+    expect(lineUpLimitMs(343)).toBe(1_029_000);
   });
 });

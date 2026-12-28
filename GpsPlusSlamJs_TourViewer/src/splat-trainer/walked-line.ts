@@ -11,7 +11,10 @@ import type { Quaternion } from "gps-plus-slam-app-framework/core";
 
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { toHundredth } from "./splat-math.js";
-import { jumpSegments, type WalkFrame } from "./walk-windows.js";
+import {
+  jumpSegments,
+  type WalkFrame,
+} from "gps-plus-slam-app-framework/ar/walk-windows";
 import { walkedDistances } from "./window-plan.js";
 
 interface LineCapture extends WalkFrame {

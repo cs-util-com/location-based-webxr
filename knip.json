@@ -84,6 +84,8 @@
         "src/ar/targets/nearby-position.ts",
         "src/ar/targets/tracker-capture-gate.ts",
         "src/ar/photo-poses-worker.ts",
+        "src/ar/walk-captures.ts",
+        "src/ar/walk-window-settings.ts",
         "config/eslint.config.mjs"
       ],
       "project": ["src/**/*.ts"],

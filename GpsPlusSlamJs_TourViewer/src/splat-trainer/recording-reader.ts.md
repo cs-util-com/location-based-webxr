@@ -42,7 +42,7 @@ creator can read. Nothing decodes a photo here.
   it, for an entry the zip lacks. The GPU trainer reads a stretch's photos
   with it.
 - `SplatInputs`
-  - `captures: SplatCapture[]` - one per photo the zip carries in the
+  - `captures: WalkCapture[]` (the framework's) - one per photo the zip carries in the
     frame size, in
     capture-time order when every kept capture carries a time, else in
     recorded order: `entry` (the photo's archive entry), `position` and
@@ -70,7 +70,6 @@ frameHeight)` from the framework, unchanged: it already is the
     recording under it share the key, and a re-zip that adds or drops a
     wrapping folder keeps it.
 - `PROJ_TOL` - 1e-4, the lens tolerance (below).
-- `DOMINANT_SIZE_SHARE` - 0.8, the share of photos one size needs (below).
 - `ASPECT_TOL` - 0.02, the lens-to-photo shape tolerance (below).
 
 ## Refusals
@@ -153,17 +152,9 @@ frameHeight)` from the framework, unchanged: it already is the
   because it reads every depth sample. The depth
   samples stay: each carries its own pose, and seeds only a training photo
   taken at its time.
-- **`DOMINANT_SIZE_SHARE`.** A starting value, not measured: about one in
-  160 of the recordings looked at mixes sizes, and how large the odd share
-  is there is unknown. At 0.6 a walk that loses up to four photos in ten
-  would also be read; at 0.95 a walk of 100 photos would be refused for
-  six odd ones, even scattered ones that leave no gap. The measured odd
-  share of recordings that mix sizes would settle it.
-- **Order.** `capturedAt` is the XR frame time, monotonic within a
-  session, while the order the captures were written in can differ (the
-  photo encoding is asynchronous); so the captures are sorted by it
-  (stably) when all carry one. One untimed capture keeps the recorded
-  order for all, and `medianSpacingS` is then null.
+- **Which photos, and their order,** is the framework's `selectWalkCaptures`
+  (`ar/walk-captures`, whose sidecar says why): other apps must plan the same
+  pieces. `medianSpacingS` is null when a kept capture carries no time.
 - **`PROJ_TOL`.** Over the lens elements only (0 and 5 focal, 8 and 9
   centre: what `pinholeFromProjection` reads; the clip-plane elements 10
   and 14 may move without a change of lens), `|a - b| / max(|a|, |b|, 1)`
