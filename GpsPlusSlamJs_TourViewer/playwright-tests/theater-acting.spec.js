@@ -142,9 +142,7 @@ for (const size of [
         const boxes = all.map((one) => one.getBoundingClientRect());
         const px = Math.max(...boxes.map(({ width }) => width));
         const left = Math.min(...boxes.map((box) => box.left));
-        return boxes.map((box) =>
-          [(box.left - left) / px, box.width / px].map((n) => n.toFixed(2)),
-        );
+        return boxes.flatMap((box) => [(box.left - left) / px, box.width / px]);
       });
     await tap("Another take", "choosing");
     await expect(blocks).toHaveCount(2);
@@ -163,23 +161,25 @@ for (const size of [
     let before = await places();
     await expect(async () => {
       before = await places();
-      expect(before.flat()).not.toContain("NaN");
+      expect(before.every(Number.isFinite)).toBe(true);
     }).toPass({ timeout: 5000 });
 
     await page.reload();
     await expect(page.locator("#status")).toHaveText("The scene has 2 takes.");
     await button("Start AR").click();
     await isIn("placing");
+    // The blocks are there before the strip is seen: only the step tells that
+    // the tap was taken.
+    await tap("Put the stage here", "takes");
+    await expect(blocks).toHaveCount(2);
+    // Within a part of a pixel, which a rounded number would tell apart.
     await expect(async () => {
-      if (
-        (await page.locator("#ar-overlay").getAttribute("data-flow")) ===
-        "placing"
-      ) {
-        await button("Put the stage here").click({ timeout: 1000 });
+      const after = await places();
+      expect(after).toHaveLength(before.length);
+      for (const [i, part] of after.entries()) {
+        expect(Math.abs(part - (before[i] ?? NaN))).toBeLessThan(0.005);
       }
-      await expect(blocks).toHaveCount(2, { timeout: 700 });
-    }).toPass({ timeout: 15_000 });
-    await expect.poll(places).toEqual(before);
+    }).toPass({ timeout: 5000 });
     expect(errors).toEqual([]);
   });
 }

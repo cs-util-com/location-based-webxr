@@ -8,7 +8,7 @@ The 2D canvas painting of a character's look, ported from the station-blocks-7 p
 - the name tag (pip);
 - the scroll of the pop-up stage;
 - the stage top, the backdrop arch and the blob shadow;
-- the die-cut figure: a white cut edge with a dark rim, and a card-brown back with grain.
+- the cut-out figure as it was drawn, without a rim, and a card-brown back with grain.
 
 Layout (wrapping and sizes) is separated from painting, so it can be tested in node with an injected text measure.
 
@@ -23,12 +23,13 @@ Layout (wrapping and sizes) is separated from painting, so it can be tested in n
   - `bubbleTipX(w, side)`: the tail tip sits 30 px from the edge nearest the head.
 - `PIP` and `pipLayout`; `scrollLayout` (its sizes, `SCROLL`, module-internal).
 - Painters: `paintBubble`, `paintPip`, `paintScroll`, `paintStageTop`, `paintBackdrop` and `paintBlob`. Each returns `Painted {image, w, h}`, or `PaintedTail` with a `tipX`.
-- Frames sheets (the tour format's fixed layout, `TOUR_CHARACTER_FRAMES`): four frames (`TOUR_CHARACTER_FRAMES.length`); `SheetCell`; `sheetCells(w, h)`: four equal cells in one row, left to right, a remainder of the width dropped, none for a sheet too small or not a size; `paintFrames(sheet)`: each cell as a die-cut card (`paintFigure`), in the sheet's order.
+- Frames sheets (the tour format's fixed layout, `TOUR_CHARACTER_FRAMES`): four frames (`TOUR_CHARACTER_FRAMES.length`); `SheetCell`; `sheetCells(w, h)`: four equal cells in one row, left to right, a remainder of the width dropped, none for a sheet too small or not a size; `paintFrames(sheet)`: each cell on its own (`paintFigure`), in the sheet's order.
 - The read-along: `BubbleContent.active` (the word sounding, -1 before the first; undefined draws the line plain) and `readAlongColour(i, active)`, the prototype's colours: said `#f4efe6`, sounding `#f6c45a` with a 5 px underline 12 px under the baseline, to come `rgba(244,239,230,0.46)`.
 - `uprightFigure(source)` returns a canvas of the same picture the right way up, for a bitmap the decoder flipped for WebGL.
 - `paintFigure(source)` returns `PaintedFigure {front, back, figureW, figureH, pad}`:
   - the source is scaled to at most `FIGURE_MAX_PX` (1024) high;
-  - `dieCutPad(h)` = `max(3, round(14/1024 * h))`.
+  - its soft edge is kept: no rim is painted, or fine hair could not blend with what is behind it;
+  - `clearPad(h)` = `max(3, round(14/1024 * h))`, the clear margin around it.
 
 ## Invariants
 
@@ -42,5 +43,5 @@ Layout (wrapping and sizes) is separated from painting, so it can be tested in n
 
 ## Tests
 
-- `character-canvas.test.ts`: wrapping, the bubble width and its clamp, the tail tip, the pip and scroll sizes, the die-cut pad, the sheet's cells, the read-along colours and the middle of the blob shadow. It uses a mono measure of 30 px per character. `paintFrames` is followed on a synthetic sheet through a canvas fake that keeps only alpha (a mask): four cards of one size, each holding its own cell's figure and none of a neighbour's, the die-cut margin round it, and nothing for a sheet too small to cut. This replaced the views e2e's screen-box comparison, which could not see a wrong cut (the figure's plane is sized once, from the first pose); a wrong cell offset turns it red.
+- `character-canvas.test.ts`: wrapping, the bubble width and its clamp, the tail tip, the pip and scroll sizes, the clear margin's size, the sheet's cells, the read-along colours and the middle of the blob shadow. It uses a mono measure of 30 px per character. `paintFrames` is followed on a synthetic sheet through a canvas fake that keeps only alpha (a mask): four cards of one size, each holding its own cell's figure and none of a neighbour's, the clear margin round it, and nothing for a sheet too small to cut. This replaced the views e2e's screen-box comparison, which could not see a wrong cut (the figure's plane is sized once, from the first pose); a wrong cell offset turns it red.
 - The painted look is checked in the browser by `playwright-tests/character-views.spec.js`.

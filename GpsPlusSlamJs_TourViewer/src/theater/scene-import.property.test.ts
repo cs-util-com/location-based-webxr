@@ -108,6 +108,15 @@ const EVERYTHING: Edit[] = [
   { do: "name", text: "A play" },
 ];
 
+/** Two undos take out somebody who was drawn and of whom a take waits: only
+ *  that take still needs the picture. */
+const UNDONE_UNDER_A_TAKE: Edit[] = [
+  { do: "draw", acts: "kept", isRemoved: false },
+  { ...king, fate: "waits", after: 0 },
+  { do: "undo" },
+  { do: "undo" },
+];
+
 /** Records a take and decides about it. */
 async function recorded(
   store: HeldScene,
@@ -232,6 +241,16 @@ async function heardAndSeen(held: HeldScene) {
   };
 }
 
+/** The file of a scene as it was opened. Like the page it names the takes that
+ *  wait: somebody who is out of the play may be there for one of them only. */
+async function fileOf(held: HeldScene, log: string): Promise<Blob> {
+  const undecided = {
+    unusable: held.unusable.map((one) => one.takeId),
+    waiting: held.found,
+  };
+  return (await exportScene(held, held.scene, log, NOW, undecided)).blob;
+}
+
 /** The scene of `file` on another phone, and the file that this one makes. */
 async function passedOn(file: Blob) {
   const page = theaterBed().page();
@@ -240,7 +259,7 @@ async function passedOn(file: Blob) {
   expect(outcome.skipped).toBe(0);
   const scene = await openLast(page);
   expect(scene.sceneId).toBe(outcome.sceneId);
-  const { blob } = await exportScene(scene, scene.scene, page.log.text(), NOW);
+  const blob = await fileOf(scene, page.log.text());
   return { is: outcome.is, heard: await heardAndSeen(scene), blob };
 }
 
@@ -264,9 +283,7 @@ it("is the same scene after any number of files", async () => {
       const next = bed.page();
       const from = await openLast(next);
       const before = await heardAndSeen(from);
-      const first = await passedOn(
-        (await exportScene(from, from.scene, "", NOW)).blob,
-      );
+      const first = await passedOn(await fileOf(from, ""));
       const kept = keptTakes(from.scene);
       const isEmpty =
         kept.length + from.found.length === 0 &&
@@ -305,7 +322,7 @@ it("is the same scene after any number of files", async () => {
       seen.drawn += pictures.length;
       seen.pinned += JSON.stringify(heard.scene).includes('"pins"') ? 1 : 0;
     }),
-    { numRuns: 60, examples: [[EVERYTHING]] },
+    { numRuns: 60, examples: [[EVERYTHING], [UNDONE_UNDER_A_TAKE]] },
   );
   for (const count of Object.values(seen)) expect(count).toBeGreaterThan(0);
 }, 60_000);

@@ -185,11 +185,12 @@ function lineStamp(feature: OsmFeature): string {
     (hash, { lat, lng }) => mix(mix(hash, lat), lng),
     0,
   );
-  const { highway, railway, bridge, layer, area, width, lanes } = feature.tags;
+  const { highway, railway, bridge, layer, area } = feature.tags;
+  const { width, lanes, gauge } = feature.tags;
   return JSON.stringify([
     featureKey(feature),
     course,
-    [highway, railway, bridge, layer, area, width, lanes],
+    [highway, railway, bridge, layer, area, width, lanes, gauge],
   ]);
 }
 
@@ -253,8 +254,10 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       const byCell = new Map(
         cells.map((cell, i) => {
           const { atBridges, byKey } = all[i]!;
-          const ways = beyond(atBridges);
-          const streets = passing(atBridges, (key) => byKey.has(key));
+          const isKnown = (key: string) => byKey.has(key);
+          // ONLY WHAT THE CELL LACKS: it reads its own ways itself.
+          const ways = beyond(atBridges, isKnown);
+          const streets = passing(atBridges, isKnown);
           const stamps = [...ways, ...streets].map(lineStamp).sort();
           return [cell, { ways, streets, stamps }];
         }),

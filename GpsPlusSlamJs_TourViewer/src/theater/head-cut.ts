@@ -45,8 +45,8 @@ const STEEP = 2;
  *  a line across a wrist would be shorter than one along a hand; and on clear
  *  ground, only so that it goes straight where it is free to. */
 const ASIDE = { solid: 2, clear: 0.01 } as const;
-/** It keeps this far away from both sides where there is room: the figure
- *  gets a rim later, which is not to be cut. */
+/** It keeps this far away from both sides where there is room: the
+ *  picture is bent along the line, and a soft edge would show it. */
 const ROOM = 0.03;
 const ROOM_COST = 0.3;
 /** With more than this to cut through, hand and head are one shape. */

@@ -27,7 +27,11 @@ import {
   windowLine,
 } from "./device-lines.js";
 import { duringTraining } from "./during-training.js";
-import { createPracticeTrainer, practicePictures } from "./fake-trainer.js";
+import {
+  createPracticeTrainer,
+  POOR_PRACTICE_SCRIPT,
+  practicePictures,
+} from "./fake-trainer.js";
 import { createGpuTrainer } from "./gpu-trainer.js";
 import { browserLookTools, lookKeeper } from "./kept-look.js";
 import {
@@ -41,7 +45,7 @@ import type { GpuLike } from "./trainer-adapter.js";
 import { runProfile, trainerChoiceFrom } from "./trainer-choice.js";
 import { isHandheld } from "./trainer-device.js";
 import { stepGainOf } from "./sharper-settings.js";
-import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
+import { trainerWorkerSpawner } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
 import { createTrainerPageStore } from "./trainer-page-store.js";
 import { offerWalk, pageName, viewerLinks } from "../splat-viewer/hand-over.js";
@@ -107,12 +111,15 @@ if (root !== null) {
           pace: choice.pace,
           gpu: choice.gpu,
           lostStretch: choice.lost,
+          memoryStretch: choice.memory,
+          sharperMemoryStretch: choice.sharperMemory,
+          ...(choice.poor ? { script: POOR_PRACTICE_SCRIPT } : {}),
           picture: practicePictures(document, paper),
         })
       : createGpuTrainer({
           gpu,
           readPhotos: readRecordingPhotos,
-          spawn: spawnTrainerWorker,
+          spawn: trainerWorkerSpawner(),
           timer,
           settings,
         });

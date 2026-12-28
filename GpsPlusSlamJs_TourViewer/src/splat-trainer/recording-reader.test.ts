@@ -28,6 +28,7 @@ import {
   type SplatInputsRead,
 } from "./recording-reader.js";
 import { planWindowJob } from "./splat-inputs.js";
+import { SHORT_PIECES } from "../test-support/splat-trainer-fixtures.js";
 import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
 import { windowPlanner } from "./window-plan.js";
 
@@ -457,7 +458,7 @@ describe("readSplatInputs leaves out photos of another size", () => {
     expect(inputs.census.frames).toBe(120);
     expect(inputs.census.otherSizeFrames).toBe(20);
 
-    const planned = windowPlanner()(inputs);
+    const planned = windowPlanner(SHORT_PIECES)(inputs);
     expect(planned.length).toBeGreaterThan(1);
     expect(planned.every((p) => p.window.segment === 0)).toBe(true);
     // Every kept photo belongs to exactly one stretch, no other does.

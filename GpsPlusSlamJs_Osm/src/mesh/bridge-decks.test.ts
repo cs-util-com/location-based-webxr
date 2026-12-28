@@ -743,6 +743,9 @@ describe("a bridge split at a piece without the tag", () => {
   });
 });
 
+/** NO RAMPS here: a funicular's slope says nothing (`bridge-ramps.ts`). */
+const CABLE = { railway: "funicular" };
+
 describe("any bridge on any ground", () => {
   it("holds its joints, is never under the ground and never sags freely", () => {
     fc.assert(
@@ -768,12 +771,12 @@ describe("any bridge on any ground", () => {
             });
             return nodes[best]!.ground;
           };
-          const deck = way(BRIDGE, points);
+          const deck = way({ ...CABLE, bridge: "yes" }, points);
           const last = points.at(-1)!;
           const all = [
-            way(ROAD, [[-50, 0], points[0]!]),
+            way(CABLE, [[-50, 0], points[0]!]),
             deck,
-            way(ROAD, [last, [last[0] + 50, 0]]),
+            way(CABLE, [last, [last[0] + 50, 0]]),
           ];
           const got = heights(deck, all, points, ground);
           expect(got[0]).toBeCloseTo(nodes[0]!.ground, 6);
@@ -821,7 +824,7 @@ describe("any branched bridge on any ground", () => {
           next[start]!.push({ to: nodes.length, length: long });
           next.push([{ to: start, length: long }]);
           nodes.push(to);
-          return way(BRIDGE, [
+          return way({ ...CABLE, bridge: "yes" }, [
             [x, y],
             [to.x, to.y],
           ]);
@@ -829,7 +832,7 @@ describe("any branched bridge on any ground", () => {
         const roads = nodes
           .filter((n) => n.road)
           .map((n) =>
-            way(ROAD, [
+            way(CABLE, [
               [n.x, n.y],
               [n.x - 5, n.y],
             ]),
@@ -857,6 +860,72 @@ describe("any branched bridge on any ground", () => {
           expect(height).toBeCloseTo(wanted, 1);
         });
       }),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe("any bridge that leads to ordinary ways", () => {
+  it("starts at least at the ground, at the height of the way behind it", () => {
+    // WHY: the two properties above take the one kind of way whose slope says
+    // nothing. Roads and tracks raise the ends, and could leave a step there.
+    const step = fc.record({
+      from: fc.nat(),
+      ground: fc.double({ min: -30, max: 30, noNaN: true }),
+      behind: fc.double({ min: -30, max: 30, noNaN: true }),
+    });
+    fc.assert(
+      fc.property(
+        fc.array(step, { minLength: 2, maxLength: 12 }),
+        fc.constantFrom(
+          [ROAD, 0.15] as const,
+          [{ railway: "rail" }, 0.04] as const,
+          [{ railway: "tram" }, 0.08] as const,
+        ),
+        (steps, [tags, slope]) => {
+          // A TREE ON A PARABOLA AGAIN, each node with a way on land behind it.
+          const nodes = [{ x: 0, y: 0, ground: 5, behind: 5 }];
+          const pieces = steps.map(({ from, ground, behind }, i) => {
+            const start = nodes[from % nodes.length]!;
+            const [x, y] = [60 * (i + 1), 25 * (i + 1) ** 2];
+            nodes.push({ x, y, ground, behind });
+            const to = nodes.at(-1)!;
+            return way({ ...tags, bridge: "yes" }, [
+              [start.x, start.y],
+              [to.x, to.y],
+            ]);
+          });
+          const onLand = nodes.map(({ x, y }) =>
+            way(tags, [
+              [x, y],
+              [x - 10, y],
+            ]),
+          );
+          const ground = (p: LatLng): number => {
+            const { x, y } = frame.toEnu(p);
+            const [near] = [...nodes].sort(
+              (a, b) =>
+                Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y),
+            );
+            return Math.abs(near!.x - x) < 1 ? near!.ground : near!.behind;
+          };
+          const all = [...onLand, ...pieces];
+          const on = withBridgeDecks({ frame, groundHeightM: ground }, all);
+          // Ramps only fall from ground that is there: none can pass its top.
+          const top = Math.max(...nodes.flatMap((n) => [n.ground, n.behind]));
+          nodes.forEach(({ x, y, ground: own }, i) => {
+            const height = (of: OsmFeature) =>
+              (on.heightFor?.(of) ?? ground)(at(x, y));
+            const deck = height(pieces[Math.max(0, i - 1)]!);
+            expect(deck).toBeGreaterThanOrEqual(own - 1e-6);
+            expect(deck).toBeLessThanOrEqual(top + 1e-6);
+            // The other end of the way behind it, ten metres off, holds it.
+            expect(deck).toBeGreaterThan(nodes[i]!.behind - 10 * slope - 0.01);
+            // Less than 5 cm is no ramp.
+            expect(Math.abs(deck - height(onLand[i]!))).toBeLessThan(0.051);
+          });
+        },
+      ),
       { numRuns: 100 },
     );
   });

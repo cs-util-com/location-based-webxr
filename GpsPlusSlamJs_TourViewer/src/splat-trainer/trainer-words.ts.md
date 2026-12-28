@@ -11,7 +11,6 @@ Words and times the page says in more than one place.
   is not a finite, non-negative number.
 - `savedWord(state)` - "Saved", or "Download started" where nothing says that
   the file was kept.
-- `stretchesText(windows)` - "stretch 2", "stretches 1, 2 and 3".
 
 ## Tests
 

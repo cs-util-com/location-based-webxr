@@ -5,7 +5,7 @@ import {
   PIP,
   bubbleLayout,
   bubbleTipX,
-  dieCutPad,
+  clearPad,
   paintBlob,
   paintFrames,
   pipLayout,
@@ -121,12 +121,12 @@ class MaskCanvas {
 }
 
 // Why these tests matter: a frames sheet is cut into four equal cells,
-// and each pose is painted as its own die-cut card. The views' e2e cannot
+// and each pose is painted on its own. The views' e2e cannot
 // see a wrong cut - the figure's plane is sized once from the first pose
 // and a pose change only swaps its picture - so the cut is pinned here: a
 // sheet whose cells hold figures of known bounds must give four cards of
 // one size, each holding ITS cell's figure, no neighbour's pixels, with
-// the die-cut margin round it.
+// the clear margin round it.
 describe("paintFrames", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -157,7 +157,7 @@ describe("paintFrames", () => {
     });
     const poses = paintFrames(sheet as unknown as HTMLCanvasElement);
     expect(poses).toHaveLength(4);
-    const pad = dieCutPad(cellH);
+    const pad = clearPad(cellH);
     for (const [i, pose] of poses.entries()) {
       expect(pose, `pose ${String(i)}`).toMatchObject({
         figureW: cellW,
@@ -169,15 +169,15 @@ describe("paintFrames", () => {
         cellW + 2 * pad,
         cellH + 2 * pad,
       ]);
-      // The figure sits `pad` in; its dark edge reaches `pad` beyond it.
+      // The figure sits `pad` in, and nothing is painted around it.
       const f = figures[i]!;
       expect(front.bounds(), `pose ${String(i)}`).toEqual({
-        x0: f.x0,
-        y0: f.y0,
-        x1: f.x1 + 2 * pad,
-        y1: f.y1 + 2 * pad,
+        x0: f.x0 + pad,
+        y0: f.y0 + pad,
+        x1: f.x1 + pad,
+        y1: f.y1 + pad,
       });
-      // The back is the same die-cut shape.
+      // The back is the same shape.
       expect((pose.back as unknown as MaskCanvas).bounds()).toEqual(
         front.bounds(),
       );
@@ -289,11 +289,11 @@ describe("pipLayout and scrollLayout", () => {
   });
 });
 
-describe("dieCutPad", () => {
-  it("is the prototype's 14 px of 1024, never under 3 px", () => {
-    expect(dieCutPad(1024)).toBe(14);
-    expect(dieCutPad(512)).toBe(7);
-    expect(dieCutPad(10)).toBe(3);
+describe("clearPad", () => {
+  it("is 14 px of 1024, never under 3 px", () => {
+    expect(clearPad(1024)).toBe(14);
+    expect(clearPad(512)).toBe(7);
+    expect(clearPad(10)).toBe(3);
   });
 });
 

@@ -29,7 +29,7 @@ describe("stretchesFromPlan", () => {
     const plan = planWindows(input.captures, TRAINER_DEFAULTS);
     const stretches = windowPlanner()(input);
     expect(stretches.length).toBe(plan.windows.length);
-    expect(stretches.length).toBeGreaterThan(3);
+    expect(stretches.length).toBeGreaterThan(2);
     stretches.forEach((s, i) => {
       expect(s).toMatchObject({
         id: `w${i}`,

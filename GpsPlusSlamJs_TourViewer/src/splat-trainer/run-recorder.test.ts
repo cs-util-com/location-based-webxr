@@ -150,12 +150,41 @@ const steps = (done: number): RunNote => ({
 describe("settingsText", () => {
   it("names the profile, its five values and a sharper version's steps", () => {
     expect(settingsText("phone", PHONE)).toBe(
-      "settings: phone; steps 3000, sharper 8000, splats 250000, photomb 400, metres 30, photos 100 (more are thinned), time limit 1200 s",
+      "settings: phone; steps 3000, sharper 8000, splats 250000, photomb 400, metres 90, photos 300 (more are thinned), time limit 1200 s",
     );
     expect(settingsText("computer", COMPUTER)).toBe(
-      "settings: computer; steps 3000, sharper 150 a photo, 8000 to 30000, splats the library's own limit, photomb 700, metres 30, photos 100 (more are split), time limit 1200 s",
+      "settings: computer; steps 3000, sharper 150 a photo, 8000 to 30000, splats the library's own limit, photomb 700, metres 90, photos 300 (more are thinned), time limit 1200 s",
     );
   });
+});
+
+// Why: which try gave the splat, and with how many photos, is told by the log
+// alone.
+it("says that a try has less memory, and with how many photos", async () => {
+  const t = setup();
+  await train(t, () => FINISHED, {
+    ...request({ train: Array.from({ length: 300 }, (_, i) => i) }),
+    attempt: 2,
+    lessMemory: true,
+  });
+  expect(t.log.text()).toContain(
+    "stretch 1, try 2 with less memory: 30 m, 150 photos to train on, 1 held out, 150 left out;",
+  );
+});
+
+// Why: how far the sharpness can be trusted depends on how many held-out
+// photos it was measured on.
+it("counts the held-out photos a try with fewer photos really checks on", async () => {
+  const t = setup();
+  await train(t, () => FINISHED, {
+    ...request({
+      train: Array.from({ length: 300 }, (_, i) => i),
+      holdouts: Array.from({ length: 43 }, (_, i) => 300 + i),
+    }),
+    attempt: 2,
+    lessMemory: true,
+  });
+  expect(t.log.text()).toContain("150 photos to train on, 21 held out,");
 });
 
 describe("a sharper version's lines", () => {
