@@ -7,6 +7,7 @@ import {
   standAt,
 } from "./ar-fakes.js";
 import { lockFixtureCode } from "./camera-frames.js";
+import { onEveryScreen } from "./every-screen.js";
 
 /**
  * The visitor's view switch: inside a station, on a long text its creator
@@ -158,19 +159,19 @@ async function box(page, testId) {
   return b;
 }
 
-for (const viewport of VIEWPORTS) {
-  test(`the switch sits beside the Exit button, its menu below it, at ${String(viewport.width)}x${String(viewport.height)}`, async ({
-    page,
-  }) => {
-    // Why this test matters: the place is the owner's (top left, below
-    // the notch) and the look the prototype's; a test of presence alone
-    // passes a switch under the Exit button or a menu off the screen.
-    // Pinned: the pill 8 px right of the round button, their centres on
-    // one line, the prototype's 36 px pill, the menu 6 px under the pill
-    // at its left edge, inside the screen, above the radar.
-    await page.setViewportSize(viewport);
-    await installTourViewerArFakes(page);
-    await enterTheGate(page, TOUR_A);
+test("the switch sits beside the Exit button, its menu below it, on every screen", async ({
+  page,
+}) => {
+  // Why this test matters: the place is chosen (top left, below
+  // the notch) and the look the prototype's; a test of presence alone
+  // passes a switch under the Exit button or a menu off the screen.
+  // Pinned: the pill 8 px right of the round button, their centres on
+  // one line, the prototype's 36 px pill, the menu 6 px under the pill
+  // at its left edge, inside the screen, above the radar.
+  await page.setViewportSize(VIEWPORTS[0]);
+  await installTourViewerArFakes(page);
+  await enterTheGate(page, TOUR_A);
+  await onEveryScreen(page, VIEWPORTS, async (viewport) => {
     const exit = await box(page, "enter-ar");
     const pill = await box(page, "view-switch-button");
     expect(pill.height).toBeCloseTo(36, 0);
@@ -190,5 +191,8 @@ for (const viewport of VIEWPORTS) {
       [menu.x + menu.width - 20, menu.y + 20],
     );
     expect(topmost).toBe(true);
+    // Closed for the next screen.
+    await page.getByTestId("view-switch-button").click();
+    await expect(page.getByTestId("view-switch-menu")).toBeHidden();
   });
-}
+});

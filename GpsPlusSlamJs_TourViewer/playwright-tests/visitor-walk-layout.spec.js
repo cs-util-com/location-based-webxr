@@ -11,6 +11,7 @@ import {
   walkRowControl,
 } from "./ar-fakes.js";
 import { lockFixtureCode, waitForTheGuess } from "./camera-frames.js";
+import { onEveryScreen } from "./every-screen.js";
 
 /**
  * Why these tests matter: the walk's
@@ -41,6 +42,14 @@ const VIEWPORTS = [
   { width: 844, height: 390 },
   { width: 1440, height: 900 },
 ];
+
+const CHIP_SCREENS = [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+];
+
+/** The start page after the walk is measured on a common phone as well. */
+const AWAY_SCREENS = [...VIEWPORTS, { width: 390, height: 844 }];
 
 /** The prototype's sideways layout: the media query `(orientation: landscape) and
  *  (height <= 520px)`. */
@@ -528,43 +537,17 @@ for (const viewport of VIEWPORTS) {
       await pageFits("the tour complete");
     });
   });
+}
 
-  test(`the coach stands centred (at 60 % across in landscape, beside the sheet) at ${label}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize(viewport);
-    await installTourViewerArFakes(page);
-    await openTheWalk(page);
-    await page.evaluate(() => {
-      /** @type {any} */ (window).__tourViewerTest.holdInitAR = true;
-    });
-    await page.getByTestId("enter-ar").click();
-    await expect(page.getByTestId("walk-coach-text")).toHaveText(
-      "Starting AR…",
-    );
-    const coach = await box(page, "walk-coach");
-    const cx = coach.x + coach.width / 2;
-    const cy = coach.y + coach.height / 2;
-    if (sideways(viewport)) {
-      expect(cx).toBeCloseTo(viewport.width * 0.6, 0);
-      expect(cy).toBeCloseTo(viewport.height * 0.5, 0);
-    } else {
-      expect(cx).toBeCloseTo(viewport.width / 2, 0);
-      expect(cy).toBeCloseTo(viewport.height * 0.44, 0);
-    }
-    expect(coach.width).toBeLessThanOrEqual(
-      Math.min(320, viewport.width - 40) + 1,
-    );
-  });
-
-  test(`the story card fills the peek's place, its dots above one row of buttons, at ${label}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize(viewport);
-    await installTourViewerArFakes(page);
-    await enterTheWalk(page, FIXED_WALK_ARCHIVE);
-    await standAt(page, 26, 0, 1);
-    await expect(page.getByTestId("walk-story")).toBeVisible();
+test("the story card fills the peek's place, its dots above one row of buttons, on every screen", async ({
+  page,
+}) => {
+  await page.setViewportSize(VIEWPORTS[0]);
+  await installTourViewerArFakes(page);
+  await enterTheWalk(page, FIXED_WALK_ARCHIVE);
+  await standAt(page, 26, 0, 1);
+  await expect(page.getByTestId("walk-story")).toBeVisible();
+  await onEveryScreen(page, VIEWPORTS, async (viewport) => {
     const sheet = await box(page, "walk-sheet");
     expect(sheet.height).toBeLessThanOrEqual(
       sideways(viewport)
@@ -585,23 +568,114 @@ for (const viewport of VIEWPORTS) {
     expect(end.x - (go.x + go.width)).toBeCloseTo(8, 0);
     expect(end.x + end.width).toBeLessThanOrEqual(sheet.x + sheet.width - 15);
   });
-}
+});
 
-for (const viewport of VIEWPORTS) {
-  const label = `${String(viewport.width)}x${String(viewport.height)}`;
-  test(`the list's hint, a row's title, action, confirm and undo bar sit where the prototype puts them at ${label}`, async ({
-    page,
-  }) => {
-    // Why: the rows' controls are the prototype's - a
-    // 34 px glyph column, the title a 44 px button, the action at the
-    // row's right edge, the confirm on its own line 44 px in under the
-    // title, the undo's 3 px bar under the title and the action - and the
-    // hint sits between the progress line and the rows, 16 px in from the
-    // list's sides. The design system zeroes paragraph margins, so these
-    // gaps are pinned, not only the elements' presence.
-    await page.setViewportSize(viewport);
-    await installTourViewerArFakes(page);
-    await enterWithoutAPosition(page);
+test("the coach stands centred (at 60 % across in landscape, beside the sheet), on every screen", async ({
+  page,
+}) => {
+  await page.setViewportSize(VIEWPORTS[0]);
+  await installTourViewerArFakes(page);
+  await openTheWalk(page);
+  await page.evaluate(() => {
+    /** @type {any} */ (window).__tourViewerTest.holdInitAR = true;
+  });
+  await page.getByTestId("enter-ar").click();
+  await expect(page.getByTestId("walk-coach-text")).toHaveText("Starting AR…");
+  await onEveryScreen(page, VIEWPORTS, async (viewport) => {
+    const coach = await box(page, "walk-coach");
+    const cx = coach.x + coach.width / 2;
+    const cy = coach.y + coach.height / 2;
+    if (sideways(viewport)) {
+      expect(cx).toBeCloseTo(viewport.width * 0.6, 0);
+      expect(cy).toBeCloseTo(viewport.height * 0.5, 0);
+    } else {
+      expect(cx).toBeCloseTo(viewport.width / 2, 0);
+      expect(cy).toBeCloseTo(viewport.height * 0.44, 0);
+    }
+    expect(coach.width).toBeLessThanOrEqual(
+      Math.min(320, viewport.width - 40) + 1,
+    );
+  });
+});
+
+test("the away block's segments span it in the walk's colours, inside the start's card, on every screen", async ({
+  page,
+}) => {
+  // Why: the segments are the block's full width, found
+  // in the prototype's teal and the rest in its paper line (not the page's map
+  // colours); on a desktop the block stays in the start's left column.
+  await page.setViewportSize(AWAY_SCREENS[0]);
+  await installTourViewerArFakes(page);
+  await enterTheWalk(page);
+  await standAt(page, 26, 0, 1);
+  await expect(page.getByTestId("walk-story")).toBeVisible();
+  await page.getByTestId("enter-ar").click();
+  await expect(page.getByTestId("walk-away")).toBeVisible();
+  await onEveryScreen(page, AWAY_SCREENS, async (viewport) => {
+    const away = await box(page, "walk-away");
+    const segments = await box(page, "walk-away-segments");
+    expect(segments.x).toBeCloseTo(away.x, 0);
+    expect(segments.width).toBeCloseTo(away.width, 0);
+    const cells = page.getByTestId("walk-away-segments").locator("i");
+    await expect(cells).toHaveCount(4);
+    await expect(cells.first()).toHaveCSS(
+      "background-color",
+      "rgb(15, 118, 110)",
+    );
+    await expect(cells.last()).toHaveCSS(
+      "background-color",
+      "rgb(221, 214, 199)",
+    );
+    // Its rows are the prototype's white cards on the paper line.
+    const row = page.getByTestId("walk-away-row").first();
+    await expect(row).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(row).toHaveCSS("border-top-color", "rgb(221, 214, 199)");
+    // ... their titles the prototype's 15 px bold, not the start page's small type.
+    await expect(row.locator("b")).toHaveCSS("font-size", "15px");
+    await expect(row.locator("b")).toHaveCSS("font-weight", "700");
+    const card = await page.locator("#visitor-screen").boundingBox();
+    if (card === null) throw new Error("no start card");
+    expect(away.x).toBeGreaterThanOrEqual(card.x - 0.5);
+    expect(away.x + away.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
+    expect(away.x + away.width).toBeLessThanOrEqual(viewport.width + 0.5);
+    const start = await box(page, "enter-ar");
+    if (viewport.width === 390) {
+      const root = await page.locator("#ar-root").boundingBox();
+      if (root === null) throw new Error("no ar-root");
+      // The block's gap to the start below it: the prototype's 16 px becomes
+      // the start page's own spacing (the visitor screen's end, #ar-root's
+      // 12 px), with the safety line kept between the block and the button.
+      expect(root.y - (away.y + away.height)).toBeCloseTo(29, 0);
+      await expect(page.getByTestId("walk-away-row")).toHaveCount(4);
+      const r = await boxOf(row);
+      expect(r.height).toBeGreaterThanOrEqual(44);
+      expect(away.x).toBeGreaterThanOrEqual(16 - 1);
+      expect(start.y + start.height).toBeLessThanOrEqual(844);
+      expect(away.x + away.width).toBeLessThanOrEqual(390 - 16 + 1);
+    }
+    if (sideways(viewport)) {
+      // The way back is on the screen without scrolling.
+      await expect(page.getByTestId("enter-ar")).toHaveText("Back to the tour");
+      expect(start.y).toBeGreaterThanOrEqual(0);
+      expect(start.y + start.height).toBeLessThanOrEqual(390);
+    }
+  });
+});
+
+test("the list's hint, a row's title, action, confirm and undo bar sit where the prototype puts them, on every screen", async ({
+  page,
+}) => {
+  // Why: the rows' controls are the prototype's - a
+  // 34 px glyph column, the title a 44 px button, the action at the
+  // row's right edge, the confirm on its own line 44 px in under the
+  // title, the undo's 3 px bar under the title and the action - and the
+  // hint sits between the progress line and the rows, 16 px in from the
+  // list's sides. The design system zeroes paragraph margins, so these
+  // gaps are pinned, not only the elements' presence.
+  await page.setViewportSize(VIEWPORTS[0]);
+  await installTourViewerArFakes(page);
+  await enterWithoutAPosition(page);
+  await onEveryScreen(page, VIEWPORTS, async (viewport) => {
     // "Can't get there?" with no station guessed: the list asks which.
     await page.getByTestId("station-skip").click();
     const list = await box(page, "walk-list");
@@ -666,49 +740,14 @@ for (const viewport of VIEWPORTS) {
     expect(bar.height).toBeCloseTo(3, 0);
     expect(bar.y).toBeGreaterThanOrEqual(undo.y + undo.height - 0.5);
     expect(undo.width).toBeLessThanOrEqual(170 + 0.5);
-  });
-
-  test(`the away block's segments span it in the walk's colours, inside the start's card, at ${label}`, async ({
-    page,
-  }) => {
-    // Why: the segments are the block's full width, found
-    // in the prototype's teal and the rest in its paper line (not the page's map
-    // colours); on a desktop the block stays in the start's left column.
-    await page.setViewportSize(viewport);
-    await installTourViewerArFakes(page);
-    await enterTheWalk(page);
-    await standAt(page, 26, 0, 1);
-    await expect(page.getByTestId("walk-story")).toBeVisible();
-    await page.getByTestId("enter-ar").click();
-    await expect(page.getByTestId("walk-away")).toBeVisible();
-    const away = await box(page, "walk-away");
-    const segments = await box(page, "walk-away-segments");
-    expect(segments.x).toBeCloseTo(away.x, 0);
-    expect(segments.width).toBeCloseTo(away.width, 0);
-    const cells = page.getByTestId("walk-away-segments").locator("i");
-    await expect(cells).toHaveCount(4);
-    await expect(cells.first()).toHaveCSS(
-      "background-color",
-      "rgb(15, 118, 110)",
+    // The skip undone and the list closed, for the next screen.
+    await walkRowControl(page, "The tower", "act").click();
+    await expect(walkRowControl(page, "The tower", "act")).not.toHaveText(
+      /^Undo/,
     );
-    await expect(cells.last()).toHaveCSS(
-      "background-color",
-      "rgb(221, 214, 199)",
-    );
-    // Its rows are the prototype's white cards on the paper line.
-    const row = page.getByTestId("walk-away-row").first();
-    await expect(row).toHaveCSS("background-color", "rgb(255, 255, 255)");
-    await expect(row).toHaveCSS("border-top-color", "rgb(221, 214, 199)");
-    // ... their titles the prototype's 15 px bold, not the start page's small type.
-    await expect(row.locator("b")).toHaveCSS("font-size", "15px");
-    await expect(row.locator("b")).toHaveCSS("font-weight", "700");
-    const card = await page.locator("#visitor-screen").boundingBox();
-    if (card === null) throw new Error("no start card");
-    expect(away.x).toBeGreaterThanOrEqual(card.x - 0.5);
-    expect(away.x + away.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
-    expect(away.x + away.width).toBeLessThanOrEqual(viewport.width + 0.5);
+    await page.getByTestId("walk-close").click();
   });
-}
+});
 
 /** A tour whose stations hold items (pins): every walk layout also runs
  *  on one (the walk's lessons). */
@@ -846,93 +885,45 @@ for (const archive of [WALK_ARCHIVE, ITEMS_ARCHIVE]) {
   });
 }
 
-test("the away block sits above the start's safety line, inside a phone's screen", async ({
+test("the chip's longest words wrap to two lines under the radar, right-aligned, upright and sideways", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  // Why: the code state's one short line hid
+  // whether the chip's longest words ("GPS - about N m, too weak") keep
+  // The prototype's place - 6 px under the radar, its right edge on the radar's,
+  // at most 36 px wider - when they wrap, sideways too.
+  await page.setViewportSize(CHIP_SCREENS[0]);
   await installTourViewerArFakes(page);
-  await enterTheWalk(page);
-  await standAt(page, 26, 0, 1);
-  await expect(page.getByTestId("walk-story")).toBeVisible();
+  await openTheWalk(page);
   await page.getByTestId("enter-ar").click();
-  await expect(page.getByTestId("walk-away")).toBeVisible();
-  const away = await box(page, "walk-away");
-  const root = await page.locator("#ar-root").boundingBox();
-  if (root === null) throw new Error("no ar-root");
-  // The block's gap to the start below it: the prototype's 16 px becomes the start
-  // page's own spacing (the visitor screen's end, #ar-root's 12 px), with
-  // the safety line kept between the block and the button.
-  expect(root.y - (away.y + away.height)).toBeCloseTo(29, 0);
-  const rows = page.getByTestId("walk-away-row");
-  await expect(rows).toHaveCount(4);
-  const r = await rows.first().boundingBox();
-  if (r === null) throw new Error("no row");
-  expect(r.height).toBeGreaterThanOrEqual(44);
-  expect(away.x).toBeGreaterThanOrEqual(16 - 1);
-  const start = await box(page, "enter-ar");
-  expect(start.y + start.height).toBeLessThanOrEqual(844);
-  expect(away.x + away.width).toBeLessThanOrEqual(390 - 16 + 1);
-});
-
-test("sideways, 'Back to the tour' is on screen without scrolling", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 844, height: 390 });
-  await installTourViewerArFakes(page);
-  await enterTheWalk(page);
-  await standAt(page, 26, 0, 1);
-  await expect(page.getByTestId("walk-story")).toBeVisible();
-  await page.getByTestId("enter-ar").click();
-  await expect(page.getByTestId("walk-away")).toBeVisible();
-  await expect(page.getByTestId("enter-ar")).toHaveText("Back to the tour");
-  const start = await box(page, "enter-ar");
-  expect(start.y).toBeGreaterThanOrEqual(0);
-  expect(start.y + start.height).toBeLessThanOrEqual(390);
-});
-
-for (const viewport of [
-  { width: 390, height: 844 },
-  { width: 844, height: 390 },
-]) {
-  const label = `${String(viewport.width)}x${String(viewport.height)}`;
-  test(`the chip's longest words wrap to two lines under the radar, right-aligned, at ${label}`, async ({
-    page,
-  }) => {
-    // Why: the code state's one short line hid
-    // whether the chip's longest words ("GPS - about N m, too weak") keep
-    // The prototype's place - 6 px under the radar, its right edge on the radar's,
-    // at most 36 px wider - when they wrap, sideways too.
-    await page.setViewportSize(viewport);
-    await installTourViewerArFakes(page);
-    await openTheWalk(page);
-    await page.getByTestId("enter-ar").click();
-    await seedAlignment(page);
-    await page.evaluate(() => {
-      /** @type {any} */ (window).__tourViewerTest.fireTimers();
-    });
-    await page.getByTestId("scan-escape").click();
-    await reportArTracking(page, true);
-    for (let i = 0; i < 10; i += 1) await standAt(page, 0, 0, "now", 60);
-    // The tracking report not ready: the fresh fix stands in, judged by
-    // its own accuracy (the radar spec's path to too weak).
-    await page.evaluate(() => {
-      const t = /** @type {any} */ (window).__tourViewerTest;
-      t.alignmentStore.dispatch({
-        type: "trackingQuality/reportUpdated",
-        payload: {
-          state: "degraded",
-          confidence: 0.2,
-          subScores: {
-            convergence: 0.2,
-            residualConsensus: 0.2,
-            gpsAccuracy: 1,
-            coverage: 0.2,
-          },
-          diagnostics: {},
+  await seedAlignment(page);
+  await page.evaluate(() => {
+    /** @type {any} */ (window).__tourViewerTest.fireTimers();
+  });
+  await page.getByTestId("scan-escape").click();
+  await reportArTracking(page, true);
+  for (let i = 0; i < 10; i += 1) await standAt(page, 0, 0, "now", 60);
+  // The tracking report not ready: the fresh fix stands in, judged by
+  // its own accuracy (the radar spec's path to too weak).
+  await page.evaluate(() => {
+    const t = /** @type {any} */ (window).__tourViewerTest;
+    t.alignmentStore.dispatch({
+      type: "trackingQuality/reportUpdated",
+      payload: {
+        state: "degraded",
+        confidence: 0.2,
+        subScores: {
+          convergence: 0.2,
+          residualConsensus: 0.2,
+          gpsAccuracy: 1,
+          coverage: 0.2,
         },
-      });
-      t.emitFrames(1);
+        diagnostics: {},
+      },
     });
+    t.emitFrames(1);
+  });
+  await onEveryScreen(page, CHIP_SCREENS, async (viewport) => {
     const text = page.getByTestId("walk-precision-text");
     await expect(text).toHaveText(/^GPS - about \d+ m, too weak$/);
     const size = sideways(viewport) ? 108 : 132;
@@ -958,7 +949,7 @@ for (const viewport of [
       expect(overlaps(chip, other)).toBe(false);
     }
   });
-}
+});
 
 /**
  * The running CSS animations and transitions inside \`#ar-root\`, each as

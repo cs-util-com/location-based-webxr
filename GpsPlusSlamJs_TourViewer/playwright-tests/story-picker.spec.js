@@ -9,6 +9,7 @@ import {
   standAt,
 } from "./ar-fakes.js";
 import { lockFixtureCode } from "./camera-frames.js";
+import { onEveryScreen } from "./every-screen.js";
 
 /**
  * Why these tests matter: a station with several stories used to play only
@@ -67,6 +68,12 @@ test("the walk's words at the picker say what is asked, and what the end control
 });
 
 const picks = (page) => page.getByTestId("scene-choice");
+
+const SCREENS = [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+  { width: 1440, height: 900 },
+];
 
 /** An element's box. */
 async function box(locator) {
@@ -137,20 +144,16 @@ test("the last unplayed story ends the station; a one-story station starts direc
   await expect(page.getByTestId("scene-text")).not.toHaveText("Choose a story");
 });
 
-for (const viewport of [
-  { width: 390, height: 844 },
-  { width: 844, height: 390 },
-  { width: 1440, height: 900 },
-]) {
-  test(`the picker's order and gaps at ${String(viewport.width)}x${String(viewport.height)}${viewport.width === 390 ? " @pr" : ""}`, async ({
-    page,
-  }) => {
-    // Why this test matters: there is no prototype for this panel, and the
-    // design system zeroes paragraph margins, so "visible" would pass a
-    // broken layout. Pinned: every button inside the panel, whatever the
-    // title's length, under the description and above Continue.
-    await page.setViewportSize(viewport);
-    await atTheGate(page);
+test("the picker's order and gaps on a phone, sideways too, and on a desktop @pr", async ({
+  page,
+}) => {
+  // Why this test matters: there is no prototype for this panel, and the
+  // design system zeroes paragraph margins, so "visible" would pass a
+  // broken layout. Pinned: every button inside the panel, whatever the
+  // title's length, under the description and above Continue.
+  await page.setViewportSize(SCREENS[0]);
+  await atTheGate(page);
+  await onEveryScreen(page, SCREENS, async () => {
     const panel = await box(page.getByTestId("scene-panel"));
     const description = await box(page.getByTestId("scene-description"));
     const continueButton = page.getByTestId("scene-continue");
@@ -174,4 +177,4 @@ for (const viewport of [
       ),
     ).toBe(true);
   });
-}
+});
