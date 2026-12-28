@@ -847,7 +847,9 @@ placed, deleted, deletedStations, keptBare)`, `bareEmptyStations`,
   desktop session checks its pictures before dispatching); the save status
   types `TourSaveStatus` and `TourSaveHolder` (the desktop page's save slot).
 - `isDocumentEdit(action)` - the actions a draft follows (not `saved`, not
-  `opened`); `settleApplied` among them, as one edit.
+  `opened`); `settleApplied` among them, as one edit. An allowlist: every
+  action that waits for the draft's answer is in it but `assetOptimized`,
+  whose file the page's own files draft keeps (`draft-edit-gate.test.ts`).
 - `isCodeChange(action)` - the code actions that change what a draft's
   codes record holds (the book's texts or the hand; plan M3b). Not
   `codesForgotten`: a tour's close must not empty its draft's codes.

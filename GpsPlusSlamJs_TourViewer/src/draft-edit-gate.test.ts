@@ -25,6 +25,7 @@ import {
 import { tourOf } from "./test-support/tour-of.js";
 import {
   documentObjects,
+  isDocumentEdit,
   selectTourDocument,
   tourDocumentActions,
 } from "./tour-document.js";
@@ -303,6 +304,20 @@ describe("draft edit gate", () => {
     for (const type of all) {
       expect(waitsForTheDraft({ type }), type).toBe(HELD.includes(type));
     }
+  });
+
+  // Why: the draft follows an ALLOWLIST (`isDocumentEdit`), so an edit added to
+  // the document and forgotten there is lost by a closed tab without a word.
+  // Every action that waits for the draft's answer is an edit the draft keeps;
+  // a smaller file is the one exception, since the page's own files draft keeps
+  // it (`swapAsset`).
+  it("every kind of edit that waits is one the draft follows", () => {
+    const waiting = Object.values(tourDocumentActions)
+      .map((a) => a.type)
+      .filter((type) => waitsForTheDraft({ type }));
+    expect(
+      waiting.filter((type) => !isDocumentEdit({ type, payload: {} })),
+    ).toEqual([tourDocumentActions.assetOptimized.type]);
   });
 
   // Why: on the desktop the question comes first. An edit that slipped past

@@ -6725,6 +6725,8 @@ export const isDocumentEdit = isAnyOf(
   tourDocumentActions.storiesPasted,
   tourDocumentActions.storyChildAdded,
   tourDocumentActions.storyChildDeleted,
+  tourDocumentActions.fileUsesDeleted,
+  tourDocumentActions.fileReplaced,
   tourDocumentActions.childMoved,
   tourDocumentActions.childrenMoved,
   tourDocumentActions.stationAdded,

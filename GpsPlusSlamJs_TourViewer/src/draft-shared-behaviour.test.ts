@@ -37,6 +37,7 @@ import {
 import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
+import { manifestAsRead } from "./authoring-draft.js";
 import { DRAFT_EDIT_MAKE_AGAIN } from "./draft-edit-gate.js";
 import { tourDocumentActions } from "./tour-document.js";
 import { META_KEY } from "./draft-persistence.js";
@@ -229,6 +230,77 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     expect(next.extras()).toContain('["st-a","The gate"]');
     expect(next.saidNotKept()).toBe(false);
   }, 60_000);
+
+  // Why: "Replace this file" and "Delete this file" change every item that shows
+  // the file, the station's card and the tour's cover in one step. The draft
+  // took neither for an edit, so a closed tab lost all of it without a word.
+  it.each([
+    [
+      "replaced everywhere",
+      tourDocumentActions.fileReplaced({
+        from: "gate-old",
+        to: CAST.id,
+        what: "the replace",
+      }),
+      { shown: [CAST.id], cover: CAST.id, card: CAST.id },
+    ],
+    [
+      "deleted with what shows it",
+      tourDocumentActions.fileUsesDeleted({
+        assetId: "gate-old",
+        what: "the delete",
+      }),
+      { shown: [], cover: undefined, card: undefined },
+    ],
+  ])(
+    "file: one %s is offered at the next open and restored",
+    async (_what, action, left) => {
+      const image = { ...CAST, id: "gate-old", path: "content/gate-old.png" };
+      const base = tourOf([
+        pin("a"),
+        {
+          id: "p",
+          kind: "picture",
+          view: "plane",
+          image: image.id,
+          widthM: 1,
+          imageAsset: image,
+          createdAtIso: "2026-11-21T00:00:00.000Z",
+          geo: { lat: 48.5202, lon: 9.05, alt: 340, rotation: [0, 0, 0, 1] },
+        },
+      ]);
+      const tour = manifestAsRead({
+        ...base,
+        assets: [...base.assets, CAST],
+        cover: image.id,
+        stations: base.stations.map((s) =>
+          s.id === "st-a" ? { ...s, image: image.id } : s,
+        ),
+      });
+      const saved: SavedFile = { file: await tourFile(tour), tour };
+      const shows = (page: DraftPage) => {
+        const now = page.written();
+        return {
+          shown: (now?.stations ?? []).flatMap((s) =>
+            s.children.flatMap((c) => (c.kind === "picture" ? [c.image] : [])),
+          ),
+          cover: now?.cover,
+          card: now?.stations.find((s) => s.id === "st-a")?.image,
+        };
+      };
+      const browser = memoryDraftStores();
+      const page = await open(browser, { saved });
+      await page.act(action);
+      expect(shows(page)).toEqual(left);
+      page.close();
+      const next = await open(browser, { saved });
+      expect(next.offer()).not.toBe("");
+      await next.restore();
+      expect(shows(next)).toEqual(left);
+      expect(next.shape()).toEqual(page.shape());
+    },
+    60_000,
+  );
 
   // Why: a deletion of a pin the file carries is a tombstone, not a
   // missing record: the reopen must take the pin out again.
