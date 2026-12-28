@@ -38,7 +38,7 @@ nothing says then which of the two shapes it is.
   56 and 29 % in Stockholm.
 - A tunnel shorter than 10 m gets none: its two ramps would lie on each other.
 - **A mapped wall across a mouth stays,** but for a retaining wall that grows. Of 432
-  mouths in eight cities about a dozen have one, mostly in Porto.
+  mouths in eight cities 15 have one, 7 of them in Porto.
 - Ways side by side each get their own; their frames run into each other.
 - A mouth goes with its tunnel. Where a map cell that draws the tunnel does not
   have the street, the mouth is missing.
