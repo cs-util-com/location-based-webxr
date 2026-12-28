@@ -4260,7 +4260,7 @@
          D-P4: H1 with an action strip. In a creator's session the camera
          view stays clear: the readout is a dark card at the top left, the
          one way out (Done) a chip at the top right, and the place actions a
-         row of chips at the bottom - "Place a pin" first and largest, its
+         row of chips at the bottom - "Add" first and largest, its
          label folding to the icon after its first use (folding-label.ts).
          A selected object's actions take the strip's place (object mode).
          The reference is public/prototypes/hud-1-chips/. */
@@ -4357,7 +4357,7 @@
         align-self: center;
         /* "New station here" (D8) on its own line above the placement row,
            first in the markup too: on a phone the three labels do not fit
-           one row until the pin's and the photo's fold, and the station
+           one row until the photo's folds, and the station
            chip belongs next to the station line it changes. */
         display: flex;
         flex-direction: column;
@@ -4417,14 +4417,14 @@
         font-weight: 700;
         content: "Edit";
       }
-      body[data-mode="creator"][data-ar-active="true"] #setup-pin,
+      body[data-mode="creator"][data-ar-active="true"] #setup-add,
       body[data-mode="creator"][data-ar-active="true"] #setup-photo,
       body[data-mode="creator"][data-ar-active="true"] #setup-new-station {
         display: inline-flex;
         /* The chips shrink with the row and their labels wrap inside them:
            in a wide face (a phone's own, or a Linux browser's fallback for
-           the UI font) "Place a pin" and "Take a photo" outgrew a 360 px
-           screen and the centred row spilled off both edges. */
+           the UI font) two labels outgrew a 360 px screen and the centred
+           row spilled off both edges. */
         flex: 0 1 auto;
         align-items: center;
         justify-content: center;
@@ -4442,7 +4442,7 @@
         letter-spacing: normal;
         text-transform: none;
       }
-      body[data-mode="creator"][data-ar-active="true"] #setup-pin {
+      body[data-mode="creator"][data-ar-active="true"] #setup-add {
         min-width: 56px;
         min-height: 56px;
         padding: 0 22px;
@@ -4452,7 +4452,7 @@
       /* A narrow phone (up to 380 px): tighter chips, so the labels seldom
          need to wrap. */
       @media (width <= 380px) {
-        body[data-mode="creator"][data-ar-active="true"] #setup-pin,
+        body[data-mode="creator"][data-ar-active="true"] #setup-add,
         body[data-mode="creator"][data-ar-active="true"] #setup-photo {
           padding: 0 14px;
         }
@@ -4487,15 +4487,15 @@
       body[data-mode="creator"][data-ar-active="true"] #setup-undo:disabled {
         opacity: 0.55;
       }
-      body[data-mode="creator"][data-ar-active="true"] #setup-pin[hidden],
+      body[data-mode="creator"][data-ar-active="true"] #setup-add[hidden],
       body[data-mode="creator"][data-ar-active="true"] #setup-photo[hidden],
       body[data-mode="creator"][data-ar-active="true"]
         #setup-new-station[hidden],
       body[data-mode="creator"][data-ar-active="true"] #setup-undo[hidden] {
         display: none;
       }
-      /* "New station here" armed (D8): the accent ring says the next pin or
-         photo starts a station of its own. */
+      /* "New station here" armed: the accent ring says the next item starts
+         a station of its own. */
       body[data-mode="creator"][data-ar-active="true"]
         #setup-new-station[aria-pressed="true"] {
         box-shadow: inset 0 0 0 3px var(--accent);
@@ -4513,7 +4513,7 @@
         text-align: center;
       }
       body[data-mode="creator"][data-ar-active="true"]
-        [data-folded="true"]
+        [data-folded="true"]:not([aria-busy="true"])
         .chip-label {
         display: none;
       }
@@ -4526,7 +4526,7 @@
       /* Typing a new pin's text: the field and its buttons take the row. */
       body[data-mode="creator"][data-ar-active="true"]
         #setup-controls:has(#pin-label:not([hidden]))
-        #setup-pin,
+        #setup-add,
       body[data-mode="creator"][data-ar-active="true"]
         #setup-controls:has(#pin-label:not([hidden]))
         #setup-photo,
@@ -5095,8 +5095,8 @@
                 <p class="landing-say">
                   Open the page on your phone and go to the mill. Stand where
                   the story happened and hold the phone up. A ring on the ground
-                  shows the spot. Tap <b>Place a pin</b>, and a numbered station
-                  drops onto it.
+                  shows the spot. Tap <b>Add</b> and choose what stands there,
+                  and a numbered station drops onto it.
                 </p>
                 <p class="landing-say">
                   You do not need anything printed for this. Placing works
@@ -7558,7 +7558,7 @@
                       >Undo</span
                     >
                   </button>
-                  <!-- "New station here": a toggle - the next pin or photo starts a
+                  <!-- "New station here": a toggle - the next item starts a
                    station of its own, even within the automatic radius of
                    another (creator-placement.ts). aria-pressed is its armed
                    state. FIRST, on its own line above the placement row:
@@ -7597,39 +7597,38 @@
                     <span class="chip-label">New station here</span>
                   </button>
                   <div class="setup-place-row">
-                    <!-- Placement (M4): a pin at the reticle with a typed label
-                     (the input is an overlay control: window.prompt is
-                     unavailable in an XR session), a photo of the current
-                     camera frame. -->
+                    <!-- "Add" opens the list of the kinds an item can be
+                     (creator-ar-add.ts, ar-edit/ar-add-list.ts); the form
+                     beside it asks for a short text's words (the input is
+                     an overlay control: window.prompt is unavailable in an
+                     XR session). -->
                     <button
                       type="button"
-                      id="setup-pin"
+                      id="setup-add"
                       class="btn btn--prose"
-                      data-testid="setup-pin"
+                      data-testid="setup-add"
                       disabled
                     >
-                      <!-- A map pin with a plus (D-P4); the label folds to
-                       the icon after its first use (folding-label.ts). -->
+                      <!-- A plus; the label folds away after its first use
+                       (folding-label.ts). -->
                       <svg
                         class="chip-icon"
                         viewBox="0 0 24 24"
                         aria-hidden="true"
                       >
                         <path
-                          d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21z"
-                          fill="none"
+                          d="M12 5v14M5 12h14"
                           stroke="currentcolor"
-                          stroke-width="2"
-                          stroke-linejoin="round"
-                        />
-                        <path
-                          d="M12 6.8v6M9 9.8h6"
-                          stroke="currentcolor"
-                          stroke-width="2"
+                          stroke-width="2.4"
                           stroke-linecap="round"
                         />
                       </svg>
-                      <span class="chip-label">Place a pin</span>
+                      <span
+                        id="setup-add-label"
+                        class="chip-label"
+                        data-testid="setup-add-label"
+                        >Add</span
+                      >
                     </button>
                     <input
                       id="pin-label"

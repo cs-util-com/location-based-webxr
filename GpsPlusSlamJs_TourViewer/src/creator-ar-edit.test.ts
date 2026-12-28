@@ -50,7 +50,11 @@ function setUp() {
         new Promise((resolve, reject) => {
           loads.push({
             land: () => {
-              resolve({ createArSheet, createArGestureLayer });
+              resolve({
+                createArSheet,
+                createArGestureLayer,
+                createArAddList: () => ({ follow: () => undefined }),
+              });
             },
             fail: (why = new HostOutOfReach()) => {
               reject(why);

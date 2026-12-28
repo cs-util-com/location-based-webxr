@@ -2,17 +2,24 @@
 
 ## Purpose
 
-Placing a pin or a photo in AR (guided-setup plan M4, DEC-N9): the gate a
-placement needs, the pin's label input, the photo's capture, and the
-troubleshooting recording's record of each placement. Split out of
-`creator-setup.ts` unchanged.
+Placing an item of any kind, or a photo, in AR: the gate a placement needs,
+the one way an item comes to stand at the ring, the form for a short text's
+words, the photo's capture, and the troubleshooting recording's record of
+each placement.
 
 ## Public API
 
-- `wireCreatorPlacement({ ctx, arStore, arController, seams, dom, alignmentPicks, draft, previews, alignmentInfo, codeVoted?, sizeOf, settledVisit, lateArrival, settleLate, stationOf?, stationNameOf?, settleInputs?, render }): CreatorPlacement`
+- `wireCreatorPlacement({ ctx, arStore, arController, seams, dom, alignmentPicks, draft, previews, alignmentInfo, codeVoted?, sizeOf, settledVisit, lateArrival, settleLate, stationOf?, stationNameOf?, settleInputs?, placedNow?, offerUndo?, sayWritten?, render }): CreatorPlacement`
   - `codeVoted()` (optional, default false): a code the tour stores voted
     in this visit (`creator-setup.ts`: `ctx.viewerVotedLocks > 0`).
-  - `dom` (`CreatorPlacementDom`): `pinButton`, `pinLabel`, `pinSave`,
+  - `placedNow(id)` (optional) - an item (no photo) was placed in the visit
+    that runs: the page selects it, so the fingers can move it at once. Not
+    called while the words of a next short text are being typed: a
+    selection closes that form.
+  - `offerUndo(offer)`, `sayWritten(writes, outcome)` (optional) - the
+    strip's Undo of such a placement, and how it ended.
+  - `dom` (`CreatorPlacementDom`): `addButton` (enabled, hidden and shown
+    here; its press is `creator-ar-add.ts`'s), `pinLabel`, `pinSave`,
     `pinCancel`, `photoButton`, `newStationButton?` ("New station
     here", below), whose clicks this module handles; `pinLabelCount?`,
     the pin text's "12 / 40" beside the field (`pin-text.ts`), counted as
@@ -45,7 +52,11 @@ troubleshooting recording's record of each placement. Split out of
 - `CreatorPlacement`:
   - `allowed()` - the gate below, re-checked at every tap; the object
     list asks it too.
-  - `renderButtons()` - the pin and photo buttons enabled by the gate (the
+  - `startText(view)` - opens the form for a short text that will stand in
+    `view` (a pin, a sign, an edge hint, a ground arrow), worded for it.
+  - `placeNew(item, liftM?)` - places `item` at the ring as it is now; false,
+    with the reason in the note, when the tour did not take it.
+  - `renderButtons()` - the Add and photo buttons enabled by the gate (the
     photo also needs a frame); the label input hidden when closed. In
     object mode (`deps.objectSelected()`, polish round M3, B5) both are
     hidden and an open label input closes: the selected object's own
@@ -58,6 +69,19 @@ troubleshooting recording's record of each placement. Split out of
 
 ## Invariants & assumptions
 
+- **One way for every item** (`placeAtRing`), a short text's Save included:
+  the ring's spot, the mint, the station rule, the wait for the draft
+  question, the settle, the recording's record, the note, one Undo.
+  - **It faces the creator** where its view shows a turn (`turnsWithPose`):
+    turned about up only, with the room (`facing: "room"`), so the settle
+    turns it with the visit. A ground arrow runs ahead of the creator
+    instead: they show the way. A pin and a view that turns by itself face
+    north by the compass, and so does everything while the phone's own
+    place is not known.
+  - **It stands on the ground**: `liftM` raises one whose pose is its middle
+    (a picture, a video). The recording's record keeps the ring's own place.
+  - **One Undo**, while nothing came after it: the item goes, and with it a
+    station it started. It is that visit's: the visit's end lets it go.
 - A placement that waits for the draft question (`held`,
   `draft-edit-gate.ts`) gets no refusal note from `placeInTour`, which
   returns nothing either way: the question on screen says why, and the
@@ -123,8 +147,8 @@ troubleshooting recording's record of each placement. Split out of
   gate used to need a measured code too: adopting a new print size
   mid-walk emptied the hand and greyed the buttons for the rest of the
   loop. An object placed with no code in the visit is settled through the
-  visit's own alignment (`visit-settle.ts`, basis `visit-alignment`). "Place a pin
-  here" reads the hit-test reticle (a surface must be under it, else the
+  visit's own alignment (`visit-settle.ts`, basis `visit-alignment`). A short
+  text's row reads the hit-test reticle (a surface must be under it, else the
   panel says so), opens the overlay label input (with a Cancel), and Save
   (refused with the field kept while the text is past a pin's 40
   characters, `pin-text.ts`: the tour file would refuse it at the Finish)
@@ -184,8 +208,8 @@ troubleshooting recording's record of each placement. Split out of
     `newStationArmed` (`ctx.tourDocument.armNewStation`), never module
     scope. `aria-pressed` shows it (the page draws an accent ring), and
     the station line says "What you place next starts a new station here."
-    while it is armed (`creator-stations.ts`). Arming says "The next pin
-    or photo starts a new station here." in the note; disarming clears it.
+    while it is armed (`creator-stations.ts`). Arming says "The next
+    item starts a new station here." in the note; disarming clears it.
   - **Taken when the item is committed, and handed to the document**
     (`ownStation` of `CreatorDocument.place`): a pin at Save, a photo
     at its SHUTTER TAP - not when its encode lands, which is async (r886
@@ -230,6 +254,9 @@ troubleshooting recording's record of each placement. Split out of
 
 ## Tests
 
+`creator-placement.test.ts`: an item of any kind at the ring (where it
+stands, its facing from any side and in any frame, its selection, its Undo,
+the refusals) and the form in each view of a short text.
 Composed, through `wireCreatorSetup`: `authoring-settle.test.ts` (pins and
 photos placed rigid, the late-arriving photo and its one step in the
 history, the gate),

@@ -34,6 +34,7 @@ export const PROJECTS = /** @type {const} */ (["dom", "webgl"]);
  */
 export const SPECS = {
   "anchor-test-tour.spec.js": { project: "dom", area: "viewer", lane: 1 },
+  "ar-add.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "ar-finger-edit.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "ar-gestures.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "ar-layout.spec.js": { project: "dom", area: "viewer", lane: 2 },

@@ -22,7 +22,7 @@ rule before a third page used it (the shared-helper rule). Pure.
   "3D model", "Character"), `kindNoun`, and its `look`. They lived here
   until the list took them.
   - **Why "Pin" and "Photo", not the format's "short text" and
-    "picture":** the phone places a pin and takes a photo ("Place a pin",
+    "picture":** the phone places a pin and takes a photo (the list's "Pin",
     "Take a photo"), its list, toasts and AR hints say "pins and photos",
     the rail groups them as "Pins" and "Photos", and the landing and
     visitor pages speak of photos. The 3D editor alone said "Short text"

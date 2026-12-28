@@ -1,0 +1,113 @@
+/*
+ * The list behind "Add" in AR. It stands where the editing sheet stands and
+ * takes its colours and finger sizes (ar-sheet.css); its height is that of
+ * its rows, and never more than what leaves the scene its part.
+ */
+section.ar-sheet.ar-add {
+  height: auto;
+  max-height: calc(var(--ar-seen) * 0.7);
+  container: none;
+}
+
+.ar-sheet.ar-add > .dbody {
+  flex: 0 1 auto;
+  container-type: normal;
+}
+
+.ar-sheet .ar-add-title {
+  overflow: hidden;
+  margin: 0;
+  font: 600 16px/1.3 var(--s-sans);
+  letter-spacing: normal;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.ar-sheet .ar-add-rows {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+}
+
+.ar-sheet .ar-add-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 12px;
+  border: 1px solid var(--s-line2);
+  border-radius: 10px;
+  background: var(--s-bg2);
+  text-align: left;
+}
+
+.ar-sheet .ar-add-row svg.i {
+  width: 22px;
+  height: 22px;
+  color: var(--s-accent-text);
+}
+
+.ar-sheet .ar-add-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ar-sheet .ar-add-label {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+}
+
+.ar-sheet .ar-add-hint {
+  color: var(--s-muted);
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+/* A short text's views stand under its words, over the whole width. */
+.ar-sheet .ar-add-views {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding-bottom: 8px;
+}
+
+.ar-sheet .ar-add-chips {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ar-sheet .ar-add-chips .chip {
+  flex: 1 1 auto;
+  padding: 0 10px;
+  font-size: 15px;
+}
+
+/* A phone held sideways: more of them beside each other. */
+@media (height < 500px) and (width >= 640px) {
+  section.ar-sheet.ar-add {
+    max-width: 880px;
+  }
+
+  .ar-sheet .ar-add-rows {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ar-sheet .ar-add-views {
+    flex-wrap: nowrap;
+    grid-column: 1 / -1;
+    padding-bottom: 4px;
+  }
+
+  .ar-sheet .ar-add-chips {
+    flex: 2 1 auto;
+    flex-wrap: nowrap;
+  }
+}

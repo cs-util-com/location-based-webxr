@@ -9,6 +9,7 @@ import {
   installTourViewerArFakes,
   openFixtureTour,
   standAt,
+  openTextForm,
 } from "./ar-fakes.js";
 import { stationBlocks } from "./tour-fixture.mjs";
 
@@ -78,7 +79,7 @@ async function placePin(page, label, north, east) {
     },
     { key: TEST_KEY, north, east },
   );
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill(label);
   await page.getByTestId("pin-save").click();
 }
@@ -221,7 +222,7 @@ test("a tap on the station's line edits its name, description and radius; the ri
   await expect(page.getByTestId("creator-station")).toHaveText(
     "In The harbour - what you place here joins it.",
   );
-  await expect(page.getByTestId("setup-pin")).toBeVisible();
+  await expect(page.getByTestId("setup-add")).toBeVisible();
 
   await finishAndDownload(page, 0);
   const { manifest } = await downloadedZip(page, 0);
@@ -265,7 +266,7 @@ test("'New station here' makes the next pin start its own station within the rad
   );
 
   // A cancelled label input places nothing: still armed.
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await expect(arm).toBeHidden();
   await page.getByTestId("pin-cancel").click();
   await expect(arm).toHaveAttribute("aria-pressed", "true");
@@ -522,7 +523,7 @@ for (const viewport of [
     // The strip's top: "New station here" (D8) sits above the pin and
     // the photo, next to the line it changes.
     const strip = await box(page, "setup-controls");
-    const pin = await box(page, "setup-pin");
+    const pin = await box(page, "setup-add");
     const status = await box(page, "setup-status");
     expect(line.bottom).toBeLessThanOrEqual(strip.top);
     expect(strip.top - line.bottom).toBeLessThan(24);

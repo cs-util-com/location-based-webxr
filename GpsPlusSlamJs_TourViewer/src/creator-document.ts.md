@@ -42,7 +42,8 @@ copy of the tour.
     the document does not use); with `ownStation` ("New station here")
     always a new one, even within another's radius. Returns the change,
     `ownStation` as asked, and the `object` as the document seated it
-    (naming its station). It never reads or changes the arm:
+    (naming its station). It is a step `isLastStep` knows, so the page can
+    offer to take it back. It never reads or changes the arm:
     the caller takes it when the item is committed (a photo at its
     shutter tap, not when its encode lands) and gives it back if the item
     is not placed (`creator-placement.ts`);

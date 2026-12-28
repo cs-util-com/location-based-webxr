@@ -8,6 +8,7 @@ import {
   installTourViewerArFakes,
   measureWithGpsFirst,
   openFixtureTour,
+  openTextForm,
 } from "./ar-fakes.js";
 import { E2E_QR_TEXT } from "./qr-fixture.mjs";
 
@@ -82,7 +83,7 @@ async function lookUntil(page, line) {
  */
 async function noFixInTime(page) {
   await lookUntil(page, /waiting for GPS alignment/);
-  await expect(page.getByTestId("setup-pin")).toBeDisabled();
+  await expect(page.getByTestId("setup-add")).toBeDisabled();
   await page.evaluate((key) => {
     /** @type {any} */ (window)[key].fireTimers();
   }, TEST_KEY);
@@ -146,8 +147,8 @@ test("a creator with location allowed but no fix is lined up by the tour's store
   // Placing is open on the code's votes alone - and the line still says
   // that a NEW code needs GPS.
   await expect(page.getByTestId("setup-status")).toContainText(/0 of 3 fixes/);
-  await expect(page.getByTestId("setup-pin")).toBeEnabled();
-  await page.getByTestId("setup-pin").click();
+  await expect(page.getByTestId("setup-add")).toBeEnabled();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Placed indoors");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -190,7 +191,7 @@ test("a creator whose location is refused starts on the tour's stored code: no l
   });
   await armTheCode(page);
   await lookUntil(page, CODE_PLACES);
-  await expect(page.getByTestId("setup-pin")).toBeEnabled();
+  await expect(page.getByTestId("setup-add")).toBeEnabled();
 });
 
 test("a creator who blocks the location prompt at a tour with a stored code is told to try again on the code, and the next try starts without location", async ({
@@ -261,5 +262,5 @@ test("a code measured in an earlier visit and not yet saved lines up the next vi
   await armTheCode(page);
   await noFixInTime(page);
   await lookUntil(page, CODE_PLACES);
-  await expect(page.getByTestId("setup-pin")).toBeEnabled();
+  await expect(page.getByTestId("setup-add")).toBeEnabled();
 });

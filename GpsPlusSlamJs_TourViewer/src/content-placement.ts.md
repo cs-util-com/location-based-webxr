@@ -17,6 +17,10 @@ the creator's live preview and the visitor's session share.
   view changes anything drawn.
 - `newObjectId(random?)` - 12 base-36 characters; the manifest id and the
   content file's stem.
+- `standingGeo(worldNuePosition, zero): QrGeoPose | null` - the pose of an
+  item standing at a spot of the GPS world without a turn; null without a
+  zero or where it cannot be minted. What an item of any kind placed at the
+  ring starts from, a pin (`mintPin`) among them.
 - `mintPin({ id, label, description?, worldNuePosition, zero, nowIso }): TourPin | null` -
   a short text in its `pin` view, `label` its caption and `description`
   its description (left out when absent or empty: the reader refuses a

@@ -188,7 +188,7 @@ for (const viewport of PHONES) {
     await selected.getByTestId("object-more").click();
     await expect(selected.getByTestId("object-move")).toBeVisible();
     // Object mode: the place buttons step aside.
-    await expect(page.getByTestId("setup-pin")).toBeHidden();
+    await expect(page.getByTestId("setup-add")).toBeHidden();
 
     expect(await controlsBelowTheFold(page)).toEqual([]);
   });
@@ -278,7 +278,7 @@ for (const viewport of [
 
     const done = await box(page, "enter-ar");
     const card = await box(page, "setup-status");
-    const pin = await box(page, "setup-pin");
+    const pin = await box(page, "setup-add");
     const photo = await box(page, "setup-photo");
     const newStation = await box(page, "setup-new-station");
     const undo = await box(page, "setup-undo");
@@ -329,7 +329,7 @@ for (const viewport of [
             .filter((b) => b.getClientRects().length > 0)
             .map((b) => b.dataset.testid),
         ),
-    ).toEqual(["setup-undo", "setup-new-station", "setup-pin", "setup-photo"]);
+    ).toEqual(["setup-undo", "setup-new-station", "setup-add", "setup-photo"]);
     // The camera view between them is clear: nothing of the panel there,
     // measured from the topmost chip (the Undo, on its own line).
     expect(undo.top - card.bottom).toBeGreaterThan(viewport.height * 0.3);
@@ -360,7 +360,7 @@ for (const viewport of [
     const close = await box(page, "scan-card-close");
     const undo = await box(page, "setup-undo");
     const newStation = await box(page, "setup-new-station");
-    const pin = await box(page, "setup-pin");
+    const pin = await box(page, "setup-add");
     // Under the readout and Done, never over them: under the readout's
     // two clamped lines too, the tallest it gets while the card shows,
     // whatever it says now (its fixed offset is sized for them).
@@ -464,7 +464,7 @@ for (const viewport of [
     const undo = await box(page, "setup-undo");
     const label = await box(page, "setup-undo-label");
     const newStation = await box(page, "setup-new-station");
-    const pin = await box(page, "setup-pin");
+    const pin = await box(page, "setup-add");
     expect(undo.left).toBeGreaterThanOrEqual(0);
     expect(undo.right).toBeLessThanOrEqual(viewport.width);
     expect(label.right).toBeLessThanOrEqual(undo.right);
@@ -708,7 +708,7 @@ for (const { item, archive, id, change } of [
       if (id === null) {
         await frame();
         await expect(line).toBeEnabled();
-        await expect(page.getByTestId("setup-pin")).toBeVisible();
+        await expect(page.getByTestId("setup-add")).toBeVisible();
       } else {
         await expect(card.getByTestId("object-edit")).toBeVisible();
       }

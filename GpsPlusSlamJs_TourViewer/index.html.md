@@ -258,7 +258,8 @@ none`), its `.scan-card-panel` darker than the prototype's, with the
   confirm are gone, UI round 1, U3, and the move question since code book
   plan M6), first the strip's persistent Undo `setup-undo` (its label
   `setup-undo-label`, `creator-undo.ts`), then the
-  placement controls `setup-pin` / `pin-label` / `pin-save` /
+  placement controls `setup-add` (its word `setup-add-label`,
+  `creator-ar-add.ts`) / `pin-label` / `pin-save` /
   `pin-cancel` / `setup-photo`; then `setup-finish`, and LAST, outside
   the controls because it works on the page too, the object list
   `#object-list` (drawn by `object-list.ts`, M4; last so that in AR it
@@ -643,7 +644,9 @@ with `object-edit`, `object-more`, behind it `object-move` and
 `src/ar-edit/ar-sheet.ts` in `#ar-root` on the first "Edit"),
 `creator-station` (the line that names the creator's station) with
 `creator-station-edit` (its button while it names one),
-`setup-undo`, `setup-undo-label`, `setup-pin`, `pin-label`, `pin-save`,
+`setup-undo`, `setup-undo-label`, `setup-add`, `setup-add-label`, `ar-add`
+(the list behind it, made by `src/ar-edit/ar-add-list.ts` in `#ar-root` on
+the first press), `pin-label`, `pin-save`,
 `pin-cancel`, `setup-photo`, `setup-finish`, `scan-escape`, `station-line`, `station-skip`, `scene-panel`
 (owns `scene-title`, `scene-speaker`, `scene-image`, `scene-text`,
 `scene-status`, `scene-choices` with its `scene-choice` buttons,
@@ -788,7 +791,7 @@ the creator's; `visitor-screen.ts` re-words it for a visitor.
 - The gallery is a `<ul>` of `<li><img><figcaption>` items appended in
   archive order as bytes arrive.
 - **The creator's AR chip row fits any width from 320 px, in any face.**
-  "Place a pin" and "Take a photo" shrink with `.setup-place-row` (`flex: 0 1
+  "Add" and "Take a photo" shrink with `.setup-place-row` (`flex: 0 1
 auto`) and their labels wrap inside the chip; up to 380 px the chips take a
   tighter padding and gap; the row is `justify-content: safe center`, so a
   row that still outgrew the screen would start at its left edge instead of

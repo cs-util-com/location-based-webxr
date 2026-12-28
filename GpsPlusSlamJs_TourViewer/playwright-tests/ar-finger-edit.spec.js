@@ -16,6 +16,7 @@ import {
   lookAtItem,
   openFixtureTour,
   seedAlignment,
+  openTextForm,
 } from "./ar-fakes.js";
 import { E2E_QR_TEXT } from "./qr-fixture.mjs";
 
@@ -541,7 +542,7 @@ test("while the question about earlier unsaved work is open a gesture is refused
   await installTourViewerArFakes(page, { camera: true });
   await openFixtureTour(page);
   await enterArAndMeasure(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Earlier work");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(

@@ -108,7 +108,10 @@ that step.
      readout asks for the printed code first (pins and photos placed before it
      is seen are less exact). Its x closes it at once, and it goes by itself
      once the code is seen.
-   - **"Place a pin"** puts a text label on the surface under the ring.
+   - **"Add"** opens a list of what can stand at the ring: a short text, as
+     a pin, a sign, a hint at the screen's edge or an arrow on the ground, or
+     a long text to read. It faces you, it is selected at once so that your
+     fingers can move it, and "Undo" takes it away again.
      - The ring follows a mesh the phone builds of the surroundings from its
        depth sensor, easing over the surface and lying flat to it. The mesh is
        never drawn, so pins behind it stay visible.
@@ -120,7 +123,7 @@ that step.
    - Placing needs only the GPS alignment, never the code: it works anywhere
      along the walk, also before the code is measured or after its print size
      changed.
-   - **Stations:** each new pin or photo joins the nearest station whose
+   - **Stations:** each new item joins the nearest station whose
      radius (25 m at first) reaches where it lands, else starts a new one
      there. "New station here" makes
      the next one start its own station even within that radius (for places

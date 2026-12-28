@@ -11,6 +11,8 @@ import {
   seedAlignment,
   tapFinish,
   worldManifest,
+  letGoOfItem,
+  openTextForm,
 } from "./ar-fakes.js";
 import {
   E2E_QR_ARCHIVE,
@@ -725,13 +727,13 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   // the current frame. The reticle fake sits on a surface at a known NUE
   // position; the encoder fake yields a 3-byte "JPEG". Both records land in
   // tour.json, the photo's bytes as content/<id>.jpg.
-  await expect(page.getByTestId("setup-pin")).toBeEnabled();
+  await expect(page.getByTestId("setup-add")).toBeEnabled();
   // A cancelled pin leaves nothing behind (M4 review, minor).
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await expect(page.getByTestId("pin-label")).toBeVisible();
   await page.getByTestId("pin-cancel").click();
   await expect(page.getByTestId("pin-label")).toBeHidden();
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("The old gate");
   // The pin's optional description: typed with the
   // text, it lands in tour.json with it.
@@ -754,6 +756,8 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   await expect(page.getByTestId("setup-status")).toContainText(
     /Pin "The old gate" placed/,
   );
+  // What was just placed is selected: its card stands where the buttons do.
+  await letGoOfItem(page);
   // A frame must have flowed for the photo button; the poll above emitted
   // several.
   await expect(page.getByTestId("setup-photo")).toBeEnabled();
@@ -770,7 +774,7 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   await page.evaluate(() => {
     /** @type {any} */ (window).__tourViewerTest.reticleVisible = false;
   });
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await expect(page.getByTestId("setup-status")).toContainText(
     /point the phone at a surface/i,
   );
@@ -934,7 +938,7 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
     .toMatch(/0 of 3 fixes/i);
   // Placement waits for THIS session's alignment too (M4 review #2): the
   // level survived the session end, the fixes did not.
-  await expect(page.getByTestId("setup-pin")).toBeDisabled();
+  await expect(page.getByTestId("setup-add")).toBeDisabled();
   await expect(page.getByTestId("setup-photo")).toBeDisabled();
 
   // A SECOND finish in the same open tour keeps the first one's objects
@@ -948,8 +952,8 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   await page.evaluate(() => {
     /** @type {any} */ (window).__tourViewerTest.reticleVisible = true;
   });
-  await expect(page.getByTestId("setup-pin")).toBeEnabled();
-  await page.getByTestId("setup-pin").click();
+  await expect(page.getByTestId("setup-add")).toBeEnabled();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("The second visit");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -1077,8 +1081,8 @@ test("a first measurement of a code the tour does not store is minted into the r
     /kept|replaces/i,
   );
   await seedAlignment(page);
-  await expect(page.getByTestId("setup-pin")).toBeEnabled();
-  await page.getByTestId("setup-pin").click();
+  await expect(page.getByTestId("setup-add")).toBeEnabled();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("First code's pin");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -1198,7 +1202,7 @@ test("two new codes 20 m apart, measured in one visit, both reach the zip with o
     /Code measured/,
     { timeout: 10000 },
   );
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Pin at the first code");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -1208,7 +1212,7 @@ test("two new codes 20 m apart, measured in one visit, both reach the zip with o
   // The second code, 20 m east of the first ([1, 1.5, -2] by default; x is
   // east in the fakes' world).
   await measureAnotherCode(page, E2E_QR_UNKNOWN_TEXT, [21, 1.5, -2]);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Pin at the second code");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -1444,7 +1448,7 @@ test("a failed finish says so with priority and can be retried; the panel shows 
   await measureWithGpsFirst(page);
   // Something to write, so Done runs a finish (a visit that changed nothing
   // just leaves).
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Kept through a failure");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("enter-ar")).toHaveText("Done");
@@ -2632,7 +2636,7 @@ test("a crash does not lose the walk: placed content survives a reload and lands
     },
   );
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("The old gate");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -2699,7 +2703,7 @@ test("Done says Saving… while the zip is written, and a tap on it then leaves 
     },
   );
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Saved later");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -2778,7 +2782,7 @@ test("a session that ends without a Finish keeps the work: the pin is still list
     },
   );
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Kept by the exit");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -2842,7 +2846,7 @@ test("a draft is offered again after Not now, and gone after Delete it", async (
     },
   );
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("A pin to abandon");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -2956,7 +2960,7 @@ test("placing after Delete it is still saved: a discard ends the draft, not the 
     },
   );
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("From the first session");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -2991,7 +2995,7 @@ test("placing after Delete it is still saved: a discard ends the draft, not the 
   await expect(page.getByTestId("draft-offer")).toBeHidden();
   await measureTheCode(page);
 
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Placed after the discard");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -3050,7 +3054,7 @@ test("a pin placed right after Delete it is on disk at once: the discard rejects
     },
   );
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("From the first session");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -3074,7 +3078,7 @@ test("a pin placed right after Delete it is on disk at once: the discard rejects
   await page.getByTestId("draft-discard").click();
   await expect(page.getByTestId("draft-offer")).toBeHidden();
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Placed right after the discard");
   await page.getByTestId("pin-save").click();
 
@@ -3201,7 +3205,7 @@ test("a draft accumulates ACROSS finishes: both batches land in the zip", async 
   await measureTheCode(page);
 
   // Batch one.
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Batch one");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -3215,7 +3219,7 @@ test("a draft accumulates ACROSS finishes: both batches land in the zip", async 
 
   // Batch two, without ever uploading batch one to the host.
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Batch two");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -3330,7 +3334,7 @@ test("the draft offer reveals step 4 rather than hiding inside it", async ({
     },
   );
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Somewhere");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
@@ -3440,7 +3444,7 @@ async function measureAndFinish(page, url) {
   );
   await measureTheCode(page);
   // Something to write: Done on a visit that changed nothing just leaves.
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Drive pin");
   await page.getByTestId("pin-save").click();
   await tapFinish(page);
@@ -3605,7 +3609,7 @@ test("an opted-in authoring session is recorded across the finish and saved as i
     /** @type {any} */ (window).__tourViewerTest.emitDepthSample();
   });
 
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Recorded gate");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(

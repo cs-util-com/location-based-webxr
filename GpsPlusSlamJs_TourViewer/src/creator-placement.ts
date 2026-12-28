@@ -7,7 +7,7 @@
  * @see creator-placement.ts.md
  */
 
-import { finishRunning } from "./finish-status.js";
+import { FINISH_RUNS_WAIT, finishRunning } from "./finish-status.js";
 import type { CapturedCameraFrame } from "gps-plus-slam-app-framework/ar/captured-camera-frame";
 import {
   MIN_ALIGNMENT_SAMPLES,
@@ -24,12 +24,22 @@ import {
 } from "gps-plus-slam-app-framework/state";
 import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 import { Vector3 } from "three";
-import { mintPhoto, mintPin, newObjectId } from "./content-placement.js";
+import type { ArAddHost, UnplacedItem } from "./ar-add-host.js";
+import { mintPhoto, newObjectId, standingGeo } from "./content-placement.js";
 import type { CreatorAlignmentPicks } from "./creator-alignment-picks.js";
+import type { DocumentChange } from "./creator-document.js";
 import type { CreatorDraft } from "./creator-draft.js";
 import type { CreatorPreviews } from "./creator-previews.js";
-import { kindWithArticle } from "./kinds/edit-kinds.js";
+import type { UndoOffer } from "./creator-undo.js";
+import {
+  blockLabel,
+  KIND_EDIT,
+  kindWithArticle,
+  type KindEditRow,
+} from "./kinds/edit-kinds.js";
+import { NOT_BACKED_UP, type ObjectEditing } from "./object-editing.js";
 import { usablePhotoFrame } from "./photo-frame.js";
+import { turnsWithPose } from "./placement/placement-rows.js";
 import {
   PIN_DESCRIPTION_MAX_CHARS,
   PIN_DESCRIPTION_TOO_LONG,
@@ -48,9 +58,13 @@ import type {
   TourViewerStore,
 } from "./tour-viewer-session.js";
 import { selectManifestStatus } from "./viewer-session-slice.js";
-import { intoOdometry, odomNueFromWebXr } from "./visit-anchoring.js";
+import {
+  intoOdometry,
+  odomNueFromWebXr,
+  type NuePose,
+} from "./visit-anchoring.js";
 import { writeArPose } from "./ar-pose-write.js";
-import type { SettleAlignmentInput } from "./visit-settle.js";
+import type { SettleAlignmentInput, VisitPlacement } from "./visit-settle.js";
 import { inputText } from "./input-text.js";
 
 const logger = createLogger("CreatorPlacement");
@@ -65,9 +79,46 @@ const PLACE_REFUSED: Readonly<
   "too-far": "That spot is too far from its station - nothing was placed.",
 };
 
+/** Said when nothing is under the ring as an item is chosen. */
+const NO_SURFACE =
+  "Point the phone at a surface until the ring appears, then tap again.";
+
+/** What a sentence calls an item: "pin", "edge hint", "video". */
+function kindThing(item: {
+  readonly kind: TourObject["kind"];
+  readonly view: string;
+}): string {
+  return item.kind === "shortText"
+    ? blockLabel(item).toLowerCase()
+    : KIND_EDIT[item.kind].thing;
+}
+
+/** What a step of placing `object` is called: `the pin "Gate"`, "a video". */
+function stepName(object: TourObject): string {
+  return object.kind === "shortText"
+    ? `the ${kindThing(object)} "${object.caption}"`
+    : kindWithArticle(object.kind);
+}
+
+/** What the note says was placed: its kind, by the word of the list it was
+ *  chosen from, and a short text's words or a file's name. */
+function placedName(object: TourObject): string {
+  if (object.kind === "shortText") {
+    return `${blockLabel(object)} "${object.caption}"`;
+  }
+  const row: KindEditRow = KIND_EDIT[object.kind];
+  const label = row.add?.label ?? row.label;
+  const named = row.add?.file !== undefined && "title" in object;
+  return named && object.title !== undefined
+    ? `${label} "${object.title}"`
+    : label;
+}
+
 /** The placement controls, inside `#setup-controls`. */
 export interface CreatorPlacementDom {
-  pinButton: HTMLButtonElement;
+  /** "Add": its list is `creator-ar-add.ts`'s; here it is enabled, hidden
+   *  and shown with the other placement controls. */
+  addButton: HTMLButtonElement;
   pinLabel: HTMLInputElement;
   /** The pin text's count beside the field ("12 / 40", `pin-text.ts`),
    *  shown and hidden with it. Absent in the node tests that do not need
@@ -93,8 +144,14 @@ export interface CreatorPlacementDom {
 export interface CreatorPlacement {
   /** Placement is allowed now (re-checked at every tap). */
   allowed(): boolean;
-  /** Enable the pin and photo buttons, hiding the label input when not. */
+  /** Enable the Add and photo buttons, hiding the label input when not. */
   renderButtons(): void;
+  /** Open the form for a short text standing in `view`. */
+  startText: ArAddHost["startText"];
+  /** Place `item` at the ring as it is now, with one Undo, and tell
+   *  `placedNow`; whether the tour took it, or holds it for the draft
+   *  question. Why it did not is in the note. */
+  placeNew(item: UnplacedItem, liftM?: number): boolean;
   /** " · N objects placed" for the readout, or "" with none. */
   countLine(): string;
 }
@@ -109,7 +166,10 @@ export function wireCreatorPlacement(deps: {
   ctx: TourViewerSession;
   arStore: Pick<TourViewerStore, "getState" | "dispatch">;
   arController: Pick<ArController, "getState">;
-  seams: Pick<TourViewerSeams, "getArWorldGroup" | "encodeFrameJpeg">;
+  seams: Pick<
+    TourViewerSeams,
+    "getArWorldGroup" | "getArPose" | "encodeFrameJpeg"
+  >;
   dom: CreatorPlacementDom;
   alignmentPicks: Pick<CreatorAlignmentPicks, "notePlaced" | "noteStation">;
   draft: Pick<CreatorDraft, "warnNoBackup">;
@@ -145,6 +205,13 @@ export function wireCreatorPlacement(deps: {
     SettleAlignmentInput,
     "visit" | "alignment" | "zero"
   >;
+  /** An item was placed in the visit that runs: the page selects it.
+   *  Absent: nobody does. */
+  placedNow?: (id: string) => void;
+  /** The strip's Undo takes this placement back. Absent: none does. */
+  offerUndo?: (offer: UndoOffer) => void;
+  /** Says how that Undo ended (`ObjectEditing.announceWritten`). */
+  sayWritten?: ObjectEditing["announceWritten"];
   render: () => void;
 }): CreatorPlacement {
   const { ctx, arStore, arController, seams, dom } = deps;
@@ -230,13 +297,13 @@ export function wireCreatorPlacement(deps: {
 
   function renderPlacementButtons(): void {
     const allowed = placementAllowed();
-    dom.pinButton.disabled = !allowed;
+    dom.addButton.disabled = !allowed;
     dom.photoButton.disabled =
       !allowed || ctx.latestFrame === null || capturing;
     // Object mode (polish round M3, B5): placing while an object is
     // selected makes no sense - the object's own actions take the place.
     const objectMode = deps.objectSelected?.() ?? false;
-    dom.pinButton.hidden = objectMode;
+    dom.addButton.hidden = objectMode;
     dom.photoButton.hidden = objectMode;
     const chip = dom.newStationButton;
     if (chip !== undefined) {
@@ -270,26 +337,28 @@ export function wireCreatorPlacement(deps: {
    *  back to `visit`. `noteMoment` opens its pick when it
    *  lands (a pin's; a photo's opened at the shutter tap); the station it
    *  started takes the same moment. Its draft write is the document's
-   *  listener's; one that does not land is said once (`warnNoBackup`). */
+   *  listener's; one that does not land is said once (`warnNoBackup`).
+   *  Whether the document took it, or holds it. */
   function placeInTour(
     object: TourObject,
     extras: Parameters<TourViewerSession["tourDocument"]["place"]>[1],
     visit: number,
     noteMoment: boolean,
-    placed: (object: TourObject, ownStation: boolean) => void,
-  ): void {
+    placed: (
+      object: TourObject,
+      ownStation: boolean,
+      change: DocumentChange,
+    ) => void,
+  ): boolean {
     const armTaken = extras.ownStation === true;
-    const what =
-      object.kind === "shortText"
-        ? `the pin "${object.caption}"`
-        : kindWithArticle(object.kind);
+    const what = stepName(object);
     const refusal = placeRefusal(ctx.tourDocument.state(), object);
     const change =
       refusal === null ? ctx.tourDocument.place(object, extras, what) : null;
     if (change === null) {
       giveBackNewStationArm(armTaken, visit);
       note(PLACE_REFUSED[refusal ?? "too-far"]);
-      return;
+      return false;
     }
     void change.backedUp.then((ok) => {
       if (!ok) deps.draft.warnNoBackup();
@@ -298,7 +367,7 @@ export function wireCreatorPlacement(deps: {
     const follow = (taken: TourObject): void => {
       try {
         notePicks(object.id, visit, noteMoment);
-        placed(taken, change.ownStation);
+        placed(taken, change.ownStation, change);
       } catch (err) {
         logger.error("What follows a placement threw:", err);
       }
@@ -322,9 +391,10 @@ export function wireCreatorPlacement(deps: {
         deps.render();
       });
       deps.render();
-      return;
+      return true;
     }
     follow(change.object);
+    return true;
   }
 
   /** The moments the settle reads for `id`, placed in AR in `visit`: its
@@ -437,27 +507,199 @@ export function wireCreatorPlacement(deps: {
     };
   }
 
-  dom.pinButton.addEventListener("click", () => {
+  /** The ring's spot now: in the GPS world, and in the world group's own
+   *  frame (odometry-NUE), what the rigid preview and the settle work from;
+   *  null with no surface under it. The matrix is read as the placement
+   *  record reads it (`toArray`), so the world group's current alignment,
+   *  after a refresh like `worldToLocal` does. */
+  function ringSpot(): { world: Vector3; local: NuePose | null } | null {
+    const reticle = ctx.reticle;
+    if (reticle === null || !reticle.isVisible()) return null;
+    const world = reticle.getWorldPosition(new Vector3());
+    const group = seams.getArWorldGroup();
+    group?.updateWorldMatrix(true, false);
+    const local =
+      group === null
+        ? null
+        : intoOdometry(
+            {
+              position: [world.x, world.y, world.z],
+              rotation: [0, 0, 0, 1],
+            },
+            group.matrixWorld.toArray(),
+          );
+    return { world, local };
+  }
+
+  /** The turn (odometry-NUE) with which `item` at `at` faces the creator, or
+   *  runs ahead of them (a ground arrow, whose way they show); null for one
+   *  that shows no turn, for a pin, whose head turns to the visitor, and
+   *  while the phone's place is not known. */
+  function towardCreator(
+    item: Pick<TourObject, "kind" | "view">,
+    at: NuePose,
+  ): NuePose["rotation"] | null {
+    const isPin = item.kind === "shortText" && item.view === "pin";
+    if (isPin || !turnsWithPose(item)) return null;
+    const pose = seams.getArPose();
+    if (pose === null) return null;
+    // Raw WebXR: x east, z south.
+    const north = -pose.position.z - at.position[0];
+    const east = pose.position.x - at.position[2];
+    if (!(Math.hypot(north, east) > 0.01)) return null;
+    const ahead = item.kind === "shortText" && item.view === "ground";
+    // A drawing's front is its own +z, which without a turn is east.
+    const half = Math.atan2(north, east) / 2 + (ahead ? Math.PI / 2 : 0);
+    return [0, Math.sin(half), 0, Math.cos(half)];
+  }
+
+  /** `object`, standing at `local` in this visit, with its placement: turned
+   *  toward the creator with the room, or facing north by the compass. Drawn
+   *  through the alignment the settle would take now, whatever it picks. */
+  function standing(
+    object: TourObject,
+    local: NuePose,
+  ): { object: TourObject; placement: VisitPlacement } {
+    const visit = ctx.arSessionGeneration;
+    const rotation = towardCreator(object, local);
+    const here: VisitPlacement =
+      rotation === null
+        ? { visit, local, facing: "geo" }
+        : { visit, local: { ...local, rotation }, facing: "room" };
+    const written = writeArPose({
+      mintedLevel: null,
+      measurement: null,
+      sighting: null,
+      ...deps.settleInputs?.(),
+      visit,
+      alignment: selectAlignmentMatrix(arStore.getState()),
+      zero: selectZeroReference(arStore.getState()),
+      object,
+      ...(rotation === null ? {} : { placement: here }),
+      change: { to: local },
+    });
+    return {
+      object: rotation === null ? object : (written?.object ?? object),
+      placement: written?.placement ?? here,
+    };
+  }
+
+  /** Place `item` at the ring, `liftM` over it; whether the tour took it (or
+   *  holds it for the draft question). `noSurface` is said when nothing is
+   *  under the ring; `landed` runs once the tour has it, before it is
+   *  named. */
+  function placeAtRing(
+    item: UnplacedItem,
+    {
+      liftM = 0,
+      noSurface = NO_SURFACE,
+      landed = () => undefined,
+    }: {
+      readonly liftM?: number;
+      readonly noSurface?: string;
+      readonly landed?: () => void;
+    } = {},
+  ): boolean {
+    const spot = ringSpot();
+    if (spot === null) {
+      note(noSurface);
+      return false;
+    }
+    const { world, local } = spot;
+    const reticleWorld = world.clone();
+    world.y += liftM;
+    const geo = standingGeo(world, selectZeroReference(arStore.getState()));
+    if (geo === null) {
+      note(`No GPS fix yet - the ${kindThing(item)} cannot be placed.`);
+      return false;
+    }
+    const bare = { ...item, geo } as TourObject;
+    const [north, up, east] = local?.position ?? [0, 0, 0];
+    const { object, placement } =
+      local === null
+        ? { object: bare, placement: undefined }
+        : standing(bare, { ...local, position: [north, up + liftM, east] });
+    const visit = ctx.arSessionGeneration;
+    const log = placementLog({ reticleWorld });
+    return placeInTour(
+      object,
+      {
+        ownStation: takeNewStationArm(),
+        ...(placement === undefined ? {} : { placement }),
+      },
+      visit,
+      true,
+      (taken, ownStation, change) => {
+        log(taken);
+        landed();
+        deps.previews.sync();
+        note(
+          `${placedName(taken)} placed${stationPart(taken.id, ownStation)} · ${countPlaced(newlyPlaced())}.`,
+        );
+        if (visit !== ctx.arSessionGeneration) return;
+        if (arController.getState().status !== "running") return;
+        offerUndo(taken, change);
+        // A selection closes the form, and with it the words of a next one
+        // that were typed while this one waited.
+        if (dom.pinLabel.hidden !== false) deps.placedNow?.(taken.id);
+      },
+    );
+  }
+
+  /** The strip's Undo of a placement: the item goes, and with it the station
+   *  it started. Not while another step came after it. */
+  function offerUndo(object: TourObject, change: DocumentChange): void {
+    if (!ctx.tourDocument.isLastStep(change)) return;
+    const what = stepName(object);
+    deps.offerUndo?.({
+      target: `placing ${what}`,
+      ofVisit: true,
+      run: () => {
+        const undone = ctx.tourDocument.undo();
+        if (undone.kind !== "undone") {
+          if (undone.kind === "refused") note(FINISH_RUNS_WAIT);
+          return null;
+        }
+        ctx.placementNote = null;
+        deps.previews.sync();
+        deps.render();
+        const gone = `Taken back: ${what} is not in the tour any more`;
+        return (deps.sayWritten ?? ((writes) => writes))(
+          undone.backedUp,
+          (ok) => ({
+            text: ok ? `${gone}.` : `${gone}, but ${NOT_BACKED_UP}`,
+            failed: !ok,
+          }),
+        );
+      },
+    });
+  }
+
+  /** The view the open form's short text will stand in. */
+  let formView = "pin";
+
+  /** Ask for a short text's words: its view is chosen, its place is read at
+   *  Save - the creator may still move the phone while typing. An overlay
+   *  input, not window.prompt (unavailable in an XR session). */
+  function startText(view: string): void {
     ctx.placementNote = null;
     if (!placementAllowed()) {
       deps.render();
       return;
     }
-    const reticle = ctx.reticle;
-    if (reticle === null || !reticle.isVisible()) {
-      note(
-        "Point the phone at a surface until the ring appears, then tap again.",
-      );
+    if (ringSpot() === null) {
+      note(NO_SURFACE);
       return;
     }
-    // The label input: an overlay input, not window.prompt (unavailable in
-    // an XR session). The position is read at SAVE, not now - the creator
-    // may still move the phone while typing.
+    formView = view;
+    const thing = kindThing({ kind: "shortText", view });
+    dom.pinLabel.placeholder = `The ${thing}'s text`;
+    dom.pinSave.textContent = `Save the ${thing}`;
     deps.pinFormOpened?.();
     showLabelInput(true);
     dom.pinLabel.focus();
     deps.render();
-  });
+  }
 
   dom.pinCancel.addEventListener("click", () => {
     clearLabelInput();
@@ -469,7 +711,6 @@ export function wireCreatorPlacement(deps: {
   dom.pinSave.addEventListener("click", () => {
     const label = inputText(dom.pinLabel.value).trim();
     const about = inputText(description?.value ?? "").trim();
-    const reticle = ctx.reticle;
     if (!placementAllowed()) {
       hideLabelInput();
       deps.render();
@@ -487,80 +728,25 @@ export function wireCreatorPlacement(deps: {
       note(PIN_DESCRIPTION_TOO_LONG);
       return;
     }
-    if (reticle === null || !reticle.isVisible()) {
-      note(
-        "No surface under the ring - point the phone at the spot and tap Save again.",
-      );
-      return;
-    }
-    const position = reticle.getWorldPosition(new Vector3());
-    // The reticle's place in the world group's own frame (odometry-NUE):
-    // what the rigid preview and the settle work from.
-    // The matrix is read as the placement record reads it (`toArray`), so
-    // the world group's current alignment, after a refresh like
-    // `worldToLocal` does. The pin's facing comes after the mint.
-    const group = seams.getArWorldGroup();
-    group?.updateWorldMatrix(true, false);
-    const at =
-      group === null
-        ? null
-        : intoOdometry(
-            {
-              position: [position.x, position.y, position.z],
-              rotation: [0, 0, 0, 1],
-            },
-            group.matrixWorld.toArray(),
-          );
-    const pin = mintPin({
-      id: newObjectId(),
-      label,
-      description: about,
-      worldNuePosition: { x: position.x, y: position.y, z: position.z },
-      zero: selectZeroReference(arStore.getState()),
-      nowIso: new Date().toISOString(),
-    });
-    if (pin === null) {
-      note("No GPS fix yet - the pin cannot be placed.");
-      return;
-    }
-    const visit = ctx.arSessionGeneration;
-    // It faces north by the compass, whatever alignment the settle picks,
-    // and is drawn facing it through the one the settle would take now.
-    const placement =
-      at === null
-        ? null
-        : (writeArPose({
-            mintedLevel: null,
-            measurement: null,
-            sighting: null,
-            ...deps.settleInputs?.(),
-            visit,
-            alignment: selectAlignmentMatrix(arStore.getState()),
-            zero: selectZeroReference(arStore.getState()),
-            object: pin,
-            change: { to: at },
-          })?.placement ?? { visit, local: at, facing: "geo" as const });
-    const log = placementLog({ reticleWorld: position });
     const typed = typedText();
-    placeInTour(
-      pin,
+    placeAtRing(
       {
-        ownStation: takeNewStationArm(),
-        ...(placement === null ? {} : { placement }),
-      },
-      visit,
-      true,
-      (object, ownStation) => {
-        log(object);
-        // The text of a next pin, typed while this one waited, stays.
-        if (typedText() === typed) {
+        id: newObjectId(),
+        kind: "shortText",
+        view: formView,
+        createdAtIso: new Date().toISOString(),
+        caption: label,
+        ...(about === "" ? {} : { description: about }),
+      } as UnplacedItem,
+      {
+        noSurface:
+          "No surface under the ring - point the phone at the spot and tap Save again.",
+        landed: () => {
+          // The text of a next pin, typed while this one waited, stays.
+          if (typedText() !== typed) return;
           clearLabelInput();
           hideLabelInput();
-        }
-        deps.previews.sync();
-        note(
-          `Pin "${label}" placed${stationPart(pin.id, ownStation)} · ${countPlaced(newlyPlaced())}.`,
-        );
+        },
       },
     );
   });
@@ -572,7 +758,7 @@ export function wireCreatorPlacement(deps: {
     const armed = !ctx.tourDocument.newStationArmed();
     ctx.tourDocument.armNewStation(armed);
     if (armed) {
-      note("The next pin or photo starts a new station here.");
+      note("The next item starts a new station here.");
       return;
     }
     ctx.placementNote = null;
@@ -691,6 +877,15 @@ export function wireCreatorPlacement(deps: {
   return {
     allowed: placementAllowed,
     renderButtons: renderPlacementButtons,
+    startText,
+    placeNew: (item, liftM = 0) => {
+      ctx.placementNote = null;
+      if (!placementAllowed()) {
+        deps.render();
+        return false;
+      }
+      return placeAtRing(item, { liftM });
+    },
     countLine: () =>
       newlyPlaced() > 0 ? ` · ${countPlaced(newlyPlaced())}` : "",
   };

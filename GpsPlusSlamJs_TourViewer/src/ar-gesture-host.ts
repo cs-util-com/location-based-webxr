@@ -8,6 +8,7 @@
  * @see ar-gesture-host.ts.md
  */
 import type { Camera, Object3D } from "three";
+import type { ArAddHost, ArAddList } from "./ar-add-host.js";
 import type { ArPoseChange } from "./ar-pose-write.js";
 import type { UndoOffer } from "./creator-undo.js";
 import type {
@@ -150,4 +151,5 @@ export interface ArGestureLayer {
 export interface ArEditPart {
   readonly createArSheet: (host: ArSheetHost) => ArSheet;
   readonly createArGestureLayer: (host: ArGestureLayerHost) => ArGestureLayer;
+  readonly createArAddList: (host: ArAddHost) => ArAddList;
 }

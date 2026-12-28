@@ -292,8 +292,8 @@ export interface CreatorDocument {
    *  back has no picture here (`picturesNeeded`). The step of a move in AR
    *  puts back the AR placement the move replaced, or none. */
   undo(): DocumentUndo;
-  /** Whether `change` (a move in AR, a delete, or an edit of an item or a
-   *  station) is the step an {@link undo} takes back now: it landed as a step of the
+  /** Whether `change` (a placement, a move in AR, a delete, or an edit of an
+   *  item or a station) is the step an {@link undo} takes back now: it landed as a step of the
    *  open tour, and nothing changed the tour since. */
   isLastStep(change: DocumentChange): boolean;
   /** Run `settle`, the late settle of an item that landed after its visit:
@@ -675,19 +675,23 @@ export function createCreatorDocument(
       if (extras.placement !== undefined) {
         setPlacement(given.id, extras.placement);
       }
-      const placed = change(
-        tourDocumentActions.placed({
-          object: given,
-          what,
-          newStationId: freshStationId(before),
-          ...(ownStation ? { newStation: true } : {}),
-        }),
-      );
+      const action = tourDocumentActions.placed({
+        object: given,
+        what,
+        newStationId: freshStationId(before),
+        ...(ownStation ? { newStation: true } : {}),
+      });
+      const placed = change(action);
       if (placed.held === true) {
         // Seated once it lands, from the document just before.
-        void heldLanding(placed, (landedBefore) =>
-          anchorStarted(landedBefore, [given.id]),
-        );
+        void heldLanding(placed, (landedBefore) => {
+          anchorStarted(landedBefore, [given.id]);
+          noteStep(
+            placed,
+            landedBefore,
+            tourDocumentReducer(landedBefore, action),
+          );
+        });
         // Dropped, it never lands: its bytes and AR placement go with it,
         // or they stay in memory for the rest of the tour, named by
         // nothing.
@@ -697,14 +701,16 @@ export function createCreatorDocument(
           placements.delete(given.id);
           sideVersion += 1;
         });
-        return { ...placed, object: given, ownStation };
+        return Object.assign(placed, { object: given, ownStation });
       }
       anchorStarted(before, [given.id]);
+      noteStep(placed, before, state());
       // The object as the station rule seated it.
       const object =
         documentObjects(state()).find((o) => o.object.id === given.id)
           ?.object ?? given;
-      return { ...placed, object, ownStation };
+      // The change itself, by which its step is known (`isLastStep`).
+      return Object.assign(placed, { object, ownStation });
     },
     newStationArmed: () => state().newStationArmed,
     armNewStation(armed) {

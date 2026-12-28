@@ -6,6 +6,7 @@ import {
   installTourViewerArFakes,
   openFixtureTour,
   tapFinish,
+  openTextForm,
 } from "./ar-fakes.js";
 import { E2E_QR_ARCHIVE, E2E_QR_TEXT } from "./qr-fixture.mjs";
 
@@ -48,7 +49,7 @@ const leafletRequests = (urls) =>
 
 /** Place a pin at the fake reticle with this label. */
 async function placePin(page, label) {
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill(label);
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
