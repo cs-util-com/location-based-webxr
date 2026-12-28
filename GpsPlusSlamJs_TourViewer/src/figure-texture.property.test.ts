@@ -30,8 +30,6 @@ describe("the colours under a soft edge, in any picture", () => {
         const data = new Uint8ClampedArray(
           alphas.flatMap((a, i) => [i % width, Math.floor(i / width), 7, a]),
         );
-        const before = data.slice();
-        bleedColours({ data, width, height });
         const isTrusted = (x: number, y: number): boolean =>
           alphas[y * width + x]! >= TRUSTED;
         const places = alphas.map((_, i) => ({
@@ -39,10 +37,9 @@ describe("the colours under a soft edge, in any picture", () => {
           y: Math.floor(i / width),
         }));
         const sources = places.filter(({ x, y }) => isTrusted(x, y));
-        if (sources.length === 0) {
-          expect(data).toEqual(before);
-          return;
-        }
+        // A picture without a colour has an example of its own.
+        fc.pre(sources.length > 0);
+        bleedColours({ data, width, height });
         for (const [i, { x, y }] of places.entries()) {
           const [fromX, fromY, blue, alpha] = data.slice(i * 4, i * 4 + 4);
           expect([blue, alpha]).toEqual([7, alphas[i]]);
