@@ -3,8 +3,9 @@
  * (an item's id, or `station:<id>` for a station, the editor's selection
  * format as `buildInspector` takes it), whether the sheet about it is
  * open, and which items an action runs on. Every reader (the object list,
- * the sheet, the previews, the ring on the selected object, the place
- * buttons) reads it here, so each sees the newest value.
+ * the sheet, the previews, the ring on the selected object, the station's
+ * line and ring, the place buttons) reads it here, so each sees the newest
+ * value.
  *
  * Not recorded: no `creatorSelection/*` action is among the page's
  * persisted prefixes (`tour-viewer-session.ts`), so a troubleshooting
@@ -16,7 +17,7 @@
 
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { STATION_PREFIX } from "./station-key.js";
+import { STATION_PREFIX, stationKey } from "./station-key.js";
 import { documentObjects, type TourDocumentState } from "./tour-document.js";
 
 /** `opening`: "Edit" was pressed and the sheet's code is on its way. */
@@ -38,12 +39,16 @@ export interface CreatorSelectionState {
   /** What runs now, the newest last. Two of one item can overlap: an edit
    *  is made while the one before is still being backed up. */
   readonly busy: readonly BusyAction[];
+  /** The radius a finger tries on the open sheet's station (m), not written
+   *  yet; null for none. */
+  readonly triedRadiusM: number | null;
 }
 
 const initialCreatorSelectionState: CreatorSelectionState = {
   selected: null,
   sheet: "closed",
   busy: [],
+  triedRadiusM: null,
 };
 
 const creatorSelectionSlice = createSlice({
@@ -59,6 +64,7 @@ const creatorSelectionSlice = createSlice({
       if (id === null || (state.sheet === "opening" && another)) {
         state.sheet = "closed";
       }
+      if (another) state.triedRadiusM = null;
       state.selected = id;
     },
     /** "Edit" was pressed: the sheet comes once its code is there. Nothing
@@ -72,8 +78,28 @@ const creatorSelectionSlice = createSlice({
     sheetOpened(state) {
       if (state.sheet === "opening") state.sheet = "open";
     },
+    /** The sheet is closed, or did not come. An item stays selected: its
+     *  card stands there again. A station has no card, so it is let go. */
     sheetClosed(state) {
       state.sheet = "closed";
+      state.triedRadiusM = null;
+      if (state.selected?.startsWith(STATION_PREFIX) === true) {
+        state.selected = null;
+      }
+    },
+    /** A finger tries `radiusM` on the station the open sheet is about;
+     *  null: it is let go, written or not. */
+    radiusPreviewed(
+      state,
+      action: PayloadAction<{
+        readonly stationId: string;
+        readonly radiusM: number | null;
+      }>,
+    ) {
+      const { stationId, radiusM } = action.payload;
+      const shown =
+        state.sheet === "open" && state.selected === stationKey(stationId);
+      if (shown || radiusM === null) state.triedRadiusM = radiusM;
     },
     busyStarted(state, action: PayloadAction<BusyAction>) {
       state.busy.push(action.payload);
@@ -126,6 +152,35 @@ export function selectCreatorSheet(root: SelectionRoot): CreatorSheet {
   return selectCreatorSelected(root) === null
     ? "closed"
     : root.creatorSelection.sheet;
+}
+
+/** The sheet about a station, as the station's line and its ring follow
+ *  it. */
+export interface CreatorStationSheet {
+  /** The station's id. */
+  readonly id: string;
+  readonly sheet: "opening" | "open";
+  /** The radius being tried on it (m); null: the station's own. */
+  readonly radiusM: number | null;
+}
+
+/** The sheet about a station; null while it is closed or about an item. */
+export function selectCreatorStationSheet(
+  root: SelectionRoot,
+): CreatorStationSheet | null {
+  const { selected, sheet, triedRadiusM } = root.creatorSelection;
+  if (
+    sheet === "closed" ||
+    selected?.startsWith(STATION_PREFIX) !== true ||
+    !holds(root.tourDocument, selected)
+  ) {
+    return null;
+  }
+  return {
+    id: selected.slice(STATION_PREFIX.length),
+    sheet,
+    radiusM: triedRadiusM,
+  };
 }
 
 /** What each busy item's card says: its newest action's label. An item

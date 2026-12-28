@@ -641,6 +641,8 @@ beside it after a delete, `object-undo`; in AR the selected item's card
 with `object-edit`, `object-more`, behind it `object-move` and
 `object-delete`, and `object-close`), `ar-sheet` (made by
 `src/ar-edit/ar-sheet.ts` in `#ar-root` on the first "Edit"),
+`creator-station` (the line that names the creator's station) with
+`creator-station-edit` (its button while it names one),
 `setup-undo`, `setup-undo-label`, `setup-pin`, `pin-label`, `pin-save`,
 `pin-cancel`, `setup-photo`, `setup-finish`, `scan-escape`, `station-line`, `station-skip`, `scene-panel`
 (owns `scene-title`, `scene-speaker`, `scene-image`, `scene-text`,

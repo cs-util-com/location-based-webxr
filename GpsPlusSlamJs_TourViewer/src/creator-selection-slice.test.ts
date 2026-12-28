@@ -17,6 +17,7 @@ import {
   selectCreatorBusy,
   selectCreatorSelected,
   selectCreatorSheet,
+  selectCreatorStationSheet,
 } from "./creator-selection-slice.js";
 import { createTourViewerStore } from "./tour-viewer-session.js";
 import { tourOf } from "./test-support/tour-of.js";
@@ -148,6 +149,80 @@ describe("the creator's selection in the store", () => {
     expect(selectCreatorSelected(store.getState())).toBeNull();
     store.dispatch(creatorSelectionActions.selected({ id: "station:nobody" }));
     expect(selectCreatorSelected(store.getState())).toBeNull();
+  });
+});
+
+describe("the sheet about a station", () => {
+  const { selected, sheetOpening, sheetOpened, sheetClosed, radiusPreviewed } =
+    creatorSelectionActions;
+  function opened() {
+    const { store, doc } = storeWith(["a"]);
+    const id = doc.state().stations[0]!.id;
+    store.dispatch(selected({ id: `station:${id}` }));
+    store.dispatch(sheetOpening());
+    store.dispatch(sheetOpened());
+    return {
+      store,
+      id,
+      sheet: () => selectCreatorStationSheet(store.getState()),
+    };
+  }
+
+  it("is told apart from an item's, on its way and open", () => {
+    // Why this test matters: the station's line and its ring follow it, and
+    // must not follow the sheet about an item.
+    const { store, id, sheet } = opened();
+    expect(sheet()).toEqual({ id, sheet: "open", radiusM: null });
+    store.dispatch(sheetClosed());
+    store.dispatch(selected({ id: `station:${id}` }));
+    expect(sheet()).toBeNull();
+    store.dispatch(sheetOpening());
+    expect(sheet()?.sheet).toBe("opening");
+    store.dispatch(selected({ id: "a" }));
+    store.dispatch(sheetOpening());
+    store.dispatch(sheetOpened());
+    expect(sheet()).toBeNull();
+  });
+
+  it("lets the station go when it closes or its code did not come", () => {
+    // Why this test matters: a station has no card with an X. Left selected
+    // it would keep the place buttons away, with nothing on the screen to
+    // bring them back.
+    const { store, id } = opened();
+    store.dispatch(sheetClosed());
+    expect(selectCreatorSelected(store.getState())).toBeNull();
+    store.dispatch(selected({ id: `station:${id}` }));
+    store.dispatch(sheetOpening());
+    store.dispatch(sheetClosed());
+    expect(selectCreatorSelected(store.getState())).toBeNull();
+  });
+
+  it("holds the radius being tried for its own station, until it is given up", () => {
+    // Why this test matters: a tried radius that outlived its drag would
+    // show the creator a ring the tour does not have.
+    const { store, id, sheet } = opened();
+    const tried = (stationId: string, radiusM: number | null) =>
+      store.dispatch(radiusPreviewed({ stationId, radiusM }));
+    tried("another", 60);
+    expect(sheet()?.radiusM).toBeNull();
+    tried(id, 40);
+    expect(sheet()?.radiusM).toBe(40);
+    tried(id, null);
+    expect(sheet()?.radiusM).toBeNull();
+    for (const leave of [
+      () => store.dispatch(sheetClosed()),
+      () => store.dispatch(selected({ id: "a" })),
+      () => store.dispatch(selected({ id: null })),
+    ]) {
+      store.dispatch(selected({ id: `station:${id}` }));
+      store.dispatch(sheetOpening());
+      store.dispatch(sheetOpened());
+      tried(id, 40);
+      leave();
+      expect(store.getState().creatorSelection.triedRadiusM).toBeNull();
+    }
+    tried(id, 40);
+    expect(store.getState().creatorSelection.triedRadiusM).toBeNull();
   });
 });
 

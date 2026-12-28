@@ -446,6 +446,8 @@ function authoring(
   >;
   /** The creator's variant of the scan card. */
   const scanCard = { root: el(), title: el(), line: el(), close: el() };
+  /** The line that names the station the creator stands in. */
+  const stationLine = { line: el(), words: el(), edit: el() };
   const real = createTourViewerStore();
   const ctx = createTourViewerSession(
     ...(options.oneStore === true ? [real] : []),
@@ -600,7 +602,7 @@ function authoring(
       openStep: () => undefined,
       revealStep: () => undefined,
     } as never,
-    dom: { ...dom, scanCard } as unknown as CreatorSetupDom,
+    dom: { ...dom, scanCard, stationLine } as unknown as CreatorSetupDom,
     // A pin's preview is the world door's head on a stem, whose caption
     // node cannot draw: here a node named by its caption, kept with the
     // labels, so each render of a pin stays countable by its text.
@@ -764,7 +766,9 @@ function authoring(
      *  not go through). */
     seams: seams as {
       downloadZip: (blob: Blob, name: string) => Promise<boolean>;
+      getArPose: () => unknown;
     },
+    stationLine,
     setup,
     codes: setup.codes,
     dispatched,
@@ -10332,7 +10336,7 @@ describe(
     // about earlier work was open, and it names the way back to it: another
     // item may be selected by then, or none.
     const TYPED =
-      "A text you typed is not saved. It is still in its field: in AR, tap the item, then Edit.";
+      "A text you typed is not saved. It is still in its field: in AR, tap Edit on that item or station.";
 
     it("says Opening on the card until the sheet is there", async () => {
       const { a } = await withOpenSheet(() => undefined);
@@ -10347,6 +10351,33 @@ describe(
       });
       await flush();
       expect(a.dom.objectList.lastModel?.rows[0]?.main?.label).toBe("Edit");
+    });
+
+    it("opens for the station its line names, and lets it go when it closes", async () => {
+      // Why this test matters: the line is a station's one way into the
+      // sheet. A move question left open under it would be answered for an
+      // item nobody sees, and a station still selected afterwards would keep
+      // the place buttons away.
+      const { a } = await withOpenSheet(() => undefined);
+      a.ctx.store.dispatch(creatorSelectionActions.selected({ id: null }));
+      const { edit } = a.stationLine;
+      a.seams.getArPose = () => ({ position: { x: 0, y: 0, z: 0 } });
+      a.setup.tickStations();
+      expect(edit.hidden).toBe(false);
+      expect(edit.textContent).toMatch(/^In Station 1/);
+      edit.click();
+      a.setup.tickStations();
+      expect(edit).toMatchObject({ textContent: "Opening…", disabled: true });
+      await flush();
+      expect(sheetOf(a)).toBe("open");
+      const station = a.ctx.tourDocument.state().stations[0]!.id;
+      expect(a.ctx.store.getState().creatorSelection.selected).toBe(
+        `station:${station}`,
+      );
+      a.ctx.store.dispatch(creatorSelectionActions.sheetClosed());
+      a.setup.tickStations();
+      expect(edit).toMatchObject({ disabled: false });
+      expect(a.dom.pinButton.hidden).toBe(false);
     });
 
     // Why: Edit is tapped outdoors, often without a connection, and works

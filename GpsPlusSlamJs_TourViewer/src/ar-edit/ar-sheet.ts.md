@@ -2,10 +2,12 @@
 
 ## Purpose
 
-The sheet about the item selected in AR. It is the desktop's inspector
+The sheet about the item or the station selected in AR. It is the desktop's inspector
 (`editor/editor-shell/inspector-host.ts`) in an element over the scene, with
 the panels, the model and the write commands of this folder. "Edit" on the
-item's card opens it, its X leads back to the card.
+item's card opens it, its X leads back to the card. A station's opens from the
+line that names it, or from its item's sheet by the crumb; a station has no
+card, so its X leads back to the scene.
 
 ## Public API
 
@@ -26,7 +28,7 @@ button AR has no answer for says "This cannot be changed in AR.".
 ## Invariants & assumptions
 
 - **The store holds the state** (`../creator-selection-slice.ts`): whether
-  the sheet is open, and for which item. A press on X or a drag down
+  the sheet is open, and for what. A press on X or a drag down
   dispatches `sheetClosed`; nothing here closes it by itself. Only its
   height is kept here: how a finger dragged an element.
 - **Nothing typed is lost.** Closing and changing to another item first
@@ -38,7 +40,12 @@ button AR has no answer for says "This cannot be changed in AR.".
   its Undo.
 - **One outcome line and one Undo.** The page's own two elements stand at
   the sheet's foot while it is open and go back to their places after.
-- An item only. The model of anything else (a station) draws nothing.
+- **What is shown** is `ar-inspector-model.ts`'s: of a station its name,
+  description and radius alone. What it holds is listed nowhere in AR, and it
+  is not deleted there.
+- **A radius being tried** goes into the store (`radiusPreviewed`) while the
+  slider moves, for the ring on the ground, and leaves it when the drag ends,
+  however it ends.
 - A touch on the sheet cancels `beforexrselect`: in AR a tap on the page is
   also a select, which would pick the item behind the sheet.
 - `aria-label` names the sheet; it is no dialog, the scene behind it stays
@@ -76,8 +83,10 @@ sheet.follow(); // open
 - `ar-sheet.test.ts` (jsdom): opening and closing, the outcome's line, each
   control of each kind in each view it can be switched to, a refused text
   over a redraw, another item, a closed sheet and another tour, the open
-  question about earlier work, and the grip.
+  question about earlier work, and the grip; a station's three fields and
+  nothing else, the way up to it from its item, its edits and their Undo, the
+  radius tried, and its edits refused.
 - `playwright-tests/ar-layout.spec.js`: its size and its controls on a
   phone's screens, with and without a keyboard.
 - `playwright-tests/object-editing.spec.js`: an edit from the scene to the
-  written tour.
+  written tour; `creator-stations.spec.js` the same for a station.

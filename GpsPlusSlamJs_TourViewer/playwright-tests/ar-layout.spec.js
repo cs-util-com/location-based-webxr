@@ -1,7 +1,11 @@
 // @ts-check
 import { expect, test } from "@playwright/test";
 
-import { installTourViewerArFakes, measureWithGpsFirst } from "./ar-fakes.js";
+import {
+  installTourViewerArFakes,
+  measureWithGpsFirst,
+  standAt,
+} from "./ar-fakes.js";
 import { fieldsOutOfSight } from "./phone-keyboard.js";
 import { E2E_QR_TEXT } from "./qr-fixture.mjs";
 
@@ -564,6 +568,8 @@ for (const { item, archive, id, change } of [
     id: "gate-essay",
     change: null,
   },
+  // It has no card: the line that names it opens the sheet.
+  { item: "a station", archive: BLOCKS_ARCHIVE, id: null, change: null },
 ]) {
   test(`the sheet about ${item} in AR leaves the scene its part and fits every screen, over a keyboard too`, async ({
     page,
@@ -580,14 +586,27 @@ for (const { item, archive, id, change } of [
       content:
         '.ar-sheet { --s-sans: "DejaVu Sans", Verdana, sans-serif !important; --s-mono: "DejaVu Sans Mono", monospace !important; }',
     });
-    await page.evaluate((picked) => {
-      const t = /** @type {any} */ (window).__tourViewerTest;
-      t.pickId = picked;
-      t.tapXr();
-    }, id);
+    if (id === null) {
+      // At the gate, the ring in its circle.
+      await standAt(page, 2, 1, 1);
+    } else {
+      await page.evaluate((picked) => {
+        const t = /** @type {any} */ (window).__tourViewerTest;
+        t.pickId = picked;
+        t.tapXr();
+      }, id);
+    }
     const card = page.locator(
       '[data-testid="object-row"][data-selected="true"]',
     );
+    const line = page.getByTestId("creator-station-edit");
+    /** A camera frame, which writes the station's line. */
+    const frame = () =>
+      page.evaluate(() => {
+        const t = /** @type {any} */ (window).__tourViewerTest;
+        t.reticlePosition = [2, 400.5, 1];
+        t.emitFrames(1);
+      });
     const sheet = page.getByTestId("ar-sheet");
     const grip = sheet.locator(".ar-sheet-grip");
     /** The sheet's edge and what of the screen is above it. */
@@ -614,13 +633,20 @@ for (const { item, archive, id, change } of [
     ]) {
       const { width, height } = viewport;
       await page.setViewportSize(viewport);
-      // The card, with what is behind "More".
-      await card.getByTestId("object-more").click();
-      await expect(card.getByTestId("object-delete")).toBeVisible();
-      expect(await unfitFor(page, "#object-list")).toEqual([]);
-      expect(await unfitFor(page, "#setup-controls")).toEqual([]);
-
-      await card.getByTestId("object-edit").click();
+      if (id === null) {
+        await frame();
+        await expect(line).toBeVisible();
+        expect(await unfitFor(page, "#creator-station")).toEqual([]);
+        expect(await unfitFor(page, "#setup-controls")).toEqual([]);
+        await line.click();
+      } else {
+        // The card, with what is behind "More".
+        await card.getByTestId("object-more").click();
+        await expect(card.getByTestId("object-delete")).toBeVisible();
+        expect(await unfitFor(page, "#object-list")).toEqual([]);
+        expect(await unfitFor(page, "#setup-controls")).toEqual([]);
+        await card.getByTestId("object-edit").click();
+      }
       await expect(sheet).toBeVisible({ timeout: 20_000 });
       // One change of the item, so its outcome and Undo stand at the foot.
       const undo = page.getByTestId("setup-undo");
@@ -675,10 +701,17 @@ for (const { item, archive, id, change } of [
         }),
       ).toEqual([]);
 
-      // Let go under the lowest it stays at, it is closed; the card is back.
+      // Let go under the lowest it stays at, it is closed; the card is back,
+      // or the station's line.
       await dragTo(height * 0.95);
       await expect(sheet).toBeHidden();
-      await expect(card.getByTestId("object-edit")).toBeVisible();
+      if (id === null) {
+        await frame();
+        await expect(line).toBeEnabled();
+        await expect(page.getByTestId("setup-pin")).toBeVisible();
+      } else {
+        await expect(card.getByTestId("object-edit")).toBeVisible();
+      }
     }
   });
 }

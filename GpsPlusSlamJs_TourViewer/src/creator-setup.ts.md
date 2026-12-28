@@ -94,13 +94,14 @@ were here. What stays is the Finish's side:
     `draft-store-root.ts`'s `openDraftStore(navigator, key)`. The object
     list's four draft writes are `draft-actions.ts`'s `draftObjectWrites`
     over the creator draft (M6 E2c).
-  - `CreatorSetupDom { panel; controls; finishBlock; replaceHelp; replaceHelpGeneric; replaceHelpDrive; sizeInput; printPanel; status; finishButton; keepScanRow; keepScanInput; finishStatus; downloadButton; pinButton; pinLabel; pinLabelCount?; pinDescription?; pinDescriptionCount?; pinSave; pinCancel; photoButton; newStationButton?; undoButton?; undoLabel?; draftOffer; draftOfferText; draftRestore; draftDismiss; draftDiscard; sizeOffer; sizeOfferText; sizeOfferUse; sizeOfferKeep; objectList; stationChip?; }`
+  - `CreatorSetupDom { panel; controls; finishBlock; replaceHelp; replaceHelpGeneric; replaceHelpDrive; sizeInput; printPanel; status; finishButton; keepScanRow; keepScanInput; finishStatus; downloadButton; pinButton; pinLabel; pinLabelCount?; pinDescription?; pinDescriptionCount?; pinSave; pinCancel; photoButton; newStationButton?; undoButton?; undoLabel?; draftOffer; draftOfferText; draftRestore; draftDismiss; draftDiscard; sizeOffer; sizeOfferText; sizeOfferUse; sizeOfferKeep; objectList; stationLine?; }`
     - `objectList` (authoring plan 2026-09-28-0953 §3.4, M4) - the
       `object-list.ts` view (`bind`, `render`); `main.ts` builds it over
       `#object-list` inside the panel.
-    - `stationChip` (optional; tour editor plan 2026-10-17-1816, W3 "AR
-      authoring") - the open station's line, `#creator-station` just
-      above the chips; absent (node tests), a detached stand-in.
+    - `stationLine` (optional) - the open station's line,
+      `#creator-station` just above the chips, with its words and its button
+      (`creator-stations.ts`); a tap selects that station and opens the sheet
+      about it. Absent (node tests), a detached stand-in.
     - `newStationButton` (optional) -
       "New station here", `#setup-new-station` after "Take a photo";
       handled by `creator-placement.ts`; absent (node tests), no chip.
@@ -112,7 +113,7 @@ were here. What stays is the Finish's side:
       withdrawn when a failed Finish forgets that settle, and its undo
       says the next Finish saves it once a Finish wrote the change);
       absent (node tests), a detached stand-in.
-  - `arEdit` (optional) - the sheet that edits the selected item in AR
+  - `arEdit` (optional) - the sheet that edits the selected item or station in AR
     (`creator-ar-edit.ts`): the loader of its code, the overlay it stands in
     (`#ar-root`), and the outcome's line and Undo it holds while open.
     The code is loaded ahead when a creator's tour opened on a device with
