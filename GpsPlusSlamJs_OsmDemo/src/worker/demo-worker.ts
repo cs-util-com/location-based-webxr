@@ -404,6 +404,7 @@ function cityRequestOf(
     groundTint: payload.groundTint ?? true,
     tagSoftening: payload.tagSoftening,
     nightStreets: payload.nightStreets === true,
+    windows: payload.windows,
     drawn,
   };
 }

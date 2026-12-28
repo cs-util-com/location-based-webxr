@@ -292,6 +292,28 @@ function placedRing(ring: readonly EnuPoint[], place: PlanPlace): EnuPoint[] {
   }));
 }
 
+/**
+ * Whether the footprint is asked about a roof, and as what; `undefined` when it
+ * keeps the library's volume. A TALL HOUSE ON EVIDENCE ONLY: a block of five to
+ * nine floors is as often flat as not, so it takes a roof only where the mapped
+ * roofs say so.
+ */
+function askedHeight(
+  { key, tags, hasParts }: InventedFootprint,
+  priors: NeighbourhoodPriors,
+  params: RoofscapeParams,
+): "low" | "tall" | undefined {
+  const keptAbove = (heightLimitM: number) =>
+    keepReason(tags, { hasParts, belowSurface: false, heightLimitM });
+  const reason = keptAbove(params.heightLimitM);
+  if (reason === undefined) return "low";
+  return reason === "tall" &&
+    keptAbove(params.tallLimitM) === undefined &&
+    priors.roofsArePitched(key)
+    ? "tall"
+    : undefined;
+}
+
 function planOne(
   footprint: InventedFootprint,
   local: Local,
@@ -307,16 +329,14 @@ function planOne(
   const polygons = footprint.polygons.map((rings) =>
     rings.map((ring) => ring.map((p) => toLocal(p, local))),
   );
-  const reason = keepReason(tags, {
-    hasParts: footprint.hasParts,
-    belowSurface: false,
-    heightLimitM: params.heightLimitM,
-  });
-  if (reason !== undefined) return undefined;
+  const height = askedHeight(footprint, priors, params);
+  if (height === undefined) return undefined;
   const given = polygons[0] ?? [];
   const area = Math.abs(signedArea2(dropClosingPoint(given[0] ?? []))) / 2;
   if (!(area > 0)) return undefined;
-  const prior = priors.get(key);
+  const tall = height === "tall";
+  // The evidence has spoken for a tall one; its own 200 m may hold too little.
+  const prior = tall ? undefined : priors.get(key);
   const why = inventedRoofRefusal(tags, area, prior, params);
   if (why !== undefined) {
     return {

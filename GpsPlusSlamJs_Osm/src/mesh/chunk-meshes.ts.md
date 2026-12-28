@@ -78,9 +78,9 @@ const buildings = chunkMeshes(
   (v) => v.mesh,
   (v) => meshCentroidEnu(v.mesh),
   undefined,
-  (v) => buildingColour(tagsOf(v), outlineTagsOf(v)),
+  (v) => coloursOf(v).wall,
   undefined,
-  (v) => roofColour(tagsOf(v), outlineTagsOf(v)),
+  (v) => coloursOf(v).roof,
 );
 ```
 
@@ -97,6 +97,11 @@ overlong range is clamped), and no change for a feature without one;
 input untouched and passing a chunk without colours through.
 `s3db-parts.test.ts` checks the rule end to end through `buildCity`: onion,
 gable ends, a floating flat part's floor, dome.
+
+## Wall fronts
+
+- **`chunkMeshes(..., frontsOf)`**, the ninth parameter: `(item) => Uint8Array | undefined`, an item's packed fronts (`wall-fronts.ts`). A chunk with at least one gets `wallFronts`, 12 bytes per vertex in merge order, zero for every item without. Without the parameter the key is absent.
+- Tests: `chunk-meshes.test.ts` ("with wall fronts").
 
 ## Looks: K colour buffers from one merge
 

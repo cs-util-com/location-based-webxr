@@ -636,6 +636,11 @@ export interface WorkerCalls {
        */
       readonly nightStreets?: boolean;
       /**
+       * Whether the full build works out where the windows of the buildings
+       * are. Omitted means not. Part of the build key.
+       */
+      readonly windows?: boolean;
+      /**
        * Rings of chunks to score (W16). Omitted means the first pass's radius.
        *
        * The progressive path is repeated `update` calls with a growing radius
@@ -698,6 +703,7 @@ export interface WorkerCalls {
       | "markings"
       | "tagSoftening"
       | "nightStreets"
+      | "windows"
       | "reportMemory"
     >;
     readonly result: CityPartReply;

@@ -68,6 +68,8 @@ export interface CityColourScheme
    * `colour` tag in. False paints over them.
    */
   readonly honourColourTags: boolean;
+  /** Read the mapped colours as house colours (the default: false). */
+  readonly houseColours: boolean;
   /** False keeps barriers out of `honourColourTags` (the default: true). */
   readonly honourBarrierTags: boolean;
   /** Car roads take a `surface` colour before their class colour. */
@@ -231,6 +233,7 @@ const MAX_WALL_JITTER_L = 20;
 
 const BOOLEAN_FIELDS = [
   "honourColourTags",
+  "houseColours",
   "honourBarrierTags",
   "roadsBySurface",
   "honourMaterialTags",

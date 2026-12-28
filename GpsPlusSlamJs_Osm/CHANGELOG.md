@@ -16,6 +16,21 @@
 - **`forestTileTransform` also returns `yScale`** (`mesh`), since the northern
   scale of a frame depends on its latitude too.
 
+- **Mapped building colours can be read as house colours** (`mesh`): a colour
+  scheme with `houseColours: true` paints `blue` as a dusty tile blue and `red` as
+  brick, knows about 25 more colour words, and calms loud numbers without turning
+  their hue. There a roof without a colour takes the tones of its `roof:material`,
+  and a piece of a building without a colour that of its building. The default scheme takes them as written, as before. **Breaking:** a
+  scheme that is not spread from the default must name the new field.
+- **Buildings are no longer coloured by their type** (`mesh`). **Breaking:**
+  `CityOptions.palette` is gone, with `buildingColour`, `allBuildingColours`,
+  `DEFAULT_BUILDING_RGB` and the type `BuildingPalette`. The seeded palette was the
+  default already.
+- **Houses of 14 to 30 m get a pitched roof where the town has them** (`mesh`):
+  with no roof mapped they all ended in a flat lid. Now the mapped roofs around
+  decide, within 200 m or, when there are too few, 600 m
+  (`RoofscapeParams.tallLimitM`, `wideRadiusM`). New York and Barcelona stay flat.
+
 ### Added
 
 - **What is lit at night** (`mesh`): `streetGlow(tags)` says how strongly a road
@@ -45,6 +60,18 @@
 
 ### Fixed
 
+- **The Eiffel Tower is no solid pyramid any more** (`mesh`): a building outline
+  gives way to its parts when it says `building:part=no`, or when they cover 70 %
+  of it and end at its height; until now only at 90 %. A `building:part` with
+  `wall=no` is drawn as a plate, without walls.
+- **A roof on posts is open** (`mesh`): `building=roof` and `building=carport` were
+  solid blocks down to the ground. They are a thin roof on slim posts now, unless
+  they say where they start.
+- **A dome without a mapped height is a half ball** (`mesh`), as high as half its
+  width, under the same top. It was 5 m high whatever its width: a flat lid on a wide
+  one.
+- **A skillion roof stands on walls** (`mesh`): the walls ended at the eaves on
+  every side, so the high side under the slope was open.
 - **A bridge runs straight from bank to bank** (`mesh`): its roads, walls,
   plate and lamps lay on the river under it. A bridge now starts at the
   ground where it leaves the land, or higher where the ways there prove the

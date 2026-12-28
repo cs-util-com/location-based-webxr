@@ -206,6 +206,9 @@ not take it. Tested in `mesh-layers.test.ts` ("the tree form").
 
 ## The time-of-day blend
 
+`MeshLayerContext.windows` (`city-windows.ts`) is handed to `buildingObjects`,
+which draws the windows of chunks that carry `wallFronts`.
+
 `drawMeshLayers(mesh, layers, context, looks?)` takes the shared `LookMix`
 when the mesh is a time-of-day build; the building and road layers are then
 built with `{looks}` and draw their `lookColours` (decoded in the shader,

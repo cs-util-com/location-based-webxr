@@ -1,27 +1,14 @@
 /**
- * What colour a building or a road is.
+ * What colour a road is, and how a mapped colour value is read.
  *
- * THE COMPLAINT. _"Die Gebäude sind halt gerade so ein hässliches Hellgrau"_ —
- * every building was `0xc8ccd8` and every road `0x8b909c`, one constant each for
- * the whole world.
+ * THE AXIS. **Semantic class as the base, appearance tags as an override.**
+ * `highway=*` is present by definition, so every road gets a colour everywhere
+ * on earth; `surface` is what it looks like, sparse, and wins where a mapper
+ * has said, but for the ways of people on foot. Colouring by AFFORDANCE was
+ * rejected: the cells and region slabs own the heat ramp, and a second meaning
+ * in the same hues would be two colour languages.
  *
- * THE AXIS, and it was a real choice between three. **Semantic class as the
- * base, appearance tags as an override.**
- *
- * - `building=*` and `highway=*` are present by definition — they are what makes
- *   the feature a building or a road at all — so every feature gets a colour
- *   everywhere on earth. That is the base.
- * - `building:colour`, `building:material` and `surface` are what the thing
- *   actually looks like, and they win where a mapper has said. They are sparse:
- *   in most of Cologne this changes nothing, which is why they could not be the
- *   base — appearance-only was offered and rejected for exactly that.
- * - Colouring by AFFORDANCE was the third option and was rejected: the cells and
- *   region slabs already own the heat ramp, and a building palette that read as
- *   "scores" would be two colour languages saying different things in the same
- *   hues.
- *
- * THE PALETTE IS MUTED, and that is a constraint rather than taste. The
- * scene is already close to too colourful, and this is an invariant: **the heat
+ * THE PALETTE IS MUTED, and that is a constraint rather than taste: **the heat
  * ramp stays the loudest thing on screen.** These are desaturated material
  * tones, not category codes.
  *
@@ -29,6 +16,11 @@
  * measuring showed that a darker asphalt grey landed within a few levels of the
  * ground and moved 77 pixels out of 460 800. Every road colour here is checked
  * against the ground in `feature-colours.test.ts` rather than trusted.
+ *
+ * EVERY TABLE IN THIS FILE IS A MAP, not a plain object. Tag values are free
+ * text, and on an object `constructor` or `toString` finds an inherited
+ * function: `building:colour=constructor` drew a building in NaN. A map holds
+ * only what is written here.
  *
  * @see feature-colours.ts.md
  */
@@ -49,100 +41,8 @@ export type Rgb = number;
  */
 export const REFERENCE_GROUND_RGB: Rgb = 0x3a4356;
 
-/** Fallback for a building whose class nothing recognises. */
-export const DEFAULT_BUILDING_RGB: Rgb = 0xc8ccd8;
-
 /** Fallback for a road class nothing recognises. */
 export const DEFAULT_ROAD_RGB: Rgb = 0x8b909c;
-
-/**
- * Colour by `building=*`.
- *
- * Chosen so a city reads at a glance: homes warm and pale, commerce cooler,
- * industry drab, civic and religious buildings stony. Everything stays within a
- * narrow lightness band so the skyline does not turn into a chart.
- *
- * EVERY TABLE IN THIS FILE IS A MAP, not a plain object. Tag values are free
- * text, and on an object `constructor` or `toString` finds an inherited
- * function: `building:colour=constructor` drew a building in NaN. A map holds
- * only what is written here.
- */
-const BUILDING_CLASS_RGB: ReadonlyMap<string, Rgb> = new Map(
-  Object.entries({
-    house: 0xd8c9b4,
-    detached: 0xd8c9b4,
-    semidetached_house: 0xd8c9b4,
-    residential: 0xd2c4b2,
-    apartments: 0xc9bda9,
-    terrace: 0xd0bfa9,
-    bungalow: 0xd8c9b4,
-    hut: 0xb9a184,
-    cabin: 0xb9a184,
-    farm: 0xc9b295,
-    farm_auxiliary: 0xb8a68c,
-    barn: 0xa8886a,
-    stable: 0xa8886a,
-    greenhouse: 0xbcd0cc,
-    commercial: 0xb4bcc8,
-    retail: 0xc2b7c4,
-    supermarket: 0xc2b7c4,
-    office: 0xa9b6c6,
-    hotel: 0xc6b6bd,
-    industrial: 0x9fa5a8,
-    warehouse: 0x9aa0a4,
-    service: 0x9aa0a4,
-    garage: 0x9aa0a4,
-    garages: 0x9aa0a4,
-    church: 0xbdb4a6,
-    chapel: 0xbdb4a6,
-    cathedral: 0xbdb4a6,
-    mosque: 0xbdb4a6,
-    synagogue: 0xbdb4a6,
-    temple: 0xbdb4a6,
-    school: 0xc6c2ab,
-    university: 0xc6c2ab,
-    college: 0xc6c2ab,
-    kindergarten: 0xc9c3a8,
-    hospital: 0xc4c9cd,
-    public: 0xbec5cb,
-    civic: 0xbec5cb,
-    train_station: 0xb0aab4,
-    transportation: 0xb0aab4,
-    roof: 0xa6a9ad,
-    construction: 0xb2ada2,
-    ruins: 0xa79f92,
-  }),
-);
-
-/**
- * Colour by `building:material`, when a mapper has said what it is made of.
- *
- * Modelled on `streets-gl`'s `getFacadeParamsFromTags`, which does the same
- * lookup with the same intent. Values are muted versions of the real material.
- */
-const BUILDING_MATERIAL_RGB: ReadonlyMap<string, Rgb> = new Map(
-  Object.entries({
-    brick: 0xa8705c,
-    brick_block: 0xa8705c,
-    concrete: 0xb4b4b0,
-    cement_block: 0xb4b4b0,
-    stone: 0xb7b2a6,
-    sandstone: 0xc4b393,
-    limestone: 0xc6c0ae,
-    marble: 0xd6d2c8,
-    wood: 0xb08b5f,
-    timber_framing: 0xc3ad8d,
-    glass: 0x9fb6c4,
-    mirror: 0x9fb6c4,
-    metal: 0xa9aeb4,
-    steel: 0xa9aeb4,
-    plaster: 0xd0cabe,
-    plastered: 0xd0cabe,
-    stucco: 0xd0cabe,
-    clay: 0xbe8f6d,
-    adobe: 0xc9a077,
-  }),
-);
 
 /**
  * Colour by `highway=*`.
@@ -236,11 +136,12 @@ const SURFACE_RGB: ReadonlyMap<string, Rgb> = new Map(
  * renderers interpret those differently. The corpus of 3 108 colour values on
  * building and roof tags has 2 597 in hex; every name it uses, from `grey`
  * (377 times) down to `blue` (twice), is here. A name outside the table still
- * falls through to the class colour: a wrong colour looks like a decision,
+ * falls through to the seeded palette: a wrong colour looks like a decision,
  * so only names that were seen in use are resolved. `darkbrown` and
  * `multiple` occur too and are not colours CSS defines, so they are not read.
  *
- * The values are the CSS ones, unmuted: a mapper who wrote `red` said red.
+ * The values are the CSS ones, unmuted; `house-colours.ts` reads the words as
+ * house tones for a scheme that asks for it.
  */
 const NAMED_COLOUR_RGB: ReadonlyMap<string, Rgb> = new Map(
   Object.entries({
@@ -283,47 +184,6 @@ export function parseOsmColour(raw: string | undefined): Rgb | undefined {
   // `#abc` is `#aabbcc`, not `#0a0b0c`.
   const [r, g, b] = [...short[1]] as [string, string, string];
   return Number.parseInt(`${r}${r}${g}${g}${b}${b}`, 16);
-}
-
-/**
- * The colour of one building, or of one `building:part` of it.
- *
- * Precedence: `building:colour`, then `building:material`, then `building=*`,
- * then the default. Highest first, which is the order a mapper's intent runs in
- * — an explicit colour is a statement about THIS building, a material is a
- * statement about its construction, and a class is a statement about its use.
- *
- * A PART'S OWN TAGS WIN OVER ITS OUTLINE'S. Simple 3D Buildings lets the
- * colour and material tags sit on both, and a part that carries one is a
- * mapper saying this part differs: the copper spire on a stone tower. Only
- * when the part says nothing does it take its outline's colour, which keeps
- * an untagged cathedral one colour rather than striped by whichever part
- * happened to carry a tag. The class is always the outline's:
- * `building:part=*` describes the shape, not the use.
- */
-export function buildingColour(tags: OsmTags, outline?: OsmTags): Rgb {
-  const own =
-    parseOsmColour(tags["building:colour"]) ??
-    BUILDING_MATERIAL_RGB.get(tags["building:material"] ?? "");
-  if (own !== undefined) return own;
-  if (outline !== undefined) return buildingColour(outline);
-  return BUILDING_CLASS_RGB.get(tags["building"] ?? "") ?? DEFAULT_BUILDING_RGB;
-}
-
-/**
- * The colour of a building's roof, or `undefined` when no `roof:colour` says
- * one, in which case the roof is drawn in the building's colour.
- *
- * The part's own tag first, then its outline's: a `roof:colour` on the outline
- * describes the roofs of the building, and once the outline is hidden behind
- * its parts those roofs are the parts'. `roof:material` is not read; no
- * table for it exists and the findings did not ask for one.
- */
-export function roofColour(tags: OsmTags, outline?: OsmTags): Rgb | undefined {
-  return (
-    parseOsmColour(tags["roof:colour"]) ??
-    parseOsmColour(outline?.["roof:colour"])
-  );
 }
 
 /**
@@ -447,15 +307,6 @@ export function allRoadColours(): Rgb[] {
     ...ROAD_CLASS_RGB.values(),
     ...SURFACE_RGB.values(),
     DEFAULT_ROAD_RGB,
-  ];
-}
-
-/** Every colour a building can take, for the palette-range check. */
-export function allBuildingColours(): Rgb[] {
-  return [
-    ...BUILDING_CLASS_RGB.values(),
-    ...BUILDING_MATERIAL_RGB.values(),
-    DEFAULT_BUILDING_RGB,
   ];
 }
 

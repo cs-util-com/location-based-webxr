@@ -99,6 +99,15 @@ describe("demoCityOptions", () => {
     expect(asking).toEqual(["painted", "oldtown", "warmworld"]);
   });
 
+  // Why this test matters: working out the windows costs time in every build,
+  // so it happens only for a page that asks.
+  it("works out the windows only when asked", () => {
+    const asked = (windows?: boolean) =>
+      demoCityOptions({ ...choices, scheme: "painted", windows }).wallFronts;
+    expect(asked(true)).toBe(true);
+    expect(asked() ?? false).toBe(false);
+  });
+
   // Why this test matters: the link's strength exists to compare "softened"
   // with "as mapped" in one look; in a scheme that draws tags raw or not at
   // all it would change colours that ship today.

@@ -156,6 +156,148 @@ describe("an outline only partly covered by its parts", () => {
   });
 });
 
+describe("an outline whose parts are the whole building", () => {
+  /** The features drawn for an outline 20 m wide with one part inside it. */
+  const drawn = (
+    outline: Record<string, string>,
+    part: Record<string, string>,
+    /** The part's width, metres of the outline's 20. */
+    width: number,
+  ): string[] =>
+    buildBuildings(
+      [
+        box(1, { building: "tower", ...outline }, [-10, -10, 10, 10]),
+        box(2, { "building:part": "yes", ...part }, [
+          -10,
+          -10,
+          -10 + width,
+          10,
+        ]),
+      ],
+      { frame: FRAME },
+    )
+      .map((v) => v.feature)
+      .sort();
+  const BOTH = ["way/1", "way/2"];
+  const PART = ["way/2"];
+
+  it("is not drawn when it says building:part=no", () => {
+    // Why this test matters: a lattice tower's parts leave gaps, so they stay
+    // under the 90 % rule, and the outline was drawn as a solid pyramid around
+    // them although its own tags say it is no volume.
+    const no = { "building:part": "no", height: "50" };
+    expect(drawn(no, { height: "20" }, 4)).toEqual(PART);
+  });
+
+  it("is drawn with building:part=no when it has no parts", () => {
+    // Why this test matters: the tag is also set on plain houses; without a
+    // part there is nothing to take the outline's place.
+    const volumes = buildBuildings(
+      [box(1, { building: "yes", "building:part": "no" }, [0, 0, 10, 10])],
+      { frame: FRAME },
+    );
+    expect(volumes.map((v) => v.feature)).toEqual(["way/1"]);
+  });
+
+  it("is not drawn when parts over most of it end at its height", () => {
+    // Why this test matters: a mapper who measured the building's height on a
+    // part has modelled the building; the box around it only hides the model.
+    expect(drawn({ height: "50" }, { height: "50" }, 15)).toEqual(PART);
+  });
+
+  it("keeps its body when the part at its height is a small one", () => {
+    // Why this test matters: a roof over a yard, or one stair tower, can end
+    // at the building's height too. Eighteen blocks of the first city swept
+    // would have lost all their walls to such a part.
+    expect(drawn({ height: "50" }, { height: "50" }, 4)).toEqual(BOTH);
+  });
+
+  it("keeps its body when a part is lower or higher than it", () => {
+    // Why this test matters: a bridge tower's outline is often its gate
+    // building, 9 m under a 58 m shaft. "At least as high" would erase it.
+    expect(drawn({ height: "50" }, { height: "49" }, 15)).toEqual(BOTH);
+    expect(drawn({ height: "9" }, { height: "58" }, 15)).toEqual(BOTH);
+  });
+
+  it("does not take a guessed height for a measured one", () => {
+    // Why this test matters: two untagged heights are the same default, which
+    // says nothing about what the parts cover.
+    expect(drawn({}, {}, 15)).toEqual(BOTH);
+  });
+});
+
+describe("a building part tagged wall=no", () => {
+  const plate = (tags: Record<string, string>): BuildingVolume => {
+    const [volume] = buildBuildings(
+      [
+        box(
+          1,
+          {
+            height: "40",
+            min_height: "4",
+            "roof:shape": "skillion",
+            "roof:height": "36",
+            "roof:direction": "90",
+            ...tags,
+          },
+          [0, 0, 10, 10],
+        ),
+      ],
+      { frame: FRAME },
+    );
+    return volume as BuildingVolume;
+  };
+  /** The up component of every triangle's own normal, from its winding. */
+  const ups = ({ mesh }: BuildingVolume): number[] => {
+    const at = (i: number): number[] => [
+      ...mesh.positions.subarray(3 * i, 3 * i + 3),
+    ];
+    const out: number[] = [];
+    for (let t = 0; t < mesh.indices.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => at(mesh.indices[t + k]!)) as [
+        number[],
+        number[],
+        number[],
+      ];
+      const u = b.map((v, k) => v - a[k]!);
+      const v = c.map((w, k) => w - a[k]!);
+      const n = [
+        u[1]! * v[2]! - u[2]! * v[1]!,
+        u[2]! * v[0]! - u[0]! * v[2]!,
+        u[0]! * v[1]! - u[1]! * v[0]!,
+      ];
+      const up = n[1]! / Math.hypot(...n);
+      // The stored normal has to agree, or the plate is lit from the wrong side.
+      const first = mesh.indices[t]!;
+      const stored = [...mesh.normals.subarray(3 * first, 3 * first + 3)];
+      expect(stored.reduce((sum, x, k) => sum + x * n[k]!, 0)).toBeGreaterThan(
+        0,
+      );
+      out.push(up);
+    }
+    return out;
+  };
+
+  it("is its sloped roof alone, seen from above and from below", () => {
+    // Why this test matters: the legs of a lattice tower are mapped as steep
+    // plates without walls. Drawn with walls each leg was a solid wedge, and
+    // the open tower a closed block.
+    const leg = ups(plate({ "building:part": "roof", wall: "no" }));
+    expect(leg).toHaveLength(4);
+    expect(leg.filter((up) => up > 0.1)).toHaveLength(2);
+    expect(leg.filter((up) => up < -0.1)).toHaveLength(2);
+  });
+
+  it("keeps the walls of a whole building with the same tag", () => {
+    // Why this test matters: on a `building` the tag is used for something
+    // else in whole districts, and those houses would become lone roofs.
+    const house = ups(
+      plate({ building: "yes", wall: "no", "roof:height": "10" }),
+    );
+    expect(house.some((up) => Math.abs(up) < 0.01)).toBe(true);
+  });
+});
+
 describe("a man_made=tower area over its own modelled parts", () => {
   // BUG, introduced by drawing tall structures. Why this test matters: Cologne's
   // Südturm `way/645732603` has no `building` tag, so it is extruded as a flat

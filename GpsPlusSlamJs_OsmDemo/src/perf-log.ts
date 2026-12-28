@@ -77,6 +77,8 @@ const QUERY_KNOBS = [
   "lookWeights",
   "paintevening",
   "tagsoft",
+  "windows",
+  "windowfade",
   "timelapse",
   "tiles",
   "damping",
