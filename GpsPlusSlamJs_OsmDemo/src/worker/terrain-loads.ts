@@ -192,15 +192,17 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
   ): TerrainResult => {
     // Held and recorded even when empty: a later build must not stand on the
     // previous place's relief, nor wait for terrain that will not come.
-    held.hold(field.hasData ? field : undefined);
+    // THE FRAME FIRST: the water under the grid is found by it.
     frameOrigin = request.frameOrigin ?? request.centre;
     centre = keyOf(request);
+    held.hold(field.hasData ? field : undefined);
     // Read after the load, so it counts what this load left open.
     const upgradePending =
       demProvider.upgradesPending > 0 || outer?.settled === false;
     const meanFilledPosts = terrainField.meanFilledCount;
     return {
       field: held.grid,
+      heightsVersion: held.version,
       note: describeTerrain(field),
       demSourceId: demProvider.sourceId,
       // After `hold`, so it compares the stamp a rebuild would use.

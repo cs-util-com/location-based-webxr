@@ -112,6 +112,8 @@ export interface CityWorldOptions {
   readonly build?: CitySources["build"];
   readonly paint?: CitySources["paint"];
   readonly timed?: CitySources["timed"];
+  /** The ground's water; absent: there is none. */
+  readonly water?: CitySources["water"];
   /** False as with `ring=off`. */
   readonly ring?: boolean;
 }
@@ -125,6 +127,11 @@ export function cityWorld({
   build,
   paint,
   timed,
+  water = {
+    relevel: () => undefined,
+    stampOf: () => 0,
+    heightsFor: () => undefined,
+  },
   ring = true,
 }: CityWorldOptions = {}) {
   const index = new Map<string, OsmTileResult>();
@@ -153,6 +160,7 @@ export function cityWorld({
     held: () => [...index.keys(), ...(cells?.tiles() ?? [])],
     resultOf: (cell) => index.get(cell) ?? cells?.resultOf(cell),
     gridStamp: () => stamp,
+    water,
     groundReachM: () => groundReachM,
     placement: (frameOrigin) => ({ frameOrigin, referenceHeightM: 0 }),
     ground,
