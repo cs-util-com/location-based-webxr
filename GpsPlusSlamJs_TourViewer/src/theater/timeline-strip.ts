@@ -708,6 +708,9 @@ export function createStrip(
     else rows.scrollTop = scrolled;
     focused?.()?.focus({ preventScroll: true });
     if (timed && isAnother) isNewlyOpen = true;
+    // The page may be seen before the next frame comes.
+    if (timed) placeTimed(speech.play());
+    else placeShares();
   }
 
   /** Whose lane came into sight last. */
@@ -835,26 +838,32 @@ export function createStrip(
   }
   let isPlayingNow = false;
 
+  const share = (s: number): string => `${(100 * s) / shownS}%`;
+  /** Puts the takes where they are in the whole of a strip without a view. */
+  function placeShares(): void {
+    const { model, placed } = drawn!;
+    const startS = model.live?.startS ?? 0;
+    const live = { startS, lengthS: Math.max(0, drawnHeadS - startS) };
+    for (const { block, take } of placed) {
+      const { startS: fromS, lengthS } = take ?? live;
+      block.style.left = share(fromS);
+      block.style.width = share(lengthS);
+    }
+  }
+
   function frame(headS: number, isPlaying: boolean): void {
     if (drawn === null) return;
     drawnHeadS = headS;
     isPlayingNow = isPlaying;
     sign(drawn.play, isPlaying);
     if (isTimed()) return timedFrame(headS);
-    const { model, placed, head, headText } = drawn;
+    const { model, head, headText } = drawn;
     // A strip that shrinks or grows under a dragging finger cannot be aimed.
     if (down === null || !isDragged) {
       const lastS = sceneLengthS(model.blocks.map((b) => b.take));
       shownS = stripLengthS(Math.max(headS, lastS));
     }
-    const share = (s: number): string => `${(100 * s) / shownS}%`;
-    const liveS = model.live?.startS ?? 0;
-    const live = { startS: liveS, lengthS: Math.max(0, headS - liveS) };
-    for (const { block, take } of placed) {
-      const { startS, lengthS } = take ?? live;
-      block.style.left = share(startS);
-      block.style.width = share(lengthS);
-    }
+    placeShares();
     head.style.left = share(headS);
     headText.textContent = clock(headS);
   }
