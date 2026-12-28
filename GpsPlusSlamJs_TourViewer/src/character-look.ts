@@ -266,7 +266,7 @@ function basic(
 }
 
 /** The whole die-cut picture's height for a figure `heightM` tall, and where
- *  his feet are in it: the white rim reaches below them. */
+ *  his feet are in it: its clear margin reaches below them. */
 function pictureOf(
   fig: PaintedFigure,
   heightM: number,

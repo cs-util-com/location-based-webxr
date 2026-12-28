@@ -170,15 +170,10 @@ for (const size of [
     await expect(page.locator("#status")).toHaveText("The scene has 2 takes.");
     await button("Start AR").click();
     await isIn("placing");
-    await expect(async () => {
-      if (
-        (await page.locator("#ar-overlay").getAttribute("data-flow")) ===
-        "placing"
-      ) {
-        await button("Put the stage here").click({ timeout: 1000 });
-      }
-      await expect(blocks).toHaveCount(2, { timeout: 700 });
-    }).toPass({ timeout: 15_000 });
+    // The blocks are there before the strip is seen: only the step tells that
+    // the tap was taken.
+    await tap("Put the stage here", "takes");
+    await expect(blocks).toHaveCount(2);
     await expect.poll(places).toEqual(before);
     expect(errors).toEqual([]);
   });

@@ -570,12 +570,12 @@ export function paintBlob(): Painted {
   return { image: c, w: 256, h: 128 };
 }
 
-/** The tallest die-cut figure drawn (px); a larger image is scaled down. */
+/** The tallest figure drawn (px); a larger image is scaled down. */
 const FIGURE_MAX_PX = 1024;
 
-/** The die-cut margin for a figure `h` px high (the prototype's 14 px of
- *  1024), at least 3 px. */
-export function dieCutPad(h: number): number {
+/** The clear margin around a figure `h` px high (14 px of 1024), at least
+ *  3 px: its edge never lies on that of the texture. */
+export function clearPad(h: number): number {
   return Math.max(3, Math.round((14 / 1024) * h));
 }
 
@@ -585,7 +585,7 @@ export interface PaintedFigure {
   /** The figure's own size (px) inside the canvases. */
   readonly figureW: number;
   readonly figureH: number;
-  /** The die-cut margin around it on every side (px). */
+  /** The clear margin around it on every side (px). */
   readonly pad: number;
 }
 
@@ -595,58 +595,28 @@ export type FigureSource = CanvasImageSource & {
   readonly height: number;
 };
 
-function silhouette(src: HTMLCanvasElement, color: string): HTMLCanvasElement {
-  const c = canvas(src.width, src.height);
-  const x = ctxOf(c);
-  x.drawImage(src, 0, 0);
-  x.globalCompositeOperation = "source-in";
-  x.fillStyle = color;
-  x.fillRect(0, 0, c.width, c.height);
-  return c;
-}
-
-function stamp(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLCanvasElement,
-  r: number,
-  n = 28,
-): void {
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    ctx.drawImage(img, Math.cos(a) * r, Math.sin(a) * r);
-  }
-}
-
 /**
- * The figure as a die-cut card: a soft dark edge, a white cut edge, then
- * the figure (front); the same edge around a card-brown back with board
- * grain (back). Scaled to at most `FIGURE_MAX_PX` high.
+ * The figure as it was drawn, its soft edge kept, in a clear margin (front);
+ * the same shape in card brown with board grain (back). Scaled to at most
+ * `FIGURE_MAX_PX` high. It gets no rim: hair has to blend with what is
+ * behind it.
  */
 export function paintFigure(source: FigureSource): PaintedFigure {
   const scale =
     source.height > FIGURE_MAX_PX ? FIGURE_MAX_PX / source.height : 1;
   const fw = Math.max(1, Math.round(source.width * scale));
   const fh = Math.max(1, Math.round(source.height * scale));
-  const pad = dieCutPad(fh);
+  const pad = clearPad(fh);
   const W = fw + 2 * pad;
   const H = fh + 2 * pad;
-  const fig = canvas(W, H);
-  ctxOf(fig).drawImage(source, pad, pad, fw, fh);
-  const dark = silhouette(fig, "rgba(20,18,16,0.5)");
-  const white = silhouette(fig, "#fbf8f2");
-  const card = silhouette(fig, "#a98c66");
-  const rDark = pad;
-  const rWhite = Math.max(2, Math.round((pad * 10) / 14));
   const front = canvas(W, H);
-  const f = ctxOf(front);
-  stamp(f, dark, rDark);
-  stamp(f, white, rWhite);
-  f.drawImage(fig, 0, 0);
+  ctxOf(front).drawImage(source, pad, pad, fw, fh);
   const back = canvas(W, H);
   const b = ctxOf(back);
-  stamp(b, dark, rDark);
-  stamp(b, white, rWhite);
-  b.drawImage(card, 0, 0);
+  b.drawImage(front, 0, 0);
+  b.globalCompositeOperation = "source-in";
+  b.fillStyle = "#a98c66";
+  b.fillRect(0, 0, W, H);
   b.globalCompositeOperation = "source-atop";
   b.strokeStyle = "rgba(80,60,40,0.25)";
   b.lineWidth = 2;
@@ -673,7 +643,7 @@ export function uprightFigure(source: FigureSource): FigureSource {
 }
 
 /**
- * A frames sheet's four poses, each as a die-cut card (`paintFigure`),
+ * A frames sheet's four poses, each on its own (`paintFigure`),
  * in the sheet's order; empty for a sheet too small to slice.
  */
 export function paintFrames(sheet: FigureSource): PaintedFigure[] {
