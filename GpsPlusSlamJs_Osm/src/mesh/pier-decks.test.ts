@@ -110,4 +110,12 @@ describe("addPierDecks", () => {
     const metal = decks([line({ surface: "metal" })]).boards[0]!.rgb;
     expect((metal >> 16) & 0xff).toBeLessThan((metal & 0xff) + 1);
   });
+
+  // Why this test matters: a mistyped width laid a deck of kilometres over the
+  // city beside it.
+  it("leaves out a line of an impossible width", () => {
+    expect(decks([line({ width: "5000" })]).triangles).toEqual([]);
+    expect(decks([line({ width: "101" })]).drawn).toBe(0);
+    expect(decks([line({ width: "20" })]).drawn).toBe(1);
+  });
 });

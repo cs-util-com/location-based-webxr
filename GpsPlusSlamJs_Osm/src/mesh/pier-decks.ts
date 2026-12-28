@@ -16,6 +16,7 @@ import { enuPolygons, polygonAreaM2, type EnuBox } from "./ground-tint.js";
 import {
   isInBox,
   shade,
+  WIDEST_DETAIL_M,
   type NearDetailBuilder,
   type Point3,
 } from "./near-details.js";
@@ -126,6 +127,8 @@ export function addPierDecks(
     const [first] = points;
     if (first === undefined || !isInBox(box, first)) continue;
     const { tags } = feature;
+    const widthM = parseLengthMetres(tags["width"]) || LINE_WIDTH_M;
+    if (line !== undefined && widthM > WIDEST_DETAIL_M) continue;
     const deck: Deck = {
       out,
       key: featureKey(feature),
@@ -133,9 +136,7 @@ export function addPierDecks(
       groundAt,
       levelM: Math.min(...points.map(groundAt)) + deckOverM(tags),
     };
-    if (line !== undefined) {
-      addLineDeck(deck, line, parseLengthMetres(tags["width"]) || LINE_WIDTH_M);
-    }
+    if (line !== undefined) addLineDeck(deck, line, widthM);
     for (const polygon of polygons) addAreaDeck(deck, polygon);
     drawn += 1;
   }

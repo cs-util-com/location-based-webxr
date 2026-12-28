@@ -13,7 +13,7 @@ Wooden decks for jetties and piers, also for those mapped only as a line.
 
 - A deck is level, 45 cm over the lowest ground at the pier (30 cm where it floats),
   and rises where the bank would come through it.
-- A line is as wide as `width`, else 2 m. An area is cut into boards across its long
+- A line is as wide as `width`, else 2 m; one wider than 100 m is left out. An area is cut into boards across its long
   side; one with a mean width over 8 m is a quay and keeps its paint.
 - `surface` metal, concrete and the like make it grey. Boards differ a little by the
   pier's own key.
@@ -23,4 +23,4 @@ Wooden decks for jetties and piers, also for those mapped only as a line.
 ## Tests
 
 `pier-decks.test.ts`: a line and its width, an area covered exactly, water and bank,
-what gets none, the boards' tones.
+what gets none, an impossible width, the boards' tones.

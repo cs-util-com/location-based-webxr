@@ -16,6 +16,7 @@ import type { Rgb } from "./feature-colours.js";
 import {
   isInBox,
   shade,
+  WIDEST_DETAIL_M,
   type NearDetailBuilder,
   type Point3,
 } from "./near-details.js";
@@ -117,9 +118,11 @@ export function addStairSteps(
   let flights = 0;
   for (const feature of features) {
     if (!isFlight(feature)) continue;
+    const widthM = roadWidthM(feature.tags);
+    if (widthM > WIDEST_DETAIL_M) continue;
     const points = dedupe(feature.geometry.map((p) => frame.toEnu(p)));
     // INSIDE THE EDGE by a hair: a point on it can fall outside the ribbon.
-    const half = roadWidthM(feature.tags) / 2 - 0.02;
+    const half = widthM / 2 - 0.02;
     if (points.length < 2 || !(half > 0.1)) continue;
     const line = walkLine(points);
     if (!isInBox(box, line.at(line.lengthM / 2).p)) continue;
