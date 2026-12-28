@@ -196,7 +196,7 @@ add after a surprise.
 - Rule: whatever is kept as a difference is measured again when a file is added,
   against all of them (`followSave`, `filesToOpen`). Test it by opening each
   file, not only the newest, and by random steps: the named cases passed long
-  before the last gap was found, and longer sequences found two more.
+  before the last gap was found, which only longer sequences reached.
 
 ## The live host adds requests of its own to a page
 
