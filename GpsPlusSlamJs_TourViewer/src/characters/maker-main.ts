@@ -20,6 +20,7 @@ import {
   createCharacterLibrary,
 } from "./character-library.js";
 import type { CharacterRecord } from "./character-record.js";
+import { stackRows } from "./character-rows.js";
 import { cropThumb, whenMade } from "./character-thumb.js";
 import { CutFailed, createCutClient } from "./cut-client.js";
 import { BOTTOM_LABELS, bottomToSave } from "./maker-bottom.js";
@@ -385,10 +386,10 @@ async function giveFile(
   id: string,
 ): Promise<"shared" | "saved" | "cancelled"> {
   const { record, frames, bottom } = await lib.files(id);
+  const picture = bottom ? await stackRows(frames, bottom.picture) : frames;
   const bytes = exchangeBytes(
-    new Uint8Array(await frames.arrayBuffer()),
+    new Uint8Array(await picture.arrayBuffer()),
     record,
-    bottom && new Uint8Array(await bottom.picture.arrayBuffer()),
   );
   const file = new File([bytes as BlobPart], exchangeFileName(record.name), {
     type: "image/png",

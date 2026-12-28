@@ -17,6 +17,7 @@ import {
   withoutBottom,
 } from "./character-exchange.js";
 import type { CharacterBottom } from "./character-library.js";
+import { rowsOf } from "./character-rows.js";
 import { CUT_SETTINGS } from "./cut-settings.js";
 import { decodePicture } from "./decode-picture.js";
 import { canvasOf, pngOf } from "./maker-preview.js";
@@ -27,7 +28,8 @@ export interface AcceptedCharacter {
   readonly name: string;
   readonly steady: boolean;
   readonly describedAs: string;
-  /** The four poses: the file as it came, but for the lower row in it. */
+  /** The four poses of the upper row: the file as it came, but for a lower
+   *  row in it. */
   readonly framesBlob: Blob;
   /** The first pose as a picture of its own. */
   readonly imageBlob: Blob;
@@ -40,31 +42,22 @@ export interface AcceptedCharacter {
 }
 
 /** The largest file taken as a character file, checked before it is read:
- *  an exchange file is a 2048 x 1024 PNG, at most about 8.4 MB even with
- *  no compression at all, and one more of that size in it for the lower row;
- *  twice that leaves room for any real one. */
+ *  an exchange file is two rows of 2048 x 1024 pixels, in one PNG or in two,
+ *  at most about 17 MB even with no compression at all; almost twice that
+ *  leaves room for any real one. */
 export const IMPORT_MAX_BYTES = 32 * 1024 * 1024;
 
 const megabytes = (bytes: number): string =>
   `${String(Math.round((bytes / (1024 * 1024)) * 10) / 10)} MB`;
 
 /** The first pose of a sheet, as its own picture. */
-function firstCell(img: RgbaImage): Promise<Blob> {
-  const cellW = Math.floor(img.width / 4);
+function firstCell(sheet: HTMLCanvasElement): Promise<Blob> {
+  const cellW = Math.floor(sheet.width / 4);
   const c = document.createElement("canvas");
   c.width = cellW;
-  c.height = img.height;
-  c.getContext("2d")?.drawImage(
-    canvasOf(img),
-    0,
-    0,
-    cellW,
-    img.height,
-    0,
-    0,
-    cellW,
-    img.height,
-  );
+  c.height = sheet.height;
+  const cell = [cellW, sheet.height] as const;
+  c.getContext("2d")?.drawImage(sheet, 0, 0, ...cell, 0, 0, ...cell);
   return pngOf(c);
 }
 
@@ -85,13 +78,19 @@ async function decoded(bytes: Uint8Array<ArrayBuffer>): Promise<RgbaImage> {
   }
 }
 
-async function bottomOf({
-  sizes,
-  png,
-}: NonNullable<InspectedExchange["bottom"]>): Promise<CharacterBottom> {
-  const own = new Uint8Array(png);
-  checkSheetPixels(await decoded(own), (cell) => sizes[cell] !== null);
-  return { sizes, picture: new Blob([own], { type: "image/png" }) };
+/** The lower row: the half of a tall picture, or the PNG that came in the
+ *  file, which stays as it is. */
+async function bottomOf(
+  { sizes, png }: NonNullable<InspectedExchange["bottom"]>,
+  half: RgbaImage | undefined,
+): Promise<CharacterBottom> {
+  const own = png && new Uint8Array(png);
+  const row = own ? await decoded(own) : half!;
+  checkSheetPixels(row, (cell) => sizes[cell] !== null);
+  const picture = own
+    ? new Blob([own], { type: "image/png" })
+    : await pngOf(canvasOf(row));
+  return { sizes, picture };
 }
 
 /** Reads `file` as a character; throws an `ImportRefusal` in words. */
@@ -107,18 +106,21 @@ export async function readCharacterFile(
   const bytes = new Uint8Array(await file.arrayBuffer());
   const info = inspectExchange(bytes, file.type);
   const img = await decoded(bytes);
-  checkSheetPixels(img);
-  const bottom = info.bottom && (await bottomOf(info.bottom));
+  // Both halves are looked at before the first of them is written.
+  const [upper, lower] = info.isTall ? rowsOf(img) : [img];
+  checkSheetPixels(upper);
+  const bottom = info.bottom && (await bottomOf(info.bottom, lower));
+  const sheet = canvasOf(upper);
   return {
     name: info.name,
     steady: info.steady,
     describedAs: info.describedAs,
     note: info.note,
     ...(info.whyNameless && { whyNameless: info.whyNameless }),
-    framesBlob: new Blob([new Uint8Array(withoutBottom(bytes))], {
-      type: "image/png",
-    }),
-    imageBlob: await firstCell(img),
+    framesBlob: info.isTall
+      ? await pngOf(sheet)
+      : new Blob([new Uint8Array(withoutBottom(bytes))], { type: "image/png" }),
+    imageBlob: await firstCell(sheet),
     ...(bottom && { bottom }),
   };
 }

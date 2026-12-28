@@ -9,14 +9,9 @@ import {
   TEXT_KEY,
 } from "./character-exchange.js";
 import type { CharacterRecord } from "./character-record.js";
-import {
-  readChunks,
-  readTextChunk,
-  withDataChunk,
-  withTextChunk,
-} from "./png-text.js";
+import { readChunks, readTextChunk } from "./png-text.js";
 import { blankImage, type RgbaImage } from "./rgba-image.js";
-import { chunk, png } from "./test-support/png-file.js";
+import { chunk, png, withLowerRowChunk } from "./test-support/png-file.js";
 
 const text = (json: string): Uint8Array =>
   chunk("tEXt", new TextEncoder().encode(`${TEXT_KEY}\0${json}`));
@@ -59,6 +54,25 @@ describe("character-exchange", () => {
       expect(small.words).toContain("made smaller on the way");
     });
 
+    // Why: a character of eight poses is a square picture, and so are most
+    // icons and photos. Only the record tells a copy made smaller from those.
+    it("says of a square picture that it was made smaller only if a record is in it", () => {
+      for (const side of [512, 1024, 1600, 4096]) {
+        const plain = refusal(() =>
+          inspectExchange(png(side, side), "image/png"),
+        );
+        expect(plain.title).toBe("This is not a character sheet");
+        expect(plain.words).toContain("four poses side by side");
+        expect(plain.words).toContain("another shape");
+        for (const record of ['{"format":1,"name":"Pip"}', "{nope"]) {
+          const file = png(side, side, 6, [text(record)]);
+          const ours = refusal(() => inspectExchange(file, "image/png"));
+          expect(ours.title).toBe("This is not a character sheet");
+          expect(ours.words).toContain("made smaller on the way");
+        }
+      }
+    });
+
     it("refuses what is no picture, and a damaged PNG", () => {
       expect(
         refusal(() => inspectExchange(new Uint8Array([1, 2, 3]), "text/plain"))
@@ -87,6 +101,7 @@ describe("character-exchange", () => {
         steady: false,
         describedAs: "",
         note: "",
+        isTall: false,
       });
       for (const broken of ["{nope", '{"name":"Pip"}']) {
         const file = png(2048, 1024, 6, [text(broken)]);
@@ -214,39 +229,74 @@ describe("character-exchange", () => {
         ...{ describedAs: "", tool: "character maker" },
         bottomRow: [1, null, 0.8, 1],
       };
-      const lower = png(2048, 1024, 6, [chunk("teSt", new Uint8Array(5))]);
+      const tall = png(2048, 2048);
 
-      it("carries it, and gives it back byte for byte", () => {
-        const out = exchangeBytes(png(2048, 1024), record, lower);
-        const { bottom, name, note } = inspectExchange(out, "image/png");
-        expect([name, note, bottom?.sizes]).toEqual([
-          "Pip",
-          "",
-          [1, null, 0.8, 1],
+      it("is one picture of eight poses, without a chunk of its own", () => {
+        const out = exchangeBytes(tall, record);
+        expect(readChunks(out).map((c) => c.type)).toEqual([
+          ...["IHDR", "tEXt", "IEND"],
         ]);
-        expect([...bottom!.png]).toEqual([...lower]);
-        // A page that does not know of lower rows takes the four poses.
-        const chunks = readChunks(out).map((c) => c.type);
-        expect(chunks).toEqual(["IHDR", "tEXt", "gpLr", "IEND"]);
+        expect(inspectExchange(out, "image/png")).toEqual({
+          ...{ name: "Pip", steady: false, describedAs: "", note: "" },
+          ...{ isTall: true, bottom: { sizes: [1, null, 0.8, 1] } },
+        });
+      });
+
+      // Why: a record that tells of a row which is not in the picture would
+      // have the reader say that something was lost.
+      it("promises none that is not in the picture", () => {
+        const out = exchangeBytes(png(2048, 1024), record);
+        const { bottomRow: _none, ...without } = record;
+        expect(out).toEqual(exchangeBytes(png(2048, 1024), without));
+        expect(inspectExchange(out, "image/png")).toMatchObject({
+          ...{ note: "", isTall: false },
+        });
+      });
+
+      // Why: without its record nobody knows how large the lower drawings
+      // are. The upper four are a character all the same.
+      it("is not taken from a tall picture whose record says nothing of it", () => {
+        for (const extra of [
+          [],
+          [text("{nope")],
+          [text('{"name":"Pip"}')],
+          [text('{"format":1,"name":"Pip"}')],
+          [text('{"format":1,"name":"Pip","bottomRow":[1,2]}')],
+        ]) {
+          const file = png(2048, 2048, 6, extra);
+          const read = inspectExchange(file, "image/png");
+          expect([read.isTall, read.bottom]).toEqual([true, undefined]);
+          expect(read.note).toContain("Only its upper four poses were taken");
+          expect(read.note).toContain("back");
+        }
+      });
+    });
+
+    // Why: people have files of this form, and all eight poses are in them.
+    describe("with the lower row in a chunk", () => {
+      const lower = png(2048, 1024, 6, [chunk("teSt", new Uint8Array(5))]);
+      const told = text('{"format":1,"name":"Pip","bottomRow":[1,null,0.8,1]}');
+      const sheet = png(2048, 1024, 6, [told]);
+
+      it("gives it back byte for byte", () => {
+        const file = withLowerRowChunk(sheet, lower);
+        const read = inspectExchange(file, "image/png");
+        expect(read).toMatchObject({ name: "Pip", note: "", isTall: false });
+        expect(read.bottom?.sizes).toEqual([1, null, 0.8, 1]);
+        expect(read.bottom?.png).toEqual(lower);
       });
 
       it("says when it did not come along", () => {
-        const { bottomRow, ...alone } = record;
-        const json = JSON.stringify({ ...alone, bottomRow });
-        const stripped = withTextChunk(png(2048, 1024), TEXT_KEY, json);
-        const read = inspectExchange(stripped, "image/png");
+        const read = inspectExchange(sheet, "image/png");
         expect(read.bottom).toBeUndefined();
-        expect(read.note).toContain("back");
+        expect(read.note).toContain("Only its upper four poses were taken");
         // Whatever else is wrong with the record.
-        const row = chunk("gpLr", lower);
         for (const without of [[], [text("{nope")]]) {
-          const file = png(2048, 1024, 6, [...without, row]);
+          const plain = png(2048, 1024, 6, without);
+          const file = withLowerRowChunk(plain, lower);
           const { bottom, note } = inspectExchange(file, "image/png");
           expect([bottom, note]).toEqual([undefined, read.note]);
         }
-        // None is promised where the picture is missing already.
-        const without = exchangeBytes(png(2048, 1024), record);
-        expect(inspectExchange(without, "image/png").note).toBe("");
       });
 
       it("refuses one that is broken or no such row", () => {
@@ -256,19 +306,11 @@ describe("character-exchange", () => {
           png(50_000, 50_000),
           png(2048, 1024, 2),
         ]) {
-          const out = exchangeBytes(png(2048, 1024), record, bad);
-          expect(refusal(() => inspectExchange(out, "image/png")).title).toBe(
+          const file = withLowerRowChunk(sheet, bad);
+          expect(refusal(() => inspectExchange(file, "image/png")).title).toBe(
             "This file is damaged",
           );
         }
-      });
-
-      it("replaces an earlier one", () => {
-        const once = exchangeBytes(png(2048, 1024), record, new Uint8Array(3));
-        const twice = exchangeBytes(once, record, lower);
-        const kept = readChunks(twice).filter((c) => c.type === "gpLr");
-        expect(kept).toHaveLength(1);
-        expect(() => withDataChunk(once, "IDAT", lower)).toThrow(RangeError);
       });
     });
 
