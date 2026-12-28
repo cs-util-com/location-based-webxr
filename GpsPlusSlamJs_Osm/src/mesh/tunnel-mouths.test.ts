@@ -183,6 +183,32 @@ describe("where a street goes under on flat ground", () => {
     }
   });
 
+  it("lies two ramps only where the tunnel is as long as both", () => {
+    // SHORTER, the end wall of one stands on the other.
+    const through = (lengthM: number, groundHeightM: typeof FLAT) => {
+      const points = [-100, 0, lengthM, lengthM + 100].map((at) => [at, 0]);
+      const part = (tags: Record<string, string>, i: number) =>
+        way(tags, points.slice(i, i + 2) as unknown as Points);
+      const all = [part(ROAD, 0), part(TUNNEL, 1), part(ROAD, 2)];
+      return mouthsOf(all, groundHeightM).length;
+    };
+    expect(through(20, FLAT)).toBe(0);
+    expect(through(21, FLAT)).toBe(2);
+    // GATES STAND UPRIGHT and need no such room.
+    const ridge = (p: LatLng) => 5 + (x(p) > 4 && x(p) < 16 ? 10 : 0);
+    expect(through(20, ridge)).toBe(2);
+    // THE FIRST PIECE of a longer tunnel has one ramp, however short it is.
+    const piece = way(TUNNEL, [
+      [0, 0],
+      [12, 0],
+    ]);
+    const rest = way(TUNNEL, [
+      [12, 0],
+      [100, 0],
+    ]);
+    expect(mouthsOf([street, piece, rest], FLAT)).toHaveLength(1);
+  });
+
   it("stands a gate whatever runs over it", () => {
     // UPRIGHT AT THE MOUTH it takes no room from the street on the hill.
     const over = way(ROAD, [

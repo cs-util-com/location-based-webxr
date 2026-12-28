@@ -38,14 +38,15 @@ nothing says then which of the two shapes it is.
   56 and 29 % in Stockholm.
 - **No ramp where a street or track on the ground lies over it.** An underpass is
   mapped from kerb to kerb, so its first ten metres are the street above. In 14
-  cities 57 of 254 ramps lay on one; 179 ramps are left and none does. The tunnel then
-  begins without a mouth.
+  cities 57 of 254 ramps lay on one, now none does. The tunnel then begins without a
+  mouth.
   - A street counts by its middle, from 0.5 m into the tunnel on; at the far end by
-    its edge, where the wall stands across. Beside 31 of the 179 runs a street whose
+    its edge, where the wall stands across. Beside 31 ramps runs a street whose
     guessed width reaches under the ramp's side: counting by the edge everywhere
     would take those too, most of them real ramps between two lanes.
-  - A path, stairs (31 more), a bridge and another tunnel do not count.
-- A tunnel shorter than 10 m gets none: its two ramps would lie on each other.
+  - A path, stairs (26 ramps lie under one), a bridge and another tunnel do not count.
+- A tunnel shorter than 10 m has no mouths, and one shorter than two ramps with their
+  end walls (20.8 m) no ramp when both its ends are open: they would lie on each other.
 - **A mapped wall across a mouth stays,** but for a retaining wall that grows. Of 432
   mouths in eight cities 15 have one, 7 of them in Porto.
 - Ways side by side each get their own; their frames run into each other.
@@ -64,5 +65,5 @@ const mouths = buildTunnelMouths(features, { frame, groundHeightM });
 
 `tunnel-mouths.test.ts`: the gate's size, place and direction at both ends, every
 face wound as its normal says, the ramp on flat and rising ground, what lies over a
-ramp and what may, a passage under a house, and what gets none. `city.test.ts`: drawn once, and not with a
+ramp and what may, a tunnel too short for two, a passage under a house, and what gets none. `city.test.ts`: drawn once, and not with a
 skipped tunnel.

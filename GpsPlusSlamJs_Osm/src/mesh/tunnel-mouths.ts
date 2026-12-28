@@ -51,8 +51,10 @@ export const GATE_DEPTH_M = 4;
 /** The land has to rise this much within `RISE_WITHIN_M` for a gate, metres. */
 const LEAST_RISE_M = 2.5;
 const RISE_WITHIN_M = 20;
-/** The dark ramp on flat ground, metres; a shorter tunnel has no mouths. */
+/** The dark ramp on flat ground, metres. */
 const RAMP_M = 10;
+/** A tunnel shorter than this has no mouths, metres. */
+const LEAST_TUNNEL_M = 10;
 /** The low walls along it, metres. */
 const WALL_M = 1;
 /** The ramp over the ground, above every road and its markings, metres. */
@@ -61,6 +63,8 @@ const RAMP_LIFT_M = 0.2;
 const AT_MOUTH_M = 0.5;
 /** How far all of it goes into the ground, whose mesh is coarser, metres. */
 const SINK_M = 0.5;
+/** A ramp with the wall at its far end, metres. */
+const RAMP_LENGTH_M = RAMP_M + FRAME_M / 2;
 
 export interface TunnelMouth {
   /** The tunnel's way. */
@@ -224,7 +228,7 @@ const ramp: Mouth = (build, half) => {
   };
   wall(0, -outer, RAMP_M, -half);
   wall(0, half, RAMP_M, outer);
-  wall(RAMP_M, -outer, RAMP_M + FRAME_M / 2, outer);
+  wall(RAMP_M, -outer, RAMP_LENGTH_M, outer);
   return { frame: frame.build(), dark: dark.build() };
 };
 
@@ -323,7 +327,7 @@ function streetsOnGround(
     .map((street) => ({ ...street, box: boxOf(street.line) }));
   return (end, outerM) =>
     streets.some(({ line, half, box }) => {
-      const far = RAMP_M + FRAME_M / 2 + half;
+      const far = RAMP_LENGTH_M + half;
       if (!isNear({ box }, end.at, far + outerM)) return false;
       const ring = [
         placeIn(end, AT_MOUTH_M, -outerM),
@@ -376,10 +380,14 @@ export function buildTunnelMouths(
   return tunnels.flatMap((tunnel): TunnelMouth[] => {
     const kind = kindOf(tunnel);
     const { lengthM, ends } = endsOf(tunnel, frame);
-    if (lengthM < RAMP_M) return [];
+    if (lengthM < LEAST_TUNNEL_M) return [];
+    const isOpen = (position: LatLng) => open.has(key(kind, position));
+    const isForTwo =
+      lengthM >= 2 * RAMP_LENGTH_M ||
+      !ends.every(({ position }) => isOpen(position));
     return ends.flatMap(({ position, at, into }): TunnelMouth[] => {
       const ground = groundHeightM(position);
-      if (!open.has(key(kind, position)) || !Number.isFinite(ground)) return [];
+      if (!isOpen(position) || !Number.isFinite(ground)) return [];
       const inside = (metres: number) => placeIn({ at, into }, metres);
       const rises = [0.5, 0.75, 1].some(
         (part) =>
@@ -388,7 +396,9 @@ export function buildTunnelMouths(
       );
       const isGate = rises || isUnderHouse(inside(GATE_DEPTH_M));
       const half = openingHalfM(tunnel);
-      if (!isGate && isUnderStreet({ at, into }, half + FRAME_M / 2)) return [];
+      const hasRoom = (): boolean =>
+        isForTwo && !isUnderStreet({ at, into }, half + FRAME_M / 2);
+      if (!isGate && !hasRoom()) return [];
       const end = groundHeightM(frame.toLatLng(inside(RAMP_M)));
       // A GATE STANDS UPRIGHT, a ramp lies on its ground.
       const slope = isGate || !Number.isFinite(end) ? 0 : (end - ground) / RAMP_M; // prettier-ignore
