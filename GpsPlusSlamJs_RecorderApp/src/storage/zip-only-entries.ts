@@ -93,51 +93,69 @@ async function sameEntries(
   return true;
 }
 
+/** The file beside the folder of `ref`, made when it is missing. Rejects
+ *  without that folder: nothing would ever remove the file then. */
+async function makeZipOnlyFile(
+  appDir: FileSystemDirectoryHandle,
+  ref: SessionFolderRef
+): Promise<FileSystemFileHandle> {
+  const folder = await openSessionFolder(appDir, ref);
+  const file = folder && (await openZipOnlyFile(appDir, ref, { create: true }));
+  if (file === null) throw new Error('the recording has no folder');
+  return file;
+}
+
 /**
  * Keeps those entries of `zip` for the recording `ref`, and reads them back.
- * Rejects when they are not all kept; nothing half written stays then.
+ * Rejects when they are not all kept.
  *
  * The file is made even when `zip` has none of them: that it is there tells
- * the release that this zip may have been written to again.
+ * the release that names and sizes prove nothing about this zip. So with
+ * `inDoubt` (something about the zip on the disk was not as it should be) the
+ * file comes first, and a failure leaves it empty, which reads as
+ * `unreadable`. Without, the zip was not touched yet, and a failure leaves no
+ * file.
  */
 export async function keepZipOnlyEntries(
   appDir: FileSystemDirectoryHandle,
   ref: SessionFolderRef,
-  zip: Blob
+  zip: Blob,
+  { inDoubt = false }: { readonly inDoubt?: boolean } = {}
 ): Promise<void> {
+  if (inDoubt) await makeZipOnlyFile(appDir, ref);
   const entries = await readEntries(zip);
   const writer = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
   for (const { folder, path, blob } of entries) {
     await writer.add(`${folder}/${path}`, new BlobReader(blob));
   }
   const kept = await writer.close();
+  let file: FileSystemFileHandle | null = null;
   try {
-    // Without the folder nothing would ever remove the file beside it.
-    const folder = await openSessionFolder(appDir, ref);
-    const handle =
-      folder && (await openZipOnlyFile(appDir, ref, { create: true }));
-    if (handle === null) throw new Error('the recording has no folder');
-    await writeFileOrAbort(handle, kept);
-    const back = await readEntries(await handle.getFile());
+    file = await makeZipOnlyFile(appDir, ref);
+    await writeFileOrAbort(file, kept);
+    const back = await readEntries(await file.getFile());
     if (!(await sameEntries(back, entries))) {
       throw new Error('they read back differently');
     }
   } catch (err) {
-    await removeZipOnlyFile(appDir, ref).catch(() => {});
+    const undo = inDoubt
+      ? file && writeFileOrAbort(file, new Blob([]))
+      : removeZipOnlyFile(appDir, ref);
+    await undo?.catch(() => {});
     throw err;
   }
 }
 
-/** The kept entries of the recording `ref`, and whether there are any. Never
- *  rejects. */
+/** The kept entries of the recording `ref`, and whether there are any. Rejects
+ *  when the storage cannot be asked whether there are. */
 export async function keptZipOnlyEntries(
   appDir: FileSystemDirectoryHandle,
   ref: SessionFolderRef
 ): Promise<KeptZipOnly> {
+  const file = await openZipOnlyFile(appDir, ref);
+  if (file === null) return { kind: 'none' };
   try {
-    const handle = await openZipOnlyFile(appDir, ref);
-    if (handle === null) return { kind: 'none' };
-    const entries = await readEntries(await handle.getFile());
+    const entries = await readEntries(await file.getFile());
     const folders = [...new Set(entries.map((e) => e.folder))];
     const parts = folders.map((subdir): ZipExportContributor => ({
       subdir,

@@ -61,6 +61,53 @@ async function kept(appDir: FileSystemDirectoryHandle) {
   return out;
 }
 
+/** Ways the storage can fail to keep a file. */
+const BROKEN: [string, (file: FileSystemFileHandle) => void][] = [
+  [
+    'the browser has no room',
+    (file) => {
+      vi.spyOn(file, 'createWritable').mockRejectedValue(new Error('full'));
+    },
+  ],
+  [
+    'the browser gives back something else',
+    (file) => {
+      vi.spyOn(file, 'getFile').mockResolvedValue(new File(['x'], 'x'));
+    },
+  ],
+  // Why: the names and the sizes are right, and a code's place is not.
+  [
+    'the browser gives back a file with one other byte',
+    (file) => {
+      const real = file.getFile.bind(file);
+      vi.spyOn(file, 'getFile').mockImplementation(async () => {
+        const text = new TextDecoder('latin1').decode(
+          await (await real()).arrayBuffer()
+        );
+        const wrong = text.replace('{"lat":1}', '{"lat":9}');
+        return new File([Uint8Array.from(wrong, (c) => c.charCodeAt(0))], 'x');
+      });
+    },
+  ],
+];
+
+/** Makes `breakIt` spoil each file that `folder` opens, once. */
+function breakFiles(
+  folder: MockOPFSDirectoryHandle,
+  breakIt: (file: FileSystemFileHandle) => void
+): void {
+  const real = folder.getFileHandle.bind(folder);
+  const broken = new Set<FileSystemFileHandle>();
+  vi.spyOn(folder, 'getFileHandle').mockImplementation(
+    async (name, options) => {
+      const file = await real(name, options);
+      if (!broken.has(file)) breakIt(file);
+      broken.add(file);
+      return file;
+    }
+  );
+}
+
 describe('what only the zip has', () => {
   it('is kept whole, beside the folder of the recording', async () => {
     const t = await storage();
@@ -87,51 +134,17 @@ describe('what only the zip has', () => {
 
   // Why: the zip is written to next. Going on without them is the loss this
   // module is there to prevent.
-  it.each<[string, (file: FileSystemFileHandle) => void]>([
-    [
-      'the browser has no room',
-      (file) => {
-        vi.spyOn(file, 'createWritable').mockRejectedValue(new Error('full'));
-      },
-    ],
-    [
-      'the browser gives back something else',
-      (file) => {
-        vi.spyOn(file, 'getFile').mockResolvedValue(new File(['x'], 'x'));
-      },
-    ],
-    // Why: the names and the sizes are right, and a code's place is not.
-    [
-      'the browser gives back a file with one other byte',
-      (file) => {
-        const real = file.getFile.bind(file);
-        vi.spyOn(file, 'getFile').mockImplementation(async () => {
-          const text = new TextDecoder('latin1').decode(
-            await (await real()).arrayBuffer()
-          );
-          const wrong = text.replace('{"lat":1}', '{"lat":9}');
-          return new File(
-            [Uint8Array.from(wrong, (c) => c.charCodeAt(0))],
-            'x'
-          );
-        });
-      },
-    ],
-  ])('rejects and leaves nothing when %s', async (_what, breakIt) => {
-    const t = await storage();
-    const real = t.scenario.getFileHandle.bind(t.scenario);
-    vi.spyOn(t.scenario, 'getFileHandle').mockImplementation(
-      async (name, options) => {
-        const file = await real(name, options);
-        breakIt(file);
-        return file;
-      }
-    );
-    await expect(
-      keepZipOnlyEntries(t.appDir, REF, await zipOf(ONLY))
-    ).rejects.toThrow();
-    expect(await t.names()).toEqual(['recording-a']);
-  });
+  it.each(BROKEN)(
+    'rejects and leaves nothing when %s',
+    async (_what, breakIt) => {
+      const t = await storage();
+      breakFiles(t.scenario, breakIt);
+      await expect(
+        keepZipOnlyEntries(t.appDir, REF, await zipOf(ONLY))
+      ).rejects.toThrow();
+      expect(await t.names()).toEqual(['recording-a']);
+    }
+  );
 
   // Why: only the delete of the folder removes the file beside it.
   it('is not kept for a recording whose folder is gone', async () => {
@@ -149,5 +162,50 @@ describe('what only the zip has', () => {
     const t = await storage();
     await openZipOnlyFile(t.appDir, REF, { create: true });
     expect(await kept(t.appDir)).toBe('unreadable');
+  });
+
+  // Why: only a file that is there can be unreadable. A storage that did not
+  // answer may answer the next time.
+  it('is not called unreadable when the look for the file fails', async () => {
+    const t = await storage();
+    vi.spyOn(t.scenario, 'getFileHandle').mockRejectedValueOnce(
+      new DOMException('busy', 'InvalidStateError')
+    );
+    await expect(keptZipOnlyEntries(t.appDir, REF)).rejects.toThrow('busy');
+    expect(await kept(t.appDir)).toBe('none');
+  });
+
+  // Why: the file is the sign that this zip proves nothing by names and sizes.
+  // Without it the next start would delete the only whole copy.
+  it.each(BROKEN)(
+    'leaves a file that reads as damaged for a zip in doubt when %s',
+    async (_what, breakIt) => {
+      const t = await storage();
+      breakFiles(t.scenario, breakIt);
+      await expect(
+        keepZipOnlyEntries(t.appDir, REF, await zipOf(ONLY), { inDoubt: true })
+      ).rejects.toThrow();
+      // The file itself, not what the broken storage says of it.
+      vi.restoreAllMocks();
+      expect(await kept(t.appDir)).toBe('unreadable');
+    }
+  );
+
+  // Why: reading the zip's own files out of it takes time, and a page can die
+  // in it.
+  it('makes the file of a zip in doubt before it reads the zip', async () => {
+    const t = await storage();
+    await expect(
+      keepZipOnlyEntries(t.appDir, REF, new Blob(['no zip']), { inDoubt: true })
+    ).rejects.toThrow();
+    expect(await kept(t.appDir)).toBe('unreadable');
+  });
+
+  it('is kept whole for a zip in doubt too', async () => {
+    const t = await storage();
+    await keepZipOnlyEntries(t.appDir, REF, await zipOf(ONLY), {
+      inDoubt: true,
+    });
+    expect(await kept(t.appDir)).toEqual(ONLY);
   });
 });

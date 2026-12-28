@@ -197,8 +197,9 @@ describe('what the browser kept of the zip', () => {
 });
 
 describe('an entry whose folder is not found', () => {
-  // Why this test matters: one failed look at the storage is no proof. What is
-  // removed for it may be the file beside the folder, never the folder.
+  // Why this test matters: one failed look at the storage is no proof. Removed
+  // for it, the file beside the folder would take the places of the printed
+  // codes with it, and the sign that names and sizes prove nothing.
   it('never costs a folder that is there after all', async () => {
     const { appDir, scenario, list, deps } = await world();
     await addSession(scenario, S1);
@@ -208,7 +209,11 @@ describe('an entry whose folder is not found', () => {
       new DOMException('gone', 'NotFoundError')
     );
     await loadUnfinished(deps);
-    expect(await namesIn(scenario)).toEqual([S1, 'refPoints']);
+    expect(await namesIn(scenario)).toEqual([
+      S1,
+      `${S1}.zip-only`,
+      'refPoints',
+    ]);
     expect((await loadUnfinished(deps)).unlisted).toMatchObject([ref1]);
   });
 });
@@ -395,6 +400,44 @@ describe('the release after a second write into the zip', () => {
       )
     ).toEqual({ kind: 'refused', reason: 'zip-only-unreadable' });
     expect(await t.left()).toEqual(ALL);
+  });
+});
+
+/** A match of all files of `S1` by names and sizes. */
+const matched = {
+  kind: 'matched-zip',
+  identity: 'same',
+  filesChecked: 2,
+  filesFound: 2,
+} as const;
+
+describe('the release of a recording with nothing kept beside it', () => {
+  // Why this test matters: that is every recording without exact positions. A
+  // look at all of its zip would cost minutes and could refuse the release.
+  it('never opens the zip that matched', async () => {
+    const { scenario, deps } = await world();
+    await addSession(scenario, S1);
+    const file = vi.fn<ZipToCompare['file']>();
+    expect(
+      await releaseUnfinished(ref1, { ...matched, zip: { file } }, deps)
+    ).toEqual({ kind: 'released' });
+    expect(file).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: a storage that did not answer says nothing about
+  // the zip. Told that files can no longer be read, a person would accept a
+  // loss that is none.
+  it('is refused by the storage when the look for kept files fails', async () => {
+    const { scenario, deps } = await world();
+    await addSession(scenario, S1);
+    vi.spyOn(scenario, 'getFileHandle').mockRejectedValueOnce(
+      new DOMException('busy', 'InvalidStateError')
+    );
+    expect(await releaseUnfinished(ref1, matched, deps)).toEqual({
+      kind: 'refused',
+      reason: 'storage-failed',
+    });
+    expect(await namesIn(scenario)).toEqual([S1, 'refPoints']);
   });
 });
 
