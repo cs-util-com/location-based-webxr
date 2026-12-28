@@ -8,11 +8,11 @@
 
 import type { PoiMarker } from "osm-h3";
 
-/** One model, placed from its owner's position and ground height. */
+/** One model, placed from the place of the thing it belongs to (its bearer) and ground height. */
 export interface Piece {
   /** A name of `piece-models.ts`, or `symbol:<kind>` for a marker's symbol. */
   readonly model: string;
-  /** Metres east, north and up from the owner. */
+  /** Metres east, north and up from the bearer. */
   readonly x: number;
   readonly y: number;
   readonly up: number;
@@ -40,7 +40,7 @@ export type LookMarker = PoiMarker & {
   readonly cutM?: number;
 };
 
-/** An upright model at its owner's own place, `size` times its size. */
+/** An upright model at its bearer's own place, `size` times its size. */
 export function standing(
   model: string,
   yaw: number,

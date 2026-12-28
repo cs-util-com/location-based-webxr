@@ -39,13 +39,13 @@ function resourcesOf(name: string) {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-function matrixOf(owner: Assembly, piece: Piece): THREE.Matrix4 {
+function matrixOf(bearer: Assembly, piece: Piece): THREE.Matrix4 {
   return new THREE.Matrix4().compose(
     // ENU north to scene -z, as every city buffer.
     new THREE.Vector3(
-      owner.position.x + piece.x,
-      owner.groundHeightM + piece.up,
-      -(owner.position.y + piece.y),
+      bearer.position.x + piece.x,
+      bearer.groundHeightM + piece.up,
+      -(bearer.position.y + piece.y),
     ),
     new THREE.Quaternion().setFromAxisAngle(UP, piece.yaw),
     new THREE.Vector3(...piece.size),
@@ -53,27 +53,27 @@ function matrixOf(owner: Assembly, piece: Piece): THREE.Matrix4 {
 }
 
 interface Placed<T> {
-  readonly owner: T;
+  readonly bearer: T;
   readonly matrix: THREE.Matrix4;
   readonly colour: THREE.Color;
 }
 
 /**
- * The meshes of `owners`. Each carries `userData.poiInstances`, the owner per
+ * The meshes of `bearers`. Each carries `userData.poiInstances`, the bearer per
  * instance, so a click finds it. Those with a reach draw only what is within
  * it of the camera, and ask `again` for a frame when that changed.
  */
 export function pieceObjects<T extends Assembly>(
-  owners: readonly T[],
+  bearers: readonly T[],
   again?: () => void,
 ): THREE.InstancedMesh[] {
   const groups = new Map<
     string,
     { model: string; cutM: number; placed: Placed<T>[] }
   >();
-  for (const owner of owners) {
-    const cutM = owner.cutM ?? Infinity;
-    for (const piece of owner.pieces) {
+  for (const bearer of bearers) {
+    const cutM = bearer.cutM ?? Infinity;
+    for (const piece of bearer.pieces) {
       const key = `${piece.model}|${cutM}`;
       const group = groups.get(key) ?? {
         model: piece.model,
@@ -82,8 +82,8 @@ export function pieceObjects<T extends Assembly>(
       };
       groups.set(key, group);
       group.placed.push({
-        owner,
-        matrix: matrixOf(owner, piece),
+        bearer,
+        matrix: matrixOf(bearer, piece),
         colour: new THREE.Color(piece.colour ?? 0xffffff),
       });
     }
@@ -126,6 +126,6 @@ function pack<T>(
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
   mesh.boundingSphere = null;
-  mesh.userData["poiInstances"] = placed.map(({ owner }) => owner);
+  mesh.userData["poiInstances"] = placed.map(({ bearer }) => bearer);
   return placed.length;
 }
