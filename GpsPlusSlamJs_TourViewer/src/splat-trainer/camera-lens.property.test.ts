@@ -67,12 +67,14 @@ describe("any lens that is accepted", () => {
       fc.property(lens, colours, ({ K, bend }, rgb) => {
         fc.pre(whyLensUnusable(K, bend, W, H) === null);
         const freed = freePhoto(rgb, W, H, K, bend);
+        const mixed: number[][] = [];
         for (let i = 0; i < freed.length; i += 3) {
           const pixel = [...freed.subarray(i, i + 3)];
           const none = pixel.every((c) => c === -1);
           const all = pixel.every((c) => c >= 0 && c <= 1);
-          if (!none && !all) throw new Error(`pixel ${pixel.join(", ")}`);
+          if (!none && !all) mixed.push(pixel);
         }
+        expect(mixed).toEqual([]);
       }),
       { numRuns: 40 },
     );
