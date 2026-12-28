@@ -178,6 +178,23 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
   };
 }
 
+/** The heights with the humps in the marked water cut off. */
+function levelled(
+  heights: Float32Array,
+  marks: ReturnType<typeof waterMarks>,
+): Float32Array {
+  const mask = marks.mask();
+  heights.forEach((height, i) => {
+    if (height < PIT_M) mask[i] = 0;
+  });
+  const level = opened(heights, mask, marks.offsets);
+  // A BRIDGE ENDS ON LAND, also where the map has its end over the water's
+  // edge: lowered with the river, it dragged street and deck down. PUT BACK
+  // AFTERWARDS: as land from the start, two ends dammed a narrow canal.
+  for (const post of marks.endPosts()) level[post] = heights[post]!;
+  return level;
+}
+
 /**
  * Makes a leveller. Its result is `grid` with the ground under the open water
  * lowered or left as it is, and the land untouched: THE SAME OBJECT when no
@@ -206,15 +223,7 @@ export function createLevelWater(): LevelWater {
       if (marks.addCell(cell)) last = undefined;
     }
     if (last?.from !== grid) {
-      const mask = marks.mask();
-      grid.heights.forEach((height, i) => {
-        if (height < PIT_M) mask[i] = 0;
-      });
-      const heights = opened(grid.heights, mask, marks.offsets);
-      // A BRIDGE ENDS ON LAND, also where the map has its end over the water's
-      // edge: lowered with the river, it dragged street and deck down. PUT BACK
-      // AFTERWARDS: as land from the start, two ends dammed a narrow canal.
-      for (const post of marks.endPosts()) heights[post] = grid.heights[post]!;
+      const heights = levelled(grid.heights, marks);
       const isSame = heights.every((height, i) => height === grid.heights[i]);
       last = { from: grid, to: isSame ? grid : { ...grid, heights } };
     }
