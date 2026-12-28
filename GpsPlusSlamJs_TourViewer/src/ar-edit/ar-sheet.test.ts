@@ -437,6 +437,27 @@ describe("the AR sheet about a station", () => {
     expect(page.field("title").value).toBe(TOO_LONG);
     expect(page.marks()).toEqual([NOT_SAVED]);
   });
+
+  it.each([
+    ["title", "The harbour"],
+    ["description", "By the water."],
+  ])(
+    "keeps no refused %s once an Undo gave the station another one",
+    (name, text) => {
+      // Why this test matters: the next draw gives such a text up. Counted
+      // still, it would stop a Done over a text that stands in no field.
+      const page = setUp();
+      page.open(GATE);
+      enter(page, name, text);
+      enter(page, name, TOO_LONG);
+      page.close();
+      expect(page.sheet.holdsText()).toBe(true);
+      void page.offers.at(-1)?.run(false);
+      expect(page.sheet.holdsText()).toBe(false);
+      page.open(GATE);
+      expect(page.field(name).value).not.toBe(TOO_LONG);
+    },
+  );
 });
 
 describe("what the AR sheet says of an edit", () => {

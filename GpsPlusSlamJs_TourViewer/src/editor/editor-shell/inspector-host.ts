@@ -93,9 +93,14 @@ function isTyped(target: EventTarget | null): target is TypedField {
   );
 }
 
-/** What the tour holds for the field `field` of an item, as it is drawn;
- *  null for a field whose value only its draw tells. */
+/** What the tour holds for the field `field` of an item, or for a text of
+ *  a station that shows only those, as it is drawn; null for a field whose
+ *  value only its draw tells (a station's radius, which is drawn rounded). */
 function textNow(model: InspectorModel, field: string): string | null {
+  if (model.kind === "stationTexts") {
+    if (field === "title") return model.name;
+    return field === "description" ? (model.description ?? "") : null;
+  }
   if (model.kind !== "item") return null;
   if (field === "title" && model.text !== null) return model.text;
   return model.fields.find(({ name }) => name === field)?.value ?? null;
