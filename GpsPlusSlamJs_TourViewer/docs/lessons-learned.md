@@ -191,6 +191,32 @@ add after a surprise.
   before the step and what the completed step would write. A hidden
   station's last visible pose can differ from both.
 
+## A difference from the file is stale once a save adds a file
+
+- The draft records what differs from the file. A save adds another file, and
+  everything written before it was measured without that one: a step made while
+  the save built, a deletion no file knew of, a station equal to the opened
+  file and not to the new one. The page was right, so nothing went red.
+- Nor do the first and the last file suffice. A download leaves every earlier
+  one with the creator, and the newest may never be handed over.
+- Rule: whatever is kept as a difference is measured again when a file is added,
+  against all of them (`followSave`, `filesToOpen`). Test it by opening each
+  file, not only the newest, and by random steps: the named cases passed long
+  before the last gap was found, which only longer sequences reached.
+
+## An opened file that has the item may be older than the one without it
+
+- The phone's draft notes that a file of its own lacks an item, so that the item
+  brought back is no deletion elsewhere. Dropping that note as soon as any file
+  with the item was opened looked right and lost work: the file from before the
+  delete was opened once more, then the one without the item, and the creator's
+  item was thrown away as "replaced by a newer one".
+- Random steps did not show it: they opened each file once, over a copy of the
+  disk, never two files one after another in one browser.
+- Rule: a file seen proves something about another file only when it is known to
+  be the newer one (`withoutOlderAway`); where the order is not known, keep what
+  can only offer too much. Test it by opening several files in a row.
+
 ## The live host adds requests of its own to a page
 
 - The two-phones check copies every file it loaded from its own site, to
