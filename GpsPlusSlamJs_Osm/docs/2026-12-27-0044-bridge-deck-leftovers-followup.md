@@ -64,11 +64,23 @@ follow yet.
 - **Ways side by side behind a bridge each keep their own slope.** In Cologne the
   road beside the Deutz Bridge's tram lies about 1 m lower than its tracks, with
   a creased strip between them. Holding them together raised far too much.
+- **A lane can end under the edge of a wide raised road.** Its slope begins at the
+  middle of the road, so where it leaves the road's edge it is lower, with the
+  road's wall across its mouth. Of 423 raised joints in eight cities 18 differ by
+  more than 0.2 m there and 4 by more than 0.5 m, 0.9 m at most.
+  - Letting each slope begin at the edge of the wider way was tried. It ended
+    the steps but raised three times as many joints in Hamburg and Prague, and a
+    tram there by 3.4 m in place of 1.4 m: on a hill each crossing gave away some
+    height. A fix has to level the mouths after the heights are settled.
+- **A way that joins behind a bridge can be unknown to the cell that has the
+  bridge.** Where only another cell has it, and that cell has no bridge itself,
+  the first cell does not take its height as a reason. The two then differ in the
+  height of the bridge's end until one cell holds both.
 - **A steep hill at a bridge can still be taken for an error**: the bridge over
-  the castle moat in Heidelberg rises by 4.7 m where its street is steeper than
-  15 %, and 17 footways in Hamburg by up to 4.1 m.
-- **Funiculars and monorails get no ramp**: their drops behind a bridge stay, 4.5
-  m in Heidelberg and 6.3 m in Prague.
+  the castle moat in Heidelberg rises by 4.9 m where its street is steeper than
+  15 %, and 16 footways in Hamburg by up to 4.3 m.
+- **Funiculars and monorails get no ramp**: their drops behind a bridge stay, 4.3
+  m in Heidelberg and 6.4 m in Prague.
 - **Drops a way of its kind can have stay**: roads and footways lose up to 5 m in
   the first 30 m in Hamburg and Heidelberg. Nothing in the data tells them from
   true ones.
@@ -106,7 +118,7 @@ follow yet.
   another cell near a bridge, the rest a way beside one. Comparing the streets
   with each piece of a bridge, not with its box, saved no build in five cities;
   a reach of 20 m in place of 40 saved one in Cologne, and is too short for a
-  wide road beside a wide bridge. The ways raised behind the ends add none to
-  three builds more.
+  wide road beside a wide bridge. The ways raised behind the ends cost
+  between none and three more builds.
 - **Four versions of one box test** (`isOverlapping`, `isNear`, `isBeside`,
   `isFar`) could be one.

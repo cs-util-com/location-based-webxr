@@ -16,8 +16,11 @@ Inside `mesh/` only.
   `{ leastAt, ramps }`: the least height at each node round the `joints`
   (where bridges meet the land; minus infinity where nothing says one), and the
   ways on land that lie over the ground, with their points in pieces.
-- `waysToward(joints, ways)` - the ways within `RAMP_REACH_M` along the ways:
-  what one cell must know of another.
+- `waysToward(joints, at)` - the ways within `RAMP_REACH_M` along the ways:
+  what one cell must know of another. `waysByNode(ways, isNear?)` gives `at`, for
+  all nodes or for those `nearTo(joints)` lets pass.
+- `heightOnRamp(ramp, { frame, groundHeightM })` - the height a raised way gives
+  its things: that of its middle line where it rises, else the ground's.
 - `wallsOf(ramp, { frame, groundHeightM })` - the upright walls under a settled
   ramp, down into the ground.
 - `buildRampWalls(features, { wallsFor })` - the same as one mesh per way.
@@ -44,10 +47,13 @@ Inside `mesh/` only.
 
 ## Invariants & assumptions
 
-- **Never under the ground**, and nothing is raised far from a bridge.
+- **Never under the ground**, and nothing is raised far from a bridge: where a
+  way does not rise, its edges follow the ground. As level as its middle, a
+  street on a slope would hang in the air along its lower edge.
 - The result does not depend on the order of the features, nor on which cell
   asks, as long as it knows the ways `waysAtBridges` and `bridgeWaysBeyond`
-  give.
+  give, but for one rare case in the
+  [follow-up](../../docs/2026-12-27-0044-bridge-deck-leftovers-followup.md).
 - Unknown ground gives no reason and gets no ramp.
 
 ## How the numbers were chosen
@@ -75,9 +81,9 @@ New York, Tokyo, Heidelberg and Prague.
 - **The reach of a ramp, 60 m**: the farthest raised node is 51 m from a bridge.
 - **Joining the ends of bridges side by side** was tried and dropped: it raised
   800 m of track in Hamburg in place of 110 m.
-- What it does: in Cologne 109 of 155 track ends rise by more than 1 m, by 5.4 m
-  at most, and the steepest loss in the first 30 m behind a bridge falls from
-  2.3 to 1.2 m, in Hamburg from 1.0 to 0.8 m and in Tokyo from 1.5 to 1.1 m.
+- What it does: in Cologne 104 of 155 track ends rise by more than 1 m, by 5.5 m
+  at most, and the largest loss of a track in the first 30 m behind a bridge
+  falls from 2.6 to 1.2 m, in Tokyo from 1.7 to 1.2 m.
   Drops of roads and paths hardly change: they are within what such a way can.
 
 ## Examples
@@ -92,5 +98,6 @@ const { leastAt, ramps } = rampsAt(ends, ways, isBridgeWay, ground);
 
 `bridge-ramps.test.ts`: a track that keeps its slope behind a bridge, a hollow,
 two bridges close together, a crossing way and a passing one, the walls and the
-gaps, a funicular and a monorail, a steep hill farther off, two cells, beds that
-lie over the surface, and a property test: the same in any order.
+gaps, a funicular and a monorail, a steep hill farther off, a way on a
+slope whose edges stay on the ground, two cells, a chain of bridges, beds that lie
+over the surface, and a property test: the same in any order, with branches.

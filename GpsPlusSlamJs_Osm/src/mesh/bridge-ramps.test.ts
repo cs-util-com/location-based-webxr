@@ -239,6 +239,48 @@ describe("what meets a raised way", () => {
     expect(Math.min(...xs)).toBeGreaterThan(-125);
   });
 
+  it("lies on the ground at both its edges where it does not rise", () => {
+    // THE FAULT: the whole street lay as level as its middle line, so its
+    // lower edge hung in the air for hundreds of metres.
+    const slanted = (position: LatLng): number =>
+      hollow(position) + 0.2 * frame.toEnu(position).y;
+    const beside = way(ROAD, [
+      [-200, 9],
+      [0, 9],
+    ]);
+    const all = [
+      near(ROAD),
+      beside,
+      bridge(ROAD),
+      way({ ...ROAD, bridge: "yes" }, [
+        [0, 9],
+        [100, 9],
+      ]),
+      far(ROAD),
+    ];
+    const { ground, height } = settledOn(all, slanted);
+    for (const y of [-3, 3]) {
+      expect(height(all[0]!, -100, y)).toBeCloseTo(6 + 0.2 * y, 3);
+      expect(height(all[0]!, -12, y)).toBeGreaterThan(6.9);
+    }
+    // Nor is there a strip or a wall in the air.
+    const strips = [all[0]!, beside].flatMap(
+      (one) => ground.surfaceFor?.(one) ?? [],
+    );
+    expect(strips.length).toBeGreaterThan(0);
+    const corners = [
+      ...strips,
+      ...[all[0]!, beside].flatMap((one) => ground.wallsFor?.(one) ?? []),
+    ].flat();
+    expect(Math.min(...corners.map(({ x }) => x))).toBeGreaterThan(-60);
+    // The outermost ones meet the ground.
+    const first = Math.min(...corners.map(({ x }) => x));
+    for (const { x, y, height: top } of corners) {
+      if (x > first + 0.1) continue;
+      expect(top).toBeLessThan(6 + 0.2 * y + 0.01);
+    }
+  });
+
   it("closes the gap between two tracks and has no wall there", () => {
     const beside = way(TRACK, [
       [-200, 4.5],
@@ -284,14 +326,17 @@ describe("tracks that meet near a bridge", () => {
     };
     const { ground, height } = settledOn(all, uneven);
     const middle = bridges[1]!;
+    let seen = 0;
     for (const feature of all) {
       for (const corners of ground.surfaceFor?.(feature) ?? []) {
         for (const { x, y, height: surface } of corners) {
           if (x < 0 || Math.abs(y - 1.4) > 1.45) continue;
           expect(surface).toBeLessThanOrEqual(height(middle, x, 1.4) + 1e-6);
+          seen += 1;
         }
       }
     }
+    expect(seen).toBeGreaterThan(20);
   });
 });
 
@@ -329,6 +374,37 @@ describe("cells that load one after the other", () => {
     expect(two!.height(onward, -70)).toBeGreaterThan(6.9);
   });
 
+  it("raise a way alike through a chain of bridges", () => {
+    // THE FAULT: what holds the second bridge's far end was not handed over,
+    // so the cell with the way alone left it a metre under the first bridge.
+    const line = (tags: Record<string, string>, from: number, to: number) =>
+      way({ ...TRACK, ...tags }, [
+        [from, 0],
+        [to, 0],
+      ]);
+    const over = { bridge: "yes" };
+    const onLand = line({}, -200, 0);
+    const all = [
+      onLand,
+      line(over, 0, 50),
+      line({}, 50, 70),
+      line(over, 70, 130),
+      line({}, 130, 300),
+    ];
+    const bank = (position: LatLng): number =>
+      frame.toEnu(position).x > 129.9 ? 17 : 10;
+    const cells = [all, [onLand]];
+    const lists = cells.map((cell) => waysAtBridges(cell));
+    const isKnown = (key: string) => key === `way/${onLand.id}`;
+    const ways = bridgeWaysBeyond(lists)(lists[1]!, isKnown);
+    expect(settledOn(all, bank).height(onLand, 0)).toBeCloseTo(11.8, 1);
+    expect(settledOn([onLand, ...ways], bank).height(onLand, 0)).toBe(
+      settledOn(all, bank).height(onLand, 0),
+    );
+    // Nor does it get back what it has.
+    expect(new Set(ways)).toEqual(new Set(all.slice(1)));
+  });
+
   it("find the same heights in any order", () => {
     const grounds = fc.array(fc.double({ min: 0, max: 8, noNaN: true }), {
       minLength: 40,
@@ -340,12 +416,25 @@ describe("cells that load one after the other", () => {
           const { x } = frame.toEnu(position);
           return g[Math.min(39, Math.max(0, Math.floor((x + 200) / 10)))]!;
         };
-        const all = [near(tags), bridge(tags), far(tags)];
+        // WITH A BRANCH at the bridge's end, and one behind it.
+        const branch = (x: number) =>
+          way(ROAD, [
+            [x, 0],
+            [x - 30, 80],
+          ]);
+        const onLand = way(tags, [
+          [-200, 0],
+          [-24, 0],
+          [0, 0],
+        ]);
+        const all = [onLand, bridge(tags), far(tags), branch(0), branch(-24)];
         const [a, b] = [all, [...all].reverse()].map((of) => {
           const { height } = settledOn(of, rough);
           return all.flatMap((feature, i) =>
             [0, 1, 2, 3].map((k) =>
-              height(feature, [-200, 0, 100][i]! + 24 * k + 7),
+              i < 3
+                ? height(feature, [-200, 0, 100][i]! + 24 * k + 7)
+                : height(feature, [0, -24][i - 3]! - 7.5 * k, 20 * k),
             ),
           );
         });

@@ -138,6 +138,6 @@ settles once and hands the same ground to all.
 
 `bridge-decks.test.ts`: the straight line, splits and branches, a missing far
 bank, a hill, unknown ground, stairs, tower pieces, tunnels, what follows a
-deck and what does not, two downloads, two property tests (one line, and a
+deck and what does not, two downloads, three property tests (one line, and a
 branched deck: held at the joints, never under the ground, straight between
-neighbours) and a real bascule bridge.
+neighbours; the ends at the height of the way behind them) and a real bascule bridge.

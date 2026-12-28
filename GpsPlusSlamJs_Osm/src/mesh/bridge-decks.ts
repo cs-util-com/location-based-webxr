@@ -28,7 +28,15 @@ import {
   type Bbox,
 } from "../spatial/clip.js";
 import type { PlanarPoint } from "../spatial/point-in-ring.js";
-import { nodeKey, rampsAt, wallsOf, waysToward } from "./bridge-ramps.js";
+import {
+  heightOnRamp,
+  nearTo,
+  nodeKey,
+  rampsAt,
+  wallsOf,
+  waysByNode,
+  waysToward,
+} from "./bridge-ramps.js";
 import {
   ALONG,
   BRIDGE_REACH_M,
@@ -225,12 +233,13 @@ export function withBridgeDecks<T extends Ground>(
   /** The deck pieces a feature lies on, when only certain ones carry it. */
   const ownLines = (feature: OsmFeature): readonly DeckLine[] | undefined => {
     if (isBridgeOutline(feature)) return linesOf(feature);
-    const key = featureKey(feature);
-    const deck = lines.get(key) ?? ramps.get(key);
+    const deck = lines.get(featureKey(feature));
     return deck && [deck];
   };
 
   const heightFor = (feature: OsmFeature): HeightAt | undefined => {
+    const ramp = ramps.get(featureKey(feature));
+    if (ramp !== undefined) return heightOnRamp(ramp, { frame, groundHeightM });
     const own = ownLines(feature);
     if (
       own?.length === 0 ||
@@ -262,15 +271,20 @@ export function withBridgeDecks<T extends Ground>(
     const deck = lines.get(key);
     if (deck !== undefined) return stripsOf(deck);
     const ramp = ramps.get(key);
+    if (ramp === undefined) return [];
     // ONLY WHERE IT RISES: the rest of the way lies on the ground.
-    return ramp === undefined
-      ? []
-      : stripsOf(ramp).filter((corners) =>
-          corners.some(
-            ({ height, ...p }) =>
-              height > groundHeightM(frame.toLatLng(p)) + 0.1,
-          ),
-        );
+    const heightAt = heightOnRamp(ramp, { frame, groundHeightM });
+    return stripsOf(ramp).flatMap((corners) => {
+      let rises = false;
+      const on = corners.map((corner) => {
+        const position = frame.toLatLng(corner);
+        const land = groundHeightM(position);
+        const isUp = heightAt(position) > land && corner.height > land;
+        rises ||= isUp && corner.height > land + 0.1;
+        return isUp ? corner : { ...corner, height: land };
+      });
+      return rises ? [on] : [];
+    });
   };
   const wallsFor = (feature: OsmFeature) => {
     const ramp = ramps.get(featureKey(feature));
@@ -485,8 +499,8 @@ export function waysAtBridges(features: Iterable<OsmFeature>): OsmFeature[] {
   const ends = [...at]
     .filter((way) => !carries(way))
     .flatMap(({ geometry }) => geometry.filter(isCarried));
-  for (const way of waysToward(ends, travelled.filter(isTravelled)))
-    at.add(way);
+  const near = waysByNode(travelled.filter(isTravelled), nearTo(ends));
+  for (const way of waysToward(ends, near)) at.add(way);
   return [...at, ...outlines.values()];
 }
 
@@ -541,14 +555,17 @@ export function bridgeWaysBeyond(
   const bridges = [...once.values()].filter(isBridgePart).map(boxed);
   const ways = [...once.values()].filter(isTravelled);
   const onLand = ways.filter((way) => !carries(way));
+  const byNode = waysByNode(ways);
   return (atOwn, isKnown = () => false) => {
     const known = new Set(atOwn.map(featureKey));
     const beyond: OsmFeature[] = [];
     const queue = atOwn.filter(isBridgePart);
     const add = (feature: OsmFeature) => {
-      if (known.has(featureKey(feature))) return;
-      known.add(featureKey(feature));
-      beyond.push(feature);
+      const key = featureKey(feature);
+      if (known.has(key)) return;
+      known.add(key);
+      // NOT WHAT THE CELL HAS itself, on land away from its own bridges.
+      if (!isKnown(key)) beyond.push(feature);
       if (isBridgePart(feature)) queue.push(feature);
     };
     // ALSO THOSE BESIDE IT, whose surface joins it (`bridge-surfaces.ts`).
@@ -558,16 +575,18 @@ export function bridgeWaysBeyond(
       const key = featureKey(way);
       return known.has(key) || isKnown(key);
     });
-    waysToward(nodesAt(own), ways).filter(carries).forEach(add);
+    waysToward(nodesAt(own), byNode).filter(carries).forEach(add);
     for (const { feature, box } of bridges) {
       if (near.some((one) => bboxesIntersect(one.box, box))) add(feature);
     }
-    // A `for ... of` over an array also visits what is pushed on the way.
-    for (const feature of queue) {
-      for (const key of jointsOf(feature)) at.get(key)?.forEach(add);
+    // AND WHAT RISES BEHIND THEM (`bridge-ramps.ts`), which can lead to
+    // another bridge.
+    for (let read = 0; read < queue.length;) {
+      const more = queue.slice(read);
+      read = queue.length;
+      for (const key of more.flatMap(jointsOf)) at.get(key)?.forEach(add);
+      waysToward(nodesAt(more), byNode).forEach(add);
     }
-    // AND WHAT RISES BEHIND THEM (`bridge-ramps.ts`).
-    waysToward(nodesAt(queue), ways).forEach(add);
     return beyond;
   };
 }

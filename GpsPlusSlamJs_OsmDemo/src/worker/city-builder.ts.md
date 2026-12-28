@@ -84,9 +84,9 @@ repaint of the ground and the squares at the cells' edges.
     again. Without any, or with the markings off, the key is `"none"`.
   - A failure is named once and tried again by a refresh, like the paint's.
 - **What other cells know of a bridge is kept** until a cell or a version
-  changes, for every request makes a plan. Found again each time it took 0.4 to
-  1.2 s for thirteen dense cells; kept, a plan takes under 1 ms, and an arrival
-  30 to 140 ms once.
+  changes, for every request makes a plan. Kept, a plan takes under 1 ms. An
+  arrival finds it anew once: 0.13 to 0.5 s for the seven cells of a dense city,
+  0.7 to 0.9 s for thirteen dense cells.
 - **A bridge between two cells is settled from both.** A cell gets the bridge
   ways the planned cells know of its bridges (`bridgeWaysBeyond`), also those that run beside them, so the deck
   is level while the far bank is missing and is built again when it arrives. A

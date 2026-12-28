@@ -19,6 +19,8 @@ import {
 import { metresToDegrees } from "../spatial/clip.js";
 import {
   directionAt,
+  heightOn,
+  nearestOn,
   type BridgeSurface,
   type Deck,
   type DeckPoint,
@@ -93,19 +95,40 @@ export interface Ramp {
   readonly points: readonly DeckPoint[];
 }
 
-/**
- * The ways by the nodes they pass, for the nodes that a ramp from one of the
- * `joints` can reach: a key for every node of a city would cost more than all
- * the rest here.
- */
-function waysByNode(
+/** The ways by the nodes they pass, each with the index of the node in it. */
+type WaysAtNodes = ReadonlyMap<
+  string,
+  readonly (readonly [way: Way, index: number])[]
+>;
+
+/** For the nodes that `isNear` lets pass. */
+export function waysByNode(
   ways: readonly Way[],
-  joints: readonly LatLng[],
-  reachM: number,
-): Map<string, [way: Way, index: number][]> {
+  isNear: (p: LatLng) => boolean = () => true,
+): WaysAtNodes {
   const at = new Map<string, [Way, number][]>();
+  for (const way of ways) {
+    way.geometry.forEach((position, i) => {
+      if (!isNear(position)) return;
+      const key = nodeKey(position);
+      const there = at.get(key);
+      if (there === undefined) at.set(key, [[way, i]]);
+      else there.push([way, i]);
+    });
+  }
+  return at;
+}
+
+/**
+ * Whether a node can be within `reachM` of one of the `joints`: a key for
+ * every node of a city would cost more than all the rest here.
+ */
+export function nearTo(
+  joints: readonly LatLng[],
+  reachM = RAMP_REACH_M,
+): (p: LatLng) => boolean {
   const [first] = joints;
-  if (first === undefined) return at;
+  if (first === undefined) return () => false;
   const { lat, lng } = metresToDegrees(first.lat, reachM);
   const near = new Set<number>();
   const squareOf = (p: LatLng, down = 0, left = 0): number =>
@@ -116,16 +139,7 @@ function waysByNode(
       for (const left of [-1, 0, 1]) near.add(squareOf(joint, down, left));
     }
   }
-  for (const way of ways) {
-    way.geometry.forEach((position, i) => {
-      if (!near.has(squareOf(position))) return;
-      const key = nodeKey(position);
-      const there = at.get(key);
-      if (there === undefined) at.set(key, [[way, i]]);
-      else there.push([way, i]);
-    });
-  }
-  return at;
+  return (p) => near.has(squareOf(p));
 }
 
 /** The places on land within `SOURCE_REACH_M` along the ways, and `ends`. */
@@ -162,7 +176,7 @@ export function rampsAt(
   { frame, groundHeightM }: { frame: EnuFrame; groundHeightM: HeightAt },
 ): { readonly leastAt: (p: LatLng) => number; readonly ramps: Ramp[] } {
   // TWICE THE REACH: a ramp cut off there would end in a step.
-  const at = waysByNode(ways, joints, 2 * RAMP_REACH_M);
+  const at = waysByNode(ways, nearTo(joints, 2 * RAMP_REACH_M));
   const nodes = new Map<string, Place>();
   /** The nodes whose ways are not read yet. */
   const closed = new Map<Place, string>();
@@ -261,15 +275,14 @@ export function rampsAt(
   };
 }
 
-/** The ways within `RAMP_REACH_M` along the ways from the `joints`. */
-export function waysToward(
-  joints: readonly LatLng[],
-  ways: readonly Way[],
-): Way[] {
+/**
+ * The ways within `RAMP_REACH_M` along the ways from the `joints`, among those
+ * `at` holds, at least at the nodes that `nearTo` lets pass.
+ */
+export function waysToward(joints: readonly LatLng[], at: WaysAtNodes): Way[] {
   const [first] = joints;
   if (first === undefined) return [];
   const frame = enuFrameAt(first);
-  const at = waysByNode(ways, joints, RAMP_REACH_M);
   const found = new Set<Way>();
   const away = new Map(joints.map((joint) => [nodeKey(joint), 0]));
   const queue = [...away.keys()];
@@ -298,6 +311,27 @@ export function waysToward(
   return [...found];
 }
 
+/**
+ * The height a raised way gives its own things. ONLY WHERE IT RISES: elsewhere
+ * its edges follow the ground, as those of every other way on land.
+ */
+export function heightOnRamp(
+  ramp: Deck,
+  { frame, groundHeightM }: { frame: EnuFrame; groundHeightM: HeightAt },
+): HeightAt {
+  const riseAt = ({ p, height }: DeckPoint): number =>
+    height - groundHeightM(frame.toLatLng(p));
+  return (position) => {
+    const ground = groundHeightM(position);
+    const near = nearestOn([ramp], frame.toEnu(position), Infinity);
+    if (near === undefined) return ground;
+    const [a, b] = near.segment.map(riseAt) as [number, number];
+    return a + (b - a) * near.t > LEAST_RISE_M
+      ? Math.max(ground, heightOn(near))
+      : ground;
+  };
+}
+
 /** The four corners of an upright wall, its outer side to the right of a → b. */
 type Wall = readonly [DeckCorner, DeckCorner, DeckCorner, DeckCorner];
 
@@ -324,7 +358,7 @@ export function wallsOf(
     const ground = groundHeightM(frame.toLatLng(edge));
     const foot = Math.min(ground, height) - WALL_SINK_M;
     return [
-      { ...edge, height },
+      { ...edge, height: rises[i] ? height : ground },
       { ...edge, height: foot },
     ];
   };
