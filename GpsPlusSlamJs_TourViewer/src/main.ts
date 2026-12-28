@@ -750,7 +750,11 @@ const setup = wireCreatorSetup({
     sizeOfferKeep: element("size-offer-keep"),
     // Editing placed objects (authoring plan 2026-09-28-0953 M4).
     objectList,
-    stationChip: element("creator-station"),
+    stationLine: {
+      line: element("creator-station"),
+      words: element("creator-station-words"),
+      edit: element<HTMLButtonElement>("creator-station-edit"),
+    },
     scanCard: {
       root: element("scan-card"),
       title: element("scan-card-title"),
@@ -765,6 +769,7 @@ const setup = wireCreatorSetup({
     loader: createArEditLoader(),
     root: element("ar-root"),
     outcome: [objectList.note, element("setup-undo")],
+    search: location.search,
   },
 });
 hooks.renderAuthorReadout = setup.renderAuthorReadout;
@@ -780,6 +785,7 @@ window.addEventListener("beforeunload", (event) => {
 hooks.beginAuthorVisit = setup.beginAuthorVisit;
 hooks.endAuthorVisit = setup.endAuthorVisit;
 hooks.selectInView = setup.selectInView;
+hooks.tickGestures = setup.tickGestures;
 hooks.finishFromAr = () => setup.finishNow();
 
 // The recording's controls: a `?debug=1` creator's or visitor's (M1b;

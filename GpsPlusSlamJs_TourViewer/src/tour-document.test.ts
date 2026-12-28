@@ -1683,6 +1683,19 @@ describe("tour document: a placed 3D model rides along unchanged", () => {
   });
 });
 
+describe("documentObjects per state", () => {
+  // Why: in AR the selected item is looked up several times in every frame,
+  // and building the list takes longer the more items the tour has.
+  it("answers the same state with the same list, and a new state with its own", () => {
+    const state = open();
+    const first = documentObjects(state);
+    expect(first.length).toBeGreaterThan(0);
+    expect(documentObjects(state)).toBe(first);
+    const saved = save(state);
+    expect(documentObjects(saved)).not.toBe(first);
+  });
+});
+
 describe("manifestToWrite per state", () => {
   // Why: the tree's drag asks for the manifest on every hover, several
   // times, and a hover must stay well under a frame. Measured in the

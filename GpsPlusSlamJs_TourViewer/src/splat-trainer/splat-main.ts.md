@@ -13,9 +13,13 @@ graphics card.
   `runProfile` of the address and the device (`isHandheld`).
 - By default - the GPU trainer (`gpu-trainer.ts`): the real probe,
   photos read with `readRecordingPhotos`, one worker per stretch started
-  by `spawnTrainerWorker` (no Referer reaches the CDN).
+  by `trainerWorkerSpawner` (no Referer reaches the CDN).
 - `?trainer=practice` - the practice trainer on the window's timers, with
   `pace`, `gpu`, `lost`, `memory`, `sharpermemory` and `poor` from the address and painted practice pictures.
+- `positions=exact` with any trainer - a sharper version first corrects the photos'
+  positions: the GPU trainer gets a `lineUp` that imports `photo-poses-spawn.ts` when
+  first needed, the practice trainer shows the stage, the store tells no time that
+  leaves it out, and the log names it among its facts.
 - The reader's progress (`readSplatInputs`'s `onProgress`) reaches the
   store, which shows it as the read bar.
 - No device is refused for what it is: the probe alone decides.

@@ -158,6 +158,80 @@ test("the creator's open station is named and ringed; a pin inside joins it, lea
   await expectWrittenAsTold(page);
 });
 
+test("a tap on the station's line edits its name, description and radius; the ring follows the radius, Undo takes one edit back and the Finish writes the rest", async ({
+  page,
+}) => {
+  // Why this test matters: a radius is right or wrong only where the ground
+  // is, so it is set here, by the ring. Only the composed page shows the
+  // slider, the ring, the line, the Undo and the written tour agree, and that
+  // the sheet about a station lists nothing it holds.
+  await openFixtureTour(page);
+  await enterArAndMeasure(page);
+  await stand(page, 0, 0);
+  const sheet = page.getByTestId("ar-sheet");
+  const radius = async () => (await ring(page))?.radiusM;
+  /** One camera frame where the creator stands: it moves the ring. */
+  const frame = () =>
+    page.evaluate((key) => {
+      /** @type {any} */ (window)[key].emitFrames(1);
+    }, TEST_KEY);
+
+  await page.getByTestId("creator-station-edit").click();
+  await expect(sheet).toBeVisible({ timeout: 20_000 });
+  await expect(sheet).not.toContainText("Fixture pin");
+  await expect(sheet.locator('[data-act="delete"]')).toHaveCount(0);
+  await expect(sheet.locator("[data-field]")).toHaveCount(3);
+
+  await sheet.locator('[data-field="title"]').fill("The harbour");
+  await sheet.locator('[data-field="title"]').blur();
+  await sheet.locator('[data-field="description"]').fill("Where ships land.");
+  await sheet.locator('[data-field="description"]').blur();
+
+  // The finger on the slider: the ring shows it, the tour has it at the end.
+  const slide = (/** @type {string} */ value, /** @type {string[]} */ kinds) =>
+    sheet.locator('input[type="range"]').evaluate(
+      (el, { value, kinds }) => {
+        const slider = /** @type {HTMLInputElement} */ (el);
+        slider.value = value;
+        for (const kind of kinds) {
+          slider.dispatchEvent(new Event(kind, { bubbles: true }));
+        }
+      },
+      { value, kinds },
+    );
+  await slide("40", ["input"]);
+  await frame();
+  expect(await radius()).toBeCloseTo(40, 6);
+  await slide("60", ["input", "change"]);
+  await frame();
+  expect(await radius()).toBeCloseTo(60, 6);
+
+  // The radius taken back: the ring is at the station's own again.
+  await page.getByTestId("setup-undo").click();
+  await expect(page.getByTestId("object-list-note")).toContainText("Undone");
+  await frame();
+  expect(await radius()).toBeCloseTo(25, 6);
+  await expect(sheet.locator('[data-field="title"]')).toHaveValue(
+    "The harbour",
+  );
+
+  await sheet.locator('[data-act="close"]').click();
+  await expect(sheet).toBeHidden();
+  await frame();
+  await expect(page.getByTestId("creator-station")).toHaveText(
+    "In The harbour - what you place here joins it.",
+  );
+  await expect(page.getByTestId("setup-pin")).toBeVisible();
+
+  await finishAndDownload(page, 0);
+  const { manifest } = await downloadedZip(page, 0);
+  expect(manifest.stations[0]).toMatchObject({
+    title: "The harbour",
+    description: "Where ships land.",
+    foundRadiusM: 25,
+  });
+});
+
 test("'New station here' makes the next pin start its own station within the radius; the Finish writes it apart (D8)", async ({
   page,
 }) => {

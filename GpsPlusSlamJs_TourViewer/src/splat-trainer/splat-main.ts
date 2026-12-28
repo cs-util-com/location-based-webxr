@@ -45,7 +45,7 @@ import type { GpuLike } from "./trainer-adapter.js";
 import { runProfile, trainerChoiceFrom } from "./trainer-choice.js";
 import { isHandheld } from "./trainer-device.js";
 import { stepGainOf } from "./sharper-settings.js";
-import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
+import { trainerWorkerSpawner } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
 import { createTrainerPageStore } from "./trainer-page-store.js";
 import { offerWalk, pageName, viewerLinks } from "../splat-viewer/hand-over.js";
@@ -103,6 +103,7 @@ if (root !== null) {
   });
   const profile = runProfile(choice, handheld);
   const { settings } = profile;
+  const linesUp = choice.exactPositions === true;
   const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
   const adapter =
     choice.trainer === "practice"
@@ -113,15 +114,25 @@ if (root !== null) {
           lostStretch: choice.lost,
           memoryStretch: choice.memory,
           sharperMemoryStretch: choice.sharperMemory,
+          linesUp,
           ...(choice.poor ? { script: POOR_PRACTICE_SCRIPT } : {}),
           picture: practicePictures(document, paper),
         })
       : createGpuTrainer({
           gpu,
           readPhotos: readRecordingPhotos,
-          spawn: spawnTrainerWorker,
+          spawn: trainerWorkerSpawner(),
           timer,
           settings,
+          // Its code and the calculation's are fetched when first needed.
+          ...(linesUp
+            ? {
+                lineUp: () =>
+                  import("./photo-poses-spawn.js").then((m) =>
+                    m.lineUpPhotos(handheld),
+                  ),
+              }
+            : {}),
         });
   const log = createRunLog({
     storage: pageStorage(),
@@ -148,6 +159,7 @@ if (root !== null) {
   const controller = createTrainerPageStore({
     adapter: real ? recorder.trainer(adapter) : adapter,
     handheld,
+    linesUp,
     read: real ? recorder.reader(read) : read,
     plan: real ? recorder.planner(plan) : plan,
     stepGain: (stretch) => stepGainOf(stretch, settings),
@@ -183,6 +195,8 @@ if (root !== null) {
   void controller.probe();
   if (real) {
     log.fact(settingsText(profile.name, settings));
+    if (linesUp)
+      log.fact("positions: corrected before a sharper version trains");
     logDevice(log);
   }
   // A computer that goes to sleep stops the training as a dark phone does.

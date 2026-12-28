@@ -172,6 +172,21 @@ it("says that a try has less memory, and with how many photos", async () => {
   );
 });
 
+// Why: how far the sharpness can be trusted depends on how many held-out
+// photos it was measured on.
+it("counts the held-out photos a try with fewer photos really checks on", async () => {
+  const t = setup();
+  await train(t, () => FINISHED, {
+    ...request({
+      train: Array.from({ length: 300 }, (_, i) => i),
+      holdouts: Array.from({ length: 43 }, (_, i) => 300 + i),
+    }),
+    attempt: 2,
+    lessMemory: true,
+  });
+  expect(t.log.text()).toContain("150 photos to train on, 21 held out,");
+});
+
 describe("a sharper version's lines", () => {
   // Why: both versions of a stretch stand in one log, and only the lines tell
   // which of them ran out of time, and what it was given.
@@ -514,5 +529,83 @@ describe("the save's lines", () => {
     expect(t.log.text()).toContain("saving failed, 2.0 KB: disk full");
     t.recorder.saving({ kind: "cancelled" });
     expect(t.log.text()).toContain("saving cancelled");
+  });
+});
+
+/**
+ * Why these tests matter: whether corrected positions help is judged from
+ * splats and their logs. A log that does not say which positions a splat was
+ * trained on, and why, makes the comparison worthless.
+ */
+describe("the line about the photos' positions", () => {
+  const said = async (...notes: RunNote[]) => {
+    const t = setup();
+    await train(
+      t,
+      (note, stage) => {
+        stage("lining-up");
+        for (const n of notes) note(n);
+        return FINISHED;
+      },
+      { ...request(), version: "sharper" },
+    );
+    return t.log.text();
+  };
+  const report = {
+    webAssembly: true,
+    seconds: { reading: 3, points: 30.04, matching: 9, solving: 4, placing: 1 },
+    pull: { cm: 1, degrees: 0.1 },
+    keptPoints: {
+      observations: 9,
+      recorded: { median: 2, p90: 3 },
+      corrected: { median: 1, p90: 2 },
+    },
+    steps: {
+      cm: { median: 0.52, p90: 1.2, largest: 6 },
+      degrees: { median: 0.05, p90: 0.21, largest: 0.4 },
+    },
+  };
+
+  it("says that they were corrected, how, and by how much", async () => {
+    expect(
+      await said({
+        kind: "lined-up",
+        used: true,
+        why: null,
+        seconds: 47.3,
+        photos: 343,
+        carried: 5,
+        heldOutLeft: 2,
+        report,
+        lens: { fx: 500, fy: 501, cx: 205.2, cy: 479.6, k: 0.0512, k2: -0.02 },
+      }),
+    ).toContain(
+      "stretch 1 sharper: positions corrected in 47.3 s: 338 of 343 photos linked, 5 carried along, 2 of them held out and not checked on; WebAssembly yes; reading 3.0 s, points 30.0 s, matching 9.0 s, solving 4.0 s, placing 1.0 s; neighbours moved by 0.5 cm and 0.05 degrees in the middle, 1.2 cm and 0.21 degrees at nine in ten, 6.0 cm and 0.40 degrees at most; lens fx 500.0, fy 501.0, cx 205.2, cy 479.6, k 0.0512, k2 -0.0200",
+    );
+  });
+
+  it("says why they were not, without a file's name", async () => {
+    const text = await said(
+      {
+        kind: "lined-up",
+        used: false,
+        why: `failed (${ENTRY} did not decode)`,
+        seconds: 2,
+        photos: 343,
+        carried: 0,
+        heldOutLeft: 0,
+        report: { ...report, webAssembly: false, steps: null },
+        lens: null,
+      },
+      { kind: "positions-dropped", reason: "photos in another form" },
+    );
+    expect(text).toContain(
+      "positions not corrected, trained on the recorded ones, after 2.0 s: failed ([file] did not decode); WebAssembly no; reading",
+    );
+    expect(text).not.toContain("neighbours");
+    expect(text).toContain(
+      "corrected positions let go of, trained on the recorded ones: photos in another form",
+    );
+    expect(text).not.toMatch(/private/);
   });
 });

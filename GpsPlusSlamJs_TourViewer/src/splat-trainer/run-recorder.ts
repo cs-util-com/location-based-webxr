@@ -13,6 +13,7 @@ import { formatFileSize } from "gps-plus-slam-app-framework/utils/format-file-si
 
 import type { RunGuardNote } from "../run-guard.js";
 import type { TrainingEnd } from "./during-training.js";
+import { trainedOn } from "./gpu-trainer.js";
 import {
   type ReadProgress,
   SEVERAL_RECORDINGS,
@@ -20,6 +21,7 @@ import {
 } from "./recording-reader.js";
 import type { LogLine, RunLog } from "./run-log.js";
 import type {
+  LinedUpNote,
   RunNote,
   TrainerAdapter,
   TrainOutcome,
@@ -110,6 +112,7 @@ function speedRow(startMs: number) {
 
 const STAGE: Readonly<Record<TrainStage, string>> = {
   loading: "loading",
+  "lining-up": "lining up the photos",
   preparing: "preparing the graphics card",
   training: "training",
   checking: "checking",
@@ -123,6 +126,36 @@ const ENDED: Readonly<Record<TrainOutcome, string>> = {
   cancelled: "was stopped",
 };
 
+/** What became of lining up the photos: used or not and why, WebAssembly, the
+ *  seconds of each part, the photos, how far neighbours moved, the lens. */
+function linedUpText(n: LinedUpNote, plain: (text: string) => string): string {
+  const parts = [
+    n.used
+      ? `positions corrected in ${seconds(n.seconds)}: ${String(n.photos - n.carried)} of ${String(n.photos)} photos linked, ${String(n.carried)} carried along, ${String(n.heldOutLeft)} of them held out and not checked on`
+      : `positions not corrected, trained on the recorded ones, after ${seconds(n.seconds)}: ${plain(n.why ?? "no reason given")}`,
+  ];
+  const { report, lens } = n;
+  if (report !== null) {
+    const s = report.seconds;
+    parts.push(
+      `WebAssembly ${report.webAssembly ? "yes" : "no"}`,
+      `reading ${seconds(s.reading)}, points ${seconds(s.points)}, matching ${seconds(s.matching)}, solving ${seconds(s.solving)}, placing ${seconds(s.placing)}`,
+    );
+    if (report.steps !== null) {
+      const { cm, degrees } = report.steps;
+      parts.push(
+        `neighbours moved by ${cm.median.toFixed(1)} cm and ${degrees.median.toFixed(2)} degrees in the middle, ${cm.p90.toFixed(1)} cm and ${degrees.p90.toFixed(2)} degrees at nine in ten, ${cm.largest.toFixed(1)} cm and ${degrees.largest.toFixed(2)} degrees at most`,
+      );
+    }
+  }
+  if (lens !== null) {
+    parts.push(
+      `lens fx ${lens.fx.toFixed(1)}, fy ${lens.fy.toFixed(1)}, cx ${lens.cx.toFixed(1)}, cy ${lens.cy.toFixed(1)}, k ${lens.k.toFixed(4)}, k2 ${lens.k2.toFixed(4)}`,
+    );
+  }
+  return parts.join("; ");
+}
+
 /** One stretch's lines: what it trains on, how it gets there, its speed,
  *  and how it ended. */
 function recordStretch(
@@ -133,12 +166,12 @@ function recordStretch(
 ) {
   const settings = runSettings(request, versions);
   const w = request.window;
-  const { holdouts } = w.window;
   const could = w.window.train.length + (w.window.leftOut ?? 0);
-  const train = Math.min(w.window.train.length, settings.maxFrames);
+  const used = trainedOn(w, settings.maxFrames).window;
+  const train = used.train.length;
   const name = `stretch ${String(w.index + 1)}${request.version === "sharper" ? " sharper" : ""}`;
   log.line(
-    `${name}, try ${String(request.attempt)}${request.lessMemory === true ? " with less memory" : ""}: ${String(Math.round(w.toM - w.fromM))} m, ${String(train)} photos to train on, ${String(holdouts.length)} held out, ${String(could - train)} left out; time limit ${String(settings.deadlineS * request.timeScale)} s`,
+    `${name}, try ${String(request.attempt)}${request.lessMemory === true ? " with less memory" : ""}: ${String(Math.round(w.toM - w.fromM))} m, ${String(train)} photos to train on, ${String(used.holdouts.length)} held out, ${String(could - train)} left out; time limit ${String(settings.deadlineS * request.timeScale)} s`,
   );
   const steps: string[] = [];
   let stage: TrainStage | null = "loading";
@@ -189,6 +222,14 @@ function recordStretch(
           `the card holds only ${String(n.train)} photos to train on and ${String(n.heldOut)} held out`,
         );
         return showWay();
+      case "lined-up":
+        log.line(`${name}: ${linedUpText(n, plain)}`);
+        return;
+      case "positions-dropped":
+        log.line(
+          `${name}: corrected positions let go of, trained on the recorded ones: ${plain(n.reason)}`,
+        );
+        return;
       case "library":
         steps.push(`library loaded ${seconds(n.seconds)}`);
         return showWay();

@@ -12,7 +12,8 @@ trains it in a worker running Splat.js, so the page stays responsive.
 - `WorkerLike` - the parts of a `Worker` it uses (`postMessage`,
   `terminate`, `onmessage`, `onerror`).
 - `GpuTrainerDeps` - `{ gpu, readPhotos(recording, entries), spawn(),
-timer: { now }, settings? }`.
+timer: { now }, settings?, lineUp? }`. `lineUp()` loads what corrects the photos'
+  positions (`line-up.ts`); absent, nothing does.
 - `createGpuTrainer(deps) -> TrainerAdapter`.
 - Internal, not exported: `cardFit(photos, width, height, limits,
 settings) -> { budgetBytes, holds } | null` - the card's memory
@@ -25,6 +26,9 @@ settings) -> { budgetBytes, holds } | null` - the card's memory
   the larger of the settings' `minShortSidePx` and Splat.js's own floor
   (`SPLAT_JS_MIN_TRAIN_DIM` on the longer side), since the library never
   shrinks a photo below that.
+- `trainedOn(window, most) -> PlannedWindow` - the window with at most `most`
+  photos to train on, its held-out ones thinned in the same share; the run log
+  counts with it too.
 - `judgeGpuRun(result, { goodHeldOutDb, weakHeldOutDb }) -> WindowJudgement`.
 
 ## Behaviour
@@ -57,6 +61,14 @@ false`), then one fresh worker per stretch, sent
 - A second try with `lessMemory` trains on at most 150 photos, and gets half
   of the photo memory the settings and the card allow together, also on a card
   that does not tell its limits.
+- **Corrected positions, with `lineUp` and for a sharper version only:** once the
+  photos are read, the pose worker lines them up (stage `lining-up`, no time left
+  told), ends, and then the training worker starts, with the recorded job and beside it
+  the corrected one. Used or not, a `lined-up` note says so. Whatever goes wrong there,
+  a `lineUp` that does not load included, trains the recorded job: a stretch never
+  fails for it. A second try takes the same way with its fewer photos. The bar gives
+  this stage `LINE_UP_SHARE` and the training the rest. A first version, and every
+  version without `lineUp`, sends the same message as if this did not exist.
 - `onNote` gets the seconds the photos took to read and every note of the
   worker, none after a stop.
 - Stop: an abort ends the worker at once and the stretch as `cancelled`
@@ -102,7 +114,7 @@ false`), then one fresh worker per stretch, sent
 
 ## Tests
 
-`gpu-trainer.test.ts` with a hand-driven fake worker and timer, on the
+`line-up.test.ts` for the corrected positions. `gpu-trainer.test.ts` with a hand-driven fake worker and timer, on the
 synthetic recording: a stretch trained with its photos in job order, a
 stop ending the worker at once, a stop before the start, a lost device
 and a deadline passed on, a refused library (its detail and

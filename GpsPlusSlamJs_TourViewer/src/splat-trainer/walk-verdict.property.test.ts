@@ -14,14 +14,16 @@ it("puts the walk between its worst and its best piece", () => {
   const measured = fc.record({
     db: fc.double({ min: 5, max: 40, noNaN: true }),
     holdouts: fc.integer({ min: 0, max: 60 }),
+    late: fc.boolean(),
   });
   fc.assert(
     fc.property(fc.array(measured, { minLength: 1, maxLength: 8 }), (all) => {
-      const pieces = all.map(({ db, holdouts }, n): WalkPiece => {
-        const verdict = db >= 20 ? "good" : db >= 16 ? "weak" : "poor";
+      const pieces = all.map(({ db, holdouts, late }, n): WalkPiece => {
+        // One cut off by its time limit is weak at best.
+        const verdict = db >= 20 && !late ? "good" : db >= 16 ? "weak" : "poor";
         return {
           status: "done",
-          outcome: "finished",
+          outcome: late ? "deadline" : "finished",
           fromM: n,
           toM: n + 1,
           holdouts,

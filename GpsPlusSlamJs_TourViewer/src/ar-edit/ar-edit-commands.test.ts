@@ -205,17 +205,16 @@ describe("a written edit", () => {
 
 describe("the Undo of an edit", () => {
   // Why: the sheet covers most of the scene, and a chip or a switch is hit
-  // by accident. Each edit of an item can be taken back, by the name the
-  // desktop's Undo gives it. A station's edit is not offered: no page
-  // edits one through here yet.
-  it("is offered for every edit of an item, and not for a station's", () => {
+  // by accident. Each edit can be taken back, by the name the desktop's Undo
+  // gives it.
+  it("is offered for every edit", () => {
     const targets = NAMES.map((name) => {
       const offers: UndoOffer[] = [];
       WRITES[name](harness({ offers }).commands);
       return [name, ...offers.map((o) => o.target)];
     });
     expect(targets).toEqual([
-      ["station"],
+      ["station", 'the change of "The town gate"'],
       ["text", 'the text of "North gate"'],
       ["block", 'the title of "The tower"'],
       ["view", 'the view of "The wall"'],
@@ -245,6 +244,47 @@ describe("the Undo of an edit", () => {
       };
       expect(before, name).toContainEqual(payload.after);
     }
+  });
+
+  // Why: a replay applies what the log holds, so the way back has to name
+  // each field the edit changed with what stood there, an absent one too.
+  it.each([
+    [{ title: "The harbour" }, { title: "The town gate" }],
+    [{ title: null }, { title: "The town gate" }],
+    [{ description: "By the water." }, { description: null }],
+    [{ foundRadiusM: 40 }, { foundRadiusM: 25 }],
+  ])("puts a station's %o back, and logs the way back", async (edit, back) => {
+    const offers: UndoOffer[] = [];
+    const h = harness({ offers });
+    const before = h.tour.state().stations;
+    expect(h.commands.station(STORY_STATION, edit)).toBe("written");
+    await settled();
+    expect(h.tour.state().stations).not.toEqual(before);
+    await expect(offers[0]!.run(false)).resolves.toBe(true);
+    expect(h.tour.state().stations).toEqual(before);
+    expect(h.logged.map((a) => a.type)).toEqual([
+      "tourAuthoring/stationEdited",
+      "tourAuthoring/stationEdited",
+    ]);
+    expect(h.logged[1]!.payload).toMatchObject({
+      stationId: STORY_STATION,
+      edit: back,
+      arVisitIndex: 3,
+      surface: "ar",
+    });
+    expect(h.reports.at(-1)!.text).toBe(`Undone: ${offers[0]!.target}.`);
+  });
+
+  it("is not offered for a text of a station's story", () => {
+    // Why this test matters: the log's way back holds the station's own
+    // fields only, so this Undo would leave a replay with the edit.
+    const offers: UndoOffer[] = [];
+    harness({ offers }).commands.block(
+      "story-shortText",
+      "caption",
+      "Good day",
+    );
+    expect(offers).toEqual([]);
   });
 
   it("is not offered for a size that is the item's already", () => {

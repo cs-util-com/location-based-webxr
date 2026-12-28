@@ -1,7 +1,7 @@
 /**
  * PNG chunk reading and writing, enough to carry a character record inside
- * its picture: read the chunk list and header, find or add a `tEXt` chunk or
- * one of a private type.
+ * its picture: read the chunk list and header, find or add a `tEXt` chunk,
+ * take chunks of one type out.
  * No pixel decoding; the browser decodes the picture.
  */
 
@@ -169,24 +169,6 @@ function rewritten(
     at += p.length;
   }
   return out;
-}
-
-/** Ancillary, private, and copied by editors that do not know it. */
-const PRIVATE = /^[a-z]{2}[A-Z][a-z]$/;
-
-/**
- * A copy of the PNG with `data` in a chunk of the private `type`, in place of
- * an earlier one. A viewer that does not know the type passes over it.
- */
-export function withDataChunk(
-  bytes: Uint8Array,
-  type: string,
-  data: Uint8Array,
-): Uint8Array {
-  if (!PRIVATE.test(type)) {
-    throw new RangeError("a private PNG chunk is named like abCd");
-  }
-  return rewritten(bytes, (c) => c.type === type, chunkOf(type, data));
 }
 
 /** A copy of the PNG without its chunks of `type`. */

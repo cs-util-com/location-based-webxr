@@ -27,6 +27,7 @@ import {
   wireCreatorStations,
   type ArStation,
 } from "./creator-stations.js";
+import type { CreatorStationSheet } from "./creator-selection-slice.js";
 import { STATION_RING_NAME } from "./station-ring.js";
 
 /**
@@ -320,6 +321,38 @@ describe("reticleNueOf", () => {
 });
 
 describe("wireCreatorStations", () => {
+  /** The line's elements, and what it reads as a whole. */
+  function lineOf() {
+    let press: () => void = () => undefined;
+    const dom = {
+      line: { hidden: true },
+      words: { textContent: "", hidden: true },
+      edit: {
+        textContent: "",
+        hidden: true,
+        disabled: false,
+        addEventListener: (_type: string, handler: unknown) => {
+          press = handler as () => void;
+        },
+        press: () => {
+          press();
+        },
+      },
+    };
+    const chip = {
+      get hidden() {
+        return dom.line.hidden;
+      },
+      get textContent() {
+        return [dom.words, dom.edit]
+          .filter((part) => !part.hidden)
+          .map((part) => part.textContent)
+          .join("|");
+      },
+    };
+    return { dom, chip };
+  }
+
   function harness(options: { radiusM?: number; opened?: TourManifest } = {}) {
     const scene = new Group();
     // The page's tour document, changed as the creator changes it (a
@@ -330,13 +363,18 @@ describe("wireCreatorStations", () => {
       options.opened ??
         withRadius(tourOf([pin("gate", 0, 0)]), options.radiusM),
     );
-    const chip = { textContent: "", hidden: true };
+    const line = lineOf();
+    const { chip } = line;
+    const edits: string[] = [];
+    let sheet: CreatorStationSheet | null = null;
     let creator: [number, number, number] | null = [5, 401.5, 0];
     let reticle: [number, number, number] | null = null;
     let sceneNow: Group | null = scene;
     const stations = wireCreatorStations({
       tour,
-      dom: { chip },
+      dom: line.dom,
+      edit: (id) => edits.push(id),
+      sheet: () => sheet,
       creatorNue: () => creator,
       reticleNue: () => reticle,
       zero: () => zero,
@@ -349,6 +387,13 @@ describe("wireCreatorStations", () => {
       store,
       tour,
       chip,
+      button: line.dom.edit,
+      edits,
+      /** The sheet about a station as the page's store has it. */
+      setSheet: (to: CreatorStationSheet | null) => {
+        sheet = to;
+        stations.tick();
+      },
       stations,
       ring,
       stand: (north: number, east: number, up = 401.5) => {
@@ -389,11 +434,11 @@ describe("wireCreatorStations", () => {
       })),
     };
     let state: TourDocumentState = broken;
-    const chip = { textContent: "", hidden: true };
+    const { dom, chip } = lineOf();
     const said: string[] = [];
     const stations = wireCreatorStations({
       tour: { manifest: () => tour.manifest(), state: () => state },
-      dom: { chip },
+      dom,
       creatorNue: () => [5, 401.5, 0],
       zero: () => zero,
       scene: () => scene,
@@ -431,6 +476,89 @@ describe("wireCreatorStations", () => {
     const { innerRadius, outerRadius } = (ring!.geometry as RingGeometry)
       .parameters;
     expect((innerRadius + outerRadius) / 2).toBeCloseTo(25, 9);
+  });
+
+  const radiusOf = (ring: Mesh | undefined) => {
+    if (ring === undefined) return null;
+    const { innerRadius, outerRadius } = (ring.geometry as RingGeometry)
+      .parameters;
+    return (innerRadius + outerRadius) / 2;
+  };
+
+  it("is a button that edits the station it names, and plain words when it names none", () => {
+    // Why this test matters: the line is the one way to a station's name,
+    // description and radius in AR. A tap on "No station here" that opened
+    // something would edit a station the creator does not stand in.
+    const h = harness();
+    h.stand(5, 0);
+    expect(h.button).toMatchObject({ hidden: false, disabled: false });
+    h.button.press();
+    const id = h.tour.state().stations[0]!.id;
+    expect(h.edits).toEqual([id]);
+    h.stand(60, 0);
+    expect(h.button.hidden).toBe(true);
+    h.button.press();
+    expect(h.edits).toEqual([id]);
+    h.stand(5, 0);
+    h.tour.armNewStation(true);
+    h.stand(5, 0);
+    expect(h.button.hidden).toBe(true);
+    h.tour.armNewStation(false);
+    h.stand(5, 0);
+    expect(h.button.hidden).toBe(false);
+    h.lose();
+    h.button.press();
+    expect(h.edits).toEqual([id]);
+  });
+
+  it("says that the sheet is on its way until it is there", () => {
+    // Why this test matters: outdoors its code can take seconds. A line that
+    // did not answer the tap would be tapped again and again.
+    const h = harness();
+    h.stand(5, 0);
+    const id = h.tour.state().stations[0]!.id;
+    h.setSheet({ id, sheet: "opening", radiusM: null });
+    expect(h.chip.textContent).toBe("Opening…");
+    expect(h.button.disabled).toBe(true);
+    h.setSheet(null);
+    expect(h.chip.textContent).toMatch(/^In Station 1/);
+    expect(h.button.disabled).toBe(false);
+  });
+
+  it("rings the station the sheet is about at the radius being tried, and at its own again", () => {
+    // Why this test matters: a radius is chosen by where the ring lies on
+    // the ground, also from outside it. One left at a radius that was given
+    // up tells the creator a border the tour does not have.
+    const h = harness();
+    h.stand(60, 0);
+    const id = h.tour.state().stations[0]!.id;
+    expect(h.ring()).toBeUndefined();
+    h.setSheet({ id, sheet: "opening", radiusM: null });
+    expect(h.ring()).toBeUndefined();
+    h.setSheet({ id, sheet: "open", radiusM: null });
+    expect(radiusOf(h.ring())).toBeCloseTo(25, 9);
+    expect(h.ring()!.position.x).toBeCloseTo(0, 6);
+    h.setSheet({ id, sheet: "open", radiusM: 70 });
+    expect(radiusOf(h.ring())).toBeCloseTo(70, 9);
+    h.setSheet({ id, sheet: "open", radiusM: null });
+    expect(radiusOf(h.ring())).toBeCloseTo(25, 9);
+    h.setSheet(null);
+    expect(h.ring()).toBeUndefined();
+  });
+
+  it("follows a radius that was written and taken back", () => {
+    // Why this test matters: Undo stands in the sheet. The ring is how the
+    // creator sees that it worked.
+    const h = harness();
+    h.stand(5, 0);
+    const id = h.tour.state().stations[0]!.id;
+    h.setSheet({ id, sheet: "open", radiusM: null });
+    h.tour.editStation(id, { foundRadiusM: 60 }, "the radius");
+    h.stand(5, 0);
+    expect(radiusOf(h.ring())).toBeCloseTo(60, 9);
+    h.tour.undo();
+    h.stand(5, 0);
+    expect(radiusOf(h.ring())).toBeCloseTo(25, 9);
   });
 
   it("closes the station on leaving its radius: the line says so and the ring goes", () => {

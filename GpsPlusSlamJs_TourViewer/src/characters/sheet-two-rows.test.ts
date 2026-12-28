@@ -7,7 +7,8 @@ import {
   oval,
   rect,
 } from "../test-support/figure-pixels.js";
-import type { RgbaImage } from "./rgba-image.js";
+import { blankImage, type RgbaImage } from "./rgba-image.js";
+import { composeSheet } from "./sheet-align.js";
 import { analyzeSheet } from "./sheet-analyze.js";
 import { extents } from "./sheet-check.js";
 import {
@@ -60,6 +61,19 @@ describe("a sheet of two rows", () => {
     for (const spec of [{ rowGap: 0.08, raisedBy: 0.12 }, { rowGap: 0.2 }]) {
       expect(drawings(quick({ ...build, ...spec }))).toEqual(EIGHT);
     }
+  });
+
+  // Why this test matters: a saved character is a picture of two rows, and
+  // somebody will bring it to the maker as one. All its figures stand on one
+  // line there and are as tall as each other, more even than any sheet.
+  it.each(BUILDS)("may be the picture of a saved character: %s", (_, build) => {
+    const made = quick({ ...build, rowGap: 0.35, raisedBy: 0.12 });
+    const rows = [made.frames, made.bottom!.frames].map(composeSheet);
+    const tall = blankImage(512, 512);
+    tall.data.set(rows[0]!.data);
+    tall.data.set(rows[1]!.data, rows[0]!.data.length);
+    const again = analyzeSheet(tall, { ...S, cellW: 128, cellH: 256 });
+    expect(drawings(again)).toEqual(EIGHT);
   });
 
   it("may have a lower row that is drawn smaller", () => {
@@ -196,30 +210,38 @@ describe("the frames of the lower row", () => {
     }
   });
 
-  // Why this test matters: where the head sits on the shoulders and an arm goes
-  // up beside it no neck is seen, and the weapon is taken for the crown.
-  it("are as tall when the raised arm hides the neck", () => {
-    const [w, h, tall] = [1536, 1024, 420];
+  /** Heads on the shoulders, and an arm that goes up beside the raised one,
+   *  so that no neck is seen there. That one is `size` of the others, and its
+   *  staff reaches `over` of its height above its crown. */
+  const armAtTheNeck = (size: number, over: number): RgbaImage => {
+    const [w, h, usual] = [1536, 1024, 420];
     /** With the line that is drawn round it. */
     const box = (x: number, y: number, wide: number, high: number) =>
       rect(x - 2.5, y - 2.5, wide + 5, high + 5);
     const shapes = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => {
       const x = ((k % 4) + 0.5) * (w / 4);
       const y = k < 4 ? 450 : 990;
-      const up = k === 6 ? 0.275 * tall : 0;
+      const by = k === 6 ? size : 1;
+      const tall = usual * by;
+      const up = k === 6 ? (over + 0.2) * tall : 0;
       const head = 0.16 * tall + 2.5;
       return [
         oval(x, y - 0.84 * tall, head, head),
-        box(x - 62, y - 0.7 * tall, 124, 0.42 * tall),
-        box(x - 44, y - 0.3 * tall, 36, 0.3 * tall),
-        box(x + 8, y - 0.3 * tall, 36, 0.3 * tall),
-        box(x - 102, y - 0.55 * tall - up, 60, 20 + up),
-        box(x - 101, y - 0.8 * tall - up, 10, 0.7 * tall),
+        box(x - 62 * by, y - 0.7 * tall, 124 * by, 0.42 * tall),
+        box(x - 44 * by, y - 0.3 * tall, 36 * by, 0.3 * tall),
+        box(x + 8 * by, y - 0.3 * tall, 36 * by, 0.3 * tall),
+        box(x - 102 * by, y - 0.55 * tall - up, 60 * by, 20 * by + up),
+        box(x - 101 * by, y - 0.8 * tall - up, 10 * by, 0.7 * tall),
       ];
     });
     const { data } = drawn(w, h, shapes);
-    const image = { width: w, height: h, data: new Uint8ClampedArray(data) };
-    const { frames, bottom } = analyzeSheet(image, S);
+    return { width: w, height: h, data: new Uint8ClampedArray(data) };
+  };
+
+  // Why this test matters: where the head sits on the shoulders and an arm goes
+  // up beside it no neck is seen, and the weapon is taken for the crown.
+  it("are as tall when the raised arm hides the neck", () => {
+    const { frames, bottom } = analyzeSheet(armAtTheNeck(1, 0.075), S);
     // Its legs are as long as those of the first.
     const widthAt = (frame: RgbaImage, up: number): number => {
       const y = Math.round(S.cellH * 0.96 - up * heightOf(frames[0]!));
@@ -229,6 +251,31 @@ describe("the frames of the lower row", () => {
     const legs = widthAt(frames[0]!, 0.05);
     const raised = widthAt(bottom!.frames[2]!, 0.05) / bottom!.sizes[2]!;
     expect(Math.abs(raised / legs - 1)).toBeLessThan(0.03);
+  });
+
+  // Why this test matters: a size says how far a drawing was made smaller to
+  // fit its cell, and nothing of how large it was in the sheet. Whoever reads
+  // it as the sheet's own ratio looks for a fault where there is none.
+  it("say with the size only how far one was made smaller to fit", () => {
+    const over = 0.45;
+    const small = { rowGap: 0.55, raisedBy: over, raisedSize: 0.91 };
+    const seen = cut(small);
+    // From head to foot against the first pose, as it stands in its cell.
+    const share = (r: ReturnType<typeof analyzeSheet>, above: number) =>
+      heightOf(r.bottom!.frames[2]!) / (1 + above) / heightOf(r.frames[0]!);
+    expect(seen.bottom!.sizes[2]).toBeLessThan(0.95);
+    // Head and neck are seen: it is made as tall as the first pose.
+    expect(share(seen, over) / seen.bottom!.sizes[2]!).toBeCloseTo(1, 1);
+    // They are not: it stays as much smaller as it was drawn.
+    for (const [size, above] of [
+      [0.95, 0.16],
+      [0.91, 0.2],
+    ] as const) {
+      const hidden = analyzeSheet(armAtTheNeck(size, above), S);
+      expect(hidden.bottom!.sizes[2]).toBeLessThan(0.95);
+      const left = share(hidden, above) / hidden.bottom!.sizes[2]!;
+      expect(Math.abs(left - size)).toBeLessThan(0.01);
+    }
   });
 
   // Why this test matters: someone broad has the head between the shoulders.

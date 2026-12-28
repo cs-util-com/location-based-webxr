@@ -128,6 +128,15 @@ const THREE_D_ONLY: readonly [string, RegExp][] = [
   ],
 ];
 
+/** The two modules of the 3D view that the editing in AR shares: how a drag
+ *  and a turn become metres and degrees, and the look of the controls. They
+ *  hold no scene, no globe and no view, and a second copy of that maths would
+ *  drift from the desktop's. Only the late part of the creator's page may
+ *  bring them, and nothing else of the 3D view. */
+const GIZMO_FOR_AR = ["editor3d-gizmo.ts", "gizmo-maths.ts"];
+const isGizmoForAr = (id: string): boolean =>
+  GIZMO_FOR_AR.some((file) => id.endsWith(`/src/editor3d/${file}`));
+
 /** A module of the editor kit (the workspace package's source); its
  *  first group is the kit's entry folder (`touch`, `chrome`, ...). */
 const KIT_MODULE =
@@ -242,13 +251,15 @@ describe("the 3D view's code in the app's bundle", () => {
   // Why: a visitor's pages must not reach the 3D views even by import():
   // the static check above lets a lazy chunk through, and one import()
   // from a visitor's module would ship the globe to the phone on demand.
+  // Creators share this page, and what they load late for the editing in AR
+  // brings two modules of the 3D view, allowed by name.
   it.each(VISITOR_PAGES)(
     "is not reached by the %s page even through import()",
     (page) => {
       const reached = [...fullClosure(chunks, page)];
       for (const [what, pattern] of THREE_D_ONLY) {
         expect(
-          reached.filter((id) => pattern.test(id)),
+          reached.filter((id) => pattern.test(id) && !isGizmoForAr(id)),
           `${page} reaches ${what}`,
         ).toEqual([]);
       }
@@ -402,9 +413,11 @@ describe("the 3D view's code in the app's bundle", () => {
 
 /** What the late part of the creator's AR page adds to what the page has
  *  loaded, gzipped, unminified: `ar-edit/index.ts`'s chunk and every chunk
- *  it brings. Measured at 154.6 kB (85.9 kB minified, as a phone
- *  gets it); the budget is 15 % over the first. */
-const AR_EDIT_BUDGET_KB = 178;
+ *  it brings. Measured at 184.4 kB (101.4 kB minified, as a phone
+ *  gets it): the sheet with the desktop's inspector 156, the fingers'
+ *  gestures 28, of which 8 are the two modules of `GIZMO_FOR_AR`. The budget
+ *  is 15 % over the first. */
+const AR_EDIT_BUDGET_KB = 212;
 
 describe("the editing in AR in the app's bundle", () => {
   let chunks: BuiltChunk[];
@@ -449,16 +462,12 @@ describe("the editing in AR in the app's bundle", () => {
     const ids = late.flatMap((c) => c.moduleIds);
     expect(ids.some((id) => id.endsWith("/shell-inspector.ts"))).toBe(true);
     for (const [what, pattern] of [
-      ...THREE_D_ONLY.filter(([what]) => what !== "the 3D view"),
+      ...THREE_D_ONLY,
       ["the editor kit", KIT_MODULE],
       ["Leaflet", /\/node_modules\/leaflet\//],
-      [
-        "the 3D view",
-        /\/src\/editor3d\/(?!(?:editor3d-gizmo|gizmo-maths)\.ts$)/,
-      ],
     ] as const) {
       expect(
-        ids.filter((id) => pattern.test(id)),
+        ids.filter((id) => pattern.test(id) && !isGizmoForAr(id)),
         `it brings ${what}`,
       ).toEqual([]);
     }

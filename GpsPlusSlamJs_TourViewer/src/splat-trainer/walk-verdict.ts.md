@@ -13,7 +13,8 @@ in the one picture, and the parts that are weaker than the verdict says.
   together, in the versions that are kept; null without one. A single piece
   speaks for itself, word for word. Of several, `heldOutDb` is the mean over
   all held-out photos, the verdict goes by the bars of one piece
-  (`goodHeldOutDb`, `weakHeldOutDb`), and the reasons are those of the pieces
+  (`goodHeldOutDb`, `weakHeldOutDb`) but is never better than the best piece's
+  own (one that ran out of time is weak at any sharpness), and the reasons are those of the pieces
   that are not good.
 - `weakerSpans(pieces)` - the parts whose own verdict is a class below the
   walk's, those that touch joined.

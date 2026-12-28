@@ -1,12 +1,12 @@
 /**
  * The persistent Undo of the creator's AR action strip: one chip that takes
  * back the tour document's last step when that step is one the page offered
- * - a delete, a Move to the ring, an item's edit in the AR sheet, or a settle
+ * - a delete, a Move to the ring, an edit in the AR sheet, or a settle
  * that changed a stored code automatically together with the stations and
  * objects it moved (one step).
  *
  * The callers OFFER a step right after taking it (`object-editing.ts` at a
- * delete and a move, `ar-edit/ar-edit-commands.ts` at an item's edit,
+ * delete and a move, `ar-edit/ar-edit-commands.ts` at an edit,
  * `creator-settle.ts` at a settle's commit); the offer
  * stands while the document stays where that step left it (the same open,
  * the same revision, every code the step set still at that text), because

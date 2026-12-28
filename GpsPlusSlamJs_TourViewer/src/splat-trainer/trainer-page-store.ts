@@ -68,6 +68,8 @@ export interface TrainerPageDeps {
   /** A phone, tablet or headset (`trainer-device.ts`): its graphics are
    *  always built in, so nobody is warned of that or asked to accept it. */
   readonly handheld?: boolean;
+  /** The adapter lines up the photos before a sharper version. */
+  readonly linesUp?: boolean;
   /** Reads a recording, reporting entries read of the total. */
   readonly read: (
     file: Blob,
@@ -183,7 +185,10 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
   const listener = createListenerMiddleware<TrainerPageState>();
   const store = configureStore({
     reducer: trainerPageReducer,
-    preloadedState: initialTrainerPageState(deps.adapter.kind),
+    preloadedState: initialTrainerPageState(
+      deps.adapter.kind,
+      deps.linesUp === true,
+    ),
     middleware: (getDefault) => getDefault().prepend(listener.middleware),
   });
   const sides: TrainerSideTables = {

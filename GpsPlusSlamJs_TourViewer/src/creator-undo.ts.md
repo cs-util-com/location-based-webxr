@@ -5,7 +5,7 @@
 The persistent Undo of the creator's AR action strip: one chip, `#setup-undo`, that takes back the
 tour document's last step when that step is one the page offered - a
 delete, a Move to the ring, a finger's edit in the scene (move, turn,
-height, size), an item's edit in the AR sheet
+height, size), an item's or a station's edit in the AR sheet
 (`ar-edit/ar-edit-commands.ts`), or a settle that changed a stored code
 automatically, together with the stations and objects it moved (one step).
 It says what it will take back.
@@ -86,12 +86,11 @@ finishesWritten })` ->
 ## Decisions, and why
 
 - **What it undoes: a delete, a Move to the ring, a finger's edit in the
-  scene, an item's edit in the AR sheet, or a settle's automatic code change -
+  scene, an edit in the AR sheet, or a settle's automatic code change -
   not every step.** The sheet covers most of the scene, where a chip or a
   switch is hit by accident, so each of its edits can be taken back. The
   phone's other steps stay out on purpose: a placement and a draft restore
-  have their own controls (Delete, "Delete it"), and a station's edit has no
-  place in AR yet.
+  have their own controls (Delete, "Delete it").
   A move in AR keeps the visit's odometry placement and its moment beside
   the document, and the visit's settle re-poses the item from them, so the
   document's undo alone would be re-applied at the visit's end. The undo
