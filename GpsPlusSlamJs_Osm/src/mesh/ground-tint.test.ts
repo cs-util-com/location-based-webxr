@@ -468,9 +468,12 @@ describe("buildGroundTint at the sea", () => {
     const deck = { amenity: "parking" };
     expect(paintOf(square)).toBe("square");
     expect(paintOf({ landuse: "grass", layer: "-1" })).toBe("grass");
-    expect(paintOf({ ...deck, parking: "surface", layer: "-1" })).toBe(
-      "parking",
-    );
+    // BAYS ALONG A STREET are as open as a lot.
+    for (const parking of ["surface", "street_side", "lane"]) {
+      expect(paintOf({ ...deck, parking, layer: "-1" }), parking).toBe(
+        "parking",
+      );
+    }
     for (const below of [
       { ...square, level: "-1" },
       { ...square, tunnel: "yes" },

@@ -53,7 +53,7 @@ skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
   or beside a bridge carry one. Of 14 cities with 26 cells, 18 open areas are painted
   for that, the largest a hospital's ground of 13 ha. The price is a railway yard with
   a street deck over it (New York). A car park with a negative `layer` is a garage,
-  unless it says `parking=surface`; `parking=underground` is one without a `layer`.
+  unless it says `parking=surface`, `street_side` or `lane`; `parking=underground` is one without a `layer`.
 - `DEFAULT_FIELD_TONES_RGB`, `DEFAULT_MEADOW_TONES_RGB`,
   `DEFAULT_FIELD_BOUNDARY_RGB` - derived from the default farmland and
   meadow (`field-parcels.ts.md`).

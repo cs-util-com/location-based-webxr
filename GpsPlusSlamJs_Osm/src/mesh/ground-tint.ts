@@ -664,6 +664,9 @@ function paintSea(
   }
 }
 
+/** `parking` values under the open sky: a lot, and bays along a street. */
+const OPEN_PARKING = new Set(["surface", "street_side", "lane"]);
+
 /**
  * Whether an area lies under the ground that is painted. ITS `layer` DOES NOT
  * SAY SO: that is a drawing order, and an open square or lawn carries `-1` only
@@ -675,7 +678,7 @@ function isUnderPaint(feature: OsmFeature, cls: GroundClass): boolean {
   const { parking } = tags;
   if (cls === "parking") {
     if (parking === "underground") return true;
-    if (parking !== "surface") return isBelowSurface(feature);
+    if (!OPEN_PARKING.has(parking ?? "")) return isBelowSurface(feature);
   }
   return isBelowSurface({ ...feature, tags });
 }
