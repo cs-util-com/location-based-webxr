@@ -30,7 +30,7 @@ import {
 import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
 import { isRoad, roadWidthM } from "./roads.js";
 import { fitRect } from "./sports-marks.js";
-import { stableHash } from "./stable-jitter.js";
+import { mixedBits, stableHash } from "./stable-jitter.js";
 import { isTree } from "./trees.js";
 
 /** Plain buffers: this crosses a worker boundary. */
@@ -326,13 +326,11 @@ const valueAt = (raster: ByteRaster, p: EnuPoint): number => {
 
 /** Numbers in [0, 1) from one stone's place: cheap, and the same every time. */
 function seeded(seed: number, i: number, j: number): () => number {
-  let state =
-    (seed ^ Math.imul(i, 0x9e3779b1) ^ Math.imul(j, 0x85ebca6b)) >>> 0;
+  const place = Math.imul(i, 0x9e3779b1) ^ Math.imul(j, 0x85ebca6b);
+  let step = 0;
   return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), state | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    step += 1;
+    return mixedBits(seed ^ place ^ Math.imul(step, 0xcc9e2d51));
   };
 }
 
