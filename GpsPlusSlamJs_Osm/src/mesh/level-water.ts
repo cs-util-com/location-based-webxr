@@ -10,6 +10,8 @@
  * @see level-water.ts.md
  */
 
+import { cellToBoundary } from "h3-js";
+
 import { gridOffsets, type HeightfieldData } from "../elevation/heightfield.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import {
@@ -72,6 +74,8 @@ export type LevelWater = (
   frame: EnuFrame,
   /** What `openWaterAmong` found, all of it; the same one twice does no harm. */
   water: Iterable<OsmFeature>,
+  /** The map cells the water came from (H3): only there the sea is known. */
+  cells: Iterable<string>,
 ) => HeightfieldData;
 
 /** What the marks of a water mask mean: they hold for no other grid. */
@@ -86,10 +90,22 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
   const xs = offsets.map((offset) => offset + grid.centreEnu.x);
   const ys = offsets.map((offset) => offset + grid.centreEnu.y);
   const areas = new Uint8Array(grid.heights.length);
+  const held = new Uint8Array(grid.heights.length);
   const coast: OsmFeature[] = [];
   const known = new Set<OsmFeatureKey>();
+  const cells = new Set<string>();
   return {
     offsets,
+    /** Marks the ground of one more map cell; false when it is marked already. */
+    addCell(cell: string): boolean {
+      if (cells.has(cell)) return false;
+      cells.add(cell);
+      const ring = cellToBoundary(cell).map(([lat, lng]) =>
+        frame.toEnu({ lat, lng }),
+      );
+      markPolygon(held, xs, ys, [ring]);
+      return true;
+    },
     /** Marks one more; false when it is marked already. */
     add(feature: OsmFeature): boolean {
       const key = featureKey(feature);
@@ -105,7 +121,9 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
     },
     mask(): Uint8Array {
       const sea = seaMask(coastOf(coast, frame), xs, ys);
-      return sea?.map((isSea, i) => isSea | areas[i]!) ?? areas;
+      // ONLY IN A HELD CELL: beyond them the nearest coast guesses, and what
+      // it takes for a hump in the sea is a real hill.
+      return sea?.map((isSea, i) => (isSea & held[i]!) | areas[i]!) ?? areas;
     },
   };
 }
@@ -116,14 +134,14 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
  * height changes, so a caller can tell. Hand in the raw grid each time.
  *
  * IT REMEMBERS THE WATER IT HAS MARKED, because a map arrives cell by cell and
- * the areas of an archipelago take half a second to put together. Water that
- * is no longer handed in stays level until the grid lies elsewhere.
+ * the areas of an archipelago take half a second to put together. Water and
+ * cells that are no longer handed in count until the grid lies elsewhere.
  */
 export function createLevelWater(): LevelWater {
   let place: string | undefined;
   let marks: ReturnType<typeof waterMarks>;
   let last: { from: HeightfieldData; to: HeightfieldData } | undefined;
-  return (grid, frame, water) => {
+  return (grid, frame, water, cells) => {
     if (!grid.hasData) return grid;
     const here = placeOf(grid, frame);
     if (here !== place) {
@@ -133,6 +151,9 @@ export function createLevelWater(): LevelWater {
     }
     for (const feature of water) {
       if (marks.add(feature)) last = undefined;
+    }
+    for (const cell of cells) {
+      if (marks.addCell(cell)) last = undefined;
     }
     if (last?.from !== grid) {
       const heights = opened(grid.heights, marks.mask(), marks.offsets);

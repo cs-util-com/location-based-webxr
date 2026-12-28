@@ -12,12 +12,13 @@ hill of 50 m under its bridges, and each bridge climbed over that hill.
   water (`groundClassOf`) that lie at the surface (`isBelowSurface`), and the
   coast lines of the open sea.
 - `createLevelWater(): LevelWater` - makes a leveller,
-  `(grid, frame, water) => grid`:
+  `(grid, frame, water, cells) => grid`, `cells` being the H3 cells of the map the
+  water came from:
   - Posts in the water come back lower or as they were, those on land always as
     they were. Everything else of the grid, `datum` too, stays.
   - THE SAME OBJECT comes back when no height changes. The grid handed in is
     never written to: hand in the raw one every time.
-  - It remembers the water it has marked. New water, new heights and a grid that
+  - It remembers the water and the cells it has marked. New water, new cells, new heights and a grid that
     lies elsewhere can come in any order, and the result depends only on what
     came, not on when. The same grid with no new water returns its last result.
 
@@ -33,6 +34,11 @@ geometry gives no polygon is skipped.
 - **The upper end of a river is the exception:** its last 180 m take the lowest
   height within reach, as nothing above them holds them up. A pond on a slope
   becomes level that way, at its lowest height.
+- **The sea counts only inside a held map cell.** Beyond them `seaMask` takes the
+  side of the nearest coast, a guess that is harmless for paint. Here it cut real
+  hills off: in Rio de Janeiro 3.4 km² outside its seven cells sank by more than 3 m,
+  a hill of 140 m to 38 m, and 8.8 km² with only the first cell; now none. A mapped
+  water area is no guess and counts wherever it reaches.
 - **The reach goes through the water.** Two waters that do not touch, on the two
   sides of a lock or a dam, keep their levels.
 - **180 m** was swept from 60 to 240 m on six cities. The middle height of the
@@ -55,12 +61,14 @@ geometry gives no polygon is skipped.
 
 ```ts
 const levels = createLevelWater();
-const field = heightfieldFrom(levels(raw, frame, openWaterAmong(features)));
+const field = heightfieldFrom(
+  levels(raw, frame, openWaterAmong(features), cells),
+);
 ```
 
 ## Tests
 
 `level-water.test.ts` - a hump, a cross slope, a falling river with a weir, a
-pond, a lock, the sea, a window away from the frame's origin, the unchanged grid,
+pond, a lock, the sea with and without its map cell, a window away from the frame's origin, the unchanged grid,
 the coarse ring, every order of arrival, and a property: no post rises, no land
 moves, and a second pass changes nothing.

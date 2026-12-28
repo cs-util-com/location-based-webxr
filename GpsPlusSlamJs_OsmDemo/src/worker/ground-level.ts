@@ -52,14 +52,16 @@ export function createGroundLevel(
   return (raw) => {
     const origin = sources.frameOrigin();
     if (origin === undefined) return raw;
+    const cells: string[] = [];
     const water = [...sources.held()].flatMap((cell) => {
       const result = sources.resultOf(cell);
       if (result === undefined) return [];
+      cells.push(cell);
       const known = waterOf.get(result) ?? openWaterAmong(result.features);
       waterOf.set(result, known);
       return known;
     });
-    return level(raw, enuFrameAt(origin), water);
+    return level(raw, enuFrameAt(origin), water, cells);
   };
 }
 

@@ -669,7 +669,8 @@ export function loadCityData(
     features: readonly OsmFeature[],
   ): CityGround => {
     const { frame } = plan.window;
-    const level = levelWater(grid, frame, openWaterAmong(features));
+    const water = openWaterAmong(features);
+    const level = levelWater(grid, frame, water, tiles.results.keys());
     return cityGround(frame, heightfieldFrom(level));
   };
 

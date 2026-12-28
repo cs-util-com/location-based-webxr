@@ -152,6 +152,33 @@ describe("the ground under the water of the held cells", () => {
     expect(highestIn(terrain.grid!, CELL)).toBe(10);
   });
 
+  it("cuts no hill beside a coast before its own cell is held", () => {
+    // THE COAST OF ONE CELL says nothing of the next one: hills there sank to
+    // the sea on every first load and grew back when their cell came.
+    const { world, terrain, land } = worker();
+    const [far] = NEIGHBOURS;
+    const [[, homeLng], [, farLng]] = [cellToLatLng(CELL), cellToLatLng(far!)];
+    const north = Math.max(cellToLatLng(CELL)[0], cellToLatLng(far!)[0]) + 0.05;
+    // Its sea on the right, so to the south.
+    const coast: OsmFeature = {
+      type: "way",
+      id: nextId++,
+      tags: { natural: "coastline" },
+      geometry: [
+        { lat: north, lng: Math.min(homeLng, farLng) - 0.1 },
+        { lat: north, lng: Math.max(homeLng, farLng) + 0.1 },
+      ],
+    };
+    land(ridges());
+    world.startUpdate();
+    world.finishUpdate({ ...fileOf(CELL, []), features: [coast] });
+    expect(highestIn(terrain.grid!, CELL)).toBe(10);
+    expect(highestIn(terrain.grid!, far!)).toBeGreaterThan(25);
+    world.arrive(fileOf(far!, []));
+    world.settle();
+    expect(highestIn(terrain.grid!, far!)).toBe(10);
+  });
+
   it("takes better heights under known water", () => {
     const { world, terrain, land } = worker();
     land(ridges());

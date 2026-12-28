@@ -5,6 +5,7 @@
  * moves houses, streets and people.
  */
 
+import { gridDisk, latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 
@@ -71,8 +72,10 @@ function box(
 }
 
 const RIVER = box({ natural: "water" }, [-900, -50, 900, 50]);
+/** The map cells all of a test grid lies in. */
+const CELLS = gridDisk(latLngToCell(41, -8, 7), 1);
 const level = (grid: HeightfieldData, ...features: OsmFeature[]) =>
-  createLevelWater()(grid, FRAME, openWaterAmong(features));
+  createLevelWater()(grid, FRAME, openWaterAmong(features), CELLS);
 
 /** A hill of 30 m along x = 0, as a bridge leaves it in the heights. */
 const hump = (x: number) => Math.max(0, 30 - Math.abs(x));
@@ -147,6 +150,40 @@ describe("createLevelWater", () => {
     expect(postAt(grid, 0, 60)).toBe(30);
   });
 
+  it("takes nothing for sea where no map cell is held", () => {
+    // BEYOND THE LOADED MAP the nearest coast only guesses: real hills on the
+    // far shore of a bay were cut down to the water until their cell came.
+    const coast: OsmFeature = {
+      type: "way",
+      id: nextId++,
+      tags: { natural: "coastline" },
+      geometry: [-9000, 9000].map((x) => FRAME.toLatLng({ x, y: 5 })),
+    };
+    // The edge between two cells runs through this grid.
+    const home = latLngToCell(41, -8, 7);
+    const cellAt = (x: number, y: number) => {
+      const { lat, lng } = FRAME.toLatLng({ x, y });
+      return latLngToCell(lat, lng, 7);
+    };
+    let edge = 0;
+    while (cellAt(edge, -60) === home) edge += SPACING;
+    const centre = { x: edge, y: 0 };
+    const raw = gridOf(
+      (x) => hump(x - edge + 240) + hump(x - edge - 240),
+      centre,
+    );
+    const levels = createLevelWater();
+    const water = openWaterAmong([coast]);
+    expect(levels(raw, FRAME, water, [])).toBe(raw);
+    const first = levels(raw, FRAME, water, [home]);
+    expect(postAt(first, edge - 240, -60)).toBe(0);
+    expect(postAt(first, edge + 240, -60)).toBe(30);
+    // ITS CELL ARRIVES, and brings no water of its own.
+    const both = levels(raw, FRAME, water, [home, cellAt(edge + 240, -60)]);
+    expect(postAt(both, edge + 240, -60)).toBe(0);
+    expect(postAt(both, edge + 240, 60)).toBe(30);
+  });
+
   it("reads the water where the grid lies, not at the frame's origin", () => {
     // THE WINDOW FOLLOWS THE USER, the frame stays.
     const lake = box({ natural: "water" }, [300, -50, 600, 50]);
@@ -212,20 +249,20 @@ describe("createLevelWater", () => {
     const north = box({ natural: "water" }, [-900, 100, 900, 200]);
     const [first, second] = [[RIVER], [RIVER, north]].map(openWaterAmong);
     const levels = createLevelWater();
-    expect(levels(raw, FRAME, [])).toBe(raw);
-    const once = levels(raw, FRAME, first!);
+    expect(levels(raw, FRAME, [], CELLS)).toBe(raw);
+    const once = levels(raw, FRAME, first!, CELLS);
     expect(postAt(once, 0, 0)).toBe(0);
     expect(postAt(once, 0, 144)).toBe(30);
     // NOTHING NEW is the same grid again: nothing has to be built for it.
-    expect(levels(raw, FRAME, first!)).toBe(once);
-    const both = levels(raw, FRAME, second!);
+    expect(levels(raw, FRAME, first!, CELLS)).toBe(once);
+    const both = levels(raw, FRAME, second!, CELLS);
     expect(both.heights).toEqual(level(raw, north, RIVER).heights);
     // BETTER HEIGHTS under known water, and a window that moved on.
     const better = gridOf((x) => hump(x) + 1);
-    expect(postAt(levels(better, FRAME, first!), 0, 0)).toBe(1);
+    expect(postAt(levels(better, FRAME, first!, CELLS), 0, 0)).toBe(1);
     const moved = gridOf((x) => hump(x), { x: 240, y: 24 });
-    expect(postAt(levels(moved, FRAME, second!), 0, 0)).toBe(0);
-    expect(postAt(levels(moved, FRAME, second!), 0, 72)).toBe(30);
+    expect(postAt(levels(moved, FRAME, second!, CELLS), 0, 0)).toBe(0);
+    expect(postAt(levels(moved, FRAME, second!, CELLS), 0, 72)).toBe(30);
   });
 
   it("never raises a post and never touches the land (property)", () => {
