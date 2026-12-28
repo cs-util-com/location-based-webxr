@@ -58,7 +58,7 @@ const copy = (p: CameraPose) => ({
  * `job` numbered by their place in it. `given` is the size the photos have as
  * files: the lens counts in its pixels, the job's cameras in those the
  * recording names. A held-out photo that found no place of its own leaves the
- * job. Lengths, steps and limits stay.
+ * job; when none is left, the answer is unusable. Lengths, steps and limits stay.
  */
 export function correctedJob(
   job: WindowJob,
@@ -96,6 +96,13 @@ export function correctedJob(
       pose: to,
       depth: p.depth.map((s) => movedSample(s, p.pose, to)),
     });
+  }
+  if (job.photos.some((p) => !p.train) && photos.every((p) => p.train)) {
+    // Nothing would be left to judge the splat by.
+    return {
+      kind: "unusable",
+      why: "no held-out photo found a place of its own",
+    };
   }
   return {
     kind: "corrected",

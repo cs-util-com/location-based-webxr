@@ -58,4 +58,6 @@ times `1 + k r^2 + k2 r^4`.
 within 0.05 pixels, nothing changes without a bend, the mark for no photo, unusable
 lenses, and a session's photos: freed in place, at a rounded size, and every form it
 refuses.
+`camera-lens.property.test.ts`: for any accepted lens, further out stays further out,
+and a pixel has three colours from 0 to 1 or none.
 `worker-train.test.ts` runs it inside a stretch.

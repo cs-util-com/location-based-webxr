@@ -189,6 +189,21 @@ describe("correctedJob", () => {
     expect(r.job.trainPositions).toHaveLength(2);
   });
 
+  // Why: without a held-out photo the sharper version counts as weak, although
+  // the recorded positions would have given it a real score.
+  it("refuses an answer that leaves no held-out photo", () => {
+    expect(correctedJob(JOB, outcome(movedPose, [1, 3]), SIZE)).toMatchObject({
+      kind: "unusable",
+      why: expect.stringMatching(/held-out/) as string,
+    });
+    // A job planned without any has nothing to lose.
+    const none = {
+      ...JOB,
+      photos: JOB.photos.map((p) => ({ ...p, train: true })),
+    };
+    expect(correctedJob(none, outcome(movedPose), SIZE).kind).toBe("corrected");
+  });
+
   // Why: the lens is in pixels of the photos as they were given; the job's
   // cameras are in those the recording says.
   it("brings the lens from the photos' size to the job's", () => {
