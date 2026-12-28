@@ -13,7 +13,7 @@
 
 ### Added
 
-- **`ar/photo-poses`** and **`ar/photo-poses-worker`** (deep imports):
+- **`ar/photo-poses`** (deep import) and **`ar/photo-poses-worker`** (deep import):
   `requestPhotoPoses` gives corrected camera poses and the lens for a stretch of
   photos, or the recorded poses with the reason; `runPhotoPosesWorker` is the one
   call in an app's module worker that does the calculation. The request
