@@ -37,12 +37,19 @@ meshes of the building volumes, that `three/wall-windows.ts` turns into windows.
   type has bare ends. Without the limit on fronts, stepped and courtyard walls went
   blank.
 - **One door**, in the longest free front of a volume that stands on the ground.
+- **A pillar** mapped as a part (less than 5 m2 of ground) stays smooth.
 - At most 255 bays and floors per front, and 511 in the packed coordinate.
 
 ## Cost
 
-12 bytes per vertex of the building chunks, nothing without the option. Building 56
-places with it took 6 to 8 % longer than without (sum of all, one run each).
+12 bytes per vertex of the building chunks, nothing without the option. Build time
+without and with it, in Node, median of 7 runs on a shared 4-core machine, about
+700 m of dense city each:
+
+- Barcelona, 3 711 volumes: 466 and 606 ms, 2.0 MB.
+- Kyoto, 2 875 volumes: 750 and 823 ms, 2.4 MB.
+- Paris, 595 volumes: 228 and 248 ms, 0.9 MB.
+- New York, 1 124 volumes: 79 and 125 ms, 0.6 MB.
 
 ## Tests
 

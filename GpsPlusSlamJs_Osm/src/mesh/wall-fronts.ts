@@ -66,6 +66,10 @@ const SHARED_GAP_M = 0.5;
  * shop has windows above the shop.
  */
 const FIRE_WALL_M = 12;
+/** A volume with less ground than this has no room behind its walls. */
+const PILLAR_M2 = 5;
+/** The dot product of two walls' normals below which they face each other. */
+const FACING = -0.97;
 /** A window narrower or lower than this is left out, metres. */
 const MIN_WINDOW_M = 0.45;
 /** The steepest a wall of the mesh may lean and still be a wall. */
@@ -82,7 +86,9 @@ const END_MAX_M = 14;
 const END_MAX_FRONTS = 6;
 /** The style bit of a front with a door in one of its ground-floor bays. */
 export const FRONT_DOOR = 8;
-const CELL_M = 12;
+const CELL_M = 6;
+/** More cells than any build is wide, so a cell has one number. */
+const CELLS_ACROSS = 1 << 20;
 const WARM_LATITUDE_DEG = 38;
 
 interface Wall {
@@ -155,7 +161,7 @@ function wallsOf(volume: BuildingVolume, root: string): Wall[] {
 
 /** All walls by map cell, to find what a wall touches. */
 class WallGrid {
-  private readonly cells = new Map<string, Wall[]>();
+  private readonly cells = new Map<number, Wall[]>();
 
   add(wall: Wall): void {
     for (const key of cellsAlong(wall)) {
@@ -165,33 +171,51 @@ class WallGrid {
     }
   }
 
-  near(wall: Wall): Set<Wall> {
-    const found = new Set<Wall>();
+  /** The walls near `wall` that face it, some of them more than once. */
+  facing(wall: Wall): Wall[] {
+    const found: Wall[] = [];
     for (const key of cellsAlong(wall)) {
-      for (const other of this.cells.get(key) ?? []) found.add(other);
+      for (const other of this.cells.get(key) ?? []) {
+        if (wall.nx * other.nx + wall.nz * other.nz < FACING) found.push(other);
+      }
     }
     return found;
   }
 }
 
-/** The cells a wall's own box covers, widened by the shared gap. */
-function* cellsAlong(wall: Wall): Generator<string> {
-  const lo = (a: number, b: number): number =>
-    Math.floor((Math.min(a, b) - SHARED_GAP_M) / CELL_M);
-  const hi = (a: number, b: number): number =>
-    Math.floor((Math.max(a, b) + SHARED_GAP_M) / CELL_M);
-  for (let cx = lo(wall.ax, wall.bx); cx <= hi(wall.ax, wall.bx); cx++) {
-    for (let cz = lo(wall.az, wall.bz); cz <= hi(wall.az, wall.bz); cz++) {
-      yield `${cx},${cz}`;
+/**
+ * The cells a wall runs through, widened by the shared gap. Cut into pieces
+ * of a cell's length, so a long slanted wall does not claim its whole box.
+ */
+function cellsAlong(wall: Wall): Set<number> {
+  const cells = new Set<number>();
+  const steps = Math.max(1, Math.ceil(wall.length / CELL_M));
+  const dx = (wall.bx - wall.ax) / steps;
+  const dz = (wall.bz - wall.az) / steps;
+  for (let k = 0; k < steps; k++) {
+    const x = wall.ax + k * dx;
+    const z = wall.az + k * dz;
+    const toX = cellOf(Math.max(x, x + dx) + SHARED_GAP_M);
+    const toZ = cellOf(Math.max(z, z + dz) + SHARED_GAP_M);
+    for (let cx = cellOf(Math.min(x, x + dx) - SHARED_GAP_M); cx <= toX; cx++) {
+      for (
+        let cz = cellOf(Math.min(z, z + dz) - SHARED_GAP_M);
+        cz <= toZ;
+        cz++
+      ) {
+        cells.add(cx * CELLS_ACROSS + cz);
+      }
     }
   }
+  return cells;
 }
+
+const cellOf = (m: number): number => Math.floor(m / CELL_M);
 
 type Span = readonly [from: number, to: number];
 
-/** The stretch of `wall`, in metres from its start, that `other` stands against. */
+/** The stretch of `wall`, in metres from its start, that the facing `other` covers. */
 function touching(wall: Wall, other: Wall): Span | undefined {
-  if (wall.nx * other.nx + wall.nz * other.nz > -0.97) return undefined;
   const dx = (wall.bx - wall.ax) / wall.length;
   const dz = (wall.bz - wall.az) / wall.length;
   const along = (x: number, z: number): number =>
@@ -209,7 +233,7 @@ function touching(wall: Wall, other: Wall): Span | undefined {
 /** The parts of `wall` another building stands against. */
 function sharedSpans(wall: Wall, grid: WallGrid): Span[] {
   const spans: Span[] = [];
-  for (const other of grid.near(wall)) {
+  for (const other of grid.facing(wall)) {
     if (other.root === wall.root) continue;
     if (wall.top - other.top > FIRE_WALL_M) continue;
     const span = touching(wall, other);
@@ -386,6 +410,10 @@ export interface WallFrontsInput {
   readonly latitudeDeg: number;
 }
 
+/** A volume too slim for a room, such as a pillar mapped as a part. */
+const isPillar = (volume: BuildingVolume): boolean =>
+  ringArea(volume.footprint) < PILLAR_M2;
+
 /** The building a volume belongs to: its outline's key, or its own. */
 const rootOf = (volume: BuildingVolume): OsmFeatureKey =>
   volume.parentFeature ?? volume.feature;
@@ -446,7 +474,7 @@ export function wallFronts(
   for (const volume of drawn) {
     const root = rootOf(volume);
     const building = buildings.get(root);
-    if (building === undefined) continue;
+    if (building === undefined || isPillar(volume)) continue;
     const tags = tagsByKey.get(volume.feature) ?? {};
     const choice = chooseFront({
       key: root,

@@ -355,6 +355,10 @@ describe("wallFronts", () => {
     );
     const parts = [outline, leg, plate];
     for (const f of parts) none(parts, featureKey(f));
+    // A pillar of a house is a part like any other but has no room in it.
+    const house = building(65, flats, box(0, 0, 20, 20));
+    const pillar = { "building:part": "yes", height: "14" };
+    none([house, building(66, pillar, box(3, 3, 2, 2))], "way/66");
   });
 
   // WHY: a roof with one slope has walls of two heights under it. Only the
