@@ -503,10 +503,17 @@ test("models: a smaller .glb the tour accepts, drawn as before, over texture siz
       { textureMaxSidePx: 1024, colourQuality: 0.95, dataQuality: 0.95 },
       { positionBits: 8, maxPositionError: 0.01 },
     ].map((v) => ({ ...v, detailShare: 1 }));
+    // Every step on one model; the others at the chosen setting and with the
+    // coarsest positions, the two that rest on a model's own shape.
+    const [, chosen, , , , coarse] = variants;
     const out = [];
-    for (const name of ["rock", "coast-rock", "boulder"]) {
+    for (const [name, steps] of [
+      ["rock", variants],
+      ["coast-rock", [chosen, coarse]],
+      ["boulder", [chosen, coarse]],
+    ]) {
       const source = await check.testModel(name);
-      for (const model of variants) {
+      for (const model of steps) {
         const result = await check.compareModel(source, model);
         out.push({
           name,

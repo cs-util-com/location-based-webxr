@@ -11,7 +11,7 @@ import * as fakes from "./ar-fakes.js";
 
 /** Between two frames, ms: a phone sends eight a second, and here nobody
  *  has to wait for them. */
-const FRAME_MS = 50;
+export const FRAME_MS = 50;
 
 /**
  * An `expect.poll` over `read` that sends one camera frame before each look.

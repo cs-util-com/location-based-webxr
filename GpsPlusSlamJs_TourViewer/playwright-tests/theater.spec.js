@@ -22,7 +22,7 @@ import {
   voicesPlayed,
 } from "./theater-phone.js";
 
-test("a take is still there after the page was gone in the middle of it, and is played, kept and saved @pr", async ({
+test("a take is still there after the page was gone in the middle of it, is played, kept and saved as a file, which opens as a second scene and plays in AR @pr", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 412, height: 839 });
@@ -34,6 +34,8 @@ test("a take is still there after the page was gone in the middle of it, and is 
   page.on("dialog", (dialog) => void dialog.accept());
   const status = page.locator("#status");
   const words = page.locator(".dock p");
+  const title = page.locator("#card-title");
+  const tiles = page.locator("#tiles li");
   const { button, isIn, tap } = handOn(page);
 
   await page.goto("/theater.html");
@@ -71,6 +73,17 @@ test("a take is still there after the page was gone in the middle of it, and is 
 
   await page.reload();
   await expect(status).toHaveText("The scene has 1 take.");
+
+  // It has a name, which goes with it.
+  const name = page.locator("#start-page").getByLabel("Name");
+  await expect(async () => {
+    if (!(await name.isVisible())) await page.locator("#dots").click();
+    await expect(name).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+  await name.fill("The nut");
+  await name.press("Enter");
+  await expect(title).toHaveText("The nut");
+  await expect(page.locator("#copy-words")).toHaveText("No copy saved yet");
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     button("Save a copy").click(),
@@ -89,6 +102,36 @@ test("a take is still there after the page was gone in the middle of it, and is 
   ]) {
     expect(zip).toContain(name);
   }
+
+  // A file is how a scene gets to another phone, and the only copy when this
+  // one is lost. That it can be opened is known only when a file that this
+  // page wrote was opened by this page and played in AR.
+  await expect(page.locator("#copy-words")).toHaveText(/^Last copy: today, /);
+  await expect(tiles).toHaveCount(0);
+
+  await page.locator("#file").setInputFiles(await file.path());
+  await expect(status).toHaveText(
+    "You had this scene already. This is a second copy.",
+  );
+  await expect(title).toHaveText("The nut (2)");
+  await expect(page.locator("#card-origin")).toHaveText(
+    /^Second copy, opened today, /,
+  );
+  await expect(tiles).toHaveCount(1);
+  await expect(tiles).toContainText("The nut");
+  await expect(tiles).not.toContainText("copy");
+
+  await expect(async () => {
+    if (await button("Start AR").isVisible()) await button("Start AR").click();
+    await isIn("placing", 1000);
+  }).toPass({ timeout: 15_000 });
+  const before = await voicesPlayed(page);
+  await tap("Put the stage here", "takes");
+  await expect(async () => {
+    const play = button("Play the scene");
+    if (await play.isVisible()) await play.click({ timeout: 1000 });
+    expect(await voicesPlayed(page)).toBeGreaterThan(before);
+  }).toPass({ timeout: 15_000 });
   expect(errors).toEqual([]);
 });
 
@@ -196,75 +239,6 @@ test("a second character is recorded while the first one plays, both are kept, a
   expect(names.filter((name) => /voice|pose|take|deleted/.test(name))).toEqual(
     [],
   );
-  expect(errors).toEqual([]);
-});
-
-// Why this test matters: a file is how a scene gets to another phone, and the
-// only copy when this one is lost. That it can be opened is known only when a
-// file that this page wrote was opened by this page and played in AR.
-test("a scene is saved as a file, opened again as a second scene, and played in AR @pr", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 412, height: 839 });
-  await replaceTheDevice(page);
-  /** @type {string[]} */
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  const { button, isIn, tap, act, hold } = handOn(page);
-  const status = page.locator("#status");
-  const title = page.locator("#card-title");
-  const tiles = page.locator("#tiles li");
-
-  await page.goto("/theater.html");
-  await button("Start AR").click();
-  await isIn("placing");
-  await tap("Put the stage here", "choosing");
-  await tap("Add the King", "ready");
-  await act("King");
-  await hold();
-  await tap("Keep", "kept");
-  await page.reload();
-
-  // It has a name, which goes with it.
-  const name = page.locator("#start-page").getByLabel("Name");
-  await expect(async () => {
-    if (!(await name.isVisible())) await page.locator("#dots").click();
-    await expect(name).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 15_000 });
-  await name.fill("The nut");
-  await name.press("Enter");
-  await expect(title).toHaveText("The nut");
-  await expect(page.locator("#copy-words")).toHaveText("No copy saved yet");
-  const [file] = await Promise.all([
-    page.waitForEvent("download"),
-    button("Save a copy").click(),
-  ]);
-  await expect(page.locator("#copy-words")).toHaveText(/^Last copy: today, /);
-  await expect(tiles).toHaveCount(0);
-
-  await page.locator("#file").setInputFiles(await file.path());
-  await expect(status).toHaveText(
-    "You had this scene already. This is a second copy.",
-  );
-  await expect(title).toHaveText("The nut (2)");
-  await expect(page.locator("#card-origin")).toHaveText(
-    /^Second copy, opened today, /,
-  );
-  await expect(tiles).toHaveCount(1);
-  await expect(tiles).toContainText("The nut");
-  await expect(tiles).not.toContainText("copy");
-
-  await expect(async () => {
-    if (await button("Start AR").isVisible()) await button("Start AR").click();
-    await isIn("placing", 1000);
-  }).toPass({ timeout: 15_000 });
-  const before = await voicesPlayed(page);
-  await tap("Put the stage here", "takes");
-  await expect(async () => {
-    const play = button("Play the scene");
-    if (await play.isVisible()) await play.click({ timeout: 1000 });
-    expect(await voicesPlayed(page)).toBeGreaterThan(before);
-  }).toPass({ timeout: 15_000 });
   expect(errors).toEqual([]);
 });
 

@@ -6,7 +6,7 @@ import {
   seedAlignment,
   standAt,
 } from "./ar-fakes.js";
-import { lockFixtureCode } from "./camera-frames.js";
+import { FRAME_MS, lockFixtureCode } from "./camera-frames.js";
 import { onEveryScreen } from "./every-screen.js";
 
 /**
@@ -82,7 +82,7 @@ async function expectDrawnAs(page, blockId, expected) {
           return find(/** @type {any} */ (window).__tourViewerTest.fakeScene);
         }, blockId);
       },
-      { timeout: 20000 },
+      { timeout: 20000, intervals: [FRAME_MS] },
     )
     .toBe(expected);
 }

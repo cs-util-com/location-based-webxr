@@ -361,15 +361,12 @@ test.describe("the setup card", () => {
   }) => {
     await page.goto("/?nocache=1");
     await expect(page.getByTestId("start-answers")).toBeVisible();
-    await onEveryScreen(page, CARD_SCREENS, async (viewport) => {
-      for (const answer of [null, "new", "link", "later"]) {
-        if (answer !== null) {
-          await page.getByTestId(`start-answer-${answer}`).click();
-          await expect(page.getByTestId("step-link")).toHaveAttribute(
-            "open",
-            "",
-          );
-        }
+    for (const answer of [null, "new", "link", "later"]) {
+      if (answer !== null) {
+        await page.getByTestId(`start-answer-${answer}`).click();
+        await expect(page.getByTestId("step-link")).toHaveAttribute("open", "");
+      }
+      await onEveryScreen(page, CARD_SCREENS, async (viewport) => {
         const m = await page.evaluate(measureCard);
         const at = `${answer ?? "question"}: `;
         const bounds = stickerBoundsAt(viewport, m.contentBox);
@@ -410,12 +407,13 @@ test.describe("the setup card", () => {
             if (m.answers.every((b) => b.lines === 1))
               expect(a.width - widest, at).toBeLessThanOrEqual(48);
           }
-        } else {
-          await page.getByTestId("start-back").click();
-          await expect(page.getByTestId("start-answers")).toBeVisible();
         }
+      });
+      if (answer !== null) {
+        await page.getByTestId("start-back").click();
+        await expect(page.getByTestId("start-answers")).toBeVisible();
       }
-    });
+    }
   });
 });
 

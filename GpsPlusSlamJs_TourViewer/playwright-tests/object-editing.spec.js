@@ -10,7 +10,7 @@ import {
   readZip,
   worldManifest,
 } from "./ar-fakes.js";
-import { enterArAndMeasure } from "./camera-frames.js";
+import { FRAME_MS, enterArAndMeasure } from "./camera-frames.js";
 import { E2E_QR_ARCHIVE } from "./qr-fixture.mjs";
 
 /**
@@ -518,7 +518,7 @@ test("in AR the creator sees the pin, pictures, model and characters drawn, a ta
         const drawn = await drawnIds(page);
         return items.filter((id) => drawn.includes(id));
       },
-      { timeout: 20000 },
+      { timeout: 20000, intervals: [FRAME_MS] },
     )
     .toEqual(items);
 

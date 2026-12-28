@@ -1690,6 +1690,8 @@ test("the flat target capture keeps the photos when the zip fails, and attaches 
   await routeNetwork(page, fulfillSift);
   await fakeCamera(page);
   await page.setViewportSize(FLAT_VIEWPORTS[0]);
+  // The countdown itself is the test's above; here its seconds are moved on.
+  await page.clock.install();
   await page.goto("/feature-match-check.html?ui=cockpit");
   await expect(page.locator("#log")).toContainText("ready");
   await openFlat(page);
@@ -1707,6 +1709,8 @@ test("the flat target capture keeps the photos when the zip fails, and attaches 
   const shoot = page.locator("#flat-shoot");
   await expect(shoot).toBeEnabled();
   await shoot.click();
+  await expect(page.locator("#flat-countdown")).toBeVisible();
+  await page.clock.runFor(3000);
   await expect(page.locator("#flat-state")).toHaveText(
     "reference taken, 320x240",
     AFTER_COUNTDOWN,
@@ -1719,6 +1723,8 @@ test("the flat target capture keeps the photos when the zip fails, and attaches 
   ]);
   await page.locator("#flat-accept").click();
   await shoot.click();
+  await expect(page.locator("#flat-countdown")).toBeVisible();
+  await page.clock.runFor(3000);
   await expect(page.locator("#flat-state")).toHaveText(
     "taken: w40-t0 q1: full light, bin b1",
     AFTER_COUNTDOWN,
@@ -1754,6 +1760,8 @@ test("the flat target capture keeps the photos when the zip fails, and attaches 
   // A shot taken after the zip was made makes it stale: its Save link goes
   // and Download counts the new shot, so the zip saved holds every photo.
   await shoot.click();
+  await expect(page.locator("#flat-countdown")).toBeVisible();
+  await page.clock.runFor(3000);
   await expect(page.locator("#flat-state")).toHaveText(
     /^taken: w40-t0 q2/,
     AFTER_COUNTDOWN,

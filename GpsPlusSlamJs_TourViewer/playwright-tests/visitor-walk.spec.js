@@ -9,7 +9,7 @@ import {
   standAt,
   walkRowControl,
 } from "./ar-fakes.js";
-import { lockFixtureCode, waitForTheGuess } from "./camera-frames.js";
+import { FRAME_MS, lockFixtureCode, waitForTheGuess } from "./camera-frames.js";
 
 /**
  * The visitor's walk in AR: the sheet with
@@ -114,7 +114,7 @@ async function statusWith(page, state, expected) {
         await reportTracking(page, state);
         return page.getByTestId("ar-status").getAttribute("data-state");
       },
-      { timeout: 20000 },
+      { timeout: 20000, intervals: [FRAME_MS] },
     )
     .toBe(expected);
 }
@@ -160,7 +160,7 @@ async function visit(page, station, second) {
         await fireTimers(page);
         return page.getByTestId("walk-story").isHidden();
       },
-      { timeout: 15000 },
+      { timeout: 15000, intervals: [FRAME_MS] },
     )
     .toBe(true);
 }

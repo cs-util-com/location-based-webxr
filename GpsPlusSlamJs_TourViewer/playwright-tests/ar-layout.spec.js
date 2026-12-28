@@ -681,7 +681,12 @@ for (const { item, archive, id, change } of [
       expect(
         await fieldsOutOfSight(page, {
           fields,
-          keyboards: [...[100, 200, 260, 330].filter((px) => px < most), most],
+          // Every height for the item with the most fields, the least and the
+          // most for the others: the same sheet brings each field into sight.
+          keyboards:
+            archive === LONG_TEXT_ARCHIVE
+              ? [...[100, 200, 260, 330].filter((px) => px < most), most]
+              : [100, most],
           topPx: 0,
           at: [0.1, 0.5, 0.9],
         }),
