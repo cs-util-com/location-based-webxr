@@ -213,6 +213,14 @@ Read-only link keys, read once at boot and never written back:
   over a band of 300 m inside it, so the two meet without a step where both
   are drawn; the buildings, roads and trees in that band stand on the
   same heights. The ground 300 m or more inside the rim is unchanged.
+- `cityShadows=off|auto|low|phone|high` picks the houses' shadows. Without the
+  key a computer draws them (`auto`: two maps of 2048 texels, one following the
+  view, one over the whole city) and a phone does not, since its frame time with
+  them is unmeasured. The maps are drawn again only when the sun steps, the
+  houses change or the view moves on, never per frame.
+- `treeform=trunk|crown` draws the mapped street trees with or without trunks.
+  Without the key a computer draws the trunks and a phone the crowns alone. The
+  woods have their own trees and do not follow it.
 - `cloudshadow=1|2|3` (a trial) lets the city's clouds cast shadows on the
   ground, the woods and the buildings. The clouds drift then, and are smaller
   than without the key, so that a shadow has an outline a camera near the

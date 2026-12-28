@@ -560,6 +560,11 @@ async function main(): Promise<void> {
             dateBootInstant)
           : dateBootInstant;
 
+  // A coarse pointer is a phone: the building shadows' device class, the trees'
+  // form, the woods governor and the pixel ratio cap go by it.
+  const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const shadowDevice = coarsePointer ? "phone" : "desktop";
+
   const { store, actions, subscribe, onDataFailed } = createDemoStore({
     start,
     category: categorySelect.value,
@@ -574,8 +579,9 @@ async function main(): Promise<void> {
     // the roofs: the light dialog's box changes it, never the link.
     ambientOcclusion:
       new URLSearchParams(window.location.search).get("ao") !== "off",
-    // THE BUILDING SHADOWS (?cityShadows=1, a tier, or auto); off when absent.
-    cityShadows: parseCityShadows(window.location.search),
+    // THE BUILDING SHADOWS (?cityShadows=1, a tier, auto or off); when absent
+    // on for a computer, off for a phone.
+    cityShadows: parseCityShadows(window.location.search, shadowDevice),
     // THE LINK'S SCHEME; unknown names open the default with one warning.
     colourScheme: resolveLookChoice(
       new URLSearchParams(window.location.search).get("scheme"),
@@ -672,13 +678,12 @@ async function main(): Promise<void> {
   /** The forests follow the camera target; a forward reference alike. */
   let followForests: (view: CameraView) => void = () => undefined;
 
-  // THE WOODS GOVERNOR'S KNOBS (?woodsauto=off, ?treeform=trunk, ?perf=1,
+  // THE WOODS GOVERNOR'S KNOBS (?woodsauto=off, ?treeform=, ?perf=1,
   // ?forestdensity=, ?forestnear=, ?forestfar=, ?forestreach=,
   // ?trees=, ?treedetail=),
   // read-only boot overrides with no app control: read once here, never
   // written back. The governor runs only on a coarse pointer (a phone), which
   // also lowers the default pixel ratio cap.
-  const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
   const woodsKnobs = readWoodsKnobs(window.location.search, coarsePointer);
   const buildingView = new BuildingView({
     container: el("scene"),
@@ -877,12 +882,8 @@ async function main(): Promise<void> {
     writeLight(lightUrl, value);
   }, LIGHT_URL_SAMPLE_MS);
   const lightOpen = el("light-open");
-  // The building shadows' device class (a coarse pointer is a phone, as for
-  // the woods governor) and the choice the switch turns on: the link's tier
-  // when it named one (a forced tier for testing), else `auto`.
-  const shadowDevice = window.matchMedia("(pointer: coarse)").matches
-    ? "phone"
-    : "desktop";
+  // The choice the building shadows' switch turns on: the link's tier when it
+  // named one (a forced tier for testing), else `auto`.
   const bootShadows = selectCityShadows(store.getState());
   const shadowOn = bootShadows === "off" ? "auto" : bootShadows;
   // THE DRAW-DISTANCE READOUT, painted from the camera and the fog, never
