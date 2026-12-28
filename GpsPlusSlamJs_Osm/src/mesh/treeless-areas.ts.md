@@ -10,7 +10,6 @@ scatter a few over them (`ForestTileOptions.parkTrees`, `cemeteryTrees`).
 Internal to the library; reached through `ForestFeatureIndex.treeless()`.
 
 - `treelessAreas(features) -> Map<key, "park" | "cemetery">`. No error modes.
-- `TREELESS_MIN_AREA_M2` (3000), `TREELESS_M2_PER_TREE` (5000).
 
 ## Invariants & assumptions
 

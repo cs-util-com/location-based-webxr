@@ -28,9 +28,9 @@ import { isTree } from "./trees.js";
 export type TreelessArea = "park" | "cemetery";
 
 /** A smaller park can well be a lawn, square metres. */
-export const TREELESS_MIN_AREA_M2 = 3000;
+const TREELESS_MIN_AREA_M2 = 3000;
 /** Fewer mapped trees than one in this many square metres is hardly any. */
-export const TREELESS_M2_PER_TREE = 5000;
+const TREELESS_M2_PER_TREE = 5000;
 
 /** Whether an area is one that has trees in most places. */
 function kindOf(tags: OsmTags): TreelessArea | undefined {

@@ -45,17 +45,15 @@ describe("buildCityDetails", () => {
   // Why this test matters: each kind of thing has to reach the one mesh the
   // page draws; one that is built and never added is seen by nobody.
   it("puts every kind of detail into one build", () => {
-    const triangles = build().mesh.indices.length / 3;
-    for (const [i, feature] of features.entries()) {
+    const sizeOf = ({ mesh, graves }: ReturnType<typeof build>) =>
+      mesh.indices.length + (graves?.places.length ?? 0);
+    const all = sizeOf(build({ laneLines: true }));
+    for (const feature of features) {
       const without = features.filter((one) => one !== feature);
-      const { mesh, graves } = build({ laneLines: true }, without);
-      const all = build({ laneLines: true });
-      if (i === 1) expect(graves).toBeUndefined();
-      else expect(mesh.indices.length).toBeLessThan(all.mesh.indices.length);
+      expect(sizeOf(build({ laneLines: true }, without))).toBeLessThan(all);
     }
-    expect(build({ laneLines: true }).mesh.indices.length / 3).toBeGreaterThan(
-      triangles,
-    );
+    // Lane lines are a trial: they come only when asked for.
+    expect(sizeOf(build())).toBeLessThan(all);
     expect(build().graves?.blocks.length).toBeGreaterThan(0);
     expect(build({ graves: false }).graves).toBeUndefined();
   });

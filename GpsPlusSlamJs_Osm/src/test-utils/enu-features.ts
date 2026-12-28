@@ -88,10 +88,10 @@ export function trianglesOf({
   indices,
   blocks,
 }: NearDetailMesh) {
-  const reachAt = (at: number): number => {
+  const reachAt = (place: number): number => {
     for (let b = 0; b < blocks.length; b += NEAR_BLOCK_FIELDS) {
       const [reach, start, count] = blocks.subarray(b + 4, b + 7);
-      if (at >= start! && at < start! + count!) return reach!;
+      if (place >= start! && place < start! + count!) return reach!;
     }
     return Number.NaN;
   };
