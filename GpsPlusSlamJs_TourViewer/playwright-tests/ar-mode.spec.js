@@ -2394,10 +2394,9 @@ test("Done leaves AR at once after a visit that changed nothing; otherwise it sa
 test("a session that ends without a Finish keeps the work: the pin is still listed after it, and after a reload its offer reveals step 4", async ({
   page,
 }) => {
-  // Why this matters (polish round B7): the owner left AR with "Exit AR"
-  // and read it as "my changes are gone". Every placement is in the draft
-  // the moment it is made; this pins what the page shows after a session
-  // that ended without a Finish - since polish round M3 the system's end
+  // Why this matters: leaving AR reads as "my changes are gone". Every
+  // placement is in the draft the moment it is made; this pins what the page
+  // shows after a session that ended without a Finish - by the system's end
   // (the back gesture): the creator's own button is Done, which finishes -
   // and that a reload still offers the work.
   await page.goto("/?nocache=1");
@@ -2468,10 +2467,10 @@ test("a session that ends without a Finish keeps the work: the pin is still list
   await expect(page.getByTestId("draft-offer-text")).toContainText("1 thing");
 });
 
-test("a draft is offered again after Not now, holds AR back until it is answered, is gone after Delete it, and what is placed then is saved", async ({
+test("a draft is offered again after Not now, holds AR back until it is answered, keeps what is placed right after Delete it, and is gone after it", async ({
   page,
 }) => {
-  // Four openings and two measured codes: more than the default 30 s on a
+  // Five openings and two measured codes: more than the default 30 s on a
   // loaded machine. No step's own wait changes.
   test.slow();
   // Why three buttons and not two (M5 review #4). Declining is not
@@ -2535,9 +2534,9 @@ test("a draft is offered again after Not now, holds AR back until it is answered
 
   // Wait for the HOUSEKEEPING to finish, not for the button.
   //
-  // This poll no longer guards the reload below: the rejection is committed
-  // by the meta write now, so the draft is gone from the next read whether
-  // or not these deletes ever ran. What it still covers is that they DO run -
+  // The rejection is committed by the meta write, so the draft is gone from
+  // the next read whether or not these deletes ever ran. What this covers is
+  // that they DO run -
   // the files are reclaimed rather than left in the tour namespace for the
   // life of the origin, which is the half no unit test can observe against a
   // real OPFS directory.
@@ -2565,23 +2564,12 @@ test("a draft is offered again after Not now, holds AR back until it is answered
     )
     .toBe("meta.blob");
 
-  // Gone for good. Waited on a POSITIVE signal rather than a sleep: the
-  // repo forbids waitForTimeout, and beyond the rule, hidden-after-a-sleep
-  // passes for any reason the offer failed to appear - a store that never
-  // opened, a rejection, a slow OPFS. The signal is the open's own success
-  // (step 2 shows the link; until scan-to-open it was step 4's paste form
-  // hiding, set at the same point). It precedes the manifest settling, so
-  // this proves less than "the draft path ran" - a known gap, as before.
-  await reopen();
-  await expect(page.getByTestId("setup-panel")).toBeAttached();
-  await expect(page.getByTestId("print-url-shown")).toHaveText(RANGES_ARCHIVE, {
-    timeout: 15000,
-  });
-  await expect(page.getByTestId("draft-offer")).toBeHidden();
-
-  // A discard ends the draft, not the saving: a pin placed after it is on
-  // disk at once. Those writes succeeded once and were still lost, and nothing
-  // said so, because the notice only comes when a write fails.
+  // A discard ends the draft, not the saving: a pin placed after it, in the
+  // SAME page, is on disk at once. No reload stands between the two: it would
+  // throw away what this page remembers of the rejected draft, and that
+  // memory is what could reject or sweep this session's work. Such a loss is
+  // silent, because the writes succeed and the notice only comes when one
+  // fails.
   await measureTheCode(page);
   await page.getByTestId("setup-pin").click();
   await page.getByTestId("pin-label").fill("Placed after the discard");
@@ -2589,18 +2577,10 @@ test("a draft is offered again after Not now, holds AR back until it is answered
   await expect(page.getByTestId("setup-status")).toContainText(
     /1 object placed/,
   );
-  // Wait for the FILES, not for round trips. The re-write after the clear is
-  // fire-and-forget and the meta is deleted first, so a reload that beats
-  // the chain finds no draft at all - and the failure would surface as
-  // `draft-offer` never appearing, a timeout pointing at the offer rather
-  // than at the race. The two assertions above are already true when first
-  // evaluated, so they are not slack; the sibling test only looks stable
-  // because four interactions sit in the same place, which is slack rather
-  // than synchronisation. This spot has produced exactly this flake before,
-  // at about one run in six (PR #443 round, and PR #449 review).
-  //
-  // Polling the store also makes this assert the durability claim directly
-  // instead of inferring it from what the next open happens to show.
+  // Wait for the FILES: the writes are not awaited by the page, so a reload
+  // that beats them finds no draft, and the failure would point at the offer
+  // rather than at the race. It also asserts the durability directly instead
+  // of inferring it from what the next open shows.
   await expect
     .poll(
       () =>
@@ -2619,7 +2599,7 @@ test("a draft is offered again after Not now, holds AR back until it is answered
           // production would never report. Mid-write that only costs a
           // retry; a swap file left behind by an aborted write would make
           // this time out at ten seconds pointing at durability instead of
-          // at the leftover (PR #451 review).
+          // at the leftover.
           for await (const name of dir.keys()) {
             if (name.endsWith(".blob")) names.push(name);
           }
@@ -2640,18 +2620,9 @@ test("a draft is offered again after Not now, holds AR back until it is answered
         }, RANGES_ARCHIVE),
       { timeout: 10000 },
     )
-    // The meta, the codes record and EXACTLY ONE object, which is the
-    // post-re-write state
-    // and no other. A COUNT threshold was the first attempt and it waited
-    // for nothing: this namespace already held three files before (the
-    // meta, the codes and the first session's pin), so
-    // `>= 2` passed whether or not the clear had even started - the same
-    // slack the comment above argues against, wearing a poll (PR #450
-    // review, found independently by both reviewers).
-    //
-    // This shape is reachable only at the end: `clear` deletes the meta
-    // FIRST and `recordMeta` puts it back only after the clear settles, so
-    // every intermediate state either has two object files or no meta.
+    // The meta, the codes record and EXACTLY ONE object: this session's pin
+    // is there and the rejected draft's is not. The namespace held the meta
+    // alone before, so no earlier state satisfies it.
     //
     // Note for anyone copying this: `expect.poll` retries assertion
     // failures but propagates other throws, so a `NotFoundError` from a
@@ -2666,6 +2637,20 @@ test("a draft is offered again after Not now, holds AR back until it is answered
   await expect(page.getByTestId("draft-offer-text")).toContainText(
     /1 thing you placed/,
   );
+
+  // Gone for good. Waited on a POSITIVE signal rather than a sleep:
+  // hidden-after-a-sleep passes for any reason the offer failed to appear - a
+  // store that never opened, a rejection, a slow OPFS. The signal is the
+  // open's own success (step 2 shows the link). It precedes the manifest
+  // settling, so this proves less than "the draft path ran" - a known gap.
+  await page.getByTestId("draft-discard").click();
+  await expect(page.getByTestId("draft-offer")).toBeHidden();
+  await reopen();
+  await expect(page.getByTestId("setup-panel")).toBeAttached();
+  await expect(page.getByTestId("print-url-shown")).toHaveText(RANGES_ARCHIVE, {
+    timeout: 15000,
+  });
+  await expect(page.getByTestId("draft-offer")).toBeHidden();
 });
 
 test("a crash does not lose the walk: a draft accumulates ACROSS finishes, and both batches land in the zip @pr", async ({

@@ -199,14 +199,22 @@ test("a code seen 36 m from its saved spot after a reliable walk is moved at the
   expect(level.qr.spots.copies ?? []).toEqual([]);
 });
 
-/** The codes record of the fixture tour's draft on the disk, as text. */
+/**
+ * The codes record of the fixture tour's draft on the disk, as text; "" while
+ * there is none, because `expect.poll` does not retry through a throw.
+ */
 function draftCodes(page) {
   return page.evaluate(async (url) => {
-    const root = await navigator.storage.getDirectory();
-    const drafts = await root.getDirectoryHandle("drafts");
-    const dir = await drafts.getDirectoryHandle(encodeURIComponent(url));
-    const file = await dir.getFileHandle("codes.blob");
-    return (await file.getFile()).text();
+    try {
+      const root = await navigator.storage.getDirectory();
+      const drafts = await root.getDirectoryHandle("drafts");
+      const dir = await drafts.getDirectoryHandle(encodeURIComponent(url));
+      const file = await dir.getFileHandle("codes.blob");
+      return await (await file.getFile()).text();
+    } catch (error) {
+      if (/** @type {Error} */ (error).name === "NotFoundError") return "";
+      throw error;
+    }
   }, E2E_QR_ARCHIVE);
 }
 

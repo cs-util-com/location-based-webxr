@@ -493,11 +493,10 @@ test("every state fits a phone, upright and on its side", async ({ page }) => {
   await fits("saved");
   for (const gpu of ["no-webgpu", "no-adapter"]) {
     await page.goto(`/splat/?trainer=practice&gpu=${gpu}`);
+    const copy = page.getByRole("button", { name: "Copy this page's link" });
+    await expect(copy, gpu).toBeVisible();
     await fits(`refusal ${gpu}`, () =>
-      expect(
-        page.getByRole("button", { name: "Copy this page's link" }),
-        gpu,
-      ).toBeInViewport({ ratio: 1 }),
+      expect(copy, gpu).toBeInViewport({ ratio: 1 }),
     );
   }
 });
