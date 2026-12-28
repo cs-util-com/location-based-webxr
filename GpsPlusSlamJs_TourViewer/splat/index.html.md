@@ -28,7 +28,10 @@ The page logic lives in `src/splat-trainer/` (`splat-main.ts`,
     Splat.js's own `blob:` tick worker, plus `'self'` because a module
     worker's static imports are fetched as worker scripts (the start
     module statically imports the built worker script; without `'self'`
-    the worker fails to start, measured in the browser);
+    the worker fails to start, measured in the browser). The pose worker
+    (`photo-poses-spawn.ts`) starts from its own address under `'self'`; it needs
+    WebAssembly, which this policy refuses in the page and in `blob:` workers but not
+    in a worker with an address of its own, so no `'wasm-unsafe-eval'`;
   - `connect-src 'self'` (which also covers the dev server's live-reload
     socket): what the page or its workers run can send requests only to
     this site, whose one relay is the Drive download proxy;

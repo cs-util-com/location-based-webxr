@@ -12,13 +12,15 @@ stage.
 ## Public API
 
 - `PracticeOptions` - `{ timer, pace?, gpu?, script?, picture?,
-lostStretch?, memoryStretch?, sharperMemoryStretch? }`. `timer` is `{ now, set, clear }` (the internal
+lostStretch?, memoryStretch?, sharperMemoryStretch?, linesUp? }`. `timer` is `{ now, set, clear }` (the internal
   `PracticeTimer` shape): the page passes the window's timers, tests a
   manual clock (`src/test-support/manual-timer.ts`). `lostStretch` (1-based,
   from the page's `lost=<n>`) makes that stretch's first try lose the
   graphics card halfway and end `gpu-lost`; `memoryStretch` (`memory=<n>`) makes
   that stretch's first two tries run out of memory, `sharperMemoryStretch`
-  (`sharpermemory=<n>`) every try of that one's sharper version.
+  (`sharpermemory=<n>`) every try of that one's sharper version. `linesUp`
+  (`positions=exact`) begins every sharper version with the stage `lining-up`, on
+  `LINE_UP_SHARE` of its bar and with that much more time.
 - `PRACTICE_STRETCH_MS` (20 s per first try at pace 1).
 - Internal, not exported: `PRACTICE_PREVIEW_MS` (a new picture every
   4 s) and `PRACTICE_MEASURE_MS` (no time estimate in the first 3 s).

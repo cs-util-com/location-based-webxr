@@ -33,13 +33,24 @@ placement went ("it starts Station 3" / "in Station 2") for its note.
   carry yet, else "in Station 2"; null when the object is in none.
 - `reticleNueOf(reticle) -> [n, u, e] | null` - a visible reticle's hit
   point in GPS-world NUE; null when hidden, absent or not finite.
-- `wireCreatorStations({ ctx, dom: { chip }, creatorNue, reticleNue?, zero, scene,
-reportError? }) -> { tick, placedIn, nameOf, endVisit }` - `tick()` every camera
+- `CreatorStationsDom` - the line's elements: `line` (the whole),
+  `words` (plain text) and `edit` (a button).
+- `wireCreatorStations({ tour, dom, creatorNue, reticleNue?, zero, scene, edit?,
+sheet?, reportError? }) -> { tick, placedIn, nameOf, endVisit }` - `tick()` every camera
   frame of a creator's session: the line and the ring; `placedIn(id)` for
   a placement's note; `nameOf(id)` the name of the station object `id`
   is in, for a "New station here" placement's
   note; `endVisit()` hides both. The line reads the document's
   `newStationArmed` each frame.
+- **The line is the way to edit a station in AR.** While it names the
+  station the creator is in, its words are a button, and a tap calls
+  `edit(id)` with the station named at that moment. "You left ...", "No
+  station here ..." and the armed line name none to edit and are plain
+  words.
+- `sheet()` - the sheet about a station (`selectCreatorStationSheet`). On its
+  way, the line says "Opening…" and takes no tap. Open, the ring is that
+  station's from wherever the creator stands, at the radius being tried
+  (`radiusM`) or, with none, at the station's own.
 - **Never throws from the frame loop.** The stations come from the
   document's write rule (`manifestToWrite`), which throws for an object
   in no station of the tour. `tick()` runs in the AR frame loop, so such
@@ -71,7 +82,7 @@ reportError? }) -> { tick, placedIn, nameOf, endVisit }` - `tick()` every camera
   the right one to judge; with it visible a photo is judged at the
   reticle, a few metres off, and its note says where it went.
 - **The ring is the station the creator STANDS in**, not the one at the
-  reticle (PR #642 review): the line follows where the next pin lands,
+  reticle (but the one the open sheet is about): the line follows where the next pin lands,
   but the ring is the boundary the creator walks along, and judged at the
   reticle it vanished exactly when they aimed past the edge to probe it.
   Standing 22 m from a 25 m station's anchor and aiming 5 m further out,
@@ -105,8 +116,14 @@ reportError? }) -> { tick, placedIn, nameOf, endVisit }` - `tick()` every camera
 
 ```ts
 const stations = wireCreatorStations({
-  ctx,
-  dom: { chip: element("creator-station") },
+  tour: ctx.tourDocument,
+  dom: {
+    line: element("creator-station"),
+    words: element("creator-station-words"),
+    edit: element("creator-station-edit"),
+  },
+  edit: (id) => openTheSheetAbout(id),
+  sheet: () => selectCreatorStationSheet(ctx.store.getState()),
   creatorNue: () =>
     visitorPosition({ alignment, arPose, gpsPositions: [] }).nue,
   zero: () => selectZeroReference(store.getState()),
@@ -136,9 +153,13 @@ note(`Pin placed - ${stations.placedIn(pin.id) ?? ""}`);
   tour document, changed as the creator changes it); the
   wiring: the line, the ring at the anchor on
   the ground, leaving and re-entering, the ring kept at the creator's
-  station while the reticle aims past its edge, a placement's note, and
+  station while the reticle aims past its edge, a placement's note, the
+  line as a button for the station it names and as words for none, "Opening…",
+  the ring of the sheet's station at a tried, written and undone radius, and
   nothing
   without a position, a scene, a tour or after the visit.
 - `playwright-tests/creator-stations.spec.js` - the composed page: the
   line and the ring, a pin inside joining, leaving closing, a pin with
-  none open starting a station, and the Finish writing it.
+  none open starting a station, and the Finish writing it; a station edited
+  from its line. `ar-layout.spec.js` has the sheet about a station on a
+  phone's screens.

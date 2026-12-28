@@ -76,10 +76,11 @@ export function storeAt(
   n = 4,
   trainer: TrainerPageState["trainer"] = "practice",
   stepGain?: number,
+  linesUp = false,
 ) {
   const store = configureStore({
     reducer: trainerPageReducer,
-    preloadedState: initialTrainerPageState(trainer),
+    preloadedState: initialTrainerPageState(trainer, linesUp),
   });
   store.dispatch(A.probeFinished("ready"));
   store.dispatch(A.readingStarted({ id: "r1", name: "walk.zip" }));
@@ -144,8 +145,12 @@ export function finishCurrent(
 }
 
 /** A store whose run is done, every stretch good. */
-export function sharperStoreAt(n: number, stepGain?: number) {
-  const store = storeAt(n, "practice", stepGain);
+export function sharperStoreAt(
+  n: number,
+  stepGain?: number,
+  linesUp?: boolean,
+) {
+  const store = storeAt(n, "practice", stepGain, linesUp);
   store.dispatch(A.trainingStarted());
   for (let i = 0; i < n; i++) finishCurrent(store);
   return store;

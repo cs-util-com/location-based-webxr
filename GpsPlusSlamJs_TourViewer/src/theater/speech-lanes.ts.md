@@ -21,7 +21,7 @@ What can be taken hold of in a play: for each actor its speeches in the order in
 - **A crop is no field.** It is what a silent rest of the take covers of a found speech, and `cutA` and `cutB` are worked out from that. So a crop can always be taken back, also after the scene was closed.
 - A speech is as long in the scene as it was recorded: rests lie only between speeches, and in what was cropped.
 - What is left of a speech when it is no more than its room is none: there is no word in it.
-- Where the waiting take would cut an older one in the middle of a speech, the speech ends there. That is no crop: `cutB` is 0. A take that would be replaced has no speeches here.
+- Where the waiting take would cut an older one in the middle of a speech, the speech ends there. That is no crop: `cutB` is 0. Where only the room of the speech is left before the cut there is none, within what a sum of seconds may be off. A take that would be replaced has no speeches here.
 - The number of a speech counts those of its take that are shown. It is the same before and after a move or a crop.
 
 ## Example

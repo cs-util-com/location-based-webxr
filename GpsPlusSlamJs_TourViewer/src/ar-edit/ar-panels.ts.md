@@ -7,7 +7,7 @@ The kinds' panels of the inspector as AR draws them: the desktop's own
 AR has not. A panel draws nothing for an input it is not given, so there is
 one set of panels and no second one for AR.
 
-No page wires it yet.
+`ar-sheet.ts` uses them.
 
 ## Public API
 

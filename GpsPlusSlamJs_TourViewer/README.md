@@ -120,8 +120,9 @@ that step.
    - Placing needs only the GPS alignment, never the code: it works anywhere
      along the walk, also before the code is measured or after its print size
      changed.
-   - **Stations:** each new pin or photo joins the nearest station within 25 m
-     of where it lands, else starts a new one there. "New station here" makes
+   - **Stations:** each new pin or photo joins the nearest station whose
+     radius (25 m at first) reaches where it lands, else starts a new one
+     there. "New station here" makes
      the next one start its own station even within that radius (for places
      closer together than any radius can separate); a second tap cancels it.
    - **Changing an item:** a tap on any item you see selects it. A card names
@@ -137,6 +138,11 @@ that step.
      - **"More"** has "Move to the ring" - for a photo, a sign or a model as
        well as a pin, which keeps facing the way it faced - and "Delete".
      - "×" on the card, or a tap on nothing, goes back to placing.
+   - **Changing a station:** the line above the buttons names the station you
+     stand in. A tap on it opens the same sheet with the station's name,
+     description and radius; the sheet of an item leads there too, by the
+     station's name at its top. While you move the radius, the ring on the
+     ground shows it. "×" goes back to placing.
    - **"Undo"** takes back the last delete, the last move (the item stands
      again where it stood, as if it had never been moved), the last change made
      in the sheet, or the last automatic change of a code's saved position
@@ -293,6 +299,12 @@ looking at and saving a splat all work on a phone and on a computer.
   is small and often not visible. A walk that came out not good enough is trained
   again instead, after a question. With `steps` of 8000 or more nothing sharper is
   offered.
+- **On trial, corrected positions:** `/splat/?positions=exact` (with `trainer=phone`
+  or without) corrects where the photos were taken, and the bend of the lens, before
+  a sharper version trains: the stage "Lining up the photos". The first version never
+  waits for it. It takes seconds to minutes, at most 3 minutes or 3 s per photo, and
+  the page tells no time left that would leave it out. Where the result cannot be
+  used the piece trains on the recorded positions, and the log says why.
 - **What a trial brings back:** "Copy log" at the top of the page copies
   what the run did as text: the settings, the graphics card, the times, the
   speed for each half minute, the sharpness, the saving and why anything
@@ -302,8 +314,9 @@ looking at and saving a splat all work on a phone and on a computer.
   two share the stored log.
 - **Without a graphics card:** `/splat/?trainer=practice` runs a
   scripted practice trainer that draws pictures instead. `memory=<n>` lets piece
-  n fail twice, `sharpermemory=<n>` its sharper version, `lost=<n>` once, and
-  `poor=1` makes the walk not good enough.
+  n fail twice, `sharpermemory=<n>` its sharper version, `lost=<n>` once,
+  `poor=1` makes the walk not good enough, and `positions=exact` shows the stage that
+  lines up the photos.
 - The code is in `src/splat-trainer/`; the settings and what each rests on
   are in `src/splat-trainer/trainer-defaults.ts.md`.
 

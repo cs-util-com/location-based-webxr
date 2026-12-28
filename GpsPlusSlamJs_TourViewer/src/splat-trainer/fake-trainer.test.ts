@@ -316,3 +316,38 @@ it("measures on the same side of the judge's bars as it judges", () => {
     }
   }
 });
+
+// Why: the stage is tried in a browser without a graphics card, and only a
+// sharper version has it.
+describe("the practice run with corrected positions", () => {
+  const run = async (version: "first" | "sharper", linesUp: boolean) => {
+    const timer = manualTimer();
+    const progress: TrainProgress[] = [];
+    const trainer = createPracticeTrainer({ timer, linesUp });
+    const done = trainer.trainWindow(
+      { ...request(0), version },
+      { onProgress: (p) => progress.push(p), onPreview: () => {} },
+      new AbortController().signal,
+    );
+    timer.advance(PRACTICE_STRETCH_MS * 2);
+    expect((await done).outcome).toBe("finished");
+    return progress;
+  };
+
+  it("lines up the photos first, with a bar that only grows", async () => {
+    const progress = await run("sharper", true);
+    const stages = progress.map((p) => p.stage);
+    expect([...new Set(stages)]).toEqual(["lining-up", "training"]);
+    const lining = progress.filter((p) => p.stage === "lining-up");
+    expect(lining.length).toBeGreaterThan(3);
+    expect(lining.every((p) => p.secondsLeft === null)).toBe(true);
+    const at = progress.map((p) => p.fraction);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at.at(-1)).toBe(1);
+  });
+
+  it("has no such stage for a first version or without the switch", async () => {
+    for (const p of [await run("first", true), await run("sharper", false)])
+      expect(p.map((x) => x.stage)).not.toContain("lining-up");
+  });
+});

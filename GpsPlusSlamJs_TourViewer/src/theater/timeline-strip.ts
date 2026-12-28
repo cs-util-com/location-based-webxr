@@ -842,6 +842,11 @@ export function createStrip(
   /** Puts the takes where they are in the whole of a strip without a view. */
   function placeShares(): void {
     const { model, placed } = drawn!;
+    // A strip that shrinks or grows under a dragging finger cannot be aimed.
+    if (down === null || !isDragged) {
+      const lastS = sceneLengthS(model.blocks.map((b) => b.take));
+      shownS = stripLengthS(Math.max(drawnHeadS, lastS));
+    }
     const startS = model.live?.startS ?? 0;
     const live = { startS, lengthS: Math.max(0, drawnHeadS - startS) };
     for (const { block, take } of placed) {
@@ -864,12 +869,6 @@ export function createStrip(
     isPlayingNow = isPlaying;
     sign(drawn.play, isPlaying);
     if (isTimed()) return timedFrame(headS);
-    const { model } = drawn;
-    // A strip that shrinks or grows under a dragging finger cannot be aimed.
-    if (down === null || !isDragged) {
-      const lastS = sceneLengthS(model.blocks.map((b) => b.take));
-      shownS = stripLengthS(Math.max(headS, lastS));
-    }
     placeShares();
     placeHead();
   }

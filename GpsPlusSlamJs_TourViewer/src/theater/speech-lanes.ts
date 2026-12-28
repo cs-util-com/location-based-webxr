@@ -146,7 +146,8 @@ export function piecesOf(
     const parts = heardOf(whole, pauses)
       .filter(({ fromS, toS }) => toS - fromS > ROOM_S + ROUNDING_S)
       .flatMap(({ fromS, toS }) => {
-        const isCut = fromS + ROOM_S < shownToS && shownToS < toS - ROUNDING_S;
+        const isCut =
+          fromS + ROOM_S + ROUNDING_S < shownToS && shownToS < toS - ROUNDING_S;
         if (!isCut) {
           const isShown = toS <= shownToS + ROUNDING_S;
           return [{ fromS, toS, isShown, isRest: false }];

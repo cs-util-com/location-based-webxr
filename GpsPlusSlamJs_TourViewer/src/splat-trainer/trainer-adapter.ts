@@ -10,6 +10,11 @@
  * @see trainer-adapter.ts.md
  */
 
+import type {
+  PhotoPosesLens,
+  PhotoPosesReport,
+} from "gps-plus-slam-app-framework/ar/photo-poses";
+
 import type { SplatInputs } from "./recording-reader.js";
 import type { AdapterLimits } from "./training-budget.js";
 import type { PlannedWindow } from "./window-plan.js";
@@ -52,10 +57,17 @@ export interface TrainRequest {
 
 /**
  * What a training stretch is doing: loading the trainer (the library and
- * the stretch's photos), preparing the graphics card (photos and seeds
- * uploaded), training, or checking the result (scoring and exporting).
+ * the stretch's photos), lining up the photos (correcting where they were
+ * taken, in a sharper version that asks for it), preparing the graphics card
+ * (photos and seeds uploaded), training, or checking the result (scoring and
+ * exporting).
  */
-export type TrainStage = "loading" | "preparing" | "training" | "checking";
+export type TrainStage =
+  "loading" | "lining-up" | "preparing" | "training" | "checking";
+
+/** The part of a run's bar that lining up the photos takes, where it is done.
+ *  PROVISIONAL: a guess at its part of the time, which differs by device. */
+export const LINE_UP_SHARE = 0.2;
 
 export interface TrainProgress {
   readonly stage: TrainStage;
@@ -82,6 +94,11 @@ export type RunNote =
       readonly train: number;
       readonly heldOut: number;
     }
+  /** The photos were lined up, or not, and the recorded positions stay. */
+  | LinedUpNote
+  /** The corrected positions of the photos are let go of again, in the
+   *  trainer's worker: it trains on the recorded ones from the start. */
+  | { readonly kind: "positions-dropped"; readonly reason: string }
   /** The trainer library was loaded. */
   | { readonly kind: "library"; readonly seconds: number }
   /** The starting points were made from depth readings and background. */
@@ -108,6 +125,42 @@ export type RunNote =
   | { readonly kind: "gpu-error"; readonly reason: string }
   /** Why the graphics card was lost, in the library's words. */
   | { readonly kind: "gpu-lost"; readonly reason: string };
+
+export interface LinedUpNote {
+  readonly kind: "lined-up";
+  /** Whether the stretch trains on corrected positions. */
+  readonly used: boolean;
+  /** Why it does not; null when it does. */
+  readonly why: string | null;
+  readonly seconds: number;
+  readonly photos: number;
+  /** Photos moved along with their neighbours only, held-out ones included. */
+  readonly carried: number;
+  /** Held-out photos that left the check for that. */
+  readonly heldOutLeft: number;
+  /** Null when there was no result to judge. */
+  readonly report: PhotoPosesReport | null;
+  /** The solved lens; null when the recorded one stays. */
+  readonly lens: PhotoPosesLens | null;
+}
+
+/** What is told of a stretch of `photos` photos that trains on the recorded
+ *  positions after all. */
+export const notLinedUp = (
+  photos: number,
+  why: string,
+  report: LinedUpNote["report"] = null,
+): { readonly said: Omit<LinedUpNote, "kind" | "seconds"> } => ({
+  said: {
+    used: false,
+    why,
+    photos,
+    carried: 0,
+    heldOutLeft: 0,
+    report,
+    lens: null,
+  },
+});
 
 interface StepsNote {
   readonly kind: "steps";
