@@ -19,6 +19,7 @@ import { AtmosphereHaze } from './atmosphere-haze.js';
 import { CloudShadow } from './cloud-shadow.js';
 import { WATER_POLISH_SWITCHES } from './water-polish.js';
 import {
+  WATER_SIZE_ATTRIBUTE,
   WATER_SURFACE,
   WaterSurface,
   waterNormal,
@@ -298,7 +299,9 @@ describe('WaterSurface with waves by the size of the water', () => {
   it('reads the size from the geometry, in a program of its own', () => {
     const { material } = new WaterSurface({ sized: true });
     const shader = compile(material);
-    expect(shader.vertexShader).toContain('attribute float waterSize;');
+    expect(shader.vertexShader).toContain(
+      `attribute float ${WATER_SIZE_ATTRIBUTE};`
+    );
     expect(shader.fragmentShader).toContain(
       '(0.5 + 0.5 * vWaterSize) * waterSlopeAt(vWaterWorldXZ / vWaterSize, uWaterTime / sqrt(vWaterSize))'
     );

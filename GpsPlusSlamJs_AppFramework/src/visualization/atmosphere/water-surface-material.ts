@@ -247,7 +247,7 @@ ${before ? `${before}\n` : ''}  vec2 waterSlope = ${isSized ? SIZED_SLOPE : 'wat
 }`;
 
 /** The surface fades out over these distances from the camera, metres. */
-export interface WaterNearRange {
+interface WaterNearRange {
   readonly fromM: number;
   readonly toM: number;
 }
