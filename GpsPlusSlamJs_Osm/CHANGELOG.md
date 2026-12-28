@@ -4,17 +4,6 @@
 
 ### Changed
 
-- **Details near the camera** (`mesh`): `buildCityDetails` returns one mesh with the
-  lines, goals and nets of football, tennis and basketball grounds, steps on mapped
-  stairs, wooden decks for jetties (also those mapped as a line) and, when asked, lane
-  and stop lines, sorted into blocks so that a page draws only what is close; and rows
-  of plain gravestones for one instanced draw.
-- **Trees for parks and cemeteries without any** (`mesh`): the forest tile options
-  `parkTrees` and `cemeteryTrees`, off by default.
-- **Paved ground in dense towns** (`mesh`): `BuildGroundTintOptions.denseTown` (and
-  `CityOptions.denseTown`) paints the ground between closed city blocks as the new
-  class `town`, and `roads: { pavements: true }` lays a paved band along city
-  streets, as wide as the gap to the mapped footpath. Both are off by default.
 - **Sports grounds in the colour of their surface** (`mesh`): artificial grass is
   green, running tracks and clay courts take the new red class `clay`, bare earth
   is `sand`, and a track mapped as a line is a band and no longer fills its lawn.
@@ -51,12 +40,6 @@
   height of the roof.
 - **Invented roofs take the colour of the mapped roofs nearby** (`mesh`), for a scheme
   with `houseColours`: clay, slate or grey, where at least 5 roofs name one.
-- **The open water as an exact mesh** (`mesh`): `buildWaterSurface` joins rivers,
-  lakes, ponds, the sea beside a coast and the water in fountains' basins to one
-  surface on the levelled ground, and `fountainJets` says where jets rise. With
-  `BuildGroundTintOptions.shore` the ground paint marks the water's edge, and
-  `AppliedGroundTint.setShore` (`three`) draws it as land near the camera, under
-  the exact edge.
 - **The ground is level under open water** (`city`): `loadCityData` delivers its
   heights without the humps that bridges leave in rivers. A caller with its own
   grid uses `createLevelWater` and `levelledByAmong` (`mesh`), and names the map cells
@@ -85,6 +68,23 @@
 
 ### Added
 
+- **Details near the camera** (`mesh`): `buildCityDetails` returns one mesh with the
+  lines, goals and nets of football, tennis and basketball grounds, steps on mapped
+  stairs, wooden decks for jetties (also those mapped as a line) and, when asked, lane
+  and stop lines, sorted into blocks so that a page draws only what is close; and rows
+  of plain gravestones for one instanced draw.
+- **Trees for parks and cemeteries without any** (`mesh`): the forest tile options
+  `parkTrees` and `cemeteryTrees`, off by default.
+- **Paved ground in dense towns** (`mesh`): `BuildGroundTintOptions.denseTown` (and
+  `CityOptions.denseTown`) paints the ground between closed city blocks as the new
+  class `town`, and `roads: { pavements: true }` lays a paved band along city
+  streets, as wide as the gap to the mapped footpath. Both are off by default.
+- **The open water as an exact mesh** (`mesh`): `buildWaterSurface` joins rivers,
+  lakes, ponds, the sea beside a coast and the water in fountains' basins to one
+  surface on the levelled ground, and `fountainJets` says where jets rise. With
+  `BuildGroundTintOptions.shore` the ground paint marks the water's edge, and
+  `AppliedGroundTint.setShore` (`three`) draws it as land near the camera, under
+  the exact edge.
 - **Tunnels have mouths** (`mesh`): a gate with a dark opening where a road or
   track goes into a slope or under a house, a dark ramp on flat ground where no
   street or track lies over it.
