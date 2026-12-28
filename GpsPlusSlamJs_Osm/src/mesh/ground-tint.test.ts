@@ -458,6 +458,30 @@ describe("buildGroundTint at the sea", () => {
     expect(at(tint, -20, 50)).toBeUndefined();
     expect(at(tint, 50, 50)).toBe("water");
   });
+
+  // Why this test matters: `layer` is a drawing order. A quay under a bridge and a
+  // lawn beside a ramp carry `-1` under the open sky, and lost their paint for it.
+  it("paints an open area with a negative layer, and no car park below", () => {
+    const paintOf = (tags: Record<string, string>) =>
+      at(buildGroundTint([wayBox(1, tags, [-90, -90, 90, 90])], options), 0, 0);
+    const square = { highway: "pedestrian", area: "yes", layer: "-1" };
+    const deck = { amenity: "parking" };
+    expect(paintOf(square)).toBe("square");
+    expect(paintOf({ landuse: "grass", layer: "-1" })).toBe("grass");
+    expect(paintOf({ ...deck, parking: "surface", layer: "-1" })).toBe(
+      "parking",
+    );
+    for (const below of [
+      { ...square, level: "-1" },
+      { ...square, tunnel: "yes" },
+      { ...square, location: "underground" },
+      // MOST CAR PARKS WITH A LAYER are garages, and some say so without one.
+      { ...deck, layer: "-1" },
+      { ...deck, parking: "underground" },
+    ]) {
+      expect(paintOf(below), JSON.stringify(below)).toBeUndefined();
+    }
+  });
 });
 
 describe("buildGroundTint with parcels", () => {

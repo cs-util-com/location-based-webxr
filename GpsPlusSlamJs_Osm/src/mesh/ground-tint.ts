@@ -664,6 +664,22 @@ function paintSea(
   }
 }
 
+/**
+ * Whether an area lies under the ground that is painted. ITS `layer` DOES NOT
+ * SAY SO: that is a drawing order, and an open square or lawn carries `-1` only
+ * because a bridge crosses it. But a car park with one is a garage, unless it
+ * is mapped as an open one.
+ */
+function isUnderPaint(feature: OsmFeature, cls: GroundClass): boolean {
+  const { layer: _drawingOrder, ...tags } = feature.tags;
+  const { parking } = tags;
+  if (cls === "parking") {
+    if (parking === "underground") return true;
+    if (parking !== "surface") return isBelowSurface(feature);
+  }
+  return isBelowSurface({ ...feature, tags });
+}
+
 /** Every land-use area of `features` with its class and polygons. */
 function groundTintEntries(
   features: Iterable<OsmFeature>,
@@ -672,9 +688,9 @@ function groundTintEntries(
   const entries: GroundTintEntry[] = [];
   let skipped = 0;
   for (const feature of features) {
-    if (feature.type === "node" || isBelowSurface(feature)) continue;
+    if (feature.type === "node") continue;
     const cls = groundClassOf(feature.tags);
-    if (cls === undefined) continue;
+    if (cls === undefined || isUnderPaint(feature, cls)) continue;
     const polygons = enuPolygons(feature, frame);
     if (polygons.length === 0) {
       skipped++;

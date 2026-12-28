@@ -40,7 +40,8 @@
   grid uses `createLevelWater` and `openWaterAmong` (`mesh`), and names the map cells
   it has: the sea is levelled only inside them.
 - **The open sea is painted as water** (`mesh`): `buildGroundTint` reads the
-  coast line. Areas below the ground no longer paint it.
+  coast line. Areas below the ground no longer paint it; a negative `layer` alone
+  puts no area there but a car park.
 - **Open water with a negative `layer` is at the surface** (`model`), unless a
   tunnel, a cover or a cellar lies over it. Ratings of such water become 0.
 - **A bridge keeps 4.5 m of air over a street or track** (`mesh`) and comes down
