@@ -13,7 +13,8 @@ boards; boards with the symbol; the same within 80 m of the camera; none.
 
 **Rules**
 
-- A place inside a larger house gets a small sign: at the nearest mapped door
+- A place inside a larger house gets a small sign, in looks 2 and 3 with a door
+  under it: at the nearest mapped door
   when it is at most 8 m farther than the best wall, else on the nearest wall.
   A wall without a street before it counts as 20 m farther away.
 - A house that is the place itself (the building carries the tag) gets a front

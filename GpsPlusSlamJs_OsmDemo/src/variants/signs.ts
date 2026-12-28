@@ -2,7 +2,7 @@
  * Four ways to show shops and restaurants, `signs=1` to `4`:
  *
  * 1. quiet: a small lit board at the door
- * 2. clear: the board and the kind's symbol over the door
+ * 2. clear: a door, the board and the kind's symbol over it
  * 3. as 2, but only within 80 m of the camera
  * 4. none
  *
@@ -59,6 +59,10 @@ const HEALTH = 0x2f9a5c;
 const MONEY = 0x3f5f95;
 const STAY = 0xa03f6a;
 const OTHER = 0x74797f;
+const GLASS = 0x2b3a44;
+const DOOR = 0x8a6b4a;
+/** The wide sign of a front, in contrast to its awning. */
+const LIT = 0xffe9b0;
 
 /** The `amenity` values that are places one enters to buy or eat. */
 const AMENITIES: Readonly<Record<string, number>> = {
@@ -84,12 +88,6 @@ function colourOf(kind: string): number {
   if (parts[KEY] === "tourism") return STAY;
   if (parts[KEY] === "healthcare") return HEALTH;
   return AMENITIES[parts[VALUE] ?? ""] ?? OTHER;
-}
-
-/** The same colour as a lit sign shows it: halfway to white. */
-function lit(colour: number): number {
-  const half = (shift: number) => (((colour >> shift) & 255) + 255) >> 1;
-  return (half(16) << 16) | (half(8) << 8) | half(0);
 }
 
 /** The house a marker stands in. */
@@ -210,22 +208,20 @@ function hangerAt(place: WallPlace, marker: PoiMarker, groundM: number): Hang {
 /** A sign for a place inside a larger house. */
 function sign(kind: string, hang: Hang, quiet: boolean): Piece[] {
   const colour = colourOf(kind);
-  if (quiet)
-    return [hang("light", { up: 2.5 }, [1.1, 0.32, 0.08], lit(colour))];
+  if (quiet) return [hang("light", { up: 2.5 }, [1.1, 0.32, 0.08], colour)];
   const symbol = `symbol:${kind}`;
   return [
-    hang("light", { up: 2.45 }, [1.6, 0.42, 0.1], lit(colour)),
+    // A SIGN ON A BARE WALL floats; with a door under it, it is a shop.
+    hang("panel", { up: 0 }, [1.15, 2.15, 0.07], DOOR),
+    hang("light", { up: 2.45 }, [1.6, 0.42, 0.1], colour),
     ...(pieceModel(symbol) === undefined
       ? []
       : [
           hang("bar", { up: 3 }, [1, 1, 0.95]),
-          hang(symbol, { up: 3.06, out: 0.6 }, [0.85, 0.85, 0.85]),
+          hang(symbol, { up: 3.06, out: 0.65 }, [1.1, 1.1, 1.1]),
         ]),
   ];
 }
-
-const GLASS = 0x2b3a44;
-const DOOR = 0x8a6b4a;
 
 /** The front of a house that is the place. */
 function front(
@@ -240,7 +236,7 @@ function front(
     return [
       door,
       hang("awning", { up: 2.7 }, [2.4, 1, 1], colour),
-      hang("light", { up: 2.85 }, [1.8, 0.4, 0.1], lit(colour)),
+      hang("light", { up: 2.85 }, [1.8, 0.4, 0.1], LIT),
     ];
   }
   // AS WIDE AS THE WALL ALLOWS on both sides of the door, at most 8 m.
@@ -263,12 +259,7 @@ function front(
     door,
     ...panes,
     hang("awning", { up: 2.85 }, [Math.max(1.6, half * 2), 1, 1.3], colour),
-    hang(
-      "light",
-      { up: 3 },
-      [Math.max(1.5, half * 1.3), 0.55, 0.14],
-      lit(colour),
-    ),
+    hang("light", { up: 3 }, [Math.max(1.5, half * 1.3), 0.55, 0.14], LIT),
     ...(pieceModel(symbol) === undefined
       ? []
       : [hang(symbol, { up: 3.6, out: 0.65 }, [1.35, 1.35, 1.35])]),
