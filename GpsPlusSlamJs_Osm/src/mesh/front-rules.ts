@@ -58,7 +58,7 @@ export type FrontUse =
   | "blank";
 
 /** Building periods that changed how a front looks. */
-export type FrontEra = "old" | "interwar" | "postwar" | "new";
+type FrontEra = "old" | "interwar" | "postwar" | "new";
 
 type Range = readonly [min: number, max: number];
 
@@ -150,9 +150,6 @@ const FRONT_TYPES: readonly FrontType[] = [
   { id: "station-new", uses: ["station"], eras: MODERN, floors: [1, 8], weight: 3, floorM: 4.5, groundRatio: 1.1, bayM: [2, 3], widthM: [1.8, 2.8], heightM: [2.6, 3.2], sillM: 0.6, pattern: "ribbon" },
   { id: "parking-deck", uses: ["parking"], eras: ANY, floors: [2, 20], weight: 1, floorM: 3, groundRatio: 1, bayM: [5, 7], widthM: [4.6, 6.6], heightM: [1.2, 1.5], sillM: 1.1, pattern: "deck" },
 ];
-
-/** How many front types there are, for a consumer that reports them. */
-export const FRONT_TYPE_COUNT = FRONT_TYPES.length;
 
 /** What `building=<value>` says about the use; anything else is a guess. */
 // prettier-ignore

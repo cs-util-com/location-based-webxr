@@ -306,25 +306,18 @@ describe("wallFronts", () => {
   // WHY: on a slope the wall goes down to the lowest ground. A floor counted
   // from there is buried at the other end; the eave is level.
   it("counts floors down from the eave on a slope", () => {
-    const [flat, slope] = [
-      undefined,
-      (p: { lng: number }) => (p.lng - 8) * 9000,
-    ].map((ground) =>
-      wallsWithFronts(
-        [building(41, flats, box(0, 0, 30, 14))],
-        "way/41",
-        ground,
-      ),
+    const house = [building(41, flats, box(0, 0, 30, 14))];
+    const flat = wallsWithFronts(house, "way/41");
+    const slope = wallsWithFronts(house, "way/41", (p) => (p.lng - 8) * 9000);
+    expect(slope.length).toBeGreaterThan(0);
+    expect(slope.map((w) => [w.bays, w.uppers])).toEqual(
+      flat.map((w) => [w.bays, w.uppers]),
     );
-    expect(slope?.length).toBeGreaterThan(0);
-    expect(slope?.map((w) => [w.bays, w.uppers])).toEqual(
-      flat?.map((w) => [w.bays, w.uppers]),
-    );
-    for (const wall of [...(flat ?? []), ...(slope ?? [])]) {
+    for (const wall of [...flat, ...slope]) {
       expect(wall.top).toBe(wall.uppers);
     }
     // The base goes on below the ground floor, by the rise of the ground.
-    expect(slope?.[0]?.foot).toBeLessThan((flat?.[0]?.foot ?? 0) - 0.5);
+    expect(slope[0]!.foot).toBeLessThan(flat[0]!.foot - 0.5);
   });
 
   // WHY: posts, the thin edge of an open roof, a plate one looks under and the

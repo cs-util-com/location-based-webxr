@@ -18,11 +18,10 @@ windows; this file invents plausible ones, the same at every visit.
 - `FrontSubject`: key, tags, the outline's tags, wall height, tagged floors, area,
   attached or not, warm climate or not.
 - `FRONT_PATTERN`, `FRONT_GROUND`, `FRONT_LIGHT`: the packed codes the shader reads.
-- `FRONT_TYPE_COUNT`: the number of rows, 42.
 
 ## The table
 
-One row per front type: the uses and periods it stands for, its range of floors,
+42 rows, one per front type: the uses and periods it stands for, its range of floors,
 in a row or free, a climate it is likelier in, a weight, and the sizes (floor
 height, taller ground floor, bay, window, sill, pattern). `shops` is the chance of
 a shop front below, `bareEnds` that of narrow ends without windows. **A new kind of
