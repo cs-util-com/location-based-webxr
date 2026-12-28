@@ -134,6 +134,7 @@ import {
 } from "./first-draw-compile.js";
 import type { WorldDrawer } from "./world-trial.js";
 import type { CitySurroundings } from "./city-surroundings.js";
+import type { NightBase } from "./night-base.js";
 import type { NightStreets } from "./night-streets.js";
 import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
@@ -378,6 +379,8 @@ export interface BuildingViewOptions {
   readonly surroundings?: CitySurroundings | undefined;
   /** The streets' light at night (`night-streets.ts`), if any. */
   readonly nightStreets?: NightStreets | undefined;
+  /** The base light at night (`night-base.ts`), if any. */
+  readonly nightBase?: NightBase | undefined;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
   readonly perfReadout?: boolean;
   /**
@@ -778,6 +781,8 @@ export class BuildingView {
   private readonly surroundings: CitySurroundings | undefined;
   /** The streets' light at night, on a link that tries it. */
   private readonly nightStreets: NightStreets | undefined;
+  /** The base light at night, on a link that tries it. */
+  private readonly nightBase: NightBase | undefined;
 
   constructor(options: BuildingViewOptions) {
     this.container = options.container;
@@ -922,6 +927,8 @@ export class BuildingView {
     this.surroundings = options.surroundings;
     this.nightStreets = options.nightStreets;
     if (this.nightStreets) this.content.add(this.nightStreets.lights);
+    this.nightBase = options.nightBase;
+    this.nightBase?.addTo(this.scene);
     // WHICH SKY RUNS, published where tests and people can read it. The
     // fallback is silent by design, so without this an e2e run on a device
     // (or a lost context) that fell back would measure the wrong sky and
@@ -1919,6 +1926,8 @@ export class BuildingView {
       neutral: this.landUse.neutral(),
     });
     this.world?.prepareCity();
+    this.nightBase?.setHeight(this.camera.position.y);
+    this.nightBase?.applyTo(this.scene);
     this.atmosphere.prepareFrame(this.camera);
     applyBuildingSkyLight(
       this.group,
@@ -1982,6 +1991,7 @@ export class BuildingView {
     // this direction before the next render (its own centre and distance).
     this.cityShadows.sunChanged([direction.x, direction.y, direction.z]);
     this.nightStreets?.setSunHeight(direction.y);
+    this.nightBase?.setSun(this.sunAngles.elevationRad);
     // A monotonic counter, like `data-frames`: a timelapse test holds the
     // map renders to the sun steps, never to the frames.
     this.sunSteps += 1;
@@ -2054,6 +2064,7 @@ export class BuildingView {
     this.suspended = true;
     this.world?.release();
     this.atmosphere.setCloudShadows(false);
+    this.nightBase?.setEnabled(false);
     // The maps' GPU memory goes back while AR owns the GPU.
     this.cityShadows.suspend();
     this.cancelFrame();
@@ -2088,6 +2099,7 @@ export class BuildingView {
     if (!this.suspended) return;
     this.suspended = false;
     this.atmosphere.setCloudShadows(true);
+    this.nightBase?.setEnabled(true);
     this.cityShadows.resume();
     this.container.style.visibility = "";
     this.requestFrame();
@@ -3424,6 +3436,7 @@ export class BuildingView {
     // as well as freeing, because a disposed texture left assigned is a
     // use-after-free three does not report: it silently stops drawing the
     // materials that sample it.
+    this.nightBase?.dispose();
     this.atmosphere.dispose();
     this.perfStats?.dispose();
     this.perfStats = undefined;

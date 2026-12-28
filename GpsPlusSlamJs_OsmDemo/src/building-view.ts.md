@@ -576,10 +576,13 @@ wait for the sky's before the first one. It can ask for the next frame, hears a 
 adds the perf log's `world` section, and is released by `suspend()` and
 `dispose()`. Without it every frame is as before. `stencil` gives the
 renderer the buffer that the globe's drawing needs. `surroundings`
-(`city-surroundings.ts`) and `nightStreets` (`night-streets.ts`) are trials that
+(`city-surroundings.ts`), `nightStreets` (`night-streets.ts`) and `nightBase`
+(`night-base.ts`) are trials that
 the page makes for a link that asks: the view patches its ground with the first
 and gives it the camera's height each frame, and hands the second the drawn city
-and the sun's height. `hazeAlongView` builds
+and the sun's height. The third gets the sun's and the camera's height and every
+new lit material before the haze does, and is off between `suspend()` and
+`resume()`. `hazeAlongView` builds
 the rig's haze able to take the mean air density along the line of sight
 (`AtmosphereRigOptions.hazeAlongView`), switched off in the view's own
 frames; the world view switches it on for the frames under the globe's

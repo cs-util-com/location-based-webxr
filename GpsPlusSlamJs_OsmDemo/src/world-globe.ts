@@ -52,6 +52,7 @@ import {
   type GroundBase,
 } from "./ground-base.js";
 import type { CitySurroundings } from "./city-surroundings.js";
+import type { NightBase } from "./night-base.js";
 import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { WORLD_GROUND } from "./world-ground.js";
 import {
@@ -143,6 +144,8 @@ export interface WorldGlobeOptions {
   readonly groundBase: GroundBase;
   /** The haze and the town around the city, where the page tries them. */
   readonly surroundings?: CitySurroundings | undefined;
+  /** The base light at night, whose curve the land takes too, if any. */
+  readonly nightBase?: NightBase | undefined;
   /** Today's satellite clouds (`clouds=live`); without, none are fetched. */
   readonly liveClouds?: boolean;
   /** The browser was told to save data: the live picture comes at half size. */
@@ -411,7 +414,11 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
 
     // After every listener that gives a tile its material.
     const hole = createWorldHole();
-    const onTile = [hole.onLoad, options.surroundings?.onTile];
+    const onTile = [
+      hole.onLoad,
+      options.surroundings?.onTile,
+      options.nightBase?.onTile,
+    ];
     for (const tiles of [terrain.tiles, globe.tiles]) {
       for (const listener of onTile) {
         if (listener === undefined) continue;

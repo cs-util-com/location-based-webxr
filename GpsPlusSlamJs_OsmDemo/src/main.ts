@@ -212,6 +212,11 @@ import { ROUTE_LIFT_M } from "./layer-order.js";
 import { latestOnly } from "./latest-only.js";
 import { fetchLandAhead } from "./world-land-ahead.js";
 import { createWorldTrial, type WorldTrial } from "./world-trial.js";
+import {
+  createNightBase,
+  nightBaseAtBoot,
+  type NightBase,
+} from "./night-base.js";
 import { createNightStreets, streetLightAtBoot } from "./night-streets.js";
 import {
   createCitySurroundings,
@@ -700,6 +705,10 @@ async function main(): Promise<void> {
   const streetLight = streetLightAtBoot(window.location.search);
   const nightLights =
     streetLight === undefined ? undefined : createNightStreets(streetLight);
+  // A BASE LIGHT AT NIGHT, a trial too (?nightbase=<strength>).
+  const baseLight = nightBaseAtBoot(window.location.search);
+  const nightBase =
+    baseLight === undefined ? undefined : createNightBase(baseLight);
   const buildingView = new BuildingView({
     container: el("scene"),
     initialSun: sunAnglesAt(sunBootInstant, bootPlace),
@@ -724,6 +733,7 @@ async function main(): Promise<void> {
     // The world view's haze takes the mean air along the line of sight.
     hazeAlongView: worldShown,
     nightStreets: nightLights,
+    nightBase,
     surroundings,
     onCameraMove: (view) => {
       reportCameraView(view);
@@ -4338,6 +4348,7 @@ async function main(): Promise<void> {
         sunMs: () => selectSun(store.getState()).instantMs,
         coarsePointer,
         surroundings,
+        nightBase,
         liveClouds: liveCloudsAtBoot(window.location.search),
         savesData: savesData(navigator),
       });
@@ -4421,6 +4432,7 @@ function openWorld(options: {
   readonly sunMs: () => number;
   readonly coarsePointer: boolean;
   readonly surroundings: CitySurroundings | undefined;
+  readonly nightBase: NightBase | undefined;
   readonly liveClouds: boolean;
   readonly savesData: boolean;
 }): WorldTrial {

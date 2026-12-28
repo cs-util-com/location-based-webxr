@@ -298,7 +298,7 @@ describe("pickQueryKnobs", () => {
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
           "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=plain" +
           "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400&forestreach=4000&world=on&zoomrun=60&cloudshadow=2" +
-          "&cityShadows=all&cityhaze=1&fartown=0.5&streetlight=2&clouds=live&weather=live&roofs=off" +
+          "&cityShadows=all&cityhaze=1&fartown=0.5&streetlight=2&nightbase=1&clouds=live&weather=live&roofs=off" +
           "&markings=off&furniture=off&lookWeights=1&paintevening=1&tagsoft=0.5" +
           "&timelapse=60&tiles=off&damping=off&date=2026-06-21&time=21:30",
       ),
@@ -332,6 +332,7 @@ describe("pickQueryKnobs", () => {
       cityhaze: "1",
       fartown: "0.5",
       streetlight: "2",
+      nightbase: "1",
       clouds: "live",
       weather: "live",
       roofs: "off",
