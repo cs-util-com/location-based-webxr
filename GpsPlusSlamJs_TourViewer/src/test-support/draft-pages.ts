@@ -335,8 +335,10 @@ export interface DesktopPage extends DraftPage {
   bringPicture(at: number): Promise<() => Promise<string>>;
   /** An item's own text, wherever it stands. */
   retext(id: string, text: string): Promise<void>;
-  /** A save starts, over the tour as it stands now; the file it built. */
-  save(): Promise<SavedFile>;
+  /** A save starts, over the tour as it stands now; the file it built.
+   *  `inPlace`: it goes over the opened file (`writtenOver` then), as the page
+   *  says to its session. */
+  save(options?: { readonly inPlace?: boolean }): Promise<SavedFile>;
   /** `saved` was downloaded: the draft moves to its key. */
   downloaded(saved: SavedFile): Promise<void>;
   /** `saved` was written over the opened file: what it carries leaves the
@@ -501,8 +503,8 @@ export const openDesktop = async (
       });
       await idle();
     },
-    save: async () => {
-      const save = await editor.save({ keepScan: false });
+    save: async ({ inPlace = false } = {}) => {
+      const save = await editor.save({ keepScan: false, inPlace });
       writes.built(save.written);
       return {
         file: new File([save.blob], "saved.zip", { type: "application/zip" }),

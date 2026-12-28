@@ -100,7 +100,7 @@ const desktop = (inPlace: boolean): SavingKind => ({
     return {
       page,
       save: async (handed) => {
-        const file = await page.save();
+        const file = await page.save({ inPlace });
         await flush(browser);
         handed();
         await (inPlace ? page.writtenOver(file) : page.downloaded(file));
@@ -108,6 +108,9 @@ const desktop = (inPlace: boolean): SavingKind => ({
         await page.act(
           tourDocumentActions.saveDelivered({ inPlace, name: "saved.zip" }),
         );
+        // Without this a download that calls itself a save in place would pass
+        // for one, and the opened file would count as still on the disk.
+        expect(page.state().save.inPlaceAssets !== null).toBe(inPlace);
         return file;
       },
     };
