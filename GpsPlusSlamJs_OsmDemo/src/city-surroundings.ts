@@ -45,12 +45,12 @@ export function surroundingsAtBoot(
   search: string,
 ): SurroundingsChoice | undefined {
   const params = new URLSearchParams(search);
-  const strength = (key: string, max: number) => {
-    const value = Number(params.get(key) ?? 0);
+  const strength = (text: string | null, max: number) => {
+    const value = Number(text ?? 0);
     return value > 0 ? Math.min(max, value) : 0;
   };
-  const haze = strength("cityhaze", MAX_HAZE);
-  const town = strength("fartown", 1);
+  const haze = strength(params.get("cityhaze"), MAX_HAZE);
+  const town = strength(params.get("fartown"), 1);
   return haze === 0 && town === 0 ? undefined : { haze, town };
 }
 
