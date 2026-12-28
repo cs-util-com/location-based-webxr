@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  areaOf,
   BOX,
   FRAME,
   groundOf,
@@ -167,5 +168,44 @@ describe("buildGraves", () => {
       }
     }
     expect(next).toBe(stones.length);
+  });
+
+  // Why this test matters: a cemetery can be mapped far beyond the ground that
+  // is drawn, and each of its places took time and memory before it was dropped.
+  it("works out only the stones inside the box", () => {
+    const large = rectOf(1, { landuse: "cemetery" }, [1500, 1500], 30);
+    const small = { minX: -40, minY: -40, maxX: 40, maxY: 40 };
+    // Every place in a row draws its numbers with this, whether it is kept.
+    const { imul } = Math;
+    let draws = 0;
+    Math.imul = (a, b) => {
+      draws += 1;
+      return imul(a, b);
+    };
+    try {
+      const { stones } = graves([large, path], small);
+      expect(stones.length).toBeGreaterThan(400);
+      expect(stones.every((stone) => isWithin(stone, 40, 40))).toBe(true);
+    } finally {
+      Math.imul = imul;
+    }
+    // The box holds 900 places, the cemetery 315,000.
+    expect(draws).toBeLessThan(100_000);
+  });
+
+  // Why this test matters: a grass track can run round the graves; only the
+  // track itself is no place for them.
+  it("keeps the graves inside the loop of a track", () => {
+    const track = areaOf(9, { leisure: "track", sport: "running" }, [
+      [-40, -30],
+      [40, -30],
+      [40, 30],
+      [-40, 30],
+    ]);
+    const { stones } = graves([yard(), track]);
+    expect(stones.some((stone) => isWithin(stone, 20, 15))).toBe(true);
+    expect(
+      stones.some(({ x, y }) => Math.abs(x) < 38 && Math.abs(y - 30) < 2),
+    ).toBe(false);
   });
 });
