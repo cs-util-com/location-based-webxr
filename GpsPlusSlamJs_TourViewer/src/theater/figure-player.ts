@@ -1,0 +1,511 @@
+/**
+ * Plays the movements of `figure-poses.ts` on one figure: how far each of its
+ * joints can go before the picture looks broken, and where all of it is at a
+ * moment of a movement.
+ *
+ * Sidecar: `figure-player.ts.md`.
+ */
+
+import { MathUtils } from "three";
+import {
+  AT_REST,
+  bendFigure,
+  isAwayAt,
+  strainOf,
+  type LimbTurn,
+  type Moment,
+} from "./figure-bend";
+import {
+  POSES,
+  type ArmKey,
+  type LegKey,
+  type Pose,
+  type PoseId,
+  type PoseKey,
+} from "./figure-poses";
+import { BONE, MOST_BONES, type FigureSkin } from "./figure-skin";
+import {
+  LIMBS,
+  type LimbName,
+  type Side,
+  type Skeleton,
+  type Spot,
+} from "./skeleton";
+
+/** What a mesh bears: the longest and the shortest that a length in one of
+ *  its triangles may become, times its own. */
+interface Bearable {
+  readonly most: number;
+  readonly least: number;
+}
+/** For one joint alone, and for a whole movement, where joints, a face that
+ *  slides and a turned body add up. Between the moments that are looked at a
+ *  movement may go a little further: `never` holds for each of them. */
+export const BEARABLE = Object.freeze({
+  joint: Object.freeze({ most: 2.8, least: 0.22 }),
+  whole: Object.freeze({ most: 3.4, least: 0.13 }),
+  never: Object.freeze({ most: 3.8, least: 0.05 }),
+});
+
+/** How strongly all movements are followed. */
+export const STRENGTH = Object.freeze({ least: 0.2, most: 1.8, start: 1 });
+
+/** The ways that a joint is turned; radians, counter-clockwise. */
+type Joint = `${LimbName}.${keyof LimbTurn}` | "tilt" | "lean";
+interface Range {
+  readonly least: number;
+  readonly most: number;
+}
+
+const { clamp, degToRad } = MathUtils;
+/** Nobody turns a limb further. */
+const FARTHEST = degToRad(175);
+/** Halvings of the way to a joint's limit. */
+const HALVINGS = 7;
+/** Moments of a movement that are looked at, and by how much less it is
+ *  followed each time that one of them looks broken. */
+const LOOKS = 16;
+const LOOKS_ASIDE = 10;
+const LESS = 0.8;
+const TRIES = 12;
+/** From where it is looked at then: a body that is turned to the side has the
+ *  least room, and a walk to the side the longest steps. */
+const ASIDE = Array.from({ length: 7 }, (_, n) => ((n + 1) * Math.PI) / 4);
+/** Turned this far it counts as seen from one of them, and before that as
+ *  something between. */
+const ASIDE_FROM = 1 - Math.cos(Math.PI / 4);
+/** Less than this nobody sees move. */
+const SEEN = degToRad(2.5);
+/** Squares of the picture that are looked at for what lies on what, and how
+ *  many of them more than at rest make a difference. */
+const SQUARES = 32;
+const SEEN_SQUARES = 3;
+
+const isBorne = (
+  skin: FigureSkin,
+  m: Moment,
+  { most, least }: Bearable,
+  out: Float32Array,
+): boolean => {
+  bendFigure(skin, m, out);
+  const strain = strainOf(skin, out, isAwayAt(m));
+  return !strain.isFolded && strain.most <= most && strain.least >= least;
+};
+
+function turned(joint: Joint, by: number): Moment {
+  if (joint === "tilt" || joint === "lean") return { ...AT_REST, [joint]: by };
+  const [limb, part] = joint.split(".") as [LimbName, keyof LimbTurn];
+  return {
+    ...AT_REST,
+    limbs: {
+      ...AT_REST.limbs,
+      [limb]: { ...AT_REST.limbs[limb], [part]: by },
+    },
+  };
+}
+
+const JOINTS: readonly Joint[] = [
+  ...LIMBS.flatMap((limb) => [`${limb}.upper`, `${limb}.lower`] as const),
+  ...(["tilt", "lean"] as const),
+];
+
+function* rangesOf(
+  skin: FigureSkin,
+  out: Float32Array,
+): Generator<undefined, FigureLimits["ranges"]> {
+  const farthest = (joint: Joint, way: 1 | -1): number => {
+    let [good, bad] = [0, FARTHEST];
+    for (let n = 0; n < HALVINGS; n++) {
+      const middle = (good + bad) / 2;
+      const m = turned(joint, way * middle);
+      if (isBorne(skin, m, BEARABLE.joint, out)) good = middle;
+      else bad = middle;
+    }
+    return way * good;
+  };
+  const ranges: Partial<Record<Joint, Range>> = {};
+  for (const joint of JOINTS) {
+    ranges[joint] = { least: farthest(joint, -1), most: farthest(joint, 1) };
+    yield;
+  }
+  return ranges as FigureLimits["ranges"];
+}
+
+/** Where a part of a limb points: 0 down, and on to its own side. */
+function pointsTo([a, b]: readonly [Spot, Spot], side: number): number {
+  const angle = Math.atan2(side * (b[0] - a[0]), a[1] - b[1]);
+  // An arm that points up inwards has gone past the top.
+  return angle < -degToRad(150) ? angle + 2 * Math.PI : angle;
+}
+
+/** What a movement is at one moment, before the figure's own limits. */
+interface Wanted {
+  readonly turn: number;
+  readonly headTurn: number;
+  readonly nod: number;
+  readonly loud: number;
+  readonly joints: Readonly<Record<Joint, number>>;
+  readonly lift: Moment["lift"];
+}
+
+const soft = (k: number): number => k * k * (3 - 2 * k);
+
+/** What a voice does to a figure without mouths, at full loudness. */
+const LOUDEST = { stretch: 0.08, rise: 0.012 } as const;
+
+/** How much of a movement a figure bears: of what the head does alone, and of
+ *  all the rest. */
+interface Follow {
+  readonly head: number;
+  readonly rest: number;
+}
+
+/** What one figure bears. */
+export interface FigureLimits {
+  readonly ranges: Readonly<Record<Joint, Range>>;
+  /** Of each movement, seen as it is meant and with the body to a side. */
+  readonly follow: Readonly<
+    Record<PoseId, { readonly ahead: Follow; readonly aside: Follow }>
+  >;
+  /** Whether a limb ever comes to lie over the rest of the figure, so that
+   *  before and behind differ. */
+  readonly overlaps: Readonly<Record<LimbName, boolean>>;
+}
+
+interface PoseMoment {
+  readonly moment: Moment;
+  /** How loud it speaks, 0 to 1. */
+  readonly loud: number;
+}
+
+const byJoint = <T>(of: (joint: Joint) => T): Record<Joint, T> =>
+  Object.fromEntries(JOINTS.map((joint) => [joint, of(joint)])) as Record<
+    Joint,
+    T
+  >;
+const byLimb = <T>(of: (limb: LimbName) => T): Record<LimbName, T> =>
+  Object.fromEntries(LIMBS.map((limb) => [limb, of(limb)])) as Record<
+    LimbName,
+    T
+  >;
+
+/** The movements for one figure, still without what it bears as a whole. */
+function scriptOf(
+  skin: FigureSkin,
+  limbs: Skeleton["limbs"],
+  strength: number,
+  ranges: FigureLimits["ranges"],
+) {
+  const drawn = byLimb((limb) => {
+    const [a, b, c] = skin.joints[limb] as readonly [Spot, Spot, Spot];
+    const side = limb.endsWith("R") ? -1 : 1;
+    return [pointsTo([a, b], side), pointsTo([b, c], side)] as const;
+  });
+  /** The arm that is raised: one that holds nothing, and goes farther. */
+  const reach = (side: Side): number => {
+    const { least, most } = ranges[`arm${side}.upper`];
+    const out = side === "R" ? -least : most;
+    return out + (limbs[`arm${side}`].swings ? Math.PI : 0);
+  };
+  // A little farther is no reason to change arms while a point is moved.
+  const free: Side = reach("L") > reach("R") + SEEN ? "L" : "R";
+
+  function anglesOf(
+    limb: LimbName,
+    key: ArmKey | LegKey | undefined,
+    ahead: number,
+  ): readonly [number, number] {
+    if (key === undefined) return [0, 0];
+    if ("swing" in key) {
+      const [upper, lower] = key.swing;
+      const by = strength * ahead;
+      return [degToRad(upper) * by, degToRad(lower) * by];
+    }
+    const side = limb.endsWith("R") ? -1 : 1;
+    const [own, below] = drawn[limb];
+    const k = Math.min(1, strength);
+    const upper = (degToRad(key.to[0]) - own) * k;
+    const lower = (degToRad(key.to[1]) - below) * k;
+    return [side * upper, side * (lower - upper)];
+  }
+
+  /** One key for this figure. All is written for a free right arm: with the
+   *  left one it is the other way round. */
+  function keyOf(pose: Pose, key: PoseKey, heading: number): Wanted {
+    const isWalk = pose.isWalk === true;
+    const isTurned = free === "L" && !isWalk;
+    const way = isTurned ? -1 : 1;
+    const turn = way * degToRad(key.turn ?? 0) + heading;
+    // Towards the viewer a walk only lifts the feet.
+    const ahead = isWalk ? Math.sin(turn) : way;
+    const keys: Record<LimbName, ArmKey | LegKey | undefined> = {
+      armR: free === "R" ? key.free : key.other,
+      armL: free === "L" ? key.free : key.other,
+      legR: isTurned ? key.legL : key.legR,
+      legL: isTurned ? key.legR : key.legL,
+    };
+    const isStill = (limb: LimbName): boolean => isWalk && !limbs[limb].swings;
+    const angles = byLimb((limb) =>
+      isStill(limb) ? ([0, 0] as const) : anglesOf(limb, keys[limb], ahead),
+    );
+    const liftOf = (leg: "legR" | "legL"): number => {
+      const of = keys[leg] as LegKey | undefined;
+      return isStill(leg) ? 0 : (of?.lift ?? 0) * strength;
+    };
+    return {
+      turn,
+      headTurn:
+        turn + way * degToRad(key.headTurn ?? 0) * Math.min(1.3, strength),
+      nod: degToRad(key.nod ?? 0) * strength,
+      loud: key.loud ?? 0,
+      joints: byJoint((joint) => {
+        if (joint === "tilt" || joint === "lean") {
+          return -way * degToRad(key[joint] ?? 0) * strength;
+        }
+        const [limb, part] = joint.split(".") as [LimbName, keyof LimbTurn];
+        return angles[limb][part === "upper" ? 0 : 1];
+      }),
+      lift: { legR: liftOf("legR"), legL: liftOf("legL") },
+    };
+  }
+
+  /** The movement at a part of it, 0 to 1. */
+  function wantedAt(pose: Pose, part: number, heading: number): Wanted {
+    const { keys } = pose;
+    const after = keys.findIndex(({ at }) => at > part);
+    const b = keys[after < 0 ? 0 : after]!;
+    const a = keys.at((after < 0 ? keys.length : after) - 1)!;
+    const to = b.at > a.at ? b.at : b.at + 1;
+    const now = part < a.at ? part + 1 : part;
+    const k = soft(clamp((now - a.at) / (to - a.at || 1), 0, 1));
+    const [p, q] = [keyOf(pose, a, heading), keyOf(pose, b, heading)];
+    const { lerp } = MathUtils;
+    return {
+      turn: lerp(p.turn, q.turn, k),
+      headTurn: lerp(p.headTurn, q.headTurn, k),
+      nod: lerp(p.nod, q.nod, k),
+      loud: lerp(p.loud, q.loud, k),
+      joints: byJoint((joint) => lerp(p.joints[joint], q.joints[joint], k)),
+      lift: {
+        legR: lerp(p.lift.legR, q.lift.legR, k),
+        legL: lerp(p.lift.legL, q.lift.legL, k),
+      },
+    };
+  }
+
+  /** What of each joint's way is left, so that its farthest key is within the
+   *  limit. All of its ways shrink alike: one that stopped at its limit
+   *  would stand still in the middle of a movement. */
+  function sharesOf(pose: Pose): Record<Joint, number> {
+    const all = [0, ...(pose.isWalk ? ASIDE : [])].flatMap((heading) =>
+      pose.keys.map((key) => keyOf(pose, key, heading).joints),
+    );
+    return byJoint((joint) => {
+      const { least, most } = ranges[joint];
+      const low = Math.min(...all.map((joints) => joints[joint]));
+      const high = Math.max(...all.map((joints) => joints[joint]));
+      return Math.min(1, high > 0 ? most / high : 1, low < 0 ? least / low : 1);
+    });
+  }
+
+  function momentOf(
+    want: Wanted,
+    shares: Readonly<Record<Joint, number>>,
+    { head, rest }: Follow,
+    hasMouths: boolean,
+  ): Moment {
+    const of = (joint: Joint): number =>
+      want.joints[joint] * shares[joint] * rest;
+    const talk = hasMouths ? 0 : want.loud;
+    return {
+      turn: want.turn,
+      headTurn: want.turn + (want.headTurn - want.turn) * head,
+      nod: want.nod * head,
+      tilt: of("tilt"),
+      lean: of("lean"),
+      limbs: byLimb((limb) => ({
+        upper: of(`${limb}.upper`),
+        lower: of(`${limb}.lower`),
+      })),
+      lift: { legR: want.lift.legR * rest, legL: want.lift.legL * rest },
+      hop: 0,
+      stretch: LOUDEST.stretch * talk,
+      rise: LOUDEST.rise * talk,
+    };
+  }
+  return { wantedAt, sharesOf, momentOf };
+}
+
+/**
+ * Measures what a figure bears, a little at a time: the caller goes on with it
+ * between two frames until it is done.
+ */
+export function* measureLimits(
+  skin: FigureSkin,
+  limbs: Skeleton["limbs"],
+  strength: number,
+): Generator<undefined, FigureLimits> {
+  const out = new Float32Array(2 * skin.count);
+  const ranges = yield* rangesOf(skin, out);
+  const script = scriptOf(skin, limbs, strength, ranges);
+  const seesOverlap = overlapsIn(skin);
+  const overlaps = byLimb(() => false);
+  const follow: Partial<Record<PoseId, { ahead: Follow; aside: Follow }>> = {};
+
+  for (const pose of POSES) {
+    const shares = script.sharesOf(pose);
+    /** The most of it that is borne at every look from there. */
+    function* followFrom(
+      headings: readonly number[],
+      count: number,
+    ): Generator<undefined, Follow> {
+      const looks = headings.flatMap((heading) =>
+        Array.from({ length: count }, (_, n) =>
+          script.wantedAt(pose, n / count, heading),
+        ),
+      );
+      const isFineAt = (now: Follow): boolean =>
+        looks.every((want) => {
+          const m = script.momentOf(want, shares, now, false);
+          return isBorne(skin, m, BEARABLE.whole, out);
+        });
+      function* most(of: (k: number) => Follow): Generator<undefined, Follow> {
+        let k = 1;
+        for (let n = 0; n < TRIES; n++) {
+          const now = of(k);
+          const isFine = isFineAt(now);
+          yield;
+          if (isFine) return now;
+          k *= LESS;
+        }
+        return of(0);
+      }
+      // First what the head does alone, then the rest of the body on top;
+      // mostly all of it is borne at once.
+      const whole = { head: 1, rest: 1 };
+      let found: Follow = whole;
+      if (!isFineAt(whole)) {
+        const { head } = yield* most((k) => ({ head: k, rest: 0 }));
+        found = yield* most((k) => ({ head, rest: k }));
+      }
+      for (const want of looks) {
+        bendFigure(skin, script.momentOf(want, shares, found, false), out);
+        for (const limb of LIMBS) {
+          overlaps[limb] = overlaps[limb] || seesOverlap[limb](out);
+        }
+      }
+      yield;
+      return found;
+    }
+    const ahead = yield* followFrom([0], LOOKS);
+    follow[pose.id] = { ahead, aside: yield* followFrom(ASIDE, LOOKS_ASIDE) };
+  }
+  return { ranges, follow: follow as FigureLimits["follow"], overlaps };
+}
+
+/** All of `measureLimits` at once. */
+export function limitsOf(
+  skin: FigureSkin,
+  limbs: Skeleton["limbs"],
+  strength: number,
+): FigureLimits {
+  const measuring = measureLimits(skin, limbs, strength);
+  for (;;) {
+    const { done, value } = measuring.next();
+    if (done) return value;
+  }
+}
+
+/** Whether a walk can move a limb so that anybody sees it. */
+export const isMovable = ({ ranges }: FigureLimits, limb: LimbName): boolean =>
+  (["upper", "lower"] as const).some((part) => {
+    const { least, most } = ranges[`${limb}.${part}`];
+    return Math.min(-least, most) > SEEN;
+  });
+
+/** The movement `id` at a second of it, for a figure that is turned by
+ *  `heading` from the viewer to the picture's right. */
+export type FigurePlayer = (
+  id: PoseId,
+  second: number,
+  heading: number,
+) => PoseMoment;
+
+/** Made in no time: also with the `limits` of the skeleton as it was a moment
+ *  ago, while a finger still moves a point. */
+export function createFigurePlayer(
+  skin: FigureSkin,
+  limbs: Skeleton["limbs"],
+  {
+    strength,
+    limits,
+    hasMouths,
+  }: {
+    readonly strength: number;
+    readonly limits: FigureLimits;
+    readonly hasMouths: boolean;
+  },
+): FigurePlayer {
+  const script = scriptOf(skin, limbs, strength, limits.ranges);
+  const poses = new Map(
+    POSES.map((pose) => [
+      pose.id,
+      {
+        pose: pose,
+        shares: script.sharesOf(pose),
+        follow: limits.follow[pose.id],
+      },
+    ]),
+  );
+  return (id, second, heading) => {
+    const { pose, shares, follow } = poses.get(id)!;
+    const { ahead, aside } = follow;
+    const part = (((second / pose.seconds) % 1) + 1) % 1;
+    const want = script.wantedAt(pose, part, heading);
+    const k = Math.min(1, (1 - Math.cos(heading)) / ASIDE_FROM);
+    const now = {
+      head: MathUtils.lerp(ahead.head, aside.head, k),
+      rest: MathUtils.lerp(ahead.rest, aside.rest, k),
+    };
+    return {
+      moment: script.momentOf(want, shares, now, hasMouths),
+      loud: want.loud,
+    };
+  };
+}
+
+/** For each limb whether it lies over more of the rest than as it was drawn. */
+function overlapsIn(
+  skin: FigureSkin,
+): Record<LimbName, (at: Float32Array) => boolean> {
+  const { count, bones, shares, x, y } = skin;
+  const of = (limb: LimbName) => {
+    const [own, rest]: [number[], number[]] = [[], []];
+    for (let i = 0; i < count; i++) {
+      let share = 0;
+      for (let k = i * MOST_BONES; k < (i + 1) * MOST_BONES; k++) {
+        const bone = bones[k]! - BONE[limb];
+        if (bone === 0 || bone === 1) share += shares[k]!;
+      }
+      if (share > 0.8) own.push(i);
+      else if (share < 0.2) rest.push(i);
+    }
+    const lies = (at: (i: number) => Spot): number => {
+      const squareOf = (i: number): number => {
+        const [px, py] = at(i);
+        return Math.round(py * SQUARES) * 1000 + Math.round(px * SQUARES);
+      };
+      const taken = new Set(rest.map(squareOf));
+      return new Set(own.map(squareOf).filter((one) => taken.has(one))).size;
+    };
+    const drawn = lies((i) => [x[i]!, y[i]!]);
+    return (at: Float32Array): boolean =>
+      lies((i) => [at[2 * i]!, at[2 * i + 1]!]) > drawn + SEEN_SQUARES;
+  };
+  return {
+    armR: of("armR"),
+    armL: of("armL"),
+    legR: of("legR"),
+    legL: of("legL"),
+  };
+}

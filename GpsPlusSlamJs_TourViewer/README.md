@@ -496,6 +496,16 @@ Every module has a sidecar `.md` next to it. In `src/`:
 - `checks/theater-puppet/`: `theater-puppet.html`
   (`/tour/theater-puppet.html`, linked from nothing), a page to feel how it is
   to lead a small figure through the room like a puppet.
+- `checks/theater-skeleton/`: `theater-skeleton.html`
+  (`/tour/theater-skeleton.html`, linked from nothing), a page on which a
+  person puts the points of a figure's rough skeleton where they belong, while
+  copies of it walk, talk and turn beside it. What it rests on is made to last:
+  `theater/skeleton.ts` has the points and their rules,
+  `theater/skeleton-guess.ts` makes the first one, `theater/kept-skeleton.ts`
+  keeps them, `theater/figure-skin.ts` lays one connected mesh over the picture,
+  `theater/figure-bend.ts` bends it, `theater/figure-poses.ts` is the table of
+  movements, `theater/figure-player.ts` plays them as far as the figure bears
+  it, and `theater/posed-figure.ts` draws it. The theater does not use them yet.
 - `theater/soft-cut.ts` lets a figure go over a cut in its recording unseen;
   `soft-cut.html` (`/tour/soft-cut.html`, linked from nothing) shows it, to be
   judged by eye.
