@@ -438,6 +438,29 @@ describe("createGlobeViewClouds", () => {
     expect(fakes.depthDrawn).toEqual([tiles.group]);
   });
 
+  // Why: an app hands on what its link says, unchecked, so junk must draw
+  // today's clouds and a named look must reach the shell with a shadow set.
+  it("draws the trial looks a link names, and today's clouds for any other text", () => {
+    const trialOf = (trial?: string | null) => {
+      const fakes = fakeParts();
+      const clouds = createGlobeViewClouds(fakeView(100_000), fakes.parts, {
+        shadow: 0.3,
+        ...(trial === undefined ? {} : { trial }),
+      });
+      clouds.step({ observerKm: 100, shareClouds: () => 1 });
+      return fakes.shellFrames.at(-1);
+    };
+    for (const none of [undefined, null, "", "on"]) {
+      expect(trialOf(none)).not.toHaveProperty("trial");
+    }
+    expect(trialOf("tall,ice")).toHaveProperty("trial", {
+      sunSide: 0,
+      scatter: 0,
+      tall: 1,
+      ice: 1,
+    });
+  });
+
   // Why: an app's city stands on the ground: the clouds' rays must end
   // at its buildings as at the relief, in the depth pass and in the slab's
   // own, and the list is asked each frame (a city shown, then hidden).

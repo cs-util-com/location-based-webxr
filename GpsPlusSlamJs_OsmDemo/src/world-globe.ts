@@ -20,7 +20,6 @@ import {
   GLOBE_CLOUD_DRIFT_LAW,
   GLOBE_INTRO,
   globeViewClouds,
-  cloudTrialFromNames,
   globeZoomOutLimitM,
   mountGlobeRelief,
   mountGlobeViewAir,
@@ -394,7 +393,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
         shadow: CLOUD_SHADOW,
-        trial: cloudTrialFromNames(options.cloudTry ?? null),
+        trial: options.cloudTry ?? null,
         coverShare: () => cloudCoverShareAt(altitudeM),
         extra: () => (nearDrawn() && !nearLast ? [blockers.root] : []),
       }),

@@ -89,7 +89,6 @@ import {
   GLOBE_VIEW_CLOUDS,
   globeQualityPixelRatio,
   globeViewClouds,
-  cloudTrialFromNames,
   globeZoomOutLimitM,
   mountGlobeRelief,
   mountGlobeViewAir,
@@ -685,7 +684,7 @@ export async function openGlobeEditor(
       coarsePointer,
       clouds: globeViewClouds(view, {
         shadow: knobs.cloudShadow,
-        trial: cloudTrialFromNames(knobs.cloudTry),
+        trial: knobs.cloudTry,
         // The buildings hide the clouds behind them, as the relief does.
         extra: () => editorCity?.extra() ?? [],
       }),

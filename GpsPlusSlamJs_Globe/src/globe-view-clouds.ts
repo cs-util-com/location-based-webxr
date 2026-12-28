@@ -38,7 +38,7 @@ import {
   createGlobeCloudVolume,
   type GlobeCloudVolume,
 } from "./globe-cloud-volume-pass.js";
-import type { CloudTrial } from "./globe-cloud-trial.js";
+import { cloudTrialFromNames } from "./globe-cloud-trial.js";
 import type { GlobeAtmosphere } from "./globe-atmosphere.js";
 import type { GlobeGroundSky } from "./globe-ground-sky.js";
 import {
@@ -260,8 +260,11 @@ export interface GlobeViewCloudsOptions {
    * rays end at a building rather than passing through it. Absent: none.
    */
   readonly extra?: () => readonly THREE.Object3D[];
-  /** The trial looks (`globe-cloud-trial.ts`). Absent: today's clouds. */
-  readonly trial?: CloudTrial;
+  /**
+   * The trial looks by name, with commas, as a page's link has them
+   * (`cloudTrialFromNames`). Absent, null or unknown names: today's clouds.
+   */
+  readonly trial?: string | null;
 }
 
 /**
@@ -272,16 +275,14 @@ function knobsWith({
   shadow,
   trial,
 }: GlobeViewCloudsOptions): GlobeViewCloudKnobs {
-  const base: GlobeViewCloudKnobs =
-    trial === undefined
-      ? GLOBE_VIEW_CLOUDS
-      : Object.freeze({
-          ...GLOBE_VIEW_CLOUDS,
-          cloudSunSide: trial.sunSide,
-          cloudScatter: trial.scatter,
-          cloudTall: trial.tall,
-          cloudIce: trial.ice,
-        });
+  const looks = cloudTrialFromNames(trial ?? null);
+  const base: GlobeViewCloudKnobs = Object.freeze({
+    ...GLOBE_VIEW_CLOUDS,
+    cloudSunSide: looks.sunSide,
+    cloudScatter: looks.scatter,
+    cloudTall: looks.tall,
+    cloudIce: looks.ice,
+  });
   if (shadow === undefined) return base;
   if (!(shadow >= 0 && shadow <= 1)) {
     throw new RangeError(`the clouds' shadow must be in 0..1, got ${shadow}`);

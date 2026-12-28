@@ -50,7 +50,6 @@ export { mountGlobeRelief } from "./globe-relief-mount.js";
 // Whether a carrier's coarsest picture covers the view: a first look.
 export { topLevelReady } from "./globe-band-gate.js";
 export { GLOBE_VIEW_CLOUDS, globeViewClouds } from "./globe-view-clouds.js";
-export { cloudTrialFromNames } from "./globe-cloud-trial.js";
 // The city (OSM's buildings, trees and roads) in the globe's scene, built
 // in an app's worker (`./city-worker`), and its per-frame step.
 export {

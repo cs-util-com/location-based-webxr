@@ -31,8 +31,9 @@
     heavy clouds off, so a share below 1 there thins only the volumes. Without the option 1. A
     share that is not a number in 0..1 is a RangeError from `step`, before
     anything of that frame is written.
-    `GlobeViewCloudsOptions.trial` (`CloudTrial`): the trial looks of
-    `globe-cloud-trial.ts`; without it today's clouds.
+    `GlobeViewCloudsOptions.trial` (names with commas, as a link has them):
+    the trial looks of `globe-cloud-trial.ts`; without it, null or with
+    unknown names today's clouds.
     `GlobeViewCloudsOptions.extra` (a function, asked
     each frame) names what else stands on the ground (the Tour Viewer's
     city root): drawn into the depth with the relief, so the clouds' rays
