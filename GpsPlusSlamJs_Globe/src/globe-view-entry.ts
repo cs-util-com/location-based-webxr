@@ -31,6 +31,7 @@ export {
 } from "./globe-quality.js";
 // The light the surface gives level ground, for a page that matches its own.
 export { skyLevel } from "./sky-level.js";
+export { sunThroughAir } from "./globe-sun-air.js";
 export { creditsFor } from "./globe-credits.js";
 // The whole-Earth imagery, for a relief that draws the globe's own ground
 // under the camera (one overlay per carrier: each keeps its own textures).

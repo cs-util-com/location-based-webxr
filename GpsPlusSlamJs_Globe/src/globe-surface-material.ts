@@ -24,6 +24,7 @@ import {
 import { smoothstep } from "./globe-ease.js";
 import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import { SKY_FILL, SKY_LEVEL_GLSL } from "./sky-level.js";
+import { SUN_AIR_GLSL } from "./globe-sun-air.js";
 import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
 
 /**
@@ -69,7 +70,7 @@ export const GLOBE_SURFACE_TUNING = {
 export const GLOBE_CLOUD_DRIFT_DEG_PER_S = 0.375;
 
 /** Every tile's program is the same one: three shares it by this key. */
-export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v18";
+export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v19";
 
 /** The one uniforms object every tile's shader reads. */
 export interface GlobeSurfaceUniforms
@@ -113,6 +114,12 @@ export interface GlobeSurfaceUniforms
    * than as the scene's first directional light.
    */
   readonly uSunRadiance: { value: THREE.Vector3 };
+  /**
+   * How much the air dims the sun on the ground by each pixel's own sun
+   * height (`globe-sun-air.ts`), 0 (the look before) to 1. A view whose sun
+   * already carries the air at one place leaves it 0.
+   */
+  readonly uSunAir: { value: number };
   /**
    * The clouds' paint in the ground's colour: 1 paints them into the
    * surface (the look before), 0 leaves the ground its own colour for a
@@ -207,6 +214,7 @@ export function createGlobeSurfaceUniforms(textures: {
     uSkyShare: { value: GLOBE_SURFACE_TUNING.skyShare },
     uCarrierShare: { value: 0 },
     uSunRadiance: { value: new THREE.Vector3(0, 0, 0) },
+    uSunAir: { value: 0 },
     uCloudInSurface: { value: 1 },
     uCloudFlat: { value: 1 },
     uDayWest: { value: textures.dayWest ?? new THREE.Texture() },
@@ -320,6 +328,7 @@ uniform float uSkyFloor;
 uniform float uSkyShare;
 uniform float uCarrierShare;
 uniform vec3 uSunRadiance;
+uniform float uSunAir;
 uniform float uCloudInSurface;
 uniform float uCloudFlat;
 uniform sampler2D uDayWest;
@@ -343,6 +352,7 @@ const vec3 GLOBE_WARM_LIGHTS = vec3( 1.4, 0.95, 0.5 );
 // 1.35 moved it by one level of 255, while it would overdo shallow water.
 const vec3 GLOBE_SEA_BLUE = vec3( 0.0, 0.002, 0.016 );
 ${SKY_LEVEL_GLSL}
+${SUN_AIR_GLSL}
 ${GLOBE_FADE_GLSL}`;
 
 /**
@@ -485,6 +495,19 @@ const FRAGMENT_GROUND_SHEEN = /* glsl */ `
 reflectedLight.directSpecular *= groundSheen;`;
 
 /**
+ * The sun through the air, on the direct light and its highlight alone: a
+ * slope that faces a low sun would else take the whole of an exposure that
+ * climbed for the evening, and turn white. The clouds painted into the ground
+ * have an air of their own (`globeCloudLowSun`).
+ */
+const FRAGMENT_SUN_AIR = /* glsl */ `
+if ( uSunAir > 0.0 ) {
+  vec3 globeAir = mix( vec3( 1.0 ), globeSunThroughAir( globeNdl ), uSunAir * ( 1.0 - globeCloud * uCloudInSurface ) );
+  reflectedLight.directDiffuse *= globeAir;
+  reflectedLight.directSpecular *= globeAir;
+}`;
+
+/**
  * `code` inserted right after `anchor` in a shader source. Throws, naming
  * the anchor, when it is missing or repeated (a three upgrade that renamed a
  * chunk), rather than silently dropping the code. Shared by the surface and
@@ -539,7 +562,7 @@ export function patchGlobeSurfaceShader(
   fs = afterChunk(
     fs,
     "#include <lights_fragment_end>",
-    FRAGMENT_GROUND_SHEEN + FRAGMENT_SKY_FILL,
+    FRAGMENT_GROUND_SHEEN + FRAGMENT_SUN_AIR + FRAGMENT_SKY_FILL,
   );
   if (sea) {
     fs = beforeChunk(fs, "#include <opaque_fragment>", GLOBE_SEA_FRAGMENT_GLSL);
