@@ -675,7 +675,7 @@ test("the list's hint, a row's title, action, confirm and undo bar sit where the
   await page.setViewportSize(VIEWPORTS[0]);
   await installTourViewerArFakes(page);
   await enterWithoutAPosition(page);
-  await onEveryScreen(page, VIEWPORTS, async (viewport) => {
+  await onEveryScreen(page, VIEWPORTS, async () => {
     // "Can't get there?" with no station guessed: the list asks which.
     await page.getByTestId("station-skip").click();
     const list = await box(page, "walk-list");

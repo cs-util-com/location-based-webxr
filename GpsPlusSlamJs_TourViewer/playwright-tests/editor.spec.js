@@ -96,7 +96,7 @@ test("refuses a zip that is not a tour, opens one and counts every code and note
   await expectCaption(page, TOWN_HALL, MARKUP);
   expect(await page.evaluate(() => "__xss" in window)).toBe(false);
 
-  // Why (E1 review #4): the old tour was closed before the new file was
+  // Why: the old tour was closed before the new file was
   // checked, and the dialog had no way back.
   await openAnother(page);
   await expect(page.locator("#open-cancel")).toBeVisible();
@@ -115,7 +115,7 @@ test("refuses a zip that is not a tour, opens one and counts every code and note
   await expect(page.locator("#view3d-failed")).toBeVisible();
   await expectCaption(page, FOUNTAIN, "Fountain");
 
-  // Why (PR #609 review): the browser's default for a drop is to open the
+  // Why: the browser's default for a drop is to open the
   // file, which would drop the open tour.
   const prevented = await page.evaluate(() => {
     const data = new DataTransfer();
@@ -2520,7 +2520,7 @@ test("the tour's details: a contact the format refuses stays with the reason and
     "The contact must be an e-mail address or a web link starting with http:// or https://.",
   );
   await expect(contact).toHaveValue("call me at the gate");
-  // The focus stays in the dialog (M4a review #12): Tab never reaches the
+  // The focus stays in the dialog: Tab never reaches the
   // top bar or the page behind it.
   for (let i = 0; i < 14; i += 1) {
     await page.keyboard.press("Tab");

@@ -45,8 +45,8 @@ test("a hosted pin edited in the list and a name typed in step 3 are finished at
   // byte comparison): longer than the 30 s default allows on a loaded
   // machine - its first runs reached "Saved as" and timed out reading.
   test.setTimeout(90_000);
-  // Why this matters: the owner decided a tour can be edited at the desk
-  // and finished there - no walk to a printed code. Finish used to need a
+  // Why this matters: a tour can be edited at the desk and finished
+  // there - no walk to a printed code. Finish used to need a
   // measured code in hand. The unit tests prove the readiness rule and the
   // rebuild; only the composed page shows that the button is offered on a
   // desktop with no session, and that the zip it writes keeps the hosted

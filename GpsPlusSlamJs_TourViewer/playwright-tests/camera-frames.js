@@ -58,7 +58,7 @@ export async function whileFramesCome(page, wait) {
   }
 }
 
-/** The waits of `ar-fakes.js` for a code, a measured code and the walk's
+/* The waits of `ar-fakes.js` for a code, a measured code and the walk's
  *  first station, with frames coming. */
 /** @param {Page} page */
 export const lockFixtureCode = (page) =>

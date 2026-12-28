@@ -359,7 +359,7 @@ test("a visitor who allowed the location but gets no fix starts AR with location
   await expect(button).toHaveText("Allow location", { timeout: 10000 });
   await button.click();
   await expect(button).toHaveText("Start the tour");
-  // A benign note above the button, not the red alert (UI round 1, U1).
+  // A benign note above the button, not the red alert.
   await expect(page.getByTestId("ar-hint")).toContainText(/no gps fix yet/i);
   await expect(page.getByTestId("error")).toBeEmpty();
   // The permission, not a fix, starts AR: indoors the fix may never come.
@@ -470,16 +470,16 @@ test("visitor mode boots to running, and Exit AR ends it: session started, align
 test("creator mode boots the same foundation; a system session end tears it down, and a re-entry starts a clean session", async ({
   page,
 }) => {
-  // Why this matters (PR #359 review): unlike the single-shot demos, this
+  // Why this matters: unlike the single-shot demos, this
   // AR entry is a toggle a visitor uses repeatedly. Without the teardown the
-  // first session's recording stayed open, and its GPS elements — anchored
-  // to the DEAD session's odom origin — blended into the next session's
+  // first session's recording stayed open, and its GPS elements - anchored
+  // to the DEAD session's odom origin - blended into the next session's
   // alignment solve.
   await page.goto("/");
   await expect(page.getByTestId("enter-ar")).toHaveText("Start creating");
   await enterAr(page);
   await expect(page.getByTestId("enter-ar")).toHaveText("Done");
-  // A creator's one way out of AR (polish round M3, Q-Done).
+  // A creator's one way out of AR.
   await expect(page.getByTestId("ar-status")).toContainText("Creator mode");
 
   const wiring = await page.evaluate(() => {
@@ -1069,7 +1069,7 @@ test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip
       .sort(),
   ).toEqual(["First code's pin", "Pin at the second code"]);
   // The summary after Finish names both codes: it listed only the code in
-  // hand and the hosted ones, so the first code was missing (M4e).
+  // hand and the hosted ones, so the first code was missing.
   await expect(
     page.getByTestId("summary").getByTestId("summary-code"),
   ).toHaveCount(2);
@@ -1983,13 +1983,13 @@ test("opening a tour shows the code and the link it carries, without asking agai
     .fill("http://127.0.0.1:5197/ranges-ok/nope.zip");
   await page.getByTestId("open-button").click();
 
-  // A link with no file behind it YET is still the creator's link (polish
-  // round M2, A16: an own server's link can come before its file): the
+  // A link with no file behind it YET is still the creator's link,
+  // since an own server's link can come before its file: the
   // print step carries it, marked unverified, rather than asking again.
   await expect(page.getByTestId("link-status")).toContainText(
     "Not verified yet",
   );
-  // ...and says so alone (PRs #584/#585 reviews).
+  // ...and says so alone.
   await expect(page.getByTestId("error")).toHaveText("");
   await expect(page.getByTestId("print-panel")).toHaveAttribute("open", "");
   await expect(page.getByTestId("print-url-shown")).toHaveText(
