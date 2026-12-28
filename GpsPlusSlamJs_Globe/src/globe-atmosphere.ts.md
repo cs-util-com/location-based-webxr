@@ -21,7 +21,7 @@
   - `setLook(partial)` - any of them (`globe-atmosphere-frame.ts` `atmosphereLook`: RangeError outside steps 2-64, strength 0-4,
     thickness 1-10); a new step count recompiles the march;
   - `render(camera, { worldFromEcef, sunEcef, sunIntensity, skyShare,
-groundShare, sceneDepth, sceneDepthWeight })` - draws the
+groundShare, sceneDepth, sceneDepthWeight, keepRimColour })` - draws the
     pass over the current frame (the lab calls it after the Earth).
     `worldFromEcef` is the tiles group's world matrix (the ECEF frame's
     placement, identity in the lab), `sunEcef` a unit vector,
@@ -42,7 +42,11 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
     the pixel from sky to ground, in proportion. The lab passes the
     hand-over's weight, so at the 80 km edge the pass is exactly the one
     without the depth (switching it on at full strength there was a jump the
-    continuity smoke caught). Nothing is drawn when both shares are 0, but the
+    continuity smoke caught). `keepRimColour` (absent: off) holds the air under
+    the brightness where the tone curve turns it white (`globe-rim.ts`), by
+    how low the sun stands under the camera, and lets what lies behind give
+    way to it: added up, the air and a cloud over the limb were white again.
+    Nothing is drawn when both shares are 0, but the
     first such call (and the first after a new step count) compiles the pass's
     program for the target then bound, without drawing, so the first frame
     that does draw it (out past the hand-over) does not stall on the link
