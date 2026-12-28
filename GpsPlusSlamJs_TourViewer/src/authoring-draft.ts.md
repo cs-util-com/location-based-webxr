@@ -38,7 +38,7 @@ where)`, owner question Q-E2-2's default; `where` is the phone's "on this
   upload) reads as made elsewhere and wins - telling older from newer
   needs the signed series version, and whether to ask instead is owner
   question Q-E2-2.
-- `withoutOlderAway(base, key) -> DraftBase` - `WRITTEN_AWAY` says that a
+- `withoutOlderAway(base, key, newer = false) -> DraftBase` - `WRITTEN_AWAY` says that a
   file without the object may be this device's own. It goes once a hosted file
   holds the object in version `key` and is newer than that file: this device
   wrote `key` after it (the list's order) and had not seen `key` hosted before.
@@ -46,7 +46,9 @@ where)`, owner question Q-E2-2's default; `where` is the phone's "on this
   other case the mark stays, which can only offer too much: the file with the
   object may be an older one opened again, and the one without it may still be
   uploaded. So an object brought back in a version that was hosted before (its
-  first text) keeps the mark, and a later deletion elsewhere is offered back.
+  first text) keeps the mark, and a later deletion elsewhere is offered back,
+  unless the caller knows that the file is the newer one (`newer`: a confirmed
+  upload names one file, `creator-draft.ts` `uploaded`).
   `mergeBases` therefore keeps the mark behind every version that it was noted
   behind; noted again, it moves to the end.
 - `draftObjectsNotYetHosted(draft, manifest) -> readonly TourObject[]` -

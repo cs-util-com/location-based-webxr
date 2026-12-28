@@ -152,14 +152,18 @@ function withoutAway(base: DraftBase): DraftBase {
  * elsewhere. Newer means that this device wrote `key` after that file, and had
  * not seen it hosted before. Of any other version it is not known: the file may
  * be an older one opened again, and the one without the object may still be
- * uploaded. The mark then stays, which can only offer too much. The same object
- * when nothing changes.
+ * uploaded. The mark then stays, which can only offer too much. With `newer`
+ * the caller knows that the file is the newer one, and the mark goes. The same
+ * object when nothing changes.
  */
-export function withoutOlderAway(base: DraftBase, key: string): DraftBase {
+export function withoutOlderAway(
+  base: DraftBase,
+  key: string,
+  newer = false,
+): DraftBase {
   const away = base.written.indexOf(WRITTEN_AWAY);
   return away >= 0 &&
-    base.written.indexOf(key) > away &&
-    !base.seen.includes(key)
+    (newer || (base.written.indexOf(key) > away && !base.seen.includes(key)))
     ? withoutAway(base)
     : base;
 }
