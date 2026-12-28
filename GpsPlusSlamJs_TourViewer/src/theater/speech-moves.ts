@@ -273,11 +273,11 @@ function overOf(
   );
   const units = other?.row.units ?? [];
   const last = units.filter((o) => isShown(o) && o.at < take.startS).at(-1);
-  if (last === undefined) {
-    // The one that is cut before its first word is seen all the same: past it
-    // nothing would cut it any more, and its words would be back.
-    const cut = units.find((o) => o.take.takeId === take.waits?.cutsId)?.take;
-    if (cut === undefined) return null;
+  // The one that is cut before its first word is seen all the same: past it
+  // nothing would cut it any more, and its words would be back.
+  const cut = units.find((o) => o.take.takeId === take.waits?.cutsId)?.take;
+  const isLater = cut !== undefined && cut.startS > (last?.take.startS ?? -1);
+  if (isLater) {
     const { startS: at } = cut;
     return {
       last: { take: cut, piece: null, at, endS: endOf(cut) },
@@ -285,7 +285,7 @@ function overOf(
       isHeard: false,
     };
   }
-  if (other === undefined) return null;
+  if (other === undefined || last === undefined) return null;
   const isMoving = units.indexOf(last) >= other.first;
   return { last, isMoving, isHeard: true };
 }

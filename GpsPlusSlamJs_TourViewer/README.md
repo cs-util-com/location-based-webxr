@@ -332,7 +332,9 @@ looking at and saving a splat all work on a phone and on a computer.
   `poor=1` makes the walk not good enough, and `positions=exact` shows the stage that
   lines up the photos.
 - The code is in `src/splat-trainer/`; the settings and what each rests on
-  are in `src/splat-trainer/trainer-defaults.ts.md`.
+  are in `src/splat-trainer/trainer-defaults.ts.md`. The rule that cuts a walk
+  into pieces and its values are the framework's (`ar/walk-windows`,
+  `ar/walk-window-settings`), so that other apps get the same pieces.
 
 ## The splat viewer page (`/splat/view/`)
 
@@ -428,6 +430,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
+- `characters/`: the character maker (`characters.html`) and its library on the
+  device. A character is handed on as one PNG that shows all its poses, with
+  its record inside (`characters/character-exchange.ts` says in which forms).
 - `theater-document.ts` and `theater/`: a scene that a person acts out with
   the phone, take by take, and `theater/scene-store.ts`, which keeps the
   scenes and their takes on the device: a scene is a `play.json`, in which

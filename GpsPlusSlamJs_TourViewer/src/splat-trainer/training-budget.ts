@@ -7,7 +7,8 @@
  * @see training-budget.ts.md
  */
 
-import { requirePositive } from "./splat-math.js";
+import { requirePositive } from "gps-plus-slam-app-framework/utils/spacing";
+
 import type { TrainerSettings } from "./trainer-defaults.js";
 
 /** The two `GPUSupportedLimits` the photo memory depends on. */

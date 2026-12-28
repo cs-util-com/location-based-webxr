@@ -24,8 +24,8 @@ Promise<{ corrected?, said }>`. **Never rejects.**
   - `said`: whether and why not, the photos, the worker's report and the lens, for the
     log (`LinedUpNote` without the time).
   - `onFraction` hears how far it is, 0 to 1, never less than before.
-- `lineUpLimitMs(photos)` - the time limit: 3 minutes, or 3 s for each photo when that
-  is more. Picked, not measured on a phone.
+
+The time limit is the framework's (`photoPosesLimitMs`).
 
 ## When the recorded positions stay
 

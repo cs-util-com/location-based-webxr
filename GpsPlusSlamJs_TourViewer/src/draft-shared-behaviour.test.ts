@@ -119,6 +119,35 @@ function holdsIn(shape: DocumentShape, id: string): boolean {
   return shape.objects.some((o) => o.includes(`"id":"${id}"`));
 }
 
+describe("the draft of a recording opened from a file", () => {
+  // Why: corrected photo positions may be added to a recording's zip after a
+  // creator worked on it. The draft is found by the zip's content key, so an
+  // added file that changed the key would lose the work silently.
+  it("is still offered once photo positions were added to its zip", async () => {
+    const tour = openedTour();
+    const recording = [
+      { path: "tour.json", data: serializeTourManifest(tour) },
+      { path: "session.json", data: "{}" },
+      { path: "actions/000001.json", data: '{"type":"x/y"}' },
+    ];
+    const positions = { path: "photo-positions/1.json", data: '{"format":1}' };
+    const saved = async (files: typeof recording): Promise<SavedFile> => ({
+      file: new File([await packFilesAsZip(files)], "walk.zip"),
+      tour,
+    });
+    const browser = memoryDraftStores();
+    const page = await openDesktop(browser, { saved: await saved(recording) });
+    await page.edit("a", "The gate");
+    page.close();
+    const next = await openDesktop(browser, {
+      saved: await saved([...recording, positions]),
+    });
+    expect(next.offer()).not.toBe("");
+    await next.restore();
+    expect(next.shape()).toEqual(page.shape());
+  });
+});
+
 /** Each row once per page, through the page's adapter (`PAGES`). */
 describe.each(PAGES)("the %s page's draft", (name, open) => {
   // Why: a placement only this device knows is the work a crash would

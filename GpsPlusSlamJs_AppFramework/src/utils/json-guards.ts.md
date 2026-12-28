@@ -3,7 +3,7 @@
 ## Purpose
 
 The type guards every hand-edited-JSON parser needs: an object, a JSON
-object that is no array, and a finite number, in one module so the
+object that is no array, a finite number and a list of so many of them, in one module so the
 workspace keeps one implementation of each (three had grown in this
 package by 2026-09-08; the Tour Viewer's stored-record readers held four
 more copies of the no-array guard).
@@ -18,6 +18,9 @@ more copies of the no-array guard).
   readers.
 - `isFiniteNumber(v: unknown): v is number` - a number that is neither NaN
   nor infinite.
+- `isFiniteTuple<T>(v: unknown, length): v is T` - an array of exactly
+  `length` finite numbers: a position, a rotation or a matrix of a recorded
+  file.
 
 ## Invariants & assumptions
 

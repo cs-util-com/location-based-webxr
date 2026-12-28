@@ -14,7 +14,8 @@ A bundle holds:
 
 - the recording's own entries (`recordingEntryNames` of `tour-read-set.ts`:
   `session.json`, `actions/`, the recorded frames in `images/` or the
-  legacy `frames/`, the Recorder's `sparse/` and `refPoints/`), byte for
+  legacy `frames/`, the Recorder's `sparse/` and `refPoints/`, and
+  `photo-positions/`), byte for
   byte at their paths;
 - `debug-bundle.json` at the root:
   `{format: 1, seriesId, tourId?, tour, file, writtenAt}` (`tourId`, the
