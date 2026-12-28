@@ -13,8 +13,9 @@
  * rung, with the `forestnear` ring as the full forests' near radius.
  *
  * THE KNOBS ARE READ-ONLY BOOT OVERRIDES (`url-state.ts`): `woodsauto=off`
- * switches the governor off for a measurement, `treeform=trunk` draws the
- * trunk-and-crown trees, `perf=1` shows this readout, `forestdensity` (trees
+ * switches the governor off for a measurement, `treeform=trunk` or
+ * `crown` picks the trees with trunks or the crowns alone (without it a phone
+ * draws the crowns, a computer the trunks), `perf=1` shows this readout, `forestdensity` (trees
  * a hectare in a wood), `forestnear` (the near ring, metres), `forestfar`
  * (how far from the eye the far trees are drawn, metres) and `forestreach`
  * (how far around the camera's target trees are planted, metres) run the phone
@@ -108,6 +109,15 @@ function numberIn(
 }
 
 /**
+ * The tree form a link names, else the device's: trunks on a computer,
+ * crowns alone on a phone, where the trunks' frame time is unmeasured.
+ */
+function treeFormOf(named: string | null, coarsePointer: boolean): TreeForm {
+  if (named === "trunk" || named === "crown") return named;
+  return coarsePointer ? "crown" : "trunk";
+}
+
+/**
  * The knobs from a query string (`window.location.search`) and whether the
  * pointer is coarse (`matchMedia("(pointer: coarse)")`, the phone signal the
  * editor's globe uses for its quality tier). Unknown values read as the
@@ -120,7 +130,7 @@ export function readWoodsKnobs(
   const params = new URLSearchParams(search);
   return {
     auto: coarsePointer && params.get("woodsauto") !== "off",
-    treeForm: params.get("treeform") === "trunk" ? "trunk" : "crown",
+    treeForm: treeFormOf(params.get("treeform"), coarsePointer),
     perf: params.get("perf") === "1",
     forestDensityPerHa: numberIn(
       params.get("forestdensity"),
