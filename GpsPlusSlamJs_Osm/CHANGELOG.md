@@ -16,6 +16,14 @@
 - **`forestTileTransform` also returns `yScale`** (`mesh`), since the northern
   scale of a frame depends on its latitude too.
 
+- **The ground is level under open water** (`city`): `loadCityData` delivers its
+  heights without the humps that bridges leave in rivers. A caller with its own
+  grid uses `createLevelWater` and `openWaterAmong` (`mesh`).
+- **The open sea is painted as water** (`mesh`): `buildGroundTint` reads the
+  coast line. Areas below the ground no longer paint it.
+- **Open water with a negative `layer` is at the surface** (`model`), unless a
+  tunnel, a cover or a cellar lies over it. Ratings of such water become 0.
+
 ### Added
 
 - **Railway tracks are drawn** (`mesh`): `buildCity` with roads also draws the
