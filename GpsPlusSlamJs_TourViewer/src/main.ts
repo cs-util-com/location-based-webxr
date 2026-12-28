@@ -750,7 +750,11 @@ const setup = wireCreatorSetup({
     sizeOfferKeep: element("size-offer-keep"),
     // Editing placed objects (authoring plan 2026-09-28-0953 M4).
     objectList,
-    stationChip: element("creator-station"),
+    stationLine: {
+      line: element("creator-station"),
+      words: element("creator-station-words"),
+      edit: element<HTMLButtonElement>("creator-station-edit"),
+    },
     scanCard: {
       root: element("scan-card"),
       title: element("scan-card-title"),

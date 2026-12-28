@@ -69,7 +69,12 @@ import {
 import { wireCreatorMeasuring } from "./creator-measuring.js";
 import { wireCreatorSettle } from "./creator-settle.js";
 import { wireCreatorFinish } from "./creator-finish.js";
-import { reticleNueOf, wireCreatorStations } from "./creator-stations.js";
+import {
+  reticleNueOf,
+  wireCreatorStations,
+  type CreatorStationsDom,
+} from "./creator-stations.js";
+import { stationKey } from "./station-key.js";
 import { undoSettle, wireCreatorUndo } from "./creator-undo.js";
 import type { CreatorUndoDom, UndoOffer } from "./creator-undo.js";
 import { settleUndone } from "./tour-authoring-actions.js";
@@ -88,7 +93,10 @@ import { wireObjectEditing } from "./object-editing.js";
 import type { ArEditLoader } from "./ar-edit-loader.js";
 import type { ArGestureWriteHost, SurfaceAt } from "./ar-gesture-host.js";
 import { wireCreatorArEdit } from "./creator-ar-edit.js";
-import { selectCreatorSelected } from "./creator-selection-slice.js";
+import {
+  selectCreatorSelected,
+  selectCreatorStationSheet,
+} from "./creator-selection-slice.js";
 import { createSelectionMark } from "./selection-mark.js";
 import type { ObjectListView } from "./object-list.js";
 import type { ViewerMode } from "./mode.js";
@@ -141,7 +149,7 @@ const DONE_WAITS_FOR_MEASURING =
 /** Said when AR ends, or Done is tapped, over a text that was refused. The
  *  item it belongs to may not be the selected one. */
 const TYPED_NOT_SAVED =
-  "A text you typed is not saved. It is still in its field: in AR, tap the item, then Edit.";
+  "A text you typed is not saved. It is still in its field: in AR, tap Edit on that item or station.";
 
 /**
  * Whether an AR session is live, from the controller's status.
@@ -241,10 +249,10 @@ export interface CreatorSetupDom {
   /** The placed objects' list with Edit text, Move and Delete (authoring
    *  plan 2026-09-28-0953 §3.4, M4): `object-list.ts`'s view. */
   objectList: ObjectListView;
-  /** The open station's line above the action strip (tour editor plan
-   *  W3 "AR authoring", `creator-stations.ts`). Absent in the node tests
-   *  that do not need it: a detached stand-in. */
-  stationChip?: Pick<HTMLElement, "textContent" | "hidden">;
+  /** The open station's line above the action strip
+   *  (`creator-stations.ts`). Absent in the node tests that do not need it:
+   *  a detached stand-in. */
+  stationLine?: CreatorStationsDom;
   /** The scan card the visitor reads at the gate, in the creator's own
    *  variant (look at the printed code first, with a close button). In a
    *  creator's session this file is its one writer; `ar-entry.ts` writes it
@@ -376,7 +384,7 @@ export function wireCreatorSetup(deps: {
   /** The previews' world door and stands (`creator-previews.ts`); the
    *  page's own unless a node test injects them (node has no canvas). */
   previewDrawings?: CreatorPreviewDrawings;
-  /** The sheet that edits the selected item in AR (`creator-ar-edit.ts`):
+  /** The sheet that edits the selection in AR (`creator-ar-edit.ts`):
    *  its code, and where it stands on the page. Absent in the node tests
    *  that do not need it: "Edit" then opens nothing. */
   arEdit?: {
@@ -548,12 +556,15 @@ export function wireCreatorSetup(deps: {
     offerUndo: (offer) => {
       undo.offer(offer);
     },
-    openSheet: () => {
-      // Back at the text, the next Done tells of it again.
-      typedTextSaid = false;
-      arEdit?.open();
-    },
+    openSheet,
   });
+
+  /** Opens the sheet about the selection. */
+  function openSheet(): void {
+    // Back at the text, the next Done tells of it again.
+    typedTextSaid = false;
+    arEdit?.open();
+  }
 
   /** The tour changed: the previews and the panel follow. */
   function tourEdited(): void {
@@ -561,7 +572,7 @@ export function wireCreatorSetup(deps: {
     renderAuthorReadout();
   }
 
-  /** The sheet about the selected item (`creator-ar-edit.ts`). */
+  /** The sheet about the selection (`creator-ar-edit.ts`). */
   const arEdit =
     deps.arEdit === undefined
       ? null
@@ -1026,7 +1037,23 @@ export function wireCreatorSetup(deps: {
    *  as the next write carries them - no state of their own. */
   const stations = wireCreatorStations({
     tour: ctx.tourDocument,
-    dom: { chip: dom.stationChip ?? { textContent: "", hidden: true } },
+    dom: dom.stationLine ?? {
+      line: { hidden: true },
+      words: { textContent: "", hidden: true },
+      edit: {
+        textContent: "",
+        hidden: true,
+        disabled: false,
+        addEventListener: () => undefined,
+      },
+    },
+    // A station has no card: a tap on its line opens the sheet at once.
+    edit: (id) => {
+      if (arEdit === null) return;
+      editing.select(stationKey(id));
+      openSheet();
+    },
+    sheet: () => selectCreatorStationSheet(ctx.store.getState()),
     creatorNue: () =>
       visitorPosition({
         alignment: selectAlignmentMatrix(arStore.getState()),
