@@ -11,6 +11,7 @@ import type { TrainerPageState } from "./trainer-page-slice.js";
 /** What the trainer does, for the picture and the bar. */
 export const STAGE_WORDS: Readonly<Record<TrainStage, string>> = {
   loading: "Loading the trainer",
+  "lining-up": "Lining up the photos",
   preparing: "Preparing the graphics card",
   training: "Training",
   checking: "Checking the result",

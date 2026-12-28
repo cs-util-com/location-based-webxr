@@ -14,6 +14,7 @@
 import { clampSharpness, drawPracticePrint } from "./practice-prints.js";
 import {
   failedJudgement,
+  LINE_UP_SHARE,
   type GpuProbe,
   type TrainerAdapter,
   type TrainOutcome,
@@ -65,6 +66,8 @@ export interface PracticeOptions {
   readonly memoryStretch?: number | null;
   /** The stretch (1-based) whose sharper version always does. */
   readonly sharperMemoryStretch?: number | null;
+  /** A sharper version first shows the stage that lines up its photos. */
+  readonly linesUp?: boolean;
   /** Draws a picture; null draws nothing (tests). */
   readonly picture?: (
     index: number,
@@ -231,6 +234,12 @@ export function createPracticeTrainer(
     const totalMs = (PRACTICE_STRETCH_MS * scale) / pace;
     const previewMs = PRACTICE_PREVIEW_MS / pace;
     const measureMs = PRACTICE_MEASURE_MS / pace;
+    /** The bar's part that is over before it trains, and how long that takes. */
+    const over =
+      options.linesUp === true && request.version === "sharper"
+        ? LINE_UP_SHARE
+        : 0;
+    const liningMs = (totalMs * over) / (1 - over);
     const tickMs = Math.min(TICK_MS, totalMs / 20);
     const losesCard =
       lostStretch !== null &&
@@ -268,7 +277,17 @@ export function createPracticeTrainer(
 
       const tick = (): void => {
         pending = null;
-        const elapsed = timer.now() - t0;
+        const elapsed = timer.now() - t0 - liningMs;
+        if (elapsed < 0) {
+          events.onProgress({
+            stage: "lining-up",
+            fraction: over * (1 + elapsed / liningMs),
+            secondsLeft: null,
+            previewEveryS: null,
+          });
+          pending = timer.set(tick, tickMs);
+          return;
+        }
         const fraction = Math.min(1, elapsed / totalMs);
         while (elapsed >= nextPreview && nextPreview < totalMs) {
           const shown = picture(
@@ -281,7 +300,7 @@ export function createPracticeTrainer(
         }
         events.onProgress({
           stage: "training",
-          fraction,
+          fraction: over + (1 - over) * fraction,
           secondsLeft:
             elapsed >= measureMs
               ? Math.max(0, (totalMs - elapsed) / 1000)
