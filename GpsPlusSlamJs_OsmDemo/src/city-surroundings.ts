@@ -99,6 +99,10 @@ vec3 surroundTownOver( vec3 land, vec2 at ) {
   vec3 roof = tone > 0.82 ? mix( land, surroundTown, 0.25 ) : surroundTown * ( 0.62 + 0.55 * tone );
   vec3 detail = mix( roof, surroundTown * 1.1, street );
   vec3 colour = mix( detail, surroundTown * 0.9, smoothstep( 25.0, 90.0, seen ) );
+  // Quarters lighter and darker than others, and parks: what is left of a town
+  // where a block is smaller than a pixel.
+  colour *= 0.82 + 0.36 * surroundNoise( at / 260.0 );
+  share *= 1.0 - 0.85 * smoothstep( 0.6, 0.72, surroundNoise( at / 480.0 + 31.0 ) );
   return mix( land, colour, share );
 }`;
 
@@ -148,12 +152,15 @@ export interface CitySurroundings {
   dispose(): void;
 }
 
-/** A town's mean colour beside a neutral ground: greyer, warmer. */
+/**
+ * A town's mean colour beside a neutral ground: greyer, warmer, and as light as
+ * drawn roofs and streets are together, seen from above.
+ */
 function townColour(neutral: number, into: THREE.Vector3): void {
   const { r, g, b } = new THREE.Color(neutral);
   const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   const grey = (c: number) => c + (light - c) * 0.75;
-  into.set(grey(r) * 1.12, grey(g), grey(b) * 0.9);
+  into.set(grey(r) * 1.45, grey(g) * 1.3, grey(b) * 1.2);
 }
 
 /** The trials at their strengths; nothing is drawn until a cell is there. */
