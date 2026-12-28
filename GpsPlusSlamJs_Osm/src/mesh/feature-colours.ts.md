@@ -74,7 +74,7 @@ roadColour({ highway: "footway", surface: "asphalt" }); // the class wins
 
 ## Tests
 
-`feature-colours.test.ts` — the precedence of class and surface, the
+`feature-colours.test.ts`: the precedence of class and surface, the
 fallbacks, the lightness band and saturation ceiling, the ground-contrast floor for every road colour, and the parser's
 accepted and rejected forms.
 
