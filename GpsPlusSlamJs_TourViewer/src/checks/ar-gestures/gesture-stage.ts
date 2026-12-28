@@ -8,7 +8,6 @@ import * as THREE from "three";
 import {
   NO_STEP,
   gestureStep,
-  type ArEditKind,
   type ArItemPose,
   type GestureEvent,
   type GestureParams,
@@ -19,11 +18,8 @@ import {
   drawControlPictures,
 } from "../../ar-edit/ar-controls";
 import { listenToFingers } from "../../ar-edit/ar-pointers";
-import {
-  groundDistanceM,
-  projectToScreen,
-  type ArView,
-} from "../../ar-edit/ar-view";
+import { valueText } from "../../ar-edit/ar-gesture-words";
+import { projectToScreen, type ArView } from "../../ar-edit/ar-view";
 import type { ScreenPoint } from "../../editor3d/gizmo-maths";
 import { pickObject } from "../../object-pick";
 import { gestureBody, type GestureBody } from "./gesture-bodies";
@@ -43,29 +39,6 @@ export interface StageLabel {
 }
 
 const ITEM_IDS: readonly GestureItemId[] = ["model", "picture", "pin"];
-
-const metres = (m: number): string => `${m.toFixed(m < 10 ? 2 : 1)} m`;
-
-/** The value that changes, in words as short as they get. */
-function valueText(
-  kind: ArEditKind,
-  view: ArView,
-  from: ArItemPose,
-  now: ArItemPose,
-): string {
-  switch (kind) {
-    case "move":
-      return metres(groundDistanceM(view, now));
-    case "size":
-      return metres(now.sizeM);
-    case "lift":
-      return metres(now.liftM);
-    case "turn": {
-      const by = now.headingDeg - from.headingDeg;
-      return `${Math.round(by - 360 * Math.round(by / 360))}°`;
-    }
-  }
-}
 
 export interface GestureStage {
   readonly scene: THREE.Scene;

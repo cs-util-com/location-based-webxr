@@ -3,11 +3,11 @@
 ## Purpose
 
 The creator's AR selection in the page's store: what a tap in AR picked,
-whether the sheet about it is open, and which items an action runs on.
-Every reader of the selection (the object list, the sheet, the previews,
-the ring on the selected object, the station's line and ring, the place
-buttons) reads it here, so none
-keeps a copy that could fall behind.
+whether the sheet about it is open, what the fingers do with the item, and
+which items an action runs on. Every reader (the object list, the sheet, the
+fingers' layer, the previews, the ring on the selected object, the station's
+line and ring, the place buttons) reads it here, so none keeps a copy that
+could fall behind.
 
 ## Public API
 
@@ -28,6 +28,12 @@ keeps a copy that could fall behind.
   - `radiusPreviewed({ stationId, radiusM })`: a finger tries a radius on
     the station the open sheet is about; null when it is let go. Another
     station's radius is not taken.
+  - `fingersReady({ ready })`: the fingers' layer
+    (`ar-edit/ar-gesture-layer.ts`) shows, or went. `true` does nothing
+    without a selected item (none, or a station) or while the sheet is not closed.
+  - `itemHeld({ held })`: a finger began to change the item, or let it go;
+    `true` does nothing without the layer.
+  - `gestureUsed({ kind })`: a gesture changed an item; its hint is over.
   - `busyStarted({ key, id, label })`, `busyEnded({ key })`: an action runs
     on the item `id`; `key` tells apart the actions of one item.
   - `busyCleared()`: the tour closed or the visit ended.
@@ -43,10 +49,13 @@ keeps a copy that could fall behind.
   `CreatorStationSheet` (`{ id, sheet: "opening" | "open", radiusM }`,
   `radiusM` the radius being tried or null); null while it is closed or
   about an item.
+- `selectCreatorFingers(root)`: `{ ready, held, used }` (`CreatorFingers`).
+  While `ready` the page draws no ring of its own on the item; while `held`
+  its card fades.
 - `selectCreatorBusy(root)`: what each busy item's card says, by item id:
   its newest action's label.
-- Types `CreatorSheet` and `CreatorSelectionState`: `{ selected, sheet,
-busy, triedRadiusM }`.
+- Types `CreatorSheet`, `FingerEdit` (`move`, `turn`, `size`, `lift`) and
+  `CreatorSelectionState`: `{ selected, sheet, busy, triedRadiusM, fingers }`.
 
 ## Invariants & assumptions
 
@@ -61,6 +70,9 @@ busy, triedRadiusM }`.
   typed has to be written first (`creator-ar-edit.ts`).
 - A tried radius never outlives its sheet or its station's selection, so no
   reader shows a radius the tour does not have.
+- The fingers' layer and the sheet are never both on, and nothing is held
+  once the selection changes, the sheet is asked for or the layer goes.
+  `used` lasts as long as the page.
 - An item is busy until all of its actions ended, whichever ended first.
 - Not recorded: no `creatorSelection/*` action is among the page's
   persisted prefixes, so the selection never enters a troubleshooting
@@ -88,6 +100,8 @@ store.dispatch(creatorSelectionActions.selected({ id: null })); // sheet closes 
   item, kept closed with nothing selected, closed by a clear;
   a station's sheet told apart from an item's, its selection let go with the
   sheet, and the radius tried on it;
+  the fingers' layer and what it holds let go with the item, for another
+  item and for the sheet, and the used gestures kept over the selection;
   two actions of one item, ended in either order; a deleted item and
   unknown ids read as none; no selection action written into a recording
   (a persisted action as the control).
