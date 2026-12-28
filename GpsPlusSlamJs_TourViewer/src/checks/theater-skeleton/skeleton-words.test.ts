@@ -1,0 +1,54 @@
+/**
+ * Why these tests matter: a setting that changes nothing on this figure makes
+ * a person doubt the whole page, and one nobody understands is not used.
+ */
+import { describe, expect, it } from "vitest";
+import { madeSkeleton } from "../../test-support/made-skeleton";
+import { LIMBS, POINTS } from "../../theater/skeleton";
+import type { Effects } from "./skeleton-slice";
+import { nameOf, panelOf } from "./skeleton-words";
+
+const effects = (swings: boolean, front: boolean): Effects =>
+  Object.fromEntries(
+    LIMBS.map((limb) => [limb, { swings, front }]),
+  ) as unknown as Effects;
+const knee = { is: "point", name: "kneeL" } as const;
+
+describe("what is said of a point", () => {
+  it("is a name of its own and one plain sentence for each", () => {
+    expect(new Set(POINTS.map(nameOf)).size).toBe(POINTS.length);
+    expect(nameOf("hipR")).toBe("Right hip joint");
+    for (const name of POINTS) {
+      const sure = { ...madeSkeleton().sure, [name]: 1 };
+      const skeleton = { ...madeSkeleton(), sure };
+      const { text } = panelOf({ is: "point", name }, skeleton, null)!;
+      expect(text).toMatch(/^[A-Z].*\.$/);
+      expect(text).not.toContain("guess");
+    }
+  });
+
+  it("says when it is only a guess", () => {
+    const panel = panelOf(knee, madeSkeleton(), null);
+    expect(panel?.text).toContain("only a guess");
+  });
+});
+
+describe("the settings of a limb", () => {
+  it("are asked only where they can change anything", () => {
+    const asked = (now: Effects | null) =>
+      panelOf(knee, madeSkeleton(), now)!.choices.map((c) => c.setting);
+    expect(asked(null)).toEqual([]);
+    expect(asked(effects(true, false))).toEqual(["swings"]);
+    expect(asked(effects(true, true))).toEqual(["swings", "front"]);
+    const neck = { is: "point", name: "neck" } as const;
+    const panel = panelOf(neck, madeSkeleton(), effects(true, true));
+    expect(panel?.choices).toEqual([]);
+  });
+
+  it("say what is set", () => {
+    const arm = { is: "limb", name: "armR" } as const;
+    const panel = panelOf(arm, madeSkeleton(), effects(true, true))!;
+    const [walk] = panel.choices;
+    expect(walk?.options.map((o) => o.isChosen)).toEqual([true, false]);
+  });
+});
