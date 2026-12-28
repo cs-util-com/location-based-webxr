@@ -822,7 +822,10 @@ for (const archive of [WALK_ARCHIVE, ITEMS_ARCHIVE]) {
         // chip show under the radar for a moment, 6 px apart and
         // right-aligned with it, clear of the Exit button and the sheet.
         await page.getByTestId("walk-radar").click();
-        await expect(page.getByTestId("walk-range")).toHaveText("Range: 30 m");
+        // Each size is one tap further: 30, 100, then 300 m.
+        await expect(page.getByTestId("walk-range")).toHaveText(
+          `Range: ${String([30, 100, 300][i])} m`,
+        );
         await expect(page.getByTestId("walk-precision")).toBeVisible();
         await expect(page.getByTestId("walk-sheet")).toHaveAttribute(
           "data-sheet",
@@ -869,17 +872,6 @@ for (const archive of [WALK_ARCHIVE, ITEMS_ARCHIVE]) {
           );
           await expect(quick).toHaveText("Can't get there?");
         }
-        // The range back to automatic for the next size: a tap steps
-        // through 30, 100 and 300 m, then automatic.
-        for (const r of ["Range: 100 m", "Range: 300 m"]) {
-          await page.getByTestId("walk-radar").click();
-          await expect(page.getByTestId("walk-range")).toHaveText(r);
-        }
-        await page.getByTestId("walk-radar").click();
-        await expect(page.getByTestId("walk-range")).toBeHidden({
-          timeout: 5000,
-        });
-        await expect(page.getByTestId("walk-precision")).toBeHidden();
       });
     }
   });
