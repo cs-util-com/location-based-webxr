@@ -2002,6 +2002,10 @@ if (
       getDebugWheel: () => debugWheel,
       getStore: () => store,
       muteLiveWrites: () => liveStorage.mute(),
+      startRecording: () => recordingSessionHandlers.handleStartRecording(),
+      stopRecording: () => recordingSessionHandlers.handleStopRecording(),
+      captureImage: handleImageCaptured,
+      captureDepth: handleDepthSampleCaptured,
     })
   );
 }

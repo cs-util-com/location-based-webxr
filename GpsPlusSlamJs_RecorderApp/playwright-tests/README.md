@@ -16,6 +16,7 @@ npm run test:e2e
 | `smoke.spec.js`                   | Basic app loading and element existence checks                                             |
 | `setup-modal.spec.js`             | Setup modal workflow (folder selection, scenarios)                                         |
 | `session-packaging.spec.js`       | The summary while the zip packages, and the setup screen list of recordings never packaged |
+| `photo-positions.spec.js`         | The exact photo positions added to a finished zip, and a page that dies on the way         |
 | `enter-ar-flow.spec.js`           | Complete flow from setup to AR mode entry                                                  |
 | `button-states.spec.js`           | Button labels, HUD text and the controls layout                                            |
 | `hud-menu-layout.spec.js`         | The HUD menu at phone, landscape and desktop sizes: width kept, controls and map pill free |

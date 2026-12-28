@@ -1,0 +1,268 @@
+import {
+  BlobReader,
+  Uint8ArrayWriter,
+  ZipReader,
+  configure,
+} from '@zip.js/zip.js';
+
+import { test, expect } from './e2e-test.js';
+import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
+
+/**
+ * The exact photo positions, added to the zip of a finished recording.
+ *
+ * Why this test matters: the second write goes into the only file that holds
+ * the recording. Only a real browser has the copy it writes into and swaps in
+ * at the end, and only a page that really dies shows what is left then. The
+ * calculation itself is not the point, so a stand-in answers in its place, when
+ * the test says so.
+ */
+
+configure({ useWebWorkers: false });
+
+const PHONE = { width: 360, height: 780 };
+const ZIP = 'walk.zip';
+const ADDED = 'photo-positions/1.json';
+/** Two pieces of the walk. */
+const PHOTOS = 90;
+
+/** Waits for a word from the test, then moves every photo by 10 cm. */
+const STAND_IN = `
+const channel = new BroadcastChannel('stand-in');
+self.onmessage = ({ data }) => {
+  channel.onmessage = () => {
+    self.postMessage({
+      type: 'done',
+      photos: data.photos.map((p) => ({
+        index: p.index,
+        position: [p.position[0] + 0.1, p.position[1], p.position[2]],
+        rotation: [...p.rotation],
+        heldOut: p.heldOut === true,
+        carried: false,
+      })),
+      lens: { fx: 40, fy: 40, cx: 31.5, cy: 23.5, k: 0, k2: 0 },
+      report: {},
+    });
+  };
+  channel.postMessage('waiting');
+};
+`;
+
+const line = (page) => page.locator('#summary-positions');
+const lineText = (page) => page.locator('#summary-positions-text');
+const share = (page) => page.locator('#btn-share-session');
+const newRecording = (page) => page.locator('#btn-new-recording');
+
+async function open(context, address) {
+  const page = await context.newPage();
+  await page.setViewportSize(PHONE);
+  await fakeWebXRSupport(page);
+  await page.addInitScript((name) => {
+    window.showSaveFilePicker = async () =>
+      (await navigator.storage.getDirectory()).getFileHandle(name, {
+        create: true,
+      });
+    // How many pieces wait for the stand-in's answer, and the way to give it.
+    const channel = new BroadcastChannel('stand-in');
+    window.piecesAsked = 0;
+    channel.onmessage = () => {
+      window.piecesAsked += 1;
+    };
+    window.answerPiece = () => channel.postMessage('go');
+  }, ZIP);
+  await page.goto(address);
+  await waitForTestHooks(page);
+  return page;
+}
+
+/** Records and stops; resolves once the zip of Stop is in the chosen file. */
+async function record(page) {
+  await page.evaluate((n) => window.testHooks.recordWalkWithoutAr(n), PHOTOS);
+  await expect(share(page)).toHaveText(/Share Session/, { timeout: 20_000 });
+}
+
+const pieceAsked = (page, n) =>
+  page.waitForFunction((count) => window.piecesAsked === count, n);
+
+/** The chosen file's bytes. */
+async function fileBytes(page) {
+  const text = await page.evaluate(async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const file = await (await root.getFileHandle(name)).getFile();
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(out);
+  }, ZIP);
+  return Buffer.from(text, 'base64');
+}
+
+/** Each entry of the zip with its bytes. */
+async function entriesOf(bytes) {
+  const reader = new ZipReader(new BlobReader(new Blob([bytes])));
+  const out = new Map();
+  for (const entry of await reader.getEntries()) {
+    if (entry.directory) continue;
+    const data = await entry.getData(new Uint8ArrayWriter());
+    out.set(entry.filename, Buffer.from(data));
+  }
+  await reader.close();
+  return out;
+}
+
+/** How many recordings the browser itself still holds. */
+const browserCopies = (page) =>
+  page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const app = await root.getDirectoryHandle('gps-plus-slam');
+    const scenarios = await app.getDirectoryHandle('scenarios');
+    let count = 0;
+    for await (const scenario of scenarios.values()) {
+      for await (const name of scenario.keys()) {
+        if (name.startsWith('recording-')) count += 1;
+      }
+    }
+    return count;
+  });
+
+/** Ends the page's process, as a phone does that needs the memory. */
+async function kill(context, page) {
+  const crashed = page.waitForEvent('crash');
+  const devtools = await context.newCDPSession(page);
+  devtools.send('Page.crash').catch(() => {});
+  await crashed;
+}
+
+test.describe('exact photo positions after a recording', () => {
+  let workers;
+
+  test.beforeEach(async ({ context }) => {
+    workers = [];
+    await context.route(/photo-poses\.worker/, (route) => {
+      workers.push(route.request().url());
+      return route.fulfill({
+        contentType: 'text/javascript',
+        body: STAND_IN,
+      });
+    });
+  });
+
+  test('adds them to the zip and leaves every entry of the recording as it was @pr', async ({
+    context,
+  }) => {
+    const page = await open(context, '/?positions=exact');
+    await record(page);
+    await pieceAsked(page, 1);
+    await expect(lineText(page)).toHaveText(
+      'Improving photo positions, piece 1 of 2'
+    );
+    // Everything can be tapped meanwhile.
+    await expect(share(page)).toBeEnabled();
+    await expect(newRecording(page)).toBeEnabled();
+    const before = await entriesOf(await fileBytes(page));
+    expect(await browserCopies(page)).toBe(1);
+
+    await page.evaluate(() => window.answerPiece());
+    await pieceAsked(page, 2);
+    await expect(lineText(page)).toHaveText(/piece 2 of 2/);
+    await page.evaluate(() => window.answerPiece());
+    await expect(lineText(page)).toHaveText('Photo positions improved');
+
+    const after = await entriesOf(await fileBytes(page));
+    expect(before.size).toBeGreaterThan(3 * PHOTOS);
+    expect([...after.keys()]).toEqual([...before.keys(), ADDED]);
+    for (const [name, bytes] of before) {
+      expect(after.get(name).equals(bytes), name).toBe(true);
+    }
+    const added = JSON.parse(after.get(ADDED).toString());
+    expect(added.pieces).toHaveLength(2);
+    expect(added.pieces[0].photos[1].position[0]).toBeCloseTo(1.7);
+    // Only now the browser lets its own copy go.
+    await expect.poll(() => browserCopies(page)).toBe(0);
+    await expect(newRecording(page)).toBeEnabled();
+  });
+
+  test('a page that dies in the calculation leaves the zip whole and the recording offered', async ({
+    context,
+  }) => {
+    const page = await open(context, '/?positions=exact');
+    await record(page);
+    await pieceAsked(page, 1);
+    const before = await fileBytes(page);
+    await kill(context, page);
+
+    const next = await open(context, '/?positions=exact');
+    expect((await fileBytes(next)).equals(before)).toBe(true);
+    expect(await browserCopies(next)).toBe(1);
+    await expect(next.locator('#unfinished-sheet')).toContainText(ZIP);
+  });
+
+  test('a page that is left in the calculation leaves the zip whole', async ({
+    context,
+  }) => {
+    const page = await open(context, '/?positions=exact');
+    await record(page);
+    await pieceAsked(page, 1);
+    const before = await fileBytes(page);
+    await page.goto('about:blank');
+
+    const next = await open(context, '/?positions=exact');
+    expect((await fileBytes(next)).equals(before)).toBe(true);
+  });
+
+  test('a page that dies in the write leaves the zip whole and the recording offered @pr', async ({
+    context,
+  }) => {
+    const page = await open(context, '/?positions=exact');
+    await record(page);
+    await pieceAsked(page, 1);
+    const before = await fileBytes(page);
+    // The next write into the chosen file stops half way.
+    await page.evaluate((name) => {
+      const real = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = async function (options) {
+        const writable = await real.call(this, options);
+        if (this.name !== name) return writable;
+        const write = writable.write.bind(writable);
+        writable.write = async (data) => {
+          await write(data);
+          window.halfWritten = true;
+          return new Promise(() => {});
+        };
+        return writable;
+      };
+    }, ZIP);
+    await page.evaluate(() => window.answerPiece());
+    await pieceAsked(page, 2);
+    await page.locator('#btn-skip-positions').click();
+    await page.waitForFunction(() => window.halfWritten === true);
+
+    // Nobody can start a recording or share beside the write, and each
+    // button says why.
+    for (const waiting of [share(page), newRecording(page)]) {
+      await expect(waiting).toHaveText('Saving, a moment');
+      await expect(waiting).toBeDisabled();
+    }
+    await expect(lineText(page)).toHaveText('Saving, a moment');
+    await kill(context, page);
+
+    const next = await open(context, '/?positions=exact');
+    expect((await fileBytes(next)).equals(before)).toBe(true);
+    expect(await browserCopies(next)).toBe(1);
+    await expect(next.locator('#unfinished-sheet')).toContainText(ZIP);
+  });
+
+  // Why: an ordinary visit must not get any of it.
+  test('without the key nothing is calculated and the browser copy goes at once', async ({
+    context,
+  }) => {
+    const page = await open(context, '/');
+    await record(page);
+    await expect.poll(() => browserCopies(page)).toBe(0);
+    await expect(line(page)).toBeHidden();
+    expect(workers).toEqual([]);
+    expect((await entriesOf(await fileBytes(page))).has(ADDED)).toBe(false);
+  });
+});
