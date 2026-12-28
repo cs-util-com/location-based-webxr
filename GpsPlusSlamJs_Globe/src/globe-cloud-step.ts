@@ -14,6 +14,7 @@ import type * as THREE from "three";
 import type { CloudNoiseMode } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-live-noise";
 
 import { flatCloudShare } from "./globe-cloud-flat-fade.js";
+import { cloudLowSunShare } from "./globe-cloud-look.js";
 import type { GlobeCloudShell } from "./globe-cloud-shell.js";
 import {
   type CloudShellNoiseCascade,
@@ -67,7 +68,16 @@ export interface GlobeCloudKnobs extends CloudShellLawKnobs {
   readonly cloudHighCell: number;
   readonly cloudHighCover: number;
   readonly cloudHighShare: number;
+  /**
+   * 1 (absent too) the soft light on the shell and the slab and the high
+   * layer as a sheet of ice, 0 the flat top's light and the high layer as a
+   * march, to compare.
+   */
+  readonly cloudSoft?: number;
 }
+
+/** Whether the knobs ask for the soft light and the ice. */
+const softWanted = (p: GlobeCloudKnobs): boolean => (p.cloudSoft ?? 1) > 0.5;
 
 /**
  * The spherical cloud volume's law from the knobs: the module's
@@ -123,6 +133,11 @@ interface GlobeCloudPlan {
   readonly flat: number;
   /** The flat layer's share without the shell, for the map's shadow. */
   readonly flatShadow: number;
+  /**
+   * The low sun's lift on the flat layer (the surface's `uCloudLowSun`): in
+   * where the soft-lit volume takes the clouds over, else 0.
+   */
+  readonly lowSun: number;
   /** The drawers' shares, or null when the shell does not draw. */
   readonly shares: CloudShellVolumeShares | null;
   /** The shadows' strengths (`cloudShellShadowStrengths`). */
@@ -195,6 +210,17 @@ function flatShares(
     flatShadow: flatCloudShare(altitudeM, options),
   };
 }
+
+/** The low sun's lift on the flat layer: only above a soft-lit volume. */
+const lowSunShare = (
+  p: GlobeCloudKnobs,
+  cameraAltM: number,
+  shellOn: boolean,
+  shellTopKm: number,
+): number =>
+  shellOn && softWanted(p) && Number.isFinite(cameraAltM)
+    ? cloudLowSunShare(cameraAltM / 1000, shellTopKm + p.cloudShellBandKm)
+    : 0;
 
 /** The deck the slab lifts to and the hole it cuts (the globe's shell). */
 type CloudDeck = Pick<GlobeCloudShell, "heightM" | "setHole">;
@@ -320,6 +346,7 @@ function shellFrame(
       shadow: p.cloudShellShadow,
     },
     shadow,
+    soft: softWanted(p),
   };
 }
 
@@ -348,6 +375,7 @@ export function createGlobeCloudStep({
     volume.setShadow(p.cloudShadowFrom === 1);
     volume.setNoise(p.cloudNoise);
     volume.setFineGain(p.cloudFineGain);
+    volume.setSoftLight(softWanted(p));
     const { radiusM } = volume.update({
       altitudeKm: Math.max(0, frame.observerKm),
       target: frame.target,
@@ -394,7 +422,8 @@ export function createGlobeCloudStep({
         strength: p.cloudShellShadow,
         shellIn: shares?.shellIn ?? 0,
       });
-      return { shellOn, flat, flatShadow, shares, shadow };
+      const lowSun = lowSunShare(p, cameraAltM, shellOn, topKm);
+      return { shellOn, flat, flatShadow, lowSun, shares, shadow };
     },
     updateVolumes(p, frame) {
       if (cloudVolume) updateSlab(cloudVolume, p, frame);

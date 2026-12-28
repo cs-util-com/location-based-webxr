@@ -60,6 +60,8 @@ shellHeightM, view, maxAheadM, mixed })` → `{ share, radiusM }`
     (`atmosphere.configure({ cloudNoise })`, the shadow re-synced);
     idempotent; the state reports it as `noise` (and `hex`). `setHex(on)`
     (`cloudHex=1`) is `setNoise` with hex or the tile.
+  - `setSoftLight(soft)`: the slab's soft light or, with false, the flat top's
+    (`SkyAtmosphere.setCloudSoftLight`).
   - `setFineGain(g)` (the lab's `cloudFineGain`): the live noise's fine
     gain (`atmosphere.configure({
 cloudNoiseFineGain })`); idempotent; the shadow shares the amplitudes.

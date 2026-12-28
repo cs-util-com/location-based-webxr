@@ -60,7 +60,7 @@
       needs the same haze; null only while no
       ground sky is mounted. At weight 0 the sky is not drawn and its
       values are still returned: ask `state().weight` for that.
-    - `redrawTables()`: asks the space pass and the ground sky (and no
+    - `redrawTables()`: asks the space pass, the ground sky and the clouds (and no
       other sky on the canvas) to draw their one-shot tables again, as
       after a context restore, for a caller whose compile-only frames took
       their draw.
