@@ -47,7 +47,11 @@ import {
 } from "./tour-document.js";
 import { sameJson } from "./same-json.js";
 import type { TourCharacter } from "gps-plus-slam-app-framework/ar/tour-characters";
-import { parseRecordedCharacters } from "./declared-characters.js";
+import {
+  parseRecordedCharacters,
+  restoredCharacters,
+  withCharacters,
+} from "./declared-characters.js";
 
 /** The tour-level settings a draft keeps: the setting, and the details
  *  once they were set or restored (`editor/editor-draft.ts` THE
@@ -145,7 +149,8 @@ function parseStations(value: unknown): StationPose[] | undefined | null {
  * under one id the first is kept. A frame that does not read is lost (the
  * objects naming it are seated by the station rule as they come back). A
  * frame naming an asset or a character reads only against `against`, which
- * declares them; without `against`, such a frame is lost. `onLost` hears
+ * declares them (the characters: the record's own, where it has them);
+ * without `against`, such a frame is lost. `onLost` hears
  * each frame lost, and a list that is none. */
 function parseFrames(
   value: unknown,
@@ -241,8 +246,8 @@ function parseDetails(value: unknown): TourDetailFields | undefined | null {
 /** A stored settings record (`SETTINGS_KEY`'s text); undefined for
  *  anything that does not read (a record that does not read costs
  *  itself, never the objects beside it). `against`: the tour it is read
- *  for (the one opened), whose assets and characters a recorded frame's
- *  story may name (`parseFrames`). A frame list or a
+ *  for (the one opened), whose assets a recorded frame's story may name, and
+ *  its characters where the record has none (`parseFrames`). A frame list or a
  *  deleted list that does not read costs only itself. `onLost` hears what
  *  did not read: the `record` once, or each `frame`; never when there is
  *  no record. A page tells the author (`DRAFT_PART_UNREAD`). */
@@ -256,6 +261,19 @@ export function parseSettingsRecord(
   const read = readSettingsRecord(text, against, lostFrame);
   if (read === undefined) onLost?.("record");
   return read;
+}
+
+/** `against` declaring the record's own `characters` instead of its own: a
+ *  frame may name one declared since. As a restore takes them
+ *  (`restoredCharacters`): one whose picture the tour lacks is left out, or the
+ *  format would refuse the tour and with it every frame. */
+function tourWith(
+  characters: readonly TourCharacter[],
+  against: TourManifest = createEmptyTourManifest(),
+): TourManifest {
+  const images = against.assets.filter((a) => a.kind === "image");
+  const held = new Set(images.map((a) => a.id));
+  return withCharacters(against, restoredCharacters(characters, held));
 }
 
 function readSettingsRecord(
@@ -272,12 +290,14 @@ function readSettingsRecord(
     const stations = parseStations(record["stations"]);
     if (typeof needsNoGps !== "boolean" || details === null) return undefined;
     if (stations === null) return undefined;
-    const created = parseFrames(record["createdStations"], against, lostFrame);
-    const frames = parseFrames(record["frames"], against, lostFrame);
+    const characters = parseRecordedCharacters(record["characters"]);
+    const tour =
+      characters === undefined ? against : tourWith(characters, against);
+    const created = parseFrames(record["createdStations"], tour, lostFrame);
+    const frames = parseFrames(record["frames"], tour, lostFrame);
     const order = parseIds(record["order"]);
     const deletedStations = parseIds(record["deletedStations"]);
     const handMade = parseIds(record["handMadeStations"]);
-    const characters = parseRecordedCharacters(record["characters"]);
     return {
       needsNoGps,
       ...(details === undefined ? {} : { details }),

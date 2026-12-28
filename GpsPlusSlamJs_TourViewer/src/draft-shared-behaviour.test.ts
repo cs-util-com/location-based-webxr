@@ -186,6 +186,50 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     );
   }, 60_000);
 
+  // Why: the opened file lacks a character declared here. A station whose story
+  // he speaks in must still be read back, or it is lost with every edit in it,
+  // and the offer names only the tour's characters.
+  it("character: a story in which a character declared here speaks comes back whole", async () => {
+    const next = await restoresWhatWasLeft(open, async (page) => {
+      const act = tourDocumentActions;
+      await page.act(TALE);
+      await page.act(intoTale("a"));
+      await page.act(
+        act.characterDeclared({
+          character: { id: "c1abc", name: "Ranger Rita", image: CAST.id },
+          what: "a character",
+        }),
+      );
+      await page.act(
+        act.storyChildAdded({
+          story: "tale",
+          child: {
+            id: "says",
+            kind: "character",
+            view: "bubble",
+            name: "Ranger Rita",
+            image: CAST.id,
+            character: "c1abc",
+            caption: "Follow me.",
+            pose: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+            advance: { mode: "lineEnd" },
+          },
+          what: "a line",
+        }),
+      );
+      await page.act(
+        act.stationEdited({
+          stationId: "st-a",
+          edit: { title: "The gate" },
+          what: "a title",
+        }),
+      );
+    });
+    expect(next.shape().told).toHaveLength(2);
+    expect(next.extras()).toContain('["st-a","The gate"]');
+    expect(next.saidNotKept()).toBe(false);
+  }, 60_000);
+
   // Why: a deletion of a pin the file carries is a tombstone, not a
   // missing record: the reopen must take the pin out again.
   it("delete: a deleted pin is offered as a deletion and stays gone after Restore", async () => {

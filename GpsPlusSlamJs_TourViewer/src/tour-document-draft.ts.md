@@ -81,6 +81,10 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   photo comes back with it. `deletedStations` and `order` keep the
   well-formed ids, once each.
   A record without the newer fields reads as before.
+  - The characters a frame may name are the record's own where it has them, not
+    those of `against`: one declared since the open stands in the record alone.
+    They are taken as a restore takes them (`restoredCharacters`): one whose
+    picture the tour lacks is left out and costs the frames naming him only.
 - `changedStations(wanted, against)` - the ids of `wanted`'s stations
   whose pose differs from `against`'s (by data, whatever its key order:
   `same-json.ts`); none without an opinion, none for a station `against`
