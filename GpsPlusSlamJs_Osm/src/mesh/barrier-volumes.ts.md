@@ -55,6 +55,11 @@ cost itself and nothing else.
   - A step in the ground is a slope about 12 m wide in the terrain, with the
     wall in its middle, so the wall covers the upper half of the drop and the
     lower half stays a slope.
+  - **Not where a tunnel opens in it** (`tunnelEnds`, [`tunnel-mouths.ts`](tunnel-mouths.ts.md)):
+    as wide as the frame of the mouth it stays at its default height, or it would
+    close the tunnel. In Porto eight tracks run into one wall 5 to 6 m high. Only where
+    the wall crosses the tunnel's axis within 4 m of its end; a wall beside the way
+    into it grows as usual, and a wall that does not grow is not cut.
 - **One extrusion per segment, one ground sample per segment.** Falls out of
   `barrierFootprints` emitting per-segment quads, and it is what makes a wall
   follow a hillside. One sample per feature is the artefact `buildings.ts`
@@ -82,7 +87,7 @@ const drawn = [...buildingVolumes, ...volumes];
 ## Tests
 
 - `barrier-volumes.test.ts` — defaults per tag (2 m wall, 6 m city wall), a
-  tagged `height` winning, a retaining wall reaching the ground it holds, terrain offset, per-segment slope following, the skip
+  tagged `height` winning, a retaining wall reaching the ground it holds but not in front of a tunnel, terrain offset, per-segment slope following, the skip
   paths, and the carried feature key.
 - `barrier-volumes.property.test.ts` — over arbitrary ways and tags: **drawn iff
   indexed**, **drawn height equals indexed height**, and every vertex inside

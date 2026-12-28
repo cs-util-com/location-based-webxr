@@ -13,6 +13,11 @@ Inside `mesh/` only.
 - `buildTunnelMouths(features, { frame, groundHeightM }): TunnelMouth[]` - per
   mouth the key of the tunnel's way, the mesh of its `frame` and the mesh of its
   `dark` part.
+- `tunnelEnds(features, frame): TunnelEnd[]` - every end of a road's or track's
+  tunnel: where, the direction into it, and half the width of its frame. For what must
+  not stand in a mouth ([`barrier-volumes.ts`](barrier-volumes.ts.md)); some of them
+  have no mouth.
+- `GATE_DEPTH_M` - how far a gate reaches into the hill, 4 m.
 - `TUNNEL_DARK_RGB` - the colour of the dark part, the same in every scheme.
 
 No error modes. Without heights there are no mouths, as there are no bridges:
@@ -32,6 +37,8 @@ nothing says then which of the two shapes it is.
   Bern) to 38 and 44 % (Cologne, Stockholm). At 1.5 and 4 m in place of 2.5 it is
   56 and 29 % in Stockholm.
 - A tunnel shorter than 10 m gets none: its two ramps would lie on each other.
+- **A mapped wall across a mouth stays,** but for a retaining wall that grows. Of 432
+  mouths in eight cities about a dozen have one, mostly in Porto.
 - Ways side by side each get their own; their frames run into each other.
 - A mouth goes with its tunnel. Where a map cell that draws the tunnel does not
   have the street, the mouth is missing.

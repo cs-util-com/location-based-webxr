@@ -44,7 +44,7 @@ const VERGE_M = 0.5;
 /** How thick the frame is, metres. */
 const FRAME_M = 0.8;
 /** How far the gate reaches into the hill, metres. */
-const DEPTH_M = 4;
+export const GATE_DEPTH_M = 4;
 /** The land has to rise this much within `RISE_WITHIN_M` for a gate, metres. */
 const LEAST_RISE_M = 2.5;
 const RISE_WITHIN_M = 20;
@@ -155,8 +155,8 @@ const gate: Mouth = (build, half) => {
     frame.face(
       [
         [0, side, -SINK_M],
-        [DEPTH_M, side, -SINK_M],
-        [DEPTH_M, side, top],
+        [GATE_DEPTH_M, side, -SINK_M],
+        [GATE_DEPTH_M, side, top],
         [0, side, top],
       ],
       [0, Math.sign(side), 0],
@@ -166,18 +166,18 @@ const gate: Mouth = (build, half) => {
     [
       [0, -outer, top],
       [0, outer, top],
-      [DEPTH_M, outer, top],
-      [DEPTH_M, -outer, top],
+      [GATE_DEPTH_M, outer, top],
+      [GATE_DEPTH_M, -outer, top],
     ],
     UP,
   );
   // SEEN FROM THE HILL where that is lower than the gate.
   frame.face(
     [
-      [DEPTH_M, -outer, -SINK_M],
-      [DEPTH_M, outer, -SINK_M],
-      [DEPTH_M, outer, top],
-      [DEPTH_M, -outer, top],
+      [GATE_DEPTH_M, -outer, -SINK_M],
+      [GATE_DEPTH_M, outer, -SINK_M],
+      [GATE_DEPTH_M, outer, top],
+      [GATE_DEPTH_M, -outer, top],
     ],
     FRONT,
   );
@@ -221,6 +221,43 @@ const ramp: Mouth = (build, half) => {
   return { frame: frame.build(), dark: dark.build() };
 };
 
+/** An end of a road's or track's tunnel. */
+export interface TunnelEnd {
+  readonly at: EnuPoint;
+  /** The direction from there into it, a unit vector. */
+  readonly into: EnuPoint;
+  /** From the middle to the outer edge of its frame, metres. */
+  readonly halfM: number;
+}
+
+/** Every end of the tunnels among `features` that can have a mouth. */
+export function tunnelEnds(
+  features: Iterable<OsmFeature>,
+  frame: EnuFrame,
+): TunnelEnd[] {
+  return tunnelsAmong(features).flatMap((tunnel) => {
+    const halfM = openingHalfM(tunnel) + FRAME_M;
+    return endsOf(tunnel, frame).ends.map(({ at, into }) => ({
+      at,
+      into,
+      halfM,
+    }));
+  });
+}
+
+const tunnelsAmong = (features: Iterable<OsmFeature>): Way[] =>
+  [...features].filter(
+    (feature): feature is Way =>
+      feature.type === "way" &&
+      feature.tags["tunnel"] === "yes" &&
+      kindOf(feature) !== undefined,
+  );
+
+/** From the middle of a tunnel's opening to its side, metres. */
+const openingHalfM = (tunnel: Way): number =>
+  (kindOf(tunnel) === "road" ? roadWidthM(tunnel.tags) : TRACK_WIDTH_M) / 2 +
+  VERGE_M;
+
 /** Where each end of a way lies, and the direction from there into it. */
 function endsOf(way: Way, frame: EnuFrame) {
   const line = way.geometry.map((position) => frame.toEnu(position));
@@ -257,12 +294,7 @@ export function buildTunnelMouths(
   // AS WITH BRIDGES: without heights nothing says which of the two it is.
   if (groundHeightM === undefined) return [];
   const all = [...features];
-  const tunnels = all.filter(
-    (feature): feature is Way =>
-      feature.type === "way" &&
-      feature.tags["tunnel"] === "yes" &&
-      kindOf(feature) !== undefined,
-  );
+  const tunnels = tunnelsAmong(all);
   if (tunnels.length === 0) return [];
   const open = new Set<string>();
   const key = (kind: string | undefined, p: LatLng) => `${kind}/${nodeKey(p)}`;
@@ -286,7 +318,6 @@ export function buildTunnelMouths(
     const kind = kindOf(tunnel);
     const { lengthM, ends } = endsOf(tunnel, frame);
     if (lengthM < RAMP_M) return [];
-    const widthM = kind === "road" ? roadWidthM(tunnel.tags) : TRACK_WIDTH_M;
     return ends.flatMap(({ position, at, into }): TunnelMouth[] => {
       const ground = groundHeightM(position);
       if (!open.has(key(kind, position)) || !Number.isFinite(ground)) return [];
@@ -299,7 +330,7 @@ export function buildTunnelMouths(
           groundHeightM(frame.toLatLng(inside(part * RISE_WITHIN_M))) >
           ground + LEAST_RISE_M,
       );
-      const isGate = rises || isUnderHouse(inside(DEPTH_M));
+      const isGate = rises || isUnderHouse(inside(GATE_DEPTH_M));
       const end = groundHeightM(frame.toLatLng(inside(RAMP_M)));
       // A GATE STANDS UPRIGHT, a ramp lies on its ground.
       const slope = isGate || !Number.isFinite(end) ? 0 : (end - ground) / RAMP_M; // prettier-ignore
@@ -307,7 +338,7 @@ export function buildTunnelMouths(
       return [
         {
           feature: featureKey(tunnel),
-          ...(isGate ? gate : ramp)(build, widthM / 2 + VERGE_M),
+          ...(isGate ? gate : ramp)(build, openingHalfM(tunnel)),
         },
       ];
     });

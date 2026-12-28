@@ -42,6 +42,7 @@ import { extrudeBuilding, mergeMeshes, type VertexRange } from "./extrude.js";
 import { fountainBasin } from "./fountain-basin.js";
 import type { GroundHeights } from "./ground-for.js";
 import type { MeshData } from "./mesh-data.js";
+import { GATE_DEPTH_M, tunnelEnds, type TunnelEnd } from "./tunnel-mouths.js";
 
 /** One drawn barrier, with the provenance to trace it back to OSM. */
 export interface BarrierVolume {
@@ -78,11 +79,6 @@ function finiteOrZero(ground: number): number {
   return Number.isFinite(ground) ? ground : 0;
 }
 
-/** Midpoint of two lat/lng positions, good enough at segment scale. */
-function midpoint(a: LatLng, b: LatLng): LatLng {
-  return { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
-}
-
 /**
  * How far behind a retaining wall the ground it holds up is read, metres.
  * The terrain has a height every 12 m, so a step in the ground is a slope of
@@ -108,6 +104,48 @@ function retainedHeight(
   return high > low ? high : -Infinity;
 }
 
+/** A piece of a wall, and whether it may grow to the ground it holds up. */
+type Stretch = readonly [from: EnuPoint, to: EnuPoint, retains: boolean];
+
+/**
+ * A segment of a retaining wall, cut where a tunnel opens in it: grown there,
+ * the wall would close the mouth. A wall BESIDE the way into a tunnel does not
+ * cross its axis and is left whole.
+ */
+function aroundMouths(
+  from: EnuPoint,
+  to: EnuPoint,
+  mouths: readonly TunnelEnd[],
+): Stretch[] {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const u = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  const openings = mouths.flatMap(({ at, into, halfM }) => {
+    const across = u.x * into.y - u.y * into.x;
+    const [x, y] = [at.x - from.x, at.y - from.y];
+    const along = (x * into.y - y * into.x) / across;
+    const beyond = (x * u.y - y * u.x) / across;
+    return Math.abs(beyond) <= GATE_DEPTH_M &&
+      along > -halfM &&
+      along < length + halfM
+      ? [[along - halfM, along + halfM] as const]
+      : [];
+  });
+  const cuts = [0, ...openings.flat(), length]
+    .map((metres) => Math.min(length, Math.max(0, metres)))
+    .sort((a, b) => a - b);
+  const pointAt = (metres: number): EnuPoint => ({
+    x: from.x + u.x * metres,
+    y: from.y + u.y * metres,
+  });
+  return cuts.slice(1).flatMap((end, i): Stretch[] => {
+    const start = cuts[i]!;
+    if (end === start) return [];
+    const middle = (start + end) / 2;
+    const isOpen = openings.some(([a, b]) => middle > a && middle < b);
+    return [[pointAt(start), pointAt(end), !isOpen]];
+  });
+}
+
 /**
  * One line's worth of extruded segments.
  *
@@ -121,25 +159,32 @@ function extrudeLine(
   frame: EnuFrame,
   { heightM, thicknessM }: { heightM: number; thicknessM: number },
   groundAt: (position: LatLng) => number,
-  retains: boolean,
+  /** The tunnels that may open in a retaining wall; undefined for any other. */
+  mouths: readonly TunnelEnd[] | undefined,
 ): MeshData[] {
   const meshes: MeshData[] = [];
+  const groundOf = (p: EnuPoint) => groundAt(frame.toLatLng(p));
+  /** How high a piece is drawn, and the ground under its middle. */
+  const heightsOf = ([from, to, retains]: Stretch) => {
+    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    const ground = finiteOrZero(groundOf(middle));
+    const held = retains ? retainedHeight(from, to, groundOf) : -Infinity;
+    return { ground, topM: Math.max(heightM, held - ground) };
+  };
+  const stretches = line.slice(1).flatMap((b, i): Stretch[] => {
+    const [from, to] = [frame.toEnu(line[i]!), frame.toEnu(b)];
+    const whole = [from, to, mouths !== undefined] as const;
+    // ONLY A WALL THAT GROWS is cut: every other one hides no mouth.
+    return mouths === undefined || !(heightsOf(whole).topM > heightM)
+      ? [whole]
+      : aroundMouths(from, to, mouths);
+  });
 
-  for (let i = 0; i + 1 < line.length; i++) {
-    const a = line[i]!;
-    const b = line[i + 1]!;
-    const from = frame.toEnu(a);
-    const to = frame.toEnu(b);
-    const quads = barrierFootprints([from, to], thicknessM);
+  for (const stretch of stretches) {
+    const quads = barrierFootprints([stretch[0], stretch[1]], thicknessM);
     if (quads.length === 0) continue;
 
-    const ground = finiteOrZero(groundAt(midpoint(a, b)));
-    const topM = retains
-      ? Math.max(
-          heightM,
-          retainedHeight(from, to, (p) => groundAt(frame.toLatLng(p))) - ground,
-        )
-      : heightM;
+    const { ground, topM } = heightsOf(stretch);
     for (const quad of quads) {
       meshes.push(
         extrudeBuilding([quad], {
@@ -200,6 +245,7 @@ export function buildBarriers(
   // by their caller — so what is drawn and what is indexed open in the same
   // places.
   const gates = gateOpenings(all);
+  let mouths: TunnelEnd[] | undefined;
 
   for (const feature of all) {
     if (!isSolidBarrier(feature)) continue;
@@ -223,7 +269,7 @@ export function buildBarriers(
         frame,
         dimensions,
         groundAt,
-        retains,
+        retains ? (mouths ??= tunnelEnds(all, frame)) : undefined,
       ),
     );
 
