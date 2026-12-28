@@ -56,6 +56,7 @@ import {
   type RailTrackPart,
 } from "./rail-tracks.js";
 import { buildRoadMarkings } from "./road-markings.js";
+import { streetGlow } from "./street-light.js";
 import { roadGroundIndex, type RoadGround } from "./road-surface.js";
 import {
   ROAD_RANK_STEP_M,
@@ -227,12 +228,18 @@ export interface CityOptions {
  * scheme's `markings` colour, over every road class) and the pedestrian areas
  * (`buildPedestrianAreas`, in their class colour, under every path); false
  * draws none of them. `tracks` (default true): also the railway tracks in use
- * (`buildRailTracks`), in the scheme's `trackBed` and `trackRail`.
+ * (`buildRailTracks`), in the scheme's `trackBed` and `trackRail`. `glow`
+ * (default false): also each vertex's glow at night by its road's class
+ * (`streetGlow`), as the chunks' `glow`.
  */
 export type CityRoadOptions = Pick<
   BuildRoadsOptions,
   "mitreLimit" | "rankStepM"
-> & { readonly markings?: boolean; readonly tracks?: boolean };
+> & {
+  readonly markings?: boolean;
+  readonly tracks?: boolean;
+  readonly glow?: boolean;
+};
 
 /** What `buildCity` returns. */
 export interface City {
@@ -471,6 +478,8 @@ export function buildCity(
           window: options.window,
           markings: roadPartOn(options.roads, "markings"),
           tracks: roadPartOn(options.roads, "tracks"),
+          glow:
+            typeof options.roads === "object" && options.roads.glow === true,
           streets: options.streets ?? [],
         });
   const furniture = cityFurniture(all, ground, options, inside).filter(
@@ -764,6 +773,7 @@ function cityRoads(
     readonly window: Bbox;
     readonly markings: boolean;
     readonly tracks: boolean;
+    readonly glow: boolean;
     readonly streets: readonly OsmFeature[];
   },
 ): CityRoads {
@@ -866,21 +876,26 @@ function cityRoads(
       return {
         mesh: item.mesh,
         colourIn: (scheme: CityColourScheme) => roadColour(tags, scheme),
+        glow: streetGlow(tags),
       };
     }),
     // ONE COLOUR for the whole bridge, whichever way brings a piece.
     ...[...surfaces, ...walls].map((mesh) => ({
       mesh,
       colourIn: (scheme: CityColourScheme) => roadColour({}, scheme),
+      glow: 0,
     })),
     ...zebras.map((zebra) => ({
       mesh: zebra.mesh,
       colourIn: (scheme: CityColourScheme) => scheme.markings,
+      // On the glowing road under it: a dark stripe would read as a gap.
+      glow: MARKING_GLOW,
     })),
     ...tracks.map(({ mesh, part }) => ({
       mesh,
       colourIn: (scheme: CityColourScheme) =>
         part === "bed" ? scheme.trackBed : scheme.trackRail,
+      glow: 0,
     })),
   ];
   return {
@@ -895,6 +910,7 @@ function cityRoads(
       looks === undefined
         ? undefined
         : (item) => looks.map((scheme) => ({ colour: item.colourIn(scheme) })),
+      context.glow ? (item) => item.glow : undefined,
     ),
     roadCount: ribbons.length,
     zebraStripeCount: zebras.reduce((sum, z) => sum + z.stripeCount, 0),
@@ -902,6 +918,9 @@ function cityRoads(
     trackCount: tracks.filter(({ part }) => part === "rails").length,
   };
 }
+
+/** The glow of the paint on a road: between a side street's and a main road's. */
+const MARKING_GLOW = 0.6;
 
 /** The least a bridge's surface is over a street it covers, metres. */
 const HEADROOM_M = 2;

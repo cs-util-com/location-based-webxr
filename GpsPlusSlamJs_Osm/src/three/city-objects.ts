@@ -378,6 +378,9 @@ export function setTreeLookWeights(
   return recoloured;
 }
 
+/** A road vertex's glow at night, 0 to 1 (`MeshChunk.glow`), for an app's patch. */
+export const ROAD_GLOW_ATTRIBUTE = "aGlow";
+
 /**
  * One mesh per road chunk (`buildCity` with `roads`), as OsmDemo settled
  * the look (moved from its `mesh-layers.ts`, so the globe draws the same
@@ -417,6 +420,12 @@ export function roadObjects(
       }),
     );
     withLooks(object, chunk, "raw", options);
+    if (chunk.glow !== undefined) {
+      object.geometry.setAttribute(
+        ROAD_GLOW_ATTRIBUTE,
+        new THREE.BufferAttribute(chunk.glow, 1, true),
+      );
+    }
     object.userData["cityLayer"] = "roads";
     return object;
   });

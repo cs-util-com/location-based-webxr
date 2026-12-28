@@ -1,0 +1,141 @@
+import { describe, expect, it } from "vitest";
+
+import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import { buildCity } from "./city.js";
+import { enuFrameAt } from "./enu.js";
+import {
+  STREET_LIGHT_STEP_M,
+  STREET_LIGHT_STRIDE,
+  buildStreetLights,
+  streetGlow,
+} from "./street-light.js";
+
+const frame = enuFrameAt({ lat: 50.94, lng: 6.95 });
+const at = (x: number, y: number): LatLng => frame.toLatLng({ x, y });
+const WINDOW = { south: 50.9, west: 6.9, north: 51, east: 7 };
+
+const way = (
+  id: number,
+  tags: Record<string, string>,
+  ...points: (readonly [number, number])[]
+): OsmFeature =>
+  ({
+    type: "way",
+    id,
+    tags,
+    geometry: points.map(([x, y]) => at(x, y)),
+  }) as unknown as OsmFeature;
+const lamp = (id: number, x: number, y: number): OsmFeature =>
+  ({
+    type: "node",
+    id,
+    tags: { highway: "street_lamp" },
+    position: at(x, y),
+  }) as unknown as OsmFeature;
+
+const points = (features: OsmFeature[], skip?: (key: string) => boolean) => {
+  const data = buildStreetLights(features, { frame, window: WINDOW, skip });
+  return Array.from({ length: data.length / STREET_LIGHT_STRIDE }, (_, i) => {
+    const [x, y, z, strength] = data.subarray(i * STREET_LIGHT_STRIDE);
+    return { x: x!, y: y!, z: z!, strength: strength! };
+  });
+};
+
+describe("streetGlow", () => {
+  // WHY THIS TEST MATTERS. Lamps are mapped in some cities and in others not
+  // at all, so the kind of road decides what is lit; `lit` corrects it where
+  // somebody looked.
+  it("lights main roads more than side streets, and paths only where mapped", () => {
+    const glow = (highway: string, lit?: string) =>
+      streetGlow({ highway, ...(lit === undefined ? {} : { lit }) });
+    expect(glow("primary")).toBeGreaterThan(glow("tertiary"));
+    expect(glow("tertiary")).toBeGreaterThan(glow("residential"));
+    expect(glow("residential")).toBeGreaterThan(glow("service"));
+    expect(glow("footway")).toBe(0);
+    expect(glow("footway", "yes")).toBeGreaterThan(0);
+    expect(glow("track")).toBe(0);
+    expect(glow("primary", "no")).toBe(0);
+    expect(glow("constructor")).toBe(0);
+    expect(streetGlow({})).toBe(0);
+  });
+});
+
+describe("buildStreetLights", () => {
+  // WHY: a street without mapped lamps gets a light at regular steps beside
+  // its middle, on alternate sides, over the ground.
+  it("places lights at regular steps along a street, on both sides", () => {
+    const found = points([
+      way(1, { highway: "residential" }, [0, 0], [STREET_LIGHT_STEP_M * 4, 0]),
+    ]);
+    expect(found).toHaveLength(4);
+    expect(
+      found.map(({ x }) => Math.round(x / STREET_LIGHT_STEP_M - 0.5)),
+    ).toEqual([0, 1, 2, 3]);
+    expect(new Set(found.map(({ z }) => Math.sign(z))).size).toBe(2);
+    for (const { y } of found) expect(y).toBeGreaterThan(4);
+  });
+
+  // WHY THIS TEST MATTERS. Where the map has the lamps, invented ones between
+  // them would put lights where nobody sees one.
+  it("takes the mapped lamps and invents none near them", () => {
+    const found = points([
+      way(1, { highway: "residential" }, [0, 0], [STREET_LIGHT_STEP_M * 4, 0]),
+      ...[0, 1, 2, 3, 4].map((i) => lamp(10 + i, i * STREET_LIGHT_STEP_M, 6)),
+    ]);
+    expect(found).toHaveLength(5);
+    for (const { z } of found) expect(z).toBeCloseTo(-6, 1);
+  });
+
+  // WHY: a road mapped as two carriageways, or cut into many short ways, must
+  // not get a double row of lights.
+  it("keeps invented lights apart over all ways, and none on an unlit one", () => {
+    const length = STREET_LIGHT_STEP_M * 4;
+    const twice = points([
+      way(1, { highway: "primary" }, [0, 0], [length, 0]),
+      way(2, { highway: "primary" }, [0, 9], [length, 9]),
+    ]);
+    expect(twice.length).toBeLessThanOrEqual(5);
+    expect(
+      points([way(1, { highway: "primary", lit: "no" }, [0, 0], [length, 0])]),
+    ).toEqual([]);
+  });
+
+  // WHY: a cell draws only what no earlier cell draws, and its data ends at
+  // the window.
+  it("leaves out skipped ways and what is outside the window", () => {
+    const street = way(1, { highway: "residential" }, [0, 0], [200, 0]);
+    expect(points([street], (key) => key === "way/1")).toEqual([]);
+    expect(
+      points([way(2, { highway: "residential" }, [90_000, 0], [90_200, 0])]),
+    ).toEqual([]);
+  });
+});
+
+describe("buildCity with glowing roads", () => {
+  const features = [
+    way(1, { highway: "primary" }, [0, 0], [100, 0]),
+    way(2, { highway: "footway" }, [0, 30], [100, 30]),
+  ];
+  // WHY THIS TEST MATTERS. The glow is a trial: a city built without it must
+  // carry no byte of it, and with it each vertex must have its own road's.
+  it("gives each road vertex its road's glow, only when asked", () => {
+    const plain = buildCity(
+      features,
+      { frame },
+      { window: WINDOW, roads: true },
+    );
+    expect(plain.roads.every((chunk) => chunk.glow === undefined)).toBe(true);
+    const { roads } = buildCity(
+      features,
+      { frame },
+      { window: WINDOW, roads: { glow: true } },
+    );
+    for (const { mesh, glow } of roads) {
+      expect(glow).toHaveLength(mesh.positions.length / 3);
+      glow!.forEach((value, i) => {
+        const onFootway = mesh.positions[i * 3 + 2]! < -20;
+        expect(value > 0).toBe(!onFootway);
+      });
+    }
+  });
+});

@@ -108,6 +108,9 @@ mitreLimit? }`:
 0`) or bevel every turn (`mitreLimit: 1`). `{}` and `true` take the
   builder's defaults; only those keys are passed on, and an invalid value
   throws the builder's `RangeError`.
+- `roads: { glow: true }` also gives each road vertex its glow at night
+  (`streetGlow` of its road, 0.6 for the paint, 0 for bridges' own surfaces and
+  tracks) as the chunks' `glow`; off by default.
 - With roads on, the zebra crossings (`road-markings.ts`) and the mapped
   pedestrian areas (`pedestrian-areas.ts`) are built too, filtered by the
   same window, and merged into the road chunks (areas in `roadColour`,

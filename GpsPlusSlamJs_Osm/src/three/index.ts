@@ -12,6 +12,7 @@ export {
   cityObjects,
   disposeCityObjects,
   geometryFrom,
+  ROAD_GLOW_ATTRIBUTE,
   roadObjects,
   setTreeLookWeights,
   treeObjects,

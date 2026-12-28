@@ -18,6 +18,11 @@
 
 ### Added
 
+- **What is lit at night** (`mesh`): `streetGlow(tags)` says how strongly a road
+  glows by its class, `buildStreetLights` gives points of light at the mapped
+  lamps and at regular steps along lit roads without any, and
+  `roads: { glow: true }` gives each road vertex its glow (`MeshChunk.glow`,
+  drawn as the attribute `ROAD_GLOW_ATTRIBUTE` of `three`). Off by default.
 - **Railway tracks are drawn** (`mesh`): `buildCity` with roads also draws the
   tracks in use above the ground, a ballast bed with two rails, a tram's rails
   in the street, in the chunks of the roads. `roads: { tracks: false }` leaves

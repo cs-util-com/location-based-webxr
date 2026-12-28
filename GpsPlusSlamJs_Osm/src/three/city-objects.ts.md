@@ -36,6 +36,8 @@ three-free; three.js is an optional peer, loaded only by this entry.
   roughness 0.9, `userData.neutralSurface`; each carries
   `userData.cityLayer = "roads"` and lies at its ground (the lift off a
   drawn ground is each app's: OsmDemo's ladder, the globe's relief).
+  A chunk's `glow` becomes the attribute `ROAD_GLOW_ATTRIBUTE` (0 to 1), which
+  this material does not read: an app's own patch does.
   `roadObjects(chunks, { looks })` as `buildingObjects`', on the raw
   decode row.
 - `setTreeLookWeights(objects, lookWeights)` → mixes the crown colours of
