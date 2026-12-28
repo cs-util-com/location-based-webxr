@@ -15,4 +15,4 @@ Which point or limb of the skeleton a finger or a mouse has landed on.
 
 ## Tests
 
-`point-hit.test.ts`.
+`point-hit.test.ts`, `point-hit.property.test.ts`.

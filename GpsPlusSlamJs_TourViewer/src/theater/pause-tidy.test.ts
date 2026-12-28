@@ -133,12 +133,15 @@ describe("tidying up the pauses", () => {
   // Why this test matters: the pause belongs to the first lane of two that
   // begin at once, and the pulled one may be a rounding before it.
   it("knows it also when the two are only a rounding apart", () => {
-    const blocks = { k: [said(1, 2), said(5, 6)], j: [said(5, 7)] };
-    const pulled = { pulledAtS: [5] };
-    const takes = takesToEdit(PLAY).map((take) =>
-      take.takeId === "j" ? { ...take, ...pulled, startS: -1e-9 } : take,
-    );
-    expect(tidyOf(takes, blocks).pauses).toEqual([]);
+    const blocks = { k: [said(1, 2), said(10, 11)], j: [said(10, 12)] };
+    const pulled = { pulledAtS: [10.1] };
+    // The last one is a whole rounding, which a difference has a hair below it.
+    for (const startS of [-1e-9, 1e-9, -1e-6]) {
+      const takes = takesToEdit(PLAY).map((take) =>
+        take.takeId === "j" ? { ...take, ...pulled, startS } : take,
+      );
+      expect(tidyOf(takes, blocks).pauses).toEqual([]);
+    }
   });
 
   // Why this test matters: who coughs is cropped, and that leaves a hole

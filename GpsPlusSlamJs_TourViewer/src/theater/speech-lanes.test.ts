@@ -154,6 +154,27 @@ describe("the rest before a speech", () => {
     }
   });
 
+  // Why this test matters: three that begin almost at once could each wait for
+  // another one. Then the pause before them is nobody's, and is never tidied.
+  it("belongs to one of three that begin almost at once", () => {
+    const lanes = lanesOf(
+      ["c", "b", "a"].map((takeId) => take({ takeId, actorId: takeId })),
+      {
+        c: [{ fromS: 5.0000015, toS: 7 }],
+        b: [{ fromS: 5.00000075, toS: 7 }],
+        a: [
+          { fromS: 1, toS: 2 },
+          { fromS: 5, toS: 7 },
+        ],
+      },
+    );
+    const rests = lanes
+      .flatMap((lane) => lane.speeches)
+      .filter(({ at }) => at > 3)
+      .map((one) => pauseOf(lanes, one)!.pauseS);
+    expect(rests.filter((pauseS) => pauseS > 0)).toHaveLength(1);
+  });
+
   it("is the same as on the prototype page", () => {
     assert(
       property(tuple(madePlays({ drafts: true }), nat(40)), ([play, nth]) => {
