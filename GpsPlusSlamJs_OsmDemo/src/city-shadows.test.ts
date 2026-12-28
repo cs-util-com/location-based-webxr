@@ -521,27 +521,36 @@ describe("followCityShadows", () => {
 });
 
 describe("parseCityShadows", () => {
-  // `1` and `on` mean auto; a tier forces it; anything else is off, and a
-  // typo says so once instead of silently showing no shadows.
+  // WHY THIS TEST MATTERS. A page opened without the key shows shadows on a
+  // computer and none on a phone, whose frame time with them is unmeasured:
+  // a default that leaked onto phones would cost every visitor there two map
+  // renders per sun step and a lookup per pixel.
+  it("without the key gives a computer shadows and a phone none", () => {
+    expect(parseCityShadows("", "desktop")).toBe("auto");
+    expect(parseCityShadows("", "phone")).toBe("off");
+  });
+
+  // `1` and `on` mean auto; a tier forces it, on either device class; a typo
+  // opens the device's default and says so once.
   it("reads the link's choice", () => {
     const warnings: string[] = [];
     const warn = (m: string): void => {
       warnings.push(m);
     };
-    expect(parseCityShadows("", warn)).toBe("off");
-    for (const on of [
-      "?cityShadows=1",
-      "?cityShadows=on",
-      "?cityShadows=TRUE",
-    ]) {
-      expect(parseCityShadows(on, warn)).toBe("auto");
+    for (const device of ["desktop", "phone"] as const) {
+      const read = (search: string) => parseCityShadows(search, device, warn);
+      for (const on of ["1", "on", "TRUE"]) {
+        expect(read(`?cityShadows=${on}`)).toBe("auto");
+      }
+      for (const tier of ["off", "auto", "low", "phone", "high"] as const) {
+        expect(read(`?cityShadows=${tier}`)).toBe(tier);
+      }
+      expect(warnings).toEqual([]);
+      expect(read("?cityShadows=ultra")).toBe(
+        device === "desktop" ? "auto" : "off",
+      );
+      expect(warnings).toHaveLength(1);
+      expect(warnings.pop()).toContain("ultra");
     }
-    for (const tier of ["off", "auto", "low", "phone", "high"] as const) {
-      expect(parseCityShadows(`?cityShadows=${tier}`, warn)).toBe(tier);
-    }
-    expect(warnings).toEqual([]);
-    expect(parseCityShadows("?cityShadows=ultra", warn)).toBe("off");
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("ultra");
   });
 });
