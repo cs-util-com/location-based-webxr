@@ -136,6 +136,12 @@ describe("a second try with less memory", () => {
     }
   });
 
+  // Why: the steps and the minutes are named before the run, by all photos.
+  it("trains a computer's sharper version for the steps that were offered", () => {
+    const { minIterations, maxIterations } = less("sharper", computer);
+    expect([minIterations, maxIterations]).toEqual([30_000, 30_000]);
+  });
+
   it("never gets more photos than the address allows", () => {
     const first = phoneSettings({ ...PHONE_VALUES, photos: 40 });
     const v = { first, sharper: sharperSettings("phone", first) };

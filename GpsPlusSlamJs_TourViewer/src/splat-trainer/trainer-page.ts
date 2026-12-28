@@ -1321,7 +1321,6 @@ export function mountSplatTrainerPage(
   const openSave = (): void => {
     // A running save is never reset; its dialog is already open.
     if (store.getState().save.status === "saving") return;
-    store.dispatch(A.poorKept());
     store.dispatch(A.saveCancelled());
     openModal("save");
   };

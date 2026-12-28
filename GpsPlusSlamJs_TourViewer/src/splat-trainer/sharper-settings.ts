@@ -82,12 +82,15 @@ function versionSettings(
   v: VersionSettings,
 ): TrainerSettings {
   if (request.version === "first") return v.first;
+  // The steps the person was told, also when fewer photos train.
+  const steps = stepsOf(request.window, v.sharper);
   return {
     ...v.sharper,
+    minIterations: steps,
+    maxIterations: steps,
     deadlineS: Math.ceil(
       Math.max(
-        (TRAINER_DEFAULTS.deadlineS * stepsOf(request.window, v.sharper)) /
-          FIRST_STEPS,
+        (TRAINER_DEFAULTS.deadlineS * steps) / FIRST_STEPS,
         (request.expectedS ?? 0) * EXPECTED_TIME_MARGIN,
       ),
     ),

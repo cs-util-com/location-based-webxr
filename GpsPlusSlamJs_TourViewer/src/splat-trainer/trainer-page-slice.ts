@@ -604,11 +604,6 @@ const trainerPageSlice = createSlice({
       markUnsaved(s);
       runAgain(s, s.windows.filter(isPoor));
     },
-    /** The walk is not good enough and the person keeps it all the same. */
-    poorKept(s) {
-      if (!needsDecision(s)) return;
-      for (const w of s.windows) if (isPoor(w)) w.decision = "keep";
-    },
     lookedAt(s) {
       s.looked = true;
     },
@@ -711,7 +706,10 @@ const trainerPageSlice = createSlice({
     saveStarted(s) {
       s.save = { ...s.save, status: "saving", error: null, left: null };
     },
+    /** The file is written. A walk that is not good enough is thereby kept. */
     saveSucceeded(s, a: PayloadAction<{ download?: boolean }>) {
+      if (needsDecision(s))
+        for (const w of s.windows) if (isPoor(w)) w.decision = "keep";
       s.save = {
         status: "saved",
         error: null,

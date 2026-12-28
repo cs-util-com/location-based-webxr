@@ -52,6 +52,8 @@ false`), then one fresh worker per stretch, sent
   on with its `detail` and `retryHelps`. A worker error ends as
   `failed`, "The trainer stopped unexpectedly (...)", with a retry still
   offered.
+- Of a piece with more than `maxFrames` photos to train on, the held-out ones
+  are thinned in the same share: they lie in the same memory.
 - A second try with `lessMemory` trains on at most 150 photos, and gets half
   of the photo memory the settings and the card allow together, also on a card
   that does not tell its limits.

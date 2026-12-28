@@ -115,17 +115,39 @@ function cardFit(
   };
 }
 
-/** `w` with at most `most` photos to train on, spread evenly. */
-const trainedOn = (w: PlannedWindow, most: number): PlannedWindow => ({
-  ...w,
-  window: { ...w.window, train: evenlySpaced(w.window.train, most) },
-});
-
 /** Limits that bind nothing: the settings alone say how much memory. */
 const NO_LIMITS: AdapterLimits = {
   maxStorageBufferBindingSize: Number.MAX_SAFE_INTEGER,
   maxBufferSize: Number.MAX_SAFE_INTEGER,
 };
+
+/** `w` with at most `most` photos to train on, and its held-out ones in the
+ *  share they had: both lie in the same memory. */
+function trainedOn(w: PlannedWindow, most: number): PlannedWindow {
+  const { train, holdouts } = w.window;
+  if (train.length <= most) return w;
+  return thinned(w, most, Math.floor((holdouts.length * most) / train.length));
+}
+
+/** `w` with this many photos to train on and at most `heldOut` held out, one
+ *  at least where it had any, each spread evenly. */
+function thinned(
+  w: PlannedWindow,
+  train: number,
+  heldOut: number,
+): PlannedWindow {
+  const all = w.window.holdouts;
+  const holdouts =
+    all.length === 0 ? [] : evenlySpaced(all, Math.max(1, heldOut));
+  return {
+    ...w,
+    window: {
+      ...w.window,
+      train: evenlySpaced(w.window.train, Math.max(1, train)),
+      holdouts,
+    },
+  };
+}
 
 /** `w` with at most `photos` photos in all, trained and held out in the share
  *  they had, each spread evenly. */
@@ -134,19 +156,9 @@ function withPhotos(w: PlannedWindow, photos: number): PlannedWindow {
   const share = photos / (train.length + holdouts.length);
   const heldOut =
     holdouts.length === 0
-      ? []
-      : evenlySpaced(
-          holdouts,
-          Math.max(1, Math.floor(holdouts.length * share)),
-        );
-  return {
-    ...w,
-    window: {
-      ...w.window,
-      train: evenlySpaced(train, Math.max(1, photos - heldOut.length)),
-      holdouts: heldOut,
-    },
-  };
+      ? 0
+      : Math.max(1, Math.floor(holdouts.length * share));
+  return thinned(w, photos - heldOut, heldOut);
 }
 
 export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {

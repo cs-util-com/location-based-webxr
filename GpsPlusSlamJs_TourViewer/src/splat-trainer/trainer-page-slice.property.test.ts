@@ -49,7 +49,6 @@ const command = fc.oneof(
   fc.record({ k: fc.constant("againNo") }),
   fc.record({ k: fc.constant("againYes") }),
   fc.record({ k: fc.constant("missing") }),
-  fc.record({ k: fc.constant("keepPoor") }),
   fc.record({ k: fc.constant("start") }),
   fc.record({ k: fc.constant("otherRecording") }),
   fc.record({ k: fc.constant("save") }),
@@ -136,9 +135,6 @@ function run(store: Store, c: Command): void {
       return;
     case "missing":
       store.dispatch(A.missingAsked());
-      return;
-    case "keepPoor":
-      store.dispatch(A.poorKept());
       return;
     case "start":
       store.dispatch(A.trainingStarted());

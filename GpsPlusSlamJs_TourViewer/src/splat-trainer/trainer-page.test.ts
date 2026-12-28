@@ -372,10 +372,14 @@ describe("what comes next", () => {
     const { store, q } = done("poor");
     expect(q(ref("saveBtn")).textContent).toBe("Save anyway");
     q(ref("saveBtn")).click();
-    expect(store.getState().windows[0]?.decision).toBe("keep");
     expect(q(ref("saveContents")).textContent).toBe(
       "The file holds your whole walk, 30 m. It is marked as not good enough.",
     );
+    // Why: a dialog that was closed saved nothing, so nothing is decided.
+    const head = q(ref("head")).textContent;
+    q('.modal [data-act="close"]').click();
+    expect(q(ref("head")).textContent).toBe(head);
+    expect(store.getState().windows[0]?.decision).toBeNull();
   });
 
   it.each([true, false])(

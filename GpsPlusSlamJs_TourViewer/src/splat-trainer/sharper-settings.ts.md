@@ -19,6 +19,8 @@ steps and a time limit that grows with them. It trains from the start.
   `lessMemory`, the second try of a piece that failed, halves the photo memory
   and the splats (of the library's own 600,000 where nobody set a limit) and
   takes at most 150 photos. Its steps and its time stay.
+  A sharper run's steps are those of all the piece's photos, so that a run on
+  fewer of them trains for the steps and the minutes that were offered.
 
 ## Values
 

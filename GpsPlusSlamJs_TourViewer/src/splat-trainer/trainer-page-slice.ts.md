@@ -89,7 +89,8 @@ recheck }`; `recheck` is `idle | checking | unchanged`: "Check again" runs
   and no more memory than their last try had; the rest of the walk stays.
 - `trainAgainAsked`, `trainAgainDismissed`, `trainAgainConfirmed` - a walk that is
   not good enough: only the yes to the open question lets go of its poor
-  stretches and trains them again, with twice the time. `poorKept` keeps them.
+  stretches and trains them again, with twice the time. A save that
+  succeeded keeps them; one that was cancelled decides nothing.
 - `lookedAt`.
 - Sharper versions: `sharperAsked` (where `sharperOffered`: every stretch that has
   none, in the walk's order), `sharperProgressed`,

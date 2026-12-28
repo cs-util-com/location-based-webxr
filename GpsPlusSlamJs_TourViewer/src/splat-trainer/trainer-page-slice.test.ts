@@ -466,15 +466,17 @@ describe("a walk that is not good enough", () => {
     expect(inFile(s)).toEqual(["w0", "w1", "w2"]);
   });
 
-  it("can be kept all the same", () => {
+  it("is kept all the same by saving it", () => {
     const store = doneWith(["poor"]);
     expect(needsDecision(store.getState())).toBe(true);
-    store.dispatch(A.poorKept());
+    store.dispatch(A.saveCancelled());
+    expect(needsDecision(store.getState())).toBe(true);
+    store.dispatch(A.saveSucceeded({}));
     expect(store.getState().windows[0]?.decision).toBe("keep");
     expect(needsDecision(store.getState())).toBe(false);
     expect(canTrainAgain(store.getState())).toBe(true);
     const good = doneWith(["good"]);
-    good.dispatch(A.poorKept());
+    good.dispatch(A.saveSucceeded({}));
     expect(good.getState().windows[0]?.decision).toBeNull();
   });
 });

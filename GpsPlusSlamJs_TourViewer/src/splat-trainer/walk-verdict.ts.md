@@ -38,4 +38,5 @@ walkResult(state.windows)?.judgement?.verdict; // "good"
 
 ## Tests
 
-`walk-verdict.test.ts`.
+`walk-verdict.test.ts`, `walk-verdict.property.test.ts` (the walk lies between
+its worst and its best piece).

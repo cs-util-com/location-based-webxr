@@ -588,6 +588,10 @@ it("gives a second try with less memory fewer photos, half their memory and half
   const job = s.worker.sent[0]?.job;
   expect(base.window.window.train.length).toBeGreaterThan(150);
   expect(job?.photos.filter((p) => p.train)).toHaveLength(150);
+  // The photos held out lie in the same memory: the same half of them.
+  const heldOut = base.window.window.holdouts.length;
+  const share = 150 / base.window.window.train.length;
+  expect(job?.evalFrames.length).toBe(Math.floor(heldOut * share));
   expect(job?.photoBudgetBytes).toBe(TRAINER_DEFAULTS.targetMemoryBytes / 2);
   expect(job?.maxSplats).toBe(300_000);
 });
