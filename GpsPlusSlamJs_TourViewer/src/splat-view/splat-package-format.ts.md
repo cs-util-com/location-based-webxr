@@ -13,7 +13,10 @@ package is: the README's "Splat packages".
   (`splat-package`), `PACKAGE_VERSION` (the version written, 1),
   `PACKAGE_VERDICTS` (`good`, `weak`, `poor`; a verdict the
   trainer does not know fails the type check).
-- `PackageManifest`, `PackageStretch` - the manifest's types.
+- `PackageManifest`, `PackageStretch` are the manifest's types. A stretch
+  may give the PLY's `version` (`first` or `sharper`) and `positions`
+  (`recorded` or `corrected`). Unknown values are ignored independently.
+  The zip may also hold the current run's UTF-8 `run-log.txt`.
 - `stretchPath(number) -> string` - `stretches/01.ply` for stretch 1.
 - `WalkedLine`, `isWalkedLine(value)` - the walked line: unbroken pieces, a
   new one after each tracking jump, each of at least one point

@@ -36,7 +36,9 @@ inputs, recording: Blob }` (the recording file, for its photos); `attempt`
   reason, `gpu-error` with the first error the graphics card reported on its
   own, and `gpu-lost` with the library's words. The practice trainer sends none.
 - `TrainOutcome` - `finished | deadline | gpu-lost | failed | cancelled`.
-- `WindowMetrics` - `{ atCameraDb, heldOutDb | null, photosUsed }`.
+- `WindowMetrics` includes `atCameraDb`, nullable `heldOutDb`, `photosUsed`
+  and optional `positions` (`recorded` or `corrected`) for this result.
+  `line-up.test.ts` covers correction and fallback.
 - `WindowTrainResult` - `{ outcome, metrics | null, trainingS, ply: Blob
 | null, detail?, retryHelps?, memoryRanOut? }`: `detail` says why a `failed` run
   failed; `retryHelps: false` that a second try cannot fix it (a library

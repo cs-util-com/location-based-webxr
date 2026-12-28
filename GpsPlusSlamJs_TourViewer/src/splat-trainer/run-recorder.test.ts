@@ -57,7 +57,9 @@ const COMPUTER = {
   sharper: sharperSettings("computer", TRAINER_DEFAULTS),
 };
 
-function setup(over: { noWakeLock?: boolean; refuse?: boolean } = {}) {
+function setup(
+  over: { search?: string; noWakeLock?: boolean; refuse?: boolean } = {},
+) {
   let t = 0;
   const items = new Map<string, string>();
   const log = createRunLog({
@@ -72,6 +74,10 @@ function setup(over: { noWakeLock?: boolean; refuse?: boolean } = {}) {
     ...(over.refuse === true ? { refuse: true } : {}),
   });
   const recorder = createRunRecorder({
+    date: () => new Date(2026, 0, 2, 13, 4, t / 1000),
+    search:
+      over.search ??
+      "?trainer=phone&steps=500&photos=my%20photo%2Ejpg&positions=exact",
     log,
     now: () => t,
     settings: PHONE,
@@ -228,6 +234,43 @@ describe("withoutNames", () => {
 });
 
 describe("the recording's lines", () => {
+  // Unrelated query data and invalid switch values can identify a place.
+  it("keeps free text and addresses out of the switches", async () => {
+    const t = setup({
+      search:
+        "?place=private&steps=private&photos=https%3A%2F%2Fexample.invalid%2Fa.jpg&metres=50",
+    });
+    await t.recorder.reader(() =>
+      Promise.resolve({ kind: "read", inputs } as SplatInputsRead),
+    )(new File(["x"], SECRET), () => {});
+    expect(t.log.text().split("\n")[1]).toBe(
+      "0:00 switches: ?steps=[redacted]&photos=[file]&metres=50",
+    );
+  });
+
+  // The header identifies a trial even after the page starts another one.
+  it("dates each read in local time and removes encoded photo names from switches", async () => {
+    const t = setup();
+    t.log.fact("device");
+    const read = t.recorder.reader(() =>
+      Promise.resolve({ kind: "read", inputs } as SplatInputsRead),
+    );
+    for (const second of [10, 25]) {
+      t.at(second);
+      await read(new File(["x"], SECRET), () => {});
+      const lines = t.log.text().split("\n");
+      expect(lines[0]).toMatch(
+        new RegExp(
+          `^0:00 started: .*Jan 02 2026 13:04:${String(second)} GMT[+-][0-9]{4}`,
+        ),
+      );
+      expect(lines[1]).toBe(
+        "0:00 switches: ?trainer=phone&steps=500&photos=[file]&positions=exact",
+      );
+      expect(lines[2]).toBe("0:00 device");
+    }
+  });
+
   it("say its size, the time it took and its photos, and never its name", async () => {
     const t = setup();
     const file = new File([new Uint8Array(2048)], SECRET);
@@ -236,7 +279,8 @@ describe("the recording's lines", () => {
       return Promise.resolve({ kind: "read", inputs } as SplatInputsRead);
     });
     await expect(read(file, () => {})).resolves.toMatchObject({ kind: "read" });
-    expect(t.log.text()).toBe(
+    // The two run headers precede the complete reading report.
+    expect(t.log.text().split("\n").slice(2).join("\n")).toBe(
       "0:00 reading a zip of 2.0 KB\n0:12 zip read in 12.3 s: 812 photos of 640 x 1496 over 234 m (3 missing, 2 of another size), 900 depth readings",
     );
   });

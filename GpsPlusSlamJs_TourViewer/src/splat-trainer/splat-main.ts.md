@@ -29,7 +29,8 @@ graphics card.
   with `downloadBlob` where there is no save dialog.
 - The real trainer's runs are logged on every device: `createRunRecorder`
   stands around the reader, the plan and the trainer and hears each save
-  (`onSave`), and the page offers the log. Its facts (settings, browser, window, graphics card) are read
+  (`onSave`). It receives the local clock and only `location.search`.
+  The store reads the log through `logText` for packing. The page also offers stored logs. Its facts (settings, browser, window, graphics card) are read
   once when the page opens; the WebGL context
   the card's name comes from is given back at once.
 - The walk is handed to the viewer page when it asks

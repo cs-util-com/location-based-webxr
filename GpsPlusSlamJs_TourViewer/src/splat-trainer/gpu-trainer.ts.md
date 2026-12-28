@@ -114,7 +114,9 @@ false`), then one fresh worker per stretch, sent
 
 ## Tests
 
-`line-up.test.ts` for the corrected positions. `gpu-trainer.test.ts` with a hand-driven fake worker and timer, on the
+The result's `metrics.positions` says `corrected` only if a correction was
+sent and the worker never reported `positions-dropped`. `line-up.test.ts`
+checks that case and both ways back to recorded positions. `gpu-trainer.test.ts` with a hand-driven fake worker and timer, on the
 synthetic recording: a stretch trained with its photos in job order, a
 stop ending the worker at once, a stop before the start, a lost device
 and a deadline passed on, a refused library (its detail and

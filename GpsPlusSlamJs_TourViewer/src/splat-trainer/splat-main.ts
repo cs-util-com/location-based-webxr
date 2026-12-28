@@ -140,6 +140,8 @@ if (root !== null) {
   });
   const wakeLock = "wakeLock" in navigator ? navigator.wakeLock : undefined;
   const recorder = createRunRecorder({
+    date: () => new Date(),
+    search: location.search,
     log,
     now: () => performance.now(),
     settings,
@@ -167,7 +169,9 @@ if (root !== null) {
     write: (handle, blob) => writeFileOrAbort(handle, blob),
     download: (blob, name) => downloadBlob(blob, name, ZIP_FILE_TYPE),
     keepLook: lookKeeper(browserLookTools),
-    ...(real ? { onSave: (note) => recorder.saving(note) } : {}),
+    ...(real
+      ? { onSave: (note) => recorder.saving(note), logText: () => log.text() }
+      : {}),
   });
   // The finished stretches are shown by the viewer page in a tab of its own.
   const from = pageName();
