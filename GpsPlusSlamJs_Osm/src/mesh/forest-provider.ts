@@ -204,9 +204,7 @@ export function createForestProvider(
       key,
       {
         features: featureIndex().near(key),
-        ...(tileOptions.parkTrees === true || tileOptions.cemeteryTrees === true
-          ? { treeless: featureIndex().treeless() }
-          : {}),
+        ...treelessOf(tileOptions, featureIndex()),
         heightAt: heights.heightAt,
         loadedCells: { has: (cell) => generations.has(cell) },
         window,
@@ -287,3 +285,12 @@ export function createForestProvider(
     cacheBytes: () => held,
   };
 }
+
+/** The areas without trees, worked out only for tiles that plant some there. */
+const treelessOf = (
+  { parkTrees, cemeteryTrees }: ForestTileOptions,
+  index: ForestFeatureIndex,
+): { readonly treeless?: ReturnType<ForestFeatureIndex["treeless"]> } =>
+  parkTrees === true || cemeteryTrees === true
+    ? { treeless: index.treeless() }
+    : {};

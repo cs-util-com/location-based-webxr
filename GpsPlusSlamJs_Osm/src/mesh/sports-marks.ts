@@ -6,7 +6,7 @@
  * @see sports-marks.ts.md
  */
 
-import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import type { Rgb } from "./feature-colours.js";
@@ -16,7 +16,11 @@ import {
   sportsOf,
   type EnuBox,
 } from "./ground-tint.js";
-import type { NearDetailBuilder, Point3 } from "./near-details.js";
+import {
+  isInBox,
+  type NearDetailBuilder,
+  type Point3,
+} from "./near-details.js";
 
 /** How far the lines and what stands on them are seen, metres. */
 const MARKS_REACH_M = 180;
@@ -34,6 +38,7 @@ const MIN_FILL = 0.88;
 const POST_RGB: Rgb = 0xe8e8e4;
 const NET_RGB: Rgb = 0x3d4a4a;
 const POLE_RGB: Rgb = 0x5a6068;
+const HOOP_RGB: Rgb = 0xd06a30;
 
 export interface SportsMarksOptions {
   readonly frame: EnuFrame;
@@ -256,27 +261,29 @@ const football: Sport = ({ length, width }, pen) => {
 /** A tennis court with the room round it, metres. */
 const TENNIS = { length: 23.77, width: 10.97, pitchM: 14.5, room: 1.5 };
 
-const tennis: Sport = ({ length, width }, pen) => {
+/** How many courts lie in a ground, which way, and how large they are. */
+function tennisCourts({ length, width }: FittedRect) {
   const fits = (along: number, across: number): number =>
     along >= TENNIS.length + TENNIS.room && along < 48
       ? Math.floor(across / TENNIS.pitchM)
       : 0;
   // SEVERAL COURTS are often mapped as one ground, side by side.
   const [alongIt, acrossIt] = [fits(length, width), fits(width, length)];
-  const turned = acrossIt > alongIt;
-  let count = Math.max(alongIt, acrossIt);
-  let scale = 1;
-  if (count === 0) {
-    count = 1;
-    scale = Math.min(
-      1,
-      length / (TENNIS.length + 1),
-      width / (TENNIS.width + 1),
-    );
-    if (scale < 0.75 || length > 60) return false;
-  }
-  if (count > 12) return false;
-  const spacing = (turned ? length : width) / count;
+  const count = Math.max(alongIt, acrossIt);
+  if (count > 0) return { count, turned: acrossIt > alongIt, scale: 1 };
+  const scale = Math.min(
+    1,
+    length / (TENNIS.length + 1),
+    width / (TENNIS.width + 1),
+  );
+  const isCourt = scale >= 0.75 && length <= 60;
+  return { count: isCourt ? 1 : 0, turned: false, scale };
+}
+
+const tennis: Sport = (rect, pen) => {
+  const { count, turned, scale } = tennisCourts(rect);
+  if (count === 0 || count > 12) return false;
+  const spacing = (turned ? rect.length : rect.width) / count;
   for (let i = 0; i < count; i += 1) {
     const off = (i - (count - 1) / 2) * spacing;
     const p = pen(turned ? off : 0, turned ? 0 : off, turned, scale, 0.1);
@@ -292,42 +299,44 @@ const tennis: Sport = ({ length, width }, pen) => {
   return true;
 };
 
+/** One end of a basketball court: `s` its base line, `end` which end it is. */
+function basket(p: Pen, s: number, end: number, side: number): void {
+  p.path([
+    [s, -2.45],
+    [s - end * 5.8, -2.45],
+    [s - end * 5.8, 2.45],
+    [s, 2.45],
+  ]);
+  const hoop = s - end * 1.575;
+  const reach = Math.min(6.75, side - 0.4);
+  const middle = end > 0 ? Math.PI : 0;
+  p.arc(hoop, 0, reach, middle - Math.PI / 2, middle + Math.PI / 2);
+  for (const t of [-reach, reach]) p.line([hoop, t], [s, t]);
+  p.bar(s, 0, 0, 3.6, 0.16, POLE_RGB);
+  const board = s - end * 1.2;
+  p.panel(board, [-0.9, 0.9], [2.9, 3.95], POST_RGB);
+  p.panel(s - end * 0.6, [-0.05, 0.05], [3.2, 3.4], POLE_RGB);
+  p.panel(board - end * 0.4, [-0.23, 0.23], [3.0, 3.07], HOOP_RGB);
+}
+
 const basketball: Sport = ({ length, width }, pen) => {
   if (length > 45 || width > 30) return false;
   const whole = Math.min(1, (length - 0.6) / 28, (width - 0.6) / 15);
   const isHalf = whole < 0.62;
   // A HALF COURT: one hoop, and as wide as it is long.
   const scale = isHalf
-    ? Math.min(1, (length - 0.4) / 15, (width - 0.4) / 14, (width - 0.4) / 11)
+    ? Math.min(1, (length - 0.4) / 15, (width - 0.4) / 14)
     : whole;
   if (scale < 0.55) return false;
   const p = pen(0, 0, false, scale, 0.09);
-  const [s1, t1] = isHalf ? [7, 7.5] : [14, 7.5];
-  const side = Math.min(t1, (width - 0.4) / 2 / scale);
+  const s1 = isHalf ? 7 : 14;
+  const side = Math.min(7.5, (width - 0.4) / 2 / scale);
   p.rect(-s1, -side, s1, side);
-  if (!isHalf) {
-    p.line([0, -side], [0, side]);
-    p.arc(0, 0, 1.8, 0, 2 * Math.PI);
-  }
-  for (const end of isHalf ? [1] : [-1, 1]) {
-    const s = end * s1;
-    p.path([
-      [s, -2.45],
-      [s - end * 5.8, -2.45],
-      [s - end * 5.8, 2.45],
-      [s, 2.45],
-    ]);
-    const hoop = s - end * 1.575;
-    const reach = Math.min(6.75, side - 0.4);
-    const middle = end > 0 ? Math.PI : 0;
-    p.arc(hoop, 0, reach, middle - Math.PI / 2, middle + Math.PI / 2);
-    for (const t of [-reach, reach]) p.line([hoop, t], [s, t]);
-    p.bar(s, 0, 0, 3.6, 0.16, POLE_RGB);
-    const board = s - end * 1.2;
-    p.panel(board, [-0.9, 0.9], [2.9, 3.95], POST_RGB);
-    p.panel(s - end * 0.6, [-0.05, 0.05], [3.2, 3.4], POLE_RGB);
-    p.panel(board - end * 0.4, [-0.23, 0.23], [3.0, 3.07], 0xd06a30);
-  }
+  basket(p, s1, 1, side);
+  if (isHalf) return true;
+  basket(p, -s1, -1, side);
+  p.line([0, -side], [0, side]);
+  p.arc(0, 0, 1.8, 0, 2 * Math.PI);
   return true;
 };
 
@@ -340,6 +349,23 @@ const SPORTS: ReadonlyMap<string, Sport> = new Map([
   ["streetball", basketball],
 ]);
 
+/** ON A ROOF OR IN A HALL the ground's height says nothing of the field. */
+const isIndoorsOrRaised = (tags: OsmTags): boolean =>
+  tags["indoor"] === "yes" ||
+  tags["building"] !== undefined ||
+  Number(tags["layer"]) > 0 ||
+  ["roof", "rooftop"].includes(tags["location"] ?? "");
+
+/** The sport whose lines a ground gets, or undefined for none. */
+function sportOf(feature: OsmFeature): Sport | undefined {
+  const { tags } = feature;
+  if (feature.type === "node" || tags["leisure"] !== "pitch") return undefined;
+  if (isBelowSurface(feature) || isIndoorsOrRaised(tags)) return undefined;
+  return sportsOf(tags)
+    .map((name) => SPORTS.get(name))
+    .find((one) => one !== undefined);
+}
+
 /**
  * Adds the lines and what stands on them for every fitting ground among
  * `features`; answers how many it drew.
@@ -349,25 +375,15 @@ export function addSportsMarks(
   features: Iterable<OsmFeature>,
   options: SportsMarksOptions,
 ): number {
-  const { frame, box } = options;
   let drawn = 0;
   for (const feature of features) {
-    const { tags } = feature;
-    if (feature.type === "node" || tags["leisure"] !== "pitch") continue;
-    // ON A ROOF OR IN A HALL the ground's height says nothing of the field.
-    if (isBelowSurface(feature) || tags["indoor"] === "yes") continue;
-    if (tags["building"] !== undefined || Number(tags["layer"]) > 0) continue;
-    if (tags["location"] === "roof" || tags["location"] === "rooftop") continue;
-    const sport = sportsOf(tags)
-      .map((name) => SPORTS.get(name))
-      .find((one) => one !== undefined);
+    const sport = sportOf(feature);
     if (sport === undefined) continue;
-    for (const [ring] of enuPolygons(feature, frame)) {
+    for (const [ring] of enuPolygons(feature, options.frame)) {
       const rect = fitRect(ring ?? []);
       if (rect === undefined || rect.fill < MIN_FILL) continue;
       const { centre, u } = rect;
-      if (centre.x < box.minX || centre.x > box.maxX) continue;
-      if (centre.y < box.minY || centre.y > box.maxY) continue;
+      if (!isInBox(options.box, centre)) continue;
       out.at(centre, MARKS_REACH_M);
       const isDrawn = sport(rect, (s, t, turned, scale, lineM) => {
         const at = {

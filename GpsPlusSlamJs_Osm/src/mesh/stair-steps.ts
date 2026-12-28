@@ -13,7 +13,12 @@
 import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
 import type { EnuPoint } from "./enu.js";
 import type { Rgb } from "./feature-colours.js";
-import { shade, type NearDetailBuilder, type Point3 } from "./near-details.js";
+import {
+  isInBox,
+  shade,
+  type NearDetailBuilder,
+  type Point3,
+} from "./near-details.js";
 import type { EnuBox } from "./ground-tint.js";
 import { roadGroundIndex } from "./road-surface.js";
 import {
@@ -94,6 +99,14 @@ export function walkLine(points: readonly EnuPoint[]): {
   };
 }
 
+/** Whether a way is a flight of stairs; a moving one has steps of its own. */
+const isFlight = (
+  feature: OsmFeature,
+): feature is OsmFeature & { type: "way" } =>
+  feature.type === "way" &&
+  feature.tags["highway"] === "steps" &&
+  feature.tags["conveying"] === undefined;
+
 /** Adds the steps of the flights among `features`; answers how many flights. */
 export function addStairSteps(
   out: NearDetailBuilder,
@@ -103,48 +116,46 @@ export function addStairSteps(
   const { box, frame } = options;
   let flights = 0;
   for (const feature of features) {
-    if (feature.type !== "way" || feature.tags["highway"] !== "steps") continue;
-    // A MOVING STAIR is a machine with steps of its own.
-    if (feature.tags["conveying"] !== undefined) continue;
+    if (!isFlight(feature)) continue;
     const points = dedupe(feature.geometry.map((p) => frame.toEnu(p)));
-    if (points.length < 2) continue;
-    const [ribbon] = buildRoads([feature], options);
-    if (ribbon === undefined) continue;
-    const line = walkLine(points);
-    const { p: middle } = line.at(line.lengthM / 2);
-    if (middle.x < box.minX || middle.x > box.maxX) continue;
-    if (middle.y < box.minY || middle.y > box.maxY) continue;
-    const path = roadGroundIndex([ribbon]);
     // INSIDE THE EDGE by a hair: a point on it can fall outside the ribbon.
     const half = roadWidthM(feature.tags) / 2 - 0.02;
-    if (!(half > 0.1)) continue;
-    const liftM = options.roadLiftM + ribbon.liftM;
-    /** The path's two edges and its height there. */
-    const across = (alongM: number): readonly [Point3, Point3] | undefined => {
-      const { p } = line.at(alongM);
-      // ROUND A BEND the steps fan out, or their inner ends would overlap.
-      const [a, b] = [line.at(alongM - half).d, line.at(alongM + half).d];
-      const sum = Math.hypot(a.x + b.x, a.y + b.y);
-      const d = sum < 0.1 ? b : { x: (a.x + b.x) / sum, y: (a.y + b.y) / sum };
-      const [left, right] = ([1, -1] as const).map((side) => {
-        const at = { x: p.x - d.y * half * side, y: p.y + d.x * half * side };
-        const h = path.highestAt(at) ?? path.highestAt(p);
-        return h === undefined ? undefined : { ...at, h: h + liftM };
-      });
-      return left && right ? [left, right] : undefined;
-    };
+    if (points.length < 2 || !(half > 0.1)) continue;
+    const line = walkLine(points);
+    if (!isInBox(box, line.at(line.lengthM / 2).p)) continue;
+    const across = pathEdges(feature, line, half, options);
     const rgb = options.colourOf(feature.tags);
-    addFlight(
-      out,
-      across,
-      line.lengthM,
-      stepCount(feature.tags, line.lengthM),
-      rgb,
-    );
+    const count = stepCount(feature.tags, line.lengthM);
+    addFlight(out, across, line.lengthM, count, rgb);
     addStripes(out, across, line.lengthM, rgb);
     flights += 1;
   }
   return flights;
+}
+
+/** The path's two edges at a distance along it, with its height there. */
+function pathEdges(
+  feature: OsmFeature,
+  line: ReturnType<typeof walkLine>,
+  half: number,
+  options: StairStepsOptions,
+): Across {
+  const ribbons = buildRoads([feature], options);
+  const path = roadGroundIndex(ribbons);
+  const liftM = options.roadLiftM + (ribbons[0]?.liftM ?? 0);
+  return (alongM) => {
+    const { p } = line.at(alongM);
+    // ROUND A BEND the steps fan out, or their inner ends would overlap.
+    const [a, b] = [line.at(alongM - half).d, line.at(alongM + half).d];
+    const sum = Math.hypot(a.x + b.x, a.y + b.y);
+    const d = sum < 0.1 ? b : { x: (a.x + b.x) / sum, y: (a.y + b.y) / sum };
+    const [left, right] = ([1, -1] as const).map((side) => {
+      const at = { x: p.x - d.y * half * side, y: p.y + d.x * half * side };
+      const h = path.highestAt(at) ?? path.highestAt(p);
+      return h === undefined ? undefined : { ...at, h: h + liftM };
+    });
+    return left && right ? [left, right] : undefined;
+  };
 }
 
 type Across = (alongM: number) => readonly [Point3, Point3] | undefined;

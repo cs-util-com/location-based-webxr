@@ -12,6 +12,7 @@
 
 import type { EnuPoint } from "./enu.js";
 import type { Rgb } from "./feature-colours.js";
+import type { EnuBox } from "./ground-tint.js";
 
 /** A point in ENU metres with its height. */
 export interface Point3 extends EnuPoint {
@@ -50,6 +51,10 @@ interface Block {
   min: [number, number, number];
   max: [number, number, number];
 }
+
+/** Whether a place lies in the box details are built in. */
+export const isInBox = (box: EnuBox, { x, y }: EnuPoint): boolean =>
+  x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY;
 
 /** A colour, its channels scaled by `factor`. */
 export function shade(rgb: Rgb, factor: number): Rgb {

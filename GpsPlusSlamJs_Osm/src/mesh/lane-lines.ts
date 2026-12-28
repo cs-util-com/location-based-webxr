@@ -13,7 +13,11 @@ import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import type { Rgb } from "./feature-colours.js";
 import type { EnuBox } from "./ground-tint.js";
-import type { NearDetailBuilder, Point3 } from "./near-details.js";
+import {
+  isInBox,
+  type NearDetailBuilder,
+  type Point3,
+} from "./near-details.js";
 import { roadGroundIndex, type RoadGround } from "./road-surface.js";
 import {
   buildRoads,
@@ -69,26 +73,28 @@ export interface Lanes {
 const wholeNumber = (raw: string | undefined): number | undefined =>
   raw !== undefined && /^\d+$/.test(raw.trim()) ? Number(raw) : undefined;
 
+const isOneWay = (tags: OsmTags): boolean =>
+  tags["oneway"] === "yes" ||
+  tags["junction"] === "roundabout" ||
+  (tags["highway"] === "motorway" && tags["oneway"] !== "no");
+
+/** The number of lanes: the map's, or the two of a motorway's carriageway. */
+function laneCount(tags: OsmTags): number | undefined {
+  const mapped = wholeNumber(tags["lanes"]);
+  if (mapped !== undefined) return mapped;
+  const isFast = ["motorway", "trunk"].includes(tags["highway"] ?? "");
+  return isFast && isOneWay(tags) ? 2 : undefined;
+}
+
 /** The lanes the tags make certain; undefined where they do not. */
 export function lanesOf(tags: OsmTags): Lanes | undefined {
   if (tags["lane_markings"] === "no") return undefined;
-  const highway = tags["highway"] ?? "";
-  if (!LINED.has(highway)) return undefined;
-  const isOneWay =
-    tags["oneway"] === "yes" ||
-    tags["junction"] === "roundabout" ||
-    (highway === "motorway" && tags["oneway"] !== "no");
-  const count =
-    wholeNumber(tags["lanes"]) ??
-    (isOneWay && (highway === "motorway" || highway === "trunk")
-      ? 2
-      : undefined);
+  if (!LINED.has(tags["highway"] ?? "")) return undefined;
+  const count = laneCount(tags);
   if (count === undefined || count < 1 || count > 12) return undefined;
-  if (isOneWay) return { count, forward: count };
-  const forward =
-    wholeNumber(tags["lanes:forward"]) ??
-    (count % 2 === 0 ? count / 2 : undefined);
-  return { count, forward };
+  if (isOneWay(tags)) return { count, forward: count };
+  const half = count % 2 === 0 ? count / 2 : undefined;
+  return { count, forward: wholeNumber(tags["lanes:forward"]) ?? half };
 }
 
 /** A road that carries cars, as the junctions are found by. */
@@ -142,6 +148,36 @@ export function freeStretches(
   return free;
 }
 
+/** The mapped traffic lights by their node, each with the way it is for. */
+function lightsOf(
+  features: readonly OsmFeature[],
+): ReadonlyMap<string, string | undefined> {
+  return new Map(
+    features.flatMap((feature) =>
+      feature.type === "node" && feature.tags["highway"] === "traffic_signals"
+        ? [
+            [
+              nodeKey(feature.position),
+              feature.tags["traffic_signals:direction"],
+            ] as const,
+          ]
+        : [],
+    ),
+  );
+}
+
+/** The streets, without DRIVEWAYS: those join a road without ending its lines. */
+function roadsOf(features: readonly OsmFeature[], frame: EnuFrame): Road[] {
+  return features.flatMap((feature) => {
+    if (feature.type !== "way" || !isRoad(feature)) return [];
+    if (roadRank(feature.tags) < 2) return [];
+    const points = dedupe(feature.geometry.map((p) => frame.toEnu(p)));
+    return points.length < 2
+      ? []
+      : [{ feature, points, widthM: roadWidthM(feature.tags) }];
+  });
+}
+
 /** Adds the lines; answers how many dashes and stop lines there are. */
 export function addLaneLines(
   out: NearDetailBuilder,
@@ -149,63 +185,57 @@ export function addLaneLines(
   options: LaneLinesOptions,
 ): { readonly dashes: number; readonly stops: number } {
   const { frame, box } = options;
-  const roads: Road[] = [];
-  const lights = new Map<string, string | undefined>();
-  for (const feature of features) {
-    if (feature.type === "node") {
-      if (feature.tags["highway"] === "traffic_signals") {
-        const way = feature.tags["traffic_signals:direction"];
-        lights.set(nodeKey(feature.position), way);
-      }
-      continue;
-    }
-    if (feature.type !== "way" || !isRoad(feature)) continue;
-    // DRIVEWAYS join a road without ending its lines.
-    if (roadRank(feature.tags) < 2) continue;
-    const points = dedupe(feature.geometry.map((p) => frame.toEnu(p)));
-    if (points.length < 2) continue;
-    roads.push({ feature, points, widthM: roadWidthM(feature.tags) });
-  }
+  const roads = roadsOf(features, frame);
+  const lights = lightsOf(features);
   const junctions = junctionsOf(roads);
   let [dashes, stops] = [0, 0];
   for (const road of roads) {
     const lanes = lanesOf(road.feature.tags);
     if (lanes === undefined) continue;
-    if (!road.points.some((p) => isIn(box, p))) continue;
-    const [ribbon] = buildRoads([road.feature], options);
-    if (ribbon === undefined) continue;
-    const brush = brushOf(road, roadGroundIndex([ribbon]), options);
+    if (!road.points.some((p) => isInBox(box, p))) continue;
+    const surface = roadGroundIndex(buildRoads([road.feature], options));
+    const brush = brushOf(road, surface, options);
     const marks = marksOf(road, junctions, frame);
     const stopLines = stopsOf(road, lanes, marks, lights);
-    for (const { atM, from, to } of stopLines) {
-      if (brush(out, [atM, atM + STOP_M], [from, to])) stops += 1;
-    }
-    const cleared = [
-      ...marks.junctions.map(({ atM, halfM }): Stretch => [
-        atM - halfM - CLEAR_M,
-        atM + halfM + CLEAR_M,
-      ]),
-      ...stopLines.map(({ atM }): Stretch => [atM, atM + STOP_M + 1]),
-    ];
-    const laneM = road.widthM / lanes.count;
-    for (const [from, to] of freeStretches(marks.lengthM, cleared)) {
-      const count = Math.floor((to - from + GAP_M) / (DASH_M + GAP_M));
-      const start = from + (to - from - count * (DASH_M + GAP_M) + GAP_M) / 2;
-      for (let k = 0; k < count; k += 1) {
-        const a = start + k * (DASH_M + GAP_M);
-        for (let lane = 1; lane < lanes.count; lane += 1) {
-          const t = road.widthM / 2 - lane * laneM;
-          const across = [t - LINE_M / 2, t + LINE_M / 2] as const;
-          if (brush(out, [a, a + DASH_M], across)) dashes += 1;
-        }
-      }
+    stops += stopLines.filter(({ atM, from, to }) =>
+      brush(out, [atM, atM + STOP_M], [from, to]),
+    ).length;
+    for (const along of dashesOf(marks, stopLines)) {
+      dashes += dividersOf(road, lanes).filter((across) =>
+        brush(out, along, across),
+      ).length;
     }
   }
   return { dashes, stops };
 }
 
-const isIn = (box: EnuBox, { x, y }: EnuPoint): boolean =>
-  x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY;
+/** Where across the road its lanes meet, each as wide as a line. */
+function dividersOf({ widthM }: Road, { count }: Lanes): Stretch[] {
+  return Array.from({ length: count - 1 }, (_, lane) => {
+    const t = widthM / 2 - ((lane + 1) * widthM) / count;
+    return [t - LINE_M / 2, t + LINE_M / 2];
+  });
+}
+
+/** The dashes along a road, clear of its junctions and stop lines. */
+function dashesOf(marks: Marks, stopLines: readonly Stop[]): Stretch[] {
+  const cleared = [
+    ...marks.junctions.map(({ atM, halfM }): Stretch => [
+      atM - halfM - CLEAR_M,
+      atM + halfM + CLEAR_M,
+    ]),
+    ...stopLines.map(({ atM }): Stretch => [atM, atM + STOP_M + 1]),
+  ];
+  const pitchM = DASH_M + GAP_M;
+  return freeStretches(marks.lengthM, cleared).flatMap(([from, to]) => {
+    const count = Math.floor((to - from + GAP_M) / pitchM);
+    const start = from + (to - from - count * pitchM + GAP_M) / 2;
+    return Array.from({ length: count }, (_, k): Stretch => [
+      start + k * pitchM,
+      start + k * pitchM + DASH_M,
+    ]);
+  });
+}
 
 /** Paints a rectangle along a road: `along` and `across` it, in metres. */
 type Brush = (

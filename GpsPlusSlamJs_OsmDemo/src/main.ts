@@ -3674,7 +3674,7 @@ async function main(): Promise<void> {
       mesh = undefined;
     }
 
-    const { openWater, near } = city;
+    const { openWater, near: details } = city;
     buildingView.renderWater(
       openWater?.built,
       openWater === undefined
@@ -3682,8 +3682,10 @@ async function main(): Promise<void> {
         : partShift(openWater, cityPlacementNow()),
     );
     buildingView.renderNear(
-      near?.built,
-      near === undefined ? undefined : partShift(near, cityPlacementNow()),
+      details?.built,
+      details === undefined
+        ? undefined
+        : partShift(details, cityPlacementNow()),
     );
 
     // The below-surface outlines, in ENU, packed by the worker alongside every

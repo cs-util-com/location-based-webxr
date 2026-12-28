@@ -46,12 +46,14 @@ function pointOf(feature: OsmFeature) {
   return feature.members.find(({ geometry }) => geometry?.[0])?.geometry?.[0];
 }
 
-/** The areas of `features` without trees, by key. */
-export function treelessAreas(
-  features: Iterable<OsmFeature>,
-): ReadonlyMap<OsmFeatureKey, TreelessArea> {
-  const areas: { readonly feature: OsmFeature; readonly kind: TreelessArea }[] =
-    [];
+interface Area {
+  readonly feature: OsmFeature;
+  readonly kind: TreelessArea;
+}
+
+/** The areas asked about, and what can stand in them. */
+function sorted(features: Iterable<OsmFeature>) {
+  const areas: Area[] = [];
   const trees: OsmFeature[] = [];
   const woods: OsmFeature[] = [];
   for (const feature of features) {
@@ -62,6 +64,14 @@ export function treelessAreas(
       if (kind !== undefined) areas.push({ feature, kind });
     }
   }
+  return { areas, trees, woods };
+}
+
+/** The areas of `features` without trees, by key. */
+export function treelessAreas(
+  features: Iterable<OsmFeature>,
+): ReadonlyMap<OsmFeatureKey, TreelessArea> {
+  const { areas, trees, woods } = sorted(features);
   const out = new Map<OsmFeatureKey, TreelessArea>();
   const [first] = areas;
   const origin = first && pointOf(first.feature);
@@ -75,20 +85,30 @@ export function treelessAreas(
   const [treesAt, woodsAt] = [places(trees), places(woods)];
   for (const { feature, kind } of areas) {
     const polygons = enuPolygons(feature, frame);
-    const areaM2 = polygons.reduce((sum, one) => sum + polygonAreaM2(one), 0);
-    if (areaM2 < TREELESS_MIN_AREA_M2) continue;
-    const count = countInside(polygons, treesAt);
-    if (count * TREELESS_M2_PER_TREE > areaM2) continue;
-    if (countInside(polygons, woodsAt) > 0) continue;
-    out.set(featureKey(feature), kind);
+    if (isTreeless(polygons, treesAt, woodsAt)) {
+      out.set(featureKey(feature), kind);
+    }
   }
   return out;
 }
 
-function countInside(
-  polygons: readonly (readonly (readonly EnuPoint[])[])[],
-  points: readonly EnuPoint[],
-): number {
+type Polygons = readonly (readonly (readonly EnuPoint[])[])[];
+
+/** Whether an area is large enough and has hardly a tree and no wood in it. */
+function isTreeless(
+  polygons: Polygons,
+  trees: readonly EnuPoint[],
+  woods: readonly EnuPoint[],
+): boolean {
+  const areaM2 = polygons.reduce((sum, one) => sum + polygonAreaM2(one), 0);
+  return (
+    areaM2 >= TREELESS_MIN_AREA_M2 &&
+    countInside(polygons, trees) * TREELESS_M2_PER_TREE <= areaM2 &&
+    countInside(polygons, woods) === 0
+  );
+}
+
+function countInside(polygons: Polygons, points: readonly EnuPoint[]): number {
   let count = 0;
   for (const [outer = []] of polygons) {
     if (outer.length < 3) continue;

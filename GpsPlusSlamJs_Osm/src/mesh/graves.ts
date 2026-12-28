@@ -27,6 +27,7 @@ import {
   type EnuBox,
   type GroundClass,
 } from "./ground-tint.js";
+import { isInBox } from "./near-details.js";
 import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
 import { isRoad, roadWidthM } from "./roads.js";
 import { fitRect } from "./sports-marks.js";
@@ -206,6 +207,19 @@ interface Around {
   readonly spots: readonly { readonly p: EnuPoint; readonly clearM: number }[];
 }
 
+/** How much room a mapped point keeps free around it, metres. */
+function clearRoundM(node: OsmFeature): number {
+  if (isTree(node)) return TREE_CLEAR_M;
+  return isGrave(node.tags) ? GRAVE_CLEAR_M : 0;
+}
+
+/** Whether an area leaves no room for graves. */
+function isTaken(feature: OsmFeature): boolean {
+  if (isBuilding(feature) || isBuildingPart(feature)) return true;
+  const cls = groundClassOf(feature.tags);
+  return isGrave(feature.tags) || (cls !== undefined && NO_GRAVES.has(cls));
+}
+
 function aroundOf(features: readonly OsmFeature[], frame: EnuFrame): Around {
   const ways: Around["ways"][number][] = [];
   const areas: Around["areas"][number][] = [];
@@ -213,11 +227,7 @@ function aroundOf(features: readonly OsmFeature[], frame: EnuFrame): Around {
   for (const feature of features) {
     const { tags } = feature;
     if (feature.type === "node") {
-      const clearM = isTree(feature)
-        ? TREE_CLEAR_M
-        : isGrave(tags)
-          ? GRAVE_CLEAR_M
-          : 0;
+      const clearM = clearRoundM(feature);
       if (clearM > 0) spots.push({ p: frame.toEnu(feature.position), clearM });
       continue;
     }
@@ -227,13 +237,7 @@ function aroundOf(features: readonly OsmFeature[], frame: EnuFrame): Around {
       ways.push({ line, halfM: roadWidthM(tags) / 2 });
       continue;
     }
-    const cls = groundClassOf(tags);
-    const isTaken =
-      isBuilding(feature) ||
-      isBuildingPart(feature) ||
-      isGrave(tags) ||
-      (cls !== undefined && NO_GRAVES.has(cls));
-    if (isTaken) areas.push(...enuPolygons(feature, frame));
+    if (isTaken(feature)) areas.push(...enuPolygons(feature, frame));
   }
   return { ways, areas, spots };
 }
@@ -418,33 +422,34 @@ export function buildGraves(
   const cemeteries = features.filter(
     (f) => f.type !== "node" && isCemetery(f.tags) && !isBelowSurface(f),
   );
-  const stones: Stone[] = [];
-  if (cemeteries.length > 0) {
-    const around = aroundOf(features, frame);
-    const nested = new Set<string>();
-    for (const feature of cemeteries) {
-      const form = formOf(feature.tags);
-      const seed = stableHash(featureKey(feature));
-      for (const polygon of enuPolygons(feature, frame)) {
-        if (!meet(boxOf(polygon[0] ?? [], 0), box)) continue;
-        for (const stone of stonesIn(polygon, form, seed, around)) {
-          // ONE CEMETERY IN ANOTHER, or mapped twice: one stone per place.
-          const place = `${Math.floor(stone.x / 1.6)},${Math.floor(stone.y / 1.6)}`;
-          if (cemeteries.length > 1 && nested.has(place)) continue;
-          if (cemeteries.length > 1) nested.add(place);
-          stones.push(stone);
-        }
-      }
-    }
-    stones.push(...mappedGraves(features, frame));
-  }
+  if (cemeteries.length === 0) return packed([], options);
+  const around = aroundOf(features, frame);
+  const rows = cemeteries.flatMap((feature) => {
+    const form = formOf(feature.tags);
+    const seed = stableHash(featureKey(feature));
+    return enuPolygons(feature, frame)
+      .filter(([ring = []]) => meet(boxOf(ring, 0), box))
+      .flatMap((polygon) => stonesIn(polygon, form, seed, around));
+  });
+  const stones = [
+    ...(cemeteries.length > 1 ? oneInAPlace(rows) : rows),
+    ...mappedGraves(features, frame),
+  ];
   return packed(
-    stones.filter(
-      ({ x, y }) =>
-        x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY,
-    ),
+    stones.filter((stone) => isInBox(box, stone)),
     options,
   );
+}
+
+/** ONE CEMETERY IN ANOTHER, or mapped twice: the first stone in a place stays. */
+function oneInAPlace(stones: readonly Stone[]): Stone[] {
+  const taken = new Set<string>();
+  return stones.filter(({ x, y }) => {
+    const place = `${Math.floor(x / 1.6)},${Math.floor(y / 1.6)}`;
+    if (taken.has(place)) return false;
+    taken.add(place);
+    return true;
+  });
 }
 
 /** One stone for each grave the map names as a point. */

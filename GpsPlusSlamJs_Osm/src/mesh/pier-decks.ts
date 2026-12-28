@@ -6,14 +6,19 @@
  * @see pier-decks.ts.md
  */
 
-import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { featureKey } from "../model/osm-feature.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { parseLengthMetres } from "./building-heights.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import type { Rgb } from "./feature-colours.js";
 import { enuPolygons, polygonAreaM2, type EnuBox } from "./ground-tint.js";
-import { shade, type NearDetailBuilder, type Point3 } from "./near-details.js";
+import {
+  isInBox,
+  shade,
+  type NearDetailBuilder,
+  type Point3,
+} from "./near-details.js";
 import { clipHalf } from "./pedestrian-areas.js";
 import { dedupe } from "./roads.js";
 import { fitRect } from "./sports-marks.js";
@@ -79,6 +84,30 @@ function meanWidthM(ring: readonly EnuPoint[], areaM2: number): number {
   return (2 * areaM2) / lengthM;
 }
 
+/** Whether a feature is a pier drawn here: one with a house's tag is a house. */
+const isPier = (feature: OsmFeature): boolean =>
+  feature.type !== "node" &&
+  feature.tags["man_made"] === "pier" &&
+  (feature.tags["building"] ?? "no") === "no" &&
+  !isBelowSurface(feature);
+
+const deckOverM = (tags: OsmTags): number =>
+  tags["floating"] === "yes" ? FLOATING_DECK_M : DECK_M;
+
+/** What a pier is drawn from: its areas that are no quay, or else its line. */
+function shapeOf(feature: OsmFeature, frame: EnuFrame) {
+  const polygons = enuPolygons(feature, frame).filter(isDeckSized);
+  const line =
+    polygons.length === 0 && feature.type === "way"
+      ? openLine(feature.geometry.map((p) => frame.toEnu(p)))
+      : undefined;
+  return {
+    polygons,
+    line,
+    points: line ?? polygons.flatMap(([ring]) => ring ?? []),
+  };
+}
+
 /** Adds the decks of the piers among `features`; answers how many. */
 export function addPierDecks(
   out: NearDetailBuilder,
@@ -92,26 +121,17 @@ export function addPierDecks(
   };
   let drawn = 0;
   for (const feature of features) {
-    const { tags } = feature;
-    if (feature.type === "node" || tags["man_made"] !== "pier") continue;
-    // A PIER WITH A HOUSE'S TAG is drawn as that house.
-    if (isBelowSurface(feature) || (tags["building"] ?? "no") !== "no")
-      continue;
-    const polygons = enuPolygons(feature, frame).filter(isDeckSized);
-    const line =
-      polygons.length === 0 && feature.type === "way"
-        ? openLine(feature.geometry.map((p) => frame.toEnu(p)))
-        : undefined;
-    const points = line ?? polygons.flatMap(([ring]) => ring ?? []);
+    if (!isPier(feature)) continue;
+    const { polygons, line, points } = shapeOf(feature, frame);
     const [first] = points;
-    if (first === undefined || !isInside(box, first)) continue;
-    const overM = tags["floating"] === "yes" ? FLOATING_DECK_M : DECK_M;
+    if (first === undefined || !isInBox(box, first)) continue;
+    const { tags } = feature;
     const deck: Deck = {
       out,
       key: featureKey(feature),
       rgb: OTHER_DECKS.get(tags["surface"] ?? "") ?? WOOD_RGB,
       groundAt,
-      levelM: Math.min(...points.map(groundAt)) + overM,
+      levelM: Math.min(...points.map(groundAt)) + deckOverM(tags),
     };
     if (line !== undefined) {
       addLineDeck(deck, line, parseLengthMetres(tags["width"]) || LINE_WIDTH_M);
@@ -121,9 +141,6 @@ export function addPierDecks(
   }
   return drawn;
 }
-
-const isInside = (box: EnuBox, { x, y }: EnuPoint): boolean =>
-  x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY;
 
 const isDeckSized = (polygon: readonly (readonly EnuPoint[])[]): boolean => {
   const ring = polygon[0] ?? [];

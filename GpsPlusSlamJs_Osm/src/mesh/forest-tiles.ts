@@ -798,45 +798,56 @@ function rowSpots(
   return out;
 }
 
+/** What the trees of one area are planted with. */
+interface Planting {
+  readonly area: ForestArea;
+  readonly clipBox: Bbox;
+  readonly taken: Set<string>;
+  readonly blocked: (at: LatLng) => boolean;
+  readonly opts: Required<ForestTileOptions>;
+}
+
+/** The grid an area's trees stand in, as dense as its kind asks for. */
+function gridSpots(
+  { source, key }: Pick<Source, "source" | "key">,
+  rings: readonly (readonly LatLng[])[],
+  clipped: readonly (readonly LatLng[])[],
+  { taken, opts }: Planting,
+) {
+  if (source === "orchard") {
+    return orchardGridSpots(rings, clipped, key, opts.orchardSpacingM);
+  }
+  const perM2 = isScattered(source)
+    ? 1 / SCATTER_M2[source]
+    : opts.woodDensityPerHa / 10_000;
+  return woodGridSpots(clipped, key, perM2, taken);
+}
+
+/** Whether a place keeps its tree: all do but some of the scattered ones. */
+const keepsSpot = (
+  source: TreeSource,
+  spot: { readonly at: LatLng; readonly key: string },
+  outline: readonly LatLng[] = [],
+): boolean =>
+  !isScattered(source) || keepsScattered(spot.at, spot.key, outline);
+
 /** A wood's or an orchard's spots the area owns, inside its rings, not blocked. */
 function areaSpots(
   { source, key }: Source,
   geometry: OsmGeometry,
-  context: {
-    area: ForestArea;
-    clipBox: Bbox;
-    taken: Set<string>;
-    blocked: (at: LatLng) => boolean;
-    opts: Required<ForestTileOptions>;
-  },
+  context: Planting,
 ): { at: LatLng; key: string }[] {
-  const { area, clipBox, taken, blocked, opts } = context;
+  const { area, clipBox, taken, blocked } = context;
   const out: { at: LatLng; key: string }[] = [];
   for (const rings of polygonsOf(geometry)) {
     const clipped = clipToBbox({ kind: "polygon", rings }, clipBox);
     if (clipped === undefined || clipped.kind !== "polygon") continue;
     const inside = planarRings(clipped.rings);
-    const spots =
-      source !== "orchard"
-        ? woodGridSpots(
-            clipped.rings,
-            key,
-            isScattered(source)
-              ? 1 / SCATTER_M2[source]
-              : opts.woodDensityPerHa / 10_000,
-            taken,
-          )
-        : orchardGridSpots(rings, clipped.rings, key, opts.orchardSpacingM);
+    const spots = gridSpots({ source, key }, rings, clipped.rings, context);
     for (const spot of spots) {
       if (!area.owns(spot.at)) continue;
       if (!insideByParity({ x: spot.at.lng, y: spot.at.lat }, inside)) continue;
-      if (blocked(spot.at)) continue;
-      if (
-        isScattered(source) &&
-        !keepsScattered(spot.at, spot.key, rings[0] ?? [])
-      ) {
-        continue;
-      }
+      if (blocked(spot.at) || !keepsSpot(source, spot, rings[0])) continue;
       if (source === "wood") taken.add(spot.cell);
       out.push(spot);
     }
