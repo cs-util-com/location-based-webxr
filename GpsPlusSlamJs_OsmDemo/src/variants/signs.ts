@@ -61,8 +61,8 @@ const STAY = 0xa03f6a;
 const OTHER = 0x74797f;
 const GLASS = 0x2b3a44;
 const DOOR = 0x8a6b4a;
-/** The wide sign of a front, in contrast to its awning. */
-const LIT = 0xffe9b0;
+/** The wide sign of a front: seen on pale walls and beside every awning. */
+const LIT = 0xffa51f;
 
 /** The `amenity` values that are places one enters to buy or eat. */
 const AMENITIES: Readonly<Record<string, number>> = {

@@ -27,7 +27,7 @@ const HUT = 0xb3b0a9;
 const VENT = 0x9ba1a5;
 const PARAPET = 0xb9b3a8;
 const DORMER = 0xcbc3b4;
-const DORMER_ROOF = 0x6d5b52;
+const DORMER_ROOF = 0x8b7f78;
 const WINDOW = 0x34434d;
 
 /** Kinds of building that carry none of it. */
