@@ -106,6 +106,55 @@ describe("isBelowSurface — what must NOT count, because deleting ground is the
   });
 });
 
+describe("isBelowSurface - open water", () => {
+  const WATER = [
+    { natural: "water" },
+    { waterway: "riverbank" },
+    { waterway: "dock" },
+    { water: "river" },
+  ];
+
+  // WHY THIS TEST MATTERS: `layer` is a drawing order. Rivers are mapped with
+  // `layer=-1` where bridges cross them, and one rated as underground becomes
+  // ground a place may stand on.
+  it("is at the surface whatever its `layer` says", () => {
+    for (const tags of WATER) {
+      expect(isBelowSurface(feature({ ...tags, layer: "-1" }))).toBe(false);
+    }
+  });
+
+  // WHY THIS TEST MATTERS: a canal under a square must not veto the square.
+  it("is below where something lies over it", () => {
+    for (const tags of WATER) {
+      for (const over of [
+        { tunnel: "yes" },
+        { tunnel: "culvert" },
+        { tunnel: "flooded" },
+        { covered: "yes" },
+        { location: "underground" },
+        { level: "-1" },
+      ] as Record<string, string>[]) {
+        const under = { ...tags, ...over } as Record<string, string>;
+        expect(isBelowSurface(feature(under))).toBe(true);
+      }
+      expect(
+        isBelowSurface(
+          feature({ ...tags, tunnel: "no", covered: "no", layer: "-1" }),
+        ),
+      ).toBe(false);
+    }
+  });
+
+  // WHY THIS TEST MATTERS: a basin in a cellar is part of its building.
+  it("does not lift a building out of the ground", () => {
+    expect(
+      isBelowSurface(
+        feature({ water: "reservoir", building: "yes", layer: "-1" }),
+      ),
+    ).toBe(true);
+  });
+});
+
 describe("isBelowSurface — defensive parsing, because OSM values are free text", () => {
   it("treats an unparseable layer as SURFACE, not below", () => {
     // THE SAFE DEFAULT, and the direction matters. Today everything scores as
