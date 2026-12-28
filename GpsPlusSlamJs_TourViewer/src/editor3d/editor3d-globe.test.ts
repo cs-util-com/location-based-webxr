@@ -123,6 +123,7 @@ interface Fakes {
   cloudsOn: boolean[];
   /** The options the clouds were made with (their `extra` depth). */
   cloudsOptions: null | {
+    before?: boolean;
     extra?: () => readonly THREE.Object3D[];
   };
   /** What making a city throws; null: it is made. */
@@ -1644,6 +1645,19 @@ describe("openGlobeEditor's wiring", () => {
     view.setClouds(false);
     view.setClouds(true);
     expect(fakes.cloudsOn).toEqual([false, true]);
+  });
+
+  // Why: the comparing link is read by the switch and drawn by the clouds;
+  // lost between the two it would show the same clouds twice.
+  it("draws the clouds' look before only with clouds3d=before", async () => {
+    for (const [search, before] of [
+      ["", false],
+      ["?clouds3d=before", true],
+    ] as const) {
+      const opened = await openGlobeEditor(deps(), readGlobeSwitch(search));
+      expect(fakes.cloudsOptions?.before).toBe(before);
+      opened.dispose();
+    }
   });
 
   /** The test page's own Worker (none), put back after a test stubs one. */

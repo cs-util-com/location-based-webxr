@@ -15,18 +15,19 @@ refactor, typed, its shaders verbatim; its arithmetic is
 ## Public API
 
 `createGlobeCloudShellVolume(renderer, { ellipsoid, surfaceUniforms,
-groundSky, atmosphere, sceneDepth })`:
+groundSky, atmosphere, sceneDepth, now? })`:
 
 - `ellipsoid` the globe's; `surfaceUniforms` the surface's (the map
   `uClouds`, `uCloudCubic`, `uCloudOpacity`, the drift `uCloudLonOffset`,
   all shared as objects); `groundSky` the ground sky's `SkyAtmosphere` (the
   live field's lattice, amplitudes and anchor, which the cloud volume
   carries); `atmosphere` the space pass (`transmittance()`, the sun's
-  table); `sceneDepth` the relief's depth (the Globe package's `globe-scene-depth.ts`).
+  table); `sceneDepth` the relief's depth (the Globe package's `globe-scene-depth.ts`);
+  `now` the clock the ice fades in by (ms; default `performance.now`).
 - `setEnabled(on)`, `enabled`; `setResolution(share)` (0.25-1 of the
   drawing buffer, RangeError outside).
 - `update({ altitudeKm, shares, stations, target, deckKm, cover, cascade,
-highLayer, shadow })` (`CloudShellVolumeFrame`): the
+highLayer, shadow, soft })` (`CloudShellVolumeFrame`): the
   law at the altitude (`cloudShellVolumeLaw`), the weights from `shares`
   (`cloudShellVolumeShares`), the deck centred on `deckKm` (the cloud
   shell's height) and `thicknessScale` times the slab's 400 m thick, the
@@ -52,11 +53,6 @@ radiusM }` from its state, the centre null on the camera, where its flat
   frame was drawn; `state()`; `dispose()`.
 - The law is taken in `update` even while off (it refuses stations the
   shares would refuse); a cascade without a field is a RangeError.
-
-- `update`'s `trial` (default all off): the trial looks of
-  `globe-cloud-trial.ts`. `tall` raises the deck and marches 12 steps; `ice`
-  replaces the high layer's march by one sheet and draws its streaks' texture
-  the first time. RangeError for a share outside 0..1.
 
 ## The march (twin of the slab's, on a sphere)
 
@@ -89,9 +85,13 @@ radiusM }` from its state, the centre null on the camera, where its flat
   optical depth, and so the cover, unchanged); the secant step; the exact
   optical depth through the height's slope along the ray; the sun's depth
   through the column above both ends; the light integrated in closed form.
-- The light at the interval's middle, by that point's own sun: the sun's
-  transmittance from the space pass's table at the deck, the top and the
-  underside as the slab's (`cloudTopRadiance`, `cloudLitRadiance`), the
+- The light is the framework's soft one, the slab's too
+  (`cloud-soft-light.ts`): the columns toward the sun and the hollow are read
+  with this pass's own field and flat deck (`atmSoftColumn`), where the ray
+  enters a cloud. With `soft: false` it is the flat top's (`cloudTopRadiance`,
+  `cloudLitRadiance`). Both take the sun at the interval's middle, by that
+  point's own sun: the sun's
+  transmittance from the space pass's table at the deck, the
   zenith ambient from `ZENITH_TABLE` (`globe-cloud-shell-light.ts`) by the
   sun's cosine. The slab's aerial fade (e^(-t / 60 km) a segment) by the
   law's `aerial` share: 1 at the slab's station (measured without it, the
@@ -114,14 +114,14 @@ radiusM }` from its state, the centre null on the camera, where its flat
   anchor) and their cos / sin weights, so the clouds morph at one speed
   from 1,050 km down to the slab's ceiling, where the field is the slab's
   own (its basis copied).
-- The high layer is thin ice: its opacity falls with its density and stops
-  at `CLOUD_HIGH_LAYER.veil`, or it draws flat sheets over the deck below it.
 - The clouds carry the exposure in `uRadiance`.
 - The high layer (off by default): `update`'s `highLayer`
-  `{ on, altitudeKm, cellScale, cover, noiseShare }`; `render` marches it a
-  second time into its own target with the deck, the field (its own basis
+  `{ on, altitudeKm, cellScale, cover, noiseShare, shadow }`; `render` draws it
+  into its own target with the deck, the field (its own basis
   from the carried anchor), the look and the steps swapped
-  (`marchHighLayer`, every swapped uniform put back), drawn also from below
+  (`drawHighLayer`, every swapped uniform put back): one sheet of streaks
+  (`globe-cloud-ice.ts`), nothing until its tile is whole, then faded in; with
+  `soft: false` a march. It is also drawn from below
   (`uBothSides`: a rising ray counts, and a ray that meets the ground first
   ends there; it was drawn through the Earth below the horizon, 0.19 alpha
   there, measured). The composite lays it over the clouds at full strength
@@ -146,7 +146,8 @@ radiusM }` from its state, the centre null on the camera, where its flat
     the slab's per-pixel share took it away below the slab's ceiling: 0.12 of
     the target's points shaded at 5 km, none of them on the screen (measured
     2026-10-14): the shadows seemed to vanish on zooming in.
-  - The high layer's stays in its own target (its march), kept by the
+  - The ice casts none. The high layer's march (`soft: false`) keeps its own in
+    its own target, by the
     march's early exits (a ray from below a deck never crosses it, its
     case seen from the ground).
   - Measured in the targets (the screen's mean moved with the eased
@@ -179,9 +180,9 @@ radiusM }` from its state, the centre null on the camera, where its flat
   the frame target; the under-cloud light's edge at the terminator; no
   depth-aware upsample.
 
-## The high layer's light
+## The high layer's march, to compare
 
-The high layer takes `thinLight`, the brighter of the top's light and the light from under, on both sides: it is thin ice, lit through, and the deck's underside drew it brown on a bright sky.
+With `soft: false` the high layer is a march of flat, translucent columns: its opacity falls with its density and stops at `CLOUD_HIGH_LAYER.veil`, or it draws flat sheets over the deck below it. It takes `thinLight`, the brighter of the top's light and the light from under, on both sides: it is thin ice, lit through, and the deck's underside drew it brown on a bright sky.
 
 ## Tests
 
@@ -193,7 +194,9 @@ The high layer takes `thinLight`, the brighter of the top's light and the light 
   composite alone before the fade-in; the law's deck, march and look and
   the aerial fade as the slab's share cubed; the sky's basis copied for
   the slab's own field and the carried anchor for a scaled one; the
-  shadow pass and its switches reset; the high layer's swap and every
+  shadow pass and its switches reset; the soft light's chunk and its place in the
+  march; the ice only once its tile is whole, and no tile without it; the high
+  layer's swap and every
   swapped uniform put back; the composite's slab weight only with a
   texture and the flat deck's ease; the scene depth only while fresh; the
   shared uniforms by identity; the resolution's refusals and target size;

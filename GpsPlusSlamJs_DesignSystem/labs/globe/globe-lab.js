@@ -633,15 +633,10 @@ const PARAMS = {
   cloudHighCell: { fallback: CLOUD_HIGH_LAYER.cellScale, min: 1, max: 16 },
   cloudHighCover: { fallback: CLOUD_HIGH_LAYER.cover, min: 0, max: 1.5 },
   cloudHighShare: { fallback: CLOUD_HIGH_LAYER.noiseShare, min: 0.05, max: 1 },
-  // Four trial looks of the volume clouds (`/globe/globe-cloud-trial.js`),
-  // off by default, each 0 to 1: the clouds toward the sun shade a cloud;
-  // the light scattered many times; rounded heaps
-  // up to about 2 km high in place of the thin sheet; the high layer (`cloudHigh`) as streaks.
-  // The first three keep the slab out above 10 km.
-  cloudSunSide: { fallback: 0, min: 0, max: 1 },
-  cloudScatter: { fallback: 0, min: 0, max: 1 },
-  cloudTall: { fallback: 0, min: 0, max: 1 },
-  cloudIce: { fallback: 0, min: 0, max: 1 },
+  // The clouds' light and high layer: 1 (the default) the soft light and the
+  // high layer as streaks of ice, 0 the flat top's light and the high layer
+  // as a march, to compare.
+  cloudSoft: { fallback: 1, min: 0, max: 1 },
   // The shell's deck flat where the slab draws (round-5 C4; 0 the sphere's
   // everywhere, for the A/B and the smoke's control).
   cloudShellFlat: { fallback: 1, min: 0, max: 1 },
@@ -2402,6 +2397,7 @@ async function start() {
     const {
       flat,
       flatShadow,
+      lowSun,
       shadow: shellShadow,
     } = clouds.plan(params, {
       cameraAltM,
@@ -2412,6 +2408,7 @@ async function start() {
       reliefMount?.shareClouds(params.cloudShell === 1, flat) ?? 0;
     if (!reliefMount) globe.setCloudShellShare(0, flat);
     cloudFlatShare = flat;
+    globe.surfaceUniforms.uCloudLowSun.value = lowSun;
     if (cloudShellHidden) globe.cloudShell.mesh.visible = false;
     // The shell's soft shadow, unless the volume's is chosen (C3).
     globe.surfaceUniforms.uCloudShadow.value =

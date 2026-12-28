@@ -31,9 +31,9 @@
     heavy clouds off, so a share below 1 there thins only the volumes. Without the option 1. A
     share that is not a number in 0..1 is a RangeError from `step`, before
     anything of that frame is written.
-    `GlobeViewCloudsOptions.trial` (names with commas, as a link has them):
-    the trial looks of `globe-cloud-trial.ts`; without it, null or with
-    unknown names today's clouds.
+    `GlobeViewCloudsOptions.before` (default false): the look to compare with,
+    the flat top's light and the high layer as a march, in place of the soft
+    light and the streaks of ice.
     `GlobeViewCloudsOptions.extra` (a function, asked
     each frame) names what else stands on the ground (the Tour Viewer's
     city root): drawn into the depth with the relief, so the clouds' rays
@@ -47,7 +47,8 @@
     - `step({ observerKm, shareClouds })`: the cloud shell's height, who
       draws the clouds at the camera's altitude (`globe-cloud-step.ts`),
       the shell's share from the page (`shareClouds(flat)`, the relief
-      mount's), the ground's soft shadow, then both volumes' update.
+      mount's), the ground's soft shadow, the low sun's lift
+      on the flat clouds (`uCloudLowSun`), then both volumes' update.
     - `render({ weight })`: begins the scene depth's frame; the relief's
       depth while the ground sky shows (`weight > 0`), with the clouds
       off only in the hand-over (`weight < 1`, where the fading veil still

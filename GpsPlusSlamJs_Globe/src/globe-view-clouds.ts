@@ -38,7 +38,6 @@ import {
   createGlobeCloudVolume,
   type GlobeCloudVolume,
 } from "./globe-cloud-volume-pass.js";
-import { cloudTrialFromNames } from "./globe-cloud-trial.js";
 import type { GlobeAtmosphere } from "./globe-atmosphere.js";
 import type { GlobeGroundSky } from "./globe-ground-sky.js";
 import {
@@ -101,6 +100,8 @@ export const GLOBE_VIEW_CLOUDS = Object.freeze({
   cloudShadow: 0.6,
   /** How much of the slab's flat deck the shell takes (the lab's). */
   cloudShellFlat: 1,
+  /** The soft light and the high layer as ice. */
+  cloudSoft: 1,
 } as const satisfies GlobeViewCloudKnobs);
 
 /** What the clouds read and write of the view (a `GlobeView` is one). */
@@ -261,10 +262,10 @@ export interface GlobeViewCloudsOptions {
    */
   readonly extra?: () => readonly THREE.Object3D[];
   /**
-   * The trial looks by name, with commas, as a page's link has them
-   * (`cloudTrialFromNames`). Absent, null or unknown names: today's clouds.
+   * The look to compare with: the flat top's light and the high layer as a
+   * march, in place of the soft light and the ice. Absent: false.
    */
-  readonly trial?: string | null;
+  readonly before?: boolean;
 }
 
 /**
@@ -273,16 +274,11 @@ export interface GlobeViewCloudsOptions {
  */
 function knobsWith({
   shadow,
-  trial,
+  before = false,
 }: GlobeViewCloudsOptions): GlobeViewCloudKnobs {
-  const looks = cloudTrialFromNames(trial ?? null);
-  const base: GlobeViewCloudKnobs = Object.freeze({
-    ...GLOBE_VIEW_CLOUDS,
-    cloudSunSide: looks.sunSide,
-    cloudScatter: looks.scatter,
-    cloudTall: looks.tall,
-    cloudIce: looks.ice,
-  });
+  const base: GlobeViewCloudKnobs = before
+    ? Object.freeze({ ...GLOBE_VIEW_CLOUDS, cloudSoft: 0 })
+    : GLOBE_VIEW_CLOUDS;
   if (shadow === undefined) return base;
   if (!(shadow >= 0 && shadow <= 1)) {
     throw new RangeError(`the clouds' shadow must be in 0..1, got ${shadow}`);
@@ -350,6 +346,7 @@ export function createGlobeViewClouds(
       const target = view.frameTarget();
       const plan = clouds.plan(now, { cameraAltM, framed: target !== null });
       const shellShare = shareClouds(plan.flat);
+      globe.surfaceUniforms.uCloudLowSun.value = plan.lowSun;
       globe.surfaceUniforms.uCloudShadow.value =
         now.cloudShadow * shellShare * plan.flatShadow * plan.shadow.mapFactor;
       last = {

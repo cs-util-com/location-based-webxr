@@ -295,12 +295,9 @@ Read-only link keys, read once at boot and never written back:
   warm and show as clear, and cold snow and ice can show as cloud. A failed
   or slow fetch keeps the fixed map, with one console warning. Without the
   key nothing is requested.
-- `cloudtry=<names>` (a trial) draws the globe's volume clouds in another look,
-  names with commas: `tall` rounded heaps up to about 2 km high, `sunside` the
-  clouds toward the sun shade a cloud, `scatter` softer light inside a cloud,
-  `ice` the thin high clouds as streaks. `cloudtry=tall,sunside,scatter` belong
-  together. Without the key, today's clouds. The far clouds above about
-  1,000 km are the same with it. Not measured on a phone.
+- `clouds3d=before` draws the globe's volume clouds in the look before the soft
+  light and the streaks of ice, to compare the two on one device. Without the
+  key, or with another value, the clouds are the ones everybody gets.
 - `zoomrun=<seconds>` (20 to 600, without `orbit`) drives the
   camera out to the whole Earth and back, hands off, from the globe's first
   picture on; with `perf=1` the log

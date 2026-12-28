@@ -37,7 +37,7 @@ describe("readGlobeSwitch", () => {
       dust: 1,
       osmGain: GLOBE_SWITCH.osmGain.fallback,
       osmGainMode: "flat",
-      cloudTry: null,
+      cloudsBefore: false,
       cloudShadow: GLOBE_SWITCH.cloudShadow.fallback,
       cloudWind: GLOBE_SWITCH.cloudWind.fallback,
       buildings: 1,
@@ -55,6 +55,17 @@ describe("readGlobeSwitch", () => {
   it("reads an old link's clouds switch as nothing", () => {
     for (const value of ["new", "old", "", "nope"]) {
       expect(readGlobeSwitch(`?clouds=${value}`)).toEqual(readGlobeSwitch(""));
+    }
+  });
+
+  // Why: the key is for a side by side on one device; a mistyped value must
+  // show the clouds everybody gets, not the look before.
+  it("takes the clouds' look before only from its one value", () => {
+    expect(readGlobeSwitch("?clouds3d=before").cloudsBefore).toBe(true);
+    for (const value of ["", "1", "after", "Before"]) {
+      expect(readGlobeSwitch(`?clouds3d=${value}`)).toEqual(
+        readGlobeSwitch(""),
+      );
     }
   });
 

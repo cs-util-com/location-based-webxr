@@ -21,11 +21,13 @@ import { describe, expect, it } from "vitest";
 
 import { CLOUD_SLAB } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-slab";
 import { EARTH_ATMOSPHERE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
+import { CLOUD_SOFT_LIGHT_GLSL } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-soft-light";
 import {
   CLOUD_LIVE_NOISE,
   cloudLiveBasis,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-live-noise";
 
+import { iceBakeStrips } from "./globe-cloud-ice.js";
 import { ZENITH_TABLE } from "./globe-cloud-shell-light.js";
 import {
   CLOUD_HIGH_LAYER,
@@ -44,7 +46,7 @@ type Uniforms = Record<string, THREE.IUniform>;
 
 /** One draw: which material, into which target, its uniforms then. */
 interface Draw {
-  kind: "march" | "composite";
+  kind: "march" | "composite" | "ice";
   into: THREE.WebGLRenderTarget | null;
   uniforms: Uniforms;
   fragmentShader: string;
@@ -63,10 +65,7 @@ const MARCH_KEYS = [
   "uFlatten",
   "uAerial",
   "uSteps",
-  "uSunSide",
-  "uScatter",
-  "uTall",
-  "uIce",
+  "uSoft",
 ] as const;
 const COMPOSITE_KEYS = [
   "uShellWeight",
@@ -115,7 +114,12 @@ const fakeRenderer = () => {
       const mesh = scene.children[0] as THREE.Mesh;
       const material = mesh.material as THREE.ShaderMaterial;
       const uniforms: Uniforms = material.uniforms;
-      const kind = "tShell" in uniforms ? "composite" : "march";
+      const kind =
+        "tShell" in uniforms
+          ? "composite"
+          : "uSoft" in uniforms
+            ? "march"
+            : "ice";
       const keys = kind === "march" ? MARCH_KEYS : COMPOSITE_KEYS;
       const snapshot: Record<string, unknown> = {};
       for (const k of keys) snapshot[k] = uniforms[k]?.value;
@@ -167,7 +171,13 @@ const fakeDepth = (fresh: boolean) =>
 
 const lut = new THREE.Texture();
 
-const setUp = (options: { lutReady?: boolean; depthFresh?: boolean } = {}) => {
+const setUp = (
+  options: {
+    lutReady?: boolean;
+    depthFresh?: boolean;
+    now?: () => number;
+  } = {},
+) => {
   const { renderer, log, draws } = fakeRenderer();
   const sky = createGlobeGroundSky(renderer);
   const groundSky = sky.atmosphere;
@@ -187,6 +197,7 @@ const setUp = (options: { lutReady?: boolean; depthFresh?: boolean } = {}) => {
       transmittance: () => (options.lutReady === false ? null : lut),
     },
     sceneDepth,
+    ...(options.now ? { now: options.now } : {}),
   });
   return { shell, log, draws, groundSky, surfaceUniforms, sceneDepth };
 };
@@ -493,6 +504,8 @@ describe("createGlobeCloudShellVolume", () => {
       frameAt({
         altitudeKm: 300,
         highLayer: { on: true, cover: 0.5, shadow: 0.2 },
+        // The look to compare with: the ice has its own test.
+        soft: false,
       }),
     );
     shell.render(camera(), renderOptions);
@@ -750,35 +763,66 @@ describe("createGlobeCloudShellVolume", () => {
     expect(shell.alphaGrid(3, 1, "shadow")).toEqual([0, 0, 0]);
   });
 
-  // WHY: every page draws this pass, so a trial that leaks into a frame that
-  // asked for none, or into the high layer's march, changes everyone's clouds.
-  it("draws the trial looks only when asked, and never in the high layer's march", () => {
+  // WHY: the ice's tile takes a few frames. A sheet drawn before it is whole
+  // would show half a tile, and one that came in at once would pop; meanwhile
+  // the layer's target must be clear, or the composite shows an old frame.
+  it("draws the high layer as ice only once its tile is whole, coming in from nothing", () => {
+    let nowMs = 0;
+    const { shell, draws, log } = setUp({ now: () => (nowMs += 16) });
+    shell.setEnabled(true);
+    shell.update(
+      frameAt({ altitudeKm: 300, highLayer: { on: true, shadow: 0.2 } }),
+    );
+    const frame = () => {
+      draws.length = 0;
+      log.length = 0;
+      shell.render(camera(), renderOptions);
+      const ice = draws.filter((d) => d.kind === "ice");
+      const sheet = draws.find((d) => d.snapshot.uBothSides === 1);
+      return {
+        ice: ice.length,
+        sheet,
+        share: draws[0]?.uniforms.uIceIn?.value as number,
+        clears: log.filter((l) => l === "clear true false false").length,
+      };
+    };
+    for (const _ of iceBakeStrips()) {
+      expect(frame()).toMatchObject({ ice: 1, sheet: undefined, clears: 2 });
+    }
+    const first = frame();
+    expect(first).toMatchObject({ ice: 0, clears: 2 });
+    expect(first.sheet?.snapshot).toMatchObject({ uSoft: 1, uShadow: 0 });
+    expect(first.sheet?.uniforms.uIceIn?.value).toBeLessThan(0.1);
+  });
+
+  it("draws no tile while the high layer is off or a march", () => {
+    for (const over of [{}, { highLayer: { on: true }, soft: false }]) {
+      const { shell, draws } = setUp();
+      shell.setEnabled(true);
+      shell.update(frameAt({ altitudeKm: 300, ...over }));
+      shell.render(camera(), renderOptions);
+      expect(draws.filter((d) => d.kind === "ice")).toEqual([]);
+    }
+  });
+
+  // WHY: the shell and the slab are mixed over a band of heights; the same
+  // chunk in both is what keeps the light the same there. Each takes its own
+  // column, so the wiring in the shader's text is pinned.
+  it("lights the clouds by the framework's soft light, read where a ray enters", () => {
     const { shell, draws } = setUp();
     shell.setEnabled(true);
-    const plain = { uSunSide: 0, uScatter: 0, uTall: 0, uIce: 0 };
-    const all = { sunSide: 1, scatter: 1, tall: 1, ice: 1 };
-    const marches = (trial?: typeof all) => {
-      draws.length = 0;
-      shell.update(
-        frameAt({ highLayer: { on: true }, ...(trial ? { trial } : {}) }),
-      );
-      shell.render(camera(), renderOptions);
-      // The streaks' one-time drawing has none of the march's uniforms.
-      return draws
-        .filter((d) => d.kind === "march" && "uSteps" in d.uniforms)
-        .map((d) => d.snapshot);
-    };
-    const [deckBefore, highBefore] = marches();
-    expect(deckBefore).toMatchObject(plain);
-    expect(highBefore).toMatchObject(plain);
-    const [deck, high] = marches(all);
-    expect(deck).toMatchObject({ uSunSide: 1, uScatter: 1, uTall: 1, uIce: 0 });
-    expect(deck?.uDeckTopKm).toBeGreaterThan(Number(deckBefore?.uDeckTopKm));
-    expect(high).toMatchObject({ ...plain, uIce: 1 });
-    expect(marches()).toEqual([deckBefore, highBefore]);
-    expect(() => shell.update(frameAt({ trial: { ...all, tall: 2 } }))).toThrow(
-      RangeError,
-    );
+    shell.update(frameAt());
+    shell.render(camera(), renderOptions);
+    const { fragmentShader } = drawAt(draws, 0);
+    expect(fragmentShader).toContain(CLOUD_SOFT_LIGHT_GLSL);
+    for (const line of [
+      "if ( entries == 0 || ( fa > 0.0 && entries < ATM_SOFT_ENTRIES ) ) {",
+      "side = atmSoftSunDepth( lit, uSun, h0, mu, deck, uThickness, t0 * uPixelAngle, thLit );",
+      "atmSoftLit( softSun, zenith * SHELL_SKY_AMBIENT, side, column, mu, cosToSun, hollow, over, under );",
+      "( over - under ) * shellInStepLight( tau, sunA, sunB )",
+    ]) {
+      expect(fragmentShader).toContain(line);
+    }
   });
 
   it("toggles idempotently and disposes its targets and materials", () => {

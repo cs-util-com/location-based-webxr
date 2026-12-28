@@ -118,9 +118,9 @@
 - `distanceToWriteM(viewM, linkM | undefined): number` - what `cdist` becomes
   meanwhile: the link's distance while the camera still waits to go there, so
   a link copied during the load keeps its view.
-- `cloudTryAtBoot(search): string | null` - `cloudtry`, the trial looks of the
-  globe's volume clouds as the link names them; null without the key. Read once
-  by `main.ts`, never written.
+- `cloudsBeforeAtBoot(search): boolean` - `clouds3d=before`, the globe's volume
+  clouds in the look before the soft light and the ice, to compare; only that
+  exact value.
 - `liveCloudsAtBoot(search): boolean` - `clouds=live`, the globe's clouds from
   today's satellite picture; only the exact value `live`, anything else is
   off (no request).

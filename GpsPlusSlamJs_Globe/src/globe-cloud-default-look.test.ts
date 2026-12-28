@@ -18,6 +18,7 @@ import { WGS84_ELLIPSOID } from "3d-tiles-renderer";
 import { describe, expect, it } from "vitest";
 
 import { createGlobeCloudShellVolume } from "./globe-cloud-shell-volume-pass.js";
+import { CLOUD_ICE, iceBakeStrips } from "./globe-cloud-ice.js";
 import { createGlobeGroundSky } from "./globe-ground-sky.js";
 import type { GlobeSceneDepth } from "./globe-scene-depth.js";
 import {
@@ -42,6 +43,7 @@ const MARCH_KEYS = [
   "uOctaves",
   "uCells",
   "uFieldWeights",
+  "uSoft",
 ] as const;
 
 /** The composite's uniforms that weigh the default clouds. */
@@ -104,6 +106,8 @@ function recordingRenderer() {
     render: (scene: THREE.Scene) => {
       const mesh = scene.children[0] as THREE.Mesh;
       const { uniforms } = mesh.material as THREE.ShaderMaterial;
+      // The ice's tile is drawn in the first frames, not each.
+      if (!("tShell" in uniforms || "uSoft" in uniforms)) return;
       const kind = "tShell" in uniforms ? "composite" : "march";
       const keys = kind === "march" ? MARCH_KEYS : COMPOSITE_KEYS;
       draws.push({
@@ -138,6 +142,7 @@ function viewAt(altitudeKm: number) {
       },
       surfaceUniforms: {
         uCloudShadow: { value: 0 },
+        uCloudLowSun: { value: 0 },
         uSunEcef: { value: new THREE.Vector3(1, 0, 0) },
       },
       tiles: { ellipsoid: WGS84_ELLIPSOID, group: new THREE.Group() },
@@ -164,6 +169,7 @@ function recordingSlab() {
     setShadow: (on: boolean) => told.push({ shadow: on }),
     setNoise: (mode: string) => told.push({ noise: mode }),
     setFineGain: (gain: number) => told.push({ fineGain: gain }),
+    setSoftLight: (soft: boolean) => told.push({ soft }),
     update(frame: Record<string, unknown>) {
       const { view: _view, ...rest } = frame;
       told.push({ update: settle(rest) });
@@ -196,9 +202,13 @@ const sceneDepth = {
   dispose: () => undefined,
 } as unknown as GlobeSceneDepth;
 
-/** One frame of the default clouds at `altitudeKm`, everything recorded. */
-function frameAt(altitudeKm: number) {
+/**
+ * One frame of the default clouds (or of the look before, to compare) at
+ * `altitudeKm` once the ice is in, everything recorded.
+ */
+function frameAt(altitudeKm: number, before = false) {
   const { renderer, draws } = recordingRenderer();
+  let nowMs = 0;
   const sky = createGlobeGroundSky(renderer);
   if (sky.atmosphere === null) throw new Error("the fake renderer has floats");
   const shellVolume = createGlobeCloudShellVolume(renderer, {
@@ -212,17 +222,29 @@ function frameAt(altitudeKm: number) {
     groundSky: sky.atmosphere,
     atmosphere: { transmittance: () => new THREE.Texture() },
     sceneDepth,
+    now: () => (nowMs += CLOUD_ICE.frameMs),
   });
   const { slab, told } = recordingSlab();
   const view = viewAt(altitudeKm);
-  const clouds = createGlobeViewClouds(view, {
-    sceneDepth,
-    cloudVolume: slab,
-    shellVolume,
-  } as unknown as CloudsParts);
+  const clouds = createGlobeViewClouds(
+    view,
+    {
+      sceneDepth,
+      cloudVolume: slab,
+      shellVolume,
+    } as unknown as CloudsParts,
+    { before },
+  );
   clouds.patch({ group: new THREE.Group(), addEventListener() {} });
-  clouds.step({ observerKm: altitudeKm, shareClouds: () => 1 });
-  clouds.render({ weight: altitudeKm < 80 ? 1 : 0 });
+  const frame = () => {
+    told.length = 0;
+    draws.length = 0;
+    clouds.step({ observerKm: altitudeKm, shareClouds: () => 1 });
+    clouds.render({ weight: altitudeKm < 80 ? 1 : 0 });
+  };
+  const frames =
+    1 + iceBakeStrips().length + CLOUD_ICE.fadeMs / CLOUD_ICE.frameMs;
+  for (let i = 0; i < frames; i++) frame();
   const { law, deckKm, high } = shellVolume.state();
   return {
     state: settle(clouds.state()),
@@ -245,4 +267,27 @@ describe("the default clouds of a globe view", () => {
       expect(frameAt(altitudeKm)).toMatchSnapshot();
     },
   );
+
+  // Why: the look to compare with is only worth its key while it is what the
+  // clouds were: the same decks, fields and shares, the high layer marched
+  // with its shadow, and both layers told to take the flat top's light.
+  it("draws the look before by the light and the high layer alone", () => {
+    const now = frameAt(20);
+    const before = frameAt(20, true);
+    const without = (f: ReturnType<typeof frameAt>) => ({
+      ...f,
+      slab: f.slab.filter((told) => !("soft" in told)),
+      draws: f.draws.map((d) => ({
+        ...d,
+        uniforms: { ...d.uniforms, uSoft: 0, uShadow: 0 },
+      })),
+    });
+    expect(without(before)).toEqual(without(now));
+    expect(before.slab).toContainEqual({ soft: false });
+    expect(now.slab).toContainEqual({ soft: true });
+    const high = (f: ReturnType<typeof frameAt>) =>
+      f.draws.find((d) => d.uniforms["uBothSides"] === 1)?.uniforms;
+    expect(high(before)).toMatchObject({ uSoft: 0, uShadow: 0.5 });
+    expect(high(now)).toMatchObject({ uSoft: 1, uShadow: 0 });
+  });
 });

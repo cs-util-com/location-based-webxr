@@ -30,25 +30,27 @@ result, and calls `updateVolumes` after the sky's step as before.
 - `createGlobeCloudStep({ cloudVolume, shellVolume })` (either null where
   the page has none) returns a `GlobeCloudStep`:
   - `plan(p, { cameraAltM, framed })` -> `{ shellOn, flat, flatShadow,
-shares, shadow }`. The shell draws only with the slab on
+lowSun, shares, shadow }`. The shell draws only with the slab on
     (`cloudVolume > 0` and a slab), `cloudShellVolume=1`,
     `cloudNoise=live` and a frame; `shares` from
     `cloudShellVolumeShares` at the camera (null when the shell does not
     draw or the altitude is unknown), the top from the stations so the
     shares never refuse the knobs; `flat` / `flatShadow` from
     `flatCloudShare` (1 / 1 with `cloudFlat` off or no altitude; the
-    flat layer's own band only with the shell). The shares and shadows
+    flat layer's own band only with the shell); `lowSun` the low sun's lift on
+    the flat layer (`cloudLowSunShare`), 0 unless a soft-lit shell takes the
+    clouds over. The shares and shadows
     are kept for the update and the drawing.
   - `updateVolumes(p, { observerKm, cameraAltM, target, view, deck })`:
-    the slab's switches (on, shadow, noise, fine gain), its update (the
+    the slab's switches (on, shadow, noise, fine gain, soft light), its update (the
     disc ahead along the view for `cloudVolume=2`, on the camera for 1;
     `mixed` while the shell draws) and the deck's hole (only for 1); then
     the shell's on (while it has shares), resolution and frame (the law's
     stations, the cascade at the camera's height, the high layer's knobs,
-    the shell's shadow).
-    The knobs `cloudSunSide`, `cloudScatter`, `cloudTall` and `cloudIce`
-    (absent: 0) are handed to the shell as its `trial`; the first three also
-    lower the slab's ceiling to `CLOUD_TRIAL_SLAB` in the plan and here.
+    the shell's shadow, `soft`).
+    The knob `cloudSoft` (absent or 1: the soft light on both layers and the
+    high layer as ice; 0: the flat top's light and the high layer as a march, to
+    compare) reaches both layers alike.
   - `render(camera, { relief, extra, worldFromEcef, sunEcef,
 sunIntensity, sceneDepthWeight, flatten })`: the slab over the Earth
     (its own composite unless the shell mixes it), then the shell with

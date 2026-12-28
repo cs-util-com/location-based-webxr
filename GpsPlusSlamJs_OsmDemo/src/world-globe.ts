@@ -142,8 +142,8 @@ export interface WorldGlobeOptions {
   readonly groundBase: GroundBase;
   /** Today's satellite clouds (`clouds=live`); without, none are fetched. */
   readonly liveClouds?: boolean;
-  /** The trial looks of the clouds (`cloudtry=`); without, today's. */
-  readonly cloudTry?: string | null;
+  /** The clouds' look before, to compare (`clouds3d=before`). */
+  readonly cloudsBefore?: boolean;
   /** The browser was told to save data: the live picture comes at half size. */
   readonly savesData?: boolean;
 }
@@ -393,7 +393,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
         shadow: CLOUD_SHADOW,
-        trial: options.cloudTry ?? null,
+        before: options.cloudsBefore === true,
         coverShare: () => cloudCoverShareAt(altitudeM),
         extra: () => (nearDrawn() && !nearLast ? [blockers.root] : []),
       }),

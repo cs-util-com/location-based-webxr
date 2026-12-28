@@ -890,13 +890,12 @@ export function liveCloudsAtBoot(search: string): boolean {
 }
 
 /**
- * `cloudtry=<names>`: trial looks of the globe's volume clouds, names with
- * commas (`sunside`, `scatter`, `tall`, `ice`). The text as the link has it,
- * since the globe that knows the names loads later; null without the key.
- * Read once by `main.ts`, never written.
+ * `clouds3d=before`: the globe's volume clouds in the look before the soft
+ * light and the streaks of ice, to compare the two. Only that value; read
+ * once by `main.ts`, never written.
  */
-export function cloudTryAtBoot(search: string): string | null {
-  return new URLSearchParams(search).get("cloudtry");
+export function cloudsBeforeAtBoot(search: string): boolean {
+  return new URLSearchParams(search).get("clouds3d") === "before";
 }
 
 /** The lengths of the run out to the whole Earth, in seconds. */

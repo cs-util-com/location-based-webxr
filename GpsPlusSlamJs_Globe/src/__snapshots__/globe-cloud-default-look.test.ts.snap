@@ -27,6 +27,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 3 
         "uShadow": 0,
         "uShadowPass": 0,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 8,
         "uThickness": 1,
       },
@@ -54,6 +55,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 3 
         "uShadow": 0.5,
         "uShadowPass": 1,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 8,
         "uThickness": 1,
       },
@@ -78,9 +80,10 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 3 
         "uFlatten": 0,
         "uNoiseShare": 0.3,
         "uOctaves": 5,
-        "uShadow": 0.5,
+        "uShadow": 0,
         "uShadowPass": 0,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 8,
         "uThickness": 1,
       },
@@ -98,7 +101,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 3 
     },
   ],
   "shell": {
-    "drawn": 1,
+    "drawn": 43,
     "share": 1,
     "slabWeight": 1,
     "weight": 0,
@@ -142,6 +145,9 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 3 
     },
     {
       "fineGain": 0.5,
+    },
+    {
+      "soft": true,
     },
     {
       "update": {
@@ -203,6 +209,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 20
         "uShadow": 0,
         "uShadowPass": 0,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 8,
         "uThickness": 1,
       },
@@ -230,6 +237,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 20
         "uShadow": 0.5,
         "uShadowPass": 1,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 8,
         "uThickness": 1,
       },
@@ -254,9 +262,10 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 20
         "uFlatten": 0,
         "uNoiseShare": 0.3,
         "uOctaves": 5,
-        "uShadow": 0.5,
+        "uShadow": 0,
         "uShadowPass": 0,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 8,
         "uThickness": 1,
       },
@@ -274,7 +283,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 20
     },
   ],
   "shell": {
-    "drawn": 1,
+    "drawn": 43,
     "share": 1,
     "slabWeight": 0.896,
     "weight": 0.104,
@@ -318,6 +327,9 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 20
     },
     {
       "fineGain": 0.5,
+    },
+    {
+      "soft": true,
     },
     {
       "update": {
@@ -379,6 +391,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 60
         "uShadow": 0,
         "uShadowPass": 0,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 8,
         "uThickness": 1.158426412,
       },
@@ -406,6 +419,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 60
         "uShadow": 0.5,
         "uShadowPass": 1,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 8,
         "uThickness": 1.158426412,
       },
@@ -430,9 +444,10 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 60
         "uFlatten": 0,
         "uNoiseShare": 0.3,
         "uOctaves": 4.841573588,
-        "uShadow": 0.5,
+        "uShadow": 0,
         "uShadowPass": 0,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 8,
         "uThickness": 1,
       },
@@ -450,7 +465,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 60
     },
   ],
   "shell": {
-    "drawn": 1,
+    "drawn": 43,
     "share": 1,
     "slabWeight": 0,
     "weight": 1,
@@ -494,6 +509,9 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 60
     },
     {
       "fineGain": 0.5,
+    },
+    {
+      "soft": true,
     },
     {
       "update": {
@@ -555,6 +573,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 12
         "uShadow": 0,
         "uShadowPass": 0,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 6,
         "uThickness": 1.761731276,
       },
@@ -582,6 +601,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 12
         "uShadow": 0.5,
         "uShadowPass": 1,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 6,
         "uThickness": 1.761731276,
       },
@@ -606,9 +626,10 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 12
         "uFlatten": 0,
         "uNoiseShare": 0.3,
         "uOctaves": 4.238268724,
-        "uShadow": 0.5,
+        "uShadow": 0,
         "uShadowPass": 0,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 6,
         "uThickness": 1,
       },
@@ -626,7 +647,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 12
     },
   ],
   "shell": {
-    "drawn": 1,
+    "drawn": 43,
     "share": 1,
     "slabWeight": 0,
     "weight": 1,
@@ -670,6 +691,9 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 12
     },
     {
       "fineGain": 0.5,
+    },
+    {
+      "soft": true,
     },
     {
       "update": {
@@ -731,6 +755,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 40
         "uShadow": 0,
         "uShadowPass": 0,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 5,
         "uThickness": 3,
       },
@@ -758,6 +783,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 40
         "uShadow": 0.5,
         "uShadowPass": 1,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 5,
         "uThickness": 3,
       },
@@ -782,9 +808,10 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 40
         "uFlatten": 0,
         "uNoiseShare": 0.3,
         "uOctaves": 3.5,
-        "uShadow": 0.5,
+        "uShadow": 0,
         "uShadowPass": 0,
         "uShellIn": 1,
+        "uSoft": 1,
         "uSteps": 5,
         "uThickness": 1,
       },
@@ -802,7 +829,7 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 40
     },
   ],
   "shell": {
-    "drawn": 1,
+    "drawn": 43,
     "share": 1,
     "slabWeight": 0,
     "weight": 1,
@@ -846,6 +873,9 @@ exports[`the default clouds of a globe view > draws the slab and the shell at 40
     },
     {
       "fineGain": 0.5,
+    },
+    {
+      "soft": true,
     },
     {
       "update": {

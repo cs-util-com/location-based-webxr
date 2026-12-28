@@ -16,8 +16,8 @@ the globe is wanted or a link will want it for certain.
   relief's memory), the ground's base colour (`groundBase`) and today's
   satellite clouds (`liveClouds`, `clouds=live`: the globe fetches the picture
   once per page; its credit joins `credits` with the switch; with `savesData`,
-  the browser's data saver, at half size), and the clouds' trial looks
-  (`cloudTry`, `cloudtry=`; none without it).
+  the browser's data saver, at half size), and the clouds' look before
+  (`cloudsBefore`, `clouds3d=before`, to compare).
 - `WorldGlobe`: `frame(distanceM, shown, level)` (`WorldLevel`: without heights,
   with the land, with the city), `loaded()` (the globe's coarsest pictures cover
   the view; the terrain under the place is there and at rest; it is drawn

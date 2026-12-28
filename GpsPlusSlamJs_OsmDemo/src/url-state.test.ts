@@ -47,7 +47,7 @@ import {
   orbitSecondsAtBoot,
   worldShownAtBoot,
   liveCloudsAtBoot,
-  cloudTryAtBoot,
+  cloudsBeforeAtBoot,
   zoomRunSecondsAtBoot,
   parseCameraAngles,
   parseCameraTarget,
@@ -1120,12 +1120,14 @@ describe("the live clouds' boot key (read-only, clouds)", () => {
   });
 });
 
-describe("the clouds' trial key (read-only, cloudtry)", () => {
-  // WHY: a link without the key must hand the globe nothing, or a look under
-  // trial becomes everyone's.
-  it("hands on what the link says, and null without it", () => {
-    expect(cloudTryAtBoot("?cloudtry=tall,ice")).toBe("tall,ice");
-    expect(cloudTryAtBoot("?clouds=live")).toBeNull();
+describe("the clouds' comparing key (read-only, clouds3d)", () => {
+  // WHY: the key is for a side by side on a phone. Any other text must draw
+  // the clouds everybody gets, or a mistyped link judges the wrong look.
+  it("asks for the look before only with its one value", () => {
+    expect(cloudsBeforeAtBoot("?clouds3d=before")).toBe(true);
+    for (const search of ["", "?clouds3d", "?clouds3d=1", "?clouds=live"]) {
+      expect(cloudsBeforeAtBoot(search)).toBe(false);
+    }
   });
 });
 
