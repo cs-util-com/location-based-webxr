@@ -42,7 +42,7 @@ import { gestureAddress } from "./ar-gesture-address.js";
 import layerCss from "./ar-gesture-layer.css?inline";
 import { hasEdit, nextHint, valueText } from "./ar-gesture-words.js";
 import { createArGestureWriter } from "./ar-gesture-write.js";
-import { groundBelow } from "./ar-ground.js";
+import { groundBelow, searchGround } from "./ar-ground.js";
 import { createHeldItem, shapeOf, type StandsAt } from "./ar-held-item.js";
 import { arItemOf, overGround, type ArItem } from "./ar-item.js";
 import type { ItemShape } from "./ar-parts.js";
@@ -52,8 +52,8 @@ import type { ArView } from "./ar-view.js";
 const log = createLogger("ar-gesture-layer");
 
 /** Between gestures the ground under the item is looked for this often (s):
- *  the mesh grows as the phone looks around, and one look costs a few
- *  raycasts. */
+ *  the mesh grows as the phone looks around. One look is up to 16 raycasts
+ *  over the whole mesh, one per frame while the item only rests. */
 const GROUND_EVERY_S = 0.5;
 
 /** The gestures' axes (x east, y up, z south) in the odometry's (x north,
@@ -68,6 +68,11 @@ interface AtHand {
   shape: ItemShape;
   /** When its ground is looked for next, on the layer's clock. */
   groundDueS: number;
+  /** A look that is on, one question per frame. */
+  search: Generator<undefined, number> | null;
+  /** It was moved: its next look is done in one frame, so that the finger
+   *  that comes down next finds the ground there. */
+  moved: boolean;
 }
 
 /** What is drawn into one session's scene. */
@@ -245,7 +250,7 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     const outcome = write(now.id, edit, now.groundY);
     if (outcome === "written") {
       held.leave();
-      now.groundDueS = clockS;
+      now.moved = true;
       now.item = wanted()?.item ?? now.item;
       store.dispatch(creatorSelectionActions.gestureUsed({ kind: edit.kind }));
       return;
@@ -338,15 +343,36 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
   /** The ground under the item, and how far it reaches; never while a finger
    *  is down, so that nothing jumps under it. */
   function lookAround(now: AtHand, from: ArView, last: number | null): void {
-    now.groundY = groundBelow({
-      view: from,
-      foot: now.item.foot,
-      surfaceAt: host.surfaceAt,
-      last,
-      maxLiftM: params.maxLiftM,
-    });
+    const { surfaceAt } = host;
+    const { maxLiftM } = params;
+    const { foot } = now.item;
+    found(now, groundBelow({ view: from, foot, surfaceAt, last, maxLiftM }));
+  }
+
+  function found(now: AtHand, groundY: number): void {
+    now.groundY = groundY;
     now.shape = shapeOf(host.rootOf(now.id), now.item.sizeM);
     now.groundDueS = clockS + GROUND_EVERY_S;
+    now.search = null;
+    now.moved = false;
+  }
+
+  /** The look at the ground of an item no finger is on. */
+  function keepLooking(now: AtHand, from: ArView): void {
+    if (now.moved) {
+      lookAround(now, from, now.groundY);
+      return;
+    }
+    if (now.search === null && clockS < now.groundDueS) return;
+    now.search ??= searchGround({
+      view: () => view ?? from,
+      foot: () => now.item.foot,
+      surfaceAt: host.surfaceAt,
+      last: now.groundY,
+      maxLiftM: params.maxLiftM,
+    });
+    const { done, value } = now.search.next();
+    if (done === true) found(now, value);
   }
 
   function take(
@@ -356,6 +382,7 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     const taken: AtHand = {
       ...{ id, item, groundY: item.foot.y, groundDueS: 0 },
       shape: shapeOf(null, item.sizeM),
+      ...{ search: null, moved: false },
     };
     lookAround(taken, from, null);
     store.dispatch(creatorSelectionActions.fingersReady({ ready: true }));
@@ -412,9 +439,8 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     view = readView(camera, group);
     hand ??= take(next, view);
     hand.item = next.item;
-    if (step.state.ids.length === 0 && clockS >= hand.groundDueS) {
-      lookAround(hand, view, hand.groundY);
-    }
+    if (step.state.ids.length === 0) keepLooking(hand, view);
+    else hand.search = null;
     fingers.flush();
     // The frame's fingers may have let it go.
     if (hand === null) return;

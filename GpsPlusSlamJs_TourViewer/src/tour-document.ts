@@ -980,8 +980,27 @@ function framed(state: TourDocumentState): TourManifest | null {
  *  the station's written items), so its delete needs a tombstone - the
  *  draft and the rebuild know a delete by its tombstone alone. A picture
  *  made from a file carries its file's record as the tour holds it NOW
- *  (`withCurrentImage`). */
-export function documentObjects(state: TourDocumentState): AuthoringObject[] {
+ *  (`withCurrentImage`). The same state answers with the same array
+ *  (`objectLists`). */
+export function documentObjects(
+  state: TourDocumentState,
+): readonly AuthoringObject[] {
+  let objects = objectLists.get(state);
+  if (objects === undefined) {
+    objects = computeObjects(state);
+    objectLists.set(state, objects);
+  }
+  return objects;
+}
+
+/** Each state's objects, computed once: a state never changes, and in AR
+ *  they are asked for several times in every frame. */
+const objectLists = new WeakMap<
+  TourDocumentState,
+  readonly AuthoringObject[]
+>();
+
+function computeObjects(state: TourDocumentState): AuthoringObject[] {
   const base = framed(state);
   if (base === null || state.written === null) return [];
   const inFile = new Set(tourObjects(state.written).map((o) => o.id));

@@ -13,7 +13,7 @@ import {
   Quaternion,
   Vector3,
 } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createHeldItem, shapeOf, type StandsAt } from "./ar-held-item.js";
 
@@ -160,6 +160,18 @@ describe("how far an item reaches", () => {
     const { halfWidthM, heightM } = shapeOf(root, 9);
     expect(halfWidthM).toBeCloseTo(2, 5);
     expect(heightM).toBeCloseTo(6, 5);
+  });
+
+  // Why: it is asked twice a second while an item is selected, and a model's
+  // box is a walk over all of its vertices.
+  it("walks a model's vertices once", () => {
+    const geometry = new BoxGeometry(1, 1, 1);
+    const walks = vi.spyOn(geometry, "computeBoundingBox");
+    const root = new Group();
+    root.add(new Mesh(geometry, new MeshBasicMaterial()));
+    const first = shapeOf(root, 9);
+    expect(shapeOf(root, 9)).toEqual(first);
+    expect(walks).toHaveBeenCalledTimes(1);
   });
 
   it("is a guess from its size while nothing is drawn", () => {

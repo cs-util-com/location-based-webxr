@@ -21,7 +21,7 @@ The layer wires the modules of this folder to the page: `ar-gesture.ts` does the
 - **A gesture is dropped** when the selection changes, the sheet is asked for, the session ends or the edit is refused. The item is then shown where the tour has it, and the fingers still down do nothing more. So it is when a move raises the question about the other station, but there the item stays where the finger left it: the page draws it there until the answer, and anew with it.
 - After a written edit, and while that question is open, the old drawing stays where the finger left it until the page has the new one.
 - What the item does not have (`arItemOf`: `turns`, `sizes`, `lifts`) has no control, no hint and no effect: a twist on an item that cannot turn leaves it still.
-- The ground is looked for when the item is taken, after each edit and every half second between gestures, never while a finger is down.
+- The ground is looked for when the item is taken, after each edit and every half second between gestures, never while a finger is down. The half-second look of a resting item asks the mesh once per frame; a finger that comes down ends it unfinished.
 - One hint at a time, each until its gesture changed an item once on this page.
 - The address may set the gestures' numbers (`ar-gesture-address.ts`).
 - With each gesture's end the recording gets `tourAuthoring/gestureTimed`: how fast the frames came while the item was held. Nothing of it is on the screen.

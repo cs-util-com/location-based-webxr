@@ -448,6 +448,45 @@ describe("the ground", () => {
     page.frame();
     expect(asked).toHaveBeenCalled();
   });
+
+  // Why: one question is a raycast over the whole scanned mesh. All of a
+  // look's in one frame would hold the picture up twice a second for as long
+  // as an item is only selected.
+  it("costs a resting item one question to the mesh per frame, and is still found", () => {
+    const page = setUp();
+    page.stands.get("free-model")!.at[1] = 1;
+    page.take("free-model");
+    page.frame();
+    const asked: number[] = [];
+    // A floor under the odometry's zero, seen by every ray that looks down.
+    let answers = 0;
+    page.page.surfaceAt = ({ x, y }) => {
+      answers += 1;
+      const camera = page.group.children.find(
+        (c) => c instanceof THREE.PerspectiveCamera,
+      ) as THREE.PerspectiveCamera;
+      const far = page.group.worldToLocal(
+        new THREE.Vector3(x, y, 0.5).unproject(camera),
+      );
+      const eye = camera.position;
+      const t = eye.y / (eye.y - far.y);
+      if (t <= 0) return null;
+      const north = eye.x + (far.x - eye.x) * t;
+      const east = eye.z + (far.z - eye.z) * t;
+      return { x: east, y: 0, z: -north, up: 1 };
+    };
+    for (let i = 0; i < 120; i++) {
+      answers = 0;
+      page.frame();
+      asked.push(answers);
+    }
+    expect(Math.max(...asked)).toBe(1);
+    // A look every half second, each of more than one question.
+    expect(asked.reduce((sum, n) => sum + n, 0)).toBeGreaterThan(4);
+    // Lowered by far more than it hangs over the floor, it stops there.
+    page.drag(pair(160), pair(160, 0, 700));
+    expect(page.stands.get("free-model")!.at[1]).toBeCloseTo(0, 2);
+  });
 });
 
 describe("what the creator is told", () => {

@@ -114,7 +114,8 @@ export function shapeOf(root: Object3D | null, sizeM: number): ItemShape {
     root.traverseVisible((node) => {
       const { geometry } = node as Partial<Mesh>;
       if (geometry === undefined) return;
-      geometry.computeBoundingBox();
+      // A walk over every vertex, asked for twice a second.
+      if (geometry.boundingBox === null) geometry.computeBoundingBox();
       if (geometry.boundingBox === null) return;
       box.union(
         geometry.boundingBox
