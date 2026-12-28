@@ -31,7 +31,8 @@ export interface LogLine {
 }
 
 export interface RunLog {
-  /** A line about the page or the device: every run's log opens with it. */
+  /** A line about the page or the device: every run's log holds it, after the
+   *  run's header. */
   fact(text: string): void;
   /** Starts this page's log with this run's header and the shared facts.
    *  The stored logs of other pages stay. */
@@ -44,8 +45,9 @@ export interface RunLog {
   text(): string;
   /** What a page's "Copy log" gives: this page's log once a run has begun,
    *  then each of `kept` under a heading of its own. Null when there is
-   *  neither, so nothing to offer. */
-  copyText(): string | null;
+   *  neither, so nothing to offer. `withoutRun`: this page's lines come along
+   *  before a run too, for a device on which none can begin. */
+  copyText(withoutRun?: boolean): string | null;
   /** All stored logs, as they were then, the last one written first: of
    *  earlier visits and of other tabs. */
   readonly kept: readonly string[];
@@ -174,12 +176,13 @@ export function createRunLog(deps: {
 
   return {
     kept,
-    copyText() {
+    copyText(withoutRun = false) {
       const earlier = kept.map(
         (log, i) =>
           `--- an earlier log, ${String(i + 1)} of ${String(kept.length)} ---\n${log}`,
       );
-      const logs = begun ? [whole(), ...earlier] : earlier;
+      const own = begun || (withoutRun && lines.length > 0);
+      const logs = own ? [whole(), ...earlier] : earlier;
       return logs.length === 0 ? null : logs.join("\n\n");
     },
     fact(text) {
