@@ -50,7 +50,7 @@ export interface PhotoPositionsRequest {
   readonly onAdded: (file: File, fileCount: number) => void;
   /** The zip of `size` bytes is whole, so the browser copy may go. Called at
    *  most once, and never while the zip is in doubt. */
-  readonly release: (size: number) => void;
+  readonly release: (size: number) => Promise<void>;
 }
 
 /** What the page gives every job. */
@@ -72,7 +72,8 @@ export interface PhotoPositionsJob {
   /** Ends the calculation and writes nothing. Without effect once the write
    *  has begun: a write is never cut short. */
   readonly end: () => void;
-  /** Resolves once the job is over; never rejects. */
+  /** Resolves once the job is over, the release of the browser copy included;
+   *  never rejects. */
   readonly settled: Promise<void>;
 }
 
@@ -192,7 +193,7 @@ export function startPhotoPositionsJob(
       // First of all: until then nobody can leave.
       dispatch(photoPositionsEnded({ sessionName, phase: 'done' }));
       request.onAdded(outcome.file, outcome.fileCount);
-      request.release(outcome.file.size);
+      await request.release(outcome.file.size);
       return;
     }
     // What was proven at Stop holds only for a file nobody touched since.
@@ -201,17 +202,18 @@ export function startPhotoPositionsJob(
     dispatch(
       photoPositionsEnded({ sessionName, phase: whole ? 'kept' : 'failed' })
     );
-    if (whole) request.release(zip.size);
+    if (whole) await request.release(zip.size);
   }
 
   async function run(): Promise<void> {
-    const awake = env.keepAwake();
+    let awake: ReturnType<PhotoPositionsEnv['keepAwake']> | null = null;
     let outcome: AddPositionsOutcome = {
       kind: 'not-written',
       why: 'no usable positions',
     };
     try {
       dispatch(photoPositionsStarted(sessionName));
+      awake = env.keepAwake();
       const finished: PhotoPositionsPiece[] = [];
       try {
         await calculate(finished);
@@ -229,7 +231,7 @@ export function startPhotoPositionsJob(
     } catch (err) {
       log.error('The photo positions failed:', err);
     } finally {
-      awake.end();
+      awake?.end();
     }
     try {
       await settle(outcome);

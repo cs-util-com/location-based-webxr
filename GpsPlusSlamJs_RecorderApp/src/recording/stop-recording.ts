@@ -519,7 +519,7 @@ export function startPackaging(
   function startPositions(
     start: NonNullable<StopRecordingDeps['startPhotoPositions']>,
     zip: WrittenZip,
-    release: (size: number) => void
+    release: (size: number) => Promise<void>
   ): void {
     // The zip is in the file, so closing the page loses nothing.
     recordingDelivered();

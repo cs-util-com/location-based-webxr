@@ -725,6 +725,7 @@ async function leaveSummary(via: 'button' | 'back'): Promise<void> {
       return;
     }
   }
+  await recordingSessionHandlers.endPhotoPositions();
   await resetForNewRecording();
 }
 
@@ -1021,7 +1022,7 @@ function wirePhotoPositions(): void {
     recordingSessionHandlers.skipPhotoPositions()
   );
   window.addEventListener('pagehide', (event) => {
-    if (!event.persisted) recordingSessionHandlers.endPhotoPositions();
+    if (!event.persisted) void recordingSessionHandlers.endPhotoPositions();
   });
 }
 

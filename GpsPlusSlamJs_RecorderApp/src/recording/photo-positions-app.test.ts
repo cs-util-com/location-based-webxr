@@ -54,7 +54,7 @@ describe('photoPositionsStarter', () => {
       new MockOPFSDirectoryHandle('downloads'),
       await walkZip({ picture: jpeg })
     );
-    const release = vi.fn();
+    const release = vi.fn(() => Promise.resolve());
     const start = photoPositionsStarter('?debug=1&positions=exact');
     await start?.({
       sessionName: 'walk',

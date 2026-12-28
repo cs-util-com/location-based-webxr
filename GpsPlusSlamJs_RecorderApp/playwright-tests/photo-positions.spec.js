@@ -212,6 +212,31 @@ test.describe('exact photo positions after a recording', () => {
     expect((await fileBytes(next)).equals(before)).toBe(true);
   });
 
+  // Why: the setup screen asks about every recording the browser still holds,
+  // and lets nobody record before the answer. This one is safe in its zip.
+  test('a new recording can begin during the calculation, and nothing asks about the last one @pr', async ({
+    context,
+  }) => {
+    const page = await open(context, '/?positions=exact');
+    await record(page);
+    await pieceAsked(page, 1);
+    const before = await fileBytes(page);
+    // Hold the release up, as a slow phone does.
+    await page.evaluate(() => {
+      const real = FileSystemDirectoryHandle.prototype.removeEntry;
+      FileSystemDirectoryHandle.prototype.removeEntry = async function (...a) {
+        await new Promise((done) => setTimeout(done, 300));
+        return real.apply(this, a);
+      };
+    });
+    await newRecording(page).click();
+    await expect(page.locator('#setup-modal')).toBeVisible();
+    await expect(page.locator('#enter-ar-hint')).not.toHaveText(/zips/);
+    await expect(page.locator('#unfinished-sheet')).toBeHidden();
+    expect(await browserCopies(page)).toBe(0);
+    expect((await fileBytes(page)).equals(before)).toBe(true);
+  });
+
   test('a page that dies in the write leaves the zip whole and the recording offered @pr', async ({
     context,
   }) => {

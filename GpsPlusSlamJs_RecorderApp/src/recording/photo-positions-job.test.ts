@@ -111,7 +111,11 @@ async function setup(
     if (journal.at(-1) !== phase) journal.push(phase);
   });
   const workers: PoseWorker[] = [];
-  const release = vi.fn((size: number) => void journal.push(`release ${size}`));
+  const release = vi.fn(async (size: number) => {
+    // The job is over only when the release is.
+    await Promise.resolve();
+    journal.push(`release ${size}`);
+  });
   const onAdded = vi.fn();
   const awake = { end: vi.fn() };
   const warnOnLeave = vi.fn((on: boolean) => void journal.push(`warn ${on}`));

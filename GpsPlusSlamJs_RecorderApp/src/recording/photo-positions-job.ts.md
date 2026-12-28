@@ -9,12 +9,12 @@ Calculates the exact photo positions of a finished recording while its summary i
 - `startPhotoPositionsJob(request, env) -> PhotoPositionsJob`: starts at once.
   - `request.zip`: the zip as Stop wrote it (`WrittenZip`). The job keeps this file handle, so a new recording cannot change what it writes to.
   - `request.onAdded(file, fileCount)`: the zip has the positions; share this file from now on.
-  - `request.release(size)`: the zip is whole, so the browser copy may go. Called at most once.
+  - `request.release(size)`: the zip is whole, so the browser copy may go. Called at most once; the job waits for it.
   - `env`: the pose worker, the free room, the screen that stays on and the warning before leaving (`photo-positions-app.ts`; fakes in tests).
 - `PhotoPositionsJob`
   - `skip()`: ends the calculation and writes the finished pieces.
   - `end()`: ends it and writes nothing. For Share, a new recording and a page that goes. Without effect once the write has begun.
-  - `settled`: resolves when the job is over. Never rejects.
+  - `settled`: resolves when the job is over, the release included. Never rejects.
 
 It tells the store how far it is (`state/photo-positions-slice.ts`).
 

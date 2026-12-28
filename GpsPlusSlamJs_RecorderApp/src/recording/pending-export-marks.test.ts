@@ -122,7 +122,7 @@ describe('pending-export-marks', () => {
 
   // Why: this release may come when the next recording already runs, whose
   // leave-page warning it must not lift.
-  it('releases alone without touching the leave-page warning', () => {
+  it('releases alone without touching the leave-page warning', async () => {
     mockRelease.mockResolvedValueOnce({ kind: 'released' });
     const ref = { scenarioName: 'Default', sessionName: 'recording-1' };
     const proof = {
@@ -131,7 +131,7 @@ describe('pending-export-marks', () => {
       sizeReadBack: 5,
       filesInZip: 2,
     } as const;
-    releaseWrittenRecording(ref, proof);
+    await releaseWrittenRecording(ref, proof);
     expect(mockRelease).toHaveBeenCalledWith(ref, proof);
     expect(mockDisable).not.toHaveBeenCalled();
   });

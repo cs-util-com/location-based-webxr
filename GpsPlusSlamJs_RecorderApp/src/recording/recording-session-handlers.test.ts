@@ -1883,7 +1883,7 @@ describe('handleStopRecording', () => {
       expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
       expect(selectSessionExport(mockStore.getState()).delivered).toBe(true);
 
-      request?.release(12);
+      await request?.release(12);
       expect(mockReleaseRecordingFolder).toHaveBeenCalledExactlyOnceWith(
         { scenarioName: expect.any(String), sessionName },
         { kind: 'verified-write', bytes: 12, sizeReadBack: 12, filesInZip: 3 }
@@ -1949,11 +1949,33 @@ describe('handleStopRecording', () => {
       expect(job.end).not.toHaveBeenCalled();
     });
 
+    // Why: the setup screen asks about every recording the browser still
+    // holds; without the wait it asks about one that is safe in its zip. A
+    // storage that hangs must not keep the person either.
+    it('waits for the browser copy to be dealt with, but not for ever', async () => {
+      await stopWith(picked({ size: 9, lastModified: 77 }));
+      let over = (): void => {};
+      job.settled = new Promise<void>((resolve) => {
+        over = resolve;
+      });
+      const gone = vi.fn();
+      vi.useFakeTimers();
+      void handlers.endPhotoPositions().then(gone);
+      await vi.advanceTimersByTimeAsync(2900);
+      expect(gone).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(gone).toHaveBeenCalledOnce();
+      over();
+      await handlers.endPhotoPositions();
+      vi.useRealTimers();
+      job.settled = Promise.resolve();
+    });
+
     it('ends them for a new recording and with the page, and passes on Skip', async () => {
       await stopWith(picked({ size: 9, lastModified: 77 }));
       handlers.skipPhotoPositions();
       expect(job.skip).toHaveBeenCalledOnce();
-      handlers.endPhotoPositions();
+      void handlers.endPhotoPositions();
       expect(job.end).toHaveBeenCalledTimes(1);
       handlers.cleanupForNewRecording();
       expect(job.end).toHaveBeenCalledTimes(2);

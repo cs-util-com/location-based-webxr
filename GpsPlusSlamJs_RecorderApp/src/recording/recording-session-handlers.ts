@@ -108,6 +108,10 @@ const log = createLogger('RecordingSession');
  *  state owned by the factory closure (see `createRecordingSessionHandlers`). */
 const ABS_COMPASS_HUD_INTERVAL_MS = 200;
 
+/** How long a new recording waits for the last one's browser copy to go. It
+ *  takes a moment; a storage that hangs must not keep the person. */
+const POSITIONS_END_MS = 3000;
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -233,9 +237,13 @@ export interface RecordingSessionHandlers {
   /** End the calculation of the photo positions; the finished pieces are
    *  added to the zip. */
   skipPhotoPositions(): void;
-  /** End it and write nothing, because the page goes. A write that has begun
-   *  goes on. */
-  endPhotoPositions(): void;
+  /**
+   * End it and write nothing, because the person goes on. A write that has
+   * begun goes on. Resolves once the browser copy of the recording is dealt
+   * with, or after {@link POSITIONS_END_MS}: the setup screen asks about every
+   * recording the browser still holds, and this one is safe in its zip.
+   */
+  endPhotoPositions(): Promise<void>;
 
   /** Clean up recording-session state for soft reset (new recording). */
   cleanupForNewRecording(): void;
@@ -829,6 +837,20 @@ export function createRecordingSessionHandlers(
     }
   }
 
+  async function endPhotoPositions(): Promise<void> {
+    const job = runtime.photoPositions;
+    if (job === null) return;
+    job.end();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      job.settled,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, POSITIONS_END_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+  }
+
   // --- Lifecycle ---
 
   /**
@@ -904,7 +926,7 @@ export function createRecordingSessionHandlers(
     recordCaptureFailure: () => runtime.captureFailureTracker?.recordFailure(),
     refreshMap: () => runtime.unsubscribeStore?.refreshMap(),
     skipPhotoPositions: () => runtime.photoPositions?.skip(),
-    endPhotoPositions: () => runtime.photoPositions?.end(),
+    endPhotoPositions,
     cleanupForNewRecording,
     reset,
   };
