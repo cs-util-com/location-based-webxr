@@ -41,7 +41,19 @@ describe("groundClassOf", () => {
     [{ landuse: "reservoir", natural: "water" }, "water"],
     [{ landuse: "forest" }, "wood"],
     [{ leisure: "pitch" }, "pitch"],
-    [{ leisure: "pitch", surface: "tartan" }, "court"],
+    [{ leisure: "pitch", surface: "tartan" }, "clay"],
+    [{ leisure: "pitch", surface: "clay", sport: "tennis" }, "clay"],
+    [{ leisure: "pitch", surface: "artificial_turf" }, "pitch"],
+    [{ leisure: "pitch", surface: "asphalt" }, "court"],
+    [{ leisure: "pitch", surface: "dirt", sport: "soccer" }, "sand"],
+    [{ leisure: "pitch", sport: "soccer" }, "pitch"],
+    [{ leisure: "pitch", sport: "basketball" }, "court"],
+    [{ leisure: "pitch", sport: "soccer;basketball" }, "pitch"],
+    [{ leisure: "pitch", sport: "basketball;multi" }, "court"],
+    [{ leisure: "pitch", sport: "tennis", surface: "grass" }, "pitch"],
+    [{ leisure: "track", sport: "running" }, "clay"],
+    [{ leisure: "track", sport: "running", surface: "asphalt" }, "court"],
+    [{ leisure: "track", sport: "cycling" }, "court"],
     [{ amenity: "parking" }, "parking"],
     [{ highway: "pedestrian", area: "yes" }, "square"],
     [{ man_made: "pier" }, "square"],
@@ -721,6 +733,63 @@ describe("buildGroundTint with built-up ground", () => {
     expect(at(tint, 100, 300)).toBe(0);
     // The town ends where its houses do: within half the rule's window.
     expect(at(tint, -30, 0)).toBe(0);
+  });
+
+  // Why this test matters: between the closed blocks of a city the ground is
+  // paved, whatever district the map names; a garden suburb is not, and a
+  // meadow in the middle of the town is the map's word against a guess.
+  it("paves the ground between closed blocks, also in a mapped district", () => {
+    const TOWN = GROUND_CLASS_NAMES.indexOf("town") + 1;
+    // Houses of `side` metres every 40 m, over the quarter in the west.
+    const housesOf = (side: number) =>
+      quarter.map((_, i) => {
+        const x = -380 + 40 * Math.floor(i / 19);
+        const y = -380 + 40 * (i % 19);
+        const corners = [x, y, x + side, y + side] as const;
+        return wayBox(1000 + i, { building: "yes" }, [...corners]);
+      });
+    const closed = housesOf(28);
+    const suburb = housesOf(16);
+    const areas = [
+      wayBox(2, { landuse: "meadow" }, [-260, -30, -230, 0]),
+      wayBox(3, { landuse: "residential" }, [-390, -390, 390, 390]),
+    ];
+    const asked = { ...wide, builtUpGround: true, denseTown: true };
+    const dense = buildGroundTint([...closed, ...areas], asked);
+    expect(at(dense, -230, 15)).toBe(TOWN);
+    expect(at(dense, -245, -15)).toBe(MEADOW);
+    expect(at(dense, 250, 10)).toBe(RES);
+    // A sixth covered is a suburb: it stays as mapped, or as homes.
+    const gardens = buildGroundTint([...suburb, ...areas], asked);
+    expect(at(gardens, -230, 15)).toBe(RES);
+    expect(at(buildGroundTint(suburb, asked), -230, 15)).toBe(RES);
+    const unasked = { ...wide, builtUpGround: true };
+    const off = buildGroundTint([...closed, ...areas], unasked);
+    expect(new Set(off.classes)).toEqual(new Set([0, RES, MEADOW]));
+  });
+
+  // Why this test matters: a running track is often mapped as one closed line
+  // without `area=yes`. Filled, it would put the lawn inside it under red.
+  it("paints a track mapped as a line as a band, not as its loop", () => {
+    const CLAY = GROUND_CLASS_NAMES.indexOf("clay") + 1;
+    const track = (tags: Record<string, string>) =>
+      buildGroundTint(
+        [
+          wayBox(
+            1,
+            { leisure: "track", sport: "running", ...tags },
+            [-50, -30, 50, 30],
+          ),
+        ],
+        wide,
+      );
+    const line = track({});
+    expect(at(line, 0, 30)).toBe(CLAY);
+    expect(at(line, 0, 0)).toBe(0);
+    expect(at(line, 0, 24)).toBe(0);
+    expect(at(track({ lanes: "8" }), 0, 27)).toBe(CLAY);
+    expect(at(track({ width: "14" }), 0, 24)).toBe(CLAY);
+    expect(at(track({ area: "yes" }), 0, 0)).toBe(CLAY);
   });
 
   // Why this test matters: the ground must agree with the buildings drawn on

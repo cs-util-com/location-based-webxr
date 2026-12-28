@@ -10,7 +10,7 @@ colours from a colour scheme. `three/ground-tint.ts` draws it.
 
 ## Public API
 
-- `GROUND_CLASS_NAMES`, `GroundClass` - the 25 classes, in O2's order; the
+- `GROUND_CLASS_NAMES`, `GroundClass` - the 27 classes, in O2's order; the
   raster stores class `i` as byte `i + 1`, 0 for unpainted ground.
 - `DEFAULT_GROUND_RGB` - the neutral ground, `0x6b7280` (OsmDemo's
   `GROUND_COLOUR`). `DEFAULT_LAND_USE_RGB` - O2's class colours, sRGB.
@@ -18,8 +18,7 @@ colours from a colour scheme. `three/ground-tint.ts` draws it.
 - `groundClassOf(tags: unknown) -> GroundClass | undefined` - never throws.
   A building (other than `building=no`) paints nothing; any `water=*` is
   water; keys are read in the order water, waterway, natural, leisure,
-  amenity, landuse, man_made, place; a pitch with a hard `surface` is a
-  court; any `highway=*` + `area=yes` is a square (`isPedestrianArea`,
+  amenity, landuse, man_made, place; a pitch or track is what covers it (below); any `highway=*` + `area=yes` is a square (`isPedestrianArea`,
   exported: the pedestrian-area mesh reads the same predicate, so tint and
   mesh never disagree; widened from `highway=pedestrian` alone to the set the
   chosen O3 lab drew, a deliberate change of tint). Value tables are `Map`s,
@@ -34,7 +33,7 @@ colours from a colour scheme. `three/ground-tint.ts` draws it.
   ENU polygons and areas, and a count of `skipped` ones (a class but no
   polygon: an unclosed way, a relation that does not stitch).
 - `buildGroundTint(features, {frame, window, texelM?, ground, landUse,
-fieldTones, meadowTones, fieldBoundary, parcels?, builtUpGround?, looks?}) -> GroundTint` -
+fieldTones, meadowTones, fieldBoundary, parcels?, builtUpGround?, denseTown?, looks?}) -> GroundTint` -
   `{width, height, texelM, originX, originY, classes, palette, shares,
 skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
   missing a class, or a tone list that is not exactly
@@ -52,7 +51,7 @@ skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
 - `DEFAULT_FIELD_TONES_RGB`, `DEFAULT_MEADOW_TONES_RGB`,
   `DEFAULT_FIELD_BOUNDARY_RGB` - derived from the default farmland and
   meadow (`field-parcels.ts.md`).
-- `GROUND_TINT_PALETTE_LENGTH` - 42, the length of every palette.
+- `GROUND_TINT_PALETTE_LENGTH` - 44, the length of every palette.
 - `DEFAULT_GROUND_TINT_TEXEL_M` - 2 m (the spike, below).
 
 ## Invariants & assumptions
@@ -70,8 +69,8 @@ skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
 - The result never depends on the order of `features` (the paint order is
   total).
 - `palette` is sRGB, `GROUND_TINT_PALETTE_LENGTH` long: 0 the scheme's
-  `ground`, 1-25 the classes, 26-35 the field tones, 36-39 the meadow
-  tones, 40 the farmland boundary and 41 the meadow boundary (both
+  `ground`, 1-27 the classes, 28-37 the field tones, 38-41 the meadow
+  tones, 42 the farmland boundary and 43 the meadow boundary (both
   `fieldBoundary`; two entries so each byte belongs to one class).
 - `shares` count every byte to its class: a parcel tone and the farmland
   boundary to farmland, a meadow tone and the meadow boundary to meadow.
@@ -215,6 +214,27 @@ tones are fixed counts, so every look's palette indexes the same raster.
 - `BuildGroundTintOptions.looks`: `GroundTintLook { ground, landUse, fieldTones, meadowTones, fieldBoundary }` per look (the caller passes its own colours as entry 0). The tint then carries `lookPalettes`, one palette per look in `palette`'s layout, each validated like `palette` (RangeError for a missing class or a wrong tone count). The raster does not depend on the colours, so it is painted once whatever the count; `classes` indexed through `lookPalettes[k]` is what a fixed build of look k paints. Absent: no `lookPalettes` key.
 - The three side draws it from a class texture and a palette texture (`three/ground-tint.ts.md`, "Looks").
 - Tests: `ground-tint.test.ts` ("buildGroundTint with looks"), `city-looks.property.test.ts`.
+
+## Sports grounds
+
+- A pitch or a `leisure=track` takes the class of its `surface`: grass and
+  artificial grass `pitch`, tartan, rubber and clay `clay` (the red of a running
+  track), asphalt, concrete, acrylic and the like `court`, sand and bare earth
+  `sand`. Without one the sport decides: running and athletics tracks `clay`,
+  sports played on hard courts nearly everywhere (basketball, tennis, ...)
+  `court`, anything else `pitch`. In 22 city centres most tennis courts have
+  no surface tag; the guess is wrong for a lawn or clay court there.
+- **A track mapped as its line is a band**, also where the line closes: only
+  `area=yes` says that the ring is an outline, and filling the loop puts the
+  lawn inside it under the track. Its width is `width`, else `lanes` times
+  1.22 m, else 6 m, and at least one texel.
+
+## Dense towns
+
+- `denseTown` (default false) paints `town` where footprints cover at least
+  `DENSE_TOWN_MIN_SHARE` of the ground around, over the unpainted ground and
+  over `residential` and `commercial`: those name a use, not what lies on the
+  ground. Every other class stays (`built-up-ground.ts.md`).
 
 ## The shore
 

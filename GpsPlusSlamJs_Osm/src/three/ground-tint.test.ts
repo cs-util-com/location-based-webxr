@@ -491,6 +491,6 @@ describe("a tint with field parcels", () => {
     expect(parcels).toBeGreaterThan(1000);
     const palette = groundPaletteTexture(built);
     expect(palette.image.width).toBe(GROUND_TINT_PALETTE_LENGTH);
-    expect(GROUND_TINT_PALETTE_LENGTH).toBe(42);
+    expect(GROUND_TINT_PALETTE_LENGTH).toBe(44);
   });
 });

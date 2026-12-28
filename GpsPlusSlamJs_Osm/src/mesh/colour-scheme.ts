@@ -173,6 +173,9 @@ export const PAINTED_TONES = Object.freeze({
   orchard: 0x97b45a,
   pitch: 0x86b35a,
   water: 0x4f8088,
+  town: 0xd6cfca,
+  clay: 0xb8735a,
+  court: 0x7d9a94,
 } as const);
 
 /**
@@ -199,6 +202,9 @@ const PAINTED_KIND_OF: Readonly<Partial<Record<GroundClass, Rgb>>> = {
   pitch: PAINTED_TONES.pitch,
   playground: PAINTED_TONES.pitch,
   water: PAINTED_TONES.water,
+  town: PAINTED_TONES.town,
+  clay: PAINTED_TONES.clay,
+  court: PAINTED_TONES.court,
 };
 
 /**

@@ -4,6 +4,22 @@
 
 ### Changed
 
+- **Details near the camera** (`mesh`): `buildCityDetails` returns one mesh with the
+  lines, goals and nets of football, tennis and basketball grounds, steps on mapped
+  stairs, wooden decks for jetties (also those mapped as a line) and, when asked, lane
+  and stop lines, sorted into blocks so that a page draws only what is close; and rows
+  of plain gravestones for one instanced draw.
+- **Trees for parks and cemeteries without any** (`mesh`): the forest tile options
+  `parkTrees` and `cemeteryTrees`, off by default.
+- **Paved ground in dense towns** (`mesh`): `BuildGroundTintOptions.denseTown` (and
+  `CityOptions.denseTown`) paints the ground between closed city blocks as the new
+  class `town`, and `roads: { pavements: true }` lays a paved band along city
+  streets, as wide as the gap to the mapped footpath. Both are off by default.
+- **Sports grounds in the colour of their surface** (`mesh`): artificial grass is
+  green, running tracks and clay courts take the new red class `clay`, bare earth
+  is `sand`, and a track mapped as a line is a band and no longer fills its lawn.
+  **Breaking:** a colour scheme that is not spread from the default must name
+  `town` and `clay` in `landUse`, and every tint palette is two entries longer.
 - **`enuFrameAt` measures in the ellipsoid's own metres** (`mesh`): both scales
   are the WGS84 metres per degree at the origin, as in `gps-plus-slam-js` 1.32.0
   and later. Use the two together: with an earlier version of that library a
