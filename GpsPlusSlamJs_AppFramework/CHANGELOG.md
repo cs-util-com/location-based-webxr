@@ -95,7 +95,7 @@
   `OcclusionMesh.getAabbs()` is always empty: that list comes only from
   `OcclusionMesh.update`. Take the boxes from the mesher
   (`meshOccupiedCells(...).aabbs`) and the triangles from `getTriangles()`.
-- **Requires `gps-plus-slam-js` 1.32.0 or later** (was 1.31.0). Local metres
+- **Requires `gps-plus-slam-js` 1.33.0 or later** (was 1.31.0). Local metres
   are true metres of the ellipsoid at the zero point now, up to 0.7 % different
   from before. An app that draws its own map in metres takes them from
   `metersPerDegreeAt` of that library, or from `osm-h3`, whose `enuFrameAt`
