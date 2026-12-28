@@ -37,6 +37,7 @@ import type {
   PositionQuality,
 } from "./code-position-rule.js";
 import type { CodeSpotDecision } from "./code-spots.js";
+import type { FingerEdit } from "./creator-selection-slice.js";
 import type { StationEdit } from "./tour-document.js";
 import type { CorrectionRefusal, SettleBasis } from "./visit-settle.js";
 
@@ -318,6 +319,21 @@ export const objectEdited = logAction<ObjectEditedLog>()(
 );
 export const stationEdited = logAction<StationEditedLog>()(
   "tourAuthoring/stationEdited",
+);
+/** How fast the frames of the AR session came while a finger changed an item:
+ *  the times between two frames, over the whole gesture. */
+interface GestureTimedLog {
+  readonly kind: FingerEdit;
+  readonly frames: number;
+  readonly medianMs: number;
+  /** 19 of 20 frames came within this. */
+  readonly p95Ms: number;
+  readonly longestMs: number;
+  readonly arVisitIndex: number;
+  readonly atMs: number;
+}
+export const gestureTimed = logAction<GestureTimedLog>()(
+  "tourAuthoring/gestureTimed",
 );
 export const objectMoved = logAction<ObjectMovedLog>()(
   "tourAuthoring/objectMoved",

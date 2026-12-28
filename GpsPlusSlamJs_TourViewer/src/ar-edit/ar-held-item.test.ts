@@ -1,0 +1,169 @@
+/**
+ * Why these tests matter: the finger moves the drawing, the tour moves only
+ * when it lets go. A drawing shown elsewhere than where the edit will put it
+ * jumps at the end of every gesture, and one that does not come back after a
+ * refused edit shows a place the tour does not have.
+ */
+import {
+  BoxGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  Quaternion,
+  Vector3,
+} from "three";
+import { describe, expect, it } from "vitest";
+
+import { createHeldItem, shapeOf, type StandsAt } from "./ar-held-item.js";
+
+const RAD = Math.PI / 180;
+/** The odometry's node, somewhere and turned, as an aligned visit has it. */
+function visit() {
+  const scene = new Group();
+  const group = new Group();
+  group.matrixAutoUpdate = false;
+  group.matrix.compose(
+    new Vector3(40, 3, -20),
+    new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.7),
+    new Vector3(1, 1, 1),
+  );
+  scene.add(group);
+  return { scene, group };
+}
+
+const from: StandsAt = {
+  foot: { x: 1, y: 0.5, z: -4 },
+  headingDeg: 30,
+  sizeM: 2,
+};
+const to: StandsAt = {
+  foot: { x: 3, y: 1.5, z: -5 },
+  headingDeg: 120,
+  sizeM: 3,
+};
+
+/** Where `of` is, in the odometry (north, up, east), with its facing and
+ *  scale. */
+function seen(root: Group, group: Group) {
+  root.updateWorldMatrix(true, false);
+  const m = group.matrixWorld.clone().invert().multiply(root.matrixWorld);
+  const at = new Vector3();
+  const q = new Quaternion();
+  const scale = new Vector3();
+  m.decompose(at, q, scale);
+  const ahead = new Vector3(1, 0, 0).applyQuaternion(q);
+  return {
+    at: at.toArray(),
+    headingDeg: Math.atan2(ahead.z, ahead.x) / RAD,
+    scale: scale.x,
+  };
+}
+
+/** The item's drawing under `parent`, standing at `from`. */
+function drawnUnder(parent: Group, group: Group): Group {
+  const root = new Group();
+  parent.add(root);
+  group.updateWorldMatrix(true, false);
+  parent.updateWorldMatrix(true, false);
+  parent.matrixWorld
+    .clone()
+    .invert()
+    .multiply(group.matrixWorld)
+    .multiply(
+      new Matrix4().compose(
+        new Vector3(-from.foot.z, from.foot.y, from.foot.x),
+        new Quaternion().setFromAxisAngle(
+          new Vector3(0, 1, 0),
+          -from.headingDeg * RAD,
+        ),
+        new Vector3(1, 1, 1),
+      ),
+    )
+    .decompose(root.position, root.quaternion, root.scale);
+  return root;
+}
+
+describe("an item in the hand", () => {
+  // Why both: an item placed in this visit hangs in the odometry, one of an
+  // earlier visit in the world, and a finger moves them alike.
+  it.each(["the odometry", "the world"])(
+    "is shown where it will be written, drawn in %s",
+    (where) => {
+      const { scene, group } = visit();
+      const root = drawnUnder(where === "the world" ? scene : group, group);
+      const held = createHeldItem();
+      held.show(root, group, from, to);
+      held.show(root, group, from, to);
+      const now = seen(root, group);
+      [5, 1.5, 3].forEach((v, i) => expect(now.at[i]).toBeCloseTo(v, 5));
+      expect(now.headingDeg).toBeCloseTo(120, 5);
+      expect(now.scale).toBeCloseTo(1.5, 5);
+      held.release();
+      const back = seen(root, group);
+      [4, 0.5, 1].forEach((v, i) => expect(back.at[i]).toBeCloseTo(v, 5));
+      expect(back.scale).toBeCloseTo(1, 5);
+      expect(root.matrixAutoUpdate).toBe(true);
+    },
+  );
+
+  // Why: an item this visit only turned is shifted under the finger as the
+  // alignment eases; held against that, it would jump when let go.
+  it("goes along with what moves its drawing meanwhile", () => {
+    const { group } = visit();
+    const root = drawnUnder(group, group);
+    const held = createHeldItem();
+    held.show(root, group, from, to);
+    const before = seen(root, group).at;
+    root.position.y += 0.25;
+    held.show(root, group, from, to);
+    expect(seen(root, group).at[1]! - before[1]!).toBeCloseTo(0.25 * 1.5, 5);
+  });
+
+  // Why: the new drawing of a model takes a moment. Until then the old one
+  // must stand at the new place, and a second gesture must start from there.
+  it("stays where it was left, and is taken on from there", () => {
+    const { group } = visit();
+    const root = drawnUnder(group, group);
+    const held = createHeldItem();
+    held.show(root, group, from, to);
+    held.leave();
+    held.release();
+    expect(seen(root, group).at[0]).toBeCloseTo(5, 5);
+    const next = { ...to, foot: { ...to.foot, x: 7 } };
+    held.show(root, group, to, next);
+    expect(seen(root, group).at[2]).toBeCloseTo(7, 5);
+    held.release();
+    expect(seen(root, group).at[2]).toBeCloseTo(3, 5);
+  });
+
+  it("lets one drawing go when another takes its place", () => {
+    const { group } = visit();
+    const [old, fresh] = [drawnUnder(group, group), drawnUnder(group, group)];
+    const held = createHeldItem();
+    held.show(old, group, from, to);
+    held.show(fresh, group, from, to);
+    expect(old.matrixAutoUpdate).toBe(true);
+    expect(seen(fresh, group).at[0]).toBeCloseTo(5, 5);
+  });
+});
+
+describe("how far an item reaches", () => {
+  const box = new Mesh(new BoxGeometry(2, 3, 0.1), new MeshBasicMaterial());
+
+  // Why: a picture turned by 45 degrees must not get a wider ring.
+  it("does not depend on the way it faces, and counts its scale", () => {
+    const root = new Group();
+    root.add(box);
+    root.rotation.y = 0.8;
+    root.scale.setScalar(2);
+    const { halfWidthM, heightM } = shapeOf(root, 9);
+    expect(halfWidthM).toBeCloseTo(2, 5);
+    expect(heightM).toBeCloseTo(6, 5);
+  });
+
+  it("is a guess from its size while nothing is drawn", () => {
+    expect(shapeOf(new Group(), 3)).toEqual({ halfWidthM: 1.5, heightM: 3 });
+    expect(shapeOf(null, 3)).toEqual({ halfWidthM: 1.5, heightM: 3 });
+  });
+});
