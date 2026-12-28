@@ -98,6 +98,8 @@ describe("the creator's selection", () => {
         const doc = createCreatorDocument(store);
         doc.open(tourOf(IDS.map(pin)));
         const stationIds = doc.state().stations.map((s) => s.id);
+        /** The station the last radius was tried on. */
+        let triedOn = "";
         for (const o of ops) {
           if (o.kind === "select") {
             store.dispatch(creatorSelectionActions.selected({ id: o.id }));
@@ -113,12 +115,16 @@ describe("the creator's selection", () => {
           } else if (o.kind === "sheet") {
             store.dispatch(SHEET_STEPS[o.to]());
           } else if (o.kind === "radius") {
+            const stationId = stationIds[o.index] ?? "gone";
+            const before = store.getState().creatorSelection.triedRadiusM;
             store.dispatch(
               creatorSelectionActions.radiusPreviewed({
-                stationId: stationIds[o.index] ?? "gone",
+                stationId,
                 radiusM: o.radiusM,
               }),
             );
+            const after = store.getState().creatorSelection.triedRadiusM;
+            if (after !== before) triedOn = stationId;
           } else if (o.kind === "delete") {
             doc.remove(o.id, "the delete");
           } else {
@@ -128,7 +134,7 @@ describe("the creator's selection", () => {
           if (held.triedRadiusM !== null) {
             tried += 1;
             expect(held.sheet).toBe("open");
-            expect(held.selected).toMatch(/^station:/);
+            expect(held.selected).toBe(`station:${triedOn}`);
           }
           const about = selectCreatorStationSheet(store.getState());
           if (about !== null && about.radiusM !== null) {
