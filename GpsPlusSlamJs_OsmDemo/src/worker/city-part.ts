@@ -32,6 +32,8 @@ import {
 } from "osm-h3";
 
 import type { Bounds } from "../fetch-extent.js";
+import { NO_VARIANTS, type VariantChoice } from "../variants/choice.js";
+import { markersInLooks } from "../variants/town.js";
 import { demoCityOptions, type DemoCityChoices } from "./city-options.js";
 import type { TransferableMesh } from "./protocol.js";
 
@@ -64,6 +66,8 @@ export interface CityPartJob {
    * over them, and a low one is open there.
    */
   readonly streets?: readonly OsmFeature[];
+  /** The looks on trial for markers and roofs; absent draws none. */
+  readonly variants?: VariantChoice;
 }
 
 type Skip = NonNullable<CityOptions["skip"]>;
@@ -116,7 +120,11 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
         (plate) => meshCentroidEnu(plate.mesh),
       ),
       plateCount: plates.length,
-      poi: cityMarkers(all, ground, city.knownVolumes, knownPlates, skip),
+      poi: markersInLooks(
+        cityMarkers(all, ground, city.knownVolumes, knownPlates, skip),
+        job.variants ?? NO_VARIANTS,
+        { features: all, ground, volumes: city.knownVolumes },
+      ),
       roads: city.roads,
       roadCount: city.roadCount,
       volumes: volumes.length,

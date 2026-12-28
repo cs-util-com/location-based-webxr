@@ -76,6 +76,7 @@ import { buildAreaTiles } from "../variants/area-tiles.js";
 import { NO_VARIANTS } from "../variants/choice.js";
 import { clipBoxAround } from "./build-window.js";
 import { createCityBuilder, type CityRequest } from "./city-builder.js";
+import { buildCityPart } from "./city-part.js";
 import { BuildMemoryLog } from "./build-memory.js";
 import { WorkerTimesLog } from "./worker-times.js";
 import { transferablesOf } from "./mesh-transfer.js";
@@ -403,6 +404,7 @@ const cityBuilder = createCityBuilder({
   placement: placementAt,
   ground: meshOptions,
   timed: (step, run) => workerTimes.time(step, run),
+  build: (job) => buildCityPart({ ...job, variants }),
 });
 
 /** What a request wants of the city, its defaults filled in. */

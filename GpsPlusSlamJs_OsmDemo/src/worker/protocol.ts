@@ -28,6 +28,7 @@
 
 import type { AreaTiles } from "../variants/area-tiles.js";
 import type { VariantChoice } from "../variants/choice.js";
+import type { LookMarker } from "../variants/pieces.js";
 import type { ForestTileReply } from "osm-h3";
 import type {
   GroundTint,
@@ -100,7 +101,7 @@ export interface TransferableMesh {
    * Deriving the label again on this side from tags the worker still holds would
    * be a second source of truth for what a POI is called.
    */
-  readonly poi: readonly PoiMarker[];
+  readonly poi: readonly LookMarker[];
   /**
    * Roads (W13), CHUNKED like the plates and for the same reason (W20).
    *

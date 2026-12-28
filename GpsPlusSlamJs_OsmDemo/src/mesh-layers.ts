@@ -63,6 +63,8 @@ import type { LayerSet } from "./layers.js";
 import { PLATE_COLOUR } from "./surface-colours.js";
 import { areaLookObject } from "./variants/area-looks.js";
 import type { VariantChoice } from "./variants/choice.js";
+import { pieceObjects } from "./variants/piece-objects.js";
+import type { LookMarker } from "./variants/pieces.js";
 import type { TransferableMesh } from "./worker/protocol.js";
 
 /**
@@ -357,6 +359,12 @@ function resourcesFor(
   return built;
 }
 
+/** Whether a look on trial draws this marker in place of its model. */
+const hasPieces = (
+  marker: LookMarker,
+): marker is LookMarker & Required<Pick<LookMarker, "pieces">> =>
+  marker.pieces !== undefined;
+
 /**
  * Triangles across a layer's chunks (W20).
  *
@@ -560,10 +568,16 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
     scope: "joined",
     build: (mesh, context) => {
       if (mesh.poi.length === 0) return [];
+      // THE LOOKS ON TRIAL draw their markers themselves (`variants/`).
+      const inLooks = mesh.poi.filter(hasPieces);
+      const plain =
+        inLooks.length === 0
+          ? mesh.poi
+          : mesh.poi.filter((marker) => !hasPieces(marker));
       // WHERE EACH MARKER ACTUALLY GOES (DEC-S1, DEC-S2), resolved HERE because
       // this is the only place that has both the payload and the layers being
       // drawn. The worker collected the candidates; this picks between them.
-      const placements = mesh.poi.map((marker) =>
+      const placements = plain.map((marker) =>
         resolvePoiPlacement(marker, context.drawnHostLayers),
       );
       // ONE InstancedMesh PER KIND — W7 made it instanced, W19 gave each kind
@@ -584,7 +598,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
         string,
         { marker: TransferableMesh["poi"][number]; placement: PoiPlacement }[]
       >();
-      mesh.poi.forEach((marker, index) => {
+      plain.forEach((marker, index) => {
         const placement = placements[index] as PoiPlacement;
         // SUPPRESSED MARKERS ARE NOT DRAWN AT ALL — the area under them already
         // says what they say. They stay in `mesh.poi` and in the counters,
@@ -683,6 +697,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
         if (!onHost) markArShadowCaster(pins);
         objects.push(pins);
       }
+      objects.push(...pieceObjects(inLooks, context.keepMoving));
       return objects;
     },
     counters: (mesh) => ({ poi: mesh.poi.length }),
