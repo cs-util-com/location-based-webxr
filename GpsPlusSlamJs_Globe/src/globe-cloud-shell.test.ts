@@ -108,6 +108,7 @@ describe("createGlobeCloudShell", () => {
       "uCloudSunKm",
       "uCloudHaze",
       "uSeaBlue",
+      "uCloudLowSun",
       "uSunEcef",
       "uTwilight",
       "uGrade",

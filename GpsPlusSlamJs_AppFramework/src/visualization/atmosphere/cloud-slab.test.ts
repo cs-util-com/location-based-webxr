@@ -1990,14 +1990,17 @@ describe('the soft light on the slab', () => {
     const count = (soft: boolean) => {
       let reads = 0;
       cloudSlabMarch({
-        camera: [0, 3000, 0],
-        dir: [0.98, -0.2, 0],
+        // Along the tops of a broken cover: in and out of a cloud at every
+        // step, none thick enough to end the march.
+        camera: [0, 1830, 0],
+        dir: [1, 0.0001, 0],
         steps: 8,
         sample: (x) => {
           reads += 1;
-          return Math.sin(x / 150) > 0 ? 0.6 : 0.2;
+          return Math.floor(x / 700) % 2 === 0 ? 0.502 : 0.3;
         },
         threshold: 0.5,
+        reach: { farStartM: 5000, farEndM: 6000 },
         light: { ...low, sunDir: [0.8, 0.6, 0], soft },
       });
       return reads;

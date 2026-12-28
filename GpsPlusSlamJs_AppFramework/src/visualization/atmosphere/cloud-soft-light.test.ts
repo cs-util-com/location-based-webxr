@@ -203,6 +203,23 @@ describe('CLOUD_SOFT_LIGHT_GLSL', () => {
     expect(CLOUD_SOFT_LIGHT_GLSL).toContain(`i < ${L.sunReads}`);
   });
 
+  // WHY: the tests above run the TypeScript; the shader's own lines are pinned,
+  // or a term lost there would pass every one of them.
+  it('computes what the twins compute', () => {
+    const f = glslFloat;
+    for (const line of [
+      `float even = ${f(L.even)} / (1.0 + ${f(L.slowRate)} * depth);`,
+      'float to = reach * share * share;',
+      `clamp((min(raw, deckM) - height) / (${f(CLOUD_COLUMN.baseSoftM)} * thickness), 0.0, 1.0);`,
+      `depth += ${f(CLOUD_COLUMN.extinctionPerM)} / thickness * inside * (to - from) * 1000.0;`,
+      `float own = column / max(sunY, ${f(L.ownMuFloor)});`,
+      'over = sun * atmSoftScatter(side, cosToSun, hollow) / 3.141592653589793 + softSky;',
+      `under = sun * atmSoftScatter(side + own, cosToSun, hollow) / 3.141592653589793 + ${f(L.skyUnder)} * softSky;`,
+    ]) {
+      expect(CLOUD_SOFT_LIGHT_GLSL).toContain(line);
+    }
+  });
+
   // WHY: a drawer brings its own column (flat or on a sphere); without the
   // declaration ahead of it the chunk would only compile in one of the two.
   it('declares the column its drawer defines', () => {
