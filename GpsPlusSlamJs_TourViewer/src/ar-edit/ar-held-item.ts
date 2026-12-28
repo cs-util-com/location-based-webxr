@@ -25,7 +25,7 @@ const worldOf = (node: Object3D): Matrix4 =>
 
 /** What takes a thing that stands at `from` to `to`, in the odometry's own
  *  axes (north, up, east). */
-export function carried(from: StandsAt, to: StandsAt): Matrix4 {
+function carried(from: StandsAt, to: StandsAt): Matrix4 {
   const scale = to.sizeM / from.sizeM;
   return new Matrix4()
     .makeTranslation(-to.foot.z, to.foot.y, to.foot.x)

@@ -10,7 +10,6 @@ What the tour draws of an item, moved along with the finger that holds it. The d
   - `show(root, group, from, to)`: shows `root`, which draws the item at `from`, at `to`. `group` is the odometry's node. Called each frame. Another `root` lets the one before go.
   - `leave()`: the item was written where it is shown, so the drawing stays there until the page puts its new one in its place.
   - `release()`: back to where the tour has it.
-- `carried(from, to)`: the matrix between two stands, in the odometry's axes (north, up, east).
 - `shapeOf(root, sizeM)`: half the width and the height of what is drawn, whichever way it faces; a guess from the size while nothing is drawn (`null`, or a model still loading).
 
 ## Invariants & assumptions
