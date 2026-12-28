@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+
+import { renewSpacing, runRound, Stillness } from "./round-loop.js";
+
+/** A trainer whose steps take `stepMs` each on a clock of its own. */
+function bed(stepMs: number) {
+  let clock = 0;
+  let iter = 0;
+  const stillness = new Stillness();
+  const renewals: number[] = [];
+  let atBreath: () => void = () => {};
+  const run = (until: number, renewMs = 0) =>
+    runRound(
+      {
+        get iter() {
+          return iter;
+        },
+        stepOnce: () => {
+          iter++;
+          clock += stepMs;
+        },
+        done: () => Promise.resolve(),
+      },
+      until,
+      {
+        ...{ now: () => clock, stillness, onStep: () => {} },
+        renew: (step) => {
+          renewals.push(step);
+          clock += renewMs;
+          return Promise.resolve();
+        },
+        tend: () => Promise.resolve(),
+        breathe: () => {
+          atBreath();
+          return Promise.resolve();
+        },
+      },
+    );
+  return {
+    ...{ stillness, renewals, run },
+    iter: () => iter,
+    pass: (ms: number) => (clock += ms),
+    onBreath: (f: () => void) => (atBreath = f),
+  };
+}
+
+describe("runRound", () => {
+  // Why this test matters: training and the view share one graphics card; a
+  // step made while a finger is down is a picture that comes late.
+  it("makes no step while the view moves, and goes on when it rests", async () => {
+    const b = bed(10);
+    let paused = false;
+    b.onBreath(() => {
+      if (paused || b.iter() < 50) return;
+      paused = true;
+      b.stillness.set(true);
+    });
+    const round = b.run(200);
+    for (let i = 0; i < 500; i++) await Promise.resolve();
+    const held = b.iter();
+    expect(held).toBeGreaterThanOrEqual(50);
+    expect(held).toBeLessThan(200);
+    b.pass(3000);
+    b.stillness.set(false);
+    const speed = await round;
+    expect(b.iter()).toBe(200);
+    expect(speed.moving).toEqual({ steps: 0, s: 3 });
+    // The pause must not make training look slow.
+    expect(speed.rest.steps / speed.rest.s).toBeCloseTo(100, 5);
+  });
+
+  // Why this test matters: this is how the person sees it get sharper; and
+  // what ends a round is shown by the round itself.
+  it("renews the splat about every 500 steps, not right before the end", async () => {
+    const b = bed(1);
+    await b.run(1900);
+    expect(b.renewals).toHaveLength(3);
+    b.renewals.forEach((step, i) => {
+      expect(step).toBeGreaterThanOrEqual((i + 1) * 500);
+      expect(step).toBeLessThan((i + 1) * 500 + 100);
+    });
+  });
+
+  // Why this test matters: on a slow phone a renewal every 500 steps could
+  // take as long as the training.
+  it("renews less often where a renewal takes long", async () => {
+    expect(renewSpacing(0.2, 25)).toBe(500);
+    expect(renewSpacing(8, 25)).toBe(2000);
+    const b = bed(10);
+    await b.run(3000, 20_000);
+    expect(b.renewals).toHaveLength(1);
+  });
+});

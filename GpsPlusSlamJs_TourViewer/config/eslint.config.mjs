@@ -161,6 +161,7 @@ export default defineConfig(
       "vite.config.ts",
       "vitest.config.ts",
       "public/prototypes/*/vendor/**",
+      "src/splat-live/splat-js/*.js",
     ],
   },
 

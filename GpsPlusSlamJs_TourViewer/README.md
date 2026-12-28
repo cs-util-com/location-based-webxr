@@ -340,6 +340,25 @@ looking at and saving a splat all work on a phone and on a computer.
   into pieces and its values are the framework's (`ar/walk-windows`,
   `ar/walk-window-settings`), so that other apps get the same pieces.
 
+## The live splat page (`/splat/live/`, a test version)
+
+One 3D view from the first moment, linked from nothing: it opens on the
+recording's first photo, then shows the start splats, then the splat as it gets
+sharper, and one can look round in it all the time. At the end of a round there
+are "Continue" (5,000 more steps with the same trainer) and "Save" (the same
+package as the trainer page's). A round that scores worse on the held-out photos
+is not kept. Only the first piece of a long walk is trained.
+
+- It trains with a changed copy of Splat.js in `src/splat-live/splat-js/`
+  (`trainer.js.md` lists the changes); the trainer page keeps the original.
+- **Switches, everything on without them:** `discs=0` (the library's round start
+  splats), `small=0` (full-size photos from the start), `steps=0` (usual step
+  sizes), `colour=full` (all colour terms in the first round), `early=0` (build
+  the graphics programs only once a recording is chosen). `positions=exact` and,
+  with `trainer=phone`, the trainer page's limits work too. The log names them.
+- Training pauses while the view is moved: one graphics card does both.
+- Nothing is kept on the device: a reload loses what was not saved.
+
 ## The splat viewer page (`/splat/view/`)
 
 It opens a saved splat package (chosen or dropped, never uploaded) and lets a
@@ -513,6 +532,7 @@ Every module has a sidecar `.md` next to it. In `src/`:
 - `theater/soft-cut.ts` lets a figure go over a cut in its recording unseen;
   `soft-cut.html` (`/tour/soft-cut.html`, linked from nothing) shows it, to be
   judged by eye.
+- `splat-live/`: the live splat page, with a changed copy of Splat.js's trainer.
 - `splat-trainer/`, `splat-view/` and `splat-viewer/`: making a splat from a
   recording, reading and drawing a saved one, and the page that walks through it
 

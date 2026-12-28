@@ -1,0 +1,26 @@
+# live-slice.ts
+
+## Purpose
+
+The live page's state and rules.
+
+## Public API
+
+- `liveReducer`, `liveActions`, `LiveState`, `Refusal`.
+- `progressOf(state)` - 0 to 1 for the thin line.
+
+Example: `store.dispatch(liveActions.roundEnded(result))`.
+
+## Invariants & assumptions
+
+- The course is start, reading, preparing, training, rest, and round again from
+  rest. An action out of its turn changes nothing.
+- A round scored worse on the held-out photos is not kept. Without a score on
+  either side the newer one is. The next round goes on from where training is,
+  not from the kept splat.
+- A failure keeps the kept round, which can still be saved.
+- Splats, worker and picture are outside the store (`live-run.ts`).
+
+## Tests
+
+`live-slice.test.ts`.

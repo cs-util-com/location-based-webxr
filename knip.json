@@ -236,6 +236,8 @@
         "src/characters/maker-main.ts",
         "src/splat-trainer/splat-main.ts",
         "src/splat-viewer/viewer-main.ts",
+        "src/splat-live/live-main.ts",
+        "src/splat-live/splat-js/*.d.ts",
         "src/checks/splat-scene/splat-scene.ts",
         "src/checks/splat-view/splat-view-check.ts",
         "src/checks/theater-puppet/puppet-page.ts",

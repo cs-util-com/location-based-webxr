@@ -13,8 +13,8 @@ output directory (`dist-site/`) that Cloudflare serves as static assets:
 - `dist-site/starter/` — `GpsPlusSlamJs_AnchorStarter`, built with `base=/starter/`.
 - `dist-site/minimal/` — `GpsPlusSlamJs_MinimalExample`, built with `base=/minimal/`.
 - `dist-site/tour/` — `GpsPlusSlamJs_TourViewer`, built with `base=/tour/`.
-- `dist-site/splat/` - two pages of the Tour Viewer's build, make a splat and
-  (`splat/view/`) look at one, moved out of `tour/` with their scripts left in
+- `dist-site/splat/` - three pages of the Tour Viewer's build, make a splat and
+  (`splat/view/`) look at one, and the live test page (`splat/live/`), moved out of `tour/` with their scripts left in
   `tour/assets/` (`scripts/splat-pages-deploy.mjs`).
 - `dist-site/qr-demo/` — `GpsPlusSlamJs_QrTrackingDemo`, built with `base=/qr-demo/`.
 - `dist-site/physics/` — `GpsPlusSlamJs_PhysicsDemo`, built with `base=/physics/`.
@@ -57,7 +57,7 @@ sub-build fails or any post-build assertion fails.
 4. Typecheck + `vite build` each subpath app (recorder, starter, tour,
    minimal, qr-demo, physics, wayfinding, osm) with
    `--base=/<sub>/ --outDir <dist-site/sub> --emptyOutDir`, asserting no bare
-   root-absolute URLs after each. After the tour the two splat pages move to
+   root-absolute URLs after each. After the tour the splat pages move to
    `splat/` and are checked there against `/tour/`, where their scripts are.
 5. Build `blog/` from the project **wiki repository** (not a Vite app — see
    `GpsPlusSlamJs_Landing/scripts/blog/`); it depends on nothing else in the

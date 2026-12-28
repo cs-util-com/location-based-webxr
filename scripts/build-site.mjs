@@ -263,6 +263,7 @@ function assertSiteTree() {
     'tour/edit.html',
     'splat/index.html',
     'splat/view/index.html',
+    'splat/live/index.html',
     // The blog index exists even with nothing published (it renders "No posts
     // published yet"), so its absence means the blog step did not run at all.
     'blog/index.html',
