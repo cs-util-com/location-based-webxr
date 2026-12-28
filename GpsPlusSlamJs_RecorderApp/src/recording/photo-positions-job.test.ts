@@ -491,6 +491,16 @@ describe('the photo positions job', () => {
       }
     );
 
+    // Why: nothing checks a photo's bytes when it is read. A damaged one shows
+    // only as a piece that gave nothing, as it does for many good reasons.
+    it('when a piece gave nothing and a byte of a photo is wrong', async () => {
+      const t = await setup({});
+      await damage(t, (_, text) => text.indexOf('photo 3'));
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+    });
+
     // Why: what was proven at Stop was proven about another file.
     it('when somebody changed the file during the calculation', async () => {
       const t = await setup({});

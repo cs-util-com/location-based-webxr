@@ -28,7 +28,7 @@ It tells the store how far it is (`state/photo-positions-slice.ts`).
 ## When the browser copy goes
 
 - **After a write:** once the zip was read back whole.
-- **Without a write** (ended, nothing usable, refused): when the file still has the size and time of Stop. When reading the zip failed once, for another reason than a stop, that is not enough: all of it is compared with what Stop wrote, before a write too, and one other byte keeps the copy.
+- **Without a write** (ended, nothing usable, refused): when the file still has the size and time of Stop. When reading the zip failed once, or a piece gave nothing (which a damaged photo does too, since no checksum is looked at), that is not enough, unless a stop did it: all of it is compared with what Stop wrote, before a write too, and one other byte keeps the copy.
 - **Never** when the file changed, is gone, cannot be read or is not whole after the write. The summary then says so, Share still has the zip of Stop in memory, and the setup screen offers the recording again.
 - A page that dies leaves it, during the calculation and during the write, and beside it what only the zip had.
 

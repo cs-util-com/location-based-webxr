@@ -32,7 +32,7 @@ const NEW_RECORDING_LABEL = '🔄 New Recording';
  *  title, and by each button that waits for it. */
 export const SAVING_LABEL = 'Saving, a moment';
 /** On New Recording once it was tapped, until the summary is left. */
-export const LEAVING_LABEL = 'One moment';
+const LEAVING_LABEL = 'One moment';
 
 export interface SessionExportView {
   readonly share: {

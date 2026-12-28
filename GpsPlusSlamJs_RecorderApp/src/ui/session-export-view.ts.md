@@ -13,8 +13,6 @@ at the end of a recording, plus the follower that redraws it on every change
 - `SHARE_LABEL`, `RETRY_LABEL`: the zip button's two actionable labels.
 - `SAVING_LABEL`: "Saving, a moment", for everything that waits while more is
   written into the finished zip.
-- `LEAVING_LABEL`: "One moment", on New Recording between its tap and the end of
-  the summary.
 - `describeSessionExport(state, waiting?): SessionExportView`:
   - `share`: `{ hidden, disabled, busy, label }`. Hidden when idle; busy and
     disabled while packaging, labelled "Packaging N / M files…" (or

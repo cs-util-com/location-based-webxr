@@ -122,8 +122,9 @@ export function startPhotoPositionsJob(
   const stop = new AbortController();
   /** Set by `end`: what is finished is not written. */
   let dropped = false;
-  /** Why the zip on the disk is in doubt: reading it threw. Its size and time
-   *  do not release the browser copy then. */
+  /** Why the zip on the disk is in doubt: reading it threw, or a piece gave
+   *  nothing, which a damaged photo does too. Its size and time do not release
+   *  the browser copy then. */
   let doubt: string | null = null;
 
   /** Notes what reading the zip threw, unless a stop did it. */
@@ -147,6 +148,7 @@ export function startPhotoPositionsJob(
     );
     if (!result.used) {
       log.info(`A piece keeps its recorded positions: ${result.why}`);
+      if (!stop.signal.aborted) doubt ??= result.why;
       return null;
     }
     return {
