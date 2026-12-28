@@ -25,7 +25,7 @@ import { triangulate } from "./triangulate.js";
 import type { RoofShape } from "./building-heights.js";
 import type { MeshData } from "./mesh-data.js";
 import { MeshBuilder } from "./mesh-data.js";
-import { buildRoof, type RoofMethod } from "./roof.js";
+import { buildRoof, type RoofMesh, type RoofMethod } from "./roof.js";
 import { addWalls } from "./walls.js";
 
 export interface ExtrudeOptions {
@@ -50,6 +50,11 @@ export interface ExtrudeOptions {
    * where the underside genuinely is visible from below.
    */
   readonly includeFloor?: boolean;
+  /**
+   * Draw the roof's own surface alone, from both sides, and no wall or floor:
+   * a volume tagged `wall=no` is a plate one looks under.
+   */
+  readonly omitWalls?: boolean;
 }
 
 /**
@@ -124,6 +129,27 @@ export function extrudeBuilding(
   if (cap.indices.length === 0) return EMPTY;
 
   const builder = new MeshBuilder();
+  const roofOptions = {
+    shape: options.roofShape,
+    eaveHeightM: eave,
+    ridgeHeightM: ground + options.totalHeightM,
+    ...(options.roofDirectionDeg === undefined
+      ? {}
+      : { directionDeg: options.roofDirectionDeg }),
+    ...(options.roofOrientation === undefined
+      ? {}
+      : { orientation: options.roofOrientation }),
+  };
+  if (options.omitWalls === true) {
+    const roof = buildRoof(rings, cap, roofOptions);
+    addBothSides(builder, roof);
+    return {
+      ...builder.build(cap.forcedEars + roof.forcedEars),
+      roofIsApproximate: roof.isApproximate,
+      roofVertices: { start: 0, end: builder.vertexCount },
+      roofMethod: roof.method,
+    };
+  }
 
   // WALLS. Every ring contributes walls, holes included — a courtyard has
   // inner-facing walls, and omitting them leaves a building you can see through
@@ -137,17 +163,7 @@ export function extrudeBuilding(
   }
 
   // ROOF, from the eaves up. `flat` closes at the eave height.
-  const roof = buildRoof(rings, cap, {
-    shape: options.roofShape,
-    eaveHeightM: eave,
-    ridgeHeightM: ground + options.totalHeightM,
-    ...(options.roofDirectionDeg === undefined
-      ? {}
-      : { directionDeg: options.roofDirectionDeg }),
-    ...(options.roofOrientation === undefined
-      ? {}
-      : { orientation: options.roofOrientation }),
-  });
+  const roof = buildRoof(rings, cap, roofOptions);
   const roofStart = builder.vertexCount;
   builder.append(roof);
   // Only the roof SURFACES: the gables and prism sides a roof brings with it
@@ -169,6 +185,32 @@ export function extrudeBuilding(
     roofVertices,
     roofMethod: roof.method,
   };
+}
+
+/** Adds the surfaces of `roof`, without its gables, and their undersides. */
+function addBothSides(builder: MeshBuilder, roof: RoofMesh): void {
+  const { positions: p, normals: n, indices } = roof;
+  // The buffers are in the render frame (north is -z), `vertex` takes ENU.
+  for (const side of [1, -1]) {
+    const start = builder.vertexCount;
+    for (let i = 0; i < 3 * roof.surfaceVertices; i += 3) {
+      builder.vertex(
+        p[i]!,
+        p[i + 1]!,
+        -p[i + 2]!,
+        side * n[i]!,
+        side * n[i + 1]!,
+        side * -n[i + 2]!,
+      );
+    }
+    for (let t = 0; t < indices.length; t += 3) {
+      const [a, b, c] = [indices[t]!, indices[t + 1]!, indices[t + 2]!];
+      if (Math.max(a, b, c) >= roof.surfaceVertices) continue;
+      // `triangle` reverses what it is given, for the same change of frame.
+      if (side === 1) builder.triangle(start + a, start + c, start + b);
+      else builder.triangle(start + a, start + b, start + c);
+    }
+  }
 }
 
 /** Adds a horizontal cap at `heightM`. `up` chooses which way it faces. */

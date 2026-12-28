@@ -170,6 +170,13 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     and so are hidden inside it** (68 of them the Tower Hotel's, whose 51 m
     outline is 80-90 % covered) and **12 share its roof height** (coplanar roofs,
     a z-fighting risk). The remainder polygon is the fix for both and is filed.
+  - **Less is enough where the parts are the whole building**: any part when the
+    outline says `building:part=no`, and 70 % when the highest part ends at the
+    outline's tagged height. Why the height alone does not do is in the sidecar
+    of `part-coverage.ts`.
+  - **A part tagged `wall=no` is a plate**: its roof surface from both sides, no
+    walls and no floor (the legs of a lattice tower are mapped so). On a whole
+    building the tag is ignored: there it is used for other things.
   - **`partCoverageToHideOutline`** varies the threshold for sweeps and the lab.
     Swept 0.5 / 0.7 / 0.8 / 0.9 / 0.95: outlines drawn with parts 20 / 23 / 29 /
     34 / 37, parts swallowed 20 / 21 / 26 / 96 / 101, coplanar roofs 8 / 9 / 10 /

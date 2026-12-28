@@ -33,6 +33,7 @@ import type {
   LatLng,
   OsmFeature,
   OsmFeatureKey,
+  OsmTags,
 } from "../model/osm-feature.js";
 import { featureKey } from "../model/osm-feature.js";
 import { toGeometry } from "../model/osm-geometry.js";
@@ -57,6 +58,7 @@ import type { ExtrudedBuilding, VertexRange } from "./extrude.js";
 import type { RoofMethod } from "./roof.js";
 import type { MeshData } from "./mesh-data.js";
 import {
+  PART_COVERAGE_AT_FULL_HEIGHT,
   PART_COVERAGE_TO_HIDE_OUTLINE,
   partCoverage,
 } from "./part-coverage.js";
@@ -972,6 +974,12 @@ function enclosingOutlines<F extends PlanarFootprint>(
  * outline's. Nesting alone hides nothing: the removed nesting rule deleted
  * Heidelberg's kiosks (see `buildBuildings`), and a station with a kiosk in
  * it and no parts anywhere is two real buildings.
+ *
+ * TWO SIGNS THAT THE PARTS ARE THE WHOLE BUILDING need less than that.
+ * `building:part=no` says it in so many words: the outline is not a volume.
+ * And parts that end at exactly the outline's tagged height are what that
+ * height was measured on, so `PART_COVERAGE_AT_FULL_HEIGHT` is enough: a
+ * lattice tower's open lower half is no missing body.
  */
 function filledOutlines<F extends PlanarFootprint>(
   outlines: readonly F[],
@@ -993,7 +1001,17 @@ function filledOutlines<F extends PlanarFootprint>(
     const key = featureKey(outline.feature);
     const covering = coveringOf(key, children, partsByOutline);
     if (covering === undefined) continue;
-    if (partCoverage(outline.polygons, covering) >= hideAtCoverage) {
+    const { tags } = outline.feature;
+    if (
+      tags["building:part"] === "no" ||
+      partCoverage(
+        outline.polygons,
+        covering.map((footprint) => footprint.polygons),
+      ) >=
+        (partsReachItsHeight(tags, covering)
+          ? Math.min(PART_COVERAGE_AT_FULL_HEIGHT, hideAtCoverage)
+          : hideAtCoverage)
+    ) {
       filled.add(key);
     }
   }
@@ -1009,9 +1027,9 @@ function coveringOf<F extends PlanarFootprint>(
   key: OsmFeatureKey,
   children: ReadonlyMap<OsmFeatureKey, readonly F[]>,
   partsByOutline: ReadonlyMap<OsmFeatureKey, readonly F[]>,
-): (readonly PlanarPolygon[])[] | undefined {
+): F[] | undefined {
   const own = partsByOutline.get(key) ?? [];
-  const covering = own.map((part) => part.polygons);
+  const covering = [...own];
   let hasParts = own.length > 0;
   // Depth-first; the parent relation is a forest, so this terminates.
   const stack = [...(children.get(key) ?? [])];
@@ -1019,10 +1037,28 @@ function coveringOf<F extends PlanarFootprint>(
     const nestedKey = featureKey(nested.feature);
     const nestedParts = partsByOutline.get(nestedKey) ?? [];
     if (nestedParts.length > 0) hasParts = true;
-    covering.push(nested.polygons, ...nestedParts.map((p) => p.polygons));
+    covering.push(nested, ...nestedParts);
     stack.push(...(children.get(nestedKey) ?? []));
   }
   return hasParts ? covering : undefined;
+}
+
+/** Heights this close are the same tagged number, metres. */
+const SAME_HEIGHT_M = 0.05;
+
+/** Is the highest part's top the height the outline itself is tagged with? */
+function partsReachItsHeight(
+  tags: OsmTags,
+  covering: readonly PlanarFootprint[],
+): boolean {
+  if (tags["height"] === undefined) return false;
+  const tops = covering
+    .filter(({ feature }) => isBuildingPart(feature))
+    .map(({ feature }) => resolveHeights(feature.tags).totalHeightM);
+  return (
+    Math.abs(Math.max(...tops) - resolveHeights(tags).totalHeightM) <=
+    SAME_HEIGHT_M
+  );
 }
 
 /**
@@ -1222,7 +1258,13 @@ function volumeFor(
           heightIsGuessed: false,
         };
 
-  const meshes = polygons.map((rings) => extrudeOne(rings, heights, ground));
+  // On a PART only: on a whole building `wall=no` has been used for other
+  // things (a building without a wall around its plot), and it would lose its
+  // walls.
+  const omitWalls = isBuildingPart(feature) && feature.tags["wall"] === "no";
+  const meshes = polygons.map((rings) =>
+    extrudeOne(rings, heights, ground, omitWalls),
+  );
   return assembleVolume(feature, polygons, parentFeature, heights, meshes, {
     ground,
     roofIsInvented: false,
@@ -1428,8 +1470,10 @@ function extrudeOne(
   rings: EnuPoint[][],
   heights: BuildingHeights,
   ground: { lowest: number; rise: number },
+  omitWalls = false,
 ): ExtrudedBuilding {
   return extrudeBuilding(rings, {
+    omitWalls,
     minHeightM: heights.minHeightM,
     // THE WALLS RUN DOWN TO THE LOWEST GROUND, THE ROOF STAYS ABOVE THE HIGHEST.
     // Both halves are needed and neither alone is right: basing at the minimum

@@ -40,6 +40,10 @@
 
 ### Fixed
 
+- **The Eiffel Tower is no solid pyramid any more** (`mesh`): a building outline
+  gives way to its parts when it says `building:part=no`, or when they cover 70 %
+  of it and end at its height; until now only at 90 %. A `building:part` with
+  `wall=no` is drawn as a plate, without walls.
 - **A bridge runs straight from bank to bank** (`mesh`): its roads, walls,
   plate and lamps lay on the river under it. A bridge now starts at the
   ground where it leaves the land, or higher where the ways there prove the
