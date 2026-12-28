@@ -99,7 +99,7 @@ float atmLayerKeep(vec3 eye, vec3 dir, float way) {
 }`;
 
 /** The layer's uniforms, shared by every material of its haze. */
-export interface HazeGroundLayerUniforms {
+interface HazeGroundLayerUniforms {
   readonly atmLayerMap: { value: THREE.Texture };
   /** Centre x and z and half width of the map, metres. */
   readonly atmLayerSquare: { readonly value: THREE.Vector3 };

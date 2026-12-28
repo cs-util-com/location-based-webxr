@@ -21,7 +21,7 @@ const LOOK_M = 400;
 /** The share of built-on squares: none of a town, and all of one. */
 const TOWN_SHARE = Object.freeze({ none: 0.15, all: 0.5 });
 
-export interface PlanePoint {
+interface PlanePoint {
   readonly x: number;
   readonly z: number;
 }
