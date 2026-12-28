@@ -75,10 +75,11 @@ function bed() {
       }),
     dispose() {},
   };
+  let cardSays: (event: { readonly error: Error }) => void = () => {};
   const gpu: GpuContext = {
     device: {
       queue: { onSubmittedWorkDone: () => Promise.resolve() },
-      addEventListener: () => {},
+      addEventListener: (_, listener) => (cardSays = listener),
     },
     dispose() {},
   };
@@ -126,7 +127,8 @@ function bed() {
       job: job(steps, depth),
       photos: poses.map(() => new Blob()),
     } satisfies ToLive);
-  return { said, did, setups, hear, until, open, fake };
+  const cardError = (error: Error): void => cardSays({ error });
+  return { said, did, setups, hear, until, open, fake, cardError };
 }
 
 describe("createLiveTrainer", () => {
@@ -196,6 +198,20 @@ describe("createLiveTrainer", () => {
     expect(
       b.said.some((m) => m.type === "note" && /round ones/.test(m.text)),
     ).toBe(true);
+  });
+
+  // Why this test matters: the card reports a buffer it could not make beside
+  // the run. Unheard, thousands of steps train nothing and look like training.
+  it("ends the run when the card says that memory ran out", async () => {
+    const b = bed();
+    b.open();
+    await b.until("round");
+    b.cardError(new Error("a shader was unhappy"));
+    expect(b.said.some((m) => m.type === "failed")).toBe(false);
+    class GPUOutOfMemoryError extends Error {}
+    b.cardError(new GPUOutOfMemoryError("createBuffer failed"));
+    expect(b.said.at(-1)).toMatchObject({ type: "failed" });
+    expect(JSON.stringify(b.said.at(-1))).toMatch(/memory/i);
   });
 
   // Why this test matters: a run that dies without a word leaves the person in

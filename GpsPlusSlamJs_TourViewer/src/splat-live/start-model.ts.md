@@ -19,4 +19,4 @@ The splats a live run begins with.
 
 ## Tests
 
-`live-trainer.test.ts` (both starts).
+`start-model.test.ts` (the most splats), `live-trainer.test.ts` (both starts).

@@ -185,8 +185,15 @@ export function createLiveTrainer(
         fail(`the graphics card stopped (${info?.message ?? "no reason"}).`);
       let told = false;
       gpu.device.addEventListener("uncapturederror", ({ error }) => {
-        const text = String(error?.message ?? "unknown").slice(0, 300);
-        memoryRanOut ||= saysMemoryRanOut(text);
+        // The kind says it where a browser's words do not.
+        const kind = error?.constructor?.name ?? "";
+        const text = `${kind} ${error?.message ?? "unknown"}`.slice(0, 300);
+        if (saysMemoryRanOut(text)) {
+          // Steps on a buffer that was never made train nothing.
+          memoryRanOut = true;
+          fail(text);
+          return;
+        }
         // Only the first is told: the rest follow from it, by the thousand.
         if (!told) note(`graphics card error: ${text}`);
         told = true;

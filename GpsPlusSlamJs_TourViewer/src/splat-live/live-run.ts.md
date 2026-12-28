@@ -20,5 +20,6 @@ One run, from the chosen file to the last round.
 
 ## Tests
 
-`live-run.test.ts`: a lost picture. The rules it uses are tested in `live-slice`, `live-trainer` and
+`live-run.test.ts`: a lost picture, before and while there is a recording, and the
+course from the file to the worker. The rules it uses are tested in `live-slice`, `live-trainer` and
 `live-package`; the whole in the browser run.

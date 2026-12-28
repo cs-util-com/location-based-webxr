@@ -25,4 +25,5 @@ The live page's 3D view, on the viewer's stage and free hands.
 
 ## Tests
 
-None of its own; `free-hands.test.ts`, and the browser run.
+`live-view.test.ts` (when it draws, the wait for rest, the older splat's end) on a
+stage without a picture; the fingers in `free-hands.test.ts`.

@@ -29,6 +29,7 @@ The live page's trainer as its worker runs it.
 - `tend` is the place for a rule that adds splats. Today it is the library's own,
   which adds none in a first round of 3,000 steps.
 - The page answers each `splat` with `shown`; training waits for it.
+- When the card says that memory ran out, the run ends: its steps would train nothing.
 - There is no time limit: the person sees how far it is. After `failed` the page
   ends the worker.
 

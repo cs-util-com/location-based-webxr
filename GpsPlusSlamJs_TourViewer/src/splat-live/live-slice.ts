@@ -67,15 +67,15 @@ const initialLiveState: LiveState = {
   save: "idle",
 };
 
-/** Whether `next` replaces `kept`: unless both were scored and it is worse. */
+/** Whether `next` replaces `kept`: not when it scored worse, nor when it has no
+ *  score where `kept` has one, which is what a failing card gives. */
 const isBetter = (
   next: Pick<RoundResult, "heldOutDb">,
   kept: Pick<RoundResult, "heldOutDb"> | null,
 ): boolean =>
   kept === null ||
   kept.heldOutDb === null ||
-  next.heldOutDb === null ||
-  next.heldOutDb >= kept.heldOutDb;
+  (next.heldOutDb !== null && next.heldOutDb >= kept.heldOutDb);
 
 const share = (x: number): number =>
   Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0;

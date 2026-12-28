@@ -219,7 +219,13 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
     wake();
   }
 
-  const unsubscribe = store.subscribe(wake);
+  // The store also hears of every batch of steps, which moves nothing here.
+  let seen = store.getState();
+  const unsubscribe = store.subscribe(() => {
+    if (store.getState() === seen) return;
+    seen = store.getState();
+    wake();
+  });
 
   const repaint = (): void => {
     stage.resize();

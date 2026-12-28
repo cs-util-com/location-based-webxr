@@ -35,14 +35,20 @@ describe("which round is kept", () => {
     expect(store.getState().lastWasWorse).toBe(false);
   });
 
-  // Why this test matters: without a score nothing says it is worse, and the
-  // person asked for more steps.
-  it("takes the newer round when one of the two has no score", () => {
-    const store = training();
-    store.dispatch(A.roundEnded(result(1, 21)));
-    store.dispatch(A.continued());
-    store.dispatch(A.roundEnded(result(2, null)));
-    expect(store.getState().kept?.round).toBe(2);
+  // Why this test matters: a card that dropped the work gives no score, and
+  // its splat would replace the good one. A walk without held-out photos never
+  // has a score, and the person asked for more steps.
+  it("takes a round without a score only where none had one", () => {
+    const keptAfter = (first: number | null, second: number | null) => {
+      const store = training();
+      store.dispatch(A.roundEnded(result(1, first)));
+      store.dispatch(A.continued());
+      store.dispatch(A.roundEnded(result(2, second)));
+      return store.getState().kept?.round;
+    };
+    expect(keptAfter(21, null)).toBe(1);
+    expect(keptAfter(null, null)).toBe(2);
+    expect(keptAfter(null, 21)).toBe(2);
   });
 });
 

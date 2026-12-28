@@ -288,7 +288,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       );
       log.line(`photos read in ${seconds(now() - photosFrom)}`);
       const ready = await linedUp(job, photos, inputs);
-      if (stop.signal.aborted) return;
+      // A run that failed meanwhile must not start a new worker.
+      if (stop.signal.aborted || store.getState().phase === "failed") return;
       source = { inputs, stretch, positions: ready.positions };
       const { positions: _, ...message } = ready;
       theWorker().postMessage({ type: "open", setup, ...message });
