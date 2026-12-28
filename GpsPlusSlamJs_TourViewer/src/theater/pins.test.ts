@@ -415,6 +415,48 @@ describe("looking at somebody", () => {
     },
   );
 
+  // Why this test matters: a second pin that looks at the same one begins its
+  // look while the first is still led round to who has just come. Were that
+  // counted for the second look alone, the head would snap round once more.
+  it.each([-0.2, 0.1, 0.2, 0.35])(
+    "does not snap round between two pins for one who comes on at %s s",
+    (cameS) => {
+      for (const turn of [-2.5, -2, 2, 2.5]) {
+        const at = pinned(
+          () => figureAt(0, 0, 1),
+          pinAt(0, { lookAt: "king", turn }),
+          pinAt(0.3, { lookAt: "king" }),
+        );
+        const frames = Array.from({ length: 1200 }, (_, i) =>
+          yawOf(at(i / 1000, kingFor(i / 1000 - cameS))),
+        );
+        const steps = frames
+          .slice(1)
+          .map((yaw, i) => Math.abs(wrapAngle(yaw - frames[i]!)));
+        expect(Math.max(...steps)).toBeLessThan(0.03);
+        expect(wrapAngle(frames.at(-1)! - RIGHT)).toBeCloseTo(0, 9);
+      }
+    },
+  );
+
+  it("does not snap round where looks overlap in a row", () => {
+    // Why this test matters: a look is over while the next two still run. The
+    // side on which these go on must not depend on whether it still counts.
+    const at = pinned(
+      () => figureAt(0, 0, 2.374166),
+      pinAt(0, { lookAt: "king", turn: 0.348488 }),
+      pinAt(0.227922, { lookAt: "king", turn: -2.357531 }),
+      pinAt(0.513997, { lookAt: "king", turn: 0.95533 }),
+      pinAt(0.596662, { lookAt: "king", turn: 2.428398 }),
+    );
+    const frames = Array.from({ length: 1200 }, (_, i) =>
+      yawOf(at(i / 1000, kingFor(i / 1000 - 0.034576))),
+    );
+    frames.slice(1).forEach((yaw, i) => {
+      expect(Math.abs(wrapAngle(yaw - frames[i]!))).toBeLessThan(0.05);
+    });
+  });
+
   it("goes on from where it had come to at a pin soon after another", () => {
     // Why this test matters: two pins may be 0.05 s apart, and the look to
     // the first one has only begun then.
