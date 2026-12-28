@@ -512,7 +512,9 @@ describe("a city built one cell at a time", () => {
           expect(depth(key)).toBeLessThan(0);
         }
         for (const key of comparison.otherRails) {
-          expect(depth(key)).toBeLessThan(STREET_ASIDE_M);
+          // A street right on the edge has its rails this deep, but for the
+          // rounding of the way to latitude and longitude and back.
+          expect(depth(key)).toBeLessThan(STREET_ASIDE_M + 1e-6);
         }
       }),
     );
