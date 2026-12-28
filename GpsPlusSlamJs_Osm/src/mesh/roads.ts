@@ -402,8 +402,12 @@ export function buildRoads(
       widthM,
       liftM,
       mesh: ribbonMesh(
-        mitreStrip(points, widthM / 2, mitreLimit, (from, to) =>
-          pointsOnRises(from, to, options.frame, sample),
+        onRises(
+          mitreStrip(points, widthM / 2, mitreLimit, (from, to) =>
+            pointsOnRises(from, to, options.frame, sample),
+          ),
+          options.frame,
+          sample,
         ),
         {
           points,
@@ -443,6 +447,8 @@ function validatedOptions(options: BuildRoadsOptions): {
  * 8 cm that streets are drawn over the ground.
  */
 const MAX_RISE_M = 0.04;
+/** The same between its edges, where streets are drawn that high. */
+const MAX_INNER_RISE_M = 0.08;
 /** How often an edge looks at the ground, metres: the posts are 12 m apart. */
 const PROBE_M = 3;
 
@@ -567,6 +573,86 @@ function segmentTriangles(
     }
   }
   return triangles;
+}
+
+type Triangle = readonly [Corner, Corner, Corner];
+
+/** Where the ground rises most over the line between two corners. */
+function highestRise(
+  from: Corner,
+  to: Corner,
+  heightAt: (corner: Corner) => number,
+): Corner | undefined {
+  const count = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / PROBE_M);
+  let mostM = MAX_INNER_RISE_M;
+  let highest: Corner | undefined;
+  for (let k = 1; k < count; k += 1) {
+    const t = k / count;
+    const corner = {
+      x: from.x + (to.x - from.x) * t,
+      y: from.y + (to.y - from.y) * t,
+    };
+    const lineM = heightAt(from) * (1 - t) + heightAt(to) * t;
+    const riseM = heightAt(corner) - lineM;
+    if (riseM > mostM) [highest, mostM] = [corner, riseM];
+  }
+  return highest;
+}
+
+/**
+ * The strip with more points where the ground would come through between its two
+ * edges, as at a crease that runs along the street: every edge of its triangles
+ * is split at the highest rise over it, until none is left. BOTH TRIANGLES at an
+ * edge get its point, so the strip does not tear. Dips are bridged.
+ */
+function onRises(
+  strip: Strip,
+  frame: EnuFrame,
+  sample: HeightAt | undefined,
+): Strip {
+  if (sample === undefined) return strip;
+  const heights = new Map<Corner, number>();
+  const heightAt = (corner: Corner): number => {
+    let height = heights.get(corner);
+    if (height === undefined) {
+      const sampled = sample(frame.toLatLng(corner));
+      height = Number.isFinite(sampled) ? sampled : 0;
+      heights.set(corner, height);
+    }
+    return height;
+  };
+  /** The point of each edge looked at; its two triangles name it both ways. */
+  const points = new Map<Corner, Map<Corner, Corner | undefined>>();
+  const pointOn = (a: Corner, b: Corner): Corner | undefined => {
+    const known = points.get(b);
+    if (known?.has(a)) return known.get(a);
+    const point = highestRise(a, b, heightAt);
+    const own = points.get(a);
+    if (own === undefined) points.set(a, new Map([[b, point]]));
+    else own.set(b, point);
+    return point;
+  };
+  const done: Triangle[] = [];
+  const open: Triangle[] = [...strip.triangles];
+  for (const triangle of open) {
+    const [a, b, c] = triangle;
+    const split = (
+      [
+        [a, b, c],
+        [b, c, a],
+        [c, a, b],
+      ] as const
+    ).find(([p, q]) => pointOn(p, q) !== undefined);
+    if (split === undefined) {
+      done.push(triangle);
+      continue;
+    }
+    // ONE EDGE AT A TIME: the two halves come back with what is left.
+    const [p, q, across] = split;
+    const point = pointOn(p, q)!;
+    open.push([p, point, across], [point, q, across]);
+  }
+  return { ...strip, triangles: done };
 }
 
 /**

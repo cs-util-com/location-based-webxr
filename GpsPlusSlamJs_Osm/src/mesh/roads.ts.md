@@ -162,9 +162,19 @@ mitreLimit, rankStepM }` (`CityRoadOptions`, see `city.ts.md`), which passes
     after: Porto 19.3 to 0.1 %, Bern 14.4 to 0.0, Hamburg 21.1 to 0.0, Prague
     12.8 to 0.0, Cologne 8.6 to 0.0, San Francisco 15.4 to 0.0. Triangles rise
     by 5.6 % (Cologne) to 10.8 % (Porto).
-  - What remains is a rise in the middle of a wide street, between its edges:
-    0.2 to 1.3 % of the area is more than 8 cm under the ground (8.5 to 20 %
-    before).
+- **Between its edges it follows a rise too** (`onRises`). A crease of the ground
+  can run along a street, mostly beside a quay: both edges lay on the ground, and
+  it came through the middle by 0.4 m. Every edge of the strip's triangles is
+  split where the ground rises more than 8 cm over it, the height streets are
+  drawn at.
+  - Share of the area more than 8 cm under the ground, without any extra points,
+    with those of the outer edges, and with these: Porto 19.7, 1.4 and 0.2 %, Bern
+    14.3, 0.6 and 0.1, Hamburg 20.0, 0.6 and 0.1, Cologne 8.5, 1.1 and 0.4, San
+    Francisco 13.6, 0.2 and 0.0.
+  - Triangles: 0.3 to 2.9 % more than with the outer points alone. At 12 and 20 cm
+    in place of 8 the share in Porto is 0.4 and 0.7 %.
+  - Without the outer points first, the same share cost 5 to 25 % more
+    triangles.
   - Swept in Porto and Bern: 1.5 m between looks changes nothing that shows
     (Porto 0.0 %), 6 m leaves 0.7 %; 2 cm costs 3 % more triangles for the same
     share, 7 cm leaves 1.4 % more than 5 cm under.

@@ -389,6 +389,57 @@ describe("buildRoads — geometry", () => {
     }
   });
 
+  // WHY: beside a quay the ground has a crease that runs along the street. Both
+  // edges lay on the ground, and between them it came through by 0.4 m.
+  it("rises with the ground between its edges, without a crack", () => {
+    const road = way({ highway: "residential" }, [
+      at(0, 0),
+      at(80, 0),
+      at(200, 0),
+    ]);
+    const half = roadWidthM(road.tags) / 2;
+    const crease = (_x: number, y: number): number =>
+      Math.max(0, 0.6 * (1 - Math.abs(y) / half));
+    const mesh = buildRoads([road], {
+      frame: FRAME,
+      rankStepM: 0,
+      groundHeightM: (p) => {
+        const { x, y } = FRAME.toEnu(p);
+        return crease(x, y);
+      },
+    })[0]!.mesh;
+    const { lowestAt } = roadGroundIndex([{ mesh, liftM: 0 }]);
+    for (let x = 5; x < 196; x += 1) {
+      for (const y of [-1.5, 0.01, 1.5]) {
+        const under = crease(x, y) - lowestAt({ x, y })!;
+        expect(under, `at ${x}, ${y}`).toBeLessThan(0.1);
+      }
+    }
+    // EVERY INNER EDGE has a triangle on both sides, or the strip is torn.
+    const edges = new Map<string, number>();
+    const strip = mesh.indices.slice(0, mesh.indices.length - 2 * 8 * 3);
+    for (let i = 0; i < strip.length; i += 3) {
+      for (const [a, b] of [
+        [0, 1],
+        [1, 2],
+        [2, 0],
+      ] as const) {
+        const ends = [strip[i + a]!, strip[i + b]!].sort((p, q) => p - q);
+        edges.set(ends.join(), (edges.get(ends.join()) ?? 0) + 1);
+      }
+    }
+    const isInner = (ends: string) => {
+      const [a, b] = ends.split(",").map((i) => mesh.positions[3 * +i + 2]!);
+      return Math.abs(a! + b!) < 2 * half - 0.01;
+    };
+    for (const [ends, count] of edges) {
+      const onEnd = ends
+        .split(",")
+        .every((i) => [0, 200].some((x) => Math.abs(mesh.positions[3 * +i]! - x) < 0.01)); // prettier-ignore
+      expect(count).toBe(isInner(ends) && !onEnd ? 2 : 1);
+    }
+  });
+
   // WHY: a dip under a street is often a culvert or an underpass that the map
   // does not have; the street stays over it and gets no points for it.
   it("stays straight over a dip", () => {
