@@ -1,0 +1,357 @@
+/* On top of `design.css` and `theater.css`. The figure's own right is orange,
+   its own left is blue, on the canvas and in the names. */
+html {
+  --skeleton-right: #ffa647;
+  --skeleton-left: #5cc8ff;
+  --skeleton-middle: #fff;
+  --skeleton-ink: #10131c;
+  --skeleton-floor: #4a5268;
+  --skeleton-under: rgb(10 12 18 / 62%);
+}
+body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--skeleton-floor);
+  color: var(--ink);
+  font-size: var(--size-body);
+  -webkit-tap-highlight-color: transparent;
+}
+#canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+main > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+#scene,
+main > svg {
+  width: 100%;
+  height: 100%;
+}
+[data-busy] #scene {
+  opacity: 0.35;
+}
+[data-empty] > :is(svg, .name, .caption) {
+  visibility: hidden;
+}
+/* What no panel ever covers. */
+#free {
+  position: absolute;
+  inset: calc(56px + env(safe-area-inset-top)) 0
+    calc(206px + env(safe-area-inset-bottom));
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Heard by the canvas behind it, which knows a tap from a pan. */
+.name {
+  pointer-events: auto;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--skeleton-under);
+  color: var(--side);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: right;
+  white-space: nowrap;
+}
+[data-copy] > .name {
+  opacity: 0.4;
+}
+.name[data-side="right"] {
+  text-align: left;
+}
+.name[data-unsure="true"]::after {
+  content: " ?";
+}
+.name[aria-pressed="true"] {
+  z-index: 1;
+  background: var(--side);
+  color: var(--skeleton-ink);
+}
+[data-colour="right"] {
+  --side: var(--skeleton-right);
+}
+[data-colour="left"] {
+  --side: var(--skeleton-left);
+}
+[data-colour="middle"] {
+  --side: var(--skeleton-middle);
+}
+.thread {
+  stroke: rgb(255 255 255 / 55%);
+  stroke-width: 1;
+}
+.thread[hidden] {
+  display: none;
+}
+.thread[data-chosen="true"] {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.bone {
+  fill: none;
+  stroke: var(--side);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bone.under {
+  stroke: var(--skeleton-under);
+  stroke-width: 6;
+}
+.bone[data-still="true"] {
+  stroke-dasharray: 1 7;
+}
+.bone[data-chosen="true"] {
+  stroke-width: 8;
+}
+.spot {
+  fill: var(--side);
+  stroke: var(--skeleton-ink);
+  stroke-width: 2;
+}
+.spot[data-unsure="true"] {
+  fill: var(--skeleton-under);
+  stroke: var(--side);
+  stroke-width: 2.5;
+  stroke-dasharray: 3.2 2.4;
+}
+.spot[data-chosen="true"] {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+/* What is under the finger is seen in it. */
+.spot[data-held="true"] {
+  fill: none;
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+.caption {
+  width: max-content;
+  max-width: var(--caption-wide);
+  color: var(--ink);
+  font-size: var(--caption);
+  line-height: 1.2;
+  text-align: center;
+  text-shadow: var(--halo-text);
+}
+.caption[data-chosen="true"] {
+  color: var(--accent);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  inset: 0 0 auto;
+  padding: calc(6px + env(safe-area-inset-top)) 8px 6px;
+  pointer-events: none;
+}
+header > * {
+  pointer-events: auto;
+}
+header .btn {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  background: var(--theater-panel);
+}
+#figure {
+  overflow: hidden;
+  max-width: 11rem;
+  margin-right: auto;
+  padding: 0 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#figure::after {
+  content: " \25BE";
+}
+header svg,
+#see svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#dock {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  padding: 0 8px calc(8px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+#dock > * {
+  pointer-events: auto;
+}
+#see {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--theater-panel);
+}
+#tray {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--theater-panel);
+}
+#how-far p {
+  margin-bottom: 6px;
+  color: var(--theater-dim);
+}
+#how-far label {
+  display: block;
+}
+#how-far .slider {
+  width: 100%;
+  min-height: 36px;
+  touch-action: none;
+}
+#how-far .ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--theater-dim);
+  font-size: var(--size-hint);
+}
+#panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+}
+#panel > .title {
+  align-self: center;
+  font-size: var(--size-read);
+  font-weight: inherit;
+}
+#panel > p,
+#settings {
+  grid-column: 1 / -1;
+}
+#done {
+  width: var(--tap);
+  height: var(--tap);
+  min-height: 0;
+  margin: -8px -10px -8px 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--theater-dim);
+}
+fieldset .btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 2px 10px;
+  background: var(--theater-track);
+  font-size: 13px;
+  line-height: 1.15;
+}
+fieldset .btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--ink-on-accent);
+}
+#status {
+  position: absolute;
+  inset: calc(60px + env(safe-area-inset-top)) 12px auto;
+  width: fit-content;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  background: var(--theater-panel);
+}
+#status.bad {
+  background: var(--state-warn);
+}
+
+dialog header {
+  position: static;
+  padding: 0 0 6px;
+  pointer-events: auto;
+}
+dialog header h2 {
+  margin-right: auto;
+}
+dialog h3 {
+  margin-top: 14px;
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+  font-weight: inherit;
+}
+dialog textarea {
+  width: 100%;
+  height: 30dvh;
+  background: var(--theater-floor);
+  color: inherit;
+  font: 12px/1.4 monospace;
+}
+.dim {
+  padding: 8px 0;
+  color: var(--theater-dim);
+}
+
+header .btn:disabled {
+  opacity: 0.45;
+}
+
+/* Held sideways, and at a desk: the card stands beside the canvas. */
+@media (orientation: landscape) {
+  #free {
+    inset: calc(8px + env(safe-area-inset-top))
+      calc(292px + env(safe-area-inset-right)) 8px 0;
+  }
+  header {
+    left: auto;
+    width: 284px;
+  }
+  #dock {
+    left: auto;
+    width: 284px;
+  }
+}
+
+@media (orientation: landscape) and (width >= 1100px) {
+  #free {
+    inset: 64px 0 24px;
+  }
+  header {
+    left: 0;
+    width: auto;
+    padding: 12px;
+  }
+  #dock {
+    width: 340px;
+    padding: 0 12px 12px;
+  }
+}

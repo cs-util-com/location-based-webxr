@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+/**
+ * Why these tests matter: the places are read at every visit. A damaged text
+ * must cost no more than the places in it, and a copy that is moved must not
+ * move the others.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  aroundAll,
+  copyPlaces,
+  keepPage,
+  keptPage,
+  NEW_PAGE,
+  readKeptPage,
+} from "./copy-places";
+
+const phone = { w: 390, h: 844 };
+
+describe("where the copies stand", () => {
+  it("leaves each its own room, upright and sideways", () => {
+    for (const size of [phone, { w: 844, h: 390 }]) {
+      const all = Object.values(copyPlaces({}, size, 0.5));
+      const spots = [...all, { x: 0, y: 0 }];
+      spots.forEach((a, i) => {
+        for (const b of spots.slice(i + 1)) {
+          const isApart =
+            Math.abs(a.x - b.x) >= 0.6 || Math.abs(a.y - b.y) >= 1;
+          expect(isApart).toBe(true);
+        }
+      });
+    }
+  });
+
+  it("holds those that were moved, and all are within the view of everything", () => {
+    const talking = { x: 7, y: -3, turnDeg: 40 };
+    const places = copyPlaces({ talking }, phone, 0.5);
+    expect(places.talking).toEqual(talking);
+    expect(places.walking).toEqual(copyPlaces({}, phone, 0.5).walking);
+    const { right, bottom } = aroundAll(places, 0.5);
+    expect(right).toBeGreaterThan(7.25);
+    expect(bottom).toBeLessThan(-3);
+  });
+});
+
+describe("what is remembered", () => {
+  it("comes back", () => {
+    const kept = {
+      moved: { hurt: { x: 1, y: 2, turnDeg: 90 } },
+      strength: 0.6,
+    };
+    keepPage(localStorage, kept);
+    expect(keptPage(localStorage)).toEqual(kept);
+  });
+
+  it("loses only what is wrong", () => {
+    const good = { x: 1, y: 2, turnDeg: 90 };
+    const text = JSON.stringify({
+      version: 1,
+      moved: { hurt: good, talking: { ...good, x: "1" }, nobody: good },
+      strength: 99,
+    });
+    expect(readKeptPage(text)).toEqual({
+      moved: { hurt: good },
+      strength: NEW_PAGE.strength,
+    });
+    for (const broken of [null, "", "{", "[]", '{"version":9}']) {
+      expect(readKeptPage(broken)).toEqual(NEW_PAGE);
+    }
+  });
+});
