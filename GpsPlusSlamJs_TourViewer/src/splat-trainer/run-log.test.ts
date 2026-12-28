@@ -185,8 +185,8 @@ describe("createRunLog", () => {
   });
 
   // Why: both pages offer one button. It must hold the run that crashed in
-  // another tab as well as this one, told apart, and never the bare facts of a
-  // page that has run nothing.
+  // another tab as well as this one, told apart, and the bare facts of a page
+  // that has run nothing only when they are asked for.
   it("gives this page's run and the logs from before as one text, or null", () => {
     const { log, open } = setup();
     log.fact("device: a phone");

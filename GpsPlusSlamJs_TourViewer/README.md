@@ -330,7 +330,8 @@ looking at and saving a splat all work on a phone and on a computer.
   stopped. It starts with the local date, time, UTC offset and trainer
   switches. It names no file, photo or place. The same button includes up
   to five logs stored when the page opened, newest first. Before a run
-  it copies those alone, so a log can be recovered after a crash.
+  it copies those alone, so a log can be recovered after a crash. On a
+  refused device its browser and graphics card lines come first.
 - **Without a graphics card:** `/splat/?trainer=practice` runs a
   scripted practice trainer that draws pictures instead. `memory=<n>` lets piece
   n fail twice, `sharpermemory=<n>` its sharper version, `lost=<n>` once,
