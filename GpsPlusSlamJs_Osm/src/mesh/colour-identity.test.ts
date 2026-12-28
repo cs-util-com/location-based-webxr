@@ -20,9 +20,9 @@ import { nominalFrameAt } from "./enu.js";
  * A DIGEST ALSO MOVES WITH THE GEOMETRY, because it holds a colour per vertex.
  * That is no colour change, and before such a digest is recorded again every
  * volume's wall and roof colour is compared between the two builds. The buildings
- * of eight sites were recorded again so when skillion roofs got their side walls,
- * a lantern dome of Cologne a wall under it, and two outlines in Park Slope
- * gave way to their parts: of 4 762 volumes none had changed its paint.
+ * were recorded again so when skillion roofs got their side walls, a lantern dome
+ * of Cologne a wall under it, open roofs their posts, and two outlines in Park
+ * Slope gave way to their parts: of 4 762 volumes none had changed its paint.
  *
  * INVENTED ROOFS ARE OFF HERE, deliberately: an
  * invented roof is new geometry, not a colour change, so it moves the
@@ -100,12 +100,12 @@ const SITES = [
  */
 const GOLDEN: Record<(typeof SITES)[number], Digests> = {
   "heidelberg-altstadt": {
-    buildings: "c504c01a3f3d1cd9",
+    buildings: "60af31276086313a",
     roads: "0104b1c0ab0e4b3d",
     trees: "93f3ae6fa1531927",
   },
   "lucerne-meggen": {
-    buildings: "a286747d2a1d164e",
+    buildings: "93000f1e7ead7021",
     roads: "07201ae995744723",
     trees: "3473b1fde39e367f",
   },
@@ -115,22 +115,22 @@ const GOLDEN: Record<(typeof SITES)[number], Digests> = {
     trees: "e3b0c44298fc1c14",
   },
   "berlin-alexanderplatz": {
-    buildings: "dd4e1826b50a4c55",
+    buildings: "d8435e59b35804d8",
     roads: "9ce97c12ae476ff5",
     trees: "ededf35a632e4b5c",
   },
   "woodland-hinterzarten": {
-    buildings: "cdb49d71cf51f5f7",
+    buildings: "03f631b34a3ae172",
     roads: "ab572d65ed7dcafe",
     trees: "e2f0094d5501901a",
   },
   "cologne-cathedral": {
-    buildings: "68ce412b35d97706",
+    buildings: "d26ab930cb921a35",
     roads: "1fb92154bcdf76dc",
     trees: "b690534dd59bc999",
   },
   "london-tower-bridge": {
-    buildings: "44a65012632d729d",
+    buildings: "ae683da5aac6336f",
     roads: "98e84426e03d6b3d",
     trees: "7c6b9039dc8b7bc1",
   },
@@ -140,7 +140,7 @@ const GOLDEN: Record<(typeof SITES)[number], Digests> = {
     trees: "0334f1a32fa058ec",
   },
   "manhattan-midtown": {
-    buildings: "178842f718b15494",
+    buildings: "cd1dae7bb990a6d7",
     roads: "b754933116bc7a3e",
     trees: "14b22c85be5c994f",
   },
@@ -150,12 +150,12 @@ const GOLDEN: Record<(typeof SITES)[number], Digests> = {
     trees: "e3b0c44298fc1c14",
   },
   "tokyo-shinjuku": {
-    buildings: "1a4cbd11d1f81478",
+    buildings: "6658f3297ae696bb",
     roads: "232fd87618d9d169",
     trees: "85d600403415f088",
   },
   "lucerne-reuss": {
-    buildings: "aa03b5d0a6b0eeda",
+    buildings: "aca2c55c9695246f",
     roads: "e44fdae2352e6eaf",
     trees: "5f474d2260d18a2f",
   },

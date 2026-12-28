@@ -59,6 +59,9 @@
   gives way to its parts when it says `building:part=no`, or when they cover 70 %
   of it and end at its height; until now only at 90 %. A `building:part` with
   `wall=no` is drawn as a plate, without walls.
+- **A roof on posts is open** (`mesh`): `building=roof` and `building=carport` were
+  solid blocks down to the ground. They are a thin roof on slim posts now, unless
+  they say where they start.
 - **A dome without a mapped height is a half ball** (`mesh`), as high as half its
   width, under the same top. It was 5 m high whatever its width: a flat lid on a wide
   one.

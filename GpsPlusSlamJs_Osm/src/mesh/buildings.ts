@@ -71,6 +71,7 @@ import {
   planInventedRoofs,
 } from "./invented-roofs.js";
 import type { InventedFootprint, InventedPlan } from "./invented-roofs.js";
+import { openRoofHeights, roofPosts } from "./open-roofs.js";
 import { townRoofsReadFlat } from "./roofscape-rules.js";
 import type { RoofscapeParams } from "./roofscape-rules.js";
 
@@ -1297,6 +1298,8 @@ function volumeFor(
           heightIsGuessed: false,
         };
 
+  const open = openRoofHeights(feature.tags, heights);
+  if (open !== undefined) return openRoof(feature, polygons, open, ground);
   // On a PART only: on a whole building `wall=no` has been used for other
   // things (a building without a wall around its plot), and it would lose its
   // walls.
@@ -1305,6 +1308,30 @@ function volumeFor(
     extrudeOne(rings, heights, ground, omitWalls),
   );
   return assembleVolume(feature, polygons, parentFeature, heights, meshes, {
+    ground,
+    roofIsInvented: false,
+  });
+}
+
+/** A roof on posts (`open-roofs.ts`): the slab over the highest ground. */
+function openRoof(
+  feature: OsmFeature,
+  polygons: EnuPoint[][][],
+  heights: BuildingHeights,
+  ground: { lowest: number; rise: number },
+): BuildingVolume {
+  const slab = { ...heights, minHeightM: heights.minHeightM + ground.rise };
+  const meshes = polygons.map((rings): ExtrudedBuilding => {
+    const roof = extrudeOne(rings, slab, ground);
+    const posts = roofPosts(
+      rings[0] ?? [],
+      ground.lowest,
+      ground.lowest + slab.minHeightM,
+    );
+    // The posts come last, so the roof's vertex range stays where it is.
+    return { ...roof, ...mergeMeshes([roof, posts]) };
+  });
+  return assembleVolume(feature, polygons, undefined, heights, meshes, {
     ground,
     roofIsInvented: false,
   });

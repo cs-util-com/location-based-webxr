@@ -184,6 +184,8 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     a part that starts above it. 99 of 497 mapped domes in 22 city centres have no
     height, 24 of them wider than 10 m (20 m wide on Munich's Theatine Church);
     all of them got 5 m.
+  - **`building=roof` and `building=carport` stand on posts** (`open-roofs.ts`),
+    unless they have a `min_height` or no headroom.
   - **A part tagged `wall=no` is a plate**: its roof surface from both sides, no
     walls and no floor (the legs of a lattice tower are mapped so). On a whole
     building the tag is ignored: there it is used for other things.
