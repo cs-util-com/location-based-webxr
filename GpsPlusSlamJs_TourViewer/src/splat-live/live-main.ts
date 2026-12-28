@@ -195,10 +195,7 @@ if (root !== null) {
           accent: css("--accent"),
         }),
         calm: () => reduced.matches,
-        onLost: () =>
-          store.dispatch(
-            liveActions.failed("The device took the picture's memory back."),
-          ),
+        onLost: () => run.pictureLost(),
       });
       repaint = () => view.repaint();
       goHome = () => view.home();

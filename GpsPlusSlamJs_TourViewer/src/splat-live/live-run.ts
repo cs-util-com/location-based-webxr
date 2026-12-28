@@ -79,6 +79,8 @@ export interface LiveRun {
   continueRun(): void;
   /** The package of the kept round, or null when there is none. */
   pack(): Promise<Blob> | null;
+  /** The view's memory was taken back: the training ends too. */
+  pictureLost(): void;
   dispose(): void;
 }
 
@@ -315,6 +317,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         log.text(),
       );
     },
+    pictureLost: () => fail("The device took the picture's memory back."),
     dispose() {
       stop.abort();
       worker?.terminate();

@@ -69,7 +69,7 @@ const MOST_IN_BATCH = 32;
 /** Steps between two renewals of the shown splat, at least. */
 const RENEW_STEPS = 500;
 /** Renewals may take this share of the time. */
-const RENEW_SHARE = 0.1;
+const RENEW_SHARE = 0.25;
 
 /** Steps until the next renewal, after one that took `tookS`. */
 export function renewSpacing(tookS: number, stepsPerS: number | null): number {
@@ -92,8 +92,19 @@ export async function runRound(
     to.s += Math.max(0, at - mark) / 1000;
     mark = at;
   };
+  /** Time of the renewal under way in which the view was still, ms; null
+   *  between renewals. One that waits for the view to rest takes no longer. */
+  let renewing: number | null = null;
+  const chargeRenewal = (moved: boolean): void => {
+    const at = now();
+    if (renewing !== null && !moved) renewing += at - mark;
+    mark = at;
+  };
   // The time up to a change belongs to how it was before.
-  stillness.onChange = (moves) => charge(moves ? rest : moving);
+  stillness.onChange = (moves) => {
+    if (renewing === null) charge(moves ? rest : moving);
+    else chargeRenewal(!moves);
+  };
   const perS = (): number | null =>
     rest.s > 0 && rest.steps > 0 ? rest.steps / rest.s : null;
 
@@ -129,11 +140,13 @@ export async function runRound(
       if (t.iter < renewAt || until - t.iter < spacing / 2) continue;
       await before;
       charge(stillness.moving ? moving : rest);
-      const from = now();
+      renewing = 0;
       await deps.renew(t.iter);
-      spacing = renewSpacing((now() - from) / 1000, perS());
+      chargeRenewal(stillness.moving);
+      spacing = renewSpacing(renewing / 1000, perS());
+      renewing = null;
       renewAt = t.iter + spacing;
-      mark = batchFrom = now();
+      batchFrom = now();
     }
     await before;
     charge(stillness.moving ? moving : rest);

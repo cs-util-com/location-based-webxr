@@ -6,7 +6,7 @@ One run, from the chosen file to the last round.
 
 ## Public API
 
-- `createLiveRun(deps) -> { open(file), continueRun(), pack(), dispose() }`.
+- `createLiveRun(deps) -> { open(file), continueRun(), pack(), pictureLost(), dispose() }`.
   `pack()` is null without a finished round.
 
 ## Invariants & assumptions
@@ -16,9 +16,9 @@ One run, from the chosen file to the last round.
 - Holds one splat: the kept round's. After a worse round it is shown again.
 - Asked for corrected positions it lines the photos up before the first round;
   where that fails the recorded ones are used, and the log says why.
-- A failure ends the worker and leaves the picture.
+- A failure, a lost picture among them, ends the worker and leaves the picture.
 
 ## Tests
 
-The rules it uses are tested in `live-slice`, `live-trainer` and
+`live-run.test.ts`: a lost picture. The rules it uses are tested in `live-slice`, `live-trainer` and
 `live-package`; the whole in the browser run.

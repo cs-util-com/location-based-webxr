@@ -8,6 +8,7 @@
  */
 
 import type { LensBend } from "../splat-trainer/camera-lens.js";
+import { LIBRARY_MAX_SPLATS } from "../splat-trainer/sharper-settings.js";
 import type { SeedPoint } from "../splat-trainer/splat-js.js";
 import { seedsWithin, voxelThin } from "../splat-trainer/splat-inputs.js";
 import type { WindowJob } from "../splat-trainer/splat-inputs.js";
@@ -61,7 +62,8 @@ export function startModel(
   options: { readonly discs: boolean; readonly bend?: LensBend },
 ): StartModel {
   const { bend } = options;
-  const most = job.maxSplats ?? Infinity;
+  // More than the trainer takes would be cut off at the end: the whole shell.
+  const most = job.maxSplats ?? LIBRARY_MAX_SPLATS;
   const depth: SeedPoint[] = [];
   const shell: SeedPoint[] = [];
   const pairs = job.photos.flatMap((photo, i) => {

@@ -9,6 +9,7 @@ function bed(stepMs: number) {
   const stillness = new Stillness();
   const renewals: number[] = [];
   let atBreath: () => void = () => {};
+  let inRenewal: () => void = () => {};
   const run = (until: number, renewMs = 0) =>
     runRound(
       {
@@ -27,6 +28,7 @@ function bed(stepMs: number) {
         renew: (step) => {
           renewals.push(step);
           clock += renewMs;
+          inRenewal();
           return Promise.resolve();
         },
         tend: () => Promise.resolve(),
@@ -41,6 +43,7 @@ function bed(stepMs: number) {
     iter: () => iter,
     pass: (ms: number) => (clock += ms),
     onBreath: (f: () => void) => (atBreath = f),
+    onRenewal: (f: () => void) => (inRenewal = f),
   };
 }
 
@@ -85,9 +88,24 @@ describe("runRound", () => {
   // take as long as the training.
   it("renews less often where a renewal takes long", async () => {
     expect(renewSpacing(0.2, 25)).toBe(500);
-    expect(renewSpacing(8, 25)).toBe(2000);
+    expect(renewSpacing(20, 25)).toBe(2000);
     const b = bed(10);
-    await b.run(3000, 20_000);
+    await b.run(3000, 50_000);
     expect(b.renewals).toHaveLength(1);
+  });
+
+  // Why this test matters: a renewal waits until the view rests. Counted as
+  // its cost, one long look round ended the renewals of the whole round.
+  it("does not hold a look round against the renewals or the speed", async () => {
+    const b = bed(10);
+    b.onRenewal(() => {
+      b.stillness.set(true);
+      b.pass(60_000);
+      b.stillness.set(false);
+    });
+    const { rest, moving } = await b.run(1900, 100);
+    expect(b.renewals).toHaveLength(3);
+    expect(rest.s).toBeCloseTo(19, 5);
+    expect(moving.s).toBe(0);
   });
 });

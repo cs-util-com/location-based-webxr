@@ -17,7 +17,8 @@ The training loop of one round.
   measured, longer than a picture may; a small share would be a stutter each time.
   At most two batches of about 60 ms are still under way when a finger comes down.
 - The view is renewed every 500 steps, or less often so that renewals take at
-  most a tenth of the time. PROVISIONAL, not measured on a phone.
+  most a quarter of the time. PROVISIONAL, not measured on a phone. A renewal waits
+  for the view to rest; that wait does not count as time it takes.
 - Renewals and pauses do not count in the steps a second at rest.
 - `tend` runs between two batches: the one place that may add, move or remove
   splats.
