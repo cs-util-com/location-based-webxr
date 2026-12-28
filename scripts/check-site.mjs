@@ -255,9 +255,11 @@ async function checkSite(origin, builtFolder) {
   const files = builtFolder === undefined ? [] : builtFilePaths(builtFolder);
   const wait = () => setTimeout(PAUSE_MS);
   let isGood = true;
-  /** @param {string} name @param {() => Promise<string[]>} check */
-  const report = async (name, check) => {
-    const problems = await withRetries(check, TRIES, wait);
+  /** @param {() => Promise<string[]>} check */
+  const retried = (check) => withRetries(check, TRIES, wait);
+  /** @param {string} name @param {Promise<string[]>} result */
+  const report = async (name, result) => {
+    const problems = await result;
     if (problems.length > 0) isGood = false;
     console.log(
       [`${problems.length > 0 ? 'BAD ' : 'ok  '} ${name}`, ...problems].join('\n       '),
@@ -266,20 +268,27 @@ async function checkSite(origin, builtFolder) {
 
   /** @type {string[]} */
   let pages = [];
-  await report('sitemap /sitemap.xml', async () => {
-    const { paths, problems } = await readSitemap(origin);
-    pages = paths;
-    return problems;
-  });
+  await report(
+    'sitemap /sitemap.xml',
+    retried(async () => {
+      const { paths, problems } = await readSitemap(origin);
+      pages = paths;
+      return problems;
+    }),
+  );
   /** @type {(readonly [string, number])[]} */
   const paths = [...pages.map((path) => /** @type {const} */ ([path, 200])), ...PATHS];
   await Promise.all(
     paths.map(([path, status]) =>
-      report(`${status} ${path}`, () => checkPath(origin, path, status)),
+      report(
+        `${status} ${path}`,
+        retried(() => checkPath(origin, path, status)),
+      ),
     ),
   );
   if (files.length > 0) {
-    await report(`200 ${files.length} built files`, () => checkFiles(origin, files, TRIES, wait));
+    // It asks again by itself, only for the files still bad.
+    await report(`200 ${files.length} built files`, checkFiles(origin, files, TRIES, wait));
   }
   // Only the packages have Playwright, the workspace root has not.
   const { chromium } = createRequire(
@@ -288,7 +297,10 @@ async function checkSite(origin, builtFolder) {
   const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
   try {
     for (const page of PAGES) {
-      await report(`page ${page.path}`, () => checkPage(browser, origin, page));
+      await report(
+        `page ${page.path}`,
+        retried(() => checkPage(browser, origin, page)),
+      );
     }
   } finally {
     await browser.close();

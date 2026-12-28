@@ -5,7 +5,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { pageProblems, siteOrigin, withRetries } from './check-site.mjs';
+import { checkFiles, pageProblems, siteOrigin, withRetries } from './check-site.mjs';
 
 const origins = fc
   .tuple(
@@ -79,6 +79,37 @@ describe('withRetries, for any run of results', () => {
           const used = firstGood === -1 ? results.length : firstGood + 1;
           expect(problems).toBe(results[used - 1]);
           expect(log.join(' ')).toBe(Array(used).fill('try').join(' wait '));
+        },
+      ),
+    );
+  });
+});
+
+describe('checkFiles, for any files that fail any number of times', () => {
+  it('names exactly those that fail every try, and asks for no file once more than needed', async () => {
+    // Why: a file asked for too seldom fails a good deploy; good files asked
+    // for again take a broken one past its time limit.
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.nat({ max: 5 }), { minLength: 1, maxLength: 30 }),
+        fc.integer({ min: 1, max: 4 }),
+        async (failures, tries) => {
+          const asked = failures.map(() => 0);
+          const get = async (url) => {
+            const index = Number(new URL(url).pathname.slice(1));
+            return { status: asked[index]++ < failures[index] ? 404 : 200, url };
+          };
+          const problems = await checkFiles(
+            'https://site.test',
+            failures.map((_, index) => `/${index}`),
+            tries,
+            async () => {},
+            get,
+          );
+          expect(problems.map((line) => line.split(':')[0]).toSorted()).toEqual(
+            failures.flatMap((count, index) => (count >= tries ? [`/${index}`] : [])).toSorted(),
+          );
+          expect(asked).toEqual(failures.map((count) => Math.min(count + 1, tries)));
         },
       ),
     );
