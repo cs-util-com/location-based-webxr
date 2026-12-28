@@ -1,5 +1,6 @@
 /**
- * Editing the selected item in AR, as the creator's page drives it: "Edit"
+ * Editing the selected item or station in AR, as the creator's page drives
+ * it: "Edit"
  * loads the sheet's code and opens it, and the sheet follows the page's
  * store from then on. What is open is the store's
  * (`creator-selection-slice.ts`).

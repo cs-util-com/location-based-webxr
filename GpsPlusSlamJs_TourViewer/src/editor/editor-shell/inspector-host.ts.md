@@ -5,8 +5,8 @@
 Runs the inspector for whatever page hands it what it needs: draws it from
 the store, commits its typed fields, keeps and marks the texts the tour did
 not take, wires its sliders and answers its buttons. The desktop's shell
-(`editor-shell.ts`) uses it and adds the docks, the tree and the 3D view; a
-page in AR can use it with fewer inputs. No page in AR does yet.
+(`editor-shell.ts`) uses it and adds the docks, the tree and the 3D view; the
+sheet in AR (`../../ar-edit/ar-sheet.ts`) uses it with fewer inputs.
 
 ## Public API
 

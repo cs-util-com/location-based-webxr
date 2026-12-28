@@ -7,7 +7,7 @@ model (`../editor/editor-shell/inspector-model.ts` `buildInspector`) that a
 creator standing in the scene edits, and what answers each of its buttons
 and fields. It is a list of what is shown, never of what is left out.
 
-No page wires it yet.
+`ar-sheet.ts` draws it.
 
 ## Public API
 

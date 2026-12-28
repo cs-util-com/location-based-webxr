@@ -5,7 +5,8 @@
 The creator's AR selection in the page's store: what a tap in AR picked,
 whether the sheet about it is open, and which items an action runs on.
 Every reader of the selection (the object list, the sheet, the previews,
-the ring on the selected object, the place buttons) reads it here, so none
+the ring on the selected object, the station's line and ring, the place
+buttons) reads it here, so none
 keeps a copy that could fall behind.
 
 ## Public API
@@ -21,7 +22,12 @@ keeps a copy that could fall behind.
     Nothing without a selection, nor for an open sheet.
   - `sheetOpened()`: the code is there. Only an `opening` sheet opens: one
     given up meanwhile stays closed.
-  - `sheetClosed()`: closes it, keeping the selection.
+  - `sheetClosed()`: closes it, or gives up one on its way. An item stays
+    selected (its card is there again); a station, which has no card, is let
+    go.
+  - `radiusPreviewed({ stationId, radiusM })`: a finger tries a radius on
+    the station the open sheet is about; null when it is let go. Another
+    station's radius is not taken.
   - `busyStarted({ key, id, label })`, `busyEnded({ key })`: an action runs
     on the item `id`; `key` tells apart the actions of one item.
   - `busyCleared()`: the tour closed or the visit ended.
@@ -33,10 +39,14 @@ keeps a copy that could fall behind.
   (`object-editing.ts`'s render).
 - `selectCreatorSheet(root)`: `"closed"`, `"opening"` or `"open"`;
   `"closed"` whenever nothing the document holds is selected.
+- `selectCreatorStationSheet(root)`: the sheet about a station as a
+  `CreatorStationSheet` (`{ id, sheet: "opening" | "open", radiusM }`,
+  `radiusM` the radius being tried or null); null while it is closed or
+  about an item.
 - `selectCreatorBusy(root)`: what each busy item's card says, by item id:
   its newest action's label.
 - Types `CreatorSheet` and `CreatorSelectionState`: `{ selected, sheet,
-busy }`.
+busy, triedRadiusM }`.
 
 ## Invariants & assumptions
 
@@ -49,6 +59,8 @@ busy }`.
   open sheet open: it follows.
 - Nothing here closes the sheet for a Finish or a visit's end: what is
   typed has to be written first (`creator-ar-edit.ts`).
+- A tried radius never outlives its sheet or its station's selection, so no
+  reader shows a radius the tour does not have.
 - An item is busy until all of its actions ended, whichever ended first.
 - Not recorded: no `creatorSelection/*` action is among the page's
   persisted prefixes, so the selection never enters a troubleshooting
@@ -74,6 +86,8 @@ store.dispatch(creatorSelectionActions.selected({ id: null })); // sheet closes 
   opened and closed, given up while its code loads (by a clear, another
   item or a close), kept open for another
   item, kept closed with nothing selected, closed by a clear;
+  a station's sheet told apart from an item's, its selection let go with the
+  sheet, and the radius tried on it;
   two actions of one item, ended in either order; a deleted item and
   unknown ids read as none; no selection action written into a recording
   (a persisted action as the control).
