@@ -120,8 +120,9 @@ that step.
    - Placing needs only the GPS alignment, never the code: it works anywhere
      along the walk, also before the code is measured or after its print size
      changed.
-   - **Stations:** each new pin or photo joins the nearest station within 25 m
-     of where it lands, else starts a new one there. "New station here" makes
+   - **Stations:** each new pin or photo joins the nearest station whose
+     radius (25 m at first) reaches where it lands, else starts a new one
+     there. "New station here" makes
      the next one start its own station even within that radius (for places
      closer together than any radius can separate); a second tap cancels it.
    - **Changing an item:** a tap on any item you see selects it. A card names
@@ -137,6 +138,11 @@ that step.
      - **"More"** has "Move to the ring" - for a photo, a sign or a model as
        well as a pin, which keeps facing the way it faced - and "Delete".
      - "×" on the card, or a tap on nothing, goes back to placing.
+   - **Changing a station:** the line above the buttons names the station you
+     stand in. A tap on it opens the same sheet with the station's name,
+     description and radius; the sheet of an item leads there too, by the
+     station's name at its top. While you move the radius, the ring on the
+     ground shows it. "×" goes back to placing.
    - **"Undo"** takes back the last delete, the last move (the item stands
      again where it stood, as if it had never been moved), the last change made
      in the sheet, or the last automatic change of a code's saved position

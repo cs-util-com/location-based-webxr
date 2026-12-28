@@ -48,7 +48,7 @@ export interface ArGestureWriteHost {
   ) => PoseEditOutcome;
 }
 
-/** What the sheet about the selected item needs of the page. */
+/** What the sheet about the selected item or station needs of the page. */
 export interface ArSheetHost {
   /** The page's session: its tour document, its selection and the draft
    *  question. */

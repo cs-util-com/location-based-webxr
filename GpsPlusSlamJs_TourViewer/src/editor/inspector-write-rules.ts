@@ -69,7 +69,7 @@ interface UnchangedWrite {
 }
 
 /** The item `before` becomes `after`, as one step the undo calls `what`. */
-export interface ItemWrite {
+interface ItemWrite {
   readonly kind: "item";
   readonly before: TourObject;
   readonly after: TourObject;

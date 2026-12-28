@@ -37,6 +37,7 @@ import { stationHolding, type StationPoint } from "./station-assign.js";
 import { createStationRing, type StationRing } from "./station-ring.js";
 import { stationTitle } from "./station-run.js";
 import type { CreatorDocument } from "./creator-document.js";
+import type { CreatorStationSheet } from "./creator-selection-slice.js";
 import { manifestToWrite, type TourDocumentState } from "./tour-document.js";
 
 /** A station as the creator's HUD reads it. */
@@ -160,10 +161,19 @@ function findLeft(
   return stations.find((s) => s.id === id) ?? null;
 }
 
+/** The line above the action strip: its words, or a button that says them
+ *  while they name a station to edit. */
 export interface CreatorStationsDom {
-  /** The line above the action strip. */
-  readonly chip: Pick<HTMLElement, "textContent" | "hidden">;
+  readonly line: Pick<HTMLElement, "hidden">;
+  readonly words: Pick<HTMLElement, "textContent" | "hidden">;
+  readonly edit: Pick<
+    HTMLButtonElement,
+    "textContent" | "hidden" | "disabled" | "addEventListener"
+  >;
 }
+
+/** On the line while the sheet's code is on its way. */
+const SHEET_OPENING = "Opening…";
 
 export interface CreatorStations {
   /** Every camera frame of a creator's session: the line and the ring. */
@@ -195,6 +205,12 @@ export function wireCreatorStations(deps: {
   zero(): LatLong | null;
   /** The scene root (GPS-world NUE), or null outside a session. */
   scene(): Object3D | null;
+  /** The line was tapped while it named station `id`. */
+  edit?(id: string): void;
+  /** The sheet about a station (`selectCreatorStationSheet`): the line says
+   *  that it is on its way, the ring shows that station and the radius being
+   *  tried on it. */
+  sheet?(): CreatorStationSheet | null;
   /** The page's error channel: told once when the stations cannot be
    *  read (the write rule refused the document), until they read again. */
   reportError?(message: string): void;
@@ -246,11 +262,36 @@ export function wireCreatorStations(deps: {
     return list;
   }
 
-  function show(text: string): void {
-    const { chip } = deps.dom;
-    if (chip.textContent !== text) chip.textContent = text;
-    const hidden = text === "";
-    if (chip.hidden !== hidden) chip.hidden = hidden;
+  /** The station a tap on the line edits: the one it names now. */
+  let named: string | null = null;
+  deps.dom.edit.addEventListener("click", () => {
+    if (named !== null) deps.edit?.(named);
+  });
+
+  /** Write only what changed: this runs every frame. */
+  function put<E extends object, K extends keyof E>(
+    element: E,
+    key: K,
+    value: E[K],
+  ): void {
+    if (element[key] !== value) element[key] = value;
+  }
+
+  /** The line: `text`, on a button while it names the station `editable`. */
+  function show(
+    text: string,
+    editable: string | null = null,
+    opening = false,
+  ): void {
+    const { line, words, edit } = deps.dom;
+    const button = opening || editable !== null;
+    named = opening ? null : editable;
+    put(words, "textContent", button ? "" : text);
+    put(words, "hidden", button);
+    put(edit, "textContent", opening ? SHEET_OPENING : button ? text : "");
+    put(edit, "hidden", !button);
+    put(edit, "disabled", opening);
+    put(line, "hidden", text === "");
   }
 
   return {
@@ -271,7 +312,7 @@ export function wireCreatorStations(deps: {
       }
       // The words are judged where the next pin lands; the ring at the
       // creator's own spot, so it stays while they aim past its edge to
-      // probe it (PR #642 review).
+      // probe it. The open sheet's station is ringed from anywhere.
       const reticle = deps.reticleNue?.() ?? null;
       const standing = openStationAt(
         list,
@@ -287,24 +328,30 @@ export function wireCreatorStations(deps: {
       const left =
         open === null && lastOpen !== null ? findLeft(list, lastOpen) : null;
       if (open !== null) lastOpen = open.id;
-      const line = stationChipText(
-        open,
-        left,
-        deps.tour.state().newStationArmed,
+      const armed = deps.tour.state().newStationArmed;
+      const sheet = deps.sheet?.() ?? null;
+      show(
+        stationChipText(open, left, armed),
+        armed ? null : (open?.id ?? null),
+        sheet?.sheet === "opening",
       );
-      show(line);
-      if (standing === null) {
+      const edited =
+        sheet?.sheet === "open"
+          ? (list.find((s) => s.id === sheet.id) ?? null)
+          : null;
+      const ringed = edited ?? standing;
+      if (ringed === null) {
         ring.hide();
         return;
       }
       const centre = objectPoseNue(
-        { ...standing.anchor, rotation: [0, 0, 0, 1] },
+        { ...ringed.anchor, rotation: [0, 0, 0, 1] },
         zero,
       ).positionNue;
       ring.show(
         scene,
         [centre[0], nue[1] - EYE_HEIGHT_M, centre[2]],
-        standing.foundRadiusM,
+        (edited === null ? null : sheet?.radiusM) ?? ringed.foundRadiusM,
       );
     },
     placedIn(id) {

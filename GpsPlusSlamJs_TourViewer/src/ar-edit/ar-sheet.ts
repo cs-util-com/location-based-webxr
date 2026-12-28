@@ -1,7 +1,7 @@
 /**
- * The sheet about the selected item in AR: the desktop's inspector, drawn
+ * The sheet about the selected item or station in AR: the desktop's inspector, drawn
  * from the page's store into a sheet over the scene. The store says whether
- * it is open and for which item (`creator-selection-slice.ts`); here is only
+ * it is open and for what (`creator-selection-slice.ts`); here is only
  * what the elements themselves need - how high the finger dragged it, and
  * where the page's outcome line stands meanwhile.
  *
@@ -17,8 +17,8 @@ import {
   createInspectorHost,
   type InspectorPress,
 } from "../editor/editor-shell/inspector-host.js";
-import type { InspectorModel } from "../editor/editor-shell/inspector-model.js";
 import { watchKeyboard } from "../phone-keyboard.js";
+import { STATION_PREFIX } from "../station-key.js";
 import type { ShellPictures } from "../editor/editor-shell/shell-pictures.js";
 import { createArEditCommands } from "./ar-edit-commands.js";
 import { arActAnswer, arInspectorModel } from "./ar-inspector-model.js";
@@ -37,12 +37,6 @@ const NO_CARD_PICTURES: ShellPictures = {
   clear: () => undefined,
 };
 
-/** What the sheet shows of a selection: an item. */
-function shownItem(model: InspectorModel | null) {
-  const shown = arInspectorModel(model);
-  return shown?.kind === "item" ? shown : null;
-}
-
 /** The sheet over `host.root`, closed until the store opens it. */
 export function createArSheet(host: ArSheetHost): ArSheet {
   const { ctx, root, say } = host;
@@ -57,7 +51,6 @@ export function createArSheet(host: ArSheetHost): ArSheet {
   const sheet = part("section", "ar-sheet");
   sheet.hidden = true;
   sheet.dataset["testid"] = "ar-sheet";
-  sheet.setAttribute("aria-label", "Edit the selected item");
   const grip = part("div", "ar-sheet-grip");
   const head = part("div", "dhead");
   const body = part("div", "dbody");
@@ -102,7 +95,7 @@ export function createArSheet(host: ArSheetHost): ArSheet {
   /** A press the inspector does not carry out itself. */
   const answer = ({ act }: InspectorPress) => {
     const { selected } = view();
-    const model = shownItem(inspector.inspectorModel(view()));
+    const model = arInspectorModel(inspector.inspectorModel(view()));
     if (model === null || selected === null) return;
     const by = arActAnswer(model, act);
     switch (by) {
@@ -149,7 +142,7 @@ export function createArSheet(host: ArSheetHost): ArSheet {
       changed: draw,
     }),
     pictures: NO_CARD_PICTURES,
-    // X leads back to the item's card.
+    // X leads back to the item's card, from a station to the scene.
     select: (id) => {
       if (id === null) close();
       else ctx.store.dispatch(creatorSelectionActions.selected({ id }));
@@ -158,7 +151,12 @@ export function createArSheet(host: ArSheetHost): ArSheet {
     changed: draw,
     edits: commands,
     fallback: answer,
-    shown: shownItem,
+    shown: arInspectorModel,
+    previewRadius: (stationId, radiusM) => {
+      ctx.store.dispatch(
+        creatorSelectionActions.radiusPreviewed({ stationId, radiusM }),
+      );
+    },
   });
 
   // --- open, drawn, closed -------------------------------------------------
@@ -212,6 +210,12 @@ export function createArSheet(host: ArSheetHost): ArSheet {
     const tour = ctx.store.getState().tourDocument;
     if (drawn?.tour === tour && drawn.selected === selected) return;
     const another = drawn?.selected !== selected;
+    if (another) {
+      const what = selected.startsWith(STATION_PREFIX)
+        ? "station"
+        : "selected item";
+      sheet.setAttribute("aria-label", `Edit the ${what}`);
+    }
     if (drawn === null) open();
     // Before the next line, which may write what is typed and so come here
     // again.

@@ -2,8 +2,9 @@
 
 ## Purpose
 
-Editing the selected item in AR, as the creator's page (`creator-setup.ts`)
-drives it. "Edit" on the item's card loads the late code
+Editing the selected item or station in AR, as the creator's page (`creator-setup.ts`)
+drives it. "Edit" on the item's card, or on the line that
+names a station, loads the late code
 (`ar-edit-loader.ts`), makes the sheet (`ar-edit/ar-sheet.ts`) and opens it.
 
 ## Public API
@@ -11,7 +12,7 @@ drives it. "Edit" on the item's card loads the late code
 - `wireCreatorArEdit({ loader, host })` - `host` is the sheet's
   (`ArSheetHost`, `ar-gesture-host.ts`). Returns a `CreatorArEdit`:
   - `open()` - "Edit" was tapped. The store says `opening` until the code is
-    there, which the card shows as "Opening…". On a failure it goes back to
+    there, which the card, or the station's line, shows as "Opening…". On a failure it goes back to
     `closed` and `host.say` gets the reason: `SHEET_NOT_LOADED` without a
     connection (the next "Edit" tries again), `SHEET_BROKEN` when the code
     broke off on its way or the sheet could not be made. Does nothing
