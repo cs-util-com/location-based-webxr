@@ -185,6 +185,19 @@ add after a surprise.
   before the step and what the completed step would write. A hidden
   station's last visible pose can differ from both.
 
+## A difference from the file is stale once a save adds a file
+
+- The draft records what differs from the file. A save adds another file, and
+  everything written before it was measured without that one: a step made while
+  the save built, a deletion no file knew of, a station equal to the opened
+  file and not to the new one. The page was right, so nothing went red.
+- Nor do the first and the last file suffice. A download leaves every earlier
+  one with the creator, and the newest may never be handed over.
+- Rule: whatever is kept as a difference is measured again when a file is added,
+  against all of them (`followSave`, `filesToOpen`). Test it by opening each
+  file, not only the newest, and by random steps: the named cases passed long
+  before the last gap was found, and longer sequences found two more.
+
 ## The live host adds requests of its own to a page
 
 - The two-phones check copies every file it loaded from its own site, to
