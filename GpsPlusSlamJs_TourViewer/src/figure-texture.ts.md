@@ -24,4 +24,5 @@ new MeshBasicMaterial({ map, transparent: true });
 
 ## Tests
 
+- `figure-texture.property.test.ts` - in any picture, each colour comes from the nearest row with one and there from the nearest pixel.
 - `figure-texture.test.ts` - the colour of clear and nearly clear pixels, empty rows, an empty picture, and that alpha stays.

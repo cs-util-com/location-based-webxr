@@ -210,6 +210,8 @@ export function createTheaterFigure(
       map: maps.idle,
       // Drawn from the farthest to the nearest, which is what blending needs.
       transparent: true,
+      // Else a two-sided picture that blends is drawn twice.
+      forceSinglePass: true,
       alphaTest: SEEN,
       side: THREE.DoubleSide,
     }),
@@ -256,6 +258,7 @@ export function createTheaterFigure(
         new THREE.MeshBasicMaterial({
           map: maps.idle,
           transparent: true,
+          forceSinglePass: true,
           opacity: GHOST_OPACITY,
           // Judged after the picture was made pale.
           alphaTest: SEEN * GHOST_OPACITY,

@@ -134,6 +134,7 @@ describe("the figure of a take", () => {
     const { material } = pictureOf(figure);
     expect(material.transparent).toBe(true);
     expect(material.depthWrite).toBe(true);
+    expect(material.forceSinglePass).toBe(true);
     expect(material.alphaTest).toBeLessThan(0.05);
     const shadow = figure.object.children.find(
       ({ name }) => name !== "picture",
