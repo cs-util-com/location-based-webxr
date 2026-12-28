@@ -407,6 +407,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
+- `characters/`: the character maker (`characters.html`) and its library on the
+  device. A character is handed on as one PNG that shows all its poses, with
+  its record inside (`characters/character-exchange.ts` says in which forms).
 - `theater-document.ts` and `theater/`: a scene that a person acts out with
   the phone, take by take, and `theater/scene-store.ts`, which keeps the
   scenes and their takes on the device: a scene is a `play.json`, in which

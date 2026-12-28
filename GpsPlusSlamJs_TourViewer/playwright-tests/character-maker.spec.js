@@ -117,6 +117,43 @@ function holdWrites() {
     return real.apply(this, args);
   };
 }
+/**
+ * What the picture of a character file shows: its size, which of its 512 x
+ * 1024 cells hold a figure, row by row, and the chunks of the file. The
+ * packed pixels go with it, to compare two files by.
+ * @param {import("@playwright/test").Page} page @param {Buffer} file
+ */
+async function lookAt(page, file) {
+  const types = [];
+  const packed = [];
+  for (let at = 8; at < file.length;) {
+    const length = file.readUInt32BE(at);
+    const type = file.toString("latin1", at + 4, at + 8);
+    if (type === "IDAT") packed.push(file.subarray(at + 8, at + 8 + length));
+    if (types.at(-1) !== type) types.push(type);
+    at += 12 + length;
+  }
+  const shown = await page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const picture = await createImageBitmap(new Blob([bytes]));
+    const { width, height } = picture;
+    const c = new OffscreenCanvas(width, height);
+    const x = /** @type {OffscreenCanvasRenderingContext2D} */ (
+      c.getContext("2d")
+    );
+    x.drawImage(picture, 0, 0);
+    const figures = [];
+    for (let top = 0; top < height; top += 1024) {
+      for (let left = 0; left < width; left += 512) {
+        const { data } = x.getImageData(left, top, 512, 1024);
+        const solid = data.filter((v, i) => i % 4 === 3 && v > 200).length;
+        figures.push(solid > 5000);
+      }
+    }
+    return { size: [width, height], figures };
+  }, file.toString("base64"));
+  return { ...shown, types, packed: Buffer.concat(packed) };
+}
 const counter = (page, name) =>
   page.evaluate((n) => /** @type {any} */ (window)[n], name);
 
@@ -234,20 +271,34 @@ test.describe("character maker", () => {
     await expect(page.locator("#savedBox")).toBeVisible();
     await page.locator("#toHome").click();
     const row = page.locator("#libList li", { hasText: "Two Rows" });
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      row.locator('[data-act="file"]').click(),
+    const saveAsFile = async () => {
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        row.locator('[data-act="file"]').click(),
+      ]);
+      return readFile(await download.path());
+    };
+    const file = await saveAsFile();
+    // Whoever opens the file as a picture sees both rows.
+    const seen = await lookAt(page, file);
+    expect(seen.size).toEqual([2048, 2048]);
+    expect(seen.figures).toEqual([
+      ...[true, true, true, true],
+      ...[true, false, true, true],
     ]);
-    const file = await download.path();
+    expect(seen.types).toEqual(["IHDR", "IDAT", "tEXt", "IEND"]);
     await row.locator('[data-act="delete"]').click();
     await row.locator("[data-ok]").click();
     await expect(row).toHaveCount(0);
     await page.locator("#impFile").setInputFiles({
       name: "two-rows.png",
       mimeType: "image/png",
-      buffer: await readFile(file),
+      buffer: file,
     });
     await expect(row).toBeVisible();
+    // A soft edge is rounded once and not again each time it is handed on.
+    const again = await lookAt(page, await saveAsFile());
+    expect(again.packed.equals(seen.packed)).toBe(true);
     const stored = await page.evaluate(async () => {
       const root = await navigator.storage.getDirectory();
       const all = await root.getDirectoryHandle("characters");

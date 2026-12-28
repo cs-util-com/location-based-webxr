@@ -108,7 +108,12 @@ export function canvasOf(img: RgbaImage): HTMLCanvasElement {
   const ctx = c.getContext("2d");
   if (ctx) {
     ctx.putImageData(
-      new ImageData(new Uint8ClampedArray(img.data), img.width, img.height),
+      // On the picture's own bytes: a copy would be up to 16 MB for nothing.
+      new ImageData(
+        img.data as Uint8ClampedArray<ArrayBuffer>,
+        img.width,
+        img.height,
+      ),
       0,
       0,
     );
