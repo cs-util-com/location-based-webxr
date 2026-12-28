@@ -30,10 +30,19 @@ Internal to the library: `buildCity` builds them with `roads: { pavements: true 
   the street (within 25 degrees and 7 m of the carriageway), else 3 m.
 - Every road, path and square lies over the bands, so junctions need no cut.
 - A street on a bridge or its ramp gets none: a bridge has its own surface.
-- A band is cut every 12 m, the spacing of the height grid, and draped there.
+- **A band is cut every 12 m,** the spacing of the height grid, and draped there. **Where
+  the ground rises over it, it gets more points** (`on-rises.ts`, as for streets);
+  before, the ground showed through as brown holes.
+  - Share of the pavement's area under the ground, before and after, and how many
+    times the triangles: Porto 7.6 to 0.6 % (1.27), New York 3.3 to 0.4 (1.11), Cologne
+    1.6 to 0.2 (1.05), San Francisco 1.3 to 0.2 (1.04), Lisbon 6.1 to 0.5 (1.21),
+    Istanbul 4.7 to 0.6 (1.15), Tokyo 1.7 to 0.2 (1.06), Sydney 2.5 to 0.3 (1.08). A cell
+    takes up to 0.15 s longer.
+  - The allowed rise was swept from 4 to 16 cm. At 4 cm, the value for streets, Porto
+    takes 1.7 times the triangles; at 12 cm 1.9 % of it is still under the ground.
 
 ## Tests
 
 `pavements.test.ts`: the band on both sides and its width, town against country,
 the sidewalk tags, the footpath beside, mapped grass, motorways and bridges, the
-faces, the drape and the lift, and the city's option.
+faces, the drape and the lift, the points on rises, and the city's option.

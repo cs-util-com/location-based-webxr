@@ -32,6 +32,7 @@ import {
   type GroundClass,
 } from "./ground-tint.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
+import { splitOnRises, type Triangle } from "./on-rises.js";
 import {
   dedupe,
   isPedestrianPath,
@@ -60,8 +61,16 @@ const STREETS: ReadonlySet<string> = new Set([
   "busway",
 ]);
 
-/** The longest piece of a band, metres: the height grid's spacing. */
+/** The longest piece of a band on even ground, metres: the grid's spacing. */
 const PIECE_M = 12;
+
+/**
+ * The most the ground may rise over a band before it gets more points, metres.
+ * A page draws its bands about 7 cm over the ground, so what is left of the
+ * ground is specks. Streets allow half as much, which costs a third of the
+ * triangles more (`pavements.ts.md` has the sweep).
+ */
+const BAND_RISE_M = 0.09;
 
 /** The band starts this far under the carriageway, so no seam shows, metres. */
 const UNDER_ROAD_M = 0.15;
@@ -229,6 +238,14 @@ function pathDistance(
   return distance > 0 ? distance : undefined;
 }
 
+/** Where a band runs and how it is laid. */
+interface BandOptions {
+  readonly side: 1 | -1;
+  readonly halfM: number;
+  readonly liftM: number;
+  readonly options: BuildPavementsOptions;
+}
+
 /** Which bands a street gets where, from everything around it. */
 interface Surroundings {
   /** The band's width at a section, 0 for none. */
@@ -365,25 +382,14 @@ function addBand(
   builder: MeshBuilder,
   sections: readonly Section[],
   widths: readonly number[],
-  {
-    side,
-    halfM,
-    liftM,
-    options,
-  }: {
-    readonly side: 1 | -1;
-    readonly halfM: number;
-    readonly liftM: number;
-    readonly options: BuildPavementsOptions;
-  },
+  { side, halfM, liftM, options }: BandOptions,
 ): void {
-  const vertex = ({ p, nx, ny }: Section, outM: number): number => {
-    const [x, y] = [p.x + nx * outM * side, p.y + ny * outM * side];
-    const height = options.groundHeightM?.(options.frame.toLatLng({ x, y }));
-    const onM = height !== undefined && Number.isFinite(height) ? height : 0;
-    return builder.vertex(x, onM + liftM, y, 0, 1, 0);
-  };
-  let last: readonly [number, number] | undefined;
+  const corner = ({ p, nx, ny }: Section, outM: number): EnuPoint => ({
+    x: p.x + nx * outM * side,
+    y: p.y + ny * outM * side,
+  });
+  const band: Triangle[] = [];
+  let last: readonly [EnuPoint, EnuPoint] | undefined;
   sections.forEach((section, i) => {
     const widthM = widths[i]!;
     if (widthM <= 0) {
@@ -391,21 +397,35 @@ function addBand(
       return;
     }
     const edges = [
-      vertex(section, halfM - UNDER_ROAD_M),
-      vertex(section, halfM + widthM),
+      corner(section, halfM - UNDER_ROAD_M),
+      corner(section, halfM + widthM),
     ] as const;
     if (last !== undefined) {
       const [a, b] = last;
       const [d, c] = edges;
-      // UP-FACING on both sides, clockwise in ENU (see `roads.ts`).
-      if (side === 1) {
-        builder.triangle(a, b, c);
-        builder.triangle(a, c, d);
-      } else {
-        builder.triangle(a, c, b);
-        builder.triangle(a, d, c);
-      }
+      band.push([a, b, c], [a, c, d]);
     }
     last = edges;
   });
+  const { groundHeightM, frame } = options;
+  const vertices = new Map<EnuPoint, number>();
+  const vertex = (at: EnuPoint): number => {
+    let index = vertices.get(at);
+    if (index === undefined) {
+      const height = groundHeightM?.(frame.toLatLng(at));
+      const onM = height !== undefined && Number.isFinite(height) ? height : 0;
+      index = builder.vertex(at.x, onM + liftM, at.y, 0, 1, 0);
+      vertices.set(at, index);
+    }
+    return index;
+  };
+  const triangles =
+    groundHeightM === undefined
+      ? band
+      : splitOnRises(band, frame, groundHeightM, BAND_RISE_M);
+  for (const [a, b, c] of triangles) {
+    // UP-FACING on both sides, clockwise in ENU (see `roads.ts`).
+    if (side === 1) builder.triangle(vertex(a), vertex(b), vertex(c));
+    else builder.triangle(vertex(a), vertex(c), vertex(b));
+  }
 }

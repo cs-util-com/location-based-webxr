@@ -162,7 +162,7 @@ mitreLimit, rankStepM }` (`CityRoadOptions`, see `city.ts.md`), which passes
     after: Porto 19.3 to 0.1 %, Bern 14.4 to 0.0, Hamburg 21.1 to 0.0, Prague
     12.8 to 0.0, Cologne 8.6 to 0.0, San Francisco 15.4 to 0.0. Triangles rise
     by 5.6 % (Cologne) to 10.8 % (Porto).
-- **Between its edges it follows a rise too** (`onRises`). A crease of the ground
+- **Between its edges it follows a rise too** (`splitOnRises`, `on-rises.ts`). A crease of the ground
   can run along a street, mostly beside a quay: both edges lay on the ground, and
   it came through the middle by 0.4 m. Every edge of the strip's triangles is
   split where the ground rises more than `MAX_RISE_M` over it too. Streets are drawn

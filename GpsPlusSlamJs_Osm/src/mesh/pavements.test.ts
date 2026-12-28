@@ -183,6 +183,44 @@ describe("buildPavements", () => {
     expect(pavementLiftM()).toBeLessThan(0);
   });
 
+  // Why this test matters: the band was straight between points 12 m apart, so
+  // a rise between them left brown holes in the pavement. Points everywhere
+  // would cure it too, at several times the triangles.
+  it("gets more points where the ground rises over it, and only there", () => {
+    const over = (ground: (x: number, y: number) => number) => {
+      const bands = buildPavements([street(), ...blocks], {
+        frame,
+        window,
+        groundHeightM: (p) => {
+          const { x, y } = frame.toEnu(p);
+          return ground(x, y);
+        },
+      }).map(({ mesh }) => ({ mesh, liftM: 0 }));
+      const { lowestAt } = roadGroundIndex(bands);
+      let mostM = -Infinity;
+      for (let x = -99; x < 99; x += 0.5) {
+        for (const y of [-5.5, -4.4, -3.2, 3.2, 4.4, 5.5]) {
+          mostM = Math.max(mostM, ground(x, y) - lowestAt({ x, y })!);
+        }
+      }
+      const triangles = bands.reduce(
+        (n, { mesh }) => n + mesh.triangleCount,
+        0,
+      );
+      return { mostM, triangles };
+    };
+    const plain = over(() => 5).triangles;
+    // A slope is no rise over the band.
+    expect(over((x, y) => 0.1 * x + 0.2 * y).triangles).toBe(plain);
+    // A crest along the middle of the left band, and one across both.
+    const crest = over((_x, y) => Math.max(0, 0.6 - 0.1 * Math.abs(y - 4.4)));
+    expect(crest.mostM).toBeLessThan(0.1);
+    const hump = over((x) => Math.max(0, 2 - 0.2 * Math.abs(x - 7)));
+    expect(hump.mostM).toBeLessThan(0.1);
+    expect(hump.triangles).toBeGreaterThan(plain);
+    expect(hump.triangles).toBeLessThan(plain * 1.6);
+  });
+
   // Why this test matters: a caller that draws no ground (AR) must not get
   // bands, so the city builds them only when asked.
   it("comes with the city's roads only when asked", () => {
