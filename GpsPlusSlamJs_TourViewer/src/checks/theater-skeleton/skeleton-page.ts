@@ -315,6 +315,8 @@ export function startSkeletonPage(root: Document): void {
     const named = overlay.nameAt(at);
     if (named !== null) return { is: "name", name: named };
     const points = overlay.points();
+    // There is no figure yet.
+    if (points.size === 0) return null;
     const [name, far] = [...points]
       .map(([one, place]) => [one, near(place, at)] as const)
       .reduce((a, b) => (b[1] < a[1] ? b : a), ["neck", Infinity]);
@@ -329,7 +331,7 @@ export function startSkeletonPage(root: Document): void {
       const aside = Math.min(toLine(finger, a, b), toLine(finger, b, c));
       return aside <= REACH.limb[kind(isTouch)];
     });
-    if (points.size > 0 && onLimb) return { is: "limb", name: onLimb };
+    if (onLimb) return { is: "limb", name: onLimb };
     // Who stands lower on the canvas stands before the others.
     const places = placesOf(getState());
     const onCopy = POSES.map(({ id }) => id)
