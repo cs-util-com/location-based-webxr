@@ -122,6 +122,21 @@ void main() {
   gl_FragColor = vec4( clamp( 2.4 * drawn.r, 0.0, 1.0 ), clamp( 1.6 * drawn.g - 0.4, 0.0, 1.0 ), 0.0, 1.0 );
 }`;
 
+/** Below this cover the streaks thin out, to none under a clear map. Without
+ *  it the densest veil drew them where the map has no cloud. */
+const ICE_FULL_FROM_COVER = 0.05;
+
+const smoothstep = (from: number, to: number, x: number): number => {
+  const share = Math.min(Math.max((x - from) / (to - from), 0), 1);
+  return share * share * (3 - 2 * share);
+};
+
+/** The shader's `region`: the share of the streaks at a map's `cover` where
+ *  the tile's veil is `veil`. */
+export const cloudIceRegion = (cover: number, veil: number): number =>
+  smoothstep(0.8 - 2 * cover, 1.2 - 2 * cover, veil) *
+  smoothstep(0, ICE_FULL_FROM_COVER, cover);
+
 /**
  * The sheet, for a ray that crosses the layer's middle at `p` (model km) after
  * `t` km: premultiplied colour and alpha. The cover is the high layer's, from
@@ -142,7 +157,7 @@ vec4 iceSheet( vec3 p, float t, float slant, vec3 dir, vec3 sunT, vec3 zenith ) 
   float lod = log2( max( footprint / texelKm, 1.0 ) );
   vec2 near = textureLod( uIceStreaks, q / ${glslFloat(CLOUD_ICE.tileCells)}, lod ).rg;
   vec2 wide = textureLod( uIceStreaks, q.yx * vec2( 1.0, -1.0 ) / ${glslFloat(CLOUD_ICE.wideCells)}, max( lod - 2.0, 0.0 ) ).rg;
-  float region = smoothstep( 0.8 - 2.0 * cover, 1.2 - 2.0 * cover, wide.g );
+  float region = smoothstep( 0.8 - 2.0 * cover, 1.2 - 2.0 * cover, wide.g ) * smoothstep( 0.0, ${glslFloat(ICE_FULL_FROM_COVER)}, cover );
   float depth = ${glslFloat(CLOUD_ICE.depth)} * region * ( near.r * ( 0.5 + 0.8 * wide.r ) + 0.12 * near.g ) / max( slant, 0.25 );
   float alpha = uIceIn * ( 1.0 - exp( -depth ) ) * smoothstep( 0.0, SHELL_LIMB_SLOPE, slant );
   float lobe = min( atmSoftPhase( dot( dir, uSun ), 0.7 ), 6.0 );

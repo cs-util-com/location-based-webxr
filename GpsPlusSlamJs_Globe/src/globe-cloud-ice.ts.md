@@ -53,7 +53,7 @@ is used here.
   the targets back empty.
 - The streaks repeat after 16 of the lattice's cells and the wider read after
   64; both divide the lattice's 1,024, so nothing tears where its offset wraps.
-- The cover is the cloud map's times the layer's `cover`.
+- The cover is the cloud map's times the layer's `cover`. Where it is 0 there is no ice, however dense the veil (`cloudIceRegion`, the shader's rule in TypeScript).
 
 ## Known limits
 
