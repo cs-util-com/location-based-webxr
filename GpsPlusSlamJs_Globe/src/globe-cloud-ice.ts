@@ -20,6 +20,8 @@ import * as THREE from "three";
 
 import { glslFloat } from "gps-plus-slam-app-framework/utils/glsl-float";
 
+import { smoothstep } from "./globe-ease.js";
+
 /** The streaks' tile and the sheet, in the high layer's lattice cells. */
 export const CLOUD_ICE = {
   /** The texture's side (texels). */
@@ -126,16 +128,11 @@ void main() {
  *  it the densest veil drew them where the map has no cloud. */
 const ICE_FULL_FROM_COVER = 0.05;
 
-const smoothstep = (from: number, to: number, x: number): number => {
-  const share = Math.min(Math.max((x - from) / (to - from), 0), 1);
-  return share * share * (3 - 2 * share);
-};
-
 /** The shader's `region`: the share of the streaks at a map's `cover` where
  *  the tile's veil is `veil`. */
 export const cloudIceRegion = (cover: number, veil: number): number =>
-  smoothstep(0.8 - 2 * cover, 1.2 - 2 * cover, veil) *
-  smoothstep(0, ICE_FULL_FROM_COVER, cover);
+  smoothstep((veil + 2 * cover - 0.8) / 0.4) *
+  smoothstep(cover / ICE_FULL_FROM_COVER);
 
 /**
  * The sheet, for a ray that crosses the layer's middle at `p` (model km) after
