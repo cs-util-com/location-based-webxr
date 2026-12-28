@@ -52,7 +52,10 @@ export function createBackSteps(
   page.addEventListener(
     "popstate",
     (event) => {
+      const was = at;
       at = layerOf(event.state);
+      // The page only ever goes back: its own step is still to come.
+      if (goal !== null && at > was) return;
       // What lies below the goal is a gesture that joined on the way.
       const gone = Math.min((goal ?? open) - at, open);
       goal = null;

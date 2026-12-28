@@ -519,7 +519,7 @@ describe("going to another scene", () => {
 // Why these tests matter: a phone has scenes of other versions of the page. It
 // must say what helps, or that nothing does, and not that one is broken.
 it.each([
-  ["newer", "play.json", 4, "Load the page again."],
+  ["newer", "play.json", 99, "Load the page again."],
   ["older", "scene.json", 1, "It cannot be opened any more."],
 ])("says that a scene is of a version that is %s", async (is, name, n, end) => {
   const other = "0mjwe5ig0-abcd";

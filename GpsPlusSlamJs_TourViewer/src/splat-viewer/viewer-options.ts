@@ -5,7 +5,7 @@
  * @see viewer-options.ts.md
  */
 
-import type { HandOverAsk } from "./hand-over.js";
+import { type HandOverAsk, isAskedVersion } from "./hand-over.js";
 import { KEPT_STRETCHES } from "./near-stretches.js";
 
 export interface ViewerOptions {
@@ -20,12 +20,17 @@ const wholeFrom1 = (text: string | null): number | null => {
   return Number.isInteger(n) && n >= 1 ? n : null;
 };
 
-/** `?stretches=N&from=<page>&stretch=N`; anything else counts as not given. */
+/** `?stretches=N&from=<page>&stretch=N&version=first|sharper`; anything else counts as not given. */
 export function viewerOptions(search: string, phone: boolean): ViewerOptions {
   const asked = new URLSearchParams(search);
   const from = asked.get("from") ?? "";
+  const version = asked.get("version");
   const handOver = /^[0-9a-f]+$/.test(from)
-    ? { from, stretch: wholeFrom1(asked.get("stretch")) }
+    ? {
+        from,
+        stretch: wholeFrom1(asked.get("stretch")),
+        ...(isAskedVersion(version) ? { version } : {}),
+      }
     : null;
   const keep =
     wholeFrom1(asked.get("stretches")) ??

@@ -583,6 +583,15 @@ wired into its logic: every interaction is faked.
   plain words, with the guess already shown. Each answer makes that part move.
 - `theater-skeleton-c-grab/` - the figure as a paper puppet with pins on a table:
   its parts are pulled by hand, a wrong pin is dragged, an arm is taped down.
+- `splat-one-walk-one-splat/` - when a visitor turns a walk into a splat and gets
+  one result, also where the page computes it in pieces: the walked line fills
+  in, and a piece that fails is dotted on it and can be tried again.
+- `splat-sharper-1-before/`, `splat-sharper-2-afterwards/`,
+  `splat-sharper-3-timer/` - when a visitor of the splat trainer page chooses a
+  sharper result that takes longer: before the start, afterwards with a slider
+  to compare, or by the time they have. The app took the second, with one
+  sharper version instead of two and more training steps as the only means. The
+  test result their texts quote is about another means and says nothing about it.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.

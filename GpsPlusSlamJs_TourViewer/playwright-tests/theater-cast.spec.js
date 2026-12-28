@@ -7,6 +7,7 @@
  * The pictures are drawn here. AR is made up: see `theater-phone.js.md`.
  */
 import { expect, test } from "@playwright/test";
+import { drawTwoRows } from "./character-sheet.js";
 import { handOn, replaceTheDevice } from "./theater-phone.js";
 
 /** @typedef {import("@playwright/test").Page} Page */
@@ -205,3 +206,48 @@ for (const size of [
     expect(errors).toEqual([]);
   });
 }
+
+// Why this test matters: the cut runs in a Worker that this page starts by
+// itself, and only a browser shows that the built page finds it.
+test("a sheet of poses is one figure, or the whole picture when asked", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await replaceTheDevice(page);
+  await page.goto("/theater.html");
+  const cast = page.locator("#cast-page");
+  // The page leaves out a tap that comes at once after a change.
+  await expect(async () => {
+    if (await cast.isHidden()) {
+      await page.locator("#begin").click({ timeout: 1000 });
+    }
+    await cast.locator(".main").click({ timeout: 1000 });
+    await expect(cast.locator("dialog")).toBeVisible({ timeout: 700 });
+  }).toPass({ timeout: 15_000 });
+  const data = await page.evaluate(drawTwoRows);
+  await cast.locator("#cast-file").setInputFiles({
+    ...{ name: "sheet.png", mimeType: "image/png" },
+    buffer: Buffer.from(data ?? "", "base64"),
+  });
+  const cut = cast.locator("form .cut-from");
+  await expect(cut).toContainText("Cut from a sheet of 8 poses.", {
+    timeout: 20_000,
+  });
+  await cast.locator("#cast-name").fill("Ada");
+  const figure = cast.locator(".panel .cut-from");
+  await expect(async () => {
+    await cast
+      .getByRole("button", { name: "Put on the stage" })
+      .click({ timeout: 1000 });
+    await expect(figure).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 15_000 });
+  // It is cut out: there is no background to be taken away.
+  await expect(cast.locator(".notice")).toBeHidden();
+  await expect(async () => {
+    if (await figure.isVisible()) {
+      await figure.getByRole("button").click({ timeout: 1000 });
+    }
+    await expect(cast.locator(".notice")).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 15_000 });
+  await expect(figure).toBeHidden();
+});

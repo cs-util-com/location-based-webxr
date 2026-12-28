@@ -43,7 +43,8 @@ and a camera pose read back as a view.
   (the routing table's `camera-step`): Left and Right turn the heading
   `turnStepDeg` (15) in place, Up and Down move along the heading at the
   same altitude by `moveShare` (0.25) of the height over the ground,
-  `moveMinM` (2 m) at least. RangeError for a height not finite or below
+  `moveMinM` (2 m) at least. Where a degree of longitude is under 1 m long
+  (within about 60 m of a pole) the longitude stays. RangeError for a height not finite or below
   zero. The step values are declared, not tuned on screen. Type `StepKey`.
 - `viewPoseOf(ellipsoid, pose)`: the inverse of the globe's `viewPoseEcef`;
   heading in [0, 360). Straight down or up (the line of sight within 1e-6

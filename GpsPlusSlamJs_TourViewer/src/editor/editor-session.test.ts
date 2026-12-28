@@ -2146,7 +2146,7 @@ describe("createEditorSession, undo and redo (W2)", () => {
     draft.calls.length = 0;
     editor.undo();
     editor.undo();
-    expect(draft.calls).toEqual(["untombstone b", "forget a"]);
+    expect(draft.calls).toEqual(["forget b", "untombstone b", "forget a"]);
     draft.calls.length = 0;
     editor.redo();
     editor.redo();

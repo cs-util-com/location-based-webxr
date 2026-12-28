@@ -232,6 +232,49 @@ describe("the strip", () => {
     expect(block().textContent).toBe("0:06");
   });
 
+  // Frames of an AR session do not wait for the page: one that shows blocks
+  // without a place would let every take jump to the left and back.
+  it.each(["open", "thin", "desk"] as const)(
+    "has each take and the play head in place before the next frame, drawn anew as %s",
+    (look) => {
+      draw({ look });
+      const { left, width } = block().style;
+      const old = block();
+      const headNow = () => {
+        const head = root.querySelector<HTMLElement>(".head")!;
+        const { left: at, translate } = head.style;
+        return [at || translate, head.textContent];
+      };
+      const wasHead = headNow();
+      expect(wasHead).not.toContain("");
+      strip.render({ ...MODEL, look });
+      expect(block()).not.toBe(old);
+      expect([left, width]).not.toContain("");
+      expect([block().style.left, block().style.width]).toEqual([left, width]);
+      expect(headNow()).toEqual(wasHead);
+    },
+  );
+
+  // Why this test matters: a play that grew needs a longer strip. By the old
+  // length its last take would be off the strip for one frame.
+  it.each(["open", "thin"] as const)(
+    "has all in place at once when a longer play is drawn as thin after %s",
+    (look) => {
+      draw({ look });
+      const longer = {
+        ...MODEL.blocks[0]!,
+        take: { ...TAKE, startS: 25 },
+      };
+      plays([longer]);
+      strip.render({ ...MODEL, look: "thin", blocks: [longer] });
+      const placeNow = () => [block().style.left, block().style.width];
+      const atOnce = placeNow();
+      strip.frame(0, false);
+      expect(atOnce).toEqual(placeNow());
+      expect(parseFloat(atOnce[0]!)).toBeLessThan(100);
+    },
+  );
+
   it("lets the take that is recorded grow", () => {
     draw({
       look: "line",
@@ -352,6 +395,33 @@ describe("the mute button of a lane", () => {
     muteButton().focus();
     draw({ lanes: [{ ...KING, isMuted: true }] });
     expect(document.activeElement).toBe(muteButton());
+  });
+
+  it("keeps the focus on its own actor when another is called alike", () => {
+    // Why this test matters: the button of "the King" and that of somebody
+    // named "the King" say the same. The next key would mute the wrong voice.
+    const NAMED = { ...KING, actorId: "other", name: "the King", isNow: false };
+    const lanes = [KING, NAMED];
+    draw({ lanes });
+    for (const n of [0, 1]) {
+      const inLane = (selector: string) =>
+        root
+          .querySelectorAll(".lane")
+          [n]!.querySelector<HTMLButtonElement>(selector)!;
+      inLane(".name").focus();
+      draw({ lanes });
+      expect(document.activeElement).toBe(inLane(".name"));
+      inLane(".mute").focus();
+      draw({ lanes: [...lanes] });
+      expect(document.activeElement).toBe(inLane(".mute"));
+    }
+  });
+
+  it("keeps the focus on an actor who is renamed", () => {
+    draw();
+    named("Play the King").focus();
+    draw({ lanes: [{ ...KING, name: "Ada" }] });
+    expect(document.activeElement).toBe(named("Play Ada"));
   });
 });
 

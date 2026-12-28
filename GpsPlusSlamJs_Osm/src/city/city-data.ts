@@ -55,7 +55,7 @@ import {
   type PngDecoder,
 } from "../elevation/terrarium.js";
 import { cityGround, type CityGround } from "../mesh/city.js";
-import { ENU_METRES_PER_DEG_LNG_EQUATOR } from "../mesh/enu.js";
+import { NOMINAL_METRES_PER_DEG_LNG_EQUATOR } from "../mesh/enu.js";
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { loadTiles } from "../source/area-loader.js";
 import { sleep as abortableSleep } from "../source/backoff.js";
@@ -420,7 +420,9 @@ const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [10_000, 30_000, 60_000];
 /** Metres between height posts: the zoom's pixel, never under 12 m. */
 function spacingAt(lat: number, zoom: number): number {
   const pixelM =
-    (ENU_METRES_PER_DEG_LNG_EQUATOR * 360 * Math.cos((lat * Math.PI) / 180)) /
+    (NOMINAL_METRES_PER_DEG_LNG_EQUATOR *
+      360 *
+      Math.cos((lat * Math.PI) / 180)) /
     (256 * 2 ** zoom);
   return Math.max(TERRAIN_SPACING_M, pixelM);
 }

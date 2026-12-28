@@ -8,9 +8,15 @@
 
 import * as THREE from "three";
 import { paintFigure } from "../character-canvas";
-import { canvasTexture } from "../world-part";
+import { figureTexture } from "../figure-texture";
 import type { PlacedFigure } from "./figure-place";
-import { outlineOf, paintBackOver, type OutlineRow } from "./figure-picture";
+import {
+  mirror,
+  outlineOf,
+  paintBackOver,
+  type OutlineRow,
+  type Pixels,
+} from "./figure-picture";
 import { createFigureGrid } from "./figure-grid";
 import { createFigureWarp } from "./figure-warp";
 import { headCutOf } from "./head-cut";
@@ -67,19 +73,22 @@ export interface FigureGhost {
 }
 
 const GHOST_OPACITY = 0.35;
-/** Of its picture, cut out rather than faded: figures that overlap need no
- *  order. */
-const CUT = 0.5;
+/** Fainter pixels are left out. All others blend, so that hair stays fine,
+ *  and still hide what is drawn behind them later. */
+const SEEN = 0.02;
 
-/** The same picture from behind. */
-function backOf(front: HTMLCanvasElement): HTMLCanvasElement {
+/** `picture`, changed by `change`. */
+function changed(
+  picture: HTMLCanvasElement,
+  change: (pixels: Pixels) => void,
+): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
-  canvas.width = front.width;
-  canvas.height = front.height;
+  canvas.width = picture.width;
+  canvas.height = picture.height;
   const c = canvas.getContext("2d")!;
-  c.drawImage(front, 0, 0);
+  c.drawImage(picture, 0, 0);
   const pixels = c.getImageData(0, 0, canvas.width, canvas.height);
-  paintBackOver(pixels);
+  change(pixels);
   c.putImageData(pixels, 0, 0);
   return canvas;
 }
@@ -91,13 +100,18 @@ export function createTheaterFigure(
 ): TheaterFigure {
   const { sizeM } = size;
   const textureOf = (canvas: HTMLCanvasElement): THREE.Texture =>
-    canvasTexture(canvas, { anisotropy: ANISOTROPY });
+    figureTexture(canvas, { anisotropy: ANISOTROPY });
   const pictureOf = (picture: HTMLCanvasElement): THREE.Texture =>
     textureOf(paintFigure(picture).front);
   const { width, height } = pictures.idle;
-  // The painter may make a picture smaller, and puts a rim around it.
+  // The painter may make a picture smaller, and leaves a margin around it.
   const { front, figureH, pad } = paintFigure(pictures.idle);
-  const { "talk-a": ajar, "talk-b": open } = pictures;
+  const { "talk-a": ajar, "talk-b": open, back: drawnBack } = pictures;
+  // The grid is that of the front, and the warp mirrors it from behind. A back
+  // that was drawn as it is seen is laid on it mirrored, and seen as drawn.
+  const back = drawnBack
+    ? changed(drawnBack, mirror)
+    : changed(pictures.idle, paintBackOver);
   const mouths = ajar && open ? [ajar, open] : [];
   const idleMap = textureOf(front);
   const [ajarMap = idleMap, openMap = idleMap] = mouths.map(pictureOf);
@@ -105,13 +119,18 @@ export function createTheaterFigure(
     idle: idleMap,
     "talk-a": ajarMap,
     "talk-b": openMap,
-    back: pictureOf(backOf(pictures.idle)),
+    back: pictureOf(back),
   };
 
   const pixelsOf = (picture: HTMLCanvasElement) =>
     picture.getContext("2d")!.getImageData(0, 0, width, height);
   const idle = pixelsOf(pictures.idle);
-  const cut = headCutOf([idle, ...mouths.map(pixelsOf)], layout);
+  const fronts = [idle, ...mouths.map(pixelsOf)];
+  // It goes past what rises beside the head in the back as well, unless that
+  // leaves no way: the front is seen more.
+  const cut =
+    (drawnBack && headCutOf([...fronts, pixelsOf(back)], layout)) ??
+    headCutOf(fronts, layout);
   const perPx = sizeM / figureH;
   const perRow = sizeM / height;
   const { plane: flat, shares } = createFigureGrid(
@@ -189,7 +208,11 @@ export function createTheaterFigure(
   const own = pictureOn(
     new THREE.MeshBasicMaterial({
       map: maps.idle,
-      alphaTest: CUT,
+      // Drawn from the farthest to the nearest, which is what blending needs.
+      transparent: true,
+      // Else a two-sided picture that blends is drawn twice.
+      forceSinglePass: true,
+      alphaTest: SEEN,
       side: THREE.DoubleSide,
     }),
   );
@@ -203,6 +226,8 @@ export function createTheaterFigure(
     }),
   );
   shadow.position.y = SHADOW.liftM;
+  // Under the soft edge of every figure.
+  shadow.renderOrder = -1;
   const object = new THREE.Group();
   object.add(own.picture, shadow);
   const standOn = (on: THREE.Object3D, placed: PlacedFigure): void => {
@@ -233,9 +258,10 @@ export function createTheaterFigure(
         new THREE.MeshBasicMaterial({
           map: maps.idle,
           transparent: true,
+          forceSinglePass: true,
           opacity: GHOST_OPACITY,
           // Judged after the picture was made pale.
-          alphaTest: CUT * GHOST_OPACITY,
+          alphaTest: SEEN * GHOST_OPACITY,
           depthWrite: false,
           side: THREE.DoubleSide,
         }),

@@ -1,6 +1,6 @@
 # maker-draft.ts
 
-**Purpose:** the maker's unfinished work as plain data (step, description, choices, cut settings, name), its validation when read back from storage, and what the stepper and the Next button show for it.
+**Purpose:** the maker's unfinished work as plain data (step, description, choices, cut settings, what of the lower row is left out, name), its validation when read back from storage, and what the stepper and the Next button show for it.
 
 ## Public API
 

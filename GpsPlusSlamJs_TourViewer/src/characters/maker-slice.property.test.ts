@@ -50,6 +50,7 @@ const action: fc.Arbitrary<Action> = fc.oneof(
     })
     .map((c) => A.cutChanged(c)),
   fc.constant(A.cutReset()),
+  fc.integer({ min: -1, max: 5 }).map((i) => A.bottomToggled(i)),
   // Names short and around the name cap (200), as for the description.
   fc
     .oneof(

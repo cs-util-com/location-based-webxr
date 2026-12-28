@@ -19,6 +19,7 @@ import {
   isFiniteNumber,
   isJsonObject,
 } from "gps-plus-slam-app-framework/utils/json-guards";
+import { freeName } from "./theater/actor-names";
 import {
   clipSecond,
   leftSecond,
@@ -36,12 +37,16 @@ import {
   type OwnFigure,
 } from "./theater/own-figure";
 import {
+  MOST_TYPED,
   partsIn,
+  tooMuchIn,
   spokenLinesIn,
   type ScriptPart,
   type SpokenLine,
 } from "./theater/play-script";
 import { tidyOf, withMark } from "./theater/pause-tidy";
+import { renamedIn } from "./theater/script-text";
+import { timesBeside } from "./theater/script-times";
 import type { EditedTake, SpeechBlocks } from "./theater/speech-lanes";
 import {
   cropOf,
@@ -185,6 +190,9 @@ export interface TheaterScene {
   readonly takes: readonly TheaterTake[];
   /** The script; never empty. */
   readonly parts?: readonly ScriptPart[];
+  /** What somebody typed as the script and that cannot be used yet, as they
+   *  typed it: a name in it belongs to nobody. Never empty. */
+  readonly typed?: string;
 }
 
 /** The base of the step's actor, or the pins of one take. */
@@ -223,11 +231,32 @@ type Casting = "add" | "remove" | "rename" | "figure" | "height" | "neck";
 /** How an actor is called and drawn. */
 type Part = Pick<TheaterActor, "name" | "libraryId">;
 
+/** The script, and what is typed beside it. */
+type Words = Pick<TheaterScene, "parts" | "typed">;
+
+/** Another text, with those who came into the play for it. */
+interface Rewording {
+  readonly from: Words;
+  readonly to: Words;
+  readonly cast: readonly Pick<RemovedActor, "actorId" | "place">[];
+}
+
 /** One change of the scene, to be undone and done again. */
 export interface SceneStep {
   readonly kind:
-    "keep" | "delete" | "pin" | "rest" | Retiming | Tuned | Casting;
+    | "keep"
+    | "delete"
+    | "pin"
+    | "rest"
+    | "text"
+    | "lines"
+    | Retiming
+    | Tuned
+    | Casting;
+  /** Empty for a step that is about nobody. */
   readonly actorId: string;
+  /** Of `text`. */
+  readonly words?: Rewording;
   /** Whether the actor is in the play: of `add` and `remove`, and of the keep
    *  of a take whose actor had been removed. */
   readonly plays?: {
@@ -236,8 +265,11 @@ export interface SceneStep {
     /** Of `keep`: the place the actor had while removed, for the undo. */
     readonly place?: number;
   };
-  /** Of `rename` and `figure`. */
+  /** Of `rename` and `figure`, and of the `keep` that brings an actor back
+   *  whose name somebody else has by now. */
   readonly part?: { readonly from: Part; readonly to: Part };
+  /** Of one with a `part` while a text waits: it with either name. */
+  readonly typed?: { readonly from: string; readonly to: string };
   /** Of `height` and `neck`. */
   readonly figure?: { readonly from: OwnFigure; readonly to: OwnFigure };
   /** Of `keep`: the take that is cut; of `rest`: the one that is whole again. */
@@ -246,7 +278,12 @@ export interface SceneStep {
   readonly pinned?: PinChange;
   /** Of `voice` and `movement`. */
   readonly tuned?: Tuning;
-  /** Of `move`, `crop` and `tidy`: when takes play, in the scene or waiting. */
+  /** Of `lines`: which lines of the text an improvised take says. */
+  readonly matched?: {
+    readonly takeId: string;
+    readonly lines: readonly SpokenLine[];
+  };
+  /** Of `move`, `crop` and `tidy`, and of the others beside a `keep`: when takes play, in the scene or waiting. */
   readonly times?: readonly Retimed[];
   /** Of the first of them while a take waits: what that one replaces. */
   readonly over?: {
@@ -268,6 +305,9 @@ export interface TheaterDocumentState {
   /** The actor of `draft` had been removed, and is back only as long as nobody
    *  has decided: with this place it is removed again. */
   readonly guestPlace?: number;
+  /** What it was called then, where somebody else has that name by now. It has
+   *  another one for as long as it is back. */
+  readonly guestName?: string;
   /** The last step at the end. */
   readonly past: readonly SceneStep[];
   /** The step to do again next at the end. */
@@ -326,7 +366,7 @@ export const binnedTakes = ({ takes }: TheaterScene): TheaterTake[] =>
   takes.filter((take) => take.status !== "kept");
 
 /** What a take has to say of itself so that one knows what it replaces. */
-type Coming = Span &
+type Arriving = Span &
   Pick<WaitingTake, "againId" | "continuesId" | "leftAtS" | "over">;
 
 /** Whether enough of `take` is before the scene's second `s` to be cut there. */
@@ -334,7 +374,10 @@ export const reachesPast = (take: Span, s: number): boolean =>
   s - take.startS >= SHORTEST_TAKE_S - ROUNDING_S;
 
 /** The take of the scene that `take` goes on from. */
-const olderOf = (scene: TheaterScene, take: Coming): TheaterTake | undefined =>
+const olderOf = (
+  scene: TheaterScene,
+  take: Arriving,
+): TheaterTake | undefined =>
   keptTakes(scene).find(
     (o) =>
       o.takeId === take.continuesId &&
@@ -394,7 +437,7 @@ function withLeft<T extends NewTake>(scene: TheaterScene, take: T): T {
  *  another try. */
 export function takesReplacedBy(
   scene: TheaterScene,
-  take: Coming,
+  take: Arriving,
 ): TheaterTake[] {
   const older = olderOf(scene, take);
   const isNamed = ({ takeId }: TheaterTake): boolean =>
@@ -412,7 +455,7 @@ export function takesReplacedBy(
 
 /** How keeping `take` cuts the one it goes on from; `null` when it does not.
  *  One that was cut earlier in the meantime comes back up to here. */
-export function cutBy(scene: TheaterScene, take: Coming): Cut | null {
+export function cutBy(scene: TheaterScene, take: Arriving): Cut | null {
   const older = olderOf(scene, take);
   if (older === undefined) return null;
   const { takeId, startS, lengthS: from } = older;
@@ -430,6 +473,47 @@ export function cutBy(scene: TheaterScene, take: Coming): Cut | null {
   return { takeId, from, to };
 }
 
+/** The other times that the others get when the waiting take is kept: one that
+ *  was acted with the text has them speak when their lines come. */
+export function timesForDraft({
+  scene,
+  draft,
+}: Pick<TheaterDocumentState, "scene" | "draft">): readonly Retimed[] {
+  if (!draft?.lines || !scene.parts) return [];
+  const replaced = takesReplacedBy(scene, draft);
+  const cut = cutBy(scene, draft);
+  const others = keptTakes(scene)
+    .filter((take) => !replaced.includes(take))
+    .map((o) => (o.takeId === cut?.takeId ? { ...o, lengthS: cut.to } : o));
+  return timesBeside(scene.parts, draft, others);
+}
+
+/** By the take that waits: a page asks with every picture. */
+const beside = new WeakMap<
+  WaitingTake,
+  { readonly of: TheaterScene; readonly takes: readonly TheaterTake[] }
+>();
+
+/** The kept takes, those of the others at the times that they get when the
+ *  waiting take is kept. */
+export function takesBeside({
+  scene,
+  draft,
+}: Pick<TheaterDocumentState, "scene" | "draft">): readonly TheaterTake[] {
+  if (!draft?.lines) return keptTakes(scene);
+  const known = beside.get(draft);
+  if (known?.of === scene) return known.takes;
+  const times = timesForDraft({ scene, draft });
+  const takes = keptTakes(scene).map((take) => {
+    const to = times.find(({ takeId }) => takeId === take.takeId)?.to;
+    if (to === undefined) return take;
+    const { pauses: _pauses, pulledAtS: _pulled, ...rest } = take;
+    return { ...rest, ...to };
+  });
+  beside.set(draft, { of: scene, takes });
+  return takes;
+}
+
 /** The takes that are seen and heard now, each with how much of it: while one
  *  waits, as if it were kept. What `lanesOf` and the moves of a speech ask
  *  for. */
@@ -437,15 +521,16 @@ export function takesToEdit({
   scene,
   draft,
 }: Pick<TheaterDocumentState, "scene" | "draft">): EditedTake[] {
-  const kept = keptTakes(scene);
+  const kept = takesBeside({ scene, draft });
   if (draft === null) {
     return kept.map((take) => ({ ...take, shownS: take.lengthS }));
   }
   const replaced = takesReplacedBy(scene, draft);
   const cut = cutBy(scene, draft);
   const cutsId = olderOf(scene, draft)?.takeId ?? null;
+  const goneIds = replaced.map(({ takeId }) => takeId);
   const shownOf = (take: TheaterTake): number => {
-    if (replaced.includes(take)) return 0;
+    if (goneIds.includes(take.takeId)) return 0;
     const toS = take.takeId === cut?.takeId ? cut.to : Infinity;
     return Math.min(take.lengthS, toS);
   };
@@ -466,7 +551,8 @@ export const lastDropped = (
     .at(-1);
 
 /** The takes that `step` changed. */
-const takesIn = ({ changes, pinned, cut }: SceneStep): string[] => [
+const takesIn = ({ changes, pinned, cut, matched }: SceneStep): string[] => [
+  ...(matched ? [matched.takeId] : []),
   ...changes.map((change) => change.takeId),
   ...(pinned?.takeId ? [pinned.takeId] : []),
   ...(cut ? [cut.takeId] : []),
@@ -702,6 +788,16 @@ function headIn(
   };
 }
 
+/** What is typed and is no script yet; `leftOut` hears of what is no text. */
+function typedIn(value: unknown, leftOut: LeftOut): Pick<Words, "typed"> {
+  if (value === undefined || value === null) return {};
+  if (isTyped(value)) return { typed: value };
+  leftOut("typed text", "words");
+  return {};
+}
+const isTyped = (v: unknown): v is string =>
+  typeof v === "string" && v.trim() !== "" && v.length <= MOST_TYPED;
+
 /** Hears of a value that is left out, and where it was; `what` is said of
  *  words that somebody wrote or spoke, and of a figure. */
 type LeftOut = (where: string, what?: "words" | "figure") => void;
@@ -740,6 +836,7 @@ export function parseTheaterScene(
       besideBases(parseTake(take, i, leftOut), bases, leftOut),
     ),
     ...(parts && { parts }),
+    ...typedIn(value["typed"], leftOut),
   };
   refuseTwins(
     "actorId",
@@ -954,32 +1051,63 @@ function removeActor({ scene }: Doc, actorId: string, was?: number): void {
   );
 }
 
-/** Has the actor of the take that waits in the play, for as long as it does. */
+/** Has the actor of the take that waits in the play, for as long as it does,
+ *  under a name that nobody else has. */
 function bringGuest(s: Doc): void {
   const { removed = [] } = s.scene;
   const guest = removed.find((one) => one.actorId === s.draft?.actorId);
   if (guest === undefined) return;
   s.guestPlace = guest.place;
   bringActor(s, guest.actorId);
+  const others = s.scene.actors.filter((o) => o.actorId !== guest.actorId);
+  const name = freeName(
+    guest.name,
+    others.map((one) => one.name),
+  );
+  if (name === guest.name) return;
+  s.guestName = guest.name;
+  actorOf(s, guest.actorId)!.name = name;
 }
 
 /** The play as it is without the take that waits. */
 function removeGuest(s: Doc): void {
   if (s.draft && s.guestPlace !== undefined) {
-    removeActor(s, s.draft.actorId, s.guestPlace);
+    const { actorId } = s.draft;
+    if (s.guestName !== undefined) actorOf(s, actorId)!.name = s.guestName;
+    removeActor(s, actorId, s.guestPlace);
   }
   delete s.guestPlace;
+  delete s.guestName;
 }
 
-/** The actor of a step comes or goes, among those who play for good: a place
- *  that counted a guest would be another one once that is gone. */
-function setPlaying(s: Doc, step: SceneStep, side: "from" | "to"): void {
-  const { actorId, plays } = step;
-  if (plays === undefined) return;
+/** The actor of a step comes or goes, or is called or drawn otherwise, among
+ *  those who play for good: a place that counted a guest, or a name that gave
+ *  way to one, would be another one once that is gone. */
+function setCast(s: Doc, step: SceneStep, side: "from" | "to"): void {
+  const { actorId, plays, part } = step;
+  if (plays === undefined && part === undefined) return;
   removeGuest(s);
-  if (plays[side]) bringActor(s, actorId);
-  else removeActor(s, actorId, plays.place);
+  if (plays?.[side] === true) bringActor(s, actorId);
+  else if (plays) removeActor(s, actorId, plays.place);
+  if (part) Object.assign(actorOf(s, actorId)!, part[side]);
   bringGuest(s);
+}
+
+/** What is typed, once the actor of a step is called as at `side` of it. */
+function typedAs(
+  { scene }: Doc,
+  { actorId, part, typed }: Pick<SceneStep, "actorId" | "part" | "typed">,
+  side: "from" | "to",
+): string | undefined {
+  const isOther = part !== undefined && part.from.name !== part.to.name;
+  if (scene.typed === undefined || !isOther) return scene.typed;
+  // Two names may have become one in it: only what it was tells them apart.
+  if (typed && scene.typed === typed[side === "to" ? "from" : "to"]) {
+    return typed[side];
+  }
+  const cast = [...scene.actors, ...(scene.removed ?? [])];
+  const next = renamedIn(scene.typed, cast, actorId, part[side].name);
+  return isTyped(next) ? next : scene.typed;
 }
 
 /** Puts `figure` in place of the one with its id, or adds it. */
@@ -989,6 +1117,16 @@ function setFigure({ scene }: Doc, figure: OwnFigure): void {
   figures[at < 0 ? figures.length : at] = figure;
   scene.figures = figures;
 }
+
+const countOf = ({ actors, removed = [] }: TheaterScene): number =>
+  actors.length + removed.length;
+
+/** How many more can play. */
+export const actorsLeft = ({
+  scene,
+  draft,
+}: Pick<TheaterDocumentState, "scene" | "draft">): number =>
+  Math.max(0, MOST_ACTORS - countOf(castInUse(scene, draft ? [draft] : [])));
 
 /** What a play has as many of as it can: of all who play in it, or of figures
  *  of its own; `null` while somebody drawn by such a figure can be added. With
@@ -1001,9 +1139,8 @@ export function fullOf(
   const others = scene.actors.filter((one) => one.actorId !== insteadOf);
   const waiting = draft ? [draft] : [];
   const inUse = castInUse({ ...scene, actors: others }, waiting);
-  const { actors, removed = [], figures = [] } = inUse;
-  const n = actors.length + removed.length;
-  if (insteadOf === null && n >= MOST_ACTORS) return "actors";
+  const { figures = [] } = inUse;
+  if (insteadOf === null && countOf(inUse) >= MOST_ACTORS) return "actors";
   return figures.length >= MOST_FIGURES ? "figures" : null;
 }
 
@@ -1056,12 +1193,53 @@ function setTimes(
   else take.pulledAtS = [...pulledAtS];
 }
 
-function setSide(s: Doc, step: SceneStep, side: "from" | "to"): void {
-  const { actorId, changes, pinned, tuned, cut, times = [], over } = step;
-  setPlaying(s, step, side);
-  if (step.part) Object.assign(actorOf(s, actorId)!, step.part[side]);
+/** The text of `side`, and those who came for it. What was typed since the
+ *  step stays: nothing else has it. */
+function setWords(
+  s: Doc,
+  { from, to, cast }: Rewording,
+  side: "from" | "to",
+): void {
+  const [words, others] = side === "to" ? [to, from] : [from, to];
+  removeGuest(s);
+  if (side === "to") for (const { actorId } of cast) bringActor(s, actorId);
+  else {
+    for (const { actorId, place } of [...cast].reverse()) {
+      removeActor(s, actorId, place);
+    }
+  }
+  bringGuest(s);
+  const { scene } = s;
+  if (words.parts === undefined) delete scene.parts;
+  else scene.parts = words.parts as Draft<ScriptPart[]>;
+  if (scene.typed !== others.typed) return;
+  if (words.typed === undefined) delete scene.typed;
+  else scene.typed = words.typed;
+}
+
+function setSide(s: Doc, step: Draft<SceneStep>, side: "from" | "to"): void {
+  const { actorId, changes, pinned, tuned, cut, matched, over } = step;
+  const { times = [] } = step;
+  const { typed: was } = s.scene;
+  const typed = typedAs(s, step, side);
+  setCast(s, step, side);
+  if (was !== undefined && typed !== undefined) {
+    s.scene.typed = typed;
+    // For the way back, also when this side did not change it: whose a name in
+    // it is cannot be told once somebody else is called the same.
+    if (step.part) {
+      step.typed =
+        side === "to" ? { from: was, to: typed } : { from: typed, to: was };
+    }
+  }
+  if (step.words) setWords(s, step.words, side);
   if (step.figure) setFigure(s, step.figure[side]);
   if (cut !== undefined) takeOf(s, cut.takeId)!.lengthS = cut[side];
+  if (matched) {
+    const take = takeOf(s, matched.takeId)!;
+    if (side === "to") take.lines = [...matched.lines];
+    else delete take.lines;
+  }
   for (const one of times) {
     // It may wait, or have been decided about since.
     const isDraft = s.draft?.takeId === one.takeId;
@@ -1081,13 +1259,13 @@ function setSide(s: Doc, step: SceneStep, side: "from" | "to"): void {
     const actor = actorOf(s, actorId)!;
     const base = pinned[side];
     if (base === null) delete actor.base;
-    else actor.base = base as Draft<ActorBase>;
+    else actor.base = base;
     return;
   }
   const take = takeOf(s, pinned.takeId)!;
   const pins = pinned[side];
   if (pins.length === 0) delete take.pins;
-  else take.pins = pins as Draft<Pin[]>;
+  else take.pins = pins;
 }
 
 const pinStep = (actorId: string, pinned: PinChange): Draft<SceneStep> =>
@@ -1132,9 +1310,15 @@ function doStep(s: Doc, step: Draft<SceneStep>): void {
 /** Whether `step` would take out the actor of the take that waits. */
 const isNeeded = (
   { draft }: Doc,
-  { plays, actorId }: SceneStep,
+  { plays, actorId, words }: SceneStep,
   side: "from" | "to",
-): boolean => plays?.[side] === false && draft?.actorId === actorId;
+): boolean =>
+  (plays?.[side] === false && draft?.actorId === actorId) ||
+  (side === "from" &&
+    words?.cast.some((one) => one.actorId === draft?.actorId) === true);
+
+/** Somebody who comes into the play: one who was taken out, or a new one. */
+export type Coming = Pick<TheaterActor, "actorId" | "name" | "libraryId">;
 
 /** Another name or figure for an actor; `null` when there is none. */
 function recast(
@@ -1146,10 +1330,16 @@ function recast(
   const actor = s.scene.actors.find((one) => one.actorId === actorId);
   if (actor === undefined || Object.values(change).includes(null)) return;
   const { name, libraryId } = actor;
-  const from: Part = { name, libraryId };
-  const to = { ...from, ...change } as Part;
-  if (to.name === name && to.libraryId === libraryId) return;
-  doStep(s, { kind, actorId, changes: [], part: { from, to } });
+  if (
+    (change.name ?? name) === name &&
+    (change.libraryId ?? libraryId) === libraryId
+  )
+    return;
+  const isGuest = s.draft?.actorId === actorId;
+  const own = isGuest ? (s.guestName ?? name) : name;
+  const from: Part = { name: own, libraryId };
+  const part = { from, to: { ...from, ...change } as Part };
+  doStep(s, { kind, actorId, changes: [], part });
 }
 
 /** Whether nothing beside who plays, or did, is in the play: no take, name or
@@ -1157,6 +1347,7 @@ function recast(
 const isUnacted = ({ scene, draft }: Doc): boolean =>
   scene.name === undefined &&
   scene.parts === undefined &&
+  scene.typed === undefined &&
   scene.takes.length === 0 &&
   draft === null;
 
@@ -1167,6 +1358,66 @@ const isUnused = (s: Doc): boolean =>
   s.scene.removed === undefined &&
   s.scene.figures === undefined &&
   s.past.length + s.future.length === 0;
+
+/** Whether `parts` are a script that the play can hold once `coming` are in
+ *  it. */
+function isScript(
+  { scene }: Doc,
+  parts: readonly ScriptPart[],
+  coming: readonly RemovedActor[],
+): boolean {
+  const lines = parts.flatMap((part) => part.lines);
+  const ids = new Set(lines.map(({ id }) => id));
+  const isSaid = ({ actorId }: ScriptPart["lines"][number]): boolean =>
+    isKnownActor(scene, actorId) ||
+    coming.some((one) => one.actorId === actorId);
+  return (
+    tooMuchIn(lines) === null &&
+    ids.size === lines.length &&
+    !ids.has("") &&
+    lines.every(isSaid)
+  );
+}
+
+const wordsOf = (parts: readonly ScriptPart[], typed?: string): Words => ({
+  ...(parts.length > 0 && { parts }),
+  ...(typed !== undefined && { typed }),
+});
+
+/** Those of `coming` who are new are out of the play until their step brings
+ *  them in. */
+function standBy({ scene }: Doc, coming: readonly RemovedActor[]): void {
+  const { removed = [] } = scene;
+  const isNew = ({ actorId }: RemovedActor): boolean =>
+    !removed.some((one) => one.actorId === actorId);
+  const all = [...removed, ...coming.filter(isNew)];
+  if (all.length > 0) scene.removed = all as Draft<RemovedActor[]>;
+}
+
+/** Those who come with a text, as they are while they are out; `null` when one
+ *  of them cannot, or all of them are more than can play. */
+function comingIn(s: Doc, cast: readonly Coming[]): RemovedActor[] | null {
+  if (cast.length === 0) return [];
+  const { scene, draft } = current(s);
+  const { removed = [] } = scene;
+  let place = sceneToStore(current(s)).actors.length;
+  const coming = cast.flatMap(({ actorId, name, libraryId }) => {
+    const out = removed.find((one) => one.actorId === actorId);
+    if (out !== undefined) return [out];
+    const clean = cleanName(name);
+    const isThere = !isOwnId(libraryId) && libraryId !== "";
+    const isNew = isId(actorId) && !hasActor(scene, actorId);
+    if (!isNew || clean === null || !isThere) return [];
+    return [{ actorId, libraryId, name: clean, place: place++ }];
+  });
+  const ids = coming.map((one) => one.actorId);
+  if (new Set(ids).size < cast.length) return null;
+  const actors = [...scene.actors, ...coming];
+  const left = removed.filter((one) => !ids.includes(one.actorId));
+  const full = { ...scene, actors, removed: left };
+  const n = countOf(castInUse(full, draft ? [draft] : []));
+  return n > MOST_ACTORS ? null : coming;
+}
 
 const isSameFigure = (a: OwnFigure, b: OwnFigure): boolean =>
   a.heightM === b.heightM &&
@@ -1285,6 +1536,7 @@ const theaterDocumentSlice = createSlice({
       const older = olderOf(s.scene, s.draft);
       const replaced = takesReplacedBy(s.scene, s.draft);
       const cut = cutBy(s.scene, s.draft);
+      const times = timesForDraft(s);
       const isAsActed = older ? older.asActed : payload.asActed;
       for (const take of s.scene.takes) {
         if (take.status === "dropped") take.status = "deleted";
@@ -1294,7 +1546,8 @@ const theaterDocumentSlice = createSlice({
         ...(isAsActed && { asActed: true }),
         status: "deleted",
       });
-      const { guestPlace: place } = s;
+      const { guestPlace: place, guestName: was } = s;
+      const { name, libraryId } = actorOf(s, actorId)!;
       takeDraft(s);
       doStep(s, {
         kind: "keep",
@@ -1302,11 +1555,15 @@ const theaterDocumentSlice = createSlice({
         ...(place !== undefined && {
           plays: { from: false, to: true, place },
         }),
+        ...(was !== undefined && {
+          part: { from: { name: was, libraryId }, to: { name, libraryId } },
+        }),
         changes: [
           { takeId, from: "deleted", to: "kept" },
           ...leaving(replaced),
         ],
         ...(cut && { cut }),
+        ...(times.length > 0 && { times: times as Draft<Retimed[]> }),
       });
     },
     /** A take of the scene goes on again up to the end of its recording, which
@@ -1607,6 +1864,64 @@ const theaterDocumentSlice = createSlice({
       const kind = from.heightM === to.heightM ? "neck" : "height";
       doStep(s, { kind, actorId, changes: [], figure: { from, to } });
     },
+    /** Another text, or none without a line, and in the same step those who
+     *  come into the play for it: who was taken out comes back, any other one
+     *  is new. What was typed is gone, for this is what became of it. Nothing
+     *  happens when that is more than a play can hold, when a line belongs to
+     *  nobody, or two have one id. No step when it says the same. `isLess`: not
+     *  all that was typed is in it, and the undo leads back to that. */
+    textSet(
+      s,
+      {
+        payload: { parts: given, cast = [], isLess = false },
+      }: PayloadAction<{
+        readonly parts: readonly ScriptPart[];
+        readonly cast?: readonly Coming[];
+        readonly isLess?: boolean;
+      }>,
+    ) {
+      const parts = given.filter(({ lines }) => lines.length > 0);
+      const coming = comingIn(s, cast);
+      if (coming === null || !isScript(s, parts, coming)) return;
+      const { parts: old = [], typed } = current(s).scene;
+      const isTakenOut = parts.length === 0 && typed !== undefined;
+      const isSame = JSON.stringify(old) === JSON.stringify(parts);
+      const isStep = !isSame || isTakenOut || (isLess && typed !== undefined);
+      if (!isStep && coming.length === 0) {
+        delete s.scene.typed;
+        return;
+      }
+      standBy(s, coming);
+      if (parts.length > 0) delete s.scene.typed;
+      const words: Rewording = {
+        // An undo of what was typed and used leads to the text before it.
+        from: wordsOf(old, isTakenOut || isLess ? typed : undefined),
+        to: wordsOf(parts),
+        cast: coming.map(({ actorId, place }) => ({ actorId, place })),
+      };
+      const step: SceneStep = { kind: "text", actorId: "", changes: [], words };
+      doStep(s, step as Draft<SceneStep>);
+    },
+    /** Somebody has looked at it: this improvised take says these lines of
+     *  the text. When it plays stays as it is. */
+    linesMatched(
+      s,
+      {
+        payload: { takeId, lines },
+      }: PayloadAction<NonNullable<SceneStep["matched"]>>,
+    ) {
+      const take = keptTakes(s.scene).find((one) => one.takeId === takeId);
+      if (!take || take.lines || lines.length === 0) return;
+      const { actorId } = take;
+      const matched = { takeId, lines: [...lines] };
+      doStep(s, { kind: "lines", actorId, changes: [], matched });
+    },
+    /** What is typed and is no text of the play yet, `null` for nothing. No
+     *  step: it is what a person is still at. */
+    textTyped(s, { payload }: PayloadAction<string | null>) {
+      if (isTyped(payload)) s.scene.typed = payload;
+      else if (payload === null) delete s.scene.typed;
+    },
     undone(s) {
       const step = s.past.at(-1);
       if (step === undefined || isNeeded(s, step, "from")) return;
@@ -1645,18 +1960,21 @@ const theaterDocumentSlice = createSlice({
       for (const step of s.past) {
         step.changes = step.changes.filter((c) => !gone.has(c.takeId));
         if (step.cut && gone.has(step.cut.takeId)) delete step.cut;
+        if (step.matched && gone.has(step.matched.takeId)) delete step.matched;
       }
       for (const step of [...s.past, ...s.future]) {
         if (!step.times) continue;
         step.times = step.times.filter((one) => !gone.has(one.takeId));
       }
       s.past = s.past.filter(
-        ({ changes, pinned, tuned, cut, times = [], plays, part, figure }) =>
+        ({ changes, pinned, tuned, cut, times = [], ...step }) =>
           changes.length > 0 ||
           times.length > 0 ||
-          plays ||
-          part ||
-          figure ||
+          step.plays ||
+          step.part ||
+          step.figure ||
+          step.words ||
+          step.matched ||
           cut ||
           tuned ||
           (pinned && !gone.has(pinned.takeId ?? "")),

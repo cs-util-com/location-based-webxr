@@ -19,11 +19,12 @@ asked. Pure - the OPFS mechanics are the framework's
   content keys - `seen` (versions it saw hosted: the tour as a page opened
   it, a record found published) and `written` (versions its own Finishes
   wrote, which the creator may upload from the same tab). Only facts, so
-  they only accumulate (`withBaseKey`, newest last, at most
+  they only accumulate (`withBaseKey`, `mergeBases` for a whole base, newest last, at most
   `DRAFT_BASE_MAX_KEYS` = 32 per list). A record is SUPERSEDED when the
   hosted version is in neither list, or the object is gone though a
   version of it was SEEN hosted (a written-only placement may simply not
-  be uploaded): not offered, not keeping the draft alive
+  be uploaded) and no file of this device was written without it
+  (`WRITTEN_AWAY` in `written`, which only the desktop editor adds): not offered, not keeping the draft alive
   (`draftObjectsSuperseded`); the page says so (`supersededLine(count,
 where)`, owner question Q-E2-2's default; `where` is the phone's "on this
   phone" by default, the desktop editor's "in this browser", M6 E2c). `draftObjectsPublished` names the records

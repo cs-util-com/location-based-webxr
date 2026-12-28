@@ -12,7 +12,7 @@ import { canvasTexture } from "../../world-part";
 
 interface Picture {
   readonly texture: Texture;
-  /** With the white rim of the cut. */
+  /** With the clear margin around the cut. */
   readonly widthM: number;
   readonly heightM: number;
 }

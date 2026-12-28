@@ -391,7 +391,8 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     `made`, an id the tour does not carry) put back with its picture
     (`files`; a photo copy without one is skipped); what was applied
     is written to the draft again, in one go once all of it came
-    through. The picture of each photo it deletes is kept for an undo, as
+    through, and a record of an item that came back in a story is forgotten
+    (`forgetStoryCopies`). The picture of each photo it deletes is kept for an undo, as
     for a delete made here.
     Returns the counts. **After a throw** (`restoringFrom` stays
     set) this session writes nothing more: the draft keeps every record it

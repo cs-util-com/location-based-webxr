@@ -66,6 +66,46 @@ function soundsIn(
   return sounds;
 }
 
+/** The stretches of `turn` of which nobody knows how loud they were. */
+function unmeasuredIn(
+  own: readonly LoudFrame[],
+  { beganS, tapS }: OwnTurn,
+  stepS: number,
+): VoiceSpan[] {
+  const starts = [...own.map(({ t }) => t - stepS), tapS];
+  return starts.flatMap((toS, i) => {
+    const fromS = own[i - 1]?.t ?? beganS;
+    return toS - fromS > JOIN_S ? [{ fromS, toS }] : [];
+  });
+}
+
+/** `sounds`, with what was not measured near one as a part of it: a word may
+ *  lie in it, and what is no voice becomes a silent rest. */
+function withUnmeasured(
+  sounds: readonly VoiceSpan[],
+  gaps: readonly VoiceSpan[],
+): VoiceSpan[] {
+  if (gaps.length === 0) return [...sounds];
+  const groups: { parts: VoiceSpan[]; isHeard: boolean }[] = [];
+  let last: VoiceSpan | undefined;
+  for (const one of [...sounds, ...gaps].sort((a, b) => a.fromS - b.fromS)) {
+    const hasGap = gaps.includes(one) || (last && gaps.includes(last));
+    if (!hasGap || quietBetween(last, one) >= ALONE_S) {
+      groups.push({ parts: [], isHeard: false });
+    }
+    const group = groups.at(-1)!;
+    group.parts.push(one);
+    group.isHeard ||= sounds.includes(one);
+    last = one;
+  }
+  return groups
+    .filter(({ isHeard }) => isHeard)
+    .map(({ parts }) => ({
+      fromS: parts[0]!.fromS,
+      toS: parts.at(-1)!.toS,
+    }));
+}
+
 /** Whether `sound`, the first or the last one, is a knock: `quietS` lies
  *  between it and its neighbour. */
 const isKnock = ({ fromS, toS }: VoiceSpan, quietS: number): boolean =>
@@ -106,7 +146,10 @@ export function voiceSpan(
   const { beganS, tapS, roomDb, stepS = 0.02 } = turn;
   const own = frames.filter(({ t }) => t > beganS && t <= tapS);
   const leastDb = Math.max(LEAST_DB, (roomDb ?? LEAST_DB) + MARGIN_DB);
-  const sounds = soundsIn(own, leastDb, stepS);
+  const sounds = withUnmeasured(
+    soundsIn(own, leastDb, stepS),
+    unmeasuredIn(own, turn, stepS),
+  );
   let endS = tapS - TAP_LEAD_S;
 
   const finger = sounds.at(-1);

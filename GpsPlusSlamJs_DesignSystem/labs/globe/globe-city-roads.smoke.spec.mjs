@@ -11,15 +11,16 @@
  */
 import { expect, test } from "@playwright/test";
 
+import { metresPerDegreeAt } from "../../../GpsPlusSlamJs_Osm/src/spatial/metres-per-degree.ts";
 import { bootGlobe, routeCityFixture } from "./globe-smoke-helpers.mjs";
 
 const LUCERNE = { lat: 47.0502, lng: 8.3093 };
 const BASE = `spinMs=0&turnMs=0&time=2026-10-05T11:00:00Z&cloudDrift=0&stars=0&milkyWay=0&relief=1&reliefHeights=synthetic&detail=0&cloudShell=0&cloudVolume=0&at=${LUCERNE.lat},${LUCERNE.lng}`;
 
-/** The ruler of the Osm library's frame (the AR core's), metres a degree. */
-const M_LAT = 1 / (39_940_652.7422 / 360);
-const M_LNG =
-  1 / ((40_075_016.6856 / 360) * Math.cos((LUCERNE.lat * Math.PI) / 180));
+/** The ruler of the Osm library's frame at the target, degrees a metre. */
+const PER_DEGREE = metresPerDegreeAt(LUCERNE.lat);
+const M_LAT = 1 / PER_DEGREE.north;
+const M_LNG = 1 / PER_DEGREE.east;
 /** A point `north`, `east` metres from the target. */
 const at = (north, east) => ({
   lat: LUCERNE.lat + north * M_LAT,

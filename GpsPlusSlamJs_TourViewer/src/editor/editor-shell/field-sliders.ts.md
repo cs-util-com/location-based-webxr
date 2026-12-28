@@ -22,8 +22,8 @@ same track, and a zone's volume in % with its loudness curve under it.
   4 m, silent beyond 20 m").
 - `wireFieldSliders({ root, selected, write })` -> `{ cancel() }`: a drag
   shows its value in the field's box and redraws the curves; its release
-  calls `write(box, text)` once, which the shell answers by typing `text`
-  into the box and committing it (`commitField`).
+  calls `write(box, text)` once, which the host answers by typing `text`
+  into the box and committing it (`commitField` of `inspector-host.ts`).
 
 ## Invariants & assumptions
 

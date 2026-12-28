@@ -23,7 +23,7 @@ stopped it and what came out.
     screen's wake lock (`guard`, which is `guardRun`), whether the page was
     hidden, and why the training ended.
   - `saving(note)` - the store's `onSave`: a save begun, the size of the
-    file once it is made, and saved, cancelled or failed with the reason.
+    file once it is made, and saved (or its download started), cancelled or failed with the reason.
 - `settingsText(profile, settings)` - the profile (`phone` or `computer`)
   and the values a run trains with, under the names the address uses.
 - `withoutNames(text, names)` - `text` with the given names, and every word
@@ -33,7 +33,7 @@ stopped it and what came out.
 
 ## A stretch's lines
 
-1. Its length, its photos (to train on, held out, left out) and its time
+1. Its length, "with less memory" for a second try after a failure, its photos (to train on, held out, left out) and its time
    limit.
 2. The way to training, growing in place: photos read, library loaded,
    seeds made, graphics card prepared, each with its seconds, the size the
@@ -45,6 +45,11 @@ stopped it and what came out.
    sharpness at the held-out photos and at the camera, that memory
    ran out when something said so, and the reason when it failed or the
    graphics card was lost.
+
+Where a sharper version corrects the photos' positions, one line says whether they
+were used and, if not, why; WebAssembly yes or no; the seconds of each part; the photos
+linked, carried along and left out of the check; how far neighbours moved; and the
+lens. One more line says so when the training worker had to let go of them.
 
 Between them stands the first error the graphics card reported on its own
 (out of memory, a refused command), when there was one. The stretch goes on.
@@ -82,6 +87,9 @@ createTrainerPageStore({
 });
 duringTraining(store, () => recorder.training());
 ```
+
+The settings line names the steps of both versions, and a sharper version's
+lines begin with "stretch N sharper".
 
 ## Tests
 

@@ -11,6 +11,7 @@ One take from the tap that asks for it to its last slice: the microphone, the co
   - `frame(frame)` - every frame of AR.
   - `cancel()` - ends the count. Does nothing to a take that runs: every touch on the screen ends with a click, which comes here.
   - `press()`, `release()`, `held()` - the thumb that ends a take, 0 to 1.
+  - `tap("said" | "again" | "cut" | { backTo })`, `stop()`, `hears()` - only for a take that is acted with the text of the play: what is tapped in the text, the end of the take without a hold, and whether the microphone hears a voice. They do nothing in any other take.
   - `interrupt(reason)`, `arEnded()` - end a take or its count at once.
   - `leftS()`, `ranS()` - the count and the time of the take.
   - `finished()` - resolves when the recorder has given the last slice.
@@ -39,6 +40,13 @@ One take from the tap that asks for it to its last slice: the microphone, the co
 - A microphone that is muted, as by a call, does not end a take. How often it was, and whether it was at the end, is read before it closes and logged (`take mutes`). Only mutes of 300 ms and more count (`mic-recorder.ts.md`). It is known to the page that recorded, not to a later one.
 - A microphone that ends when no take and no count runs changes nothing: the next take may be opening its own.
 
+- **With the text of the play** (`session.script`) every frame and every tap goes to `inText`, with the second of the recording. All of it is one recording, the listening and each failed try too: only the text says what is skipped later.
+  - A tap first brings the text to its own second, so it counts for the line that is over by then.
+  - The take ends by itself after the last line. The longest take ends with the last own line that was done, and `cutOff` says so. Without one it keeps its full length and has no lines, and `cutOff` says that instead.
+  - The voice in the line at hand is looked for before the take ends (`voice-meter.ts`), so a line that a call cuts off keeps what was said of it.
+  - The loudness is read with every frame, by the timer of 0.25 s and right before a tap or an end is looked at: AR may draw nothing for a while.
+  - Without a text none of this runs, and no sound is measured.
+
 ## Example
 
 ```ts
@@ -48,5 +56,6 @@ zone.onpointerdown = () => maker.press();
 
 ## Tests
 
+- `theater-director-text.test.ts` - with the text: a line that is said again, the longest take, each way to end.
 - `take-maker.property.test.ts` - any frame times, lost places and stalls of the sound: a take begins 0 to 0.15 s after its second, or not at all.
 - `take-maker.test.ts` - with a fake phone: a slow disk before the count, a place lost at its end, a count that is called off, the count, where the figure stands, a small one on a bench, on a step below the stage and where nothing is seen, a recorder that waits for the others and by how much it was off, each way to end and the length it gives, answers that come too late, a tap during a take, a frame that comes late, a muted microphone, a full disk, a microphone that is refused.

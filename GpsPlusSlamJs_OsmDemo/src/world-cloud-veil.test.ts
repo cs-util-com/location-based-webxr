@@ -4,13 +4,15 @@ import { describe, expect, it } from "vitest";
 
 import { cloudCoverShareAt, WORLD_CLOUD_VEIL } from "./world-cloud-veil.js";
 
-const { baseM, clearFromM, clearToM, wholeFromM, lowShare } = WORLD_CLOUD_VEIL;
+const { fallFromM, baseM, topM, clearFromM, clearToM, wholeFromM, lowShare } =
+  WORLD_CLOUD_VEIL;
 
 describe("cloudCoverShareAt", () => {
   // Why this test matters: the clouds over a street are the sky's look. A law
-  // that starts below the deck would clear them for someone standing under it.
-  it("leaves the clouds alone up to the deck's underside", () => {
-    for (const altitudeM of [-400, 0, 2, 900, 2000, baseM]) {
+  // that starts far below the deck would clear them for someone standing under
+  // it, the streets of a city on high ground included.
+  it("leaves the clouds alone up to just under the deck", () => {
+    for (const altitudeM of [-400, 0, 2, 900, 2000, 2400, fallFromM]) {
       expect(cloudCoverShareAt(altitudeM), `${altitudeM} m`).toBe(1);
     }
   });
@@ -18,9 +20,21 @@ describe("cloudCoverShareAt", () => {
   // Why this test matters: the numbers are heights over the sea, and the deck
   // belongs to the globe package. If it moves its deck, the law would clear
   // the clouds at the wrong height and nothing else would fail.
-  it("begins at the underside of the deck the globe draws", () => {
+  it("has the two sides of the deck the globe draws", () => {
     const halfM = (CLOUD_SLAB.topM - CLOUD_SLAB.baseM) / 2;
     expect(baseM).toBe(GLOBE_VIEW_CLOUDS.cloudShellKm * 1000 - halfM);
+    expect(topM).toBe(GLOBE_VIEW_CLOUDS.cloudShellKm * 1000 + halfM);
+  });
+
+  // Why this test matters: a cloud round the camera is one plain colour over
+  // the whole picture, for as long as the camera rests there. A city 1650 m
+  // up opens with its camera 1250 m above it, 2900 m over the sea.
+  it("leaves no cloud while the camera is inside the deck", () => {
+    for (const altitudeM of [baseM, 2900, 3000, topM]) {
+      const share = cloudCoverShareAt(altitudeM);
+      expect(share, `${altitudeM} m`).toBeCloseTo(0, 9);
+      expect(share).toBeGreaterThanOrEqual(0);
+    }
   });
 
   // Why this test matters: this is the veil itself. Seen at 50 degrees, a
@@ -57,7 +71,9 @@ describe("cloudCoverShareAt", () => {
   // logarithm of their ratio. Two that are equal or swapped give a jump or a
   // share that runs backwards, and a retuned number is how that would happen.
   it("has its heights in order", () => {
-    expect(baseM).toBeLessThan(clearFromM);
+    expect(fallFromM).toBeLessThan(baseM);
+    expect(baseM).toBeLessThan(topM);
+    expect(topM).toBeLessThan(clearFromM);
     expect(clearFromM).toBeLessThan(clearToM);
     expect(clearToM).toBeLessThan(wholeFromM);
   });

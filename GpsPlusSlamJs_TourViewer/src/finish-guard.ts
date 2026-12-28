@@ -26,14 +26,17 @@ export interface FinishGuardInput {
   /** The last Finish's rebuilt file, and whether a save delivered it. */
   readonly rebuilt: { readonly delivered: boolean } | null;
   /** The draft backs changes up on this device (false once a backup write
-   *  failed or no store could open, or no tour is open, or its manifest
-   *  has not settled, or its draft is still opening). */
+   *  failed or no store could open, while one is on its way, or no tour is
+   *  open, or its manifest has not settled, or its draft is still opening). */
   readonly draftPersists: boolean;
   /** The last Finish failed (its retry must stay reachable). */
   readonly finishFailed: boolean;
   /** An edit waits for the draft question (`draft-edit-gate.ts`): held in
    *  memory only, in no backup and no tour file. */
   readonly editWaits: boolean;
+  /** A text typed in AR was refused (`creator-ar-edit.ts` `holdsText`): it
+   *  stands in its field and nowhere else. */
+  readonly textWaits: boolean;
 }
 
 const FINISH = "Finish - rebuild the zip";
@@ -45,14 +48,17 @@ const LEAVE_WITHOUT_BACKUP =
   "Your changes are not saved anywhere yet, and this device holds no backup copy of them. Leave anyway and lose them?";
 const LEAVE_EDIT_WAITS =
   "Your last change waits for your answer about the unsaved work and is not kept anywhere yet. Leave anyway and lose it?";
+const LEAVE_TEXT_WAITS =
+  "A text you typed in AR is not saved. Leave anyway and lose it?";
 
 /** The question before the page or the tour goes away: it promises the
  *  phone keeps the work only while the draft backs it up (U2 milestone
  *  review #3). */
 export function leaveQuestion(input: FinishGuardInput): string {
-  // No backup at all: the plain question covers a waiting edit too.
+  // No backup at all: the plain question covers what waits too.
   if (!input.draftPersists) return LEAVE_WITHOUT_BACKUP;
-  return input.editWaits ? LEAVE_EDIT_WAITS : LEAVE_WITH_BACKUP;
+  if (input.editWaits) return LEAVE_EDIT_WAITS;
+  return input.textWaits ? LEAVE_TEXT_WAITS : LEAVE_WITH_BACKUP;
 }
 
 export function changedSinceFinish(input: FinishGuardInput): boolean {
@@ -99,7 +105,7 @@ export function hideFinishForResult(input: FinishGuardInput): boolean {
  *  unfinished changes at all (U2 milestone review #3). With the draft, the
  *  changes are offered again, so they never ask. */
 export function leaveNeedsConfirm(input: FinishGuardInput): boolean {
-  if (input.editWaits) return true;
+  if (input.editWaits || input.textWaits) return true;
   if (input.rebuilt !== null && !input.rebuilt.delivered) return true;
   return !input.draftPersists && unsavedWork(input);
 }

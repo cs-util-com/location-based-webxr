@@ -29,8 +29,6 @@ export function withIds(
   cast: readonly Speaker[],
   newId: () => string,
 ): readonly ScriptPart[] {
-  if (textOf(old, cast) === textOf(parts, cast)) return old;
-  const before = old.flatMap(({ lines }) => lines);
   const now = parts.flatMap(({ lines }) => lines);
   // Two of one name are one in a text: a line stays with the one who had it.
   const firstOf = new Map(
@@ -45,7 +43,12 @@ export function withIds(
     return speakers.get(actorId) ?? actorId;
   };
   const spoken = (line: ReadLine) => ({ who: whoOf(line), text: line.text });
-  const found = pairsOf(before.map(spoken), now.map(spoken));
+  // Before the texts are compared: a name that nobody has may be the id that
+  // stands for a figure in the other one.
+  const spokenNow = now.map(spoken);
+  if (textOf(old, cast) === textOf(parts, cast)) return old;
+  const before = old.flatMap(({ lines }) => lines);
+  const found = pairsOf(before.map(spoken), spokenNow);
 
   const used = new Set(before.map(({ id }) => id));
   const freshId = (): string => {

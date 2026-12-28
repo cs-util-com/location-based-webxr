@@ -121,7 +121,7 @@ import {
   characterDeclareRefusal,
   characterImageIds,
 } from "../declared-characters.js";
-import { followDocument } from "../tour-document-draft.js";
+import { followDocument, forgetStoryCopies } from "../tour-document-draft.js";
 import { restoreWithSettings } from "../settings-record-offer.js";
 import { blockFileKind, withBlockFile } from "../block-file.js";
 import { sameJson } from "../same-json.js";
@@ -695,7 +695,10 @@ const SWAP_REFUSED =
  *  shares (`draft-actions.ts`), and the tour's settings
  *  with its details (W2). */
 export interface EditorSessionDraft extends DraftObjectWrites {
-  saveSettings(settings: EditorTourSettings): Promise<boolean>;
+  saveSettings(
+    settings: EditorTourSettings,
+    after?: Promise<unknown>,
+  ): Promise<boolean>;
   /** Whether the last settings write did not land (absent: never). */
   settingsUnsaved?(): boolean;
   /** A file brought in, with its bytes: written before the record that
@@ -3978,6 +3981,7 @@ export function createEditorSession(input: {
       if (draft !== undefined) {
         try {
           followDocument(draft, state, own(), (id) => files.get(id));
+          forgetStoryCopies(draft, work.objects, own());
         } catch (error) {
           console.error("The restored work was not written again:", error);
         }

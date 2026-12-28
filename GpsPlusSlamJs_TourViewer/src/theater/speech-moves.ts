@@ -172,7 +172,7 @@ const isAsRecorded = ({ fromS, toS, lengthS }: Gap): boolean =>
 /** The rests of a take with `gap` in place of `was`, which begins or ends with
  *  it. It is no pulled rest when it lasts as long as it was recorded and
  *  nothing is said in it. */
-function withGap(
+export function withGap(
   pauses: readonly Pause[],
   was: Gap,
   gap: Gap,
@@ -251,6 +251,9 @@ interface Before {
   readonly endS: number;
   /** The take of the unit does not begin sooner. */
   readonly leastStartS: number;
+  /** Nor sooner than this, or a take that it cuts would have too little left.
+   *  0 where it cuts none that stays. */
+  readonly leastCutS: number;
 }
 
 /** The last unit that is shown of the other row of the actor before `take`
@@ -259,14 +262,32 @@ function overOf(
   moving: readonly Moving[],
   row: Row,
   take: EditedTake,
-): { readonly last: Unit; readonly isMoving: boolean } | null {
+): {
+  readonly last: Unit;
+  readonly isMoving: boolean;
+  /** Whether what is seen of it counts, and not only that it is there. */
+  readonly isHeard: boolean;
+} | null {
   const other = moving.find(
     (o) => o.row !== row && o.row.actorId === row.actorId,
   );
   const units = other?.row.units ?? [];
   const last = units.filter((o) => isShown(o) && o.at < take.startS).at(-1);
+  // The one that is cut before its first word is seen all the same: past it
+  // nothing would cut it any more, and its words would be back.
+  const cut = units.find((o) => o.take.takeId === take.waits?.cutsId)?.take;
+  const isLater = cut !== undefined && cut.startS > (last?.take.startS ?? -1);
+  if (isLater) {
+    const { startS: at } = cut;
+    return {
+      last: { take: cut, piece: null, at, endS: endOf(cut) },
+      isMoving: false,
+      isHeard: false,
+    };
+  }
   if (other === undefined || last === undefined) return null;
-  return { last, isMoving: units.indexOf(last) >= other.first };
+  const isMoving = units.indexOf(last) >= other.first;
+  return { last, isMoving, isHeard: true };
 }
 
 /** What is before the first unit of `row` that moves: in its row, and in the
@@ -284,20 +305,26 @@ function beforeOf(
     unit,
     endS: unit?.endS ?? 0,
     leastStartS: isStiff ? endOf(unit.take) : (unit?.endS ?? 0),
+    leastCutS: 0,
   };
-  const over = unit?.take === take ? null : overOf(moving, row, take);
+  // What the waiting take hides may lie under it, wherever that one ends.
+  const isUnder = !row.waits && take.shownS === 0;
+  const over =
+    isUnder || unit?.take === take ? null : overOf(moving, row, take);
   if (over === null) return own;
-  const { last, isMoving } = over;
+  const { last, isMoving, isHeard } = over;
   // The one that is cut gives way up to its last word, and stays long enough
   // to be cut there.
   const isCut = last.take.takeId === take.waits?.cutsId;
-  const cutS = last.piece ? last.endS : last.take.startS + last.take.shownS;
+  const quietS = isHeard ? last.take.shownS : 0;
+  const cutS = last.piece ? last.endS : last.take.startS + quietS;
   const endS = isCut ? cutS : endOf(last.take);
   const leastS = isCut ? Math.max(endS, last.take.startS + LEAST_S) : endS;
   return {
     unit,
     endS: isMoving ? own.endS : Math.max(endS, own.endS),
     leastStartS: Math.max(leastS + (isMoving ? byS : 0), own.leastStartS),
+    leastCutS: isCut && !isMoving ? leastS : 0,
   };
 }
 
@@ -464,12 +491,17 @@ function planOf(
 /** How far the first unit that moves in a row can go before its actor would
  *  talk over itself. */
 function leastOf(moving: readonly Moving[], one: Moving): number {
-  const { endS } = beforeOf(moving, one, 0);
+  const { endS, leastCutS } = beforeOf(moving, one, 0);
   const { at, piece, take } = one.row.units[one.first]!;
   // Before the first one there is nobody to talk over: only its head, if it
   // has one, does not vanish.
   const isHead = piece !== null && piece.fromS - firstSecond(take) >= HEAD_S;
-  if (endS > 0) return endS + REST_S - at;
+  if (Math.max(endS, leastCutS) > 0) {
+    // A take that is cut sooner is replaced whole, and back in the scene once
+    // the other one has gone on past its start.
+    const beginsS = isHead ? at - HEAD_S : take.startS;
+    return Math.max(endS + REST_S - at, leastCutS - beginsS);
+  }
   return isHead ? HEAD_S - at : -take.startS;
 }
 

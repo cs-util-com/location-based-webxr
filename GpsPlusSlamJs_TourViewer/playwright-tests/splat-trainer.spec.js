@@ -2,7 +2,7 @@
 /**
  * The splat trainer page in a real browser: a synthetic recording through
  * the real reader and planner, the practice trainer from its address flag
- * (every print says it shows a drawing), and the page without the flag,
+ * (the picture says it shows a drawing), and the page without the flag,
  * which offers the real trainer.
  * Why it matters: the unit tests run the view in jsdom, which has no
  * layout, no file picker and no CSS; this pins that the page loads as its
@@ -42,7 +42,7 @@ async function chooseRecording(page, options) {
   }, options);
 }
 
-/** A 240 m walk at walking pace: several stretches for the real planner. */
+/** A 240 m walk at walking pace: three pieces for the real planner. */
 const WALK = { frames: 200, spacingM: 1.2, intervalMs: 1000 };
 
 /**
@@ -71,46 +71,39 @@ async function stubSaveDialog(page, opts = {}) {
   }, opts.failWrites ?? 0);
 }
 
-const bar = (page) => page.locator('[data-ref="barLine"]');
+/** @param {import("@playwright/test").Page} page @param {string} name */
+const ref = (page, name) => page.locator(`[data-ref="${name}"]`);
+const bar = (page) => ref(page, "barLine");
 
 test.beforeEach(async ({ page }) => {
   await refuseOtherHosts(page);
 });
 
-test("a practice run reads, trains, retries and saves a placeholder", async ({
+test("a practice run gives one splat of a walk in three pieces, and saves a placeholder", async ({
   page,
 }) => {
   await stubSaveDialog(page);
-  await page.goto("/splat/?trainer=practice&pace=200");
+  await page.goto("/splat/?trainer=practice&pace=100");
   await expect(
     page.getByRole("heading", { name: "Make a splat" }),
   ).toBeVisible();
   await expect(page.getByText("Practice run")).toBeVisible();
   await chooseRecording(page, WALK);
-  await expect(page.locator(".census-lead").first()).toContainText(
-    "200 photos",
+  await expect(page.locator(".census-lead")).toContainText(
+    "Your walk is 239 m long and has 200 photos. It becomes one splat.",
   );
-  const prints = page.locator(".print");
-  const count = await prints.count();
-  expect(count).toBeGreaterThan(4);
-  await expect(page.getByText("Practice: a drawing, not a splat")).toHaveCount(
-    count,
-  );
-
   await page.getByRole("button", { name: "Make the splat" }).click();
-  // The practice script makes the fifth stretch not good enough.
-  await expect(page.locator('[data-ref="barSub"]')).toContainText(
-    "Stretch 5 is not good enough",
+  await expect(ref(page, "head")).toHaveText("Your splat is ready");
+  await expect(page.locator(".print")).toHaveCount(1);
+  await expect(ref(page, "mark")).toHaveText("Good");
+  await expect(
+    page.getByText("Practice: a drawing, not a splat"),
+  ).toBeVisible();
+  // The practice script makes the third piece weak.
+  await expect(ref(page, "weaker")).toHaveText(
+    /^It is softer between 18\d and 239 m\.$/,
   );
-  const fifth = prints.nth(4);
-  await expect(fifth).toHaveAttribute("data-verdict", "poor");
-  await fifth
-    .getByRole("button", { name: "Train again with more time" })
-    .click();
-  await expect(fifth).toHaveAttribute("data-verdict", "weak");
-  await expect(page.locator('[data-ref="barSub"]')).toContainText(
-    `Ready to save: ${count} stretches go into the file.`,
-  );
+  await expect(page.locator("body")).not.toContainText(/stretch/i);
 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -121,9 +114,7 @@ test("a practice run reads, trains, retries and saves a placeholder", async ({
   ).toBeVisible();
   await expect(dialog.getByText("placeholder")).toBeVisible();
   await dialog.getByRole("button", { name: "Save to disk" }).click();
-  await expect(bar(page)).toHaveText(
-    `Saved. ${count} stretches are in the file.`,
-  );
+  await expect(bar(page)).toHaveText("Saved");
   const saved = await page.evaluate(() => /** @type {any} */ (window).__saved);
   expect(saved).toHaveLength(1);
 });
@@ -135,75 +126,108 @@ test("a failed save says so, keeps everything and saves on Try again", async ({
   await page.goto("/splat/?trainer=practice&pace=400");
   await chooseRecording(page, { frames: 60, spacingM: 1.2 });
   await page.getByRole("button", { name: "Make the splat" }).click();
-  await expect(bar(page)).toContainText("good");
+  await expect(bar(page)).toContainText("One file");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Save to disk" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Saving did not work");
   await dialog.getByRole("button", { name: "Try again" }).click();
-  await expect(bar(page)).toContainText("Saved.");
+  await expect(bar(page)).toHaveText("Saved");
 });
 
-test("stop asks first, stops the training stretch and continues it", async ({
+test("stop asks first, keeps what is finished and goes on", async ({
   page,
 }) => {
   await page.goto("/splat/?trainer=practice&pace=0.5");
   await chooseRecording(page, WALK);
   await page.getByRole("button", { name: "Make the splat" }).click();
-  await expect(bar(page)).toContainText("Training stretch 1 of");
+  await expect(bar(page)).toHaveText("Making your splat");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Stretch 1 is");
-  await expect(
-    page.getByRole("button", { name: "Keep training" }),
-  ).toBeFocused();
+  await expect(dialog).toContainText("Nothing is finished yet.");
+  await expect(page.getByRole("button", { name: "Keep going" })).toBeFocused();
   await dialog.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(bar(page)).toContainText("Stopped. 0 of");
-  await expect(page.locator(".print").first()).toHaveAttribute(
-    "data-status",
-    "stopped",
-  );
+  await expect(ref(page, "haltHead")).toHaveText("Stopped");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(bar(page)).toContainText("Training stretch 1 of");
+  await expect(bar(page)).toHaveText("Making your splat");
 });
 
-test("a stretch that loses the graphics card is not good enough and trains again", async ({
+// Why: losing the graphics card in the middle must cost one more try of that
+// place, never a stuck picture, a stopped run or a question.
+test("a piece that loses the graphics card once is tried again by itself", async ({
   page,
 }) => {
-  // Why: losing the graphics card mid-stretch must end in a verdict the
-  // person can act on, never a stuck print or a stopped run.
-  await page.goto("/splat/?trainer=practice&pace=400&lost=2");
+  await page.goto("/splat/?trainer=practice&pace=20&lost=2");
   await chooseRecording(page, WALK);
-  const second = page.locator(".print").nth(1);
   await page.getByRole("button", { name: "Make the splat" }).click();
-  await expect(second).toHaveAttribute("data-verdict", "poor");
-  await expect(second.locator(".print-reasons")).toContainText(
-    "the graphics card stopped",
+  await expect(ref(page, "live")).toHaveText(
+    "Trying this place again with less memory",
   );
-  await expect(page.locator('[data-ref="barSub"]')).toContainText("Stretch 2");
-  await second
-    .getByRole("button", { name: "Train again with more time" })
-    .click();
-  await expect(second).toHaveAttribute("data-verdict", /good|weak/);
+  await expect(ref(page, "head")).toHaveText("Your splat is ready");
+  await expect(ref(page, "missing")).toBeHidden();
 });
 
-// Why: the stretches before and after a lost graphics card are what an hour
-// on a phone made; they must be savable without training the lost one again.
-test("the finished stretches can be saved after a later one lost the card", async ({
+// Why: the pieces before and after one that never works are what an hour on a
+// phone made; they are the splat, and the hole can be filled later.
+test("a piece that runs out of memory twice is missing, can be saved without, and tried again", async ({
   page,
 }) => {
   await stubSaveDialog(page);
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.goto("/splat/?trainer=practice&pace=400&lost=2");
-  await chooseRecording(page, { frames: 60, spacingM: 1.2 });
+  await page.goto("/splat/?trainer=practice&pace=100&memory=3");
+  await chooseRecording(page, WALK);
   await page.getByRole("button", { name: "Make the splat" }).click();
-  await expect(bar(page)).toContainText("1 good, 1 not good enough");
+  await expect(ref(page, "missingText")).toHaveText(
+    /^The last 5\d m are missing\. This device ran out of memory there, two times\.$/,
+  );
+  await expectFits(page, "missing part");
+  // Dots, where the finished part is a line.
+  await expect(page.locator('[data-ref="result"] .way-lost')).toHaveCSS(
+    "stroke-dasharray",
+    /^0\.1px, 10px$/,
+  );
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Save to disk" })
     .click();
-  await expect(bar(page)).toHaveText("Saved. 1 stretch is in the file.");
+  await expect(bar(page)).toHaveText("Saved");
+  await page.getByRole("button", { name: /^Try the missing/ }).click();
+  await expect(ref(page, "wayText")).toHaveText("Your whole walk, 239 m");
+  await expect(bar(page)).toHaveText("One file, without a splat");
+});
+
+// Why: the whole offer in a real browser: a sharper version is asked for,
+// compared by the slider and kept, while the first one stays savable. Only a
+// browser has the slider's layout and the pictures under it.
+test("a sharper version is made on request, compared, kept and saved", async ({
+  page,
+}) => {
+  await stubSaveDialog(page);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/splat/?trainer=practice&pace=100&sharpermemory=1");
+  await chooseRecording(page, WALK);
+  await page.getByRole("button", { name: "Make the splat" }).click();
+  await page.getByRole("button", { name: "Make it sharper" }).click();
+  await page.getByRole("button", { name: "Compare and choose" }).click();
+  const dialog = page.getByRole("dialog");
+  await expectFits(page, "comparison");
+  await expect(dialog).toContainText("there is no sharper version");
+  const slider = dialog.getByRole("slider");
+  const box = await slider.boundingBox();
+  if (box === null) throw new Error("no slider");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2);
+  await page.mouse.up();
+  await expect(slider).toHaveAttribute("aria-valuenow", "25");
+  const keep = dialog.getByRole("button", { name: "Keep the sharper one" });
+  await expect(keep).toBeInViewport({ ratio: 1 });
+  await keep.click();
+  await expect(ref(page, "mark")).toHaveText("Sharper");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save to disk" }).click();
+  await expect(bar(page)).toHaveText("Saved");
 });
 
 test("built-in graphics warn before the start", async ({ page }) => {
@@ -243,7 +267,9 @@ test.describe("refusals", () => {
       .getByRole("button", { name: "Choose another recording" })
       .click();
     await expect(
-      page.getByRole("heading", { name: "Drop a recording here" }),
+      page.getByRole("heading", {
+        name: "Turn a recorded walk into a 3D scene",
+      }),
     ).toBeVisible();
   });
 });
@@ -263,7 +289,9 @@ test("without the practice flag the page offers the real trainer", async ({
   await expect(
     page.getByRole("button", { name: "Make the splat" }),
   ).toBeEnabled();
-  await expect(page.locator(".print-practice")).toHaveCount(0);
+  await page.getByRole("button", { name: "Make the splat" }).click();
+  await expect(page.locator(".print")).toBeVisible();
+  await expect(page.locator(".print-practice")).toBeHidden();
 });
 
 const PHONE_UA =
@@ -370,7 +398,7 @@ async function expectFits(page, state) {
     const root = document.documentElement;
     const out = [
       ...document.querySelectorAll(
-        "button, a, .chip, h1, h2, .bar-text, .bar-strip, .modal, .print",
+        "button, a, .chip, h1, h2, .way, .bar-text, .bar-track, .modal, .print",
       ),
     ]
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
@@ -399,13 +427,13 @@ for (const [width, height] of [
   test(`every state fits ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await stubSaveDialog(page);
-    await page.goto("/splat/?trainer=practice&pace=20");
+    await page.goto("/splat/?trainer=practice&pace=20&poor=1");
     await expect(
-      page.getByRole("button", { name: "Choose recording" }),
+      page.getByRole("button", { name: "Choose a recording" }),
     ).toBeVisible();
     await expectFits(page, "start");
     await expect(
-      page.getByRole("button", { name: "Choose recording" }),
+      page.getByRole("button", { name: "Choose a recording" }),
     ).toBeInViewport({ ratio: 1 });
     await chooseRecording(page, {
       ...WALK,
@@ -416,10 +444,10 @@ for (const [width, height] of [
     ).toBeEnabled();
     await expectFits(page, "recording read");
     await page.getByRole("button", { name: "Make the splat" }).click();
-    await expect(bar(page)).toContainText("Training stretch 3 of");
+    await expect(page.locator('[data-ref="result"] .way-ok')).toHaveCount(1);
     await expectFits(page, "training");
-    // Most of a low window stays for the prints.
-    const box = await page.locator('[data-ref="bar"]').boundingBox();
+    // Most of a low window stays for the picture.
+    const box = await ref(page, "bar").boundingBox();
     expect(box?.height ?? 999).toBeLessThan(height * 0.4);
     await page.getByRole("button", { name: "Stop", exact: true }).click();
     await expectFits(page, "stop question");
@@ -427,30 +455,29 @@ for (const [width, height] of [
       .getByRole("dialog")
       .getByRole("button", { name: "Stop", exact: true })
       .click();
-    await expect(bar(page)).toContainText("Stopped. 2 of");
+    await expect(ref(page, "haltText")).toContainText("are computed and kept");
     await expectFits(page, "stopped");
     await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.locator('[data-ref="barSub"]')).toContainText(
-      "Stretch 5 is not good enough",
-      { timeout: 30_000 },
+    await expect(ref(page, "head")).toHaveText(
+      "Your splat did not turn out well",
     );
     await expectFits(page, "poor result");
     // The practice note and the verdict share a corner of the picture.
     const [note, mark] = await Promise.all(
       [".print-practice", ".print-mark"].map((part) =>
-        page.locator(".print").nth(4).locator(part).boundingBox(),
+        page.locator(part).boundingBox(),
       ),
     );
     expect(mark?.y ?? 0).toBeGreaterThan(
       (note?.y ?? 0) + (note?.height ?? 999) - 2,
     );
-    await page.locator(".print-frame").nth(4).click();
+    await page.locator(".print-frame").click();
     await expectFits(page, "closer look");
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Save anyway" }).click();
     await expectFits(page, "save");
     await page.getByRole("button", { name: "Save to disk" }).click();
-    await expect(bar(page)).toContainText("Saved.");
+    await expect(bar(page)).toHaveText("Saved");
     await expectFits(page, "saved");
     for (const gpu of ["no-webgpu", "no-adapter"]) {
       await page.goto(`/splat/?trainer=practice&gpu=${gpu}`);
@@ -463,49 +490,26 @@ for (const [width, height] of [
   });
 }
 
-for (const [width, height, columns] of [
-  [1024, 768, 3],
-  [1280, 800, 4],
-  [1440, 900, 4],
+for (const [width, height] of [
+  [1024, 768],
+  [1440, 900],
 ]) {
-  test(`layout at ${width}x${height}: ${columns} columns, 16 px gaps, the bar at the bottom`, async ({
+  // Why: across a wide screen one picture would push its buttons out of the
+  // window; the page keeps the width of a phone's page, in the middle.
+  test(`layout at ${width}x${height}: one column in the middle, the next step and the bar in the window`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/splat/?trainer=practice&pace=400");
     await chooseRecording(page, WALK);
     await page.getByRole("button", { name: "Make the splat" }).click();
-    await expect(page.locator('[data-ref="barSub"]')).toContainText(
-      "not good enough",
-    );
-    const boxes = await page.locator(".print").evaluateAll((els) =>
-      els.map((el) => {
-        const r = el.getBoundingClientRect();
-        return { x: r.x, y: r.y, w: r.width, h: r.height };
-      }),
-    );
-    const firstRow = boxes.filter(
-      (b) => Math.abs(b.y - (boxes[0]?.y ?? 0)) < 1,
-    );
-    expect(firstRow).toHaveLength(columns);
-    for (let i = 1; i < firstRow.length; i++) {
-      const prev = firstRow[i - 1];
-      const cur = firstRow[i];
-      if (prev === undefined || cur === undefined) continue;
-      expect(Math.round(cur.x - (prev.x + prev.w))).toBe(16);
-    }
-    const second = boxes[columns];
-    const first = boxes[0];
-    if (second !== undefined && first !== undefined) {
-      expect(second.y - (first.y + first.h)).toBeGreaterThanOrEqual(16);
-    }
-    const barBox = await page.locator('[data-ref="bar"]').boundingBox();
-    expect(Math.round((barBox?.y ?? 0) + (barBox?.height ?? 0))).toBe(height);
-    const overflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
+    const look = page.getByRole("button", { name: "Look at it" });
+    await expect(look).toBeInViewport({ ratio: 1 });
+    await expectFits(page, "done");
+    const print = await page.locator(".print").boundingBox();
+    if (print === null) throw new Error("no picture");
+    expect(print.width).toBeLessThanOrEqual(560);
+    expect(Math.abs(print.x + print.width / 2 - width / 2)).toBeLessThan(10);
+    await expect(ref(page, "bar")).toBeInViewport({ ratio: 1 });
   });
 }

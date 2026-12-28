@@ -13,10 +13,12 @@ import {
   createPracticeTrainer,
   DEFAULT_PRACTICE_SCRIPT,
   parsePace,
+  POOR_PRACTICE_SCRIPT,
   PRACTICE_STRETCH_MS,
   sharpnessAt,
 } from "./fake-trainer.js";
 import type { TrainProgress, TrainRequest } from "./trainer-adapter.js";
+import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
 
 const request = (index: number, attempt = 1, timeScale = 1): TrainRequest => ({
   window: {
@@ -35,6 +37,8 @@ const request = (index: number, attempt = 1, timeScale = 1): TrainRequest => ({
     },
   },
   attempt,
+  version: "first",
+  stepGain: 1,
   timeScale,
   inputs: {} as TrainRequest["inputs"],
   recording: new Blob(),
@@ -178,6 +182,33 @@ describe("createPracticeTrainer", () => {
     expect((await other).outcome).toBe("finished");
   });
 
+  // Why: the page's whole flow is tried on the practice trainer, minutes
+  // and comparison included, so its sharper version takes the longer time
+  // the page foretells and comes out at least as good.
+  it("takes a sharper version's longer time and makes it better, card lost or not", async () => {
+    const h = harness();
+    const ended = async (over: Partial<TrainRequest>, ms: number) => {
+      const run = h.trainer.trainWindow(
+        { ...request(1), ...over },
+        h.events,
+        new AbortController().signal,
+      );
+      h.timer.advance(ms);
+      return run;
+    };
+    const first = await ended({}, PRACTICE_STRETCH_MS);
+    const sharper = await ended(
+      { version: "sharper", stepGain: 2.5 },
+      2.5 * PRACTICE_STRETCH_MS,
+    );
+    expect(first.timing?.stepsS).toBeCloseTo(20);
+    expect(sharper.trainingS).toBeCloseTo(50);
+    expect(sharper.metrics?.heldOutDb ?? 0).toBeGreaterThan(
+      first.metrics?.heldOutDb ?? 99,
+    );
+    expect(h.timer.pending()).toBe(0);
+  });
+
   it("probes as told", async () => {
     const timer = manualTimer();
     expect(
@@ -189,13 +220,15 @@ describe("createPracticeTrainer", () => {
 
 describe("the default script", () => {
   it("makes stretch 3 weak, 5 poor and 8 run out of time, each better again", () => {
-    expect(DEFAULT_PRACTICE_SCRIPT(2, 1).verdict).toBe("weak");
-    expect(DEFAULT_PRACTICE_SCRIPT(4, 1).verdict).toBe("poor");
-    expect(DEFAULT_PRACTICE_SCRIPT(7, 1).outcome).toBe("deadline");
-    expect(DEFAULT_PRACTICE_SCRIPT(2, 2).verdict).toBe("good");
-    expect(DEFAULT_PRACTICE_SCRIPT(4, 2).verdict).toBe("weak");
-    expect(DEFAULT_PRACTICE_SCRIPT(4, 3).verdict).toBe("good");
-    expect(DEFAULT_PRACTICE_SCRIPT(0, 1).verdict).toBe("good");
+    const script = (index: number, attempt: number) =>
+      DEFAULT_PRACTICE_SCRIPT(index, attempt, "first");
+    expect(script(2, 1).verdict).toBe("weak");
+    expect(script(4, 1).verdict).toBe("poor");
+    expect(script(7, 1).outcome).toBe("deadline");
+    expect(script(2, 2).verdict).toBe("good");
+    expect(script(4, 2).verdict).toBe("weak");
+    expect(script(4, 3).verdict).toBe("good");
+    expect(script(0, 1).verdict).toBe("good");
   });
 });
 
@@ -224,5 +257,97 @@ describe("sharpnessAt", () => {
     expect(sharpnessAt(0.9, 0)).toBe(0);
     expect(sharpnessAt(0.9, 1)).toBeCloseTo(0.9);
     expect(Number.isFinite(sharpnessAt(Number.NaN, Number.NaN))).toBe(true);
+  });
+});
+
+// Why: only the practice run shows what the page does when memory runs out:
+// two times, so that the place is missing, and a third try that works.
+describe("a practice piece that runs out of memory", () => {
+  const run = async (r: TrainRequest, option: object) => {
+    const timer = manualTimer();
+    const trainer = createPracticeTrainer({ timer, ...option });
+    const done = trainer.trainWindow(
+      r,
+      { onProgress: () => {}, onPreview: () => {} },
+      new AbortController().signal,
+    );
+    timer.advance(PRACTICE_STRETCH_MS);
+    const result = await done;
+    return [result.outcome, result.memoryRanOut, trainer.judge(r, result).say];
+  };
+  const OUT = ["failed", true, expect.stringContaining("out of memory")];
+
+  it("does so on its first two tries, and no other piece does", async () => {
+    const option = { memoryStretch: 2 };
+    expect(await run(request(1), option)).toEqual(OUT);
+    expect(await run(request(1, 2), option)).toEqual(OUT);
+    expect((await run(request(1, 3), option))[0]).toBe("finished");
+    expect((await run(request(0), option))[0]).toBe("finished");
+  });
+
+  it("does so in its sharper version alone when that is asked for", async () => {
+    const option = { sharperMemoryStretch: 1 };
+    const sharper = { ...request(0), version: "sharper" as const };
+    expect(await run(sharper, option)).toEqual(OUT);
+    expect((await run(request(0), option))[0]).toBe("finished");
+  });
+});
+
+it("can make every first try not good enough", () => {
+  // Why: the page's words for a walk that did not turn out need a run to
+  // be looked at.
+  expect(
+    [0, 1, 4].map((i) => POOR_PRACTICE_SCRIPT(i, 1, "first").verdict),
+  ).toEqual(["poor", "poor", "poor"]);
+  expect(POOR_PRACTICE_SCRIPT(0, 2, "first").verdict).toBe("weak");
+});
+
+it("measures on the same side of the judge's bars as it judges", () => {
+  // Why: the page judges the whole walk by the numbers; a poor piece with a
+  // weak one's number would show a verdict nobody meets with the real trainer.
+  for (const attempt of [1, 2, 3]) {
+    for (let i = 0; i < 8; i++) {
+      const e = DEFAULT_PRACTICE_SCRIPT(i, attempt, "first");
+      if (e.outcome !== "finished") continue;
+      const { goodHeldOutDb: good, weakHeldOutDb: weak } = TRAINER_DEFAULTS;
+      expect(
+        e.heldOutDb >= good ? "good" : e.heldOutDb >= weak ? "weak" : "poor",
+      ).toBe(e.verdict);
+    }
+  }
+});
+
+// Why: the stage is tried in a browser without a graphics card, and only a
+// sharper version has it.
+describe("the practice run with corrected positions", () => {
+  const run = async (version: "first" | "sharper", linesUp: boolean) => {
+    const timer = manualTimer();
+    const progress: TrainProgress[] = [];
+    const trainer = createPracticeTrainer({ timer, linesUp });
+    const done = trainer.trainWindow(
+      { ...request(0), version },
+      { onProgress: (p) => progress.push(p), onPreview: () => {} },
+      new AbortController().signal,
+    );
+    timer.advance(PRACTICE_STRETCH_MS * 2);
+    expect((await done).outcome).toBe("finished");
+    return progress;
+  };
+
+  it("lines up the photos first, with a bar that only grows", async () => {
+    const progress = await run("sharper", true);
+    const stages = progress.map((p) => p.stage);
+    expect([...new Set(stages)]).toEqual(["lining-up", "training"]);
+    const lining = progress.filter((p) => p.stage === "lining-up");
+    expect(lining.length).toBeGreaterThan(3);
+    expect(lining.every((p) => p.secondsLeft === null)).toBe(true);
+    const at = progress.map((p) => p.fraction);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at.at(-1)).toBe(1);
+  });
+
+  it("has no such stage for a first version or without the switch", async () => {
+    for (const p of [await run("first", true), await run("sharper", false)])
+      expect(p.map((x) => x.stage)).not.toContain("lining-up");
   });
 });

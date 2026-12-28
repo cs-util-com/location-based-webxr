@@ -20,6 +20,7 @@ import {
 } from "./qr-fixture.mjs";
 import { qrCodeId } from "gps-plus-slam-app-framework/utils/qr-payload/qr-code-id";
 import { parseQrLevel } from "gps-plus-slam-app-framework/ar/qr/qr-level";
+import { metresPerDegreeAt } from "osm-h3/spatial/metres-per-degree";
 import {
   BlobReader,
   TextWriter,
@@ -632,12 +633,15 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   // fire only on demand here, so the wait never runs out and the stored
   // code never lines the visit up), and the code is measured once the
   // fixes come.
-  /** Three odom-GPS pairs, ~15 m apart, in a consistent identity-ish
-   *  mapping around the zero reference: the REAL alignment solve's input. */
+  /** Three odom-GPS pairs around the zero reference, exactly 15 m apart in
+   *  both: the REAL alignment solve's input. Rounded degrees would be off by
+   *  centimetres that the solve turns into a shift of the visit, and the
+   *  pin's distance from the code below would carry it. */
+  const perDegree = metresPerDegreeAt(47.5);
   const pairs = [
     { odom: [0, 0, 0], lat: 47.5, lon: 8.7 },
-    { odom: [0, 0, -15], lat: 47.500135, lon: 8.7 },
-    { odom: [15, 0, 0], lat: 47.5, lon: 8.7002 },
+    { odom: [0, 0, -15], lat: 47.5 + 15 / perDegree.north, lon: 8.7 },
+    { odom: [15, 0, 0], lat: 47.5, lon: 8.7 + 15 / perDegree.east },
   ];
   const recordPairs = (/** @type {number[]} */ indices) =>
     page.evaluate(
@@ -876,15 +880,13 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   // correction moves the visit without turning it; the frame math of a
   // turned correction is pinned in visit-settle.test.ts. Without the
   // correction the pin would be ~12.5 m from the code, at altitude 400.5.
-  const metresPerDegLat = 111_195.08; // mean Earth radius, degrees to m
-  const metresPerDegLon = metresPerDegLat * Math.cos((47.5001 * Math.PI) / 180);
   expect(pin?.geo.alt).toBeCloseTo(399, 6);
   expect(
     Math.hypot(
-      ((pin?.geo.lat ?? 0) - 47.5001) * metresPerDegLat,
-      ((pin?.geo.lon ?? 0) - 8.7001) * metresPerDegLon,
+      ((pin?.geo.lat ?? 0) - 47.5001) * perDegree.north,
+      ((pin?.geo.lon ?? 0) - 8.7001) * perDegree.east,
     ),
-  ).toBeCloseTo(Math.hypot(1, 3), 1);
+  ).toBeCloseTo(Math.hypot(1, 3), 3);
   expect(photo?.kind).toBe("picture");
   if (photo?.kind === "picture") {
     expect(photo.imageAsset.path).toBe(`content/${photo.id}.jpg`);
@@ -2881,13 +2883,10 @@ test("a draft is offered again after Not now, and gone after Delete it", async (
   // life of the origin, which is the half no unit test can observe against a
   // real OPFS directory.
   //
-  // The end state is the meta and an EMPTY codes record, and nothing else,
-  // which no earlier state satisfies: before the tap the namespace also
-  // holds the object file, and the codes record still names the rejected
-  // draft's code. The codes record stays by design - "Delete it" writes
-  // this page's codes over the rejected draft's, none here - so the old
-  // draft's code being gone is asserted on the record's content, not on
-  // its absence.
+  // The end state is the meta and nothing else, which no earlier state
+  // satisfies: before the tap the namespace also holds the object file and
+  // the codes record. This page holds no code, so "Delete it" removes the
+  // record rather than writing its own over it.
   await expect
     .poll(
       () =>
@@ -2901,20 +2900,11 @@ test("a draft is offered again after Not now, and gone after Delete it", async (
           for await (const name of dir.keys()) {
             if (name.endsWith(".blob")) names.push(name);
           }
-          const codes = names.includes("codes.blob")
-            ? await (await dir.getFileHandle("codes.blob")).getFile()
-            : null;
-          // A file read as the app writes it over throws NotReadableError:
-          // not an answer yet, and a throw here would end the poll.
-          const text =
-            codes === null
-              ? "-"
-              : await codes.text().catch(() => "being written");
-          return `${names.sort().join(",")} ${text}`;
+          return names.sort().join(",");
         }, RANGES_ARCHIVE),
       { timeout: 10000 },
     )
-    .toBe('codes.blob,meta.blob {"level":null,"levels":[]}');
+    .toBe("meta.blob");
 
   // Gone for good. Waited on a POSITIVE signal rather than a sleep: the
   // repo forbids waitForTimeout, and beyond the rule, hidden-after-a-sleep

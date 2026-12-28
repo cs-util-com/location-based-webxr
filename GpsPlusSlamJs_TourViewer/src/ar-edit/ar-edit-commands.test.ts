@@ -40,6 +40,12 @@ import {
   type ArEditReport,
 } from "./ar-edit-commands.js";
 
+/** What was said, the late outcomes by whether they failed. */
+interface Said {
+  readonly kind: ArEditReport["kind"] | "saved" | "not-backed-up";
+  readonly text: string;
+}
+
 /** A draft whose writes land or not, as told. */
 function draftOf(lands: () => Promise<boolean>): TourDocumentDraft {
   return {
@@ -65,7 +71,7 @@ function harness({
   ctx.tourDocument.open(inspectorTour());
   ctx.tourDocument.follow(draftOf(lands));
   ctx.arSessionGeneration = 3;
-  const reports: ArEditReport[] = [];
+  const reports: Said[] = [];
   const logged: { type: string; payload: unknown }[] = [];
   let changes = 0;
   const commands = createArEditCommands({
@@ -75,6 +81,14 @@ function harness({
     },
     report: (report) => {
       reports.push(report);
+    },
+    written: async (writes, outcome) => {
+      const ok = await writes.catch(() => false);
+      const { text, failed } = outcome(ok);
+      if (text !== "") {
+        reports.push({ kind: failed ? "not-backed-up" : "saved", text });
+      }
+      return ok;
     },
     changed: () => {
       changes += 1;
@@ -132,7 +146,6 @@ describe("a written edit", () => {
       expect(h.reports.map((r) => r.kind)).toEqual(["saving"]);
       await settled();
       expect(h.reports.map((r) => r.kind)).toEqual(["saving", "saved"]);
-      expect(h.reports[0]!.write).toBe(h.reports[1]!.write);
       expect(h.reports[1]!.text).toMatch(
         /^Saved .+ - it goes into the zip when you save the tour\.$/,
       );
@@ -190,18 +203,88 @@ describe("a written edit", () => {
   });
 });
 
-describe("the Undo of a size", () => {
-  // Why: a size is set by a finger in the scene, where nothing shows the old
-  // value. The strip can take back the tour's last step only, so an offer
-  // for an edit that is none of its own would take back something else.
-  it("is offered for a size, and for no other edit", () => {
-    for (const name of NAMES) {
+describe("the Undo of an edit", () => {
+  // Why: the sheet covers most of the scene, and a chip or a switch is hit
+  // by accident. Each edit can be taken back, by the name the desktop's Undo
+  // gives it.
+  it("is offered for every edit", () => {
+    const targets = NAMES.map((name) => {
       const offers: UndoOffer[] = [];
       WRITES[name](harness({ offers }).commands);
-      expect(offers.map((o) => o.target)).toEqual(
-        name === "scene" ? ["change the size of the 3D model"] : [],
-      );
+      return [name, ...offers.map((o) => o.target)];
+    });
+    expect(targets).toEqual([
+      ["station", 'the change of "The town gate"'],
+      ["text", 'the text of "North gate"'],
+      ["block", 'the title of "The tower"'],
+      ["view", 'the view of "The wall"'],
+      ["pictureTag", "the tag of a photo"],
+      ["model", 'the view of "The arch"'],
+      ["scene", 'the size of "The arch"'],
+    ]);
+  });
+
+  // Why: one offer takes back one edit. Swept over every item edit, the item
+  // is again exactly what it was, and the log says so for a replay.
+  it("puts back each edit whole", async () => {
+    for (const name of NAMES.filter((n) => n !== "station")) {
+      const offers: UndoOffer[] = [];
+      const h = harness({ offers });
+      const before = h.tour.objects().map((o) => o.object);
+      WRITES[name](h.commands);
+      await settled();
+      await expect(offers[0]!.run(false)).resolves.toBe(true);
+      expect(
+        h.tour.objects().map((o) => o.object),
+        name,
+      ).toEqual(before);
+      expect(h.reports.at(-1)!.text).toBe(`Undone: ${offers[0]!.target}.`);
+      const { payload } = h.logged.at(-1)! as {
+        payload: { after: TourObject };
+      };
+      expect(before, name).toContainEqual(payload.after);
     }
+  });
+
+  // Why: a replay applies what the log holds, so the way back has to name
+  // each field the edit changed with what stood there, an absent one too.
+  it.each([
+    [{ title: "The harbour" }, { title: "The town gate" }],
+    [{ title: null }, { title: "The town gate" }],
+    [{ description: "By the water." }, { description: null }],
+    [{ foundRadiusM: 40 }, { foundRadiusM: 25 }],
+  ])("puts a station's %o back, and logs the way back", async (edit, back) => {
+    const offers: UndoOffer[] = [];
+    const h = harness({ offers });
+    const before = h.tour.state().stations;
+    expect(h.commands.station(STORY_STATION, edit)).toBe("written");
+    await settled();
+    expect(h.tour.state().stations).not.toEqual(before);
+    await expect(offers[0]!.run(false)).resolves.toBe(true);
+    expect(h.tour.state().stations).toEqual(before);
+    expect(h.logged.map((a) => a.type)).toEqual([
+      "tourAuthoring/stationEdited",
+      "tourAuthoring/stationEdited",
+    ]);
+    expect(h.logged[1]!.payload).toMatchObject({
+      stationId: STORY_STATION,
+      edit: back,
+      arVisitIndex: 3,
+      surface: "ar",
+    });
+    expect(h.reports.at(-1)!.text).toBe(`Undone: ${offers[0]!.target}.`);
+  });
+
+  it("is not offered for a text of a station's story", () => {
+    // Why this test matters: the log's way back holds the station's own
+    // fields only, so this Undo would leave a replay with the edit.
+    const offers: UndoOffer[] = [];
+    harness({ offers }).commands.block(
+      "story-shortText",
+      "caption",
+      "Good day",
+    );
+    expect(offers).toEqual([]);
   });
 
   it("is not offered for a size that is the item's already", () => {
@@ -225,7 +308,7 @@ describe("the Undo of a size", () => {
       await settled();
       const sized = h.object("free-model");
       ok = lands;
-      await expect(offers[0]!.run(false)).resolves.toBe(lands);
+      await expect(offers.at(-1)!.run(false)).resolves.toBe(lands);
       expect(h.object("free-model")).toEqual(before);
       expect(h.logged.at(-1)).toMatchObject({
         type: "tourAuthoring/objectEdited",
@@ -233,19 +316,19 @@ describe("the Undo of a size", () => {
       });
       expect(h.changes()).toBe(3);
       expect(h.reports.slice(-2).map((r) => [r.kind, r.text])).toEqual([
-        ["saving", "Putting back the size of the 3D model…"],
+        ["saving", 'Undoing the size of "The arch"…'],
         lands
-          ? ["saved", "The size of the 3D model is back as it was."]
+          ? ["saved", 'Undone: the size of "The arch".']
           : [
               "not-backed-up",
-              `The size of the 3D model is back as it was, but ${NOT_BACKED_UP}`,
+              `Undone: the size of "The arch", but ${NOT_BACKED_UP}`,
             ],
       ]);
     });
   }
 
   // Why: the zip saved meanwhile has the size that was taken back. A creator
-  // who reads only "back as it was" would hand that zip out.
+  // who reads only "Undone" would hand that zip out.
   for (const lands of [true, false]) {
     it(`says that the next Finish has to save it, once one wrote the size (its backup ${lands ? "landed" : "failed"})`, async () => {
       const offers: UndoOffer[] = [];
@@ -255,9 +338,9 @@ describe("the Undo of a size", () => {
       WRITES.scene(h.commands);
       await settled();
       ok = lands;
-      await offers[0]!.run(true);
+      await offers.at(-1)!.run(true);
       expect(h.reports.at(-1)!.text).toBe(
-        `The size of the 3D model is back as it was${lands ? "." : `, but ${NOT_BACKED_UP}`} The next Finish saves this in the zip.`,
+        `Undone: the size of "The arch"${lands ? "." : `, but ${NOT_BACKED_UP}`} The next Finish saves this in the zip.`,
       );
     });
   }
@@ -511,7 +594,7 @@ describe("an edit while the draft question is open", () => {
 });
 
 describe("two edits at once", () => {
-  it("each outcome names its own write", async () => {
+  it("each outcome names its own edit", async () => {
     // Why: the second edit is made while the first is still being saved;
     // the first one's end must not be taken for the second's.
     const ends: ((ok: boolean) => void)[] = [];
@@ -527,11 +610,11 @@ describe("two edits at once", () => {
     await settled();
     ends[0]!(false);
     await settled();
-    expect(h.reports.map((r) => [r.write, r.kind])).toEqual([
-      [1, "saving"],
-      [2, "saving"],
-      [2, "saved"],
-      [1, "not-backed-up"],
+    expect(h.reports.map((r) => [r.kind, r.text.slice(0, 26)])).toEqual([
+      ["saving", 'Saving the title of "One"…'],
+      ["saving", 'Saving the title of "Two"…'],
+      ["saved", 'Saved the title of "Two" -'],
+      ["not-backed-up", 'Changed the title of "One"'],
     ]);
   });
 });

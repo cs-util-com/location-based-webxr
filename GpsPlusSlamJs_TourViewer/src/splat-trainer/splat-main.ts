@@ -27,7 +27,11 @@ import {
   windowLine,
 } from "./device-lines.js";
 import { duringTraining } from "./during-training.js";
-import { createPracticeTrainer, practicePictures } from "./fake-trainer.js";
+import {
+  createPracticeTrainer,
+  POOR_PRACTICE_SCRIPT,
+  practicePictures,
+} from "./fake-trainer.js";
 import { createGpuTrainer } from "./gpu-trainer.js";
 import { browserLookTools, lookKeeper } from "./kept-look.js";
 import {
@@ -40,7 +44,8 @@ import { createRunRecorder, settingsText } from "./run-recorder.js";
 import type { GpuLike } from "./trainer-adapter.js";
 import { runProfile, trainerChoiceFrom } from "./trainer-choice.js";
 import { isHandheld } from "./trainer-device.js";
-import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
+import { stepGainOf } from "./sharper-settings.js";
+import { trainerWorkerSpawner } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
 import { createTrainerPageStore } from "./trainer-page-store.js";
 import { offerWalk, pageName, viewerLinks } from "../splat-viewer/hand-over.js";
@@ -98,6 +103,7 @@ if (root !== null) {
   });
   const profile = runProfile(choice, handheld);
   const { settings } = profile;
+  const linesUp = choice.exactPositions === true;
   const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
   const adapter =
     choice.trainer === "practice"
@@ -106,14 +112,27 @@ if (root !== null) {
           pace: choice.pace,
           gpu: choice.gpu,
           lostStretch: choice.lost,
+          memoryStretch: choice.memory,
+          sharperMemoryStretch: choice.sharperMemory,
+          linesUp,
+          ...(choice.poor ? { script: POOR_PRACTICE_SCRIPT } : {}),
           picture: practicePictures(document, paper),
         })
       : createGpuTrainer({
           gpu,
           readPhotos: readRecordingPhotos,
-          spawn: spawnTrainerWorker,
+          spawn: trainerWorkerSpawner(),
           timer,
           settings,
+          // Its code and the calculation's are fetched when first needed.
+          ...(linesUp
+            ? {
+                lineUp: () =>
+                  import("./photo-poses-spawn.js").then((m) =>
+                    m.lineUpPhotos(handheld),
+                  ),
+              }
+            : {}),
         });
   const log = createRunLog({
     storage: pageStorage(),
@@ -131,17 +150,20 @@ if (root !== null) {
     guard: (hooks) => guardRun({ doc: document, wakeLock, ...hooks }),
     hasWakeLock: wakeLock !== undefined,
   });
+  const first = settings.first;
   const read = (file: Blob, onProgress: ReadProgress) =>
     readSplatInputs(file, { onProgress });
-  const plan = windowPlanner(settings);
+  const plan = windowPlanner(first);
   // The practice trainer trains nothing: it keeps no log and no screen on.
   const real = choice.trainer !== "practice";
   const controller = createTrainerPageStore({
     adapter: real ? recorder.trainer(adapter) : adapter,
     handheld,
+    linesUp,
     read: real ? recorder.reader(read) : read,
     plan: real ? recorder.planner(plan) : plan,
-    line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
+    stepGain: (stretch) => stepGainOf(stretch, settings),
+    line: (captures) => walkedLine(captures, first.jumpSpeedMPerS),
     write: (handle, blob) => writeFileOrAbort(handle, blob),
     download: (blob, name) => downloadBlob(blob, name, ZIP_FILE_TYPE),
     keepLook: lookKeeper(browserLookTools),
@@ -150,11 +172,12 @@ if (root !== null) {
   // The finished stretches are shown by the viewer page in a tab of its own.
   const from = pageName();
   const viewer = viewerLinks(from);
-  const stopOffering = offerWalk(from, (stretch) =>
+  const stopOffering = offerWalk(from, (stretch, version) =>
     partsToLookAt(
       controller.store.getState(),
-      controller.sides.splats,
+      controller.sides,
       stretch,
+      version,
     ),
   );
   const page = mountSplatTrainerPage(root, controller, {
@@ -172,6 +195,8 @@ if (root !== null) {
   void controller.probe();
   if (real) {
     log.fact(settingsText(profile.name, settings));
+    if (linesUp)
+      log.fact("positions: corrected before a sharper version trains");
     logDevice(log);
   }
   // A computer that goes to sleep stops the training as a dark phone does.

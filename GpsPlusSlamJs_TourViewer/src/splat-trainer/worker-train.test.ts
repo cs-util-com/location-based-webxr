@@ -10,6 +10,7 @@ import type { WindowJob, WindowPhoto } from "./splat-inputs.js";
 import type { RunNote } from "./trainer-adapter.js";
 import type { RunResult } from "./window-run.js";
 import {
+  bentColour,
   colourSampler,
   serveTrainer,
   trainInWorker,
@@ -465,6 +466,27 @@ describe("serveTrainer", () => {
     ]);
   });
 
+  // Why: memory that ran out past the trainer's own handling was told as an
+  // unexplained stop, so the page did not say what helps against it. Any
+  // other error must not claim it.
+  it.each([
+    ["Array buffer allocation failed", true],
+    ["the library threw", undefined],
+  ])(
+    "says whether memory ran out when training rejects: %s",
+    async (why, ranOut) => {
+      const posted: FromWorker[] = [];
+      serveTrainer(
+        (m) => posted.push(m),
+        deps(),
+        () => Promise.reject(new Error(why)),
+      )(msg);
+      await new Promise((r) => setTimeout(r, 0));
+      const last = posted.at(-1);
+      expect(last?.type === "result" && last.result.memoryRanOut).toBe(ranOut);
+    },
+  );
+
   // Why: one window per worker; a second message must not start a
   // second training on the same graphics device.
   it("trains one window and passes its progress and result on", async () => {
@@ -583,5 +605,135 @@ describe("the worker's notes for the log", () => {
       type: "note",
       note: { kind: "library", seconds: 0 },
     });
+  });
+});
+
+/**
+ * Why these tests matter: corrected positions and photos still bent by the
+ * lens fit each other worse than the recorded ones do, and nothing would show
+ * it. Either both change or neither.
+ */
+describe("trainInWorker on corrected positions", () => {
+  const SIZE = 96;
+  /** A photo as the library holds it, all one grey. */
+  const loaded = (name: string) => ({
+    name,
+    tw: SIZE,
+    th: SIZE,
+    rgb: new Float32Array(SIZE * SIZE * 3).fill(0.5) as unknown,
+    gray: null,
+  });
+  const recorded = job([photo("a.jpg"), photo("b.jpg"), photo("c.jpg")]);
+  /** Moved by a metre, without the photo that found no place of its own. */
+  const moved = (p: WindowPhoto): WindowPhoto => ({
+    ...p,
+    camera: { ...p.camera, t_w2c: [1, 0, 0] },
+  });
+  const corrected: WindowJob = {
+    ...recorded,
+    photos: [moved(photo("a.jpg", { depth: [depth] })), moved(photo("c.jpg"))],
+  };
+
+  function library(frames: (name: string) => unknown) {
+    const log: string[] = [];
+    const cameras: unknown[] = [];
+    const held: { rgb: unknown }[][] = [];
+    const mod: SplatJsModule = {
+      ...finishing().mod,
+      createSession: () => {
+        const s = finishing().mod.createSession({} as never);
+        const session = {
+          ...s,
+          load: (files: { name: string }[]) => {
+            log.push(`load ${files.map((f) => f.name).join(" ")}`);
+            session.frames = files.map((f) => frames(f.name)) as never;
+            held.push(session.frames);
+            return Promise.resolve();
+          },
+          useKnownCameras: (c: unknown) => {
+            log.push("cameras");
+            cameras.push(c);
+          },
+          dispose: () => log.push("disposed"),
+        } as unknown as SplatSessionLike & { frames: never };
+        return session;
+      },
+    };
+    return { mod, log, cameras, held };
+  }
+
+  async function run(lib: ReturnType<typeof library>) {
+    const notes: RunNote[] = [];
+    const r = await trainInWorker(
+      {
+        type: "train",
+        job: recorded,
+        photos: [new Blob(["a"]), new Blob(["b"]), new Blob(["c"])],
+        corrected: { job: corrected, bend: { k: 0.3, k2: 0 } },
+      },
+      () => {},
+      live(),
+      deps({
+        load: () => Promise.resolve(lib.mod),
+        note: (n) => notes.push(n),
+      }),
+    );
+    return { r, notes };
+  }
+
+  it("frees the library's photos before their cameras are set", async () => {
+    const lib = library(loaded);
+    const { r, notes } = await run(lib);
+    expect(r.outcome).toBe("finished");
+    expect(lib.log).toEqual(["load a.jpg c.jpg", "cameras", "disposed"]);
+    expect(lib.cameras[0]).toMatchObject([
+      { image: "a.jpg", t_w2c: [1, 0, 0] },
+      { image: "c.jpg", t_w2c: [1, 0, 0] },
+    ]);
+    for (const f of lib.held[0] ?? []) {
+      const rgb = f.rgb as Float32Array;
+      // The corner lies outside the bent photo, the middle does not.
+      expect(rgb[0]).toBe(-1);
+      expect(rgb[(48 * SIZE + 48) * 3]).toBeCloseTo(0.5);
+    }
+    expect(notes.map((n) => n.kind)).not.toContain("positions-dropped");
+  });
+
+  it("trains the recorded job from the start when the photos cannot be freed", async () => {
+    const lib = library((name) => ({ name, pixels: null }));
+    const { r, notes } = await run(lib);
+    expect(r.outcome).toBe("finished");
+    expect(lib.log).toEqual([
+      "load a.jpg c.jpg",
+      "disposed",
+      "load a.jpg b.jpg c.jpg",
+      "cameras",
+      "disposed",
+    ]);
+    expect(lib.cameras).toEqual([recorded.photos.map((p) => p.camera)]);
+    expect(notes).toContainEqual({
+      kind: "positions-dropped",
+      reason: "the trainer library keeps its photos in another form",
+    });
+  });
+});
+
+describe("bentColour", () => {
+  // Why: the shell's points take their colour from the photo as it was taken,
+  // where the bend moved it.
+  it("reads a straight place where the lens put it in the photo", () => {
+    const K = { fx: 100, fy: 100, cx: 50, cy: 50 };
+    const seen: number[][] = [];
+    const at = bentColour(
+      (u, v) => {
+        seen.push([u, v]);
+        return [1, 0, 0];
+      },
+      K,
+      { k: 0.4, k2: 0 },
+    );
+    expect(at(100, 50)).toEqual([1, 0, 0]);
+    expect(seen[0]?.[0]).toBeCloseTo(105);
+    expect(seen[0]?.[1]).toBeCloseTo(50);
   });
 });

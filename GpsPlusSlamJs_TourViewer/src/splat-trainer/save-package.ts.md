@@ -30,10 +30,8 @@ PackageManifest`. Only stretches that go into the file are listed
   framework's `packFilesAsZip`.
 - `partsToLookAt(state, splats, look) -> SplatParts | null` - the same
   unpacked, for the viewer page: the manifest and the stretches' own Blobs, so
-  nothing is copied. The stretch numbered `look` is in it even when a save
-  would leave it out (not good enough, not decided yet), so that it can be
-  looked at before the decision. Once it is discarded it is not: null, also for
-  a link that was opened before. Null too when it, or every one, has no splat.
+  nothing is copied. Null when the stretch numbered `look`, where it is
+  opened, or every one, has no splat.
 
 ## Invariants
 
@@ -46,7 +44,15 @@ PackageManifest`. Only stretches that go into the file are listed
   that each point falls into its own stretch. Which one that is: `stretchAt`
   in `src/splat-view/splat-package-format.ts.md`.
 - The manifest is written without indentation.
-- Splat paths are `stretches/NN.ply`, numbered like the prints.
+- Splat paths are `stretches/NN.ply`, numbered along the walk.
+
+## Versions
+
+`buildPackage(state, tables)` and `partsToLookAt(state, tables, look, version?)`
+take the splats of both versions (`SplatTables`) and use, with its numbers, the
+one `keptVersion` names: the first until the person keeps the sharper one.
+`version` shows the whole walk in that version, kept or not; a stretch without a
+sharper one in its first.
 
 ## Tests
 

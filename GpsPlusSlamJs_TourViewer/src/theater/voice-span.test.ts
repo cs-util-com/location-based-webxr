@@ -75,6 +75,30 @@ describe("where the voice of a line lies", () => {
     expect(find([[1, 2, -55]], 3, { roomDb: null })).toBeNull();
   });
 
+  // Why this test matters: while the phone is busy nothing is measured. A word
+  // in that time is on the tape, and must not become a silent rest.
+  it("reaches over what was not measured beside it", () => {
+    const without = (fromS: number, toS: number, spans: readonly Loud[]) =>
+      voiceSpan(
+        framesOf(6.3, spans).filter(({ t }) => t <= fromS || t > toS),
+        { beganS: 0, tapS: 6, roomDb: ROOM },
+      );
+    const said: Loud[] = [[2, 4]];
+    expect(without(4, 5, said)!.toS).toBeGreaterThanOrEqual(5);
+    expect(without(1, 2, said)!.fromS).toBeLessThanOrEqual(1);
+    // Up to the tap, and between a word and what may be the next one.
+    expect(without(4, 6, said)!.toS).toBeCloseTo(6 - TAP_LEAD_S);
+    const cut: Loud[] = [[2, 4], [5.85, 5.95]]; // prettier-ignore
+    expect(without(4.2, 5.84, cut)!.toS).toBeGreaterThan(5.9);
+    // Far from the voice it is part of the wait.
+    expect(without(0.2, 1, said)!.fromS).toBeCloseTo(2 - BEFORE_S, 1);
+    expect(without(5, 5.5, said)!.toS).toBeCloseTo(4 + AFTER_S, 1);
+    expect(without(1, 5, [])).toBeNull();
+    // The finger after it is still none of it.
+    const tapped: Loud[] = [[2, 4], [5.9, 6.02, -12]]; // prettier-ignore
+    expect(without(1, 2, tapped)!.toS).toBeCloseTo(4 + AFTER_S, 1);
+  });
+
   const s = (min: number, max: number) =>
     fc
       .integer({ min: Math.round(min * 50), max: Math.round(max * 50) })

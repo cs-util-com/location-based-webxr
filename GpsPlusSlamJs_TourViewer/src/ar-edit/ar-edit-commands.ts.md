@@ -4,7 +4,7 @@
 
 The inspector's edits as the AR creator page makes them: the part of the
 desktop editor's commands (`ShellEditCommands`,
-`../editor/editor-shell/editor-shell.ts`, a type import only) that a
+`../editor/editor-shell/shell-edit-commands.ts`, a type import only) that a
 creator standing in the scene uses. The inspector drawn from those
 commands can then write on the phone exactly as it does on the desktop.
 
@@ -14,7 +14,7 @@ too. This file adds only what is the phone's: the write through the
 page's document handle (`../creator-document.ts`), the recording's log,
 and the outcome in words.
 
-No page wires it yet.
+`ar-sheet.ts` wires it to the AR sheet.
 
 ## Public API
 
@@ -38,22 +38,24 @@ No page wires it yet.
 - `ArEditCommandsDeps`
   - `ctx` - the page's `store`, `tourDocument` and `arSessionGeneration`;
   - `log(action)` - each edit that landed, as an action for the recording;
-  - `report(report)` - the outcome in words, see below;
+  - `report(report)` - what became of an edit at once, see below;
+  - `written(writes, outcome)` - `ObjectEditing.announceWritten`: how an
+    edit reported as `saving`, or the Undo of one, ended once its draft
+    writes did. Called right after that report, so the page knows which note
+    is this edit's: "Saved …" never covers a newer note, "Changed …, but …"
+    without a backup copy is always said;
   - `changed()` - the tour changed: redraw previews and panel;
   - `pictureKept(id)` - `ObjectEditing.pictureKept`: whether the draft can
     read back a record of the item. A rejection counts as no.
-  - `offerUndo(offer)` - optional: a size was just written, and the AR
-    strip's Undo (`../creator-undo.ts`) can take it back, as
-    `change the size of <name>`. Its `run` reports "Putting back the size
-    of …", then "The size of … is back as it was." or that it has no backup
-    copy, and "The next Finish saves this in the zip." when a Finish wrote
-    the size before it was taken back; refused (a Finish runs, a picture is gone) it says why and gives
-    null.
-- `ArEditReport` - `{ write, kind, text }`; `write` counts the edits from
-  1, so outcomes of edits made close together are told apart. `kind`:
-  - `saving` at once, then one of `saved` or `not-backed-up`, or neither
-    (below);
-  - `unchanged` ("Nothing changed.") or `refused` (why), alone.
+  - `offerUndo(offer)` - optional: an edit was just written, and
+    the page's Undo (`../creator-undo.ts`) can take it back, named as the
+    desktop's Undo names it (`the view of "Gate"`). Its `run` reports
+    "Undoing …", then "Undone: …" or that it has no backup copy, and "The
+    next Finish saves this in the zip." when a Finish wrote the edit before
+    it was taken back. Refused (a Finish runs, a picture is gone) it says
+    why and gives null.
+- `ArEditReport` - `{ kind, text }`. `kind` is `saving` (its end follows
+  through `written`), `unchanged` ("Nothing changed.") or `refused` (why).
 
 ## Invariants & assumptions
 
@@ -66,10 +68,12 @@ No page wires it yet.
   first viewpoint from where the item stands then. The settle of the visit
   the item was placed in corrects that viewpoint with the item
   (`../station-points.ts.md`).
-- **Only a size has an Undo.** It is set by a finger in the scene, where
-  nothing on the screen shows the old value. The other edits are typed in
-  the sheet, which still shows them. It outlives the visit: a size goes
-  through no alignment.
+- **Every edit offers itself to the one Undo**, which takes back
+  the tour's last step only. It outlives the visit: no edit here goes
+  through an alignment. An Undo is logged as the edit back: an item as it
+  was, a station's changed fields as they were (null for an absent text). A
+  text of a station's story offers none: that way back names the station's
+  own name, description and radius only.
 - **Every write goes through** `tourDocument.edit` or `.editStation`: one
   undo step.
 - **Refused while a Finish rebuilds the zip** (`refusedByFinish`,
@@ -77,9 +81,9 @@ No page wires it yet.
 - **"Saved" means the draft can give it back**: every draft write of the
   edit landed, and a captured photo's picture is kept.
 - **Nothing is said of an edit that is gone.** Undone, its item or station
-  deleted, or the tour closed before its backup ended, an edit has no
-  second report, whether the backup landed or not: the change that took it
-  away has the last word. A page that shows `saving` replaces it then.
+  deleted, or the tour closed before its backup ended, an edit has empty
+  words as its outcome, whether the backup landed or not: the change that
+  took it away has the last word.
 - **No edit waits for the draft question.** While the draft of the tour is
   being read, undecided or being deleted, every edit is refused before its
   rule is asked, with what to do first (`refusedByDraft`,
@@ -99,7 +103,8 @@ No page wires it yet.
 const commands = createArEditCommands({
   ctx,
   log: (action) => arStore.dispatch(action),
-  report: ({ text }) => say(text),
+  report: ({ text }) => editing.announce(text),
+  written: editing.announceWritten,
   changed: syncPreviews,
   pictureKept: editing.pictureKept,
   offerUndo: undo.offer,
@@ -115,8 +120,10 @@ commands.block("wall", "title", "The tower"); // "written"
   refused during a Finish and while the draft question is open; unchanged and refused edits with their words; the pose
   edits refused; the log; two edits
   whose backups end in the other order; an edit undone, or its item gone,
-  before its backup ended; the Undo of a size: offered for a size alone,
-  its words with and without a backup and after a Finish, its log, refused during a Finish.
+  before its backup ended; the Undo: offered for
+  every edit, each put back whole, a station's logged field by field, none for
+  a story's text; its words with and without a
+  backup and after a Finish, its log, refused during a Finish.
 - `ar-inspector-model.property.test.ts` - each button and field the AR
   inspector draws is taken by its command here.
 - `../tour-document-parity.test.ts` - against the desktop editor's

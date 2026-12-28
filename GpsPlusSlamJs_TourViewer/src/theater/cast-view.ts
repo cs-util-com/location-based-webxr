@@ -13,7 +13,13 @@ import {
 } from "../theater-document";
 import { called } from "./actor-words";
 import { FULL } from "./add-actor";
-import type { CastRootState, CastState, CastTab } from "./cast-slice";
+import {
+  mayCallOff,
+  type CastRootState,
+  type CastState,
+  type CastTab,
+  type Poses,
+} from "./cast-slice";
 import { isCastStep, undoWords } from "./cast-words";
 import { isPainted, sizeIn } from "./characters";
 import { figureNamed, type OwnFigure } from "./own-figure";
@@ -21,6 +27,15 @@ import { startButton, troubleOf, type StartButton } from "./page-button";
 import { inWords } from "./page-view";
 import { count } from "./scene-words";
 import { headphones, NO_AR, openTitle, type OwnPart } from "./start-view";
+import {
+  isTyping,
+  isAllKnown,
+  speakersView,
+  textEntry,
+  textView,
+  typedOf,
+  type SpeakersView,
+} from "./text-view";
 
 /** One who stands on a stage. */
 export interface CastFigure {
@@ -47,6 +62,12 @@ interface Notice {
   readonly button: StartButton | null;
 }
 
+/** That a figure was cut from a sheet of poses, and the way back. */
+interface CutLine {
+  readonly text: string;
+  readonly whole: StartButton;
+}
+
 interface FigureView {
   readonly actorId: string;
   /** As it is being written. */
@@ -64,6 +85,7 @@ interface FigureView {
   /** With those who are as tall as they are. Its own height stands at the
    *  slider; the empty note keeps all feet on one line. */
   readonly beside: readonly CastFigure[];
+  readonly cutFrom: CutLine | null;
   readonly another: StartButton;
   readonly remove: StartButton;
 }
@@ -79,12 +101,14 @@ type SheetView =
       readonly hasRoom: boolean;
       /** Why some of them cannot be seen or chosen; empty for nothing. */
       readonly trouble: string;
-      readonly isReading: boolean;
+      /** What is done with the one that was chosen; empty for nothing. */
+      readonly reads: string;
     }
   | {
       readonly is: "name";
       readonly title: string;
       readonly name: string;
+      readonly cutFrom: CutLine | null;
       readonly add: StartButton;
     }
   | {
@@ -92,7 +116,8 @@ type SheetView =
       readonly title: string;
       readonly text: string;
       readonly yes: StartButton;
-    };
+    }
+  | SpeakersView;
 
 interface CastView {
   readonly title: string;
@@ -109,7 +134,11 @@ interface CastView {
   readonly does: "add" | "act";
   readonly main: StartButton;
   readonly hint: string;
-  /** `null`: only the stage is seen. */
+  /** The one way to the text. */
+  readonly entry: ReturnType<typeof textEntry>;
+  /** `null`: the text is not open. */
+  readonly text: ReturnType<typeof textView>;
+  /** `null`: only the stage or the text is seen. */
   readonly figure: FigureView | null;
   readonly sheet: SheetView | null;
 }
@@ -165,7 +194,9 @@ const beside = (): CastFigure[] =>
     .filter(({ libraryId }) => COMPARED.includes(libraryId))
     .map(({ actorId, libraryId, name }) => {
       const tallM = sizeIn(undefined, libraryId).sizeM;
-      return { actorId, libraryId, name, tallM, note: metres(tallM) };
+      // Those of the play may have the same id.
+      const id = `beside:${actorId}`;
+      return { actorId: id, libraryId, name, tallM, note: metres(tallM) };
     });
 
 const TABS: Readonly<Record<CastTab, string>> = {
@@ -199,6 +230,29 @@ function noticeOf(s: CastRootState, figure: OwnFigure | null): Notice | null {
   return null;
 }
 
+/** The words while a picture is read, in the sheet and on a button. */
+const READING = "Reading the picture";
+const READS: Partial<Record<NonNullable<CastState["busy"]>, string>> = {
+  reading: READING,
+  posing: "Cutting the poses",
+  changing: READING,
+};
+
+/** `isNew`: about one who has no name yet. */
+function cutLine(
+  s: CastRootState,
+  poses: Poses | undefined,
+  isNew: boolean,
+): CutLine | null {
+  if (poses === undefined) return null;
+  const is = isNew ? "reading" : "changing";
+  const fits = isNew || fullOf(s.theater.document, s.cast.actorId) === null;
+  return {
+    text: `Cut from a sheet of ${poses} poses.`,
+    whole: button(s, "Use the whole picture", { is, label: READING }, fits),
+  };
+}
+
 function figureView(
   s: CastRootState,
   all: readonly CastFigure[],
@@ -222,12 +276,14 @@ function figureView(
   return {
     ...{ actorId: one.actorId, tab, figure },
     name: s.cast.nameDraft ?? one.name,
-    look: JSON.stringify([one.libraryId, figure]),
+    // The outline of a picture that is lost has the name on it.
+    look: JSON.stringify([one.libraryId, figure, one.own && one.name]),
     proofs: s.cast.proofs,
     tabs: tabs.map((is) => ({ is, label: TABS[is] })),
     notice: noticeOf(s, figure),
     says: `Hello, I am ${called(one.name)}.`,
     beside: tab === "height" ? [...beside(), { ...one, note: "\u00a0" }] : [],
+    cutFrom: figure && cutLine(s, s.cast.cuts[figure.figureId], false),
     another: button(s, "Another picture"),
     remove: button(s, `Remove ${called(one.name)}`),
   };
@@ -237,9 +293,16 @@ function sheetView(s: CastRootState): SheetView | null {
   const { sheet, library } = s.cast;
   const { scene } = s.theater.document;
   if (sheet === null) return null;
+  if (sheet.is === "speakers") {
+    return speakersView(s, (...of) => button(s, ...of));
+  }
   if (sheet.is === "name") {
     return {
       ...{ is: "name", title: "What is the name?", name: sheet.name },
+      cutFrom:
+        sheet.chosen.is === "file"
+          ? cutLine(s, sheet.chosen.poses, true)
+          : null,
       add: button(
         s,
         "Put on the stage",
@@ -264,7 +327,7 @@ function sheetView(s: CastRootState): SheetView | null {
       saved: library.is === "ready" ? library.all : [],
       hasRoom,
       trouble: trouble.filter(Boolean).join(" "),
-      isReading: s.cast.busy === "reading" || s.cast.busy === "changing",
+      reads: s.cast.busy === null ? "" : (READS[s.cast.busy] ?? ""),
     };
   }
   const who = called(
@@ -278,6 +341,21 @@ function sheetView(s: CastRootState): SheetView | null {
     title: `Remove ${who}?`,
     text: `${count(n, "take goes", "takes go")} to the bin with ${who}. Undo brings all of it back.`,
     yes: button(s, "Remove"),
+  };
+}
+
+/** What is typed is undone like a step, once it can be one. */
+function stepButtons(s: CastRootState): Pick<CastView, "undo" | "redo"> {
+  const { past, future } = s.theater.document;
+  if (!isTyping(s)) {
+    return {
+      undo: stepButton(s, "Undo", past.at(-1)),
+      redo: stepButton(s, "Redo", future.at(-1)),
+    };
+  }
+  return {
+    undo: button(s, "Undo what is typed", null, isAllKnown(typedOf(s))),
+    redo: button(s, "Redo", null, false),
   };
 }
 
@@ -296,7 +374,8 @@ function stepButton(
 /** What the last step said; on the stage, from where it leads into AR, also
  *  why that did not work. */
 function saidOf({ page, cast }: CastRootState): CastView["said"] {
-  const isOnStage = cast.actorId === null && cast.sheet === null;
+  const isOnStage =
+    cast.actorId === null && !cast.isText && cast.sheet === null;
   if (cast.said !== null || !isOnStage) return cast.said;
   if (page.reason !== null) return { text: page.reason, isBad: true };
   return page.said === null ? null : { text: page.said, isBad: false };
@@ -307,7 +386,7 @@ function hintOf(s: CastRootState, isEmpty: boolean): string {
   const full = fullOf(s.theater.document) === "actors" ? FULL.actors : "";
   if (s.page.hasAr === false) return `${NO_AR} ${full}`.trim();
   if (full !== "") return full;
-  return headphones(s) || "Works without a text: say what comes to your mind.";
+  return headphones(s);
 }
 
 /** `null` while the page is not open. */
@@ -316,7 +395,6 @@ export function castView(
   nowMs: number = Date.now(),
 ): CastView | null {
   if (!s.cast.isOpen) return null;
-  const { past, future } = s.theater.document;
   const stage = figuresOf(s);
   const isEmpty = stage.length === 0;
   const act = startButton(
@@ -327,9 +405,8 @@ export function castView(
   );
   return {
     title: openTitle(s, nowMs),
-    mayClose: s.page.busy === null && [null, "reading"].includes(s.cast.busy),
-    undo: stepButton(s, "Undo", past.at(-1)),
-    redo: stepButton(s, "Redo", future.at(-1)),
+    mayClose: s.page.busy === null && mayCallOff(s.cast.busy),
+    ...stepButtons(s),
     said: saidOf(s),
     trouble: troubleOf(s),
     stage,
@@ -344,6 +421,8 @@ export function castView(
       ? button(s, "Add somebody")
       : { ...act, isDisabled: act.isDisabled || s.cast.busy !== null },
     hint: hintOf(s, isEmpty),
+    entry: textEntry(s),
+    text: textView(s, (...of) => button(s, ...of)),
     figure: figureView(s, stage),
     sheet: sheetView(s),
   };

@@ -47,7 +47,9 @@ import {
   type AuthoringDraft,
   type DraftBase,
   DRAFT_BASE_MAX_KEYS,
+  mergeBases,
   withBaseKey,
+  WRITTEN_AWAY,
 } from "./authoring-draft.js";
 import { finishedManifest } from "./finish-rebuild.js";
 import { asHosted, tourOf, withCaption } from "./test-support/tour-of.js";
@@ -529,6 +531,21 @@ describe("a newer edit elsewhere wins over the phone's draft (M6 E2p)", () => {
     expect(draftObjectsSuperseded(draft, manifestOf([]))).toHaveLength(1);
   });
 
+  // Why: an object this device itself wrote out of the file (deleted, or
+  // moved into a story) and then brought back is its own work. Read as
+  // deleted elsewhere, it was dropped at the open of that very file.
+  it("offers an object this device wrote out of the file and brought back", () => {
+    const back = pin("p");
+    const draft: AuthoringDraft = {
+      ...draftOf([back]),
+      bases: new Map([["p", withBaseKey(seen(back), "written", WRITTEN_AWAY)]]),
+    };
+    expect(
+      draftObjectsNotYetHosted(draft, manifestOf([])).map((o) => o.id),
+    ).toEqual(["p"]);
+    expect(draftObjectsSuperseded(draft, manifestOf([]))).toEqual([]);
+  });
+
   it("still offers an edit made on top of the hosted version it started from", () => {
     const hosted = pin("a");
     const draft: AuthoringDraft = {
@@ -641,6 +658,12 @@ describe("a newer edit elsewhere wins over the phone's draft (M6 E2p)", () => {
   // (no write), and the newest keys are the ones kept.
   it("adds a key once, newest last, keeping the newest", () => {
     const one = withBaseKey(undefined, "seen", "k1");
+    // A whole base added: both lists, and nothing new for keys already there.
+    expect(mergeBases(one, { seen: ["k1"], written: ["w"] })).toEqual({
+      seen: ["k1"],
+      written: ["w"],
+    });
+    expect(mergeBases(one, one)).toBe(one);
     expect(one).toEqual({ seen: ["k1"], written: [] });
     expect(withBaseKey(one, "seen", "k1")).toBe(one);
     let many: DraftBase | undefined;

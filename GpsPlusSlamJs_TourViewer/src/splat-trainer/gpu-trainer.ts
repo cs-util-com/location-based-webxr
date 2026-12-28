@@ -1,7 +1,7 @@
 /**
  * The GPU trainer as the page sees it: a {@link TrainerAdapter} that plans
- * a window's job (`splat-inputs.ts`), refuses in words a window whose
- * photos the graphics card cannot hold, reads the window's photos from the
+ * a window's job (`splat-inputs.ts`), takes fewer photos, spread evenly, where the
+ * graphics card cannot hold all of them, reads the window's photos from the
  * recording, and trains it in a worker running Splat.js
  * (`splat-trainer.worker.ts`), so the page stays responsive. It says it is
  * loading from the first moment, passes on the worker's stage, progress,
@@ -14,12 +14,16 @@
  */
 
 import { closePicture } from "./kept-look.js";
+import type { LineUp } from "./line-up.js";
 import { SPLAT_JS_MIN_TRAIN_DIM } from "./splat-js.js";
 import { planWindowJob } from "./splat-inputs.js";
+import { evenlySpaced } from "./splat-math.js";
 import {
   failedJudgement,
   probeWebGpu,
+  LINE_UP_SHARE,
   MEMORY_RAN_OUT,
+  notLinedUp,
   saysMemoryRanOut,
   type GpuLike,
   type GpuProbe,
@@ -28,6 +32,11 @@ import {
   type WindowJudgement,
   type WindowTrainResult,
 } from "./trainer-adapter.js";
+import {
+  runSettings,
+  sharperSettings,
+  type VersionSettings,
+} from "./sharper-settings.js";
 import { TRAINER_DEFAULTS, type TrainerSettings } from "./trainer-defaults.js";
 import {
   memoryBudgetBytes,
@@ -35,7 +44,8 @@ import {
   type AdapterLimits,
   type PhotoScale,
 } from "./training-budget.js";
-import type { FromWorker, ToWorker } from "./worker-train.js";
+import type { PlannedWindow } from "./window-plan.js";
+import type { FromWorker, ToWorker, TrainMessage } from "./worker-train.js";
 
 /** The parts of a Worker the trainer uses. */
 export interface WorkerLike {
@@ -55,18 +65,46 @@ export interface GpuTrainerDeps {
   /** A fresh trainer worker; one per window. */
   readonly spawn: () => WorkerLike;
   readonly timer: { now(): number };
-  readonly settings?: TrainerSettings;
+  readonly settings?: VersionSettings;
+  /** Loads what corrects the photos' positions before a sharper version
+   *  trains (`line-up.ts`). Absent, every version trains on the recorded
+   *  ones; a first version always does. */
+  readonly lineUp?: () => Promise<LineUp>;
+}
+
+/** The longest the code of the corrected positions may take to arrive. A
+ *  request that neither fails nor ends would hold up the training for ever. */
+const LINE_UP_LOAD_MS = 30_000;
+
+/** `load`, or a refusal once it took too long or the run was stopped. */
+async function inTime<T>(load: Promise<T>, signal: AbortSignal): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stop = (): void => {};
+  try {
+    return await Promise.race([
+      load,
+      new Promise<never>((_, reject) => {
+        stop = () => reject(new Error("stopped"));
+        signal.addEventListener("abort", stop, { once: true });
+        timer = setTimeout(
+          () => reject(new Error("the calculation did not load in time")),
+          LINE_UP_LOAD_MS,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+  }
 }
 
 const errorText = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
 
-const megabytes = (bytes: number): string => String(Math.ceil(bytes / 1e6));
-
 /**
  * The photo memory budget of a card with `limits` for a window of
- * `photos` photos of `width` x `height`, and why the window cannot train
- * on it, in words (null when it fits). The smallest size counted is the
+ * `photos` photos of `width` x `height`, and how many of them it holds at
+ * their smallest (all of them when they fit). The smallest size counted is the
  * larger of `minShortSidePx` and the one Splat.js stops shrinking at
  * (for camera photos the library's, see `minShortSidePx`). Null when
  * the limits are not ones the budget can read; sizes it cannot judge keep
@@ -78,7 +116,7 @@ function cardFit(
   height: number,
   limits: AdapterLimits,
   settings: TrainerSettings,
-): { readonly budgetBytes: number; readonly tooLarge: string | null } | null {
+): { readonly budgetBytes: number; readonly holds: number } | null {
   const long = Math.max(width, height);
   const short = Math.min(width, height);
   const libraryFloor =
@@ -99,19 +137,68 @@ function cardFit(
       minShortSidePx: Math.max(settings.minShortSidePx, libraryFloor),
     });
   } catch {
-    return { budgetBytes, tooLarge: null };
+    return { budgetBytes, holds: photos };
   }
   return {
     budgetBytes,
-    tooLarge:
+    holds:
       fit.kind === "fits"
-        ? null
-        : `The stretch's ${String(photos)} photos need ${megabytes(fit.neededBytes)} MB of graphics memory even at their smallest, and this graphics card allows ${megabytes(fit.budgetBytes)} MB, so it cannot be trained on this device.`,
+        ? photos
+        : Math.floor((photos * budgetBytes) / fit.neededBytes),
   };
 }
 
+/** Limits that bind nothing: the settings alone say how much memory. */
+const NO_LIMITS: AdapterLimits = {
+  maxStorageBufferBindingSize: Number.MAX_SAFE_INTEGER,
+  maxBufferSize: Number.MAX_SAFE_INTEGER,
+};
+
+/** `w` with at most `most` photos to train on, and its held-out ones in the
+ *  share they had: both lie in the same memory. */
+export function trainedOn(w: PlannedWindow, most: number): PlannedWindow {
+  const { train, holdouts } = w.window;
+  if (train.length <= most) return w;
+  return thinned(w, most, Math.floor((holdouts.length * most) / train.length));
+}
+
+/** `w` with this many photos to train on and at most `heldOut` held out, one
+ *  at least where it had any, each spread evenly. */
+function thinned(
+  w: PlannedWindow,
+  train: number,
+  heldOut: number,
+): PlannedWindow {
+  const all = w.window.holdouts;
+  const holdouts =
+    all.length === 0 ? [] : evenlySpaced(all, Math.max(1, heldOut));
+  return {
+    ...w,
+    window: {
+      ...w.window,
+      train: evenlySpaced(w.window.train, Math.max(1, train)),
+      holdouts,
+    },
+  };
+}
+
+/** `w` with at most `photos` photos in all, trained and held out in the share
+ *  they had, each spread evenly. */
+function withPhotos(w: PlannedWindow, photos: number): PlannedWindow {
+  const { train, holdouts } = w.window;
+  const share = photos / (train.length + holdouts.length);
+  const heldOut =
+    holdouts.length === 0
+      ? 0
+      : Math.max(1, Math.floor(holdouts.length * share));
+  return thinned(w, photos - heldOut, heldOut);
+}
+
 export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
-  const settings = deps.settings ?? TRAINER_DEFAULTS;
+  const versions = deps.settings ?? {
+    first: TRAINER_DEFAULTS,
+    sharper: sharperSettings("computer", TRAINER_DEFAULTS),
+  };
   /** The newest probe; the window check reads the card's limits from it. */
   let probed: GpuProbe | null = null;
 
@@ -147,34 +234,54 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
       secondsLeft: null,
       previewEveryS: null,
     });
-    const planned = planWindowJob(
-      request.inputs,
-      request.window,
-      request.timeScale,
-      settings,
-    );
+    const settings = runSettings(request, versions);
+    const jobOf = (w: PlannedWindow) =>
+      planWindowJob(request.inputs, w, request.timeScale, settings);
+    const window = trainedOn(request.window, settings.maxFrames);
+    const planned = jobOf(window);
     const found = probed ?? (await probe());
     if (signal.aborted) return ended("cancelled");
     const { frameWidth, frameHeight } = request.inputs.census;
+    // A card of unknown limits leaves the library to its own budget, but for
+    // a second try, whose point is to take less.
+    const limits =
+      ("limits" in found ? found.limits : undefined) ??
+      (request.lessMemory === true ? NO_LIMITS : undefined);
     const fit =
-      "limits" in found && found.limits !== undefined
-        ? cardFit(
+      limits === undefined
+        ? null
+        : cardFit(
             planned.photos.length,
             frameWidth,
             frameHeight,
-            found.limits,
+            limits,
             settings,
-          )
-        : null;
-    if (fit !== null && fit.tooLarge !== null) {
-      return ended("failed", { detail: fit.tooLarge, retryHelps: false });
+          );
+    const all = planned.photos.length;
+    const some =
+      fit !== null && fit.holds < all ? withPhotos(window, fit.holds) : null;
+    if (
+      some !== null &&
+      some.window.train.length < Math.min(settings.minFrames, all)
+    ) {
+      return ended("failed", {
+        detail: "This graphics card allows too little memory for the photos.",
+        retryHelps: false,
+      });
+    }
+    if (some !== null) {
+      events.onNote?.({
+        kind: "fewer-photos",
+        train: some.window.train.length,
+        heldOut: some.window.holdouts.length,
+      });
     }
     // Splat.js shrinks its photos to its own fixed budget unless told
     // the card's, which on a card with small limits is several times less.
-    const job =
-      fit === null
-        ? planned
-        : { ...planned, photoBudgetBytes: fit.budgetBytes };
+    const job = {
+      ...(some === null ? planned : jobOf(some)),
+      ...(fit === null ? {} : { photoBudgetBytes: fit.budgetBytes }),
+    };
     let photos: readonly Blob[];
     const readFrom = deps.timer.now();
     try {
@@ -199,6 +306,43 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
       seconds: (deps.timer.now() - readFrom) / 1000,
     });
 
+    /** The part of the bar that is over before the training worker starts. */
+    let over = 0;
+    let corrected: TrainMessage["corrected"];
+    if (deps.lineUp !== undefined && request.version === "sharper") {
+      over = LINE_UP_SHARE;
+      const showLiningUp = (fraction: number): void =>
+        events.onProgress({
+          stage: "lining-up",
+          fraction: fraction * LINE_UP_SHARE,
+          secondsLeft: null,
+          previewEveryS: null,
+        });
+      showLiningUp(0);
+      const from = deps.timer.now();
+      const lined: Awaited<ReturnType<LineUp>> = await inTime(
+        deps.lineUp(),
+        signal,
+      )
+        .then((lineUp) =>
+          lineUp(
+            { job, photos, projection: request.inputs.projectionMatrix },
+            { signal, onFraction: showLiningUp },
+          ),
+        )
+        .catch((err: unknown) => notLinedUp(photos.length, errorText(err)));
+      if (signal.aborted) return ended("cancelled");
+      corrected = lined.corrected;
+      events.onNote?.({
+        kind: "lined-up",
+        ...lined.said,
+        seconds: (deps.timer.now() - from) / 1000,
+      });
+    }
+
+    /** The steps' own time, for all of them, once the training ended. */
+    let steps: { readonly stepsS: number; readonly tookS: number } | null =
+      null;
     const worker = deps.spawn();
     let onAbort = (): void => {};
     try {
@@ -208,7 +352,7 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
             if (signal.aborted) return;
             events.onProgress({
               stage: data.progress.stage,
-              fraction: data.progress.fraction,
+              fraction: over + (1 - over) * data.progress.fraction,
               secondsLeft: data.progress.secondsLeft,
               previewEveryS: data.progress.previewEveryS,
             });
@@ -216,13 +360,31 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
             if (signal.aborted) closePicture(data.picture);
             else events.onPreview(data.picture);
           } else if (data.type === "note") {
-            if (!signal.aborted) events.onNote?.(data.note);
+            const { note } = data;
+            if (note.kind === "trained" && note.done > 0) {
+              steps = {
+                stepsS: (note.seconds * note.planned) / note.done,
+                tookS: note.seconds,
+              };
+            }
+            if (!signal.aborted) events.onNote?.(note);
           } else {
             const r = data.result;
             resolve({
               outcome: r.outcome,
               metrics: r.metrics,
               trainingS: r.trainingS,
+              ...(steps === null
+                ? {}
+                : {
+                    timing: {
+                      stepsS: steps.stepsS,
+                      otherS: Math.max(
+                        0,
+                        (deps.timer.now() - t0) / 1000 - steps.tookS,
+                      ),
+                    },
+                  }),
               ply: r.ply,
               ...(r.detail === undefined ? {} : { detail: r.detail }),
               ...(r.retryHelps === false ? { retryHelps: false as const } : {}),
@@ -254,7 +416,12 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
           resolve(ended("cancelled"));
         };
         signal.addEventListener("abort", onAbort, { once: true });
-        worker.postMessage({ type: "train", job, photos: [...photos] });
+        worker.postMessage({
+          type: "train",
+          job,
+          photos: [...photos],
+          ...(corrected === undefined ? {} : { corrected }),
+        });
       });
       // The page's own stop always reads as cancelled, whatever the worker
       // managed to finish before it heard of it.
@@ -277,7 +444,7 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
     kind: "gpu",
     probe,
     trainWindow,
-    judge: (_request, result) => judgeGpuRun(result, settings),
+    judge: (_request, result) => judgeGpuRun(result, versions.first),
   };
 }
 

@@ -10,6 +10,7 @@ import {
   dockSettled,
   openSampleIn3d,
 } from "./editor3d-fixture.js";
+import { fieldsOutOfSight } from "./phone-keyboard.js";
 
 /**
  * Why these tests matter: the editor's phone layout was chosen from a
@@ -404,57 +405,7 @@ const FIELD_ROOM_PX = 116;
 function outOfSight(page, fields, size) {
   const most = size.height - FIELD_ROOM_PX;
   const keyboards = [...KEYBOARDS.filter((px) => px < most), most];
-  return page.evaluate(
-    async ({ fields, keyboards }) => {
-      const viewport = /** @type {VisualViewport} */ (window.visualViewport);
-      const lost = [];
-      for (const px of keyboards) {
-        Object.defineProperty(viewport, "height", {
-          value: innerHeight - px,
-          configurable: true,
-        });
-        viewport.dispatchEvent(new Event("resize"));
-        for (const selector of fields) {
-          const field = /** @type {HTMLElement | null} */ (
-            document.querySelector(selector)
-          );
-          if (field === null) {
-            lost.push(
-              `${String(innerWidth)}x${String(innerHeight)} keyboard ${String(px)} ${selector} not in the page`,
-            );
-            continue;
-          }
-          field.focus();
-          // Docked, the panels' contents are placed a frame after their
-          // groups are laid out, and the field is brought into sight again
-          // two frames later.
-          for (let i = 0; i < 3; i += 1) {
-            await new Promise((done) => requestAnimationFrame(done));
-          }
-          const at = field.getBoundingClientRect();
-          const hit = document.elementFromPoint(
-            at.x + at.width / 2,
-            at.y + at.height / 2,
-          );
-          const seen =
-            at.top >= 40 &&
-            at.bottom <= innerHeight - px &&
-            hit !== null &&
-            field.contains(hit);
-          if (!seen) {
-            lost.push(
-              `${String(innerWidth)}x${String(innerHeight)} keyboard ${String(px)} ${selector} at ${String(Math.round(at.top))}-${String(Math.round(at.bottom))} under ${hit === null ? "nothing" : `${hit.tagName.toLowerCase()}.${String(hit.className)}${hit.id === "" ? "" : `#${hit.id}`}`}`,
-            );
-          }
-        }
-      }
-      // @ts-expect-error - the stub, back to the browser's own.
-      delete viewport.height;
-      viewport.dispatchEvent(new Event("resize"));
-      return lost;
-    },
-    { fields, keyboards },
-  );
+  return fieldsOutOfSight(page, { fields, keyboards, topPx: 40 });
 }
 
 // Was: "... at every size and sheet height". Docked on a phone there is no

@@ -7,7 +7,8 @@
  * it `steps`, `splats`, `photomb`, `metres` and `photos` set those. With the
  * practice trainer, `gpu=integrated`, `gpu=no-webgpu` or `gpu=no-adapter`
  * makes its probe report that, and `pace=<n>` runs it n times faster. Unknown
- * values fall back to the defaults, never to NaN.
+ * values fall back to the defaults, never to NaN. With any trainer,
+ * `positions=exact` corrects the photos' positions before a sharper version.
  *
  * @see trainer-choice.ts.md
  */
@@ -15,12 +16,13 @@
 import { parsePace } from "./fake-trainer.js";
 import type { GpuProbe } from "./trainer-adapter.js";
 import {
+  PIECE_M,
   PHONE_VALUES,
   phoneSettings,
   type PhoneValues,
   TRAINER_DEFAULTS,
-  type TrainerSettings,
 } from "./trainer-defaults.js";
+import { sharperSettings, type VersionSettings } from "./sharper-settings.js";
 
 export interface TrainerChoice {
   /** Which trainer runs: `practice` only for `?trainer=practice`; `phone`,
@@ -32,6 +34,17 @@ export interface TrainerChoice {
   /** The stretch (1-based) whose first try loses the graphics card in
    *  the practice run (`lost=<n>`), or null. */
   readonly lost: number | null;
+  /** The stretch (1-based) that runs out of memory in the practice run, two
+   *  times (`memory=<n>`), and the one whose sharper version always does
+   *  (`sharpermemory=<n>`), or null. */
+  readonly memory: number | null;
+  readonly sharperMemory: number | null;
+  /** Every first try of the practice run comes out not good enough
+   *  (`poor=1`). */
+  readonly poor: boolean;
+  /** A sharper version first corrects where its photos were taken, only for
+   *  exactly `positions=exact`; absent otherwise. */
+  readonly exactPositions?: true;
   /** The phone's values, with `trainer` `phone` only. */
   readonly phone?: PhoneValues;
 }
@@ -50,7 +63,7 @@ const PHONE_RANGES: Readonly<
   steps: [500, 30_000],
   splats: [50_000, 400_000],
   photomb: [100, 700],
-  metres: [10, 30],
+  metres: [10, 2 * PIECE_M],
   photos: [40, 300],
 };
 
@@ -76,6 +89,12 @@ export function trainerChoiceFrom(search: string): TrainerChoice {
     gpu: gpu ?? "ready",
     pace: parsePace(q.get("pace")),
     lost: positiveIntegerOrNull(q.get("lost")),
+    memory: positiveIntegerOrNull(q.get("memory")),
+    sharperMemory: positiveIntegerOrNull(q.get("sharpermemory")),
+    poor: q.get("poor") === "1",
+    ...(q.get("positions") === "exact"
+      ? { exactPositions: true as const }
+      : {}),
     ...(asked === "phone"
       ? {
           phone: {
@@ -93,7 +112,7 @@ export function trainerChoiceFrom(search: string): TrainerChoice {
 /** The settings a run trains with, and whose they are, for its log. */
 export interface RunProfile {
   readonly name: "phone" | "computer";
-  readonly settings: TrainerSettings;
+  readonly settings: VersionSettings;
 }
 
 /** A phone's settings for a device in the hand (`isHandheld`) and for
@@ -102,7 +121,10 @@ export function runProfile(
   choice: TrainerChoice,
   handheld: boolean,
 ): RunProfile {
-  return handheld || choice.phone !== undefined
-    ? { name: "phone", settings: phoneSettings(choice.phone ?? PHONE_VALUES) }
-    : { name: "computer", settings: TRAINER_DEFAULTS };
+  const phone = handheld || choice.phone !== undefined;
+  const name = phone ? "phone" : "computer";
+  const first = phone
+    ? phoneSettings(choice.phone ?? PHONE_VALUES)
+    : TRAINER_DEFAULTS;
+  return { name, settings: { first, sharper: sharperSettings(name, first) } };
 }

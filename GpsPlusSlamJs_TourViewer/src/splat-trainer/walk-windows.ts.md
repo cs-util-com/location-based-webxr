@@ -30,8 +30,7 @@ along, windows }`. `along[i]` is frame `i`'s distance along its
     (a segment of hold-outs alone), which get no window;
   - `train` - its core's non-hold-outs plus its segment's non-hold-outs
     within `overlapFraction * windowM` along the walk of the core's first
-    and last frame; with `denseStretch: "thin"` at most `maxFrames` of
-    them (below);
+    and last frame, at most `maxFrames` of them (below);
   - `leftOut` - how many training frames the thinning left out; absent when
     none;
   - `holdouts` - its core's hold-outs, topped up while fewer than
@@ -51,20 +50,16 @@ along, windows }`. `along[i]` is frame `i`'s distance along its
   Frames are binned by their distance along the segment in bins of
   `windowM`; a group with fewer than `minFrames` training frames absorbs
   the bins after it until it reaches `minFrames`, and a short last group
-  joins the one before it; a window over `maxFrames`
-  is split into `ceil(train / max)` parts of equal training count, a
-  hold-out going with the training frame before it. With
-  `maxFrames >= 2 * minFrames` (validated) no split part is under the
-  minimum, so a core under `minFrames` exists only for a segment that
-  short as a whole (`tooFewFrames`).
-- **A dense window can be thinned instead of split**
-  (`denseStretch: "thin"`): the windows are then the ones a plan without
-  `maxFrames` makes, with the same cores and hold-outs, and a window with
+  joins the one before it. A core under `minFrames` exists only for a
+  segment that short as a whole (`tooFewFrames`).
+- **A dense window is thinned, never cut:** the windows are the ones a plan
+  without `maxFrames` makes, with the same cores and hold-outs, and a window with
   more than `maxFrames` training frames, overlap included, trains on
   `maxFrames` of them spread evenly in walking order (`evenlySpaced`: the
   first and last kept, so both seams keep their photos). The hold-outs are
-  chosen before that, so none is trained on; they are not thinned, and a
-  very dense walk scores, and loads, many. The spread is by place in the
+  chosen before that, so none is trained on; they are not thinned here; where they
+  and the training photos do not fit the card, `gpu-trainer.ts` takes fewer of
+  both. The spread is by place in the
   list, not by metres: where the walker stood still, more photos stay.
 - **Hold-outs are global.** Chosen over the whole walk before any cut, so
   no hold-out is in any training set, overlap included, and a frame's
@@ -92,7 +87,7 @@ for (const w of plan.windows) train(w.train, w.holdouts);
 
 - `walk-windows.test.ts` - jump cuts (fast step, zero time, untimed), the
   hold-out rule, window cutting, the overlap's frames, merging a short
-  tail, splitting a dense window, hold-out borrowing nearest-first and its
+  tail, hold-out borrowing nearest-first and its
   shortfall, the distance along the walk, a window with nothing to train
   dropped, no window across a jump, settings rejected; a dense walk thinned
   (as many stretches as a sparse one, evenly spread, hold-outs untouched,
@@ -102,5 +97,5 @@ for (const w of plan.windows) train(w.train, w.holdouts);
   segment with something to train in exactly one core, and every window
   with a training frame; the distance along the walk exact; no hold-out
   trained on; everything inside one
-  segment; core training counts within the limits; hold-out borrowing
+  segment; core training counts above the minimum; hold-out borrowing
   exact; thinning changing nothing but the training frames.

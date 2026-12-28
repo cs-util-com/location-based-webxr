@@ -13,16 +13,27 @@ import { isWalkedLine } from "../splat-view/splat-package-format.js";
 import { manualTimer } from "../test-support/manual-timer.js";
 import { settle } from "../test-support/settle.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
+import { SHORT_PIECES } from "../test-support/splat-trainer-fixtures.js";
 import { createPracticeTrainer, PRACTICE_STRETCH_MS } from "./fake-trainer.js";
-import { createGpuTrainer, type WorkerLike } from "./gpu-trainer.js";
+import {
+  createGpuTrainer,
+  judgeGpuRun,
+  type WorkerLike,
+} from "./gpu-trainer.js";
 import { readSplatInputs } from "./recording-reader.js";
 import { partsToLookAt } from "./save-package.js";
-import type { TrainerAdapter, TrainOutcome } from "./trainer-adapter.js";
+import type {
+  TrainerAdapter,
+  TrainOutcome,
+  TrainRequest,
+  WindowTrainResult,
+} from "./trainer-adapter.js";
 import {
   createTrainerPageStore,
   type SaveNote,
   type TrainerPageDeps,
 } from "./trainer-page-store.js";
+import { sharperSettings } from "./sharper-settings.js";
 import { trainerPageActions as A } from "./trainer-page-slice.js";
 import {
   PHONE_VALUES,
@@ -32,7 +43,7 @@ import {
 import { walkedLine } from "./walked-line.js";
 import { windowPlanner } from "./window-plan.js";
 
-/** Windows the real planner makes of the 60-photo, 71 m test walk. */
+/** Pieces of 30 m the real planner makes of the 60-photo, 71 m test walk. */
 const WINDOWS = 2;
 
 function setup(over: Partial<TrainerPageDeps> = {}, adapter?: TrainerAdapter) {
@@ -40,7 +51,8 @@ function setup(over: Partial<TrainerPageDeps> = {}, adapter?: TrainerAdapter) {
   const deps: TrainerPageDeps = {
     adapter: adapter ?? createPracticeTrainer({ timer }),
     read: (file) => readSplatInputs(file),
-    plan: windowPlanner(),
+    plan: windowPlanner(SHORT_PIECES),
+    stepGain: () => 2.5,
     line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
     write: vi.fn(() => Promise.resolve()),
     download: vi.fn(() => Promise.resolve(true)),
@@ -171,6 +183,98 @@ describe("reading", () => {
   });
 });
 
+// Why: the store hands the trainer what the state decided. A second try that
+// got the same memory, or a retry without its time, would fail as before; and
+// a splat left over from a failed try would be saved as if it were whole.
+describe("a piece that fails", () => {
+  function scripted() {
+    const requests: TrainRequest[] = [];
+    const ends: Partial<WindowTrainResult>[] = [];
+    const adapter: TrainerAdapter = {
+      kind: "gpu",
+      probe: () => Promise.resolve({ kind: "ready" }),
+      judge: (_r, result) => judgeGpuRun(result, TRAINER_DEFAULTS),
+      trainWindow: (request) => {
+        requests.push(request);
+        const n = String(requests.length);
+        return Promise.resolve({
+          outcome: "finished",
+          metrics: { atCameraDb: 30, heldOutDb: 22, photosUsed: 9 },
+          trainingS: 10,
+          ply: new Blob([`try ${n}`]),
+          ...ends.shift(),
+        });
+      },
+    };
+    return { requests, ends, adapter };
+  }
+  const asked = (r: TrainRequest) => [
+    r.window.id,
+    r.attempt,
+    r.timeScale,
+    r.lessMemory ?? false,
+  ];
+  const LOST = { outcome: "gpu-lost", metrics: null, ply: null } as const;
+
+  it("reaches the trainer again with less memory, and later with twice the time", async () => {
+    const { requests, ends, adapter } = scripted();
+    // The time limit left nothing of the second try.
+    ends.push(LOST, { outcome: "deadline", ply: null });
+    const h = await atCensus({}, adapter);
+    h.c.store.dispatch(A.trainingStarted());
+    await h.settled();
+    expect(requests.map(asked)).toEqual([
+      ["w0", 1, 1, false],
+      ["w0", 2, 1, true],
+      ["w1", 1, 1, false],
+    ]);
+    expect([...h.c.sides.splats.keys()]).toEqual(["w1"]);
+    expect(h.c.sides.previews.has("w0")).toBe(false);
+    h.c.store.dispatch(A.missingAsked());
+    await h.settled();
+    expect(requests.slice(3).map(asked)).toEqual([["w0", 3, 2, true]]);
+    expect([...h.c.sides.splats.keys()].sort()).toEqual(["w0", "w1"]);
+  });
+
+  // Why: a slow phone worked twenty minutes for this splat, and a second try
+  // with the same time ends at the same limit.
+  it("keeps the splat a try has at its time limit, and does not try again", async () => {
+    const { requests, ends, adapter } = scripted();
+    ends.push({ outcome: "deadline" });
+    const h = await atCensus({}, adapter);
+    h.c.store.dispatch(A.trainingStarted());
+    await h.settled();
+    expect(requests.map(asked)).toEqual([
+      ["w0", 1, 1, false],
+      ["w1", 1, 1, false],
+    ]);
+    expect([...h.c.sides.splats.keys()].sort()).toEqual(["w0", "w1"]);
+    expect(h.c.store.getState().windows[0]?.outcome).toBe("deadline");
+  });
+
+  it("counts a finished try without a splat as failed", async () => {
+    const { requests, ends, adapter } = scripted();
+    ends.push({ ply: null });
+    const h = await atCensus({}, adapter);
+    h.c.store.dispatch(A.trainingStarted());
+    await h.settled();
+    expect(requests.map(asked)[1]).toEqual(["w0", 2, 1, true]);
+  });
+
+  it("says whether memory ran out, as the trainer said it", async () => {
+    const { ends, adapter } = scripted();
+    const out = { ...LOST, memoryRanOut: true } as const;
+    ends.push(out, out, LOST, LOST);
+    const h = await atCensus({}, adapter);
+    h.c.store.dispatch(A.trainingStarted());
+    await h.settled();
+    expect(h.c.store.getState().windows.map((w) => w.memoryRanOut)).toEqual([
+      true,
+      false,
+    ]);
+  });
+});
+
 describe("training", () => {
   it("trains every stretch in turn with the practice trainer", async () => {
     const { c, timer } = await atCensus();
@@ -244,7 +348,7 @@ describe("a later stretch that fails", () => {
   ])(
     "leaves the finished ones to look at and to save when it %s",
     async (_name, outcome) => {
-      const settings = phoneSettings(PHONE_VALUES);
+      const settings = phoneSettings({ ...PHONE_VALUES, metres: 30 });
       let stretch = 0;
       const spawn = (): WorkerLike => {
         const ends: TrainOutcome = stretch++ === 0 ? "finished" : outcome;
@@ -279,7 +383,10 @@ describe("a later stretch that fails", () => {
           Promise.resolve(entries.map(() => new Blob(["jpg"]))),
         spawn,
         timer: { now: () => 0 },
-        settings,
+        settings: {
+          first: settings,
+          sharper: sharperSettings("phone", settings),
+        },
       });
       const h = await atCensus({ plan: windowPlanner(settings) }, adapter);
       h.c.store.dispatch(A.trainingStarted());
@@ -291,7 +398,7 @@ describe("a later stretch that fails", () => {
         "poor",
       ]);
       expect(s.windows[1]?.judgement?.say).toContain("out of memory");
-      const shown = partsToLookAt(s, h.c.sides.splats, null);
+      const shown = partsToLookAt(s, h.c.sides, null);
       expect(await shown?.splats.get(1)?.text()).toBe("first");
       const handle = { name: "x.zip" } as FileSystemFileHandle;
       await h.c.save(Promise.resolve({ kind: "picked", handle }));
@@ -329,6 +436,8 @@ describe("a run that ends on its own", () => {
     expect(h.c.store.getState().windows[0]?.judgement?.reasons).toEqual([
       "the trainer stopped",
     ]);
+    // Tried twice, it is missing and the next one trains.
+    expect(h.c.store.getState().windows[0]?.attempt).toBe(2);
     expect(h.c.store.getState().current).toBe("w1");
     timer.advance(PRACTICE_STRETCH_MS);
     await h.settled();
@@ -420,7 +529,10 @@ describe("what a finished stretch keeps", () => {
   // drawn over it, a look of a model that no longer exists.
   it("lets go of the sharp copy when the stretch is trained again", async () => {
     const real = createPracticeTrainer({ timer: manualTimer() });
-    const once = onePicture({}, []);
+    const once = onePicture(
+      { metrics: { atCameraDb: 15, heldOutDb: 10, photosUsed: 4 } },
+      [],
+    );
     const started = new Set<number>();
     const adapter: TrainerAdapter = {
       ...real,
@@ -442,7 +554,8 @@ describe("what a finished stretch keeps", () => {
     );
     const h = await run(adapter, { keepLook });
     expect(h.c.sides.sharpLooks.has("w0")).toBe(true);
-    h.c.store.dispatch(A.trainAgainAsked({ id: "w0" }));
+    h.c.store.dispatch(A.trainAgainAsked());
+    h.c.store.dispatch(A.trainAgainConfirmed());
     await h.settled();
     expect(h.c.store.getState().windows[0]?.status).toBe("training");
     expect(h.c.sides.sharpLooks.has("w0")).toBe(false);
@@ -459,10 +572,9 @@ describe("what a finished stretch keeps", () => {
     expect(h.c.sides.sharpLooks.has("w0")).toBe(false);
   });
 
-  // Why: a failed stretch said only "Training stopped with an error";
-  // it now says why, and a cause training again cannot fix does not
-  // offer it.
-  it("says why a stretch failed and whether training again can help", async () => {
+  // Why: a failed stretch once said only "Training stopped with an error".
+  // It says why, and a cause no second try can change gets none by itself.
+  it("says why a stretch failed, and tries once where a second try cannot help", async () => {
     const detail =
       "The splat trainer library could not be downloaded (blocked).";
     const h = await run(
@@ -475,8 +587,7 @@ describe("what a finished stretch keeps", () => {
     const w = h.c.store.getState().windows[0];
     expect(w?.judgement?.say).toContain(detail);
     expect(w?.judgement?.retryHelps).toBe(false);
-    h.c.store.dispatch(A.trainAgainAsked({ id: "w0" }));
-    expect(h.c.store.getState().windows[0]?.attempt).toBe(1);
+    expect(w?.attempt).toBe(1);
   });
 });
 
@@ -516,7 +627,7 @@ describe("saving", () => {
     await h.c.save(Promise.resolve({ kind: "picked", handle }));
     expect(h.c.store.getState().save).toMatchObject({
       status: "saved",
-      savedCount: WINDOWS,
+      download: false,
     });
     const write = h.deps.write as ReturnType<typeof vi.fn>;
     expect(write).toHaveBeenCalledTimes(1);
@@ -549,7 +660,10 @@ describe("saving", () => {
       expect.any(Blob),
       "synthetic-recording-splat.zip",
     );
-    expect(h.c.store.getState().save.status).toBe("saved");
+    expect(h.c.store.getState().save).toMatchObject({
+      status: "saved",
+      download: true,
+    });
     // The same run saved again, its download cancelled this time.
     (h.deps.download as ReturnType<typeof vi.fn>).mockResolvedValueOnce(false);
     await h.c.save(Promise.resolve({ kind: "unavailable" }));

@@ -204,6 +204,39 @@ describe("a scene out of a file", () => {
     });
   });
 
+  // Why this test matters: a file is the only copy of a play there is. Words of
+  // somebody who was taken out, or that are not used yet, are easily thought
+  // of as rests.
+  it("has its text, also what nobody says and what waits", async () => {
+    const from = await openLast(theaterBed().page());
+    const lines = [
+      { id: "1", actorId: "king", text: "Who?", note: "low", pauseS: 2 },
+      { id: "2", actorId: "bob", text: "Me.", to: "king" },
+    ];
+    const bob = { actorId: "bob", name: "Bob", libraryId: "none:name" };
+    const scene: TheaterScene = {
+      ...{ ...from.scene, parts: [{ lines }], typed: "Zed: Not yet.\n\nEnd" },
+      removed: [{ ...bob, place: 3 }],
+    };
+    await from.saveScene(scene);
+    const { blob } = await exportScene(from, scene, "", NOW);
+    const elsewhere = theaterBed().page();
+    const id = idOf(await elsewhere.store.importFile(blob));
+    const copy = await opened(elsewhere.store.open(id));
+    const { parts, typed, removed } = copy.scene;
+    expect({ parts, typed, removed }).toEqual({
+      ...{ parts: scene.parts, typed: scene.typed, removed: scene.removed },
+    });
+    // What waits alone is a play as well.
+    const alone = { ...NEW_SCENE, typed: "Zed: Not yet." };
+    await from.saveScene(alone);
+    const only = await exportScene(from, alone, "", NOW);
+    const second = idOf(await elsewhere.store.importFile(only.blob));
+    expect((await opened(elsewhere.store.open(second))).scene.typed).toBe(
+      alone.typed,
+    );
+  });
+
   // Why this test matters: a real voice is thousands of bytes with any value,
   // and a real movement is no straight line.
   it("has the voice and the movement byte for byte", async () => {
@@ -332,6 +365,29 @@ describe("the pictures of a file", () => {
     expect((await scene.read("0abc"))?.isWhole).toBe(true);
     return { outcome, page, scene };
   }
+
+  // Why this test matters: a back that is lost on the way to another phone, or
+  // in a copy of a copy, takes the whole drawing with it: the file has one
+  // picture more than the play says.
+  it("bring the back of a figure along, through one file after another", async () => {
+    const figure = { ...figureOf("ada"), hasBack: true };
+    const picture = await bytes(pngBlob(80, 40));
+    const play = { ...drawn(["ada"]), version: 5, figures: [figure] };
+    const first = await takenWith({ "figure-ada.png": picture }, play);
+    const { blob } = await exportScene(first.scene, first.scene.scene, "", NOW);
+    const { outcome, page } = await outcomeOf(blob);
+    expect(outcome).toMatchObject({ is: "imported", skipped: 0 });
+    const second = await opened(page.store.open(idOf(outcome)));
+    for (const [on, scene] of [
+      [first.page, first.scene],
+      [page, second],
+    ] as const) {
+      expect(scene.scene.figures).toEqual([figure]);
+      expect(await bytes((await scene.readPicture("ada"))!)).toEqual(picture);
+      const file = await on.files.read(`${scene.sceneId}/play.json`);
+      expect(JSON.parse(await file!.text())).toMatchObject({ version: 5 });
+    }
+  });
 
   it.each<[string, () => Promise<Record<string, Uint8Array>>]>([
     ["missing", () => Promise.resolve({})],
@@ -503,7 +559,7 @@ describe("a scene out of a file, on a phone with one of a later version", () => 
     const { bed, from, blob } = await exported();
     // The same moment, so it is the newest and older than what comes in.
     const later = `${from.split("-")[0]}-zzzz`;
-    await bed.disk.write(`${later}/play.json`, '{"version":4}');
+    await bed.disk.write(`${later}/play.json`, '{"version":99}');
     if (note !== null) await bed.disk.write(note, later);
     const page = bed.page();
     expect((await openLast(page)).sceneId).toBe(from);
@@ -748,7 +804,7 @@ describe("a file that is refused", () => {
     ],
     [
       "a play of a later version",
-      { "play.json": { version: 4 } },
+      { "play.json": { version: 99 } },
       { because: "newer" },
     ],
     [
@@ -918,8 +974,11 @@ describe("a file that is refused", () => {
     const empty = { ...PLAY, cast, takes: [], clips: [] };
     const alone = (play: object): Blob =>
       rawZip([{ name: "play.json", data: encode(play) }]);
-    const { outcome } = await outcomeOf(alone(empty));
-    expect(outcome).toEqual({ is: "refused", because: "nothing in it" });
+    // A stage that was emptied is none that the list shows, either.
+    for (const play of [empty, { ...empty, cast: [] }]) {
+      const { outcome } = await outcomeOf(alone(play));
+      expect(outcome).toEqual({ is: "refused", because: "nothing in it" });
+    }
     const bin = { ...withClip({ status: "deleted" }), cast };
     expect((await outcomeOf(alone(bin))).outcome).toEqual({
       is: "refused",

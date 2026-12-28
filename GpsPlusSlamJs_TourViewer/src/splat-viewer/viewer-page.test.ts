@@ -165,6 +165,32 @@ describe("a file that is opened", () => {
     expect(log.text()).not.toContain("walk-splat");
   });
 
+  // Why: a visitor made one splat of one walk; "stretch 1 of 1" names a part
+  // of something they never saw parts of.
+  it("never says stretch when the walk is one piece", async () => {
+    for (const line of [LINE, null]) {
+      const { root, q, choose, phase } = setup();
+      choose(await tinyPackage([PLY], "gpu", line));
+      await phase("view");
+      expect(q("#here").textContent).toBe("Your walk: sharp");
+      q("#here").click();
+      await vi.waitFor(() =>
+        expect(q("#card-title").textContent).toBe("Your walk: 0 to 30 m"),
+      );
+      expect(q("#card-long").textContent).toBe("Your walk turned out well.");
+      const heard = [...root.querySelectorAll("*")].flatMap((e) =>
+        [...e.attributes]
+          .filter((a) => a.name.startsWith("aria-"))
+          .map((a) => a.value),
+      );
+      expect(`${root.textContent ?? ""} ${heard.join(" ")}`).not.toMatch(
+        /stretch/i,
+      );
+      mounted?.dispose();
+      mounted = null;
+    }
+  });
+
   it("says why it is only looked at when it has no line", async () => {
     const { q, choose, phase } = setup();
     choose(await tinyPackage([PLY, PLY]));

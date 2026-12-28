@@ -38,7 +38,8 @@ import { featureKey } from "../model/osm-feature.js";
 import { toGeometry } from "../model/osm-geometry.js";
 import type { OsmGeometry } from "../model/osm-geometry.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
-import { ENU_METRES_PER_DEG_LAT, ringToEnu } from "./enu.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
+import { ringToEnu } from "./enu.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { containsPoint } from "../spatial/point-in-ring.js";
 import { buildHostGrid } from "./host-grid.js";
@@ -670,8 +671,8 @@ function metresFromLatLng(
   parts: readonly PlanarFootprint[],
 ): (p: PlanarPoint) => PlanarPoint {
   const lat = parts[0]?.polygons[0]?.[0]?.[0]?.y ?? 0;
-  const perLng = ENU_METRES_PER_DEG_LAT * Math.cos((lat * Math.PI) / 180);
-  return (p) => ({ x: p.x * perLng, y: p.y * ENU_METRES_PER_DEG_LAT });
+  const { north, east } = metresPerDegreeAt(lat);
+  return (p) => ({ x: p.x * east, y: p.y * north });
 }
 
 /** Splits the buildable features into outlines and parts, in lat/lng. */

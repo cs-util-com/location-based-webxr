@@ -23,7 +23,10 @@ load, `dock-place.ts` holds the panels' place.
   nothing kept) is where the layout is kept per form factor
   (`dock-save.ts`). A mount that throws half-way (the library's error is
   thrown on) leaves the page as it was: the moved elements home, its
-  element, class and listeners gone, nothing kept.
+  element, class and listeners gone, nothing kept. When it throws after a
+  kept layout was loaded, that layout is forgotten, so the next mount docks
+  with the default; when it throws before, or with the default, what is
+  kept stays.
 - `DockHost`:
   - `restored()` - whether the layout came from a kept one rather than the
     default (the shell then takes its folds into the store).
@@ -109,6 +112,10 @@ load, `dock-place.ts` holds the panels' place.
     What stands outside a scroller at the panel's foot (the list's
     selection bar and its foot) stays under the keyboard while it is up:
     the trade for the head in reach.
+  - `forget()` - the page could not be set up with this layout (a step of
+    the shell's after the mount threw): the kept layout it came from is
+    forgotten, and no change of this one, waiting or later, is kept. With
+    the default laid out nothing is removed from the storage.
   - `dispose()` - every adopted element still in the layout back at its
     old place (parent and next sibling), the layout removed, `docked`
     taken off. A part removed meanwhile by the code that made it (the 3D view's canvas,
@@ -128,8 +135,13 @@ load, `dock-place.ts` holds the panels' place.
   window has taken another form factor, so the layout written is the one
   of before the turn. On mount the window's
   form factor's kept layout is loaded when `readSavedDock` accepts it and
-  the library loads it with every panel; otherwise the layout is cleared
-  and the default laid out, never an empty one. A resize into another
+  the library loads it with every panel and each can be set up as today's;
+  otherwise it is forgotten, the layout cleared
+  and the default laid out, never an empty one.
+  A later step that throws cannot be traced to a cause, so any failure
+  between the load and the end of the mount counts against the kept
+  layout: an arrangement lost costs less than a page that fails on every
+  reload. A resize into another
   form factor clears the layout and lays out that form factor's kept one
   (or the default), refolding its kept folds; then the list's and the
   details' groups take the folds they had before the turn
@@ -289,7 +301,9 @@ dock.dispose();
 - `dock-host.test.ts` (jsdom, the real library, one of its calls made to
   throw): a mount that throws at four points leaves the page's markup as it
   was, no listener and nothing kept; `dispose` puts the page back and keeps
-  a pending change. `rest`: the rail and back, the creator's own fold and
+  a pending change. A kept layout is forgotten when a step after its load
+  throws (five places, the refold among them) and by `forget`, and stays
+  when the mount throws before the load. `rest`: the rail and back, the creator's own fold and
   the files in front left alone, never the list's group, a kept layout, a
   turn of the window, a keyboard over the details and over the list, files
   docked below them, a phone's group folded by hand, the long text's writer, the width after a resize, and the list's width when

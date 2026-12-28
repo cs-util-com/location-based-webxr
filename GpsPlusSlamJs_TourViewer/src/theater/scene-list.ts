@@ -104,8 +104,13 @@ const inSilence = (): void => undefined;
 
 /** Whether it has a script, or others play in it than in a new scene. Where
  *  nobody plays, nobody would miss it. */
-export const hasCastOrScript = ({ actors, parts }: TheaterScene): boolean =>
+export const hasCastOrScript = ({
+  actors,
+  parts,
+  typed,
+}: TheaterScene): boolean =>
   parts !== undefined ||
+  typed !== undefined ||
   (actors.length > 0 &&
     (actors.length !== NEW_SCENE.actors.length ||
       NEW_SCENE.actors.some((one, i) =>

@@ -25,21 +25,22 @@ import type {
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { closePicture, type KeptLook } from "./kept-look.js";
 import { buildPackage, packageFileName } from "./save-package.js";
+import { isFinished, leavesSplat, sharperSeconds } from "./sharper-version.js";
 import {
   failedJudgement,
   type TrainerAdapter,
   type TrainRequest,
+  type VersionName,
   type WindowJudgement,
   type WindowTrainResult,
 } from "./trainer-adapter.js";
 import {
-  attemptTimeScale,
   currentWindow,
   initialTrainerPageState,
   trainerPageActions as A,
   trainerPageReducer,
   type TrainerPageState,
-  windowsInFile,
+  type WindowState,
 } from "./trainer-page-slice.js";
 import {
   type PlannedWindow,
@@ -52,7 +53,8 @@ export type SaveNote =
   | { readonly kind: "started" }
   /** The file is made; it is not written yet. */
   | { readonly kind: "packed"; readonly bytes: number }
-  | { readonly kind: "saved" }
+  /** With `download` it was only handed to the browser as a download. */
+  | { readonly kind: "saved"; readonly download?: true }
   | { readonly kind: "cancelled" }
   /** `names` are the file names `message` may carry. */
   | {
@@ -66,12 +68,17 @@ export interface TrainerPageDeps {
   /** A phone, tablet or headset (`trainer-device.ts`): its graphics are
    *  always built in, so nobody is warned of that or asked to accept it. */
   readonly handheld?: boolean;
+  /** The adapter lines up the photos before a sharper version. */
+  readonly linesUp?: boolean;
   /** Reads a recording, reporting entries read of the total. */
   readonly read: (
     file: Blob,
     onProgress: ReadProgress,
   ) => Promise<SplatInputsRead>;
   readonly plan: WindowPlanner;
+  /** How many times the first version's steps a sharper one of a stretch
+   *  trains (`sharper-settings.ts`). */
+  readonly stepGain: (stretch: PlannedWindow) => number;
   /** The walked line through the photos (`walked-line.ts`). */
   readonly line: (captures: SplatInputs["captures"]) => WalkedLine;
   /** Writes the saved file into a picked handle. */
@@ -89,18 +96,41 @@ export interface TrainerPageDeps {
   readonly keepLook?: (picture: CanvasImageSource) => Promise<KeptLook>;
 }
 
-/** What lives beside the store, keyed by recording or stretch id. */
-export interface TrainerSideTables {
-  readonly files: Map<string, Blob>;
-  readonly inputs: Map<string, SplatInputs>;
-  /** The planned windows of each recording, with their frame lists. */
-  readonly plans: Map<string, readonly PlannedWindow[]>;
+/** What there is of one version of each stretch, keyed by stretch id. */
+interface VersionTables {
   /** The newest picture of each stretch's current attempt. */
   readonly previews: Map<string, CanvasImageSource>;
   /** A finished stretch's look encoded at the loupe's size, decoded only
    *  while the loupe shows it. */
   readonly sharpLooks: Map<string, Blob>;
   readonly splats: Map<string, Blob>;
+}
+
+/** What lives beside the store, keyed by recording or stretch id: of each
+ *  stretch the first version's tables, and the sharper one's apart. A run
+ *  is given the tables of its own version alone. */
+export interface TrainerSideTables extends VersionTables {
+  readonly files: Map<string, Blob>;
+  readonly inputs: Map<string, SplatInputs>;
+  /** The planned windows of each recording, with their frame lists. */
+  readonly plans: Map<string, readonly PlannedWindow[]>;
+  readonly sharper: VersionTables;
+}
+
+const versionTables = (): VersionTables => ({
+  previews: new Map(),
+  sharpLooks: new Map(),
+  splats: new Map(),
+});
+
+/** The run the state wants now: a first version's or a sharper one's. */
+interface WantedRun {
+  /** Different for every run, so that a changed one is seen. */
+  readonly key: string;
+  readonly window: WindowState;
+  readonly version: VersionName;
+  /** The state's count of sharper runs. */
+  readonly run: number;
 }
 
 /** What a failed save says of the file the person picked: the browser
@@ -112,45 +142,98 @@ const unwrittenPick = (name: string): string =>
 const errorText = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
 
-const runKeyOf = (s: TrainerPageState): string | null => {
-  const w = currentWindow(s);
-  return w === undefined ? null : `${w.id}#${w.attempt}`;
-};
+function wantedRun(s: TrainerPageState): WantedRun | null {
+  const { current, run } = s.sharpen;
+  const first = currentWindow(s);
+  if (first !== undefined) {
+    const key = `${first.id}#${String(first.attempt)}`;
+    return { key, window: first, version: "first", run };
+  }
+  const window = s.windows.find((w) => w.id === current);
+  return window === undefined
+    ? null
+    : {
+        key: `${window.id} sharper#${String(run)}`,
+        window,
+        version: "sharper",
+        run,
+      };
+}
+
+const runKeyOf = (s: TrainerPageState): string | null =>
+  wantedRun(s)?.key ?? null;
+
+/** `result` as it is judged: a cancel nobody asked for (a trainer that gave
+ *  up), and a run without a splat, are failures. A run the time limit ended
+ *  keeps what it has; a failed one leaves nothing. */
+function asJudged(
+  result: WindowTrainResult,
+  needsSplat: boolean,
+): WindowTrainResult {
+  if (result.outcome === "cancelled")
+    return { ...result, outcome: "failed", ply: null };
+  if (!leavesSplat(result.outcome)) return { ...result, ply: null };
+  if (!needsSplat || result.ply !== null) return result;
+  const detail =
+    result.outcome === "deadline"
+      ? "It ran out of time before there was a splat."
+      : "It gave no splat.";
+  return { ...result, outcome: "failed", detail };
+}
 
 export function createTrainerPageStore(deps: TrainerPageDeps) {
   const listener = createListenerMiddleware<TrainerPageState>();
   const store = configureStore({
     reducer: trainerPageReducer,
-    preloadedState: initialTrainerPageState(deps.adapter.kind),
+    preloadedState: initialTrainerPageState(
+      deps.adapter.kind,
+      deps.linesUp === true,
+    ),
     middleware: (getDefault) => getDefault().prepend(listener.middleware),
   });
   const sides: TrainerSideTables = {
     files: new Map(),
     inputs: new Map(),
     plans: new Map(),
-    previews: new Map(),
-    sharpLooks: new Map(),
-    splats: new Map(),
+    ...versionTables(),
+    sharper: versionTables(),
   };
   let job: { key: string; ctrl: AbortController } | null = null;
 
   /** A new look for a stretch; the look it replaces is closed, and a
    *  sharp copy kept of an earlier attempt is let go. */
-  function setPreview(id: string, picture: CanvasImageSource): void {
-    const old = sides.previews.get(id);
+  function setPreview(
+    of: VersionTables,
+    id: string,
+    picture: CanvasImageSource,
+  ): void {
+    const old = of.previews.get(id);
     if (old !== picture) closePicture(old);
-    sides.previews.set(id, picture);
-    sides.sharpLooks.delete(id);
+    of.previews.set(id, picture);
+    of.sharpLooks.delete(id);
   }
 
-  function dropPreview(id: string): void {
-    closePicture(sides.previews.get(id));
-    sides.previews.delete(id);
-    sides.sharpLooks.delete(id);
+  function dropPreview(of: VersionTables, id: string): void {
+    closePicture(of.previews.get(id));
+    of.previews.delete(id);
+    of.sharpLooks.delete(id);
   }
 
   function dropAllPreviews(): void {
-    for (const id of [...sides.previews.keys()]) dropPreview(id);
+    for (const of of [sides, sides.sharper]) {
+      for (const id of [...of.previews.keys()]) dropPreview(of, id);
+    }
+  }
+
+  /** Lets go of what a sharper version left that is not there to choose:
+   *  not begun, stopped or failed. */
+  function dropUnfinishedSharper(windows: readonly WindowState[]): void {
+    for (const w of windows) {
+      const status = w.sharper?.status;
+      if (status === "ready" || status === "training") continue;
+      dropPreview(sides.sharper, w.id);
+      sides.sharper.splats.delete(w.id);
+    }
   }
 
   /**
@@ -159,8 +242,11 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
    * cannot be kept is let go. A look replaced or dropped meanwhile is
    * left alone, and the copy made of it closed.
    */
-  async function keepSmallPreview(id: string): Promise<void> {
-    const big = sides.previews.get(id);
+  async function keepSmallPreview(
+    of: VersionTables,
+    id: string,
+  ): Promise<void> {
+    const big = of.previews.get(id);
     if (big === undefined || deps.keepLook === undefined) return;
     let kept: KeptLook | null;
     try {
@@ -168,16 +254,16 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
     } catch {
       kept = null;
     }
-    if (sides.previews.get(id) !== big) {
+    if (of.previews.get(id) !== big) {
       if (kept !== null && kept.small !== big) closePicture(kept.small);
       return;
     }
     if (kept === null) {
-      dropPreview(id);
+      dropPreview(of, id);
       return;
     }
-    setPreview(id, kept.small);
-    if (kept.sharp !== null) sides.sharpLooks.set(id, kept.sharp);
+    setPreview(of, id, kept.small);
+    if (kept.sharp !== null) of.sharpLooks.set(id, kept.sharp);
   }
   let nextRecording = 1;
   let disposed = false;
@@ -264,7 +350,13 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
             depthSamples: c.depthSamples,
           },
           line,
-          windows: planned.map(summaryOf),
+          windows: planned.map((p) => ({
+            ...summaryOf(p),
+            stepGain: deps.stepGain(p),
+            // Its own only: a borrowed one counts where it lies.
+            holdouts: p.window.holdouts.filter((i) => p.window.core.includes(i))
+              .length,
+          })),
         }),
       );
     },
@@ -278,51 +370,65 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       sides.plans.clear();
       dropAllPreviews();
       sides.splats.clear();
+      sides.sharper.splats.clear();
     },
   });
 
-  /** Keeps exactly one job running, for the state's training stretch. */
+  /** Keeps exactly one job running, for what the state wants trained. */
   listener.startListening({
     predicate: (_action, cur, prev) => runKeyOf(cur) !== runKeyOf(prev),
     effect: (_action, api) => {
       const state = api.getState();
-      const key = runKeyOf(state);
+      const wanted = wantedRun(state);
+      const key = wanted?.key ?? null;
       if (job !== null && job.key !== key) {
         job.ctrl.abort();
         job = null;
       }
       for (const w of state.windows) {
-        if (w.status === "stopped" || w.status === "queued") dropPreview(w.id);
+        if (w.status === "stopped" || w.status === "queued")
+          dropPreview(sides, w.id);
+        // Its splat went with the yes to training it again.
+        if (!isFinished(w)) sides.splats.delete(w.id);
       }
-      const w = currentWindow(state);
+      dropUnfinishedSharper(state.windows);
       const recording = state.recording;
-      if (key === null || w === undefined || recording === null || job !== null)
-        return;
+      if (wanted === null || recording === null || job !== null) return;
+      const { window: w, version } = wanted;
       const inputs = sides.inputs.get(recording.id);
       const planned = sides.plans.get(recording.id)?.find((p) => p.id === w.id);
       const file = sides.files.get(recording.id);
       if (inputs === undefined || planned === undefined || file === undefined)
         return;
       const ctrl = new AbortController();
-      job = { key, ctrl };
-      dropPreview(w.id);
+      job = { key: wanted.key, ctrl };
+      dropPreview(version === "sharper" ? sides.sharper : sides, w.id);
+      const less =
+        version === "sharper" ? w.sharper?.lessMemory === true : w.lessMemory;
       const request: TrainRequest = {
         window: planned,
         attempt: w.attempt,
-        timeScale: attemptTimeScale(w.attempt),
+        timeScale: w.timeScale,
+        ...(less ? { lessMemory: true as const } : {}),
+        version,
+        stepGain: version === "sharper" ? w.stepGain : 1,
+        expectedS: version === "sharper" ? sharperSeconds(w) : null,
         inputs,
         recording: file,
       };
-      void runJob(request, ctrl);
+      void runJob(request, wanted.run, ctrl);
     },
   });
 
   async function runJob(
     request: TrainRequest,
+    run: number,
     ctrl: AbortController,
   ): Promise<void> {
     const { id } = request.window;
-    const attempt = request.attempt;
+    const { attempt } = request;
+    const sharper = request.version === "sharper";
+    const tables: VersionTables = sharper ? sides.sharper : sides;
     const live = (): boolean => !ctrl.signal.aborted && !disposed;
     let result: WindowTrainResult;
     try {
@@ -330,15 +436,20 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
         request,
         {
           onProgress: (p) => {
-            if (live()) store.dispatch(A.progressed({ id, attempt, ...p }));
+            if (!live()) return;
+            store.dispatch(
+              sharper
+                ? A.sharperProgressed({ id, run, ...p })
+                : A.progressed({ id, attempt, ...p }),
+            );
           },
           onPreview: (picture) => {
             if (!live()) {
               closePicture(picture);
               return;
             }
-            setPreview(id, picture);
-            store.dispatch(A.previewed({ id, attempt }));
+            setPreview(tables, id, picture);
+            if (!sharper) store.dispatch(A.previewed({ id, attempt }));
           },
         },
         ctrl.signal,
@@ -353,14 +464,12 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       };
     }
     if (!live()) return;
-    await keepSmallPreview(id);
+    // The practice trainer makes no splats.
+    result = asJudged(result, deps.adapter.kind === "gpu");
+    if (leavesSplat(result.outcome)) await keepSmallPreview(tables, id);
+    else dropPreview(tables, id);
     if (!live()) return;
     if (job?.ctrl === ctrl) job = null;
-    // A cancel nobody asked for (the signal was not aborted) is a trainer
-    // that gave up: judged like a failure, so the run goes on.
-    if (result.outcome === "cancelled") {
-      result = { ...result, outcome: "failed", ply: null };
-    }
     let judgement: WindowJudgement;
     try {
       judgement =
@@ -370,17 +479,19 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
     } catch (err) {
       judgement = failedJudgement({ detail: errorText(err) });
     }
-    if (result.ply !== null) sides.splats.set(id, result.ply);
-    else sides.splats.delete(id);
+    if (result.ply !== null) tables.splats.set(id, result.ply);
+    else tables.splats.delete(id);
+    const { outcome, metrics, trainingS, timing } = result;
+    const ended = { id, outcome, metrics, judgement, trainingS };
     store.dispatch(
-      A.windowFinished({
-        id,
-        attempt,
-        outcome: result.outcome,
-        metrics: result.metrics,
-        judgement,
-        trainingS: result.trainingS,
-      }),
+      sharper
+        ? A.sharperFinished({ ...ended, run })
+        : A.windowFinished({
+            ...ended,
+            attempt,
+            ...(timing === undefined ? {} : { timing }),
+            ...(result.memoryRanOut === true ? { memoryRanOut: true } : {}),
+          }),
     );
   }
 
@@ -416,18 +527,19 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       deps.onSave?.({ kind: "cancelled" });
     };
     try {
-      const blob = await buildPackage(state, sides.splats);
+      const blob = await buildPackage(state, sides);
       deps.onSave?.({ kind: "packed", bytes: blob.size });
       const picked = await pick;
       if (picked.kind === "cancelled") return cancelled();
+      const download = picked.kind !== "picked";
       if (picked.kind === "picked") {
         names.push(picked.handle.name);
         await deps.write(picked.handle, blob);
       } else if (!(await deps.download(blob, name))) {
         return cancelled();
       }
-      store.dispatch(A.saveSucceeded({ count: windowsInFile(state).length }));
-      deps.onSave?.({ kind: "saved" });
+      store.dispatch(A.saveSucceeded({ download }));
+      deps.onSave?.({ kind: "saved", ...(download ? { download } : {}) });
     } catch (err) {
       const message = errorText(err);
       deps.onSave?.({ kind: "failed", message, names });

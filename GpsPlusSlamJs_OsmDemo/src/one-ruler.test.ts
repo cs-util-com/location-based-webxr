@@ -9,12 +9,12 @@ import { beforeAll, describe, expect, it } from "vitest";
  *
  * AR mode builds the city in the Osm library's local metres (`enuFrameAt`)
  * and places the phone in the AR core's (`calcRelativeCoordsInMeters`, which
- * the framework's GPS anchor uses). Until 2026-10-06 the two used different
- * metres per degree of latitude (111,320 against 110,946), so every building
- * stood 0.34 % too far north or south of the phone: 0.34 m at 100 m, 3.4 m at
- * 1 km, while a comment in `ar-fused-gps.ts` called them "the same
- * arithmetic". This compares the two conversions themselves, not their
- * constants, over origins from 70 S to 70 N and offsets up to 5 km.
+ * the framework's GPS anchor uses). Each has its own copy of the ellipsoid's
+ * metres per degree, because the Osm library does not depend on the core. If
+ * one of them changes alone, every building stands off the phone by the
+ * difference: 0.3 % is 0.3 m at 100 m and 3 m at 1 km, and nothing else shows
+ * it. This compares the two conversions themselves, not their constants, over
+ * origins from 70 S to 70 N and offsets up to 5 km.
  */
 describe("the Osm library's ENU frame and the AR core's conversion", () => {
   beforeAll(() => {

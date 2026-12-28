@@ -218,12 +218,12 @@ describe("wireObjectEditing report", () => {
       geo: { lat: 47.5, lon: 8.7, alt: 400, headingDeg: 0 },
     };
     ctx.tourDocument.open(tourOf([text, pin("gate", "Gate")]));
-    const writes: (() => void)[] = [];
+    const writes: ((ok?: boolean) => void)[] = [];
     if (slow) {
       const write = () =>
         new Promise<boolean>((resolve) => {
-          writes.push(() => {
-            resolve(true);
+          writes.push((ok = true) => {
+            resolve(ok);
           });
         });
       ctx.tourDocument.follow({
@@ -269,6 +269,11 @@ describe("wireObjectEditing report", () => {
       models,
       note: () => models.at(-1)!.note,
       handlers: (): ObjectListHandlers => handlers!,
+      /** Land the draft write issued as the `index`th, or refuse it. */
+      landOne: async (index: number, ok: boolean): Promise<void> => {
+        writes[index]!(ok);
+        await ticks();
+      },
       /** Land every draft write issued so far, and what follows it. */
       land: async (): Promise<void> => {
         for (let round = 0; round < 3; round += 1) {
@@ -300,6 +305,33 @@ describe("wireObjectEditing report", () => {
       note: '"Gate" is not shown in AR: it could not be drawn.',
       undo: false,
     });
+  });
+
+  // Why this test matters: on the page the note's Undo is the only way back
+  // from a delete. An older action's failed backup is said over the delete's
+  // note, but the delete is still the tour's last step.
+  it("keeps a delete's Undo beside an older action's failed backup, for as long as the delete is the last step", async () => {
+    const h = reportHarness(true);
+    h.handlers().editText("gate", "Mill");
+    h.handlers().remove("door");
+    await h.landOne(1, true);
+    expect(h.models.at(-1)).toMatchObject({ undo: true });
+    await h.landOne(0, false);
+    const failed = h.models.at(-1)!;
+    expect(failed.note).toMatch(
+      /^Changed to "Mill", but this device could not/,
+    );
+    expect(failed.undo).toBe(true);
+    h.fireLive();
+    expect(h.models.at(-1)).toEqual({ note: failed.note, undo: false });
+
+    const late = reportHarness(true);
+    late.handlers().editText("gate", "Mill");
+    late.handlers().remove("door");
+    await late.landOne(1, true);
+    late.ctx.tourDocument.rename("Another name");
+    await late.landOne(0, false);
+    expect(late.models.at(-1)).toEqual({ note: failed.note, undo: false });
   });
 
   // Why this test matters: a report waits through later outcomes too (an

@@ -7,8 +7,8 @@
 
 export type { EnuFrame, EnuPoint } from "./enu.js";
 export {
-  ENU_METRES_PER_DEG_LAT,
-  ENU_METRES_PER_DEG_LNG_EQUATOR,
+  NOMINAL_METRES_PER_DEG_LAT,
+  NOMINAL_METRES_PER_DEG_LNG_EQUATOR,
   enuFrameAt,
   isCounterClockwise,
   ringToEnu,
@@ -44,6 +44,8 @@ export {
 
 export {
   bridgeWaysBeyond,
+  streetsBeyond,
+  streetsOf,
   waysAtBridges,
   withBridgeDecks,
 } from "./bridge-decks.js";

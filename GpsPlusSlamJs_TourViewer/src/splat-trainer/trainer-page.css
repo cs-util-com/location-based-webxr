@@ -315,6 +315,10 @@
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
+      /* One picture and its words: wider, the picture would push the buttons
+         off the screen. */
+      max-width: 560px;
+      margin: 0 auto;
     }
 
     /* Header */
@@ -344,19 +348,17 @@
     .main {
       flex: 1;
       width: 100%;
-      max-width: 1440px;
-      margin: 0 auto;
       padding: 0 var(--space-5) var(--space-4);
       display: flex;
       flex-direction: column;
       gap: var(--space-3);
     }
 
-    /* Start: empty contact sheet as the drop area */
+    /* Start: the drop area */
     .drop {
       position: relative;
       flex: 1;
-      min-height: 520px;
+      min-height: 420px;
       border-radius: var(--radius);
       border: 2px dashed var(--print-edge);
       display: grid;
@@ -366,21 +368,6 @@
     }
     .drop[data-over="true"] {
       border-color: var(--accent);
-    }
-    .drop-sheet {
-      position: absolute;
-      inset: var(--space-5);
-      display: grid;
-      align-content: center;
-      grid-template-columns: repeat(4, 1fr);
-      gap: var(--space-4);
-      opacity: 0.55;
-    }
-    .drop-sheet span {
-      aspect-ratio: 16 / 10;
-      background: var(--print-paper);
-      border-radius: 6px;
-      box-shadow: var(--raise);
     }
     .drop-card {
       position: relative;
@@ -427,7 +414,6 @@
       display: flex;
       flex-direction: column;
       gap: var(--space-3);
-      max-width: 760px;
     }
     .census-card,
     .warn-card {
@@ -468,47 +454,90 @@
       padding-left: 1.4em;
     }
 
-    .banner {
-      align-self: flex-start;
-      background: var(--surface);
-      box-shadow: var(--carve);
-      border-radius: var(--radius-pill);
-      padding: var(--space-1) var(--space-4);
-      font-size: var(--size-body);
+    /* Keep the page open: a phone beside the sentence */
+    .screen {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-2);
+    }
+    .screen .icon {
+      width: 16px;
+      height: 16px;
+      margin-top: 1px;
     }
 
-    /* Contact sheet */
-    .sheet {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* The walked line, seen from above */
+    .way {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 96px;
+      fill: none;
+      stroke: var(--print-edge);
+      stroke-width: 5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      overflow: visible;
+    }
+    .way-ok {
+      stroke: var(--good);
+    }
+    .way-now {
+      stroke: var(--accent);
+    }
+    .way-lost {
+      stroke-dasharray: 0.1 10;
+    }
+    .way circle {
+      fill: var(--ink);
+      stroke: none;
+    }
+    .way-box {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .result {
+      display: flex;
+      flex-direction: column;
       gap: var(--space-4);
-      align-items: start;
     }
-    .sheet[data-dim="true"] .print {
-      opacity: 0.55;
+    .missing {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-2);
     }
-    @media (max-width: 1100px) {
-      .sheet {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
+    .missing .btn {
+      min-height: var(--tap);
     }
-    @media (max-width: 760px) {
-      .sheet {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-    /* Two prints side by side leave no room for their captions here */
-    @media (max-width: 560px) {
-      .sheet {
-        grid-template-columns: minmax(0, 1fr);
-      }
+    .btn--wide {
+      width: 100%;
+      min-height: 52px;
     }
 
+    /* What the page offers once the run is done, and a run that is over */
+    .next,
+    .halt {
+      background: var(--surface-read);
+      border-radius: var(--radius);
+      box-shadow: var(--raise);
+      padding: var(--space-4) var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    .next-head {
+      font-size: 20px;
+      line-height: 1.25;
+    }
+
+    /* The picture */
     .print {
       display: flex;
       flex-direction: column;
       gap: var(--space-2);
-      transition: opacity var(--t-state);
     }
     .print-frame {
       position: relative;
@@ -537,12 +566,6 @@
       border-radius: 2px;
       transition: opacity var(--t-enter) var(--ease-out);
     }
-    .print[data-status="waiting"] .print-frame {
-      cursor: default;
-    }
-    .print[data-status="waiting"] canvas {
-      opacity: 0;
-    }
     .print-empty {
       position: absolute;
       inset: 0;
@@ -553,12 +576,8 @@
       text-transform: uppercase;
       letter-spacing: var(--tracking-ui);
     }
-    .print:not([data-status="waiting"]) .print-empty {
-      display: none;
-    }
-
     /* Developing: a safelight glow and a live line on the print */
-    .print[data-status="training"] .print-frame {
+    .print[data-live] .print-frame {
       box-shadow:
         0 0 0 2px var(--accent),
         0 0 26px var(--safelight),
@@ -570,20 +589,19 @@
       right: 6px;
       bottom: 6px;
       display: flex;
-      justify-content: space-between;
       align-items: center;
       gap: var(--space-2);
-      padding: 18px var(--space-2) var(--space-1);
-      background: linear-gradient(transparent, rgb(0 0 0 / 0.62));
+      padding: 22px 10px 7px;
+      background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
       color: #fff;
       font-size: var(--size-hint);
       font-variant-numeric: tabular-nums;
       border-radius: 0 0 2px 2px;
     }
-    .print:not([data-status="training"]) .print-live {
+    .print:not([data-live]) .print-live {
       display: none;
     }
-    /* A practice run draws pictures; every print says so */
+    /* A practice run draws pictures; the picture says so */
     .print-practice {
       position: absolute;
       top: 14px;
@@ -596,7 +614,7 @@
       pointer-events: none;
     }
     /* The verdict goes below that note, not under it */
-    .print:has(.print-practice) .print-mark {
+    .print:has(.print-practice:not([hidden])) .print-mark {
       top: 42px;
     }
     .print-live-dot {
@@ -605,26 +623,9 @@
       height: 7px;
       border-radius: 50%;
       background: var(--accent);
-      margin-right: var(--space-1);
+      flex: none;
       animation: splat-pulse 1.2s ease-in-out infinite;
     }
-    .print-progress {
-      position: absolute;
-      left: 6px;
-      right: 6px;
-      top: 6px;
-      height: 3px;
-      background: rgb(0 0 0 / 0.25);
-    }
-    .print-progress span {
-      display: block;
-      height: 100%;
-      background: var(--accent);
-    }
-    .print:not([data-status="training"]) .print-progress {
-      display: none;
-    }
-
     /* The verdict, written on the print like a grease-pencil mark */
     .print-mark {
       position: absolute;
@@ -654,6 +655,10 @@
     }
     .print[data-verdict="poor"] .print-mark {
       background: var(--poor);
+    }
+    .print[data-undecided] .print-mark {
+      background: var(--accent);
+      color: var(--ink-on-accent);
     }
     .print-ring {
       position: absolute;
@@ -693,98 +698,6 @@
     .print[data-verdict="poor"] .print-hatch {
       display: block;
     }
-    .print[data-flash="true"] .print-frame {
-      animation: splat-flash 0.9s ease-out 2;
-    }
-    .print[data-status="stopped"] .print-frame canvas {
-      opacity: 0.45;
-    }
-    .print-stamp {
-      position: absolute;
-      inset: 0;
-      display: none;
-      place-items: center;
-      pointer-events: none;
-    }
-    .print-stamp span {
-      background: var(--surface-read);
-      color: var(--ink);
-      padding: var(--space-1) var(--space-3);
-      border-radius: var(--radius-pill);
-      font-size: var(--size-hint);
-      box-shadow: var(--raise);
-    }
-    .print[data-status="stopped"] .print-stamp,
-    .print[data-decision="discard"] .print-stamp,
-    .print[data-status="queued"] .print-stamp {
-      display: grid;
-    }
-    .print[data-decision="discard"] .print-frame canvas {
-      opacity: 0.2;
-      filter: grayscale(1);
-    }
-
-    /* Caption under the print */
-    .print-cap {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2);
-      padding: 0 2px;
-    }
-    .print-head {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-    }
-    .print-no {
-      font-weight: var(--weight-strong);
-      text-transform: uppercase;
-      letter-spacing: var(--tracking-ui);
-      font-size: 12px;
-    }
-    .print-where {
-      color: var(--ink-dim);
-      font-size: var(--size-hint);
-      font-variant-numeric: tabular-nums;
-    }
-    .print-path {
-      margin-left: auto;
-      width: 72px;
-      height: 30px;
-      flex: none;
-      overflow: visible;
-    }
-    .print-path .walk {
-      fill: none;
-      stroke: var(--ink-dim);
-      stroke-width: 1.5;
-      opacity: 0.8;
-    }
-    .print-path .here {
-      fill: none;
-      stroke: var(--ink);
-      stroke-width: 3.5;
-      stroke-linecap: round;
-    }
-    .print[data-verdict="good"] .print-path .here {
-      stroke: var(--good);
-    }
-    .print[data-verdict="weak"] .print-path .here {
-      stroke: var(--weak);
-    }
-    .print[data-verdict="poor"] .print-path .here {
-      stroke: var(--poor);
-    }
-    .print[data-status="training"] .print-path .here {
-      stroke: var(--accent);
-    }
-    .print-say {
-      font-size: var(--size-body);
-      line-height: 1.35;
-    }
-    .print-say:empty {
-      display: none;
-    }
     .print .print-reasons {
       position: absolute;
       left: 14px;
@@ -817,7 +730,12 @@
     .print[data-verdict="weak"] .reason {
       color: #f0cf6a;
     }
-    .modal[data-verdict="poor"] .reason,
+    .loupe-word {
+      font-weight: var(--weight-strong);
+      text-transform: uppercase;
+      letter-spacing: var(--tracking-ui);
+      font-size: 12px;
+    }
     .modal[data-verdict="poor"] .reason,
     .modal[data-verdict="poor"] .loupe-word {
       color: var(--poor);
@@ -829,25 +747,6 @@
     .modal[data-verdict="good"] .loupe-word {
       color: var(--good);
     }
-    .print-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2);
-    }
-    .print-actions:empty {
-      display: none;
-    }
-    .print-look {
-      justify-self: start;
-      align-self: start;
-    }
-    .print-actions .btn--quiet {
-      min-height: 30px;
-      padding: 0;
-      margin-right: var(--space-2);
-      font-size: var(--size-body);
-    }
-
     /* Refusals */
     .refusal {
       flex: 1;
@@ -902,47 +801,34 @@
       bottom: 0;
       z-index: 2;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-4);
+      gap: var(--space-2) var(--space-4);
       min-height: var(--bar-h);
       padding: var(--space-2) var(--space-5);
       background: var(--paper);
       border-top: 1px solid var(--print-edge);
     }
-    .bar-strip {
-      flex: 0 0 260px;
-      display: flex;
-      gap: 3px;
-      height: 12px;
-    }
-    .seg {
-      position: relative;
-      height: 100%;
+    .bar-track {
+      flex: 1 1 100%;
+      height: 6px;
       border-radius: 3px;
-      background: var(--surface);
-      box-shadow: var(--carve);
+      background: var(--print-edge);
       overflow: hidden;
     }
-    .seg span {
-      position: absolute;
-      inset: 0 auto 0 0;
+    .bar-track span {
+      display: block;
+      width: 0;
+      height: 100%;
       background: var(--accent);
     }
-    .seg[data-v="good"] {
-      background: var(--good);
-    }
-    .seg[data-v="weak"] {
-      background: var(--weak);
-    }
-    .seg[data-v="poor"] {
-      background: repeating-linear-gradient(
-        135deg,
-        var(--poor) 0 4px,
-        transparent 4px 6px
-      );
-    }
-    .seg[data-v="discard"] {
-      opacity: 0.3;
+    /* Said to who cannot see it, seen by nobody */
+    .heard {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
     .bar-text {
       flex: 1;
@@ -995,12 +881,117 @@
     .modal[data-wide="true"] {
       width: min(1100px, 100%);
     }
+    .modal h2 {
+      font-size: 20px;
+      line-height: 1.25;
+    }
     .modal-actions {
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-2);
       justify-content: flex-end;
       align-items: center;
+    }
+    .modal[data-wide="compare"] {
+      width: min(720px, 100%);
+    }
+
+    /* The comparison */
+    .compare {
+      --at: 50%;
+      --shape: 1.5;
+
+      position: relative;
+      align-self: center;
+      flex: none;
+      /* As wide as fits, and never so high that the question is off screen */
+      width: min(100%, 46vh * var(--shape));
+      aspect-ratio: var(--shape);
+      overflow: hidden;
+      border-radius: 6px;
+      background: var(--print-paper);
+      box-shadow: var(--raise);
+      cursor: ew-resize;
+      touch-action: pan-y;
+      user-select: none;
+    }
+    .compare:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+    .compare canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .compare canvas[data-side="second"] {
+      clip-path: inset(0 0 0 var(--at));
+    }
+    .compare-rule {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--at);
+      width: 2px;
+      margin-left: -1px;
+      background: #fff;
+      box-shadow: 0 0 5px rgb(0 0 0 / 0.6);
+    }
+    .compare-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--tap);
+      height: var(--tap);
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: #fff;
+      color: #1b1b20;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.45);
+    }
+    .compare-knob svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentcolor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .compare-tag {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      background: rgb(12 14 20 / 0.78);
+      color: #fff;
+      font-size: var(--size-hint);
+      font-weight: var(--weight-strong);
+      pointer-events: none;
+      transition: opacity var(--t-fast);
+    }
+    .compare-tag[data-side="second"] {
+      left: auto;
+      right: 8px;
+    }
+    .compare-tag[data-faded] {
+      opacity: 0;
+    }
+    .compare-links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+    .compare-links:not(:has(a:not([hidden]))) {
+      display: none;
+    }
+    .compare-actions .btn:not(.btn--quiet) {
+      flex: 1 1 auto;
     }
     .modal-privacy {
       display: flex;
@@ -1014,19 +1005,6 @@
     .modal-privacy .icon {
       margin-top: 3px;
     }
-    .save-progress {
-      height: 6px;
-      border-radius: var(--radius-pill);
-      background: var(--surface);
-      box-shadow: var(--carve);
-      overflow: hidden;
-    }
-    .save-progress span {
-      display: block;
-      height: 100%;
-      background: var(--accent);
-      width: 0;
-    }
     .save-error {
       color: var(--poor);
     }
@@ -1035,10 +1013,6 @@
       grid-template-columns: minmax(0, 1fr) 300px;
       gap: var(--space-4);
       align-items: start;
-    }
-    .loupe .print-actions {
-      flex-direction: column;
-      align-items: stretch;
     }
     .loupe .modal-actions {
       justify-content: flex-start;
@@ -1083,32 +1057,20 @@
       .bar {
         padding: var(--space-2) var(--space-4);
       }
-      .bar-strip {
-        flex-basis: 180px;
-      }
     }
 
-    /* A phone upright, or a narrow window: the bar's strip takes a row, its
-       words and buttons the next. */
+    /* A phone upright, or a narrow window */
     @media (max-width: 700px) {
+      .census-card,
+      .next,
+      .halt {
+        padding: var(--space-4) 20px;
+      }
       .top {
         padding: var(--space-3) var(--space-4);
       }
       .top-local {
         display: none;
-      }
-      .bar {
-        flex-wrap: wrap;
-        gap: var(--space-2) var(--space-4);
-      }
-      .bar-strip {
-        flex: 1 1 100%;
-      }
-      .bar-text {
-        flex: 1 1 14rem;
-      }
-      .bar-actions {
-        flex-wrap: wrap;
       }
       .refusal {
         place-items: start center;
@@ -1154,11 +1116,6 @@
   @keyframes splat-pulse {
     50% {
       opacity: 0.25;
-    }
-  }
-  @keyframes splat-flash {
-    50% {
-      transform: scale(1.03);
     }
   }
 }

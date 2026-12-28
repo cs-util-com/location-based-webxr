@@ -10,6 +10,11 @@
  * @see trainer-adapter.ts.md
  */
 
+import type {
+  PhotoPosesLens,
+  PhotoPosesReport,
+} from "gps-plus-slam-app-framework/ar/photo-poses";
+
 import type { SplatInputs } from "./recording-reader.js";
 import type { AdapterLimits } from "./training-budget.js";
 import type { PlannedWindow } from "./window-plan.js";
@@ -24,12 +29,27 @@ export type GpuProbe =
   | { readonly kind: "no-webgpu" }
   | { readonly kind: "no-adapter"; readonly detail: string };
 
+/** The two versions of a stretch: the first, which the run makes, and the
+ *  sharper one the person may ask for afterwards. */
+export type VersionName = "first" | "sharper";
+
 export interface TrainRequest {
   readonly window: PlannedWindow;
-  /** 1 for the first try, 2 and up for "train again". */
+  /** 1 for the first try; every further one adds one. */
   readonly attempt: number;
   /** How much more time than a first try this attempt gets (2 = twice). */
   readonly timeScale: number;
+  /** The second try of a piece that failed: half the memory for the photos,
+   *  half the splats, fewer photos (`sharper-settings.ts`). */
+  readonly lessMemory?: true;
+  /** Which version of the stretch this run makes. */
+  readonly version: VersionName;
+  /** How many times the first version's steps this run trains: 1 for the
+   *  first version itself. */
+  readonly stepGain: number;
+  /** How long this run should take by what was measured on this device,
+   *  seconds; null or absent when nothing was. */
+  readonly expectedS?: number | null;
   readonly inputs: SplatInputs;
   /** The recording file the inputs were read from (its photos). */
   readonly recording: Blob;
@@ -37,10 +57,17 @@ export interface TrainRequest {
 
 /**
  * What a training stretch is doing: loading the trainer (the library and
- * the stretch's photos), preparing the graphics card (photos and seeds
- * uploaded), training, or checking the result (scoring and exporting).
+ * the stretch's photos), lining up the photos (correcting where they were
+ * taken, in a sharper version that asks for it), preparing the graphics card
+ * (photos and seeds uploaded), training, or checking the result (scoring and
+ * exporting).
  */
-export type TrainStage = "loading" | "preparing" | "training" | "checking";
+export type TrainStage =
+  "loading" | "lining-up" | "preparing" | "training" | "checking";
+
+/** The part of a run's bar that lining up the photos takes, where it is done.
+ *  PROVISIONAL: a guess at its part of the time, which differs by device. */
+export const LINE_UP_SHARE = 0.2;
 
 export interface TrainProgress {
   readonly stage: TrainStage;
@@ -60,6 +87,18 @@ export interface TrainProgress {
 export type RunNote =
   /** The stretch's photos were read from the recording. */
   | { readonly kind: "photos-read"; readonly seconds: number }
+  /** The card cannot hold every photo even at its smallest: this many are
+   *  taken instead, spread evenly. */
+  | {
+      readonly kind: "fewer-photos";
+      readonly train: number;
+      readonly heldOut: number;
+    }
+  /** The photos were lined up, or not, and the recorded positions stay. */
+  | LinedUpNote
+  /** The corrected positions of the photos are let go of again, in the
+   *  trainer's worker: it trains on the recorded ones from the start. */
+  | { readonly kind: "positions-dropped"; readonly reason: string }
   /** The trainer library was loaded. */
   | { readonly kind: "library"; readonly seconds: number }
   /** The starting points were made from depth readings and background. */
@@ -86,6 +125,42 @@ export type RunNote =
   | { readonly kind: "gpu-error"; readonly reason: string }
   /** Why the graphics card was lost, in the library's words. */
   | { readonly kind: "gpu-lost"; readonly reason: string };
+
+export interface LinedUpNote {
+  readonly kind: "lined-up";
+  /** Whether the stretch trains on corrected positions. */
+  readonly used: boolean;
+  /** Why it does not; null when it does. */
+  readonly why: string | null;
+  readonly seconds: number;
+  readonly photos: number;
+  /** Photos moved along with their neighbours only, held-out ones included. */
+  readonly carried: number;
+  /** Held-out photos that left the check for that. */
+  readonly heldOutLeft: number;
+  /** Null when there was no result to judge. */
+  readonly report: PhotoPosesReport | null;
+  /** The solved lens; null when the recorded one stays. */
+  readonly lens: PhotoPosesLens | null;
+}
+
+/** What is told of a stretch of `photos` photos that trains on the recorded
+ *  positions after all. */
+export const notLinedUp = (
+  photos: number,
+  why: string,
+  report: LinedUpNote["report"] = null,
+): { readonly said: Omit<LinedUpNote, "kind" | "seconds"> } => ({
+  said: {
+    used: false,
+    why,
+    photos,
+    carried: 0,
+    heldOutLeft: 0,
+    report,
+    lens: null,
+  },
+});
 
 interface StepsNote {
   readonly kind: "steps";
@@ -118,11 +193,22 @@ export interface WindowMetrics {
   readonly photosUsed: number;
 }
 
+/** Where a run's seconds went. */
+export interface TrainTiming {
+  /** The training steps alone, for all the steps that were planned: a run
+   *  cut off by its time limit is scaled up to them. */
+  readonly stepsS: number;
+  /** Everything else: loading, preparing, checking. */
+  readonly otherS: number;
+}
+
 export interface WindowTrainResult {
   readonly outcome: TrainOutcome;
   readonly metrics: WindowMetrics | null;
   /** Wall time the run took, seconds. */
   readonly trainingS: number;
+  /** Where the seconds went; absent when it was not measured. */
+  readonly timing?: TrainTiming;
   /** The trained splat, or null when there is none (practice, failure). */
   readonly ply: Blob | null;
   /** Why a `failed` run failed, in words; absent otherwise. */

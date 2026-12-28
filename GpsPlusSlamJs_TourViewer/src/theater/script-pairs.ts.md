@@ -24,7 +24,7 @@ Only lines of one speaker are ever paired, and each rule takes only what those b
 - Two lines of a speaker that both get quite other words get no pair: nothing says which is which.
 - A line that was taken out and another one written at its place cannot be told from one with changed words: rule 5 pairs them. Whoever has a recording compares its words.
 - `Yes, sir.` and `No, sir.` are not alike enough for rule 3, but are for rule 4.
-- Scripts without spaces (Chinese, Japanese) have a word for each sign.
+- Scripts without spaces (Chinese, Japanese) have a word for each sign, also for the long vowel mark and for a sign right behind a number or a Latin name. Otherwise one changed ending would change the only long word of the line, and a line that was moved too would lose its recording.
 - A new line is compared with at most 64 old ones, those that share its rarest words, and letters only where a gap has at most 2500 pairs. So the time does not grow with all pairs of alike lines. Only the order of rule 1 looks at all pairs, with one step for each.
 - 2000 lines against 2000 others took 17 to 353 ms on a desktop PC. The slowest were lines made only of the same few dozen words; an ordinary edit took about 80 ms.
 - The numbers 0.5, 0.3 and 64 are chosen by hand from made examples, not measured on edits of real plays.
@@ -46,5 +46,5 @@ pairsOf(
 
 ## Tests
 
-- `script-pairs.test.ts` - words before places, scripts without spaces, no place twice and one speaker for any two lists.
-- `script-ids.test.ts` - through `withIds`: each rule, any order and any signs, unlike words, the time.
+- `script-pairs.test.ts` - words before places, scripts without spaces, long vowels and numbers in them, no place twice and one speaker for any two lists.
+- `script-ids.test.ts` - through `withIds`: each rule, any order and any signs, unlike words, how few lines are compared.

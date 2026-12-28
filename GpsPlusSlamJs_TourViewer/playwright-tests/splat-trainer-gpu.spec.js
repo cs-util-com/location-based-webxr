@@ -7,7 +7,7 @@
  * `blob:` shim, that the pinned Splat.js address is the only host the
  * trainer reaches, and that the request names no page (no Referer). The
  * first test does this with a stand-in for Splat.js and runs everywhere;
- * it also holds the library back to see the first print say it is
+ * it also holds the library back to see the picture say it is
  * loading the trainer, since the page runs the GPU trainer by default,
  * and checks that the page's content security policy let it all through.
  * The second shows that policy refusing a worker's request to another
@@ -231,22 +231,21 @@ test("the GPU trainer loads Splat.js from its pinned address, sending no Referer
   await expect(page.getByText("Practice run")).toBeHidden();
   await buildRenderedWalk(page, { frames: 40, width: 320, height: 240 });
   await trainWalk(page);
-  // While the library is on its way the print says so, from the start.
-  await expect(page.locator(".print").first().locator(".live-pct")).toHaveText(
+  // While the library is on its way the picture says so, from the start.
+  await expect(page.locator('[data-ref="live"]')).toHaveText(
     "Loading the trainer",
   );
   release();
-  await expect(page.locator(".print").first()).toHaveAttribute(
-    "data-verdict",
-    "good",
-  );
+  await expect(page.locator(".print")).toHaveAttribute("data-verdict", "good");
 
   // Why: only the page's entry joins the log to the reader, the plan, the
   // worker and the storage; the unit tests see each on its own.
   const stored = await page.evaluate(() =>
     localStorage.getItem("splat-trainer.run-log"),
   );
-  expect(stored).toContain("settings: computer; steps 150 a photo");
+  expect(stored).toContain(
+    "settings: computer; steps 3000, sharper 150 a photo",
+  );
   expect(stored).toContain("zip read in");
   expect(stored).toContain("library loaded");
   expect(stored).toMatch(/stretch 1 finished: .*held out 22\.0 dB/);
@@ -271,7 +270,7 @@ test("the GPU trainer loads Splat.js from its pinned address, sending no Referer
 // Why: only the page's entry joins the finished stretches, the page's name and
 // the link. Were one of them off, the viewer would wait and then say that
 // nobody answers, and every unit test would still pass.
-test("Look at it opens a finished stretch in the viewer", async ({ page }) => {
+test("Look at it opens the walk in the viewer", async ({ page }) => {
   test.skip(process.env.SPLAT_GPU === "1", "needs the stand-in's splats");
   test.setTimeout(120_000);
   let ply = "";
@@ -303,7 +302,7 @@ test("Look at it opens a finished stretch in the viewer", async ({ page }) => {
     return btoa(String.fromCharCode(...bytes));
   });
   await trainWalk(page);
-  const link = page.locator(".print").first().getByText("Look at it");
+  const link = page.getByRole("link", { name: "Look at it" });
   await expect(link).toBeVisible();
   const [viewer] = await Promise.all([
     page.context().waitForEvent("page"),
@@ -314,7 +313,7 @@ test("Look at it opens a finished stretch in the viewer", async ({ page }) => {
     "view",
     { timeout: 60_000 },
   );
-  await expect(viewer.locator("#here")).toHaveText(/^Stretch 1 of \d+: sharp$/);
+  await expect(viewer.locator("#here")).toHaveText("Your walk: sharp");
   // On the line the trainer page recorded, not looked at from outside.
   await expect(viewer.locator("#dot")).toBeVisible();
   expect(seen.refused).toEqual([]);
@@ -404,7 +403,7 @@ test.describe("local GPU acceptance", () => {
         const trainer = gpu.createGpuTrainer({
           gpu: /** @type {any} */ (navigator).gpu,
           readPhotos: reader.readRecordingPhotos,
-          spawn: spawn.spawnTrainerWorker,
+          spawn: spawn.trainerWorkerSpawner(),
           timer: { now: () => performance.now() },
         });
         const probe = await trainer.probe();

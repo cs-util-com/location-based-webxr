@@ -72,7 +72,7 @@ function roofed(id: Site, params: RoofscapeParams): number {
 
 /**
  * Measured counts per site (Park Slope, Midtown, Meggen), rule and value.
- * What reverses a verdict: `priorMinEvidence` 2 roofs 150 of Park Slope
+ * What reverses a verdict: `priorMinEvidence` 2 roofs 149 of Park Slope
  * (the prototype report saw the same flip); `tallM` 12 roofs 11 there (the
  * prototype saw 13); `tallShareMin` 0.9 roofs 31 there; `priorRadiusM` 75
  * and `flatShareMin` 0.9 roof a few of Midtown (3 and 7). Meggen holds at
@@ -83,7 +83,7 @@ const EXPECTED: Readonly<Record<string, readonly [number, number, number]>> = {
   "priorRadiusM 75": [0, 3, 225],
   "priorRadiusM 200": [0, 0, 225],
   "priorRadiusM 500": [0, 0, 225],
-  "priorMinEvidence 2": [150, 0, 225],
+  "priorMinEvidence 2": [149, 0, 225],
   "priorMinEvidence 5": [0, 0, 225],
   "priorMinEvidence 20": [0, 0, 225],
   "flatShareMin 0.3": [0, 0, 225],

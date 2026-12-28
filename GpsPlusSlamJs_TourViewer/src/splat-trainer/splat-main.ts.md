@@ -13,9 +13,13 @@ graphics card.
   `runProfile` of the address and the device (`isHandheld`).
 - By default - the GPU trainer (`gpu-trainer.ts`): the real probe,
   photos read with `readRecordingPhotos`, one worker per stretch started
-  by `spawnTrainerWorker` (no Referer reaches the CDN).
+  by `trainerWorkerSpawner` (no Referer reaches the CDN).
 - `?trainer=practice` - the practice trainer on the window's timers, with
-  `pace`, `gpu` and `lost` from the address and painted practice pictures.
+  `pace`, `gpu`, `lost`, `memory`, `sharpermemory` and `poor` from the address and painted practice pictures.
+- `positions=exact` with any trainer - a sharper version first corrects the photos'
+  positions: the GPU trainer gets a `lineUp` that imports `photo-poses-spawn.ts` when
+  first needed, the practice trainer shows the stage, the store tells no time that
+  leaves it out, and the log names it among its facts.
 - The reader's progress (`readSplatInputs`'s `onProgress`) reaches the
   store, which shows it as the read bar.
 - No device is refused for what it is: the probe alone decides.
@@ -28,9 +32,9 @@ graphics card.
   (`onSave`), and the page offers the log. Its facts (settings, browser, window, graphics card) are read
   once when the page opens; the WebGL context
   the card's name comes from is given back at once.
-- The finished stretches are handed to the viewer page when it asks
+- The walk is handed to the viewer page when it asks
   (`offerWalk`, `partsToLookAt`), for as long as this page is open. In a
-  browser that cannot hand them over (`canHandOver`) there is no "Look at it".
+  browser that cannot hand them over (`canHandOver`) "Look at it" opens the closer look.
   A tab
   opened there hides this one, which the wake lock and some browsers take
   badly while it trains; whether it slows the training was not measured.
@@ -43,9 +47,7 @@ graphics card.
 - The paper colour for practice pictures is read from the page root, where
   the page's tokens live (`.splat-page`).
 - A finished stretch's look is kept by `lookKeeper(browserLookTools)`
-  (`kept-look.ts`: a 480 px picture for the tile, a 1200 px JPEG for the
-  loupe), and the page decodes that JPEG with `createImageBitmap` when
-  the loupe opens.
+  (`kept-look.ts`: a 480 px picture for the page, a 1200 px JPEG for the closer look), and the page decodes that JPEG with `createImageBitmap` when that opens.
 
 ## Tests
 
@@ -55,4 +57,4 @@ browser tools are `kept-look.test.ts`'s). The e2e
 every mode, on a phone, and with a coarse and a fine pointer on a Linux
 computer with a touch screen; `playwright-tests/splat-trainer-gpu.spec.js` runs the
 default GPU trainer with a stand-in Splat.js and reads its stored log,
-and opens a finished stretch in the viewer by the page's own link.
+and opens the walk in the viewer by the page's own link.

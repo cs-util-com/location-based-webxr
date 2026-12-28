@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Splat choice C: how much time do you have</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  color-scheme:dark;
+  --ink:#fff;--ink-dim:#a3a6b4;--paper:#232838;--surface:rgb(36 42 58 / .55);
+  --surface-gradient:linear-gradient(160deg,rgb(52 58 80 / .6),rgb(20 24 36 / .6));
+  --surface-read:linear-gradient(160deg,rgb(52 58 80 / .96),rgb(28 32 46 / .96));
+  --veil:rgb(10 12 18 / .6);--accent:#f2971f;--accent-ink:#f2971f;--second:#ffd9a3;
+  --good:#52c98f;--weak:#e9c04a;--ink-on-mark:#000;
+  --print-paper:#2c3142;--print-edge:#3b4157;--safelight:rgb(242 151 31 / .55);--chip:#3a4158;
+  --raise:2px 2px 2px rgb(0 0 0 / .46),-2px -2px 2px rgb(255 255 255 / .12);
+  --raise-big:3px 3px 4px rgb(0 0 0 / .52),-2px -2px 3px rgb(255 255 255 / .14);
+  --carve:inset 3px 3px 9px rgb(0 0 0 / .3),inset -3px -3px 9px rgb(255 255 255 / .06);
+  --shadow-pressed:0 1px 3px rgb(0 0 0 / .4);
+}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){
+  color-scheme:light;
+  --ink:#1b1b20;--ink-dim:#55555e;--paper:#f2f1ed;--surface:rgb(255 255 255 / .6);
+  --surface-gradient:linear-gradient(160deg,rgb(255 255 255 / .85),rgb(0 0 0 / .04));
+  --surface-read:linear-gradient(160deg,#fff,#f6f5f1);
+  --veil:rgb(242 241 237 / .7);--accent-ink:#8a4b00;--second:#8a4b00;
+  --good:#19784a;--weak:#8a6200;--ink-on-mark:#fff;
+  --print-paper:#fbfaf5;--print-edge:#dcdad2;--safelight:rgb(242 151 31 / .5);--chip:#fff;
+  --raise:2px 2px 2px rgb(0 0 0 / .16),-2px -2px 2px rgb(255 255 255 / .9);
+  --raise-big:3px 3px 4px rgb(0 0 0 / .2),-3px -3px 4px rgb(255 255 255 / .95);
+  --carve:inset 3px 3px 9px rgb(0 0 0 / .12),inset -3px -3px 9px rgb(255 255 255 / .85);
+  --shadow-pressed:0 1px 3px rgb(0 0 0 / .18);
+}}
+:root[data-theme=light]{
+  color-scheme:light;
+  --ink:#1b1b20;--ink-dim:#55555e;--paper:#f2f1ed;--surface:rgb(255 255 255 / .6);
+  --surface-gradient:linear-gradient(160deg,rgb(255 255 255 / .85),rgb(0 0 0 / .04));
+  --surface-read:linear-gradient(160deg,#fff,#f6f5f1);
+  --veil:rgb(242 241 237 / .7);--accent-ink:#8a4b00;--second:#8a4b00;
+  --good:#19784a;--weak:#8a6200;--ink-on-mark:#fff;
+  --print-paper:#fbfaf5;--print-edge:#dcdad2;--safelight:rgb(242 151 31 / .5);--chip:#fff;
+  --raise:2px 2px 2px rgb(0 0 0 / .16),-2px -2px 2px rgb(255 255 255 / .9);
+  --raise-big:3px 3px 4px rgb(0 0 0 / .2),-3px -3px 4px rgb(255 255 255 / .95);
+  --carve:inset 3px 3px 9px rgb(0 0 0 / .12),inset -3px -3px 9px rgb(255 255 255 / .85);
+  --shadow-pressed:0 1px 3px rgb(0 0 0 / .18);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0}
+button,input{font:inherit}
+[hidden]{display:none!important}
+body{background:var(--paper);color:var(--ink);font:500 14px/1.4 "Corbel","Noto Sans",ui-rounded,"Segoe UI","Roboto",system-ui,sans-serif;min-height:100dvh;display:flex;flex-direction:column;font-variant-numeric:lining-nums tabular-nums}
+h1{font-size:20px;font-weight:700}h2{font-size:18px;font-weight:700;line-height:1.3}h3{font-size:16px;font-weight:700;line-height:1.3}
+h1:focus,h2:focus{outline:none}
+strong{font-weight:700}
+p,h2,h3{text-wrap:pretty}
+.dim{color:var(--ink-dim)}.hint{font-size:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--surface-gradient);color:var(--ink);border:0;border-radius:10px;box-shadow:var(--raise);min-height:44px;padding:0 16px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:13px;cursor:pointer;transition:box-shadow .12s,transform .12s}
+.btn:hover{box-shadow:var(--raise-big);transform:translate(-1px,-1px)}
+.btn:active{box-shadow:var(--shadow-pressed),var(--carve);transform:translate(1px,1px)}
+.btn:focus-visible,.link:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.btn--accent{background:var(--accent);color:#000}
+.btn svg{width:18px;height:18px;flex:none}
+.link{background:none;border:0;color:var(--ink);text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0 8px;font-weight:700;cursor:pointer}
+.chip{display:inline-block;border-radius:999px;padding:3px 12px;background:var(--surface);box-shadow:var(--carve);font-size:12px;color:var(--ink-dim);white-space:nowrap}
+
+.top{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:12px 16px;width:100%;max-width:1160px;margin:0 auto}
+.main{flex:1;width:100%;max-width:1160px;margin:0 auto;padding:0 16px 16px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--surface-read);border-radius:14px;box-shadow:var(--raise);padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+.lead{font-size:16px;line-height:1.45}
+.lead strong{color:var(--accent-ink)}
+.two{display:flex;flex-direction:column;gap:12px}
+.two>*{min-width:0}
+
+/* start */
+.drop{flex:1;min-height:300px;border-radius:14px;border:2px dashed var(--print-edge);display:grid;place-items:center;padding:16px}
+.drop .card{max-width:440px;text-align:center;align-items:center;padding:24px;box-shadow:var(--raise-big)}
+.drop h2{font-size:22px}
+.read{width:100%;height:6px;border-radius:3px;background:var(--print-paper);box-shadow:var(--carve);overflow:hidden}
+.read span{display:block;height:100%;width:0;background:var(--accent)}
+
+/* pictures */
+.frame{position:relative;aspect-ratio:16/10;border-radius:6px;background:var(--print-paper);box-shadow:var(--raise);overflow:hidden}
+.frame>canvas{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);border-radius:2px}
+.frame[data-live]{box-shadow:0 0 0 2px var(--accent),0 0 26px var(--safelight)}
+.note{position:absolute;top:12px;left:12px;padding:2px 7px;border-radius:2px;background:rgb(0 0 0 / .66);color:#fff;font-size:12px}
+.loupe{position:absolute;bottom:14px;width:29%;transition:opacity .25s}
+.loupe canvas{display:block;width:100%;aspect-ratio:1;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgb(0 0 0 / .5);background:#777}
+.loupe span{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);background:#fff;color:#1b1b20;border-radius:99px;font-size:12px;font-weight:700;padding:1px 9px;white-space:nowrap}
+.loupe.a{left:14px}.loupe.b{right:14px}
+.loupe.b span{background:var(--accent);color:#000}.loupe.b canvas{border-color:var(--accent)}
+.loupe[data-off]{opacity:0}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink-dim);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+
+/* the timer */
+.set{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.dial{--d:180px;position:relative;width:var(--d);height:var(--d);flex:none;border:0;padding:0;min-width:0}
+.dial svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.face{fill:var(--print-paper);filter:drop-shadow(2px 3px 3px rgb(0 0 0 / .28))}
+.track{fill:none;stroke:var(--print-edge);stroke-width:18}
+.s1,.s2{fill:none;stroke-width:18}
+.s1{stroke:var(--second)}.s2{stroke:var(--accent)}
+.tick{stroke:var(--ink-dim);stroke-width:1.5}
+.mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1;pointer-events:none;font-size:12px;color:var(--ink-dim)}
+.mid b{display:block;font-size:30px;line-height:1.05;color:var(--ink)}
+.stop{position:absolute;width:44px;height:44px;margin:-22px;border-radius:50%;cursor:pointer;display:grid;place-items:center}
+.stop input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.stop span{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--chip);box-shadow:0 1px 4px rgb(0 0 0 / .35);font-weight:700;font-size:16px;pointer-events:none;transition:transform .2s;border:1px solid var(--print-edge)}
+.stop:has(:checked){z-index:1;touch-action:none;cursor:grab}
+.stop :checked{cursor:grab}
+.stop :checked+span{background:var(--accent);color:#000;transform:scale(1.14);border-color:transparent}
+.stop :focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}
+.stack{display:grid}.stack>*{grid-area:1/1;transition:opacity .2s}
+.stack>:not([data-on]){visibility:hidden;opacity:0}
+.say{display:flex;flex-direction:column;gap:4px}
+.uses{list-style:none;padding:0;display:flex;flex-direction:column;gap:5px}
+.uses li{display:grid;grid-template-columns:12px 3.2em 1fr;gap:8px;align-items:baseline}
+.uses i,.tl i.k{width:12px;height:12px;border-radius:3px;background:var(--accent);align-self:start;margin-top:4px}
+.uses li.p i{background:var(--second)}
+.uses b{white-space:nowrap}
+.why{border-top:1px solid var(--print-edge);padding-top:10px}
+
+/* time line of the run */
+.now{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.now .dial{--d:112px}
+.now .mid b{font-size:24px;line-height:1}.now .mid span:first-child{display:none}
+.tl{list-style:none;padding:0;display:flex;flex-direction:column}
+.tl li{position:relative;display:flex;gap:12px;justify-content:space-between;padding:0 0 0 26px;min-height:calc(20px + var(--m)*11px)}
+.tl li::before{content:"";position:absolute;left:5px;top:9px;bottom:-9px;width:4px;background:var(--print-edge)}
+.tl li:last-child{min-height:0}.tl li:last-child::before{display:none}
+.tl li u{position:absolute;left:5px;top:9px;width:4px;height:0;background:var(--c)}
+.tl li::after{content:"";position:absolute;left:0;top:3px;width:14px;height:14px;border-radius:50%;background:var(--print-paper);border:3px solid var(--print-edge)}
+.tl li[data-s=on]::after,.tl li[data-s=done]::after{border-color:var(--c)}
+.tl li[data-s=done]::after{background:var(--c)}
+.tl li{--c:var(--accent);color:var(--ink-dim)}.tl li.p{--c:var(--second)}
+.tl li[data-s=on]{color:var(--ink);font-weight:700}
+.tl span:last-child{white-space:nowrap}
+
+/* prints */
+.sheet{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+.print{display:flex;flex-direction:column;gap:8px}
+.cap{display:flex;align-items:center;gap:8px;padding:0 2px}
+.cap b{text-transform:uppercase;letter-spacing:.08em;font-size:12px}
+.cap svg{margin-left:auto;width:72px;height:26px;fill:none;stroke-linecap:round}
+.mark{position:absolute;top:14px;left:14px;padding:3px 8px;border-radius:5px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-on-mark);background:var(--v);transform:rotate(-3deg);box-shadow:0 2px 6px rgb(0 0 0 / .35)}
+.ring{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--v);stroke-width:3;pointer-events:none}
+.print{--v:var(--good)}.print[data-k=early]{--v:var(--weak)}.print[data-k=early] .ring{stroke-dasharray:10 7}
+.acts{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.banner{background:var(--surface);box-shadow:var(--carve);border-radius:14px;padding:10px 16px;align-self:flex-start}
+
+.bar{position:sticky;bottom:0;z-index:3;background:var(--paper);border-top:1px solid var(--print-edge)}
+.bar>div{display:flex;align-items:center;gap:8px 16px;max-width:1160px;margin:0 auto;padding:10px 16px;min-height:76px}
+.bar .t{flex:1;min-width:0}.bar .t b{font-size:16px;display:block}
+.bar .btn{flex:none}
+.foot{padding:8px 16px 12px;text-align:center;font-size:12px;color:var(--ink-dim)}
+.foot .link{font-size:12px;color:var(--ink-dim);font-weight:500}
+
+dialog{border:0;color:var(--ink);background:var(--paper);border-radius:14px;box-shadow:var(--raise-big);padding:0;width:min(520px,calc(100% - 24px));max-height:calc(100dvh - 24px);margin:auto;overflow:auto}
+dialog::backdrop{background:var(--veil);backdrop-filter:blur(3px)}
+dialog .in{background:var(--surface-read);padding:20px;display:flex;flex-direction:column;gap:14px}
+dialog .acts{justify-content:flex-end}
+dialog.big{width:min(1000px,calc(100% - 24px))}
+dialog.big .frame{max-height:calc(100dvh - 150px);max-width:100%;margin:0 auto;width:min(100%,calc((100dvh - 150px)*1.6))}
+
+@media (max-width:379px){.set{gap:10px}.dial{--d:164px}.card{padding:14px}}
+@media (max-width:480px){.run .bar>div{flex-wrap:wrap}.run .bar .t{flex-basis:100%}.run .bar .btn{flex:1}
+  dialog{margin:auto auto 12px}dialog.big{margin:auto}}
+@media (min-width:700px){
+  .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:16px;align-items:start}
+  .sheet{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:1000px){.two{gap:24px}.lead{font-size:18px}.main{padding-top:8px}.set .dial{--d:200px}}
+@media (max-height:500px){
+  .top{padding:8px 16px}.card{padding:12px 16px;gap:8px}.main{gap:8px}
+  .set .dial{--d:156px}.bar>div{min-height:60px;padding:6px 16px}
+  .drop{min-height:0}
+  .sheet .frame{aspect-ratio:16/6.4}.sheet .frame>canvas{object-fit:cover}.sheet{gap:12px 16px}.print{gap:4px}
+}
+@media (max-height:500px) and (min-width:700px){.pic{position:sticky;top:8px}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:1ms!important}}
+</style>
+</head>
+<body>
+<header class="top"><h1 tabindex="-1">Make a splat</h1><span class="chip" id="file" hidden>garden-room-walk.zip</span></header>
+<main class="main" id="main"></main>
+<div class="bar" id="bar" hidden><div></div></div>
+<footer class="foot">Prototype: nothing is computed. A minute passes in about 1.5 seconds.<br><button class="link" id="restart">Restart the prototype</button></footer>
+<dialog id="dlg"></dialog>
+<div id="live" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+let MIN_MS=1500;
+const W=1200,H=750,CALM=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const lerp=(a,b,t)=>a+(b-a)*t, clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+
+/* ---------- the drawn scenes: a far layer and a near layer ---------- */
+function rng(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function mk(w=W,h=H){const c=document.createElement("canvas");c.width=w;c.height=h;return c}
+function kit(g){return{
+  r(x,y,w,h,f){g.fillStyle=f;g.fillRect(x,y,w,h)},
+  p(pts,f){g.fillStyle=f;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fill()},
+  e(x,y,a,b,f,rot=0){g.fillStyle=f;g.beginPath();g.ellipse(x,y,a,b,rot,0,7);g.fill()},
+  l(x,y,X,Y,s,w){g.strokeStyle=s;g.lineWidth=w;g.lineCap="round";g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke()},
+  v(y0,y1,a,b){const q=g.createLinearGradient(0,y0,0,y1);q.addColorStop(0,a);q.addColorStop(1,b);return q},
+  leaf(x,y,len,ang,f){g.save();g.translate(x,y);g.rotate(ang);g.fillStyle=f;g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(len*.5,-len*.28,len,0);g.quadraticCurveTo(len*.5,len*.28,0,0);g.fill();g.strokeStyle="rgba(255,255,255,.35)";g.lineWidth=1.5;g.beginPath();g.moveTo(4,0);g.lineTo(len*.9,0);g.stroke();g.restore()}
+}}
+function room(){
+  const far=mk(),near=mk();let k=kit(far.getContext("2d")),R=rng(7);
+  k.r(0,0,W,520,k.v(0,520,"#cdbfa6","#dccfb8"));
+  k.r(0,505,W,18,"#f1e9da");
+  // floor boards
+  k.r(0,523,W,H-523,k.v(523,H,"#8f6238","#b07c48"));
+  for(let i=-9;i<=9;i++)k.l(600+i*75,523,600+i*190,H,"rgba(60,34,14,.55)",3);
+  [560,615,690].forEach(y=>{for(let i=0;i<8;i++)k.l(i*170+(y%90),y,i*170+(y%90)+60,y,"rgba(60,34,14,.4)",2)});
+  // window
+  k.r(420,60,340,300,"#f7f1e4");k.r(436,76,308,268,k.v(76,344,"#86b9da","#d5e8ee"));
+  k.p([[436,290],[520,235],[610,280],[690,225],[744,262],[744,344],[436,344]],"#6f9468");
+  k.p([[436,320],[560,290],[744,325],[744,344],[436,344]],"#4f7a4c");
+  k.r(584,76,12,268,"#f7f1e4");k.r(436,200,308,10,"#f7f1e4");k.r(404,358,372,16,"#efe6d4");
+  // curtains
+  for(const x of[352,762])for(let i=0;i<5;i++)k.r(x+i*14,44,14,360,i%2?"#a8493a":"#c05c48");
+  k.r(330,36,520,9,"#5b4030");
+  // shelf with books
+  k.r(60,250,240,14,"#6d4a2e");
+  const col=["#2e5a78","#d8a13a","#a33f35","#47704f","#e8dcc2","#63477a","#2c3a4a"];let x=70;
+  for(let i=0;x<262;i++){const w=14+R()*12,h=78+R()*42;k.r(x,250-h,w,h,col[i%7]);k.r(x+3,250-h+12,w-6,4,"rgba(255,255,255,.75)");k.r(x+3,250-h+20,w-6,3,"rgba(255,255,255,.5)");x+=w+2}
+  // framed picture
+  k.r(930,90,190,150,"#3b2b20");k.r(944,104,162,122,"#f4efe2");k.e(1000,165,34,34,"#d9803a");k.p([[944,226],[1010,160],[1050,200],[1106,150],[1106,226]],"#37627a");
+  // side cupboard
+  k.r(900,390,270,150,"#7a5332");k.r(912,402,120,126,"#8d6440");k.r(1038,402,120,126,"#8d6440");k.e(1022,465,6,6,"#e8c878");k.e(1048,465,6,6,"#e8c878");
+  // lamp
+  k.r(1096,300,8,90,"#444");k.e(1100,388,34,7,"#333");k.p([[1068,236],[1132,236],[1156,304],[1044,304]],"#f6dfa4");
+  k=kit(near.getContext("2d"));
+  k.e(600,690,360,46,"rgba(40,20,8,.35)");
+  // table
+  k.p([[380,470],[830,470],[880,530],[330,530]],"#d9ad74");k.r(330,530,550,20,"#a87842");
+  for(let i=0;i<5;i++)k.l(400+i*95,474,360+i*117,526,"rgba(120,76,32,.45)",2);
+  k.r(352,550,24,170,"#8f6336");k.r(836,550,24,170,"#8f6336");k.r(430,550,16,110,"#7a522b");k.r(766,550,16,110,"#7a522b");
+  // plant
+  k.e(600,508,62,10,"rgba(60,34,14,.4)");
+  k.p([[556,420],[644,420],[630,506],[570,506]],"#c8643c");k.r(550,410,100,18,"#dc7a4e");
+  for(let i=0;i<9;i++)k.l(566+i*8,440,566+i*8+3,440+8,"#f3d9b0",3);
+  for(let i=0;i<17;i++){const a=-Math.PI*(.06+.88*i/16),L=80+R()*50;k.l(600,412,600+Math.cos(a)*30,412+Math.sin(a)*46,"#3d6b3a",4);k.leaf(600+Math.cos(a)*24,412+Math.sin(a)*40,L,a+(R()-.5)*.35,["#3f7d45","#5a9a4d","#2f6339"][i%3])}
+  // mug
+  k.e(716,512,36,7,"rgba(60,34,14,.4)");k.r(686,446,58,64,"#f3f3ee");k.e(715,446,29,7,"#5b3a22");
+  const g=near.getContext("2d");g.strokeStyle="#f3f3ee";g.lineWidth=9;g.beginPath();g.arc(748,476,17,-1.4,1.4);g.stroke();
+  for(let i=0;i<4;i++)k.r(686,462+i*12,58,4,i%2?"#2e6f95":"#d95f3b");
+  // open book pile
+  [["#2e5a78",0],["#d8a13a",12],["#a33f35",-6]].forEach(([c,o],i)=>{k.r(408+o,494-i*18,118,17,c);k.r(408+o+100,497-i*18,18,11,"#f5eedd");k.r(408+o+14,500-i*18,46,4,"rgba(255,255,255,.8)")});
+  return{far,near,look:[668,440]};
+}
+function garden(){
+  const far=mk(),near=mk();let k=kit(far.getContext("2d")),R=rng(23);
+  k.r(0,0,W,430,k.v(0,430,"#8dbfe0","#e2eef0"));
+  for(let i=0;i<24;i++)k.e(i*55,330+R()*30,60,60+R()*40,["#6d9a63","#5a8a56","#7ba86d"][i%3]);
+  k.r(0,430,W,H-430,k.v(430,H,"#6f9d4e","#8dbb5e"));
+  // wall of a house
+  k.r(0,110,300,350,"#e6d3b4");k.p([[0,40],[330,110],[0,110]],"#a5523c");
+  for(let y=130;y<440;y+=26)k.l(0,y,300,y,"rgba(140,110,70,.35)",2);
+  k.r(90,190,120,130,"#fff");k.r(100,200,46,110,"#5c86a0");k.r(154,200,46,110,"#5c86a0");
+  // fence
+  for(let x=310;x<W;x+=46){k.p([[x,320],[x+15,300],[x+30,320],[x+30,460],[x,460]],"#f2ebdc")}
+  k.r(300,350,W,12,"#d8cdb6");k.r(300,415,W,12,"#d8cdb6");
+  // stepping stones
+  for(let i=0;i<6;i++)k.e(560+i*34-(i*i*7),740-i*52,74-i*9,20-i*2,"#c9c2b4");
+  for(let i=0;i<500;i++){const x=R()*W,y=450+R()*300;k.l(x,y,x+R()*6-3,y-8-R()*8,R()<.5?"#5c8a40":"#a5cc74",2)}
+  k=kit(near.getContext("2d"));
+  // tree
+  k.p([[930,640],[952,300],[1000,300],[1030,640]],"#6b4a30");k.l(975,350,900,250,"#6b4a30",20);k.l(985,340,1080,230,"#6b4a30",20);
+  for(let i=0;i<230;i++){const a=R()*7,d=Math.sqrt(R());k.leaf(985+Math.cos(a)*220*d,170+Math.sin(a)*150*d,34+R()*24,R()*7,["#3f7d45","#5a9a4d","#79b35c","#2f6339"][i%4])}
+  // bench
+  for(let i=0;i<3;i++)k.r(440,400+i*28,330,18,"#b06f3c");
+  k.p([[430,494],[780,494],[800,522],[410,522]],"#c5834b");
+  [430,762].forEach(x=>{k.r(x,390,14,230,"#3a3f45")});k.r(410,520,12,100,"#3a3f45");k.r(788,520,12,100,"#3a3f45");
+  // pot with flowers
+  k.e(610,494,44,7,"rgba(0,0,0,.25)");k.p([[572,434],[648,434],[636,494],[584,494]],"#3d7391");
+  for(let i=0;i<9;i++)k.l(576+i*8,450,580+i*8,456,"#fff",3);
+  for(let i=0;i<9;i++){const x=570+i*10,y=350+R()*50;k.l(610,434,x,y,"#3d6b3a",4);for(let j=0;j<6;j++)k.e(x+Math.cos(j)*9,y+Math.sin(j*1.05)*9,7,7,["#e5533d","#f6c12d","#fff"][i%3]);k.e(x,y,5,5,"#7a4a10")}
+  // watering can
+  k.r(300,590,110,84,"#c23f34");k.e(355,590,55,12,"#8f2a22");k.l(405,650,470,590,"#c23f34",13);const g=near.getContext("2d");g.strokeStyle="#c23f34";g.lineWidth=9;g.beginPath();g.arc(350,590,46,Math.PI,0);g.stroke();
+  return{far,near,look:[610,415]};
+}
+const scenes=[room(),garden()];
+/* soft coloured blobs, the way an unfinished scene looks */
+scenes.forEach((s,n)=>{
+  const small=mk(150,94),g=small.getContext("2d",{willReadFrequently:true});g.drawImage(s.far,0,0,150,94);g.drawImage(s.near,0,0,150,94);
+  const d=g.getImageData(0,0,150,94).data,R=rng(91+n);s.blobs=mk();const b=s.blobs.getContext("2d");
+  b.drawImage(small,0,0,W,H);
+  for(let i=0;i<1500;i++){const x=R()*W,y=R()*H,o=((y/8|0)*150+(x/8|0))*4;b.globalAlpha=.55;b.fillStyle=`rgb(${d[o]},${d[o+1]},${d[o+2]})`;b.beginPath();b.ellipse(x,y,12+R()*42,6+R()*16,R()*3,0,7);b.fill()}
+});
+function paint(cv,n,q){
+  if(cv.width!==W){cv.width=W;cv.height=H}
+  const g=cv.getContext("2d"),s=scenes[n],o=16,dr=(im,x,y)=>g.drawImage(im,-o+x,-o*.6+y,W+2*o,H+1.2*o);
+  g.globalAlpha=1;g.filter="none";dr(s.blobs,0,0);
+  g.filter=q.b>.2?`blur(${q.b.toFixed(2)}px)`:"none";
+  dr(s.far,q.d*.4,0);if(q.d>.3){g.globalAlpha=.45;dr(s.far,-q.d*.5,q.d*.2)}
+  g.globalAlpha=1-Math.min(.25,q.d*.03);dr(s.near,q.d,0);if(q.d>.3){g.globalAlpha=.5;dr(s.near,-q.d,-q.d*.35)}
+  if(q.f>.01){g.filter="blur(3px)";g.globalAlpha=q.f;dr(s.blobs,0,0)}
+  g.filter="none";g.globalAlpha=1;
+}
+/* what a stretch looks like after r thousand rounds, with or without exact places */
+function look(pos,r){
+  const d=pos?1.6:7;
+  if(r<=3){const t=1-Math.pow(1-clamp(r/3,0,1),2.2);return{d:lerp(pos?6:14,d,t),b:lerp(16,pos?1.9:2.5,t),f:lerp(1,pos?.05:.09,t)}}
+  const t=(r-3)/5;return{d:lerp(d,.3,t),b:lerp(1.9,.3,t),f:lerp(.05,0,t)};
+}
+/* the part before any picture: each camera mark slides to its exact place */
+function paintPlaces(cv,i,t){
+  if(cv.width!==W){cv.width=W;cv.height=H}
+  const g=cv.getContext("2d"),R=rng(5+i),e=1-Math.pow(1-t,2);g.filter="none";g.globalAlpha=1;
+  g.fillStyle="#1d2231";g.fillRect(0,0,W,H);
+  g.strokeStyle="rgba(255,255,255,.06)";g.lineWidth=2;for(let x=0;x<W;x+=75){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke()}for(let y=0;y<H;y+=75){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
+  const P=u=>[130+u*940,(i?330:420)+Math.sin(u*5+i*2)*110-u*60];
+  g.strokeStyle="rgba(255,255,255,.3)";g.lineWidth=5;g.setLineDash([4,16]);g.lineCap="round";g.beginPath();for(let u=0;u<=1.001;u+=.02)g.lineTo(...P(u));g.stroke();g.setLineDash([]);
+  const N=13;for(let n=0;n<N;n++){
+    const u=n/(N-1),own=clamp(e*1.7-u*.7,0,1),[x,y]=P(u),ox=(R()-.5)*120*(1-own),oy=(R()-.5)*170*(1-own),a=-Math.PI/2+(R()-.5)*1.5*(1-own);
+    const c=own>.97?"#ffd9a3":"#f2971f";
+    g.save();g.translate(x+ox,y+oy);g.rotate(a);g.fillStyle=own>.97?"rgba(255,217,163,.13)":"rgba(242,151,31,.12)";g.beginPath();g.moveTo(0,0);g.lineTo(150,-62);g.lineTo(150,62);g.fill();
+    g.fillStyle=c;g.beginPath();g.roundRect(-20,-24,34,48,7);g.fill();g.beginPath();g.moveTo(14,-9);g.lineTo(30,-18);g.lineTo(30,18);g.lineTo(14,9);g.fill();g.restore();
+  }
+}
+
+/* ---------- what the page knows ---------- */
+const M=["0 to 24 m","24 to 48 m"];
+const GOALS={n:{pos:false,r:3},e:{pos:true,r:3},l:{pos:true,r:8}};
+const buildMin=r=>r<=3?r*2/3:2+(r-3)*.6;
+/* better means what the eye sees: less doubled, less soft, fewer smears */
+const score=s=>{if(!s||s.r<.4)return 0;const q=look(s.pos,s.r);return 100-q.d-2*q.b-8*q.f};
+const kind=s=>!s||s.r<.4?"none":s.r<2.99?(score(s)>score(GOALS.n)?"mid":"early"):!s.pos?"n":s.r<7.99?"e":"l";
+const fresh=()=>({view:"start",level:"n",st:[null,null],places:[false,false],had:[0,0],run:null,msg:""});
+let S=fresh();
+/* the parts still needed to bring stretch i to a goal */
+function parts(i,goal){
+  const G=GOALS[goal],s=S.st[i],out=[];
+  if(G.pos&&!S.places[i])out.push({i,k:"p",min:2});
+  const from=s&&s.pos===G.pos?s.r:0;
+  if(from<G.r-.01)out.push({i,k:"b",pos:G.pos,from,to:G.r,min:buildMin(G.r)-buildMin(from),long:G.r>3});
+  return out;
+}
+const sum=a=>a.reduce((t,p)=>t+p.min,0), about=m=>Math.max(1,Math.round(m));
+const mins=m=>about(m)+(about(m)===1?" minute":" minutes");
+
+/* ---------- the timer: a 15 minute face ---------- */
+const P2=(m,r)=>{const a=m/15*2*Math.PI-Math.PI/2;return[100+Math.cos(a)*r,100+Math.sin(a)*r]};
+const arc=(a,b,r)=>{if(b-a<.02)return"";b=Math.min(b,14.98);const[x,y]=P2(a,r),[X,Y]=P2(b,r);return`M${x} ${y}A${r} ${r} 0 ${b-a>7.5?1:0} 1 ${X} ${Y}`};
+function dial(stops,sel){
+  let t="";for(let m=0;m<15;m++){const[a,b]=P2(m,m%5?70:67),[c,d]=P2(m,74);t+=`<line class="tick" x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`}
+  return`<div class="dial" ${stops?'role="radiogroup" aria-label="How much time do you have?"':'aria-hidden="true"'}><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="face" cx="100" cy="100" r="80"/><circle class="track" cx="100" cy="100" r="53"/><path class="s1"/><path class="s2"/>${t}</svg><div class="mid" aria-hidden="true"><span>about</span><b></b><span>min</span></div>${
+  (stops||[]).map(o=>{const[x,y]=P2(o.min,78);return`<label class="stop" style="left:${x/2}%;top:${y/2}%"><input type="radio" name="time" value="${o.id}" ${o.id===sel?"checked":""} aria-label="About ${mins(o.min)}: ${o.name}"><span>${about(o.min)}</span></label>`}).join("")}</div>`;
+}
+function setDial(el,first,total,num){$(".s1",el).setAttribute("d",arc(0,first,53));$(".s2",el).setAttribute("d",arc(first,total,53));$(".mid b",el).textContent=num}
+/* tapping a stop, arrow keys, or dragging the orange knob: it only ever rests on real stops */
+function wireDial(el,stops,pick){
+  $$("input",el).forEach(i=>i.addEventListener("change",()=>pick(i.value)));
+  let drag=false;
+  el.addEventListener("pointerdown",e=>{const s=e.target.closest(".stop");drag=!!s&&$("input",s).checked;if(drag)el.setPointerCapture(e.pointerId)});
+  el.addEventListener("pointermove",e=>{if(!drag)return;const b=el.getBoundingClientRect();let m=(Math.atan2(e.clientY-b.y-b.height/2,e.clientX-b.x-b.width/2)+Math.PI/2)/(2*Math.PI)*15;m=(m+15)%15;
+    const far=o=>{const d=Math.abs(o.min-m);return Math.min(d,15-d)},o=stops.reduce((a,b)=>far(b)<far(a)?b:a),i=$(`input[value=${o.id}]`,el);if(!i.checked){i.checked=true;pick(o.id)}});
+  ["pointerup","pointercancel"].forEach(n=>el.addEventListener(n,()=>drag=false));
+}
+let tw=0;
+function tween(ms,fn){const id=++tw,t0=performance.now();if(CALM)return fn(1);(function f(now){if(id!==tw)return;const t=clamp((now-t0)/ms,0,1);fn(1-Math.pow(1-t,3));if(t<1)requestAnimationFrame(f)})(t0)}
+const split=ps=>({p:sum(ps.filter(p=>p.k==="p")),b:sum(ps.filter(p=>p.k==="b"))});
+function uses(ps,long){const u=split(ps);return`<ul class="uses">${u.p?`<li class="p"><i></i><b>${about(u.p)} min</b><span>finding exactly where each photo was taken</span></li>`:""}<li><i></i><b>${about(u.b)} min</b><span>${long?"building the scene, for longer":"building the scene"}</span></li></ul>`}
+const TIMER='<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="10.4" r="6"/><path d="M9 10.4V7M7 1.6h4M9 1.6v2.6"/></svg>';
+
+/* ---------- views ---------- */
+const main=$("#main"),bar=$("#bar"),dlg=$("#dlg");
+function show(html,barHtml,cls=""){tw++;document.body.className=cls;main.innerHTML=html;bar.hidden=!barHtml;if(barHtml)bar.firstElementChild.innerHTML=barHtml;$("#file").hidden=S.view==="start";scrollTo(0,0)}
+function start(){
+  S=fresh();cancelAnimationFrame(raf);if(dlg.open)dlg.close();
+  show(`<div class="drop"><div class="card"><h2>Walk through your recording again</h2><p>Choose the recording of a walk. Your device turns its photos into a scene you can move around in.</p><button class="btn btn--accent" id="open">Choose a recording</button><div class="read" hidden><span></span></div><p class="hint dim" id="rt">The recording stays on this device. Nothing is uploaded.</p></div></div>`);
+  $("#open").onclick=()=>{$("#open").hidden=true;$(".read").hidden=false;$("#rt").textContent="Reading the recording";tween(CALM?1:1300,t=>{const s=$(".read span");if(!s)return;s.style.width=t*100+"%";if(t>=1)choice()})};
+}
+const TXT={
+  n:{name:"The normal way",say:"A scene you can walk through. Edges are a little soft, and some things look doubled.",why:"No need to decide now: you can give it more time afterwards."},
+  e:{name:"Sharper",say:"Edges and small things get clearer, and less looks doubled.",why:"In a blind test people preferred this one 17 out of 21 times. It helps most in small rooms and when you walk round something."},
+  l:{name:"A little sharper still",say:"The longer build adds a bit more fine detail on top.",why:"The extra 6 minutes bring a small gain. Worth it when you are not in a hurry."}};
+function choice(msg=""){
+  S.view="choice";S.run=null;
+  const ids=["n","e","l"],P={},stops=ids.map(id=>{P[id]=[...parts(0,id),...parts(1,id)];return{id,min:sum(P[id]),name:TXT[id].name}});
+  const st=f=>`<div class="stack">${ids.map(id=>`<div data-l="${id}">${f(id)}</div>`).join("")}</div>`;
+  show(`${msg?`<p class="banner">${msg}</p>`:""}<p class="lead">Your walk: <strong>48 m</strong> with <strong>131 photos</strong>. It is made in <strong>2 stretches</strong>.</p>
+  <div class="two"><div class="pic"><div class="frame" role="img" aria-label="Drawn example of a room, sharper with more time"><canvas id="ex"></canvas><span class="note">Drawn example, not a measurement</span>
+   <div class="loupe a"><canvas width="330" height="330"></canvas><span>${stops[0].min} min</span></div><div class="loupe b"><canvas width="330" height="330"></canvas><span></span></div></div></div>
+  <section class="card"><div><h2>How much time do you have?</h2><p class="dim">4 minutes is the normal way. Just start, or turn the timer further for a sharper scene.</p></div>
+   <div class="set">${dial(stops,S.level)}${st(id=>`<div class="say"><h3>${TXT[id].name}</h3><p>${TXT[id].say}</p></div>`)}</div>
+   ${st(id=>uses(P[id],id==="l"))}<div class="why">${st(id=>`<p class="dim">${TXT[id].why}</p>`)}</div></section></div>`,
+  `<div class="t"><b id="bt"></b><span class="hint dim">Keep the screen on and this page open, or the run is lost.</span></div><button class="btn btn--accent" id="go">Make the splat</button>`);
+  const d=$(".dial"),ex=$("#ex"),q=id=>look(GOALS[id].pos,GOALS[id].r);
+  let cur={...q(S.level),p:0,t:0};
+  const lens=(c,x)=>{const g=c.getContext("2d"),[lx,ly]=scenes[0].look;g.imageSmoothingQuality="high";g.drawImage(x,lx-88,ly-88,176,176,0,0,330,330)};
+  const nc=mk();paint(nc,0,q("n"));lens($(".loupe.a canvas"),nc);
+  function pick(id,ms=650){S.level=id;const a={...cur},b={...q(id),p:split(P[id]).p,t:sum(P[id])};
+    $$("[data-l]").forEach(e=>e.toggleAttribute("data-on",e.dataset.l===id));
+    $("#bt").textContent=`About ${mins(b.t)}`;$(".loupe.b").toggleAttribute("data-off",id==="n");if(id!=="n")$(".loupe.b span").textContent=b.t+" min";
+    tween(ms,t=>{for(const k in b)cur[k]=lerp(a[k],b[k],t);paint(ex,0,cur);if(id!=="n")lens($(".loupe.b canvas"),ex);setDial(d,cur.p,cur.t,b.t)})}
+  wireDial(d,stops,pick);pick(S.level);
+  $("#go").onclick=()=>run(P[S.level]);
+}
+
+let raf=0;
+const pname=p=>p.k==="p"?"Finding where each photo was taken":p.long?"Building the scene, for longer":"Building the scene";
+function run(ps){
+  S.view="run";const total=sum(ps),many=new Set(ps.map(p=>p.i)).size>1;
+  const r=S.run={ps,at:0,t:0,live:{}};let last=performance.now(),spoken=-1,drawn=0;
+  show(`<div class="two"><div class="print pic"><div class="frame" data-live><canvas id="cv"></canvas><span class="note" id="nt"></span></div>
+    <div class="cap"><b id="sn"></b><span class="dim hint" id="sm"></span>${walk(0,"var(--accent)")}</div></div>
+  <section class="card"><div class="now">${dial()}<div class="say"><h2 id="pn"></h2><p class="dim" id="pd"></p></div></div>
+  <ol class="tl">${ps.map(p=>`<li class="${p.k}" style="--m:${Math.max(1,p.min)}"><u></u><span>${many||S.st[p.i]?`Stretch ${p.i+1}: `:""}${pname(p)[0].toLowerCase()+pname(p).slice(1)}</span><span></span></li>`).join("")}<li><u></u><span>Ready to walk through</span></li></ol>
+  <p class="hint dim">The time is an estimate. Keep the screen on and this page open, or the run is lost.</p></section></div>`,
+  `<div class="t"><b id="left"></b><span class="hint dim" id="keep"></span></div><button class="btn" id="stop"></button>`,"run");
+  const d=$(".now .dial"),lis=$$(".tl li").slice(0,-1);
+  const best=p=>{const n=r.live[p.i],o=S.st[p.i];return score(n)>score(o)?n:o};
+  function keepText(p){
+    const n=r.live[p.i],o=S.st[p.i],other=kind(S.st[1-p.i])!=="none",no=p.i+1;
+    if(o&&kind(o)!=="none"&&score(n)<=score(o))return[`Stopping now keeps stretch ${no} as it was before.`,true,1];
+    if(score(n)>0)return[(other&&p.i===1?"Stopping now keeps stretch 1, and stretch 2":`Stopping now keeps stretch ${no}`)+" as you see it.",true];
+    return other?[`Stopping now keeps stretch ${2-p.i}.`,true]:["Nothing to keep yet: the first picture is still to come.",false];
+  }
+  $("#stop").onclick=()=>finish(true);
+  function finish(stopped){
+    cancelAnimationFrame(raf);const p=r.ps[r.at];let same=false;
+    if(p){const b=best(p);same=!!S.st[p.i]&&b===S.st[p.i];S.st[p.i]=score(b)>0?{...b}:null;if(p.k==="b"&&!same&&S.st[p.i])S.had[p.i]=lerp(0,p.min,r.t/p.min)+buildMin(p.from)}
+    if(!S.st[0]&&!S.st[1])return choice("Stopped before the first picture, so there is nothing to keep. Your recording is still open.");
+    done(stopped?(same?"Stopped. You still have the version from before.":"Stopped. What was done so far is kept, and you can give it more time."):"");
+  }
+  function frame(now){
+    let dt=Math.min(now-last,250)/MIN_MS;last=now;r.t+=dt;let p=r.ps[r.at];
+    while(p&&r.t>=p.min){r.t-=p.min;if(p.k==="p")S.places[p.i]=true;else{S.st[p.i]={pos:p.pos,r:p.to};r.live[p.i]=null}r.at++;p=r.ps[r.at]}
+    if(!p)return finish(false);
+    const f=r.t/p.min;
+    if(p.k==="b")r.live[p.i]={pos:p.pos,r:lerp(p.from,p.to,p.from===0?(p.to>3?(f*5<=2?f*5/2*3/8:3/8+(f*5-2)/3*5/8):f):f)};
+    const left=total-(sum(r.ps.slice(0,r.at))+r.t),pLeft=split(r.ps.slice(r.at)).p-(p.k==="p"?r.t:0);
+    if(now-drawn>60){drawn=now;
+      if(p.k==="p")paintPlaces($("#cv"),p.i,f);else{const l=r.live[p.i];paint($("#cv"),p.i,look(l.pos,l.r))}
+      setDial(d,Math.max(0,pLeft),left,left<1?"<1":Math.round(left));
+      lis.forEach((li,n)=>{const s=n<r.at?"done":n===r.at?"on":"wait";li.dataset.s=s;$("u",li).style.height=s==="done"?"100%":s==="on"?f*100+"%":0;
+        li.lastElementChild.textContent=s==="done"?"done":s==="on"?"now":`about ${about(ps[n].min)} min`});
+      const[k,ok,old]=keepText(p);$("#keep").textContent=k;$("#stop").textContent=old?"Stop, keep the old one":ok?"Good enough, stop here":"Stop";
+      $("#left").textContent=left<1?"Less than a minute left":`About ${mins(left)} left`;
+    }
+    if(spoken!==r.at){spoken=r.at;
+      $("#pn").textContent=pname(p);
+      $("#pd").textContent=p.k==="p"?(S.st[p.i]?"Then the scene is built anew. Your version stays until this one is better.":"The clearer this is, the less looks doubled later. The picture starts after this."):p.from>2.9?"It goes on from the version you have, and gets a little finer.":S.st[p.i]?"It starts soft again. Your version stays until this one is better.":"The picture gets sharper while you watch.";
+      $("#nt").textContent=p.k==="p"?"Drawn: your walk from above, no picture yet":"Drawn example, sharpening";
+      $("#sn").textContent=`Stretch ${p.i+1}${many?" of 2":""}`;$("#sm").textContent=M[p.i];$(".cap svg").outerHTML=walk(p.i,"var(--accent)");
+      $("#live").textContent=`Stretch ${p.i+1}. ${pname(p)}.`}
+    raf=requestAnimationFrame(frame);
+  }
+  raf=requestAnimationFrame(t=>{last=t;frame(t)});
+}
+function walk(i,c){const h=["M3 18C12 23 17 10 27 13S36 15 36 14","M36 14C42 3 48 4 54 9S64 16 69 8"];return`<svg viewBox="0 0 72 26" aria-hidden="true"><path d="${h[1-i]}" stroke="var(--ink-dim)" stroke-width="1.8" opacity=".8"/><path d="${h[i]}" stroke="${c}" stroke-width="4"/></svg>`}
+const WORD={early:"Early",mid:"Good",n:"Good",e:"Sharper",l:"Sharpest"};
+const SAY={none:"Not made yet.",early:"Stopped early, so it is softer than usual.",n:"Made the normal way.",mid:"Stopped on the way, already clearer than the normal way.",e:"Made with exact photo places.",l:"Made with exact photo places and a longer build. More time would not help."};
+const goalsFor=i=>["n","e","l"].filter(g=>score(GOALS[g])>score(S.st[i])+.05&&!(S.st[i]?.pos&&g==="n")).map(id=>({id,ps:parts(i,id)})).map(o=>({...o,min:sum(o.ps)}));
+function done(msg=""){
+  S.view="done";S.run=null;const ks=S.st.map(kind),made=ks.filter(k=>k!=="none").length;
+  show(`${msg?`<p class="banner" role="status">${msg}</p>`:""}<div class="sheet">${[0,1].map(i=>{const k=ks[i],no=k==="none",more=goalsFor(i);return`<article class="print" data-k="${k}"><div class="frame">${no?'<div class="empty">Not made yet</div>':`<canvas data-c="${i}"></canvas><svg class="ring" viewBox="0 0 380 238" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M8 10Q190 1 371 12Q378 120 368 229Q190 236 9 227Q3 120 12 6"/></svg><span class="mark">${WORD[k]}</span>`}</div>
+   <div class="cap"><b>Stretch ${i+1}</b><span class="dim hint">${M[i]}</span>${walk(i,no?"var(--ink-dim)":"var(--v)")}</div><p>${SAY[k]}</p>
+   <div class="acts">${no?"":`<button class="btn" data-look="${i}">Look at it</button>`}${more.length?`<button class="btn" data-more="${i}">${TIMER}${no?"Give it time":"Give it more time"}</button>`:""}</div></article>`}).join("")}</div><p class="hint dim">Pictures are drawn examples, not measurements.</p>`,
+  `<div class="t"><b>${made===2?(ks.includes("early")?"Both stretches can be saved":"Both stretches are ready"):"1 of 2 stretches is ready"}</b><span class="hint dim">${made===2?"Both go":"It goes"} into one file on this device.</span></div><button class="btn btn--accent" id="save">Save</button>`,"done");
+  $$("[data-c]").forEach(c=>{const s=S.st[c.dataset.c];paint(c,+c.dataset.c,look(s.pos,s.r))});
+  $$("[data-look]").forEach(b=>b.onclick=()=>lookAt(+b.dataset.look));
+  $$("[data-more]").forEach(b=>b.onclick=()=>more(+b.dataset.more));
+  $("#save").onclick=e=>{e.target.textContent="Saved";$(".bar .t b").textContent="Saved (only pretended here)";};
+  $("#live").textContent=msg||"Finished.";
+}
+function lookAt(i){const s=S.st[i];dlg.className="big";dlg.innerHTML=`<div class="in"><div class="frame"><canvas></canvas><span class="note">Drawn example, not a measurement</span></div><div class="acts"><span style="flex:1"><b>Stretch ${i+1}</b> <span class="dim">${M[i]}</span></span><button class="btn">Close</button></div></div>`;paint($("canvas",dlg),i,look(s.pos,s.r));$("button",dlg).onclick=()=>dlg.close();dlg.showModal()}
+function more(i){
+  const gs=goalsFor(i),has=kind(S.st[i])!=="none",stops=gs.map(g=>({...g,name:g.id==="n"&&has?"Finish the normal way":TXT[g.id].name}));let sel=stops[0].id;
+  const T={n:has?"Goes on from where you stopped, up to the normal result.":"The normal way for this stretch.",e:S.st[i]?.pos?"Goes on from where you stopped.":TXT.e.say,l:kind(S.st[i])==="e"?"Goes on from the version you have and adds a bit more fine detail.":"Exact photo places and a longer build, for the clearest result this page can make."};
+  const st=f=>`<div class="stack">${stops.map(o=>`<div data-l="${o.id}">${f(o)}</div>`).join("")}</div>`;
+  dlg.className="";dlg.innerHTML=`<div class="in"><div><h2 tabindex="-1" autofocus>${has?"More time for":"Time for"} stretch ${i+1}</h2><p class="dim">${has?"Only this stretch. The version you have stays until a better one is there.":"Only this stretch. The rest stays as it is."}</p></div>
+   <div class="set">${dial(stops,sel)}${st(o=>`<div class="say"><h3>${o.name}</h3><p>${T[o.id]}</p></div>`)}</div>${st(o=>uses(o.ps,o.id==="l"))}
+   <p class="hint dim">Keep the screen on and this page open while it runs.</p>
+   <div class="acts"><button class="link" id="no">Not now</button><button class="btn btn--accent" id="yes"></button></div></div>`;
+  const d=$(".dial",dlg);let cur={p:0,t:0};
+  function pick(id){sel=id;const o=stops.find(o=>o.id===id),a={...cur},b={p:split(o.ps).p,t:o.min};$$("[data-l]",dlg).forEach(e=>e.toggleAttribute("data-on",e.dataset.l===id));$("#yes").textContent=`Start, about ${about(o.min)} min`;tween(500,t=>{cur={p:lerp(a.p,b.p,t),t:lerp(a.t,b.t,t)};setDial(d,cur.p,cur.t,about(o.min))})}
+  wireDial(d,stops,pick);$("#no").onclick=()=>dlg.close();$("#yes").onclick=()=>{dlg.close();run(stops.find(o=>o.id===sel).ps)};
+  dlg.showModal();pick(sel);
+}
+$("#restart").onclick=start;
+start();
+</script>
+</body>
+</html>

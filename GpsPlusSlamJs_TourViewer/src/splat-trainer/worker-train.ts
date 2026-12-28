@@ -9,6 +9,12 @@
  * @see worker-train.ts.md
  */
 
+import {
+  bentPosition,
+  freeFrames,
+  type LensBend,
+  type Pinhole,
+} from "./camera-lens.js";
 import { SplatJsMismatchError, type SplatJsModule } from "./splat-js.js";
 import {
   depthSeeds,
@@ -44,6 +50,10 @@ export interface TrainMessage {
   readonly job: WindowJob;
   /** One photo per `job.photos` entry, in the same order. */
   readonly photos: readonly Blob[];
+  /** The same stretch on corrected positions, trained in place of `job`: its
+   *  photos are some of `job`'s, by name, and belong to a lens with this
+   *  bend. Absent, `job` is trained as it is. */
+  readonly corrected?: { readonly job: WindowJob; readonly bend: LensBend };
 }
 
 /** The page stops a window by ending its worker, so "train" is all it sends. */
@@ -92,6 +102,13 @@ export function colourSampler(
   };
 }
 
+/** `colour`, of a photo as it was taken, asked at places of the straight view
+ *  its lens `K` would have shown without the bend. */
+export const bentColour =
+  (colour: ColourAt, K: Pinhole, bend: LensBend): ColourAt =>
+  (u, v) =>
+    colour(...bentPosition(K, bend, u, v));
+
 /** Thrown when the library's download outlasts its cap. */
 class LoadTimeout extends Error {}
 
@@ -121,8 +138,8 @@ export async function trainInWorker<P = unknown>(
     ...(detail === undefined ? {} : { detail }),
     ...(retryHelps === false ? { retryHelps } : {}),
   });
-  const { job, photos } = msg;
-  if (photos.length !== job.photos.length) {
+  const recorded = msg.job;
+  if (msg.photos.length !== recorded.photos.length) {
     return early("failed", "The photos do not match the window's list.");
   }
   onProgress({
@@ -139,7 +156,7 @@ export async function trainInWorker<P = unknown>(
       new Promise<never>((_, reject) => {
         cap = deps.clock.setTimeout(
           () => reject(new LoadTimeout()),
-          job.prepareCapMs,
+          recorded.prepareCapMs,
         );
       }),
     ]);
@@ -147,7 +164,7 @@ export async function trainInWorker<P = unknown>(
     if (err instanceof LoadTimeout) {
       return early(
         "failed",
-        `The splat trainer library did not arrive within ${durationWords(job.prepareCapMs)}.`,
+        `The splat trainer library did not arrive within ${durationWords(recorded.prepareCapMs)}.`,
       );
     }
     // A library that is not the pinned one is refused on a second try
@@ -160,87 +177,129 @@ export async function trainInWorker<P = unknown>(
   } finally {
     if (cap !== null) deps.clock.clearTimeout(cap);
   }
-  const loadedAt = deps.clock.now();
-  deps.note?.({ kind: "library", seconds: (loadedAt - t0) / 1000 });
-  const depthPts = [];
-  const shellPts = [];
-  try {
-    for (const [i, p] of job.photos.entries()) {
-      if (signal.aborted) return early("cancelled");
-      if (p.depth.length === 0 && !p.shell) continue;
-      const blob = photos[i];
-      if (blob === undefined) continue;
-      const colour = colourSampler(
-        await deps.decode(blob),
-        p.camera.width,
-        p.camera.height,
-      );
-      depthPts.push(
-        ...depthSeeds(p.depth, p.camera.width, p.camera.height, colour),
-      );
-      if (p.shell) {
-        shellPts.push(
-          ...shellSeeds(
-            p.pose,
-            p.camera,
-            p.camera.width,
-            p.camera.height,
-            { distanceM: job.shellDistanceM, gridPx: job.shellGridPx },
-            colour,
-          ),
-        );
-      }
-    }
-  } catch (err) {
-    const why = errorText(err);
-    const detail = `A photo could not be read (${why}).`;
-    // The photo is fine then, and another try may find more memory.
-    return saysMemoryRanOut(why)
-      ? { ...early("failed", detail), memoryRanOut: true }
-      : early("failed", detail, false);
+  deps.note?.({ kind: "library", seconds: (deps.clock.now() - t0) / 1000 });
+  const { corrected } = msg;
+  if (corrected !== undefined) {
+    const blobs = new Map(
+      recorded.photos.map((p, i) => [p.name, msg.photos[i]]),
+    );
+    let bentBecause: string | null = null;
+    const result = await trainJob(
+      corrected.job,
+      corrected.job.photos.map((p) => blobs.get(p.name)),
+      t0,
+      corrected.bend,
+      (why) => (bentBecause = why),
+    );
+    if (bentBecause === null) return result;
+    // Corrected positions with bent photos fit worse than recorded ones do.
+    deps.note?.({ kind: "positions-dropped", reason: bentBecause });
+    return trainJob(recorded, msg.photos, deps.clock.now());
   }
-  const seeds = seedsWithin(
-    [
-      ...voxelThin(depthPts, job.seedVoxelM),
-      ...voxelThin(shellPts, job.shellVoxelM),
-    ],
-    job.maxSplats,
-  );
-  deps.note?.({
-    kind: "seeds",
-    seconds: (deps.clock.now() - loadedAt) / 1000,
-    count: seeds.length,
-  });
-  return runWindow(
-    mod,
-    {
-      photos: job.photos.map((p, i) => ({
-        name: p.name,
-        blob: photos[i] ?? new Blob(),
-      })),
-      cameras: job.photos.map((p) => p.camera),
-      seeds,
-      evalFrames: job.evalFrames,
-      maxIters: job.maxIters,
-      deadlineMs: job.deadlineMs,
-      keepM: job.keepM,
-      trainPositions: job.trainPositions,
-      etaMinIterations: job.etaMinIterations,
-      prepareCapMs: job.prepareCapMs,
-      // The library's download and the preparation share one cap.
-      prepareStartedAt: t0,
-      ...(job.photoBudgetBytes === undefined
-        ? {}
-        : { photoBudgetBytes: job.photoBudgetBytes }),
-      ...(job.maxSplats === undefined ? {} : { maxSplats: job.maxSplats }),
-      ...(job.lowMem === true ? { lowMem: true as const } : {}),
-    },
-    onProgress,
-    signal,
-    deps.clock,
-    deps.preview,
-    deps.note,
-  );
+  return trainJob(recorded, msg.photos, t0);
+
+  /** Seeds and trains `job`, its preparation capped from `startedAt` on. With
+   *  a `bend` the library's photos are freed from it first; where they cannot
+   *  be, `stayBent` hears why and the result is not to be used. */
+  async function trainJob(
+    job: WindowJob,
+    photos: readonly (Blob | undefined)[],
+    startedAt: number,
+    bend?: LensBend,
+    stayBent: (why: string) => void = () => {},
+  ): Promise<RunResult> {
+    const seedsFrom = deps.clock.now();
+    const depthPts = [];
+    const shellPts = [];
+    try {
+      for (const [i, p] of job.photos.entries()) {
+        if (signal.aborted) return early("cancelled");
+        if (p.depth.length === 0 && !p.shell) continue;
+        const blob = photos[i];
+        if (blob === undefined) continue;
+        const colour = colourSampler(
+          await deps.decode(blob),
+          p.camera.width,
+          p.camera.height,
+        );
+        depthPts.push(
+          ...depthSeeds(p.depth, p.camera.width, p.camera.height, colour),
+        );
+        if (p.shell) {
+          shellPts.push(
+            ...shellSeeds(
+              p.pose,
+              p.camera,
+              p.camera.width,
+              p.camera.height,
+              { distanceM: job.shellDistanceM, gridPx: job.shellGridPx },
+              bend === undefined ? colour : bentColour(colour, p.camera, bend),
+            ),
+          );
+        }
+      }
+    } catch (err) {
+      const why = errorText(err);
+      const detail = `A photo could not be read (${why}).`;
+      // The photo is fine then, and another try may find more memory.
+      return saysMemoryRanOut(why)
+        ? { ...early("failed", detail), memoryRanOut: true }
+        : early("failed", detail, false);
+    }
+    const seeds = seedsWithin(
+      [
+        ...voxelThin(depthPts, job.seedVoxelM),
+        ...voxelThin(shellPts, job.shellVoxelM),
+      ],
+      job.maxSplats,
+    );
+    deps.note?.({
+      kind: "seeds",
+      seconds: (deps.clock.now() - seedsFrom) / 1000,
+      count: seeds.length,
+    });
+    return runWindow(
+      mod,
+      {
+        photos: job.photos.map((p, i) => ({
+          name: p.name,
+          blob: photos[i] ?? new Blob(),
+        })),
+        cameras: job.photos.map((p) => p.camera),
+        seeds,
+        evalFrames: job.evalFrames,
+        maxIters: job.maxIters,
+        deadlineMs: job.deadlineMs,
+        keepM: job.keepM,
+        trainPositions: job.trainPositions,
+        etaMinIterations: job.etaMinIterations,
+        prepareCapMs: job.prepareCapMs,
+        // The library's download and the preparation share one cap.
+        prepareStartedAt: startedAt,
+        ...(job.photoBudgetBytes === undefined
+          ? {}
+          : { photoBudgetBytes: job.photoBudgetBytes }),
+        ...(job.maxSplats === undefined ? {} : { maxSplats: job.maxSplats }),
+        ...(job.lowMem === true ? { lowMem: true as const } : {}),
+        ...(bend === undefined
+          ? {}
+          : {
+              onLoaded: (session) => {
+                const cameras = job.photos.map((p) => p.camera);
+                const why = freeFrames(session.frames, cameras, bend);
+                if (why === null) return;
+                stayBent(why);
+                throw new Error(why);
+              },
+            }),
+      },
+      onProgress,
+      signal,
+      deps.clock,
+      deps.preview,
+      deps.note,
+    );
+  }
 }
 
 /**
@@ -267,6 +326,7 @@ export function serveTrainer<P = unknown>(
     ).then(
       (result) => post({ type: "result", result }),
       (err: unknown) => {
+        const why = errorText(err);
         post({
           type: "result",
           result: {
@@ -274,7 +334,8 @@ export function serveTrainer<P = unknown>(
             metrics: null,
             trainingS: 0,
             ply: null,
-            detail: `The trainer stopped unexpectedly (${errorText(err)}).`,
+            detail: `The trainer stopped unexpectedly (${why}).`,
+            ...(saysMemoryRanOut(why) ? { memoryRanOut: true as const } : {}),
           },
         });
       },

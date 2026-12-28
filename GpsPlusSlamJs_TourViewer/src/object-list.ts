@@ -1,21 +1,19 @@
 /**
  * The creator's list of placed objects: every object the tour will carry -
- * the hosted zip's and this device's - with Edit text, Move to the ring
- * (in AR) and Delete.
+ * the hosted zip's and this device's - each with its text field and Delete
+ * on the page, and in AR the selected one's card.
  *
  * Two halves:
  * - {@link objectListModel} - PURE: what the list shows for a given state
  *   (which rows, their words, which actions). Unit-tested.
  * - {@link createObjectListView} - the DOM: builds rows from a model and
- *   reports taps to the handlers the creator setup binds. Covered by the
- *   Playwright suite (this package's unit tests run without a DOM).
+ *   reports taps to the handlers the creator setup binds.
  *
  * The list lives in the setup panel, so it is on the page (desktop: list,
  * edit, delete need no AR) and inside the AR overlay. In AR it shows ONLY
- * the object selected by a tap (`object-pick.ts`): the overlay is the
- * screen and cannot be scrolled, so every further row would push the
- * panel's controls off it (a collapsed disclosure of all rows did exactly
- * that on a 360x640 phone - its buttons still took layout).
+ * the object selected by a tap (`object-pick.ts`), as a card with one main
+ * action: the overlay is the screen and cannot be scrolled, so every
+ * further row would push the panel's controls off it.
  *
  * @see object-list.ts.md
  */
@@ -52,8 +50,10 @@ export interface ObjectListState {
   readonly locked: boolean;
   /** The last action's outcome, or a failure. */
   readonly note: string;
-  /** The last delete can still be undone (M4 review #5). */
+  /** The last delete can still be undone. */
   readonly undo: boolean;
+  /** In AR: "Edit" was pressed and the sheet's code is on its way. */
+  readonly opening: boolean;
   /** A move waiting for the creator's answer (`move-question.ts`); nothing
    *  is written until it comes. Absent: none. */
   readonly question?: ObjectListQuestion | null;
@@ -73,25 +73,20 @@ interface ObjectRowModel {
   /** On the page: kind, where it stands (in the zip, changed, new) and the
    *  distance to the code. In AR only the distance. */
   readonly detail: string;
-  /**
-   * In AR: drawn compact - the title and the detail on one line of text,
-   * and ONE line of buttons with short labels. The full row put Edit,
-   * Move, Delete and Done below the first screen of a 360x640 phone with
-   * the code's re-measure offered (ar-layout.spec.js, 2026-10-01).
-   */
-  readonly compact: boolean;
+  /** The one main action of the selected item's card in AR, which opens
+   *  the sheet; null on the page, whose rows have their own buttons. */
+  readonly main: { readonly label: string; readonly enabled: boolean } | null;
   readonly selected: boolean;
   /** The busy label of an action in flight on this row, or null. */
   readonly busy: string | null;
-  /** Edit text: pins only (a photo's caption is shown nowhere). */
+  /** Edit text in the row: on the page, pins only (a photo's caption is
+   *  shown nowhere there). */
   readonly canEditText: boolean;
   /** Move to the ring: every item whose drawing follows its pose
    *  ({@link movesWithPose}), and only in AR (the page has no ring). */
   readonly canMove: boolean;
-  /** Close: let the selection go, back to placing - the selected row in AR
-   *  only (H1's object bar, polish round M3). */
-  readonly canDeselect: boolean;
-  /** Every action is off while the row is busy or the list is locked. */
+  /** Every action is off while the row is busy or the list is locked; only
+   *  the card's X stays. */
   readonly enabled: boolean;
 }
 
@@ -111,13 +106,12 @@ export interface ObjectListModel {
   readonly question: ObjectListQuestion | null;
 }
 
-/** Said in AR while nothing is selected - a tap picks along its own ray
- *  (`object-pick.ts`); "aim the ring" read as the new selection ring (M3
- *  review #12). */
+/** Said in AR while nothing is selected: a tap picks along its own ray
+ *  (`object-pick.ts`). */
 export const SELECT_HINT = "Tap an item to select it.";
 /** Said on the page when an item could be moved in AR. */
 const MOVE_HINT =
-  "To move an item, start the AR setup, select it, point the ring at its new place and tap Move.";
+  'To move an item, start the AR setup, select it, point the ring at its new place, then choose "Move to the ring" under "More".';
 
 function standing(entry: ObjectListEntry): string {
   if (!entry.changed) return "in the zip";
@@ -141,6 +135,7 @@ function rowOf(entry: ObjectListEntry, state: ObjectListState): ObjectRowModel {
   const busy = state.busy.get(object.id) ?? null;
   const title = objectTitle(object);
   const distance = posed ? codeDistanceLine(object, state.codes) : "";
+  const enabled = busy === null && !state.locked;
   return {
     id: object.id,
     kind: KIND_EDIT[object.kind].look,
@@ -152,13 +147,17 @@ function rowOf(entry: ObjectListEntry, state: ObjectListState): ObjectRowModel {
           standing(entry),
           ...(distance === "" ? [] : [distance]),
         ].join(" · "),
-    compact: state.inAr,
+    main: state.inAr
+      ? {
+          label: state.opening ? "Opening…" : "Edit",
+          enabled: enabled && !state.opening,
+        }
+      : null,
     selected: object.id === state.selectedId,
     busy,
-    canEditText: object.kind === "shortText",
+    canEditText: !state.inAr && object.kind === "shortText",
     canMove: state.inAr && movesWithPose(object),
-    canDeselect: state.inAr && object.id === state.selectedId,
-    enabled: busy === null && !state.locked,
+    enabled,
   };
 }
 
@@ -193,16 +192,23 @@ export function objectListModel(state: ObjectListState): ObjectListModel {
 
 /** What the list's buttons do; bound once by the creator setup. */
 export interface ObjectListHandlers {
+  /** The card's main action: open the sheet about the selected item. */
+  edit(): void;
   editText(id: string, text: string): void;
   move(id: string): void;
   remove(id: string): void;
   /** Undo the last delete (the note's "Undo"). */
   undo(): void;
-  /** Close: let the selection go (polish round M3, Q-HUD - an object is
-   *  selected by a tap on it; the Previous / Next chooser is gone). */
+  /** The card's X: let the selection go. */
   deselect(): void;
   /** The question answered: yes, change the station; no, keep it. */
   answer(yes: boolean): void;
+}
+
+/** The DOM view, with its line that says how an action ended: the page's
+ *  one such line, which stands in the editing sheet while that is open. */
+interface ObjectListDomView extends ObjectListView {
+  readonly note: HTMLElement;
 }
 
 /** The list as the creator setup drives it. */
@@ -218,11 +224,13 @@ export interface ObjectListView {
 export function createObjectListView(
   container: HTMLElement,
   doc: Document,
-): ObjectListView {
+): ObjectListDomView {
   let handlers: ObjectListHandlers | null = null;
   let lastKey = "";
   /** The row whose text is being edited, and its typed value. */
   let editing: { id: string; value: string } | null = null;
+  /** The item whose card shows the menu behind "More". */
+  let menuOf: string | null = null;
   let current: ObjectListModel | null = null;
 
   function button(
@@ -239,81 +247,119 @@ export function createObjectListView(
     return b;
   }
 
-  /** A row's text: the title and the detail - in AR on ONE line. */
-  function rowText(row: ObjectRowModel): HTMLElement[] {
-    const title = doc.createElement("span");
-    title.className = "object-title";
-    title.dataset["testid"] = "object-title";
-    title.textContent = row.title;
-    const detail = doc.createElement("span");
-    detail.className = "object-detail hint--dim";
-    detail.dataset["testid"] = "object-detail";
-    detail.textContent = row.detail;
-    if (!row.compact) return [title, detail];
-    const line = doc.createElement("div");
-    line.className = "object-line";
-    line.append(title, detail);
-    return [line];
+  function words(
+    tag: "span" | "div",
+    className: string,
+    text: string,
+  ): HTMLElement {
+    const e = doc.createElement(tag);
+    e.className = className;
+    e.dataset["testid"] = className.split(" ")[0];
+    e.textContent = text;
+    return e;
   }
 
-  /**
-   * A row's buttons. In AR (compact) short labels - the accessible name
-   * keeps the full one, which contains the visible word (WCAG 2.5.3 "label
-   * in name"), and Close last for the selected row in AR.
-   */
+  const titleOf = (row: ObjectRowModel) =>
+    words("span", "object-title", row.title);
+  const detailOf = (row: ObjectRowModel) =>
+    words("span", "object-detail hint--dim", row.detail);
+  const busyOf = (label: string) => words("span", "object-busy", label);
+
+  /** Delete, on the page's row and in the card's menu alike. */
+  function deleteButton(row: ObjectRowModel): HTMLButtonElement {
+    const b = button("Delete", "object-delete", () => {
+      menuOf = null;
+      handlers?.remove(row.id);
+      redraw();
+    });
+    b.disabled = !row.enabled;
+    return b;
+  }
+
+  /** The page's row of buttons. */
   function rowButtons(row: ObjectRowModel): HTMLButtonElement[] {
-    const labelled = (
-      short: string,
-      full: string,
-      testId: string,
-      onClick: () => void,
-    ): HTMLButtonElement => {
-      const b = button(row.compact ? short : full, testId, onClick);
-      if (row.compact && short !== full) b.setAttribute("aria-label", full);
-      b.disabled = !row.enabled;
-      return b;
-    };
     const out: HTMLButtonElement[] = [];
     if (row.canEditText) {
-      out.push(
-        labelled("Edit", "Edit text", "object-edit", () => {
-          editing = { id: row.id, value: row.title };
+      const edit = button("Edit text", "object-edit", () => {
+        editing = { id: row.id, value: row.title };
+        redraw();
+      });
+      edit.disabled = !row.enabled;
+      out.push(edit);
+    }
+    out.push(deleteButton(row));
+    return out;
+  }
+
+  /** The selected item's card in AR: its name and how far it is, "Edit",
+   *  the rest behind "More", and X. What runs on it is said in place of the
+   *  distance, so the card keeps its size. */
+  function cardParts(
+    row: ObjectRowModel,
+    main: NonNullable<ObjectRowModel["main"]>,
+  ): HTMLElement[] {
+    const text = doc.createElement("div");
+    text.className = "object-words";
+    text.append(
+      titleOf(row),
+      row.busy === null ? detailOf(row) : busyOf(row.busy),
+    );
+    const edit = button(main.label, "object-edit", () => {
+      menuOf = null;
+      handlers?.edit();
+      redraw();
+    });
+    edit.classList.add("object-main");
+    edit.disabled = !main.enabled;
+    const open = menuOf === row.id;
+    const more = button("More", "object-more", () => {
+      menuOf = open ? null : row.id;
+      redraw();
+      // The redraw made a new button: a keyboard's or a reader's place stays.
+      body.querySelector<HTMLElement>('[data-testid="object-more"]')?.focus();
+    });
+    more.disabled = !row.enabled;
+    more.setAttribute("aria-expanded", String(open));
+    const close = button("\u00d7", "object-close", () => {
+      handlers?.deselect();
+    });
+    close.setAttribute("aria-label", "Close");
+    const actions = doc.createElement("div");
+    actions.className = "object-actions";
+    actions.append(edit, more);
+    if (open) actions.append(menu(row));
+    actions.append(close);
+    return [text, actions];
+  }
+
+  /** What "More" opens. */
+  function menu(row: ObjectRowModel): HTMLElement {
+    const list = doc.createElement("div");
+    list.className = "object-menu";
+    if (row.canMove) {
+      list.append(
+        button("Move to the ring", "object-move", () => {
+          menuOf = null;
+          handlers?.move(row.id);
           redraw();
         }),
       );
     }
-    if (row.canMove) {
-      out.push(
-        labelled("Move", "Move to the ring", "object-move", () => {
-          handlers?.move(row.id);
-        }),
-      );
-    }
-    out.push(
-      labelled("Delete", "Delete", "object-delete", () => {
-        handlers?.remove(row.id);
-      }),
-    );
-    if (row.canDeselect) {
-      out.push(
-        // "Close", not "Done": the AR button's Done is the way out of AR
-        // (polish round M3, Q-Done), and two Dones on one screen read as
-        // the same thing.
-        labelled("Close", "Close this object's actions", "object-close", () => {
-          handlers?.deselect();
-        }),
-      );
-    }
-    return out;
+    list.append(deleteButton(row));
+    return list;
   }
 
   function rowElement(row: ObjectRowModel): HTMLLIElement {
     const li = doc.createElement("li");
-    li.className = row.compact ? "object-row object-row-compact" : "object-row";
+    li.className = row.main === null ? "object-row" : "object-row object-card";
     li.dataset["testid"] = "object-row";
     li.dataset["objectId"] = row.id;
     if (row.selected) li.dataset["selected"] = "true";
-    li.append(...rowText(row));
+    if (row.main !== null) {
+      li.append(...cardParts(row, row.main));
+      return li;
+    }
+    li.append(titleOf(row), detailOf(row));
     const actions = doc.createElement("div");
     actions.className = "object-actions";
     if (editing?.id === row.id && row.enabled) {
@@ -342,13 +388,7 @@ export function createObjectListView(
       return li;
     }
     actions.append(...rowButtons(row));
-    if (row.busy !== null) {
-      const busy = doc.createElement("span");
-      busy.className = "object-busy";
-      busy.dataset["testid"] = "object-busy";
-      busy.textContent = row.busy;
-      actions.append(busy);
-    }
+    if (row.busy !== null) actions.append(busyOf(row.busy));
     li.append(actions);
     return li;
   }
@@ -366,7 +406,7 @@ export function createObjectListView(
   note.className = "object-list-note";
   note.dataset["testid"] = "object-list-note";
   note.setAttribute("aria-live", "polite");
-  // Undo sits with the outcome it undoes (M4 review #5), outside the live
+  // Undo sits with the outcome it undoes, outside the live
   // region so a screen reader announces the outcome, not the button.
   const undo = button("Undo", "object-undo", () => {
     handlers?.undo();
@@ -424,6 +464,7 @@ export function createObjectListView(
   }
 
   return {
+    note,
     bind(bound) {
       handlers = bound;
     },
@@ -438,6 +479,9 @@ export function createObjectListView(
         !model.rows.some((row) => row.id === editing?.id && row.enabled)
       ) {
         editing = null;
+      }
+      if (!model.rows.some((row) => row.id === menuOf && row.enabled)) {
+        menuOf = null;
       }
       redraw();
     },

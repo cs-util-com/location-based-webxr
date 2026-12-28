@@ -1,20 +1,22 @@
 # sheet-cut.ts
 
-**Purpose:** the first two steps of making a character from an image AI's four-pose sheet: cut the background away (`cutBackground`), then find the four poses (`findFigures`), by the empty columns between them or, where their columns overlap, as separate shapes (`sheet-pieces.ts`). Pure typed-array code, ported from the prototype `public/prototypes/character-sheet-1-guided-steps/import.js`, with a ground-shadow pass, an island filter and a settable edge ramp added.
+**Purpose:** the first two steps of making a character from an image AI's sheet of four poses, or of four above four: cut the background away (`cutBackground`), then find the poses (`findFigures`), by the empty columns between them or, where their columns overlap, as separate shapes (`sheet-pieces.ts`). Pure typed-array code, ported from the prototype `public/prototypes/character-sheet-1-guided-steps/import.js`, with a ground-shadow pass, an island filter and a settable edge ramp added.
 
 ## Public API
 
 - `CutError(phase, code, message, detail)`: every refusal, with the step (`CutPhase`: read, background, poses, align, check), a code and the words the page shows.
-  - Codes: `not-image`, `decode`, `too-big`, `too-small`, `checkerboard`, `busy` (also for a picture that is almost all figure), `empty`, `joined`, `extra`, `missing`.
-- `cutBackground(img, s): Cut`: `{ alpha, rgb, mode, bg?, specks }`.
+  - Codes: `not-image`, `decode`, `too-big`, `too-small`, `checkerboard`, `busy` (also for a picture that is almost all figure), `empty`, `joined`, `extra`, `missing`, `rows` (two rows that are not four and four), `rows-joined` (a drawing reaches from one into the other).
+- `cutBackground(img, s, known?): Cut`: `{ alpha, rgb, mode, bg?, specks }`.
   - **Alpha mode**, when more than 1 % of sampled pixels have alpha under 250: alpha under `alphaThr` becomes 0, 240 and above becomes 255; `specks` is 0.
   - **Flat mode** otherwise: the border's median colour (the lower middle of an even count, the framework's `lowerMedian`, so always an observed value) is the background; a flood fill from the border takes every pixel within `whiteTol` of it, so light pixels enclosed by the outline (eye whites) stay figure.
     - With `shadowOn` the fill also passes light, colourless pixels (every channel at least `shadowFloor`, channels within `shadowSpread`): a soft ground shadow under a pose.
     - Then every separate figure piece under `islandMin` pixels (8-connected) becomes background and is counted in `specks`.
     - Edge pixels get an alpha ramp of width `edgeSoft` and the background colour is taken out of them.
+  - With `known`, the background's colour that the caller has found, it is always flat mode with that colour, and neither the border nor the alpha is judged. The caller then sees to the alpha of the picture itself. What is see-through in it (under `alphaThr`) does not count as figure where a picture that is almost all figure is refused.
   - Refuses a painted checkerboard (two alternating border colours), a busy border, a picture with no figure, and one that is almost all figure.
-- `findFigures(alpha, w, h, s): Figures`: the poses left to right, `{ runs, gaps, minGap, owner? }`, each run with its columns, its top and bottom row and its mass.
-  - **By columns first:** groups of columns with figure pixels, joined across gaps narrower than `minGapFrac * w`, specks under `specFrac` of the largest dropped. Four groups are the answer, with no `owner` (a pose is everything in its columns), unless one is too light for a pose (a drawing) or holds two shapes that are each heavy enough for one (two figures). Heavy enough is `poseFrac` of what one figure has: of the second lightest group, and at least of half the heaviest.
+- `findFigures(alpha, w, h, s): Figures`: the poses left to right, those of an upper row first, `{ runs, gaps, minGap, owner?, rows?, rowsTouch? }`, each run with its columns, its top and bottom row and its mass.
+  - **Two rows** (`sheet-rows.ts`) are asked for before anything else: with the columns apart they are four groups of columns, too. `rows` is how many drawings each has. In each row a shape too light for a pose, by the measure below, belongs to the pose nearest to it; one that is too far from all counts as a drawing.
+  - **By columns first**, in one row: groups of columns with figure pixels, joined across gaps narrower than `minGapFrac * w`, specks under `specFrac` of the largest dropped. Four groups are the answer, with no `owner` (a pose is everything in its columns), unless one is too light for a pose (a drawing) or holds two shapes that are each heavy enough for one (two figures). Heavy enough is `poseFrac` of what one figure has: of the second lightest group, and at least of half the heaviest.
   - **By shapes otherwise** (`sheet-pieces.ts`): four shapes, each heavy enough for a pose by the same measure, with `owner` naming the pose of each pixel; `gaps` are then 0 or negative where the poses share columns. A loose piece too far from every pose and of at least `specFrac` of the largest counts as an extra shape; a smaller far one is left out.
   - When neither way gives four, the count nearer to four is returned, for the refusal.
   - Never splits a connected piece: figures joined by a solid bridge, however thin, are refused as touching. A bridge below half alpha (a glow, a faint shadow) does not join.
@@ -46,8 +48,9 @@ The question was whether a larger tolerance plus the island filter is enough, or
 
 ## Tests
 
-- `sheet-cut.test.ts`: flat and alpha cuts, eye whites kept, edge ramp and its width, the light edge ring under the shadow pass, each refusal, pose finding off the quarters, specks, count words.
+- `sheet-cut.test.ts`: flat and alpha cuts, eye whites kept, edge ramp and its width, the light edge ring under the shadow pass, a colour the caller knows, each refusal, pose finding off the quarters, specks, count words.
 - `sheet-cut-shadow.test.ts`: shadow 190-245 x noise 0-8 at the defaults, outlined grey figures above a shadow, a pale coloured figure without an outline, the eaten band of a grey figure without an outline (165 kept, 167 eaten at noise 4), the island filter on injected specks.
+- `sheet-two-rows.test.ts`: two rows (see `sheet-rows.ts.md`).
 - `sheet-crowded.test.ts`: poses that share columns (see `sheet-pieces.ts.md`), and the frames of three sheets with empty columns, pinned byte for byte.
 - `sheet-comparable.test.ts`: which pieces count as a pose (see `sheet-pieces.ts.md`).
 - `sheet-cut.property.test.ts`: varied size, colour and noise: nothing lost, nothing leaked, four feet; a seeded light grey sheet whose arm tip a random run once lost; the generator closes every outlined figure, over several sizes, a share whose raised arm ends on a whole pixel column, and talking bodies shifted far sideways.

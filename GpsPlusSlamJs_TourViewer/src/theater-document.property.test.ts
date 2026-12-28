@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   binnedTakes,
   castInUse,
+  hasActor,
   keptTakes,
   NEW_SCENE,
   parseTheaterScene,
@@ -15,6 +16,7 @@ import {
   type TheaterDocumentState,
   type TheaterScene,
 } from "./theater-document";
+import { namedLike } from "./theater/actor-names";
 import { lanesOf } from "./theater/speech-lanes";
 
 interface OldTake {
@@ -94,7 +96,8 @@ type Edit =
       readonly to: number;
     }
   | { readonly do: Simple };
-type Casting = "add" | "remove" | "rename" | "recast" | "resize";
+type Casting =
+  "add" | "remove" | "rename" | "recast" | "resize" | "write" | "type";
 
 const seconds = (max: number) =>
   fc.oneof(
@@ -144,7 +147,10 @@ const speaking: fc.Arbitrary<Edit> = fc.record({
   byS: fc.integer({ min: -50, max: 50 }).map((n) => n / 10),
 });
 const casting: fc.Arbitrary<Edit> = fc.record({
-  do: fc.constantFrom("add", "remove", "remove", "rename", "recast", "resize"),
+  do: fc.constantFrom(
+    ...(["add", "remove", "remove", "rename", "recast", "resize"] as const),
+    ...(["write", "write", "type"] as const),
+  ),
   pick: fc.nat({ max: 5 }),
   to: fc.nat({ max: 3 }),
 });
@@ -177,6 +183,14 @@ const ALL_EDITS = editsOf(
   casting,
   simple("offer the bin", "open", "open", "delete the scene", "name it"),
 );
+
+const TWO_MORE: Edit[] = [
+  { do: "add", pick: 0, to: 0 },
+  { do: "add", pick: 0, to: 0 },
+];
+const TYPED: Edit = { do: "type", pick: 0, to: 1 };
+const OUT: Edit = { do: "remove", pick: 0, to: 0 };
+const NAMED: Edit = { do: "rename", pick: 3, to: 2 };
 
 /** Two takes of the king, and pins, taken away as often as they are set. */
 const PINNING_EDITS: fc.Arbitrary<Edit[]> = fc
@@ -244,6 +258,8 @@ function looksOf({ scene }: TheaterDocumentState, to: number, id: string) {
   return { figure: { figureId, heightM: 1, crownTop: 0.1, neck: 0.3 } };
 }
 
+/** Also those that somebody who was removed may come back with. */
+const NAMES = ["Name", "a", "King", "Jester 2"];
 /** What a person did, as an action; a new take gets `id`. */
 function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
   const who = (pick: number): string =>
@@ -330,7 +346,7 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       return act.actorRemoved({ actorId: who(edit.pick) });
     case "rename":
       return act.actorRenamed({
-        ...{ actorId: who(edit.pick), name: `Name ${edit.to}` },
+        ...{ actorId: who(edit.pick), name: NAMES[edit.to]! },
       });
     case "recast":
       return act.actorRecast({
@@ -340,6 +356,25 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       const change =
         edit.to > 1 ? { heightM: edit.to } : { neck: 0.3 + edit.to / 10 };
       return act.figureChanged({ actorId: who(edit.pick), change });
+    }
+    case "write": {
+      // Of who plays, of somebody new, and of one who was taken out.
+      const isNew = edit.to > 0;
+      const back = s.scene.removed?.[edit.to - 1];
+      const libraryId = "none:name";
+      const one = back ?? { actorId: `of-${id}`, name: "A", libraryId };
+      const actorId = isNew ? one.actorId : who(0);
+      const line = { id, actorId, text: `Line ${id}` };
+      const isOut = edit.pick === 0;
+      return act.textSet({
+        parts: isOut ? [] : [{ lines: [line] }],
+        ...(isNew && { cast: [one] }),
+      });
+    }
+    case "type": {
+      const name = s.scene.actors[edit.pick]?.name ?? "Nobody";
+      const typed = `${name}: Typed ${id}`;
+      return act.textTyped(edit.to === 0 ? null : typed);
     }
     case "withdraw":
       return act.settingsWithdrawn(edit);
@@ -376,7 +411,9 @@ const timesOf = ({ startS, lengthS, pauses }: NewTake) => ({
  *  that step is held up by it. */
 const unheld = (s: TheaterDocumentState): TheaterDocumentState =>
   [...s.past, ...s.future].some(
-    (step) => step.plays && step.actorId === s.draft?.actorId,
+    (step) =>
+      (step.plays && step.actorId === s.draft?.actorId) ||
+      step.words?.cast.some((one) => one.actorId === s.draft?.actorId),
   )
     ? reduce(s, act.takeDropped())
     : s;
@@ -503,6 +540,13 @@ describe("the scene, whatever is done to it", () => {
           expect(older?.lengthS).toBe(cut?.to);
         }
       }),
+      {
+        examples: [
+          // Somebody gets the name that a waiting text has of one taken out.
+          [[...TWO_MORE, TYPED, OUT, NAMED]],
+          [[...TWO_MORE, OUT, NAMED, { ...TYPED, pick: 2 }]],
+        ],
+      },
     );
   });
 
@@ -511,7 +555,7 @@ describe("the scene, whatever is done to it", () => {
   // of it, and nobody in another place.
   it("is the same again after an undo of what was done to its actors", () => {
     const casts: readonly string[] = [
-      ...["add", "remove", "rename", "recast", "resize"],
+      ...["add", "remove", "rename", "recast", "resize", "write"],
     ];
     fc.assert(
       fc.property(ALL_EDITS, (edits) => {
@@ -521,11 +565,40 @@ describe("the scene, whatever is done to it", () => {
           if (!casts.includes(edit.do) || after === before) return;
           const { scene } = reduce(after, act.undone());
           // Only a redo can still find what was new.
-          const isNew = edit.do === "add" || edit.do === "recast";
+          const isNew = ["add", "recast", "write"].includes(edit.do);
           const what = isNew ? castInUse : (one: TheaterScene) => one;
-          expect(what(scene)).toEqual(what(before.scene));
+          // What was typed became the text, and an undo leads to the one before.
+          const isUsed = after.scene.parts !== undefined && edit.do === "write";
+          const { typed, ...was } = what(before.scene);
+          const isBack = !isUsed && typed !== undefined;
+          expect(what(scene)).toEqual({ ...was, ...(isBack && { typed }) });
         });
       }),
+    );
+  });
+
+  // Why this test matters: what is typed is in no other place. Whoever records,
+  // casts, or goes back a step meanwhile has not asked for its end.
+  it("loses nothing that was typed but by a text, and an undo has that", () => {
+    const ends: readonly string[] = ["open", "delete the scene", "type"];
+    const mark = ({ scene }: TheaterDocumentState) =>
+      /Typed take-\d+$/.exec(scene.typed ?? "")?.[0];
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const states = through(edits);
+        edits.forEach((edit, i) => {
+          const [before, after] = [states[i]!, states[i + 1]!];
+          const was = mark(before);
+          if (was === undefined || ends.includes(edit.do)) return;
+          // It became the text.
+          const isUsed = edit.do === "write" && after.scene.parts !== undefined;
+          if (isUsed || mark(after) === was) return;
+          expect(["write", "undo", "redo"]).toContain(edit.do);
+          const back = edit.do === "undo" ? act.redone() : act.undone();
+          expect(mark(reduce(after, back))).toBe(was);
+        });
+      }),
+      { numRuns: 300 },
     );
   });
 
@@ -542,6 +615,26 @@ describe("the scene, whatever is done to it", () => {
         expect(idsIn(scene)).toEqual(idsIn(NEW_SCENE));
         const stored = sceneToStore(end).actors;
         expect(stored).toEqual(reduce(end, act.takeDropped()).scene.actors);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  // Why this test matters: a person who reads "Record Ada" has to know which
+  // one. Who comes back with a take from the bin asked nobody for the name.
+  it("has nobody back under a name that somebody else has", () => {
+    fc.assert(
+      fc.property(GUEST_EDITS, (edits) => {
+        const states = through(edits);
+        states.slice(1).forEach(({ scene, draft }, i) => {
+          const actorId = draft?.actorId;
+          if (hasActor(states[i]!.scene, actorId ?? "")) return;
+          const guest = scene.actors.find((one) => one.actorId === actorId);
+          const same = scene.actors.filter(
+            (one) => guest && namedLike(one.name, guest.name),
+          );
+          expect(same.length).toBeLessThanOrEqual(1);
+        });
       }),
       { numRuns: 300 },
     );

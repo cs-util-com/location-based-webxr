@@ -354,6 +354,7 @@ describe("litTerrainMaterial", () => {
       "uDetailOn",
       "uDetailRegion",
       "uDetailHalfM",
+      "uDetailMetresPerDeg",
     ] as const) {
       expect(a.uniforms[name]).toBe(detail[name]);
       expect(b.uniforms[name]).toBe(detail[name]);
@@ -665,6 +666,7 @@ describe("createGlobeTerrain", () => {
         side: 2,
         extentM: 500,
         halfM: 400,
+        metresPerDegree: { north: 111_161, east: 76_763 },
       },
       { lat: 46.5, lng: 9.5 },
     );

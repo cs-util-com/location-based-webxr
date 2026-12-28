@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { runProfile, trainerChoiceFrom } from "./trainer-choice.js";
+import { sharperSettings } from "./sharper-settings.js";
 import {
   PHONE_VALUES,
   phoneSettings,
@@ -21,6 +22,9 @@ describe("trainerChoiceFrom", () => {
       gpu: "ready",
       pace: 1,
       lost: null,
+      memory: null,
+      sharperMemory: null,
+      poor: false,
     });
     expect(trainerChoiceFrom("?trainer=fake").trainer).toBe("gpu");
     expect(trainerChoiceFrom("?trainer=gpu").trainer).toBe("gpu");
@@ -35,12 +39,35 @@ describe("trainerChoiceFrom", () => {
       gpu: "integrated",
       pace: 40,
       lost: null,
+      memory: null,
+      sharperMemory: null,
+      poor: false,
     });
     // Which stretch loses the graphics card on its first try (1-based).
     expect(trainerChoiceFrom("?trainer=practice&lost=2").lost).toBe(2);
+    // Which piece runs out of memory twice, and which one's sharper version.
+    expect(
+      trainerChoiceFrom("?trainer=practice&memory=3&sharpermemory=1&poor=1"),
+    ).toMatchObject({ memory: 3, sharperMemory: 1, poor: true });
     expect(trainerChoiceFrom("?trainer=practice&gpu=no-webgpu").gpu).toBe(
       "no-webgpu",
     );
+  });
+
+  // Why: it is on trial; an address that only looks like it must not make
+  // people wait for something they did not ask for.
+  it("asks for corrected positions only for exactly positions=exact", () => {
+    for (const q of ["", "?trainer=phone", "?trainer=practice"]) {
+      const and = q === "" ? "?" : `${q}&`;
+      expect(trainerChoiceFrom(q)).not.toHaveProperty("exactPositions");
+      expect(trainerChoiceFrom(`${and}positions=exact`).exactPositions).toBe(
+        true,
+      );
+      for (const bad of ["", "EXACT", "recorded", "1", "exact%20"])
+        expect(trainerChoiceFrom(`${and}positions=${bad}`)).not.toHaveProperty(
+          "exactPositions",
+        );
+    }
   });
 
   it("falls back on values it does not know, never NaN", () => {
@@ -50,7 +77,9 @@ describe("trainerChoiceFrom", () => {
     expect(trainerChoiceFrom("?pace=-3").pace).toBe(1);
     expect(trainerChoiceFrom("?pace=Infinity").pace).toBe(1);
     for (const bad of ["0", "-1", "1.5", "two", ""]) {
-      expect(trainerChoiceFrom(`?lost=${bad}`).lost).toBeNull();
+      expect(
+        trainerChoiceFrom(`?lost=${bad}&memory=${bad}&sharpermemory=${bad}`),
+      ).toMatchObject({ lost: null, memory: null, sharperMemory: null });
     }
   });
 });
@@ -65,8 +94,8 @@ describe("trainerChoiceFrom with the phone's address", () => {
     steps: 3000,
     splats: 250_000,
     photomb: 400,
-    metres: 30,
-    photos: 100,
+    metres: 90,
+    photos: 300,
   };
 
   it("runs the phone settings only for exactly trainer=phone", () => {
@@ -91,13 +120,13 @@ describe("trainerChoiceFrom with the phone's address", () => {
     });
     expect(
       trainerChoiceFrom(
-        "?trainer=phone&steps=30000&splats=400000&photomb=700&metres=30&photos=300",
+        "?trainer=phone&steps=30000&splats=400000&photomb=700&metres=180&photos=300",
       ).phone,
     ).toEqual({
       steps: 30_000,
       splats: 400_000,
       photomb: 700,
-      metres: 30,
+      metres: 180,
       photos: 300,
     });
   });
@@ -106,7 +135,7 @@ describe("trainerChoiceFrom with the phone's address", () => {
     ["steps", 500, 30_000],
     ["splats", 50_000, 400_000],
     ["photomb", 100, 700],
-    ["metres", 10, 30],
+    ["metres", 10, 180],
     ["photos", 40, 300],
   ] as const)("falls back to the default for a bad %s", (key, min, max) => {
     const bad = [
@@ -143,7 +172,10 @@ describe("runProfile", () => {
   it("gives a phone the phone's settings at the plain address", () => {
     expect(runProfile(trainerChoiceFrom(""), true)).toEqual({
       name: "phone",
-      settings: phoneSettings(PHONE_VALUES),
+      settings: {
+        first: phoneSettings(PHONE_VALUES),
+        sharper: sharperSettings("phone", phoneSettings(PHONE_VALUES)),
+      },
     });
     expect(runProfile(trainerChoiceFrom("?trainer=practice"), true).name).toBe(
       "phone",
@@ -153,13 +185,16 @@ describe("runProfile", () => {
   it("keeps a computer's settings on a computer", () => {
     expect(runProfile(trainerChoiceFrom(""), false)).toEqual({
       name: "computer",
-      settings: TRAINER_DEFAULTS,
+      settings: {
+        first: TRAINER_DEFAULTS,
+        sharper: sharperSettings("computer", TRAINER_DEFAULTS),
+      },
     });
   });
 
   it("takes the address's values with trainer=phone alone, on any device", () => {
     const steps = (q: string, handheld: boolean) =>
-      runProfile(trainerChoiceFrom(q), handheld).settings.minIterations;
+      runProfile(trainerChoiceFrom(q), handheld).settings.first.minIterations;
     expect(steps("?trainer=phone&steps=500", false)).toBe(500);
     expect(steps("?trainer=phone&steps=500", true)).toBe(500);
     expect(steps("?steps=500", true)).toBe(PHONE_VALUES.steps);

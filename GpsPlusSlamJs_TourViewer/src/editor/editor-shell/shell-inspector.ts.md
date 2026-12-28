@@ -5,7 +5,7 @@
 The 3D view's inspector dock drawn from its model (`inspector-model.ts`):
 the selection's icon and name, what it is, its commands and its fields
 to type, the exact position folded away under a disclosure. What a typed
-value writes is `inspector-edits.ts`'s, and the shell commits it.
+value writes is `inspector-edits.ts`'s, and the host (`inspector-host.ts`) commits it.
 
 ## Public API
 
@@ -14,7 +14,7 @@ value writes is `inspector-edits.ts`'s, and the shell commits it.
   "Story valid" in green, or "N problem(s)" in red, from the model's
   `check`, a button acting `story-check`.
 
-- `drawInspector(dock, model, { folded, positionOpen, contentsOpen?, busy? }, pictures, panel?)` -
+- `drawInspector(dock, model, { folded, positionOpen, contentsOpen?, busy?, dockless? }, pictures, panel?)` -
   `dock` is `{ root, head, body }` (`#shell-inspector`,
   `#inspector-head`, `#inspector-body`); a null model hides the dock.
   Drawn again only when the model or the state changed (the last draw's
@@ -35,7 +35,7 @@ value writes is `inspector-edits.ts`'s, and the shell commits it.
   caused) is not run: the draw in progress finishes alone. The shell
   draws a null model when it is hidden, before it lets the pictures go.
 - `inspectorDrawing(root)` - true while the dock at `root` is being
-  drawn: the shell's focusout handler commits nothing then, because
+  drawn: the host's focusout handler commits nothing then, because
   Chromium fires `focusout` on the focused field a draw removes, in the
   middle of the draw, and the draw carries the typed text over.
 - `controlName(root, target)` - the name `target` is drawn under in the
@@ -43,10 +43,13 @@ value writes is `inspector-edits.ts`'s, and the shell commits it.
   for anything else or outside `root`. `focusControl(root, name,
 tabbed)` puts the focus on the control drawn under `name` (none, a
   disabled one or a null name leaves it) and, with `tabbed`, selects a
-  one-line field's text, as Tab does in a field no draw replaced. The shell uses the two for the control the
+  one-line field's text, as Tab does in a field no draw replaced. The host uses the two for the control the
   focus was moving to when a commit drew the dock again: Chromium drops
   a focus whose target a draw removed during `focusout` to the page.
-  - Every head starts with the Back button (`data-act="back"`): it goes
+  - `state.dockless` (a page without docks, AR's): no fold is drawn, the
+    Back button only where it goes up to a level, and X is named "Close"
+    instead of "Deselect (Esc)".
+  - Every other head starts with the Back button (`data-act="back"`): it goes
     one level up, and its name says where to - "Back to <level>" by the
     crumb's last-but-one part, "Back to the list" when that is the whole
     tour or no crumb is given. Up to a level it carries the class `up`
@@ -181,7 +184,7 @@ wide`) and "Preview the story" (`preview-story`, `act pri`, once it
     for every item, as the old card did.
   - Typed fields carry `data-field` (`title`, `description`,
     `radius`, `east`, `north`, `height`, `heading`, `size`) and the
-    tour's value as `defaultValue`: the shell commits a field whose text
+    tour's value as `defaultValue`: the host commits a field whose text
     differs from it. The description is a `<textarea>`, which keeps line
     breaks (its default has the line ends as a text area reads them, one
     character each, so an untouched one reads as untyped); the rest are
@@ -208,7 +211,7 @@ wide`) and "Preview the story" (`preview-story`, `act pri`, once it
   parts are a `role="group"` named by its label, each part named
   ("Anchor east", ...).
 - The head's buttons and the disclosure carry `data-act` (`fold`,
-  `close`, `position`); the shell answers them.
+  `close`, `position`); the host answers them, or the page around it.
 - A station's line ("Station n of N", `.sub`) holds Earlier and Later
   (`data-act` `earlier` / `later`, icon buttons named "Earlier in the
   tour" and "Later in the tour", disabled at the tour's ends): the
@@ -259,7 +262,7 @@ wide`) and "Preview the story" (`preview-story`, `act pri`, once it
 - Its small pieces (`el`, `typed`, `numberField`, `chipGroup`, ...) are
   `inspector-fields.ts`'s, shared with the kinds' panels.
 
-- Nothing here writes: the shell reads the typed fields and the
+- Nothing here writes: the host reads the typed fields and the
   commands' `data-act`. A code stays read-only (`<output>`s).
 - Text, never markup. Numbers are fixed to the decimals shown, "-0"
   shown as 0; a heading the file does not give shows as "-".

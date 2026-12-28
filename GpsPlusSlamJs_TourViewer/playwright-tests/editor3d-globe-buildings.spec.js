@@ -1,6 +1,7 @@
 // @ts-check
 import { expect, test } from "@playwright/test";
 import { OSM_TILES_BASE_URL } from "osm-h3/source";
+import { metresPerDegreeAt } from "osm-h3/spatial/metres-per-degree";
 
 import {
   SQUARE_GROUND_M,
@@ -54,9 +55,11 @@ const BUILDING_M = 20;
 /** Half a fixture building's side (m). */
 const HALF_SIDE_M = 15;
 
-/** Metres per degree of latitude, and of longitude at the square. */
-const M_PER_DEG_LAT = 110_946;
-const M_PER_DEG_LNG = 111_319.49 * Math.cos((FIRST.lat * Math.PI) / 180);
+/** Metres per degree of latitude and of longitude at the square, by the
+ *  ruler the city is built with. */
+const { north: M_PER_DEG_LAT, east: M_PER_DEG_LNG } = metresPerDegreeAt(
+  FIRST.lat,
+);
 
 /** A 5 x 5 grid of 30 m square buildings 60 m apart, one around the first
  *  station. */

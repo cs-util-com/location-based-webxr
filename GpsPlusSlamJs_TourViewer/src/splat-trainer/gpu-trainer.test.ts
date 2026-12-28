@@ -16,6 +16,7 @@ import type {
   WindowTrainResult,
 } from "./trainer-adapter.js";
 import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
+import { memoryBudgetBytes } from "./training-budget.js";
 import { windowPlanner } from "./window-plan.js";
 import type { FromWorker, ToWorker } from "./worker-train.js";
 
@@ -72,8 +73,8 @@ function manualTimer() {
   };
 }
 
-async function request(): Promise<TrainRequest> {
-  const rec = await buildSyntheticRecording();
+async function request(frames = 6): Promise<TrainRequest> {
+  const rec = await buildSyntheticRecording({ frames });
   const read = await readSplatInputs(rec.file);
   if (read.kind !== "read") throw new Error(read.reason);
   const planned = windowPlanner()(read.inputs);
@@ -83,6 +84,8 @@ async function request(): Promise<TrainRequest> {
     window: first,
     attempt: 1,
     timeScale: 1,
+    version: "first" as const,
+    stepGain: 1,
     inputs: read.inputs,
     recording: rec.file,
   };
@@ -111,11 +114,14 @@ function setup(
     timer,
   });
   const previews: unknown[] = [];
+  const notes: RunNote[] = [];
   const events = {
     onProgress: (p: TrainProgress) => progress.push(p),
     onPreview: (p: CanvasImageSource) => previews.push(p),
+    onNote: (n: RunNote) => notes.push(n),
   };
   return {
+    notes,
     worker,
     timer,
     progress,
@@ -187,6 +193,57 @@ describe("createGpuTrainer", () => {
     expect(r.outcome).toBe("finished");
     expect(r.metrics?.heldOutDb).toBe(22);
     expect(s.worker.terminated).toBe(true);
+  });
+
+  // Why: the minutes a sharper version is offered for are scaled from these
+  // seconds; the loading must not be scaled with the steps, and a run cut off
+  // half way would foretell half the time.
+  it("tells the steps' time, for all of them, from the rest", async () => {
+    const s = setup();
+    const run = s.trainer.trainWindow(
+      await request(),
+      s.events,
+      new AbortController().signal,
+    );
+    await settle();
+    s.timer.advance(130_000);
+    s.worker.reply({
+      type: "note",
+      note: {
+        kind: "trained",
+        seconds: 100,
+        done: 1500,
+        planned: 3000,
+        splats: null,
+      },
+    });
+    s.worker.reply(finished({ outcome: "deadline" }));
+    expect((await run).timing).toEqual({ stepsS: 200, otherS: 30 });
+  });
+
+  // Why: a sharper run that trained the first one's steps, or was cut off at
+  // its limit, would cost the wait and give nothing for it.
+  it("gives a sharper version its steps and its time", async () => {
+    const jobOf = async (version: "first" | "sharper") => {
+      const s = setup();
+      const ctrl = new AbortController();
+      void s.trainer.trainWindow(
+        { ...(await request()), version },
+        s.events,
+        ctrl.signal,
+      );
+      await settle();
+      ctrl.abort();
+      const msg = s.worker.sent[0];
+      if (msg?.type !== "train") throw new Error("no train message");
+      return msg.job;
+    };
+    const first = await jobOf("first");
+    const sharper = await jobOf("sharper");
+    expect([first.maxIters, first.deadlineMs]).toEqual([3000, 1_200_000]);
+    expect([sharper.maxIters, sharper.deadlineMs]).toEqual([8000, 3_200_000]);
+    expect(sharper.prepareCapMs).toBe(first.prepareCapMs);
+    expect(sharper.photos).toEqual(first.photos);
   });
 
   // Why: the page needs no answer from a stopped worker, and one left to
@@ -344,7 +401,7 @@ describe("createGpuTrainer", () => {
         new AbortController().signal,
       );
       expect(r).toMatchObject({ outcome: "failed", retryHelps: false });
-      expect(r.detail).toMatch(/graphics memory/);
+      expect(r.detail).toMatch(/too little memory/);
       expect(s.spawned()).toBe(0);
     }
   });
@@ -432,8 +489,8 @@ describe("createGpuTrainer", () => {
   // overflow the card; it is refused like any other too large for it.
   /** A 1600 x 1200 stretch and a card whose photo budget is about
    *  `bytesPerPhoto` for each of its photos. */
-  async function bigPhotosOnCard(bytesPerPhoto: number) {
-    const base = await request();
+  async function bigPhotosOnCard(bytesPerPhoto: number, frames?: number) {
+    const base = await request(frames);
     const req: TrainRequest = {
       ...base,
       inputs: {
@@ -463,18 +520,37 @@ describe("createGpuTrainer", () => {
     return { req, s };
   }
 
-  it("refuses a stretch that fits only below the trainer's smallest photo size", async () => {
+  // Why: a person who stands still takes hundreds of photos. A walk is not
+  // refused for that: fewer of them train, spread as evenly as before, and
+  // held-out ones go in the same share, or the check would eat the memory.
+  it("takes fewer photos, evenly, when all of them do not fit at their smallest", async () => {
     // Room for every photo at 1600 x 1200 shrunk to about 190 px high
-    // (above the 128 px the budget allows), not at the 320 x 240 floor.
-    const { req, s } = await bigPhotosOnCard(600_000);
-    const r = await s.trainer.trainWindow(
+    // (above the 128 px the budget allows), not at the 320 x 240 floor:
+    // 600,000 of the 921,600 bytes each needs there.
+    const { req, s } = await bigPhotosOnCard(600_000, 60);
+    const run = s.trainer.trainWindow(
       req,
       s.events,
       new AbortController().signal,
     );
-    expect(r).toMatchObject({ outcome: "failed", retryHelps: false });
-    expect(r.detail).toMatch(/graphics memory/);
-    expect(s.spawned()).toBe(0);
+    await settle();
+    s.worker.reply(finished());
+    expect((await run).outcome).toBe("finished");
+    const all = planWindowJob(req.inputs, req.window, 1, TRAINER_DEFAULTS);
+    const job = s.worker.sent[0]?.job;
+    const share = 600_000 / (320 * 240 * 12);
+    expect(job?.photos.length).toBeLessThanOrEqual(all.photos.length * share);
+    expect(job?.photos.length).toBeGreaterThan(all.photos.length * share - 3);
+    expect(job?.evalFrames.length).toBeGreaterThan(0);
+    const trained = job?.photos.filter((p) => p.train).map((p) => p.name);
+    const could = all.photos.filter((p) => p.train).map((p) => p.name);
+    expect(trained?.[0]).toBe(could[0]);
+    expect(trained?.at(-1)).toBe(could.at(-1));
+    expect(s.notes).toContainEqual({
+      kind: "fewer-photos",
+      train: trained?.length,
+      heldOut: job?.evalFrames.length,
+    });
   });
 
   // Why: the library's floor is 320 px on the LONGER side, so 1600 x 1200
@@ -493,6 +569,47 @@ describe("createGpuTrainer", () => {
     expect((await run).outcome).toBe("finished");
     expect(s.spawned()).toBe(1);
   });
+});
+
+// Why: the second try is only worth its minutes when less really reaches the
+// trainer: fewer photos, a smaller budget for them and fewer splats, also on
+// a card that does not tell its limits.
+it("gives a second try with less memory fewer photos, half their memory and half the splats", async () => {
+  const s = setup();
+  const base = await request(300);
+  const run = s.trainer.trainWindow(
+    { ...base, lessMemory: true },
+    s.events,
+    new AbortController().signal,
+  );
+  await settle();
+  s.worker.reply(finished());
+  await run;
+  const job = s.worker.sent[0]?.job;
+  expect(base.window.window.train.length).toBeGreaterThan(150);
+  expect(job?.photos.filter((p) => p.train)).toHaveLength(150);
+  // The photos held out lie in the same memory: the same half of them.
+  const heldOut = base.window.window.holdouts.length;
+  const share = 150 / base.window.window.train.length;
+  expect(job?.evalFrames.length).toBe(Math.floor(heldOut * share));
+  expect(job?.photoBudgetBytes).toBe(TRAINER_DEFAULTS.targetMemoryBytes / 2);
+  expect(job?.maxSplats).toBe(300_000);
+});
+
+// Why: where the card allows less than the settings ask for, half of what the
+// settings ask for is what the first try already had and ran out with.
+it("halves what a small card allows for the second try", () => {
+  const small = {
+    maxStorageBufferBindingSize: 2 ** 27,
+    maxBufferSize: 2 ** 28,
+  };
+  const at = (share?: number) =>
+    memoryBudgetBytes(small, {
+      ...TRAINER_DEFAULTS,
+      ...(share === undefined ? {} : { photoMemoryShare: share }),
+    });
+  expect(at()).toBeLessThan(TRAINER_DEFAULTS.targetMemoryBytes / 2);
+  expect(at(0.5)).toBe(Math.floor(at() / 2));
 });
 
 describe("judgeGpuRun", () => {

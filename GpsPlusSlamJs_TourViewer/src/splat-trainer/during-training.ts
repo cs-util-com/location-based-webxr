@@ -16,7 +16,11 @@ import type { TrainerPageState } from "./trainer-page-slice.js";
 export type TrainingEnd = "done" | "stopped" | "waiting" | "left";
 
 const endOf = (s: TrainerPageState): TrainingEnd =>
-  s.phase === "done" || s.phase === "stopped" ? s.phase : "waiting";
+  s.sharpen.stopped
+    ? "stopped"
+    : s.phase === "done" || s.phase === "stopped"
+      ? s.phase
+      : "waiting";
 
 /**
  * Calls `start` each time `store` goes from no training stretch to one,
@@ -40,7 +44,7 @@ export function duringTraining(
   };
   const unsubscribe = store.subscribe(() => {
     const s = store.getState();
-    if (s.current !== null) stop ??= start();
+    if (s.current !== null || s.sharpen.current !== null) stop ??= start();
     else if (stop !== null) finish(endOf(s));
   });
   return () => {

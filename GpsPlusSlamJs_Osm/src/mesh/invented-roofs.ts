@@ -31,6 +31,7 @@
  * @see invented-roofs.ts.md
  */
 
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 import type { OsmFeatureKey, OsmTags } from "../model/osm-feature.js";
 import { parseLengthMetres } from "./building-heights.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
@@ -92,12 +93,13 @@ interface InventedLid {
 
 /**
  * Where a plan's own coordinates lie in the caller's frame: its point `p` is
- * `(p.x * xScale + x, p.y + y)` there.
+ * `(p.x * xScale + x, p.y * yScale + y)` there.
  */
 interface PlanPlace {
   readonly x: number;
   readonly y: number;
   readonly xScale: number;
+  readonly yScale: number;
 }
 
 /**
@@ -147,7 +149,8 @@ export function planInventedRoofs(
     key: f.key,
     tags: f.tags,
     at: f.at,
-    xScale: locals[i]?.k ?? 1,
+    xScale: locals[i]?.kEast ?? 1,
+    yScale: locals[i]?.kNorth ?? 1,
     ...(f.outlineKey === undefined ? {} : { outlineKey: f.outlineKey }),
   }));
   const priors = neighbourhoodPriors(entries, params);
@@ -208,7 +211,7 @@ interface PlanRun {
 /** How `planInventedRoofs` runs. */
 export interface PlanOptions {
   /**
-   * The frame the footprints are in. With it, east-west lengths are measured
+   * The frame the footprints are in. With it, lengths are measured in metres
    * at each building's own latitude, so the plans do not depend on where the
    * frame is anchored. Without it, they still do not depend on a translation
    * of the input (right for coordinates already in true metres).
@@ -226,34 +229,40 @@ export interface PlanOptions {
 
 /** A tenth of a millimetre: a building's own coordinates are rounded to it. */
 const LOCAL_QUANTUM_M = 1e-4;
-/** A latitude is rounded to this before its cosine scales a building. */
+/** A latitude is rounded to this before its metres per degree scale a building. */
 const LAT_QUANTUM_DEG = 1e-6;
 
 /**
- * A building's own coordinates: `own = ((p.x - ox) * k, p.y - oy)`, rounded,
- * with `(ox, oy)` its first corner and `k` true metres per frame metre east
- * at its latitude.
+ * A building's own coordinates: `own = ((p.x - ox) * kEast, (p.y - oy) *
+ * kNorth)`, rounded, with `(ox, oy)` its first corner and `kEast`, `kNorth`
+ * true metres per frame metre at its latitude. The northern one is within
+ * 1e-5 of 1 for a frame 5 km away, and still decides a borderline roof.
  */
 interface Local {
   readonly ox: number;
   readonly oy: number;
-  readonly k: number;
+  readonly kEast: number;
+  readonly kNorth: number;
 }
 
-const IDENTITY: Local = { ox: 0, oy: 0, k: 1 };
+const IDENTITY: Local = { ox: 0, oy: 0, kEast: 1, kNorth: 1 };
 
 function localOf(footprint: InventedFootprint, frame?: EnuFrame): Local {
   const o = footprint.polygons[0]?.[0]?.[0];
   if (o === undefined || !Number.isFinite(o.x) || !Number.isFinite(o.y)) {
     return IDENTITY;
   }
-  if (frame === undefined) return { ox: o.x, oy: o.y, k: 1 };
+  const unscaled: Local = { ...IDENTITY, ox: o.x, oy: o.y };
+  if (frame === undefined) return unscaled;
   const lat =
     Math.round(frame.toLatLng(o).lat / LAT_QUANTUM_DEG) * LAT_QUANTUM_DEG;
-  const k =
-    Math.cos((lat * Math.PI) / 180) /
-    Math.cos((frame.origin.lat * Math.PI) / 180);
-  return { ox: o.x, oy: o.y, k: Number.isFinite(k) && k > 0 ? k : 1 };
+  const here = metresPerDegreeAt(lat);
+  const there = metresPerDegreeAt(frame.origin.lat);
+  const kEast = here.east / there.east;
+  const kNorth = here.north / there.north;
+  return kEast > 0 && Number.isFinite(kEast) && Number.isFinite(kNorth)
+    ? { ...unscaled, kEast, kNorth }
+    : unscaled;
 }
 
 const quantised = (v: number): number =>
@@ -261,20 +270,25 @@ const quantised = (v: number): number =>
 
 function toLocal(p: EnuPoint, local: Local): EnuPoint {
   return {
-    x: quantised((p.x - local.ox) * local.k),
-    y: quantised(p.y - local.oy),
+    x: quantised((p.x - local.ox) * local.kEast),
+    y: quantised((p.y - local.oy) * local.kNorth),
   };
 }
 
 function placeOf(local: Local): PlanPlace {
-  return { x: local.ox, y: local.oy, xScale: 1 / local.k };
+  return {
+    x: local.ox,
+    y: local.oy,
+    xScale: 1 / local.kEast,
+    yScale: 1 / local.kNorth,
+  };
 }
 
 /** A ring of a plan, in the caller's frame. */
 function placedRing(ring: readonly EnuPoint[], place: PlanPlace): EnuPoint[] {
   return ring.map((p) => ({
     x: p.x * place.xScale + place.x,
-    y: p.y + place.y,
+    y: p.y * place.yScale + place.y,
   }));
 }
 
@@ -639,9 +653,9 @@ export function inventedRoofMesh(
 
 /**
  * A mesh built in a plan's own coordinates, moved into the frame. The buffers
- * are in the render frame (x east, y up, z south): east takes the scale and
- * the offset, north the offset only, and a normal leans by the inverse scale
- * and is made unit again.
+ * are in the render frame (x east, y up, z south): east and north take their
+ * scale and offset, and a normal leans by the inverse scales and is made unit
+ * again.
  */
 function placedMesh(
   mesh: { readonly positions: Float32Array; readonly normals: Float32Array },
@@ -652,10 +666,11 @@ function placedMesh(
   for (let i = 0; i + 2 < positions.length; i += 3) {
     positions[i] = (mesh.positions[i] as number) * place.xScale + place.x;
     positions[i + 1] = mesh.positions[i + 1] as number;
-    positions[i + 2] = (mesh.positions[i + 2] as number) - place.y;
+    positions[i + 2] =
+      (mesh.positions[i + 2] as number) * place.yScale - place.y;
     const nx = (mesh.normals[i] as number) / place.xScale;
     const ny = mesh.normals[i + 1] as number;
-    const nz = mesh.normals[i + 2] as number;
+    const nz = (mesh.normals[i + 2] as number) / place.yScale;
     const length = Math.hypot(nx, ny, nz) || 1;
     normals[i] = nx / length;
     normals[i + 1] = ny / length;

@@ -41,24 +41,26 @@ function fakeTour() {
 
 /** The button and its label, as the strip's DOM gives them. */
 function fakeDom() {
-  let onClick: ((event?: unknown) => void) | null = null;
+  const on = new Map<string, (event?: unknown) => void>();
   return {
     button: {
       disabled: false,
       hidden: false,
       addEventListener: (type: string, fn: (event?: unknown) => void) => {
-        if (type === "click") onClick = fn;
+        on.set(type, fn);
       },
     },
     label: { textContent: "" },
-    tap: () => onClick?.(),
+    /** The finger goes down on it; the click comes with `tap`. */
+    press: () => on.get("pointerdown")?.(),
+    tap: () => on.get("click")?.(),
   };
 }
 
 function wired(
   options: {
     locked?: () => boolean;
-    hidden?: () => boolean;
+    aside?: () => boolean;
     finishesWritten?: () => number;
   } = {},
 ) {
@@ -68,7 +70,7 @@ function wired(
     tour,
     dom,
     locked: options.locked ?? (() => false),
-    hidden: options.hidden ?? (() => false),
+    aside: options.aside ?? (() => false),
     finishesWritten: options.finishesWritten ?? (() => 0),
   });
   return { at, dom, undo };
@@ -138,6 +140,26 @@ describe("the Undo chip's words", () => {
 });
 
 describe("the strip's Undo", () => {
+  it("takes nothing back when another step came while the finger was on it", () => {
+    // Why this test matters: in the sheet the chip stands beside the fields.
+    // A press on it leaves the field being typed in, which saves its text
+    // before the click comes: the tap would throw away the text just typed,
+    // under a chip that named something else.
+    const { at, dom, undo } = wired();
+    const view = counted('the view of "The arch"');
+    undo.offer(view.offer);
+    dom.press();
+    at.revision += 1;
+    const title = counted('the title of "The arch"');
+    undo.offer(title.offer);
+    dom.tap();
+    expect([view.runs.count, title.runs.count]).toEqual([0, 0]);
+    expect(dom.label.textContent).toBe('Undo: the title of "The arch"');
+    dom.press();
+    dom.tap();
+    expect(title.runs.count).toBe(1);
+  });
+
   it("is disabled and says Undo before anything was offered", () => {
     const { dom, undo } = wired();
     undo.render();
@@ -404,17 +426,35 @@ describe("the strip's Undo", () => {
     expect(dom.button.disabled).toBe(false);
   });
 
-  // Why: object mode - a selected object's actions take
-  // the strip's place, the Undo with the other chips.
-  it("steps aside with the strip in object mode, keeping its offer", () => {
-    const selected = { on: true };
-    const { dom, undo } = wired({ hidden: () => selected.on });
-    undo.offer(counted('delete "Gate"').offer);
-    expect(dom.button.hidden).toBe(true);
-    selected.on = false;
+  // Why: with an item selected its card takes the strip's place. A dimmed
+  // "Undo" that can do nothing would only cost the view, but an edit just
+  // made to that item must be taken back without letting it go first.
+  it("shows in object mode only while it has something to take back", async () => {
+    const { dom, undo, at } = wired({ aside: () => true });
     undo.render();
+    expect(dom.button.hidden).toBe(true);
+    let settle: (ok: boolean) => void = () => undefined;
+    const writes = new Promise<boolean>((resolve) => (settle = resolve));
+    undo.offer(counted('the view of "Gate"', writes).offer);
     expect(dom.button.hidden).toBe(false);
     expect(dom.button.disabled).toBe(false);
+    dom.tap();
+    at.revision += 1;
+    undo.render();
+    expect(dom.label.textContent).toBe(UNDO_BUSY);
+    expect(dom.button.hidden).toBe(false);
+    settle(true);
+    await flush();
+    expect(dom.button.hidden).toBe(true);
+  });
+
+  it("stays in place without an offer outside object mode", () => {
+    // Why this test matters: the strip must not jump when an offer comes
+    // and goes.
+    const { dom, undo } = wired();
+    undo.render();
+    expect(dom.button.hidden).toBe(false);
+    expect(dom.button.disabled).toBe(true);
   });
 
   it("forgets the offer at a reset (a tour closed)", () => {

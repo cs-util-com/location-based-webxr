@@ -1200,7 +1200,7 @@ describe("a scene file", () => {
     const leftOut: string[] = [];
     const broken = {
       ...withTake({ lines: [spoken, { ...spoken, by: "guess" }] }),
-      parts: [{ lines: [line, { ...line, id: "l2", actorId: "nobody" }] }],
+      parts: [{ lines: [line, { ...line, id: "l2", text: null }] }],
     };
     const read = parseTheaterScene(broken, (where) => leftOut.push(where));
     expect(read).toEqual(good);
@@ -1781,6 +1781,54 @@ describe("who plays", () => {
       expect(idsIn(other)).toEqual(CAST);
       expect(idsIn(run([act.takeDropped()], other))).toEqual(idsIn(s));
     });
+
+    describe("while somebody else has the name by now", () => {
+      // Why these tests matter: two of one name cannot be told apart in any
+      // sentence of the page: "Record Ada" for the one, or for the other. And
+      // a name that was only lent must not be left behind by an undo.
+      const namesIn = ({ scene }: TheaterDocumentState): string[] =>
+        scene.actors.map((actor) => actor.name);
+      const before = run(
+        [act.actorRenamed({ actorId: "jester", name: "SQUIRREL" })],
+        gone,
+      );
+      const back = run([act.takeBroughtBack()], before);
+
+      it("is called by another one, for as long as it is back", () => {
+        expect(namesIn(back)).toEqual(["SQUIRREL", "Squirrel 2"]);
+        expect(sceneToStore(back)).toEqual({ ...before.scene, takes: [] });
+        expect(run([act.takeDropped()], back)).toEqual(before);
+      });
+
+      it("keeps that one with its take, until the keep is undone", () => {
+        const kept = run([act.takeKept({ takeId: "a" })], back);
+        expect(namesIn(kept)).toEqual(["SQUIRREL", "Squirrel 2"]);
+        expect(kept.guestName).toBeUndefined();
+        const undone = run([act.undone()], kept);
+        expect(undone.scene.removed).toEqual(before.scene.removed);
+        expect(run([act.redone()], undone).scene).toEqual(kept.scene);
+        expect(run(undos(3), undone).scene.actors).toEqual(NEW_SCENE.actors);
+      });
+
+      it("can be renamed, which an undo takes back", () => {
+        const rename = act.actorRenamed({ actorId: "squirrel", name: "Eve" });
+        const s = run([rename], back);
+        expect(namesIn(s)).toEqual(["SQUIRREL", "Eve"]);
+        expect(run([act.undone()], s)).toMatchObject({
+          ...{ scene: back.scene, guestName: "Squirrel" },
+        });
+        const left = run([act.takeDropped()], s);
+        expect(left.scene.removed!.map((one) => one.name)).toEqual([
+          ...["King", "Eve"],
+        ]);
+        expect(run(undos(1), left).scene).toEqual(before.scene);
+      });
+
+      it("has its own again once that is free", () => {
+        const s = run([act.undone()], back);
+        expect(namesIn(s)).toEqual(["Jester", "Squirrel"]);
+      });
+    });
   });
 
   // Why this test matters: a name is stored in the middle of a word when the
@@ -2017,8 +2065,10 @@ it("reaches no module of a tour, of AR or of a page", () => {
   // How a play is stored and its speeches are moved: none of them knows
   // anything but the JSON guards.
   const beside = [
-    ...["clip-time", "own-figure", "pause-tidy", "play-script"],
-    ...["speech-lanes", "speech-moves"],
+    ...["actor-names", "clip-time", "own-figure", "pause-tidy"],
+    ...["play-script", "script-text", "speech-lanes", "speech-moves"],
+    ...["script-pace", "script-times", "script-turns", "script-voices"],
+    ...["voice-span"],
   ].map((name) =>
     fileURLToPath(new URL(`theater/${name}.ts`, import.meta.url)),
   );

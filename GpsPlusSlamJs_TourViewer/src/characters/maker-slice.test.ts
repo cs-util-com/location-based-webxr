@@ -125,6 +125,17 @@ describe("maker-slice", () => {
     expect(run(s, A.cutAborted()).cut).toBe("none");
   });
 
+  // Why: a drawing that the author left out stays out while they go back and
+  // forth, and says nothing about the drawings of another picture.
+  it("leaves drawings of the lower row out, until the next picture", () => {
+    const s = run(ready(), A.bottomToggled(3), A.bottomToggled(0));
+    expect(s.draft.leftOut).toEqual([0, 3]);
+    expect(run(s, A.bottomToggled(3)).draft.leftOut).toEqual([0]);
+    expect(run(s, A.bottomToggled(4)).draft.leftOut).toEqual([0, 3]);
+    expect(run(s, A.cutReplaced(), A.went(5)).draft.leftOut).toEqual([0, 3]);
+    expect(run(s, A.cutStarted()).draft.leftOut).toEqual([]);
+  });
+
   // Why: a failure belongs to the cut that was running; one reported with
   // no cut running (a stale report) must not drop the cut on screen, which
   // would lose the author's picture and leave the check step without one.

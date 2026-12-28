@@ -2,8 +2,22 @@
 
 ## [Unreleased]
 
+### ⚠️ Breaking changes
+
+- **`DraftFileStore` reads reject when a file is there and cannot be read**
+  (`storage/opfs-draft-store`): `getText` and `getBlob` resolve undefined
+  only for a file that does not exist, and `keys()` rejects when the
+  directory cannot be listed (was: undefined and `[]`). A caller that took a
+  failed read for "no draft" could write over the draft. Writes and removals
+  still never throw.
+
 ### Added
 
+- **`ar/photo-poses`** (deep import) and **`ar/photo-poses-worker`** (deep import):
+  `requestPhotoPoses` gives corrected camera poses and the lens for a stretch of
+  photos, or the recorded poses with the reason; `runPhotoPosesWorker` is the one
+  call in an app's module worker that does the calculation. The request
+  activates the license itself, so a page without a store can use it.
 - **`storage/capped-response-body`** (deep import): `readResponseBodyCapped`, for an
   app that reads a public data service.
 - **`geo/approx-distance`**: `approxDistanceMetres` in a module of its own, for a
@@ -65,9 +79,8 @@
 - **`CheckedDraftFileStore`** (`storage`): what `openDraftNamespace` and
   `createDraftFileStore` now return, a `DraftFileStore` with two more calls.
   `read(key)` gives the file, `'absent'` or `'failed'`, and `listKeys()`
-  gives `undefined` when the listing failed, so that a caller does not take
-  a storage error for a file that is not there. The other calls are
-  unchanged.
+  gives `undefined` when the listing failed: what `getText`, `getBlob` and
+  `keys()` say by rejecting, for a caller that wants an answer instead.
 - **`LockHold.unanswered`** (`storage/save-target`): set when no lock manager
   answered `holdLock`, which `granted: false` alone did not tell from a name
   held elsewhere.
@@ -87,9 +100,13 @@
   `OcclusionMesh.getAabbs()` is always empty: that list comes only from
   `OcclusionMesh.update`. Take the boxes from the mesher
   (`meshOccupiedCells(...).aabbs`) and the triangles from `getTriangles()`.
-- **Requires `gps-plus-slam-js` 1.31.1 or later** (was 1.31.0): 1.31.1 limits
-  the licence's liability by statute instead of by an amount, so every
-  install of the framework gets that licence text.
+- **Requires `gps-plus-slam-js` 1.33.0 or later** (was 1.31.0). Local metres
+  are true metres of the ellipsoid at the zero point now, up to 0.7 % different
+  from before. An app that draws its own map in metres takes them from
+  `metersPerDegreeAt` of that library, or from `osm-h3`, whose `enuFrameAt`
+  follows. Reference points and anchors stored earlier shift by up to 0.27 m per
+  100 m from their zero point at 51 degrees; they are not converted. Since 1.31.1
+  the licence limits the liability by statute instead of by an amount.
 
 ### Fixed
 

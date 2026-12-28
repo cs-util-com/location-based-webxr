@@ -16,6 +16,7 @@ import {
 } from "../test-support/figure-pixels";
 import { pixelCanvases } from "../test-support/pixel-canvas";
 import type { Pixels } from "./figure-picture";
+import { performerOf } from "./library-sheet";
 import { figureIn, sizeOfFigure } from "./own-figure";
 import { makePicture, readFigure } from "./own-picture";
 import { MOST_DOTS, whyNoPicture } from "./picture-file";
@@ -58,6 +59,18 @@ describe("the picture file of an own figure", () => {
     expect(Object.keys(one)).toEqual(["idle"]);
     expect(one.idle.width).toBe(150);
     expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  // Why this test matters: a back taken for a mouth is a head that turns round
+  // with every word.
+  it("has its back last, with mouths and without", async () => {
+    const four = await readFigure(fileOf(200), {
+      ...{ hasMouths: true, hasBack: true },
+    });
+    expect(moved.map(([x]) => Math.abs(x!))).toEqual([0, 50, 100, 150]);
+    expect(Object.keys(four)).toEqual(["idle", "talk-a", "talk-b", "back"]);
+    const two = await readFigure(fileOf(100), { hasBack: true });
+    expect(Object.keys(two)).toEqual(["idle", "back"]);
   });
 
   it.each([
@@ -158,6 +171,55 @@ describe("the picture file made for an own figure", () => {
     expect(marks[2]).toBeGreaterThan(marks[1]!);
     // The wide cell would have needed all of the width.
     expect(all[0]!.width).toBeLessThan(w);
+  });
+
+  // Why this test matters: a back that is smaller, higher or cut off makes the
+  // figure jump in the moment it turns round.
+  it("holds the back of a saved character, as large as its front", async () => {
+    const { picture } = person({ headPart: 0.25, wide: 1 });
+    const { width: w, height: h } = picture;
+    // Half as large, on the same line of the feet.
+    const small = drawn(w, h, [
+      (x, y) => {
+        const [fx, fy] = [
+          w / 2 + 2 * (x - w / 2),
+          h * 0.96 + 2 * (y - h * 0.96),
+        ];
+        const at = Math.floor(fy) * w + Math.floor(fx);
+        return fx >= 0 && fx < w && fy >= 0 && picture.data[at * 4 + 3]! > 0;
+      },
+    ]);
+    const none = drawn(w, h, []);
+    const frames = canvases.fileOf(sheetOf(picture, picture, picture, picture));
+    const lower = canvases.fileOf(sheetOf(small, none, none, none));
+    const bottom = { picture: lower, sizes: [0.5, null, null, null] };
+    const { file, look } = await makePicture({ frames, bottom });
+    expect(look).toMatchObject({ hasMouths: true, hasBack: true });
+    expect(await whyNoPicture(file, look)).toBe(null);
+    const { idle, back } = await readFigure(file, look);
+    const [front, behind] = [canvases.of(idle), canvases.of(back!)];
+    let differs = 0;
+    for (let i = 3; i < front.data.length; i += 4) {
+      if (front.data[i] !== behind.data[i]) differs += 1;
+    }
+    expect(differs / (front.data.length / 4)).toBeLessThan(0.02);
+    // The neck is that of the front, whatever the back looks like.
+    const without = await makePicture({ frames });
+    expect(look.neck).toBeCloseTo(without.look.neck, 2);
+    expect(without.look).not.toHaveProperty("hasBack");
+  });
+
+  it("has no back when it was left out", async () => {
+    const { picture } = person({ headPart: 0.25, wide: 1 });
+    const four = sheetOf(picture, picture, picture, picture);
+    const bottom = {
+      ...{ picture: canvases.fileOf(four), sizes: [null, 1, 1, 1] },
+    };
+    const saved = { frames: canvases.fileOf(four), bottom };
+    expect((await makePicture(saved)).look).not.toHaveProperty("hasBack");
+    expect((await performerOf(saved)).sheet.pictures.back).toBeUndefined();
+    const whole = { ...saved, bottom: { ...bottom, sizes: [1, 1, 1, 1] } };
+    expect((await performerOf(whole)).sheet.pictures.back).toBeDefined();
   });
 
   // Why this test matters: a photo of a phone has twelve million dots, and

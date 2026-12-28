@@ -5,6 +5,7 @@
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { lookUps } from "../test-support/counted-work";
 import type { ScriptPart } from "./play-script";
 import { withIds } from "./script-ids";
 import { scriptIn, textOf } from "./script-text";
@@ -258,7 +259,9 @@ describe("a line of an edited script", () => {
     );
   });
 
-  it("is given in no time for the longest scripts", () => {
+  // Why this test matters: a script is compared again with every change. Were
+  // each line compared with all others, the page would stand still.
+  it("is compared with few others in the longest scripts", () => {
     const rows = (word: (i: number) => string) =>
       Array.from({ length: 2000 }, (_, i) => ({
         ...{ id: `${i}`, actorId: i % 2 ? "a" : "k" },
@@ -266,10 +269,13 @@ describe("a line of an edited script", () => {
       }));
     const old = [{ lines: rows((i) => `a${i}`) }];
     const now = [{ lines: rows((i) => `b${i}`) }];
-    const beganMs = performance.now();
-    const all = withIds(old, now, CAST, counter());
-    // It takes about a tenth of this.
-    expect(performance.now() - beganMs).toBeLessThan(3000);
+    let all: ReturnType<typeof withIds> = [];
+    const found = lookUps(() => {
+      all = withIds(old, now, CAST, counter());
+    });
+    // 64 others for each line, by 7 words at most, and a little around that.
+    // All pairs are more than ten times as many.
+    expect(found).toBeLessThan(2000 * 64 * 8);
     expect(new Set(idsOf(all)).size).toBe(2000);
   });
 
@@ -306,6 +312,13 @@ describe("a line of an edited script", () => {
       ids.shift()!,
     );
     expect(idsOf(now)).toEqual(["1", "2", "3", "4", "5"]);
+  });
+
+  // Why this test matters: a figure without a name stands in the text with its
+  // id. Read without that figure the same text has a line that nobody says.
+  it("has to have a speaker, also where the text is the same", () => {
+    const old = [{ lines: [{ id: "1", actorId: "Zed", text: "Hi." }] }];
+    expect(() => edit(old, textOf(old, []), [])).toThrow("no speaker");
   });
 
   it("never shares its id, whatever is edited", () => {

@@ -34,7 +34,7 @@ the answers into geometry.
   (`undefined` for an unknown key). Tagged roofs nearby decide first (one vote per building: an
   outline's tagged parts vote through it); else a neighbourhood whose outlines
   mostly state three storeys or more reads as flat; else nothing is known.
-  An entry's optional `xScale` (true metres per frame metre east, default 1)
+  An entry's optional `xScale` and `yScale` (true metres per frame metre east and north, default 1)
   makes the radius a ground distance, so a caller planning in an
   equirectangular frame gets the same neighbours wherever the frame lies.
 - `townRoofsReadFlat(entries, params = TOWN_ROOF_DEFAULTS)`: whether a whole
@@ -75,8 +75,8 @@ the answers into geometry.
   entries of one key the later one counts.
 - `neighbourhoodPriors` does not depend on the order of its input and finds
   exactly the neighbours a scan of every pair finds (grid of cell size
-  `priorRadiusM` plus the slack below, times the largest east-west stretch
-  `1 / xScale`, 3x3 cells searched). Non-finite centres are left out of the
+  `priorRadiusM` plus the slack below, times the largest stretch of either
+  axis, `1 / xScale` or `1 / yScale`, 3x3 cells searched). Non-finite centres are left out of the
   grid.
 - The neighbourhood reaches a micrometre past `priorRadiusM` (both the
   distance test and the grid cell). Two frames reach the same ground distance

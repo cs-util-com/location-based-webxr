@@ -248,7 +248,12 @@ rerun?, what, newStationIds? })` - a draft's work,
   the written tour lacks is skipped); each deleted station no restored
   object names goes (a written one joins `deletedStations`); and the stations
   follow the recorded `order`, those it does not name after them (no
-  order: the opened file's, then the added ones). Stations the record does
+  order: the opened file's, then the added ones). An item the draft holds
+  both free and in a story (a tab closed inside its move) stays in the story
+  alone: the free one goes like one of the draft's deletions, since no file
+  may hold an id twice. That is asked after the deleted stations went, so an
+  item moved out of a story whose station was then deleted stays. Stations the
+  record does
   not name keep the opened file's version, title and all. The ids of
   `handMadeStations` the restored tour carries join `handMade`.
   A record without these fields (written before stations were kept
@@ -267,6 +272,15 @@ appliedDeletions, stationsAtStart, inPlaceAt? })`, `saveEnded({ generation, erro
     history position of the view the save's snapshot took) becomes
     `save.inPlaceAt`; without it (a download, the phone's Finish) that is
     null.
+  - An item the written file holds free and the document no longer does (moved
+    into a story, or deleted, while the write ran) becomes a pending deletion,
+    as if the file had held it all along. No file had it when it left, so
+    nothing noted that before; without it the item stood twice, which no save
+    can write, or came back though deleted. The rule covers every write that
+    lands: in place, a download and the phone's Finish
+    (`tour-document-save-meanwhile.test.ts`).
+  - The draft is not told of such a deletion: see the known limit "a step made
+    while a save builds" in `tour-document-draft.ts.md`.
 - The page's save slot (the desktop page, `editor/edit-main.ts`):
   `saveClaimed({ by })` (it also takes a due `resave` on: a save claimed
   after a step writes the document as it stands then, or says why it could
@@ -727,6 +741,8 @@ hosted` for a Finish, `hosted` for the draft), `hostedLevelTexts(state)`
   least one station) or null.
 - `documentFrames(state)` - every frame the next write carries, whole and
   in its order: what the record below is cut from.
+- `storyItemIds(state)` - the ids of every item in a story of the document's
+  stations.
 - `recordedFrames(state)`, `recordedOrder(state)` and
   `stationsGoneSinceOpen(state)` - what the draft's settings record keeps
   when `framesRecorded`, measured against the tour as opened (a download
@@ -1003,6 +1019,13 @@ store.dispatch(tourDocumentActions.undone());
   carried work re-seated; a card image asset only an earlier view names
   among `historyAssetIds`.
 - The save, a thunk against this slice: `tour-document-save.ts.md`.
+- `tour-document-save-meanwhile.test.ts` - steps made while a write runs leave
+  what the same steps leave when made after it landed: the tour the next save
+  writes, the deletions, and every undo and redo from there. A table of the
+  cases (moved into a story and out again, deleted, edited first, a new or a
+  deleted story, a new station, a moved one, placed after the write began), a
+  write that does not arrive or does not build, and random steps over two
+  writes in a row.
 - `tour-document.property.test.ts` - D33's rule against a model that reads
   the SET of edits each view carries (over random edits, steps, in-place
   saves, failed ones and downloads, and steps while an in-place write is in

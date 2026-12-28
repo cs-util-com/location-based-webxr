@@ -2,20 +2,58 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **`enuFrameAt` measures in the ellipsoid's own metres** (`mesh`): both scales
+  are the WGS84 metres per degree at the origin, as in `gps-plus-slam-js` 1.32.0
+  and later. Use the two together: with an earlier version of that library a
+  building and the phone's position differ by up to 0.7 %. **Breaking:** the
+  fixed `ENU_METRES_PER_DEG_LAT` and `ENU_METRES_PER_DEG_LNG_EQUATOR` are now
+  `NOMINAL_METRES_PER_DEG_LAT` and `NOMINAL_METRES_PER_DEG_LNG_EQUATOR`, for
+  grids and tile searches only. Invented trees in woods keep their places. A few
+  houses without a mapped height are drawn up to about 4 m higher or lower than
+  before.
+- **`forestTileTransform` also returns `yScale`** (`mesh`), since the northern
+  scale of a frame depends on its latitude too.
+
 ### Added
 
+- **Railway tracks are drawn** (`mesh`): `buildCity` with roads also draws the
+  tracks in use above the ground, a ballast bed with two rails, a tram's rails
+  in the street, in the chunks of the roads. `roads: { tracks: false }` leaves
+  them out, `City.trackCount` counts them. A colour scheme must name two more
+  colours, `trackBed` and `trackRail`. A `funicular`, `monorail` or `preserved`
+  railway on a bridge now has a straight deck too, like the other kinds.
 - **`metresPerDegreeAt(latDeg)`** (`spatial`, also as
   `osm-h3/spatial/metres-per-degree`): metres per degree of latitude and of
   longitude on the WGS84 ellipsoid.
 
+- **A bridge has one closed surface under all its ways** (`mesh`): between its
+  lanes, tracks and footways one looked down on the river. Ways side by side
+  now share a height, and the ground between them is filled where the gap is at
+  most 6 m; a mapped outline (`man_made=bridge`) is drawn at the height of its
+  ways and is no plate (`isPlateArea`) any more. Two outlines with a gap between
+  them stay two bridges. `buildCity` draws both with
+  the roads, over a sampled ground; `withBridgeDecks` also gives `surfaceFor`.
+  `streetsOf`, `streetsBeyond` and `CityOptions.streets` keep a low bridge open
+  over a street of another cell.
+
 ### Fixed
 
 - **A bridge runs straight from bank to bank** (`mesh`): its roads, walls,
-  plate and lamps lay on the river under it. A bridge now keeps the ground's
-  height where it leaves the land and runs straight in between, never under the
-  ground. `buildCity` does it itself; `withBridgeDecks`, `waysAtBridges` and
+  plate and lamps lay on the river under it. A bridge now starts at the
+  ground where it leaves the land, or higher where the ways there prove the
+  ground too low, and runs straight in between, never under the ground. `buildCity` does it itself; `withBridgeDecks`, `waysAtBridges` and
   `bridgeWaysBeyond` serve callers that build cell by cell. No pier, arch or
-  clearance is invented, and roads that are no part of a bridge do not change.
+  clearance is invented. Roads that are no part of a bridge do not change, but
+  for those right behind its ends.
+- **Tracks and roads leave a bridge no steeper than they can be** (`mesh`): the
+  height model smooths embankments away, so a track fell by metres behind its
+  bridge. The ways near a bridge's end hold it and the ways behind it up by the
+  slope of their kind, and raised ways stand on walls: `wallsFor` beside
+  `heightFor` and `surfaceFor`. `waysAtBridges` also gives the ways that can
+  rise, and `bridgeWaysBeyond(cells)(atOwn, isKnown)` takes what else the cell
+  has, to find a bridge of another cell that raises one of its ways.
 - **`metresToDegrees` never gives too small a margin** (`spatial`): its latitude
   was up to 0.7 % short, and is now up to 1 % generous.
 - **A tile asked for again right after its last caller left is fetched anew**

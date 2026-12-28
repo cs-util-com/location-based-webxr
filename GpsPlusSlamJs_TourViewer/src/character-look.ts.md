@@ -30,7 +30,7 @@ The three.js look of a recurring character standing at a station: a die-cut card
 - `paintPoses(source, sheet, painters, flipped)`: a figure stored bottom row first, as the decoder leaves a bitmap for WebGL, is turned upright (`painters.upright`) before it is painted on a canvas.
 
 - The standing die-cut figure is the framework's `createStandingFigure`: its planes, the mirroring, the turn and the round shadow are the module's. This look gives it the painted poses, the place it looks at, the breathing, the sway and the fade, and names its meshes `character-front` and `character-back`. He casts no shadow of the sun. The pop-up stage keeps a figure and a ground shadow of its own, and takes its turn from the figure's `yaw`.
-- The feet stand on the ground and the white rim of the cut reaches below it.
+- The feet stand on the ground and the clear margin of the picture reaches below it.
 - `dispose` takes the standing figure out before it frees the rest: the picture of the round shadow is shared by every figure on the page and stays.
 - Distances are horizontal, from the camera to the root.
 - Facing:
@@ -61,7 +61,7 @@ The three.js look of a recurring character standing at a station: a die-cut card
 
 - The word timing is the prototype's estimate (`lineWordTimes`), started when the voice starts and, once the clip's length is known, stretched or shrunk by one factor (clip length over the estimate's last word end). That is no real sync: a clip with a long silence spreads the words by its share, and a voice that speeds up mid-line still drifts.
 - The beckon has no ground chevrons (arrows on the ground are blocks the creator places).
-- The prototype swaps frames by a texture offset over one sheet texture; here each pose is its own die-cut texture (the cut edge is painted per pose).
+- The prototype swaps frames by a texture offset over one sheet texture; here each pose is its own texture.
 - The bubble is slid back onto the screen from its measured edges; the prototype's estimate left out the gap between his head and the tail's tip, so its bubble ran off a 390 px phone.
 - The backdrop has no keep.
 

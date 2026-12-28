@@ -251,6 +251,45 @@ describe("moving a speech", () => {
     }
   });
 
+  // Why this test matters: a speech that was moved a little stayed where it
+  // was, for the sake of words that nobody sees or hears.
+  it("goes back over takes that the waiting one hides, where one is seen behind it", () => {
+    const takes = [
+      take("k0", "king", 0, 0.3, { shownS: 0 }),
+      take("k1", "king", 0.3, 0.3012, { shownS: 0 }),
+      take("k2", "king", 0.6012, 0.3),
+      take("w", "king", 0, 0.4001, { waits: { cutsId: null } }),
+    ];
+    const blocks: SpeechBlocks = {
+      ...{ k0: null, k2: null },
+      k1: [
+        { fromS: 0, toS: 0.1 },
+        { fromS: 0.2011, toS: 0.3012 },
+      ],
+      w: [
+        { fromS: 0, toS: 0.1001 },
+        { fromS: 0.3, toS: 0.4001 },
+      ],
+    };
+    const speech = { takeId: "w", index: 1 };
+    const there = moveOf(takes, blocks, { speech, byS: 0.191 });
+    const moved = takes.map((one) => {
+      const to = there.times.find(({ takeId }) => takeId === one.takeId)?.to;
+      const shownS = one.shownS === 0 ? 0 : (to ?? one).lengthS;
+      return { ...one, ...to, shownS };
+    });
+    const back = moveOf(moved, blocks, { speech, byS: -0.191 });
+    expect(back).toMatchObject({ byS: -0.191, stoppedBy: null });
+    for (const { takeId, to } of back.times) {
+      const was = takes.find((one) => one.takeId === takeId)!;
+      expect(to.startS).toBeCloseTo(was.startS, 9);
+      expect(to.lengthS).toBeCloseTo(was.lengthS, 9);
+    }
+    // Before it was moved it has room too: up to its own first words.
+    const { byS } = moveOf(takes, blocks, { speech, byS: -1 });
+    expect(byS).toBeCloseTo(-0.0999, 9);
+  });
+
   it("leaves no take behind the longest scene", () => {
     const moved = moveOf(TAKES, BLOCKS, { speech: j0, byS: 1e6 });
     expect(moved.byS).toBe(3600 - 19);
@@ -332,5 +371,67 @@ describe("cropping a speech", () => {
     const takes = withTimes(cropped, moved.times);
     const back = moveOf(takes, BLOCKS, { speech: k1, byS: -2 });
     expect(withTimes(takes, back.times)).toEqual(cropped);
+  });
+});
+
+// Why this test matters: a take that waits cuts the one it goes on from. Pulled
+// too near to its start, or past it, it cuts nothing any more: words that
+// nobody heard are back, and the actor says them over the new ones.
+describe("a take that waits and goes on from another", () => {
+  /** Where the waiting take begins then, and how much is left of the other. */
+  const pulled = (startS: number, wordS: number, kingSays: SpeechBlock[]) => {
+    const takes = [
+      take("k", "king", startS, 4, { shownS: 0.5 }),
+      take("w", "king", startS + 0.5, 1, { waits: { cutsId: "k" } }),
+    ];
+    const blocks = { k: kingSays, w: [{ fromS: wordS, toS: 1 }] };
+    const move = { speech: { takeId: "w", index: 0 }, byS: -9 };
+    const { stoppedBy, times } = moveOf(takes, blocks, move);
+    expect(stoppedBy).toBe("king");
+    const startOf = (takeId: string) =>
+      times.find((one) => one.takeId === takeId)?.to.startS;
+    const beginsS = startOf("w")!;
+    return { beginsS, leftS: beginsS - (startOf("k") ?? startS) };
+  };
+
+  // Why this test matters: a play has many takes of one actor. The last word
+  // before the waiting take is then one of an earlier take, and the limit of
+  // the take that is cut must hold all the same.
+  it.each([0, 0.15])(
+    "leaves enough of that one also after an earlier take, first word at %s s",
+    (wordS) => {
+      const takes = [
+        take("a", "king", 0, 2),
+        take("k", "king", 3, 4, { shownS: 0.5 }),
+        take("w", "king", 3.5, 1, { waits: { cutsId: "k" } }),
+      ];
+      const blocks = {
+        a: [{ fromS: 0, toS: 2 }],
+        k: [{ fromS: 1, toS: 3 }],
+        w: [{ fromS: wordS, toS: 1 }],
+      };
+      const move = { speech: { takeId: "w", index: 0 }, byS: -9 };
+      const { times } = moveOf(takes, blocks, move);
+      const startOf = (takeId: string, startS: number) =>
+        times.find((one) => one.takeId === takeId)?.to.startS ?? startS;
+      expect(startOf("w", 3.5)).toBeCloseTo(3.3, 6);
+      expect(startOf("w", 3.5) - startOf("k", 3)).toBeGreaterThan(0.3 - 1e-6);
+    },
+  );
+
+  it.each([
+    ["its first word is short", [{ fromS: 0, toS: 0.11 }]],
+    ["it is cut before its first word", [{ fromS: 1, toS: 3 }]],
+  ])("leaves enough of that one to be cut where %s", (_, kingSays) => {
+    for (const startS of [0, 3]) {
+      // The first word at once, and after a quiet that gives way.
+      for (const wordS of [0, 0.15]) {
+        const { beginsS, leftS } = pulled(startS, wordS, kingSays);
+        // Counted from where that one began. One that moves along, as its
+        // first word comes later, may keep more than it needs.
+        expect(beginsS).toBeCloseTo(startS + 0.3, 6);
+        expect(leftS).toBeGreaterThan(0.3 - 1e-6);
+      }
+    }
   });
 });

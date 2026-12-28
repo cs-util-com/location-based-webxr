@@ -11,8 +11,10 @@ the clock come in, so the whole path runs in a unit test.
 
 - `DecodedPhoto` - `{ width, height, data }`, RGBA bytes row by row
   (`ImageData` has this shape).
-- `TrainMessage` - `{ type: "train", job: WindowJob, photos: Blob[] }`,
-  one photo per job photo, same order.
+- `TrainMessage` - `{ type: "train", job: WindowJob, photos: Blob[],
+corrected? }`, one photo per job photo, same order. `corrected`, `{ job,
+bend }`, is the same stretch on corrected camera positions; its photos are some
+  of `job`'s, found by name.
 - `ToWorker` - a `TrainMessage` (the page stops a stretch by ending the
   worker, so nothing else is sent).
 - `FromWorker` - `{ type: "progress", progress }`, `{ type: "preview",
@@ -23,12 +25,15 @@ result }`.
   the run's `RunPreview<P>`, passed to `runWindow` as it is.
 - `colourSampler(photo, width, height) -> ColourAt` - a camera pixel
   scaled to the decoded photo's size; null off the photo.
+- `bentColour(colour, K, bend) -> ColourAt` - a photo's colour at a place of the
+  straight view its lens would have shown without the bend.
 - `trainInWorker(msg, onProgress, signal, deps) -> Promise<RunResult>`.
 - `serveTrainer(post, deps, train = trainInWorker) -> (msg) => void` -
   the worker's message handler: trains the first message's stretch only,
   posts its progress and result, and turns a rejected training into a
   `failed` result, "The trainer stopped unexpectedly (...)", so the page
-  never waits on a worker that will not answer.
+  never waits on a worker that will not answer; it carries `memoryRanOut`
+  when the error says that memory ran out.
 
 ## Behaviour
 
@@ -54,6 +59,12 @@ result }`.
   the call's start as `prepareStartedAt`: download, seed decoding and
   preparation share one cap, so a stuck stretch fails at most
   `prepareCapMs` after it began, not twice that.
+- **Corrected positions and freed photos go together or not at all.** With
+  `corrected`, the seeds come from its job (the shell's colours read through the
+  bend), and once the library has loaded the photos they are freed from the bend
+  (`freeFrames`), before the cameras are set. Where that cannot be done, the session
+  is let go, `positions-dropped` is noted with the reason, and `job` is trained from
+  the start, with a preparation cap of its own.
 - It notes the seconds the library took and, apart from them, the seconds
   and the number of the seeds; the run's own notes take the same way.
 - The first progress, before the library is asked for, is `loading`.
@@ -69,9 +80,11 @@ library before any decode (no retry), a library that could not be
 downloaded (retry offered), a library that does not arrive within the
 cap, only seeding photos decoded and their seeds
 thinned, the run handed the call's start so both caps fall due at one moment,
-a decode failure in words, a mismatched photo list, a cancel
+corrected positions with the photos freed before their cameras are set, and the
+recorded job trained from the start when they cannot be; a decode failure in words, a mismatched photo list, a cancel
 while seeding, the splat limit reaching the library with the seeds thinned
 under it, `lowMem` reaching it, `loading` said before the library arrives, and the
 preview passed on to the run; `serveTrainer` posting a failed result for
-a rejected training and training only the first message; the notes in order,
+a rejected training, saying whether memory ran out, and training only the
+first message; the notes in order,
 and posted as messages.

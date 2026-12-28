@@ -24,7 +24,6 @@ import {
   frameRecentreTarget,
   worldFromEcefAt,
 } from "./globe-frame.js";
-import { GLOBE_DETAIL } from "./globe-detail.js";
 
 const DEG = Math.PI / 180;
 
@@ -185,13 +184,12 @@ describe("frameRecentreTarget", () => {
   });
 });
 
-// WHY: the city is built in the Osm library's local frame, whose metres a
-// degree are the AR core's ruler (0.1-0.2 % off the true ellipsoid, kept so
-// the city agrees with the phone in AR), while the globe draws the true
-// ellipsoid. Placed rigidly, a building 2.4 km out stood 3-4 m from where
-// the relief has its latitude and longitude. `ecefFromCityAt` scales the
-// city per axis back to the true ellipsoid's metres at the target and
-// places it there.
+// WHY: the city is built in the Osm library's local frame, which measures in
+// the ellipsoid's own metres per degree at its origin, and the globe draws that
+// ellipsoid. `ecefFromCityAt` places the frame rigidly: a scale on top would
+// correct the city twice, and with the 0.1-0.3 % that a fixed length of a degree
+// is off, a building 2.4 km out stood 3-7 m from where the relief has its
+// latitude and longitude.
 //
 // THE BOUND IS THE FLAT FRAME'S OWN ERROR, never zero: 1.2 m of curvature over
 // the window's 3.4 km diagonal, plus the frame's vertical: it is the target's,
@@ -207,11 +205,22 @@ describe("frameRecentreTarget", () => {
 // 4.8 km up. Earlier fixed bounds (1 m, then 1.5 m) passed only because the
 // random samples rarely reached a corner, so the corners are always included
 // below. Uncorrected, the error is 3-4 m along the axes at 47 N, where both
-// terms are near 0, so a missing scale still fails.
+// terms are near 0, so a frame with another ruler fails.
 describe("ecefFromCityAt", () => {
-  const ruler = {
-    north: GLOBE_DETAIL.metresPerDegLat,
-    east: GLOBE_DETAIL.metresPerDegLngEquator,
+  /** Metres per degree at `lat`, measured on the ellipsoid itself. */
+  const rulerAt = (lat: number) => {
+    const at = (la: number, ln: number) =>
+      WGS84_ELLIPSOID.getCartographicToPosition(
+        la * DEG,
+        ln * DEG,
+        0,
+        new THREE.Vector3(),
+      );
+    const step = 0.001;
+    return {
+      north: at(lat - step / 2, 0).distanceTo(at(lat + step / 2, 0)) / step,
+      east: at(lat, -step / 2).distanceTo(at(lat, step / 2)) / step,
+    };
   };
   const R = 6_371_000;
   const boundM = (lat: number, eastM: number, northM: number, h: number) =>
@@ -245,10 +254,11 @@ describe("ecefFromCityAt", () => {
         fc.double({ min: 0, max: 4800, noNaN: true }),
         (lat, lng, eastM, northM, h) => {
           const m = ecefFromCityAt(e, { lat, lng }, new THREE.Matrix4());
-          // The Osm frame: x east, y up, z south, in the ruler's metres.
+          // The Osm frame: x east, y up, z south, in true metres here.
+          const ruler = rulerAt(lat);
           const placed = new THREE.Vector3(eastM, h, -northM).applyMatrix4(m);
           const pLat = lat + northM / ruler.north;
-          const pLng = lng + eastM / (ruler.east * Math.cos(lat * DEG));
+          const pLng = lng + eastM / ruler.east;
           const truth = e.getCartographicToPosition(
             pLat * DEG,
             pLng * DEG,
@@ -268,7 +278,7 @@ describe("ecefFromCityAt", () => {
     );
   });
 
-  it("is the frame's inverse at the target, without the scale", () => {
+  it("puts the frame's origin on the ground at the target, and keeps lengths", () => {
     const t = { lat: 46.948, lng: 7.4474 };
     const m = ecefFromCityAt(WGS84_ELLIPSOID, t, new THREE.Matrix4());
     const origin = new THREE.Vector3().applyMatrix4(m);
@@ -279,5 +289,9 @@ describe("ecefFromCityAt", () => {
       new THREE.Vector3(),
     );
     expect(origin.distanceTo(ground)).toBeLessThan(1e-6);
+    // Why: the city's metres are true already, so any scale here is a second
+    // correction of the same error.
+    const scale = new THREE.Vector3().setFromMatrixScale(m);
+    for (const axis of scale.toArray()) expect(axis).toBeCloseTo(1, 9);
   });
 });

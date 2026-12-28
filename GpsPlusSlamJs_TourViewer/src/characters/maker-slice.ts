@@ -129,6 +129,7 @@ const makerSlice = createSlice({
       s.draft.failure = "";
       s.draft.choice = "drawn";
       s.draft.savedId = "";
+      s.draft.leftOut = [];
       s.draft.step = 3;
       s.draft.maxStep = 3;
     },
@@ -161,6 +162,13 @@ const makerSlice = createSlice({
       if (a.payload !== "drawn" && a.payload !== "steady") return;
       s.draft.choice = a.payload;
       s.version += 1;
+    },
+    /** A drawing of the lower row (0-3) is left out, or taken in again. */
+    bottomToggled(s, a: PayloadAction<number>) {
+      // In their order, as a stored draft is read back.
+      s.draft.leftOut = [0, 1, 2, 3].filter(
+        (i) => s.draft.leftOut.includes(i) !== (i === a.payload),
+      );
     },
     groundChosen(s, a: PayloadAction<BackdropId>) {
       if (isBackdropId(a.payload)) s.draft.ground = a.payload;

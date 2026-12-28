@@ -120,19 +120,36 @@ that step.
    - Placing needs only the GPS alignment, never the code: it works anywhere
      along the walk, also before the code is measured or after its print size
      changed.
-   - **Stations:** each new pin or photo joins the nearest station within 25 m
-     of where it lands, else starts a new one there. "New station here" makes
+   - **Stations:** each new pin or photo joins the nearest station whose
+     radius (25 m at first) reaches where it lands, else starts a new one
+     there. "New station here" makes
      the next one start its own station even within that radius (for places
      closer together than any radius can separate); a second tap cancels it.
-   - **"Move":** a tap on any item you see selects it; "Move" then takes it to
-     the ring - a photo, a sign or a model as well as a pin - and it keeps
-     facing the way it faced. "Close" goes back to placing.
-   - **"Undo"**, above them, takes back the last delete, the last "Move" (the
-     item stands again where it stood, as if it had never been moved), or the
-     last automatic change of a code's saved position together with the pins and
-     stations it moved, and says which ("Undo: delete "Gate"", "Undo: move the
-     photo", "Undo: the code's improvement"). It stays until something else
-     changes the tour; for a "Move" it also goes when the AR visit ends.
+   - **Changing an item:** a tap on any item you see selects it. A card names
+     it, with its distance.
+     - **"Edit"** opens a sheet over the lower part of the screen with the
+       item's texts, its size and how it is shown, as the desktop editor has
+       them. The item stays selected and in view while you change it.
+       - Each change is in the tour at once, and the line at the sheet's foot
+         says so. A text that is too long stays in its field, marked, until
+         you shorten it.
+       - Drag the sheet by its upper edge to see more of it or of the scene.
+         "×" closes it, and so does letting it go at the lower edge.
+     - **"More"** has "Move to the ring" - for a photo, a sign or a model as
+       well as a pin, which keeps facing the way it faced - and "Delete".
+     - "×" on the card, or a tap on nothing, goes back to placing.
+   - **Changing a station:** the line above the buttons names the station you
+     stand in. A tap on it opens the same sheet with the station's name,
+     description and radius; the sheet of an item leads there too, by the
+     station's name at its top. While you move the radius, the ring on the
+     ground shows it. "×" goes back to placing.
+   - **"Undo"** takes back the last delete, the last move (the item stands
+     again where it stood, as if it had never been moved), the last change made
+     in the sheet, or the last automatic change of a code's saved position
+     together with the pins and stations it moved, and says which ("Undo:
+     delete "Gate"", "Undo: move the photo", "Undo: the size of "The arch"",
+     "Undo: the code's improvement"). It stays until something else changes the
+     tour; for a move it also goes when the AR visit ends.
    - **"Done"** ends the session and writes the tour file. A creator who
      measured and then left AR finishes from the page instead, with "Finish
      and save your changes" below the step (it reads "Finish - rebuild the
@@ -205,7 +222,9 @@ its stations to your first GPS fix, in memory only
 ## Splat packages
 
 A **splat package** is the zip the splat trainer page (`splat/index.html`)
-saves: a walk as Gaussian splats, cut into stretches.
+saves: a walk as Gaussian splats, one per piece ("stretch") that was trained at
+once. A walk of up to 90 m is one piece, unless the
+phone's tracking jumped on the way.
 
 - `splat-package.json`, the manifest: the format's name and version, who
   trained it, the walk's numbers, and per stretch its place along the walk,
@@ -230,8 +249,8 @@ viewer page below opens packages; `splat-view-check.html` is a test page.
 
 ## The splat trainer page (`/splat/`)
 
-It turns a recording from the recorder app into Gaussian splats, one per
-stretch of the walk, on the device's own graphics card; the recording is
+It turns a recording from the recorder app into one Gaussian splat of the walk,
+on the device's own graphics card; the recording is
 never uploaded. The start page of the site links to it. It is built with this package
 and moved to its address by the site build (`scripts/splat-pages-deploy.mjs`);
 the dev server has it at the same path, and the site forwards its old address
@@ -240,25 +259,52 @@ Recorder app on an Android phone, and the same phone can train on it: making,
 looking at and saving a splat all work on a phone and on a computer.
 
 - **Who can use it:** a browser with WebGPU that gives the page a graphics
-  adapter. Nothing else is refused beforehand but a stretch whose photos do not
-  fit what the adapter allows, even at their smallest. How much graphics memory
-  is free no browser tells: when it runs out, that stretch says so, and the
-  finished ones stay to look at and to save.
+  adapter. Nothing else is refused beforehand but an adapter that allows too little
+  memory for even a few small photos. How much graphics memory
+  is free no browser tells: when it runs out,
+  the page tries that place once more with less (see below).
 - **On a phone, a tablet or a headset** it trains with smaller settings. The
   log says which ran ("settings: phone" or "settings: computer").
 - **To try other settings:** `/splat/?trainer=phone` gives the phone's
   settings to any device. Added to that address, these change them
   (a value outside its range counts as not given):
-  - `steps`, training steps per stretch: 500 to 30000, default 3000;
-  - `splats`, most splats per stretch: 50000 to 400000, default 250000.
-    With fewer than about 3400 steps a stretch gets no splats beyond those
+  - `steps`, training steps of the first version, per piece: 500 to 30000, default 3000;
+  - `splats`, most splats per piece: 50000 to 400000, default 250000.
+    With fewer than about 3400 steps a piece gets no splats beyond those
     it starts with, so this only limits the start;
   - `photomb`, memory for the photos in MB: 100 to 700, default 400;
-  - `metres`, length of a stretch: 10 to 30, default 30;
-  - `photos`, most training photos per stretch: 40 to 300, default 100. A
-    stretch with more is thinned evenly, where a computer cuts it into
-    several. Many photos need memory: `photos=300` with `photomb=100` leaves
-    too little for each, and a stretch with that many is refused.
+  - `metres`, length of a piece trained at once: 10 to 180, default 90;
+  - `photos`, most training photos per piece: 40 to 300, default 300. A
+    piece with more is thinned evenly. Many photos in little memory are made
+    smaller, and where even that is not enough, fewer are taken.
+- **One recording gives one splat.** A longer walk is trained in pieces of up to
+  90 m, one after the other, and cut where the phone's tracking jumped: longer
+  pieces have to share the memory among more photos and come out softer. The page
+  still shows one picture, one verdict, one time left and one file, and names a
+  part of the walk by its metres only. The verdict is that of all held-out photos
+  together; a part that is a class below it is said to be softer.
+- **When a piece fails** (out of memory, the graphics card lost, a crash) it is tried once more by itself, with half the memory for photos, half
+  the splats and at most 150 photos. If that fails too, the rest is the splat,
+  the missing part is dotted on the walked line, and a button tries it again.
+  One that reaches the time limit keeps the splat it has by then, at best as weak.
+- **A first version soon, a sharper one on request:** every piece first trains
+  3000 steps, on a phone and on a computer. When all are done the page offers
+  "Make it sharper" for the whole walk, with the minutes it will take, worked out
+  from what the first version took on this device. It trains from the start again
+  with 8000 steps a piece on a phone, and with 150 per photo (8000 to 30000) on a
+  computer. The first version stays to look at and to save; a slider compares the
+  two, and until one is chosen the first one goes into the file. A sharper run
+  that is stopped, fails or runs out of time or memory changes nothing about it,
+  and where only a part of it fails, the first version stands in there. The gain
+  is small and often not visible. A walk that came out not good enough is trained
+  again instead, after a question. With `steps` of 8000 or more nothing sharper is
+  offered.
+- **On trial, corrected positions:** `/splat/?positions=exact` (with `trainer=phone`
+  or without) corrects where the photos were taken, and the bend of the lens, before
+  a sharper version trains: the stage "Lining up the photos". The first version never
+  waits for it. It takes seconds to minutes, at most 3 minutes or 3 s per photo, and
+  the page tells no time left that would leave it out. Where the result cannot be
+  used the piece trains on the recorded positions, and the log says why.
 - **What a trial brings back:** "Copy log" at the top of the page copies
   what the run did as text: the settings, the graphics card, the times, the
   speed for each half minute, the sharpness, the saving and why anything
@@ -267,7 +313,10 @@ looking at and saving a splat all work on a phone and on a computer.
   run's log" before starting a new run, which overwrites it. Use one tab;
   two share the stored log.
 - **Without a graphics card:** `/splat/?trainer=practice` runs a
-  scripted practice trainer that draws pictures instead.
+  scripted practice trainer that draws pictures instead. `memory=<n>` lets piece
+  n fail twice, `sharpermemory=<n>` its sharper version, `lost=<n>` once,
+  `poor=1` makes the walk not good enough, and `positions=exact` shows the stage that
+  lines up the photos.
 - The code is in `src/splat-trainer/`; the settings and what each rests on
   are in `src/splat-trainer/trainer-defaults.ts.md`.
 
@@ -287,9 +336,11 @@ looking where the camera looked. It runs on phones and computers.
 - **Gaps** where the tracking jumped or a stretch is missing are crossed by a
   blink, never by a guessed way. A file without a line, or with a damaged one,
   shows each stretch from outside instead.
-- **The splat trainer page links to it** ("Look at it") for each finished
-  stretch and for the saved walk. The walk is handed over between the two tabs
+- **The splat trainer page links to it** ("Look at it") for the walk, saved or not. The walk is handed over between the two tabs
   without a file and without a copy, for as long as the trainer page is open.
+- **From a comparison** the walk opens in the viewer in either version, at the place
+  that was compared
+  (`&version=first` or `&version=sharper` in the link).
 - **`/splat/view/?stretches=N`** holds at most N stretches at once instead
   of 2 on a phone and 5 on a computer. How many a phone can hold was not
   measured yet. A walk handed over by the trainer page, which may still be
@@ -363,6 +414,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
+- `characters/`: the character maker (`characters.html`) and its library on the
+  device. A character is handed on as one PNG that shows all its poses, with
+  its record inside (`characters/character-exchange.ts` says in which forms).
 - `theater-document.ts` and `theater/`: a scene that a person acts out with
   the phone, take by take, and `theater/scene-store.ts`, which keeps the
   scenes and their takes on the device: a scene is a `play.json`, in which
@@ -397,13 +451,20 @@ Every module has a sidecar `.md` next to it. In `src/`:
   A play can have figures of its own (`theater/own-figure.ts`): each has a
   height, a crown and a neck in the `play.json`, and its picture in the folder
   of the scene, which never changes. `theater/add-actor.ts` adds one from a
-  picture or from the character maker's library. The page on
+  picture or from the character maker's library, with the back that was drawn
+  there. The page on
   which a person puts a play's cast together before AR is
   `theater/cast-page.ts`, with its rules in `theater/cast-editor.ts` and its
   words in `theater/cast-view.ts`. Whoever has only one picture nods and
   stretches with the voice (`theater/talk-motion.ts`), and one whose picture is
   lost is an outline with its name (`theater/own-looks.ts`).
-  The rules for a play that is recorded with its text are there without a page:
+  A play can have a text, which is typed or pasted on that same page
+  (`theater/text-page.ts`, `theater/text-editor.ts`); names that nobody has are
+  settled by `theater/text-speakers.ts`. A take runs along with it on a page of
+  the script (`theater/script-page.ts`). The others speak when their line comes
+  (`theater/script-voices.ts`, `theater/script-stage.ts`), and keeping the take
+  moves them to those times (`theater/script-times.ts`). Who was recorded
+  before the text came is told before the take (`theater/script-ready.ts`).
   `theater/script-text.ts` reads the text, `theater/script-ids.ts` keeps the
   lines' ids over an edit, `theater/script-turns.ts` says whose turn it is
   (with `theater/script-pace.ts`, `theater/script-follow.ts` and

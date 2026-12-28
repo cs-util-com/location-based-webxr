@@ -12,14 +12,17 @@
  */
 
 import { clampSharpness, drawPracticePrint } from "./practice-prints.js";
-import type {
-  GpuProbe,
-  TrainerAdapter,
-  TrainOutcome,
-  TrainRequest,
-  Verdict,
-  WindowJudgement,
-  WindowTrainResult,
+import {
+  failedJudgement,
+  LINE_UP_SHARE,
+  type GpuProbe,
+  type TrainerAdapter,
+  type TrainOutcome,
+  type TrainRequest,
+  type Verdict,
+  type VersionName,
+  type WindowJudgement,
+  type WindowTrainResult,
 } from "./trainer-adapter.js";
 
 /** The timer the practice run counts on (the page passes the window's). */
@@ -42,7 +45,11 @@ interface PracticeEnding {
   readonly heldOutDb: number;
 }
 
-export type PracticeScript = (index: number, attempt: number) => PracticeEnding;
+export type PracticeScript = (
+  index: number,
+  attempt: number,
+  version: VersionName,
+) => PracticeEnding;
 
 export interface PracticeOptions {
   readonly timer: PracticeTimer;
@@ -54,6 +61,13 @@ export interface PracticeOptions {
   /** The stretch (1-based) whose first try loses the graphics card
    *  halfway, ending `gpu-lost`; absent or null for none. */
   readonly lostStretch?: number | null;
+  /** The stretch (1-based) whose first two tries run out of memory halfway;
+   *  absent or null for none. */
+  readonly memoryStretch?: number | null;
+  /** The stretch (1-based) whose sharper version always does. */
+  readonly sharperMemoryStretch?: number | null;
+  /** A sharper version first shows the stage that lines up its photos. */
+  readonly linesUp?: boolean;
   /** Draws a picture; null draws nothing (tests). */
   readonly picture?: (
     index: number,
@@ -73,7 +87,8 @@ const TICK_MS = 250;
 const GOOD: PracticeEnding = {
   outcome: "finished",
   verdict: "good",
-  sharpness: 0.97,
+  // Leaves a sharper version something to show.
+  sharpness: 0.85,
   ghost: false,
   say: "Sharp from every photo.",
   reasons: [],
@@ -89,8 +104,23 @@ const BETTER: PracticeEnding = {
   heldOutDb: 22.6,
 };
 
-/** The default script: three stretches go wrong, each better again. */
-export const DEFAULT_PRACTICE_SCRIPT: PracticeScript = (index, attempt) => {
+const SHARPER: PracticeEnding = {
+  ...GOOD,
+  sharpness: 1,
+  say: "Sharp from every photo, a little clearer than before.",
+  atCameraDb: 30.2,
+  heldOutDb: 23.7,
+};
+
+/** The default script: three stretches go wrong, each better again; every
+ *  sharper version is a little better. The numbers lie on the same side of
+ *  the real judge's bars as the verdicts. */
+export const DEFAULT_PRACTICE_SCRIPT: PracticeScript = (
+  index,
+  attempt,
+  version,
+) => {
+  if (version === "sharper") return SHARPER;
   const slot = index % 8;
   if (slot === 2 && attempt === 1) {
     return {
@@ -113,7 +143,7 @@ export const DEFAULT_PRACTICE_SCRIPT: PracticeScript = (index, attempt) => {
       say: "Stayed blurry. It would look smeared.",
       reasons: ["photos far apart", "many blurry photos"],
       atCameraDb: 22.4,
-      heldOutDb: 17.1,
+      heldOutDb: 14.1,
     };
   }
   if (slot === 4 && attempt === 2) {
@@ -142,6 +172,13 @@ export const DEFAULT_PRACTICE_SCRIPT: PracticeScript = (index, attempt) => {
   }
   return attempt > 1 ? BETTER : GOOD;
 };
+
+/** A script whose every first try comes out not good enough. */
+export const POOR_PRACTICE_SCRIPT: PracticeScript = (
+  _index,
+  attempt,
+  version,
+) => DEFAULT_PRACTICE_SCRIPT(4, attempt, version);
 
 /** A pace from a query value: a positive finite number, else 1. */
 export function parsePace(raw: string | null | undefined): number {
@@ -180,9 +217,11 @@ export function createPracticeTrainer(
   const picture = options.picture ?? (() => null);
   const gpu = options.gpu ?? "ready";
   const lostStretch = options.lostStretch ?? null;
+  const memoryStretch = options.memoryStretch ?? null;
+  const sharperMemoryStretch = options.sharperMemoryStretch ?? null;
 
   const endingOf = (r: TrainRequest): PracticeEnding =>
-    script(r.window.index, r.attempt);
+    script(r.window.index, r.attempt, r.version);
 
   function trainWindow(
     request: TrainRequest,
@@ -190,18 +229,28 @@ export function createPracticeTrainer(
     signal: AbortSignal,
   ): Promise<WindowTrainResult> {
     const ending = endingOf(request);
-    const scale =
-      Number.isFinite(request.timeScale) && request.timeScale > 0
-        ? request.timeScale
-        : 1;
+    const asked = request.timeScale * request.stepGain;
+    const scale = Number.isFinite(asked) && asked > 0 ? asked : 1;
     const totalMs = (PRACTICE_STRETCH_MS * scale) / pace;
     const previewMs = PRACTICE_PREVIEW_MS / pace;
     const measureMs = PRACTICE_MEASURE_MS / pace;
+    /** The bar's part that is over before it trains, and how long that takes. */
+    const over =
+      options.linesUp === true && request.version === "sharper"
+        ? LINE_UP_SHARE
+        : 0;
+    const liningMs = (totalMs * over) / (1 - over);
     const tickMs = Math.min(TICK_MS, totalMs / 20);
     const losesCard =
       lostStretch !== null &&
       request.window.index === lostStretch - 1 &&
+      request.version === "first" &&
       request.attempt === 1;
+    const number = request.window.index + 1;
+    const runsOutOfMemory =
+      request.version === "sharper"
+        ? number === sharperMemoryStretch
+        : number === memoryStretch && request.attempt <= 2;
     const t0 = timer.now();
     let nextPreview = previewMs;
     let pending: number | null = null;
@@ -228,7 +277,17 @@ export function createPracticeTrainer(
 
       const tick = (): void => {
         pending = null;
-        const elapsed = timer.now() - t0;
+        const elapsed = timer.now() - t0 - liningMs;
+        if (elapsed < 0) {
+          events.onProgress({
+            stage: "lining-up",
+            fraction: over * (1 + elapsed / liningMs),
+            secondsLeft: null,
+            previewEveryS: null,
+          });
+          pending = timer.set(tick, tickMs);
+          return;
+        }
         const fraction = Math.min(1, elapsed / totalMs);
         while (elapsed >= nextPreview && nextPreview < totalMs) {
           const shown = picture(
@@ -241,19 +300,20 @@ export function createPracticeTrainer(
         }
         events.onProgress({
           stage: "training",
-          fraction,
+          fraction: over + (1 - over) * fraction,
           secondsLeft:
             elapsed >= measureMs
               ? Math.max(0, (totalMs - elapsed) / 1000)
               : null,
           previewEveryS: nextPreview < totalMs ? previewMs / 1000 : null,
         });
-        if (losesCard && fraction >= 0.5) {
+        if ((losesCard || runsOutOfMemory) && fraction >= 0.5) {
           end({
-            outcome: "gpu-lost",
+            outcome: losesCard ? "gpu-lost" : "failed",
             metrics: null,
             trainingS: elapsed / 1000,
             ply: null,
+            ...(losesCard ? {} : { memoryRanOut: true as const }),
           });
           return;
         }
@@ -272,6 +332,7 @@ export function createPracticeTrainer(
               photosUsed: request.window.frames,
             },
             trainingS: elapsed / 1000,
+            timing: { stepsS: elapsed / 1000, otherS: 0 },
             ply: null,
           });
           return;
@@ -294,11 +355,7 @@ export function createPracticeTrainer(
       };
     }
     if (result.outcome === "failed") {
-      return {
-        verdict: "poor",
-        reasons: ["the trainer stopped"],
-        say: "Training stopped with an error.",
-      };
+      return failedJudgement(result);
     }
     const e = endingOf(request);
     return { verdict: e.verdict, reasons: e.reasons, say: e.say };

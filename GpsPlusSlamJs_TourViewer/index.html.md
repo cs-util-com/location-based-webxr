@@ -637,8 +637,12 @@ its map by the lazily imported `summary-map-view.ts`), `replace-help` (owns
 `object-edit-save`, `object-edit-cancel`, `object-busy`, and the list
 `setup-status` carries `data-clamped` (two lines in AR, whole on a tap;
 whole on the page), `object-list-heading`, `object-list-hint`, `object-list-note` and,
-beside it after a delete, `object-undo`; in AR the selected row's
-`object-close` - the chooser is gone since polish round M3),
+beside it after a delete, `object-undo`; in AR the selected item's card
+with `object-edit`, `object-more`, behind it `object-move` and
+`object-delete`, and `object-close`), `ar-sheet` (made by
+`src/ar-edit/ar-sheet.ts` in `#ar-root` on the first "Edit"),
+`creator-station` (the line that names the creator's station) with
+`creator-station-edit` (its button while it names one),
 `setup-undo`, `setup-undo-label`, `setup-pin`, `pin-label`, `pin-save`,
 `pin-cancel`, `setup-photo`, `setup-finish`, `scan-escape`, `station-line`, `station-skip`, `scene-panel`
 (owns `scene-title`, `scene-speaker`, `scene-image`, `scene-text`,
@@ -794,6 +798,9 @@ auto`) and their labels wrap inside the chip; up to 380 px the chips take a
   H1 HUD in a forced wide face at 412, 360, 320 and 915 px, both edges of
   the row included, and the Undo chip (its own line above "New station
   here", a long label ending in an ellipsis) at 390 and 320 px.
+- **The rules of the Undo chip and of a chip's label do not name
+  `#setup-controls`.** The chip stands at the foot of the editing sheet while
+  that is open.
 
 ## Tests
 

@@ -13,15 +13,21 @@ import { escapeHtml as esc } from "gps-plus-slam-app-framework/utils/escape-html
 import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
 
-import { exchangeBytes, exchangeFileName } from "./character-exchange.js";
+import {
+  exchangeBytes,
+  exchangeFileName,
+  isCharacterFile,
+} from "./character-exchange.js";
 import { createImportFlow } from "./character-import.js";
 import {
   type CharacterLibrary,
   createCharacterLibrary,
 } from "./character-library.js";
 import type { CharacterRecord } from "./character-record.js";
+import { stackRows } from "./character-rows.js";
 import { cropThumb, whenMade } from "./character-thumb.js";
-import { CutFailed, type CutWorker, createCutClient } from "./cut-client.js";
+import { CutFailed, createCutClient } from "./cut-client.js";
+import { BOTTOM_LABELS, bottomToSave } from "./maker-bottom.js";
 import {
   CUT_SLIDERS,
   type CutSliderKey,
@@ -64,7 +70,12 @@ import { busy, offerUndo } from "./maker-ui.js";
 import { LibraryUnavailable, opfsLibraryStore } from "./opfs-library-store.js";
 import type { RgbaImage } from "./rgba-image.js";
 import { composeSheet } from "./sheet-align.js";
-import { CUT_PHASES, type PhaseState } from "./sheet-analyze.js";
+import { spawnCutWorker } from "./spawn-cut-worker.js";
+import {
+  CUT_PHASES,
+  type PhaseState,
+  type SheetAnalysis,
+} from "./sheet-analyze.js";
 import type { FrameCheck } from "./sheet-check.js";
 import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
 
@@ -143,6 +154,9 @@ interface CutResult {
   readonly frames: HTMLCanvasElement[];
   readonly steady: HTMLCanvasElement[];
   readonly check: FrameCheck;
+  readonly bottom?: NonNullable<SheetAnalysis["bottom"]> & {
+    readonly pictures: HTMLCanvasElement[];
+  };
 }
 let R: CutResult | null = null;
 const justMade = new Set<string>();
@@ -154,12 +168,7 @@ const chosenRaw = (): readonly RgbaImage[] | null =>
 
 // ------------------------------------------------------------ services
 
-const cutClient = createCutClient(
-  () =>
-    new Worker(new URL("./character-cut.worker.ts", import.meta.url), {
-      type: "module",
-    }) as unknown as CutWorker,
-);
+const cutClient = createCutClient(spawnCutWorker);
 
 let libraryPromise: Promise<CharacterLibrary> | null = null;
 function library(): Promise<CharacterLibrary> {
@@ -361,12 +370,18 @@ async function entryRow(
     () =>
       void busy(fileBtn, "Making the file...", async () => {
         try {
-          const how = await giveFile(lib, e.libraryId);
-          if (how !== "cancelled") {
+          const { how, isRowLost } = await giveFile(lib, e.libraryId);
+          if (how === "cancelled") return;
+          if (isRowLost) {
             toast(
-              `${e.name} saved as a file. Send it as a file, not as a photo, so it keeps its see-through background.`,
+              `Only the upper four poses of ${e.name} are in the file: its lower row is missing on this device.`,
+              true,
             );
+            return;
           }
+          toast(
+            `${e.name} saved as a file. Send it as a file, not as a photo, so it keeps its see-through background.`,
+          );
         } catch (err) {
           toast(`The file could not be made: ${reason(err)}`, true);
         }
@@ -379,10 +394,12 @@ async function entryRow(
 async function giveFile(
   lib: CharacterLibrary,
   id: string,
-): Promise<"shared" | "saved" | "cancelled"> {
-  const { record, frames } = await lib.files(id);
+): Promise<{ how: "shared" | "saved" | "cancelled"; isRowLost: boolean }> {
+  const { record, frames, bottom } = await lib.files(id);
+  const isRowLost = record.bottomRow !== undefined && !bottom;
+  const picture = bottom ? await stackRows(frames, bottom.picture) : frames;
   const bytes = exchangeBytes(
-    new Uint8Array(await frames.arrayBuffer()),
+    new Uint8Array(await picture.arrayBuffer()),
     record,
   );
   const file = new File([bytes as BlobPart], exchangeFileName(record.name), {
@@ -394,10 +411,10 @@ async function giveFile(
   ) {
     try {
       await navigator.share({ files: [file] });
-      return "shared";
+      return { how: "shared", isRowLost };
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError")
-        return "cancelled";
+        return { how: "cancelled", isRowLost };
     }
   }
   const a = document.createElement("a");
@@ -407,7 +424,7 @@ async function giveFile(
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  return "saved";
+  return { how: "saved", isRowLost };
 }
 
 $("#makeBtn").addEventListener("click", () => {
@@ -449,9 +466,10 @@ async function importIntoLibrary(file: File): Promise<void> {
         describedAs: r.describedAs,
         frames: r.framesBlob,
         image: r.imageBlob,
+        ...(r.bottom && { bottom: r.bottom }),
       });
       justMade.add(rec.libraryId);
-      toast(`Imported ${rec.name} onto this device`);
+      toast(`Imported ${rec.name} onto this device${r.note && `. ${r.note}`}`);
     } catch (e) {
       toast(`Saving did not work: ${reason(e)}`, true);
     }
@@ -716,11 +734,14 @@ function renderPhases(states: Partial<Record<string, PhaseState>>): void {
 
 const EXPLAIN: Readonly<Record<string, string>> = {
   joined:
-    "The image AI drew two poses so close together that they touch. This page needs a little empty space between all four poses.",
+    "The image AI drew two poses so close together that they touch. This page needs a little empty space between all poses.",
   missing:
-    "This page could not tell four figures apart in this picture. If you see fewer than four (resting, two talking, and pointing), ask the image AI for a new picture. If you see all four, ask for more empty space between them, so that no hand or tool touches the next figure.",
+    "This page could not tell the figures apart in this picture. It takes two rows of four, or one row of four (resting, two talking, and pointing). If you see fewer, ask the image AI for a new picture. If you see all of them, ask for more empty space between them, so that no hand or tool touches the next figure.",
   extra:
-    "There are more than four separate shapes. Often that is text, a label or a small extra drawing.",
+    "One row has four figures, and here are more separate shapes than that. Often that is text, a label or a small extra drawing.",
+  rows: "A picture with two rows needs four figures in each: resting, two talking and pointing above; from behind, a step, an arm raised and hurt below. Ask the image AI for a new picture, or for more empty space if you see all eight.",
+  "rows-joined":
+    "A figure of one row touches one of the other, often with a raised tool. Ask the image AI for more empty space between the two rows.",
   checkerboard:
     "The image AI painted a grey and white checkerboard to look like transparency. It is part of the picture, so it cannot be cut away.",
   busy: "The background is not one plain colour, so the figures cannot be cut out cleanly.",
@@ -738,13 +759,18 @@ function resultOf(r: {
   frames: readonly RgbaImage[];
   steadyFrames: readonly RgbaImage[];
   check: FrameCheck;
+  bottom?: SheetAnalysis["bottom"];
 }): CutResult {
+  const { bottom } = r;
   return {
     raw: r.frames,
     rawSteady: r.steadyFrames,
     frames: r.frames.map(canvasOf),
     steady: r.steadyFrames.map(canvasOf),
     check: r.check,
+    ...(bottom && {
+      bottom: { ...bottom, pictures: bottom.frames.map(canvasOf) },
+    }),
   };
 }
 
@@ -763,6 +789,11 @@ async function runImport(blob: Blob): Promise<void> {
   const states: Partial<Record<string, PhaseState>> = {};
   renderPhases(states);
   render();
+  // A character's own file is whole: the image AI cannot help with it.
+  const isFinished = await blob.arrayBuffer().then(
+    (bytes) => isCharacterFile(new Uint8Array(bytes)),
+    () => false,
+  );
   try {
     const r = await cutClient.cut(
       blob,
@@ -774,7 +805,7 @@ async function runImport(blob: Blob): Promise<void> {
     );
     R = resultOf(r);
     makerStore.dispatch(A.cutFinished());
-    toast("Four poses found");
+    toast(R.bottom ? "Eight poses found" : "Four poses found");
     await sleep(400);
     go(4);
   } catch (e) {
@@ -789,7 +820,13 @@ async function runImport(blob: Blob): Promise<void> {
     );
     if (!known) console.error(e);
     const card = $("#cutErr");
-    card.innerHTML = `<h3>This picture did not work - and here is what to do</h3><p>${esc((known && EXPLAIN[e.code]) || (known ? e.message : "Something unexpected went wrong while cutting the picture."))}</p><div class="row"><button class="btn primary small" type="button" data-again>Choose another picture</button><button class="btn small" type="button" data-go-prompt>See the prompt again</button></div>`;
+    const words = isFinished
+      ? "This is the file of a finished character. Go to your characters and choose Import character: it then comes with its name and all its poses."
+      : (known && EXPLAIN[e.code]) ||
+        (known
+          ? e.message
+          : "Something unexpected went wrong while cutting the picture.");
+    card.innerHTML = `<h3>This picture did not work - and here is what to do</h3><p>${esc(words)}</p><div class="row"><button class="btn primary small" type="button" data-again>Choose another picture</button><button class="btn small" type="button" data-go-prompt>See the prompt again</button></div>`;
     card.hidden = false;
     $("[data-again]", card).addEventListener("click", () => picFile.click());
     $("[data-go-prompt]", card).addEventListener("click", () => go(1));
@@ -914,7 +951,8 @@ function renderCheck(): void {
   const c = R.check;
   markGround();
   $("#summary").innerHTML =
-    '<span class="pill">&#10003; 4 poses found</span><span class="pill">&#10003; Background removed</span><span class="pill">&#10003; Lined up on one ground line</span>' +
+    `<span class="pill">&#10003; ${R.bottom ? 8 : 4} poses found</span>` +
+    '<span class="pill">&#10003; Background removed</span><span class="pill">&#10003; Lined up on one ground line</span>' +
     (c.jitter
       ? '<span class="pill info">Lively body while talking</span>'
       : '<span class="pill">&#10003; The body stays still while talking</span>');
@@ -950,21 +988,52 @@ function renderCheck(): void {
   renderCutControls();
   renderFrameStrip();
 }
+function stripFigure(
+  label: string,
+  frame: HTMLCanvasElement | null,
+): HTMLElement {
+  const f = document.createElement("figure");
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 256;
+  drawFigure(c, frame, "checks");
+  const name = document.createElement("span");
+  name.textContent = label;
+  f.append(c, name);
+  return f;
+}
 function renderFrameStrip(): void {
   const fr = chosenFrames();
+  const bottom = R?.bottom;
   const strip = $("#framesStrip");
-  strip.replaceChildren();
-  ["1. Resting", "2. Talking", "3. Talking wide", "4. Pointing"].forEach(
-    (label, i) => {
-      const f = document.createElement("figure");
-      const c = document.createElement("canvas");
-      c.width = 128;
-      c.height = 256;
-      drawFigure(c, fr?.[i] ?? null, "checks");
-      f.append(c, label);
-      strip.append(f);
-    },
+  strip.replaceChildren(
+    ...["1. Resting", "2. Talking", "3. Talking wide", "4. Pointing"].map(
+      (label, i) => stripFigure(label, fr?.[i] ?? null),
+    ),
+    ...(bottom?.pictures ?? []).map((picture, i) => {
+      const f = stripFigure(BOTTOM_LABELS[i]!, picture);
+      const out = draft().leftOut.includes(i);
+      f.classList.toggle("left-out", out);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn small";
+      b.dataset.leaveOut = String(i);
+      b.textContent = out ? "Take in" : "Leave out";
+      b.setAttribute("aria-label", `${b.textContent}: ${BOTTOM_LABELS[i]!}`);
+      b.addEventListener("click", () => {
+        makerStore.dispatch(A.bottomToggled(i));
+        renderFrameStrip();
+        $(`[data-leave-out="${i}"]`).focus();
+      });
+      f.append(b);
+      return f;
+    }),
   );
+  const isBackTaken = bottom && !draft().leftOut.includes(0);
+  $("#bottomNote").textContent = bottom
+    ? "Is a drawing of the lower row wrong? Leave it out and go on. A play shows the back; step, raised and hurt are kept for later."
+    : "This picture has one row, so your character has no drawing of its back.";
+  $("#backHint").hidden = !(isBackTaken && bottom.isBackTheWrongWay);
 }
 
 // The cut sliders: each change cuts the picture again, the previews follow.
@@ -1069,8 +1138,16 @@ function renderSave(): void {
   if (!R) return;
   const S = draft();
   charName.value = S.name;
+  const lower = bottomToSave(R.bottom, S.leftOut);
+  const names = [
+    ...["resting", "two talking", "pointing"],
+    ...(lower?.sizes ?? []).flatMap((size, i) =>
+      size === null ? [] : [BOTTOM_LABELS[i]!.slice(3).toLowerCase()],
+    ),
+  ];
+  // Two of them talk.
   $("#facts").innerHTML =
-    `<li><b>4 poses</b>: resting, two talking, pointing</li>
+    `<li><b>${names.length + 1} poses</b>: ${names.join(", ")}</li>
     <li><b>How it talks: ${S.choice === "steady" ? "steady body" : "as drawn"}</b> <button class="link small" type="button" data-go-check>change</button></li>`;
   $("[data-go-check]").addEventListener("click", () => go(4));
   const sb = $("#savedBox");
@@ -1109,6 +1186,7 @@ async function save(): Promise<void> {
   // The talk style goes with the frames chosen here, and the save with
   // this draft: Discard or a new picture can put another in its place.
   const steady = draft().choice === "steady";
+  const lower = bottomToSave(R?.bottom, draft().leftOut);
   const generation = page().generation;
   // Start over and Discard wait; the generation guards a new picture. No
   // render: the save starts on step 6, where only Start over (set below)
@@ -1120,6 +1198,10 @@ async function save(): Promise<void> {
     try {
       const frames = await pngOf(canvasOf(composeSheet(raw)));
       const image = await pngOf(canvasOf(raw[0]!));
+      const bottom = lower && {
+        sizes: lower.sizes,
+        picture: await pngOf(canvasOf(composeSheet(lower.frames))),
+      };
       const lib = await library();
       if (page().generation !== generation) {
         toast(
@@ -1136,6 +1218,7 @@ async function save(): Promise<void> {
         describedAs: S.desc.trim(),
         frames,
         image,
+        ...(bottom && { bottom }),
       });
       makerStore.dispatch(
         A.saved({ id: rec.libraryId, name: rec.name, generation }),

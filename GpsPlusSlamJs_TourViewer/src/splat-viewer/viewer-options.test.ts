@@ -38,3 +38,18 @@ it("knows which walk is handed over", () => {
   expect(of("?from=0a1b")).toEqual({ from: "0a1b", stretch: null });
   expect(of("?from=<b>")).toBeNull();
 });
+
+// Why: the address is typed or cut short by hand; a version nobody knows must
+// open the stretch as it would be saved, not nothing.
+it("reads the version of the stretch, and leaves out one it does not know", () => {
+  const of = (search: string) => viewerOptions(search, true).handOver;
+  expect(of("?from=0a&stretch=2&version=sharper")).toEqual({
+    from: "0a",
+    stretch: 2,
+    version: "sharper",
+  });
+  expect(of("?from=0a&stretch=2&version=best")).toEqual({
+    from: "0a",
+    stretch: 2,
+  });
+});

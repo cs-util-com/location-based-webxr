@@ -9,28 +9,40 @@ ground's height where it leaves the land and runs straight in between.
 
 ## Public API
 
-- `withBridgeDecks(ground, features)` - `ground` with a `heightFor`
-  ([`ground-for.ts`](ground-for.ts.md)) for the bridges among `features`.
+- `withBridgeDecks(ground, features)` - `ground` with a `heightFor`, a
+  `surfaceFor` and a `wallsFor` ([`ground-for.ts`](ground-for.ts.md)) for the
+  bridges among `features` and the ways they raise.
   Returns `ground` itself when it is flat, has decks already, or there is no
   bridge.
-- `waysAtBridges(features)` - the bridge ways, the raised ways (`layer` above 0) and every way that shares a node with one: all that decides how the decks
-  lie.
+- `waysAtBridges(features)` - the bridge ways, the raised ways (`layer` above 0),
+  every way that shares a node with one or lies within 60 m behind it along the
+  ways, and the mapped outlines: all that decides how the decks lie.
 - `bridgeWaysBeyond(cells)` - reads every cell's `waysAtBridges` once and
-  returns `(own) => ways`: those of the other cells that belong to a bridge of
-  `own`, also through raised ways. For a caller that builds cell by cell: the
+  returns `(atOwn, isKnown?) => ways`: those of the other cells that belong to a bridge of
+  `own`, also through raised ways, or that run within 80 m of one or of an
+  outline: ways beside
+  each other share a height and a surface. Also the bridges that can raise a way
+  of the cell (`isKnown` by its key), and what can rise behind them. For a caller that builds cell by cell: the
   far bank can be in another cell.
-- `isBridgeWay(feature)` - inside `mesh/` only: a road or track at or above the
+- `streetsOf(features)`, `streetsBeyond(cells)` - the roads and tracks on land of each cell,
+  and `(own, isKnown) => ways`: those only other cells have whose bounding
+  box meets that of a bridge way, a raised way or an outline of `own`, widened
+  by 40 m: more than pass under it. For `CityOptions.streets`.
+- `isBridgeOutline(feature)` - inside `mesh/` only: a `man_made=bridge` area at
+  or above the surface that is no road and no building.
+- `isBridgeWay(feature)` - inside `mesh/` only: a road or railway track at or above the
   surface with a `bridge` tag other than `no`, and no stairs.
 
 ## The rule
 
-1. **A deck** is all bridge ways joined by shared nodes, tracks included
-   (railways are not drawn, but they carry the plate of their bridge). A way
-   with `layer` above 0 counts too without the tag where both its ends are on
+1. **A deck** is all bridge ways joined by shared nodes, railway tracks
+   included, also those marked disused (`isTrackKind`). A way with `layer` above 0 counts too without the tag where both its ends are on
    bridges, or one is and the other meets a second such way: the roadway
    through the towers of a bascule bridge.
 2. **It is held** at the ground at every node where another road or track
-   joins, or a square at ground level. Stairs are never part of a
+   joins, or a square at ground level. At a joint with a way it is held higher
+   where the ways there prove the ground too low
+   ([`bridge-ramps.ts`](bridge-ramps.ts.md)). Stairs are never part of a
    deck and do not hold it, also with a `bridge` tag: they climb to it from the
    quay. They stay on the ground.
 3. **Every other node** takes the height a straight line between its
@@ -39,14 +51,22 @@ ground's height where it leaves the land and runs straight in between.
 4. An end nothing leads to stays level with the rest. A deck nothing leads to
    at all is held at its own ends; one without ends, a closed loop, stays on
    the ground.
-5. Ground without a known height holds and pushes nothing: the deck goes on
+5. **A monorail is a deck of its own**: one beam. It takes no height from the
+   ways beside it and gives them none, and no wall, railing or lamp lies on it.
+   A mapped outline takes its height only where no other way lies in it.
+6. **Ways side by side on one bridge** then take one height
+   ([`bridge-surfaces.ts`](bridge-surfaces.ts.md)).
+7. Ground without a known height holds and pushes nothing: the deck goes on
    over it.
 
 ## What follows a deck
 
 - Ways of the deck, and zebras on them. A zebra is painted on a road on land
   before a deck above it.
-- Plates (`man_made=bridge`), and what says `location=bridge` or `bridge=*`.
+- A bridge's mapped outline: at the height of the ways whose pieces lie in it,
+  on its own `layer`, or where none of them has that, on the layer most have. No
+  way in it, no height.
+- What says `location=bridge` or `bridge=*`.
 - Barriers with `layer` above 0 near a deck, and barriers of which more than `DECK_REACH_M`
   and a tenth runs along a deck over mapped water: many bridge walls carry no tag at all. A
   quay railing passes under the bridge crosswise; its kinks measured at most
@@ -65,7 +85,11 @@ that road. See the
 - **Nothing is invented**: no pier, no arch, no clearance per `layer`. Two
   bridges over each other lie as their own ends say.
 - **Never under the ground**, so nothing is drawn lower than without a deck.
-- **A road that is no part of a deck does not change.**
+- **A road that is no part of a deck does not change**, but for the ways right
+  behind its ends (`bridge-ramps.ts`).
+- Between two decks the nearer one counts, and the higher of two equally near.
+  Equally near is within 0.001 mm: a frame rounds a distance by about 1e-9 m, so an
+  exact comparison would let each download's own frame pick the deck.
 - The result does not depend on the order of the features. A deck whose far
   bank is missing lies level and settles when it is there.
 
@@ -114,6 +138,6 @@ settles once and hands the same ground to all.
 
 `bridge-decks.test.ts`: the straight line, splits and branches, a missing far
 bank, a hill, unknown ground, stairs, tower pieces, tunnels, what follows a
-deck and what does not, two downloads, two property tests (one line, and a
+deck and what does not, two downloads, three property tests (one line, and a
 branched deck: held at the joints, never under the ground, straight between
-neighbours) and a real bascule bridge.
+neighbours; the ends at the height of the way behind them) and a real bascule bridge.

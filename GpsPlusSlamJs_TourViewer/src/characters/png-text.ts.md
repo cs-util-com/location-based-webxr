@@ -9,13 +9,14 @@
 - `pngHeader(chunks)`: `{ width, height, hasAlpha }` from `IHDR` (alpha from colour type 4 or 6, or a `tRNS` chunk), or `null` when there is no readable `IHDR`.
 - `readTextChunk(chunks, key)`: the text of the first `tEXt` chunk with that key, or `null`.
 - `withTextChunk(bytes, key, text)`: new bytes with one `tEXt` chunk for `key` placed before `IEND`; an earlier chunk with the same key is dropped. Key and text must be printable ASCII, else `RangeError`.
+- `withoutChunks(bytes, type)`: the same file without its chunks of that type.
 - `asciiJson(value)`: `JSON.stringify` with every character from U+007F upwards written as a `\uXXXX` escape, so any name fits a `tEXt` chunk and reads back unchanged.
 - `crc32(bytes)`: the PNG checksum (the same CRC-32 a zip records per entry; the editor draft compares a held file with the opened file's entry by it).
 
 ## Invariants
 
 - Pure functions on `Uint8Array`; the input is never changed.
-- Only `tEXt` is written (Latin-1 by the PNG rules); `asciiJson` keeps it plain ASCII so no tool can mangle it.
+- Text is only written as `tEXt` (Latin-1 by the PNG rules); `asciiJson` keeps it plain ASCII so no tool can mangle it.
 
 ## Example
 
@@ -26,4 +27,4 @@ readTextChunk(readChunks(out), "gps-plus-slam-character"); // the JSON text
 
 ## Tests
 
-`png-text.test.ts` (signatures, chunk reading, each kind of damage, header alpha, the text round trip, same-key replacement, refusal of non-ASCII); `png-text.property.test.ts` (round trips for any text through `asciiJson` and a chunk, and damage detection).
+`png-text.test.ts` (signatures, chunk reading, each kind of damage, header alpha, the text round trip, same-key replacement, chunks taken out, refusal of non-ASCII); `png-text.property.test.ts` (round trips for any text through `asciiJson` and a chunk, and damage detection).

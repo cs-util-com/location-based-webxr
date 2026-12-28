@@ -33,6 +33,8 @@ const scheme: fc.Arbitrary<CityColourScheme> = fc
     sidewalk: rgb,
     defaultRoad: rgb,
     markings: rgb,
+    trackBed: rgb,
+    trackRail: rgb,
     walls: fc.array(rgb, { minLength: 1, maxLength: 8 }),
     pitchedRoofs: fc.array(rgb, { minLength: 1, maxLength: 8 }),
     flatRoofs: fc.array(rgb, { minLength: 1, maxLength: 8 }),

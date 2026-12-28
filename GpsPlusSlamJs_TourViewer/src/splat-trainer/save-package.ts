@@ -22,7 +22,9 @@ import {
   stretchPath,
 } from "../splat-view/splat-package-format.js";
 import type { SplatParts } from "../splat-view/read-splat-package.js";
+import { canCompare, keptVersion, resultOf } from "./sharper-version.js";
 import { toHundredth } from "./splat-math.js";
+import type { VersionName } from "./trainer-adapter.js";
 import {
   stretchNo,
   type TrainerPageState,
@@ -40,12 +42,30 @@ export function packageFileName(recordingName: string): string {
   return `${base === "" ? "recording" : base}-splat.zip`;
 }
 
+/** The trained splats beside the state, by stretch id: the first versions'
+ *  and, apart from them, the sharper ones'. */
+export interface SplatTables {
+  readonly splats: ReadonlyMap<string, Blob>;
+  readonly sharper?: { readonly splats: ReadonlyMap<string, Blob> };
+}
+
+/** The splat of `version` of `w`: by default the one that is kept. */
+const splatOf = (
+  tables: SplatTables,
+  w: WindowState,
+  version: VersionName = keptVersion(w),
+): Blob | undefined =>
+  (version === "sharper" ? tables.sharper?.splats : tables.splats)?.get(w.id);
+
 const round1 = (x: number): number => Math.round(x * 10) / 10;
+
+type VersionOf = (w: WindowState) => VersionName;
 
 function packageManifest(
   state: TrainerPageState,
-  splats: ReadonlyMap<string, Blob>,
+  splats: SplatTables,
   windows: readonly WindowState[] = windowsInFile(state),
+  versionOf: VersionOf = keptVersion,
 ): PackageManifest {
   const census = state.recording?.census ?? null;
   // Decided by the trainer, not by which splats happen to exist: a
@@ -69,50 +89,58 @@ function packageManifest(
             photoHeight: census.frameHeight,
           },
     line: state.recording?.line ?? null,
-    stretches: windows.map((w) => ({
-      number: stretchNo(w),
-      // As fine as the line's metres, so that each point of the line falls
-      // into its own stretch.
-      fromM: toHundredth(w.fromM),
-      toM: toHundredth(w.toM),
-      photos: w.frames,
-      attempts: w.attempt,
-      verdict: w.judgement?.verdict ?? null,
-      marked: w.judgement?.verdict !== "good",
-      reasons: w.judgement?.reasons ?? [],
-      atCameraDb: w.metrics?.atCameraDb ?? null,
-      heldOutDb: w.metrics?.heldOutDb ?? null,
-      splat: splats.has(w.id) ? stretchPath(stretchNo(w)) : null,
-    })),
+    stretches: windows.map((w) => {
+      const { metrics, judgement } = resultOf(w, versionOf(w));
+      return {
+        number: stretchNo(w),
+        // As fine as the line's metres, so that each point of the line falls
+        // into its own stretch.
+        fromM: toHundredth(w.fromM),
+        toM: toHundredth(w.toM),
+        photos: w.frames,
+        attempts: w.attempt,
+        verdict: judgement?.verdict ?? null,
+        marked: judgement?.verdict !== "good",
+        reasons: judgement?.reasons ?? [],
+        atCameraDb: metrics?.atCameraDb ?? null,
+        heldOutDb: metrics?.heldOutDb ?? null,
+        splat:
+          splatOf(splats, w, versionOf(w)) === undefined
+            ? null
+            : stretchPath(stretchNo(w)),
+      };
+    }),
   };
 }
 
 /**
  * What the viewer is handed to look at, unpacked: the walk as it would be
- * saved, and with it the stretch `look` (its number) when it would be left
- * out, so that somebody can look before they decide. Null when that stretch,
- * or any at all, has no splat, and when that stretch was thrown away: a link
- * opened earlier asks for it again at each reload.
+ * saved. Null when the stretch it is opened at, `look` (its number, null for
+ * the start), or any at all, has no splat. `version` shows the whole walk in
+ * that version, kept or not: a stretch that has no sharper one in its first.
  */
 export function partsToLookAt(
   state: TrainerPageState,
-  splats: ReadonlyMap<string, Blob>,
+  splats: SplatTables,
   look: number | null,
+  version?: VersionName,
 ): SplatParts | null {
-  const inFile = windowsInFile(state);
-  const windows = state.windows.filter(
-    (w) =>
-      splats.has(w.id) &&
-      (inFile.includes(w) ||
-        (stretchNo(w) === look && w.decision !== "discard")),
+  const versionOf: VersionOf = (w) =>
+    version === undefined
+      ? keptVersion(w)
+      : version === "sharper" && canCompare(w)
+        ? "sharper"
+        : "first";
+  const windows = windowsInFile(state).filter(
+    (w) => splatOf(splats, w, versionOf(w)) !== undefined,
   );
   const found = windows.some((w) => look === null || stretchNo(w) === look);
   if (!found) return null;
   return {
-    manifest: packageManifest(state, splats, windows),
+    manifest: packageManifest(state, splats, windows, versionOf),
     splats: new Map(
       windows.flatMap((w) => {
-        const ply = splats.get(w.id);
+        const ply = splatOf(splats, w, versionOf(w));
         return ply === undefined ? [] : [[stretchNo(w), ply] as const];
       }),
     ),
@@ -121,7 +149,7 @@ export function partsToLookAt(
 
 export function buildPackage(
   state: TrainerPageState,
-  splats: ReadonlyMap<string, Blob>,
+  splats: SplatTables,
 ): Promise<Blob> {
   const entries: ZipEntryInput[] = [
     {
@@ -132,7 +160,7 @@ export function buildPackage(
     },
   ];
   for (const w of windowsInFile(state)) {
-    const ply = splats.get(w.id);
+    const ply = splatOf(splats, w);
     if (ply !== undefined) {
       entries.push({ path: stretchPath(stretchNo(w)), data: ply });
     }

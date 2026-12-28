@@ -12,10 +12,14 @@ scripted practice trainer (`fake-trainer.ts`), behind the same interface.
 "no-webgpu" } | { kind: "no-adapter", detail }`: a browser without WebGPU,
   and one that has it but gives the page no graphics card, with the reason in
   a sentence.
-- `TrainRequest` - `{ window: PlannedWindow, attempt, timeScale, inputs,
-recording: Blob }` (the recording file, for its photos);
-  `timeScale` is 2 to the power `attempt - 1` (a retry gets twice the time).
-- `TrainStage` - `loading | preparing | training | checking`: loading the
+- `TrainRequest` - `{ window: PlannedWindow, attempt, timeScale, lessMemory?,
+inputs, recording: Blob }` (the recording file, for its photos); `attempt`
+  counts every try, `timeScale` doubles when the person asks for one, and
+  `lessMemory` marks the second try after a failure.
+- `LINE_UP_SHARE` - the part of a run's bar the stage `lining-up` takes, where a run
+  has it: 0.2, a guess. `LinedUpNote` and `notLinedUp(photos, why, report?)`: what is
+  told of it.
+- `TrainStage` - `loading | lining-up | preparing | training | checking`: loading the
   trainer, preparing the graphics card (photos and seeds uploaded, before
   the first step), training, and checking the result (scoring, export).
 - `TrainProgress` - `{ stage, fraction, secondsLeft | null, previewEveryS
@@ -24,7 +28,9 @@ recording: Blob }` (the recording file, for its photos);
   `onProgress(progress)`, `onPreview(picture)`, and optionally
   `onNote(note)`.
 - `RunNote` - something the run did, for its log, sent as it happens:
-  `photos-read`, `library`, `seeds` (with their count), `prepared` (with the
+  `photos-read`, `fewer-photos` (the card cannot hold all of them), `lined-up` (whether a sharper version trains on corrected
+  positions, why not, and the numbers behind it), `positions-dropped`
+  (the photos could not be freed from the lens, so the recorded positions are used), `library`, `seeds` (with their count), `prepared` (with the
   size the photos train at and the number of splats, each null when
   unknown), `steps` at each report, `trained` when the training ended for any
   reason, `gpu-error` with the first error the graphics card reported on its
@@ -34,10 +40,10 @@ recording: Blob }` (the recording file, for its photos);
 - `WindowTrainResult` - `{ outcome, metrics | null, trainingS, ply: Blob
 | null, detail?, retryHelps?, memoryRanOut? }`: `detail` says why a `failed` run
   failed; `retryHelps: false` that a second try cannot fix it (a library
-  of the wrong version, a photo that will not read, a stretch too large
-  for the card).
+  of the wrong version, a photo that will not read, a card too
+  small for even a few photos).
 - `WindowJudgement` - `{ verdict: good | weak | poor, reasons, say,
-retryHelps? }`; `retryHelps: false` keeps "Train again" off the print.
+retryHelps? }`; `retryHelps: false` keeps a second try from starting.
 - `failedJudgement(result)` - poor, "the trainer stopped", saying
   "Training stopped: <detail>" (or "Training stopped with an error."
   without one) and passing `retryHelps: false` on.
@@ -63,6 +69,10 @@ trainWindow(request, events, signal), judge(request, result) }`.
 
 - `judge` lives on the adapter, so the page carries no verdict thresholds
   of its own; the GPU trainer's provisional rules are in `gpu-trainer.ts`.
+
+`TrainRequest.version` and `stepGain` say which version of the stretch a run
+makes and how many times the first one's steps it trains. A result's optional
+`timing` (`TrainTiming`) says how long the steps took and how long the rest.
 
 ## Tests
 

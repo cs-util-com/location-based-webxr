@@ -102,6 +102,15 @@ cannot reach.
   spec run, measured lane 3's job (`tour-webgl-3`) at about 21 min from
   its start to its end, setup included (its test time was not read); the
   same job took 16 to 26 min in the day's other full runs.
+- **Page-test lanes rebalanced 2026-12-28** from the per-spec seconds of
+  the uploaded reports of a green CI full run (one worker): lane 1 took
+  17.7 min of test time and lane 2 took 24.7 min, at its suite limit of
+  25 min; one retried test in the next run went over it and three tests did
+  not run. `theater-acting` (139 s), `view-switch` (38 s) and `streaming`
+  (35 s) moved from lane 2 to lane 1, so about 21.2 min each by those
+  seconds. Both lanes now have under 4 min of room: the next page tests need
+  cuts elsewhere, the longest specs being `ar-mode` (385 s), `editor`
+  (201 s) and `visitor-walk-layout` (147 s).
 
 ## Measurement (2026-11-01)
 
@@ -277,7 +286,10 @@ sound sliders 3.0); by the second run's 27.2, 30.0, 18.0, 16.3 and
 **The ring is shared since the gesture page.** `editor3d-gizmo.ts` and
 `gizmo-maths.ts` lie in the editor's folder and are drawn by
 `ar-gestures.html` as well, so a change to them runs every spec
-(`SHARED_IN_EDITOR_FOLDERS`).
+(`SHARED_IN_EDITOR_FOLDERS`). So does a change to what the sheet that edits
+an item in AR brings along of the editor's inspector (`IN_THE_AR_SHEET`, by
+folder): the repo-config test names a file missing there, and one no page
+but the editor's reaches any more. It follows no import of types alone.
 
 ## Examples
 

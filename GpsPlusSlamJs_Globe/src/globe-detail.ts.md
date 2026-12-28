@@ -7,23 +7,24 @@
   the grid (`labs/terrain/terrain-detail-grid.js`); the globe lab sets it.
   The detail is off until a grid is set.
 - Public API:
-  - `GLOBE_DETAIL` - `metresPerDegLat` 110,946.26 and `metresPerDegLngEquator` 111,319.49 (the
-    lab's `enuFrameAt`, the AR core's numbers since 2026-10-06; both were
-    111,320)
-    and `fadeFrom` 0.9 (the detail fades out from 90 % of the drawn half
-    extent to 0 at its edge, so no step shows where it ends).
+  - `GLOBE_DETAIL` - `fadeFrom` 0.9 (the detail fades out from 90 % of the
+    drawn half extent to 0 at its edge, so no step shows where it ends).
   - `createGlobeDetailUniforms()` - the uniforms every relief tile shares:
     - `uDetail`: a 1 x 1 factor of 1 until a grid is set;
     - `uDetailOn`: 0;
     - `uDetailRegion`: (centre latitude, centre longitude in degrees,
       `extentM`, `side`);
-    - `uDetailHalfM`.
+    - `uDetailHalfM`;
+    - `uDetailMetresPerDeg`: (east, north), the grid's metres per degree.
   - `setGlobeDetail(uniforms, grid | null, centre)` - holds `grid.ratio`
     (`side`^2 factors, row 0 south, post 0 at -`extentM`) as a half-float
     red texture, linearly filtered and clamped to its edge, and switches
     the detail on. `null` switches it off. The previous texture is
-    disposed either way. RangeError for a wrong-sized grid or
-    non-positive extents.
+    disposed either way. `grid.metresPerDegree` (`{ north, east }`) is the
+    ruler of the frame the grid was baked in, at its centre: it depends on
+    the latitude, so the grid brings it and the shader reads it as a uniform.
+    RangeError for a wrong-sized grid, or for extents or metres per degree
+    that are not positive.
   - `detailPlace(latDeg, lngDeg, centre, grid)` -> `{ u, v, fade }`: the
     shader's mapping, for tests. Each of the lab's posts lands at its
     texel's centre. The longitude difference is taken the short way round.
@@ -43,5 +44,6 @@
     device (a float32 texture would need OES_texture_float_linear).
 - Tests: `globe-detail.test.ts` (posts at texel centres, the fade, the
   date line, the texture's format, filter and values, off and dispose,
-  the size refusal, the shader's constants); `globe-terrain.test.ts` (the
+  the refusals, the shader's uniform and fade); the design system's
+  `globe-detail-frame.test.mjs` (the mapping against the Osm library's frame); `globe-terrain.test.ts` (the
   relief tiles carry the patch and share the uniforms).

@@ -77,8 +77,9 @@ easting error grows as roughly `tan(φ₀)·Δφ`:
 
 **That figure is against true geodesy, not against the AR content.** The
 framework's own `calcRelativeCoordsInMeters` makes the _identical_
-approximation with the same fixed cosine, so both subsystems are wrong in
-precisely the same way — which is what makes them agree with each other, the
+approximation with the same metres per degree, the ellipsoid's at the origin
+(`one-ruler.test.ts` compares the two conversions), so both subsystems are wrong
+in precisely the same way — which is what makes them agree with each other, the
 entire point of sharing an origin. Locally the residual is a scale error of
 ~0.2 % at a 10 km offset: roughly half a metre across a city block, against OSM
 data accurate to about a metre.

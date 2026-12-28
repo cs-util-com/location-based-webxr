@@ -21,9 +21,6 @@ with that answer; this puts the wall on screen.
     **segment** at the segment's midpoint. Defaults to flat zero.
   - Returns one `BarrierVolume` per feature that produced at least one quad:
     `{ feature, heightM, mesh }`.
-- `inShortPieces(line, frame): LatLng[]` - `line` with points added so
-  that no piece is longer than 12 m. Also used by
-  [`bridge-decks.ts`](bridge-decks.ts.md) to look at a barrier piece by piece.
 - `BarrierVolume`, `BuildBarriersOptions` — the types above.
 
 **Error modes: none.** Nothing here throws. A feature whose geometry cannot form

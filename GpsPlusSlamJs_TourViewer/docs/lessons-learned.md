@@ -175,8 +175,12 @@ add after a surprise.
 
 - Deleting the last pin drops the station's pose from settings. Undo
   remembers the move, but clearing the deletion marker and writing
-  settings are separate changes. A crash between them leaves the file's
-  pose in effect.
+  settings are separate changes. A crash between them left the file's
+  pose in effect, until the settings were made to land first.
+- An item in a story has the same trap: it stands in the settings, a free
+  one in its own record. Write the place it goes to before the place it
+  leaves, so a crash leaves it twice, which a restore can put right, and
+  never nowhere.
 - When checking recovery, compare each record with what was on disk
   before the step and what the completed step would write. A hidden
   station's last visible pose can differ from both.
@@ -252,3 +256,11 @@ add after a surprise.
   figure on a phone held sideways and the voice sheet over it upright.
 - Rule: after a change of a height at the lower edge, run all of the
   `theater*.spec.js`, also those of the parts that were not touched.
+
+## A tap that comes too early is left out, that of a test too
+
+- While somebody acts with a text, a tap within 0.3 s after a line came is
+  left out: it was meant for the line before. A browser test that taps
+  "Done" once and then waits for the next line hangs when its tap is quick.
+- Rule: a test taps until the state has changed (`toPass`), and asserts the
+  state, not the tap.

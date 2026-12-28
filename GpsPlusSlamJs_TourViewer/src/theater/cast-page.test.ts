@@ -60,7 +60,7 @@ async function pickFile(): Promise<void> {
 async function addAda(called = "Ada"): Promise<void> {
   await pickFile();
   const name = $<HTMLInputElement>("#cast-name");
-  expect($<HTMLButtonElement>("form button").disabled).toBe(true);
+  expect($<HTMLButtonElement>('form [type="submit"]').disabled).toBe(true);
   name.value = called;
   name.dispatchEvent(new Event("input"));
   $("form").dispatchEvent(new Event("submit", { cancelable: true }));
@@ -343,6 +343,20 @@ it("shows the picture itself where no 3D can be drawn", async () => {
   expect($(".large .stands span").textContent).toBe("Ada");
 });
 
+it("draws an outline again when its name changes", async () => {
+  // Why this test matters: the outline of a picture that is lost has the name
+  // on it, large, right above the field in which it was just changed.
+  phone.device.readFigure.mockRejectedValue(new Error("the disk is busy"));
+  click($(".main"));
+  await addAda();
+  const { show } = phone.large;
+  await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+  const name = $<HTMLInputElement>("#figure-name");
+  name.value = "Bea";
+  name.dispatchEvent(new Event("change"));
+  await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+});
+
 it("offers no way out while a change is written", async () => {
   // Why this test matters: a "Cancel" that can be tapped and does nothing
   // looks like a page that hangs.
@@ -373,6 +387,50 @@ it("offers no way out while a change is written", async () => {
     expect(page().dataset["layer"]).toBe("figure");
   });
   expect(back.disabled).toBe(false);
+});
+
+it("says what it cut, and has a way back to the whole picture", async () => {
+  const { ofSheet, make } = phone.device.castPictures;
+  const made = await make({ picture: new NodeBlob(["one"]) as Blob });
+  make.mockClear();
+  const look = { ...made.look, hasMouths: true as const };
+  const figure = { poses: 8 as const, made: { ...made, look } };
+  let cut: () => void = () => undefined;
+  ofSheet.mockImplementationOnce((_, { onFound }) => {
+    onFound();
+    return new Promise((resolve) => (cut = () => resolve(figure)));
+  });
+  click($(".main"));
+  await isSheet("add");
+  expect($(".cut-from").hidden).toBe(true);
+  const picking = pickFile();
+  const line = $("dialog > .said");
+  expect(line.textContent).toBe("Cutting the poses");
+  expect(line.getAttribute("aria-busy")).toBe("true");
+  expect($<HTMLButtonElement>(".close").disabled).toBe(false);
+  cut();
+  await picking;
+  const inForm = $("form .cut-from");
+  expect(inForm.hidden).toBe(false);
+  expect(inForm.querySelector("p")!.textContent).toBe(
+    "Cut from a sheet of 8 poses.",
+  );
+  // The key that ends the name must not take the cut back.
+  const back = inForm.querySelector("button")!;
+  expect(back.type).toBe("button");
+  click(back);
+  await vi.waitFor(() => expect(inForm.hidden).toBe(true));
+  expect(make).toHaveBeenCalledTimes(1);
+  expect($("dialog").dataset["is"]).toBe("name");
+  click($(".close"));
+  await isSheet("add");
+  ofSheet.mockResolvedValueOnce(figure);
+  await addAda();
+  const atFigure = $(".panel .cut-from");
+  expect(atFigure.hidden).toBe(false);
+  click(atFigure.querySelector("button")!);
+  await vi.waitFor(() => expect(atFigure.hidden).toBe(true));
+  expect(undoLabel()).toBe("Undo the picture of Ada");
 });
 
 it("asks again for a picture that did not come, when its layer opens", async () => {

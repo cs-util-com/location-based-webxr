@@ -661,6 +661,7 @@ export function createCharactersPanel(
           describedAs: r.describedAs,
           frames: r.framesBlob,
           image: r.imageBlob,
+          ...(r.bottom && { bottom: r.bottom }),
         });
         (seen ??= new Set()).add(rec.libraryId);
         remember();
@@ -669,7 +670,7 @@ export function createCharactersPanel(
         const added = await addToTour(rec, null, true);
         if (added !== null) {
           toast(
-            `Imported ${rec.name}: it is in this tour, and kept on this device`,
+            `Imported ${rec.name}: it is in this tour, and kept on this device${r.note && `. ${r.note}`}`,
           );
         }
       } catch (e) {

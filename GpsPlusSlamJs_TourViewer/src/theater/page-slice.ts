@@ -130,6 +130,9 @@ interface PageState {
   readonly note: string | null;
   /** What tidying up would make of the pauses is shown, and not made. */
   readonly isTidying: boolean;
+  /** The actor whose recording and lines are laid side by side. Nothing is
+   *  known of its lines before somebody has said yes. */
+  readonly matchingId: string | null;
   /** The sheet of that character is open: how it sounds and moves. */
   readonly hasSheet: boolean;
   /** It is heard as recorded while a finger asks for that. */
@@ -211,6 +214,7 @@ const initialState: PageState = {
   pinAsk: null,
   note: null,
   isTidying: false,
+  matchingId: null,
   hasSheet: false,
   isOwnVoice: false,
   making: [],
@@ -315,6 +319,7 @@ const pageSlice = createSlice({
       ...s,
       busy: payload,
       isTidying: payload === null && s.isTidying,
+      matchingId: payload === null ? s.matchingId : null,
       reason: payload === null ? s.untold : null,
       untold: payload === null ? null : s.untold,
       isCutOff: false,
@@ -490,11 +495,18 @@ const pageSlice = createSlice({
       isTidying: payload,
       note: null,
     }),
+    matching: (s, { payload }: PayloadAction<string | null>) => ({
+      ...s,
+      matchingId: payload,
+      note: null,
+    }),
   },
   // Wherever the person goes, what was only shown is over.
   extraReducers: (builder) =>
     void builder.addCase(theaterStepped, (s) =>
-      s.isTidying ? { ...s, isTidying: false } : s,
+      s.isTidying || s.matchingId !== null
+        ? { ...s, isTidying: false, matchingId: null }
+        : s,
     ),
 });
 

@@ -295,6 +295,14 @@ export interface CreatorDocument {
    *  station) is the step an {@link undo} takes back now: it landed as a step of the
    *  open tour, and nothing changed the tour since. */
   isLastStep(change: DocumentChange): boolean;
+  /** Run `settle`, the late settle of an item that landed after its visit:
+   *  the step it takes, if any, is no change of the creator's
+   *  ({@link isLastChange}). */
+  settleLate(settle: () => void): void;
+  /** Whether `change` is the creator's last one: the last step
+   *  ({@link isLastStep}), or followed by nothing but late settles. For
+   *  words alone: an {@link undo} takes back the late settle. */
+  isLastChange(change: DocumentChange): boolean;
   /** Whether `change` (as for {@link isLastStep}) is a step of the open
    *  tour that no {@link undo} took back: whoever says how its backup ended
    *  asks first. Never for an edit that waited for the draft question. */
@@ -367,6 +375,11 @@ export function createCreatorDocument(
     DocumentChange,
     { readonly generation: number; readonly revision: number }
   >();
+
+  /** The late settles that ended at the revision `end`, nothing between
+   *  them, and the revision they followed. */
+  let settledLate: { readonly after: number; readonly end: number } | null =
+    null;
 
   store.dispatch(tourDocumentActions.opened({ manifest: noTour }));
 
@@ -609,6 +622,7 @@ export function createCreatorDocument(
     placements.clear();
     stationAnchors.clear();
     stepAt.clear();
+    settledLate = null;
     waitingMoves.clear();
     sideVersion += 1;
     // A tour without an id of its own is given one, once (Q-I); "no
@@ -865,6 +879,21 @@ export function createCreatorDocument(
       const { generation, revision } = state();
       const at = steps.get(taken);
       return at?.generation === generation && at.revision === revision;
+    },
+    settleLate(settle) {
+      const from = state().revision;
+      settle();
+      const end = state().revision;
+      if (end === from) return;
+      const after = settledLate?.end === from ? settledLate.after : from;
+      settledLate = { after, end };
+    },
+    isLastChange: (taken) => {
+      const { generation, revision } = state();
+      const at = steps.get(taken);
+      if (at?.generation !== generation) return false;
+      const last = settledLate?.end === revision ? settledLate.after : revision;
+      return at.revision === last;
     },
     stands: (taken) =>
       steps.get(taken)?.generation === state().generation &&

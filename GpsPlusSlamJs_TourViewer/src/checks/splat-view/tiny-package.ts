@@ -90,7 +90,11 @@ const finishedStretch = (index: number): WindowState => ({
   toM: (index + 1) * 30,
   frames: 40,
   status: "done",
+  holdouts: 5,
   attempt: 1,
+  lessMemory: false,
+  timeScale: 1,
+  memoryRanOut: false,
   progress: 1,
   secondsLeft: null,
   previewEveryS: null,
@@ -100,7 +104,10 @@ const finishedStretch = (index: number): WindowState => ({
   metrics: { atCameraDb: 25, heldOutDb: 24, photosUsed: 40 },
   judgement: { verdict: "good", reasons: [], say: "" },
   trainingS: 60,
+  timing: null,
   decision: null,
+  stepGain: 1,
+  sharper: null,
 });
 
 /**
@@ -125,6 +132,6 @@ export function tinyPackage(
       recording: { id: "r1", name: "made-up.zip", census: null, line },
       windows,
     },
-    splats,
+    { splats },
   );
 }
