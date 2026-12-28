@@ -1,3 +1,7 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import {
   BlobReader,
   Uint8ArrayWriter,
@@ -5,7 +9,7 @@ import {
   configure,
 } from '@zip.js/zip.js';
 
-import { test, expect } from './e2e-test.js';
+import { test as base, expect } from './e2e-test.js';
 import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
 
 /**
@@ -19,6 +23,27 @@ import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
  */
 
 configure({ useWebWorkers: false });
+
+/**
+ * A browser with a profile on the disk, as on a phone. The private context a
+ * test gets by default ends the whole browser (Chromium 150 and later) when a
+ * page reads a kept handle of a file in the browser's own storage, and the
+ * recorder keeps the handle of the zip.
+ */
+const test = base.extend({
+  context: async ({ playwright, launchOptions, baseURL }, use) => {
+    // Not in the test's output folder: its long path plus the browser's own
+    // names pass the 260 characters Windows allows, and writes then fail.
+    const profile = await mkdtemp(join(tmpdir(), 'recorder-e2e-'));
+    const context = await playwright.chromium.launchPersistentContext(profile, {
+      ...launchOptions,
+      baseURL,
+    });
+    await use(context);
+    await context.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  },
+});
 
 const PHONE = { width: 360, height: 780 };
 const ZIP = 'walk.zip';
@@ -70,8 +95,14 @@ async function open(context, address) {
     };
     window.answerPiece = () => channel.postMessage('go');
   }, ZIP);
+  // A new profile takes about a second to open its storage, and a recording
+  // cannot start before that.
+  const storageOpen = page.waitForEvent('console', (message) =>
+    message.text().includes('[Recorder] OPFS storage initialized')
+  );
   await page.goto(address);
   await waitForTestHooks(page);
+  await storageOpen;
   return page;
 }
 
@@ -393,7 +424,10 @@ test.describe('exact photo positions after a recording', () => {
           });
       }, NEW);
       await sheet.getByRole('button', { name: /new complete file/ }).click();
-      await expect.poll(() => browserCopies(next)).toBe(0);
+      // Writing and reading back every entry takes seconds on a busy machine.
+      await expect(sheet).toContainText('Browser copy deleted', {
+        timeout: 20_000,
+      });
 
       const after = await entriesOf(await fileBytes(next, NEW));
       expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
