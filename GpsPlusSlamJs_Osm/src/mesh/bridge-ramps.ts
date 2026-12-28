@@ -32,7 +32,7 @@ import {
   type EnuPoint,
 } from "./enu.js";
 import type { DeckCorner, GroundHeights, HeightAt } from "./ground-for.js";
-import { MeshBuilder } from "./mesh-data.js";
+import { MeshBuilder, type MeshData } from "./mesh-data.js";
 import { isMonorail } from "./rail-tracks.js";
 
 type Way = Extract<OsmFeature, { type: "way" }>;
@@ -409,6 +409,22 @@ export function wallsOf(
   return walls;
 }
 
+/** Upright walls as one mesh, each seen from its outer side. */
+export function wallMesh(walls: Iterable<readonly DeckCorner[]>): MeshData {
+  const builder = new MeshBuilder();
+  for (const wall of walls) {
+    const [a, b] = wall as Wall;
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const [east, north] = [(b.y - a.y) / length, (a.x - b.x) / length];
+    const corners = wall.map(({ x, y, height }) =>
+      builder.vertex(x, height, y, east, 0, north),
+    );
+    builder.triangle(corners[0]!, corners[1]!, corners[2]!);
+    builder.triangle(corners[0]!, corners[2]!, corners[3]!);
+  }
+  return builder.build();
+}
+
 /** The walls under the ramps among `features`, one mesh per way. */
 export function buildRampWalls(
   features: Iterable<OsmFeature>,
@@ -416,18 +432,8 @@ export function buildRampWalls(
 ): BridgeSurface[] {
   return [...features].flatMap((feature): BridgeSurface[] => {
     const walls = wallsFor?.(feature) ?? [];
-    if (walls.length === 0) return [];
-    const builder = new MeshBuilder();
-    for (const wall of walls) {
-      const [a, b] = wall as Wall;
-      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      const [east, north] = [(b.y - a.y) / length, (a.x - b.x) / length];
-      const corners = wall.map(({ x, y, height }) =>
-        builder.vertex(x, height, y, east, 0, north),
-      );
-      builder.triangle(corners[0]!, corners[1]!, corners[2]!);
-      builder.triangle(corners[0]!, corners[2]!, corners[3]!);
-    }
-    return [{ feature: featureKey(feature), mesh: builder.build() }];
+    return walls.length === 0
+      ? []
+      : [{ feature: featureKey(feature), mesh: wallMesh(walls) }];
   });
 }

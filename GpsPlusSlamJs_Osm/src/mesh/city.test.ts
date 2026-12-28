@@ -666,6 +666,26 @@ describe("buildCity with roads", () => {
       expect(highest(across)).toBeCloseTo(0.08, 2);
     });
 
+    // WHY: a pillar nobody draws is no pillar. It rides in the road chunks, in
+    // the colour of the bridge, and goes with the bridge when another cell
+    // draws that.
+    it("stands a high bridge on pillars, and leaves out a skipped one's", () => {
+      const span = { ...road, tags: { ...road.tags, bridge: "yes" } };
+      const lowest = (skip?: () => boolean): number =>
+        Math.min(
+          ...nearCrossing(
+            buildCity(
+              [span],
+              { frame, groundHeightM: (p) => 0.3 * parabola(1)(p) },
+              { window: W, roads: true, ...(skip && { skip }) },
+            ),
+          ).map((v) => v.up),
+        );
+      // The deck is at 7.5 m, the valley at 0.
+      expect(lowest()).toBeLessThan(1);
+      expect(lowest(() => true)).toBe(Infinity);
+    });
+
     // WHY: near its banks each way of a bridge goes back to its own height, and
     // a tram's rails would sink into the road they share the bridge with.
     it("lays a tram on the road of its bridge", () => {

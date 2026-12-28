@@ -480,7 +480,9 @@ describe("the ways side by side on a bridge", () => {
 
   it("change nothing of a bridge with one way, nor on flat ground", () => {
     const one = [across(ROAD, 0)];
-    expect(triangles(drawn(one))).toBe(triangles(waysOnly(one)));
+    // TOO LOW FOR PILLARS, which a high bridge gets whatever its surface is.
+    const shallow = (p: LatLng): number => (river(p) > 0 ? 3 : 0);
+    expect(triangles(drawn(one, shallow))).toBe(triangles(waysOnly(one)));
     const pair = [across(ROAD, 0), across(ROAD, 9)];
     const flat = buildCity(pair, { frame }, { window, roads: true }).roads;
     expect(triangles(flat.map(({ mesh }) => mesh))).toBe(

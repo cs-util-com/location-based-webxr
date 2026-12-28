@@ -30,6 +30,8 @@
 
 ### Added
 
+- **High bridges stand on pillars** (`mesh`): invented ones about every 30 m, in
+  the chunks of the roads, never on a street, a track or in a house.
 - **Railway tracks are drawn** (`mesh`): `buildCity` with roads also draws the
   tracks in use above the ground, a ballast bed with two rails, a tram's rails
   in the street, in the chunks of the roads. `roads: { tracks: false }` leaves

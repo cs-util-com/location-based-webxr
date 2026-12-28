@@ -73,6 +73,7 @@ import {
   nodesAmong,
   withBridgeDecks,
 } from "./bridge-decks.js";
+import { buildBridgePillars } from "./bridge-pillars.js";
 import { buildRampWalls } from "./bridge-ramps.js";
 import {
   BRIDGE_REACH_M,
@@ -839,7 +840,10 @@ function cityRoads(
             isLanding,
           ),
         );
-  const walls = kept(buildRampWalls(all, ground)).map(({ mesh }) => mesh);
+  const walls = kept([
+    ...buildRampWalls(all, ground),
+    ...buildBridgePillars(all, ground, context.streets),
+  ]).map(({ mesh }) => mesh);
   const zebras = context.markings
     ? kept(
         buildRoadMarkings(all, {

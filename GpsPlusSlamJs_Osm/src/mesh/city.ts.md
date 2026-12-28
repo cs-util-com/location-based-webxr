@@ -140,9 +140,11 @@ mitreLimit? }`:
   - A way on land that a bridge's end raises stands on walls in the same colour
     ([`bridge-ramps.ts`](bridge-ramps.ts.md)). It counts as land: a surface
     stays open over it.
-  - **Open over a street or track it has no headroom for** (2 m). Railway viaducts in
-    a flat height model lie hardly over the streets they cross, and a surface
-    there would cover them. Of what the surfaces have under them at ten places,
+  - A high bridge stands on invented pillars, in the same colour and meshes
+    ([`bridge-pillars.ts`](bridge-pillars.ts.md)).
+  - **Open over a way it has no headroom for** (2 m). That is mostly a path:
+    over streets and tracks a bridge is lifted
+    ([`bridge-clearance.ts`](bridge-clearance.ts.md)). Of what the surfaces have under them at ten places,
     between none and nine tenths is such a street. A caller that
     builds cell by cell hands in the streets and tracks of the others (`streets`).
     A road or track opens nothing where it leads onto the bridge or runs from one of its

@@ -23,13 +23,16 @@ const CLEARANCE_M = 4.5;
 const SQUARE_M = 60;
 
 /** A straight piece of a way, and where its ends lie. */
-interface Piece {
+export interface Piece {
   readonly ends: readonly [LatLng, LatLng];
   readonly a: EnuPoint;
   readonly b: EnuPoint;
 }
 
-function* piecesOf({ geometry }: Way, frame: EnuFrame): Generator<Piece> {
+export function* piecesOf(
+  { geometry }: Way,
+  frame: EnuFrame,
+): Generator<Piece> {
   let last: { position: LatLng; p: EnuPoint } | undefined;
   for (const position of geometry) {
     const p = frame.toEnu(position);
@@ -39,7 +42,10 @@ function* piecesOf({ geometry }: Way, frame: EnuFrame): Generator<Piece> {
 }
 
 /** The squares the box around a piece touches. */
-function* squaresOf({ a, b }: Piece): Generator<string> {
+export function* squaresOf({
+  a,
+  b,
+}: Pick<Piece, "a" | "b">): Generator<string> {
   const from = (u: number, v: number) => Math.floor(Math.min(u, v) / SQUARE_M);
   const to = (u: number, v: number) => Math.floor(Math.max(u, v) / SQUARE_M);
   for (let x = from(a.x, b.x); x <= to(a.x, b.x); x += 1) {
