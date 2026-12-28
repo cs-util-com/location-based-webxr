@@ -140,6 +140,41 @@ describe("the rest before a speech", () => {
     expect(pauseOf(lanes, { takeId: "a", index: 7 })).toBeNull();
   });
 
+  // Why this test matters: a move adds up seconds, and leaves two that begin
+  // at once a rounding apart. Their pause would jump to the other actor.
+  it("stays with the same one of two that begin at once, however it is rounded", () => {
+    const said = { a: [{ fromS: 5, toS: 8 }], j: [{ fromS: 5, toS: 7 }] };
+    for (const off of [0, 1e-15, -1e-15]) {
+      const jester = take({ takeId: "j", actorId: "jester", startS: off });
+      const lanes = lanesOf([take(), jester], said);
+      expect(pauseOf(lanes, { takeId: "a", index: 0 })!.after).toBeNull();
+      expect(pauseOf(lanes, { takeId: "j", index: 0 })!.after).toEqual({
+        ...{ takeId: "a", index: 0 },
+      });
+    }
+  });
+
+  // Why this test matters: three that begin almost at once could each wait for
+  // another one. Then the pause before them is nobody's, and is never tidied.
+  it("belongs to one of three that begin almost at once", () => {
+    const lanes = lanesOf(
+      ["c", "b", "a"].map((takeId) => take({ takeId, actorId: takeId })),
+      {
+        c: [{ fromS: 5.0000015, toS: 7 }],
+        b: [{ fromS: 5.00000075, toS: 7 }],
+        a: [
+          { fromS: 1, toS: 2 },
+          { fromS: 5, toS: 7 },
+        ],
+      },
+    );
+    const rests = lanes
+      .flatMap((lane) => lane.speeches)
+      .filter(({ at }) => at > 3)
+      .map((one) => pauseOf(lanes, one)!.pauseS);
+    expect(rests.filter((pauseS) => pauseS > 0)).toHaveLength(1);
+  });
+
   it("is the same as on the prototype page", () => {
     assert(
       property(tuple(madePlays({ drafts: true }), nat(40)), ([play, nth]) => {
@@ -147,6 +182,12 @@ describe("the rest before a speech", () => {
         const all = lanes.flatMap((lane) => lane.speeches);
         const speech = all[nth % (all.length || 1)];
         if (!speech) return;
+        // The page tells apart what only the rounding does.
+        const isRounded = all.some(({ at }) => {
+          const offS = Math.abs(at - speech.at);
+          return offS > 0 && offS < 1e-6;
+        });
+        if (isRounded) return;
         const lane = lanes.findIndex((one) => one.speeches.includes(speech));
         const index = lanes[lane]!.speeches.indexOf(speech);
         const { pauseS } = prototype.pauseOf(lanes, { lane, index });

@@ -18,4 +18,4 @@ A figure's picture as a coarse grid, and ways measured inside of its outline.
 
 ## Tests
 
-Through `figure-skin.test.ts` and `skeleton-guess.test.ts`.
+`figure-ground.property.test.ts`; through `figure-skin.test.ts` and `skeleton-guess.test.ts` on whole figures.
