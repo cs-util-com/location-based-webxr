@@ -449,6 +449,45 @@ function trackBand(
   return { line, widthM };
 }
 
+/** How far a piece of a band goes on past its ends, in half widths. */
+const BAND_OVERLAP = 0.4;
+
+/**
+ * The ground a feature takes up as the paint draws it, as polygons: its areas, or
+ * for a running track the band along its line, one piece per segment. WHOEVER
+ * ASKS WHAT LIES SOMEWHERE asks this: read as a filled area, a track took the
+ * pond, the streets and the trees inside its loop with it.
+ */
+export function paintedPolygons(
+  feature: OsmFeature,
+  frame: EnuFrame,
+): readonly (readonly (readonly EnuPoint[])[])[] {
+  const band = trackBand(feature, frame);
+  if (band === undefined) return enuPolygons(feature, frame);
+  const half = band.widthM / 2;
+  return band.line.slice(1).flatMap((b, i) => {
+    const a = band.line[i]!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(length > 0)) return [];
+    // PAST BOTH ENDS, so that no wedge stays open where the line turns.
+    const [dx, dy] = [
+      ((b.x - a.x) / length) * half,
+      ((b.y - a.y) / length) * half,
+    ];
+    const [ex, ey] = [dx * BAND_OVERLAP, dy * BAND_OVERLAP];
+    return [
+      [
+        [
+          { x: a.x - ex + dy, y: a.y - ey - dx },
+          { x: b.x + ex + dy, y: b.y + ey - dx },
+          { x: b.x + ex - dy, y: b.y + ey + dx },
+          { x: a.x - ex - dy, y: a.y - ey + dx },
+        ],
+      ],
+    ];
+  });
+}
+
 /** The length of a line, metres. */
 const lineLengthM = (line: readonly EnuPoint[]): number =>
   line

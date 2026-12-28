@@ -28,7 +28,8 @@ page that shows it from close by.
   climbs with the ground, up to the exact edge.
 - **Once per place.** Overlapping areas are one surface, a hole stays a hole,
   and what the paint lays over water (piers, pitches, car parks: tier 3 of
-  `GROUND_CLASS_TIERS`) is left out.
+  `GROUND_CLASS_TIERS`) is left out. A running track is its band, not the loop
+  inside it (`paintedPolygons`).
 - **The sea is cut to one square at a time.** `seaMask` says on which side a
   post lies; inside a square the coast itself is the edge. No area has to be
   closed, so a coast that ends where the loaded map ends does no harm.

@@ -139,6 +139,19 @@ describe("buildPavements", () => {
     ]);
   });
 
+  // Why this test matters: the loop of a running track is no filled area. A
+  // street inside it, as on a sports campus, has its pavements.
+  it("lays them inside the loop of a running track, not on the track", () => {
+    const track = box(
+      5,
+      { leisure: "track", sport: "running" },
+      [-60, -90, 64.7, 90],
+    );
+    expect(
+      paved([street(), track, ...blocks], [0, 4], [0, -4], [64.7, 4]),
+    ).toEqual([true, true, false]);
+  });
+
   // Why this test matters: motorways have none, and a bridge brings its own
   // surface; a band on the ground under it would lie in the river.
   it("skips motorways and what a bridge carries", () => {

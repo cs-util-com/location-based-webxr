@@ -22,7 +22,7 @@ Internal to the library: `buildCity` builds them with `roads: { pavements: true 
 
 - **The map wins.** `sidewalk=no` draws none, a tagged side is drawn also outside
   a town, and a side whose middle lies on mapped grass, water, a field or a sports
-  ground has none there.
+  ground has none there. A running track is its band there, not the loop inside it.
 - **Without a tag only a dense town has pavements** (`DENSE_TOWN_MIN_SHARE` at the
   street's middle), and only streets up to `primary`; motorways, trunk roads,
   service ways and tracks never.

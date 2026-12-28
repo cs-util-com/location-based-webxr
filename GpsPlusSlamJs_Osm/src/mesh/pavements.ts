@@ -25,7 +25,7 @@ import { minMaxOf } from "../utils/min-max.js";
 import { builtShareAt, DENSE_TOWN_MIN_SHARE } from "./built-up-ground.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import {
-  enuPolygons,
+  paintedPolygons,
   footprintShares,
   groundClassOf,
   groundTintBox,
@@ -283,7 +283,7 @@ function indexed(
     }
     const cls = groundClassOf(feature.tags);
     if (cls === undefined || !KEPT_GROUND.has(cls)) continue;
-    for (const polygon of enuPolygons(feature, frame)) {
+    for (const polygon of paintedPolygons(feature, frame)) {
       kept.add(polygon[0] ?? [], 0, polygon);
     }
   }

@@ -165,6 +165,18 @@ describe("buildWaterSurface", () => {
     expect(covers(mesh, 0.2, 0.1)).toBe(0);
   });
 
+  // Why this test matters: a running track is mapped as a loop, and the paint
+  // draws it as a band. A pond inside it lost all of its water.
+  it("keeps a pond inside the loop of a running track", () => {
+    const track = square(-70, 70, { leisure: "track", sport: "running" });
+    expect(totalArea(build([square(-50, 50), track]))).toBeCloseTo(100 ** 2, 0);
+    // The band itself, 6 m wide, lies over the water it crosses.
+    const across = build([square(-90, 90), track]);
+    expect(covers(across, 0.3, 1)).toBe(1);
+    expect(covers(across, 70.4, 1)).toBe(0);
+    expect(totalArea(across)).toBeCloseTo(180 ** 2 - 4 * 140 * 6, -2);
+  });
+
   // Why this test matters: a covered river must not show on the street.
   it("draws no water below ground and no centre line", () => {
     const mesh = build([

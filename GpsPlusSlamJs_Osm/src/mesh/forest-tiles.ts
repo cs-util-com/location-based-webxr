@@ -38,7 +38,11 @@
 import type { OsmFeatureKey } from "../model/osm-feature.js";
 import { pointToSegment } from "../spatial/segment-distance.js";
 import { containsPoint } from "../spatial/point-in-ring.js";
-import { enuPolygons, groundClassOf, type GroundClass } from "./ground-tint.js";
+import {
+  paintedPolygons,
+  groundClassOf,
+  type GroundClass,
+} from "./ground-tint.js";
 import type { TreelessArea } from "./treeless-areas.js";
 import { POLYGON_TO_CELLS_FLAGS, polygonToCellsExperimental } from "h3-js";
 
@@ -693,7 +697,7 @@ function openGround(all: readonly OsmFeature[], frame: EnuFrame) {
   return all.flatMap((feature) => {
     const cls = groundClassOf(feature.tags);
     if (cls === undefined || !OPEN_GROUND.has(cls)) return [];
-    return enuPolygons(feature, frame).map(([outer = []]) => outer);
+    return paintedPolygons(feature, frame).map(([outer = []]) => outer);
   });
 }
 

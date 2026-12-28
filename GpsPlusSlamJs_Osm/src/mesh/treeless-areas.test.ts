@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { FRAME, nodeOf, rectOf, wayOf } from "../test-utils/enu-features.js";
+import {
+  areaOf,
+  FRAME,
+  nodeOf,
+  rectOf,
+  wayOf,
+} from "../test-utils/enu-features.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import {
   forestTileCacheKey,
@@ -118,5 +124,26 @@ describe("inventForestTrees in areas without trees", () => {
     const half = trees([park], { parkTrees: true }, west);
     const keys = (of: typeof all) => of.map(({ key }) => key).sort();
     expect(keys(half)).toEqual(keys(all.filter(({ x }) => x < 0)));
+  });
+
+  // Why this test matters: a running track is mapped as a loop, and the paint
+  // draws it as a band. The lawn inside it is park like the rest.
+  it("puts trees inside the loop of a running track, and none on it", () => {
+    const track = areaOf(3, { leisure: "track", sport: "running" }, [
+      [-80, -60],
+      [80, -60],
+      [80, 60],
+      [-80, 60],
+    ]);
+    const all = trees([park, track], { parkTrees: true });
+    const inside = all.filter(
+      ({ x, y }) => Math.abs(x) < 70 && Math.abs(y) < 50,
+    );
+    expect(inside.length).toBeGreaterThan(5);
+    const onTrack = all.filter(
+      ({ x, y }) =>
+        Math.abs(Math.max(Math.abs(x) - 80, Math.abs(y) - 60)) < 2.8,
+    );
+    expect(onTrack).toEqual([]);
   });
 });

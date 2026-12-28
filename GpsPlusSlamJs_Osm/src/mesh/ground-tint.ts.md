@@ -16,6 +16,9 @@ colours from a colour scheme. `three/ground-tint.ts` draws it.
   `GROUND_COLOUR`). `DEFAULT_LAND_USE_RGB` - O2's class colours, sRGB.
 - `GROUND_CLASS_TIERS` - 0 zoning, 1 open land, 2 water, 3 surfaces.
 - `groundClassOf(tags: unknown) -> GroundClass | undefined` - never throws.
+- `paintedPolygons(feature, frame)` - the ground a feature takes up as the paint draws
+  it: its areas, or the band of a running track, whose loop is not filled. Read by the
+  water, the pavements, the graves and the scattered trees.
   A building (other than `building=no`) paints nothing; any `water=*` is
   water; keys are read in the order water, waterway, natural, leisure,
   amenity, landuse, man_made, place; a pitch or track is what covers it (below); any `highway=*` + `area=yes` is a square (`isPedestrianArea`,
