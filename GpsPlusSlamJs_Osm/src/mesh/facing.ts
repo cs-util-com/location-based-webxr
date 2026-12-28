@@ -106,9 +106,9 @@ function* linesOf(
 /**
  * For a set of lines, each item's nearest point on them within reach.
  *
- * The ITEMS are hashed into cells and each segment looks up the cells it
- * comes near: there are far fewer items than segments, and most segments
- * have none beside them.
+ * Each ITEM is hashed into its cell and the eight around it, so a segment looks
+ * up only the cells it runs through: there are far fewer items than segments,
+ * and most segments have none beside them.
  */
 function nearestTo(items: readonly FacingItem[]) {
   const cellOf = (metres: number) => Math.floor(metres / FACING_REACH_M);
@@ -116,10 +116,14 @@ function nearestTo(items: readonly FacingItem[]) {
   const keyOf = (x: number, y: number) => x * 2 ** 26 + y;
   const cells = new Map<number, number[]>();
   items.forEach(({ position }, i) => {
-    const key = keyOf(cellOf(position.x), cellOf(position.y));
-    const cell = cells.get(key);
-    if (cell === undefined) cells.set(key, [i]);
-    else cell.push(i);
+    for (const x of [-1, 0, 1]) {
+      for (const y of [-1, 0, 1]) {
+        const key = keyOf(cellOf(position.x) + x, cellOf(position.y) + y);
+        const cell = cells.get(key);
+        if (cell === undefined) cells.set(key, [i]);
+        else cell.push(i);
+      }
+    }
   });
 
   return (lines: Iterable<EnuPoint[]>, minM: number) => {
@@ -132,10 +136,10 @@ function nearestTo(items: readonly FacingItem[]) {
       for (let s = 1; s < line.length; s++) {
         const a = line[s - 1]!;
         const b = line[s]!;
-        const x1 = cellOf(Math.max(a.x, b.x)) + 1;
-        const y1 = cellOf(Math.max(a.y, b.y)) + 1;
-        for (let x = cellOf(Math.min(a.x, b.x)) - 1; x <= x1; x++) {
-          for (let y = cellOf(Math.min(a.y, b.y)) - 1; y <= y1; y++) {
+        const x1 = cellOf(Math.max(a.x, b.x));
+        const y1 = cellOf(Math.max(a.y, b.y));
+        for (let x = cellOf(Math.min(a.x, b.x)); x <= x1; x++) {
+          for (let y = cellOf(Math.min(a.y, b.y)); y <= y1; y++) {
             for (const i of cells.get(keyOf(x, y)) ?? []) offer(a, b, i);
           }
         }
