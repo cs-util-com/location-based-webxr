@@ -408,6 +408,23 @@ describe("creator-previews: an item drawn anew", () => {
     expect(h.parts[1]!.disposed).toBe(true);
   });
 
+  // Why: two edits and their Undo can ask for one drawing twice before the
+  // first is made. Both are then wanted, and the one that is not kept would
+  // stay in the scene, hidden, for good.
+  it("frees the first of two drawings asked for alike", async () => {
+    const h = editedModel();
+    await h.edited();
+    h.resize(4);
+    h.resize(5);
+    h.resize(4);
+    await h.settled();
+    for (const file of h.files) file.arrive();
+    await h.settled();
+    expect(h.parts.filter((p) => !p.disposed)).toHaveLength(1);
+    h.previews.reset();
+    expect(h.parts.filter((p) => !p.disposed)).toEqual([]);
+  });
+
   // Why: a deleted item must be gone at once, not when a file arrives.
   it("takes the old drawing away with a delete at once", async () => {
     const h = editedModel();

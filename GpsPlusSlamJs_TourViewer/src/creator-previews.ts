@@ -698,6 +698,8 @@ export function wireCreatorPreviews(deps: {
         }
         if (ctx.placedPreviews.has(id)) {
           rendered.root.visible = false;
+          // Two renders under one key are both wanted: the later one stays.
+          dropArriving(id);
           arriving.set(id, rendered);
           await loaded();
           // Whoever no longer wanted it has disposed it.
