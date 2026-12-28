@@ -155,6 +155,43 @@ describe("followSave", () => {
     ]);
   });
 
+  it("lets the note of an item moved into a story wait for the settings, and need them", () => {
+    // Why: the settings are what has the item in the story. A note that the
+    // free item is gone, on the disk before them or without them, leaves it in
+    // neither place. The write here never ends: the note is issued all the same,
+    // in its place before those of later steps.
+    const { after: start } = writesFor(
+      opened,
+      act.storyAdded({ stationId: "st-a", id: "t", title: "T", what: "s" }),
+      act.placed({ object: { ...pin("n"), station: "st-a" }, what: "p" }),
+    );
+    const { after: before } = writesFor(
+      start,
+      act.childMoved({
+        id: "n",
+        to: { place: "story", story: "t", index: 0 },
+        what: "m",
+      }),
+    );
+    const settings = new Promise<boolean>(() => undefined);
+    const waits: unknown[] = [];
+    const recording = recordingDraft();
+    landed(start, before, {
+      ...recording,
+      draft: {
+        ...recording.draft,
+        saveSettings: () => settings,
+        saveDeletion: (id, ...given) => {
+          waits.push(id, ...given);
+          return Promise.resolve(true);
+        },
+      },
+    });
+    expect(waits).toEqual(["n", settings, settings]);
+    expect(waits[1]).toBe(settings);
+    expect(waits[2]).toBe(settings);
+  });
+
   it("writes the settings again when their last write did not land", () => {
     // Why: a save may be the last thing that happens before the tab closes.
     const draft = recordingDraft();
