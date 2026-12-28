@@ -21,7 +21,7 @@ import { nominalFrameAt } from "./enu.js";
  * That is no colour change, and before such a digest is recorded again every
  * volume's wall and roof colour is compared between the two builds. The buildings
  * of eight sites were recorded again so when skillion roofs got their side walls,
- * two lantern domes of Cologne a wall under them, and two outlines in Park Slope
+ * a lantern dome of Cologne a wall under it, and two outlines in Park Slope
  * gave way to their parts: of 4 762 volumes none had changed its paint.
  *
  * INVENTED ROOFS ARE OFF HERE, deliberately: an

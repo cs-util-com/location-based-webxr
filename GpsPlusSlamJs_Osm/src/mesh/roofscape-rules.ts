@@ -82,7 +82,7 @@ export interface RoofscapeParams {
  */
 export const ROOFSCAPE_DEFAULTS: RoofscapeParams = Object.freeze({
   heightLimitM: 14,
-  tallLimitM: 25,
+  tallLimitM: 30,
   simplifyToleranceM: 0.05,
   gableShare: 0.72,
   gableMinM: 3,

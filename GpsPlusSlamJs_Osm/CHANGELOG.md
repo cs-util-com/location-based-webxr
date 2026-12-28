@@ -26,7 +26,7 @@
   `CityOptions.palette` is gone, with `buildingColour`, `allBuildingColours`,
   `DEFAULT_BUILDING_RGB` and the type `BuildingPalette`. The seeded palette was the
   default already.
-- **Houses of 14 to 25 m get a pitched roof where the town has them** (`mesh`):
+- **Houses of 14 to 30 m get a pitched roof where the town has them** (`mesh`):
   with no roof mapped they all ended in a flat lid. Now the mapped roofs around
   decide, within 200 m or, when there are too few, 600 m
   (`RoofscapeParams.tallLimitM`, `wideRadiusM`). New York and Barcelona stay flat.

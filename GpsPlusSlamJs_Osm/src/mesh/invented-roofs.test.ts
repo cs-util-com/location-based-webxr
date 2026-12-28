@@ -384,7 +384,7 @@ describe("a tall house without a mapped roof", () => {
     const around = roofs(5, 0, "gabled");
     const tower = footprint("way/tall", rect(0, 0, 14, 12), {
       building: "yes",
-      height: "25.5",
+      height: "30.5",
     });
     expect(planOf([tower, ...around], "way/tall")).toBeUndefined();
     const office = footprint("way/tall", rect(0, 0, 14, 12), {

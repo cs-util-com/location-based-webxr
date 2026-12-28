@@ -94,7 +94,7 @@ the answers into geometry.
   for every pair except one within float noise of radius plus a micrometre.
 - Rings are ENU metres, unclosed (no repeated last corner).
 
-## Houses of 14 to 25 m
+## Houses of 14 to 30 m
 
 - Up to `heightLimitM` a house gets a roof unless something speaks against it.
   From there to `tallLimitM` only where at least `priorMinEvidence` mapped roofs
@@ -105,26 +105,31 @@ the answers into geometry.
   few roofs, and those are its slanted lids and station vaults.
 - Measured on map data of 2026-12-23, one resolution 7 cell around each of 22
   city centres: how many of the houses without a mapped roof get one.
-  - Pitched: Vienna 727 of 866, Prague 682 of 846, Amsterdam 4822 of 6049, Berlin
-    1134 of 1268, Munich 209 of 244, Porto 187 of 217, Paris 1724 of 2577, Lisbon
-    501 of 771, Venice 153 of 232.
-  - Flat: New York 0 of 2220, Barcelona 0 of 3340, Chicago 1 of 34, Tokyo 9 of
-    546, London 22 of 407.
-  - Between: Cologne 87 of 233, Hamburg 99 of 290, Budapest 287 of 384, Sydney 57
-    of 283, Zurich 35 of 51, Bern 15 of 45.
+  - Pitched: Vienna 1017 of 1311, Prague 687 of 857, Amsterdam 4860 of 6122, Berlin
+    1134 of 1277, Munich 210 of 245, Porto 200 of 234, Paris 1865 of 2814, Lisbon
+    545 of 848, Venice 154 of 234.
+  - Flat: New York 0 of 2367, Barcelona 0 of 4034, Chicago 1 of 38, Delhi 0 of 10,
+    Tokyo 12 of 737, London 30 of 460.
+  - Between: Cologne 89 of 237, Hamburg 109 of 339, Budapest 291 of 389, Sydney 80
+    of 370, Zurich 35 of 51, Bern 15 of 47.
 - How often it is right, on the houses whose roof is mapped, each judged by its
   neighbours (a count from the tags alone, all shapes voting): Vienna 87 %, Prague
   91 %, Amsterdam 88 %, Berlin 85 %, Porto, New York and Venice 100 %, but Cologne
   69 %, Hamburg 71 % and Budapest 59 %, where flat and pitched stand side by side.
-- The parameters, swept in the same count:
+- The parameters, swept in the same count (houses up to 25 m):
   - `wideRadiusM` 200, 400, 600, 800: Amsterdam 1614, 4009, 5166, 5265 and Paris
     120, 408, 1327, 1980 with the same hit rate; New York and Barcelona stay at 0.
   - Low houses voting there too: Barcelona goes from 0 to 10, Tokyo from 47 to 176. Without them in the near circle as well: Cologne falls to 59 %.
   - `flatShareMin` 0.4 and 0.6: the hit rates move by about 5 points; 0.4 more
     than doubles Tokyo's roofs.
-  - `tallLimitM` 20 and 30: from 25 to 30 m the neighbours are right in 66 % in
-    Vienna and about half in Munich and Cologne; 20 leaves out most of Paris.
-  - Every shape voting: Tokyo 196 of 546 instead of 9, Vienna 740 instead of 727.
+  - `tallLimitM` 20, 25, 30, 40: a flat roof is drawn pitched for 144 of 876
+    mapped houses from 20 to 25 m, 42 of 279 from 25 to 30 m and 18 of 125 from 30 to
+    40 m. So the data set no limit; 25 left a third of old Vienna flat, whose
+    houses end between 25 and 30 m, and above 30 m stand hardly any old houses.
+  - Every shape voting: Tokyo 196 of 546 instead of 9, Vienna 740 of 866 instead
+    of 727.
+- **Not covered:** a house with `roof:levels` and no `roof:shape` counts as described
+  by the map and stays flat (`docs/2026-12-28-1344-roof-levels-without-a-shape-followup.md`).
 
 ## Why a town's roof colour has one answer
 
