@@ -92,7 +92,7 @@ export interface BarrierDimensions {
  */
 export function isSolidBarrier(feature: OsmFeature): boolean {
   if (feature.type === "node" || isBelowSurface(feature)) return false;
-  if (isCityWall(feature.tags)) return true;
+  if (isCityWall(feature.tags) || isFountainArea(feature.tags)) return true;
   const value = feature.tags["barrier"];
   return value !== undefined && SOLID_BARRIERS.has(value);
 }
@@ -115,9 +115,17 @@ function isCityWall(tags: OsmTags): boolean {
   return tags["barrier"] === "city_wall" || tags["historic"] === "citywalls";
 }
 
+/**
+ * A fountain, whose rim is a barrier when it is mapped as an area. One tagged
+ * as a building too belongs to the building builder.
+ */
+export function isFountainArea(tags: OsmTags): boolean {
+  return tags["amenity"] === "fountain" && tags["building"] === undefined;
+}
+
 /** The solid barrier kinds, each with its own untagged size and colour. */
 export type BarrierKind =
-  "wall" | "city_wall" | "retaining_wall" | "fence" | "hedge";
+  "wall" | "city_wall" | "retaining_wall" | "fence" | "hedge" | "fountain";
 
 /**
  * The untagged size of each kind, metres. THE ONE SOURCE: navigation and drawing both read it through
@@ -127,6 +135,7 @@ export type BarrierKind =
  * - city wall 6 m: `DEFAULT_CITY_WALL_HEIGHT_M`;
  * - retaining wall 1 m: it holds a slope rather than standing free, and 1 m
  *   is still an obstacle above `STEP_THRESHOLD_M` (0.5 m), in navigation too;
+ * - fountain rim 0.6 m, just above that threshold;
  * - every thickness (the O1 lab's guesses): hedge 0.8, wall and retaining
  *   wall 0.4, city wall 1.2, fence 0.12. The navigation veto is a segment
  *   crossing, blind to thickness, so thickness moves the drawing and the
@@ -140,6 +149,7 @@ const BARRIER_SIZES: ReadonlyMap<BarrierKind, BarrierDimensions> = new Map([
   ["city_wall", { heightM: DEFAULT_CITY_WALL_HEIGHT_M, thicknessM: 1.2 }],
   ["retaining_wall", { heightM: 1, thicknessM: 0.4 }],
   ["fence", { heightM: 1.2, thicknessM: 0.12 }],
+  ["fountain", { heightM: 0.6, thicknessM: 0.4 }],
 ]);
 
 /**
@@ -148,6 +158,7 @@ const BARRIER_SIZES: ReadonlyMap<BarrierKind, BarrierDimensions> = new Map([
  */
 export function barrierKind(tags: OsmTags): BarrierKind | undefined {
   if (isCityWall(tags)) return "city_wall";
+  if (isFountainArea(tags)) return "fountain";
   const value = tags["barrier"] ?? "";
   return SOLID_BARRIERS.has(value) ? (value as BarrierKind) : undefined;
 }
@@ -174,6 +185,8 @@ export function resolveBarrier(tags: OsmTags): BarrierDimensions {
     heightM: DEFAULT_BARRIER_HEIGHT_M,
     thicknessM: DEFAULT_BARRIER_THICKNESS_M,
   };
+  // A fountain's `height` is its jet or statue and its `width` the basin's.
+  if (kind === "fountain") return fallback;
 
   return {
     heightM: positiveOr(parseLengthMetres(tags["height"]), fallback.heightM),

@@ -20,7 +20,8 @@ with that answer; this puts the wall on screen.
   - `options.groundHeightM?` — `(position: LatLng) => number`, sampled once per
     **segment** at the segment's midpoint. Defaults to flat zero.
   - Returns one `BarrierVolume` per feature that produced at least one quad:
-    `{ feature, heightM, mesh }`.
+    `{ feature, heightM, mesh, water? }`; `water` marks a fountain's water surface
+    ([`fountain-basin.ts`](./fountain-basin.ts.md)).
 - `BarrierVolume`, `BuildBarriersOptions` — the types above.
 
 **Error modes: none.** Nothing here throws. A feature whose geometry cannot form

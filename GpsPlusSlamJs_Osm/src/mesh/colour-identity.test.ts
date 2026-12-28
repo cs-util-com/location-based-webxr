@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { loadSite } from "../test-utils/load-fixtures.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
+import type { OsmFeature } from "../model/osm-feature.js";
+import { barrierKind, isFountainArea } from "./barriers.js";
 import { buildCity, type City, type CityOptions } from "./city.js";
 import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
 import type { MeshChunk } from "./chunk-meshes.js";
@@ -24,6 +26,10 @@ import { nominalFrameAt } from "./enu.js";
  * drew when the digests were recorded, which is what this test guards; the
  * roofs themselves are held by `site-invented-roofs.test.ts`.
  *
+ * THE WALLS AND FOUNTAINS ARE THE ONES DRAWN THEN (`asRecorded`), for the same
+ * reason: leaving out a buried wall or building a basin changes which geometry
+ * there is, not a colour.
+ *
  * THE FRAME IS THE ONE THEY WERE RECORDED IN (`nominalFrameAt`). A digest reads
  * the colours chunk by chunk, and a few buildings at a chunk's edge change
  * chunks with the length of a metre; in this frame a red is a colour and never
@@ -34,6 +40,20 @@ import { nominalFrameAt } from "./enu.js";
  * palettes. The trees digest holds the mapped trees only: the invented ones
  * moved to the forest tiles, whose colours `forest-tiles.test.ts` holds.
  */
+
+/**
+ * The features with every wall on the surface and no fountain areas, as the
+ * city drew them when the digests were recorded.
+ */
+function asRecorded(features: readonly OsmFeature[]): OsmFeature[] {
+  return features
+    .filter((f) => f.type === "node" || !isFountainArea(f.tags))
+    .map((f) => {
+      if (barrierKind(f.tags) === undefined) return f;
+      const { layer: _layer, level: _level, ...tags } = f.tags;
+      return { ...f, tags };
+    });
+}
 
 /** sha256 of the parts of a city that carry colour, hex, first 16 chars. */
 function digestChunks(chunks: readonly MeshChunk[]): string {
@@ -245,7 +265,7 @@ const GOLDEN: Record<(typeof SITES)[number], Record<Palette, Digests>> = {
 describe("city colours without a scheme are byte-identical to before schemes", () => {
   for (const id of SITES) {
     const site = loadSite(id);
-    const features = parseOverpassJson(site.payload).features;
+    const features = asRecorded(parseOverpassJson(site.payload).features);
     const ground = { frame: nominalFrameAt(site.centre) };
     for (const palette of ["seeded", "class"] as const) {
       it(`${id}, ${palette} palette`, () => {

@@ -72,6 +72,22 @@ describe("isSolidBarrier", () => {
     }
   });
 
+  it("takes the rim of a fountain area, at its own size", () => {
+    // WHY THIS TEST MATTERS: a fountain's height tag is its jet's and its width
+    // the basin's; read as a wall's they would raise a tower.
+    const tags = { amenity: "fountain", height: "12", width: "8" };
+    expect(isSolidBarrier(way(tags))).toBe(true);
+    expect(resolveBarrier(tags)).toEqual({ heightM: 0.6, thicknessM: 0.4 });
+    expect(isSolidBarrier(way({ ...tags, building: "yes" }))).toBe(false);
+    const node: OsmFeature = {
+      type: "node",
+      id: 2,
+      position: { lat: 50.9, lng: 6.9 },
+      tags,
+    };
+    expect(isSolidBarrier(node)).toBe(false);
+  });
+
   it("rejects a wall below ground, for the drawing and the obstacles alike", () => {
     // WHY THIS TEST MATTERS: excavated walls under a square are mapped with a
     // negative level. Drawn at ground height they fence off open pavement, and

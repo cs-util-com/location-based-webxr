@@ -11,6 +11,7 @@ import {
 import {
   barrierCentrelines,
   barrierKind,
+  isFountainArea,
   isSolidBarrier,
   resolveBarrier,
 } from "../../mesh/barriers.js";
@@ -281,6 +282,8 @@ describe("site barriers", () => {
       for (const feature of entry.features) {
         const barrier = feature.tags["barrier"];
         if (barrier !== "gate" && barrier !== "kerb") continue;
+        // A fountain edged with a kerb is still a basin of water.
+        if (isFountainArea(feature.tags)) continue;
         // Not just "isSolidBarrier says no" — that would restate the selector.
         // Nothing must have been DRAWN for it.
         expect(drawn.has(`${feature.type}/${feature.id}`)).toBe(false);
@@ -306,13 +309,14 @@ describe("site barriers", () => {
       expect(volume.heightM, volume.feature).toBe(resolveBarrier(tags).heightM);
       expect(entry.indexed.has(volume.feature), volume.feature).toBe(true);
     }
-    // The extract tags 25 walls, 16 retaining walls, 10 fences and 2 hedges
+    // The extract maps one fountain as an area and tags 25 walls, 16 retaining walls, 10 fences and 2 hedges
     // as ways; 3 of the fences are not drawn.
     expect(Object.fromEntries(byKind)).toEqual({
       wall: 25,
       retaining_wall: 16,
       fence: 7,
       hedge: 2,
+      fountain: 1,
     });
   });
 });

@@ -32,11 +32,13 @@ import { barrierFootprints } from "./barrier-shape.js";
 import { gateOpenings } from "./barrier-gates.js";
 import {
   barrierCentrelines,
+  isFountainArea,
   isSolidBarrier,
   resolveBarrier,
 } from "./barriers.js";
 import { inShortPieces, type EnuFrame } from "./enu.js";
-import { extrudeBuilding, mergeMeshes } from "./extrude.js";
+import { extrudeBuilding, mergeMeshes, type VertexRange } from "./extrude.js";
+import { fountainBasin } from "./fountain-basin.js";
 import type { GroundHeights } from "./ground-for.js";
 import type { MeshData } from "./mesh-data.js";
 
@@ -52,6 +54,8 @@ export interface BarrierVolume {
    */
   readonly heightM: number;
   readonly mesh: MeshData;
+  /** A fountain's water surfaces within `mesh`; absent for a wall. */
+  readonly water?: readonly VertexRange[];
 }
 
 export interface BuildBarriersOptions {
@@ -60,6 +64,15 @@ export interface BuildBarriersOptions {
   readonly groundHeightM?: (position: LatLng) => number;
   /** The height of what a bridge carries (`ground-for.ts`). */
   readonly heightFor?: GroundHeights["heightFor"];
+}
+
+/**
+ * A NON-FINITE SAMPLE FALLS BACK TO ZERO rather than propagating. `NaN`
+ * vertices reach three.js, which draws nothing and reports no error — a wall
+ * that silently does not exist.
+ */
+function finiteOrZero(ground: number): number {
+  return Number.isFinite(ground) ? ground : 0;
 }
 
 /** Midpoint of two lat/lng positions, good enough at segment scale. */
@@ -92,7 +105,7 @@ function extrudeLine(
     );
     if (quads.length === 0) continue;
 
-    const ground = groundAt(midpoint(a, b));
+    const ground = finiteOrZero(groundAt(midpoint(a, b)));
     for (const quad of quads) {
       meshes.push(
         extrudeBuilding([quad], {
@@ -103,10 +116,7 @@ function extrudeLine(
           // 0.5 m-wide quad has no roof form worth generating, and a gable on
           // it would be a ridge nobody mapped.
           roofShape: "flat",
-          // A NON-FINITE SAMPLE FALLS BACK TO ZERO rather than propagating.
-          // `NaN` vertices reach three.js, which draws nothing and reports no
-          // error — a wall that silently does not exist.
-          groundHeightM: Number.isFinite(ground) ? ground : 0,
+          groundHeightM: ground,
         }),
       );
     }
@@ -147,6 +157,20 @@ export function buildBarriers(
     const dimensions = resolveBarrier(feature.tags);
     const carried = options.heightFor?.(feature);
     const groundAt = carried ?? options.groundHeightM ?? (() => 0);
+    if (isFountainArea(feature.tags)) {
+      const basin = fountainBasin(
+        lines.map((line) => line.map((p) => frame.toEnu(p))),
+        dimensions,
+        (point) => finiteOrZero(groundAt(frame.toLatLng(point))),
+      );
+      if (basin === undefined) continue;
+      volumes.push({
+        feature: featureKey(feature),
+        heightM: dimensions.heightM,
+        ...basin,
+      });
+      continue;
+    }
     const meshes = lines.flatMap((line) =>
       extrudeLine(
         carried === undefined ? line : inShortPieces(line, frame),
