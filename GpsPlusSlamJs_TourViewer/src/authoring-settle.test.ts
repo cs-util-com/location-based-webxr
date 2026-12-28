@@ -10358,14 +10358,22 @@ describe(
       // sheet. A move question left open under it would be answered for an
       // item nobody sees, and a station still selected afterwards would keep
       // the place buttons away.
-      const { a } = await withOpenSheet(() => undefined);
-      a.ctx.store.dispatch(creatorSelectionActions.selected({ id: null }));
+      const { a, id } = await withOpenSheet(() => undefined);
+      a.ctx.store.dispatch(creatorSelectionActions.sheetClosed());
+      await a.placePin("Tower", [100, 0, 0]);
+      a.setReticle([102, 0, 2]);
+      const list = a.dom.objectList;
+      list.listHandlers!.move(id);
+      expect(list.lastModel?.question).not.toBeNull();
+      a.setReticle([2, 0, -1]);
       const { edit } = a.stationLine;
       a.seams.getArPose = () => ({ position: { x: 0, y: 0, z: 0 } });
       a.setup.tickStations();
       expect(edit.hidden).toBe(false);
       expect(edit.textContent).toMatch(/^In Station 1/);
       edit.click();
+      expect(list.lastModel?.question).toBeNull();
+      expect(note(a)).toBe('"Gate" was not moved.');
       a.setup.tickStations();
       expect(edit).toMatchObject({ textContent: "Opening…", disabled: true });
       // Its code can take long on a weak signal: placing goes on meanwhile.

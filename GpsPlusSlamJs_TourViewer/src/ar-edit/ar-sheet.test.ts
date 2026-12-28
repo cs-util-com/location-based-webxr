@@ -342,6 +342,9 @@ describe("the AR sheet about a station", () => {
   });
 
   it("writes each field, logs it and offers to take it back", () => {
+    // Why this test matters: a station has no card, so this sheet is its only
+    // editor in AR. A field that did not write, or an edit missing from the
+    // log or the Undo, would show in no other place.
     const page = setUp();
     page.open(GATE);
     enter(page, "title", "The harbour");

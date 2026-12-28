@@ -2,9 +2,10 @@
  * Why this test matters: every reader of the creator's selection (the
  * previews, the ring, the place buttons, a later sheet) acts on the object
  * it names. A selection that outlived its object's delete would point a
- * Move or an edit at nothing. Swept over random sequences of selects
- * (items, stations, unknown ids, clears), deletes and undos, the selector
- * never names an id the document lacks.
+ * Move or an edit at nothing, and a tried radius that outlived its sheet
+ * would draw a ring nobody sized. Swept over random sequences of selects
+ * (items, stations, unknown ids, clears), of the sheet's steps, of tried
+ * radii, deletes and undos.
  */
 import fc from "fast-check";
 import type { TourPin } from "gps-plus-slam-app-framework/ar/tour-manifest";
@@ -14,6 +15,7 @@ import { createCreatorDocument } from "./creator-document.js";
 import {
   creatorSelectionActions,
   selectCreatorSelected,
+  selectCreatorStationSheet,
 } from "./creator-selection-slice.js";
 import { documentObjects } from "./tour-document.js";
 import { createTourViewerStore } from "./tour-viewer-session.js";
@@ -35,9 +37,26 @@ function pin(id: string, i: number): TourPin {
 
 type Op =
   | { readonly kind: "select"; readonly id: string | null }
-  | { readonly kind: "selectStation"; readonly index: number }
+  | {
+      readonly kind: "selectStation";
+      readonly index: number;
+      /** Its line was tapped and the sheet came. */
+      readonly opens: boolean;
+    }
   | { readonly kind: "delete"; readonly id: string }
-  | { readonly kind: "undo" };
+  | { readonly kind: "undo" }
+  | { readonly kind: "sheet"; readonly to: keyof typeof SHEET_STEPS }
+  | {
+      readonly kind: "radius";
+      readonly index: number;
+      readonly radiusM: number | null;
+    };
+
+const SHEET_STEPS = {
+  opening: creatorSelectionActions.sheetOpening,
+  opened: creatorSelectionActions.sheetOpened,
+  closed: creatorSelectionActions.sheetClosed,
+} as const;
 
 const op: fc.Arbitrary<Op> = fc.oneof(
   fc.record({
@@ -47,16 +66,32 @@ const op: fc.Arbitrary<Op> = fc.oneof(
   fc.record({
     kind: fc.constant("selectStation" as const),
     index: fc.nat({ max: 6 }),
+    opens: fc.boolean(),
   }),
   fc.record({
     kind: fc.constant("delete" as const),
     id: fc.constantFrom(...IDS),
   }),
   fc.record({ kind: fc.constant("undo" as const) }),
+  fc.record({
+    kind: fc.constant("sheet" as const),
+    to: fc.constantFrom(
+      "opening" as const,
+      "opened" as const,
+      "closed" as const,
+    ),
+  }),
+  fc.record({
+    kind: fc.constant("radius" as const),
+    index: fc.nat({ max: 6 }),
+    radiusM: fc.option(fc.integer({ min: 5, max: 200 }), { nil: null }),
+  }),
 );
 
-describe("the selection never names what the document lacks", () => {
-  it("holds after any sequence of selects, deletes and undos", () => {
+describe("the creator's selection", () => {
+  it("names only what the document has, and tries a radius only on the open sheet's station", () => {
+    /** How often a tried radius stood: none would prove nothing. */
+    let tried = 0;
     fc.assert(
       fc.property(fc.array(op, { maxLength: 30 }), (ops) => {
         const store = createTourViewerStore();
@@ -71,10 +106,33 @@ describe("the selection never names what the document lacks", () => {
             store.dispatch(
               creatorSelectionActions.selected({ id: `station:${id}` }),
             );
+            if (o.opens) {
+              store.dispatch(SHEET_STEPS.opening());
+              store.dispatch(SHEET_STEPS.opened());
+            }
+          } else if (o.kind === "sheet") {
+            store.dispatch(SHEET_STEPS[o.to]());
+          } else if (o.kind === "radius") {
+            store.dispatch(
+              creatorSelectionActions.radiusPreviewed({
+                stationId: stationIds[o.index] ?? "gone",
+                radiusM: o.radiusM,
+              }),
+            );
           } else if (o.kind === "delete") {
             doc.remove(o.id, "the delete");
           } else {
             doc.undo();
+          }
+          const held = store.getState().creatorSelection;
+          if (held.triedRadiusM !== null) {
+            tried += 1;
+            expect(held.sheet).toBe("open");
+            expect(held.selected).toMatch(/^station:/);
+          }
+          const about = selectCreatorStationSheet(store.getState());
+          if (about !== null && about.radiusM !== null) {
+            expect(about.sheet).toBe("open");
           }
           const selected = selectCreatorSelected(store.getState());
           if (selected === null) continue;
@@ -85,6 +143,8 @@ describe("the selection never names what the document lacks", () => {
           expect(known).toBe(true);
         }
       }),
+      { numRuns: 300 },
     );
+    expect(tried).toBeGreaterThan(0);
   });
 });
