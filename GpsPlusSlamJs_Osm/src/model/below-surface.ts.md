@@ -39,7 +39,7 @@ anyone touches it.)
 
 Below surface:
 
-- `layer < 0`, except on open water (below) — the reported case, and the
+- `layer < 0`, except on open water (below): the reported case, and the
   general one.
 - `level < 0` — the indoor-mapping analogue; a basement corridor is under the
   surface for the same reason a tunnel is.
