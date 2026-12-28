@@ -70,8 +70,8 @@ const paved = (
 };
 
 describe("buildPavements", () => {
-  // Why this test matters: this is the band the owner of a city street sees
-  // beside it: from the kerb out, on both sides, and nowhere else.
+  // Why this test matters: this is the band one sees along a city street,
+  // from the kerb out, on both sides, and nowhere else.
   it("lays a band along both sides of a street between closed blocks", () => {
     const edge = 3 + PAVEMENT_WIDTH_M;
     expect(

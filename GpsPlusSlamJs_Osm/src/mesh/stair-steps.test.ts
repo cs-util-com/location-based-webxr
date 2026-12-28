@@ -76,7 +76,7 @@ describe("walkLine", () => {
 });
 
 describe("addStairSteps", () => {
-  // Why this test matters: this is what the owner asked for in so many words.
+  // Why this test matters: a step in the air or under the path is seen at once.
   // Steps have to sit on the path that is drawn: none in the air, none under
   // it, whichever way the flight climbs.
   it.each([
