@@ -151,36 +151,31 @@ mitreLimit? }`:
   - At 1.5, 2, 2.5 and 4 m of headroom 8, 13, 15 and 19 % of the surfaces in
     Cologne open, and 1, 2, 2 and 7 % in Prague. 2 m is what a person needs, and
     from 2.5 m on a quay path cut the Hohenzollern Bridge at its east bank.
-- `buildCity(features, ground, { palette })` picks the colours of a
-  building without colour tags:
-  `"seeded"` (default) the warm palette of `building-palette.ts`, picked from
-  the building's key (a part: its outline's), the roof from the clay and
+- A building without colour tags takes the warm palette of
+  `building-palette.ts`, picked from the building's key (a part: its outline's), the roof from the clay and
   slate tones when the ladder DREW a sloped roof and the greys when it drew
   a flat lid (`BuildingVolume.roofMethods`: "flat" or "prism", also for a
-  pitched tag the ladder could not build); `"class"` the class colours
-  (`buildingColour`, `roofColour`). Under `"seeded"` each building also passes
+  pitched tag the ladder could not build). Each building also passes
   its height to the palette's tower rule: the tallest `totalHeightM` among the
   volumes sharing its key (a part: its outline's), so a podium and its tower
-  stay one colour. RangeError for any other value.
+  stay one colour.
 - No other error modes: a feature that cannot be built is skipped, as in
   every builder, and a building whose build throws is counted in
   `fallbackBuildings` instead of failing the city.
 
 ## Invariants & assumptions
 
-- **Under the default seeded palette** colour tags still win (the part's,
+- **Colour tags win over the seeded palette** (the part's,
   then the outline's), `building:material` is not read, and every volume's
-  roof block gets a roof colour, tagged or seeded. The paragraphs below
-  describe the `"class"` palette, and the tag precedence both share.
-- **A `building:part` is coloured by its own `building:colour` or
-  `building:material` first, and by its parent's colour when it has neither**
-  (`buildingColour(tags, outline)`), so a mapped copper spire is copper and an
+  roof block gets a roof colour, tagged or seeded.
+- **A `building:part` is coloured by its own `building:colour` first, and
+  by its parent's when it has none**, so a mapped copper spire is copper and an
   untagged cathedral is still one colour. A part without its parent in the set
   keeps its own. **Roofs take `roof:colour`** (the part's, then the parent's)
   through `chunkMeshes`'s `roofOf`, on each volume's `roofVertexRanges` (the
   roof block, not the upward faces). A barrier has no roof block.
 - **A barrier takes `barrierColour`**, its kind's muted colour, a tagged
-  material's, and a tagged colour mixed in at half; a building takes `buildingColour`.
+  material's, and a tagged colour mixed in at half.
 - **Building chunk colours are linear, road chunk colours raw**:
   three.js shades in linear light, and the chosen labs
   built building and barrier colours through `THREE.Color` while O3 drew
@@ -238,8 +233,7 @@ skipped by key, the roads and paths
 coloured by class and surface and never a tunnel, draped on the ground, kept
 within the window; the seeded palette by default (walls and flat or pitched
 roofs from the key, a pitched tag drawn as a prism in a flat grey, a part
-from its outline, material ignored, `"class"`
-reaching the class colours, an unknown palette refused), and Heidelberg's
+from its outline, material ignored), and Heidelberg's
 corpus extract (every untagged pitched roof takes its palette tone on its own
 roof vertices: 150 pitched volumes, 81 roof-coloured, 69 seeded, 3 of them
 drawn as flat lids and so grey; no stray
@@ -252,10 +246,8 @@ use.
   `DEFAULT_CITY_COLOUR_SCHEME`; present, validated at this boundary
   (`RangeError` for a malformed scheme) and passed to the palette, road,
   barrier and tree colour functions.
-- Under `palette: "class"` the class colours of buildings are unchanged by a
-  scheme; everything else (roads, barriers, trees) follows it.
 - **The identity guard**: `colour-identity.test.ts` holds the colour buffers
-  and tree colours of twelve fixture sites, under both palettes, with no
+  and tree colours of twelve fixture sites, with no
   scheme and with the default passed explicitly, to golden digests recorded
   at 7f1d01edd before schemes existed (Reuss, added later, was digested from
   that commit's source too). The Globe, the Tour Editor and the labs build
@@ -307,7 +299,7 @@ use.
 
 ## Looks: several schemes in one build
 
-- **`CityOptions.looks`**: up to `MAX_CITY_LOOKS` (4) colour schemes baked in one build. The geometry (buildings, roads, trees, the tint raster) is built once; per look only the colour picks repeat (`seededBuildingColours` or the class colours, `barrierColour`, `roadColour`, the markings colour, the tree palettes, the land-use palette).
+- **`CityOptions.looks`**: up to `MAX_CITY_LOOKS` (4) colour schemes baked in one build. The geometry (buildings, roads, trees, the tint raster) is built once; per look only the colour picks repeat (`seededBuildingColours`, `barrierColour`, `roadColour`, the markings colour, the tree palettes, the land-use palette).
   - Out: `MeshChunk.lookColours` on every building and road chunk, `lookColours` on every tree, `GroundTint.lookPalettes` over the one `classes` raster.
   - Look 0 is what `colors`, `colour` and `palette` are painted in. `colours`, when given too, must be the same object as `looks[0]` (identity, not deep equality: a caller across a worker boundary passes `looks` alone).
   - RangeError, before any geometry is built: not an array, empty, more than 4 ("at most 4"), a malformed look (`looks[i]: ...`), or `colours` other than `looks[0]`.

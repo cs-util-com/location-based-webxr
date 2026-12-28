@@ -9,6 +9,7 @@ import {
   softenTagged,
   type PaletteColours,
 } from "./building-palette.js";
+import { houseColour } from "./house-colours.js";
 import { rgbToLab } from "./cielab.js";
 
 /**
@@ -417,5 +418,32 @@ describe("softened colour tags", () => {
     expect(of({ "building:material": "brick" }).wall).toBe(0x8f695e);
     expect(cream).toContain(of({}).wall);
     expect(of({}).roof).toBe(0xa05a3c);
+  });
+});
+
+describe("mapped colours as house colours", () => {
+  const paint = (
+    houseColours: boolean,
+    tags: Record<string, string>,
+    outline?: Record<string, string>,
+  ) =>
+    seededBuildingColours(tags, outline, "way/5", true, {
+      ...DEFAULT_PALETTE_COLOURS,
+      houseColours,
+    });
+
+  it("reaches walls and roofs, also through the outline", () => {
+    // Why: the switch is read in one place for four tags; a part that took its
+    // outline's raw red would stand beside calm walls.
+    const red = { "building:colour": "red", "roof:colour": "blue" };
+    expect(paint(false, red)).toEqual({ wall: 0xff0000, roof: 0x0000ff });
+    const calm = { wall: houseColour("red"), roof: houseColour("blue") };
+    expect(paint(true, red)).toEqual(calm);
+    expect(paint(true, { "building:part": "yes" }, red)).toEqual(calm);
+  });
+
+  it("leaves an untagged house in the scheme's own tones", () => {
+    // Why: the tones of the lists are muted already.
+    expect(paint(true, {})).toEqual(paint(false, {}));
   });
 });

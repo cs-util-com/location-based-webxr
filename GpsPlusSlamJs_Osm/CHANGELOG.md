@@ -16,6 +16,15 @@
 - **`forestTileTransform` also returns `yScale`** (`mesh`), since the northern
   scale of a frame depends on its latitude too.
 
+- **Mapped building colours can be read as house colours** (`mesh`): a colour
+  scheme with `houseColours: true` paints `blue` as a dusty tile blue and `red` as
+  brick, knows about 25 more colour words, and calms loud numbers without turning
+  their hue. The default scheme takes them as written, as before. **Breaking:** a
+  scheme that is not spread from the default must name the new field.
+- **Buildings are no longer coloured by their type** (`mesh`). **Breaking:**
+  `CityOptions.palette` is gone, with `buildingColour`, `allBuildingColours`,
+  `DEFAULT_BUILDING_RGB` and the type `BuildingPalette`. The seeded palette was the
+  default already.
 - **Houses of 14 to 25 m get a pitched roof where the town has them** (`mesh`):
   with no roof mapped they all ended in a flat lid. Now the mapped roofs around
   decide, within 200 m or, when there are too few, 600 m

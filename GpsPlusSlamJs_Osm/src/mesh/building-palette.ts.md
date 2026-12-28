@@ -2,22 +2,20 @@
 
 ## Purpose
 
-The seeded palette every building without a colour tag takes by default
+The seeded palette every building without a colour tag takes
 (the V2 "closed roofscape" city look,
 `GpsPlusSlamJs_DesignSystem/labs/city-look/v2-closed-roofscape/`). `buildCity`
-draws it unless asked for `palette: "class"`, the class colours of
-`feature-colours.ts`.
+draws it.
 
 ## Public API
 
-- `BuildingPalette` - `"seeded" | "class"`, the `buildCity` option's type.
 - `WALL_TONES` - six warm plaster and sandstone tones.
 - `PITCHED_ROOF_TONES` - five clay tones, then two slate greys.
 - `FLAT_ROOF_TONES` - four bitumen and gravel greys.
 - `seededBuildingColours(tags, outline, key, pitched, colours?, heightM?, flatTown?) → { wall, roof }`
   - `wall`: `building:colour` (the part's, then the outline's), else a wall
     tone picked by `key`.
-  - `roof`: `roofColour(tags, outline)`, else a pitched tone (`pitched`) or a
+  - `roof`: `roof:colour` (the same order), else a pitched tone (`pitched`) or a
     flat one, picked by `key`.
   - `key` is the building's feature key, or its OUTLINE's for a
     `building:part`, so all parts of one building share both colours.
@@ -37,12 +35,10 @@ draws it unless asked for `palette: "class"`, the class colours of
   its own `seededRandom`, so the tones match V2 but which house gets which tone
   does not.
 - **`building:material` is not read under the default palette**; a scheme opts
-  in with `honourMaterialTags`, and the class palette still reads it.
+  in with `honourMaterialTags`.
 - **Every tone is muted**: chroma (max minus min channel, 0-255) at most 58,
   the first clay, against the affordance heat ramp's floor of 80. The tones
   are sRGB; `buildCity` converts building chunks to linear light.
-- Kept out of `allBuildingColours()`: that list's luma band (120-215) is for
-  the class wall colours, and the darker roofs would leave it on purpose.
 
 ## Brightness (measured 2026-11-08)
 
@@ -59,14 +55,13 @@ grid's margins do not depend on the palette (identical for every f).
   - f 0.3: 56.8; 44.8
   - f 0.4: 59.7; 47.9
   - f 0.5: 62.6, clears the floor; 51.3
-  - the class palette: 53.3, also below the floor; 57.2
 - The floor is first cleared at about f 0.46, and f 0.5 turns the walls
   near white (f3e6d1 ...) and the clay roofs pale salmon, so no lift was
   committed: the tones above are unchanged.
 - The cause of the June-noon red is not this palette but the linear-light
   conversion of building chunks (`linearChunkColours` in `city.ts`): with
-  that conversion bypassed, June noon reads 62.6 with these tones and 64.3
-  with the class palette, both above the floor. Whether the floor or the
+  that conversion bypassed, June noon reads 62.6 with these tones,
+  above the floor. Whether the floor or the
   conversion is re-judged is open.
 
 ## Examples
@@ -78,8 +73,7 @@ const { wall, roof } = seededBuildingColours(
   "way/42",
   true,
 );
-buildCity(features, ground); // seeded, the default
-buildCity(features, ground, { palette: "class" }); // the class colours
+buildCity(features, ground, { window }); // draws it
 ```
 
 ## Tests
@@ -142,6 +136,15 @@ buildCity(features, ground, { palette: "class" }); // the class colours
   every rule's pick and on a colour tag); `building-palette.property.test.ts`
   (the jitter within `wallJitterL` + 0.5 L* and stable per key for any key,
   tone, jitter 0-20 and height; a jitter of 0 byte for byte).
+
+## Mapped colours as house colours
+
+- `houseColours` (default false) reads both colour tags through
+  [`house-colours.ts`](house-colours.ts.md): words as house tones, loud numbers
+  calmed. False takes both as written. `tagSoftening`, when a scheme sets it
+  too, comes after.
+- Tests: `house-colours.test.ts`, `building-palette.test.ts` ("mapped colours as
+  house colours").
 
 ## Softened tags and the roofs of a flat town
 

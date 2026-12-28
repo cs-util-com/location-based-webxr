@@ -15,6 +15,9 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
   - `ground` - the neutral ground (the tint's unclassified texels and blend
     target, and the ground material with the tint off).
   - `walls`, `pitchedRoofs`, `flatRoofs` - the seeded tone lists.
+  - `houseColours` - read mapped colours as house colours, words as house tones
+    and loud numbers calmed (`house-colours.ts`); the default takes them as
+    written.
   - `honourBarrierTags`, `flatTownRoofs`, `tagSoftening` - whether barriers
     keep colour tags too, the roofs of a flat-roofed or tall town, and how far a tagged building colour is softened (defaults: true, empty, 0).
   - `towerWalls`, `towerFromM`, `honourMaterialTags`, `materialWalls`,

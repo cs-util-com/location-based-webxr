@@ -19,7 +19,7 @@ const halfMix = (base: number, tagged: number): number =>
  * WHY THESE TESTS MATTER. Barriers use a muted colour per kind, a material
  * colour where one is tagged, and a tagged `colour` mixed in at half so a
  * mapper's red fence reads red without shouting. Before this, a barrier went
- * through `buildingColour` and every wall, hedge and fence drew the same
+ * through the buildings' colours and every wall, hedge and fence drew the same
  * building grey.
  */
 describe("barrierColour", () => {

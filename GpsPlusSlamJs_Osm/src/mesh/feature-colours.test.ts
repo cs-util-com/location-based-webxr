@@ -2,13 +2,10 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
-  DEFAULT_BUILDING_RGB,
   DEFAULT_ROAD_RGB,
   PEDESTRIAN_CLASSES,
   REFERENCE_GROUND_RGB,
-  allBuildingColours,
   allRoadColours,
-  buildingColour,
   channelDistance,
   luma,
   parseOsmColour,
@@ -29,66 +26,6 @@ import {
  * contrast floor, the lightness band and the parser's rejections are asserted
  * rather than eyeballed.
  */
-describe("buildingColour", () => {
-  it("colours by CLASS, which every building has", () => {
-    // The base of the axis. Appearance tags are sparse, so a class-less base
-    // would leave most of a city grey — which is the complaint.
-    expect(buildingColour({ building: "house" })).not.toBe(
-      buildingColour({ building: "industrial" }),
-    );
-    expect(buildingColour({ building: "house" })).not.toBe(
-      DEFAULT_BUILDING_RGB,
-    );
-  });
-
-  it("lets MATERIAL win over class", () => {
-    // A brick house and a plastered house are different-looking things, and the
-    // mapper said so. `streets-gl` makes the same call.
-    expect(
-      buildingColour({ building: "house", "building:material": "brick" }),
-    ).toBe(buildingColour({ "building:material": "brick" }));
-  });
-
-  it("lets an explicit COLOUR win over everything", () => {
-    // The strongest statement a mapper can make about this one building.
-    expect(
-      buildingColour({
-        building: "house",
-        "building:material": "brick",
-        "building:colour": "#123456",
-      }),
-    ).toBe(0x123456);
-  });
-
-  it("falls back rather than going black on an unknown class", () => {
-    // A black building reads as a rendering failure. The old uniform grey is a
-    // perfectly honest "we do not know".
-    expect(buildingColour({ building: "yes" })).toBe(DEFAULT_BUILDING_RGB);
-    expect(buildingColour({})).toBe(DEFAULT_BUILDING_RGB);
-  });
-
-  it("keeps the whole palette inside one lightness band", () => {
-    // THE INVARIANT: the heat ramp stays the loudest thing
-    // on screen. A skyline that spans black to white would read as a chart, and
-    // the scene is already close to too colourful.
-    for (const colour of allBuildingColours()) {
-      expect(luma(colour)).toBeGreaterThan(120);
-      expect(luma(colour)).toBeLessThan(215);
-    }
-  });
-
-  it("keeps the palette desaturated, so it never competes with the ramp", () => {
-    // Saturation as max-minus-min channel. The heat ramp is fully saturated; a
-    // building palette anywhere near it would be a second colour language.
-    for (const colour of allBuildingColours()) {
-      const r = (colour >> 16) & 0xff;
-      const g = (colour >> 8) & 0xff;
-      const b = colour & 0xff;
-      expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(85);
-    }
-  });
-});
-
 describe("roadColour", () => {
   it("colours by CLASS, so the hierarchy reads without a legend", () => {
     expect(roadColour({ highway: "motorway" })).not.toBe(
@@ -139,7 +76,7 @@ describe("parseOsmColour", () => {
 
   it("returns undefined rather than black for anything malformed", () => {
     // A building rendered black reads as a rendering failure, and `#gggggg` is
-    // a real thing people type. Falling through to the class colour is the
+    // a real thing people type. Falling through to the palette is the
     // honest answer.
     expect(parseOsmColour("#gggggg")).toBeUndefined();
     expect(parseOsmColour("darkbrown")).toBeUndefined();
@@ -150,7 +87,7 @@ describe("parseOsmColour", () => {
   it("resolves the colour names the corpus uses, to their CSS values", () => {
     // WHY: 511 of the corpus's 3 108 colour
     // values are names, `grey` alone 377 of them, and every one was dropped to
-    // the class colour. The wiki allows basic names, so a mapper who typed
+    // the palette. The wiki allows basic names, so a mapper who typed
     // `red` said red.
     expect(parseOsmColour("grey")).toBe(0x808080);
     expect(parseOsmColour("gray")).toBe(0x808080);
@@ -249,21 +186,6 @@ describe("tag values that name Object.prototype members", () => {
     for (const name of PROTOTYPE_NAMES) {
       expect(parseOsmColour(name), name).toBeUndefined();
     }
-  });
-
-  it("falls through to the default colour on every colour, material and class tag", () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom(...PROTOTYPE_NAMES),
-        fc.constantFrom("building:colour", "building:material", "building"),
-        (name, key) => {
-          expect(buildingColour({ [key]: name })).toBe(DEFAULT_BUILDING_RGB);
-          expect(
-            buildingColour({ "building:part": "yes" }, { [key]: name }),
-          ).toBe(DEFAULT_BUILDING_RGB);
-        },
-      ),
-    );
   });
 
   it("falls through to the default on a road's class and surface", () => {

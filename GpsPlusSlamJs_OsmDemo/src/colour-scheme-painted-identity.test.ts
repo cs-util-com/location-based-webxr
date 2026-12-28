@@ -45,6 +45,7 @@ describe("the painted scheme's buffers", () => {
     // asserted and left out of the digest, so what is added to every scheme
     // does not move it.
     const {
+      houseColours,
       flatTownRoofs,
       tagSoftening,
       honourBarrierTags,
@@ -53,6 +54,9 @@ describe("the painted scheme's buffers", () => {
       ...city
     } = painted.city;
     expect([trackBed, trackRail]).toEqual([0x756b5f, 0x2b2826]);
+    // Why: the page opens in this look, and a house in screen blue pulls the
+    // eye out of a whole old town.
+    expect(houseColours).toBe(true);
     expect(flatTownRoofs).toEqual([]);
     expect(tagSoftening).toBe(0);
     expect(honourBarrierTags).toBe(true);

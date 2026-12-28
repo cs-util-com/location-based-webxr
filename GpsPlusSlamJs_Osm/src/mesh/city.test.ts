@@ -15,15 +15,14 @@ import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
 import {
   FLAT_ROOF_TONES,
   PITCHED_ROOF_TONES,
+  WALL_TONES,
   allPaletteColours,
   seededBuildingColours,
 } from "./building-palette.js";
 import {
   DEFAULT_ROAD_COLOURS,
-  buildingColour,
-  parseOsmColour,
   roadColour,
-  roofColour,
+  parseOsmColour,
 } from "./feature-colours.js";
 import { roadWidthM } from "./roads.js";
 import { srgbToLinear } from "./srgb.js";
@@ -136,19 +135,17 @@ describe("buildCity", () => {
       buildCity([outline("#0044cc"), tower()], { frame }, { window: W }),
     );
     // Exactly the parent's colour (its type counts too, not only its tag).
-    expect(underRed).toEqual(
-      linearUnpacked(buildingColour(outline("#cc2200").tags)),
-    );
+    expect(underRed).toEqual(linearUnpacked(0xcc2200));
     expect(underRed).not.toEqual(underBlue);
   });
 
   // WHY: a barrier drawn among the
   // buildings takes its own muted kind colour, not a building's grey; before,
-  // every wall, hedge and fence went through `buildingColour`.
+  // every wall, hedge and fence was drawn as a building.
   it("colours a barrier by its kind, in linear light like the buildings", () => {
     const city = buildCity([WALL], { frame }, { window: W });
     expect(colours(city)).toEqual(linearUnpacked(barrierColour(WALL.tags)));
-    expect(barrierColour(WALL.tags)).not.toBe(buildingColour(WALL.tags));
+    expect(WALL_TONES).not.toContain(barrierColour(WALL.tags));
   });
 
   // WHY: the roof
@@ -765,7 +762,7 @@ describe("buildCity with roads", () => {
  * an untagged building takes warm seeded tones from its own key, the same on
  * every reload, and the class colours stay reachable only behind
  * `palette: "class"`. Each failure here is silent on screen: a city of one
- * tone, a striped cathedral, the class greys back, a roof painted as a wall.
+ * tone, a striped cathedral, a roof painted as a wall.
  */
 describe("buildCity's seeded palette", () => {
   const house = (id: number, tags: Record<string, string>): OsmFeature => ({
@@ -850,16 +847,12 @@ describe("buildCity's seeded palette", () => {
     ).toEqual(new Set([key(expected.wall), key(expected.roof)]));
   });
 
-  it("ignores building:material, and keeps the class colours behind palette: class", () => {
+  it("ignores building:material", () => {
     const plain = { building: "house" };
     const brick = { building: "house", "building:material": "brick" };
     expect(
       triples(buildCity([house(9, brick)], { frame }, { window: W })),
     ).toEqual(triples(buildCity([house(9, plain)], { frame }, { window: W })));
-    const classic = triples(
-      buildCity([house(9, brick)], { frame }, { window: W, palette: "class" }),
-    );
-    expect(classic).toEqual(new Set([key(buildingColour(brick))]));
   });
 
   /**
@@ -936,12 +929,6 @@ describe("buildCity's seeded palette", () => {
       ).toHaveLength(2);
       expect(walls(city)).toEqual(new Set([key(0x222222)]));
     });
-  });
-
-  it("refuses a palette it does not know", () => {
-    expect(() =>
-      buildCity([], { frame }, { window: W, palette: "loud" as "class" }),
-    ).toThrow(RangeError);
   });
 });
 
@@ -1091,7 +1078,10 @@ describe("Heidelberg under the seeded palette", () => {
         volume.parentFeature === undefined
           ? undefined
           : tagsByKey.get(volume.parentFeature);
-      if (roofColour(tags, outlineTags) !== undefined) {
+      if (
+        (parseOsmColour(tags["roof:colour"]) ??
+          parseOsmColour(outlineTags?.["roof:colour"])) !== undefined
+      ) {
         tagged += 1;
         continue;
       }
@@ -1169,7 +1159,9 @@ describe("Heidelberg under the seeded palette", () => {
       expect(r !== undefined && r.end > r.start).toBe(true);
       // A `roof:colour` is no keep reason (only shape, height and levels
       // are), so a colour-tagged roof can be invented: it keeps its colour.
-      const tagged = roofColour(tagsByKey.get(volume.feature) ?? {}, undefined);
+      const tagged = parseOsmColour(
+        tagsByKey.get(volume.feature)?.["roof:colour"],
+      );
       const drawn = [...(coloursAt.get(highestRoofVertex(volume)) ?? [])];
       const want =
         tagged === undefined
@@ -1485,9 +1477,7 @@ describe("buildCity with skip", () => {
       { frame },
       { window: W, skip: skipping("way/1") },
     );
-    expect(colours(city)).toEqual(
-      linearUnpacked(buildingColour(outline("#cc2200").tags)),
-    );
+    expect(colours(city)).toEqual(linearUnpacked(0xcc2200));
   });
 
   it("paints a crossing on the surface of a road that is skipped", () => {

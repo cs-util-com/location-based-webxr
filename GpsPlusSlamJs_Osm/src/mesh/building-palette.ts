@@ -10,8 +10,7 @@
  *
  * Colour tags win: `building:colour` (the part's, then its outline's) for the
  * walls, `roof:colour` (the same order) for the roof. `building:material` is
- * not read under the default palette. The class colours of
- * `feature-colours.ts` are what `buildCity`'s `palette: "class"` draws.
+ * not read under the default palette.
  *
  * A colour scheme may add three wall rules (city look exploration
  * 2026-11-15, direction B), all off in the default: a material tag picks a
@@ -34,11 +33,9 @@
 
 import type { OsmTags } from "../model/osm-feature.js";
 import { labToRgb, rgbToLab, type Lab } from "./cielab.js";
-import { parseOsmColour, roofColour, type Rgb } from "./feature-colours.js";
+import { parseOsmColour, type Rgb } from "./feature-colours.js";
+import { houseColour } from "./house-colours.js";
 import { mixedUnit } from "./stable-jitter.js";
-
-/** Which colours `buildCity` gives untagged buildings. */
-export type BuildingPalette = "seeded" | "class";
 
 /** Wall tones: sandstone and plaster. */
 export const WALL_TONES: readonly Rgb[] = [
@@ -62,6 +59,11 @@ export const FLAT_ROOF_TONES: readonly Rgb[] = [
  */
 export interface PaletteColours {
   readonly honourColourTags: boolean;
+  /**
+   * Read the mapped colours as a house wears them (`house-colours.ts`): colour
+   * words as house tones, loud numbers calmed. False takes both as written.
+   */
+  readonly houseColours: boolean;
   readonly walls: readonly Rgb[];
   readonly pitchedRoofs: readonly Rgb[];
   readonly flatRoofs: readonly Rgb[];
@@ -101,6 +103,7 @@ export interface PaletteColours {
 /** Today's palette, the default scheme's. */
 export const DEFAULT_PALETTE_COLOURS: PaletteColours = {
   honourColourTags: true,
+  houseColours: false,
   walls: WALL_TONES,
   pitchedRoofs: PITCHED_ROOF_TONES,
   flatRoofs: FLAT_ROOF_TONES,
@@ -281,15 +284,16 @@ function wallList(
   return tower ? colours.towerWalls : colours.walls;
 }
 
-/** The wall's colour tag, the part's before its outline's. */
-function wallColourTag(
+/** A colour tag as the scheme reads it, the part's before its outline's. */
+function taggedColour(
+  key: "building:colour" | "roof:colour",
   tags: OsmTags,
   outline: OsmTags | undefined,
+  colours: PaletteColours,
 ): Rgb | undefined {
-  return (
-    parseOsmColour(tags["building:colour"]) ??
-    parseOsmColour(outline?.["building:colour"])
-  );
+  if (!colours.honourColourTags) return undefined;
+  const read = colours.houseColours ? houseColour : parseOsmColour;
+  return read(tags[key]) ?? read(outline?.[key]);
 }
 
 /** The roof list: pitched, flat, or flat among flat roofs and towers. */
@@ -321,9 +325,8 @@ export function seededBuildingColours(
   flatTown = false,
 ): BuildingColours {
   const seed = typeof key === "string" ? key : "";
-  const honour = colours.honourColourTags;
-  const taggedWall = honour ? wallColourTag(tags, outline) : undefined;
-  const taggedRoof = honour ? roofColour(tags, outline) : undefined;
+  const taggedWall = taggedColour("building:colour", tags, outline, colours);
+  const taggedRoof = taggedColour("roof:colour", tags, outline, colours);
   const soften = (tone: Rgb, list: readonly Rgb[]): Rgb =>
     softenTagged(tone, list, colours.tagSoftening);
   const picked =
