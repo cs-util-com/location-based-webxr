@@ -1728,6 +1728,31 @@ describe('SkyAtmosphere cloud aerial strength', () => {
   });
 });
 
+describe('SkyAtmosphere soft cloud light', () => {
+  // WHY: a page that compares the looks sets it once; a slab made anew by a
+  // mode switch must not fall back to the default behind its back.
+  it('is on by default, and hands a change to the slab, now and after a mode switch', () => {
+    const { atmosphere, scene } = setup();
+    atmosphere.configure({ cloudMode: 'slab' });
+    const softOf = () =>
+      (
+        (
+          scene.children.find(
+            (c) => c.name === 'atmosphere-cloud-slab'
+          ) as THREE.Mesh
+        ).material as THREE.ShaderMaterial
+      ).uniforms['atmSlabSoft']!.value as number;
+    expect(softOf()).toBe(1);
+    atmosphere.setCloudSoftLight(false);
+    expect(softOf()).toBe(0);
+    atmosphere.configure({ cloudMode: 'dome' });
+    atmosphere.configure({ cloudMode: 'slab' });
+    expect(softOf()).toBe(0);
+    atmosphere.setCloudSoftLight(true);
+    expect(softOf()).toBe(1);
+  });
+});
+
 describe('SkyAtmosphere cloud disc centre', () => {
   const slabOf = (scene: THREE.Scene) =>
     scene.children.find((c) => c.name === 'atmosphere-cloud-slab') as

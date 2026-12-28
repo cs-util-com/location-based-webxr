@@ -8,6 +8,7 @@
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { readSplatPackage } from "../splat-view/read-splat-package.js";
 import { settle } from "../test-support/settle.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
 import { SHORT_PIECES } from "../test-support/splat-trainer-fixtures.js";
@@ -258,6 +259,64 @@ describe("the first version's splat, picture and file", () => {
     c.store.dispatch(A.versionChosen({ version: "first" }));
     expect(await firsts(page)).toEqual(before);
   });
+});
+
+// The choice applies to the walk, but a missing sharper piece keeps its first splat.
+it("labels each saved splat with its own version and positions", async () => {
+  const page = await done();
+  const { c } = page;
+  sharpen(page);
+  page.last().end({
+    metrics: {
+      atCameraDb: 30,
+      heldOutDb: 22,
+      photosUsed: 9,
+      positions: "corrected",
+    },
+  });
+  await page.settled();
+  page.last().end({ outcome: "deadline" });
+  await page.settled();
+  const saved = async () => {
+    const pkg = await readSplatPackage(
+      await buildPackage(c.store.getState(), c.sides),
+    );
+    if (pkg.kind === "refused") throw new Error(pkg.refusal.sentence);
+    return pkg.manifest.stretches.map(({ version, positions }) => [
+      version,
+      positions,
+    ]);
+  };
+  const first = ["first", "recorded"];
+  const before = await saved();
+  c.store.dispatch(A.versionChosen({ version: "sharper" }));
+  expect(c.store.getState().windows[0]?.sharper?.choice).toBe("sharper");
+  expect([before, await saved()]).toEqual([
+    [first, first],
+    [["sharper", "corrected"], first],
+  ]);
+});
+
+// Why: a stored result from before the positions were written down may have
+// trained on corrected ones; a guess in the file would be read as a fact.
+it("does not say which positions a sharper splat used when nobody noted it", async () => {
+  const page = await done();
+  const { c } = page;
+  sharpen(page);
+  for (let i = 0; i < 2; i++) {
+    page
+      .last()
+      .end({ metrics: { atCameraDb: 30, heldOutDb: 22, photosUsed: 9 } });
+    await page.settled();
+  }
+  c.store.dispatch(A.versionChosen({ version: "sharper" }));
+  const pkg = await readSplatPackage(
+    await buildPackage(c.store.getState(), c.sides),
+  );
+  if (pkg.kind === "refused") throw new Error(pkg.refusal.sentence);
+  const [stretch] = pkg.manifest.stretches;
+  expect(stretch?.version).toBe("sharper");
+  expect(stretch).not.toHaveProperty("positions");
 });
 
 it("trains one version at a time, one after the other", async () => {

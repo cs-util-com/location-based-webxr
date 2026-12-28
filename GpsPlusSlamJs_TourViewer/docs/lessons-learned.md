@@ -3,6 +3,12 @@
 Known pitfalls of this package, curated (not a log). Check before a task,
 add after a surprise.
 
+## A stopped sharper run offers no choice
+
+- To test a walk that mixes versions, let one sharper stretch finish and
+  another reach its deadline. A manual stop rules out choosing a version
+  for the whole walk. Check the choice before checking the saved file.
+
 ## One flag for two decisions holds only while they coincide
 
 - The repack's `used` was read for two things: do not name this file

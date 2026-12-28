@@ -167,6 +167,7 @@ const isStretch = shaped<StretchRecord>({
       atCameraDb: isNumber,
       heldOutDb: orNull(isNumber),
       photosUsed: isNumber,
+      positions: oneOf(undefined, "recorded", "corrected"),
     }),
   ),
   judgement: shaped<WindowJudgement>({

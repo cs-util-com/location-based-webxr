@@ -112,6 +112,18 @@ cannot reach.
   cuts elsewhere, the longest specs being `ar-mode` (385 s), `editor`
   (201 s) and `visitor-walk-layout` (147 s).
 
+- **Page tests cut and rebalanced 2026-12-28.** Both lanes measured side by
+  side on one machine, one worker each: 22.5 and 21.1 min of test time
+  before, 13.1 and 12.5 min after. What made them long was the same visit
+  made again for each size or each assertion, and polls that sent one camera
+  frame per look. So: a layout check turns one visit to each size
+  ([`every-screen.js`](every-screen.js.md)), a wait for a code keeps the
+  frames coming ([`camera-frames.js`](camera-frames.js.md)), and a check that
+  needs a state another test has reached joins that test. `character-maker`,
+  `editor-entry` and `streaming` moved from lane 1 to lane 2. The longest
+  specs are now `editor` (205 s), `ar-mode` (170 s) and `editor-files`
+  (111 s).
+
 ## Measurement (2026-11-01)
 
 One run each, `CI=1` (so 2 retries), through the machine slot (no other

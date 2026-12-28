@@ -66,6 +66,7 @@ const QUERY_KNOBS = [
   "cloudshadow",
   "cityShadows",
   "clouds",
+  "clouds3d",
   "weather",
   "roofs",
   "markings",

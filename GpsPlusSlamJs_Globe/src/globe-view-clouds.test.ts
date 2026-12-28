@@ -47,6 +47,7 @@ function fakeView(altitudeM: number, framed = true) {
       },
       surfaceUniforms: {
         uCloudShadow: { value: 0 },
+        uCloudLowSun: { value: 0 },
         uSunEcef: { value: new THREE.Vector3(1, 0, 0) },
       },
       tiles: { ellipsoid: WGS84_ELLIPSOID, group: new THREE.Group() },
@@ -75,6 +76,7 @@ function fakeParts() {
   const depthDrawn: unknown[] = [];
   const depthExtra: unknown[] = [];
   const slabExtra: unknown[] = [];
+  const softTold: boolean[] = [];
   const parts = {
     sceneDepth: {
       beginFrame: () => log.push("depth begin"),
@@ -90,6 +92,7 @@ function fakeParts() {
       setShadow() {},
       setNoise() {},
       setFineGain() {},
+      setSoftLight: (soft: boolean) => softTold.push(soft),
       update(frame: { radiusKm: number; altitudeKm: number; cover: number }) {
         slabFrames.push(frame);
         return { share: 1, radiusM: 80_000 };
@@ -121,6 +124,7 @@ function fakeParts() {
         slabWeight: 0.6,
         enabled: true,
       }),
+      redrawTables: () => log.push("redraw shell"),
       dispose: () => log.push("dispose shell"),
     },
   };
@@ -135,6 +139,7 @@ function fakeParts() {
     depthDrawn,
     depthExtra,
     slabExtra,
+    softTold,
   };
 }
 
@@ -193,6 +198,7 @@ describe("GLOBE_VIEW_CLOUDS", () => {
       cloudShellKm: 3,
       cloudShadow: 0.6,
       cloudShellFlat: 1,
+      cloudSoft: 1,
     });
     expect(Object.isFrozen(GLOBE_VIEW_CLOUDS)).toBe(true);
   });
@@ -436,6 +442,53 @@ describe("createGlobeViewClouds", () => {
       "shell",
     ]);
     expect(fakes.depthDrawn).toEqual([tiles.group]);
+  });
+
+  // WHY: a link compares the looks with one key; every page without it must
+  // get the soft light and the ice.
+  it("draws the look before only when asked", () => {
+    for (const [options, soft] of [
+      [{}, true],
+      [{ before: false }, true],
+      [{ before: true }, false],
+      [{ before: true, shadow: 0.2 }, false],
+    ] as const) {
+      const fakes = fakeParts();
+      const clouds = createGlobeViewClouds(
+        fakeView(60_000),
+        fakes.parts,
+        options,
+      );
+      clouds.step({ observerKm: 60, shareClouds: () => 1 });
+      expect(fakes.softTold).toEqual([soft]);
+      expect(fakes.shellFrames.at(-1)).toHaveProperty("soft", soft);
+    }
+  });
+
+  // WHY: an app whose compile-only frames took the draws asks through here; a
+  // call that ends at the view leaves the sheet as those frames left it.
+  it("hands a redraw of the tables to the shell, until it is disposed", () => {
+    const { parts, log } = fakeParts();
+    const clouds = createGlobeViewClouds(fakeView(60_000), parts);
+    clouds.redrawTables();
+    expect(log).toEqual(["redraw shell"]);
+    clouds.dispose();
+    clouds.redrawTables();
+    expect(log.filter((l) => l === "redraw shell")).toHaveLength(1);
+  });
+
+  // WHY: without the write the flat clouds stay dull at a low sun and light up
+  // as the volume takes them over.
+  it("gives the surface the low sun's lift of the plan", () => {
+    for (const [km, lift] of [
+      [5000, 0],
+      [1000, 1],
+    ] as const) {
+      const view = fakeView(km * 1000);
+      const clouds = createGlobeViewClouds(view, fakeParts().parts);
+      clouds.step({ observerKm: km, shareClouds: () => 1 });
+      expect(view.globe.surfaceUniforms.uCloudLowSun.value).toBe(lift);
+    }
   });
 
   // Why: an app's city stands on the ground: the clouds' rays must end
