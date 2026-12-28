@@ -25,7 +25,7 @@ import type {
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { closePicture, type KeptLook } from "./kept-look.js";
 import { buildPackage, packageFileName } from "./save-package.js";
-import { sharperSeconds } from "./sharper-version.js";
+import { isFinished, sharperSeconds } from "./sharper-version.js";
 import {
   failedJudgement,
   type TrainerAdapter,
@@ -35,14 +35,12 @@ import {
   type WindowTrainResult,
 } from "./trainer-adapter.js";
 import {
-  attemptTimeScale,
   currentWindow,
   initialTrainerPageState,
   trainerPageActions as A,
   trainerPageReducer,
   type TrainerPageState,
   type WindowState,
-  windowsInFile,
 } from "./trainer-page-slice.js";
 import {
   type PlannedWindow,
@@ -164,14 +162,16 @@ const runKeyOf = (s: TrainerPageState): string | null =>
   wantedRun(s)?.key ?? null;
 
 /** `result` as it is judged: a cancel nobody asked for (a trainer that gave
- *  up), and a finished sharper run without a splat to choose, are failures. */
+ *  up), and a finished run without a splat, are failures. A run that did not
+ *  finish leaves no splat: it is tried again or is missing. */
 function asJudged(
   result: WindowTrainResult,
   needsSplat: boolean,
 ): WindowTrainResult {
   if (result.outcome === "cancelled")
     return { ...result, outcome: "failed", ply: null };
-  return needsSplat && result.outcome === "finished" && result.ply === null
+  if (result.outcome !== "finished") return { ...result, ply: null };
+  return needsSplat && result.ply === null
     ? { ...result, outcome: "failed", detail: "It gave no splat." }
     : result;
 }
@@ -345,6 +345,7 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
           windows: planned.map((p) => ({
             ...summaryOf(p),
             stepGain: deps.stepGain(p),
+            holdouts: p.window.holdouts.length,
           })),
         }),
       );
@@ -377,6 +378,8 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       for (const w of state.windows) {
         if (w.status === "stopped" || w.status === "queued")
           dropPreview(sides, w.id);
+        // Its splat went with the yes to training it again.
+        if (!isFinished(w)) sides.splats.delete(w.id);
       }
       dropUnfinishedSharper(state.windows);
       const recording = state.recording;
@@ -390,10 +393,13 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       const ctrl = new AbortController();
       job = { key: wanted.key, ctrl };
       dropPreview(version === "sharper" ? sides.sharper : sides, w.id);
+      const less =
+        version === "sharper" ? w.sharper?.lessMemory === true : w.lessMemory;
       const request: TrainRequest = {
         window: planned,
         attempt: w.attempt,
-        timeScale: attemptTimeScale(w.attempt),
+        timeScale: w.timeScale,
+        ...(less ? { lessMemory: true as const } : {}),
         version,
         stepGain: version === "sharper" ? w.stepGain : 1,
         expectedS: version === "sharper" ? sharperSeconds(w) : null,
@@ -448,11 +454,12 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       };
     }
     if (!live()) return;
-    await keepSmallPreview(tables, id);
+    // The practice trainer makes no splats.
+    result = asJudged(result, deps.adapter.kind === "gpu");
+    if (result.outcome === "finished") await keepSmallPreview(tables, id);
+    else dropPreview(tables, id);
     if (!live()) return;
     if (job?.ctrl === ctrl) job = null;
-    // The practice trainer makes no splats.
-    result = asJudged(result, sharper && deps.adapter.kind === "gpu");
     let judgement: WindowJudgement;
     try {
       judgement =
@@ -473,6 +480,7 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
             ...ended,
             attempt,
             ...(timing === undefined ? {} : { timing }),
+            ...(result.memoryRanOut === true ? { memoryRanOut: true } : {}),
           }),
     );
   }
@@ -520,9 +528,7 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       } else if (!(await deps.download(blob, name))) {
         return cancelled();
       }
-      store.dispatch(
-        A.saveSucceeded({ count: windowsInFile(state).length, download }),
-      );
+      store.dispatch(A.saveSucceeded({ download }));
       deps.onSave?.({ kind: "saved", ...(download ? { download } : {}) });
     } catch (err) {
       const message = errorText(err);

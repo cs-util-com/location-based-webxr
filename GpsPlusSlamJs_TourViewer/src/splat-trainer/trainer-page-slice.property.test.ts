@@ -1,28 +1,32 @@
 /**
  * Why this test matters: the run's actions arrive in any order a person
- * and a trainer can produce - stop while a stretch finishes, train again
- * during a run, late events from a stopped attempt. Whatever the order,
- * a finished stretch must never train again unless someone asked for
- * exactly that, the queue must never hold a stretch twice, and at most
- * one stretch trains at a time, a sharper version included. And nothing that
- * happens to a sharper version may change the first one or, but for the
- * person's choice, what the file would hold.
+ * and a trainer can produce - stop while a stretch finishes, a failure while
+ * the question is open, late events from a stopped attempt. Whatever the
+ * order, a finished first version is only gone after an answered question, the
+ * queue must never hold a stretch twice, and at most one stretch trains at a
+ * time, a sharper version included. And nothing that happens to a sharper
+ * version may change the first one or, but for the person's choice, what the
+ * file would hold.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
+  failCurrent,
+  finishCurrent,
   finishSharper,
   judged,
   storeAt,
 } from "../test-support/splat-trainer-fixtures.js";
-import { keptVersion } from "./sharper-version.js";
+import { isFinished, keptVersion } from "./sharper-version.js";
 import {
   currentWindow,
+  runFraction,
   secondsLeftInRun,
   secondsLeftInSharpening,
   trainerPageActions as A,
   type TrainerPageState,
+  type WindowState,
   windowsInFile,
 } from "./trainer-page-slice.js";
 
@@ -36,13 +40,20 @@ const command = fc.oneof(
   fc.record({ k: fc.constant("stopKeep") }),
   fc.record({ k: fc.constant("stopYes"), w: fc.nat(7) }),
   fc.record({ k: fc.constant("continue") }),
-  fc.record({ k: fc.constant("again"), w: fc.nat(7) }),
   fc.record({
-    k: fc.constant("decide"),
-    w: fc.nat(7),
-    d: fc.constantFrom("keep", "discard", null),
+    k: fc.constant("fail"),
+    o: fc.constantFrom("deadline", "gpu-lost", "failed"),
+    helps: fc.boolean(),
   }),
-  fc.record({ k: fc.constant("sharpen"), ws: fc.array(fc.nat(7)) }),
+  fc.record({ k: fc.constant("againAsk") }),
+  fc.record({ k: fc.constant("againNo") }),
+  fc.record({ k: fc.constant("againYes") }),
+  fc.record({ k: fc.constant("missing") }),
+  fc.record({ k: fc.constant("keepPoor") }),
+  fc.record({ k: fc.constant("start") }),
+  fc.record({ k: fc.constant("otherRecording") }),
+  fc.record({ k: fc.constant("save") }),
+  fc.record({ k: fc.constant("sharpen") }),
   fc.record({
     k: fc.constant("sharperEnd"),
     o: fc.constantFrom("finished", "deadline", "gpu-lost", "failed"),
@@ -53,7 +64,6 @@ const command = fc.oneof(
   fc.record({ k: fc.constant("sharperStop") }),
   fc.record({
     k: fc.constant("choose"),
-    w: fc.nat(7),
     version: fc.constantFrom("first", "sharper"),
   }),
 );
@@ -66,17 +76,17 @@ function run(store: Store, c: Command): void {
   const cur = currentWindow(s);
   switch (c.k) {
     case "finish":
+      // With numbers, so that a poor walk may have a piece that is not.
+      if (cur !== undefined) finishCurrent(store, c.v);
+      return;
+    case "fail":
       if (cur === undefined) return;
-      store.dispatch(
-        A.windowFinished({
-          id: cur.id,
-          attempt: cur.attempt,
-          outcome: "finished",
-          metrics: null,
-          judgement: judged(c.v),
-          trainingS: 10,
-        }),
-      );
+      failCurrent(store, {
+        outcome: c.o,
+        judgement: c.helps
+          ? judged("poor")
+          : { ...judged("poor"), retryHelps: false },
+      });
       return;
     case "lateFinish":
       store.dispatch(
@@ -115,14 +125,33 @@ function run(store: Store, c: Command): void {
     case "continue":
       store.dispatch(A.continued());
       return;
-    case "again":
-      store.dispatch(A.trainAgainAsked({ id: `w${c.w}` }));
+    case "againAsk":
+      store.dispatch(A.trainAgainAsked());
       return;
-    case "decide":
-      store.dispatch(A.decided({ id: `w${c.w}`, decision: c.d }));
+    case "againNo":
+      store.dispatch(A.trainAgainDismissed());
+      return;
+    case "againYes":
+      store.dispatch(A.trainAgainConfirmed());
+      return;
+    case "missing":
+      store.dispatch(A.missingAsked());
+      return;
+    case "keepPoor":
+      store.dispatch(A.poorKept());
+      return;
+    case "start":
+      store.dispatch(A.trainingStarted());
+      return;
+    case "otherRecording":
+      store.dispatch(A.anotherRecordingChosen());
+      return;
+    case "save":
+      store.dispatch(A.saveStarted());
+      store.dispatch(A.saveSucceeded({}));
       return;
     case "sharpen":
-      store.dispatch(A.sharperAsked({ ids: c.ws.map((w) => `w${w}`) }));
+      store.dispatch(A.sharperAsked());
       return;
     case "sharperEnd":
       finishSharper(store, {
@@ -146,7 +175,7 @@ function run(store: Store, c: Command): void {
       store.dispatch(A.sharperStopped());
       return;
     case "choose":
-      store.dispatch(A.versionChosen({ id: `w${c.w}`, version: c.version }));
+      store.dispatch(A.versionChosen({ version: c.version }));
       return;
   }
 }
@@ -155,6 +184,8 @@ function checkInvariants(s: TrainerPageState): void {
   // The bar shows this as minutes: never NaN or Infinity.
   const left = secondsLeftInRun(s);
   expect(left === null || Number.isFinite(left)).toBe(true);
+  const far = runFraction(s);
+  expect(far >= 0 && far <= 1).toBe(true);
   expect(new Set(s.queue).size).toBe(s.queue.length);
   if (s.current !== null) expect(s.queue).not.toContain(s.current);
   const training = s.windows.filter((w) => w.status === "training");
@@ -171,10 +202,16 @@ function checkInvariants(s: TrainerPageState): void {
     expect(w.progress).toBeGreaterThanOrEqual(0);
     expect(w.progress).toBeLessThanOrEqual(1);
     if (w.decision !== null) expect(w.judgement?.verdict).toBe("poor");
+    expect(w.timeScale).toBeGreaterThanOrEqual(1);
   }
   checkSharper(s);
   // Every stretch is accounted for exactly once: finished, training,
   // queued, or (only before the run reaches it) waiting in the queue.
+  // One choice stands for the whole walk.
+  const choices = s.windows.flatMap((w) =>
+    w.sharper?.status === "ready" ? [w.sharper.choice] : [],
+  );
+  expect(new Set(choices).size).toBeLessThanOrEqual(1);
   if (s.phase === "training" || s.phase === "stopped") {
     for (const w of s.windows) {
       const placed =
@@ -196,8 +233,7 @@ function checkSharper(s: TrainerPageState): void {
     expect(at === "training").toBe(w.id === current);
     expect(at === "queued").toBe(queue.includes(w.id));
     if (w.sharper === null) continue;
-    expect(w.status).toBe("done");
-    expect(w.judgement?.verdict).not.toBe("poor");
+    expect(isFinished(w)).toBe(true);
     if (at !== "ready") expect(w.sharper.choice).toBeNull();
   }
 }
@@ -219,7 +255,7 @@ const OF_SHARPER: readonly Command["k"][] = [
 ];
 
 describe("the run's invariants under any order of actions (property)", () => {
-  it("holds them, and never re-runs a finished stretch nobody asked to", () => {
+  it("holds them, and lets go of a finished first version only after an answered question", () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 8 }),
@@ -230,22 +266,24 @@ describe("the run's invariants under any order of actions (property)", () => {
           checkInvariants(store.getState());
           for (const c of commands) {
             const before = store.getState();
-            const doneBefore = new Set(
-              before.windows
-                .filter((w) => w.status === "done")
-                .map((w) => w.id),
-            );
             run(store, c);
             const after = store.getState();
             // An action that changed nothing left the state that was checked.
             if (after === before) continue;
-            // A finished stretch is unfinished again only by "train again" for it.
-            const reopened = after.windows
-              .filter((w) => doneBefore.has(w.id) && w.status !== "done")
-              .map((w) => w.id);
-            const allowed =
-              c.k === "again" ? reopened.filter((id) => id === `w${c.w}`) : [];
-            expect(reopened).toEqual(allowed);
+            // Gone, trained again or of another recording: only by a yes to
+            // the question that was open.
+            const kept = (w: WindowState) => ({
+              metrics: w.metrics,
+              judgement: w.judgement,
+              done: isFinished(w),
+            });
+            const answered = before.askAgain && c.k === "againYes";
+            for (const w of before.windows.filter(isFinished)) {
+              const now = after.windows.find((x) => x.id === w.id);
+              if (answered && w.judgement?.verdict === "poor") continue;
+              expect(now && kept(now)).toEqual(kept(w));
+            }
+            if (after.phase === "start") return;
             const ofSharper = OF_SHARPER.includes(c.k);
             const same = ofSharper ? before : after;
             expect(firsts(after)).toEqual(firsts(same));

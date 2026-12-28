@@ -22,7 +22,7 @@ import {
   stretchPath,
 } from "../splat-view/splat-package-format.js";
 import type { SplatParts } from "../splat-view/read-splat-package.js";
-import { keptVersion, resultOf } from "./sharper-version.js";
+import { canCompare, keptVersion, resultOf } from "./sharper-version.js";
 import { toHundredth } from "./splat-math.js";
 import type { VersionName } from "./trainer-adapter.js";
 import {
@@ -115,12 +115,9 @@ function packageManifest(
 
 /**
  * What the viewer is handed to look at, unpacked: the walk as it would be
- * saved, and with it the stretch `look` (its number) when it would be left
- * out, so that somebody can look before they decide. Null when that stretch,
- * or any at all, has no splat, and when that stretch was thrown away: a link
- * opened earlier asks for it again at each reload. `version` shows the
- * stretch `look` in that version, kept or not; without it every stretch is
- * shown in the version the file would hold.
+ * saved. Null when the stretch it is opened at, `look` (its number, null for
+ * the start), or any at all, has no splat. `version` shows the whole walk in
+ * that version, kept or not: a stretch that has no sharper one in its first.
  */
 export function partsToLookAt(
   state: TrainerPageState,
@@ -128,14 +125,14 @@ export function partsToLookAt(
   look: number | null,
   version?: VersionName,
 ): SplatParts | null {
-  const inFile = windowsInFile(state);
   const versionOf: VersionOf = (w) =>
-    version !== undefined && stretchNo(w) === look ? version : keptVersion(w);
-  const windows = state.windows.filter(
-    (w) =>
-      splatOf(splats, w, versionOf(w)) !== undefined &&
-      (inFile.includes(w) ||
-        (stretchNo(w) === look && w.decision !== "discard")),
+    version === undefined
+      ? keptVersion(w)
+      : version === "sharper" && canCompare(w)
+        ? "sharper"
+        : "first";
+  const windows = windowsInFile(state).filter(
+    (w) => splatOf(splats, w, versionOf(w)) !== undefined,
   );
   const found = windows.some((w) => look === null || stretchNo(w) === look);
   if (!found) return null;

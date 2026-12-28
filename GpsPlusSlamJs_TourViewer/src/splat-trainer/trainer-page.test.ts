@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /**
  * Why these tests matter: the view renders from the store on every change,
- * and a naive re-render loses what the person was doing. These pin the
- * keyboard focus after a decision (a rebuilt button list once dropped it to
- * the page body), the stop dialog's live text and its target (Stop must
- * stop the stretch the dialog was opened for, never the next one), the
- * closer look never opening a stretch that has not started, and what the
- * page shows while a slow step runs: the read of a large recording, the
- * trainer loading and the graphics card being prepared.
+ * and a naive re-render loses what the person was doing. These pin that one
+ * recording shows one result however many pieces it is trained in, what is
+ * said of a missing and of a softer part, the keyboard focus, the stop
+ * dialog's live text and its target (Stop must stop the piece the dialog was
+ * opened for, never the next one), and what the page shows while a slow step
+ * runs: the read of a large recording, the trainer loading and the graphics
+ * card being prepared.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,7 @@ import { configureStore } from "@reduxjs/toolkit";
 
 import {
   CENSUS,
+  failCurrent,
   finishCurrent,
   plan,
   storeAt,
@@ -27,14 +28,13 @@ import {
   trainerPageReducer,
 } from "./trainer-page-slice.js";
 import {
-  barText,
-  loupeWord,
   mountSplatTrainerPage,
   type MountedTrainerPage,
   type PageController,
   type PageEnvironment,
 } from "./trainer-page.js";
 import { minutesText } from "./trainer-words.js";
+import { barTexts } from "./walk-texts.js";
 
 let mounted: MountedTrainerPage | null = null;
 
@@ -87,44 +87,310 @@ function mount(
   return { root, store, controller, q };
 }
 
-const printOf = (root: HTMLElement, n: number) =>
-  root.querySelector<HTMLElement>(`.print[data-id="w${n - 1}"]`);
+const ref = (name: string) => `[data-ref="${name}"]`;
+/** Everything the page shows now: no text of a hidden part. */
+function shownText(root: HTMLElement): string {
+  const copy = root.cloneNode(true) as HTMLElement;
+  for (const el of copy.querySelectorAll("[hidden]")) el.remove();
+  return (copy.textContent ?? "").replace(/\s+/g, " ");
+}
+const LINE = [
+  Array.from({ length: 121 }, (_, i) => ({
+    atM: i,
+    position: [i, 1.5, 0] as const,
+    look: [0, 0, -1] as const,
+  })),
+];
+/** A walk of `n` pieces of 30 m, with its line. */
+function walkOf(n: number, trainer: "gpu" | "practice" = "gpu") {
+  const store = storeAt(n, trainer);
+  store.dispatch(A.readingStarted({ id: "r2", name: "walk.zip" }));
+  store.dispatch(
+    A.readFinished({ id: "r2", census: CENSUS, line: LINE, windows: plan(n) }),
+  );
+  return store;
+}
 
-describe("looking at what was made", () => {
-  // Why: a poor stretch is worth a look before somebody trains it for another
-  // half hour or throws it away; a stretch without a splat has nothing to
-  // show, and a link to it would open an empty viewer.
-  it("links each finished stretch that has a splat to the viewer", () => {
-    const store = storeAt(3, "gpu");
-    const { root, controller } = mount(
+describe("one recording, one splat", () => {
+  // Why: a visitor recorded one walk; three pictures with three verdicts and
+  // the word "stretch" told them about the trainer's memory instead.
+  it("shows one picture, one verdict and one of each button, and never says stretch", () => {
+    const store = walkOf(3);
+    const { root, q, controller } = mount(
       store,
       false,
       undefined,
       undefined,
       (n) => `view/?n=${String(n)}`,
     );
-    const link = (n: number) =>
-      printOf(root, n)?.querySelector<HTMLAnchorElement>(".print-look");
+    const said: string[] = [shownText(root)];
+    store.subscribe(() => said.push(shownText(root)));
     store.dispatch(A.trainingStarted());
-    expect(link(1)?.hidden).toBe(true);
-    controller.sides.splats.set("w0", new Blob(["a"]));
-    finishCurrent(store, "poor");
-    finishCurrent(store);
-    expect(link(1)?.hidden).toBe(false);
-    expect(link(1)?.getAttribute("href")).toBe("view/?n=1");
-    expect(link(2)?.hidden).toBe(true);
-    store.dispatch(A.decided({ id: "w0", decision: "discard" }));
-    expect(link(1)?.hidden).toBe(true);
+    for (const id of ["w0", "w1", "w2"]) {
+      controller.sides.splats.set(id, new Blob([id]));
+      finishCurrent(store);
+    }
+    expect(root.querySelectorAll(".print canvas")).toHaveLength(1);
+    expect(q(ref("mark")).textContent).toBe("Good");
+    expect(q(ref("head")).textContent).toBe("Your splat is ready");
+    expect(q(ref("wayText")).textContent).toBe("Your whole walk, 90 m");
+    expect(q(ref("lookLink")).getAttribute("href")).toBe("view/?n=null");
+    for (const open of ["saveBtn", "frame"]) {
+      q(ref(open)).click();
+      said.push(shownText(root));
+      q('.modal [data-act="close"]').click();
+    }
+    q(ref("sharperBtn")).click();
+    q(ref("stopBtn")).click();
+    said.push(shownText(root));
+    expect(said.join(" ")).not.toMatch(/stretch/i);
+    const labels = [...root.querySelectorAll("[aria-label]")].map((e) =>
+      e.getAttribute("aria-label"),
+    );
+    expect(labels.join(" ")).not.toMatch(/stretch/i);
   });
 
-  // Why: where the browser has no channel between tabs the viewer would wait for
-  // a walk that never comes. No link is better than one that leads there.
+  it("says where the walk is softer, and stops for no poor piece", () => {
+    const store = walkOf(3);
+    const { q } = mount(store);
+    store.dispatch(A.trainingStarted());
+    finishCurrent(store);
+    finishCurrent(store, "poor");
+    finishCurrent(store);
+    // 23, 12 and 23 dB: weak together, and the middle is a class below.
+    expect(q(ref("mark")).textContent).toBe("Weak");
+    expect(q(ref("weaker")).textContent).toBe(
+      "It is softer between 30 and 60 m.",
+    );
+    expect(q(ref("againBtn")).hidden).toBe(true);
+    expect(q(ref("saveBtn")).hidden).toBe(false);
+  });
+
+  it("says nothing of the sort where it is the same all along", () => {
+    const store = walkOf(2);
+    const { q } = mount(store);
+    store.dispatch(A.trainingStarted());
+    finishCurrent(store);
+    finishCurrent(store);
+    expect(q(ref("weaker")).hidden).toBe(true);
+    expect(q(ref("missing")).hidden).toBe(true);
+    // A good splat needs no word about decibels.
+    expect(q(ref("say")).hidden).toBe(true);
+  });
+});
+
+describe("the walked line", () => {
+  const drawn = (root: HTMLElement) =>
+    [...root.querySelectorAll(`${ref("result")} [data-way] path[class]`)].map(
+      (p) => p.getAttribute("class"),
+    );
+  // Why: it is the one sign of how far a long run is on the ground, and of
+  // where the splat has a hole.
+  it("fills as the walk is computed, and is dotted where a part is missing", () => {
+    const store = walkOf(3);
+    const { root } = mount(store);
+    store.dispatch(A.trainingStarted());
+    const progress = (fraction: number) =>
+      store.dispatch(
+        A.progressed({
+          id: store.getState().current ?? "",
+          attempt: 1,
+          fraction,
+          secondsLeft: null,
+          previewEveryS: null,
+          stage: "training",
+        }),
+      );
+    expect(drawn(root)).toEqual([]);
+    progress(0.2);
+    const end = () =>
+      Number(
+        root
+          .querySelector(`${ref("result")} .way-now`)
+          ?.getAttribute("d")
+          ?.split("L")
+          .at(-1)
+          ?.split(" ")[0],
+      );
+    const early = end();
+    progress(0.8);
+    expect(end()).toBeGreaterThan(early);
+    finishCurrent(store);
+    progress(0.5);
+    expect(drawn(root)).toEqual(["way-ok", "way-now"]);
+    failCurrent(store);
+    failCurrent(store);
+    finishCurrent(store);
+    expect(drawn(root)).toEqual(["way-ok", "way-lost", "way-ok"]);
+  });
+});
+
+describe("a part that is missing", () => {
+  function gone(at: 0 | 1 | 2, over?: Parameters<typeof failCurrent>[1]) {
+    const store = walkOf(3);
+    const h = mount(store);
+    store.dispatch(A.trainingStarted());
+    for (const i of [0, 1, 2]) {
+      if (i !== at) finishCurrent(store);
+      else {
+        failCurrent(store, over);
+        if (store.getState().windows[i]?.status !== "done")
+          failCurrent(store, over);
+      }
+    }
+    return { ...h, text: h.q(ref("missingText")).textContent };
+  }
+  const POOR = {
+    verdict: "poor",
+    reasons: ["the trainer stopped"],
+    say: "Training stopped: gone",
+  } as const;
+
+  it("is named by its metres, with a button beside it, and the rest is the splat", () => {
+    const { q, store, text } = gone(2);
+    expect(text).toBe(
+      "The last 30 m are missing. This device ran out of memory there, two times.",
+    );
+    expect(q(ref("wayText")).textContent).toBe("60 m of your 90 m walk");
+    expect(q(ref("head")).textContent).toBe("Your splat is ready");
+    const button = q(ref("missingBtn"));
+    expect(button.textContent).toBe("Try the missing 30 m again");
+    button.click();
+    expect(store.getState().current).toBe("w2");
+  });
+
+  it("is told apart by where it is", () => {
+    expect(gone(0).text).toMatch(/^The first 30 m are missing\./);
+    mounted?.dispose();
+    expect(gone(1).text).toMatch(/^30 m are missing, between 30 and 60 m\./);
+  });
+
+  // Why: "ran out of memory" sends somebody closing apps; said without the
+  // trainer's word it is a guess that costs them another hour.
+  it("ran out of memory only when the trainer said so", () => {
+    expect(gone(2, { judgement: POOR }).text).toBe(
+      "The last 30 m are missing. The computing stopped unexpectedly there, two times.",
+    );
+    mounted?.dispose();
+    expect(gone(2, { judgement: POOR, outcome: "deadline" }).text).toContain(
+      "The computing ran out of time there, two times.",
+    );
+    mounted?.dispose();
+    // Tried once: a second try could not have helped.
+    expect(gone(2, { judgement: { ...POOR, retryHelps: false } }).text).toMatch(
+      /unexpectedly there\.$/,
+    );
+  });
+
+  it("says on the picture that a place is tried again, and aloud why", () => {
+    const store = walkOf(2);
+    const { q } = mount(store);
+    store.dispatch(A.trainingStarted());
+    failCurrent(store);
+    expect(q(ref("live")).textContent).toBe(
+      "Trying this place again with less memory",
+    );
+    expect(q(ref("heard")).textContent).toBe(
+      "That part ran out of memory. Trying it again with less.",
+    );
+    finishCurrent(store);
+    failCurrent(store, { judgement: POOR });
+    expect(q(ref("heard")).textContent).toContain("stopped unexpectedly");
+  });
+
+  it("is the whole walk when its only piece fails: why in words, and another try", () => {
+    const store = walkOf(1);
+    const { q } = mount(store);
+    store.dispatch(A.trainingStarted());
+    failCurrent(store, { judgement: POOR });
+    failCurrent(store, { judgement: POOR });
+    expect(q(ref("result")).hidden).toBe(true);
+    expect(q(ref("bar")).hidden).toBe(true);
+    expect(q(ref("haltHead")).textContent).toBe("There is no splat");
+    expect(q(ref("haltText")).textContent).toBe(
+      "The computing stopped unexpectedly, two times. Training stopped: gone The recording is still loaded.",
+    );
+    q(ref("retryBtn")).click();
+    expect(store.getState().current).toBe("w0");
+    failCurrent(store);
+    failCurrent(store);
+    expect(q(ref("haltText")).textContent).toContain(
+      "This device ran out of memory, two times. Closing other apps",
+    );
+    q(ref("haltOther")).click();
+    expect(store.getState().phase).toBe("start");
+  });
+});
+
+describe("what comes next", () => {
+  const accents = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLElement>(".app .btn--accent")]
+      .filter((b) => b.closest("[hidden]") === null)
+      .map((b) => b.dataset.ref);
+  function done(...verdicts: ("good" | "weak" | "poor")[]) {
+    const store = walkOf(verdicts.length);
+    const h = mount(store, false, undefined, undefined, () => "view/");
+    store.dispatch(A.trainingStarted());
+    for (const [i, v] of verdicts.entries()) {
+      h.controller.sides.splats.set(`w${String(i)}`, new Blob(["x"]));
+      finishCurrent(store, v);
+    }
+    return h;
+  }
+
+  // Why: somebody who saves before they looked saves a surprise; both stay in
+  // reach all the same.
+  it("is to look, then to save, and both stay visible", () => {
+    const { root, store, q } = done("good");
+    expect(accents(root)).toEqual(["lookLink"]);
+    expect(q(ref("saveBtn")).hidden).toBe(false);
+    q(ref("lookLink")).addEventListener("click", (e) => e.preventDefault());
+    q(ref("lookLink")).click();
+    expect(store.getState().looked).toBe(true);
+    expect(accents(root)).toEqual(["saveBtn"]);
+    expect(q(ref("lookLink")).hidden).toBe(false);
+    store.dispatch(A.saveSucceeded({}));
+    expect(accents(root)).toEqual([]);
+    expect(q(ref("head")).textContent).toBe("Saved");
+  });
+
+  it("is another try for a walk that is not good enough, after a question", () => {
+    const { root, store, q } = done("poor", "poor");
+    expect(accents(root)).toEqual(["againBtn"]);
+    expect(q(ref("mark")).textContent).toBe("Not good enough");
+    expect(q(ref("reasons")).textContent).toBe("photos far apart");
+    expect(q(ref("say")).textContent).toContain("12.0 dB");
+    expect(q(ref("next")).hidden).toBe(true);
+    q(ref("againBtn")).click();
+    expect(q(".modal").textContent).toContain("is lost");
+    q('.modal [data-act="close"]').click();
+    expect(store.getState().phase).toBe("done");
+    q(ref("againBtn")).click();
+    q('.modal [data-act="again"]').click();
+    expect(store.getState()).toMatchObject({
+      phase: "training",
+      queue: ["w1"],
+    });
+  });
+
+  it("can be to save it anyway", () => {
+    const { store, q } = done("poor");
+    expect(q(ref("saveBtn")).textContent).toBe("Save anyway");
+    q(ref("saveBtn")).click();
+    expect(store.getState().windows[0]?.decision).toBe("keep");
+    expect(q(ref("saveContents")).textContent).toBe(
+      "The file holds your whole walk, 30 m. It is marked as not good enough.",
+    );
+  });
+
   it.each([true, false])(
     "links to the viewer only where a walk can be handed over: %s",
     (channel) => {
+      // Why: without a channel between tabs the viewer would wait for a walk
+      // that never comes.
       vi.stubGlobal("BroadcastChannel", channel ? class {} : undefined);
-      const store = storeAt(2, "gpu");
-      const { root, q, controller } = mount(
+      const store = walkOf(1);
+      const { q, controller } = mount(
         store,
         ...([false, undefined, undefined] as const),
         viewerLinks("ab"),
@@ -132,37 +398,16 @@ describe("looking at what was made", () => {
       store.dispatch(A.trainingStarted());
       controller.sides.splats.set("w0", new Blob(["a"]));
       finishCurrent(store);
-      finishCurrent(store);
-      store.dispatch(A.saveStarted());
-      store.dispatch(A.saveSucceeded({ count: 2 }));
-      const link = printOf(root, 1)?.querySelector<HTMLElement>(".print-look");
-      expect(link?.hidden).toBe(!channel);
-      expect(link?.getAttribute("href")).toBe(
-        channel ? "view/?from=ab&stretch=1" : null,
+      expect(q(ref("lookLink")).hidden).toBe(!channel);
+      expect(q(ref("lookLink")).getAttribute("href")).toBe(
+        channel ? "view/?from=ab" : null,
       );
-      expect(q('[data-ref="lookLink"]').hidden).toBe(!channel);
+      // The closer look stands in for it.
+      expect(q(ref("lookBtn")).hidden).toBe(channel);
+      q(ref(channel ? "frame" : "lookBtn")).click();
+      expect(q("#splat-modal-head").textContent).toBe("Your splat");
     },
   );
-
-  it("links the whole walk once it is saved", () => {
-    const store = storeAt(1, "gpu");
-    const { q, controller } = mount(
-      store,
-      false,
-      undefined,
-      undefined,
-      (n) => `view/?n=${String(n)}`,
-    );
-    const link = q<HTMLAnchorElement>('[data-ref="lookLink"]');
-    store.dispatch(A.trainingStarted());
-    controller.sides.splats.set("w0", new Blob(["a"]));
-    finishCurrent(store);
-    expect(link.hidden).toBe(true);
-    store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 1 }));
-    expect(link.hidden).toBe(false);
-    expect(link.getAttribute("href")).toBe("view/?n=null");
-  });
 });
 
 describe("census and the trainer", () => {
@@ -266,14 +511,10 @@ describe("the start screen", () => {
     );
   });
 
-  it("asks a phone to choose, since nothing can be dropped there", () => {
-    expect(mount(storeAt(2), true).q(".drop-head").textContent).toBe(
-      "Choose a recording",
-    );
+  it("asks a phone only to choose, since nothing can be dropped there", () => {
+    expect(mount(storeAt(2), true).q(ref("dropHint")).hidden).toBe(true);
     mounted?.dispose();
-    expect(mount(storeAt(2)).q(".drop-head").textContent).toBe(
-      "Drop a recording here",
-    );
+    expect(mount(storeAt(2)).q(ref("dropHint")).hidden).toBe(false);
   });
 });
 
@@ -298,7 +539,7 @@ describe("words that hold on a phone and on a computer", () => {
     );
     expect(said()).toContain("Measuring how fast this device is...");
     root.querySelector<HTMLElement>('[data-ref="stopBtn"]')?.click();
-    expect(said()).toContain("finished stretches stay on this device.");
+    expect(said()).toContain("Nothing is finished yet.");
     expect(said()).not.toMatch(/on this computer|this computer is/);
   });
 
@@ -309,84 +550,6 @@ describe("words that hold on a phone and on a computer", () => {
     expect(q<HTMLInputElement>('[data-ref="fileInput"]').accept).toBe(
       ".zip,application/zip,application/x-zip-compressed",
     );
-  });
-});
-
-describe("keyboard focus across re-renders", () => {
-  it("keeps the focus on the print's controls after a decision, never on the body", () => {
-    const { root, store } = mount();
-    store.dispatch(A.trainingStarted());
-    finishCurrent(store, "poor");
-    for (let i = 0; i < 3; i++) finishCurrent(store, "good");
-    const print = printOf(root, 1);
-    const discard = print?.querySelector<HTMLButtonElement>(
-      '[data-act="discard"]',
-    );
-    expect(discard).toBeTruthy();
-    discard?.focus();
-    discard?.click();
-    expect(store.getState().windows[0]?.decision).toBe("discard");
-    expect(document.activeElement).not.toBe(document.body);
-    expect((document.activeElement as HTMLElement).dataset.act).toBe("undo");
-    (document.activeElement as HTMLElement).click();
-    expect(store.getState().windows[0]?.decision).toBeNull();
-    expect((document.activeElement as HTMLElement).dataset.act).toBe("again");
-  });
-
-  // Why: "Train again" was offered as the fix for every failure, also for
-  // causes a second try cannot change (a blocked library download, a
-  // broken photo); the print then offers only to keep or discard it.
-  it("offers Train again only when it can help", () => {
-    const { root, store } = mount(storeAt(2, "gpu"));
-    store.dispatch(A.trainingStarted());
-    const finish = (id: string, retryHelps?: false) =>
-      store.dispatch(
-        A.windowFinished({
-          id,
-          attempt: 1,
-          outcome: "failed",
-          metrics: null,
-          judgement: {
-            verdict: "poor",
-            reasons: ["the trainer stopped"],
-            say: "Training stopped: the library could not be downloaded.",
-            ...(retryHelps === undefined ? {} : { retryHelps }),
-          },
-          trainingS: 1,
-        }),
-      );
-    finish("w0", false);
-    finish("w1");
-    const acts = (n: number) =>
-      [...(printOf(root, n)?.querySelectorAll<HTMLElement>("[data-act]") ?? [])]
-        .map((b) => b.dataset.act)
-        .filter((a) => a !== "open");
-    expect(acts(1)).toEqual(["keep", "discard"]);
-    expect(acts(2)).toEqual(["again", "keep", "discard"]);
-    expect(printOf(root, 1)?.querySelector(".print-say")?.textContent).toBe(
-      "Training stopped: the library could not be downloaded.",
-    );
-  });
-
-  it("does not rebuild unchanged buttons, so a focused button survives a progress tick", () => {
-    const { root, store } = mount(storeAt(3));
-    store.dispatch(A.trainingStarted());
-    finishCurrent(store, "poor");
-    const again = printOf(root, 1)?.querySelector<HTMLButtonElement>(
-      '[data-act="again"]',
-    );
-    again?.focus();
-    store.dispatch(
-      A.progressed({
-        id: "w1",
-        attempt: 1,
-        fraction: 0.4,
-        secondsLeft: 9,
-        previewEveryS: 2,
-        stage: "training",
-      }),
-    );
-    expect(document.activeElement).toBe(again);
   });
 });
 
@@ -407,7 +570,7 @@ describe("the stop dialog", () => {
     q<HTMLButtonElement>('[data-ref="stopBtn"]').click();
     const text = () =>
       root.ownerDocument.querySelector('[data-ref="stopText"]')?.textContent;
-    expect(text()).toContain("Stretch 1 is 20 % done");
+    expect(text()).toContain("works on now is 20 % done");
     store.dispatch(
       A.progressed({
         id: "w0",
@@ -418,11 +581,13 @@ describe("the stop dialog", () => {
         stage: "training",
       }),
     );
-    expect(text()).toContain("Stretch 1 is 60 % done");
-    // Stretch 1 finishes while the dialog is open: the next one must not start,
-    // and Stop must not stop stretch 2.
+    expect(text()).toContain("works on now is 60 % done");
+    // The piece finishes while the dialog is open: the next one must not start,
+    // and Stop must not stop it.
     finishCurrent(store, "good");
-    expect(text()).toContain("Stretch 1 has just finished");
+    expect(text()).toBe(
+      "30 m are finished and stay on this device. The rest waits until you choose.",
+    );
     expect(store.getState().windows[1]?.status).toBe("waiting");
     q<HTMLButtonElement>('[data-act="stop"]').click();
     const s = store.getState();
@@ -432,7 +597,30 @@ describe("the stop dialog", () => {
     expect(q('[data-ref="veil"]').hidden).toBe(true);
   });
 
-  it("Keep training starts the held stretch", () => {
+  // Why: whoever stopped must see what is kept and be able to take it along.
+  it("leaves a card with what is kept, and Continue goes on", () => {
+    const { store, q } = mount(walkOf(3));
+    store.dispatch(A.trainingStarted());
+    finishCurrent(store);
+    store.dispatch(A.stopAsked());
+    store.dispatch(A.stopConfirmed({ id: "w1" }));
+    expect(q(ref("haltHead")).textContent).toBe("Stopped");
+    expect(q(ref("haltText")).textContent).toBe(
+      "The first 30 m are computed and kept. The recording is still loaded.",
+    );
+    q(ref("haltSave")).click();
+    expect(q(ref("saveContents")).textContent).toBe(
+      "The file holds 30 m of your 90 m walk.",
+    );
+    store.dispatch(A.saveSucceeded({ download: true }));
+    expect(q(ref("haltText")).textContent).toContain(
+      "Download started: they are in the file.",
+    );
+    q(ref("continueBtn")).click();
+    expect(store.getState().current).toBe("w1");
+  });
+
+  it("Keep going starts the held piece", () => {
     const { store, q } = mount();
     store.dispatch(A.trainingStarted());
     q<HTMLButtonElement>('[data-ref="stopBtn"]').click();
@@ -443,23 +631,7 @@ describe("the stop dialog", () => {
 });
 
 describe("the closer look", () => {
-  it("never opens a stretch that has not started, and skips them with Next", () => {
-    const { root, store, q } = mount(storeAt(5));
-    store.dispatch(A.trainingStarted());
-    finishCurrent(store, "good");
-    // Stretch 3 trains, 4 and 5 wait.
-    printOf(root, 4)?.querySelector<HTMLButtonElement>(".print-frame")?.click();
-    expect(q('[data-ref="veil"]').hidden).toBe(true);
-    printOf(root, 1)?.querySelector<HTMLButtonElement>(".print-frame")?.click();
-    expect(q('[data-ref="veil"]').hidden).toBe(false);
-    const word = () => q(".loupe-word").textContent;
-    expect(word()).toBe("Good");
-    q<HTMLButtonElement>('[data-act="next"]').click();
-    expect(word()).toBe("Still training");
-    expect(q<HTMLButtonElement>('[data-act="next"]').disabled).toBe(true);
-  });
-
-  /** A finished first stretch with a small look and a sharp copy kept,
+  /** A finished walk with a small look and a sharp copy kept,
    *  canvases that record what they draw, and a decode the test answers. */
   function finishedWithSharpCopy() {
     const painted: unknown[] = [];
@@ -474,16 +646,14 @@ describe("the closer look", () => {
           answer = resolve;
         }),
     );
-    const h = mount(storeAt(2), false, decode);
+    const h = mount(storeAt(1), false, decode);
     h.store.dispatch(A.trainingStarted());
     finishCurrent(h.store, "good");
     const small = { width: 480, height: 360 } as unknown as CanvasImageSource;
     const blob = new Blob(["jpeg"]);
     h.controller.sides.previews.set("w0", small);
     h.controller.sides.sharpLooks.set("w0", blob);
-    printOf(h.root, 1)
-      ?.querySelector<HTMLButtonElement>(".print-frame")
-      ?.click();
+    h.q(ref("frame")).click();
     const sharp = { close: vi.fn() };
     const land = async () => {
       answer(sharp as unknown as CanvasImageSource);
@@ -519,43 +689,46 @@ describe("the closer look", () => {
     vi.restoreAllMocks();
   });
 
-  // Why: Next moves the loupe to another stretch; the copy decoded for
-  // the first one is no longer shown and must not hold its pixels.
-  it("lets the sharp copy go when Next moves to another stretch", async () => {
-    const h = finishedWithSharpCopy();
-    await h.land();
-    expect(h.sharp.close).not.toHaveBeenCalled();
-    h.q<HTMLButtonElement>('[data-act="next"]').click();
-    expect(h.q(".loupe-word").textContent).toBe("Still training");
-    expect(h.sharp.close).toHaveBeenCalledTimes(1);
-  });
-
-  it("names a stretch queued to train again Waiting, never Still training", () => {
-    const store = storeAt(2);
+  it("tells the walk's numbers, and the newest look while it is made", () => {
+    const store = walkOf(2);
+    const { q } = mount(store);
     store.dispatch(A.trainingStarted());
-    finishCurrent(store, "poor");
-    store.dispatch(A.trainAgainAsked({ id: "w0" }));
-    const w0 = store.getState().windows[0];
-    expect(w0?.status).toBe("queued");
-    expect(w0 && loupeWord(w0)).toBe("Waiting");
+    q(ref("frame")).click();
+    expect(q(".loupe-word").textContent).toBe("Still being made");
+    finishCurrent(store, "weak");
+    finishCurrent(store, "weak");
+    expect(q(".loupe-word").textContent).toBe("Weak");
+    expect(q(".numbers").textContent).toContain(
+      "Sharpness between them18.0 dB",
+    );
+    expect(q(".numbers").textContent).toContain("Photos used10");
   });
 });
 
 describe("bar texts", () => {
+  const at = (store: ReturnType<typeof storeAt>, bytes = 0) =>
+    barTexts(store.getState(), bytes);
+
   it("measures before it estimates, and estimates in minutes or hours", () => {
-    const store = storeAt(2);
+    const store = storeAt(2, "gpu");
     store.dispatch(A.trainingStarted());
-    store.dispatch(
-      A.progressed({
-        id: "w0",
-        attempt: 1,
-        fraction: 0.01,
-        secondsLeft: null,
-        previewEveryS: null,
-        stage: "training",
-      }),
-    );
-    expect(barText(store.getState())?.[1]).toContain("Measuring how fast");
+    expect(at(store)).toEqual(["Making your splat", "Loading the trainer..."]);
+    const progress = (secondsLeft: number | null) =>
+      store.dispatch(
+        A.progressed({
+          id: "w0",
+          attempt: 1,
+          fraction: 0.5,
+          secondsLeft,
+          previewEveryS: null,
+          stage: "training",
+        }),
+      );
+    progress(null);
+    expect(at(store)?.[1]).toBe("Measuring how fast this device is...");
+    // 120 s of this piece and 240 s of the next.
+    progress(120);
+    expect(at(store)?.[1]).toBe("About 6 min left");
     expect(minutesText(10 * 60)).toBe("about 10 min");
     expect(minutesText(3 * 3600)).toBe("about 3 hours");
     expect(minutesText(5)).toBe("about 1 min");
@@ -569,56 +742,33 @@ describe("bar texts", () => {
     expect(minutesText(-5)).toBe("");
   });
 
-  it("counts one finished stretch in the singular", () => {
-    const store = storeAt(3);
-    store.dispatch(A.trainingStarted());
-    finishCurrent(store);
-    store.dispatch(A.stopAsked());
-    store.dispatch(A.stopConfirmed({ id: "w1" }));
-    expect(barText(store.getState())?.[0]).toBe(
-      "Stopped. 1 of 3 stretches is finished and kept while this page stays open.",
-    );
-  });
-
-  it("names a save made while stopped", () => {
-    // Why: after "Save the finished ones" the stopped bar read exactly
-    // as before, so nothing said the save had worked.
-    const store = storeAt(3);
-    store.dispatch(A.trainingStarted());
-    finishCurrent(store);
-    store.dispatch(A.stopAsked());
-    store.dispatch(A.stopConfirmed({ id: "w1" }));
-    store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 1 }));
-    expect(barText(store.getState())?.[1]).toBe(
-      "Saved: 1 stretch is in the file. Continue starts at stretch 2.",
-    );
-  });
-
   // Why: a browser without a save dialog only takes the download; whether it
   // was kept no page hears, so "Saved" would claim what nobody knows.
-  it("says that a download was started where nothing says it was saved", () => {
-    const store = storeAt(2);
+  it("names the file and its size, and a download where nothing says it was saved", () => {
+    const store = storeAt(1, "gpu");
     store.dispatch(A.trainingStarted());
     finishCurrent(store);
-    store.dispatch(A.stopAsked());
-    store.dispatch(A.stopConfirmed({ id: "w1" }));
-    store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 1, download: true }));
-    expect(barText(store.getState())?.[1]).toContain(
-      "Download started: 1 stretch is in the file.",
-    );
-    store.dispatch(A.continued());
+    expect(at(store, 41.6e6)).toEqual([
+      "One file, about 42 MB",
+      "Not saved yet. It is lost when the page closes.",
+    ]);
+    expect(at(store, 5000)?.[0]).toBe("One file, under 1 MB");
+    store.dispatch(A.saveSucceeded({ download: true }));
+    expect(at(store)?.[0]).toBe("Download started");
+    store.dispatch(A.saveSucceeded({}));
+    expect(at(store)?.[0]).toBe("Saved");
+  });
+
+  it("fills over the whole walk", () => {
+    const store = walkOf(4);
+    const { q } = mount(store);
+    store.dispatch(A.trainingStarted());
     finishCurrent(store);
-    store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 2, download: true }));
-    expect(barText(store.getState())?.[0]).toBe(
-      "Download started. 2 stretches are in the file.",
-    );
-    // The next save, into a picked file, says "Saved" again.
-    store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 2 }));
-    expect(barText(store.getState())?.[0]).toMatch(/^Saved\. /);
+    expect(q(`${ref("track")} span`).style.width).toBe("25%");
+    finishCurrent(store);
+    finishCurrent(store);
+    finishCurrent(store);
+    expect(q(ref("track")).hidden).toBe(true);
   });
 });
 
@@ -814,103 +964,67 @@ describe("reading a recording, as the page shows it", () => {
   });
 });
 
-describe("what each print says while its stretch runs", () => {
-  const progress = (
-    store: ReturnType<typeof storeAt>,
-    p: Partial<TrainProgress> & Pick<TrainProgress, "stage">,
-  ) =>
-    store.dispatch(
-      A.progressed({
-        id: "w0",
-        attempt: 1,
-        fraction: 0,
-        secondsLeft: null,
-        previewEveryS: null,
-        ...p,
-      }),
-    );
-
+describe("the picture while the walk is computed", () => {
   // Why: after "Make the splat" the trainer loads and the graphics card is
-  // prepared before the first step; the print and the bar say so at once.
-  // Each print then carries its own stage, percent and time left, not
-  // only the bar at the bottom.
-  it("names the stage, the percent and the time left on its own print", () => {
-    const store = storeAt(3, "gpu");
-    const { root } = mount(store);
+  // prepared before the first step; the picture says so at once.
+  it("names what is done, and shows the newest look of the piece in training", () => {
+    const painted: unknown[] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillRect() {},
+      drawImage: (p: unknown) => painted.push(p),
+    } as unknown as CanvasRenderingContext2D);
+    const store = walkOf(2);
+    const { q, controller } = mount(store);
+    const live = () => q(ref("live")).textContent;
+    const stage = (stage: TrainProgress["stage"]) =>
+      store.dispatch(
+        A.progressed({
+          id: store.getState().current ?? "",
+          attempt: 1,
+          fraction: 0.4,
+          secondsLeft: null,
+          previewEveryS: null,
+          stage,
+        }),
+      );
+    const look = (id: string) => {
+      const p = { id } as unknown as CanvasImageSource;
+      controller.sides.previews.set(id, p);
+      store.dispatch(A.previewed({ id, attempt: 1 }));
+      return p;
+    };
     store.dispatch(A.trainingStarted());
-    const first = printOf(root, 1);
-    const live = () => first?.querySelector(".live-pct")?.textContent;
-    const next = () => first?.querySelector(".live-next")?.textContent;
     expect(live()).toBe("Loading the trainer");
-    expect(first?.dataset.stage).toBe("loading");
-    expect(barText(store.getState())?.[1]).toContain("Loading the trainer...");
-    expect(printOf(root, 2)?.querySelector(".print-empty")?.textContent).toBe(
-      "Waiting",
-    );
-    progress(store, { stage: "preparing" });
+    expect(q(ref("empty")).hidden).toBe(false);
+    stage("preparing");
     expect(live()).toBe("Preparing the graphics card");
-    expect(barText(store.getState())?.[1]).toContain(
-      "Preparing the graphics card...",
-    );
-    progress(store, {
-      stage: "training",
-      fraction: 0.42,
-      secondsLeft: 150,
-      previewEveryS: 15,
-    });
-    expect(live()).toBe("Training 42 %");
-    // The interval, not a countdown that stood still between reports.
-    expect(next()).toBe("about 3 min left, a new look about every 15 s");
-    progress(store, { stage: "checking", fraction: 0.9 });
+    stage("training");
+    expect(live()).toBe("Computing the picture");
+    const first = look("w0");
+    expect(painted.at(-1)).toBe(first);
+    expect(q(ref("empty")).hidden).toBe(true);
+    stage("checking");
     expect(live()).toBe("Checking the result");
-    expect(next()).toBe("");
-    finishCurrent(store);
-    expect(first?.dataset.status).toBe("done");
-    expect(first?.dataset.stage).toBeUndefined();
-    expect(first?.querySelector(".print-mark")?.textContent).toBe("Good");
-    expect(printOf(root, 2)?.querySelector(".live-pct")?.textContent).toBe(
-      "Loading the trainer",
-    );
+    finishCurrent(store, "weak");
+    // Until the next piece has a look, the last one stays.
+    expect(painted.at(-1)).toBe(first);
+    const second = look("w1");
+    expect(painted.at(-1)).toBe(second);
+    finishCurrent(store, "good");
+    // Then the best one: 23 dB against 18.
+    expect(painted.at(-1)).toBe(second);
+    expect(painted).toHaveLength(2);
   });
 
-  // Why: a trainer that fails while loading must end the print in words,
-  // never leave it saying "Loading the trainer".
-  it("ends a failed start in words on its print", () => {
-    const store = storeAt(2, "gpu");
-    const { root } = mount(store);
-    store.dispatch(A.trainingStarted());
-    store.dispatch(
-      A.windowFinished({
-        id: "w0",
-        attempt: 1,
-        outcome: "failed",
-        metrics: null,
-        judgement: {
-          verdict: "poor",
-          reasons: ["the trainer stopped"],
-          say: "Training stopped with an error.",
-        },
-        trainingS: 0,
-      }),
-    );
-    const first = printOf(root, 1);
-    expect(first?.dataset.status).toBe("done");
-    expect(first?.querySelector(".print-say")?.textContent).toBe(
-      "Training stopped with an error.",
-    );
-  });
-
-  // Why: the practice trainer draws pictures; every print says so, so a
-  // practice run is never taken for a splat.
-  it("says on every print of a practice run that it shows a drawing", () => {
-    const { root } = mount(storeAt(3, "practice"));
-    const notes = [...root.querySelectorAll(".print")].map(
-      (p) => p.querySelector(".print-practice")?.textContent,
-    );
-    expect(notes).toEqual(Array(3).fill("Practice: a drawing, not a splat"));
+  // Why: the practice trainer draws pictures; a practice run must never be
+  // taken for a splat.
+  it("says in a practice run that it is a drawing", () => {
+    expect(mount(walkOf(1, "practice")).q(ref("practice")).hidden).toBe(false);
     mounted?.dispose();
-    const real = mount(storeAt(3, "gpu"));
-    expect(real.root.querySelectorAll(".print-practice")).toHaveLength(0);
+    const store = walkOf(1);
+    const real = mount(store);
+    store.dispatch(A.trainingStarted());
+    expect(real.q(ref("practice")).hidden).toBe(true);
   });
 });
 

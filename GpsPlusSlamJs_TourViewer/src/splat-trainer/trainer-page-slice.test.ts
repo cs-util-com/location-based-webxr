@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CENSUS,
+  failCurrent,
   finishCurrent,
   judged,
   plan,
@@ -17,12 +18,14 @@ import {
 } from "../test-support/splat-trainer-fixtures.js";
 import type { WindowJudgement } from "./trainer-adapter.js";
 import {
-  attemptTimeScale,
+  canTrainAgain,
+  isMissing,
+  needsDecision,
+  runFraction,
   secondsLeftInRun,
   trainerPageActions as A,
   trainerPageReducer,
   type TrainerPageState,
-  undecidedWindows,
   windowsInFile,
 } from "./trainer-page-slice.js";
 
@@ -239,9 +242,7 @@ describe("stopping and continuing", () => {
     store.dispatch(A.continued());
     s = store.getState();
     expect(s.current).toBe("w1");
-    expect(s.banner).toBe(
-      "Continued at stretch 2. The 1 finished stretch was kept.",
-    );
+    expect(s.windows[0]?.status).toBe("done");
   });
 
   it("does not stop a stretch the dialog was not opened for", () => {
@@ -280,80 +281,206 @@ describe("stopping and continuing", () => {
   });
 });
 
-describe("verdicts and decisions", () => {
-  function doneWith(verdicts: WindowJudgement["verdict"][]) {
-    const store = storeAt(verdicts.length);
+function doneWith(verdicts: WindowJudgement["verdict"][]) {
+  const store = storeAt(verdicts.length);
+  store.dispatch(A.trainingStarted());
+  for (const v of verdicts) finishCurrent(store, v);
+  return store;
+}
+
+const inFile = (s: TrainerPageState) => windowsInFile(s).map((w) => w.id);
+
+// Why: a phone that runs out of memory in one place would otherwise lose that
+// place for good, or, tried the same way again, lose it a second time.
+describe("a piece that fails", () => {
+  it.each(["failed", "gpu-lost", "deadline"] as const)(
+    "is tried once more at once, with less memory and the same time: %s",
+    (outcome) => {
+      const store = storeAt(3);
+      store.dispatch(A.trainingStarted());
+      finishCurrent(store);
+      failCurrent(store, { outcome });
+      expect(store.getState()).toMatchObject({ current: "w1", queue: ["w2"] });
+      expect(store.getState().windows[1]).toMatchObject({
+        status: "training",
+        attempt: 2,
+        lessMemory: true,
+        timeScale: 1,
+        progress: 0,
+      });
+      finishCurrent(store);
+      // The next piece gets all the memory again.
+      expect(store.getState().windows[2]).toMatchObject({
+        attempt: 1,
+        lessMemory: false,
+      });
+    },
+  );
+
+  it("is missing after the second time, and the rest is the splat", () => {
+    const store = storeAt(3);
     store.dispatch(A.trainingStarted());
-    for (const v of verdicts) finishCurrent(store, v);
+    finishCurrent(store);
+    failCurrent(store);
+    failCurrent(store);
+    expect(store.getState().current).toBe("w2");
+    finishCurrent(store);
+    const s = store.getState();
+    expect(s.phase).toBe("done");
+    expect(s.windows.map(isMissing)).toEqual([false, true, false]);
+    expect(s.windows[1]?.memoryRanOut).toBe(true);
+    expect(inFile(s)).toEqual(["w0", "w2"]);
+  });
+
+  // Why: "ran out of memory" must be the trainer's word, never a guess.
+  it("ran out of memory only when the trainer said so", () => {
+    const store = storeAt(1);
+    store.dispatch(A.trainingStarted());
+    failCurrent(store);
+    expect(store.getState().windows[0]?.memoryRanOut).toBe(true);
+    failCurrent(store, { judgement: judged("poor") });
+    expect(store.getState().windows[0]?.memoryRanOut).toBe(false);
+  });
+
+  it("is not tried again by itself for a cause no second try can change", () => {
+    const store = storeAt(2);
+    store.dispatch(A.trainingStarted());
+    failCurrent(store, {
+      judgement: { ...judged("poor"), retryHelps: false },
+    });
+    expect(store.getState()).toMatchObject({ current: "w1", queue: [] });
+    expect(store.getState().windows.map(isMissing)).toEqual([true, false]);
+  });
+
+  // Why: somebody who wants to stop must not find the phone at work again.
+  it("is not tried again after Stop, nor while the question is open", () => {
+    const store = storeAt(2);
+    store.dispatch(A.trainingStarted());
+    store.dispatch(A.stopAsked());
+    failCurrent(store);
+    expect(store.getState()).toMatchObject({ current: null, held: true });
+    store.dispatch(A.stopConfirmed({ id: "w0" }));
+    expect(store.getState()).toMatchObject({
+      phase: "stopped",
+      current: null,
+      queue: ["w0", "w1"],
+    });
+    store.dispatch(A.continued());
+    expect(store.getState().windows[0]).toMatchObject({
+      status: "training",
+      lessMemory: true,
+    });
+  });
+
+  it("goes on with the second try when the stop question is put away", () => {
+    const store = storeAt(2);
+    store.dispatch(A.trainingStarted());
+    store.dispatch(A.stopAsked());
+    failCurrent(store);
+    store.dispatch(A.stopDismissed());
+    expect(store.getState().current).toBe("w0");
+  });
+});
+
+describe("trying the missing part again", () => {
+  function withGap() {
+    const store = storeAt(3);
+    store.dispatch(A.trainingStarted());
+    finishCurrent(store);
+    failCurrent(store);
+    failCurrent(store);
+    finishCurrent(store);
     return store;
   }
 
-  it("leaves an undecided poor stretch out of the file", () => {
-    const store = doneWith(["good", "poor", "weak"]);
-    expect(undecidedWindows(store.getState()).map((w) => w.id)).toEqual(["w1"]);
-    expect(windowsInFile(store.getState()).map((w) => w.id)).toEqual([
-      "w0",
-      "w2",
-    ]);
-    store.dispatch(A.decided({ id: "w1", decision: "keep" }));
-    expect(windowsInFile(store.getState()).map((w) => w.id)).toEqual([
-      "w0",
-      "w1",
-      "w2",
-    ]);
-    store.dispatch(A.decided({ id: "w1", decision: "discard" }));
-    expect(windowsInFile(store.getState()).map((w) => w.id)).toEqual([
-      "w0",
-      "w2",
-    ]);
-    store.dispatch(A.decided({ id: "w1", decision: null }));
-    expect(undecidedWindows(store.getState())).toHaveLength(1);
-  });
-
-  it("only decides about poor stretches", () => {
-    const store = doneWith(["good", "weak"]);
-    store.dispatch(A.decided({ id: "w0", decision: "discard" }));
-    store.dispatch(A.decided({ id: "w1", decision: "discard" }));
-    expect(store.getState().windows.map((w) => w.decision)).toEqual([
-      null,
-      null,
-    ]);
-  });
-
-  it("trains a poor stretch again right away after the run, with the next attempt", () => {
-    const store = doneWith(["good", "poor"]);
-    store.dispatch(A.trainAgainAsked({ id: "w1" }));
+  it("trains it alone, with all the memory and twice the time, and keeps the rest", () => {
+    const store = withGap();
+    const [w0, , w2] = store.getState().windows;
+    store.dispatch(A.missingAsked());
     const s = store.getState();
-    expect(s.phase).toBe("training");
-    expect(s.current).toBe("w1");
-    expect(s.windows[1]?.attempt).toBe(2);
-    expect(s.banner).toBe("Training stretch 2 again, with twice the time.");
+    expect(s).toMatchObject({ phase: "training", current: "w1", queue: [] });
+    expect(s.windows[1]).toMatchObject({
+      attempt: 3,
+      lessMemory: false,
+      timeScale: 2,
+    });
+    expect([s.windows[0], s.windows[2]]).toEqual([w0, w2]);
+    expect(runFraction(s)).toBe(0);
+    finishCurrent(store);
+    expect(inFile(store.getState())).toEqual(["w0", "w1", "w2"]);
   });
 
-  it("queues a retry behind the others during a run", () => {
-    const store = storeAt(3);
+  it("does nothing where nothing is missing", () => {
+    const store = doneWith(["good"]);
+    const before = store.getState();
+    store.dispatch(A.missingAsked());
+    expect(store.getState()).toBe(before);
+  });
+
+  // Why: with no splat at all there is nothing to lose, and a page that only
+  // offers the same again would be a dead end.
+  it("is offered beside another recording when there is no splat at all", () => {
+    const store = storeAt(1);
     store.dispatch(A.trainingStarted());
-    finishCurrent(store, "poor");
-    store.dispatch(A.trainAgainAsked({ id: "w0" }));
-    const s = store.getState();
-    expect(s.queue).toEqual(["w2", "w0"]);
-    expect(s.windows[0]?.status).toBe("queued");
-  });
-
-  // Why: a weak stretch is offered a sharper version, which keeps the one it
-  // has; training it again would throw that one away first.
-  it("lets a poor stretch train again any number of times, a weak one never", () => {
-    const store = doneWith(["weak"]);
-    store.dispatch(A.trainAgainAsked({ id: "w0" }));
+    failCurrent(store);
+    failCurrent(store);
     expect(store.getState().phase).toBe("done");
-    const poor = doneWith(["poor"]);
-    poor.dispatch(A.trainAgainAsked({ id: "w0" }));
-    finishCurrent(poor, "poor");
-    poor.dispatch(A.trainAgainAsked({ id: "w0" }));
-    expect(poor.getState().windows[0]?.attempt).toBe(3);
+    store.dispatch(A.missingAsked());
+    expect(store.getState().current).toBe("w0");
+    failCurrent(store);
+    failCurrent(store);
+    store.dispatch(A.anotherRecordingChosen());
+    expect(store.getState().phase).toBe("start");
+    const made = withGap();
+    made.dispatch(A.anotherRecordingChosen());
+    expect(made.getState().phase).toBe("done");
+  });
+});
+
+describe("a walk that is not good enough", () => {
+  it("is trained again only after a yes, its poor pieces alone, with twice the time", () => {
+    const store = doneWith(["poor", "weak", "poor"]);
+    expect(canTrainAgain(store.getState())).toBe(true);
+    const before = store.getState();
+    store.dispatch(A.trainAgainConfirmed());
+    expect(store.getState()).toBe(before);
+    store.dispatch(A.trainAgainAsked());
+    expect(store.getState().windows).toBe(before.windows);
+    store.dispatch(A.trainAgainDismissed());
+    store.dispatch(A.trainAgainConfirmed());
+    expect(store.getState().windows).toBe(before.windows);
+    store.dispatch(A.trainAgainAsked());
+    store.dispatch(A.trainAgainConfirmed());
+    const s = store.getState();
+    expect(s).toMatchObject({ current: "w0", queue: ["w2"], askAgain: false });
+    expect(s.windows.map((w) => w.timeScale)).toEqual([2, 1, 2]);
+    expect(s.windows[1]).toBe(before.windows[1]);
   });
 
-  it("marks a run saved while stopped unsaved again when a stretch finishes", () => {
+  // Why: one blurred corner must not hold up a walk that is fine.
+  it("is not one with a poor piece in it: that goes into the file", () => {
+    const store = doneWith(["good", "poor", "good"]);
+    const s = store.getState();
+    expect(needsDecision(s)).toBe(false);
+    expect(canTrainAgain(s)).toBe(false);
+    expect(inFile(s)).toEqual(["w0", "w1", "w2"]);
+  });
+
+  it("can be kept all the same", () => {
+    const store = doneWith(["poor"]);
+    expect(needsDecision(store.getState())).toBe(true);
+    store.dispatch(A.poorKept());
+    expect(store.getState().windows[0]?.decision).toBe("keep");
+    expect(needsDecision(store.getState())).toBe(false);
+    expect(canTrainAgain(store.getState())).toBe(true);
+    const good = doneWith(["good"]);
+    good.dispatch(A.poorKept());
+    expect(good.getState().windows[0]?.decision).toBeNull();
+  });
+});
+
+describe("what is saved", () => {
+  it("is unsaved again when a stretch finishes after a save", () => {
     // Why: a save while stopped wrote the finished stretches; one that
     // finishes after Continue is not in that file, so "Saved" would hide
     // a stretch that a closed page loses.
@@ -363,74 +490,64 @@ describe("verdicts and decisions", () => {
     store.dispatch(A.stopAsked());
     store.dispatch(A.stopConfirmed({ id: "w1" }));
     store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 1 }));
+    store.dispatch(A.saveSucceeded({}));
     store.dispatch(A.continued());
+    failCurrent(store);
+    expect(store.getState().save.status).toBe("saved");
     finishCurrent(store);
     expect(store.getState().save.status).toBe("idle");
-  });
-
-  it("marks a saved run unsaved again after a change", () => {
-    const store = doneWith(["poor"]);
-    store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 0 }));
-    store.dispatch(A.decided({ id: "w0", decision: "keep" }));
-    expect(store.getState().save.status).toBe("idle");
-    expect(store.getState().save.savedCount).toBe(0);
   });
 });
 
-describe("secondsLeftInRun", () => {
-  it("is null until the trainer measured, then adds the queue at the average pace", () => {
+describe("how far the run is", () => {
+  const progress = (
+    store: ReturnType<typeof storeAt>,
+    fraction: number,
+    secondsLeft: number | null,
+  ) => {
+    const cur = store.getState().windows.find((w) => w.status === "training");
+    store.dispatch(
+      A.progressed({
+        id: cur?.id ?? "",
+        attempt: cur?.attempt ?? 0,
+        fraction,
+        secondsLeft,
+        previewEveryS: null,
+        stage: "training",
+      }),
+    );
+  };
+
+  // Why: one bar over the whole walk; one per piece would start over again
+  // and again.
+  it("counts over all its pieces, and a missing one as done", () => {
+    const store = storeAt(4);
+    expect(runFraction(store.getState())).toBe(0);
+    store.dispatch(A.trainingStarted());
+    progress(store, 0.5, null);
+    expect(runFraction(store.getState())).toBeCloseTo(1 / 8);
+    finishCurrent(store);
+    failCurrent(store);
+    failCurrent(store);
+    progress(store, 0.5, null);
+    expect(runFraction(store.getState())).toBeCloseTo(5 / 8);
+  });
+
+  it("is told in time once the trainer measured, the waiting pieces at the average", () => {
     const store = storeAt(3);
     store.dispatch(A.trainingStarted());
     expect(secondsLeftInRun(store.getState())).toBeNull();
+    progress(store, 0.5, 30);
+    // This piece takes 60 s, so do the two that wait.
+    expect(secondsLeftInRun(store.getState())).toBe(150);
     finishCurrent(store);
-    store.dispatch(
-      A.progressed({
-        id: "w1",
-        attempt: 1,
-        fraction: 0.5,
-        secondsLeft: 30,
-        previewEveryS: 3,
-        stage: "training",
-      }),
-    );
-    // 30 s of stretch 2, then stretch 3 at the 60 s stretch 1 took.
-    expect(secondsLeftInRun(store.getState())).toBe(90);
-  });
-
-  it("scales retries by the same doubling the trainer is given", () => {
-    // Why: the trainer runs attempt n with 2^(n-1) times the time; an
-    // estimate that scaled by n was wrong from the third attempt on.
-    expect([1, 2, 3, 4].map(attemptTimeScale)).toEqual([1, 2, 4, 8]);
-    const store = storeAt(3);
-    store.dispatch(A.trainingStarted());
+    progress(store, 0.5, 40);
+    // 40 s of piece 2, then piece 3 at the 60 s piece 1 took.
+    expect(secondsLeftInRun(store.getState())).toBe(100);
     finishCurrent(store);
-    store.dispatch(
-      A.progressed({
-        id: "w1",
-        attempt: 1,
-        fraction: 0.5,
-        secondsLeft: 30,
-        previewEveryS: 3,
-        stage: "training",
-      }),
-    );
-    const s = store.getState();
-    const [w0, w1, w2] = s.windows;
-    if (w0 === undefined || w1 === undefined || w2 === undefined)
-      throw new Error("three stretches");
-    // Stretch 1 took 120 s on its third attempt (30 s per unit of time);
-    // stretch 3 waits for its third attempt too: 4 units.
-    const at: TrainerPageState = {
-      ...s,
-      windows: [
-        { ...w0, attempt: 3, trainingS: 120 },
-        w1,
-        { ...w2, attempt: 3 },
-      ],
-    };
-    expect(secondsLeftInRun(at)).toBe(30 + 30 * 4);
+    // The last piece needs nobody else's time.
+    progress(store, 0.01, 55);
+    expect(secondsLeftInRun(store.getState())).toBe(55);
   });
 
   it("is null or a finite number, also at the end of a stretch", () => {

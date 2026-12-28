@@ -64,15 +64,13 @@ describe("trainer-page.css", () => {
     for (const k of keyframes) expect(k.startsWith("splat-")).toBe(true);
   });
 
-  // Why: on a phone the page runs in 412 px, where one row for
-  // the strip, the words and the buttons pushed the buttons off the screen.
-  it("lets the bar and its buttons wrap in a narrow window", () => {
-    const narrow = css.slice(css.indexOf("@media (max-width: 700px)"));
+  // Why: on a phone the page runs in 412 px, where one row for the progress,
+  // the words and the buttons pushed the buttons off the screen.
+  it("lets the bar wrap, with the progress in a row of its own", () => {
     const rule = (selector: string): string =>
-      new RegExp(`\\n\\s*${selector} \\{([^}]*)\\}`).exec(narrow)?.[1] ?? "";
+      new RegExp(`\\n\\s*${selector} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
     expect(rule("\\.bar")).toContain("flex-wrap: wrap");
-    expect(rule("\\.bar-actions")).toContain("flex-wrap: wrap");
-    expect(rule("\\.bar-strip")).toContain("flex: 1 1 100%");
+    expect(rule("\\.bar-track")).toContain("flex: 1 1 100%");
   });
 
   it("finds an unscoped rule (the check itself)", () => {

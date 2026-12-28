@@ -35,13 +35,17 @@ export interface SharperVersion extends VersionResult {
   readonly why: string | null;
   /** True when another run may end better than the one that failed. */
   readonly retryHelps: boolean;
-  /** The version the person chose; null while they have not. */
+  /** This is its second try, with less memory. */
+  readonly lessMemory: boolean;
+  /** The version the person chose for the whole walk; null while they have
+   *  not. */
   readonly choice: VersionName | null;
 }
 
 /** What the rules read of a stretch. */
 export interface TwoVersions extends VersionResult {
   readonly status: string;
+  readonly outcome: TrainOutcome | null;
   /** How long the first version took; null when nothing measured it. */
   readonly timing: TrainTiming | null;
   /** How many times the first version's steps a sharper one trains. */
@@ -60,16 +64,21 @@ export const askedVersion = (): SharperVersion => ({
   trainingS: null,
   why: null,
   retryHelps: false,
+  lessMemory: false,
   choice: null,
 });
 
-/** A finished stretch that did not come out poor is offered one sharper
- *  version, when that has more steps than the first, and another try when
- *  the first try failed for a cause that can pass. */
+/** The first version is there: trained to its end. A run that failed, or was
+ *  cut off by its time limit, is over too and left nothing. */
+export const isFinished = (
+  w: Pick<TwoVersions, "status" | "outcome">,
+): boolean => w.status === "done" && w.outcome === "finished";
+
+/** A finished stretch can have one sharper version, when that has more steps
+ *  than the first, and another try when the first try failed for a cause that
+ *  can pass. */
 export const canSharpen = (w: TwoVersions): boolean =>
-  w.status === "done" &&
-  w.judgement !== null &&
-  w.judgement.verdict !== "poor" &&
+  isFinished(w) &&
   (w.sharper === null ||
     (w.sharper.status === "failed" && w.sharper.retryHelps)) &&
   w.stepGain > 1;
