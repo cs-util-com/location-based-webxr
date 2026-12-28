@@ -525,8 +525,9 @@ function bestRoof(
 /**
  * Which outer walls stand vertical, best first: the shared ones if a run
  * with them is sound (else none), and before them, if the house wants
- * gables and a run with them is sound too, the same plus the chosen gable
- * ends. Empty when no run at all is sound.
+ * gables, the same plus the chosen gable ends. Empty when no run at all is
+ * sound. WHETHER THE GABLED ONE IS SOUND `fitRoof` finds out: a run is dear,
+ * and nearly all are.
  */
 function verticalWalls(
   rings: Rings,
@@ -550,9 +551,7 @@ function verticalWalls(
   const ends = chooseGableEnds(wingEnds(roof), rings[0] ?? [], shared, params);
   if (ends.size === 0) return [plain];
   const withEnds = new Set([...zero, ...ends]);
-  return runSkeleton(rings, withEnds) === undefined
-    ? [plain]
-    : [{ zero: withEnds, style: "gable" }, plain];
+  return [{ zero: withEnds, style: "gable" }, plain];
 }
 
 /**
