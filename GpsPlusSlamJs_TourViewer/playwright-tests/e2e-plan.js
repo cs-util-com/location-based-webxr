@@ -317,6 +317,7 @@ const IN_THE_AR_SHEET = {
     "inspector-write-rules.ts",
     "look-only.ts",
     "model-edits.ts",
+    "new-pin.ts",
     "picture-viewpoint.ts",
     "story-step-edits.ts",
     "story-steps.ts",
