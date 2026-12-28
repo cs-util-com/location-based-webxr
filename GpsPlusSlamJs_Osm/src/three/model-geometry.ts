@@ -23,11 +23,12 @@ export function modelGeometry(
   colour: number,
 ): THREE.BufferGeometry {
   const colours = new Float32Array(mesh.positions.length);
+  const paint = mesh.colours ?? new Float32Array(colours.length).fill(1);
   const vertex = new THREE.Color();
   for (let i = 0; i < colours.length; i += 3) {
-    const r = mesh.colours?.[i] ?? 1;
-    const g = mesh.colours?.[i + 1] ?? 1;
-    const b = mesh.colours?.[i + 2] ?? 1;
+    const r = paint[i]!;
+    const g = paint[i + 1]!;
+    const b = paint[i + 2]!;
     // White is the builder's mark for "not painted". Paint is an sRGB code,
     // which three does not convert in a vertex attribute.
     if (r === 1 && g === 1 && b === 1) vertex.setHex(colour);

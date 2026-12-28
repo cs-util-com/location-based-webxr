@@ -132,18 +132,17 @@ function nearestTo(items: readonly FacingItem[]) {
       const found = vectorToSegment(items[i]!.position, a, b);
       if (found.d <= (best[i]?.d ?? FACING_REACH_M)) best[i] = found;
     };
-    for (const line of lines) {
-      for (let s = 1; s < line.length; s++) {
-        const a = line[s - 1]!;
-        const b = line[s]!;
-        const x1 = cellOf(Math.max(a.x, b.x));
-        const y1 = cellOf(Math.max(a.y, b.y));
-        for (let x = cellOf(Math.min(a.x, b.x)); x <= x1; x++) {
-          for (let y = cellOf(Math.min(a.y, b.y)); y <= y1; y++) {
-            for (const i of cells.get(keyOf(x, y)) ?? []) offer(a, b, i);
-          }
+    const visit = (a: EnuPoint, b: EnuPoint) => {
+      const x1 = cellOf(Math.max(a.x, b.x));
+      const y1 = cellOf(Math.max(a.y, b.y));
+      for (let x = cellOf(Math.min(a.x, b.x)); x <= x1; x++) {
+        for (let y = cellOf(Math.min(a.y, b.y)); y <= y1; y++) {
+          for (const i of cells.get(keyOf(x, y)) ?? []) offer(a, b, i);
         }
       }
+    };
+    for (const line of lines) {
+      for (let s = 1; s < line.length; s++) visit(line[s - 1]!, line[s]!);
     }
     return best.map((n) => (n !== undefined && n.d >= minM ? n : undefined));
   };

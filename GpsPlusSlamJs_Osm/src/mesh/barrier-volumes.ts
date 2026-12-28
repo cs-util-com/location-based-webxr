@@ -159,6 +159,25 @@ function extrudeLine(
   return meshes;
 }
 
+/** The basin of a fountain area; none when its rings enclose nothing. */
+function basinVolumes(
+  feature: OsmFeature,
+  lines: readonly (readonly LatLng[])[],
+  frame: EnuFrame,
+  groundAt: (position: LatLng) => number,
+): BarrierVolume[] {
+  const dimensions = resolveBarrier(feature.tags);
+  const basin = fountainBasin(
+    lines.map((line) => line.map((p) => frame.toEnu(p))),
+    dimensions,
+    (point) => finiteOrZero(groundAt(frame.toLatLng(point))),
+  );
+  if (basin === undefined) return [];
+  return [
+    { feature: featureKey(feature), heightM: dimensions.heightM, ...basin },
+  ];
+}
+
 /**
  * Extrudes every solid barrier in `features` into a volume.
  *
@@ -192,17 +211,7 @@ export function buildBarriers(
     const carried = options.heightFor?.(feature);
     const groundAt = carried ?? options.groundHeightM ?? (() => 0);
     if (isFountainArea(feature)) {
-      const basin = fountainBasin(
-        lines.map((line) => line.map((p) => frame.toEnu(p))),
-        dimensions,
-        (point) => finiteOrZero(groundAt(frame.toLatLng(point))),
-      );
-      if (basin === undefined) continue;
-      volumes.push({
-        feature: featureKey(feature),
-        heightM: dimensions.heightM,
-        ...basin,
-      });
+      volumes.push(...basinVolumes(feature, lines, frame, groundAt));
       continue;
     }
     // On a bridge there is no slope beside the wall to hold.
