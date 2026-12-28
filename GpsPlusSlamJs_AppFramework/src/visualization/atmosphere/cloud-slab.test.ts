@@ -41,7 +41,9 @@ import {
   setCloudSlabAerial,
   setCloudSlabReach,
   setCloudSlabSceneDepth,
+  setCloudSlabSoftLight,
   setCloudSlabSteps,
+  type CloudSlabMarchInput,
   type Vec3,
 } from './cloud-slab.js';
 import { ATMOSPHERE_CLOUD_GLSL } from './atmosphere-glsl.js';
@@ -68,6 +70,7 @@ import {
   cloudTopRadiance,
 } from './cloud-sheet.js';
 import { cloudColumnOpticalDepth } from './cloud-column.js';
+import { CLOUD_SOFT_LIGHT, CLOUD_SOFT_LIGHT_GLSL } from './cloud-soft-light.js';
 import { cloudForwardPhase, cloudForwardPhaseOf } from './cloud-sun.js';
 import { mulberry32 } from '../../test-utils/elevation-offset-scenarios.js';
 
@@ -823,7 +826,7 @@ describe('CLOUD_SLAB_FRAGMENT_GLSL', () => {
       'float fa = da >= 0.0 ? 0.0 : da / (da - db);',
       'float fb = db >= 0.0 ? 1.0 : da / (da - db);',
       'abs(atmSlabCumulative(h1) - atmSlabCumulative(h0)) / abs(dir.y)',
-      '(top - under) * atmSlabInStepLight(tau, sunA, sunB)',
+      '(over - under) * atmSlabInStepLight(tau, sunA, sunB)',
       'ta = tb;',
       'na = nb;',
     ]) {
@@ -1931,6 +1934,105 @@ describe("the slab's aerial strength (setCloudSlabAerial)", () => {
       expect(() => cloudSlabMarch({ ...input, aerial: bad })).toThrow(
         RangeError
       );
+    }
+  });
+});
+
+// WHY: the globe mixes this slab with its spherical shell over a band of
+// heights, and both take the soft light; a slab that lit its clouds by the
+// flat top's law again would step in brightness on every descent.
+describe('the soft light on the slab', () => {
+  const low = {
+    sunTransmittance: [1, 1, 1] as Vec3,
+    zenith: [0, 0, 0] as Vec3,
+  };
+  const at = (sunY: number, over: Partial<CloudSlabMarchInput> = {}) => {
+    const sunDir: Vec3 = [Math.sqrt(1 - sunY * sunY), sunY, 0];
+    const march = (soft: boolean) =>
+      cloudSlabMarch({
+        camera: [0, 6000, 0],
+        dir: [0, -1, 0],
+        steps: 8,
+        sample: () => 0.9,
+        threshold: 0.4,
+        ...over,
+        light: { ...low, sunDir, soft },
+      });
+    return { soft: march(true), plain: march(false) };
+  };
+
+  it('keeps a closed cover bright at a low sun, where a flat top goes dull', () => {
+    const { soft, plain } = at(0.1);
+    expect(soft.colour[0]).toBeGreaterThan(2 * plain.colour[0]);
+    // At noon the two are of one order: the look is about the low sun.
+    const noon = at(0.95);
+    expect(noon.soft.colour[0] / noon.plain.colour[0]).toBeGreaterThan(0.5);
+    expect(noon.soft.colour[0] / noon.plain.colour[0]).toBeLessThan(1.5);
+  });
+
+  it('changes the light alone, never what is drawn', () => {
+    const { soft, plain } = at(0.3);
+    expect(soft.alpha).toBe(plain.alpha);
+    expect(soft.opacity).toBe(plain.opacity);
+    expect(soft.stepsTaken).toBe(plain.stepsTaken);
+  });
+
+  it('shades a cloud whose neighbour toward the sun stands higher', () => {
+    // A thin cloud under the camera; toward the sun (+x) a tall one.
+    const beside = (tall: number) =>
+      at(0.15, { sample: (x) => (x > 300 ? tall : 0.45) }).soft.colour[0];
+    expect(beside(0.9)).toBeLessThan(0.9 * beside(0.1));
+  });
+
+  // WHY (cost): the reads toward the sun are made where a ray enters a cloud,
+  // at most `entries` times, not at every step of the march.
+  it('reads at most its few columns more than the plain light', () => {
+    const count = (soft: boolean) => {
+      let reads = 0;
+      cloudSlabMarch({
+        camera: [0, 3000, 0],
+        dir: [0.98, -0.2, 0],
+        steps: 8,
+        sample: (x) => {
+          reads += 1;
+          return Math.sin(x / 150) > 0 ? 0.6 : 0.2;
+        },
+        threshold: 0.5,
+        light: { ...low, sunDir: [0.8, 0.6, 0], soft },
+      });
+      return reads;
+    };
+    const more = count(true) - count(false);
+    expect(more).toBeGreaterThan(0);
+    expect(more).toBeLessThanOrEqual(
+      CLOUD_SOFT_LIGHT.entries * (CLOUD_SOFT_LIGHT.sunReads + 1)
+    );
+  });
+
+  it('is the mesh default, a uniform and no new program', () => {
+    const slab = createCloudSlab({});
+    const m = slab.material as THREE.ShaderMaterial;
+    const { version } = m;
+    expect(m.uniforms['atmSlabSoft']!.value).toBe(1);
+    setCloudSlabSoftLight(slab, false);
+    expect(m.uniforms['atmSlabSoft']!.value).toBe(0);
+    setCloudSlabSoftLight(slab, true);
+    expect(m.uniforms['atmSlabSoft']!.value).toBe(1);
+    expect(m.version).toBe(version);
+  });
+
+  // WHY: the tests above run the TypeScript twin; the shader's own entry
+  // rule, its light and its column are pinned here.
+  it('is the shader light too: entered like the twin, from the shared chunk', () => {
+    expect(CLOUD_SLAB_FRAGMENT_GLSL).toContain(CLOUD_SOFT_LIGHT_GLSL);
+    for (const line of [
+      'if (entries == 0 || (fa > 0.0 && entries < ATM_SOFT_ENTRIES)) {',
+      'side = atmSoftSunDepth(lit, atmSunDirection, h0, atmSunDirection.y, deck, 1.0, t0 * atmSlabPixelAngle * 0.001, threshold);',
+      'hollow = atmSoftHollow(lit, dir, mix(ra, rb, fa), 1.0, 1.0, threshold);',
+      'atmSoftLit(softSun, softSky, side, column, atmSunDirection.y, cosToSun, hollow, over, under);',
+      '(over - under) * atmSlabInStepLight(tau, sunA, sunB)',
+    ]) {
+      expect(CLOUD_SLAB_FRAGMENT_GLSL).toContain(line);
     }
   });
 });
