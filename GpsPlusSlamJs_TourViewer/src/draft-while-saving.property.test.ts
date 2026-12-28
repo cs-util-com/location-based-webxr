@@ -957,6 +957,67 @@ describe.each(KINDS)("%s: a save that lands on a full disk", (_name, kind) => {
   });
 });
 
+describe.each(KINDS)("%s: a full disk around a save", (_name, kind) => {
+  // Why: an item moved into a story stands in the settings record alone. When
+  // that record cannot be written, the note that the free item is gone must not
+  // be written either, or the item the saved file holds is in neither place.
+  // Without an id in the file the save moves the desktop's draft to another
+  // key, and the settings are refused there too.
+  it.each([
+    ["whose file has an id", true],
+    ["whose file has no id yet", false],
+  ])(
+    "an item of a tour %s, moved into a story while the save builds, is never lost, and stays deleted once deleted there",
+    async (_what, named) => {
+      const tour = startTour({ story: false, named });
+      const opened: SavedFile = { file: await tourFile(tour), tour };
+      const browser = memoryDraftStores();
+      const { page, save } = await kind.open(browser, opened);
+      const act = tourDocumentActions;
+      const placesOf = (shown: TourManifest | null): string[] =>
+        textsOf(shown).get("x") ?? [];
+      await page.act(
+        act.storyAdded({ stationId: "st-a", id: "tale", title: "T", what: "" }),
+      );
+      await page.act(
+        act.placed({
+          object: { ...pin("x", "new", 48.52002), station: "st-a" },
+          what: "",
+        }),
+      );
+      let land = (): void => undefined;
+      builds.set(
+        page.session,
+        new Promise((resolve) => {
+          land = resolve;
+        }),
+      );
+      const saving = save(() => undefined);
+      browser.failPutsOf = /^settings$/;
+      await page.act(
+        act.childMoved({
+          id: "x",
+          to: { place: "story", story: "tale", index: 0 },
+          what: "",
+        }),
+      );
+      land();
+      const file = await saving;
+      await flush(browser);
+      browser.failPutsOf = null;
+      expect(page.saidNotKept()).toBe(true);
+      const cut = await restoredFrom(kind, browser.spaces, file);
+      expect(placesOf(cut.tour)).toEqual(["new"]);
+      // The disk has room again: the next step writes the story, and the item
+      // deleted there comes back in neither place.
+      await page.act(act.storyChildDeleted({ child: "x", what: "" }));
+      const after = await restoredFrom(kind, browser.spaces, file);
+      expect(placesOf(after.tour)).toEqual([]);
+      page.close();
+    },
+  );
+});
+
 // Why: a generator whose steps mostly change nothing would pass on any draft.
 it("the runs above made every kind of step while a save built, and undo and redo around it", () => {
   const never = [...counts].flatMap(([kind, by]) => {

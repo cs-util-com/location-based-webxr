@@ -558,7 +558,9 @@ function carriedIds(
 
 /** One id's draft writes for a change from `was` to `now`, each issued
  *  now; `kept` gives an object as the draft can keep it
- *  (`draftableObject`), `after` is what they wait for. */
+ *  (`draftableObject`), `after` is what they wait for. `leftStory`: it stood in
+ *  a story before, so a deletion noted for its free place may have been left
+ *  out (`followSave`) and is noted again. */
 function followId(
   draft: TourDocumentDraft,
   id: string,
@@ -568,9 +570,12 @@ function followId(
   holds: Holders,
   kept: (object: TourObject) => TourObject | null,
   after: Promise<unknown> | undefined,
+  leftStory: boolean,
 ): Promise<unknown>[] {
   if (now === "deleted") {
-    return was === "deleted" ? [] : [draft.saveDeletion(id, after)];
+    return was === "deleted" && !leftStory
+      ? []
+      : [draft.saveDeletion(id, after)];
   }
   if (now === null) {
     if (was === null) return [];
@@ -661,6 +666,9 @@ export function followDocument(
     ]),
   ];
   const holds = holdersOf(after);
+  const told = storyItemIds(before);
+  const telling = storyItemIds(after);
+  const leaves = (id: string): boolean => told.has(id) && !telling.has(id);
   const follow = (
     some: readonly string[],
     waitFor?: Promise<unknown>,
@@ -682,11 +690,9 @@ export function followDocument(
             (asset) => draft.holdsFile?.(asset) ?? true,
           ),
         waitFor,
+        leaves(id),
       ),
     );
-  const told = storyItemIds(before);
-  const telling = storyItemIds(after);
-  const leaves = (id: string): boolean => told.has(id) && !telling.has(id);
   const left = follow(ids.filter(leaves));
   const rest = ids.filter((id) => !leaves(id));
   const now = settingsRecord(after);
@@ -724,7 +730,11 @@ export function followDocument(
  * the pending list are no forgotten work: their records stay.
  *
  * The settings come first: an item that moved into a story has its tombstone
- * for the free one, never without the record that has it in the story.
+ * for the free one, never without the record that has it in the story. When
+ * that record did not land the tombstone is left out: the file's free item is
+ * then all there is of it. Once the settings land with a later step the item is
+ * in both places, which a restore puts right (`restored`), and its tombstone is
+ * written when it leaves the story.
  */
 export function followSave(
   draft: TourDocumentDraft,
@@ -739,8 +749,10 @@ export function followSave(
       ? draft.saveSettings(now)
       : undefined;
   const were = new Set(before.deleted);
+  const told = storyItemIds(after);
   for (const id of after.deleted) {
-    if (!were.has(id)) void draft.saveDeletion(id, written);
+    if (were.has(id)) continue;
+    void draft.saveDeletion(id, written, told.has(id) ? written : undefined);
   }
 }
 

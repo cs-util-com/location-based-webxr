@@ -106,7 +106,11 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   states around `saved`): the settings record when it reads otherwise against
   the new file, or when its last write did not land; then a tombstone for each
   deletion the landing noted (an item that left while the file holding it was
-  built), waiting for the settings. Nothing for a save of another open. A write
+  built), waiting for the settings. The tombstone of an item that stands in a
+  story needs that settings write to have landed (`needs`): without the record
+  that has it in the story, the free item of the file is all there is of it.
+  Once a later step writes the settings the item is in both places, which a
+  Restore puts right. Nothing for a save of another open. A write
   that does not land is said as any other; the save counts all the same. Both
   pages call it from the listener that runs `followDocument`, so its writes are
   issued before the draft moves to the saved file.
@@ -121,7 +125,10 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
 ## Invariants & assumptions
 
 - **The gestures' own writes, from the state** (`draft-actions.ts`):
-  - now deleted, was not: `saveDeletion` (a tombstone removes the record);
+  - now deleted, was not: `saveDeletion` (a tombstone removes the record).
+    Also when it was deleted already and leaves a story in this step: the
+    tombstone of its free place may have been left out (`followSave`), and the
+    file's free item would come back;
   - now nothing: the record goes (`forgetObject`), and after a deletion the
     tombstone too (`forgetDeletion`). That note is back as the file has it,
     but its record is not always gone: a disk that refused the deletion keeps
@@ -179,7 +186,8 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   written again by the next change of any kind (`settingsUnsaved`), which
   closes the gap. When the tab closes before that, or that write is refused
   too:
-  - an item moved into a story comes back in neither place;
+  - an item moved into a story comes back in neither place. Not one that a
+    save wrote free meanwhile: its tombstone needs the settings (`followSave`);
   - an item moved out of a story comes back in the story, and with the text it
     had there even if it was edited since: nothing on the disk says which copy
     is newer.
@@ -280,7 +288,8 @@ const stop = store.listenToDocument({
   Whichever of the page's files is opened next, a Restore gives the tour the page
   showed last, and nothing is offered when that file has it already. Named
   sequences that were lost once, random ones, and a full disk while a save
-  lands. Pins alone: no picture, model, narration or character.
+  lands, also with an item moved into a story while that save was built (seen
+  red: in neither place). Pins alone: no picture, model, narration or character.
 - `tour-document-stations-draft.test.ts` - the stations through the
   record and a restore: renamed, added, deleted,
   reordered, an item copied; only the edited frames recorded, an order
