@@ -47,6 +47,8 @@ import {
 import {
   buildingObjects,
   geometryFrom,
+  modelGeometry,
+  modelMaterial,
   roadObjects,
   streetFurnitureObjects,
   treeObjects,
@@ -341,25 +343,9 @@ function resourcesFor(
   const cacheKey = source === model.mesh ? model.kind : `${model.kind}@symbol`;
   const cached = modelResources.get(cacheKey);
   if (cached !== undefined) return cached;
-  // PER-FACE PAINTING, WHEN THE MODEL HAS IT. `MeshData.colours` is undefined
-  // for a model painted in one colour, which is most of them while the
-  // rebuild is in progress — so both paths stay live and the attribute is
-  // only attached when there is something to attach.
-  //
-  // `vertexColors` MULTIPLIES `color`, so an unpainted vertex in a painted model
-  // is white and renders as `model.colour` unchanged. That is what lets a model
-  // be painted one face at a time instead of all at once.
-  const colours = source.colours;
   const built = {
-    geometry: geometryFrom(source, colours),
-    material: new THREE.MeshStandardMaterial({
-      color: model.colour,
-      flatShading: true,
-      ...(colours === undefined ? {} : { vertexColors: true }),
-      // Slightly reflective, like the buildings (W13) — a fully matte marker
-      // sits oddly in a scene where everything else catches the moving sun.
-      roughness: 0.75,
-    }),
+    geometry: modelGeometry(source, model.colour),
+    material: modelMaterial(),
   };
   modelResources.set(cacheKey, built);
   return built;
@@ -828,8 +814,8 @@ export function applyBuildingSkyLight(
 }
 
 /**
- * Sets the colour factor of the NEUTRAL SURFACES (the building and road
- * materials, tagged `userData.neutralSurface`) under `root`: the noon
+ * Sets the colour factor of the NEUTRAL SURFACES (the materials of buildings,
+ * roads and placed models, tagged `userData.neutralSurface`) under `root`: the noon
  * brightening (the factor from `surfaceGainAt`). Absolute, so re-applying
  * after a rebuild is idempotent. A mesh wearing a swapped material (the AR
  * shell) is skipped: the tag is on the desktop one.

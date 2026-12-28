@@ -23,7 +23,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { buildBarriers } from "./barrier-volumes.js";
+import { buildBarriers, RETAINED_REACH_M } from "./barrier-volumes.js";
 import {
   DEFAULT_BARRIER_HEIGHT_M,
   DEFAULT_CITY_WALL_HEIGHT_M,
@@ -153,6 +153,42 @@ describe("buildBarriers", () => {
     expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(
       DEFAULT_BARRIER_HEIGHT_M + 50,
     );
+  });
+
+  describe("a retaining wall", () => {
+    // WHY THESE TESTS MATTER: such a wall carries a terrace, and at its fixed
+    // 1 m it was a kerb at the foot of a slope. It is drawn from the low side,
+    // right of its direction by convention; ground that falls the other way
+    // says the wall is mapped otherwise, and a guess there builds a screen.
+    const topOf = (
+      tags: Record<string, string>,
+      groundHeightM: (p: LatLng) => number,
+    ) => {
+      const [volume] = buildBarriers(
+        [wall({ barrier: "retaining_wall", ...tags })],
+        { frame: FRAME, groundHeightM },
+      );
+      return Math.max(...heightsOf(volume!.mesh.positions));
+    };
+    /** The wall runs east, so its right side is south. */
+    const northM = (p: LatLng) => FRAME.toEnu(p).y;
+
+    it("reaches the ground it holds up", () => {
+      expect(topOf({}, (p) => 20 + 0.5 * northM(p))).toBeCloseTo(
+        20 + 0.5 * RETAINED_REACH_M,
+        3,
+      );
+    });
+
+    it("keeps its default height where the ground does not rise behind it", () => {
+      expect(topOf({}, () => 20)).toBeCloseTo(21, 4);
+      expect(topOf({}, (p) => 20 - 0.5 * northM(p))).toBeCloseTo(21, 3);
+      expect(topOf({}, (p) => (northM(p) > 1 ? NaN : 20))).toBeCloseTo(21, 4);
+    });
+
+    it("keeps a tagged height", () => {
+      expect(topOf({ height: "3" }, (p) => 0.5 * northM(p))).toBeCloseTo(3, 3);
+    });
   });
 
   it("skips a way that cannot form a line", () => {

@@ -21,17 +21,21 @@
  * to `trees.ts`; areas belong to `plates.ts` and to `region-slabs.ts`. So this
  * selects on **node-ness as well as tags** — `amenity=parking` is overwhelmingly
  * a way, and selecting on the tag alone would put a marker in the middle of
- * every car park in the tile.
+ * every car park in the tile. Nor anything below ground (`isBelowSurface`): a
+ * platform's benches are not on the square above it.
  *
  * @see poi.ts.md
  */
 
+import { isBelowSurface } from "../model/below-surface.js";
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { featureKey, type OsmFeatureKey } from "../model/osm-feature.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
+import { facingYaws, normalYaw } from "./facing.js";
 import type { PoiHostAnchor } from "./poi-hosts.js";
 import { GROUND_ALIGNED_KINDS } from "./poi-models.js";
 import { stablePoiScale, stableRotationY } from "./stable-jitter.js";
+import { compassYawRad } from "./street-furniture.js";
 import { groundFor, type GroundHeights } from "./ground-for.js";
 
 /**
@@ -86,13 +90,10 @@ export interface PoiMarker {
   /**
    * Yaw about the vertical axis, radians in `[0, 2π)`.
    *
-   * WHY IT IS HERE AND NOT IN THE VIEW. Placed by translation alone, every
-   * bench in the city would face the same direction —
-   * at street level a far louder repetition cue than any difference between two
-   * models of the same kind. Deriving the yaw here rather than in
-   * `mesh-layers.ts` keeps it a pure function of the feature key, testable
-   * without `three`, and stops "where does this marker point" having two
-   * sources. `TreePlacement.rotationY` has worked exactly this way.
+   * The mapped `direction`, else towards the nearest path or away from the
+   * nearest wall (`facing.ts`), else seeded from the feature key: always a
+   * pure function of the data, so a republish never turns a bench. Placed by
+   * translation alone, every bench in the city would face one direction.
    *
    * **0 for the ground-aligned kinds** ({@link GROUND_ALIGNED_KINDS}): a
    * painted parking bay or a pitch reads as aligned to something real, so a
@@ -137,7 +138,7 @@ export function poiKind(tags: Record<string, string>): string | undefined {
 
 /** Whether a feature is a node this builder owns. */
 export function isPoiNode(feature: OsmFeature): boolean {
-  if (feature.type !== "node") return false;
+  if (feature.type !== "node" || isBelowSurface(feature)) return false;
   const tags = feature.tags as Record<string, string> | undefined;
   if (tags === undefined) return false;
   // Trees are `trees.ts`'s. Drawn twice, a tree is a cone with a marker inside
@@ -152,21 +153,22 @@ export function buildPoiMarkers(
   features: Iterable<OsmFeature>,
   options: BuildPoiOptions,
 ): PoiMarker[] {
-  const markers: PoiMarker[] = [];
+  // MATERIALISED: the markers face the paths and walls among the same features.
+  const all = [...features];
+  const places = all.flatMap((feature) => {
+    if (!isPoiNode(feature) || feature.type !== "node") return [];
+    const kind = poiKind(feature.tags);
+    if (kind === undefined) return [];
+    return [{ feature, kind, position: options.frame.toEnu(feature.position) }];
+  });
+  const facing = facingYaws(places, all, options.frame);
 
-  for (const feature of features) {
-    if (!isPoiNode(feature) || feature.type !== "node") continue;
+  return places.map(({ feature, kind, position }, i) => {
     const tags = feature.tags as Record<string, string>;
-    const kind = poiKind(tags);
-    // Cannot happen after `isPoiNode`, but narrowing it here keeps the marker's
-    // `kind` a plain `string` rather than pushing an optional through to every
-    // consumer of the placement.
-    if (kind === undefined) continue;
-
     const key = featureKey(feature);
-    markers.push({
+    return {
       feature: key,
-      position: options.frame.toEnu(feature.position),
+      position,
       // Not NaN when unsampled: NaN propagates into the instance transform and
       // removes the object from the scene with nothing reported.
       groundHeightM: groundFor(feature, options)?.(feature.position) ?? 0,
@@ -176,10 +178,17 @@ export function buildPoiMarkers(
       label: tags["name"] ?? kind.slice(kind.indexOf("=") + 1),
       // Ground markings keep their zero. See `GROUND_ALIGNED_KINDS` for why
       // this is a per-KIND opt-out and not a per-instance one.
-      rotationY: GROUND_ALIGNED_KINDS.has(kind) ? 0 : stableRotationY(key),
+      rotationY: GROUND_ALIGNED_KINDS.has(kind)
+        ? 0
+        : (mappedYaw(tags["direction"]) ?? facing[i] ?? stableRotationY(key)),
       scale: stablePoiScale(key),
-    });
-  }
+    };
+  });
+}
 
-  return markers;
+/** The tagged compass direction as a yaw in `[0, 2π)`. */
+function mappedYaw(direction: string | undefined): number | undefined {
+  const yaw = compassYawRad(direction);
+  if (yaw === undefined) return undefined;
+  return normalYaw(yaw);
 }
