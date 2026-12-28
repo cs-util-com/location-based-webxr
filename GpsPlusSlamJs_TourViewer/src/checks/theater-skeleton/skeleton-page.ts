@@ -14,7 +14,7 @@ import {
   turnedHeadingDeg,
 } from "../../editor3d/gizmo-maths";
 import { pageStorage } from "../../page-storage";
-import { groundOf, toLine, type Ground } from "../../theater/figure-ground";
+import { groundOf, type Ground } from "../../theater/figure-ground";
 import type { Moment } from "../../theater/figure-bend";
 import { isMovable, type FigurePlayer } from "../../theater/figure-player";
 import { POSES, type PoseId } from "../../theater/figure-poses";
@@ -32,7 +32,6 @@ import {
 } from "../../theater/page-elements";
 import { createFigureLook } from "../../theater/posed-figure";
 import {
-  LIMB_POINTS,
   LIMBS,
   type LimbName,
   type PointName,
@@ -78,17 +77,13 @@ import {
   type Selected,
   type SkeletonPageState,
 } from "./skeleton-slice";
+import { skeletonHit } from "./point-hit";
 import { createSkeletonOverlay } from "./skeleton-overlay";
 import { createSkeletonStage } from "./skeleton-stage";
 import { panelOf, type Panel } from "./skeleton-words";
 
-/** How near a finger or a mouse has to land, pixels. Wide enough for a thumb,
- *  and narrow enough that most of a figure is still ground to pan on. */
-const REACH = {
-  point: { touch: 28, mouse: 14 },
-  limb: { touch: 16, mouse: 8 },
-  knob: 44,
-} as const;
+/** How near a finger or a mouse has to land on the knob of the ring, pixels. */
+const KNOB_REACH = 44;
 /** The copies are looked for on so many rows of the picture, this far around
  *  what is solid. */
 const BODY = { rows: 60, around: 3 } as const;
@@ -268,8 +263,6 @@ export function startSkeletonPage(root: Document): void {
   });
 
   // ---- the fingers ----
-  const near = (a: Place, b: Place): number => Math.hypot(a.x - b.x, a.y - b.y);
-  const kind = (isTouch: boolean) => (isTouch ? "touch" : "mouse");
 
   function knobAt(id: PoseId): Place | null {
     const { view, size } = getState();
@@ -308,30 +301,14 @@ export function startSkeletonPage(root: Document): void {
     if (chosen !== null) {
       const handle = handleAt({
         ...{ pointer: at, knob: knobAt(chosen), dots: [], onDisc: false },
-        ...{ underPointer: null, leastGripPx: REACH.knob },
+        ...{ underPointer: null, leastGripPx: KNOB_REACH },
       });
       if (handle === "turn") return { is: "knob", id: chosen };
     }
     const named = overlay.nameAt(at);
     if (named !== null) return { is: "name", name: named };
-    const points = overlay.points();
-    // There is no figure yet.
-    if (points.size === 0) return null;
-    const [name, far] = [...points]
-      .map(([one, place]) => [one, near(place, at)] as const)
-      .reduce((a, b) => (b[1] < a[1] ? b : a), ["neck", Infinity]);
-    if (far <= REACH.point[kind(isTouch)]) return { is: "point", name };
-    const spotOf = (one: PointName): Spot => {
-      const { x, y } = points.get(one)!;
-      return [x, y];
-    };
-    const onLimb = LIMBS.find((limb) => {
-      const [a, b, c] = LIMB_POINTS[limb].map(spotOf) as [Spot, Spot, Spot];
-      const finger: Spot = [at.x, at.y];
-      const aside = Math.min(toLine(finger, a, b), toLine(finger, b, c));
-      return aside <= REACH.limb[kind(isTouch)];
-    });
-    if (onLimb) return { is: "limb", name: onLimb };
+    const own = skeletonHit(overlay.points(), at, isTouch);
+    if (own !== null) return own;
     // Who stands lower on the canvas stands before the others.
     const places = placesOf(getState());
     const onCopy = POSES.map(({ id }) => id)
