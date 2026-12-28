@@ -174,6 +174,22 @@ describe("the pillars of a bridge", () => {
     expect(one).toHaveLength(10);
   });
 
+  it("are none where the ground under one of their corners is not known", () => {
+    // ITS MIDDLE can be known and a corner not, at the edge of the heights: one
+    // such corner made the whole mesh a mesh of nothing.
+    const edge = (p: LatLng) =>
+      frame.toEnu(p).y > 1 ? Number.NaN : valley(10)(p);
+    expect(pillarsOf([bridge()], edge)).toEqual([]);
+    const half = (p: LatLng) =>
+      frame.toEnu(p).x > 14.9 ? Number.NaN : valley(10)(p);
+    const pillars = pillarsOf([bridge()], half);
+    expect(pillars.length).toBeGreaterThan(0);
+    for (const { x, foot, head } of pillars) {
+      expect(x).toBeLessThan(14.5);
+      expect([foot, head].every(Number.isFinite)).toBe(true);
+    }
+  });
+
   describe("over open water", () => {
     // WHY: a dense row of thin posts stood in the river under New York's and
     // Porto's great bridges, which cross it in one leap. Piers in a river are
@@ -199,6 +215,13 @@ describe("the pillars of a bridge", () => {
 
     it("stand in a brook or a canal", () => {
       expect(inWater([bridge(), river(-20, 20)], -20, 20)).toHaveLength(2);
+    });
+
+    it("stand in water up to 60 m wide, and in none that is wider", () => {
+      // WIDER, one of the great bridges over the Seine gets a comb of posts;
+      // from 40 m on up to there, city canals keep the pillars they have.
+      expect(inWater([bridge(), river(-29, 29)], -29, 29)).toHaveLength(2);
+      expect(inWater([bridge(), river(-32, 32)], -32, 32)).toEqual([]);
     });
 
     it("stand where the bridge is mapped as a beam or a viaduct", () => {

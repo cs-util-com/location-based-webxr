@@ -65,6 +65,6 @@ const pillars = buildBridgePillars(features, withBridgeDecks(ground, features));
 ## Tests
 
 `bridge-pillars.test.ts`: the distance and size, a high and a low bridge, the
-structures without any, long and short ways over water, mapped piers, the outline's
-structure, a street, a track and a lower bridge in the way, no room
+structures without any, long and short ways over water with the 60 m between them, mapped piers, the outline's
+structure, ground that is not known, a street, a track and a lower bridge in the way, no room
 at all, two roadways in one row, and the order of the features.
