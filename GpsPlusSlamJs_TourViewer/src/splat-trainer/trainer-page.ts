@@ -1133,6 +1133,11 @@ export function mountSplatTrainerPage(
     paint(canvas, picture ?? undefined);
   }
 
+  /** What "Copy log" gives now. A refused device can begin no run, and its
+   *  facts are what tells why, so they are offered without one. */
+  const logText = (): string | null =>
+    env.log?.copyText(store.getState().phase === "refused") ?? null;
+
   /* ----- the whole page ----- */
 
   function render(): void {
@@ -1157,9 +1162,8 @@ export function mountSplatTrainerPage(
     );
     setData(els.gpuChip, "tone", integrated ? "warn" : null);
 
-    const logs = env.log;
     els.logBtn.hidden =
-      logs === undefined || (phase !== "reading" && logs.copyText() === null);
+      env.log === undefined || (phase !== "reading" && logText() === null);
 
     const reading = phase === "reading";
     els.chooseBtn.disabled = reading;
@@ -1305,8 +1309,7 @@ export function mountSplatTrainerPage(
     copy(b, env.win.location.href, "Link copied", "Could not copy the link");
   });
   on(els.logBtn, "click", () => {
-    const text = env.log?.copyText() ?? "";
-    copy(els.logBtn, text, "Log copied", "Could not copy the log");
+    copy(els.logBtn, logText() ?? "", "Log copied", "Could not copy the log");
   });
   on(els.modal, "click", (e) => {
     const b = (e.target as Element).closest<HTMLElement>("[data-act]");

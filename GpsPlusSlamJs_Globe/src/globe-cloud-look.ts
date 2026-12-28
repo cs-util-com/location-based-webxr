@@ -9,6 +9,12 @@
  */
 import * as THREE from "three";
 
+import { glslFloat } from "gps-plus-slam-app-framework/utils/glsl-float";
+import {
+  CLOUD_SOFT_LIGHT,
+  cloudSoftSunShare,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-soft-light";
+
 import { smoothstep } from "./globe-ease.js";
 
 /** The look's settings, under the lab's hash names. */
@@ -47,6 +53,8 @@ export interface GlobeCloudLookUniforms {
   readonly uCloudSunKm: { value: THREE.Vector2 };
   readonly uCloudHaze: { value: number };
   readonly uSeaBlue: { value: number };
+  /** The low sun's lift (`cloudLowSunLift`), 0 none to 1. */
+  readonly uCloudLowSun: { value: number };
 }
 
 /** The look's uniforms at `GLOBE_CLOUD_LOOK`, new objects each call. */
@@ -59,6 +67,7 @@ export function createCloudLookUniforms(): GlobeCloudLookUniforms {
     },
     uCloudHaze: { value: look.cloudHaze },
     uSeaBlue: { value: look.seaBlue },
+    uCloudLowSun: { value: 0 },
   };
 }
 
@@ -93,6 +102,83 @@ export function cloudSunTint(side: number): [number, number, number] {
   if (side > 0) return [1 + lift * side, 1 + lift * side, 1 + lift * side];
   const at = (x: number) => 1 + (x - 1) * -side;
   return [at(dark[0]), at(dark[1]), at(dark[2])];
+}
+
+/**
+ * The low sun's lift of the far clouds' white. The map's clouds are lit as a
+ * flat surface, so their light falls with the sun's height; the volume that
+ * takes them over is lit softly and does not (`cloud-soft-light.ts`), and at
+ * a low sun the clouds would light up on the way down. The lift is that
+ * light over the flat one: none for a high sun, where the two agree.
+ */
+export const CLOUD_LOW_SUN = Object.freeze({
+  /** The soft light's mean over a cloud field, of a white surface facing the sun. */
+  meanLight: 0.6,
+  /** The clear air's depth over the clouds, at a sun straight above [r, g, b]. */
+  airDepth: [0.053, 0.12, 0.217] as const,
+  /** Added to the sun's sine: the Earth's curve, near the horizon. */
+  airCurve: 0.03,
+  /**
+   * How far a lifted thin cloud's alpha rises on the cloud shell. The shell is
+   * blended after the tone mapping, where a bright thin cloud counts for less
+   * than painted into the ground before it; 0 would leave it dull there.
+   */
+  shellAlpha: 1.2,
+  /** The least sine of the sun the flat light is taken at. */
+  flatFloor: 0.01,
+  /**
+   * The camera's height (km) the lift comes in from: above it the picture is
+   * the map's own, and from here to the volume's first share (1,050 km) the
+   * change is spread over a third of the height.
+   */
+  fromKm: 3000,
+});
+
+/**
+ * How much brighter the far clouds' white is at a sun of sine `sunUp`,
+ * [r, g, b], each at least 1. The shader's `globeCloudLowSun` at its uniform 1.
+ */
+export function cloudLowSunLift(sunUp: number): [number, number, number] {
+  const { meanLight, airDepth, airCurve, flatFloor } = CLOUD_LOW_SUN;
+  const sun = Math.max(sunUp, flatFloor);
+  const flat = (meanLight * cloudSoftSunShare(sunUp)) / sun;
+  const lift = (depth: number) =>
+    Math.max(1, flat * Math.exp(-depth / (sun + airCurve)));
+  return [lift(airDepth[0]), lift(airDepth[1]), lift(airDepth[2])];
+}
+
+/**
+ * The cloud shell's alpha for a cloud of `alpha` whose white is lifted by
+ * `lift` (red, `cloudLowSunLift`'s largest): unchanged without a lift, and 0
+ * and 1 always stay. The shader's `globeCloudLowSunAlpha`.
+ */
+export function cloudLowSunAlpha(alpha: number, lift: number): number {
+  return alpha ** (1 / (1 + CLOUD_LOW_SUN.shellAlpha * (1 - 1 / lift)));
+}
+
+/**
+ * The lift's share at a camera height (km) for a volume that starts to draw at
+ * `volumeFromKm`: 0 from `CLOUD_LOW_SUN.fromKm` up, whole where the volume
+ * starts, eased in the height's logarithm.
+ *
+ * @throws RangeError for a height that is not finite, or a start that is not
+ *   positive.
+ */
+export function cloudLowSunShare(
+  altitudeKm: number,
+  volumeFromKm: number,
+): number {
+  if (!Number.isFinite(altitudeKm) || !(volumeFromKm > 0)) {
+    throw new RangeError(
+      `the lift needs a finite height and a volume above 0, got ${altitudeKm}, ${volumeFromKm}`,
+    );
+  }
+  const { fromKm } = CLOUD_LOW_SUN;
+  if (altitudeKm <= volumeFromKm) return 1;
+  if (altitudeKm >= fromKm) return 0;
+  return smoothstep(
+    Math.log(fromKm / altitudeKm) / Math.log(fromKm / volumeFromKm),
+  );
 }
 
 /**
@@ -134,6 +220,20 @@ uniform float uCloudSunShade;
 uniform vec2 uCloudSunKm;
 uniform float uCloudHaze;
 uniform float uSeaBlue;
+uniform float uCloudLowSun;
+// Twin of cloudLowSunLift, by its share.
+vec3 globeCloudLowSun( float sunUp ) {
+  if ( uCloudLowSun <= 0.0 ) return vec3( 1.0 );
+  float sun = max( sunUp, ${glslFloat(CLOUD_LOW_SUN.flatFloor)} );
+  float level = ${glslFloat(CLOUD_LOW_SUN.meanLight)} * smoothstep( ${glslFloat(CLOUD_SOFT_LIGHT.sunFrom)}, ${glslFloat(CLOUD_SOFT_LIGHT.sunTo)}, sunUp ) / sun;
+  vec3 air = exp( -vec3( ${CLOUD_LOW_SUN.airDepth.map(glslFloat).join(", ")} ) / ( sun + ${glslFloat(CLOUD_LOW_SUN.airCurve)} ) );
+  return mix( vec3( 1.0 ), max( vec3( 1.0 ), level * air ), uCloudLowSun );
+}
+// Twin of cloudLowSunAlpha.
+float globeCloudLowSunAlpha( float alpha, float sunUp ) {
+  if ( uCloudLowSun <= 0.0 || alpha <= 0.0 ) return alpha;
+  return pow( alpha, 1.0 / ( 1.0 + ${glslFloat(CLOUD_LOW_SUN.shellAlpha)} * ( 1.0 - 1.0 / globeCloudLowSun( sunUp ).r ) ) );
+}
 // One bilinear fetch, not the B-spline's four: only a difference is drawn
 // from it, and the cost is a third.
 float globeCloudSunward( vec3 point, float drift, vec2 dx, vec2 dy ) {

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Zip write check</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+      }
+
+      body {
+        margin: 0;
+        background: #0b0f17;
+        color: #f3f4f6;
+      }
+
+      main {
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        max-width: 560px;
+        min-height: 100vh;
+        margin: 0 auto;
+        padding: 20px 16px 32px;
+      }
+
+      main[data-tone='good'] {
+        background: #14532d;
+      }
+
+      main[data-tone='bad'] {
+        background: #7f1d1d;
+      }
+
+      main[data-tone='alarm'] {
+        background: #9a3412;
+      }
+
+      h1,
+      #zc-round {
+        margin: 0;
+        color: #d1d5db;
+        font-size: 15px;
+        font-weight: 400;
+      }
+
+      #zc-headline {
+        margin: 0;
+        font-size: 32px;
+        line-height: 1.2;
+      }
+
+      #zc-lines p {
+        margin: 0 0 8px;
+        font-size: 18px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+
+      progress {
+        width: 100%;
+        height: 16px;
+      }
+
+      button {
+        min-height: 48px;
+        padding: 12px;
+        border: 1px solid #9ca3af;
+        border-radius: 10px;
+        background: transparent;
+        color: #f3f4f6;
+        font-size: 16px;
+      }
+
+      #zc-primary {
+        min-height: 88px;
+        border-color: #fff;
+        background: #fff;
+        color: #111827;
+        font-size: 24px;
+        font-weight: 700;
+      }
+
+      button:disabled {
+        opacity: 0.6;
+      }
+
+      textarea {
+        box-sizing: border-box;
+        width: 100%;
+        height: 40vh;
+        font-size: 12px;
+      }
+
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="zc-main">
+      <h1>Does a zip survive when Chrome is closed while writing?</h1>
+      <p id="zc-round"></p>
+      <h2 id="zc-headline" role="status">
+        One moment. If this stays, close the other tab with this page.
+      </h2>
+      <div id="zc-lines"></div>
+      <progress id="zc-progress" max="1" value="0" hidden></progress>
+      <button id="zc-primary" type="button" hidden></button>
+      <button id="zc-secondary" type="button" hidden></button>
+      <textarea id="zc-text" readonly hidden aria-label="Result"></textarea>
+    </main>
+    <script type="module" src="/src/zip-write-check/zip-check-main.ts"></script>
+  </body>
+</html>

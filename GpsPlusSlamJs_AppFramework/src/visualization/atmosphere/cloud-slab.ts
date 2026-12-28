@@ -53,6 +53,14 @@ import {
   cloudSlabThicknessM,
   cloudSlabThresholdThicknessM,
 } from './cloud-column.js';
+import {
+  CLOUD_SOFT_LIGHT,
+  CLOUD_SOFT_LIGHT_GLSL,
+  cloudSoftHollow,
+  cloudSoftLit,
+  cloudSoftSunDepth,
+  cloudSoftSunShare,
+} from './cloud-soft-light.js';
 import { cloudForwardPhaseOf, cloudForwardShare } from './cloud-sun.js';
 
 // The column model lives in `cloud-column.ts` (a leaf the sky's GLSL can
@@ -476,6 +484,11 @@ interface CloudSlabLight {
    */
   readonly aureole?: number;
   readonly silverLining?: number;
+  /**
+   * The soft light (`cloud-soft-light.ts`), as the mesh draws by default;
+   * omitted or false: the flat top's (`setCloudSlabSoftLight(slab, false)`).
+   */
+  readonly soft?: boolean;
 }
 
 export interface CloudSlabMarchInput {
@@ -517,6 +530,134 @@ export interface CloudSlabMarchResult {
   colour: [number, number, number];
   /** Segments actually marched, at most steps + 1 (fewer after an early exit). */
   stepsTaken: number;
+}
+
+/** A lit segment's ends, as the march knows them. */
+interface SlabSegment {
+  /** Where it starts under the column's top: world x, y, z (m). */
+  readonly at: Vec3;
+  /** The ray enters a cloud here (not: goes on inside one). */
+  readonly entered: boolean;
+  /** Its height over the base, and the columns' tops at its ends (m). */
+  readonly h0: number;
+  readonly raw0: number;
+  /** The cover's threshold at `at`, the neighbours' too. */
+  readonly threshold: number;
+  readonly c0: number;
+  readonly c1: number;
+  /** The pixel's footprint at `at` (m). */
+  readonly footprintM: number;
+  /** The cloud's density at the segment's middle (`cloudDensity`). */
+  readonly density: number;
+}
+
+/** A segment's light: of its sunlit part and of its underside. */
+type SlabSegmentLight = (
+  segment: SlabSegment
+) => ReturnType<typeof cloudSoftLit>;
+
+/** The flat top's light: one top, and the dome's underside by the density. */
+function plainLightOf(
+  light: CloudSlabLight,
+  cosToSun: number
+): SlabSegmentLight {
+  const at = (density: number, sunReach: number) =>
+    cloudSlabSourceRadiance(
+      light.sunTransmittance,
+      cosToSun,
+      density,
+      light.zenith,
+      light.sunDir[1],
+      sunReach
+    );
+  const over = at(0, 1);
+  return ({ density }) => ({ over, under: at(density, 0) });
+}
+
+/**
+ * The soft light of a ray's segments: the depth toward the sun and the
+ * hollow read where the ray enters a cloud, at most
+ * `CLOUD_SOFT_LIGHT.entries` times. `noiseAt` is the noise at world x/z for a
+ * footprint (m).
+ */
+function softLightOf(
+  light: CloudSlabLight,
+  cosToSun: number,
+  noiseAt: (xM: number, zM: number, footprintM: number) => number
+): SlabSegmentLight {
+  const { sunDir, sunTransmittance: T, zenith } = light;
+  const sunY = sunDir[1];
+  const share = cloudSoftSunShare(sunY);
+  const ambient = CLOUD_LAYER.skyAmbient;
+  let entries = 0;
+  let side = 0;
+  let hollow = 0;
+  return ({ at, entered, h0, raw0, threshold, c0, c1, footprintM }) => {
+    const rawAt = (x: number, z: number, footprint: number) =>
+      T0 + CLOUD_SLAB.heightScaleM * (noiseAt(x, z, footprint) - threshold);
+    if (entries === 0 || (entered && entries < CLOUD_SOFT_LIGHT.entries)) {
+      entries += 1;
+      side = cloudSoftSunDepth(
+        (alongM, footprintKm) => ({
+          rawM: rawAt(
+            at[0] + sunDir[0] * alongM,
+            at[2] + sunDir[2] * alongM,
+            footprintKm * 1000
+          ),
+          sunHeightM: at[1] + sunY * alongM - CLOUD_SLAB.baseM,
+        }),
+        { heightM: h0, sunY, footprintKm: footprintM / 1000 }
+      );
+      const around = CLOUD_SOFT_LIGHT.hollowFootprintKm * 1000;
+      hollow = cloudSoftHollow(raw0, rawAt(at[0], at[2], around));
+    }
+    return cloudSoftLit({
+      sun: [T[0] * share, T[1] * share, T[2] * share],
+      sky: [zenith[0] * ambient, zenith[1] * ambient, zenith[2] * ambient],
+      side,
+      column:
+        CLOUD_SLAB.extinctionPerM * cloudSlabCumulativeM(Math.max(c0, c1)),
+      sunY,
+      cosToSun: Math.min(Math.max(cosToSun, -1), 1),
+      hollow,
+    });
+  };
+}
+
+const dot = (a: Vec3, b: Vec3): number =>
+  a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/**
+ * A segment's premultiplied radiance, of optical depth `tau` and ending at the
+ * height `h1`: the light the march asks for, soft or the flat top's. The
+ * source is linear in the sun's reach: the underside for all of the opacity,
+ * plus (over - underside) for its sunlit share.
+ */
+function segmentRadianceOf(
+  light: CloudSlabLight,
+  dir: Vec3,
+  sample: CloudSlabMarchInput['sample']
+): (tau: number, segment: SlabSegment, h1: number) => Vec3 {
+  const cosToSun = dot(dir, light.sunDir);
+  const sunY = light.sunDir[1];
+  const lightAt =
+    light.soft === true
+      ? softLightOf(light, cosToSun, (x, z, footprintM) =>
+          sample(x, z, cloudSlabLod(1, footprintM, 0, 0))
+        )
+      : plainLightOf(light, cosToSun);
+  return (tau, segment, h1) => {
+    const a = 1 - Math.exp(-tau);
+    const sunA = cloudSlabSunOpticalDepth(segment.h0, segment.c0, sunY);
+    const sunB = cloudSlabSunOpticalDepth(h1, segment.c1, sunY);
+    const lit = cloudSlabInStepLight(tau, sunA, sunB);
+    const { over, under } = lightAt(segment);
+    return [
+      under[0] * a + (over[0] - under[0]) * lit,
+      under[1] * a + (over[1] - under[1]) * lit,
+      under[2] * a + (over[2] - under[2]) * lit,
+    ];
+  };
 }
 
 /**
@@ -589,22 +730,7 @@ export function cloudSlabMarch(
   let ta = interval.inM;
   let na = read(ta, spacing(1 / steps, share) * lengthM);
   let tha = nodeThreshold(ta);
-  let top: [number, number, number] = [0, 0, 0];
-  let cosToSun = 0;
-  if (light) {
-    cosToSun =
-      dir[0] * light.sunDir[0] +
-      dir[1] * light.sunDir[1] +
-      dir[2] * light.sunDir[2];
-    top = cloudSlabSourceRadiance(
-      light.sunTransmittance,
-      cosToSun,
-      0,
-      light.zenith,
-      light.sunDir[1],
-      1
-    );
-  }
+  const radianceOf = light && segmentRadianceOf(light, dir, sample);
   let transmittance = 1;
   for (let k = 1; k < nodes.length; k++) {
     const tb = interval.inM + nodes[k]!;
@@ -625,33 +751,31 @@ export function cloudSlabMarch(
       const w =
         cloudSlabFarWeight(tm * horizontal, reach) *
         (1 - aerial + aerial * Math.exp((-tm * 0.001) / CLOUD_LAYER.aerialKm));
-      if (light) {
+      if (radianceOf) {
         const clampDeck = (v: number) => Math.min(Math.max(v, 0), deck);
-        const sunA = cloudSlabSunOpticalDepth(
-          height(t0),
-          clampDeck(ra + (rb - ra) * fa),
-          light.sunDir[1]
-        );
-        const sunB = cloudSlabSunOpticalDepth(
-          height(t1),
-          clampDeck(ra + (rb - ra) * fb),
-          light.sunDir[1]
-        );
-        const lit = cloudSlabInStepLight(tau, sunA, sunB);
-        // The source is linear in the reach: the underside for all of the
-        // opacity, plus (top - underside) for its sunlit share.
-        const under = cloudSlabSourceRadiance(
-          light.sunTransmittance,
-          cosToSun,
-          cloudDensity(na + (nb - na) * 0.5 * (fa + fb), 0.5 * (tha + thb)),
-          light.zenith,
-          light.sunDir[1],
-          0
-        );
-        const weight = transmittance * w;
-        result.colour[0] += weight * (under[0] * a + (top[0] - under[0]) * lit);
-        result.colour[1] += weight * (under[1] * a + (top[1] - under[1]) * lit);
-        result.colour[2] += weight * (under[2] * a + (top[2] - under[2]) * lit);
+        const raw0 = ra + (rb - ra) * fa;
+        const segment: SlabSegment = {
+          at: [
+            camera[0] + dir[0] * t0,
+            camera[1] + dir[1] * t0,
+            camera[2] + dir[2] * t0,
+          ],
+          entered: fa > 0,
+          h0: clampDeck(height(t0)),
+          raw0,
+          threshold: tha + (thb - tha) * fa,
+          c0: clampDeck(raw0),
+          c1: clampDeck(ra + (rb - ra) * fb),
+          footprintM: t0 * pixelAngle,
+          density: cloudDensity(
+            na + (nb - na) * 0.5 * (fa + fb),
+            0.5 * (tha + thb)
+          ),
+        };
+        const radiance = radianceOf(tau, segment, clampDeck(height(t1)));
+        radiance.forEach((c, i) => {
+          result.colour[i]! += transmittance * w * c;
+        });
       }
       result.alpha += transmittance * a * w;
       transmittance *= Math.exp(-tau);
@@ -662,7 +786,7 @@ export function cloudSlabMarch(
     tha = thb;
   }
   result.opacity = 1 - transmittance;
-  addForwardGlow(result, light, cosToSun, transmittance);
+  addForwardGlow(result, light, dir, transmittance);
   return result;
 }
 
@@ -675,7 +799,7 @@ export function cloudSlabMarch(
 function addForwardGlow(
   result: CloudSlabMarchResult,
   light: CloudSlabLight | undefined,
-  cosToSun: number,
+  dir: Vec3,
   transmittance: number
 ): void {
   const aureole = light?.aureole ?? 0;
@@ -698,7 +822,7 @@ function addForwardGlow(
     weight *
     known *
     cloudForwardPhaseOf(
-      Math.min(Math.max(cosToSun, -1), 1),
+      Math.min(Math.max(dot(dir, light.sunDir), -1), 1),
       aureole,
       silverLining
     ) *
@@ -744,6 +868,8 @@ uniform float atmSlabPixelAngle;
 uniform vec3 atmSlabReach;
 // How much of the aerial fade applies (setCloudSlabAerial; 1 the default).
 uniform float atmSlabAerial;
+// The soft light (setCloudSlabSoftLight; 1 the default), 0 the flat top's.
+uniform float atmSlabSoft;
 #ifdef ATM_SLAB_SCENE_DEPTH
 uniform sampler2D atmSlabSceneDepth;
 #endif
@@ -762,6 +888,7 @@ const float ATM_SLAB_LIGHT_SERIES = ${glslFloat(CLOUD_SLAB.lightSeriesX)};
 const float ATM_SLAB_FORWARD_KNOWN = ${glslFloat(CLOUD_SLAB.forwardKnownFactor)};
 
 ${CLOUD_COVERAGE_GLSL}
+${CLOUD_SOFT_LIGHT_GLSL}
 // Twin of cloudSlabCumulativeM.
 float atmSlabCumulative(float h) {
   if (h <= 0.0) return 0.0;
@@ -781,6 +908,15 @@ float atmSlabRawThickness(float noise, float threshold) {
 float atmSlabNoiseAt(float t, float stepM, vec3 dir, float horizontal) {
   float footprint = max(t * atmSlabPixelAngle, stepM * horizontal);
   return atmCloudNoiseFootprint((cameraPosition.xz + dir.xz * t) * 0.001 / ATM_CLOUD_TILE + atmCloudOffset, footprint * 0.001);
+}
+
+// The soft light's column: the slab's own, along a line from the world point
+// p (m), its footprint the caller's.
+void atmSoftColumn(vec3 p, vec3 dir, float alongKm, float footprintKm, float threshold, out float raw, out float height) {
+  vec3 at = p + dir * alongKm * 1000.0;
+  float noise = atmCloudNoiseFootprint(at.xz * 0.001 / ATM_CLOUD_TILE + atmCloudOffset, footprintKm);
+  raw = atmSlabRawThickness(noise, threshold);
+  height = at.y - ATM_SLAB_BASE;
 }
 
 // Twin of cloudSlabInStepLight: the sunlit share of a segment's opacity,
@@ -834,9 +970,26 @@ void main() {
   // always tile the interval and a uniform column's opacity is exact.
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   // Hoisted: the same for every segment. atmCloudLit is affine in density.
-  vec3 under0 = atmCloudLit(dir, atmObserverRadius, 0.0);
-  vec3 under1 = atmCloudLit(dir, atmObserverRadius, 1.0);
-  vec3 top = atmCloudTopLit(atmObserverRadius);
+  bool soft = atmSlabSoft > 0.5;
+  vec3 under0 = vec3(0.0);
+  vec3 under1 = vec3(0.0);
+  vec3 over = vec3(0.0);
+  vec3 softSun = vec3(0.0);
+  vec3 softSky = vec3(0.0);
+  if (soft) {
+    softSun = ATM_RADIANCE_SCALE * atmSoftSunShare(atmSunDirection.y)
+      * atmSampleTransmittance(atmTransmittanceLut, atmObserverRadius + ATM_CLOUD_ALTITUDE, atmSunDirection.y);
+    softSky = texture2D(atmSkyViewLut, atmSkyViewUv(atmObserverRadius, vec3(0.0, 1.0, 0.0), atmSunDirection)).rgb * ATM_CLOUD_SKY_AMBIENT;
+  } else {
+    under0 = atmCloudLit(dir, atmObserverRadius, 0.0);
+    under1 = atmCloudLit(dir, atmObserverRadius, 1.0);
+    over = atmCloudTopLit(atmObserverRadius);
+  }
+  // Read anew where the ray enters a cloud, at most ATM_SOFT_ENTRIES times.
+  float cosToSun = dot(dir, atmSunDirection);
+  int entries = 0;
+  float side = 0.0;
+  float hollow = 0.0;
   highp float sunScale = ATM_SLAB_SIGMA * ATM_SLAB_SUN_DEPTH / max(atmSunDirection.y, ATM_SLAB_SUN_MU_FLOOR);
   float deck = ATM_SLAB_TOP - ATM_SLAB_BASE;
   vec3 colour = vec3(0.0);
@@ -882,8 +1035,21 @@ void main() {
       float c1 = clamp(mix(ra, rb, fb), 0.0, deck);
       highp float sunA = sunScale * (atmSlabCumulative(c0) - atmSlabCumulative(min(h0, c0)));
       highp float sunB = sunScale * (atmSlabCumulative(c1) - atmSlabCumulative(min(h1, c1)));
-      vec3 under = mix(under0, under1, atmCloudDensity(mix(na, nb, 0.5 * (fa + fb)), 0.5 * (tha + thb)));
-      colour += transmittance * w * (under * a + (top - under) * atmSlabInStepLight(tau, sunA, sunB));
+      vec3 under;
+      if (soft) {
+        if (entries == 0 || (fa > 0.0 && entries < ATM_SOFT_ENTRIES)) {
+          entries++;
+          vec3 lit = cameraPosition + dir * t0;
+          float threshold = mix(tha, thb, fa);
+          side = atmSoftSunDepth(lit, atmSunDirection, h0, atmSunDirection.y, deck, 1.0, t0 * atmSlabPixelAngle * 0.001, threshold);
+          hollow = atmSoftHollow(lit, dir, mix(ra, rb, fa), 1.0, 1.0, threshold);
+        }
+        float column = ATM_SLAB_SIGMA * atmSlabCumulative(max(c0, c1));
+        atmSoftLit(softSun, softSky, side, column, atmSunDirection.y, cosToSun, hollow, over, under);
+      } else {
+        under = mix(under0, under1, atmCloudDensity(mix(na, nb, 0.5 * (fa + fb)), 0.5 * (tha + thb)));
+      }
+      colour += transmittance * w * (under * a + (over - under) * atmSlabInStepLight(tau, sunA, sunB));
       alpha += transmittance * a * w;
       transmittance *= exp(-tau);
       if (transmittance < ATM_SLAB_EARLY_EXIT) break;
@@ -1146,6 +1312,16 @@ export function setCloudSlabAerial(
 }
 
 /**
+ * The slab's light: the soft one (`cloud-soft-light.ts`, the default), or with
+ * `false` the flat top's, which goes dull at a low sun, to compare the two. A
+ * uniform, no new program.
+ */
+export function setCloudSlabSoftLight(slab: THREE.Mesh, soft: boolean): void {
+  const material = slab.material as THREE.ShaderMaterial;
+  material.uniforms['atmSlabSoft']!.value = soft ? 1 : 0;
+}
+
+/**
  * The slab mesh, reading the given uniforms (the sky's LUTs, sun, scale and
  * the cloud uniforms, spread so one update reaches the sky and the slab) plus
  * its own ray uniforms, which `onBeforeRender` sets from the rendering
@@ -1165,6 +1341,8 @@ export function createCloudSlab(
     atmSlabSceneDepth: { value: null as THREE.Texture | null },
     // The aerial fade's strength: all of it until setCloudSlabAerial.
     atmSlabAerial: { value: 1 },
+    // The soft light, until setCloudSlabSoftLight.
+    atmSlabSoft: { value: 1 },
     // The reach (R1): the default until setCloudSlabReach.
     atmSlabReach: {
       value: new THREE.Vector3(

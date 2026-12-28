@@ -889,6 +889,15 @@ export function liveCloudsAtBoot(search: string): boolean {
   return new URLSearchParams(search).get("clouds") === "live";
 }
 
+/**
+ * `clouds3d=before`: the globe's volume clouds in the look before the soft
+ * light and the streaks of ice, to compare the two. Only that value; read
+ * once by `main.ts`, never written.
+ */
+export function cloudsBeforeAtBoot(search: string): boolean {
+  return new URLSearchParams(search).get("clouds3d") === "before";
+}
+
 /** The lengths of the run out to the whole Earth, in seconds. */
 const ZOOM_RUN_SECONDS_RANGE = [20, 600] as const;
 
