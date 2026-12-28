@@ -1,31 +1,25 @@
 #!/usr/bin/env node
 // @ts-check
 // Is a deployed copy of the site whole? See check-site.mjs.md.
+import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join, relative, sep } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 import { createPageDiagnostics } from './e2e/page-diagnostics.mjs';
 
-/** @type {readonly (readonly [path: string, status: number])[]} */
+/**
+ * What the site's own sitemap leaves out (`site-sitemap.mjs`): pages below an
+ * app's folder, the page not meant for visitors, files, a missing address.
+ *
+ * @type {readonly (readonly [path: string, status: number])[]}
+ */
 export const PATHS = [
-  ['/', 200],
-  ['/recorder/', 200],
-  ['/starter/', 200],
-  ['/minimal/', 200],
-  ['/tour/', 200],
   ['/tour/edit', 200],
-  ['/splat/', 200],
-  ['/splat/view/', 200],
   ['/tour/theater/', 200],
-  ['/osm/', 200],
-  ['/physics/', 200],
-  ['/wayfinding/', 200],
-  ['/qr-demo/', 200],
+  ['/splat/view/', 200],
   ['/lookdev/', 200],
-  ['/legal/', 200],
-  ['/blog/', 200],
-  ['/sitemap.xml', 200],
   ['/llms.txt', 200],
   ['/no-such-page', 404],
 ];
@@ -51,6 +45,10 @@ const ANSWER_MS = 30_000;
 const PAGE_MS = 60_000;
 /** How long a page may go on loading before it is judged by what came. */
 const QUIET_MS = 20_000;
+/** Built files asked for at the same time. */
+const FILES_AT_ONCE = 8;
+/** Read by Cloudflare at the root of the build, never served. */
+const NOT_SERVED = new Set(['_headers', '_redirects', '.assetsignore']);
 
 /**
  * @param {string | undefined} text
@@ -65,20 +63,134 @@ export function siteOrigin(text) {
 }
 
 /**
+ * @template {Pick<Response, 'status' | 'url'>} Answer
+ * @typedef {(url: string, init: RequestInit) => Promise<Answer>} Get
+ */
+
+/**
  * @param {string} origin
  * @param {string} path
  * @param {number} expected
- * @param {(url: string, init: RequestInit) => Promise<Pick<Response, 'status' | 'url'>>} [get]
+ * @param {Get<Pick<Response, 'status' | 'url'>>} [get]
  * @returns {Promise<string[]>} the problems, none when all is well
  */
 export async function checkPath(origin, path, expected, get = fetch) {
   try {
-    const { status, url } = await get(origin + path, { signal: AbortSignal.timeout(ANSWER_MS) });
-    if (new URL(url).origin !== origin) return [`redirected to ${url}`];
-    return status === expected ? [] : [`HTTP ${status}, expected ${expected}`];
+    // HEAD: only the status counts, and a build has files of many megabytes.
+    const { status, url } = await get(origin + path, {
+      method: 'HEAD',
+      signal: AbortSignal.timeout(ANSWER_MS),
+    });
+    return answerProblems(origin, status, url, expected);
   } catch (error) {
-    return [`no answer: ${error instanceof Error ? error.message : error}`];
+    return [noAnswer(error)];
   }
+}
+
+/**
+ * @param {string} origin
+ * @param {number} status
+ * @param {string} url the address after redirects
+ * @param {number} expected
+ */
+function answerProblems(origin, status, url, expected) {
+  if (new URL(url).origin !== origin) return [`redirected to ${url}`];
+  return status === expected ? [] : [`HTTP ${status}, expected ${expected}`];
+}
+
+/** @param {unknown} error */
+const noAnswer = (error) => `no answer: ${error instanceof Error ? error.message : error}`;
+
+/**
+ * @param {string} xml of a sitemap
+ * @returns {string[]} the path of every page it lists, without the host
+ * @throws Error when it lists none, or an entry is not an address.
+ */
+export function sitemapPagePaths(xml) {
+  const paths = Array.from(xml.matchAll(/<loc>([^<]*)<\/loc>/g), ([, address = '']) => {
+    const url = URL.parse(address.trim());
+    if (!url) throw new Error(`the sitemap has "${address}", which is not an address`);
+    return url.pathname;
+  });
+  if (paths.length === 0) throw new Error('the sitemap lists no page');
+  return paths;
+}
+
+/**
+ * The pages a copy of the site says it has.
+ *
+ * @param {string} origin
+ * @param {Get<Pick<Response, 'status' | 'url' | 'text'>>} [get]
+ * @returns {Promise<{ paths: string[], problems: string[] }>} no paths when there is a problem
+ */
+export async function readSitemap(origin, get = fetch) {
+  let xml;
+  try {
+    const answer = await get(`${origin}/sitemap.xml`, { signal: AbortSignal.timeout(ANSWER_MS) });
+    const problems = answerProblems(origin, answer.status, answer.url, 200);
+    if (problems.length > 0) return { paths: [], problems };
+    xml = await answer.text();
+  } catch (error) {
+    return { paths: [], problems: [noAnswer(error)] };
+  }
+  try {
+    return { paths: sitemapPagePaths(xml), problems: [] };
+  } catch (error) {
+    return { paths: [], problems: [error instanceof Error ? error.message : String(error)] };
+  }
+}
+
+/**
+ * The address of every file of a built site that Cloudflare serves, without
+ * source maps: only developer tools ask for those.
+ *
+ * @param {string} folder
+ * @returns {string[]} sorted, each part percent-encoded
+ * @throws Error when the folder is missing or has no such file.
+ */
+export function builtFilePaths(folder) {
+  const paths = readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep))
+    .filter((parts) => !NOT_SERVED.has(parts.join('/')) && !parts.at(-1)?.endsWith('.map'))
+    .map((parts) => `/${parts.map(encodeURIComponent).join('/')}`)
+    // Served without these endings; asked for with them it is a redirect.
+    .map((path) => path.replace(/\/index\.html$/, '/').replace(/\.html$/, ''))
+    .sort();
+  if (paths.length === 0) throw new Error(`${folder} has no built files`);
+  return paths;
+}
+
+/**
+ * Asks for all files, a few at a time, then again only for the bad ones.
+ *
+ * @param {string} origin
+ * @param {readonly string[]} paths
+ * @param {number} tries
+ * @param {() => Promise<unknown>} wait between two tries
+ * @param {Get<Pick<Response, 'status' | 'url'>>} [get]
+ * @returns {Promise<string[]>} a line for each file that stays bad
+ */
+export async function checkFiles(origin, paths, tries, wait, get = fetch) {
+  let left = paths;
+  return withRetries(
+    async () => {
+      /** @type {Map<string, string[]>} */
+      const bad = new Map();
+      const queue = left.values();
+      const worker = async () => {
+        for (const path of queue) {
+          const problems = await checkPath(origin, path, 200, get);
+          if (problems.length > 0) bad.set(path, problems);
+        }
+      };
+      await Promise.all(Array.from({ length: FILES_AT_ONCE }, worker));
+      left = left.filter((path) => bad.has(path));
+      return left.map((path) => `${path}: ${bad.get(path)?.join(', ')}`);
+    },
+    tries,
+    wait,
+  );
 }
 
 /**
@@ -134,22 +246,41 @@ async function checkPage(browser, origin, { path, shows }) {
   }
 }
 
-/** @param {string} origin */
-async function checkSite(origin) {
+/**
+ * @param {string} origin
+ * @param {string} [builtFolder] the build this copy was made from
+ */
+async function checkSite(origin, builtFolder) {
+  // Before anything else: a wrong folder is a mistake in the call.
+  const files = builtFolder === undefined ? [] : builtFilePaths(builtFolder);
   const wait = () => setTimeout(PAUSE_MS);
   let isGood = true;
   /** @param {string} name @param {() => Promise<string[]>} check */
   const report = async (name, check) => {
     const problems = await withRetries(check, TRIES, wait);
     if (problems.length > 0) isGood = false;
-    console.log([`${problems.length > 0 ? 'BAD ' : 'ok  '} ${name}`, ...problems].join('\n       '));
+    console.log(
+      [`${problems.length > 0 ? 'BAD ' : 'ok  '} ${name}`, ...problems].join('\n       '),
+    );
   };
 
+  /** @type {string[]} */
+  let pages = [];
+  await report('sitemap /sitemap.xml', async () => {
+    const { paths, problems } = await readSitemap(origin);
+    pages = paths;
+    return problems;
+  });
+  /** @type {(readonly [string, number])[]} */
+  const paths = [...pages.map((path) => /** @type {const} */ ([path, 200])), ...PATHS];
   await Promise.all(
-    PATHS.map(([path, status]) =>
+    paths.map(([path, status]) =>
       report(`${status} ${path}`, () => checkPath(origin, path, status)),
     ),
   );
+  if (files.length > 0) {
+    await report(`200 ${files.length} built files`, () => checkFiles(origin, files, TRIES, wait));
+  }
   // Only the packages have Playwright, the workspace root has not.
   const { chromium } = createRequire(
     new URL('../GpsPlusSlamJs_TourViewer/package.json', import.meta.url),
@@ -167,7 +298,7 @@ async function checkSite(origin) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const origin = siteOrigin(process.argv[2]);
-  const isGood = await checkSite(origin);
+  const isGood = await checkSite(origin, process.argv[3]);
   console.log(isGood ? `${origin} is whole` : `${origin} is NOT whole`);
   process.exitCode = isGood ? 0 : 1;
 }
