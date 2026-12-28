@@ -38,6 +38,15 @@ lit material.
     RangeError for an unknown switch, and for `lostVariance`, `antiTiling`
     or `gusts` on a wave set without the per-wave statement the hook needs
     (see `water-polish.ts.md`);
+  - `near: { fromM, toM }`: whole up to `fromM` from the camera, gone from `toM`
+    on, blended over what lies below. The material is then transparent and
+    writes no depth; past `toM` a pixel ends before any lighting. The range can
+    be changed in `uniforms.uWaterNear`. RangeError unless `0 <= fromM < toM`;
+  - `sized: true`: the geometry's attribute `waterSize` (`WATER_SIZE_ATTRIBUTE`),
+    over 0 and up to 1, the same on all of one body of water, makes the waves
+    that much shorter, in the rhythm of waves of that length, and calmer. No
+    extra instruction per wave. Twin: `waterSlopeOfSize`. RangeError together
+    with a polish;
   - `polish` (read back: every switch named) and `polishUniforms` (bound
     only while a switch is on); `configurePolish(values)` changes the
     polish's constants without a recompile (RangeError for a bad value or

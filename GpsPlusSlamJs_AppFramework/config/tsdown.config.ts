@@ -639,6 +639,10 @@ const entryFiles = [
   // The map look's weighted parameters and the altitude blend the globe's
   // sky hand-over shares with ground apps.
   'src/visualization/atmosphere/map-look.ts',
+  // The open water near the camera and the fountains' jets, deep-imported by
+  // the map demo.
+  'src/visualization/atmosphere/water-surface-material.ts',
+  'src/visualization/fountain-spray.ts',
   'src/visualization/alignment-lerper.ts',
   // AR shadows on the room mesh, deep-imported by the PhysicsDemo via
   // `./visualization/*`.

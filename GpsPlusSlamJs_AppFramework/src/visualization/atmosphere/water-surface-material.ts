@@ -137,6 +137,25 @@ export function waterSlope(
   return [sx, sz];
 }
 
+/**
+ * The slope of water of wave size `size` (0 to 1, `WaterSurfaceOptions.sized`):
+ * the same waves `size` times as long, in the rhythm waves of that length have
+ * in nature, and calmer the smaller the water is. 1 is `waterSlope`.
+ */
+export function waterSlopeOfSize(
+  x: number,
+  z: number,
+  t: number,
+  size: number
+): [number, number] {
+  const [sx, sz] = waterSlope(x / size, z / size, t / Math.sqrt(size));
+  const calm = waterCalm(size);
+  return [sx * calm, sz * calm];
+}
+
+/** How steep the waves of a size are, as a share of the open water's. */
+const waterCalm = (size: number): number => 0.5 + 0.5 * size;
+
 /** Unit surface normal at world (x, z) and time t. */
 export function waterNormal(
   x: number,
@@ -216,15 +235,48 @@ roughnessFactor = max(roughnessFactor, mix(${glslFloat(S.roughnessNear)}, ${glsl
 const ROUGHNESS_HELD = /* glsl */ `
 roughnessFactor = max(roughnessFactor, ${glslFloat(S.roughnessNear)});`;
 
+/** Twin: `waterSlopeOfSize`. */
+const SIZED_SLOPE = /* glsl */ `(0.5 + 0.5 * vWaterSize) * waterSlopeAt(vWaterWorldXZ / vWaterSize, uWaterTime / sqrt(vWaterSize))`;
+
 /** The normal patch; `before` runs first in its block (the polish's fields). */
-const normalPatch = (before: string) => /* glsl */ `
+const normalPatch = (before: string, isSized: boolean) => /* glsl */ `
 {
-${before ? `${before}\n` : ''}  vec2 waterSlope = waterSlopeAt(vWaterWorldXZ, uWaterTime);
+${before ? `${before}\n` : ''}  vec2 waterSlope = ${isSized ? SIZED_SLOPE : 'waterSlopeAt(vWaterWorldXZ, uWaterTime)'};
   vec3 waterNormalWorld = normalize(vec3(-waterSlope.x, 1.0, -waterSlope.y));
   normal = normalize((viewMatrix * vec4(waterNormalWorld, 0.0)).xyz);
 }`;
 
+/** The surface fades out over these distances from the camera, metres. */
+export interface WaterNearRange {
+  readonly fromM: number;
+  readonly toM: number;
+}
+
+/** Before anything is computed: far water costs its depth test alone. */
+const NEAR_DISCARD = /* glsl */ `
+float waterFade = 1.0 - smoothstep(uWaterNear.x, uWaterNear.y, length(vViewPosition));
+if (waterFade <= 0.0) discard;`;
+
+const NEAR_FADE = /* glsl */ `
+diffuseColor.a *= waterFade;`;
+
+/** The geometry's attribute of `WaterSurfaceOptions.sized`. */
+export const WATER_SIZE_ATTRIBUTE = 'waterSize';
+
 export interface WaterSurfaceOptions {
+  /**
+   * Draw the surface near the camera only, blended over whatever lies below:
+   * whole up to `fromM`, gone from `toM` on. The material is transparent then
+   * and writes no depth. RangeError unless 0 <= fromM < toM.
+   */
+  readonly near?: WaterNearRange;
+  /**
+   * The geometry says how large the waves are: the attribute
+   * {@link WATER_SIZE_ATTRIBUTE}, over 0 and up to 1, the same on all of one
+   * body of water (`waterSlopeOfSize`). Not with the polish, whose terms know
+   * one set of waves: RangeError.
+   */
+  readonly sized?: boolean;
   /** Depth tint, linear RGB. Default {@link WATER_SURFACE}.tint. */
   readonly tint?: THREE.Color;
   /**
@@ -249,7 +301,11 @@ const DEFINES_SLOPE = /\bvec2\s+waterSlopeAt\s*\(/;
 export class WaterSurface {
   readonly material: THREE.MeshPhysicalMaterial;
   /** Shared by every program compiled from the material. */
-  readonly uniforms = { uWaterTime: { value: 0 } };
+  readonly uniforms = {
+    uWaterTime: { value: 0 },
+    /** Read only with `near`. */
+    uWaterNear: { value: new THREE.Vector2(0, 1) },
+  };
   /** The polish's switches, every one named (see `water-polish.ts`). */
   readonly polish: Readonly<Record<WaterPolishSwitch, boolean>>;
   /**
@@ -281,6 +337,20 @@ export class WaterSurface {
       ior: S.ior,
     });
     this.material.name = 'water-surface';
+    const { near } = options;
+    const isSized = options.sized === true;
+    if (isSized && polish.active) {
+      throw new RangeError('sized water has no polish');
+    }
+    if (near !== undefined) {
+      const { fromM, toM } = near;
+      if (!(fromM >= 0 && toM > fromM && Number.isFinite(toM))) {
+        throw new RangeError('near water needs 0 <= fromM < toM');
+      }
+      this.uniforms.uWaterNear.value.set(fromM, toM);
+      this.material.transparent = true;
+      this.material.depthWrite = false;
+    }
     const uniforms = this.uniforms;
     const polishUniforms = this.polishUniforms;
     const heldRamp = this.polish.lostVariance;
@@ -288,13 +358,15 @@ export class WaterSurface {
       shader.vertexShader = insertAfterAnchor(
         shader.vertexShader,
         '#include <common>',
-        VERTEX_PARS,
+        isSized
+          ? `${VERTEX_PARS}\nattribute float ${WATER_SIZE_ATTRIBUTE};\nvarying float vWaterSize;`
+          : VERTEX_PARS,
         VERTEX_WHERE
       );
       shader.vertexShader = insertAfterAnchor(
         shader.vertexShader,
         '#include <project_vertex>',
-        VERTEX,
+        isSized ? `${VERTEX}\nvWaterSize = ${WATER_SIZE_ATTRIBUTE};` : VERTEX,
         VERTEX_WHERE
       );
       shader.fragmentShader = insertAfterAnchor(
@@ -305,6 +377,28 @@ export class WaterSurface {
           : `${FRAGMENT_DECLARATIONS}\n${slopeGlsl}`,
         FRAGMENT_WHERE
       );
+      if (isSized) {
+        shader.fragmentShader = insertAfterAnchor(
+          shader.fragmentShader,
+          '#include <common>',
+          '\nvarying float vWaterSize;',
+          FRAGMENT_WHERE
+        );
+      }
+      if (near !== undefined) {
+        for (const [anchor, code] of [
+          ['#include <common>', '\nuniform vec2 uWaterNear;'],
+          ['#include <clipping_planes_fragment>', NEAR_DISCARD],
+          ['#include <color_fragment>', NEAR_FADE],
+        ] as const) {
+          shader.fragmentShader = insertAfterAnchor(
+            shader.fragmentShader,
+            anchor,
+            code,
+            FRAGMENT_WHERE
+          );
+        }
+      }
       shader.fragmentShader = insertAfterAnchor(
         shader.fragmentShader,
         '#include <roughnessmap_fragment>',
@@ -314,7 +408,7 @@ export class WaterSurface {
       shader.fragmentShader = insertAfterAnchor(
         shader.fragmentShader,
         '#include <normal_fragment_maps>',
-        normalPatch(polish.beforeSlope),
+        normalPatch(polish.beforeSlope, isSized),
         FRAGMENT_WHERE
       );
       if (polish.afterMaterial) {
@@ -333,7 +427,9 @@ export class WaterSurface {
           FRAGMENT_WHERE
         );
       }
-      Object.assign(shader.uniforms, uniforms);
+      shader.uniforms['uWaterTime'] = uniforms.uWaterTime;
+      if (near !== undefined)
+        shader.uniforms['uWaterNear'] = uniforms.uWaterNear;
       if (polish.active) Object.assign(shader.uniforms, polishUniforms);
     };
     // ONE PROGRAM PER SLOPE: three shares programs between materials whose
@@ -342,7 +438,7 @@ export class WaterSurface {
     // The polish's switches join the key only when one is on, so the
     // unpolished water keeps its key (and its program).
     const on = WATER_POLISH_SWITCHES.filter((name) => this.polish[name]);
-    const key = `water-surface|${options.slopeGlsl ?? 'built-in'}${on.length ? `|polish:${on.join(',')}` : ''}`;
+    const key = `water-surface|${options.slopeGlsl ?? 'built-in'}${on.length ? `|polish:${on.join(',')}` : ''}${isSized ? '|sized' : ''}${near ? '|near' : ''}`;
     this.material.customProgramCacheKey = () => key;
   }
 

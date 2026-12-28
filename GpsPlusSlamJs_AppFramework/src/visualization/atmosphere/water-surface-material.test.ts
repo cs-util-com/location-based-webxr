@@ -24,6 +24,7 @@ import {
   waterNormal,
   waterRoughnessAtDistance,
   waterSlope,
+  waterSlopeOfSize,
   waterWaveFade,
 } from './water-surface-material.js';
 
@@ -272,6 +273,75 @@ describe('WaterSurface with a custom slope (slopeGlsl)', () => {
     expect(
       () => new WaterSurface({ slopeGlsl: 'vec2 somethingElse() {}' })
     ).toThrow(RangeError);
+  });
+});
+
+// WHY: one mesh holds a harbour and a garden pond. With the harbour's waves,
+// 3 to 21 m long, the pond is one flat mirror that tilts as a whole.
+describe('WaterSurface with waves by the size of the water', () => {
+  it('draws the same waves for the full size', () => {
+    expect(waterSlopeOfSize(12, -7, 3.5, 1)).toEqual(waterSlope(12, -7, 3.5));
+  });
+
+  it('makes the waves of small water shorter and calmer, in their own rhythm', () => {
+    const size = 0.16;
+    const [x, z] = waterSlopeOfSize(1.2, 0.4, 2, size);
+    const [bx, bz] = waterSlope(1.2 / size, 0.4 / size, 2 / 0.4);
+    expect(x).toBeCloseTo(bx * 0.58, 10);
+    expect(z).toBeCloseTo(bz * 0.58, 10);
+    // The deep-water rule: a wave a sixth as long runs 0.4 times as fast.
+    const k = (2 * Math.PI) / (size * WATER_SURFACE.waves[0].wavelengthM);
+    const speed = Math.sqrt(9.81 / k);
+    expect(speed / WATER_SURFACE.waves[0].speedMps).toBeCloseTo(0.4, 6);
+  });
+
+  it('reads the size from the geometry, in a program of its own', () => {
+    const { material } = new WaterSurface({ sized: true });
+    const shader = compile(material);
+    expect(shader.vertexShader).toContain('attribute float waterSize;');
+    expect(shader.fragmentShader).toContain(
+      '(0.5 + 0.5 * vWaterSize) * waterSlopeAt(vWaterWorldXZ / vWaterSize, uWaterTime / sqrt(vWaterSize))'
+    );
+    expect(material.customProgramCacheKey()).not.toBe(
+      new WaterSurface().material.customProgramCacheKey()
+    );
+  });
+
+  it('refuses the polish with it, which knows one set of waves', () => {
+    expect(
+      () => new WaterSurface({ sized: true, polish: { gusts: true } })
+    ).toThrow(RangeError);
+  });
+});
+
+// WHY: a page with painted water below needs the surface only where it is seen
+// from close by; a hard end would draw a circle round the camera.
+describe('WaterSurface near the camera only', () => {
+  it('fades by the distance, ends before the lighting, writes no depth', () => {
+    const water = new WaterSurface({ near: { fromM: 900, toM: 1400 } });
+    const { fragmentShader, uniforms } = compile(water.material);
+    expect(water.material.transparent).toBe(true);
+    expect(water.material.depthWrite).toBe(false);
+    expect(uniforms['uWaterNear']).toBe(water.uniforms.uWaterNear);
+    expect(water.uniforms.uWaterNear.value.toArray()).toEqual([900, 1400]);
+    const at = (text: string) => fragmentShader.indexOf(text);
+    expect(at('if (waterFade <= 0.0) discard;')).toBeGreaterThan(0);
+    expect(at('diffuseColor.a *= waterFade;')).toBeGreaterThan(
+      at('if (waterFade <= 0.0) discard;')
+    );
+    expect(at('diffuseColor.a *= waterFade;')).toBeLessThan(
+      at('#include <lights_physical_fragment>')
+    );
+  });
+
+  it('refuses a range that is none', () => {
+    for (const near of [
+      { fromM: 5, toM: 5 },
+      { fromM: -1, toM: 5 },
+      { fromM: 0, toM: Infinity },
+    ]) {
+      expect(() => new WaterSurface({ near })).toThrow(RangeError);
+    }
   });
 });
 

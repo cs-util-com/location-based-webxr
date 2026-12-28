@@ -13,6 +13,13 @@
 
 ### Added
 
+- **`WaterSurface` near the camera and with waves by size**
+  (`visualization/atmosphere/water-surface-material`, now a deep import): `near`
+  fades the surface out over a range of distances, `sized` reads from the
+  geometry how large the waves are, so that one mesh can hold a harbour and a
+  pond.
+- **`visualization/fountain-spray`** (deep import): the jets of all fountains in
+  one draw.
 - **`ar/photo-poses`** (deep import) and **`ar/photo-poses-worker`** (deep import):
   `requestPhotoPoses` gives corrected camera poses and the lens for a stretch of
   photos, or the recorded poses with the reason; `runPhotoPosesWorker` is the one
