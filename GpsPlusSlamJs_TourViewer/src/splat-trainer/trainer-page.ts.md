@@ -21,9 +21,10 @@ dialog is open.
     `viewer(stretch, version?)` is the address of the viewer page
     (`src/splat-viewer/`) for the whole walk; without it (a practice run, a
     browser without a channel between tabs) "Look at it" opens the closer look
-    instead. "Copy log" copies the live text at the tap if a run has begun,
-    followed by every entry of `log.kept` under numbered headings, newest
-    first. It stays hidden without a live or stored run.
+    instead. "Copy log" copies `log.copyText()` as it is at the tap and
+    stays hidden while that is null, except while a recording is read. With a
+    log the save dialog also says that the file holds it and describes the
+    device.
 
 ## States it shows
 

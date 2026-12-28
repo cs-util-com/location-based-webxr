@@ -307,8 +307,9 @@ export interface PageEnvironment {
    *  or from its start; with `version`, the walk in that version. Absent
    *  (a practice run), "Look at it" opens the closer look instead. */
   readonly viewer?: (stretch: number | null, version?: VersionName) => string;
-  /** The live run and the logs stored when the page opened. */
-  readonly log?: Pick<RunLog, "text" | "kept" | "hasRun">;
+  /** The run's log and those stored before (`run-log.ts`), for "Copy log".
+   *  Absent in a practice run, whose file holds none either. */
+  readonly log?: Pick<RunLog, "copyText">;
 }
 
 /** What the page needs of its store (`createTrainerPageStore` provides it). */
@@ -916,7 +917,7 @@ export function mountSplatTrainerPage(
       els.modal.innerHTML = `
         <h2 id="splat-modal-head">Save the splat</h2>
         <p class="prose" data-ref="saveContents"></p>
-        <div class="modal-privacy">${LOCK}<p class="prose"><strong>The file contains where it was recorded and the way that was walked.</strong> Anyone you give it to can see both. It is saved to your disk only; nothing is uploaded.</p></div>
+        <div class="modal-privacy">${LOCK}<p class="prose"><strong>The file contains where it was recorded and the way that was walked.</strong>${env.log === undefined ? "" : " It also holds the run's log: this device, its browser and graphics card, and when the splat was trained."} Anyone you give it to can see this. It is saved to your disk only; nothing is uploaded.</p></div>
         <p class="prose hint hint--dim" data-ref="savePractice" hidden>This practice run saves a placeholder file: it holds no splat yet.</p>
         <p class="save-error prose" role="alert" hidden></p>
         <div class="modal-actions">
@@ -1188,8 +1189,7 @@ export function mountSplatTrainerPage(
 
     const logs = env.log;
     els.logBtn.hidden =
-      logs === undefined ||
-      (phase !== "reading" && !logs.hasRun() && logs.kept.length === 0);
+      logs === undefined || (phase !== "reading" && logs.copyText() === null);
 
     const reading = phase === "reading";
     els.chooseBtn.disabled = reading;
@@ -1335,14 +1335,8 @@ export function mountSplatTrainerPage(
     copy(b, env.win.location.href, "Link copied", "Could not copy the link");
   });
   on(els.logBtn, "click", () => {
-    const { log } = env;
-    if (log === undefined) return;
-    const logs = log.kept.map(
-      (text, i, all) =>
-        `--- an earlier log, ${String(i + 1)} of ${String(all.length)} ---\n${text}`,
-    );
-    if (log.hasRun()) logs.unshift(log.text());
-    copy(els.logBtn, logs.join("\n\n"), "Log copied", "Could not copy the log");
+    const text = env.log?.copyText() ?? "";
+    copy(els.logBtn, text, "Log copied", "Could not copy the log");
   });
   on(els.modal, "click", (e) => {
     const b = (e.target as Element).closest<HTMLElement>("[data-act]");

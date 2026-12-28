@@ -110,7 +110,13 @@ function packageManifest(
           ? {
               splat: stretchPath(stretchNo(w)),
               version,
-              positions: metrics?.positions ?? "recorded",
+              // Only a sharper version can have trained on corrected ones; when
+              // nobody noted which, the file says nothing.
+              ...(version === "first"
+                ? { positions: "recorded" }
+                : metrics?.positions === undefined
+                  ? {}
+                  : { positions: metrics.positions }),
             }
           : { splat: null }),
       };

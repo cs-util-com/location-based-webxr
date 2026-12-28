@@ -245,7 +245,8 @@ phone's tracking jumped on the way.
   its verdict and its file. Each saved splat lists its version (first or
   sharper) and the positions it trained on (recorded or corrected).
 - `run-log.txt` holds the current run's log when saving begins, in UTF-8.
-  Practice runs have no log.
+  It also describes the device, its browser and graphics card, and when the
+  training ran; the save dialog says so. Practice runs have no log.
 - `line`, in the manifest: where the camera went and which way it looked,
   about a point per metre, in unbroken pieces (a tracking jump ends one). A
   splat looks right only from near this line. **It tells where somebody

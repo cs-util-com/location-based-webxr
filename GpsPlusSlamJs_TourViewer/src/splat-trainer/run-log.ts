@@ -42,9 +42,10 @@ export interface RunLog {
   /** Whether a run has begun since the page opened. */
   hasRun(): boolean;
   text(): string;
-  /** The stored log of the last run, as it was when the page opened, or
-   *  null. */
-  readonly previous: string | null;
+  /** What a page's "Copy log" gives: this page's log once a run has begun,
+   *  then each of `kept` under a heading of its own. Null when there is
+   *  neither, so nothing to offer. */
+  copyText(): string | null;
   /** All stored logs, as they were then, the last one written first: of
    *  earlier visits and of other tabs. */
   readonly kept: readonly string[];
@@ -169,9 +170,18 @@ export function createRunLog(deps: {
     }
   };
 
+  const whole = (): string => lines.map((l) => l.text).join("\n");
+
   return {
-    previous: kept[0] ?? null,
     kept,
+    copyText() {
+      const earlier = kept.map(
+        (log, i) =>
+          `--- an earlier log, ${String(i + 1)} of ${String(kept.length)} ---\n${log}`,
+      );
+      const logs = begun ? [whole(), ...earlier] : earlier;
+      return logs.length === 0 ? null : logs.join("\n\n");
+    },
     fact(text) {
       facts.push(text);
       push(text, true);
@@ -198,6 +208,6 @@ export function createRunLog(deps: {
       };
     },
     hasRun: () => begun,
-    text: () => lines.map((l) => l.text).join("\n"),
+    text: whole,
   };
 }

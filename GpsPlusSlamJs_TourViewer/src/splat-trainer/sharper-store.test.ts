@@ -297,6 +297,28 @@ it("labels each saved splat with its own version and positions", async () => {
   ]);
 });
 
+// Why: a stored result from before the positions were written down may have
+// trained on corrected ones; a guess in the file would be read as a fact.
+it("does not say which positions a sharper splat used when nobody noted it", async () => {
+  const page = await done();
+  const { c } = page;
+  sharpen(page);
+  for (let i = 0; i < 2; i++) {
+    page
+      .last()
+      .end({ metrics: { atCameraDb: 30, heldOutDb: 22, photosUsed: 9 } });
+    await page.settled();
+  }
+  c.store.dispatch(A.versionChosen({ version: "sharper" }));
+  const pkg = await readSplatPackage(
+    await buildPackage(c.store.getState(), c.sides),
+  );
+  if (pkg.kind === "refused") throw new Error(pkg.refusal.sentence);
+  const [stretch] = pkg.manifest.stretches;
+  expect(stretch?.version).toBe("sharper");
+  expect(stretch).not.toHaveProperty("positions");
+});
+
 it("trains one version at a time, one after the other", async () => {
   // Why: two trainings at once do not fit a phone's memory.
   const page = await done();

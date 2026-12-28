@@ -814,7 +814,21 @@ describe("saving", () => {
     expect(said).toContain(
       "The file contains where it was recorded and the way that was walked.",
     );
-    expect(said).toContain("Anyone you give it to can see both.");
+    expect(said).toContain("Anyone you give it to can see this.");
+    // A practice run writes no log.
+    expect(said).not.toContain("log");
+  });
+
+  // Why: the log in the file describes the phone and the hour of the training,
+  // which nobody who passes the file on would guess.
+  it("says that the file of a real run also holds its log", () => {
+    const { q } = mount(storeAt(2, "gpu"), false, undefined, {
+      copyText: () => "0:00 training",
+    });
+    q<HTMLButtonElement>('[data-ref="saveBtn"]').click();
+    expect(q(".modal .modal-privacy").textContent).toContain(
+      "It also holds the run's log: this device, its browser and graphics card, and when the splat was trained.",
+    );
   });
 
   it("cannot be cancelled while it saves", () => {
@@ -1041,8 +1055,6 @@ describe("the run's log", () => {
   };
   afterEach(() => vi.unstubAllGlobals());
 
-  const RAN = { hasRun: () => true };
-
   it("is not offered without a log, nor before there is a run", () => {
     const { q } = mount(storeAt(2, "gpu"));
     expect(q(LOG).hidden).toBe(true);
@@ -1056,9 +1068,7 @@ describe("the run's log", () => {
       preloadedState: initialTrainerPageState("gpu"),
     });
     const start = mount(fresh, false, undefined, {
-      text: () => "0:00 a fact",
-      kept: [],
-      hasRun: () => false,
+      copyText: () => null,
     });
     expect(start.q(LOG).hidden).toBe(true);
     fresh.dispatch(A.readingStarted({ id: "r1", name: "walk.zip" }));
@@ -1069,9 +1079,7 @@ describe("the run's log", () => {
     const writeText = clipboard();
     let text = "0:00 reading";
     const { q } = mount(storeAt(2, "gpu"), false, undefined, {
-      ...RAN,
-      text: () => text,
-      kept: [],
+      copyText: () => text,
     });
     text = "0:00 reading\n1:00 stretch 1";
     q(LOG).click();
@@ -1085,62 +1093,25 @@ describe("the run's log", () => {
   // the log.
   it("stays offered while another recording is chosen", () => {
     const { q, store } = mount(storeAt(2, "gpu"), false, undefined, {
-      ...RAN,
-      text: () => "0:00 stretch 1 failed",
-      kept: [],
+      copyText: () => "0:00 stretch 1 failed",
     });
     store.dispatch(A.anotherRecordingChosen());
     expect(store.getState().phase).toBe("start");
     expect(q(LOG).hidden).toBe(false);
   });
 
-  // A crash can leave several tabs' logs and no live run to copy.
-  it.each([false, true])(
-    "copies all earlier logs with a live run %s",
-    async (begun) => {
-      const writeText = clipboard();
-      const store = configureStore({
-        reducer: trainerPageReducer,
-        preloadedState: initialTrainerPageState("gpu"),
-      });
-      const { q } = mount(store, false, undefined, {
-        hasRun: () => begun,
-        text: () => (begun ? "now" : "device facts"),
-        kept: ["newer", "older"],
-      });
-      expect(q(LOG).hidden).toBe(false);
-      q(LOG).click();
-      await vi.waitFor(() => expect(q(LOG).textContent).toBe("Log copied"));
-      expect(writeText).toHaveBeenCalledWith(
-        (begun ? "now\n\n" : "") +
-          "--- an earlier log, 1 of 2 ---\nnewer\n\n--- an earlier log, 2 of 2 ---\nolder",
-      );
-    },
-  );
-
-  // A blocked browser has device facts but may have no run to share.
-  it("hides the button without any run on a browser without WebGPU", () => {
+  // Why: that page can train nothing, yet the log of a run from before it was
+  // opened may be the one that is wanted.
+  it.each([
+    [null, true],
+    ["an earlier log", false],
+  ])("without WebGPU, a log of %s hides the button: %s", (text, hidden) => {
     const store = configureStore({
       reducer: trainerPageReducer,
       preloadedState: initialTrainerPageState("gpu"),
     });
     store.dispatch(A.probeFinished("no-webgpu"));
-    expect(
-      mount(store, false, undefined, {
-        text: () => "device",
-        kept: [],
-        hasRun: () => false,
-      }).q(LOG).hidden,
-    ).toBe(true);
-  });
-
-  it("is offered where the browser has no WebGPU", () => {
-    const log = { text: () => "a fact", kept: ["old"], hasRun: () => false };
-    const noGpu = configureStore({
-      reducer: trainerPageReducer,
-      preloadedState: initialTrainerPageState("gpu"),
-    });
-    noGpu.dispatch(A.probeFinished("no-webgpu"));
-    expect(mount(noGpu, false, undefined, log).q(LOG).hidden).toBe(false);
+    const { q } = mount(store, false, undefined, { copyText: () => text });
+    expect(q(LOG).hidden).toBe(hidden);
   });
 });

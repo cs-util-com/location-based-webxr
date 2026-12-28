@@ -25,8 +25,9 @@ is offered at the next visit, however the run ended.
     left the log.
   - `hasRun()` - whether a run has begun since the page opened.
   - `text()` - the log as it is now.
-  - `previous` - the stored log of the last run, as it was when this log was
-    made; null when none is stored.
+  - `copyText()` - what "Copy log" gives on both pages: this page's log once a
+    run has begun, then each of `kept` under `--- an earlier log, 1 of 3 ---`.
+    Null when there is nothing to offer; the button then stays hidden.
   - `kept` - all the stored logs at that time, the last one written first: of
     earlier visits and of other tabs. Both pages copy them all.
 - `RUN_LOG_KEY`, `RUN_LOG_LINES` (200), `LogStorage`.

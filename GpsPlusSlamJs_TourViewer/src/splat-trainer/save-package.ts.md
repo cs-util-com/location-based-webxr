@@ -54,7 +54,8 @@ take the splats of both versions (`SplatTables`) and use, with its numbers, the
 one `keptVersion` names: the first until the person keeps the sharper one.
 `version` shows the whole walk in that version, kept or not; a stretch without a
 sharper one in its first. Each PLY has its own `version` and `positions`
-in the manifest. Results without correction information use `recorded`.
+in the manifest. A first version always says `recorded`; a sharper
+one whose positions nobody noted has no `positions`.
 
 ## Tests
 
