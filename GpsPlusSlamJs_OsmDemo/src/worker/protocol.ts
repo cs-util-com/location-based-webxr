@@ -38,7 +38,6 @@ import type {
   GeoEvent,
   LatLng,
   MeshData,
-  PoiMarker,
   TreePlacement,
   FurniturePlacement,
 } from "osm-h3";
