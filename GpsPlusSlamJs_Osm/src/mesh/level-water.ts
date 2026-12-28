@@ -32,8 +32,9 @@ import { coastOf, crossRows, seaMask } from "./sea.js";
 const REACH_M = 180;
 
 /**
- * A stored height below this is an error in open water, metres: it must not
- * spread. The Caspian Sea lies at -28 m; of the few lower waters none is levelled.
+ * A stored height below this is not the water's surface, metres: a pit by error,
+ * or the bed of the sea, which one source holds. It stays and must not spread.
+ * The Caspian Sea lies at -28 m; of the few lower waters none is levelled.
  */
 const PIT_M = -30;
 

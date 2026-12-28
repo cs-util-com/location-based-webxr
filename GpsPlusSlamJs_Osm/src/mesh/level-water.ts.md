@@ -57,8 +57,10 @@ geometry gives no polygon is skipped.
   time and lowers more of a river's upper end.
 - **The reach is in metres** also in the coarse outer ring of a grid, whose posts
   stand 48 m apart: a step there is taken in every fourth round only.
-- **A height below -30 m is no water level** but an error of the source, and does not
-  count: one source holds pits down to -1,089 m in New York's rivers. Between two pits,
+- **A height below -30 m is no water level** and does not count. It is an error of the
+  source, or the real bed of the sea: one source (Terrarium) holds that, as under the
+  whole strait of the Golden Gate. Such posts stay as they are, deep below the water
+  that is painted over them. The same source holds pits down to -1,089 m in New York's rivers. Between two pits,
   and at a river's end, all the water sank to them: 223 posts below -30 m became 613,
   now they stay 223. The Caspian Sea lies at -28 m. The few lower waters (the Dead Sea,
   the Salton Sea) are not levelled.
