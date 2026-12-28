@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { SHIM_IMPORT_KEY } from "./splat-js.js";
-import { keepScript, workerShimSource } from "./trainer-worker-spawn.js";
+import {
+  keepScript,
+  startAddress,
+  workerShimSource,
+} from "./trainer-worker-spawn.js";
 
 describe("workerShimSource", () => {
   // Why: the shim is the module the worker starts from; an address with a
@@ -63,5 +67,24 @@ describe("keepScript", () => {
   ])("gives none for %s", async (_what, fetchIt) => {
     const address = await keepScript(url, fetchIt, () => "blob:wrong");
     expect(address).toBeNull();
+  });
+});
+
+// Why: keeping a copy helps nobody when the next worker still starts from the
+// site's address, and a copy that failed must not stop one from starting.
+describe("startAddress", () => {
+  it("is the script's own until there is a copy, then the copy's", async () => {
+    const kept = Promise.resolve("blob:kept");
+    const address = startAddress("https://a.test/w.js", kept);
+    expect(address()).toBe("https://a.test/w.js");
+    await kept;
+    expect(address()).toBe("blob:kept");
+  });
+
+  it("stays the script's own without a copy", async () => {
+    const kept = Promise.resolve(null);
+    const address = startAddress("https://a.test/w.js", kept);
+    await kept;
+    expect(address()).toBe("https://a.test/w.js");
   });
 });
