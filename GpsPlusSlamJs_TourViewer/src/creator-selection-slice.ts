@@ -2,10 +2,10 @@
  * The creator's AR selection in the page's store: what a tap in AR picked
  * (an item's id, or `station:<id>` for a station, the editor's selection
  * format as `buildInspector` takes it), whether the sheet about it is
- * open, and which items an action runs on. Every reader (the object list,
- * the sheet, the previews, the ring on the selected object, the station's
- * line and ring, the place buttons) reads it here, so each sees the newest
- * value.
+ * open, what the fingers do with the item, and which items an action runs
+ * on. Every reader (the object list, the sheet, the fingers' layer, the
+ * previews, the ring on the selected object, the station's line and ring,
+ * the place buttons) reads it here, so each sees the newest value.
  *
  * Not recorded: no `creatorSelection/*` action is among the page's
  * persisted prefixes (`tour-viewer-session.ts`), so a troubleshooting
@@ -22,6 +22,20 @@ import { documentObjects, type TourDocumentState } from "./tour-document.js";
 
 /** `opening`: "Edit" was pressed and the sheet's code is on its way. */
 export type CreatorSheet = "closed" | "opening" | "open";
+
+/** What one gesture changes of an item. */
+export type FingerEdit = "move" | "turn" | "size" | "lift";
+
+/** The fingers on the selected item (`ar-edit/ar-gesture-layer.ts`). */
+export interface CreatorFingers {
+  /** Their layer is over the scene: a finger anywhere edits the item. */
+  readonly ready: boolean;
+  /** A finger changes the item now; never without `ready`. */
+  readonly held: boolean;
+  /** The gestures that changed an item since the page was loaded: no hint
+   *  is needed for them any more. */
+  readonly used: readonly FingerEdit[];
+}
 
 /** One action that runs on an item, with what its card says meanwhile. */
 interface BusyAction {
@@ -42,6 +56,7 @@ export interface CreatorSelectionState {
   /** The radius a finger tries on the open sheet's station (m), not written
    *  yet; null for none. */
   readonly triedRadiusM: number | null;
+  readonly fingers: CreatorFingers;
 }
 
 const initialCreatorSelectionState: CreatorSelectionState = {
@@ -49,7 +64,16 @@ const initialCreatorSelectionState: CreatorSelectionState = {
   sheet: "closed",
   busy: [],
   triedRadiusM: null,
+  fingers: { ready: false, held: false, used: [] },
 };
+
+/** The layer goes, and with it what a finger held. */
+function fingersGone(state: {
+  fingers: { ready: boolean; held: boolean };
+}): void {
+  state.fingers.ready = false;
+  state.fingers.held = false;
+}
 
 const creatorSelectionSlice = createSlice({
   name: "creatorSelection",
@@ -64,7 +88,10 @@ const creatorSelectionSlice = createSlice({
       if (id === null || (state.sheet === "opening" && another)) {
         state.sheet = "closed";
       }
-      if (another) state.triedRadiusM = null;
+      if (another) {
+        state.triedRadiusM = null;
+        fingersGone(state);
+      }
       state.selected = id;
     },
     /** "Edit" was pressed: the sheet comes once its code is there. Nothing
@@ -72,6 +99,7 @@ const creatorSelectionSlice = createSlice({
     sheetOpening(state) {
       if (state.selected !== null && state.sheet === "closed") {
         state.sheet = "opening";
+        fingersGone(state);
       }
     },
     /** The code is there; nothing for a sheet given up meanwhile. */
@@ -100,6 +128,23 @@ const creatorSelectionSlice = createSlice({
       const shown =
         state.sheet === "open" && state.selected === stationKey(stationId);
       if (shown || radiusM === null) state.triedRadiusM = radiusM;
+    },
+    /** The fingers' layer shows over the scene, or went. Never without a
+     *  selection or beside the sheet. */
+    fingersReady(state, action: PayloadAction<{ readonly ready: boolean }>) {
+      if (!action.payload.ready) fingersGone(state);
+      else if (state.selected !== null && state.sheet === "closed") {
+        state.fingers.ready = true;
+      }
+    },
+    /** A finger began to change the item, or let it go. */
+    itemHeld(state, action: PayloadAction<{ readonly held: boolean }>) {
+      state.fingers.held = action.payload.held && state.fingers.ready;
+    },
+    /** A gesture changed an item. */
+    gestureUsed(state, action: PayloadAction<{ readonly kind: FingerEdit }>) {
+      const { kind } = action.payload;
+      if (!state.fingers.used.includes(kind)) state.fingers.used.push(kind);
     },
     busyStarted(state, action: PayloadAction<BusyAction>) {
       state.busy.push(action.payload);
@@ -181,6 +226,13 @@ export function selectCreatorStationSheet(
     sheet,
     radiusM: triedRadiusM,
   };
+}
+
+/** What the fingers do with the selected item. */
+export function selectCreatorFingers(root: {
+  readonly creatorSelection: CreatorSelectionState;
+}): CreatorFingers {
+  return root.creatorSelection.fingers;
 }
 
 /** What each busy item's card says: its newest action's label. An item
