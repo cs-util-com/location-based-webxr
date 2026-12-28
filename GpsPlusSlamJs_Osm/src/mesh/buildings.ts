@@ -1331,7 +1331,9 @@ function openRoof(
     // The posts come last, so the roof's vertex range stays where it is.
     return { ...roof, ...mergeMeshes([roof, posts]) };
   });
-  return assembleVolume(feature, polygons, undefined, heights, meshes, {
+  // The volume starts where its posts stand, at the ground.
+  const whole = { ...heights, minHeightM: 0 };
+  return assembleVolume(feature, polygons, undefined, whole, meshes, {
     ground,
     roofIsInvented: false,
   });
