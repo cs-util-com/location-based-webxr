@@ -323,6 +323,8 @@ export interface PhonePage extends DraftPage {
   /** The Finish button tapped; the file, once everything after its hand-over
    *  is done. `handed` hears the hand-over itself. */
   finish(handed?: () => void): Promise<SavedFile>;
+  /** "Yes" to the question whether the last Finish's file was uploaded. */
+  sayUploaded(): Promise<void>;
 }
 
 /** What only the desktop does: a save by download, which the draft follows. */
@@ -852,6 +854,11 @@ export const openPhone = async (
       const written = ctx.saves?.newest()?.written;
       if (written === undefined) throw new Error("the Finish wrote no file");
       return { file, tour: manifestAsRead(written) };
+    },
+    sayUploaded: async () => {
+      if (dom.uploadAsk.hidden) throw new Error("the phone did not ask");
+      dom.uploadYes.click();
+      await idle();
     },
     act: async (action) => {
       last = "other";

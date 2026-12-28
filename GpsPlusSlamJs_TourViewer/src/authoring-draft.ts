@@ -88,7 +88,9 @@ export interface DraftBase {
 }
 
 /** In `written`: this device wrote a file without the object (deleted, or
- *  moved into a story), so a file that lacks it is no deletion elsewhere. */
+ *  moved into a story), so a file that lacks it is no deletion elsewhere.
+ *  The versions after it in the list were written after the newest such file
+ *  ({@link withoutOlderAway}). */
 export const WRITTEN_AWAY = "";
 
 /** The most keys a base list keeps (the newest): one is added per page
@@ -111,16 +113,55 @@ export function withBaseKey(
 }
 
 /** `base` with every key of `more` added; the same object when all are
- *  already there. */
+ *  already there. `WRITTEN_AWAY` stands behind each version that it stands
+ *  behind in either: a file without the object may be the newer one then. */
 export function mergeBases(
   base: DraftBase | undefined,
   more: DraftBase,
 ): DraftBase | undefined {
   let merged = base;
   for (const list of ["seen", "written"] as const) {
-    for (const key of more[list]) merged = withBaseKey(merged, list, key);
+    for (const key of more[list]) {
+      if (key === WRITTEN_AWAY && merged !== undefined) {
+        merged = withAwayBehind(merged, more.written);
+      }
+      merged = withBaseKey(merged, list, key);
+    }
   }
   return merged;
+}
+
+/** `base` without its `WRITTEN_AWAY` when a version stands after it that does
+ *  not in `order`; adding the mark then puts it at the end. */
+function withAwayBehind(base: DraftBase, order: readonly string[]): DraftBase {
+  const away = base.written.indexOf(WRITTEN_AWAY);
+  const later = away < 0 ? [] : base.written.slice(away + 1);
+  return later.some((k) => order.indexOf(k) < order.indexOf(WRITTEN_AWAY))
+    ? withoutAway(base)
+    : base;
+}
+
+function withoutAway(base: DraftBase): DraftBase {
+  return { ...base, written: base.written.filter((k) => k !== WRITTEN_AWAY) };
+}
+
+/**
+ * `base` once a hosted file was seen that holds version `key` of the object:
+ * without `WRITTEN_AWAY` when that file is newer than this device's own one
+ * without the object, so that from now on a file that lacks it was made
+ * elsewhere. Newer means that this device wrote `key` after that file, and had
+ * not seen it hosted before. Of any other version it is not known: the file may
+ * be an older one opened again, and the one without the object may still be
+ * uploaded. The mark then stays, which can only offer too much. The same object
+ * when nothing changes.
+ */
+export function withoutOlderAway(base: DraftBase, key: string): DraftBase {
+  const away = base.written.indexOf(WRITTEN_AWAY);
+  return away >= 0 &&
+    base.written.indexOf(key) > away &&
+    !base.seen.includes(key)
+    ? withoutAway(base)
+    : base;
 }
 
 /**

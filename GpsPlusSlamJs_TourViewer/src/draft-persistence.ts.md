@@ -65,6 +65,10 @@ are the framework's.
   not land, is removed (an older base beside a newer record could call it
   replaced; no base is never superseded) and reads false. Callers run it in
   the folder's queue, so the read and the write are not raced.
+- `noteDraftHosted(store, id, key)` - version `key` was seen in a hosted file:
+  added to `seen`, and the mark `WRITTEN_AWAY` goes when that file is newer than
+  this device's own one without the object (`withoutOlderAway`), in one write.
+  Written, and failing, as `addDraftBaseKey`.
 - `removeDraftBase(store, id) -> Promise<boolean>` - the base alone removed;
   whether it is gone, asked for afterwards (`removeAndCheck`). For a record
   nobody has a base for: an older one beside it could call it replaced.
