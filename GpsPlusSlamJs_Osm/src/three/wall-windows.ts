@@ -16,6 +16,7 @@ import * as THREE from "three";
 
 import { FRONT_GROUND, FRONT_PATTERN } from "../mesh/front-rules.js";
 import {
+  FRONT_DOOR,
   FRONT_STEPS,
   GROUND_RATIO_STEPS,
   WALL_FRONT_BYTES,
@@ -107,18 +108,21 @@ vFrontGrid = aFrontGrid;
 vFrontSize = aFrontSize;
 `;
 
+/**
+ * `boxesTo(x, a, w)`: how much of a train of boxes, one from `a` to `a + w` in
+ * each unit cell, lies below `x`. `boxes`: the share of the pixel at `x`, wide
+ * `d`, that those boxes cover, for the cells 0 to `n` alone. `span`: the same
+ * for one box.
+ */
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec2 vFrontAt;
 flat varying vec4 vFrontGrid;
 flat varying vec4 vFrontSize;
 uniform vec2 windowFade;
 uniform vec4 windowLit;
-// How much of one box from a to a + w per unit lies below x.
 float boxesTo(float x, float a, float w) {
   return floor(x) * w + clamp(fract(x) - a, 0.0, w);
 }
-// The share of the pixel (x, width d) that boxes a..a+w of each cell cover,
-// for the cells 0..n alone.
 float boxes(float x, float d, float n, float a, float w) {
   return (boxesTo(clamp(x + 0.5 * d, 0.0, n), a, w)
         - boxesTo(clamp(x - 0.5 * d, 0.0, n), a, w)) / d;
@@ -134,12 +138,29 @@ float windowHash(vec3 p) {
 `;
 
 /**
- * Leaves `frontGlass` (the share of the pixel that is window), `frontFrame`
- * (frames, sills and balcony edges) and `frontLight` (its light) behind.
+ * Leaves behind the shares of the pixel that are window (`frontGlass`), frame,
+ * sill or parapet (`frontFrame`) and door (`frontDoor`), how far the window's
+ * curtain is drawn (`frontBlind`) and its light (`frontLight`).
+ *
+ * The comments stand here because the built package keeps those of a shader's
+ * text. In the order of the code:
+ *
+ * - `x` counts bays and `y` floors, 0 at the top of the ground floor; `dx` and
+ *   `dy` are the pixel's size in them.
+ * - Across, then up: the windows of the upper floors as two box trains; the
+ *   ground floor by its own rule, scaled to its own height.
+ * - Arched heads cut the corners off, seen only while a window is several
+ *   pixels wide; after that they are their share of the area.
+ * - Balconies: every second bay is open from floor to lintel behind a parapet.
+ * - The door takes the place of one ground-floor window, under its lintel.
+ * - `many` goes to 1 once a pixel holds several windows: then the one window's
+ *   own curtain and light give way to the average of all.
  */
 const FRAGMENT_COVER = /* glsl */ `
 float frontGlass = 0.0;
 float frontFrame = 0.0;
+float frontDoor = 0.0;
+float frontBlind = 0.0;
 vec3 frontLight = vec3(0.0);
 float frontNear = 1.0 - smoothstep(windowFade.x, windowFade.y, length(vViewPosition));
 if (vFrontGrid.x > 0.5 && frontNear > 0.0) {
@@ -147,7 +168,8 @@ if (vFrontGrid.x > 0.5 && frontNear > 0.0) {
   float uppers = vFrontGrid.y;
   float groundH = vFrontGrid.z / ${GROUND_RATIO_STEPS.toFixed(1)};
   int style = int(vFrontGrid.w + 0.5);
-  int pattern = style & 15;
+  int pattern = style & 7;
+  bool door = (style & ${FRONT_DOOR}) != 0;
   int ground = (style >> 4) & 3;
   int lightKind = style >> 6;
   float w = vFrontSize.x;
@@ -158,7 +180,6 @@ if (vFrontGrid.x > 0.5 && frontNear > 0.0) {
   float dx = max(fwidth(x), 1e-4);
   float dy = max(fwidth(y), 1e-4);
   bool below = y < 0.0;
-  // ACROSS: the windows of one bay row.
   float across;
   float frameW = 0.0;
   float edge = 0.09 * w;
@@ -173,7 +194,6 @@ if (vFrontGrid.x > 0.5 && frontNear > 0.0) {
     across = boxes(x, dx, bays, a, w);
     frameW = boxes(x, dx, bays, max(0.0, a - edge), min(1.0, w + 2.0 * edge)) - across;
   }
-  // UP: the upper floors, and the ground floor by its own rule.
   float up = boxes(y, dy, uppers, sill, h);
   float frameH = boxes(y, dy, uppers, max(0.0, sill - 0.035), min(1.0 - sill, h + 0.07)) - up;
   if (pattern == ${FRONT_PATTERN.none}) { up = 0.0; frameH = 0.0; }
@@ -194,8 +214,6 @@ if (vFrontGrid.x > 0.5 && frontNear > 0.0) {
   groundTo = min(groundTo, groundH - 0.06);
   float low = span(y + groundH, dy, groundFrom, groundTo);
   float lowFrame = span(y + groundH, dy, groundFrom - 0.035, groundTo + 0.035) - low;
-  // ROUND HEADS cut the corners off; seen only while a window is several
-  // pixels wide.
   float head = 1.0;
   if (pattern == ${FRONT_PATTERN.arched}) {
     float base = below ? -groundH + groundFrom : floor(y) + sill;
@@ -211,41 +229,52 @@ if (vFrontGrid.x > 0.5 && frontNear > 0.0) {
   frontFrame = ((across + frameW) * (up + frameH) - across * up)
              + (groundAcross + (ground == 0 ? frameW : 0.0)) * (low + lowFrame) - groundAcross * low;
   if (balcony) {
-    // EVERY SECOND BAY is open from floor to lintel behind a parapet.
     float odd = boxes(x * 0.5, dx * 0.5, floor(bays * 0.5), 0.52, 0.46);
     float open = boxes(y, dy, uppers, 0.36, 0.5);
     float parapet = boxes(y, dy, uppers, 0.0, 0.34);
     frontGlass = mix(frontGlass, 0.85 * open, odd * (below ? 0.0 : 1.0));
     frontFrame = mix(frontFrame, 0.8 * parapet, odd * (below ? 0.0 : 1.0));
   }
+  float many = smoothstep(0.3, 1.0, max(dx, dy));
+  if (door && below) {
+    float bay = floor(vFrontSize.w * 0.999 * bays);
+    float leafW = clamp(w, 0.24, 0.34);
+    float inBay = span(x, dx, bay, bay + 1.0);
+    float tall = span(y + groundH, dy, 0.0, groundTo);
+    frontDoor = span(x, dx, bay + 0.5 - 0.5 * leafW, bay + 0.5 + 0.5 * leafW) * tall;
+    frontGlass *= 1.0 - inBay;
+    frontFrame *= 1.0 - inBay;
+  }
+  vec3 cell = vec3(floor(x), floor(max(y, -1.0)) + 2.0, vFrontSize.w * 255.0 + bays);
+  float tone = windowHash(cell + 17.0);
+  frontBlind = mix(smoothstep(0.62, 1.0, tone), 0.14, many);
   frontGlass = clamp(frontGlass, 0.0, 1.0);
   frontFrame = clamp(frontFrame, 0.0, 1.0 - frontGlass);
-  // THE LIGHT of the window this pixel is in; once a pixel holds several, the
-  // share of them that is on.
   if (windowLit.w > 0.0 && lightKind < 3) {
     float share = below && ground == ${FRONT_GROUND.shop} ? windowLit.z : windowLit[lightKind];
-    vec3 cell = vec3(floor(x), floor(max(y, -1.0)) + 2.0, vFrontSize.w * 255.0 + bays);
     float one = windowHash(cell);
-    float tone = windowHash(cell + 17.0);
-    float many = smoothstep(0.3, 1.0, max(dx, dy));
     float on = mix(step(1.0 - share, one), share, many);
     vec3 warm = mix(vec3(1.0, 0.62, 0.3), vec3(1.0, 0.85, 0.66), mix(tone, 0.5, many));
     frontLight = warm * on * (0.55 + 0.45 * mix(tone, 0.5, many)) * windowLit.w;
   }
   frontGlass *= frontNear;
   frontFrame *= frontNear;
+  frontDoor *= frontNear;
 }
 `;
 
+/** Dark glass with a trace of the wall, lighter where a curtain is drawn. */
+const GLASS = `
+diffuseColor.rgb *= 1.0 - 0.6 * frontDoor;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.045, 0.055) + (0.12 + 0.3 * frontBlind) * diffuseColor.rgb, frontGlass);`;
+
 /** What each look does with the shares. */
 const COLOUR: Readonly<Record<WindowLook, string>> = {
-  engraved: "diffuseColor.rgb *= 1.0 - 0.42 * frontGlass;",
-  glass:
-    "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.045, 0.055) + 0.12 * diffuseColor.rgb, frontGlass);",
-  framed: [
-    "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.045, 0.055) + 0.12 * diffuseColor.rgb, frontGlass);",
-    "diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(0.9), 0.55), frontFrame);",
-  ].join("\n"),
+  engraved:
+    "diffuseColor.rgb *= 1.0 - (0.42 - 0.12 * frontBlind) * frontGlass - 0.3 * frontDoor;",
+  glass: GLASS,
+  framed: `${GLASS}
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9), 0.55 * frontFrame);`,
 };
 const SMOOTH = "roughnessFactor = mix(roughnessFactor, 0.12, frontGlass);";
 
@@ -327,7 +356,6 @@ export function applyWallWindows(
     previousKey === THREE.Material.prototype.customProgramCacheKey
       ? () => previous.toString()
       : () => previousKey.call(material);
-  material.customProgramCacheKey = () =>
-    `${keyBefore()}|wall-windows-${look}`;
+  material.customProgramCacheKey = () => `${keyBefore()}|wall-windows-${look}`;
   material.needsUpdate = true;
 }

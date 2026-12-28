@@ -44,7 +44,7 @@ export const GROUND_RATIO_STEPS = 32;
  * Per vertex, little endian: Int16 bay coordinate and Int16 floor coordinate
  * (both in 1/{@link FRONT_STEPS}), then eight bytes: number of bays, number of
  * upper floors, ground floor height (1/{@link GROUND_RATIO_STEPS} of a floor),
- * style (pattern in bits 0-3, ground floor in 4-5, light in 6-7), and in 1/255
+ * style (pattern in bits 0-2, a door in bit 3, ground floor in 4-5, light in 6-7), and in 1/255
  * the window's width (of a bay), its height and sill (of a floor) and the
  * front's own random number. All zero means a smooth surface.
  *
@@ -70,6 +70,18 @@ const FIRE_WALL_M = 12;
 const MIN_WINDOW_M = 0.45;
 /** The steepest a wall of the mesh may lean and still be a wall. */
 const VERTICAL_EPS = 1e-3;
+/**
+ * A front with less free wall than this share of its volume's longest, and
+ * less than {@link END_MAX_M}, is a narrow end: no shop front, no gates, and
+ * no windows where the type has bare ends. A plan of more than
+ * {@link END_MAX_FRONTS} fronts is stepped or has a courtyard, and its short
+ * walls are parts of a front, not ends.
+ */
+const END_SHARE = 0.55;
+const END_MAX_M = 14;
+const END_MAX_FRONTS = 6;
+/** The style bit of a front with a door in one of its ground-floor bays. */
+export const FRONT_DOOR = 8;
 const CELL_M = 12;
 const WARM_LATITUDE_DEG = 38;
 
@@ -87,6 +99,23 @@ interface Wall {
   readonly root: string;
 }
 
+/** Whether the four vertices from `o` on are one wall as `addWalls` writes it. */
+function isWallQuad(
+  { positions: p, normals: n }: BuildingVolume["mesh"],
+  o: number,
+  base: number,
+): boolean {
+  return (
+    Math.abs(n[o + 1]!) < VERTICAL_EPS &&
+    p[o + 1] === base &&
+    p[o + 4] === base &&
+    p[o + 7]! > base &&
+    p[o + 7] === p[o + 10] &&
+    p[o] === p[o + 9] &&
+    p[o + 2] === p[o + 11]
+  );
+}
+
 /** The walls of one volume in mesh order, standing on its lowest height. */
 function wallsOf(volume: BuildingVolume, root: string): Wall[] {
   const { positions: p, normals: n } = volume.mesh;
@@ -99,16 +128,7 @@ function wallsOf(volume: BuildingVolume, root: string): Wall[] {
   let i = 0;
   while (i + 3 < count) {
     const o = i * 3;
-    const isWall =
-      Math.abs(n[o + 1]!) < VERTICAL_EPS &&
-      p[o + 1] === base &&
-      p[o + 4] === base &&
-      p[o + 7]! > base &&
-      p[o + 7] === p[o + 10] &&
-      p[o] === p[o + 9] &&
-      p[o + 2] === p[o + 11] &&
-      !inRoof(i);
-    if (!isWall) {
+    if (inRoof(i) || !isWallQuad(volume.mesh, o, base)) {
       i += 1;
       continue;
     }
@@ -289,15 +309,16 @@ export function solveFront(
   onGround: boolean,
 ): SolvedFront | undefined {
   const usable = free[1] - free[0] - 2 * CORNER_MARGIN_M;
-  const glued =
-    choice.pattern === FRONT_PATTERN.pair ? choice.widthM * 2.3 : choice.widthM;
-  const narrow = Math.min(glued, choice.bayM * 0.95);
-  if (usable < Math.min(narrow, choice.bayM)) return undefined;
+  // What a bay holds side by side, in window widths: the shader draws a pair
+  // with a post of 0.3 widths between.
+  const across = choice.pattern === FRONT_PATTERN.pair ? 2.3 : 1;
+  if (usable < Math.min(choice.widthM * across, choice.bayM * 0.95)) {
+    return undefined;
+  }
   const bays = Math.min(255, Math.max(1, Math.round(usable / choice.bayM)));
   const bayM = usable / bays;
   const ratio = onGround ? choice.groundRatio : 1;
-  const possible =
-    levels !== undefined && heightM / levels >= 2.2 && heightM / levels <= 7;
+  const possible = levels !== undefined && holds(heightM, levels);
   const floors = Math.min(
     255,
     possible
@@ -310,7 +331,7 @@ export function solveFront(
   const scale = Math.min(1, floorM / choice.floorM);
   const sill = choice.sillM * scale;
   const height = Math.min(choice.heightM * scale, floorM - sill - 0.15);
-  const width = Math.min(choice.widthM, bayM * 0.95);
+  const width = Math.min(choice.widthM, (bayM * 0.95) / across);
   if (height < MIN_WINDOW_M || width < MIN_WINDOW_M) return undefined;
   return {
     bays,
@@ -325,11 +346,16 @@ export function solveFront(
   };
 }
 
+/** Whether a height can hold that many floors, 2.2 to 7 m each. */
+const holds = (heightM: number, levels: number): boolean =>
+  heightM / levels >= 2.2 && heightM / levels <= 7;
+
 /** A building's own facts, gathered over all of its volumes. */
 interface Building {
   heightM: number;
+  /** The tagged floors of the volume that has that height. */
+  levels: number | undefined;
   areaM2: number;
-  attached: boolean;
 }
 
 function ringArea(ring: readonly { x: number; y: number }[]): number {
@@ -360,41 +386,65 @@ export interface WallFrontsInput {
   readonly latitudeDeg: number;
 }
 
+/** The building a volume belongs to: its outline's key, or its own. */
+const rootOf = (volume: BuildingVolume): OsmFeatureKey =>
+  volume.parentFeature ?? volume.feature;
+
+/** Every building's own facts. */
+function buildingsOf(
+  known: readonly BuildingVolume[],
+  tagsByKey: ReadonlyMap<OsmFeatureKey, OsmTags>,
+): Map<string, Building> {
+  const buildings = new Map<string, Building>();
+  for (const volume of known) {
+    const root = rootOf(volume);
+    const own = buildings.get(root) ?? {
+      heightM: 0,
+      levels: undefined,
+      areaM2: 0,
+    };
+    const { eaveHeightM } = volume.heights;
+    if (eaveHeightM > own.heightM) {
+      own.heightM = eaveHeightM;
+      const levels = Number.parseFloat(
+        tagsByKey.get(volume.feature)?.["building:levels"] ?? "",
+      );
+      own.levels = holds(eaveHeightM, levels) ? levels : undefined;
+    }
+    own.areaM2 = Math.max(own.areaM2, ringArea(volume.footprint));
+    buildings.set(root, own);
+  }
+  return buildings;
+}
+
+/** The walls another building stands against, with the stretches it covers. */
+function sharedWalls(walls: readonly Wall[]): Map<Wall, Span[]> {
+  const grid = new WallGrid();
+  for (const wall of walls) grid.add(wall);
+  const shared = new Map<Wall, Span[]>();
+  for (const wall of walls) {
+    const spans = sharedSpans(wall, grid);
+    if (spans.length > 0) shared.set(wall, spans);
+  }
+  return shared;
+}
+
 /** The packed fronts of every drawn volume that has windows. */
 export function wallFronts(
   input: WallFrontsInput,
 ): Map<BuildingVolume, WallFronts> {
   const { known, drawn, tagsByKey, latitudeDeg } = input;
-  const grid = new WallGrid();
-  const wallsByVolume = new Map<BuildingVolume, Wall[]>();
-  const buildings = new Map<string, Building>();
-  for (const volume of known) {
-    const root = volume.parentFeature ?? volume.feature;
-    const walls = wallsOf(volume, root);
-    wallsByVolume.set(volume, walls);
-    for (const wall of walls) grid.add(wall);
-    const own = buildings.get(root) ?? {
-      heightM: 0,
-      areaM2: 0,
-      attached: false,
-    };
-    own.heightM = Math.max(own.heightM, volume.heights.eaveHeightM);
-    own.areaM2 = Math.max(own.areaM2, ringArea(volume.footprint));
-    buildings.set(root, own);
-  }
-  const shared = new Map<Wall, Span[]>();
-  for (const walls of wallsByVolume.values()) {
-    for (const wall of walls) {
-      const spans = sharedSpans(wall, grid);
-      if (spans.length === 0) continue;
-      shared.set(wall, spans);
-      const building = buildings.get(wall.root);
-      if (building !== undefined && wall.length > 3) building.attached = true;
-    }
-  }
+  const buildings = buildingsOf(known, tagsByKey);
+  const wallsByVolume = new Map(
+    known.map((volume) => [volume, wallsOf(volume, rootOf(volume))]),
+  );
+  const shared = sharedWalls([...wallsByVolume.values()].flat());
+  const attached = new Set(
+    [...shared.keys()].filter((w) => w.length > 3).map((w) => w.root),
+  );
   const out = new Map<BuildingVolume, WallFronts>();
   for (const volume of drawn) {
-    const root = volume.parentFeature ?? volume.feature;
+    const root = rootOf(volume);
     const building = buildings.get(root);
     if (building === undefined) continue;
     const tags = tagsByKey.get(volume.feature) ?? {};
@@ -403,6 +453,7 @@ export function wallFronts(
       tags,
       outline: root === volume.feature ? undefined : tagsByKey.get(root),
       ...building,
+      attached: attached.has(root),
       warm: Math.abs(latitudeDeg) < WARM_LATITUDE_DEG,
     });
     if (choice === undefined) continue;
@@ -416,6 +467,32 @@ export function wallFronts(
     if (fronts !== undefined) out.set(volume, fronts);
   }
   return out;
+}
+
+/** A run of walls with where each starts and what no neighbour covers. */
+interface Front {
+  readonly run: readonly Wall[];
+  readonly starts: readonly number[];
+  readonly free: Span;
+}
+
+const spanLength = ([from, to]: Span): number => to - from;
+
+function measured(
+  run: readonly Wall[],
+  shared: ReadonlyMap<Wall, readonly Span[]>,
+): Front {
+  const starts: number[] = [];
+  const spans: Span[] = [];
+  let length = 0;
+  for (const wall of run) {
+    starts.push(length);
+    for (const [from, to] of shared.get(wall) ?? []) {
+      spans.push([from + length, to + length]);
+    }
+    length += wall.length;
+  }
+  return { run, starts, free: longestFree(length, spans) };
 }
 
 /** The packed fronts of one volume, or undefined when it has no window. */
@@ -438,27 +515,28 @@ function packVolume(
   );
   const view = new DataView(bytes.buffer);
   let any = false;
-  for (const [index, run] of runsOf(walls).entries()) {
-    const starts: number[] = [];
-    const spans: Span[] = [];
-    let length = 0;
-    for (const wall of run) {
-      starts.push(length);
-      for (const [from, to] of shared.get(wall) ?? []) {
-        spans.push([from + length, to + length]);
-      }
-      length += wall.length;
-    }
-    const solved = solveFront(
-      choice,
-      longestFree(length, spans),
-      heightM,
-      levels,
-      onGround,
-    );
+  const fronts = runsOf(walls).map((run) => measured(run, shared));
+  // THE DOOR is in the longest front that is free to stand at a street.
+  const main = fronts.reduce<Front | undefined>(
+    (best, f) =>
+      best === undefined || spanLength(f.free) > spanLength(best.free)
+        ? f
+        : best,
+    undefined,
+  );
+  const longest = main === undefined ? 0 : spanLength(main.free);
+  const endBelowM =
+    fronts.length > END_MAX_FRONTS
+      ? 0
+      : Math.min(END_MAX_M, longest * END_SHARE);
+  for (const [index, front] of fronts.entries()) {
+    const { run, starts } = front;
+    const isEnd = spanLength(front.free) < endBelowM;
+    if (isEnd && choice.bareEnds) continue;
+    const solved = solveFront(choice, front.free, heightM, levels, onGround);
     if (solved === undefined) continue;
     any = true;
-    const style = styleByte(choice, onGround);
+    const style = styleByte(choice, onGround, isEnd, front === main);
     const rand = Math.floor(unit(volume.feature, `front-${index}`) * 256);
     run.forEach((wall, k) => {
       const start = starts[k] ?? 0;
@@ -495,9 +573,30 @@ function packVolume(
   return any ? bytes : undefined;
 }
 
-function styleByte(choice: FrontChoice, onGround: boolean): number {
-  const ground = onGround ? choice.ground : FRONT_GROUND.same;
-  return choice.pattern | (ground << 4) | (choice.light << 6);
+function styleByte(
+  choice: FrontChoice,
+  onGround: boolean,
+  isEnd: boolean,
+  isMain: boolean,
+): number {
+  const ground = onGround && !isEnd ? choice.ground : FRONT_GROUND.same;
+  const door =
+    onGround && isMain && ground === FRONT_GROUND.same && hasDoor(choice);
+  return (
+    choice.pattern |
+    (door ? FRONT_DOOR : 0) |
+    (ground << 4) |
+    (choice.light << 6)
+  );
+}
+
+/** Whether a front type shows a door of its own beside its windows. */
+function hasDoor(choice: FrontChoice): boolean {
+  return (
+    choice.pattern === FRONT_PATTERN.single ||
+    choice.pattern === FRONT_PATTERN.pair ||
+    choice.pattern === FRONT_PATTERN.balcony
+  );
 }
 
 const toByte = (share: number): number =>

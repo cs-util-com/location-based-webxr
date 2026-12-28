@@ -15,9 +15,9 @@
  */
 
 import type { OsmTags } from "../model/osm-feature.js";
-import { unit } from "./stable-jitter.js";
+import { mixedUnit as unit } from "./stable-jitter.js";
 
-/** How the windows of a floor are arranged. The values are packed (4 bits). */
+/** How the windows of a floor are arranged. The values are packed (3 bits). */
 export const FRONT_PATTERN = {
   /** No windows on the upper floors. */
   none: 0,
@@ -87,6 +87,11 @@ interface FrontType {
   /** Chance that the ground floor is a shop front. */
   readonly shops?: number;
   readonly ground?: keyof typeof FRONT_GROUND;
+  /**
+   * Chance that the narrow ends have no windows: slabs of flats, houses in a
+   * row and sheds mostly have a bare end wall.
+   */
+  readonly bareEnds?: number;
 }
 
 const ANY: readonly FrontEra[] = ["old", "interwar", "postwar", "new"];
@@ -96,24 +101,24 @@ const MODERN: readonly FrontEra[] = ["postwar", "new"];
 // prettier-ignore
 const FRONT_TYPES: readonly FrontType[] = [
   // Houses: few, separate windows; the older the taller.
-  { id: "cottage", uses: ["house"], eras: ["old"], floors: [1, 2], stands: "free", weight: 3, floorM: 2.6, groundRatio: 1, bayM: [2.7, 3.7], widthM: [0.8, 1.05], heightM: [1.1, 1.35], sillM: 0.85, pattern: "single" },
-  { id: "terrace", uses: ["house"], eras: TRADITIONAL, floors: [2, 4], stands: "row", weight: 4, floorM: 2.9, groundRatio: 1.05, bayM: [2.1, 2.8], widthM: [0.95, 1.2], heightM: [1.5, 1.85], sillM: 0.75, pattern: "single", shops: 0.1 },
-  { id: "terrace-wide", uses: ["house"], eras: TRADITIONAL, floors: [2, 3], stands: "row", weight: 2, floorM: 2.8, groundRatio: 1, bayM: [3.4, 4.6], widthM: [0.75, 0.9], heightM: [1.4, 1.6], sillM: 0.8, pattern: "pair" },
+  { id: "cottage", uses: ["house"], eras: ["old"], floors: [1, 2], stands: "free", weight: 3, floorM: 2.6, groundRatio: 1, bayM: [2.7, 3.7], widthM: [0.8, 1.05], heightM: [1.1, 1.35], sillM: 0.85, pattern: "single", bareEnds: 0.15 },
+  { id: "terrace", uses: ["house"], eras: TRADITIONAL, floors: [2, 4], stands: "row", weight: 4, floorM: 2.9, groundRatio: 1.05, bayM: [2.1, 2.8], widthM: [0.95, 1.2], heightM: [1.5, 1.85], sillM: 0.75, pattern: "single", shops: 0.1, bareEnds: 0.6 },
+  { id: "terrace-wide", uses: ["house"], eras: TRADITIONAL, floors: [2, 3], stands: "row", weight: 2, floorM: 2.8, groundRatio: 1, bayM: [3.4, 4.6], widthM: [0.75, 0.9], heightM: [1.4, 1.6], sillM: 0.8, pattern: "pair", bareEnds: 0.6 },
   { id: "villa", uses: ["house"], eras: TRADITIONAL, floors: [2, 3], stands: "free", weight: 2, floorM: 3.1, groundRatio: 1.05, bayM: [2.8, 3.8], widthM: [1, 1.25], heightM: [1.6, 1.9], sillM: 0.75, pattern: "single" },
   { id: "semi", uses: ["house"], eras: ["interwar"], floors: [1, 3], weight: 3, floorM: 2.7, groundRatio: 1, bayM: [3.2, 4.4], widthM: [1.5, 2.1], heightM: [1.2, 1.4], sillM: 0.9, pattern: "single" },
-  { id: "house-postwar", uses: ["house"], eras: ["postwar"], floors: [1, 3], weight: 4, floorM: 2.7, groundRatio: 1, bayM: [3.2, 4.8], widthM: [1.2, 1.9], heightM: [1.15, 1.35], sillM: 0.9, pattern: "single" },
+  { id: "house-postwar", uses: ["house"], eras: ["postwar"], floors: [1, 3], weight: 4, floorM: 2.7, groundRatio: 1, bayM: [3.2, 4.8], widthM: [1.2, 1.9], heightM: [1.15, 1.35], sillM: 0.9, pattern: "single", bareEnds: 0.15 },
   { id: "house-new", uses: ["house"], eras: ["new"], floors: [1, 4], weight: 3, floorM: 2.85, groundRatio: 1, bayM: [2.9, 4.4], widthM: [1, 2], heightM: [1.4, 2.1], sillM: 0.35, pattern: "single" },
   { id: "house-warm", uses: ["house"], eras: ANY, floors: [1, 4], climate: "warm", weight: 1.5, floorM: 2.9, groundRatio: 1, bayM: [3, 4.6], widthM: [0.95, 1.4], heightM: [1.1, 1.3], sillM: 1, pattern: "single", shops: 0.12 },
   // Blocks of flats.
-  { id: "old-town", uses: ["flats"], eras: ["old"], floors: [2, 6], stands: "row", weight: 3, floorM: 2.8, groundRatio: 1.15, bayM: [1.75, 2.4], widthM: [0.85, 1.05], heightM: [1.35, 1.65], sillM: 0.75, pattern: "single", shops: 0.35 },
-  { id: "tenement", uses: ["flats"], eras: ["old"], floors: [3, 8], weight: 5, floorM: 3.4, groundRatio: 1.1, bayM: [2.3, 3], widthM: [1, 1.2], heightM: [1.8, 2.15], sillM: 0.7, pattern: "single", shops: 0.35 },
+  { id: "old-town", uses: ["flats"], eras: ["old"], floors: [2, 6], stands: "row", weight: 3, floorM: 2.8, groundRatio: 1.15, bayM: [1.75, 2.4], widthM: [0.85, 1.05], heightM: [1.35, 1.65], sillM: 0.75, pattern: "single", shops: 0.35, bareEnds: 0.5 },
+  { id: "tenement", uses: ["flats"], eras: ["old"], floors: [3, 8], weight: 5, floorM: 3.4, groundRatio: 1.1, bayM: [2.3, 3], widthM: [1, 1.2], heightM: [1.8, 2.15], sillM: 0.7, pattern: "single", shops: 0.35, bareEnds: 0.5 },
   { id: "french-window", uses: ["flats"], eras: ["old"], floors: [4, 8], stands: "row", climate: "warm", weight: 2.5, floorM: 3.25, groundRatio: 1.25, bayM: [2, 2.7], widthM: [1.05, 1.25], heightM: [2.2, 2.45], sillM: 0.12, pattern: "single", shops: 0.5 },
   { id: "paired", uses: ["flats"], eras: TRADITIONAL, floors: [3, 8], weight: 2, floorM: 3.2, groundRatio: 1.1, bayM: [3.5, 4.4], widthM: [0.85, 1], heightM: [1.65, 1.9], sillM: 0.75, pattern: "pair", shops: 0.3 },
   { id: "flats-interwar", uses: ["flats"], eras: ["interwar"], floors: [3, 12], weight: 4, floorM: 3, groundRatio: 1.05, bayM: [2.8, 3.6], widthM: [1.45, 1.9], heightM: [1.4, 1.55], sillM: 0.85, pattern: "single", shops: 0.2 },
-  { id: "slab", uses: ["flats"], eras: ["postwar"], floors: [2, 12], weight: 4, floorM: 2.8, groundRatio: 1, bayM: [3, 3.7], widthM: [1.4, 2.1], heightM: [1.3, 1.45], sillM: 0.88, pattern: "single", shops: 0.08 },
-  { id: "slab-balcony", uses: ["flats"], eras: ["postwar"], floors: [3, 40], weight: 3, floorM: 2.8, groundRatio: 1.05, bayM: [3, 3.8], widthM: [1.4, 1.9], heightM: [1.35, 1.5], sillM: 0.85, pattern: "balcony", shops: 0.1 },
-  { id: "infill", uses: ["flats"], eras: ["postwar"], floors: [3, 9], stands: "row", weight: 3, floorM: 2.85, groundRatio: 1.15, bayM: [2.5, 3.2], widthM: [1.5, 2], heightM: [1.4, 1.55], sillM: 0.85, pattern: "single", shops: 0.4 },
-  { id: "flats-warm", uses: ["flats"], eras: MODERN, floors: [3, 40], climate: "warm", weight: 2, floorM: 3, groundRatio: 1.15, bayM: [3.2, 4.2], widthM: [1.2, 1.7], heightM: [1.2, 1.5], sillM: 0.9, pattern: "balcony", shops: 0.35 },
+  { id: "slab", uses: ["flats"], eras: ["postwar"], floors: [2, 12], weight: 4, floorM: 2.8, groundRatio: 1, bayM: [3, 3.7], widthM: [1.4, 2.1], heightM: [1.3, 1.45], sillM: 0.88, pattern: "single", shops: 0.08, bareEnds: 0.6 },
+  { id: "slab-balcony", uses: ["flats"], eras: ["postwar"], floors: [3, 40], weight: 3, floorM: 2.8, groundRatio: 1.05, bayM: [3, 3.8], widthM: [1.4, 1.9], heightM: [1.35, 1.5], sillM: 0.85, pattern: "balcony", shops: 0.1, bareEnds: 0.6 },
+  { id: "infill", uses: ["flats"], eras: ["postwar"], floors: [3, 9], stands: "row", weight: 3, floorM: 2.85, groundRatio: 1.15, bayM: [2.5, 3.2], widthM: [1.5, 2], heightM: [1.4, 1.55], sillM: 0.85, pattern: "single", shops: 0.4, bareEnds: 0.5 },
+  { id: "flats-warm", uses: ["flats"], eras: MODERN, floors: [3, 40], climate: "warm", weight: 2, floorM: 3, groundRatio: 1.15, bayM: [3.2, 4.2], widthM: [1.2, 1.7], heightM: [1.2, 1.5], sillM: 0.9, pattern: "balcony", shops: 0.35, bareEnds: 0.4 },
   { id: "tower-flats", uses: ["flats"], eras: ["postwar"], floors: [12, 80], weight: 3, floorM: 2.85, groundRatio: 1.2, bayM: [2.7, 3.4], widthM: [1.5, 2.1], heightM: [1.4, 1.6], sillM: 0.8, pattern: "single" },
   { id: "flats-new", uses: ["flats"], eras: ["new"], floors: [2, 14], weight: 4, floorM: 3, groundRatio: 1.1, bayM: [2.7, 3.7], widthM: [1.1, 1.8], heightM: [2, 2.3], sillM: 0.15, pattern: "single", shops: 0.15 },
   { id: "flats-new-balcony", uses: ["flats"], eras: ["new"], floors: [3, 45], weight: 3, floorM: 3, groundRatio: 1.15, bayM: [2.9, 3.9], widthM: [1.2, 1.7], heightM: [1.9, 2.2], sillM: 0.2, pattern: "balcony", shops: 0.15 },
@@ -125,13 +130,13 @@ const FRONT_TYPES: readonly FrontType[] = [
   { id: "office-ribbon", uses: ["office"], eras: MODERN, floors: [2, 30], weight: 3, floorM: 3.6, groundRatio: 1.15, bayM: [1.35, 1.8], widthM: [1.25, 1.65], heightM: [1.6, 1.95], sillM: 0.9, pattern: "ribbon", shops: 0.15 },
   { id: "office-glass", uses: ["office"], eras: ["new"], floors: [3, 140], weight: 4, floorM: 3.9, groundRatio: 1.35, bayM: [1.4, 3], widthM: [1.3, 2.8], heightM: [3, 3.4], sillM: 0.3, pattern: "curtain" },
   // Shops.
-  { id: "big-box", uses: ["shop"], eras: MODERN, floors: [1, 2], weight: 4, floorM: 5, groundRatio: 1, bayM: [5, 7], widthM: [2, 3], heightM: [2, 2.6], sillM: 0.1, pattern: "none", ground: "shop" },
-  { id: "high-street", uses: ["shop"], eras: ANY, floors: [1, 5], stands: "row", weight: 4, floorM: 3.1, groundRatio: 1.2, bayM: [2.3, 3.2], widthM: [1, 1.5], heightM: [1.4, 1.8], sillM: 0.8, pattern: "single", ground: "shop" },
+  { id: "big-box", uses: ["shop"], eras: MODERN, floors: [1, 2], weight: 4, floorM: 5, groundRatio: 1, bayM: [5, 7], widthM: [2, 3], heightM: [2, 2.6], sillM: 0.1, pattern: "none", ground: "shop", bareEnds: 1 },
+  { id: "high-street", uses: ["shop"], eras: ANY, floors: [1, 5], stands: "row", weight: 4, floorM: 3.1, groundRatio: 1.2, bayM: [2.3, 3.2], widthM: [1, 1.5], heightM: [1.4, 1.8], sillM: 0.8, pattern: "single", ground: "shop", bareEnds: 0.6 },
   { id: "store", uses: ["shop"], eras: ANY, floors: [2, 10], weight: 3, floorM: 4.2, groundRatio: 1.1, bayM: [3, 4.5], widthM: [1.6, 2.6], heightM: [1.8, 2.4], sillM: 0.9, pattern: "single", ground: "shop" },
   // Halls: gates and light from above, few windows.
   { id: "works", uses: ["hall"], eras: TRADITIONAL, floors: [1, 6], weight: 4, floorM: 4.3, groundRatio: 1.05, bayM: [3.6, 4.8], widthM: [2.1, 3], heightM: [2.1, 2.7], sillM: 1.1, pattern: "single" },
   { id: "hall-strip", uses: ["hall"], eras: MODERN, floors: [1, 3], weight: 3, floorM: 7, groundRatio: 1, bayM: [2.5, 4], widthM: [2.3, 3.8], heightM: [0.9, 1.3], sillM: 4.6, pattern: "ribbon" },
-  { id: "hall-gates", uses: ["hall"], eras: MODERN, floors: [1, 4], weight: 4, floorM: 7, groundRatio: 1, bayM: [6, 10], widthM: [3, 4], heightM: [3.4, 4.2], sillM: 0, pattern: "none", ground: "gates" },
+  { id: "hall-gates", uses: ["hall"], eras: MODERN, floors: [1, 4], weight: 4, floorM: 7, groundRatio: 1, bayM: [6, 10], widthM: [3, 4], heightM: [3.4, 4.2], sillM: 0, pattern: "none", ground: "gates", bareEnds: 0.7 },
   // Worship: a few tall windows, a tower with small openings per stage.
   { id: "nave", uses: ["church"], eras: ANY, floors: [1, 40], weight: 1, floorM: 11, groundRatio: 1, bayM: [4.2, 6.2], widthM: [1.2, 1.9], heightM: [4.5, 6], sillM: 3, pattern: "arched" },
   // Schools, hospitals, town halls.
@@ -153,7 +158,7 @@ export const FRONT_TYPE_COUNT = FRONT_TYPES.length;
 // prettier-ignore
 const USE_OF_BUILDING: Readonly<Record<string, FrontUse>> = {
   house: "house", detached: "house", semidetached_house: "house", terrace: "house", bungalow: "house", farm: "house", villa: "house", cabin: "house", houseboat: "house", static_caravan: "house",
-  apartments: "flats", residential: "flats", dormitory: "flats", tenement: "flats", palace: "public",
+  apartments: "flats", residential: "flats", dormitory: "flats", tenement: "flats", palace: "public", pavilion: "public", embassy: "public", religious: "church",
   office: "office", commercial: "office", government: "public", bank: "office",
   retail: "shop", supermarket: "shop", mall: "shop", shop: "shop",
   industrial: "hall", warehouse: "hall", factory: "hall", manufacture: "hall", hangar: "hall", sports_hall: "hall", barn: "hall", stable: "hall", farm_auxiliary: "blank", cowshed: "blank",
@@ -162,7 +167,9 @@ const USE_OF_BUILDING: Readonly<Record<string, FrontUse>> = {
   hotel: "hotel", hostel: "hotel",
   train_station: "station", transportation: "station",
   parking: "parking",
-  garage: "blank", garages: "blank", shed: "blank", hut: "blank", roof: "blank", carport: "blank", greenhouse: "blank", ruins: "blank", service: "blank", bunker: "blank", container: "blank", tent: "blank", kiosk: "blank", toilets: "blank", construction: "blank", stadium: "blank", grandstand: "blank", bridge: "blank", viaduct: "blank", gatehouse: "blank", city_gate: "blank", wall: "blank", ship: "blank", silo: "blank", storage_tank: "blank", digester: "blank", water_tower: "blank", transformer_tower: "blank", elevator: "blank", tower: "blank", chimney: "blank", allotment_house: "blank", triumphal_arch: "blank", monument: "blank", guardhouse: "blank", sty: "blank", cooling_tower: "blank", tomb: "blank", mausoleum: "blank",
+  garage: "blank", garages: "blank", shed: "blank", hut: "blank", roof: "blank", carport: "blank", greenhouse: "blank", ruins: "blank", service: "blank", bunker: "blank", container: "blank", tent: "blank", kiosk: "blank", toilets: "blank", construction: "blank", stadium: "blank", grandstand: "blank", bridge: "blank", viaduct: "blank", gatehouse: "blank", city_gate: "blank", wall: "blank", ship: "blank", silo: "blank", storage_tank: "blank", digester: "blank", water_tower: "blank", transformer_tower: "blank", elevator: "blank", tower: "blank", chimney: "blank", allotment_house: "blank", triumphal_arch: "blank", monument: "blank", guardhouse: "blank", sty: "blank", cooling_tower: "blank", tomb: "blank", mausoleum: "blank", outbuilding: "blank", canopy: "blank", arch: "blank", collapsed: "blank", conservatory: "blank",
+  // Pieces of a building (`building:part`) that have no rooms.
+  column: "blank", pillar: "blank", balcony: "blank", porch: "blank", steps: "blank", spire: "blank", steeple: "blank", dome: "blank", buttress: "blank", parapet: "blank",
 };
 
 /** Mapped things that have walls but no rooms, whatever `building` says. */
@@ -213,6 +220,8 @@ export interface FrontSubject {
   readonly outline?: OsmTags | undefined;
   /** Wall height of the building's tallest volume, metres. */
   readonly heightM: number;
+  /** Tagged floors of that volume, when its height can hold them. */
+  readonly levels?: number | undefined;
   /** Ground area of its largest volume, square metres. */
   readonly areaM2: number;
   /** Whether a wall of it touches another building. */
@@ -235,6 +244,8 @@ export interface FrontChoice {
   readonly widthM: number;
   readonly heightM: number;
   readonly sillM: number;
+  /** Whether this building's narrow ends are bare. */
+  readonly bareEnds: boolean;
 }
 
 const FALLBACK_FLOOR_M = 3;
@@ -308,20 +319,30 @@ function eraWeights(
   ];
 }
 
+/** Too small to live in, or a low hut in a garden; in a row that is a house. */
+function isHut({ areaM2, heightM, attached }: FrontSubject): boolean {
+  if (areaM2 < 30 || heightM < 2.2) return true;
+  return !attached && areaM2 < 60 && heightM < 3.6;
+}
+
 /**
  * The use of a building no tag names, which is six of ten: from its size,
  * height and neighbours alone.
  */
 function guessedUse(subject: FrontSubject, floors: number): FrontUse {
   const { areaM2, heightM, attached, key } = subject;
-  if (areaM2 < 30 || heightM < 2.2) return "blank";
-  if (areaM2 < 60 && heightM < 3.6) return "blank";
-  if (floors <= 2 && areaM2 > 1200) {
-    return unit(key, "front-use") < 0.7 ? "hall" : "shop";
-  }
+  if (isHut(subject)) return "blank";
+  const pick = unit(key, "front-use");
+  if (floors <= 2 && areaM2 > 1200) return lowAndWide(heightM, pick);
   if (floors <= 3 && areaM2 < (attached ? 160 : 300)) return "house";
   const officeShare = floors > 12 || areaM2 > 2500 ? 0.45 : 0.12;
-  return unit(key, "front-use") < officeShare ? "office" : "flats";
+  return pick < officeShare ? "office" : "flats";
+}
+
+/** One or two floors on a large plot: under 4.5 m too low for a hall's gate. */
+function lowAndWide(heightM: number, pick: number): FrontUse {
+  if (heightM < 4.5) return "public";
+  return pick < 0.7 ? "hall" : "shop";
 }
 
 /** The use a building's own tags name, or undefined. */
@@ -342,7 +363,7 @@ function taggedUse(tags: OsmTags | undefined): FrontUse | undefined {
 export function frontUseOf(subject: FrontSubject): FrontUse {
   const own = taggedUse(subject.tags);
   const use = own ?? taggedUse(subject.outline);
-  const floors = Math.max(1, Math.round(subject.heightM / FALLBACK_FLOOR_M));
+  const floors = floorsOf(subject, FALLBACK_FLOOR_M);
   return use ?? guessedUse(subject, floors);
 }
 
@@ -358,13 +379,18 @@ const LIGHT_OF_USE: Readonly<
   parking: "dark",
 };
 
+/** The floors of a building: mapped, else from a floor's height. */
+function floorsOf(subject: FrontSubject, floorM: number): number {
+  return Math.max(1, Math.round(subject.levels ?? subject.heightM / floorM));
+}
+
 function fits(
   type: FrontType,
   use: FrontUse,
   subject: FrontSubject,
   era: FrontEra,
 ): boolean {
-  const floors = Math.max(1, Math.round(subject.heightM / type.floorM));
+  const floors = floorsOf(subject, type.floorM);
   return (
     type.uses.includes(use) &&
     type.eras.includes(era) &&
@@ -374,9 +400,45 @@ function fits(
   );
 }
 
+/** The highest building, in floors, that is looked up as it is. */
+const TALLEST_FLOORS = 80;
+
+/** The front types to pick from, giving way step by step. */
+function candidatesFor(
+  use: FrontUse,
+  subject: FrontSubject,
+  era: FrontEra,
+): readonly FrontType[] {
+  const inEra = FRONT_TYPES.filter((t) => fits(t, use, subject, era));
+  if (inEra.length > 0) return inEra;
+  const inAny = FRONT_TYPES.filter((t) =>
+    ANY.some((e) => fits(t, use, subject, e)),
+  );
+  if (inAny.length > 0) return inAny;
+  // TOO TALL FOR ITS USE: a tower over a mall, a factory of twelve floors, a
+  // "house" of twenty. People work or live up there, so it is an office or,
+  // for a dwelling, a block of flats. Flats on one floor are a house.
+  const dwelling = use === "house" || use === "flats";
+  const low = floorsOf(subject, FALLBACK_FLOOR_M) < 2;
+  const storeys: FrontUse = !dwelling ? "office" : low ? "house" : "flats";
+  const lower = {
+    ...subject,
+    levels: Math.min(floorsOf(subject, FALLBACK_FLOOR_M), TALLEST_FLOORS),
+  };
+  return FRONT_TYPES.filter((t) => ANY.some((e) => fits(t, storeys, lower, e)));
+}
+
 function weightOf(type: FrontType, warm: boolean): number {
   if (type.climate === undefined) return type.weight;
   return type.weight * ((type.climate === "warm") === warm ? 3 : 1 / 3);
+}
+
+/** The period of a building: mapped on it or its outline, else a pick. */
+function eraOf(subject: FrontSubject): FrontEra {
+  const year = yearOf(subject.tags) ?? yearOf(subject.outline);
+  if (year !== undefined) return eraOfYear(year);
+  const weights = eraWeights(subject, floorsOf(subject, FALLBACK_FLOOR_M));
+  return weighted(weights, unit(subject.key, "front-era")) ?? "postwar";
 }
 
 /**
@@ -387,20 +449,10 @@ export function chooseFront(subject: FrontSubject): FrontChoice | undefined {
   const use = frontUseOf(subject);
   if (use === "blank") return undefined;
   const { key } = subject;
-  const year = yearOf(subject.tags) ?? yearOf(subject.outline);
-  const floors = Math.round(subject.heightM / FALLBACK_FLOOR_M);
-  const era =
-    year === undefined
-      ? (weighted(eraWeights(subject, floors), unit(key, "front-era")) ??
-        "postwar")
-      : eraOfYear(year);
+  const era = eraOf(subject);
   // THE PERIOD GIVES WAY FIRST: a use with no type of that period and size
   // takes one of any period, so a table hole never blanks a real house.
-  const inEra = FRONT_TYPES.filter((t) => fits(t, use, subject, era));
-  const candidates =
-    inEra.length > 0
-      ? inEra
-      : FRONT_TYPES.filter((t) => ANY.some((e) => fits(t, use, subject, e)));
+  const candidates = candidatesFor(use, subject, era);
   const type = weighted(
     candidates.map((t) => [t, weightOf(t, subject.warm)] as const),
     unit(key, "front-type"),
@@ -422,5 +474,6 @@ export function chooseFront(subject: FrontSubject): FrontChoice | undefined {
     widthM: between(type.widthM, "front-width"),
     heightM: between(type.heightM, "front-height"),
     sillM: type.sillM,
+    bareEnds: unit(key, "front-ends") < (type.bareEnds ?? 0),
   };
 }

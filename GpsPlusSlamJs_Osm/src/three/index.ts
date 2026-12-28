@@ -52,6 +52,7 @@ export type { WallWindows, WindowLook } from "./wall-windows.js";
 export {
   createWallWindows,
   setWindowLight,
+  WINDOW_FADE_M,
   WINDOW_LOOKS,
   windowLightAt,
 } from "./wall-windows.js";
