@@ -15,11 +15,11 @@
  */
 
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
+import { CAPTURE_ACTION } from "gps-plus-slam-app-framework/ar/walk-captures";
 import { replayActions } from "gps-plus-slam-app-framework/state";
 
 import {
   assessReplayedJoin,
-  CAPTURE_ACTION,
   computeCaptureGeoJoin,
   createCapturePickTracker,
   NEWEST_KNOWN_ODOM_COORD_VERSION,

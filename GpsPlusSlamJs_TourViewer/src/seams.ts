@@ -82,6 +82,7 @@ import type { DepthSamplerConfig } from "gps-plus-slam-app-framework/ar/depth-sa
 import type { Camera, Object3D, Texture } from "three";
 
 import { loadGlbModel } from "./glb-model.js";
+import type { Ndc } from "gps-plus-slam-app-framework/visualization/pointer-picking";
 import { ndcOfTargetRay, pickObject } from "./object-pick.js";
 import { createPinLabel } from "./pin-label.js";
 import type { AudioElementLike } from "./scene-audio.js";
@@ -233,14 +234,14 @@ export interface TourViewerSeams {
   startXrSelect(onSelect: (tap: SelectTargetRay | null) => void): {
     dispose(): void;
   };
-  /** The id of the object under the tap - through the tap's target ray,
-   *  or the screen centre when `tap` is null - by a camera-ray raycast
+  /** The id of the object under the tap - through the tap's target ray, the
+   *  screen point `ndc`, or the screen centre when `tap` is null - by a camera-ray raycast
    *  against each object's rendered root with an angular tolerance
    *  (`object-pick.ts`), or null. A seam because the e2e scene is a stub
    *  with no geometry to hit. */
   pickObjectInView(
     targets: ReadonlyMap<string, Object3D>,
-    tap: SelectTargetRay | null,
+    tap: SelectTargetRay | { readonly ndc: Ndc } | null,
   ): string | null;
   /** Encode a camera frame (top-left RGBA) as a JPEG for a placed photo.
    *  Rejects when the frame is not opaque: the canvas would composite it
@@ -396,8 +397,11 @@ export const realSeams: TourViewerSeams = {
   pickObjectInView: (targets, tap) => {
     const camera = getCamera();
     if (!camera) return null;
-    const ndc =
-      tap === null ? null : ndcOfTargetRay(camera, tap.targetRayInViewer);
+    let ndc: Ndc | null = null;
+    if (tap !== null) {
+      ndc =
+        "ndc" in tap ? tap.ndc : ndcOfTargetRay(camera, tap.targetRayInViewer);
+    }
     return pickObject(camera, targets, ndc === null ? {} : { ndc });
   },
   schedule: (fn, ms) => {

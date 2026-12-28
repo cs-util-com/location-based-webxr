@@ -15,6 +15,7 @@ import { createCreatorDocument } from "./creator-document.js";
 import {
   creatorSelectionActions,
   selectCreatorBusy,
+  selectCreatorFingers,
   selectCreatorSelected,
   selectCreatorSheet,
   selectCreatorStationSheet,
@@ -264,6 +265,51 @@ describe("what is busy", () => {
     expect(selectCreatorBusy(store.getState()).get("a")).toBe("Saving…");
     store.dispatch(busyCleared());
     expect(selectCreatorBusy(store.getState()).size).toBe(0);
+  });
+});
+
+describe("the fingers on the selected item", () => {
+  const fingers = (store: ReturnType<typeof storeWith>["store"]) =>
+    selectCreatorFingers(store.getState());
+  const ready = () => {
+    const { store } = storeWith(["a", "b"]);
+    store.dispatch(creatorSelectionActions.selected({ id: "a" }));
+    store.dispatch(creatorSelectionActions.fingersReady({ ready: true }));
+    return store;
+  };
+
+  // Why: the card fades and the ring on the item goes by these two. One that
+  // stayed on after the item was let go would leave a faded card nobody can
+  // press.
+  it.each([
+    ["the item is let go", creatorSelectionActions.selected({ id: null })],
+    ["another item is taken", creatorSelectionActions.selected({ id: "b" })],
+    ["the sheet is asked for", creatorSelectionActions.sheetOpening()],
+    ["the layer goes", creatorSelectionActions.fingersReady({ ready: false })],
+  ])("hold nothing any more once %s", (_, action) => {
+    const store = ready();
+    store.dispatch(creatorSelectionActions.itemHeld({ held: true }));
+    expect(fingers(store)).toMatchObject({ ready: true, held: true });
+    store.dispatch(action);
+    expect(fingers(store)).toMatchObject({ ready: false, held: false });
+  });
+
+  it("hold no item while they have none", () => {
+    const { store } = storeWith(["a"]);
+    store.dispatch(creatorSelectionActions.fingersReady({ ready: true }));
+    store.dispatch(creatorSelectionActions.itemHeld({ held: true }));
+    expect(fingers(store)).toMatchObject({ ready: false, held: false });
+  });
+
+  // Why: a hint that comes back with every item is a line of text over the
+  // camera for the whole visit.
+  it("keep which gestures were used, once each, over the selection", () => {
+    const store = ready();
+    for (const kind of ["move", "size", "move"] as const) {
+      store.dispatch(creatorSelectionActions.gestureUsed({ kind }));
+    }
+    store.dispatch(creatorSelectionActions.selected({ id: "b" }));
+    expect(fingers(store).used).toEqual(["move", "size"]);
   });
 });
 

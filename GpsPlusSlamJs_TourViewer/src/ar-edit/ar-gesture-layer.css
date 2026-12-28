@@ -1,0 +1,55 @@
+/* Over the whole screen and under the page's own controls (the setup panel
+   stands at 5): a finger on a button is the button's, every other one the
+   item's. */
+.ar-gestures {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.ar-gestures[hidden] {
+  display: none;
+}
+
+.ar-gestures-hint,
+.ar-gestures-value {
+  position: absolute;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(20 22 26 / 78%);
+  color: #fff;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  text-align: center;
+  text-shadow: none;
+  pointer-events: none;
+}
+
+.ar-gestures-hint:empty,
+.ar-gestures-value:empty {
+  display: none;
+}
+
+/* Under the status and the AR button, in the middle: the card and the chips
+   are at the bottom. */
+.ar-gestures-hint {
+  top: calc(116px + env(safe-area-inset-top));
+  left: 50%;
+  width: max-content;
+  max-width: min(calc(100% - 32px), 22rem);
+  box-sizing: border-box;
+  border-radius: 18px;
+  transform: translateX(-50%);
+}
+
+.ar-gestures-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}

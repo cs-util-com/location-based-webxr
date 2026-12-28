@@ -1,20 +1,27 @@
 /**
  * Editing the selected item or station in AR, as the creator's page drives
- * it: "Edit"
- * loads the sheet's code and opens it, and the sheet follows the page's
- * store from then on. What is open is the store's
- * (`creator-selection-slice.ts`).
+ * it: "Edit" loads the sheet's code and opens it, and a selected item brings
+ * the fingers' layer. Both follow the page's store from then on. What is
+ * open is the store's (`creator-selection-slice.ts`).
  *
  * @see creator-ar-edit.ts.md
  */
 import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 
 import { HostOutOfReach, type ArEditLoader } from "./ar-edit-loader.js";
-import type { ArSheet, ArSheetHost } from "./ar-gesture-host.js";
+import type {
+  ArGestureLayer,
+  ArGestureLayerHost,
+  ArSheet,
+  ArSheetHost,
+} from "./ar-gesture-host.js";
 import {
   creatorSelectionActions,
+  selectCreatorSelected,
   selectCreatorSheet,
 } from "./creator-selection-slice.js";
+
+import { STATION_PREFIX } from "./station-key.js";
 
 const log = createLogger("creator-ar-edit");
 
@@ -37,6 +44,11 @@ export interface CreatorArEdit {
   follow(): void;
   /** Closes the sheet; what is still being typed is written first. */
   close(): void;
+  /** One frame of a creator's session, `dtS` seconds after the one before.
+   *  The first with an item selected loads the fingers' layer. */
+  frame(dtS: number): void;
+  /** The visit ends: closes the sheet, and the fingers let go. */
+  endVisit(): void;
   /** Whether the sheet, open or closed, keeps a typed text that the tour
    *  refused: it stands in its field and nowhere else. */
   holdsText(): boolean;
@@ -45,11 +57,40 @@ export interface CreatorArEdit {
 export function wireCreatorArEdit(deps: {
   readonly loader: ArEditLoader;
   readonly host: ArSheetHost;
+  readonly fingers: ArGestureLayerHost;
 }): CreatorArEdit {
-  const { loader, host } = deps;
+  const { loader, host, fingers } = deps;
   const { store } = host.ctx;
   const state = () => selectCreatorSheet(store.getState());
   let sheet: ArSheet | null = null;
+  let layer: ArGestureLayer | null = null;
+  /** The selection the layer was last asked for. */
+  let askedFor: string | null = null;
+
+  /** Loads the layer once an item is selected, once per selection. Nobody
+   *  pressed anything, so a failure is not said: "Move to the ring" and
+   *  "Edit" are still there. */
+  function loadLayer(): void {
+    const selected = selectCreatorSelected(store.getState());
+    if (selected === askedFor) return;
+    askedFor = selected;
+    if (selected === null || selected.startsWith(STATION_PREFIX)) return;
+    loader
+      .load()
+      .then((part) => {
+        layer ??= part.createArGestureLayer(fingers);
+      })
+      .catch((error: unknown) => {
+        log.warn("The fingers' editing did not load:", error);
+      });
+  }
+
+  function close(): void {
+    if (state() === "closed") return;
+    store.dispatch(creatorSelectionActions.sheetClosed());
+    // The page follows its store by itself; this holds without that.
+    sheet?.follow();
+  }
 
   function open(): void {
     if (state() !== "closed") return;
@@ -79,12 +120,17 @@ export function wireCreatorArEdit(deps: {
     },
     follow: () => {
       sheet?.follow();
+      layer?.follow();
     },
-    close: () => {
-      if (state() === "closed") return;
-      store.dispatch(creatorSelectionActions.sheetClosed());
-      // The page follows its store by itself; this holds without that.
-      sheet?.follow();
+    close,
+    frame: (dtS) => {
+      if (layer === null) loadLayer();
+      else layer.frame(dtS);
+    },
+    endVisit: () => {
+      close();
+      layer?.end();
+      askedFor = null;
     },
     holdsText: () => sheet?.holdsText() ?? false,
   };

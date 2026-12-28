@@ -64,6 +64,11 @@ authoring recording plan
   code in hand, null for a desk edit), `levelIds` (every level the Finish
   wrote, M4 milestone review #6), `manifest` (what the rebuilt zip
   carries), `atMs`.
+- `gestureTimed(payload)` - `tourAuthoring/gestureTimed`: how fast the
+  session's frames came while a finger changed an item: `kind` (`move`,
+  `turn`, `size`, `lift`), `frames`, `medianMs`, `p95Ms`, `longestMs`,
+  `arVisitIndex`, `atMs`. One per gesture, written or not
+  (`ar-edit/ar-gesture-layer.ts`).
 - Editing (`object-editing.ts`, `ar-edit/ar-edit-commands.ts`):
   - `objectEdited(payload)` - `tourAuthoring/objectEdited`: `before`,
     `after` (the records), `arVisitIndex`, `atMs`, `surface` (`page` or

@@ -71,6 +71,24 @@ describe("the controls of an item", () => {
     }
   });
 
+  // Why: a knob on an item that does not turn is a control that does nothing.
+  it.each([
+    ["turns", "knob"],
+    ["sizes", "dot"],
+    ["lifts", "handle"],
+  ] as const)(
+    "leave out what an item without %s has no %s for",
+    (can, part) => {
+      const { controls } = open();
+      controls.layOut(VIEW, item());
+      const all = controls.spots(VIEW);
+      controls.layOut(VIEW, { ...item(), [can]: false });
+      expect(all[part]).not.toBeNull();
+      expect({ ...controls.spots(VIEW), [part]: all[part] }).toEqual(all);
+      expect(controls.spots(VIEW)[part]).toBeNull();
+    },
+  );
+
   it("know from which pose a value changes, until it is told", () => {
     const { controls } = open();
     controls.layOut(VIEW, item());

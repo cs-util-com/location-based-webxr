@@ -13,11 +13,12 @@
  * @see gpu-trainer.ts.md
  */
 
+import { evenlySpaced } from "gps-plus-slam-app-framework/utils/spacing";
+
 import { closePicture } from "./kept-look.js";
 import type { LineUp } from "./line-up.js";
 import { SPLAT_JS_MIN_TRAIN_DIM } from "./splat-js.js";
 import { planWindowJob } from "./splat-inputs.js";
-import { evenlySpaced } from "./splat-math.js";
 import {
   failedJudgement,
   probeWebGpu,

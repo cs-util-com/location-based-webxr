@@ -40,6 +40,8 @@ troubleshooting recording's record of each placement. Split out of
   - `stationNameOf(id)` (optional) - the name of the station the
     object is in ("Station 2", `creator-stations.ts` `nameOf`), for a
     "New station here" placement's note.
+  - `pinFormOpened()` (optional) - told when the pin's form opens: the
+    page gives up a sheet still on its way, which would hide the form.
 - `CreatorPlacement`:
   - `allowed()` - the gate below, re-checked at every tap; the object
     list asks it too.
@@ -47,7 +49,9 @@ troubleshooting recording's record of each placement. Split out of
     photo also needs a frame); the label input hidden when closed. In
     object mode (`deps.objectSelected()`, polish round M3, B5) both are
     hidden and an open label input closes: the selected object's own
-    actions take their place.
+    actions take their place. A station whose sheet is still on its way
+    counts as not selected: its code can take long, and nothing on screen
+    would close it.
   - `countLine()` - " · N objects placed" for the readout: only objects
     the zip does not carry (an edit of a hosted object is not a placement),
     or "" with none.

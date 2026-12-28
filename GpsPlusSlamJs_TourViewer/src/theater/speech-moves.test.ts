@@ -394,6 +394,31 @@ describe("a take that waits and goes on from another", () => {
     return { beginsS, leftS: beginsS - (startOf("k") ?? startS) };
   };
 
+  // Why this test matters: a play has many takes of one actor. The last word
+  // before the waiting take is then one of an earlier take, and the limit of
+  // the take that is cut must hold all the same.
+  it.each([0, 0.15])(
+    "leaves enough of that one also after an earlier take, first word at %s s",
+    (wordS) => {
+      const takes = [
+        take("a", "king", 0, 2),
+        take("k", "king", 3, 4, { shownS: 0.5 }),
+        take("w", "king", 3.5, 1, { waits: { cutsId: "k" } }),
+      ];
+      const blocks = {
+        a: [{ fromS: 0, toS: 2 }],
+        k: [{ fromS: 1, toS: 3 }],
+        w: [{ fromS: wordS, toS: 1 }],
+      };
+      const move = { speech: { takeId: "w", index: 0 }, byS: -9 };
+      const { times } = moveOf(takes, blocks, move);
+      const startOf = (takeId: string, startS: number) =>
+        times.find((one) => one.takeId === takeId)?.to.startS ?? startS;
+      expect(startOf("w", 3.5)).toBeCloseTo(3.3, 6);
+      expect(startOf("w", 3.5) - startOf("k", 3)).toBeGreaterThan(0.3 - 1e-6);
+    },
+  );
+
   it.each([
     ["its first word is short", [{ fromS: 0, toS: 0.11 }]],
     ["it is cut before its first word", [{ fromS: 1, toS: 3 }]],

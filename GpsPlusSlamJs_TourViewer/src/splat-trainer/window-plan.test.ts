@@ -8,7 +8,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
-import { planWindows } from "./walk-windows.js";
+import { planWindows } from "gps-plus-slam-app-framework/ar/walk-windows";
 import {
   stretchesFromPlan,
   walkedDistances,

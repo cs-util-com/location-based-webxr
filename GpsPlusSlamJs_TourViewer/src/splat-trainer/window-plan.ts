@@ -2,7 +2,7 @@
  * The splat trainer page's view of the walk's windows: one stretch per
  * window of {@link planWindows}, with the walked metres the page prints
  * under it. It plans nothing itself - which frames a window trains on and
- * is scored on comes unchanged from `walk-windows.ts` with the trainer's
+ * is scored on comes unchanged from the framework with the trainer's
  * defaults (`trainer-defaults.ts`); this module only numbers the windows
  * and measures where along the walk each one lies.
  *
@@ -12,7 +12,11 @@
 import type { Vector3 } from "gps-plus-slam-app-framework/core";
 
 import { TRAINER_DEFAULTS, type TrainerSettings } from "./trainer-defaults.js";
-import { planWindows, type WalkFrame, type WalkPlan } from "./walk-windows.js";
+import {
+  planWindows,
+  type WalkFrame,
+  type WalkPlan,
+} from "gps-plus-slam-app-framework/ar/walk-windows";
 
 /** What the page shows of one stretch; the page's state holds this. */
 export interface StretchSummary {

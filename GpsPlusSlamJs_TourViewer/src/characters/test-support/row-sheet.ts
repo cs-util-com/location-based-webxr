@@ -57,6 +57,9 @@ export interface RowSheetSpec {
   readonly without?: readonly number[];
   /** The size of the lower row's drawings against the upper one's (1). */
   readonly lowerSize?: number;
+  /** The size of the drawing with the raised staff against the others of its
+   *  row (1). Its feet stand on their line. */
+  readonly raisedSize?: number;
   /** An opaque flat colour behind them instead of transparency. */
   readonly background?: readonly [number, number, number];
 }
@@ -157,9 +160,10 @@ export function rowSheet(spec: RowSheetSpec = {}): RowSheet {
     spec.beltAt ?? ((spec.headPart ?? 0.22) + 0.04) * 0.5 + 0.48 - belt / 2;
   for (let n = 1; n <= 4 * rows; n++) {
     if (spec.without?.includes(n)) continue;
-    const size = n > 4 ? tall * lower : tall;
+    const rowSize = n > 4 ? tall * lower : tall;
+    const size = n === 7 ? rowSize * (spec.raisedSize ?? 1) : rowSize;
     const cx = ((((n - 1) % 4) + 0.5) * w) / 4;
-    const crown = margin + (n > 4 ? tall * (1 + gap) : 0);
+    const crown = margin + (n > 4 ? tall * (1 + gap) : 0) + rowSize - size;
     const shapes = shapesOf(n, spec);
     const strip = belt + ((n - 1) % 4) * (spec.beltGrows ?? 0);
     const taper = (spec.beltTaper ?? 0) / 0.3;

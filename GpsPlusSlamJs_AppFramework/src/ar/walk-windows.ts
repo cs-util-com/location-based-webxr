@@ -1,19 +1,20 @@
 /**
- * Cuts a recorded walk into what the splat trainer trains one at a time:
- * segments between tracking jumps, global hold-outs for evaluation, and
- * windows along each segment with a little overlap at their seams. Pure:
- * frame indices in, frame indices out.
+ * Cuts a recorded walk into the pieces that are calculated and trained one
+ * at a time, one rule for every app (two rules would calculate the photos at
+ * a seam twice, a few centimetres apart): segments between tracking jumps,
+ * global hold-outs for evaluation, and windows along each segment with a
+ * little overlap at their seams. Pure: frame indices in, frame indices out.
  *
  * @see walk-windows.ts.md
  */
 
-import type { Vector3 } from "gps-plus-slam-app-framework/core";
+import type { Vector3 } from 'gps-plus-slam-js';
 
-import { distance, evenlySpaced, requirePositive } from "./splat-math.js";
-import type { TrainerSettings } from "./trainer-defaults.js";
+import { distance, evenlySpaced, requirePositive } from '../utils/spacing.js';
+import type { WalkWindowSettings } from './walk-window-settings.js';
 
 /** What a plan needs of a capture: where it was and when (epoch ms or
- *  null). The reader's captures satisfy it. */
+ *  null). `WalkCapture` satisfies it. */
 export interface WalkFrame {
   readonly position: Vector3;
   readonly capturedAt: number | null;
@@ -62,9 +63,9 @@ export interface WalkPlan {
  */
 export function jumpSegments(
   frames: readonly WalkFrame[],
-  jumpSpeedMPerS: number,
+  jumpSpeedMPerS: number
 ): number[][] {
-  requirePositive("jumpSpeedMPerS", jumpSpeedMPerS);
+  requirePositive('jumpSpeedMPerS', jumpSpeedMPerS);
   const segments: number[][] = [];
   let current: number[] = [];
   frames.forEach((frame, i) => {
@@ -97,7 +98,7 @@ function isJump(a: WalkFrame, b: WalkFrame, speed: number): boolean {
 export function holdoutIndices(count: number, every: number): Set<number> {
   if (!Number.isInteger(every) || every < 2) {
     throw new RangeError(
-      `holdoutEvery must be an integer of at least 2, got ${String(every)}`,
+      `holdoutEvery must be an integer of at least 2, got ${String(every)}`
     );
   }
   const offset = Math.floor(every / 2);
@@ -123,7 +124,7 @@ export function holdoutIndices(count: number, every: number): Set<number> {
  */
 export function planWindows(
   frames: readonly WalkFrame[],
-  settings: TrainerSettings,
+  settings: WalkWindowSettings
 ): WalkPlan {
   validate(settings);
   const segments = jumpSegments(frames, settings.jumpSpeedMPerS);
@@ -142,7 +143,7 @@ export function planWindows(
       segments[segment] ?? [],
       along,
       held,
-      reach,
+      reach
     );
     const train = evenlySpaced(all, settings.maxFrames);
     const holdouts = pooledHoldouts(
@@ -150,7 +151,7 @@ export function planWindows(
       segments[segment] ?? [],
       along,
       held,
-      settings.minHoldouts,
+      settings.minHoldouts
     );
     return {
       segment,
@@ -173,20 +174,20 @@ export function planWindows(
   };
 }
 
-function validate(settings: TrainerSettings): void {
-  requirePositive("windowM", settings.windowM);
+function validate(settings: WalkWindowSettings): void {
+  requirePositive('windowM', settings.windowM);
   if (
     !(settings.overlapFraction >= 0) ||
     !Number.isFinite(settings.overlapFraction)
   ) {
     throw new RangeError(
-      `overlapFraction must be finite and at least 0, got ${String(settings.overlapFraction)}`,
+      `overlapFraction must be finite and at least 0, got ${String(settings.overlapFraction)}`
     );
   }
-  for (const key of ["minFrames", "maxFrames", "minHoldouts"] as const) {
+  for (const key of ['minFrames', 'maxFrames', 'minHoldouts'] as const) {
     if (!Number.isInteger(settings[key]) || settings[key] < 1) {
       throw new RangeError(
-        `${key} must be a positive integer, got ${String(settings[key])}`,
+        `${key} must be a positive integer, got ${String(settings[key])}`
       );
     }
   }
@@ -196,7 +197,7 @@ function validate(settings: TrainerSettings): void {
  *  first frame (m). */
 function alongWalk(
   frames: readonly WalkFrame[],
-  segments: readonly (readonly number[])[],
+  segments: readonly (readonly number[])[]
 ): number[] {
   const along = new Array<number>(frames.length).fill(0);
   for (const segment of segments) {
@@ -213,23 +214,33 @@ function alongWalk(
   return along;
 }
 
-function segmentCores(
+/** The segment's frames by their distance along the walk, `windowM` a bin,
+ *  in walk order. */
+function binsAlong(
   segment: readonly number[],
   along: readonly number[],
-  held: ReadonlySet<number>,
-  settings: TrainerSettings,
-): number[][] {
-  const trainCount = (core: readonly number[]): number =>
-    core.filter((i) => !held.has(i)).length;
+  windowM: number
+): Iterable<number[]> {
   const bins = new Map<number, number[]>();
   for (const i of segment) {
-    const bin = Math.floor((along[i] ?? 0) / settings.windowM);
+    const bin = Math.floor((along[i] ?? 0) / windowM);
     const list = bins.get(bin) ?? [];
     list.push(i);
     bins.set(bin, list);
   }
+  return bins.values();
+}
+
+function segmentCores(
+  segment: readonly number[],
+  along: readonly number[],
+  held: ReadonlySet<number>,
+  settings: WalkWindowSettings
+): number[][] {
+  const trainCount = (core: readonly number[]): number =>
+    core.filter((i) => !held.has(i)).length;
   const merged: number[][] = [];
-  for (const bin of bins.values()) {
+  for (const bin of binsAlong(segment, along, settings.windowM)) {
     const last = merged[merged.length - 1];
     if (last !== undefined && trainCount(last) < settings.minFrames) {
       last.push(...bin);
@@ -254,7 +265,7 @@ function trainingFrames(
   segment: readonly number[],
   along: readonly number[],
   held: ReadonlySet<number>,
-  reach: number,
+  reach: number
 ): number[] {
   const inCore = new Set(core);
   const start = along[core[0] ?? 0] ?? 0;
@@ -275,7 +286,7 @@ function pooledHoldouts(
   segment: readonly number[],
   along: readonly number[],
   held: ReadonlySet<number>,
-  minHoldouts: number,
+  minHoldouts: number
 ): number[] {
   const own = core.filter((i) => held.has(i));
   if (own.length >= minHoldouts) return own;

@@ -80,7 +80,7 @@ createAudioElement; xrProjection0 }`
     without a reticle (the framework's `startXrSelectListener`): the
     visitor's pin taps (B2b). The fake stores `onSelect` as
     `test.xrSelect`, so `tapXr()` reaches it as it reaches the creator's.
-  - `pickObjectInView(targets, tap)` - the object id under the tap:
+  - `pickObjectInView(targets, tap)` - the object id under the tap (its target ray, a screen point `{ ndc }`, or null for the screen centre):
     `object-pick.ts`'s camera-ray raycast with the framework camera,
     through `ndcOfTargetRay(camera, tap.targetRayInViewer)` - the screen
     centre when `tap` is null or its ray has no screen point - with the
