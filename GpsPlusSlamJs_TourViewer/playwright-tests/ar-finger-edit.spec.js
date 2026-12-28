@@ -20,10 +20,8 @@ import {
 import { E2E_QR_TEXT } from "./qr-fixture.mjs";
 
 const ARCHIVES = "http://127.0.0.1:5197/ranges-ok";
-const VIEWPORTS = [
-  { width: 360, height: 640 },
-  { width: 915, height: 412 },
-];
+const UPRIGHT = { width: 360, height: 640 };
+const ON_ITS_SIDE = { width: 915, height: 412 };
 /** Metres per degree at the tours' zero. */
 const NORTH_M = 1 / 8.9832e-6;
 const EAST_M = 1 / 1.32966e-5;
@@ -229,135 +227,136 @@ async function takeBack(page) {
   await expect(undo(page)).toBeHidden();
 }
 
-for (const viewport of VIEWPORTS) {
+test("one finger moves a model by 2 m in one step, the controls fade meanwhile, and one Undo takes it back", async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize(UPRIGHT);
+  await installTourViewerArFakes(page, { camera: true });
+  await creatorInAr(page, "blocks-tour.zip");
+  const drawn = await takeInHand(page, "gate-arch", { back: 9, eyeM: 2.4 });
+  const hint = page.getByTestId("ar-gestures-hint");
+  await expect(hint).toHaveText("Drag with one finger to move it.");
+  const before = await inTour(page, "gate-arch");
+
+  // The finger is beside the item: with one selected, it may be anywhere.
+  const [north, up, east] = drawn.at;
+  const from = await screenOf(page, drawn.at);
+  const to = await screenOf(page, [north, up, east + 2]);
+  const start = { x: 24, y: from.y - 60 };
+  // The item starts to follow where the finger is known to drag.
+  const taken = { x: start.x + 14, y: start.y };
+  const { drag, letGo } = await touches(page);
+  await drag([
+    [start],
+    ...way((t) => [
+      {
+        x: taken.x + (to.x - from.x) * t,
+        y: taken.y + (to.y - from.y) * t,
+      },
+    ]),
+  ]);
+  await expect(page.getByTestId("ar-gestures-value")).toHaveText(
+    /^\d+\.\d+ m$/,
+  );
+  // The item is where the finger took it, and the tour is as it was.
+  expect((await drawnAt(page, "gate-arch")).at[2]).toBeCloseTo(east + 2, 1);
+  expect((await inTour(page, "gate-arch")).steps).toBe(before.steps);
+  await expect
+    .poll(() =>
+      page
+        .getByTestId("object-list")
+        .evaluate((el) => Number(getComputedStyle(el).opacity)),
+    )
+    .toBeLessThan(0.2);
+  await letGo();
+
+  await expect
+    .poll(async () => (await inTour(page, "gate-arch")).steps)
+    .toBe(before.steps + 1);
+  const moved = await inTour(page, "gate-arch");
+  expect(moved.east - before.east).toBeCloseTo(2, 1);
+  expect(moved.north).toBeCloseTo(before.north, 1);
+  expectSame(moved, before, "place");
+  await expect
+    .poll(() =>
+      page
+        .getByTestId("object-list")
+        .evaluate((el) => Number(getComputedStyle(el).opacity)),
+    )
+    .toBe(1);
+  await expect(page.getByTestId("ar-gestures-value")).toBeHidden();
+  // A hint is there until its gesture was used once.
+  await expect(hint).toHaveText(/^Pinch|^Twist/);
+  expect((await drawnAt(page, "gate-arch")).at[2]).toBeCloseTo(east + 2, 1);
+
+  await expect(undo(page)).toHaveText("Undo: move the 3D model");
+  await takeBack(page);
+  expectSame(await inTour(page, "gate-arch"), before);
+  await expect
+    .poll(async () => (await drawnAt(page, "gate-arch"))?.at[2])
+    .toBeCloseTo(east, 1);
+});
+
+test("two fingers turn a picture, pinch it to twice its width and lift it, one Undo each", async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize(ON_ITS_SIDE);
+  await installTourViewerArFakes(page, { camera: true });
+  await creatorInAr(page, "blocks-tour.zip");
+  const drawn = await takeInHand(page, "gate-photo", { back: 6 });
+  const middle = await screenOf(page, drawn.at);
+  const before = await inTour(page, "gate-photo");
+  const { drag, letGo } = await touches(page);
+  const oneStep = () =>
+    expect
+      .poll(async () => (await inTour(page, "gate-photo")).steps)
+      .toBeGreaterThan(before.steps);
+
+  // By the arc: a straight way between two spots is a pinch as well.
+  await drag(way((t) => pair(middle, 70, 50 * t)));
+  await expect(page.getByTestId("ar-gestures-value")).toHaveText(/^-?\d+°$/);
+  await letGo();
+  await oneStep();
+  const turned = await inTour(page, "gate-photo");
+  expect(turned.steps).toBe(before.steps + 1);
+  // Half of what the fingers turned once it was a twist.
+  expect(turnedDeg(turned, before)).toBeGreaterThan(14);
+  expect(turnedDeg(turned, before)).toBeLessThan(21);
+  expectSame(turned, before, "heading");
+  await takeBack(page);
+  expectSame(await inTour(page, "gate-photo"), before);
+
+  // The size counts from where the fingers were known to pinch.
+  const spread = await inTour(page, "gate-photo");
+  await drag([pair(middle, 40), ...way((t) => pair(middle, 44 + 44 * t))]);
+  await letGo();
+  await expect
+    .poll(async () => (await inTour(page, "gate-photo")).steps)
+    .toBe(spread.steps + 1);
+  const sized = await inTour(page, "gate-photo");
+  expect(sized.sizeM / before.sizeM).toBeCloseTo(2, 1);
+  expectSame(sized, before, "size");
+  await takeBack(page);
+  expectSame(await inTour(page, "gate-photo"), before);
+
+  const low = await inTour(page, "gate-photo");
+  await drag(way((t) => pair({ x: middle.x, y: middle.y - 100 * t }, 60)));
+  await letGo();
+  await expect
+    .poll(async () => (await inTour(page, "gate-photo")).steps)
+    .toBe(low.steps + 1);
+  const lifted = await inTour(page, "gate-photo");
+  expect(lifted.up - before.up).toBeGreaterThan(0.3);
+  expectSame(lifted, before, "height");
+  await takeBack(page);
+  expectSame(await inTour(page, "gate-photo"), before);
+});
+
+// At both sizes: where the card and the hint lie depends on the screen.
+for (const viewport of [UPRIGHT, ON_ITS_SIDE]) {
   const size = `${String(viewport.width)}x${String(viewport.height)}`;
-
-  test(`on ${size} one finger moves a model by 2 m in one step, the controls fade meanwhile, and one Undo takes it back`, async ({
-    page,
-  }) => {
-    test.slow();
-    await page.setViewportSize(viewport);
-    await installTourViewerArFakes(page, { camera: true });
-    await creatorInAr(page, "blocks-tour.zip");
-    const drawn = await takeInHand(page, "gate-arch", { back: 9, eyeM: 2.4 });
-    const hint = page.getByTestId("ar-gestures-hint");
-    await expect(hint).toHaveText("Drag with one finger to move it.");
-    const before = await inTour(page, "gate-arch");
-
-    // The finger is beside the item: with one selected, it may be anywhere.
-    const [north, up, east] = drawn.at;
-    const from = await screenOf(page, drawn.at);
-    const to = await screenOf(page, [north, up, east + 2]);
-    const start = { x: 24, y: from.y - 60 };
-    // The item starts to follow where the finger is known to drag.
-    const taken = { x: start.x + 14, y: start.y };
-    const { drag, letGo } = await touches(page);
-    await drag([
-      [start],
-      ...way((t) => [
-        {
-          x: taken.x + (to.x - from.x) * t,
-          y: taken.y + (to.y - from.y) * t,
-        },
-      ]),
-    ]);
-    await expect(page.getByTestId("ar-gestures-value")).toHaveText(
-      /^\d+\.\d+ m$/,
-    );
-    // The item is where the finger took it, and the tour is as it was.
-    expect((await drawnAt(page, "gate-arch")).at[2]).toBeCloseTo(east + 2, 1);
-    expect((await inTour(page, "gate-arch")).steps).toBe(before.steps);
-    await expect
-      .poll(() =>
-        page
-          .getByTestId("object-list")
-          .evaluate((el) => Number(getComputedStyle(el).opacity)),
-      )
-      .toBeLessThan(0.2);
-    await letGo();
-
-    await expect
-      .poll(async () => (await inTour(page, "gate-arch")).steps)
-      .toBe(before.steps + 1);
-    const moved = await inTour(page, "gate-arch");
-    expect(moved.east - before.east).toBeCloseTo(2, 1);
-    expect(moved.north).toBeCloseTo(before.north, 1);
-    expectSame(moved, before, "place");
-    await expect
-      .poll(() =>
-        page
-          .getByTestId("object-list")
-          .evaluate((el) => Number(getComputedStyle(el).opacity)),
-      )
-      .toBe(1);
-    await expect(page.getByTestId("ar-gestures-value")).toBeHidden();
-    // A hint is there until its gesture was used once.
-    await expect(hint).toHaveText(/^Pinch|^Twist/);
-    expect((await drawnAt(page, "gate-arch")).at[2]).toBeCloseTo(east + 2, 1);
-
-    await expect(undo(page)).toHaveText("Undo: move the 3D model");
-    await takeBack(page);
-    expectSame(await inTour(page, "gate-arch"), before);
-    await expect
-      .poll(async () => (await drawnAt(page, "gate-arch"))?.at[2])
-      .toBeCloseTo(east, 1);
-  });
-
-  test(`on ${size} two fingers turn a picture, pinch it to twice its width and lift it, one Undo each`, async ({
-    page,
-  }) => {
-    test.slow();
-    await page.setViewportSize(viewport);
-    await installTourViewerArFakes(page, { camera: true });
-    await creatorInAr(page, "blocks-tour.zip");
-    const drawn = await takeInHand(page, "gate-photo", { back: 6 });
-    const middle = await screenOf(page, drawn.at);
-    const before = await inTour(page, "gate-photo");
-    const { drag, letGo } = await touches(page);
-    const oneStep = () =>
-      expect
-        .poll(async () => (await inTour(page, "gate-photo")).steps)
-        .toBeGreaterThan(before.steps);
-
-    // By the arc: a straight way between two spots is a pinch as well.
-    await drag(way((t) => pair(middle, 70, 50 * t)));
-    await expect(page.getByTestId("ar-gestures-value")).toHaveText(/^-?\d+°$/);
-    await letGo();
-    await oneStep();
-    const turned = await inTour(page, "gate-photo");
-    expect(turned.steps).toBe(before.steps + 1);
-    // Half of what the fingers turned once it was a twist.
-    expect(turnedDeg(turned, before)).toBeGreaterThan(14);
-    expect(turnedDeg(turned, before)).toBeLessThan(21);
-    expectSame(turned, before, "heading");
-    await takeBack(page);
-    expectSame(await inTour(page, "gate-photo"), before);
-
-    // The size counts from where the fingers were known to pinch.
-    const spread = await inTour(page, "gate-photo");
-    await drag([pair(middle, 40), ...way((t) => pair(middle, 44 + 44 * t))]);
-    await letGo();
-    await expect
-      .poll(async () => (await inTour(page, "gate-photo")).steps)
-      .toBe(spread.steps + 1);
-    const sized = await inTour(page, "gate-photo");
-    expect(sized.sizeM / before.sizeM).toBeCloseTo(2, 1);
-    expectSame(sized, before, "size");
-    await takeBack(page);
-    expectSame(await inTour(page, "gate-photo"), before);
-
-    const low = await inTour(page, "gate-photo");
-    await drag(way((t) => pair({ x: middle.x, y: middle.y - 100 * t }, 60)));
-    await letGo();
-    await expect
-      .poll(async () => (await inTour(page, "gate-photo")).steps)
-      .toBe(low.steps + 1);
-    const lifted = await inTour(page, "gate-photo");
-    expect(lifted.up - before.up).toBeGreaterThan(0.3);
-    expectSame(lifted, before, "height");
-    await takeBack(page);
-    expectSame(await inTour(page, "gate-photo"), before);
-  });
 
   test(`on ${size} every control stays the finger's beside the layer, a tap takes another item or lets go, and the sheet has the screen for itself`, async ({
     page,
@@ -430,87 +429,81 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-for (const viewport of VIEWPORTS) {
-  const size = `${String(viewport.width)}x${String(viewport.height)}`;
+test("a move into another station's circle asks above the layer, and both answers can be pressed", async ({
+  page,
+}) => {
+  // Why: the question comes up under a finger that has just let go, while
+  // the layer still covers the screen. An answer that the layer caught
+  // would leave the item shown where the tour does not have it, and every
+  // later gesture refused until somebody answers.
+  test.slow();
+  await page.setViewportSize(UPRIGHT);
+  await installTourViewerArFakes(page, { camera: true });
+  await creatorInAr(page, "blocks-tour.zip");
+  await takeInHand(page, "gate-arch", { back: 9, eyeM: 2.4 });
+  // To a spot in no station's circle, 8 m before that of the well: a
+  // finger does not reach from one station to the other.
+  const [WELL_NORTH, WELL_EAST] = [30, 0];
+  await page.evaluate(
+    (spot) => {
+      /** @type {any} */ (window).__tourViewerTest.reticlePosition = spot;
+    },
+    [WELL_NORTH - 8, 400, WELL_EAST],
+  );
+  await card(page).getByTestId("object-more").tap();
+  await card(page).getByTestId("object-move").tap();
+  // Drawn there too: the camera is set down by the drawing.
+  await expect
+    .poll(async () => (await drawnAt(page, "gate-arch"))?.at[0])
+    .toBeCloseTo(WELL_NORTH - 8, 1);
+  const drawn = await lookAtItem(page, "gate-arch", { back: 9, eyeM: 4 });
+  await expect(layer(page)).toBeVisible();
+  await frames(page);
+  const before = await inTour(page, "gate-arch");
+  expect(before.station).toBe("gate");
 
-  test(`on ${size} a move into another station's circle asks above the layer, and both answers can be pressed`, async ({
-    page,
-  }) => {
-    // Why: the question comes up under a finger that has just let go, while
-    // the layer still covers the screen. An answer that the layer caught
-    // would leave the item shown where the tour does not have it, and every
-    // later gesture refused until somebody answers.
-    test.slow();
-    await page.setViewportSize(viewport);
-    await installTourViewerArFakes(page, { camera: true });
-    await creatorInAr(page, "blocks-tour.zip");
-    await takeInHand(page, "gate-arch", { back: 9, eyeM: 2.4 });
-    // To a spot in no station's circle, 8 m before that of the well: a
-    // finger does not reach from one station to the other.
-    const [WELL_NORTH, WELL_EAST] = [30, 0];
-    await page.evaluate(
-      (spot) => {
-        /** @type {any} */ (window).__tourViewerTest.reticlePosition = spot;
-      },
-      [WELL_NORTH - 8, 400, WELL_EAST],
+  const [north, up, east] = drawn.at;
+  const from = await screenOf(page, drawn.at);
+  const to = await screenOf(page, [north + 6, up, east]);
+  const { drag, letGo } = await touches(page);
+  const question = page.getByTestId("object-question");
+  for (const [answer, station] of [
+    ["object-question-no", "gate"],
+    ["object-question-yes", "well"],
+  ]) {
+    const { steps } = await inTour(page, "gate-arch");
+    const start = { x: 24, y: from.y };
+    await drag([
+      [start],
+      ...way((t) => [{ x: start.x, y: start.y - 14 + (to.y - from.y) * t }]),
+    ]);
+    await letGo();
+    await expect(question).toHaveText(
+      /^Change "The arch" from The gate to The well\?/,
     );
-    await card(page).getByTestId("object-more").tap();
-    await card(page).getByTestId("object-move").tap();
-    // Drawn there too: the camera is set down by the drawing.
-    await expect
-      .poll(async () => (await drawnAt(page, "gate-arch"))?.at[0])
-      .toBeCloseTo(WELL_NORTH - 8, 1);
-    const drawn = await lookAtItem(page, "gate-arch", { back: 9, eyeM: 4 });
     await expect(layer(page)).toBeVisible();
-    await frames(page);
-    const before = await inTour(page, "gate-arch");
-    expect(before.station).toBe("gate");
-
-    const [north, up, east] = drawn.at;
-    const from = await screenOf(page, drawn.at);
-    const to = await screenOf(page, [north + 6, up, east]);
-    const { drag, letGo } = await touches(page);
-    const question = page.getByTestId("object-question");
-    for (const [answer, station] of [
-      ["object-question-no", "gate"],
-      ["object-question-yes", "well"],
-    ]) {
-      const { steps } = await inTour(page, "gate-arch");
-      const start = { x: 24, y: from.y };
-      await drag([
-        [start],
-        ...way((t) => [{ x: start.x, y: start.y - 14 + (to.y - from.y) * t }]),
-      ]);
-      await letGo();
-      await expect(question).toHaveText(
-        /^Change "The arch" from The gate to The well\?/,
-      );
-      await expect(layer(page)).toBeVisible();
-      // Asked, not written; the item waits where the finger put it.
-      expect(await inTour(page, "gate-arch")).toEqual({ ...before, steps });
-      expect((await drawnAt(page, "gate-arch")).at[0]).toBeGreaterThan(
-        north + 4,
-      );
-      // A tap by the screen's own coordinates: what lies over the button
-      // gets it.
-      const box = await page.getByTestId(answer).boundingBox();
-      if (box === null) throw new Error(`${answer} is not on the screen`);
-      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-      await expect(question).toBeHidden();
-      await expect
-        .poll(async () => (await inTour(page, "gate-arch")).steps)
-        .toBe(steps + 1);
-      const moved = await inTour(page, "gate-arch");
-      expect(moved.station).toBe(station);
-      expect(moved.north).toBeGreaterThan(before.north + 4);
-      await expect(card(page)).toHaveCount(1);
-      await takeBack(page);
-      const back = await inTour(page, "gate-arch");
-      expectSame(back, before);
-      expect(back.station).toBe("gate");
-    }
-  });
-}
+    // Asked, not written; the item waits where the finger put it.
+    expect(await inTour(page, "gate-arch")).toEqual({ ...before, steps });
+    expect((await drawnAt(page, "gate-arch")).at[0]).toBeGreaterThan(north + 4);
+    // A tap by the screen's own coordinates: what lies over the button
+    // gets it.
+    const box = await page.getByTestId(answer).boundingBox();
+    if (box === null) throw new Error(`${answer} is not on the screen`);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(question).toBeHidden();
+    await expect
+      .poll(async () => (await inTour(page, "gate-arch")).steps)
+      .toBe(steps + 1);
+    const moved = await inTour(page, "gate-arch");
+    expect(moved.station).toBe(station);
+    expect(moved.north).toBeGreaterThan(before.north + 4);
+    await expect(card(page)).toHaveCount(1);
+    await takeBack(page);
+    const back = await inTour(page, "gate-arch");
+    expectSame(back, before);
+    expect(back.station).toBe("gate");
+  }
+});
 
 test("a twist on a text that always faces its reader changes nothing", async ({
   page,
@@ -519,7 +512,7 @@ test("a twist on a text that always faces its reader changes nothing", async ({
   // the screen, or left a step in the tour, would be a change nobody sees
   // after the finger is up.
   test.slow();
-  await page.setViewportSize(VIEWPORTS[0]);
+  await page.setViewportSize(UPRIGHT);
   await installTourViewerArFakes(page, { camera: true });
   await creatorInAr(page, "long-text-tour.zip");
   const drawn = await takeInHand(page, "gate-essay", { back: 6 });
@@ -544,7 +537,7 @@ test("while the question about earlier unsaved work is open a gesture is refused
   // the tour there. An edit written then would be lost with the answer
   // "Restore", or would hide the earlier work.
   test.slow();
-  await page.setViewportSize(VIEWPORTS[0]);
+  await page.setViewportSize(UPRIGHT);
   await installTourViewerArFakes(page, { camera: true });
   await openFixtureTour(page);
   await enterArAndMeasure(page);

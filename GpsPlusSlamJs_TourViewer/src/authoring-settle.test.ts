@@ -5300,7 +5300,9 @@ describe(
                 .mockImplementation(() => undefined);
               a.dom.objectList.listHandlers![action]("h1", "Later");
               spy.mockRestore();
-              expect(draws, "drawn again at the tap").toBe(1);
+              expect(draws, "the drawings are looked through at the tap").toBe(
+                1,
+              );
               a.drawing.fails = () => undefined;
               if (waits) {
                 a.setAlignment(yawAlignment(20, [15, 401, -8]));
