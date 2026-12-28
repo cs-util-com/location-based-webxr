@@ -24,6 +24,7 @@ that is missing is calculated by whoever needs it.
         "k": 0.02,
         "k2": -0.01
       },
+      "photoSize": { "width": 640, "height": 480 },
       "photos": [
         {
           "file": "images/frame-000001.jpg",
@@ -61,6 +62,14 @@ that is missing is calculated by whoever needs it.
   centres at whole numbers**: add 0.5 to `cx` and `cy` where they lie at halves.
   `k` and `k2` have no unit: x and y over depth are stretched by
   `1 + k r^2 + k2 r^4`. **The positions are right only together with this lens.**
+- `photoSize`: the size in pixels of the photo files the lens belongs to. In a
+  copy of the recording whose photos were made smaller, the lens has to be
+  scaled by the photos' size over this one.
+
+**A stored piece fits a piece of the walk only when the photo files AND each
+photo's `heldOut` are the same.** The names alone are not enough: with another
+choice of held-out photos a short walk is still one piece of the same photos,
+but photos that now measure the quality would have helped to place the others.
 
 ## Public API
 
@@ -85,13 +94,15 @@ that is missing is calculated by whoever needs it.
 ## Invariants & assumptions
 
 - **Checked on reading:** the size before parsing, every type, finite numbers
-  (JSON's `1e999` reads as infinity), focal lengths above zero, rotations of
+  (JSON's `1e999` reads as infinity), focal lengths above zero, a photo size
+  of whole pixels, rotations of
   length 1 within 1e-4 (a float32 one is off by 1e-7; at 1e-4 a point 10 m
   away moves by 2 mm), file names of 1 to 1000 characters, no photo twice in a
   piece.
 - **The same photo may stand in two pieces:** neighbours share the photos at
   their seam, each with the position of its own calculation.
-- **Not checked:** whether the photos exist in the zip, whether a piece is one of
+- **Not checked:** how far a position lies from the recorded one (a crafted
+  file can hold any finite number, so the caller compares them), whether the photos exist in the zip, whether a piece is one of
   the walk's, and whether the lens folds back inside the picture. The caller knows
   the walk and the photos.
 - A file name is only compared, never used as a path.
@@ -104,7 +115,7 @@ that is missing is calculated by whoever needs it.
 const text = writePhotoPositions({
   calculation: PHOTO_POSITIONS_CALCULATION,
   library: '1.33.0',
-  pieces: [{ lens, photos }],
+  pieces: [{ lens, photoSize, photos }],
 });
 const read = readPhotoPositions(text);
 if (read.kind === 'read') use(read.positions.pieces);

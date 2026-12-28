@@ -36,6 +36,10 @@ const positions: fc.Arbitrary<PhotoPositions> = fc.record({
         k: number,
         k2: number,
       }),
+      photoSize: fc.record({
+        width: fc.integer({ min: 1, max: 10_000 }),
+        height: fc.integer({ min: 1, max: 10_000 }),
+      }),
       photos: fc.uniqueArray(
         fc.record({
           file: fc.string({ minLength: 1, maxLength: 60 }),

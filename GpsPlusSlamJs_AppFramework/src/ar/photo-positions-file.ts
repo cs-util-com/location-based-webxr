@@ -59,6 +59,9 @@ export interface StoredPhotoPosition extends Omit<PhotoPose, 'index'> {
 export interface PhotoPositionsPiece {
   /** The lens these poses belong to; they are right only together. */
   readonly lens: PhotoPosesLens;
+  /** The size of the photo files the lens is in pixels of. A copy of the
+   *  recording with smaller photos needs the lens scaled by it. */
+  readonly photoSize: { readonly width: number; readonly height: number };
   readonly photos: readonly StoredPhotoPosition[];
 }
 
@@ -93,7 +96,7 @@ export function writePhotoPositions(positions: PhotoPositions): string {
     format: FORMAT,
     calculation: positions.calculation,
     library: positions.library,
-    pieces: positions.pieces.map(({ lens, photos }) => ({
+    pieces: positions.pieces.map(({ lens, photoSize, photos }) => ({
       lens: {
         fx: lens.fx,
         fy: lens.fy,
@@ -102,6 +105,7 @@ export function writePhotoPositions(positions: PhotoPositions): string {
         k: lens.k,
         k2: lens.k2,
       },
+      photoSize: { width: photoSize.width, height: photoSize.height },
       photos: photos.map((p) => ({
         file: p.file,
         position: p.position,
@@ -129,12 +133,7 @@ export function readPhotoPositions(text: string): PhotoPositionsRead {
     const { format, calculation, library, pieces } = file;
     check(isFiniteNumber(format), 'name no format');
     if (format !== FORMAT) return { kind: 'other-format', format };
-    check(
-      isFiniteNumber(calculation) &&
-        Number.isSafeInteger(calculation) &&
-        calculation >= 1,
-      'name no calculation'
-    );
+    check(isPositiveWhole(calculation), 'name no calculation');
     check(
       typeof library === 'string' && library.length <= MAX_LIBRARY,
       'name no library version'
@@ -152,6 +151,10 @@ export function readPhotoPositions(text: string): PhotoPositionsRead {
     if (err instanceof Refusal) return { kind: 'refused', reason: err.message };
     throw err;
   }
+}
+
+function isPositiveWhole(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 1;
 }
 
 function parsed(text: string): unknown {
@@ -174,6 +177,7 @@ function pieceOf(piece: unknown, index: number): PhotoPositionsPiece {
   const seen = new Set<string>();
   return {
     lens: lensOf(piece.lens, at),
+    photoSize: photoSizeOf(piece.photoSize, at),
     photos: photos.map((photo: unknown, i) => {
       const stored = photoOf(photo, `in photo ${String(i + 1)} ${at}`);
       check(!seen.has(stored.file), `have a photo twice ${at}`);
@@ -197,6 +201,19 @@ function lensOf(lens: unknown, at: string): PhotoPosesLens {
   );
   check(fx > 0 && fy > 0, `have a lens without a focal length ${at}`);
   return { fx, fy, cx, cy, k, k2 };
+}
+
+function photoSizeOf(
+  size: unknown,
+  at: string
+): PhotoPositionsPiece['photoSize'] {
+  check(isJsonObject(size), `do not say how large the photos are ${at}`);
+  const { width, height } = size;
+  check(
+    isPositiveWhole(width) && isPositiveWhole(height),
+    `have an impossible photo size ${at}`
+  );
+  return { width, height };
 }
 
 function photoOf(photo: unknown, at: string): StoredPhotoPosition {

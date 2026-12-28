@@ -54,8 +54,10 @@ positions one of them calculated would fit none of the other's.
 
 - Plain values, nothing is checked here: `planWindows` refuses settings that
   cannot hold.
-- **A changed value changes the pieces,** so photo positions stored for the
-  old pieces are no longer found for the new ones.
+- **A changed value changes the pieces or their held-out photos,** so photo
+  positions stored before no longer fit
+  ([photo-positions-file.ts.md](photo-positions-file.ts.md) says when a stored
+  piece fits) and are calculated again.
 
 ## Examples
 
@@ -66,4 +68,4 @@ const plan = planWindows(captures, { ...WALK_WINDOW_DEFAULTS, windowM: 15 });
 ## Tests
 
 `walk-windows.test.ts` and its property test run on these values and over the
-swept ranges; the Tour Viewer's `trainer-defaults.test.ts` pins the values.
+swept ranges; `walk-window-settings.test.ts` pins the values.

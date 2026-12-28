@@ -21,6 +21,7 @@ const POSITIONS: PhotoPositions = {
   pieces: [
     {
       lens: { fx: 500, fy: 501, cx: 319.5, cy: 239.5, k: 0.02, k2: -0.01 },
+      photoSize: { width: 640, height: 480 },
       photos: [
         {
           file: 'images/frame-000001.jpg',
@@ -114,6 +115,11 @@ describe('readPhotoPositions', () => {
     ['a mirrored lens', changed([...PIECE, 'lens', 'fy'], -500)],
     ['a lens without a centre', changed([...PIECE, 'lens', 'cx'], null)],
     ['a bend in words', changed([...PIECE, 'lens', 'k2'], '0')],
+    // Without the size nobody can tell that a copy's photos are smaller than
+    // those the lens belongs to, and the splat comes out wrong with no hint.
+    ['no photo size', changed([...PIECE, 'photoSize'], undefined)],
+    ['photos of no width', changed([...PIECE, 'photoSize', 'width'], 0)],
+    ['half a pixel', changed([...PIECE, 'photoSize', 'height'], 479.5)],
     ['no photos', changed([...PIECE, 'photos'], undefined)],
     ['an empty piece', changed([...PIECE, 'photos'], [])],
     ['a photo that is null', changed([...PHOTO], null)],
