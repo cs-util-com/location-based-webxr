@@ -619,8 +619,8 @@ export function wireCreatorSetup(deps: {
     return true;
   }
 
-  /** The strip's persistent Undo: a delete, a move, an item's edit in the
-   *  sheet or a settle's automatic code change, while it is the document's
+  /** The strip's persistent Undo: a delete, a move, an edit of an item
+   *  or a station in the sheet, or a settle's automatic code change, while it is the document's
    *  last step. */
   const undo = wireCreatorUndo({
     tour: ctx.tourDocument,
