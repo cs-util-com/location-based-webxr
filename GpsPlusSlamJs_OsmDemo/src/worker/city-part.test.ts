@@ -279,4 +279,26 @@ describe("the counters and the choices", () => {
     expect(build([park]).groundTint).toBeUndefined();
     expect(build([park], { groundTint: true }).groundTint).toBeDefined();
   });
+
+  // WHY THIS TEST MATTERS. The night's lights are a trial: a page that did not
+  // ask must get neither their points nor a byte per road vertex.
+  it("brings what is lit at night only when asked, on the city's ground", () => {
+    const lamp = node({ highway: "street_lamp" }, 10, 10);
+    const street: OsmFeature = {
+      type: "way",
+      id: nextId++,
+      tags: { highway: "primary" },
+      geometry: [-50, 50].map((x) => frame.toLatLng({ x, y: -20 })),
+    };
+    const plain = build([lamp, street]).geometry;
+    expect(plain.streetLights).toBeUndefined();
+    expect(plain.roads.some((chunk) => chunk.glow !== undefined)).toBe(false);
+    const lit = build([lamp, street], { nightStreets: true }).geometry;
+    expect(lit.roads.every((chunk) => chunk.glow !== undefined)).toBe(true);
+    const [x, y, z] = lit.streetLights!;
+    expect(x).toBeCloseTo(10, 1);
+    expect(y).toBeGreaterThan(GROUND_M + 3);
+    expect(z).toBeCloseTo(-10, 1);
+    expect(lit.streetLights!.length).toBeGreaterThan(4);
+  });
 });

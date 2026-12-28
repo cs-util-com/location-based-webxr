@@ -212,6 +212,12 @@ import { ROUTE_LIFT_M } from "./layer-order.js";
 import { latestOnly } from "./latest-only.js";
 import { fetchLandAhead } from "./world-land-ahead.js";
 import { createWorldTrial, type WorldTrial } from "./world-trial.js";
+import { createNightStreets, streetLightAtBoot } from "./night-streets.js";
+import {
+  createCitySurroundings,
+  surroundingsAtBoot,
+  type CitySurroundings,
+} from "./city-surroundings.js";
 import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
 import {
@@ -685,6 +691,15 @@ async function main(): Promise<void> {
   // written back. The governor runs only on a coarse pointer (a phone), which
   // also lowers the default pixel ratio cap.
   const woodsKnobs = readWoodsKnobs(window.location.search, coarsePointer);
+  // THE LAND AROUND THE CITY, two trials a link asks for (?cityhaze=,
+  // ?fartown=); without them nothing of it is built.
+  const aroundCity = surroundingsAtBoot(window.location.search);
+  const surroundings =
+    aroundCity === undefined ? undefined : createCitySurroundings(aroundCity);
+  // THE STREETS AT NIGHT, a trial too (?streetlight=<strength>).
+  const streetLight = streetLightAtBoot(window.location.search);
+  const nightLights =
+    streetLight === undefined ? undefined : createNightStreets(streetLight);
   const buildingView = new BuildingView({
     container: el("scene"),
     initialSun: sunAnglesAt(sunBootInstant, bootPlace),
@@ -708,6 +723,8 @@ async function main(): Promise<void> {
     stencil: worldShown,
     // The world view's haze takes the mean air along the line of sight.
     hazeAlongView: worldShown,
+    nightStreets: nightLights,
+    surroundings,
     onCameraMove: (view) => {
       reportCameraView(view);
       followForests(view);
@@ -1667,6 +1684,7 @@ async function main(): Promise<void> {
     }
   };
   const tagSoftening = tagSofteningAtBoot(window.location.search);
+  const nightStreets = () => nightLights !== undefined;
   /**
    * What a build of the city depends on, read when a request is posted: the
    * refresh and the loop that asks for the owed cells send the same, so two
@@ -1691,6 +1709,7 @@ async function main(): Promise<void> {
     markings: () => selectMarkings(store.getState()),
     // THE LINK'S SOFTENING of mapped colours (?tagsoft=), read once at boot.
     tagSoftening: () => tagSoftening,
+    nightStreets,
     // THE WORKER'S MEMORY travels only for the perf log (`perf=1`).
     reportMemory: () => woodsKnobs.perf,
   };
@@ -1820,6 +1839,7 @@ async function main(): Promise<void> {
           inventedRoofs: cityChoices.inventedRoofs(),
           markings: cityChoices.markings(),
           ...(tagSoftening === undefined ? {} : { tagSoftening }),
+          nightStreets: nightStreets(),
           reportMemory: cityChoices.reportMemory(),
         },
         { signal },
@@ -3602,11 +3622,13 @@ async function main(): Promise<void> {
       // same thing would differ one day, and silently, because each view
       // stays consistent with itself.
       const scale = scaleFor(snapshot);
+      const placed = placedCity(city, {
+        frameOrigin: anchors.origin,
+        ...(terrain === undefined ? {} : { referenceHeightM: terrain.datum }),
+      });
+      surroundings?.setCity(placed, enuFrameAt(anchors.origin));
       mesh = buildingView.render(
-        placedCity(city, {
-          frameOrigin: anchors.origin,
-          ...(terrain === undefined ? {} : { referenceHeightM: terrain.datum }),
-        }),
+        placed,
         city.ground?.tint,
         meshLayerSelection(layers),
         {
@@ -4315,6 +4337,7 @@ async function main(): Promise<void> {
         anchor: () => anchors.origin,
         sunMs: () => selectSun(store.getState()).instantMs,
         coarsePointer,
+        surroundings,
         liveClouds: liveCloudsAtBoot(window.location.search),
         savesData: savesData(navigator),
       });
@@ -4397,6 +4420,7 @@ function openWorld(options: {
   readonly anchor: () => LatLng;
   readonly sunMs: () => number;
   readonly coarsePointer: boolean;
+  readonly surroundings: CitySurroundings | undefined;
   readonly liveClouds: boolean;
   readonly savesData: boolean;
 }): WorldTrial {

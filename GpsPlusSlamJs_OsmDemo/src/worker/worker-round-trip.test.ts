@@ -264,6 +264,18 @@ describe("a single city part across the worker boundary", () => {
     const squares = { buildings: [], plates: [], roads: [chunk] };
     const alone = { kind: "built", city: { squares } };
     expect(transferablesOf("cityPart", alone)).toEqual(moved);
+    // What is lit at night, where it was built, moves too.
+    const glow = new Uint8Array(3);
+    const streetLights = buffer();
+    const night = {
+      buildings: [],
+      plates: [],
+      roads: [{ ...chunk, glow }],
+      streetLights,
+    };
+    const lit = transferablesOf("update", { city: { part: night } });
+    expect(lit).toContain(glow.buffer);
+    expect(lit).toContain(streetLights.buffer);
   });
 });
 

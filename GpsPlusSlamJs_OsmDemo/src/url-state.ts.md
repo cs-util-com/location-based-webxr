@@ -272,7 +272,8 @@ areas), `furniture=off` (the street furniture layer off), `ao=off` (the
 ambient occlusion off in the city's own frames; the globe's have none), `woodsauto=off` (the woods governor never thins the
 forests), `forests=off` (the forests switch off at boot, `forestsAtBoot`),
 `forestdensity=`, `forestnear=`, `forestfar=` and `forestreach=` (the forests' trees a
-hectare, near ring, far edge from the eye and planted radius, `woods-readout.ts` `readWoodsKnobs`), `trees=plain` and `treedetail=` (the plain crowns in place of the default detail crown set, and the detail set's radius, `readWoodsKnobs`), `treeform=trunk` and `treeform=crown` (the mapped trees with or without trunks; without the key a computer draws them, a phone does not) and `perf=1` (the
+hectare, near ring, far edge from the eye and planted radius, `woods-readout.ts` `readWoodsKnobs`), `trees=plain` and `treedetail=` (the plain crowns in place of the default detail crown set, and the detail set's radius, `readWoodsKnobs`), `cityhaze=` and `fartown=` (the land around the city, `city-surroundings.ts`),
+`streetlight=` (the streets at night, `night-streets.ts`), `treeform=trunk` and `treeform=crown` (the mapped trees with or without trunks; without the key a computer draws them, a phone does not) and `perf=1` (the
 frame readout over the 3D pane, `woods-readout.ts`) and `tiles=off` (the static
 tile host off, `staticTilesEnabled` below) and `damping=off` (the 3D camera
 stops where a drag ends instead of easing on, `cameraDampingEnabled`; a test

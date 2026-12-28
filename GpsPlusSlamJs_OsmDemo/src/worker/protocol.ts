@@ -79,6 +79,11 @@ export interface TransferableMesh {
    */
   readonly furniture: readonly FurniturePlacement[];
   /**
+   * Points of light at night (`buildStreetLights`: x, y, z, strength each);
+   * absent unless the request asked for them.
+   */
+  readonly streetLights?: Float32Array;
+  /**
    * Ground areas, CHUNKED like the buildings and for the same reason (W20).
    *
    * This said "one merged mesh" until PR #239, which is what it was before W20:
@@ -626,6 +631,11 @@ export interface WorkerCalls {
        */
       readonly tagSoftening?: number;
       /**
+       * Whether the build brings what is lit at night: each road vertex's glow
+       * and the street lights. Omitted means `false`. Part of the build key.
+       */
+      readonly nightStreets?: boolean;
+      /**
        * Rings of chunks to score (W16). Omitted means the first pass's radius.
        *
        * The progressive path is repeated `update` calls with a growing radius
@@ -687,6 +697,7 @@ export interface WorkerCalls {
       | "inventedRoofs"
       | "markings"
       | "tagSoftening"
+      | "nightStreets"
       | "reportMemory"
     >;
     readonly result: CityPartReply;

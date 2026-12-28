@@ -12,6 +12,7 @@ import {
   buildAreaPlates,
   buildCity,
   buildPoiMarkers,
+  buildStreetLights,
   chunkMeshes,
   dropHostedDuplicates,
   featureKey,
@@ -106,6 +107,13 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
       buildings: city.buildings,
       trees: city.trees,
       furniture: city.furniture,
+      ...(job.choices.nightStreets === true && {
+        streetLights: buildStreetLights(all, {
+          ...ground,
+          window: job.choices.window,
+          skip,
+        }),
+      }),
       plates: chunkMeshes(
         plates,
         (plate) => plate.mesh,

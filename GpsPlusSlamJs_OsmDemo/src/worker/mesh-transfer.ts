@@ -62,9 +62,14 @@ export function transferablesOf(
   // flatMap rather than six fields - and it must stay complete: a buffer left
   // out is silently COPIED instead of moved, which is invisible except as the
   // thing this list exists to avoid.
-  return parts
-    .flatMap((part) => [...part.buildings, ...part.plates, ...part.roads])
-    .flatMap((chunk) => [
+  const chunks = parts.flatMap((part) => [
+    ...part.buildings,
+    ...part.plates,
+    ...part.roads,
+  ]);
+  return [
+    ...parts.map((part) => part.streetLights?.buffer),
+    ...chunks.flatMap((chunk) => [
       chunk.mesh.positions.buffer,
       chunk.mesh.normals.buffer,
       chunk.mesh.indices.buffer,
@@ -81,6 +86,7 @@ export function transferablesOf(
       // so moved like the geometry; copying four of them would be the
       // time-of-day build's whole extra cost on this boundary.
       ...(chunk.lookColours ?? []).map((codes) => codes.buffer),
-    ])
-    .filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
+      chunk.glow?.buffer,
+    ]),
+  ].filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
 }

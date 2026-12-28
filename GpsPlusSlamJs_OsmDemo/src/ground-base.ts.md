@@ -86,6 +86,10 @@ base.follow(camera.position.distanceTo(controls.target));
 base.follow(undefined); // the city's own ground again
 ```
 
+For a later patch on the lit ground, the define `GROUND_BASE` says that this one
+is there, and `groundBaseWater` is the water that its last `groundBaseHere`
+found, 0 to 1 (`city-surroundings.ts` reads both).
+
 ## Tests
 
 - `ground-base.test.ts`: street level with land use on, off, missing and with

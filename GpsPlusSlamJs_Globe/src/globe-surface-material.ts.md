@@ -194,3 +194,6 @@ shortestWaveM }`) compiles `globe-sea.ts` right before
   program; its uniforms are in the one uniforms object either way.
 
 `nightLightsShare(observerKm)` is the night map's share at a camera height, 1 from 60 km up and 0 from 15 km down (`NIGHT_LIGHTS_FADE_KM`), 1 on a height that is not finite. The map's texel is many kilometres wide, so low down it would be a grey wash; `globe-view-air.ts` multiplies `uNightGain` by it each step.
+
+`globeLand` is in scope in the fragment's `main` for an app's own patch on a
+tile: 1 on land and 0 on water, whatever is drawn there.

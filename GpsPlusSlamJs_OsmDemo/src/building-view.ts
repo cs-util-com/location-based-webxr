@@ -133,6 +133,8 @@ import {
   type FirstDrawCompile,
 } from "./first-draw-compile.js";
 import type { WorldDrawer } from "./world-trial.js";
+import type { CitySurroundings } from "./city-surroundings.js";
+import type { NightStreets } from "./night-streets.js";
 import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
 import { GROUND_COLOUR } from "./surface-colours.js";
@@ -372,6 +374,10 @@ export interface BuildingViewOptions {
    * (`AtmosphereRigOptions.hazeAlongView`). Absent: as before.
    */
   readonly hazeAlongView?: boolean | undefined;
+  /** The haze and the town around the city (`city-surroundings.ts`), if any. */
+  readonly surroundings?: CitySurroundings | undefined;
+  /** The streets' light at night (`night-streets.ts`), if any. */
+  readonly nightStreets?: NightStreets | undefined;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
   readonly perfReadout?: boolean;
   /**
@@ -768,6 +774,10 @@ export class BuildingView {
   private readonly skyDraw: FirstDrawCompile;
   /** The world around the city; see {@link setWorld}. */
   private world: WorldDrawer | undefined;
+  /** The haze and the town around the city, on a link that tries them. */
+  private readonly surroundings: CitySurroundings | undefined;
+  /** The streets' light at night, on a link that tries it. */
+  private readonly nightStreets: NightStreets | undefined;
 
   constructor(options: BuildingViewOptions) {
     this.container = options.container;
@@ -907,7 +917,11 @@ export class BuildingView {
       cloudShadow:
         options.cloudShadow && CLOUD_SHADOW_LOOKS[options.cloudShadow],
       hazeAlongView: options.hazeAlongView,
+      hazeGroundLayer: options.surroundings?.near,
     });
+    this.surroundings = options.surroundings;
+    this.nightStreets = options.nightStreets;
+    if (this.nightStreets) this.content.add(this.nightStreets.lights);
     // WHICH SKY RUNS, published where tests and people can read it. The
     // fallback is silent by design, so without this an e2e run on a device
     // (or a lost context) that fell back would measure the wrong sky and
@@ -993,6 +1007,7 @@ export class BuildingView {
     // patch. Putting isoclines on it would also be answering two questions with
     // one surface.
     installLitGroundPatches(this.groundMaterial, this.groundUniforms);
+    options.surroundings?.paintGround(this.groundMaterial);
     // The link's paint knobs, read and clamped in `url-state.ts`, so the
     // range check here cannot throw for them.
     configureGroundPaint(this.groundUniforms, options.groundPaint ?? {});
@@ -1899,6 +1914,10 @@ export class BuildingView {
 
   /** Before every render: the haze and the sky light on buildings. */
   private prepareFrame(): void {
+    this.surroundings?.follow({
+      heightM: this.camera.position.y,
+      neutral: this.landUse.neutral(),
+    });
     this.world?.prepareCity();
     this.atmosphere.prepareFrame(this.camera);
     applyBuildingSkyLight(
@@ -1962,6 +1981,7 @@ export class BuildingView {
     // With a city tier on, the shadow controller re-places the light along
     // this direction before the next render (its own centre and distance).
     this.cityShadows.sunChanged([direction.x, direction.y, direction.z]);
+    this.nightStreets?.setSunHeight(direction.y);
     // A monotonic counter, like `data-frames`: a timelapse test holds the
     // map renders to the sun steps, never to the frames.
     this.sunSteps += 1;
@@ -2512,6 +2532,7 @@ export class BuildingView {
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
     const stats = this.cityLook.draw(city, layers, context);
+    this.nightStreets?.setCity(city, this.group);
     if (city.parts.length > 0) this.firstDraw.arrived("city");
     if (stats.volumes > 0 && this.loadMarks.firstBuildingAtMs === undefined) {
       this.loadCostDue.building = true;

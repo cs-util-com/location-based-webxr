@@ -35,6 +35,7 @@ import {
   EARTH_ATMOSPHERE,
   mieExtinctionForVisibility,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
+import type { HazeGroundLayer } from "gps-plus-slam-app-framework/visualization/atmosphere/haze-ground-layer";
 
 import { createGlobeAir, type AirParams } from "./globe-air.js";
 import {
@@ -211,6 +212,11 @@ interface GlobeViewAirOptions {
    * true horizon (`createGlobeGroundSky`'s `trueHorizon`); off by default.
    */
   readonly hazeAlongView?: boolean;
+  /**
+   * A low haze over the ground beyond an edge, in the haze's own shader
+   * (`AtmosphereHazeOptions.groundLayer`); absent: none.
+   */
+  readonly hazeGroundLayer?: HazeGroundLayer | undefined;
   /** The heavy clouds, made over the drawers (`globeViewClouds(view)`);
    *  absent: none. */
   readonly clouds?: CloudsFactory;
@@ -219,6 +225,7 @@ interface GlobeViewAirOptions {
 /** What the drawers are made with, fixed for their life. */
 interface DrawerOptions {
   readonly hazeAlongView: boolean;
+  readonly hazeGroundLayer?: HazeGroundLayer | undefined;
 }
 
 /** The real drawers, made for the view's renderer and scene. */
@@ -234,6 +241,7 @@ function createDrawers(view: AirView, options: DrawerOptions): AirDrawers {
     visibilityKm:
       groundSky.atmosphere?.visibilityKm ?? GLOBE_ATMOSPHERE.visibilityKm,
     alongView: options.hazeAlongView,
+    groundLayer: options.hazeGroundLayer,
   });
   return { spacePass, groundSky, haze };
 }
@@ -245,6 +253,7 @@ export function mountGlobeViewAir(
 ): GlobeViewAir {
   const drawers = (options.drawers ?? createDrawers)(view, {
     hazeAlongView: options.hazeAlongView === true,
+    hazeGroundLayer: options.hazeGroundLayer,
   });
   const { spacePass, groundSky, haze } = drawers;
   const clouds = options.clouds?.(drawers) ?? null;
