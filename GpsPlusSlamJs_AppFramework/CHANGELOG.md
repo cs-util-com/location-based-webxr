@@ -13,6 +13,11 @@
 
 ### Added
 
+- **`ar/photo-poses`** and **`ar/photo-poses-worker`** (deep imports):
+  `requestPhotoPoses` gives corrected camera poses and the lens for a stretch of
+  photos, or the recorded poses with the reason; `runPhotoPosesWorker` is the one
+  call in an app's module worker that does the calculation. The request
+  activates the license itself, so a page without a store can use it.
 - **`storage/capped-response-body`** (deep import): `readResponseBodyCapped`, for an
   app that reads a public data service.
 - **`geo/approx-distance`**: `approxDistanceMetres` in a module of its own, for a
