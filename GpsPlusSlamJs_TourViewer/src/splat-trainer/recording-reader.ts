@@ -136,8 +136,8 @@ interface SplatFingerprint {
   /** The recording's content key (`tourFileKey`): a hash of its file
    *  entries' names (relative to a shared wrapping folder), unpacked sizes
    *  and CRC-32s from the zip's directory, so a same-size change of
-   *  content changes it too. The tour kit's own authored files are left
-   *  out, so a tour and the recording under it share the key; a re-zip
+   *  content changes it too. The tour kit's own authored files and
+   *  photo positions added after the recording are left out, so a tour and the recording under it share the key; a re-zip
    *  that adds or drops a wrapping folder keeps it, and so does a macOS
    *  Finder re-zip (its `__MACOSX/` and `._` entries are left out). */
   readonly contentKey: string;

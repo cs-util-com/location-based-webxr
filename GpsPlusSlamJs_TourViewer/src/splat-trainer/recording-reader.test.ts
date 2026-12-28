@@ -211,6 +211,25 @@ describe("readSplatInputs on the synthetic walk", () => {
     expect(blob.fingerprint.lastModified).toBeNull();
   });
 
+  it("reads a recording with corrected photo positions in it like the one without", async () => {
+    // Why: the positions are added to the zip after the recording. The
+    // splats kept for it are found by the content key, and the file must not
+    // pass for an action or a photo.
+    const plain = await readOk((await buildSyntheticRecording()).file);
+    const added = await readOk(
+      (
+        await buildSyntheticRecording({
+          extraEntries: [
+            { path: "photo-positions/1.json", data: '{"format":1}' },
+          ],
+        })
+      ).file,
+    );
+    expect(added.fingerprint.contentKey).toBe(plain.fingerprint.contentKey);
+    expect(added.captures).toEqual(plain.captures);
+    expect(added.census).toEqual(plain.census);
+  });
+
   it("tells apart two recordings whose files differ only in content, not in size", async () => {
     // Why: a corrected copy of a walk can keep every file's length; only
     // the content checksum separates it from the original, so a key of

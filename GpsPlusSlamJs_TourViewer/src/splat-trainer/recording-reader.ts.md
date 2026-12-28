@@ -65,7 +65,8 @@ frameHeight)` from the framework, unchanged: it already is the
     entries' names relative to a shared wrapping folder, unpacked sizes
     and CRC-32s from the directory, so a same-size change of content
     changes it; the key the Tour Viewer already uses for a local file).
-    It leaves out the tour kit's own authored files, so a tour and the
+    It leaves out the tour kit's own authored files and the photo
+    positions added after the recording (`photo-positions/`), so a tour and the
     recording under it share the key, and a re-zip that adds or drops a
     wrapping folder keeps it.
 - `PROJ_TOL` - 1e-4, the lens tolerance (below).

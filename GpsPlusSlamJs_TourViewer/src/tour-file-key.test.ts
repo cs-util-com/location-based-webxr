@@ -146,6 +146,39 @@ describe("tourFileKey - stable across a Finish and a re-zip", () => {
     expect(wrapped).toBe(flat);
   });
 
+  // Why: corrected photo positions may be added to a recording's zip after
+  // it was opened once. That changes no photo and no action, so a draft and
+  // a kept splat made from the zip before must still be found.
+  it.each(["", "mytour/"])(
+    "keeps its key when corrected photo positions are added (under '%s')",
+    async (folder) => {
+      const wrapped = RECORDING.map((e) => ({
+        ...e,
+        filename: `${folder}${e.filename}`,
+      }));
+      const added = {
+        filename: `${folder}photo-positions/1.json`,
+        uncompressedSize: 40_000,
+        crc32: 77,
+      };
+      expect(await tourFileKey([...wrapped, added])).toBe(
+        await tourFileKey(RECORDING),
+      );
+    },
+  );
+
+  // Why: only that folder is left out. A file of another name is content.
+  it("still counts a file whose folder only looks like it", async () => {
+    const other = {
+      filename: "my-photo-positions/1.json",
+      uncompressedSize: 40_000,
+      crc32: 77,
+    };
+    expect(await tourFileKey([...RECORDING, other])).not.toBe(
+      await tourFileKey(RECORDING),
+    );
+  });
+
   it("still tells two different recordings apart", async () => {
     const other = RECORDING.map((e, i) => (i === 1 ? { ...e, crc32: 99 } : e));
     expect(await tourFileKey(other)).not.toBe(await tourFileKey(RECORDING));
