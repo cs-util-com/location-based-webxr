@@ -4,7 +4,6 @@
  */
 import { BlobReader, BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js';
 import { packDepthAction } from 'gps-plus-slam-app-framework/storage/depth-sample-codec';
-import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 
 import type { WrittenZip } from '../recording/add-photo-positions';
 
@@ -78,9 +77,16 @@ export async function walkZip(o: WalkZipOptions = {}): Promise<Blob> {
   return writer.close();
 }
 
-/** `blob` in a chosen file, as Stop left it. */
-export async function inChosenFile(blob: Blob) {
-  const folder = new MockOPFSDirectoryHandle('downloads');
+/** The framework's fake folder, as far as it is used here: the app's own type
+ *  check does not cover the framework's test files. */
+interface FakeFolder {
+  setStoredContent(name: string, content: ArrayBuffer): void;
+  getStoredContent(name: string): ArrayBuffer | undefined;
+  getFileHandle(name: string): Promise<FileSystemFileHandle>;
+}
+
+/** `blob` in a chosen file in `folder`, as Stop left it. */
+export async function inChosenFile(folder: FakeFolder, blob: Blob) {
   const put = (content: ArrayBuffer): void =>
     folder.setStoredContent('walk.zip', content);
   put(await blob.arrayBuffer());

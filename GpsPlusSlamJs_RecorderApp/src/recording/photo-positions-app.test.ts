@@ -1,3 +1,4 @@
+import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { inChosenFile, walkZip } from '../test-utils/walk-zip';
@@ -49,7 +50,10 @@ describe('photoPositionsStarter', () => {
     const jpeg = new Uint8Array([
       0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 48, 0, 64, 1, 1, 0x11, 0,
     ]);
-    const { zip } = await inChosenFile(await walkZip({ picture: jpeg }));
+    const { zip } = await inChosenFile(
+      new MockOPFSDirectoryHandle('downloads'),
+      await walkZip({ picture: jpeg })
+    );
     const release = vi.fn();
     const start = photoPositionsStarter('?debug=1&positions=exact');
     await start?.({

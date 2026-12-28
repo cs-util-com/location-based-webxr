@@ -6,13 +6,16 @@ The line directly under the title of the summary that tells how the exact photo 
 
 ## Public API
 
-- `describePhotoPositions(state)`: `{ text, bar, skip }`, or null for no line (`off`).
-  - `running`: "Improving photo positions, piece 2 of 5" with the bar over all pieces and Skip. Without the count while it is not known, and for a single piece.
-  - `saving`: "Saving, a moment".
-  - `done`: "Photo positions improved".
-  - `kept`: "Kept the recorded positions".
-  - `failed`: the zip could not be checked; Share saves it again, and the recording is still in the browser.
-- `wirePhotoPositionsLine(store, onSkip) -> () => void`: draws it now and on every change; returns what takes it off. Throws when the page lacks one of its elements (`index.html`, `#summary-positions`).
+- `wirePhotoPositionsLine(store, onSkip) -> () => void`: draws the line now and on every change; returns what takes it off. Throws when the page lacks one of its elements (`index.html`, `#summary-positions`).
+
+## What it shows
+
+- `off`: no line.
+- `running`: "Improving photo positions, piece 2 of 5" with the bar over all pieces and Skip. Without the count while it is not known, and for a single piece.
+- `saving`: "Saving, a moment".
+- `done`: "Photo positions improved".
+- `kept`: "Kept the recorded positions".
+- `failed`: the zip could not be checked; Share saves it again, and the recording is still in the browser.
 
 ## Invariants & assumptions
 

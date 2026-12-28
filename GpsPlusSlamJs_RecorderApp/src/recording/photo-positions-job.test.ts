@@ -9,6 +9,7 @@ import {
   readZipEntryText,
 } from 'gps-plus-slam-app-framework/storage';
 import { withCappedZipEntries } from 'gps-plus-slam-app-framework/storage/zip-reader';
+import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { photoPositionsReducer } from '../state/photo-positions-slice';
@@ -18,6 +19,7 @@ import {
   walkZip,
   type WalkZipOptions,
 } from '../test-utils/walk-zip';
+import { unchangedFile } from './add-photo-positions';
 import { isFileEntry } from './complete-zip';
 import { startPhotoPositionsJob } from './photo-positions-job';
 
@@ -96,7 +98,10 @@ async function setup(
 ) {
   alive = 0;
   mostAlive = 0;
-  const file = await inChosenFile(await walkZip(o));
+  const file = await inChosenFile(
+    new MockOPFSDirectoryHandle('downloads'),
+    await walkZip(o)
+  );
   const store = configureStore({
     reducer: { photoPositions: photoPositionsReducer },
   });
@@ -356,6 +361,24 @@ describe('the photo positions job', () => {
       const job = t.start();
       (await t.nth(1)).finish();
       expect(await ending(t, job.settled)).toEqual(KEPT);
+    });
+
+    // Why: the size and the time say nothing about a byte that the disk got
+    // wrong. Once the job has seen it, they must not release the copy.
+    it('when a byte of the zip is wrong, though its size and time are right', async () => {
+      const t = await setup({});
+      const bytes = new Uint8Array(await t.zip.blob.arrayBuffer());
+      bytes[100] = (bytes[100] ?? 0) ^ 1;
+      t.put(bytes.buffer);
+      const { lastModified } = await t.zip.handle.getFile();
+      Object.assign(t.zip, { lastModified });
+      vi.spyOn(t.zip.handle, 'createWritable').mockRejectedValue(
+        new Error('not allowed')
+      );
+      const job = t.start();
+      (await t.nth(1)).finish();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+      expect(await unchangedFile(t.zip)).not.toBeNull();
     });
 
     // Why: what was proven at Stop was proven about another file.

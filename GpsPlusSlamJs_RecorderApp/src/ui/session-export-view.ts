@@ -26,7 +26,7 @@ import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
 
 export const SHARE_LABEL = '📤 Share Session';
 export const RETRY_LABEL = '🔁 Retry packaging';
-export const NEW_RECORDING_LABEL = '🔄 New Recording';
+const NEW_RECORDING_LABEL = '🔄 New Recording';
 /** Said while more is written into the finished zip: by the line under the
  *  title, and by each button that waits for it. */
 export const SAVING_LABEL = 'Saving, a moment';

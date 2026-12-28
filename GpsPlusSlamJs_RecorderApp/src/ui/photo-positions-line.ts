@@ -21,7 +21,7 @@ interface PhotoPositionsLine {
 }
 
 /** What the line shows, or null for no line. */
-export function describePhotoPositions(
+function describePhotoPositions(
   s: PhotoPositionsState
 ): PhotoPositionsLine | null {
   switch (s.phase) {
