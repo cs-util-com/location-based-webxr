@@ -153,6 +153,9 @@ mitreLimit? }`:
   - At 1.5, 2, 2.5 and 4 m of headroom 8, 13, 15 and 19 % of the surfaces in
     Cologne open, and 1, 2, 2 and 7 % in Prague. 2 m is what a person needs, and
     from 2.5 m on a quay path cut the Hohenzollern Bridge at its east bank.
+- **Tunnels**: over a sampled ground a gate or a dark ramp marks where a road or
+  track goes under, in the road chunks
+  ([`tunnel-mouths.ts`](tunnel-mouths.ts.md)).
 - `buildCity(features, ground, { palette })` picks the colours of a
   building without colour tags:
   `"seeded"` (default) the warm palette of `building-palette.ts`, picked from

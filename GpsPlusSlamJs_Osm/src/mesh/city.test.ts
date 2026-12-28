@@ -1,3 +1,4 @@
+import { TUNNEL_DARK_RGB } from "./tunnel-mouths.js";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -684,6 +685,31 @@ describe("buildCity with roads", () => {
       // The deck is at 7.5 m, the valley at 0.
       expect(lowest()).toBeLessThan(1);
       expect(lowest(() => true)).toBe(Infinity);
+    });
+
+    // WHY: a street that ends on bare ground looks forgotten. The mouth goes
+    // with its tunnel when another cell draws that.
+    it("marks where a street goes under, and leaves out a skipped one", () => {
+      const tunnel: OsmFeature = {
+        type: "way",
+        id: 46,
+        tags: { highway: "residential", tunnel: "yes", layer: "-1" },
+        geometry: [enu(50, 0), enu(100, 0)],
+      };
+      const darkIn = (skip?: (key: string) => boolean) =>
+        buildCity(
+          [road, tunnel],
+          { frame, groundHeightM: () => 0 },
+          { window: W, roads: true, ...(skip && { skip }) },
+        ).roads.flatMap(({ colors }) => {
+          const dark = unpacked(TUNNEL_DARK_RGB).join(",");
+          const c = [...(colors ?? [])];
+          return c.filter(
+            (_, i) => i % 3 === 0 && c.slice(i, i + 3).join(",") === dark,
+          );
+        }).length;
+      expect(darkIn()).toBe(4);
+      expect(darkIn((key) => key === "way/46")).toBe(0);
     });
 
     // WHY: near its banks each way of a bridge goes back to its own height, and

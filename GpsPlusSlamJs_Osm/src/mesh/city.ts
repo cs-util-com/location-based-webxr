@@ -73,6 +73,7 @@ import {
   nodesAmong,
   withBridgeDecks,
 } from "./bridge-decks.js";
+import { buildTunnelMouths, TUNNEL_DARK_RGB } from "./tunnel-mouths.js";
 import { buildBridgePillars } from "./bridge-pillars.js";
 import { buildRampWalls } from "./bridge-ramps.js";
 import {
@@ -844,6 +845,9 @@ function cityRoads(
     ...buildRampWalls(all, ground),
     ...buildBridgePillars(all, ground, context.streets),
   ]).map(({ mesh }) => mesh);
+  const mouths = kept(
+    buildTunnelMouths(all, ground).map((one) => ({ ...one, mesh: one.dark })),
+  );
   const zebras = context.markings
     ? kept(
         buildRoadMarkings(all, {
@@ -868,6 +872,13 @@ function cityRoads(
       mesh,
       colourIn: (scheme: CityColourScheme) => roadColour({}, scheme),
     })),
+    ...mouths.flatMap(({ frame, dark }) => [
+      {
+        mesh: frame,
+        colourIn: (scheme: CityColourScheme) => roadColour({}, scheme),
+      },
+      { mesh: dark, colourIn: () => TUNNEL_DARK_RGB },
+    ]),
     ...zebras.map((zebra) => ({
       mesh: zebra.mesh,
       colourIn: (scheme: CityColourScheme) => scheme.markings,
