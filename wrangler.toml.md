@@ -6,6 +6,8 @@ Cloudflare Workers config used by the Cloudflare Git integration to deploy the
 combined multi-app static site **plus the site worker**
 (`GpsPlusSlamJs_SiteWorker/src/site-worker.ts` - the Drive CORS proxy and
 asset dispatcher; see that package's README).
+The workflow `.github/workflows/deploy-site.yml` uploads and deploys with the
+same file.
 Without this file, the deploy step (`npx wrangler versions upload`) fails with
 **"Missing entry-point to Worker script or to assets directory"** because
 Wrangler 4.x has no implicit default.
