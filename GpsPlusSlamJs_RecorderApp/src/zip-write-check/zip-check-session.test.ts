@@ -3,7 +3,7 @@ import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/
 import type { KeyValueStore } from 'gps-plus-slam-app-framework/storage/key-value-db';
 import { createZipCheckSession } from './zip-check-session';
 import { createZipCheckStore, selectStep } from './zip-check-slice';
-import { readBytes } from '../test-utils/zip-check-test-file';
+import { readBytes, writeBytes } from '../test-utils/zip-check-test-file';
 
 /**
  * A page that dies is a session nobody talks to any more: a second session
@@ -22,6 +22,7 @@ function setUp() {
   const folder = new MockOPFSDirectoryHandle('');
   const cut: { at: Part | null } = { at: null };
   const never = () => new Promise<never>(() => {});
+  const wait = vi.fn(() => Promise.resolve());
 
   const openPage = () => {
     const store = createZipCheckStore();
@@ -29,6 +30,7 @@ function setUp() {
       store,
       kept,
       now: () => performance.now(),
+      wait,
       pickFile: async () => {
         const handle = await folder.getFileHandle('t.zip', { create: true });
         const open = handle.createWritable.bind(handle);
@@ -47,7 +49,7 @@ function setUp() {
     return { store, session };
   };
   const file = () => folder.getFileHandle('t.zip');
-  return { openPage, cut, values, kept, file };
+  return { openPage, cut, values, kept, file, wait };
 }
 
 describe('the zip write check session', () => {
@@ -139,16 +141,74 @@ describe('the zip write check session', () => {
   });
 
   // Why this matters: if the start cannot be noted, a cut write would be
-  // lost; the page must not touch the file then.
+  // lost; the page must not touch the file then, and the untouched file must
+  // not count as a write that was survived.
   it('does not write when the start cannot be noted', async () => {
     const { openPage, kept, file } = setUp();
     const { store, session } = openPage();
     await session.make(1, 'pick');
     const before = await readBytes(await file());
+    const put = kept.put.bind(kept);
     kept.put = () => Promise.reject(new Error('storage full'));
     await session.add();
     expect(store.getState().message).toContain('storage full');
     expect(await readBytes(await file())).toEqual(before);
+    kept.put = put;
+    await session.check();
+    expect(store.getState().shown?.counted).toBe(false);
+    expect(store.getState().rounds).toEqual([]);
+  });
+
+  // Why this matters: the browser can still copy after the page died. A file
+  // caught half-way is not a broken one, and a false "broken" ends the check
+  // with the wrong answer.
+  it('waits for a file that is still being written', async () => {
+    const { openPage, cut, values, file, wait } = setUp();
+    const first = openPage();
+    await first.session.make(1, 'pick');
+    cut.at = 3;
+    void first.session.add();
+    await vi.waitFor(() =>
+      expect(values.get('state')).toMatchObject({ write: { part: 3 } })
+    );
+    cut.at = null;
+    const whole = await readBytes(await file());
+    await writeBytes(await file(), whole.slice(0, 5000));
+    wait
+      .mockImplementationOnce(async () =>
+        writeBytes(await file(), whole.slice(0, 9000))
+      )
+      .mockImplementationOnce(async () => writeBytes(await file(), whole));
+    const second = openPage();
+    await second.session.restore();
+    await second.session.check();
+    expect(wait).toHaveBeenCalledTimes(2);
+    expect(second.store.getState().rounds).toMatchObject([
+      { verdict: { kind: 'old-whole' }, part: 3 },
+    ]);
+  });
+
+  // Why this matters: the feared result must still come out.
+  it('calls a file broken that stays as it is', async () => {
+    const { openPage, cut, values, file } = setUp();
+    const first = openPage();
+    await first.session.make(1, 'pick');
+    cut.at = 3;
+    void first.session.add();
+    await vi.waitFor(() =>
+      expect(values.get('state')).toMatchObject({ write: { part: 3 } })
+    );
+    cut.at = null;
+    await writeBytes(
+      await file(),
+      (await readBytes(await file())).slice(0, 5000)
+    );
+    const second = openPage();
+    await second.session.restore();
+    await second.session.check();
+    expect(second.store.getState().rounds).toMatchObject([
+      { verdict: { kind: 'broken' }, part: 3 },
+    ]);
   });
 
   // Why this matters: a full phone is likely; the page must say so, count no

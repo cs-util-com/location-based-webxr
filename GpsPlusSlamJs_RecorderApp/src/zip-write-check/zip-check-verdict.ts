@@ -30,7 +30,7 @@ export interface ExpectedFile {
   readonly added: ExpectedEntry;
 }
 
-const messageOf = (err: unknown): string =>
+export const messageOf = (err: unknown): string =>
   err instanceof Error ? `${err.name}: ${err.message}` : String(err);
 
 const mb = (bytes: number): string => (bytes / MB).toFixed(2);

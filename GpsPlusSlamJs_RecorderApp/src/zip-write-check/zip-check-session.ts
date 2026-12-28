@@ -26,7 +26,12 @@ import {
   type ExpectedEntry,
 } from './zip-check-blocks';
 import { crc32 } from 'gps-plus-slam-app-framework/utils/crc32';
-import { checkZipFile } from './zip-check-verdict';
+import {
+  checkZipFile,
+  messageOf,
+  type ExpectedFile,
+  type Verdict,
+} from './zip-check-verdict';
 import {
   initialZipCheckState,
   zipCheckActions as actions,
@@ -38,6 +43,8 @@ import {
 const STATE_KEY = 'state';
 const HANDLE_KEY = 'handle';
 const NOTE_EVERY_MS = 500;
+/** A copy that still runs writes far more often than this. */
+const SETTLE_MS = 5000;
 /** Added entries take their bytes from numbers no old block has. */
 const ADDED_FROM = 1_000_000;
 
@@ -48,6 +55,7 @@ export interface ZipCheckDeps {
   /** Opens the save dialog; called inside the click, before any await. */
   readonly pickFile: () => Promise<SaveFilePick>;
   readonly now: () => number;
+  readonly wait: (ms: number) => Promise<void>;
 }
 
 export interface ZipCheckSession {
@@ -60,9 +68,6 @@ export interface ZipCheckSession {
   nextRound(): Promise<void>;
   startAgain(): Promise<void>;
 }
-
-const messageOf = (err: unknown): string =>
-  err instanceof Error ? `${err.name}: ${err.message}` : String(err);
 
 export function createZipCheckSession(deps: ZipCheckDeps): ZipCheckSession {
   const { store, kept, now } = deps;
@@ -117,6 +122,27 @@ export function createZipCheckSession(deps: ZipCheckDeps): ZipCheckSession {
     );
     if (result.kind === 'fallback') throw new Error(result.message);
     return { bytes: result.bytes, swapMs: now() - swapFrom };
+  };
+
+  /**
+   * The verdict on a file nobody writes any more. The browser can finish its
+   * copy after the page is gone, so damage counts only once size and time of
+   * the file stand still.
+   */
+  const checkWhenSettled = async (
+    target: FileSystemFileHandle,
+    expected: ExpectedFile,
+    onProgress: (done: number, total: number) => void
+  ): Promise<Verdict> => {
+    for (;;) {
+      const before = await stampOf(target);
+      const verdict = await checkZipFile(target, expected, onProgress);
+      if (verdict.kind === 'old-whole' || verdict.kind === 'new-whole') {
+        return verdict;
+      }
+      await deps.wait(SETTLE_MS);
+      if ((await stampOf(target)) === before) return verdict;
+    }
   };
 
   const pick = async (): Promise<boolean> => {
@@ -186,8 +212,6 @@ export function createZipCheckSession(deps: ZipCheckDeps): ZipCheckSession {
         store.dispatch(
           actions.writeStarted({ path, size: MB, crc: crc32(bytes) })
         );
-        // Without this note a cut write could not be told from none.
-        await save();
         const from = now();
         let part: WritePart = 1;
         const note = (): Promise<void> => {
@@ -200,6 +224,8 @@ export function createZipCheckSession(deps: ZipCheckDeps): ZipCheckSession {
           NOTE_EVERY_MS
         );
         try {
+          // Without this note a cut write could not be told from none.
+          await save();
           const done = await append(
             target,
             [
@@ -231,7 +257,7 @@ export function createZipCheckSession(deps: ZipCheckDeps): ZipCheckSession {
         const { file, write } = store.getState();
         if (target === null || file === null || write === null) return;
         store.dispatch(actions.checkStarted());
-        const verdict = await checkZipFile(
+        const verdict = await checkWhenSettled(
           target,
           { old: file.entries, oldBytes: file.bytes, added: write.entry },
           (done, total) => {
@@ -254,6 +280,16 @@ export function createZipCheckSession(deps: ZipCheckDeps): ZipCheckSession {
         return save();
       }),
   };
+}
+
+/** Changes with every write to the file; the same while it cannot be opened. */
+async function stampOf(handle: FileSystemFileHandle): Promise<string> {
+  try {
+    const { size, lastModified } = await handle.getFile();
+    return `${size} ${lastModified}`;
+  } catch {
+    return 'none';
+  }
 }
 
 /** `handle` with the start of parts 2 and 3 reported, and awaited, first. */

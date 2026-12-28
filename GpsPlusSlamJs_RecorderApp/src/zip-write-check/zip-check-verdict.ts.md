@@ -11,6 +11,7 @@ Reads the test zip from disk and says what a cut write left behind.
   - `new-whole` (with `bytes`): every old entry and the added one are right.
   - `broken` (with `problems`): anything else that can be opened, an empty or cut-off file included.
   - `gone` (with `reason`): `getFile()` failed.
+- `messageOf(err)`: name and text of an error, for the page's lines.
 - Rejects only with the browser's `NotAllowedError`: a refused permission says nothing about the file.
 
 ## Invariants
@@ -28,4 +29,4 @@ if (verdict.kind === 'broken') console.log(verdict.problems);
 
 ## Tests
 
-`zip-check-verdict.test.ts`: whole old, whole new, cut off at several lengths, a cut tail, one changed byte, wrong new bytes, missing and foreign entries, another size, a missing file, a refused permission.
+`zip-check-verdict.test.ts`: whole old, whole new, cut off at several lengths, a cut tail, one changed byte, wrong new bytes, missing and foreign entries, another size, a missing file, a refused permission. `zip-check-verdict.property.test.ts`: no cut-off length and no changed payload byte is ever called whole.

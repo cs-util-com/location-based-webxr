@@ -37,6 +37,7 @@ const session = createZipCheckSession({
   kept,
   pickFile: () => pickSaveFile(window, 'zip-write-check.zip', ZIP),
   now: () => performance.now(),
+  wait: (ms) => new Promise((done) => setTimeout(done, ms)),
 });
 
 const wantedMb = requestedMb(location.search);
