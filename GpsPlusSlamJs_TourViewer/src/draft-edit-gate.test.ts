@@ -309,8 +309,8 @@ describe("draft edit gate", () => {
   // Why: the draft follows an ALLOWLIST (`isDocumentEdit`), so an edit added to
   // the document and forgotten there is lost by a closed tab without a word.
   // Every action that waits for the draft's answer is an edit the draft keeps;
-  // a smaller file is the one exception, since the page's own files draft keeps
-  // it (`swapAsset`).
+  // a smaller file is the one exception: `swapAsset` keeps it in the page's own
+  // files draft.
   it("every kind of edit that waits is one the draft follows", () => {
     const waiting = Object.values(tourDocumentActions)
       .map((a) => a.type)

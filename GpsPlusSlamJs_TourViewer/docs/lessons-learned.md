@@ -198,6 +198,19 @@ add after a surprise.
   file, not only the newest, and by random steps: the named cases passed long
   before the last gap was found, which only longer sequences reached.
 
+## An opened file that has the item may be older than the one without it
+
+- The phone's draft notes that a file of its own lacks an item, so that the item
+  brought back is no deletion elsewhere. Dropping that note as soon as any file
+  with the item was opened looked right and lost work: the file from before the
+  delete was opened once more, then the one without the item, and the creator's
+  item was thrown away as "replaced by a newer one".
+- Random steps did not show it: they opened each file once, over a copy of the
+  disk, never two files one after another in one browser.
+- Rule: a file seen proves something about another file only when it is known to
+  be the newer one (`withoutOlderAway`); where the order is not known, keep what
+  can only offer too much. Test it by opening several files in a row.
+
 ## The live host adds requests of its own to a page
 
 - The two-phones check copies every file it loaded from its own site, to

@@ -562,7 +562,7 @@ describe("a newer edit elsewhere wins over the phone's draft (M6 E2p)", () => {
       const base: DraftBase = { seen: seenBefore, written };
       const now = withoutOlderAway(base, "v2");
       expect(now.written.includes(WRITTEN_AWAY)).toBe(!dropped);
-      if (!dropped) expect(now).toBe(base);
+      expect(now === base).toBe(!dropped);
     },
   );
 

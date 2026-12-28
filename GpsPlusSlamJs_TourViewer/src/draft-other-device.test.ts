@@ -112,22 +112,29 @@ async function writtenAwayAndBack(browser: MemoryDraftStores): Promise<{
   return { page, opened, without };
 }
 
-/** The phone opens `file`, on which a was deleted elsewhere: it says that a
- *  change was replaced, offers nothing placed, and a Restore of the rest
- *  leaves a gone. */
-async function keepsDeleted(
+/** What the phone says and offers as it opens `file`, on which the item `id`
+ *  was deleted elsewhere, and what a Restore leaves of it. */
+async function openedAfterDelete(
   browser: MemoryDraftStores,
   file: SavedFile,
   id: string,
-): Promise<void> {
+) {
   const page = await openPhone(browser, { saved: file });
-  expect(page.said()).toContain("replaced by a newer one in the tour file");
-  expect(page.offer()).toContain("1 change");
-  expect(page.offer()).not.toContain("you placed");
+  const said = page.said();
+  const offer = page.offer();
   await page.restore();
-  expect(textOf(page, id)).toBeUndefined();
-  expect(textOf(page, "b")).toBe("The well");
+  return { said, offer, item: textOf(page, id), other: textOf(page, "b") };
 }
+
+/** The item stays deleted, and the creator hears of it; the edit of pin b
+ *  beside it is offered and comes back. */
+const STAYS_DELETED = {
+  said: "1 change on this phone was replaced by a newer one in the tour file.",
+  offer:
+    "Unsaved work from this tour is still on this device: 1 change. Add it back?",
+  item: undefined,
+  other: "The well",
+};
 
 describe("an item deleted on another device stays deleted", () => {
   // Why: a file without the item was this phone's once. After a later file
@@ -143,7 +150,8 @@ describe("an item deleted on another device stays deleted", () => {
     await again.restore();
     await again.edit("a", "The old gate");
     again.close();
-    await keepsDeleted(browser, await deletedElsewhere(uploaded, "a"), "a");
+    const file = await deletedElsewhere(uploaded, "a");
+    expect(await openedAfterDelete(browser, file, "a")).toEqual(STAYS_DELETED);
   });
 
   // Why: the creator's "yes, I uploaded it" is the same proof as an open of
@@ -156,7 +164,8 @@ describe("an item deleted on another device stays deleted", () => {
     await page.edit("b", "The well");
     await page.edit("a", "The old gate");
     page.close();
-    await keepsDeleted(browser, await deletedElsewhere(uploaded, "a"), "a");
+    const file = await deletedElsewhere(uploaded, "a");
+    expect(await openedAfterDelete(browser, file, "a")).toEqual(STAYS_DELETED);
   });
 
   // Why: an item placed while a Finish builds is in no file yet. It did not
@@ -180,7 +189,8 @@ describe("an item deleted on another device stays deleted", () => {
     const again = await openPhone(browser, { saved: uploaded });
     await again.decline();
     again.close();
-    await keepsDeleted(browser, await deletedElsewhere(uploaded, "x"), "x");
+    const file = await deletedElsewhere(uploaded, "x");
+    expect(await openedAfterDelete(browser, file, "x")).toEqual(STAYS_DELETED);
   });
 });
 
