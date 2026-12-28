@@ -59,6 +59,8 @@ const LEAST_GLOW = 0.3;
 const APART_M = 24;
 /** The height of an invented light, metres: an ordinary mast's lamp. */
 const LIGHT_HEIGHT_M = 6;
+/** How strong a mapped lamp is, beside the glow of an invented one's road. */
+const LAMP_STRENGTH = 0.8;
 /** A lamp stands this far off the carriageway, metres. */
 const KERB_M = 0.5;
 
@@ -120,6 +122,43 @@ function besideWay(points: readonly EnuPoint[], offsetM: number): EnuPoint[] {
 const within = ({ south, west, north, east }: Bbox, p: LatLng): boolean =>
   p.lat >= south && p.lat <= north && p.lng >= west && p.lng <= east;
 
+/** A road with lights of its own, as a line of points; undefined for others. */
+function litRoad(
+  feature: OsmFeature,
+  frame: EnuFrame,
+): { readonly glow: number; readonly line: readonly EnuPoint[] } | undefined {
+  const glow = streetGlow(feature.tags);
+  if (glow < LEAST_GLOW || !isRoad(feature) || isBelowSurface(feature)) {
+    return undefined;
+  }
+  const { geometry } = feature as { readonly geometry?: readonly LatLng[] };
+  return geometry && { glow, line: geometry.map((p) => frame.toEnu(p)) };
+}
+
+/** What places lights: where they may stand and where they go. */
+interface Placing extends BuildStreetLightsOptions {
+  readonly spacing: ReturnType<typeof createSpacing>;
+  readonly out: number[];
+}
+
+/** The lights along one road that stand free of all earlier ones. */
+function lightRoad(feature: OsmFeature, placing: Placing): void {
+  const { frame, window, spacing, out } = placing;
+  const road = litRoad(feature, frame);
+  if (road === undefined) return;
+  const drawn = placing.skip?.(featureKey(feature)) !== true;
+  const heightAt = groundFor(feature, placing);
+  const offsetM = roadWidthM(feature.tags) / 2 + KERB_M;
+  for (const p of besideWay(road.line, offsetM)) {
+    const place = frame.toLatLng(p);
+    if (!within(window, place) || !spacing.free(p)) continue;
+    spacing.add(p);
+    // As the lamps' ground: a height that is missing or no number is 0.
+    const upM = (heightAt?.(place) || 0) + LIGHT_HEIGHT_M;
+    if (drawn) out.push(p.x, upM, -p.y, road.glow);
+  }
+}
+
 /**
  * The lights of `features`, `STREET_LIGHT_STRIDE` values each: the mapped
  * lamps, then the invented ones along every road that is lit, in input order.
@@ -128,41 +167,16 @@ export function buildStreetLights(
   features: Iterable<OsmFeature>,
   options: BuildStreetLightsOptions,
 ): Float32Array {
-  const { frame, window, skip } = options;
   const all = [...features];
   const out: number[] = [];
   const spacing = createSpacing();
-  for (const lamp of buildStreetFurniture(all, {
-    ...options,
-    kinds: ["lamp"],
-  })) {
-    spacing.add(lamp.position);
-    if (skip?.(lamp.key) === true) continue;
-    const { x, y } = lamp.position;
-    out.push(x, lamp.groundHeightM + (lamp.heightM ?? LIGHT_HEIGHT_M), -y, 0.8);
+  const lamps = buildStreetFurniture(all, { ...options, kinds: ["lamp"] });
+  for (const { key, position, groundHeightM, heightM } of lamps) {
+    spacing.add(position);
+    if (options.skip?.(key) === true) continue;
+    const upM = groundHeightM + (heightM ?? LIGHT_HEIGHT_M);
+    out.push(position.x, upM, -position.y, LAMP_STRENGTH);
   }
-  for (const feature of all) {
-    const glow = streetGlow(feature.tags);
-    if (glow < LEAST_GLOW || !isRoad(feature) || isBelowSurface(feature))
-      continue;
-    const { geometry } = feature as { readonly geometry?: readonly LatLng[] };
-    if (geometry === undefined) continue;
-    const drawn = skip?.(featureKey(feature)) !== true;
-    const heightAt = groundFor(feature, options);
-    const points = geometry.map((p) => frame.toEnu(p));
-    for (const p of besideWay(points, roadWidthM(feature.tags) / 2 + KERB_M)) {
-      const place = frame.toLatLng(p);
-      if (!within(window, place) || !spacing.free(p)) continue;
-      spacing.add(p);
-      if (!drawn) continue;
-      const ground = heightAt?.(place) ?? 0;
-      out.push(
-        p.x,
-        (Number.isFinite(ground) ? ground : 0) + LIGHT_HEIGHT_M,
-        -p.y,
-        glow,
-      );
-    }
-  }
+  for (const feature of all) lightRoad(feature, { ...options, spacing, out });
   return new Float32Array(out);
 }

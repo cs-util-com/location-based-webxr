@@ -1028,6 +1028,18 @@ export class AtmosphereHaze {
     if (along !== undefined) along.value = this.densityScale;
   }
 
+  /** The fragment's declarations and its haze, with the options compiled in. */
+  private fragment(): { readonly pars: string; readonly haze: string } {
+    const { pars, haze } = this.alongView
+      ? { pars: FRAGMENT_PARS_ALONG_VIEW, haze: FRAGMENT_HAZE_ALONG_VIEW }
+      : { pars: FRAGMENT_PARS, haze: FRAGMENT_HAZE };
+    if (this.groundLayer === undefined) return { pars, haze };
+    return {
+      pars: `${pars}${HAZE_GROUND_LAYER_GLSL}`,
+      haze: haze.replace(HAZE_MIX, `${KEEP_UNDER_LAYER}${HAZE_MIX}`),
+    };
+  }
+
   /**
    * Patch one material; chains an existing onBeforeCompile. Idempotent while
    * the patch is intact. SELF-HEALING: if `onBeforeCompile` was assigned
@@ -1045,19 +1057,7 @@ export class AtmosphereHaze {
     if (patch !== undefined && material.onBeforeCompile === patch.hook) return;
     const uniforms = this.uniforms;
     const layer = this.groundLayer;
-    let fragmentPars = this.alongView
-      ? FRAGMENT_PARS_ALONG_VIEW
-      : FRAGMENT_PARS;
-    let fragmentHaze = this.alongView
-      ? FRAGMENT_HAZE_ALONG_VIEW
-      : FRAGMENT_HAZE;
-    if (layer !== undefined) {
-      fragmentPars = `${fragmentPars}${HAZE_GROUND_LAYER_GLSL}`;
-      fragmentHaze = fragmentHaze.replace(
-        HAZE_MIX,
-        `${KEEP_UNDER_LAYER}${HAZE_MIX}`
-      );
-    }
+    const { pars: fragmentPars, haze: fragmentHaze } = this.fragment();
     const hazePatch: ShaderPatch = (shader) => {
       // A CHAINING installer that ran after the haze already called the
       // haze's earlier hook; patching again would declare its varyings and
