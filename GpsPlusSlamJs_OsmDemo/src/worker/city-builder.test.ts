@@ -8,6 +8,7 @@ import {
   type GroundTint,
   type MeshChunk,
   type OsmFeature,
+  type WaterSurfaceMesh,
 } from "osm-h3";
 
 import { fetchedWindow, tileBounds } from "../fetch-extent.js";
@@ -1216,6 +1217,44 @@ describe("the details near the camera", () => {
     expect(off.every((key) => key !== undefined)).toBe(true);
     expect(both[0]).not.toBe(off[0]);
     expect(both[1]).not.toBe(off[1]);
+  });
+});
+
+describe("what lies on the ground of all cells", () => {
+  // WHY: better heights come late, and so does the water of a neighbour that
+  // levels the ground. Without both in the key the water and the steps stay on
+  // the ground of before, under the new one or over it.
+  it("is built again on other heights and on ground the water levels", () => {
+    let stamp = 0;
+    const surface = { indices: new Uint32Array(3) } as WaterSurfaceMesh;
+    const world = cityWorld({
+      fillWater: () => ({ surface, jets: [] }),
+      buildNear: () => ({ mesh: {} }) as CityDetails,
+      water: {
+        relevel: () => undefined,
+        stampOf: () => stamp,
+        heightsFor: () => undefined,
+      },
+    });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const keys = () => {
+      const { openWater, near } = world.builder.forUpdate({
+        ...world.request(),
+        water: true,
+        detail: { ...NO_CITY_DETAIL, near: true },
+      });
+      return [openWater!.key, near!.key];
+    };
+    const first = keys();
+    expect(keys()).toEqual(first);
+    world.raiseGround(2);
+    const raised = keys();
+    stamp = 1;
+    const levelled = keys();
+    for (const i of [0, 1]) {
+      expect(new Set([first[i], raised[i], levelled[i]]).size).toBe(3);
+    }
   });
 });
 

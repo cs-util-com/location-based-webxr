@@ -212,11 +212,34 @@ describe("buildWaterSurface", () => {
     expect(covers(mesh, 8, 1.2)).toBe(0);
   });
 
+  // Why this test matters: which side is sea is asked again on the west side of
+  // each square a coast enters there. A coast that runs north to south never
+  // does; taken the wrong way round, land and sea swap in steps of 12 m.
+  it("fills the right side of a coast that runs east or west", () => {
+    const coast = (points: readonly (readonly [number, number])[]) =>
+      build([way(points, { natural: "coastline" }, false)]);
+    const [west, east] = [
+      [-300, -23],
+      [300, 37],
+    ] as const;
+    // At the middle it lies at y = 7: 127 m of the box to the south.
+    const toTheEast = coast([west, east]);
+    expect(totalArea(toTheEast)).toBeCloseTo(127 * 240, 0);
+    expect(covers(toTheEast, 1, 5)).toBe(1);
+    expect(covers(toTheEast, 1, 9)).toBe(0);
+    const toTheWest = coast([east, west]);
+    expect(totalArea(toTheWest)).toBeCloseTo(113 * 240, 0);
+    expect(covers(toTheWest, 1, 5)).toBe(0);
+    expect(covers(toTheWest, 1, 9)).toBe(1);
+  });
+
   // Why this test matters: ground and water split each square along the same
   // diagonal. On another one the ground comes through the water.
   it("lies on the ground's own triangles", () => {
+    // WITH A PRODUCT OF BOTH: a sum of one function of x and one of y is the
+    // same surface on either diagonal.
     const height = ({ x, y }: EnuPoint) =>
-      Math.sin(x / 20) * 3 + Math.cos(y / 14) * 2;
+      Math.sin(x / 20) * 3 + Math.cos(y / 14) * 2 + (x * y) / 500;
     const grid = gridOf(height, 1.5);
     const mesh = build([square(-31, 47)], grid);
     for (const corners of triangles(mesh)) {
@@ -278,6 +301,13 @@ describe("buildWaterSurface", () => {
     const f32 = Math.fround;
     expect(wavesOf([square(-5, 5)])).toEqual(new Set([f32(WATER_WAVES.pond)]));
     expect(wavesOf([square(-50, 50)])).toEqual(
+      new Set([f32(WATER_WAVES.river)]),
+    );
+    // As wide as an arm of the sea: twice its area by its shore is 200 m.
+    expect(wavesOf([square(-200, 200)])).toEqual(
+      new Set([f32(WATER_WAVES.sea)]),
+    );
+    expect(wavesOf([square(-150, 150)])).toEqual(
       new Set([f32(WATER_WAVES.river)]),
     );
   });

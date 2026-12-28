@@ -526,6 +526,33 @@ describe("buildGroundTint with a shore", () => {
     expect(marked.hasShore).toBe(true);
   });
 
+  // Why this test matters: where land juts into the water, one texel touches it
+  // at a corner only, and the filtered paint shows a blue dot there.
+  it("marks a texel that touches land across a corner alone", () => {
+    const bay = [
+      ...features,
+      wayBox(3, { natural: "water" }, [30, -80, 80, 0]),
+    ];
+    const water3 = buildGroundTint(bay, options);
+    const { classes, width } = buildGroundTint(bay, {
+      ...options,
+      shore: true,
+    });
+    const isWater = (i: number) => water3.classes[i] === water;
+    const alone = [...classes.keys()].filter(
+      (i) =>
+        isWater(i) &&
+        [i - 1, i + 1, i - width, i + width].every(isWater) &&
+        ![i - width - 1, i - width + 1, i + width - 1, i + width + 1].every(
+          isWater,
+        ),
+    );
+    expect(alone.length).toBeGreaterThan(0);
+    for (const i of alone) {
+      expect(classes[i]).toBeGreaterThanOrEqual(GROUND_SHORE_BASE);
+    }
+  });
+
   // Why this test matters: the mark is a way to draw, the ground is water.
   it("still counts them as water", () => {
     expect(marked.shares).toEqual(plain.shares);
