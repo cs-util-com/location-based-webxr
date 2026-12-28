@@ -115,6 +115,18 @@ function cardFit(
   };
 }
 
+/** `w` with at most `most` photos to train on, spread evenly. */
+const trainedOn = (w: PlannedWindow, most: number): PlannedWindow => ({
+  ...w,
+  window: { ...w.window, train: evenlySpaced(w.window.train, most) },
+});
+
+/** Limits that bind nothing: the settings alone say how much memory. */
+const NO_LIMITS: AdapterLimits = {
+  maxStorageBufferBindingSize: Number.MAX_SAFE_INTEGER,
+  maxBufferSize: Number.MAX_SAFE_INTEGER,
+};
+
 /** `w` with at most `photos` photos in all, trained and held out in the share
  *  they had, each spread evenly. */
 function withPhotos(w: PlannedWindow, photos: number): PlannedWindow {
@@ -180,25 +192,29 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
     const settings = runSettings(request, versions);
     const jobOf = (w: PlannedWindow) =>
       planWindowJob(request.inputs, w, request.timeScale, settings);
-    const planned = jobOf(request.window);
+    const window = trainedOn(request.window, settings.maxFrames);
+    const planned = jobOf(window);
     const found = probed ?? (await probe());
     if (signal.aborted) return ended("cancelled");
     const { frameWidth, frameHeight } = request.inputs.census;
+    // A card of unknown limits leaves the library to its own budget, but for
+    // a second try, whose point is to take less.
+    const limits =
+      ("limits" in found ? found.limits : undefined) ??
+      (request.lessMemory === true ? NO_LIMITS : undefined);
     const fit =
-      "limits" in found && found.limits !== undefined
-        ? cardFit(
+      limits === undefined
+        ? null
+        : cardFit(
             planned.photos.length,
             frameWidth,
             frameHeight,
-            found.limits,
+            limits,
             settings,
-          )
-        : null;
+          );
     const all = planned.photos.length;
     const some =
-      fit !== null && fit.holds < all
-        ? withPhotos(request.window, fit.holds)
-        : null;
+      fit !== null && fit.holds < all ? withPhotos(window, fit.holds) : null;
     if (
       some !== null &&
       some.window.train.length < Math.min(settings.minFrames, all)

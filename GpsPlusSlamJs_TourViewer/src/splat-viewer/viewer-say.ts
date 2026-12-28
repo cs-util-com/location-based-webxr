@@ -40,9 +40,10 @@ const KEY_WORDS = " On a keyboard: W A S D, Q and E for down and up.";
 /** Why the file is not walked but looked at. */
 export function noLineWords(s: ViewerState): string {
   if (s.pieces !== null) return "";
+  const seen = s.stretches.length === 1 ? "it" : "each stretch";
   return s.lineDamaged
-    ? "The way you walked is damaged in this file, so you see each stretch from outside."
-    : "This file does not say where you walked, so you see each stretch from outside.";
+    ? `The way you walked is damaged in this file, so you see ${seen} from outside.`
+    : `This file does not say where you walked, so you see ${seen} from outside.`;
 }
 
 /** Why the walk goes on only after a gap. */

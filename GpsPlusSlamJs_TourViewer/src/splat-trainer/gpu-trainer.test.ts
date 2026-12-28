@@ -570,6 +570,27 @@ describe("createGpuTrainer", () => {
   });
 });
 
+// Why: the second try is only worth its minutes when less really reaches the
+// trainer: fewer photos, a smaller budget for them and fewer splats, also on
+// a card that does not tell its limits.
+it("gives a second try with less memory fewer photos, half their memory and half the splats", async () => {
+  const s = setup();
+  const base = await request(300);
+  const run = s.trainer.trainWindow(
+    { ...base, lessMemory: true },
+    s.events,
+    new AbortController().signal,
+  );
+  await settle();
+  s.worker.reply(finished());
+  await run;
+  const job = s.worker.sent[0]?.job;
+  expect(base.window.window.train.length).toBeGreaterThan(150);
+  expect(job?.photos.filter((p) => p.train)).toHaveLength(150);
+  expect(job?.photoBudgetBytes).toBe(TRAINER_DEFAULTS.targetMemoryBytes / 2);
+  expect(job?.maxSplats).toBe(300_000);
+});
+
 describe("judgeGpuRun", () => {
   const m = (heldOutDb: number | null) => ({
     atCameraDb: 30,

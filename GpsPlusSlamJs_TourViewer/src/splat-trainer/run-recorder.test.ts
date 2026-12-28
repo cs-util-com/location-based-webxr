@@ -158,6 +158,20 @@ describe("settingsText", () => {
   });
 });
 
+// Why: which try gave the splat, and with how many photos, is told by the log
+// alone.
+it("says that a try has less memory, and with how many photos", async () => {
+  const t = setup();
+  await train(t, () => FINISHED, {
+    ...request({ train: Array.from({ length: 300 }, (_, i) => i) }),
+    attempt: 2,
+    lessMemory: true,
+  });
+  expect(t.log.text()).toContain(
+    "stretch 1, try 2 with less memory: 30 m, 150 photos to train on, 1 held out, 150 left out;",
+  );
+});
+
 describe("a sharper version's lines", () => {
   // Why: both versions of a stretch stand in one log, and only the lines tell
   // which of them ran out of time, and what it was given.

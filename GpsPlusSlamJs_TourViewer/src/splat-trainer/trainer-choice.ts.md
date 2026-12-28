@@ -8,7 +8,8 @@ with.
 
 ## Public API
 
-- `trainerChoiceFrom(search) -> { trainer, gpu, pace, lost, phone? }`
+- `trainerChoiceFrom(search) -> { trainer, gpu, pace, lost, memory,
+sharperMemory, poor, phone? }`
   - `trainer`: `practice` for exactly `trainer=practice`, `phone` for
     exactly `trainer=phone` (the real trainer with a phone's settings, on
     any device), else `gpu` (the real trainer is the default; any other value, `gpu` included,
@@ -20,6 +21,11 @@ with.
   - `lost`: the stretch (1-based) whose first try loses the graphics card
     in the practice run, from `lost=<n>` with `n` a positive whole number;
     null otherwise (the e2e of a lost card uses it).
+  - `memory`, `sharperMemory`: the stretch that runs out of memory twice
+    (`memory=<n>`), and the one whose sharper version always does
+    (`sharpermemory=<n>`), read as `lost` is.
+  - `poor`: true for exactly `poor=1`: every first try of the practice run is
+    not good enough.
   - `phone`: present only with `trainer` `phone`; the five values
     `phoneSettings` (`trainer-defaults.ts`) is made from. Each is a whole
     number written in plain digits within its range; anything else gives

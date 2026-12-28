@@ -22,6 +22,9 @@ describe("trainerChoiceFrom", () => {
       gpu: "ready",
       pace: 1,
       lost: null,
+      memory: null,
+      sharperMemory: null,
+      poor: false,
     });
     expect(trainerChoiceFrom("?trainer=fake").trainer).toBe("gpu");
     expect(trainerChoiceFrom("?trainer=gpu").trainer).toBe("gpu");
@@ -36,9 +39,16 @@ describe("trainerChoiceFrom", () => {
       gpu: "integrated",
       pace: 40,
       lost: null,
+      memory: null,
+      sharperMemory: null,
+      poor: false,
     });
     // Which stretch loses the graphics card on its first try (1-based).
     expect(trainerChoiceFrom("?trainer=practice&lost=2").lost).toBe(2);
+    // Which piece runs out of memory twice, and which one's sharper version.
+    expect(
+      trainerChoiceFrom("?trainer=practice&memory=3&sharpermemory=1&poor=1"),
+    ).toMatchObject({ memory: 3, sharperMemory: 1, poor: true });
     expect(trainerChoiceFrom("?trainer=practice&gpu=no-webgpu").gpu).toBe(
       "no-webgpu",
     );
@@ -51,7 +61,9 @@ describe("trainerChoiceFrom", () => {
     expect(trainerChoiceFrom("?pace=-3").pace).toBe(1);
     expect(trainerChoiceFrom("?pace=Infinity").pace).toBe(1);
     for (const bad of ["0", "-1", "1.5", "two", ""]) {
-      expect(trainerChoiceFrom(`?lost=${bad}`).lost).toBeNull();
+      expect(
+        trainerChoiceFrom(`?lost=${bad}&memory=${bad}&sharpermemory=${bad}`),
+      ).toMatchObject({ lost: null, memory: null, sharperMemory: null });
     }
   });
 });

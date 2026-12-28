@@ -52,6 +52,8 @@ false`), then one fresh worker per stretch, sent
   on with its `detail` and `retryHelps`. A worker error ends as
   `failed`, "The trainer stopped unexpectedly (...)", with a retry still
   offered.
+- A second try with `lessMemory` trains on at most 150 photos, and gets half
+  the photo memory as its budget also on a card that does not tell its limits.
 - `onNote` gets the seconds the photos took to read and every note of the
   worker, none after a stop.
 - Stop: an abort ends the worker at once and the stretch as `cancelled`

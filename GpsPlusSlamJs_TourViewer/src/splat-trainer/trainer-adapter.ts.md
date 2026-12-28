@@ -12,9 +12,10 @@ scripted practice trainer (`fake-trainer.ts`), behind the same interface.
 "no-webgpu" } | { kind: "no-adapter", detail }`: a browser without WebGPU,
   and one that has it but gives the page no graphics card, with the reason in
   a sentence.
-- `TrainRequest` - `{ window: PlannedWindow, attempt, timeScale, inputs,
-recording: Blob }` (the recording file, for its photos);
-  `timeScale` is 2 to the power `attempt - 1` (a retry gets twice the time).
+- `TrainRequest` - `{ window: PlannedWindow, attempt, timeScale, lessMemory?,
+inputs, recording: Blob }` (the recording file, for its photos); `attempt`
+  counts every try, `timeScale` doubles when the person asks for one, and
+  `lessMemory` marks the second try after a failure.
 - `TrainStage` - `loading | preparing | training | checking`: loading the
   trainer, preparing the graphics card (photos and seeds uploaded, before
   the first step), training, and checking the result (scoring, export).
@@ -24,7 +25,7 @@ recording: Blob }` (the recording file, for its photos);
   `onProgress(progress)`, `onPreview(picture)`, and optionally
   `onNote(note)`.
 - `RunNote` - something the run did, for its log, sent as it happens:
-  `photos-read`, `library`, `seeds` (with their count), `prepared` (with the
+  `photos-read`, `fewer-photos` (the card cannot hold all of them), `library`, `seeds` (with their count), `prepared` (with the
   size the photos train at and the number of splats, each null when
   unknown), `steps` at each report, `trained` when the training ended for any
   reason, `gpu-error` with the first error the graphics card reported on its

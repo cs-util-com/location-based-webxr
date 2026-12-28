@@ -27,7 +27,11 @@ import {
   windowLine,
 } from "./device-lines.js";
 import { duringTraining } from "./during-training.js";
-import { createPracticeTrainer, practicePictures } from "./fake-trainer.js";
+import {
+  createPracticeTrainer,
+  POOR_PRACTICE_SCRIPT,
+  practicePictures,
+} from "./fake-trainer.js";
 import { createGpuTrainer } from "./gpu-trainer.js";
 import { browserLookTools, lookKeeper } from "./kept-look.js";
 import {
@@ -107,6 +111,9 @@ if (root !== null) {
           pace: choice.pace,
           gpu: choice.gpu,
           lostStretch: choice.lost,
+          memoryStretch: choice.memory,
+          sharperMemoryStretch: choice.sharperMemory,
+          ...(choice.poor ? { script: POOR_PRACTICE_SCRIPT } : {}),
           picture: practicePictures(document, paper),
         })
       : createGpuTrainer({

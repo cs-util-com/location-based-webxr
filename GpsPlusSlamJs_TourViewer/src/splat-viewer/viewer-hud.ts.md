@@ -30,6 +30,8 @@ button that copies the log.
   do: the stretch's name, its card and the line of words. After a long swipe the
   camera takes seconds to get there. The main button goes by where the person
   wants to be, which is what its action starts from.
+- A walk of one piece is called "Your walk"; the word stretch and its number
+  stand nowhere then.
 - **The marks of the stretches, the dot and a tap go by one scale** (`scaleOf`):
   a mark starts where its stretch starts, however many there are.
 - One main button at a time, and none while something moves. Off the walk it is

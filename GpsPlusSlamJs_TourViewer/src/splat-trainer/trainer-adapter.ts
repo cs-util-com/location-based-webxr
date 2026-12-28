@@ -30,10 +30,13 @@ export type VersionName = "first" | "sharper";
 
 export interface TrainRequest {
   readonly window: PlannedWindow;
-  /** 1 for the first try, 2 and up for "train again". */
+  /** 1 for the first try; every further one adds one. */
   readonly attempt: number;
   /** How much more time than a first try this attempt gets (2 = twice). */
   readonly timeScale: number;
+  /** The second try of a piece that failed: half the memory for the photos,
+   *  half the splats, fewer photos (`sharper-settings.ts`). */
+  readonly lessMemory?: true;
   /** Which version of the stretch this run makes. */
   readonly version: VersionName;
   /** How many times the first version's steps this run trains: 1 for the

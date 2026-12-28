@@ -133,10 +133,12 @@ function recordStretch(
 ) {
   const settings = runSettings(request, versions);
   const w = request.window;
-  const { train, holdouts, leftOut = 0 } = w.window;
+  const { holdouts } = w.window;
+  const could = w.window.train.length + (w.window.leftOut ?? 0);
+  const train = Math.min(w.window.train.length, settings.maxFrames);
   const name = `stretch ${String(w.index + 1)}${request.version === "sharper" ? " sharper" : ""}`;
   log.line(
-    `${name}, try ${String(request.attempt)}: ${String(Math.round(w.toM - w.fromM))} m, ${String(train.length)} photos to train on, ${String(holdouts.length)} held out, ${String(leftOut)} left out; time limit ${String(settings.deadlineS * request.timeScale)} s`,
+    `${name}, try ${String(request.attempt)}${request.lessMemory === true ? " with less memory" : ""}: ${String(Math.round(w.toM - w.fromM))} m, ${String(train)} photos to train on, ${String(holdouts.length)} held out, ${String(could - train)} left out; time limit ${String(settings.deadlineS * request.timeScale)} s`,
   );
   const steps: string[] = [];
   let stage: TrainStage | null = "loading";

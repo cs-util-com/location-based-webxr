@@ -96,3 +96,49 @@ describe("the time limit", () => {
     expect(of("sharper")).toBe(of("first"));
   });
 });
+
+// Why: a second try that asks for as much memory as the first fails as the
+// first did; one that also trained fewer steps would be a poorer piece for
+// nothing.
+describe("a second try with less memory", () => {
+  const less = (version: "first" | "sharper", v: VersionSettings) =>
+    runSettings({ window: stretch(300), version, lessMemory: true }, v);
+
+  it("gets half the photo memory, half the splats and at most 150 photos", () => {
+    for (const version of ["first", "sharper"] as const) {
+      expect(less(version, phoneWith(3000))).toMatchObject({
+        targetMemoryBytes: 200e6,
+        maxSplats: 125_000,
+        maxFrames: 150,
+      });
+    }
+    // A computer sets no limit of splats; the library's own is 600,000.
+    expect(less("first", computer)).toMatchObject({
+      targetMemoryBytes: 350e6,
+      maxSplats: 300_000,
+      maxFrames: 150,
+    });
+  });
+
+  it("keeps the steps and the time of its version", () => {
+    for (const version of ["first", "sharper"] as const) {
+      const v = phoneWith(3000);
+      const { minIterations, maxIterations, deadlineS, windowM } = runSettings(
+        { window: stretch(300), version },
+        v,
+      );
+      expect(less(version, v)).toMatchObject({
+        minIterations,
+        maxIterations,
+        deadlineS,
+        windowM,
+      });
+    }
+  });
+
+  it("never gets more photos than the address allows", () => {
+    const first = phoneSettings({ ...PHONE_VALUES, photos: 40 });
+    const v = { first, sharper: sharperSettings("phone", first) };
+    expect(less("first", v).maxFrames).toBe(40);
+  });
+});
