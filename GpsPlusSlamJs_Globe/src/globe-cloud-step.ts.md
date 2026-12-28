@@ -41,7 +41,9 @@ lowSun, shares, shadow }`. The shell draws only with the slab on
     the flat layer (`cloudLowSunShare`), 0 unless a soft-lit shell takes the
     clouds over. The shares and shadows
     are kept for the update and the drawing.
-  - `updateVolumes(p, { observerKm, cameraAltM, target, view, deck })`:
+  - `updateVolumes(p, { observerKm, cameraAltM, target, view, deck, ground })`
+    (`ground`: the sun and the ground's light beside it, for the slab at a low
+    sun):
     the slab's switches (on, shadow, noise, fine gain, soft light), its update (the
     disc ahead along the view for `cloudVolume=2`, on the camera for 1;
     `mixed` while the shell draws) and the deck's hole (only for 1); then

@@ -78,7 +78,8 @@ const fakeSlab = (
     setNoise: (mode: string) => log.push(["slab.setNoise", mode]),
     setFineGain: (g: number) => log.push(["slab.setFineGain", g]),
     setSoftLight: (soft: boolean) => log.push(["slab.setSoftLight", soft]),
-    setGroundLight: () => undefined,
+    setGroundLight: (sunUp: number, share: number) =>
+      log.push(["slab.setGroundLight", sunUp, share]),
     update: (frame: unknown) => {
       log.push(["slab.update", frame]);
       return { share: state.share, radiusM: state.radiusM };
@@ -153,6 +154,7 @@ const volumesFrame = (
   target: { lat: 45, lng: 7 },
   view: { position: [1, 2, 3], direction: [0, -1, 0] },
   deck: fakeDeck(log),
+  ground: { sunEcef: new THREE.Vector3(0, 0, 1), ambientShare: 0.1 },
   ...over,
 });
 
@@ -364,20 +366,23 @@ describe("createGlobeCloudStep: updateVolumes", () => {
       "slab.setNoise",
       "slab.setFineGain",
       "slab.setSoftLight",
+      "slab.setGroundLight",
       "slab.update",
       "deck.setHole",
       "shell.setEnabled",
       "shell.setResolution",
       "shell.update",
     ]);
-    expect(log.slice(0, 5)).toEqual([
+    expect(log.slice(0, 6)).toEqual([
       ["slab.setEnabled", true],
       ["slab.setShadow", true],
       ["slab.setNoise", "live"],
       ["slab.setFineGain", 0.4],
       ["slab.setSoftLight", true],
+      // The sun over the pole stands 45 degrees high at a latitude of 45.
+      ["slab.setGroundLight", expect.closeTo(Math.SQRT1_2, 9), 0.1],
     ]);
-    expect(log[5]?.[1]).toEqual({
+    expect(log[6]?.[1]).toEqual({
       altitudeKm: 20,
       target: { lat: 45, lng: 7 },
       radiusKm: 80,
@@ -390,13 +395,13 @@ describe("createGlobeCloudStep: updateVolumes", () => {
       mixed: true,
     });
     // Variant 1: the hole on the camera, the disc's size.
-    expect(log[6]).toEqual([
+    expect(log[7]).toEqual([
       "deck.setHole",
       { radiusM: 80_000, aboveCameraM: 3000 - 20_000 },
     ]);
-    expect(log[7]).toEqual(["shell.setEnabled", true]);
-    expect(log[8]).toEqual(["shell.setResolution", 0.5]);
-    expect(log[9]?.[1]).toEqual({
+    expect(log[8]).toEqual(["shell.setEnabled", true]);
+    expect(log[9]).toEqual(["shell.setResolution", 0.5]);
+    expect(log[10]?.[1]).toEqual({
       altitudeKm: 30,
       shares: plan.shares,
       stations: cloudShellStationsFromKnobs(p),
@@ -442,16 +447,16 @@ describe("createGlobeCloudStep: updateVolumes", () => {
       shellVolume: null,
     });
     step.updateVolumes(knobs({ cloudVolume: 2 }), volumesFrame(log));
-    expect((log[5]?.[1] as { maxAheadM: number }).maxAheadM).toBe(60_000);
-    expect((log[5]?.[1] as { mixed: boolean }).mixed).toBe(false);
-    expect(log[6]).toEqual(["deck.setHole", null]);
+    expect((log[6]?.[1] as { maxAheadM: number }).maxAheadM).toBe(60_000);
+    expect((log[6]?.[1] as { mixed: boolean }).mixed).toBe(false);
+    expect(log[7]).toEqual(["deck.setHole", null]);
     const empty: unknown[][] = [];
     const none = createGlobeCloudStep({
       cloudVolume: fakeSlab(empty, { share: 0, radiusM: 0 }).volume,
       shellVolume: null,
     });
     none.updateVolumes(knobs({ cloudVolume: 1 }), volumesFrame(empty));
-    expect(empty[6]).toEqual(["deck.setHole", null]);
+    expect(empty[7]).toEqual(["deck.setHole", null]);
   });
 
   it("turns the spherical volume off with zero shares and a 0 altitude without one", () => {
@@ -488,7 +493,7 @@ describe("createGlobeCloudStep: updateVolumes", () => {
       shellVolume: null,
     });
     step.updateVolumes(knobs(), volumesFrame(log, { observerKm: -0.2 }));
-    expect((log[5]?.[1] as { altitudeKm: number }).altitudeKm).toBe(0);
+    expect((log[6]?.[1] as { altitudeKm: number }).altitudeKm).toBe(0);
   });
 });
 

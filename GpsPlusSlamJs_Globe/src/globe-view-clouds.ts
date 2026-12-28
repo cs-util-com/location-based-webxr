@@ -337,25 +337,8 @@ export function createGlobeViewClouds(
   let last = { flat: 1, shellOn: false, shellShadow: 0, surfaceShadow: 0 };
   let disposed = false;
   const direction = new THREE.Vector3();
-  const up = new THREE.Vector3();
   /** The ground's light this step (`groundAmbient`). */
   let ambient = 0;
-  /** The slab's light: it has one sun, that of the frame's target. */
-  const lightSlab = (target: LatLng | null) => {
-    if (target === null) return;
-    const { surfaceUniforms, sunExposure } = view.globe;
-    const lat = THREE.MathUtils.degToRad(target.lat);
-    const lng = THREE.MathUtils.degToRad(target.lng);
-    up.set(
-      Math.cos(lat) * Math.cos(lng),
-      Math.cos(lat) * Math.sin(lng),
-      Math.sin(lat),
-    );
-    cloudVolume.setGroundLight(
-      up.dot(surfaceUniforms.uSunEcef.value),
-      ambient / Math.max(sunExposure.value, 1e-6),
-    );
-  };
   return {
     patch(tiles) {
       if (disposed) return;
@@ -383,7 +366,6 @@ export function createGlobeViewClouds(
         surfaceShadow: globe.surfaceUniforms.uCloudShadow.value,
       };
       ambient = options.groundAmbient?.() ?? 0;
-      lightSlab(target);
       clouds.updateVolumes(now, {
         observerKm,
         cameraAltM,
@@ -393,6 +375,10 @@ export function createGlobeViewClouds(
           direction: camera.getWorldDirection(direction).toArray(),
         },
         deck: globe.cloudShell,
+        ground: {
+          sunEcef: globe.surfaceUniforms.uSunEcef.value,
+          ambientShare: ambient / Math.max(globe.sunExposure.value, 1e-6),
+        },
       });
     },
     render({ weight }) {

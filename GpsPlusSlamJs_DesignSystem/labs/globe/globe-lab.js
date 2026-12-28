@@ -2452,6 +2452,10 @@ async function start() {
         direction: camera.getWorldDirection(volumeView).toArray(),
       },
       deck: globe.cloudShell,
+      ground: {
+        sunEcef: globe.surfaceUniforms.uSunEcef.value,
+        ambientShare: 0,
+      },
     });
     // The eased exposure scales the globe's sun (after the cloud volumes,
     // which update with the frame's previous sun), and the space pass's

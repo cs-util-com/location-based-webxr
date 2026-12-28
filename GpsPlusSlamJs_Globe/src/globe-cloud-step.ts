@@ -225,6 +225,8 @@ const lowSunShare = (
 /** The deck the slab lifts to and the hole it cuts (the globe's shell). */
 type CloudDeck = Pick<GlobeCloudShell, "heightM" | "setHole">;
 
+const DEG = Math.PI / 180;
+
 /** What the volumes' update is told (`GlobeCloudStep.updateVolumes`). */
 export interface GlobeCloudVolumesFrame {
   /** The observer's height over the ellipsoid (km; the sky's). */
@@ -240,6 +242,14 @@ export interface GlobeCloudVolumesFrame {
   };
   /** The globe's cloud shell. */
   readonly deck: CloudDeck;
+  /**
+   * The sun (a unit vector in ECEF) and the light the ground has beside it, a
+   * share of the sun's radiance: the slab's light at a low sun.
+   */
+  readonly ground: {
+    readonly sunEcef: THREE.Vector3;
+    readonly ambientShare: number;
+  };
 }
 
 /** What the drawing after the Earth is told (`GlobeCloudStep.render`). */
@@ -378,6 +388,17 @@ export function createGlobeCloudStep({
     volume.setNoise(p.cloudNoise);
     volume.setFineGain(p.cloudFineGain);
     volume.setSoftLight(softWanted(p));
+    if (frame.target !== null) {
+      // The slab has one sun, that over the frame's target.
+      const lat = frame.target.lat * DEG;
+      const lng = frame.target.lng * DEG;
+      const { sunEcef, ambientShare } = frame.ground;
+      const sunUp =
+        Math.cos(lat) *
+          (sunEcef.x * Math.cos(lng) + sunEcef.y * Math.sin(lng)) +
+        sunEcef.z * Math.sin(lat);
+      volume.setGroundLight(sunUp, ambientShare);
+    }
     const { radiusM } = volume.update({
       altitudeKm: Math.max(0, frame.observerKm),
       target: frame.target,
