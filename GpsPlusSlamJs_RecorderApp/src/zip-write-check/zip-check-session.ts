@@ -125,9 +125,10 @@ export function createZipCheckSession(deps: ZipCheckDeps): ZipCheckSession {
   };
 
   /**
-   * The verdict on a file nobody writes any more. The browser can finish its
-   * copy after the page is gone, so damage counts only once size and time of
-   * the file stand still.
+   * The verdict on a file nobody writes any more. The browser can begin and
+   * finish its copy after the page is gone, so only the whole new file is
+   * final at once: damage, and an old file that seems to have survived, count
+   * once size and time of the file stand still.
    */
   const checkWhenSettled = async (
     target: FileSystemFileHandle,
@@ -137,9 +138,7 @@ export function createZipCheckSession(deps: ZipCheckDeps): ZipCheckSession {
     for (;;) {
       const before = await stampOf(target);
       const verdict = await checkZipFile(target, expected, onProgress);
-      if (verdict.kind === 'old-whole' || verdict.kind === 'new-whole') {
-        return verdict;
-      }
+      if (verdict.kind === 'new-whole') return verdict;
       await deps.wait(SETTLE_MS);
       if ((await stampOf(target)) === before) return verdict;
     }
