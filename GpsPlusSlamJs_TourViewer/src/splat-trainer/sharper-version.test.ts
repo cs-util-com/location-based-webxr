@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  failCurrent,
   finishCurrent,
   finishSharper,
   judged,
@@ -16,26 +17,23 @@ import {
 } from "../test-support/splat-trainer-fixtures.js";
 import { MEMORY_RAN_OUT } from "./trainer-adapter.js";
 import {
-  canTrainAgain,
   secondsLeftInSharpening,
-  sharpenable,
+  mustChoose,
+  runFraction,
+  sharperOffered,
+  sharperTakes,
   trainerPageActions as A,
   type TrainerPageState,
-  undecidedVersions,
   windowsInFile,
 } from "./trainer-page-slice.js";
-import {
-  canSharpen,
-  keptResult,
-  keptVersion,
-  sharperSeconds,
-} from "./sharper-version.js";
+import { keptResult, keptVersion, sharperSeconds } from "./sharper-version.js";
 
 /** Everything of a state but the sharper versions and their queue. */
 function firstOnly(s: TrainerPageState) {
   return {
     ...s,
     sharpen: null,
+    looked: null,
     windows: s.windows.map((w) => ({ ...w, sharper: null })),
   };
 }
@@ -50,7 +48,7 @@ describe("the first version stays as it was", () => {
   it("while a sharper one waits and trains", () => {
     const store = sharperStoreAt(2);
     const before = firstOnly(store.getState());
-    store.dispatch(A.sharperAsked({ ids: ["w0", "w1"] }));
+    store.dispatch(A.sharperAsked());
     expect(store.getState().sharpen.current).toBe("w0");
     expect(first(store.getState()).sharper?.status).toBe("training");
     const { run } = store.getState().sharpen;
@@ -70,7 +68,7 @@ describe("the first version stays as it was", () => {
   it("when the sharper one is stopped, and it can be asked for again", () => {
     const store = sharperStoreAt(2);
     const before = store.getState();
-    store.dispatch(A.sharperAsked({ ids: ["w0", "w1"] }));
+    store.dispatch(A.sharperAsked());
     store.dispatch(A.sharperStopped());
     const s = store.getState();
     expect(firstOnly(s)).toEqual(firstOnly(before));
@@ -80,7 +78,7 @@ describe("the first version stays as it was", () => {
       queue: [],
       stopped: true,
     });
-    expect(sharpenable(s).map((w) => w.id)).toEqual(["w0", "w1"]);
+    expect(sharperOffered(s)).toBe(true);
   });
 
   const noRetry = { ...judged("poor"), retryHelps: false as const };
@@ -98,17 +96,20 @@ describe("the first version stays as it was", () => {
     (_name, outcome, judgement, why, again) => {
       const store = sharperStoreAt(1);
       const before = store.getState();
-      store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+      store.dispatch(A.sharperAsked());
       finishSharper(store, { outcome, judgement });
+      // The second try, where there is one, ends the same way.
+      if (store.getState().sharpen.current !== null)
+        finishSharper(store, { outcome, judgement });
       const s = store.getState();
       expect(firstOnly(s)).toEqual(firstOnly(before));
       expect(first(s).sharper?.status).toBe("failed");
       expect(first(s).sharper?.why).toContain(why);
-      store.dispatch(A.versionChosen({ id: "w0", version: "sharper" }));
+      store.dispatch(A.versionChosen({ version: "sharper" }));
       expect(keptVersion(first(store.getState()))).toBe("first");
-      expect(undecidedVersions(s)).toEqual([]);
-      expect(canSharpen(first(s))).toBe(again);
-      store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+      expect(mustChoose(s)).toBe(false);
+      expect(sharperOffered(s)).toBe(again);
+      store.dispatch(A.sharperAsked());
       expect(store.getState().sharpen.current).toBe(again ? "w0" : null);
     },
   );
@@ -116,17 +117,15 @@ describe("the first version stays as it was", () => {
   it("in the file while nobody chose, and after the first one was chosen", () => {
     const store = sharperStoreAt(1);
     store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 1 }));
+    store.dispatch(A.saveSucceeded({}));
     const before = store.getState();
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    store.dispatch(A.sharperAsked());
     finishSharper(store);
-    expect(undecidedVersions(store.getState()).map((w) => w.id)).toEqual([
-      "w0",
-    ]);
+    expect(mustChoose(store.getState())).toBe(true);
     expect(keptVersion(first(store.getState()))).toBe("first");
     expect(windowsInFile(store.getState())).toHaveLength(1);
-    store.dispatch(A.versionChosen({ id: "w0", version: "first" }));
-    expect(undecidedVersions(store.getState())).toEqual([]);
+    store.dispatch(A.versionChosen({ version: "first" }));
+    expect(mustChoose(store.getState())).toBe(false);
     // The saved file still holds what it would hold now.
     expect(firstOnly(store.getState())).toEqual(firstOnly(before));
   });
@@ -135,17 +134,17 @@ describe("the first version stays as it was", () => {
   it("after the sharper one was chosen, to go back to", () => {
     const store = sharperStoreAt(1);
     store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 1 }));
+    store.dispatch(A.saveSucceeded({}));
     const before = first(store.getState());
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    store.dispatch(A.sharperAsked());
     finishSharper(store, {
       metrics: { atCameraDb: 30, heldOutDb: 25, photosUsed: 5 },
     });
-    store.dispatch(A.versionChosen({ id: "w0", version: "sharper" }));
+    store.dispatch(A.versionChosen({ version: "sharper" }));
     expect(keptResult(first(store.getState())).metrics?.heldOutDb).toBe(25);
     // The saved file holds the other version.
     expect(store.getState().save.status).toBe("idle");
-    store.dispatch(A.versionChosen({ id: "w0", version: "first" }));
+    store.dispatch(A.versionChosen({ version: "first" }));
     expect(keptResult(first(store.getState()))).toEqual({
       metrics: before.metrics,
       judgement: before.judgement,
@@ -157,78 +156,149 @@ describe("the first version stays as it was", () => {
   // land on the run that was started after it.
   it("when an answer of a stopped run comes late", () => {
     const store = sharperStoreAt(1);
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    store.dispatch(A.sharperAsked());
     const stale = store.getState().sharpen.run;
     store.dispatch(A.sharperStopped());
     finishSharper(store, { run: stale });
     expect(first(store.getState()).sharper).toBeNull();
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    store.dispatch(A.sharperAsked());
     finishSharper(store, { run: stale });
     expect(first(store.getState()).sharper?.status).toBe("training");
   });
 });
 
 describe("what is offered", () => {
-  // Why: one way per case. A poor stretch is trained again, any other gets a
-  // sharper version, and nobody has to choose between the two.
-  it("is a sharper version for a good or weak stretch, another try for a poor one", () => {
+  // Why: one way per case. A walk that is not good enough is trained again,
+  // any other gets a sharper version, poor pieces in it included.
+  it("is a sharper version of the whole walk, unless that is not good enough", () => {
     const store = storeAt(3);
     store.dispatch(A.trainingStarted());
-    for (const v of ["good", "weak", "poor"] as const) finishCurrent(store, v);
-    const { windows } = store.getState();
-    expect(windows.map((w) => canSharpen(w))).toEqual([true, true, false]);
-    expect(windows.map((w) => canTrainAgain(w))).toEqual([false, false, true]);
-    store.dispatch(A.sharperAsked({ ids: ["w2"] }));
-    expect(store.getState().sharpen.current).toBeNull();
+    for (const v of ["good", "good", "poor"] as const) finishCurrent(store, v);
+    expect(sharperOffered(store.getState())).toBe(true);
+    store.dispatch(A.sharperAsked());
+    expect(store.getState().sharpen).toMatchObject({
+      current: "w0",
+      queue: ["w1", "w2"],
+    });
+    const poor = storeAt(1);
+    poor.dispatch(A.trainingStarted());
+    finishCurrent(poor, "poor");
+    expect(sharperOffered(poor.getState())).toBe(false);
+    poor.dispatch(A.sharperAsked());
+    expect(poor.getState().sharpen.current).toBeNull();
   });
 
   it("is nothing before the run is done", () => {
     const store = storeAt(2);
     store.dispatch(A.trainingStarted());
     finishCurrent(store);
-    expect(sharpenable(store.getState())).toEqual([]);
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    expect(sharperOffered(store.getState())).toBe(false);
+    store.dispatch(A.sharperAsked());
     expect(first(store.getState()).sharper).toBeNull();
   });
 
   // Why: an address may set as many steps as the sharper version has.
   it("is nothing when more steps are not to be had", () => {
-    const store = sharperStoreAt(1, 1);
-    expect(sharpenable(store.getState())).toEqual([]);
+    expect(sharperOffered(sharperStoreAt(1, 1).getState())).toBe(false);
   });
 
   // Why: two trainings at once do not fit a phone's memory.
   it("is no second training beside the first", () => {
     const store = storeAt(2);
     store.dispatch(A.trainingStarted());
-    finishCurrent(store, "good");
-    finishCurrent(store, "poor");
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
-    store.dispatch(A.trainAgainAsked({ id: "w1" }));
+    finishCurrent(store);
+    failCurrent(store);
+    failCurrent(store);
+    store.dispatch(A.sharperAsked());
+    store.dispatch(A.missingAsked());
     expect(store.getState()).toMatchObject({ current: null, phase: "done" });
     finishSharper(store);
-    store.dispatch(A.trainAgainAsked({ id: "w1" }));
+    store.dispatch(A.missingAsked());
     expect(store.getState().current).toBe("w1");
   });
+});
 
-  it("goes through the ticked stretches in the walk's order, past one that fails", () => {
+describe("a piece of the sharper version that fails", () => {
+  const failed = { outcome: "failed", judgement: MEMORY_RAN_OUT } as const;
+
+  // Why: all the memory again is more than what just failed, and a tab that
+  // dies takes the finished first version with it.
+  it("starts with less memory where the first version needed that, and once only", () => {
+    const store = storeAt(1);
+    store.dispatch(A.trainingStarted());
+    failCurrent(store);
+    finishCurrent(store);
+    store.dispatch(A.sharperAsked());
+    expect(store.getState().windows[0]?.sharper?.lessMemory).toBe(true);
+    finishSharper(store, failed);
+    expect(store.getState().sharpen.current).toBeNull();
+  });
+
+  it("is tried once more with less memory, then its first version stands in", () => {
     const store = sharperStoreAt(3);
-    store.dispatch(A.sharperAsked({ ids: ["w2", "w0"] }));
-    expect(store.getState().sharpen).toMatchObject({
-      current: "w0",
-      queue: ["w2"],
+    store.dispatch(A.sharperAsked());
+    finishSharper(store);
+    finishSharper(store, failed);
+    expect(store.getState().sharpen.current).toBe("w1");
+    expect(store.getState().windows[1]?.sharper).toMatchObject({
+      status: "training",
+      lessMemory: true,
+      progress: 0,
     });
-    finishSharper(store, { outcome: "failed", judgement: judged("poor") });
+    finishSharper(store, failed);
     expect(store.getState().sharpen.current).toBe("w2");
     finishSharper(store);
-    expect(store.getState().sharpen).toMatchObject({
-      current: null,
-      queue: [],
-    });
-    // The one that failed for a cause that can pass is offered again.
-    expect(sharpenable(store.getState()).map((w) => w.id)).toEqual([
-      "w0",
-      "w1",
+    const s = store.getState();
+    expect(mustChoose(s)).toBe(true);
+    // One choice at a time: nothing else is offered beside it.
+    expect(sharperOffered(s)).toBe(false);
+    store.dispatch(A.versionChosen({ version: "sharper" }));
+    expect(store.getState().windows.map(keptVersion)).toEqual([
+      "sharper",
+      "first",
+      "sharper",
+    ]);
+    expect(windowsInFile(store.getState())).toHaveLength(3);
+  });
+
+  it("can work the second time", () => {
+    const store = sharperStoreAt(1);
+    store.dispatch(A.sharperAsked());
+    const { run } = store.getState().sharpen;
+    finishSharper(store, failed);
+    // The late word of the first try is not the second one's.
+    finishSharper(store, { run });
+    expect(first(store.getState()).sharper?.status).toBe("training");
+    finishSharper(store);
+    expect(mustChoose(store.getState())).toBe(true);
+  });
+});
+
+describe("a stopped sharper run", () => {
+  // Why: minutes of a phone's work; "Make it sharper" goes on where it was.
+  it("keeps the pieces it finished and goes on with the rest", () => {
+    const store = sharperStoreAt(3);
+    store.dispatch(A.sharperAsked());
+    finishSharper(store);
+    store.dispatch(A.sharperStopped());
+    let s = store.getState();
+    expect(mustChoose(s)).toBe(false);
+    expect(sharperOffered(s)).toBe(true);
+    expect(sharperTakes(s)).toBe(300);
+    expect(s.windows.map(keptVersion)).toEqual(["first", "first", "first"]);
+    store.dispatch(A.sharperAsked());
+    s = store.getState();
+    expect(s.sharpen).toMatchObject({ current: "w1", queue: ["w2"] });
+    expect(runFraction(s)).toBe(0);
+    finishSharper(store);
+    expect(runFraction(store.getState())).toBe(0.5);
+    finishSharper(store);
+    expect(mustChoose(store.getState())).toBe(true);
+    store.dispatch(A.versionChosen({ version: "sharper" }));
+    expect(store.getState().windows.map(keptVersion)).toEqual([
+      "sharper",
+      "sharper",
+      "sharper",
     ]);
   });
 });
@@ -246,7 +316,7 @@ describe("the minutes", () => {
   it("left are the trainer's own once it measured, and the estimate before", () => {
     const store = sharperStoreAt(2, 2);
     expect(secondsLeftInSharpening(store.getState())).toBeNull();
-    store.dispatch(A.sharperAsked({ ids: ["w0", "w1"] }));
+    store.dispatch(A.sharperAsked());
     // The fixture's first version takes 60 s: 120 s for each sharper one.
     expect(secondsLeftInSharpening(store.getState())).toBe(240);
     store.dispatch(

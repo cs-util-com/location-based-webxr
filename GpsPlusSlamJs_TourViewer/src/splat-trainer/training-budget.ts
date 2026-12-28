@@ -53,12 +53,14 @@ export function memoryBudgetBytes(
   // whole-byte budget rather than one rounded a byte short.
   const inBudgetBytes = (cardBytes: number): number =>
     (cardBytes * settings.bytesPerPixel) / settings.gpuBytesPerPixel;
+  // The share is taken of the smaller of the two: of the target alone it
+  // would leave a card that allows less than the target as full as before.
   return Math.floor(
     Math.min(
       settings.targetMemoryBytes,
       inBudgetBytes(limits.maxStorageBufferBindingSize / 2),
       inBudgetBytes(limits.maxBufferSize),
-    ),
+    ) * (settings.photoMemoryShare ?? 1),
   );
 }
 
@@ -67,7 +69,7 @@ export function memoryBudgetBytes(
  * at within `budgetBytes`: its own size when it fits, else scaled down by
  * one factor on both sides (rounded down, so the result never exceeds the
  * budget), but never with a shorter side under `minShortSidePx`: then the
- * window is too large and must be cut smaller. Throws a RangeError for
+ * photos are `too-large` and fewer must be taken. Throws a RangeError for
  * sizes that are not positive integers.
  */
 export function photoScale(

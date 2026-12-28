@@ -2,7 +2,7 @@
 /**
  * Why these tests matter: this is where the visitor gives minutes of their
  * device away and then keeps one of two results. The page must say what it
- * takes, start only what was ticked, keep the first version usable all along,
+ * takes, keep the first version usable all along, ask once for the whole walk,
  * and store the choice that was tapped and no other.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -69,98 +69,44 @@ function mount(store = sharperStoreAt(2)) {
   return { root, store, controller, q, ref, act, decode };
 }
 
-const prints = (root: HTMLElement) => [
-  ...root.querySelectorAll<HTMLElement>(".print"),
-];
-
 describe("the offer", () => {
   // Why: nothing may train before it is asked for, and the minutes come from
   // what the first version took here: 60 s times 2.5, twice.
-  it("is made once the run is done, with this device's minutes, and Save stays first", () => {
+  it("is made once the run is done, for the whole walk, with this device's minutes", () => {
     const store = storeAt(2);
-    const { ref, q } = mount(store);
+    const { ref } = mount(store);
     store.dispatch(A.trainingStarted());
     finishCurrent(store);
-    expect(ref("next").hidden).toBe(true);
+    expect(ref("result").hidden || ref("next").hidden).toBe(true);
     finishCurrent(store);
     expect(ref("next").hidden).toBe(false);
-    expect(ref("sharperBtn").hidden).toBe(false);
-    expect(ref("nextTime").textContent).toBe("about 5 min for both stretches");
+    expect(ref("nextTime").textContent).toBe("about 5 min");
+    expect(ref("nextText").textContent).not.toMatch(/dB|%|percent/);
+    expect(ref("sharperBtn").classList).not.toContain("btn--accent");
     expect(store.getState().sharpen.current).toBeNull();
-    expect(ref("saveBtn").classList).toContain("btn--accent");
-    expect(q('[data-ref="sharperBtn"]').classList).not.toContain("btn--accent");
-  });
-
-  it("starts what is ticked and says what that takes", () => {
-    const { store, ref, act, root } = mount();
     ref("sharperBtn").click();
-    const boxes = [
-      ...root.querySelectorAll<HTMLInputElement>(
-        '.modal input[type="checkbox"]',
-      ),
-    ];
-    expect(boxes.map((b) => b.checked)).toEqual([true, true]);
-    expect(act("sharpen").textContent).toBe("Make both sharper, about 5 min");
-    boxes[0]?.click();
-    expect(act("sharpen").textContent).toMatch(
-      /^Make stretch 2 sharper, about [23] min$/,
-    );
-    boxes[1]?.click();
-    expect(act("sharpen").disabled).toBe(true);
-    boxes[1]?.click();
-    act("sharpen").click();
     expect(store.getState().sharpen).toMatchObject({
-      current: "w1",
-      queue: [],
+      current: "w0",
+      queue: ["w1"],
     });
     expect(ref("veil").hidden).toBe(true);
-  });
-
-  it("asks nothing more for a walk of one stretch, and promises no number", () => {
-    const { ref, root, q } = mount(sharperStoreAt(1));
-    ref("sharperBtn").click();
-    expect(root.querySelectorAll(".modal input")).toHaveLength(0);
-    const text = q(".modal").textContent ?? "";
-    expect(text).toContain("much the same");
-    expect(text).not.toMatch(/dB|%|percent/);
-  });
-
-  // Why: one way per case, also in the closer look.
-  it("stands in the closer look of a weak stretch, for that stretch alone", () => {
-    const store = storeAt(2);
-    const { root, act } = mount(store);
-    store.dispatch(A.trainingStarted());
-    finishCurrent(store, "weak");
-    finishCurrent(store, "poor");
-    const acts = (n: number) =>
-      [
-        ...(prints(root)[n]?.querySelectorAll<HTMLElement>("[data-act]") ?? []),
-      ].map((b) => b.dataset.act);
-    expect(acts(0)).toEqual([]);
-    expect(acts(1)).toEqual(["again", "keep", "discard"]);
-    prints(root)[0]?.querySelector<HTMLElement>(".print-frame")?.click();
-    act("offer").click();
-    act("sharpen").click();
-    expect(store.getState().sharpen.current).toBe("w0");
-    // No second training is offered beside it.
-    expect(acts(1)).toEqual(["keep", "discard"]);
   });
 });
 
 describe("while a sharper version trains", () => {
   it("the first one can be looked at and saved, and Stop leaves it", () => {
-    const { store, controller, ref, root, act } = mount();
+    const { store, controller, ref, act } = mount();
     controller.sides.splats.set("w0", new Blob(["first"]));
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
-    const [print] = prints(root);
-    const look = print?.querySelector<HTMLAnchorElement>(".print-look");
-    expect(look?.hidden).toBe(false);
-    expect(print?.dataset.verdict).toBe("good");
-    expect(ref("saveBtn").hidden).toBe(false);
-    expect(ref("barLine").textContent).toBe("Making stretch 1 sharper");
-    store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 2 }));
-    expect(ref("barSub").textContent).toContain("Saved. ");
+    store.dispatch(A.sharperAsked());
+    expect(ref("lookLink").hidden).toBe(false);
+    expect(ref("saveFirstBtn").hidden).toBe(false);
+    expect(ref("barLine").textContent).toBe("Making it sharper");
+    expect(ref("live").textContent).toBe("Loading the trainer");
+    ref("saveFirstBtn").click();
+    expect(ref("saveContents").textContent).toBe(
+      "The file holds your whole walk, 60 m. The sharper version is still being made and is not in it.",
+    );
+    act("close").click();
     ref("stopBtn").focus();
     ref("stopBtn").click();
     // Why: one slip of a finger would throw away most of an hour.
@@ -171,50 +117,48 @@ describe("while a sharper version trains", () => {
     act("stopSharper").click();
     expect(store.getState().sharpen.current).toBeNull();
     expect(ref("veil").hidden).toBe(true);
-    expect(store.getState().windows[0]?.status).toBe("done");
-    expect(ref("nextText").textContent).toContain("unchanged");
+    expect(ref("nextText").textContent).toBe(
+      "Stopped. Your first version is unchanged.",
+    );
     expect(document.activeElement).not.toBe(document.body);
   });
 
   it("the question to stop goes away when there is nothing left to stop", () => {
     const { store, ref } = mount(sharperStoreAt(1));
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    store.dispatch(A.sharperAsked());
     ref("stopBtn").click();
     expect(ref("veil").hidden).toBe(false);
     finishSharper(store);
     expect(ref("veil").hidden).toBe(true);
   });
 
-  // Why: after most of an hour the only news would stand under a print that
-  // may be off the screen.
-  it("the card names a failed one", () => {
+  // Why: after most of an hour without a result, silence reads as a fault.
+  it("one that came to nothing says why, and that the first is unchanged", () => {
     const { store, ref } = mount(sharperStoreAt(1));
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
-    finishSharper(store, { outcome: "deadline", judgement: judged("weak") });
-    expect(ref("next").hidden).toBe(false);
-    expect(ref("nextText").textContent).toBe(
-      "There is no sharper version of stretch 1. Your first version is unchanged.",
+    const late = { outcome: "deadline", judgement: judged("weak") } as const;
+    store.dispatch(A.sharperAsked());
+    // Once: the same time would end at the same limit.
+    finishSharper(store, late);
+    expect(ref("noSharper").textContent).toBe(
+      "There is no sharper version. Your first version is unchanged. It ran out of time before it was done.",
     );
+    expect(ref("head").textContent).toBe("Your splat is ready");
   });
 
-  // Why: "Your first version is unchanged" beside a sharper one that was just
-  // kept is wrong.
-  it("the word about a stop goes when a version is chosen", () => {
-    const { store, ref } = mount();
-    store.dispatch(A.sharperAsked({ ids: ["w0", "w1"] }));
-    finishSharper(store);
-    store.dispatch(A.sharperStopped());
-    store.dispatch(A.versionChosen({ id: "w0", version: "sharper" }));
-    expect(ref("nextText").textContent).not.toContain("Stopped");
-  });
-
-  it("a failed one says why and that the first is unchanged", () => {
-    const { store, root } = mount();
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
-    finishSharper(store, { outcome: "deadline", judgement: judged("weak") });
-    const say = prints(root)[0]?.querySelector(".print-say")?.textContent;
-    expect(say).toContain("Your first version is unchanged.");
-    expect(say).toContain("ran out of time");
+  it("one that failed for a cause that can pass is offered again", () => {
+    const { store, ref } = mount(sharperStoreAt(1));
+    const lost = { outcome: "gpu-lost", judgement: judged("poor") } as const;
+    store.dispatch(A.sharperAsked());
+    finishSharper(store, lost);
+    expect(ref("live").textContent).toBe(
+      "Trying this place again with less memory",
+    );
+    finishSharper(store, lost);
+    expect(ref("nextText").textContent).toContain(
+      "There is no sharper version. Your first version is unchanged.",
+    );
+    expect(ref("noSharper").hidden).toBe(true);
+    expect(ref("sharperBtn").closest("[hidden]")).toBeNull();
   });
 });
 
@@ -228,25 +172,15 @@ describe("what is not saved", () => {
   };
 
   it("is named before the long run and never called saved", () => {
-    const { store, ref, q } = mount();
-    ref("sharperBtn").click();
-    expect(q(".modal").textContent).toContain(
-      "Your first version is not saved yet.",
-    );
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
-    expect(ref("nextText").textContent).toContain("not saved");
+    const { store, ref } = mount(sharperStoreAt(1));
+    expect(ref("barSub").textContent).toContain("Not saved yet.");
+    store.dispatch(A.sharperAsked());
+    expect(ref("keepOpen").hidden).toBe(false);
+    expect(ref("keepOpen").textContent).toContain("or the run is lost");
     finishSharper(store);
     expect(ref("barSub").textContent).toBe(
-      "Nothing is replaced until you choose. Until then the file gets the first version.",
+      "Until you choose, the file gets the first version.",
     );
-  });
-
-  it("is no worry once it is saved", () => {
-    const { store, ref, q } = mount();
-    store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 2 }));
-    ref("sharperBtn").click();
-    expect(q(".modal").textContent).not.toContain("not saved yet");
   });
 
   it("makes the browser ask before the page closes, and only then", () => {
@@ -258,14 +192,14 @@ describe("what is not saved", () => {
     finishCurrent(store);
     expect(leave()).toBe(true);
     store.dispatch(A.saveStarted());
-    store.dispatch(A.saveSucceeded({ count: 1 }));
+    store.dispatch(A.saveSucceeded({}));
     expect(leave()).toBe(false);
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    store.dispatch(A.sharperAsked());
     expect(leave()).toBe(true);
     // A sharper version nobody chose about is in no save either.
     finishSharper(store);
     expect(leave()).toBe(true);
-    store.dispatch(A.versionChosen({ id: "w0", version: "first" }));
+    store.dispatch(A.versionChosen({ version: "first" }));
     expect(leave()).toBe(false);
     mounted?.dispose();
     mounted = null;
@@ -283,7 +217,7 @@ describe("the comparison", () => {
       controller.sides.sharper.splats.set(id, new Blob(["sharper"]));
       controller.sides.sharper.sharpLooks.set(id, new Blob(["sharper look"]));
     }
-    store.dispatch(A.sharperAsked({ ids: ["w0", "w1"] }));
+    store.dispatch(A.sharperAsked());
     finishSharper(store);
     finishSharper(store);
     return page;
@@ -293,48 +227,71 @@ describe("the comparison", () => {
       .getState()
       .windows.map((w) => [keptVersion(w), w.sharper?.choice]);
 
-  it("keeps what is tapped, stretch after stretch", () => {
+  it("asks once for the whole walk and keeps what is tapped", () => {
     const page = ready();
+    expect(page.ref("head").textContent).toBe("The sharper version is ready");
     expect(page.ref("compareBtn").classList).toContain("btn--accent");
+    expect(page.ref("lookLink").hidden).toBe(true);
     page.ref("compareBtn").click();
-    expect(page.q("#splat-modal-head").textContent).toContain("Stretch 1");
+    expect(page.q("#splat-modal-head").textContent).toBe(
+      "Which one do you keep?",
+    );
     page.act("keepSharper").click();
-    expect(page.q("#splat-modal-head").textContent).toContain("Stretch 2");
-    page.act("keepFirst").click();
     expect(page.ref("veil").hidden).toBe(true);
     expect(kept(page)).toEqual([
       ["sharper", "sharper"],
-      ["first", "first"],
+      ["sharper", "sharper"],
     ]);
+    expect(page.ref("mark").textContent).toBe("Sharper");
+    // Who compared has looked: what is left is to save.
+    expect(page.ref("saveBtn").classList).toContain("btn--accent");
     // Both are still there: the choice can be changed.
-    expect(
-      prints(page.root)[0]?.querySelector('[data-act="compare"]')?.textContent,
-    ).toBe("Compare again");
-    prints(page.root)[0]
-      ?.querySelector<HTMLElement>('[data-act="compare"]')
-      ?.click();
+    page.ref("compareAgainBtn").click();
+    expect(page.ref("compareText").textContent).toBe(
+      "You kept the sharper one. You can still change it.",
+    );
     page.act("keepFirst").click();
     expect(kept(page)[0]).toEqual(["first", "first"]);
+    expect(page.ref("mark").textContent).toBe("Good");
+  });
+
+  // Why: whoever keeps the sharper version must know that a part of it is not.
+  it("says where the sharper version has nothing", () => {
+    const page = mount(sharperStoreAt(3));
+    const { store } = page;
+    store.dispatch(A.sharperAsked());
+    finishSharper(store);
+    for (const _ of [1, 2])
+      finishSharper(store, { outcome: "failed", judgement: judged("poor") });
+    finishSharper(store);
+    const said =
+      "Between 30 and 60 m there is no sharper version: the first one stays there.";
+    expect(page.ref("instead").textContent).toBe(said);
+    page.ref("compareBtn").click();
+    expect(page.ref("compareText").textContent).toContain(said);
+    page.act("keepSharper").click();
+    page.ref("saveBtn").click();
+    expect(page.ref("saveContents").textContent).toContain(said);
+    page.act("close").click();
+    store.dispatch(A.versionChosen({ version: "first" }));
+    expect(page.ref("instead").hidden).toBe(true);
   });
 
   // Why: "a little blurry" of the first version beside the verdict of the
   // sharper one would contradict it, and the saved file.
-  it("shows the reasons of the version that is kept", () => {
+  it("shows the verdict and the reasons of the version that is kept", () => {
     const store = storeAt(1);
     store.dispatch(A.trainingStarted());
     finishCurrent(store, "weak");
-    store.dispatch(A.sharperAsked({ ids: ["w0"] }));
+    store.dispatch(A.sharperAsked());
     finishSharper(store, {
-      judgement: { ...judged("good"), reasons: ["of the sharper one"] },
+      judgement: { ...judged("weak"), reasons: ["of the sharper one"] },
     });
-    const { root } = mount(store);
-    const reasons = () =>
-      [...root.querySelectorAll(".print .reason")].map((r) => r.textContent);
-    const ofFirst = store.getState().windows[0]?.judgement?.reasons;
-    expect(ofFirst?.length).toBeGreaterThan(0);
-    expect(reasons()).toEqual(ofFirst);
-    store.dispatch(A.versionChosen({ id: "w0", version: "sharper" }));
-    expect(reasons()).toEqual(["of the sharper one"]);
+    const { ref } = mount(store);
+    expect(ref("reasons").textContent).toBe("photos far apart");
+    store.dispatch(A.versionChosen({ version: "sharper" }));
+    expect(ref("reasons").textContent).toBe("of the sharper one");
+    expect(ref("mark").textContent).toBe("Sharper, Weak");
   });
 
   it("decides nothing when it is put off, and the save dialog says what counts", () => {
@@ -347,7 +304,7 @@ describe("the comparison", () => {
     ]);
     page.ref("saveBtn").click();
     expect(page.ref("saveContents").textContent).toContain(
-      "Of stretches 1 and 2 it holds the first version",
+      "It holds the first version, because you have not chosen yet.",
     );
   });
 

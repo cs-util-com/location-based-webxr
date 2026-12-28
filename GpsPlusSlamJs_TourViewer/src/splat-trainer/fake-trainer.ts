@@ -12,15 +12,16 @@
  */
 
 import { clampSharpness, drawPracticePrint } from "./practice-prints.js";
-import type {
-  GpuProbe,
-  TrainerAdapter,
-  TrainOutcome,
-  TrainRequest,
-  Verdict,
-  VersionName,
-  WindowJudgement,
-  WindowTrainResult,
+import {
+  failedJudgement,
+  type GpuProbe,
+  type TrainerAdapter,
+  type TrainOutcome,
+  type TrainRequest,
+  type Verdict,
+  type VersionName,
+  type WindowJudgement,
+  type WindowTrainResult,
 } from "./trainer-adapter.js";
 
 /** The timer the practice run counts on (the page passes the window's). */
@@ -59,6 +60,11 @@ export interface PracticeOptions {
   /** The stretch (1-based) whose first try loses the graphics card
    *  halfway, ending `gpu-lost`; absent or null for none. */
   readonly lostStretch?: number | null;
+  /** The stretch (1-based) whose first two tries run out of memory halfway;
+   *  absent or null for none. */
+  readonly memoryStretch?: number | null;
+  /** The stretch (1-based) whose sharper version always does. */
+  readonly sharperMemoryStretch?: number | null;
   /** Draws a picture; null draws nothing (tests). */
   readonly picture?: (
     index: number,
@@ -104,7 +110,8 @@ const SHARPER: PracticeEnding = {
 };
 
 /** The default script: three stretches go wrong, each better again; every
- *  sharper version is a little better. */
+ *  sharper version is a little better. The numbers lie on the same side of
+ *  the real judge's bars as the verdicts. */
 export const DEFAULT_PRACTICE_SCRIPT: PracticeScript = (
   index,
   attempt,
@@ -133,7 +140,7 @@ export const DEFAULT_PRACTICE_SCRIPT: PracticeScript = (
       say: "Stayed blurry. It would look smeared.",
       reasons: ["photos far apart", "many blurry photos"],
       atCameraDb: 22.4,
-      heldOutDb: 17.1,
+      heldOutDb: 14.1,
     };
   }
   if (slot === 4 && attempt === 2) {
@@ -162,6 +169,13 @@ export const DEFAULT_PRACTICE_SCRIPT: PracticeScript = (
   }
   return attempt > 1 ? BETTER : GOOD;
 };
+
+/** A script whose every first try comes out not good enough. */
+export const POOR_PRACTICE_SCRIPT: PracticeScript = (
+  _index,
+  attempt,
+  version,
+) => DEFAULT_PRACTICE_SCRIPT(4, attempt, version);
 
 /** A pace from a query value: a positive finite number, else 1. */
 export function parsePace(raw: string | null | undefined): number {
@@ -200,6 +214,8 @@ export function createPracticeTrainer(
   const picture = options.picture ?? (() => null);
   const gpu = options.gpu ?? "ready";
   const lostStretch = options.lostStretch ?? null;
+  const memoryStretch = options.memoryStretch ?? null;
+  const sharperMemoryStretch = options.sharperMemoryStretch ?? null;
 
   const endingOf = (r: TrainRequest): PracticeEnding =>
     script(r.window.index, r.attempt, r.version);
@@ -221,6 +237,11 @@ export function createPracticeTrainer(
       request.window.index === lostStretch - 1 &&
       request.version === "first" &&
       request.attempt === 1;
+    const number = request.window.index + 1;
+    const runsOutOfMemory =
+      request.version === "sharper"
+        ? number === sharperMemoryStretch
+        : number === memoryStretch && request.attempt <= 2;
     const t0 = timer.now();
     let nextPreview = previewMs;
     let pending: number | null = null;
@@ -267,12 +288,13 @@ export function createPracticeTrainer(
               : null,
           previewEveryS: nextPreview < totalMs ? previewMs / 1000 : null,
         });
-        if (losesCard && fraction >= 0.5) {
+        if ((losesCard || runsOutOfMemory) && fraction >= 0.5) {
           end({
-            outcome: "gpu-lost",
+            outcome: losesCard ? "gpu-lost" : "failed",
             metrics: null,
             trainingS: elapsed / 1000,
             ply: null,
+            ...(losesCard ? {} : { memoryRanOut: true as const }),
           });
           return;
         }
@@ -314,11 +336,7 @@ export function createPracticeTrainer(
       };
     }
     if (result.outcome === "failed") {
-      return {
-        verdict: "poor",
-        reasons: ["the trainer stopped"],
-        say: "Training stopped with an error.",
-      };
+      return failedJudgement(result);
     }
     const e = endingOf(request);
     return { verdict: e.verdict, reasons: e.reasons, say: e.say };

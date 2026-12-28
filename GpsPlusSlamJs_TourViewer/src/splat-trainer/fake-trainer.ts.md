@@ -12,18 +12,22 @@ stage.
 ## Public API
 
 - `PracticeOptions` - `{ timer, pace?, gpu?, script?, picture?,
-lostStretch? }`. `timer` is `{ now, set, clear }` (the internal
+lostStretch?, memoryStretch?, sharperMemoryStretch? }`. `timer` is `{ now, set, clear }` (the internal
   `PracticeTimer` shape): the page passes the window's timers, tests a
   manual clock (`src/test-support/manual-timer.ts`). `lostStretch` (1-based,
   from the page's `lost=<n>`) makes that stretch's first try lose the
-  graphics card halfway and end `gpu-lost`.
+  graphics card halfway and end `gpu-lost`; `memoryStretch` (`memory=<n>`) makes
+  that stretch's first two tries run out of memory, `sharperMemoryStretch`
+  (`sharpermemory=<n>`) every try of that one's sharper version.
 - `PRACTICE_STRETCH_MS` (20 s per first try at pace 1).
 - Internal, not exported: `PRACTICE_PREVIEW_MS` (a new picture every
   4 s) and `PRACTICE_MEASURE_MS` (no time estimate in the first 3 s).
 - `DEFAULT_PRACTICE_SCRIPT(index, attempt)` - how each attempt ends, by
   the stretch's position modulo 8: mostly good, one weak, one not good
   enough that is weak on its second try, one that runs out of time. Its
-  numbers are invented for the practice run.
+  numbers are invented for the practice run, on the same side of the real
+  judge's bars as its verdicts. `POOR_PRACTICE_SCRIPT` (`poor=1`): every first
+  try comes out not good enough.
 - `parsePace(raw) -> number` - a positive finite number clamped to
   0.05..1000, anything else 1 (never NaN).
 - `practicePictures(doc, paper) -> picture` - draws into a 960x640 canvas
@@ -43,4 +47,5 @@ picture is a little sharper than the first one's.
 `fake-trainer.test.ts`: timing at pace 1 and faster, previews, the
 measuring phase, the scripted verdicts and retries, cancel clearing every
 timer, `parsePace` on bad input, and the lost graphics card of
-`lostStretch` (first try only, judged not good enough).
+`lostStretch` (first try only, judged not good enough), the piece that runs out of memory,
+the poor script, and the numbers against the judge's bars.

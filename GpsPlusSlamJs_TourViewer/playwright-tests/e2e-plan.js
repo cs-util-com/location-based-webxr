@@ -26,7 +26,7 @@ export const PROJECTS = /** @type {const} */ (["dom", "webgl"]);
  *   pages); `both`: the spec opens the editor and another page.
  * - lane (1 or 2 for a dom spec, 1 to 5 for a webgl spec): the CI job that
  *   runs the spec (see `LANES`). Each dom lane about half of the dom
- *   project (a local full run of 2026-11-05), each webgl lane about a
+ *   project (the CI full run of 2026-12-28), each webgl lane about a
  *   fifth of the 3D specs by the CI full run of 2026-11-19 (see the
  *   sidecar); rebalance from the uploaded JSON report's per-test durations.
  *
@@ -180,9 +180,9 @@ export const SPECS = {
   },
   "story-blocks.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "story-picker.spec.js": { project: "dom", area: "viewer", lane: 2 },
-  "streaming.spec.js": { project: "dom", area: "viewer", lane: 2 },
+  "streaming.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "summary.spec.js": { project: "dom", area: "viewer", lane: 2 },
-  "theater-acting.spec.js": { project: "dom", area: "viewer", lane: 2 },
+  "theater-acting.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "theater-cast.spec.js": { project: "webgl", area: "viewer", lane: 3 },
   "theater-desk.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "theater-layout.spec.js": { project: "webgl", area: "viewer", lane: 4 },
@@ -197,7 +197,7 @@ export const SPECS = {
   "travel-log.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "travelling-box-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "two-phones-check.spec.js": { project: "dom", area: "viewer", lane: 1 },
-  "view-switch.spec.js": { project: "dom", area: "viewer", lane: 2 },
+  "view-switch.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "visitor-start.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "visitor-walk-layout.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "visitor-walk-radar.spec.js": { project: "dom", area: "viewer", lane: 2 },

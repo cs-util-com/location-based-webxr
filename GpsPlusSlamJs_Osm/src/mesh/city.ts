@@ -73,6 +73,7 @@ import {
   nodesAmong,
   withBridgeDecks,
 } from "./bridge-decks.js";
+import { buildRampWalls } from "./bridge-ramps.js";
 import {
   BRIDGE_REACH_M,
   boxOf,
@@ -708,12 +709,13 @@ function roadPartOn(
 const tracksOnLand = (
   tracks: readonly RailTrackPart[],
   bridges: ReadonlySet<OsmFeatureKey>,
+  isAsked: boolean,
 ): RoadGround =>
   roadGroundIndex(
     tracks
       .filter(
         ({ part, feature }) =>
-          bridges.size > 0 && part === "rails" && !bridges.has(feature),
+          isAsked && part === "rails" && !bridges.has(feature),
       )
       .map(({ covers }) => ({ mesh: covers(), liftM: 0 })),
   );
@@ -774,7 +776,9 @@ function cityRoads(
         (f) =>
           isBridgeWay(f) ||
           ((isRoad(f) || isRailTrack(f)) &&
-            ground.heightFor?.(f) !== undefined),
+            ground.heightFor?.(f) !== undefined &&
+            // A RAMP IS LAND: a bridge leaves the way on it free.
+            ground.wallsFor?.(f) === undefined),
       )
       .map(featureKey),
   );
@@ -803,11 +807,17 @@ function cityRoads(
       : [];
   const allTracks = tracksOf(all, onRoads?.heightsAt);
   const beyond = context.streets.filter(
-    (f) => ground.heightFor?.(f) === undefined,
+    (f) =>
+      ground.heightFor?.(f) === undefined || ground.wallsFor?.(f) !== undefined,
   );
   const isLanding = landingsOf([...all, ...beyond], bridges, ground.frame);
   const streetsBeyond = roadGroundIndex(buildRoads(beyond, ground));
-  const onTracks = tracksOnLand([...allTracks, ...tracksOf(beyond)], bridges);
+  // ALSO FOR AN OUTLINE whose ways are all in other cells.
+  const onTracks = tracksOnLand(
+    [...allTracks, ...tracksOf(beyond)],
+    bridges,
+    ground.heightFor !== undefined,
+  );
   const surfaces =
     onRoads === undefined
       ? []
@@ -829,6 +839,7 @@ function cityRoads(
             isLanding,
           ),
         );
+  const walls = kept(buildRampWalls(all, ground)).map(({ mesh }) => mesh);
   const zebras = context.markings
     ? kept(
         buildRoadMarkings(all, {
@@ -849,7 +860,7 @@ function cityRoads(
       };
     }),
     // ONE COLOUR for the whole bridge, whichever way brings a piece.
-    ...surfaces.map((mesh) => ({
+    ...[...surfaces, ...walls].map((mesh) => ({
       mesh,
       colourIn: (scheme: CityColourScheme) => roadColour({}, scheme),
     })),

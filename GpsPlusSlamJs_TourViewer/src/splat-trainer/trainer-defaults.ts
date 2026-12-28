@@ -1,6 +1,6 @@
 /**
  * The splat trainer's tuning values, in one place. The window length and
- * the steps per frame are measured (a sweep over the ranges named); every
+ * the steps per frame are measured (over the ranges named); every
  * other value is PROVISIONAL, picked before the sweep that is to settle it
  * has run. Each names its range and what would move it.
  *
@@ -20,23 +20,16 @@ export interface TrainerSettings {
   /** Below this many hold-outs a window borrows its neighbours'.
    *  Swept 3 / 5 / 8. */
   readonly minHoldouts: number;
-  /** A window's length along the walk (m). Measured over 15 / 30 / 60:
-   *  held-out quality moved by about a decibel either way with no
-   *  consistent direction, while the time per window grew with length.
-   *  Windows are a time and memory measure, not a quality gain. */
+  /** A window's length along the walk (m): {@link PIECE_M}. */
   readonly windowM: number;
   /** Fewest training captures a window keeps (a shorter one is merged
-   *  into its neighbour). Must be at most half of `maxFrames`. */
+   *  into its neighbour). */
   readonly minFrames: number;
-  /** Most training captures a window keeps (what happens to a longer one:
-   *  `denseStretch`). */
+  /** Most training captures a window trains on: of more, this many spread
+   *  evenly. A window is never cut for the number of its photos. */
   readonly maxFrames: number;
-  /** What a window with more training captures than `maxFrames` becomes:
-   *  "split" (also when absent) cuts it into several, "thin" keeps it whole
-   *  and trains on `maxFrames` of them, spread evenly. */
-  readonly denseStretch?: "split" | "thin";
   /** How far, as a fraction of `windowM`, a window also trains on its
-   *  neighbours' captures. Swept 0 / 0.15 / 0.25 / 0.4. */
+   *  neighbours' captures: {@link REACH_M}. */
   readonly overlapFraction: number;
   /** Range within which a capture claims the splats it sees (m). Swept
    *  20 / 40 / 80. */
@@ -70,13 +63,16 @@ export interface TrainerSettings {
    *  training photos as RGBA8, one 32-bit word a pixel, in one buffer the
    *  card's binding and buffer limits apply to. */
   readonly gpuBytesPerPixel: number;
-  /** Shortest photo side the trainer may scale down to (px); below it a
-   *  window is refused as too large instead. The GPU trainer counts the
+  /** The part of the photo memory that the target and the card allow together
+   *  which is used; all of it when absent. */
+  readonly photoMemoryShare?: number;
+  /** Shortest photo side the trainer may scale down to (px); below it
+   *  fewer photos are taken instead. The GPU trainer counts the
    *  larger of this and Splat.js's own floor (320 px on the longer side:
    *  240 px short for 4:3 photos, 180 px for 16:9), so at 128 it binds
    *  only for photos wider than 2.5:1 and is inert for camera photos; of
-   *  the range 64 / 128 / 256 only 256 changes which stretches are
-   *  refused (4:3 and wider). Kept as the knob that raises the floor. */
+   *  the range 64 / 128 / 256 only 256 changes how many photos a
+   *  small card takes (4:3 and wider). Kept as the knob that raises the floor. */
   readonly minShortSidePx: number;
   /** Steps measured before a time estimate is shown: earlier ones carry
    *  shader compilation and warm-up. */
@@ -98,16 +94,17 @@ export interface TrainerSettings {
   /** Shell points are merged per cube of this side (m). */
   readonly shellVoxelM: number;
   /** A first try trains for at most this long (s); "train again" scales
-   *  it. Picked, not swept: a window of 100 photos took minutes on the
-   *  graphics cards measured so far. */
+   *  it. Picked, not swept: 3000 steps took minutes on the graphics cards
+   *  measured so far, whatever the number of photos. */
   readonly deadlineS: number;
   /** Loading the trainer library and preparing the graphics card
    *  (uploading the photos, seeding) may take at most this long (s)
    *  together, one cap from the worker's start, before the stretch fails
-   *  in words; "train again" scales it. Picked, not measured: 120 s would likely cut off a
-   *  slow integrated card uploading 100 photos, 600 s leaves the creator
-   *  watching a stuck print for ten minutes; 300 s sits between. A
-   *  measured upload time on a slow card would replace it. */
+   *  in words; "train again" scales it. Picked, not measured: it grows with the
+   *  photos, and 300 s, picked for 100 of them, may cut off a slow
+   *  integrated card that gets 300; 900 s leaves the creator watching a
+   *  stuck print for a quarter of an hour; 600 s sits between. A measured
+   *  upload time on a slow card would replace it. */
   readonly prepareCapS: number;
   /** Held-out sharpness (dB) from which a stretch is good, and from which
    *  it is at least weak. Picked, not swept: they stand until the stretch
@@ -125,15 +122,29 @@ export interface TrainerSettings {
  *  (`sharper-settings.ts`). */
 export const FIRST_STEPS = 3000;
 
+/**
+ * How much of the walk one training covers (m), on any device: THE length of
+ * a piece, and the only place it is written. One training over up to 90 m
+ * showed photos it never saw 0.55 dB better than its parts of 30 m, with a
+ * third of the steps in all and fewer holes. A whole walk of about 370 m scored
+ * higher still, but looked softer than its parts of 90 m: all its photos share
+ * the same memory, so each is trained smaller, and its splats are spread thinner.
+ */
+export const PIECE_M = 90;
+
+/** How far a piece also trains on its neighbours' photos (m), so that no seam
+ *  shows. A length on the ground: it does not grow with the piece. */
+const REACH_M = 7.5;
+
 /** The provisional defaults (see the module comment). */
 export const TRAINER_DEFAULTS: TrainerSettings = Object.freeze({
   jumpSpeedMPerS: 3,
   holdoutEvery: 8,
   minHoldouts: 5,
-  windowM: 30,
+  windowM: PIECE_M,
   minFrames: 20,
-  maxFrames: 100,
-  overlapFraction: 0.25,
+  maxFrames: 300,
+  overlapFraction: REACH_M / PIECE_M,
   ownRangeM: 40,
   keepFraction: 0.8,
   itersPerFrame: 150,
@@ -151,7 +162,7 @@ export const TRAINER_DEFAULTS: TrainerSettings = Object.freeze({
   shellEveryPhoto: 4,
   shellVoxelM: 1,
   deadlineS: 1200,
-  prepareCapS: 300,
+  prepareCapS: 600,
   goodHeldOutDb: 20,
   weakHeldOutDb: 16,
 });
@@ -184,21 +195,22 @@ export const PHONE_VALUES: PhoneValues = Object.freeze({
  *  not finish a stretch in time. */
 const PHONE_STEPS_PER_S = 3;
 
-/** A phone's `prepareCapS`. PROVISIONAL: a real stretch took 18 to 39 s to
- *  prepare on a laptop, and a phone may be ten times slower (assumed). */
-const PHONE_PREPARE_CAP_S = 900;
+/** A phone's `prepareCapS`. PROVISIONAL: up to 100 photos took 18 to 39 s to
+ *  prepare on a laptop, 300 may take three times that, and a phone may be ten
+ *  times slower (assumed): up to 1170 s. */
+const PHONE_PREPARE_CAP_S = 1800;
 
 /**
  * The settings a phone trains with: {@link TRAINER_DEFAULTS} with only
- * what differs. The steps are the same for every stretch, a dense stretch
- * is thinned rather than split, and the time limit grows with the steps.
+ * what differs. The steps are the same for every stretch, the reach into the
+ * neighbour stays the same length, and the time limit grows with the steps.
  */
 export function phoneSettings(values: PhoneValues): TrainerSettings {
   return {
     ...TRAINER_DEFAULTS,
     windowM: values.metres,
+    overlapFraction: REACH_M / values.metres,
     maxFrames: values.photos,
-    denseStretch: "thin",
     minIterations: values.steps,
     maxIterations: values.steps,
     maxSplats: values.splats,

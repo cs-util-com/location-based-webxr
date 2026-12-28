@@ -15,17 +15,15 @@ export type Look = "good" | "weak" | "poor" | "missing" | "refused";
 
 type Judged = Pick<PackageStretch, "verdict" | "reasons">;
 
+/** `long` goes on from what it is about: this stretch, or the whole walk. */
 const LOOKS: Readonly<Record<Look, { word: string; long: string }>> = {
-  good: { word: "Sharp", long: "This stretch turned out well." },
-  weak: { word: "Blurry", long: "This stretch came out blurry." },
-  poor: {
-    word: "Foggy",
-    long: "This stretch did not turn out: it is mostly fog.",
-  },
-  missing: { word: "Missing", long: "This stretch is not in the file." },
+  good: { word: "Sharp", long: "turned out well." },
+  weak: { word: "Blurry", long: "came out blurry." },
+  poor: { word: "Foggy", long: "did not turn out: it is mostly fog." },
+  missing: { word: "Missing", long: "is not in the file." },
   refused: {
     word: "Not opened",
-    long: "This stretch could not be opened on this device.",
+    long: "could not be opened on this device.",
   },
 };
 
@@ -45,7 +43,7 @@ const TIPS = new Map([
     "many blurry photos",
     "Holding the phone calmer there gives sharper photos.",
   ],
-  ["ran out of time", "Giving this stretch more time may help."],
+  ["ran out of time", "Giving it more time may help."],
 ]);
 
 /** A stretch nobody judged counts as weak: it must not pass for good. */
@@ -57,7 +55,9 @@ export function lookOf(
   return s.splat === null ? "missing" : "refused";
 }
 export const wordOf = (look: Look): string => LOOKS[look].word;
-export const longOf = (look: Look): string => LOOKS[look].long;
+/** A sentence about a stretch, or about the walk when that is all one piece. */
+export const longOf = (look: Look, whole: boolean): string =>
+  `${whole ? "Your walk" : "This stretch"} ${LOOKS[look].long}`;
 
 /** Why it turned out so, or "". */
 export const reasonsOf = (s: Judged): string =>
@@ -156,8 +156,8 @@ export const TROUBLES: Readonly<Record<TroubleKind, TroubleWords>> = {
     action: CHOOSE,
   },
   unfinished: {
-    title: "No stretch in this file is finished",
-    text: "There is nothing to walk through yet. Finish at least one stretch, save again, and open that file.",
+    title: "Nothing in this file is finished",
+    text: "There is nothing to walk through yet. Finish at least a part of the walk, save again, and open that file.",
     action: CHOOSE,
   },
   "no-memory": {

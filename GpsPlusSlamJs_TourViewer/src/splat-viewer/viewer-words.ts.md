@@ -12,7 +12,8 @@ browser. For a person who knows nothing of splats.
   cannot be shown `missing` (not in the file) or `refused` (in the file, but it
   could not be opened here). A stretch nobody judged is `weak`, so that it
   never passes for good.
-- `wordOf(look)`, `longOf(look)` - one word, one sentence.
+- `wordOf(look)`, `longOf(look, whole)` - one word, one sentence: about "this
+  stretch", or about "your walk" when that is all one piece (`whole`).
 - `reasonsOf(stretch)`, `tipOf(stretch)` - why, and what would help; "" for
   neither.
 - `seamWords(from, { look, stretch }, metres)` - round the seam into the next

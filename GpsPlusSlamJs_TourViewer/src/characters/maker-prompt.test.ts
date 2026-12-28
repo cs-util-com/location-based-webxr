@@ -10,8 +10,7 @@ describe("maker-prompt", () => {
     expect(promptText(" ")).toContain(PROMPT_EMPTY);
   });
 
-  // Why: the cut needs two rows of four poses on transparency or flat white,
-  // in this order; the prompt is what asks the image AI for that.
+  // Why: the cut needs two rows of four poses in this order; the prompt is what asks the image AI for that.
   it("asks for the eight poses the cut expects, in their order", () => {
     const p = promptText("x");
     let before = 0;
@@ -29,7 +28,15 @@ describe("maker-prompt", () => {
       before = p.indexOf(pose);
     }
     expect(p).toContain("two rows of four");
-    expect(p).toContain("one flat, pure white background");
-    expect(p).toContain("Transparent background");
+  });
+
+  // Why: an outline that the image AI paints into the picture cannot be taken
+  // out again, and hair in front of a camera picture shows it at once.
+  it("asks for transparency and for no outline", () => {
+    const p = promptText("x");
+    expect(p).toContain("transparent background");
+    expect(p).toContain("natural partial transparency");
+    expect(p).toContain("No outline around the figure");
+    expect(p).not.toMatch(/dark outline|white background/);
   });
 });

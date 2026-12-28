@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  PIECE_M,
   PHONE_VALUES,
   phoneSettings,
   TRAINER_DEFAULTS,
 } from "./trainer-defaults.js";
-import { iterationBudget } from "./training-budget.js";
+import { iterationBudget, photoScale } from "./training-budget.js";
 
 /**
  * Why these tests matter: a phone's result is compared with a computer's,
@@ -20,8 +21,7 @@ describe("phoneSettings", () => {
       maxIterations: 3000,
       maxSplats: 250_000,
       targetMemoryBytes: 400e6,
-      denseStretch: "thin",
-      prepareCapS: 900,
+      prepareCapS: 1800,
       lowMem: true,
     });
   });
@@ -62,15 +62,36 @@ describe("phoneSettings", () => {
       maxFrames: 60,
     });
   });
+
+  // Why: the reach into the neighbour hides the seam. It is a length on the
+  // ground, so it must not grow or shrink when the pieces do.
+  it("reaches 7.5 m into the neighbour, whatever the length of a piece", () => {
+    for (const metres of [10, 30, PIECE_M, 180]) {
+      const s = phoneSettings({ ...PHONE_VALUES, metres });
+      expect(s.windowM * s.overlapFraction).toBeCloseTo(7.5);
+    }
+  });
+
+  // Why: three times the photos in the same memory must shrink them, not
+  // refuse the walk.
+  it("fits 300 photos into a phone's photo memory by making them smaller", () => {
+    const s = phoneSettings(PHONE_VALUES);
+    const fit = photoScale(300, 1600, 1200, s.targetMemoryBytes, {
+      ...s,
+      minShortSidePx: 240,
+    });
+    expect(fit.kind).toBe("fits");
+  });
 });
 
 describe("TRAINER_DEFAULTS", () => {
   // Why: the first version is there to be looked at soon, on a computer as on
-  // a phone; what else a computer trains with stays as it was.
-  it("gives a computer's first version a phone's steps, and its own limits and splitting", () => {
+  // a phone. A piece is as long and has as many photos on both: one training
+  // over more metres showed the unseen photos better than several short ones.
+  it("gives a computer a phone's steps, length and photos, and its own memory", () => {
     expect(TRAINER_DEFAULTS).toMatchObject({
-      windowM: 30,
-      maxFrames: 100,
+      windowM: 90,
+      maxFrames: 300,
       itersPerFrame: 150,
       minIterations: 3000,
       maxIterations: 3000,
@@ -78,8 +99,11 @@ describe("TRAINER_DEFAULTS", () => {
       deadlineS: 1200,
     });
     expect(TRAINER_DEFAULTS).not.toHaveProperty("maxSplats");
-    expect(TRAINER_DEFAULTS).not.toHaveProperty("denseStretch");
     expect(TRAINER_DEFAULTS).not.toHaveProperty("lowMem");
-    expect(TRAINER_DEFAULTS.prepareCapS).toBe(300);
+    expect(TRAINER_DEFAULTS.prepareCapS).toBe(600);
+    expect(TRAINER_DEFAULTS.windowM).toBe(PIECE_M);
+    expect(
+      TRAINER_DEFAULTS.windowM * TRAINER_DEFAULTS.overlapFraction,
+    ).toBeCloseTo(7.5);
   });
 });

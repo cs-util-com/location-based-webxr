@@ -41,11 +41,19 @@
 ### Fixed
 
 - **A bridge runs straight from bank to bank** (`mesh`): its roads, walls,
-  plate and lamps lay on the river under it. A bridge now keeps the ground's
-  height where it leaves the land and runs straight in between, never under the
-  ground. `buildCity` does it itself; `withBridgeDecks`, `waysAtBridges` and
+  plate and lamps lay on the river under it. A bridge now starts at the
+  ground where it leaves the land, or higher where the ways there prove the
+  ground too low, and runs straight in between, never under the ground. `buildCity` does it itself; `withBridgeDecks`, `waysAtBridges` and
   `bridgeWaysBeyond` serve callers that build cell by cell. No pier, arch or
-  clearance is invented, and roads that are no part of a bridge do not change.
+  clearance is invented. Roads that are no part of a bridge do not change, but
+  for those right behind its ends.
+- **Tracks and roads leave a bridge no steeper than they can be** (`mesh`): the
+  height model smooths embankments away, so a track fell by metres behind its
+  bridge. The ways near a bridge's end hold it and the ways behind it up by the
+  slope of their kind, and raised ways stand on walls: `wallsFor` beside
+  `heightFor` and `surfaceFor`. `waysAtBridges` also gives the ways that can
+  rise, and `bridgeWaysBeyond(cells)(atOwn, isKnown)` takes what else the cell
+  has, to find a bridge of another cell that raises one of its ways.
 - **`metresToDegrees` never gives too small a margin** (`spatial`): its latitude
   was up to 0.7 % short, and is now up to 1 % generous.
 - **A tile asked for again right after its last caller left is fetched anew**

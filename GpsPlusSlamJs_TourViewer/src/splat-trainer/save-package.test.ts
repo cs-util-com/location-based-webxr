@@ -19,6 +19,7 @@ import { stretchAt } from "../splat-view/splat-package-format.js";
 import {
   finishCurrent,
   storeAt,
+  SHORT_PIECES,
 } from "../test-support/splat-trainer-fixtures.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
 import { readPly } from "./ply-crop.js";
@@ -136,7 +137,7 @@ async function saved(places: readonly Vector3[]) {
     {
       adapter,
       read: (f) => readSplatInputs(f),
-      plan: windowPlanner(),
+      plan: windowPlanner(SHORT_PIECES),
       stepGain: () => 1,
       line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
       write: () => Promise.reject(new Error("no file was picked")),
@@ -261,9 +262,8 @@ describe("the walked line in a saved package", () => {
   }, 60_000);
 });
 
-// Why: the viewer opens a walk before it is saved, and a stretch that would
-// be left out is just the one somebody wants to look at. Everything else must
-// be what the file would hold.
+// Why: the viewer opens a walk before it is saved. What it shows must be what
+// the file would hold.
 describe("what the viewer is handed", () => {
   const PLY = new Blob([
     plyOf([{ position: [0, 0, 0], colour: [1, 0, 0], radiusM: 0.1 }]),
@@ -289,28 +289,25 @@ describe("what the viewer is handed", () => {
     return read.manifest.stretches.map((s) => s.number);
   };
 
-  it("is the walk as saved, and the poor stretch when it is asked for", () => {
-    expect(numbers(null)).toEqual([1]);
-    expect(numbers(1)).toEqual([1]);
+  it("is the walk as saved, wherever it is opened", () => {
+    expect(numbers(null)).toEqual([1, 2]);
+    expect(numbers(1)).toEqual([1, 2]);
     expect(numbers(2)).toEqual([1, 2]);
   });
 
-  // Why: the link opened before the decision still asks for the stretch, at each
-  // reload. What somebody threw away must not come back by it.
-  it("never is a stretch that was thrown away, until that is undone", () => {
-    const decided = (decision: "keep" | "discard" | null) => {
-      const state = finished();
-      return {
-        ...state,
-        windows: state.windows.map((w) =>
-          w.index === 1 ? { ...w, decision } : w,
-        ),
-      };
-    };
-    expect(numbers(2, decided("discard"))).toBeNull();
-    expect(numbers(1, decided("discard"))).toEqual([1]);
-    expect(numbers(2, decided(null))).toEqual([1, 2]);
-    expect(numbers(2, decided("keep"))).toEqual([1, 2]);
+  // Why: a part that failed has nothing to show, and one that is trained
+  // again no longer has what the link was made for.
+  it("leaves out a part that has no splat of its own", () => {
+    const state = finished();
+    const with0 = (over: object) => ({
+      ...state,
+      windows: state.windows.map((w) =>
+        w.index === 0 ? { ...w, ...over } : w,
+      ),
+    });
+    expect(numbers(null, with0({ outcome: "failed" }))).toEqual([2]);
+    expect(numbers(null, with0({ status: "queued" }))).toEqual([2]);
+    expect(numbers(1, with0({ outcome: "failed" }))).toBeNull();
   });
 
   it("is nothing where there is no splat", () => {

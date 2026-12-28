@@ -10,11 +10,15 @@ part of it, so nothing that happens to a sharper version can change them.
 
 - `SharperVersion` - `status` (`queued | training | ready | failed`),
   `progress`, `secondsLeft`, `stage`, `metrics`, `judgement`, `trainingS`,
-  `why` (a sentence, for `failed`), `choice` (`first | sharper | null`).
+  `why` (a sentence, for `failed`), `lessMemory` (its second try, or from the start), `choice`
+  (`first | sharper | null`, the same for every piece of the walk).
 - `VersionResult`, `TwoVersions` - what the rules read of a stretch.
-- `askedVersion()` - one that was asked for and has not begun.
-- `canSharpen(w)` - done, not poor, none asked for yet, and more steps to be
-  had (`stepGain` over 1). A failed one is offered again only when
+- `askedVersion(lessMemory)` - one that was asked for and has not begun; with
+  less memory from the start where the first version needed that.
+- `isFinished(w)` - trained to its end or to its time limit. A run that failed is
+  over too, and left no splat.
+- `leavesSplat(outcome)` - true for `finished` and `deadline`.
+- `canSharpen(w)` - finished, none asked for yet, and more steps to be had (`stepGain` over 1). A failed one is offered again only when
   `retryHelps`; one that was stopped is gone and is offered again.
 - `canCompare(w)` - both versions are there.
 - `sharperSeconds(w)` - `stepsS * stepGain + otherS`; null when the first

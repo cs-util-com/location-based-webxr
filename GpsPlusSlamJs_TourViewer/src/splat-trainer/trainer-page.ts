@@ -1,14 +1,13 @@
 /**
- * The splat trainer page, as a module that mounts into any element: the
- * "darkroom" look - a contact sheet with one print per stretch of the
- * walk that develops while it trains, a quiet bar at the bottom, and
- * dialogs for stopping, saving and a closer look. It renders from the
- * page's store (`trainer-page-store.ts`) and dispatches what the person
- * does; it holds no state of the run itself, only which dialog is open.
- * Every slow step shows itself from its first frame: the read of a
- * recording with a bar of how much is read, and each stretch with its own
- * stage (loading the trainer, preparing the graphics card, training,
- * checking), percent, time left and newest look.
+ * The splat trainer page, as a module that mounts into any element: one
+ * recording gives one splat. One picture that develops while it is made, the
+ * walked line under it that fills, one verdict, one "Look at it", one Save and
+ * one "Make it sharper", a quiet bar at the bottom, and dialogs for stopping,
+ * saving, comparing and a closer look. The walk is trained in pieces, and no
+ * piece has a result of its own here. It renders from the page's
+ * store (`trainer-page-store.ts`) and dispatches what the person does; it
+ * holds no state of the run itself, only which dialog is open. Its sentences
+ * are in `walk-texts.ts`.
  *
  * @see trainer-page.ts.md
  */
@@ -29,57 +28,58 @@ import { mulberry32 } from "gps-plus-slam-app-framework/utils/mulberry32";
 
 import { closePicture } from "./kept-look.js";
 import { compareSliderHtml, wireCompareSlider } from "./compare-slider.js";
-import {
-  compareText,
-  KEEP_OPEN,
-  nextCard,
-  offerText,
-  sharperBarText,
-  sharperLive,
-  sharperMark,
-  sharperSay,
-  startText,
-  versionsInFileText,
-} from "./sharper-texts.js";
-import {
-  canCompare,
-  canSharpen,
-  keptResult,
-  keptVersion,
-} from "./sharper-version.js";
-import type { Verdict, VersionName } from "./trainer-adapter.js";
-import { minutesText, savedWord, STAGE_WORDS } from "./trainer-words.js";
+import { keptVersion } from "./sharper-version.js";
+import type { VersionName } from "./trainer-adapter.js";
+import { minutesText } from "./trainer-words.js";
 import { packageFileName } from "./save-package.js";
 import {
+  canChoose,
   canTrainAgain,
   currentWindow,
-  finishedWindows,
-  secondsLeftInRun,
-  sharpenable,
+  isMissing,
+  mustChoose,
+  needsDecision,
+  runFraction,
   stretchNo,
   trainerPageActions as A,
   type TrainerPageState,
-  undecidedVersions,
-  undecidedWindows,
-  verdictCounts,
   wouldBeLost,
-  type WindowState,
   windowsInFile,
 } from "./trainer-page-slice.js";
+import { type WalkPicture, walkPicture } from "./walk-picture.js";
+import {
+  barTexts,
+  censusLeadHtml,
+  compareText,
+  fileText,
+  firstInsteadText,
+  headText,
+  heardText,
+  KEEP_OPEN,
+  liveText,
+  markText,
+  missingTexts,
+  noSharperLeftText,
+  nothingText,
+  offerTexts,
+  stopDialogText,
+  stoppedText,
+  walkMetres,
+  wayText,
+  weakerText,
+} from "./walk-texts.js";
+import { bestPiece, walkResult } from "./walk-verdict.js";
 import type { RunLog } from "./run-log.js";
 import type { TrainerSideTables } from "./trainer-page-store.js";
-
-const VERDICT_WORD: Readonly<Record<Verdict, string>> = {
-  good: "Good",
-  weak: "Weak",
-  poor: "Not good enough",
-};
 
 /** The class every rule of `trainer-page.css` is scoped under. */
 const PAGE_CLASS = "splat-page";
 
 const LOCK =
   '<svg viewBox="0 0 16 16" aria-hidden="true" class="icon"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>';
+
+const PHONE =
+  '<svg viewBox="0 0 16 16" aria-hidden="true" class="icon"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7 12.5h2"/></svg>';
 
 /** Where a recording is made: the address, not a path, so that it also leads
  *  there from a preview or a development server. */
@@ -90,6 +90,9 @@ const ART = {
     '<svg viewBox="0 0 120 84"><rect x="20" y="8" width="80" height="52" rx="4"/><path d="M50 72h20M60 60v12"/><path class="cross" d="M48 22l24 24M72 22L48 46"/></svg>',
   file: '<svg viewBox="0 0 120 84"><path d="M38 6h32l16 16v56H38z"/><path d="M70 6v16h16"/><path class="cross" d="M50 38l20 20M70 38L50 58"/></svg>',
 } as const;
+
+/** The ring around the picture, drawn as if by hand. */
+const RING = ringPath(1);
 
 const PAGE_HTML = `
 <div class="app" data-ref="app">
@@ -106,11 +109,10 @@ const PAGE_HTML = `
   </header>
   <main class="main">
     <section class="drop" data-ref="drop" hidden>
-      <div class="drop-sheet" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
       <div class="drop-card">
-        <h2 class="drop-head" data-ref="dropHead">Drop a recording here</h2>
-        <p class="prose">You need the zip file of a recording made with the <a href="${RECORDER_URL}" target="_blank" rel="noopener">Recorder app</a> on an Android phone. It is read here, in this browser, and never uploaded.</p>
-        <button type="button" class="btn btn--accent" data-ref="chooseBtn">Choose recording</button>
+        <h2 class="drop-head">Turn a recorded walk into a 3D scene</h2>
+        <p class="prose">You need the zip file of a recording made with the <a href="${RECORDER_URL}" target="_blank" rel="noopener">Recorder app</a> on an Android phone. <span data-ref="dropHint">Drop it here, or choose it.</span> It is read here, on this device. Nothing is uploaded.</p>
+        <button type="button" class="btn btn--accent" data-ref="chooseBtn">Choose a recording</button>
         <input type="file" accept=".zip,application/zip,application/x-zip-compressed" data-ref="fileInput" hidden />
         <progress class="read-bar" data-ref="readBar" max="1" aria-label="Recording read" hidden></progress>
         <p class="hint hint--dim" data-ref="readLine" role="status" hidden></p>
@@ -133,6 +135,9 @@ const PAGE_HTML = `
       </div>
       <article class="census-card">
         <div data-ref="censusLead"></div>
+        <svg class="way" data-way role="img"></svg>
+        <p class="prose">There is nothing to set.</p>
+        <p class="screen hint hint--dim">${PHONE}<span>${KEEP_OPEN}</span></p>
         <p class="census-local">${LOCK} The recording is read here, on this device. Nothing is uploaded.</p>
         <div class="census-actions">
           <button type="button" class="btn btn--accent" data-ref="startBtn">Make the splat</button>
@@ -140,16 +145,59 @@ const PAGE_HTML = `
         </div>
       </article>
     </section>
-    <p class="banner" data-ref="banner" role="status" hidden></p>
-    <section class="next" data-ref="next" hidden>
-      <h2 class="next-head" data-ref="nextHead"></h2>
-      <p class="prose" data-ref="nextText"></p>
-      <div class="row" data-ref="nextRow">
-        <button type="button" class="btn" data-ref="sharperBtn">Make it sharper</button>
-        <span class="hint hint--dim" data-ref="nextTime"></span>
+    <section class="halt" data-ref="halt" hidden>
+      <h2 class="next-head" data-ref="haltHead"></h2>
+      <svg class="way" data-way role="img"></svg>
+      <p class="prose" data-ref="haltText"></p>
+      <div class="row">
+        <button type="button" class="btn btn--accent" data-ref="continueBtn">Continue</button>
+        <button type="button" class="btn btn--accent" data-ref="retryBtn">Try again</button>
+        <a class="btn" data-ref="haltLook" target="_blank" rel="noopener" hidden>Look at it</a>
+        <button type="button" class="btn" data-ref="haltSave">Save the finished part</button>
+        <button type="button" class="btn btn--quiet" data-ref="haltOther">Choose another recording</button>
       </div>
     </section>
-    <section class="sheet" data-ref="sheet" aria-label="Stretches of the walk" hidden></section>
+    <section class="result" data-ref="result" hidden>
+      <h2 class="next-head" data-ref="head"></h2>
+      <article class="print" data-ref="print">
+        <button type="button" class="print-frame" data-ref="frame" aria-label="Look closer">
+          <canvas width="480" height="320"></canvas>
+          <span class="print-hatch"></span>
+          <svg class="print-ring" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="${RING}" /></svg>
+          <span class="print-mark" data-ref="mark"></span>
+          <span class="print-reasons" data-ref="reasons"></span>
+          <span class="print-live"><span class="print-live-dot"></span><span data-ref="live"></span></span>
+          <span class="print-empty" data-ref="empty">The first look comes soon</span>
+          <span class="print-practice" data-ref="practice">Practice: a drawing, not a splat</span>
+        </button>
+        <div class="way-box">
+          <svg class="way" data-way role="img"></svg>
+          <p class="hint hint--dim" data-ref="wayText"></p>
+        </div>
+        <p class="prose" data-ref="say"></p>
+        <p class="prose" data-ref="weaker"></p>
+        <p class="prose" data-ref="instead"></p>
+        <div class="missing" data-ref="missing">
+          <p class="prose" data-ref="missingText"></p>
+          <button type="button" class="btn btn--small" data-ref="missingBtn"></button>
+        </div>
+        <button type="button" class="btn btn--wide" data-ref="againBtn">Train again with more time</button>
+        <button type="button" class="btn btn--wide btn--accent" data-ref="compareBtn">Compare and choose</button>
+        <a class="btn btn--wide" data-ref="lookLink" target="_blank" rel="noopener" hidden>Look at it</a>
+        <button type="button" class="btn btn--wide" data-ref="lookBtn">Look at it</button>
+        <button type="button" class="btn btn--wide" data-ref="saveFirstBtn">Save the first version</button>
+      </article>
+      <p class="screen hint hint--dim" data-ref="keepOpen">${PHONE}<span>${KEEP_OPEN}</span></p>
+      <p class="prose" data-ref="noSharper"></p>
+      <section class="next" data-ref="next">
+        <p class="prose" data-ref="nextText"></p>
+        <div class="row">
+          <button type="button" class="btn" data-ref="sharperBtn">Make it sharper</button>
+          <span class="hint hint--dim" data-ref="nextTime"></span>
+        </div>
+      </section>
+      <div class="row"><button type="button" class="btn btn--quiet" data-ref="compareAgainBtn">Compare the two again</button></div>
+    </section>
     <section class="refusal" data-ref="refusal" hidden>
       <div class="refusal-card">
         <div class="refusal-art" data-ref="refusalArt" aria-hidden="true"></div>
@@ -160,20 +208,17 @@ const PAGE_HTML = `
     </section>
   </main>
   <footer class="bar" data-ref="bar" hidden>
-    <div class="bar-strip" data-ref="strip" aria-hidden="true"></div>
+    <div class="bar-track" data-ref="track" aria-hidden="true"><span></span></div>
     <div class="bar-text">
-      <p class="bar-line" data-ref="barLine" role="status" aria-live="polite"></p>
+      <p class="bar-line" data-ref="barLine"></p>
       <p class="bar-sub hint hint--dim" data-ref="barSub"></p>
     </div>
     <div class="bar-actions">
-      <button type="button" class="btn btn--quiet" data-ref="showBtn" hidden></button>
-      <button type="button" class="btn btn--quiet" data-ref="stopBtn" hidden>Stop</button>
-      <button type="button" class="btn" data-ref="continueBtn" hidden>Continue</button>
-      <a class="btn" data-ref="lookLink" target="_blank" rel="noopener" hidden>Look at it</a>
+      <button type="button" class="btn" data-ref="stopBtn" hidden>Stop</button>
       <button type="button" class="btn" data-ref="saveBtn" hidden>Save</button>
-      <button type="button" class="btn btn--accent" data-ref="compareBtn" hidden>Compare</button>
     </div>
   </footer>
+  <p class="heard" data-ref="heard" role="status"></p>
 </div>
 <div class="veil" data-ref="veil" hidden>
   <div class="modal" data-ref="modal" role="dialog" aria-modal="true" aria-labelledby="splat-modal-head"></div>
@@ -228,114 +273,15 @@ function refusalOf(s: TrainerPageState): Refusal | null {
   };
 }
 
-/* ---------- small pure helpers the view and its tests share ---------- */
+/* ---------- small pure helpers ---------- */
 
-const metres = (m: number): string => String(Math.round(m));
-
-/** The census card's sentences, as markup with escaped numbers. */
-function censusLeadHtml(s: TrainerPageState): string {
-  const c = s.recording?.census;
-  if (c === null || c === undefined) return "";
-  const n = s.windows.length;
-  const every =
-    c.medianSpacingM === null
-      ? ""
-      : `, about one every <strong>${esc(c.medianSpacingM.toFixed(1))} m</strong>`;
-  const skipped =
-    c.skippedFrames > 0
-      ? ` <strong>${c.skippedFrames} ${c.skippedFrames === 1 ? "photo is" : "photos are"}</strong> missing from the file and left out.`
-      : "";
-  const one = c.otherSizeFrames === 1;
-  const otherSize =
-    c.otherSizeFrames > 0
-      ? ` <strong>${c.otherSizeFrames} ${one ? "photo has" : "photos have"}</strong> another size than the rest, or none recorded, and ${one ? "is" : "are"} left out.`
-      : "";
-  const stretches =
-    n === 1
-      ? "<strong>one stretch</strong>"
-      : `<strong>${n} stretches</strong> of about ${esc(metres(c.pathM / n))} m, one after the other`;
-  return `<p class="census-lead">This walk has <strong>${c.frames} photos</strong> over <strong>${esc(metres(c.pathM))} m</strong>${every}. Depth is there.${skipped}${otherSize}</p>
-<p class="census-lead">It is made in ${stretches}. You can leave it running, or stop and continue: finished stretches are kept.</p>`;
-}
-
-function sayFor(w: WindowState): string {
-  const sharper = sharperSay(w);
-  if (sharper !== null) return sharper;
-  if (w.status === "stopped")
-    return "Stopped here. This stretch starts over when you continue.";
-  if (w.status === "queued")
-    return "Waiting to train again, with twice the time.";
-  if (w.status !== "done" || w.judgement === null) return "";
-  if (w.decision === "keep")
-    return `${w.judgement.say} Kept in the file, marked.`;
-  if (w.decision === "discard") return "Left out of the file.";
-  return w.judgement.say;
-}
-
-function stampFor(w: WindowState): string {
-  if (w.status === "stopped") return "Stopped - starts over";
-  if (w.status === "queued") return "Trains again";
-  return w.decision === "discard" ? "Left out" : "";
-}
-
-type ActionTone = "accent" | "quiet" | "";
-interface PrintAction {
-  readonly key: string;
-  readonly label: string;
-  readonly tone: ActionTone;
-}
-
-/** The closer look's own action: a sharper version, where one is offered. */
-function offerFor(s: TrainerPageState, w: WindowState): PrintAction[] {
-  return s.phase === "done" && canSharpen(w)
-    ? [{ key: "offer", label: offerText(w), tone: "" }]
-    : [];
-}
-
-function actionsFor(s: TrainerPageState, w: WindowState): PrintAction[] {
-  if (w.status !== "done" || w.judgement === null) return [];
-  if (canCompare(w)) {
-    const label =
-      w.sharper?.choice === null ? "Compare the two" : "Compare again";
-    return [{ key: "compare", label, tone: "" }];
-  }
-  if (w.decision !== null) return [{ key: "undo", label: "Undo", tone: "" }];
-  const again: PrintAction = {
-    key: "again",
-    label: "Train again with more time",
-    tone: "accent",
-  };
-  if (w.judgement.verdict !== "poor") return [];
-  return [
-    // Only when a second try can change the outcome, and nothing else trains.
-    ...(canTrainAgain(w) && s.sharpen.current === null ? [again] : []),
-    { key: "keep", label: "Save anyway, marked", tone: "quiet" },
-    { key: "discard", label: "Discard", tone: "quiet" },
-  ];
-}
-
-/** The live line of a training print: its stage, with the percent while
- *  it trains. */
-function liveText(w: WindowState): string {
-  if (w.sharper?.status === "training") return sharperLive(w);
-  const stage = w.stage ?? "training";
-  return stage === "training"
-    ? `Training ${Math.floor(w.progress * 100)} %`
-    : STAGE_WORDS[stage];
-}
-
-/** The second live line while it trains: time left and the next look,
- *  each when known; empty in every other stage. */
-function liveNextText(w: WindowState): string {
-  const sharperLeft = w.sharper?.secondsLeft ?? null;
-  if (sharperLeft !== null) return `${minutesText(sharperLeft)} left`;
-  if ((w.stage ?? "training") !== "training") return "";
-  const parts: string[] = [];
-  const left = w.secondsLeft === null ? "" : minutesText(w.secondsLeft);
-  if (left !== "") parts.push(`${left} left`);
-  if (w.previewEveryS !== null)
-    parts.push(`a new look about every ${Math.ceil(w.previewEveryS)} s`);
-  return parts.join(", ");
+/** A ring of uneven strokes; the same `seed` gives the same one. */
+function ringPath(seed: number): string {
+  const r = mulberry32(seed * 31 + 3);
+  const j = (): string => ((r() - 0.5) * 6).toFixed(2);
+  const p = (x: number, y: number): string =>
+    `${x + Number(j())} ${y + Number(j())}`;
+  return `M ${p(8, 14)} C ${p(40, 4)}, ${p(260, 2)}, ${p(292, 12)} C ${p(300, 60)}, ${p(298, 150)}, ${p(288, 190)} C ${p(220, 198)}, ${p(60, 197)}, ${p(10, 188)} C ${p(3, 140)}, ${p(4, 50)}, ${p(14, 8)}`;
 }
 
 /** "Reading the recording on this device", with the percent once the
@@ -347,141 +293,6 @@ function readText(s: TrainerPageState): string {
   return `Reading the recording on this device: ${Math.floor((r.done / r.total) * 100)} %`;
 }
 
-/** Bar sentences for a phase; null hides the bar. */
-export function barText(s: TrainerPageState): [string, string] | null {
-  const total = s.windows.length;
-  if (s.phase === "training") {
-    const cur = currentWindow(s);
-    const line =
-      cur === undefined
-        ? "Training paused while you decide"
-        : `Training stretch ${stretchNo(cur)}${cur.attempt > 1 ? " again" : ""} of ${total}`;
-    const left = secondsLeftInRun(s);
-    const leftText = left === null ? "" : minutesText(left);
-    const stage = cur?.stage ?? "training";
-    const est =
-      stage !== "training"
-        ? `${STAGE_WORDS[stage]}...`
-        : leftText === ""
-          ? "Measuring how fast this device is..."
-          : `${leftText} left.`;
-    return [
-      line,
-      `${est} You can leave it running, or stop: finished stretches are kept.`,
-    ];
-  }
-  if (s.phase === "stopped") {
-    const done = finishedWindows(s).length;
-    const next = s.windows.find((w) => w.id === s.queue[0]);
-    const cont =
-      next === undefined
-        ? ""
-        : `Continue starts at stretch ${stretchNo(next)}.`;
-    const saved = s.save.savedCount ?? 0;
-    return [
-      `Stopped. ${done} of ${total} stretches ${done === 1 ? "is" : "are"} finished and kept while this page stays open.`,
-      s.save.status === "saved"
-        ? `${savedWord(s)}: ${saved} ${saved === 1 ? "stretch is" : "stretches are"} in the file.${cont === "" ? "" : ` ${cont}`}`
-        : cont,
-    ];
-  }
-  if (s.phase !== "done") return null;
-  const sharper = sharperBarText(s);
-  if (sharper !== null) return sharper;
-  const inFile = windowsInFile(s).length;
-  if (s.save.status === "saved") {
-    return [
-      `${savedWord(s)}. ${s.save.savedCount ?? inFile} ${(s.save.savedCount ?? inFile) === 1 ? "stretch is" : "stretches are"} in the file.`,
-      s.trainer === "practice"
-        ? "This practice run saved a placeholder file: it holds no splat yet."
-        : "To see it again later, open the file on the viewer page.",
-    ];
-  }
-  const c = verdictCounts(s);
-  const parts = [`${c.good} good`];
-  if (c.weak > 0) parts.push(`${c.weak} weak`);
-  if (c.poor > 0) parts.push(`${c.poor} not good enough`);
-  const open = undecidedWindows(s);
-  const sub =
-    open.length > 0
-      ? `Stretch ${open.map(stretchNo).join(", ")} ${open.length === 1 ? "is" : "are"} not good enough: train it again, keep it marked, or discard it. Then save.`
-      : `Ready to save: ${inFile} ${inFile === 1 ? "stretch goes" : "stretches go"} into the file.`;
-  return [parts.join(", "), sub];
-}
-
-function saveContentsLine(s: TrainerPageState): string {
-  const files = windowsInFile(s);
-  const count = (v: Verdict): number =>
-    files.filter((w) => keptResult(w).judgement?.verdict === v).length;
-  const weak = count("weak");
-  const poor = count("poor");
-  const marks: string[] = [];
-  if (weak > 0) marks.push(`${weak} marked weak`);
-  if (poor > 0) marks.push(`${poor} marked not good enough`);
-  let line = `The file holds ${files.length} ${files.length === 1 ? "stretch" : "stretches"}`;
-  line +=
-    marks.length > 0
-      ? `: ${marks.join(", ")}.`
-      : files.length > 0
-        ? ", all good."
-        : ".";
-  const open = undecidedWindows(s);
-  if (open.length > 0) {
-    line += ` Stretch ${open.map(stretchNo).join(", ")} is left out unless you choose "Save anyway, marked" on its print.`;
-  }
-  return line + versionsInFileText(s);
-}
-
-/** The stop dialog's sentence, from the live state of the stretch it is for. */
-function stopDialogText(s: TrainerPageState): string {
-  const w = s.windows.find((x) => x.id === s.stopDialog);
-  const kept = finishedWindows(s).length;
-  const keptText = `The ${kept} finished ${kept === 1 ? "stretch stays" : "stretches stay"} on this device.`;
-  if (w === undefined) return keptText;
-  if (w.status === "done") {
-    return `${keptText} Stretch ${stretchNo(w)} has just finished and is kept. The next stretch waits until you choose.`;
-  }
-  return `${keptText} Stretch ${stretchNo(w)} is ${Math.floor(w.progress * 100)} % done and starts over when you continue.`;
-}
-
-/** Started stretches the loupe can show: never one that has not started. */
-const showable = (w: WindowState): boolean => w.status !== "waiting";
-
-export function loupeWord(w: WindowState): string {
-  const { judgement } = keptResult(w);
-  if (w.status === "done" && judgement !== null)
-    return VERDICT_WORD[judgement.verdict];
-  if (w.status === "training") return "Still training";
-  if (w.status === "stopped") return "Stopped";
-  return "Waiting";
-}
-
-/* ---------- the walk sketch and the hand-drawn ring ---------- */
-
-function walkPoint(t: number): [number, number] {
-  return [
-    4 + 46 * t + 3 * Math.sin(t * 9),
-    13 + 7 * Math.sin(t * 5.3) + 3 * Math.cos(t * 13),
-  ];
-}
-
-function walkPath(a: number, b: number): string {
-  const pts: string[] = [];
-  for (let n = 0; n <= 40; n++) {
-    const [x, y] = walkPoint(a + ((b - a) * n) / 40);
-    pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-  }
-  return pts.join(" ");
-}
-
-function ringPath(seed: number): string {
-  const r = mulberry32(seed * 31 + 3);
-  const j = (): string => ((r() - 0.5) * 6).toFixed(2);
-  const p = (x: number, y: number): string =>
-    `${x + Number(j())} ${y + Number(j())}`;
-  return `M ${p(8, 14)} C ${p(40, 4)}, ${p(260, 2)}, ${p(292, 12)} C ${p(300, 60)}, ${p(298, 150)}, ${p(288, 190)} C ${p(220, 198)}, ${p(60, 197)}, ${p(10, 188)} C ${p(3, 140)}, ${p(4, 50)}, ${p(14, 8)}`;
-}
-
 /* ---------- mounting ---------- */
 
 export interface PageEnvironment {
@@ -491,11 +302,11 @@ export interface PageEnvironment {
    *  onto the page. */
   readonly handheld: boolean;
   /** Turns a finished stretch's sharp copy back into a picture for the
-   *  loupe. Absent, the loupe shows the tile's small picture. */
+   *  loupe. Absent, the loupe shows the small picture. */
   readonly decode?: (blob: Blob) => Promise<CanvasImageSource>;
   /** The address that shows the finished walk, at a stretch (its number)
-   *  or from its start; with `version`, that stretch in that version. Absent
-   *  (a practice run), nothing can be looked at. */
+   *  or from its start; with `version`, the walk in that version. Absent
+   *  (a practice run), "Look at it" opens the closer look instead. */
   readonly viewer?: (stretch: number | null, version?: VersionName) => string;
   /** The run's log (`run-log.ts`), copied by "Copy log"; `previous` is the
    *  log of the last run before the page opened, offered beside it. Absent, neither
@@ -522,14 +333,13 @@ export interface MountedTrainerPage {
   dispose(): void;
 }
 
-type Modal =
-  | { readonly kind: "stop" }
-  | { readonly kind: "stopSharper" }
-  | { readonly kind: "save" }
-  | { readonly kind: "loupe"; readonly id: string }
-  /** `off`: the stretches whose box is not ticked. */
-  | { readonly kind: "sharper"; readonly off: Set<string> }
-  | { readonly kind: "compare"; readonly id: string };
+type Modal = "stop" | "stopSharper" | "again" | "save" | "loupe" | "compare";
+
+/** The piece and the version the one picture shows. */
+interface Shown {
+  readonly id: string;
+  readonly version: VersionName;
+}
 
 export function mountSplatTrainerPage(
   root: HTMLElement,
@@ -564,41 +374,67 @@ export function mountSplatTrainerPage(
     censusLead: ref("censusLead"),
     startBtn: ref<HTMLButtonElement>("startBtn"),
     otherBtn: ref<HTMLButtonElement>("otherBtn"),
-    banner: ref("banner"),
+    halt: ref("halt"),
+    haltHead: ref("haltHead"),
+    haltText: ref("haltText"),
+    continueBtn: ref<HTMLButtonElement>("continueBtn"),
+    retryBtn: ref<HTMLButtonElement>("retryBtn"),
+    haltLook: ref<HTMLAnchorElement>("haltLook"),
+    haltSave: ref<HTMLButtonElement>("haltSave"),
+    haltOther: ref<HTMLButtonElement>("haltOther"),
+    result: ref("result"),
+    head: ref("head"),
+    print: ref("print"),
+    frame: ref<HTMLButtonElement>("frame"),
+    mark: ref("mark"),
+    reasons: ref("reasons"),
+    live: ref("live"),
+    empty: ref("empty"),
+    practice: ref("practice"),
+    wayText: ref("wayText"),
+    say: ref("say"),
+    weaker: ref("weaker"),
+    instead: ref("instead"),
+    missing: ref("missing"),
+    missingText: ref("missingText"),
+    missingBtn: ref<HTMLButtonElement>("missingBtn"),
+    againBtn: ref<HTMLButtonElement>("againBtn"),
+    compareBtn: ref<HTMLButtonElement>("compareBtn"),
+    lookLink: ref<HTMLAnchorElement>("lookLink"),
+    lookBtn: ref<HTMLButtonElement>("lookBtn"),
+    saveFirstBtn: ref<HTMLButtonElement>("saveFirstBtn"),
+    keepOpen: ref("keepOpen"),
+    noSharper: ref("noSharper"),
     next: ref("next"),
-    nextHead: ref("nextHead"),
     nextText: ref("nextText"),
-    nextRow: ref("nextRow"),
     nextTime: ref("nextTime"),
     sharperBtn: ref<HTMLButtonElement>("sharperBtn"),
-    sheet: ref("sheet"),
+    compareAgainBtn: ref<HTMLButtonElement>("compareAgainBtn"),
     refusal: ref("refusal"),
     refusalArt: ref("refusalArt"),
     refusalHead: ref("refusalHead"),
     refusalBody: ref("refusalBody"),
     refusalActions: ref("refusalActions"),
     bar: ref("bar"),
-    strip: ref("strip"),
+    track: ref("track"),
     barLine: ref("barLine"),
     barSub: ref("barSub"),
-    showBtn: ref<HTMLButtonElement>("showBtn"),
     stopBtn: ref<HTMLButtonElement>("stopBtn"),
-    continueBtn: ref<HTMLButtonElement>("continueBtn"),
     saveBtn: ref<HTMLButtonElement>("saveBtn"),
-    compareBtn: ref<HTMLButtonElement>("compareBtn"),
-    lookLink: ref<HTMLAnchorElement>("lookLink"),
+    heard: ref("heard"),
     veil: ref("veil"),
     modal: ref("modal"),
   };
 
-  if (env.handheld) ref("dropHead").textContent = "Choose a recording";
+  ref("dropHint").hidden = env.handheld;
   const app = ref("app");
   let modal: Modal | null = null;
   /** Where the focus was before the open dialog; it goes back there. */
   let returnFocus: HTMLElement | null = null;
+  /** What the page showed last, to begin a new state at its top. */
+  let scene = "";
   let restoreFocus = false;
   let modalBuiltFor: string | null = null;
-  let sheetBuiltFor: string | null = null;
   let refusalBuiltFor: string | null = null;
   const drawn = new Map<string, CanvasImageSource | null>();
   /** The sharp copies the open dialog shows, by version and stretch, each
@@ -608,7 +444,6 @@ export function mountSplatTrainerPage(
     string,
     { readonly blob: Blob; picture: CanvasImageSource | null }
   >();
-  const flashTimers = new Set<number>();
   const disposers: (() => void)[] = [];
 
   const on = <K extends keyof HTMLElementEventMap>(
@@ -622,6 +457,11 @@ export function mountSplatTrainerPage(
 
   const setText = (el: HTMLElement, text: string): void => {
     if (el.textContent !== text) el.textContent = text;
+  };
+  /** A sentence that is there only when it has something to say. */
+  const setLine = (el: HTMLElement, text: string): void => {
+    setText(el, text);
+    el.hidden = text === "";
   };
   const setData = (
     el: HTMLElement,
@@ -656,45 +496,9 @@ export function mountSplatTrainerPage(
       g.drawImage(picture, 0, 0, canvas.width, canvas.height);
   }
 
-  /* ----- action buttons that keep the keyboard focus ----- */
+  /* ----- the one picture and its line ----- */
 
-  /**
-   * Fills `box` with the action buttons, rebuilding them only when the
-   * list changed. When the focus was inside `box` (the person just used
-   * one of its buttons) it moves to the new list's first button, or to
-   * `fallback` when the list is empty - never to the page body.
-   */
-  function fillActions(
-    box: HTMLElement,
-    list: readonly PrintAction[],
-    id: string,
-    fallback: HTMLElement,
-  ): void {
-    const key = list.map((a) => `${a.key} ${a.label}`).join("|");
-    if (box.dataset.actions === key) return;
-    const hadFocus = box.contains(doc.activeElement);
-    box.dataset.actions = key;
-    box.textContent = "";
-    for (const a of list) {
-      const b = doc.createElement("button");
-      b.type = "button";
-      b.className = `btn btn--small${a.tone === "" ? "" : ` btn--${a.tone}`}`;
-      b.textContent = a.label;
-      b.dataset.act = a.key;
-      b.dataset.id = id;
-      box.append(b);
-    }
-    if (hadFocus) {
-      const first = box.querySelector<HTMLButtonElement>("button");
-      (first ?? fallback).focus({ preventScroll: true });
-    }
-  }
-
-  function fillReasons(box: HTMLElement, w: WindowState): void {
-    const reasons =
-      w.status === "done" && w.decision !== "discard"
-        ? (keptResult(w).judgement?.reasons ?? [])
-        : [];
+  function fillReasons(box: HTMLElement, reasons: readonly string[]): void {
     const key = reasons.join("|");
     if (box.dataset.reasons === key) return;
     box.dataset.reasons = key;
@@ -707,78 +511,85 @@ export function mountSplatTrainerPage(
     }
   }
 
-  function onAction(act: string, id: string): void {
-    if (act === "again") store.dispatch(A.trainAgainAsked({ id }));
-    else if (act === "keep")
-      store.dispatch(A.decided({ id, decision: "keep" }));
-    else if (act === "discard")
-      store.dispatch(A.decided({ id, decision: "discard" }));
-    else if (act === "undo") store.dispatch(A.decided({ id, decision: null }));
-    else if (act === "compare") openModal({ kind: "compare", id });
-    else if (act === "offer") openSharper(id);
+  /** What there is of one version. */
+  const tablesOf = (version: VersionName) =>
+    version === "sharper" ? sides.sharper : sides;
+
+  /** What the picture shows: the piece in training once it has a look, else
+   *  the best finished one, in the version that counts. */
+  function shownPiece(s: TrainerPageState): Shown | null {
+    const cur = currentWindow(s);
+    if (cur !== undefined && sides.previews.has(cur.id))
+      return { id: cur.id, version: "first" };
+    const best = bestPiece(s.windows);
+    if (best !== undefined) return { id: best.id, version: keptVersion(best) };
+    return cur === undefined ? null : { id: cur.id, version: "first" };
   }
 
-  /** Opens the offer with every stretch ticked, or only `only`. */
-  function openSharper(only: string | null): void {
-    const others = sharpenable(store.getState()).filter((w) => w.id !== only);
-    const off = only === null ? [] : others.map((w) => w.id);
-    openModal({ kind: "sharper", off: new Set(off) });
-  }
+  let way: {
+    readonly line: unknown;
+    readonly picture: WalkPicture | null;
+  } | null = null;
 
-  /* ----- the contact sheet ----- */
-
-  function buildSheet(s: TrainerPageState): void {
-    const pathM = s.recording?.census?.pathM ?? 0;
-    const frac = (m: number): number =>
-      pathM > 0 ? Math.min(1, Math.max(0, m / pathM)) : 0;
-    els.sheet.textContent = "";
-    drawn.clear();
-    for (const w of s.windows) {
-      const el = doc.createElement("article");
-      el.className = "print";
-      el.dataset.id = w.id;
-      el.innerHTML = `
-      <button type="button" class="print-frame" aria-label="Look closer at stretch ${stretchNo(w)}">
-        <canvas width="480" height="320"></canvas>
-        <span class="print-hatch"></span>
-        <svg class="print-ring" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="${ringPath(w.index + 1)}" /></svg>
-        <span class="print-mark"></span>
-        <span class="print-reasons"></span>
-        <span class="print-progress"><span></span></span>
-        <span class="print-live"><span><span class="print-live-dot"></span><span class="live-pct"></span></span><span class="live-next"></span></span>
-        <span class="print-empty">Waiting</span>${
-          s.trainer === "practice"
-            ? '<span class="print-practice">Practice: a drawing, not a splat</span>'
-            : ""
-        }
-        <span class="print-stamp"><span></span></span>
-      </button>
-      <div class="print-cap">
-        <div class="print-head">
-          <span class="print-no">Stretch ${stretchNo(w)}</span>
-          <span class="print-where">${esc(metres(w.fromM))}-${esc(metres(w.toM))} m</span>
-          <svg class="print-path" viewBox="0 0 54 26" aria-hidden="true">
-            <polyline class="walk" points="${walkPath(0, 1)}" />
-            <polyline class="here" points="${walkPath(frac(w.fromM), frac(w.toM))}" />
-          </svg>
-        </div>
-        <p class="print-say"></p>
-        <div class="print-actions"></div>
-        <a class="btn btn--small print-look" target="_blank" rel="noopener" hidden>Look at it</a>
-      </div>`;
-      els.sheet.append(el);
+  /** Every line on the page: grey where nothing is yet, green where the walk is
+   *  computed, filling where it trains, dotted where it is missing. */
+  function renderWay(s: TrainerPageState): void {
+    const line = s.recording?.line ?? null;
+    if (way?.line !== line)
+      way = { line, picture: line === null ? null : walkPicture(line) };
+    const { picture } = way;
+    const sharpening = s.sharpen.current !== null;
+    const parts =
+      picture === null
+        ? []
+        : s.windows.flatMap((w) => {
+            const v = w.sharper;
+            const trains = sharpening
+              ? w.id === s.sharpen.current
+              : w.id === s.current;
+            const done = trains
+              ? sharpening
+                ? (v?.progress ?? 0)
+                : w.progress
+              : 1;
+            const look = trains
+              ? "now"
+              : isMissing(w)
+                ? "lost"
+                : (sharpening ? v?.status === "ready" : w.status === "done")
+                  ? "ok"
+                  : null;
+            const d = picture.path(w.fromM, w.fromM + (w.toM - w.fromM) * done);
+            const grey =
+              look === "lost"
+                ? ""
+                : `<path d="${picture.path(w.fromM, w.toM)}"/>`;
+            const drawnOver =
+              look === null || d === ""
+                ? ""
+                : `<path class="way-${look}" d="${d}"/>`;
+            return [grey + drawnOver];
+          });
+    const html =
+      picture === null
+        ? ""
+        : `${parts.join("")}<circle cx="${String(picture.start[0])}" cy="${String(picture.start[1])}" r="5"/>`;
+    const label = `Your walk, ${walkMetres(s)} m`;
+    for (const svg of root.querySelectorAll<SVGElement>("[data-way]")) {
+      svg.toggleAttribute("hidden", picture === null);
+      if (svg.dataset.drawn === html) continue;
+      svg.dataset.drawn = html;
+      svg.setAttribute("aria-label", label);
+      svg.setAttribute(
+        "viewBox",
+        `0 0 ${String(picture?.width ?? 0)} ${String(picture?.height ?? 0)}`,
+      );
+      svg.innerHTML = html;
     }
   }
 
-  function printOf(id: string): HTMLElement | null {
-    for (const el of els.sheet.children) {
-      if (el instanceof HTMLElement && el.dataset.id === id) return el;
-    }
-    return null;
-  }
-
-  /** A link to the viewer at stretch `at`, null for the whole walk; hidden
-   *  when there is nothing to look at. */
+  /** A link to the viewer at stretch `at`, null for the start of the walk;
+   *  hidden when there is nothing to look at. */
   function showLook(
     link: HTMLAnchorElement,
     at: number | null | undefined,
@@ -790,108 +601,122 @@ export function mountSplatTrainerPage(
       link.setAttribute("href", href);
   }
 
-  /** What there is of the version of `w` that counts. */
-  const keptTables = (w: WindowState) =>
-    keptVersion(w) === "sharper" ? sides.sharper : sides;
+  /** The size of the splats a save would write. */
+  const fileBytes = (s: TrainerPageState): number =>
+    windowsInFile(s).reduce(
+      (n, w) => n + (tablesOf(keptVersion(w)).splats.get(w.id)?.size ?? 0),
+      0,
+    );
 
-  function renderPrint(
+  const canLook = (s: TrainerPageState): boolean =>
+    windowsInFile(s).some((w) => tablesOf(keptVersion(w)).splats.has(w.id));
+
+  /** The one action that comes next. */
+  function mainAction(
     s: TrainerPageState,
-    el: HTMLElement,
-    w: WindowState,
-  ): void {
-    const { judgement } = keptResult(w);
-    const undecided = canCompare(w) && w.sharper?.choice === null;
-    setData(el, "status", w.status);
-    setData(
-      el,
-      "sharper",
-      undecided ? "undecided" : (w.sharper?.status ?? null),
-    );
-    setData(
-      el,
-      "verdict",
-      w.status === "done" ? (judgement?.verdict ?? null) : null,
-    );
-    setData(el, "decision", w.decision);
-    setData(el, "stage", w.status === "training" ? (w.stage ?? null) : null);
-    const mark = el.querySelector<HTMLElement>(".print-mark");
-    if (mark !== null) {
-      setText(
-        mark,
-        w.status === "done" && judgement !== null
-          ? (sharperMark(w) ??
-              VERDICT_WORD[judgement.verdict] +
-                (w.decision === "keep" ? ", marked" : ""))
-          : "",
-      );
-    }
-    const say = el.querySelector<HTMLElement>(".print-say");
-    if (say !== null) setText(say, sayFor(w));
-    const stamp = el.querySelector<HTMLElement>(".print-stamp span");
-    if (stamp !== null) setText(stamp, stampFor(w));
-    const reasons = el.querySelector<HTMLElement>(".print-reasons");
-    if (reasons !== null) fillReasons(reasons, w);
-    const frame = el.querySelector<HTMLButtonElement>(".print-frame");
-    const actions = el.querySelector<HTMLElement>(".print-actions");
-    if (actions !== null && frame !== null)
-      fillActions(actions, actionsFor(s, w), w.id, frame);
-    const look = el.querySelector<HTMLAnchorElement>(".print-look");
-    if (look !== null) {
-      const can =
-        w.status === "done" &&
-        w.decision !== "discard" &&
-        keptTables(w).splats.has(w.id);
-      showLook(look, can ? stretchNo(w) : undefined);
-    }
-    const fill = el.querySelector<HTMLElement>(".print-progress span");
-    if (fill !== null) fill.style.width = `${(doneOf(w) * 100).toFixed(1)}%`;
-    const pct = el.querySelector<HTMLElement>(".live-pct");
-    if (pct !== null) setText(pct, liveText(w));
-    const next = el.querySelector<HTMLElement>(".live-next");
-    if (next !== null) setText(next, liveNextText(w));
-    const picture = keptTables(w).previews.get(w.id) ?? null;
-    if (drawn.get(w.id) !== picture) {
-      drawn.set(w.id, picture);
-      const canvas = el.querySelector("canvas");
-      if (canvas !== null) paint(canvas, picture ?? undefined);
-    }
+  ): "again" | "compare" | "look" | "save" | null {
+    if (s.phase !== "done" || s.sharpen.current !== null) return null;
+    if (needsDecision(s)) return "again";
+    if (mustChoose(s)) return "compare";
+    if (!s.looked) return "look";
+    return s.save.status === "saved" ? null : "save";
   }
 
-  /** How far the training of `w` is, 0 to 1, whichever version it makes; 0
-   *  when it does not train. */
-  const doneOf = (w: WindowState): number =>
-    w.status === "training"
-      ? w.progress
-      : w.sharper?.status === "training"
-        ? w.sharper.progress
-        : 0;
+  function renderResult(s: TrainerPageState): void {
+    const training = s.phase === "training";
+    const sharpening = s.sharpen.current !== null;
+    const running = training || sharpening;
+    const settled = s.phase === "done" && !sharpening;
+    const main = mainAction(s);
+    const result = training ? null : walkResult(s.windows);
+    const verdict = result?.judgement?.verdict ?? null;
+    setLine(els.head, headText(s));
+    setData(els.print, "live", running ? "true" : null);
+    setData(els.print, "verdict", settled ? verdict : null);
+    setData(els.print, "undecided", mustChoose(s) ? "true" : null);
+    setText(els.live, liveText(s));
+    setText(els.mark, settled ? markText(s) : "");
+    fillReasons(els.reasons, settled ? (result?.judgement?.reasons ?? []) : []);
+    els.practice.hidden = s.trainer !== "practice";
+    setText(els.wayText, wayText(s));
+    setLine(
+      els.say,
+      settled && verdict !== "good" ? (result?.judgement?.say ?? "") : "",
+    );
+    setLine(els.weaker, settled ? weakerText(s) : "");
+    setLine(els.instead, settled ? firstInsteadText(s) : "");
+    const missing = settled ? missingTexts(s) : null;
+    els.missing.hidden = missing === null;
+    setText(els.missingText, missing?.text ?? "");
+    setText(els.missingBtn, missing?.button ?? "");
 
-  function renderStrip(s: TrainerPageState): void {
-    if (els.strip.children.length !== s.windows.length) {
-      els.strip.textContent = "";
-      for (const w of s.windows) {
-        const seg = doc.createElement("div");
-        seg.className = "seg";
-        seg.style.flex = String(Math.max(0.01, w.toM - w.fromM));
-        seg.append(doc.createElement("span"));
-        els.strip.append(seg);
-      }
+    const shown = shownPiece(s);
+    const picture =
+      shown === null
+        ? null
+        : (tablesOf(shown.version).previews.get(shown.id) ?? null);
+    els.empty.hidden = picture !== null || !training;
+    if (drawn.get("picture") !== picture || !drawn.has("picture")) {
+      drawn.set("picture", picture);
+      const canvas = els.frame.querySelector("canvas");
+      if (canvas !== null) paint(canvas, picture ?? undefined);
     }
-    s.windows.forEach((w, i) => {
-      const seg = els.strip.children[i] as HTMLElement | undefined;
-      if (seg === undefined) return;
-      setData(
-        seg,
-        "v",
-        w.decision === "discard"
-          ? "discard"
-          : w.status === "done"
-            ? (keptResult(w).judgement?.verdict ?? null)
-            : null,
-      );
-      const fill = seg.firstElementChild as HTMLElement | null;
-      if (fill !== null) fill.style.width = `${doneOf(w) * 100}%`;
-    });
+
+    els.againBtn.hidden = !canTrainAgain(s);
+    els.againBtn.classList.toggle("btn--accent", main === "again");
+    els.compareBtn.hidden = !mustChoose(s);
+    const look = !training && !mustChoose(s);
+    showLook(els.lookLink, look && canLook(s) ? null : undefined);
+    // Without a viewer the closer look is all there is to look at.
+    els.lookBtn.hidden = !(look && env.viewer === undefined);
+    for (const b of [els.lookLink, els.lookBtn])
+      b.classList.toggle("btn--accent", main === "look");
+    els.saveFirstBtn.hidden = !sharpening || s.save.status === "saved";
+    els.keepOpen.hidden = !running;
+    setLine(els.noSharper, noSharperLeftText(s));
+    const offer = offerTexts(s);
+    els.next.hidden = offer === null;
+    setText(els.nextText, offer?.text ?? "");
+    setText(els.nextTime, offer?.time ?? "");
+    els.compareAgainBtn.hidden = !canChoose(s) || mustChoose(s);
+  }
+
+  /** The card of a run that was stopped, or that gave nothing. */
+  function renderHalt(s: TrainerPageState): void {
+    const stopped = s.phase === "stopped";
+    const some = windowsInFile(s).length > 0;
+    setText(els.haltHead, stopped ? "Stopped" : "There is no splat");
+    setText(els.haltText, stopped ? stoppedText(s) : nothingText(s));
+    els.continueBtn.hidden = !stopped;
+    els.retryBtn.hidden = stopped;
+    els.haltOther.hidden = stopped;
+    els.haltSave.hidden = !stopped || !some;
+    showLook(els.haltLook, stopped && canLook(s) ? null : undefined);
+  }
+
+  function renderBar(s: TrainerPageState): void {
+    const texts = barTexts(s, fileBytes(s));
+    els.bar.hidden = texts === null;
+    if (texts === null) return;
+    setText(els.barLine, texts[0]);
+    setText(els.barSub, texts[1]);
+    const sharpening = s.sharpen.current !== null;
+    const running = s.phase === "training" || sharpening;
+    els.track.hidden = !running;
+    const fill = els.track.firstElementChild as HTMLElement | null;
+    if (fill !== null)
+      fill.style.width = `${(runFraction(s) * 100).toFixed(1)}%`;
+    els.stopBtn.hidden = !sharpening && s.current === null;
+    els.saveBtn.hidden = running;
+    els.saveBtn.classList.toggle("btn--accent", mainAction(s) === "save");
+    setText(
+      els.saveBtn,
+      needsDecision(s)
+        ? "Save anyway"
+        : s.save.status === "saved"
+          ? "Save again"
+          : "Save",
+    );
   }
 
   /* ----- refusals ----- */
@@ -928,9 +753,12 @@ export function mountSplatTrainerPage(
     const candidates: (HTMLElement | null)[] = [
       els.stopBtn,
       els.continueBtn,
+      els.retryBtn,
       els.compareBtn,
+      els.againBtn,
+      els.lookLink,
+      els.lookBtn,
       els.saveBtn,
-      els.showBtn,
       els.startBtn,
       els.chooseBtn,
       els.refusalActions.querySelector<HTMLElement>("button"),
@@ -954,7 +782,7 @@ export function mountSplatTrainerPage(
 
   /** True while a save is being written: its dialog cannot be closed. */
   const saveLocked = (): boolean =>
-    modal?.kind === "save" && store.getState().save.status === "saving";
+    modal === "save" && store.getState().save.status === "saving";
 
   function releaseSharp(): void {
     for (const held of sharp.values()) closePicture(held.picture ?? undefined);
@@ -988,7 +816,8 @@ export function mountSplatTrainerPage(
 
   function closeModal(): void {
     if (saveLocked()) return;
-    if (modal?.kind === "stop") store.dispatch(A.stopDismissed());
+    if (modal === "stop") store.dispatch(A.stopDismissed());
+    if (modal === "again") store.dispatch(A.trainAgainDismissed());
     hideModal();
     render();
   }
@@ -1024,7 +853,7 @@ export function mountSplatTrainerPage(
 
   function renderStopModal(s: TrainerPageState): void {
     if (s.stopDialog === null) {
-      // The dialog's stretch is gone (the run ended): nothing left to stop.
+      // The run ended: nothing left to stop.
       hideModal();
       return;
     }
@@ -1032,10 +861,10 @@ export function mountSplatTrainerPage(
       modalBuiltFor = "stop";
       els.modal.dataset.wide = "false";
       els.modal.innerHTML = `
-        <h2 id="splat-modal-head">Stop training?</h2>
+        <h2 id="splat-modal-head">Stop making the splat?</h2>
         <p class="prose" data-ref="stopText"></p>
         <div class="modal-actions">
-          <button type="button" class="btn btn--quiet" data-act="close" data-focus>Keep training</button>
+          <button type="button" class="btn btn--quiet" data-act="close" data-focus>Keep going</button>
           <button type="button" class="btn" data-act="stop">Stop</button>
         </div>`;
       els.veil.hidden = false;
@@ -1056,10 +885,29 @@ export function mountSplatTrainerPage(
     els.modal.dataset.wide = "false";
     els.modal.innerHTML = `
         <h2 id="splat-modal-head">Stop making it sharper?</h2>
-        <p class="prose">What it has done so far is lost. Your first version stays.</p>
+        <p class="prose">Your first version stays. The part it works on now starts over when you go on later.</p>
         <div class="modal-actions">
           <button type="button" class="btn btn--quiet" data-act="close" data-focus>Keep going</button>
           <button type="button" class="btn" data-act="stopSharper">Stop</button>
+        </div>`;
+    els.veil.hidden = false;
+    focusFirst();
+  }
+
+  function renderAgainModal(s: TrainerPageState): void {
+    if (!s.askAgain) {
+      hideModal();
+      return;
+    }
+    if (modalBuiltFor === "again") return;
+    modalBuiltFor = "again";
+    els.modal.dataset.wide = "false";
+    els.modal.innerHTML = `
+        <h2 id="splat-modal-head">Train it again?</h2>
+        <p class="prose">What is not good enough now is lost, and it can come out much the same. It gets twice the time.${s.save.status === "saved" ? "" : " You can save what you have first."}</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn--quiet" data-act="close" data-focus>Keep what I have</button>
+          <button type="button" class="btn" data-act="again">Train again</button>
         </div>`;
     els.veil.hidden = false;
     focusFirst();
@@ -1085,7 +933,7 @@ export function mountSplatTrainerPage(
     const contents = els.modal.querySelector<HTMLElement>(
       '[data-ref="saveContents"]',
     );
-    if (contents !== null) setText(contents, saveContentsLine(s));
+    if (contents !== null) setText(contents, fileText(s));
     const practice = els.modal.querySelector<HTMLElement>(
       '[data-ref="savePractice"]',
     );
@@ -1111,103 +959,72 @@ export function mountSplatTrainerPage(
     setText(btn, saving ? "Saving..." : failed ? "Try again" : "Save to disk");
   }
 
-  function loupeNeighbour(
-    s: TrainerPageState,
-    id: string,
-    dir: -1 | 1,
-  ): WindowState | undefined {
-    const at = s.windows.findIndex((w) => w.id === id);
-    for (let i = at + dir; i >= 0 && i < s.windows.length; i += dir) {
-      const w = s.windows[i];
-      if (w !== undefined && showable(w)) return w;
-    }
-    return undefined;
-  }
-
-  function renderLoupe(s: TrainerPageState, id: string): void {
-    const w = s.windows.find((x) => x.id === id);
-    if (w === undefined || !showable(w)) {
+  function renderLoupe(s: TrainerPageState): void {
+    const seen = shownPiece(s);
+    const w = s.windows.find((x) => x.id === seen?.id);
+    if (seen === null || w === undefined) {
       closeModal();
       return;
     }
-    if (modalBuiltFor !== `loupe:${id}`) {
-      modalBuiltFor = `loupe:${id}`;
+    const training = s.phase === "training";
+    if (modalBuiltFor !== "loupe") {
+      modalBuiltFor = "loupe";
       els.modal.dataset.wide = "true";
       els.modal.innerHTML = `
         <div class="loupe">
-          <canvas width="1200" height="800" aria-label="Preview of stretch ${stretchNo(w)}"></canvas>
+          <canvas width="1200" height="800" role="img" aria-label="A closer look at your splat"></canvas>
           <div class="loupe-side">
-            <h2 id="splat-modal-head">Stretch ${stretchNo(w)} <span class="hint hint--dim">${esc(metres(w.fromM))}-${esc(metres(w.toM))} m</span></h2>
-            <p class="print-no loupe-word"></p>
+            <h2 id="splat-modal-head">Your splat</h2>
+            <p class="loupe-word"></p>
             <p class="prose loupe-say"></p>
             <div class="print-reasons" data-loupe></div>
             <details><summary class="hint">Numbers</summary><div class="numbers"></div></details>
-            <div class="print-actions" data-loupe></div>
             <div class="modal-actions">
-              <button type="button" class="btn btn--small" data-act="prev">Previous</button>
-              <button type="button" class="btn btn--small" data-act="next">Next</button>
-              <button type="button" class="btn btn--small" data-act="close" data-focus>Close</button>
+              <button type="button" class="btn btn--small" data-act="close" data-focus>Back</button>
             </div>
           </div>
         </div>`;
       els.veil.hidden = false;
-      drawn.delete(`loupe:${id}`);
+      drawn.delete("loupe");
       focusFirst();
     }
-    const kept = keptResult(w);
-    setData(
-      els.modal,
-      "verdict",
-      w.status === "done" ? (kept.judgement?.verdict ?? null) : null,
-    );
+    const whole = training ? null : walkResult(s.windows);
+    const judgement = whole?.judgement ?? null;
+    setData(els.modal, "verdict", judgement?.verdict ?? null);
     const word = els.modal.querySelector<HTMLElement>(".loupe-word");
-    if (word !== null) setText(word, loupeWord(w));
+    if (word !== null)
+      setText(word, training ? "Still being made" : markText(s));
+    const every = w.previewEveryS;
     const say = els.modal.querySelector<HTMLElement>(".loupe-say");
     if (say !== null)
       setText(
         say,
-        sayFor(w) ||
-          "This is the newest look. It gets sharper while it trains.",
+        training
+          ? `This is the newest look. It gets sharper while it is made.${every === null ? "" : ` A new one comes about every ${String(Math.ceil(every))} s.`}`
+          : [judgement?.say ?? "", weakerText(s)].join(" ").trim(),
       );
     const reasons = els.modal.querySelector<HTMLElement>(
       ".print-reasons[data-loupe]",
     );
-    if (reasons !== null) fillReasons(reasons, w);
-    const close = els.modal.querySelector<HTMLElement>('[data-act="close"]');
-    const actions = els.modal.querySelector<HTMLElement>(
-      ".print-actions[data-loupe]",
-    );
-    if (actions !== null && close !== null)
-      fillActions(
-        actions,
-        [...actionsFor(s, w), ...offerFor(s, w)],
-        w.id,
-        close,
-      );
+    if (reasons !== null) fillReasons(reasons, judgement?.reasons ?? []);
     const numbers = els.modal.querySelector<HTMLElement>(".numbers");
     if (numbers !== null) {
+      const m = whole?.metrics ?? null;
+      const db = (v: number | null): string =>
+        v === null ? "-" : `${v.toFixed(1)} dB`;
+      const took = whole?.trainingS ?? null;
       const rows: [string, string][] =
-        w.status === "done" && kept.metrics !== null
-          ? [
-              [
-                "Sharpness at the photos",
-                `${kept.metrics.atCameraDb.toFixed(1)} dB`,
-              ],
-              [
-                "Sharpness between them",
-                kept.metrics.heldOutDb === null
-                  ? "-"
-                  : `${kept.metrics.heldOutDb.toFixed(1)} dB`,
-              ],
-              ["Photos used", String(kept.metrics.photosUsed)],
+        m === null
+          ? [["Progress", `${Math.floor(runFraction(s) * 100)} %`]]
+          : [
+              ["Sharpness at the photos", db(m.atCameraDb)],
+              ["Sharpness between them", db(m.heldOutDb)],
+              ["Photos used", String(m.photosUsed)],
               [
                 "Training time",
-                kept.trainingS === null
-                  ? "-"
-                  : minutesText(kept.trainingS).replace("about ", ""),
+                took === null ? "-" : minutesText(took).replace("about ", ""),
               ],
-            ]
-          : [["Progress", `${Math.floor(w.progress * 100)} %`]];
+            ];
       const html = rows
         .map(
           ([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v)}</span></div>`,
@@ -1215,15 +1032,9 @@ export function mountSplatTrainerPage(
         .join("");
       if (numbers.innerHTML !== html) numbers.innerHTML = html;
     }
-    const prev =
-      els.modal.querySelector<HTMLButtonElement>('[data-act="prev"]');
-    const next =
-      els.modal.querySelector<HTMLButtonElement>('[data-act="next"]');
-    if (prev !== null) prev.disabled = loupeNeighbour(s, id, -1) === undefined;
-    if (next !== null) next.disabled = loupeNeighbour(s, id, 1) === undefined;
-    const picture = sharpPicture(id, keptVersion(w));
-    if (drawn.get(`loupe:${id}`) !== picture) {
-      drawn.set(`loupe:${id}`, picture);
+    const picture = sharpPicture(seen.id, seen.version);
+    if (!drawn.has("loupe") || drawn.get("loupe") !== picture) {
+      drawn.set("loupe", picture);
       const canvas = els.modal.querySelector("canvas");
       if (canvas !== null) paint(canvas, picture ?? undefined);
     }
@@ -1231,16 +1042,16 @@ export function mountSplatTrainerPage(
 
   /**
    * The picture a dialog shows of `version` of stretch `id`: its sharp copy
-   * once decoded, the tile's small picture until then or when there is none.
-   * Starts the decode, and lets go of a copy that no longer belongs to the
-   * version (a new attempt replaced it). A decode that lands after the dialog
+   * once decoded, the small picture until then or when there is none. Starts
+   * the decode, and lets go of a copy that is not shown any more: of another
+   * piece, or of an attempt that was replaced. A decode that lands after the dialog
    * moved on is closed at once; one that fails leaves the small picture.
    */
   function sharpPicture(
     id: string,
     version: VersionName,
   ): CanvasImageSource | null {
-    const tables = version === "sharper" ? sides.sharper : sides;
+    const tables = tablesOf(version);
     const key = `${version}:${id}`;
     const blob =
       env.decode === undefined ? undefined : tables.sharpLooks.get(id);
@@ -1271,79 +1082,20 @@ export function mountSplatTrainerPage(
 
   /* ----- the sharper version ----- */
 
-  function renderNext(s: TrainerPageState): void {
-    const card = nextCard(s);
-    els.next.hidden = card === null;
-    if (card === null) return;
-    els.nextHead.hidden = card.head === null;
-    setText(els.nextHead, card.head ?? "");
-    setText(els.nextText, card.text);
-    els.nextRow.hidden = card.offer === null;
-    setText(els.nextTime, card.offer ?? "");
-  }
-
-  function renderSharper(s: TrainerPageState, off: ReadonlySet<string>): void {
-    const open = sharpenable(s);
-    if (open.length === 0) {
-      closeModal();
-      return;
-    }
-    const key = `sharper:${open.map((w) => w.id).join("|")}`;
-    if (modalBuiltFor !== key) {
-      modalBuiltFor = key;
-      els.modal.dataset.wide = "false";
-      const boxes = open
-        .map(
-          (w) => `
-          <label class="pick">
-            <input type="checkbox" value="${esc(w.id)}" ${off.has(w.id) ? "" : "checked"} />
-            <span><strong>Stretch ${stretchNo(w)}</strong> <span class="hint hint--dim">${esc(metres(w.fromM))}-${esc(metres(w.toM))} m</span></span>
-          </label>`,
-        )
-        .join("");
-      els.modal.innerHTML = `
-        <h2 id="splat-modal-head">Make it sharper</h2>
-        <p class="prose">The page trains ${open.length === 1 ? "it" : "a stretch"} again from the start, with more steps. The result can look clearer, and it can also look much the same.</p>
-        <p class="prose">What you have now stays until you have compared the two.</p>
-        ${open.length === 1 ? "" : `<fieldset class="picks"><legend>Which stretch?</legend>${boxes}</fieldset>`}
-        <p class="hint hint--dim">${KEEP_OPEN}${s.save.status === "saved" ? "" : " Your first version is not saved yet."}</p>
-        <div class="modal-actions">
-          <button type="button" class="btn btn--quiet" data-act="close">Not now</button>
-          <button type="button" class="btn btn--accent" data-act="sharpen" data-focus></button>
-        </div>`;
-      els.veil.hidden = false;
-    }
-    const start = els.modal.querySelector<HTMLButtonElement>(
-      '[data-act="sharpen"]',
+  function renderCompare(s: TrainerPageState): void {
+    // Where the first version is best of those that have two.
+    const best = bestPiece(
+      s.windows
+        .filter((w) => w.sharper?.status === "ready")
+        .map((w) => ({ ...w, sharper: null })),
     );
-    if (start === null) return;
-    const picked = open.filter((w) => !off.has(w.id));
-    setText(start, startText(picked, open));
-    start.disabled = picked.length === 0;
-    if (!els.modal.contains(doc.activeElement)) focusFirst();
-  }
-
-  /** Keeps `version` of stretch `id` and goes on to the next one that waits
-   *  for a choice, unless this one was only changed. */
-  function choose(id: string, version: VersionName): void {
-    const chosenBefore =
-      store.getState().windows.find((w) => w.id === id)?.sharper?.choice ??
-      null;
-    store.dispatch(A.versionChosen({ id, version }));
-    const [next] = undecidedVersions(store.getState());
-    if (chosenBefore === null && next !== undefined)
-      openModal({ kind: "compare", id: next.id });
-    else closeModal();
-  }
-
-  function renderCompare(s: TrainerPageState, id: string): void {
-    const w = s.windows.find((x) => x.id === id);
-    if (w === undefined || !canCompare(w)) {
+    if (!canChoose(s) || best === undefined) {
       closeModal();
       return;
     }
-    if (modalBuiltFor !== `compare:${id}`) {
-      modalBuiltFor = `compare:${id}`;
+    const { id } = best;
+    if (modalBuiltFor !== "compare") {
+      modalBuiltFor = "compare";
       els.modal.dataset.wide = "compare";
       els.modal.innerHTML = `
         ${compareSliderHtml("First version", "Sharper")}
@@ -1352,7 +1104,7 @@ export function mountSplatTrainerPage(
           <a class="btn btn--small" data-look="first" target="_blank" rel="noopener">Look at the first</a>
           <a class="btn btn--small" data-look="sharper" target="_blank" rel="noopener">Look at the sharper</a>
         </div>
-        <h2 id="splat-modal-head">Stretch ${stretchNo(w)}: which one do you keep?</h2>
+        <h2 id="splat-modal-head">Which one do you keep?</h2>
         <p class="prose" data-ref="compareText"></p>
         <div class="modal-actions compare-actions">
           <button type="button" class="btn btn--accent" data-act="keepSharper" data-focus>Keep the sharper one</button>
@@ -1362,21 +1114,21 @@ export function mountSplatTrainerPage(
       els.veil.hidden = false;
       const slider = els.modal.querySelector<HTMLElement>(".compare");
       if (slider !== null) wireCompareSlider(slider);
-      for (const version of ["first", "sharper"] as const)
-        drawn.delete(`compare:${version}:${id}`);
+      drawn.delete("compare:first");
+      drawn.delete("compare:sharper");
       focusFirst();
       els.modal.scrollTop = 0;
     }
     const text = els.modal.querySelector<HTMLElement>(
       '[data-ref="compareText"]',
     );
-    if (text !== null) setText(text, compareText(s, w));
+    if (text !== null) setText(text, compareText(s));
     const later = els.modal.querySelector<HTMLElement>('[data-act="close"]');
     if (later !== null)
-      setText(later, w.sharper?.choice === null ? "Decide later" : "Close");
-    for (const [version, side, tables] of [
-      ["first", "first", sides],
-      ["sharper", "second", sides.sharper],
+      setText(later, mustChoose(s) ? "Decide later" : "Close");
+    for (const [version, side] of [
+      ["first", "first"],
+      ["sharper", "second"],
     ] as const) {
       const link = els.modal.querySelector<HTMLAnchorElement>(
         `[data-look="${version}"]`,
@@ -1384,12 +1136,12 @@ export function mountSplatTrainerPage(
       if (link !== null)
         showLook(
           link,
-          tables.splats.has(id) ? stretchNo(w) : undefined,
+          tablesOf(version).splats.has(id) ? stretchNo(best) : undefined,
           version,
         );
       const picture = sharpPicture(id, version);
-      const key = `compare:${version}:${id}`;
-      if (drawn.get(key) === picture) continue;
+      const key = `compare:${version}`;
+      if (drawn.has(key) && drawn.get(key) === picture) continue;
       drawn.set(key, picture);
       const canvas = els.modal.querySelector<HTMLCanvasElement>(
         `.compare canvas[data-side="${side}"]`,
@@ -1422,15 +1174,11 @@ export function mountSplatTrainerPage(
     els.drop.hidden = !(phase === "start" || phase === "reading");
     els.census.hidden = phase !== "census";
     els.refusal.hidden = phase !== "refused";
-    const sheetOn =
-      phase === "census" ||
-      phase === "training" ||
-      phase === "stopped" ||
-      phase === "done";
-    els.sheet.hidden = !sheetOn;
-    setData(els.sheet, "dim", String(phase === "census"));
-    els.banner.hidden = s.banner === null;
-    setText(els.banner, s.banner ?? "");
+    const made = windowsInFile(s).length > 0;
+    const halted = phase === "stopped" || (phase === "done" && !made);
+    els.halt.hidden = !halted;
+    els.result.hidden = !(phase === "training" || (phase === "done" && made));
+    const sheetOn = phase === "census" || !els.result.hidden || halted;
     els.modeChip.hidden = s.trainer !== "practice" || phase === "refused";
     els.fileChip.hidden = !sheetOn;
     setText(els.fileChip, s.recording?.name ?? "");
@@ -1484,77 +1232,26 @@ export function mountSplatTrainerPage(
     if (phase === "refused") renderRefusal(s);
     else refusalBuiltFor = null;
 
-    if (sheetOn) {
-      const sheetKey = `${s.recording?.id ?? ""}:${s.windows.length}`;
-      if (sheetBuiltFor !== sheetKey) {
-        sheetBuiltFor = sheetKey;
-        buildSheet(s);
-      }
-      for (const w of s.windows) {
-        const el = printOf(w.id);
-        if (el !== null) renderPrint(s, el, w);
-      }
-    } else if (sheetBuiltFor !== null) {
-      sheetBuiltFor = null;
-      els.sheet.textContent = "";
-      drawn.clear();
-    }
+    if (sheetOn) renderWay(s);
+    // The picture is at the top; the button that began this may not be.
+    const now = `${phase} ${String(s.sharpen.current !== null)} ${String(mustChoose(s))}`;
+    if (scene !== "" && scene !== now && modal === null)
+      (app as Partial<HTMLElement>).scrollIntoView?.({ block: "start" });
+    scene = now;
+    if (halted) renderHalt(s);
+    if (els.result.hidden) drawn.delete("picture");
+    else renderResult(s);
+    renderBar(s);
+    setText(els.heard, heardText(s));
 
-    renderNext(s);
-
-    const bar = barText(s);
-    els.bar.hidden = bar === null;
-    if (bar !== null) {
-      setText(els.barLine, bar[0]);
-      setText(els.barSub, bar[1]);
-      renderStrip(s);
-    }
-    const open = phase === "done" ? undecidedWindows(s) : [];
-    const firstOpen = open[0];
-    els.showBtn.hidden = firstOpen === undefined;
-    setText(
-      els.showBtn,
-      firstOpen === undefined ? "" : `Show stretch ${stretchNo(firstOpen)}`,
-    );
-    const sharpening = s.sharpen.current !== null;
-    els.stopBtn.hidden =
-      !sharpening && (phase !== "training" || s.current === null);
-    els.continueBtn.hidden = phase !== "stopped";
-    els.saveBtn.hidden = !(
-      (phase === "done" || phase === "stopped") &&
-      windowsInFile(s).length > 0
-    );
-    const walk =
-      phase === "done" &&
-      s.save.status === "saved" &&
-      windowsInFile(s).some((w) => keptTables(w).splats.has(w.id));
-    showLook(els.lookLink, walk ? null : undefined);
-    els.compareBtn.hidden =
-      phase !== "done" || sharpening || undecidedVersions(s).length === 0;
-    els.saveBtn.classList.toggle(
-      "btn--accent",
-      phase === "done" &&
-        s.save.status !== "saved" &&
-        !sharpening &&
-        els.compareBtn.hidden,
-    );
-    setText(
-      els.saveBtn,
-      phase === "stopped"
-        ? "Save the finished ones"
-        : s.save.status === "saved"
-          ? "Save again"
-          : "Save",
-    );
-
-    if (modal?.kind === "stop") renderStopModal(s);
-    else if (modal?.kind === "stopSharper") renderStopSharperModal(s);
-    else if (modal?.kind === "save") {
+    if (modal === "stop") renderStopModal(s);
+    else if (modal === "stopSharper") renderStopSharperModal(s);
+    else if (modal === "again") renderAgainModal(s);
+    else if (modal === "save") {
       if (s.save.status === "saved") closeModal();
       else renderSaveModal(s);
-    } else if (modal?.kind === "loupe") renderLoupe(s, modal.id);
-    else if (modal?.kind === "sharper") renderSharper(s, modal.off);
-    else if (modal?.kind === "compare") renderCompare(s, modal.id);
+    } else if (modal === "loupe") renderLoupe(s);
+    else if (modal === "compare") renderCompare(s);
     settleFocus();
   }
 
@@ -1597,60 +1294,39 @@ export function mountSplatTrainerPage(
   on(els.otherBtn, "click", () => store.dispatch(A.anotherRecordingChosen()));
   on(els.gpuRecheck, "click", () => store.dispatch(A.recheckRequested()));
   on(els.gpuAnyway, "click", () => store.dispatch(A.integratedAccepted()));
-  on(els.sharperBtn, "click", () => openSharper(null));
-  on(els.compareBtn, "click", () => {
-    const [w] = undecidedVersions(store.getState());
-    if (w !== undefined) openModal({ kind: "compare", id: w.id });
+  on(els.sharperBtn, "click", () => store.dispatch(A.sharperAsked()));
+  for (const b of [els.compareBtn, els.compareAgainBtn])
+    on(b, "click", () => openModal("compare"));
+  for (const b of [els.missingBtn, els.retryBtn])
+    on(b, "click", () => store.dispatch(A.missingAsked()));
+  on(els.haltOther, "click", () => store.dispatch(A.anotherRecordingChosen()));
+  on(els.againBtn, "click", () => {
+    store.dispatch(A.trainAgainAsked());
+    if (store.getState().askAgain) openModal("again");
+  });
+  on(els.lookLink, "click", () => store.dispatch(A.lookedAt()));
+  on(els.lookBtn, "click", () => {
+    store.dispatch(A.lookedAt());
+    openModal("loupe");
   });
   on(els.stopBtn, "click", () => {
     if (store.getState().sharpen.current !== null) {
-      openModal({ kind: "stopSharper" });
+      openModal("stopSharper");
       return;
     }
     store.dispatch(A.stopAsked());
-    if (store.getState().stopDialog !== null) openModal({ kind: "stop" });
+    if (store.getState().stopDialog !== null) openModal("stop");
   });
   on(els.continueBtn, "click", () => store.dispatch(A.continued()));
-  on(els.saveBtn, "click", () => {
+  const openSave = (): void => {
     // A running save is never reset; its dialog is already open.
     if (store.getState().save.status === "saving") return;
     store.dispatch(A.saveCancelled());
-    openModal({ kind: "save" });
-  });
-  on(els.showBtn, "click", () => {
-    const w = undecidedWindows(store.getState())[0];
-    const el = w === undefined ? null : printOf(w.id);
-    if (el === null) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.dataset.flash = "true";
-    el.querySelector<HTMLElement>(".print-frame")?.focus({
-      preventScroll: true,
-    });
-    const t = env.win.setTimeout(() => {
-      delete el.dataset.flash;
-      flashTimers.delete(t);
-    }, 2000);
-    flashTimers.add(t);
-  });
-  on(els.sheet, "click", (e) => {
-    const target = e.target as Element;
-    const act = target.closest<HTMLElement>("[data-act]");
-    if (
-      act !== null &&
-      act.dataset.act !== undefined &&
-      act.dataset.id !== undefined
-    ) {
-      onAction(act.dataset.act, act.dataset.id);
-      return;
-    }
-    const frame = target.closest(".print-frame");
-    const id = frame?.closest<HTMLElement>(".print")?.dataset.id;
-    const w =
-      id === undefined
-        ? undefined
-        : store.getState().windows.find((x) => x.id === id);
-    if (w !== undefined && showable(w)) openModal({ kind: "loupe", id: w.id });
-  });
+    openModal("save");
+  };
+  for (const b of [els.saveBtn, els.saveFirstBtn, els.haltSave])
+    on(b, "click", openSave);
+  on(els.frame, "click", () => openModal("loupe"));
   on(els.refusalActions, "click", (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>(
       "[data-refusal]",
@@ -1683,6 +1359,10 @@ export function mountSplatTrainerPage(
       hideModal();
       store.dispatch(A.sharperStopped());
       render();
+    } else if (act === "again") {
+      hideModal();
+      store.dispatch(A.trainAgainConfirmed());
+      render();
     } else if (act === "save") {
       // The save dialog is asked for here, in the click, before any await.
       const pick = pickSaveFile(
@@ -1691,30 +1371,12 @@ export function mountSplatTrainerPage(
         ZIP_FILE_TYPE,
       );
       void controller.save(pick);
-    } else if ((act === "prev" || act === "next") && modal?.kind === "loupe") {
-      const w = loupeNeighbour(s, modal.id, act === "prev" ? -1 : 1);
-      if (w !== undefined) openModal({ kind: "loupe", id: w.id });
-    } else if (act === "sharpen" && modal?.kind === "sharper") {
-      const { off } = modal;
-      const ids = sharpenable(s).map((w) => w.id);
+    } else if (act === "keepFirst" || act === "keepSharper") {
+      const version = act === "keepSharper" ? "sharper" : "first";
       hideModal();
-      store.dispatch(A.sharperAsked({ ids: ids.filter((id) => !off.has(id)) }));
+      store.dispatch(A.versionChosen({ version }));
       render();
-    } else if (
-      (act === "keepFirst" || act === "keepSharper") &&
-      modal?.kind === "compare"
-    ) {
-      choose(modal.id, act === "keepSharper" ? "sharper" : "first");
-    } else if (b.dataset.id !== undefined) {
-      onAction(act, b.dataset.id);
     }
-  });
-  on(els.modal, "change", (e) => {
-    const box = e.target;
-    if (modal?.kind !== "sharper" || !(box instanceof HTMLInputElement)) return;
-    if (box.checked) modal.off.delete(box.value);
-    else modal.off.add(box.value);
-    render();
   });
   on(els.veil, "click", (e) => {
     if (e.target === els.veil) closeModal();
@@ -1737,7 +1399,6 @@ export function mountSplatTrainerPage(
       unsubscribe();
       env.win.removeEventListener("beforeunload", askBeforeLeaving);
       for (const off of disposers) off();
-      for (const t of flashTimers) env.win.clearTimeout(t);
       root.textContent = "";
       root.classList.remove(PAGE_CLASS);
     },
