@@ -279,6 +279,52 @@ test.describe('exact photo positions after a recording', () => {
     await expect(next.locator('#unfinished-sheet')).toContainText(ZIP);
   });
 
+  // Why: the next start knows only that the browser still holds the recording.
+  // It has to find the longer zip complete, and may free its copy only then.
+  test('a page that dies right after the write is settled at the next start by looking at the zip', async ({
+    context,
+  }) => {
+    const page = await open(context, '/?positions=exact');
+    await record(page);
+    await pieceAsked(page, 1);
+    const before = await entriesOf(await fileBytes(page));
+    // The write ends, and the page never hears of it.
+    await page.evaluate((name) => {
+      const real = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = async function (options) {
+        const writable = await real.call(this, options);
+        if (this.name !== name) return writable;
+        const close = writable.close.bind(writable);
+        writable.close = async () => {
+          await close();
+          window.written = true;
+          return new Promise(() => {});
+        };
+        return writable;
+      };
+    }, ZIP);
+    await page.evaluate(() => window.answerPiece());
+    await pieceAsked(page, 2);
+    await page.locator('#btn-skip-positions').click();
+    await page.waitForFunction(() => window.written === true);
+    await kill(context, page);
+
+    const next = await open(context, '/?positions=exact');
+    const after = await entriesOf(await fileBytes(next));
+    expect([...after.keys()]).toEqual([...before.keys(), ADDED]);
+    const sheet = next.locator('#unfinished-sheet');
+    await expect(sheet).toContainText(ZIP);
+    expect(await browserCopies(next)).toBe(1);
+    await next.evaluate((name) => {
+      window.showOpenFilePicker = async () => [
+        await (await navigator.storage.getDirectory()).getFileHandle(name),
+      ];
+    }, ZIP);
+    await sheet.getByRole('button', { name: /Pick zip files/ }).click();
+    await expect.poll(() => browserCopies(next)).toBe(0);
+    expect((await entriesOf(await fileBytes(next))).size).toBe(after.size);
+  });
+
   // Why: an ordinary visit must not get any of it.
   test('without the key nothing is calculated and the browser copy goes at once', async ({
     context,

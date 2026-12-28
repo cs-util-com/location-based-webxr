@@ -51,4 +51,4 @@ skipButton.onclick = job.skip;
 ## Tests
 
 - `photo-positions-job.test.ts`, on a walk's zip in a fake file with fake workers: the write and its order, one worker at a time, skip, unusable pieces, each way to release without a write, each way to keep the copy, and no end during the write.
-- `playwright-tests/photo-positions.spec.js`, in a real browser with a stand-in for the calculation: a whole recording with every old entry compared, a page that dies or is left in the calculation, and one that dies in the write.
+- `playwright-tests/photo-positions.spec.js`, in a real browser with a stand-in for the calculation: a whole recording with every old entry compared, a page that dies or is left in the calculation, one that dies in the write, one that dies right after it and is settled at the next start by looking at the zip, and a new recording in the middle.
