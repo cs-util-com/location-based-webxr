@@ -84,8 +84,8 @@ async function record(page) {
 const pieceAsked = (page, n) =>
   page.waitForFunction((count) => window.piecesAsked === count, n);
 
-/** The chosen file's bytes. */
-async function fileBytes(page) {
+/** The bytes of the chosen file, or of `file` beside it. */
+async function fileBytes(page, file = ZIP) {
   const text = await page.evaluate(async (name) => {
     const root = await navigator.storage.getDirectory();
     const file = await (await root.getFileHandle(name)).getFile();
@@ -95,7 +95,7 @@ async function fileBytes(page) {
       out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     }
     return btoa(out);
-  }, ZIP);
+  }, file);
   return Buffer.from(text, 'base64');
 }
 
@@ -112,20 +112,26 @@ async function entriesOf(bytes) {
   return out;
 }
 
-/** How many recordings the browser itself still holds. */
-const browserCopies = (page) =>
+/** What the browser itself still holds of recordings: their folders, and the
+ *  files beside them. */
+const browserLeftovers = (page) =>
   page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const app = await root.getDirectoryHandle('gps-plus-slam');
     const scenarios = await app.getDirectoryHandle('scenarios');
-    let count = 0;
+    const names = [];
     for await (const scenario of scenarios.values()) {
       for await (const name of scenario.keys()) {
-        if (name.startsWith('recording-')) count += 1;
+        if (name.startsWith('recording-')) names.push(name);
       }
     }
-    return count;
+    return names;
   });
+
+/** How many recordings the browser itself still holds. */
+const browserCopies = async (page) =>
+  (await browserLeftovers(page)).filter((name) => !name.endsWith('.zip-only'))
+    .length;
 
 /** Ends the page's process, as a phone does that needs the memory. */
 async function kill(context, page) {
@@ -324,6 +330,80 @@ test.describe('exact photo positions after a recording', () => {
     await expect.poll(() => browserCopies(next)).toBe(0);
     expect((await entriesOf(await fileBytes(next))).size).toBe(after.size);
   });
+
+  // Why: on Android the browser puts a written file in place by copying it over
+  // the old one, so a page that dies then leaves half of a zip, or an empty
+  // file. The recording has to come back whole from the browser: what the
+  // recording's folder holds, and what only the zip had.
+  for (const [what, part] of [
+    ['half of the zip', 0.5],
+    ['an empty file', 0],
+  ]) {
+    test(`a page that dies while the write is put in place leaves ${what}, and the recording comes back whole`, async ({
+      context,
+    }) => {
+      const page = await open(context, '/?positions=exact');
+      await record(page);
+      await pieceAsked(page, 1);
+      const before = await entriesOf(await fileBytes(page));
+      // Only the zip has these.
+      expect([...before.keys()]).toEqual(
+        expect.arrayContaining(['diagnostics/logs.txt'])
+      );
+      await page.evaluate(
+        ({ name, part }) => {
+          const real = FileSystemFileHandle.prototype.createWritable;
+          FileSystemFileHandle.prototype.createWritable = async function (
+            options
+          ) {
+            const writable = await real.call(this, options);
+            if (this.name !== name) return writable;
+            writable.close = async () => {
+              await writable.abort();
+              const old = await this.getFile();
+              const left = await old
+                .slice(0, Math.floor(old.size * part))
+                .arrayBuffer();
+              const over = await real.call(this);
+              await over.write(left);
+              await over.close();
+              window.brokenOff = true;
+              return new Promise(() => {});
+            };
+            return writable;
+          };
+        },
+        { name: ZIP, part }
+      );
+      await page.evaluate(() => window.answerPiece());
+      await pieceAsked(page, 2);
+      await page.locator('#btn-skip-positions').click();
+      await page.waitForFunction(() => window.brokenOff === true);
+      await kill(context, page);
+
+      const next = await open(context, '/?positions=exact');
+      await expect(entriesOf(await fileBytes(next))).rejects.toThrow();
+      const sheet = next.locator('#unfinished-sheet');
+      await expect(sheet).toContainText(ZIP);
+      const NEW = 'walk-again.zip';
+      await next.evaluate((name) => {
+        window.showSaveFilePicker = async () =>
+          (await navigator.storage.getDirectory()).getFileHandle(name, {
+            create: true,
+          });
+      }, NEW);
+      await sheet.getByRole('button', { name: /new complete file/ }).click();
+      await expect.poll(() => browserCopies(next)).toBe(0);
+
+      const after = await entriesOf(await fileBytes(next, NEW));
+      expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
+      for (const [name, bytes] of before) {
+        expect(after.get(name).equals(bytes), name).toBe(true);
+      }
+      // Nothing of the recording stays in the browser.
+      expect(await browserLeftovers(next)).toEqual([]);
+    });
+  }
 
   // Why: an ordinary visit must not get any of it.
   test('without the key nothing is calculated and the browser copy goes at once', async ({
