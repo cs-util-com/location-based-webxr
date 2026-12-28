@@ -55,6 +55,7 @@ import {
   isUsableAlignment,
   type AlignmentMoment,
 } from "gps-plus-slam-app-framework/state/alignment-maturity";
+import { CAPTURE_ACTION } from "gps-plus-slam-app-framework/ar/walk-captures";
 import { createGpsExtentTracker } from "gps-plus-slam-app-framework/state/gps-extent-tracker";
 
 type Vec3 = readonly [number, number, number];
@@ -551,9 +552,6 @@ export interface CapturePickTracker {
    */
   fitEpochOf(matrix: readonly number[]): number | undefined;
 }
-
-/** The recorder's photo action: what a capture of this era is. */
-export const CAPTURE_ACTION = "gpsData/add2dImage";
 
 function captureImageFile(payload: unknown): string | undefined {
   if (typeof payload !== "object" || payload === null) return undefined;

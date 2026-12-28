@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater: six figures that move by a guessed skeleton</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../theater-new-play/style.css" />
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <style>
+      body { display: block; }
+      canvas { display: block; width: 100%; height: 100%; }
+      p { position: fixed; inset: auto 0 0; padding: 10px; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <p class="dim">Building six figures.</p>
+    <script type="module">
+      import { BUILT_IN, builtIn, drawn, pixelsOf } from "./figures.js";
+      import { guessSkeleton } from "./guess.js";
+      import { createStage } from "./stage.js";
+
+      const [canvas, line] = [document.querySelector("canvas"), document.querySelector("p")];
+      const looks = [...BUILT_IN.map(({ id }) => builtIn(id)), ...["robot", "lady", "plain"].map(drawn)];
+      window.stage = createStage(canvas, (ms) => (line.textContent = `${looks.length} figures, ${ms.toFixed(1)} ms per frame`));
+      window.stage.show(looks.map((look) => ({ look, skeleton: guessSkeleton(pixelsOf(look.pictures.idle), look.layout, look.neckSeen) })));
+    </script>
+  </body>
+</html>

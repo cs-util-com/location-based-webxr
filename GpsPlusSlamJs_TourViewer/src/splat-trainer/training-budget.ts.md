@@ -65,7 +65,7 @@ maxBufferSize * k) * photoMemoryShare` with `k = bytesPerPixel / gpuBytesPerPixe
   caps the long side at 1600 px and floors it at 320 px; this module's
   floor is `minShortSidePx` on the short side.
 - Positive-number checks use the shared `requirePositive`
-  (`splat-math.ts`).
+  (the framework's `utils/spacing`).
 
 ## Examples
 

@@ -16,6 +16,7 @@ import { TOUR_TIMING_FOLDER } from "gps-plus-slam-app-framework/ar/tour-timing";
 import { signedManifestFilesOf } from "gps-plus-slam-app-framework/ar/tour-signed-manifest";
 import {
   LEGACY_SESSION_IMAGES_DIR,
+  PHOTO_POSITIONS_DIR,
   SESSION_IMAGES_DIR,
 } from "gps-plus-slam-app-framework/storage/file-system-utils";
 import { isActionEntryName } from "gps-plus-slam-app-framework/storage/zip-reader";
@@ -135,10 +136,14 @@ export function recordingFoldersOf(
  * The folders the Recorder's zip contributors add beside the recording:
  * the COLMAP export (`sparse/`: the occupancy point cloud and every frame's
  * camera pose) and the reference points (`refPoints/`: timestamped GPS
- * points). Both are the scan. `recorder-walk-folders.test.ts` reads the
- * Recorder's contributors and fails when one is added without a decision.
+ * points), and the photo positions calculated after the recording
+ * (`photo-positions/`: where every photo was taken). All are the scan.
+ * `recorder-walk-folders.test.ts` reads the Recorder's contributors and
+ * fails when one is added without a decision.
  */
-const RECORDER_SCAN_FOLDER = /(^|\/)(sparse|refPoints)\//;
+const RECORDER_SCAN_FOLDER = new RegExp(
+  `(^|/)(sparse|refPoints|${PHOTO_POSITIONS_DIR})/`,
+);
 
 /** An entry a recording writes: its `session.json`, its action stream
  *  (by `isActionEntryName`, the parser's rule),

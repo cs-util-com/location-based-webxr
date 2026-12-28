@@ -10,7 +10,7 @@ import {
   type OwnershipCamera,
 } from "../../splat-trainer/splat-ownership.js";
 import { TRAINER_DEFAULTS } from "../../splat-trainer/trainer-defaults.js";
-import { planWindows } from "../../splat-trainer/walk-windows.js";
+import { planWindows } from "gps-plus-slam-app-framework/ar/walk-windows";
 import {
   EYE_HEIGHT_M,
   LOOP_RADIUS_M,

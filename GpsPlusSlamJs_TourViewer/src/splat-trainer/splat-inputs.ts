@@ -15,10 +15,13 @@ import { createDepthUnprojector } from "gps-plus-slam-app-framework/ar/depth-unp
 import { rotateVectorByQuaternion } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { DepthSample } from "gps-plus-slam-app-framework/state";
 import type { PinholeIntrinsics } from "gps-plus-slam-app-framework/utils/pinhole-from-projection";
+import {
+  evenlySpaced,
+  requirePositive,
+} from "gps-plus-slam-app-framework/utils/spacing";
 
 import type { SplatInputs } from "./recording-reader.js";
 import type { SeedPoint, SplatCameraEntry } from "./splat-js.js";
-import { evenlySpaced, requirePositive } from "./splat-math.js";
 import type { TrainerSettings } from "./trainer-defaults.js";
 import { iterationBudget } from "./training-budget.js";
 import type { PlannedWindow } from "./window-plan.js";

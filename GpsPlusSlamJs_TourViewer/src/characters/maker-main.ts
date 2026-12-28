@@ -18,7 +18,7 @@ import {
   exchangeFileName,
   isCharacterFile,
 } from "./character-exchange.js";
-import { createImportFlow } from "./character-import.js";
+import { createImportFlow, IMPORT_MAX_BYTES } from "./character-import.js";
 import {
   type CharacterLibrary,
   createCharacterLibrary,
@@ -789,11 +789,6 @@ async function runImport(blob: Blob): Promise<void> {
   const states: Partial<Record<string, PhaseState>> = {};
   renderPhases(states);
   render();
-  // A character's own file is whole: the image AI cannot help with it.
-  const isFinished = await blob.arrayBuffer().then(
-    (bytes) => isCharacterFile(new Uint8Array(bytes)),
-    () => false,
-  );
   try {
     const r = await cutClient.cut(
       blob,
@@ -814,6 +809,14 @@ async function runImport(blob: Blob): Promise<void> {
       makerStore.dispatch(A.cutAborted());
       return;
     }
+    // A character's own file is whole: the image AI cannot help with it.
+    // Read only now, so that a picture that is cut costs no second read.
+    const isFinished =
+      blob.size <= IMPORT_MAX_BYTES &&
+      (await blob.arrayBuffer().then(
+        (bytes) => isCharacterFile(new Uint8Array(bytes)),
+        () => false,
+      ));
     const known = e instanceof CutFailed;
     makerStore.dispatch(
       A.cutFailed(known ? e.message : "Something went wrong"),

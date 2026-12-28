@@ -4,7 +4,7 @@
 
 The splat trainer page's view of the walk's windows. It does no planning:
 the windows - which frames each one trains on and is scored on - come
-unchanged from `planWindows` (`walk-windows.ts`) with `TRAINER_DEFAULTS`
+unchanged from `planWindows` (the framework's `ar/walk-windows`) with `TRAINER_DEFAULTS`
 (`trainer-defaults.ts`). This module numbers them as stretches and
 measures the walked metres the page prints under each print.
 

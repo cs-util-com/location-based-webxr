@@ -84,6 +84,9 @@
         "src/ar/targets/nearby-position.ts",
         "src/ar/targets/tracker-capture-gate.ts",
         "src/ar/photo-poses-worker.ts",
+        "src/ar/photo-positions-file.ts",
+        "src/ar/walk-captures.ts",
+        "src/ar/walk-window-settings.ts",
         "config/eslint.config.mjs"
       ],
       "project": ["src/**/*.ts"],
@@ -236,6 +239,7 @@
         "src/checks/splat-scene/splat-scene.ts",
         "src/checks/splat-view/splat-view-check.ts",
         "src/checks/theater-puppet/puppet-page.ts",
+        "src/checks/theater-skeleton/skeleton-page.ts",
         "config/stylelint.config.mjs",
         "playwright-tests/**/*.{js,ts}",
         "config/eslint.config.mjs"
