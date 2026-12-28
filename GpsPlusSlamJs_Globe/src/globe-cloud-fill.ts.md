@@ -11,7 +11,6 @@
     RangeError for a height that is not finite or a share under 0.
   - `cloudDip(sunUp)` - how much longer the deck has the sun than the ground,
     a sine: 0.03 at a low sun (a deck 3 km up).
-  - `CLOUD_FILL` - the constants.
   - `GLOBE_CLOUD_FILL_GLSL` - the twins `globeCloudFill` and `globeCloudDip`,
     with the chunks of `sky-level.ts` and `globe-sun-air.ts` they use.
 - Invariants & assumptions:

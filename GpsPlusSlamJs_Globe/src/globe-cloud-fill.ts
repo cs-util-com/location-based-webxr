@@ -13,7 +13,7 @@ import { lowSunShare, SUN_AIR_GLSL } from "./globe-sun-air.js";
 import { GLOBE_SURFACE_TUNING } from "./globe-surface-material.js";
 import { SKY_FILL, SKY_LEVEL_GLSL, skyLevel } from "./sky-level.js";
 
-export const CLOUD_FILL = Object.freeze({
+const CLOUD_FILL = Object.freeze({
   /**
    * The clouds' white: twice what bright open land (0.3) gives back. An
    * underside at rest keeps 0.58 of it (`cloudSoftLit`), as much as that land.
