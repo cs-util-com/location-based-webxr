@@ -444,14 +444,17 @@ async function collectRebuildEntries(
  *  (`refPoints/` included) write from the newest data in the browser, which
  *  may hold observations the zip's last sync missed; when such an entry
  *  changed size the append falls back to the rebuild, which costs space but
- *  keeps the newer data. */
+ *  keeps the newer data. A model from `zipOnly` is never skipped: it is the
+ *  zip's own, and the one in the zip may be damaged since. */
 function filterContributorsForExistingZip(
-  contributors: readonly ZipExportContributor[],
+  { contributors, zipOnly = [] }: CompleteZipRequest,
   existingPaths: Iterable<string>
 ): readonly ZipExportContributor[] {
   for (const path of existingPaths) {
     if (path.startsWith('sparse/')) {
-      return contributors.filter((c) => c.subdir !== 'sparse');
+      return contributors.filter(
+        (c) => c.subdir !== 'sparse' || zipOnly.includes(c)
+      );
     }
   }
   return contributors;
@@ -507,7 +510,7 @@ async function tryAppendZip(
     return null;
   }
   const contributors = filterContributorsForExistingZip(
-    request.contributors,
+    request,
     dir.entries.keys()
   );
   const rebuildEntries = await collectRebuildEntries(
@@ -570,7 +573,7 @@ async function writeZip(
     (entries) => {
       const files = entries.filter(isFileEntry);
       const contributors = filterContributorsForExistingZip(
-        request.contributors,
+        request,
         files.map(entryPath)
       );
       return streamSessionZipToFile(request.sessionHandle, handle, {

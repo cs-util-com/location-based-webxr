@@ -417,6 +417,40 @@ describe('completeZip', () => {
     }
   );
 
+  // Why this test matters: the damaged byte can lie in the point model. Taken
+  // from the old zip each time, the new file is refused as different each
+  // time, and the browser copy could never go.
+  it('takes the point model that was kept, not the one of the old zip', async () => {
+    const session = await sessionFolder();
+    const old = await zipOf({
+      'actions/000001.json': OWN_FIRST,
+      'sparse/a.txt': 'damaged',
+    });
+    const fresh = pickedFile(null);
+    const kept = {
+      subdir: 'sparse',
+      contribute: async (
+        addFile: (path: string, blob: Blob) => Promise<void>
+      ) => {
+        await addFile('a.txt', new Blob(['correct']));
+        return 1;
+      },
+    };
+    const outcome = await completeZip(
+      'new-file',
+      request(session, {
+        storedHandle: pickedFile(old).handle,
+        zipOnly: [kept],
+        win: { showSaveFilePicker: () => Promise.resolve(fresh.handle) },
+      })
+    );
+    expect(outcome).toMatchObject({ kind: 'written', verified: true });
+    const entries = await entriesOf(
+      fresh.parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0)
+    );
+    expect(entries.get('sparse/a.txt')).toBe('correct');
+  });
+
   // Why this test matters: a zip copied off the phone and deleted leaves a
   // kept handle that fails with NotFoundError on every try; the user must
   // reach the picker instead of a failure that repeats forever.
