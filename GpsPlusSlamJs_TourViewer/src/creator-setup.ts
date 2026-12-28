@@ -1072,7 +1072,15 @@ export function wireCreatorSetup(deps: {
 
   /** Placing a pin or a photo in AR (`creator-placement.ts`). */
   const placement = wireCreatorPlacement({
-    objectSelected: () => selectedInAr() !== null,
+    // A station's sheet can be long on its way, with no card to close it
+    // by: placing goes on until it is there.
+    objectSelected: () =>
+      selectedInAr() !== null &&
+      selectCreatorStationSheet(ctx.store.getState())?.sheet !== "opening",
+    pinFormOpened: () => {
+      const about = selectCreatorStationSheet(ctx.store.getState());
+      if (about?.sheet === "opening") arEdit?.close();
+    },
     ctx,
     arStore,
     arController,

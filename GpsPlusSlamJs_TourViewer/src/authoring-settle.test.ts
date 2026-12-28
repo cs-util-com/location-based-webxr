@@ -10368,8 +10368,12 @@ describe(
       edit.click();
       a.setup.tickStations();
       expect(edit).toMatchObject({ textContent: "Opening…", disabled: true });
+      // Its code can take long on a weak signal: placing goes on meanwhile.
+      expect(a.dom.pinButton.hidden).toBe(false);
+      expect(a.dom.photoButton.hidden).toBe(false);
       await flush();
       expect(sheetOf(a)).toBe("open");
+      expect(a.dom.pinButton.hidden).toBe(true);
       const station = a.ctx.tourDocument.state().stations[0]!.id;
       expect(a.ctx.store.getState().creatorSelection.selected).toBe(
         `station:${station}`,
@@ -10378,6 +10382,23 @@ describe(
       a.setup.tickStations();
       expect(edit).toMatchObject({ disabled: false });
       expect(a.dom.pinButton.hidden).toBe(false);
+    });
+
+    it("does not open over a pin's form that was opened meanwhile", async () => {
+      // Why this test matters: the station's sheet can come many seconds
+      // after its tap. By then the creator types a pin, and the sheet would
+      // take the form away in mid word.
+      const { a } = await withOpenSheet(() => undefined);
+      a.ctx.store.dispatch(creatorSelectionActions.selected({ id: null }));
+      a.seams.getArPose = () => ({ position: { x: 0, y: 0, z: 0 } });
+      a.setup.tickStations();
+      a.stationLine.edit.click();
+      expect(sheetOf(a)).toBe("opening");
+      a.dom.pinButton.click();
+      expect(sheetOf(a)).toBe("closed");
+      await flush();
+      expect(sheetOf(a)).toBe("closed");
+      expect(a.dom.pinLabel.hidden).toBe(false);
     });
 
     // Why: Edit is tapped outdoors, often without a connection, and works
