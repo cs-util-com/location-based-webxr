@@ -15,22 +15,29 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const workflow = parse(readFileSync(join(ROOT, '.github/workflows/deploy-site.yml'), 'utf8'));
 const { steps, ...job } = workflow.jobs.deploy;
 const SECRET = '${{ secrets.CLOUDFLARE_API_TOKEN }}';
+const indexOf = (name) => {
+  const found = steps.flatMap((step, index) => (step.name === name ? [index] : []));
+  expect(found, `steps called "${name}"`).toHaveLength(1);
+  return found[0];
+};
+const SWITCH_FIRST = "env.SWITCH_FIRST == 'true'";
+const CHECK_FIRST = "env.CHECK_FIRST == 'true'";
 const holdsToken = (step) => JSON.stringify(step).includes('secrets.CLOUDFLARE_API_TOKEN');
 
 describe('deploy-site.yml', () => {
   it('starts by hand only, one run at a time, with read access', () => {
+    // Why: a push or a schedule would deploy unasked, and two runs at a time
+    // would switch the site under each other's check.
     expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
     expect(workflow.concurrency).toEqual({ group: 'deploy-site', 'cancel-in-progress': false });
     expect(workflow.permissions).toEqual({ contents: 'read' });
   });
 
   it('gives the token to wrangler steps alone', () => {
+    // Why: an install script or a page under test that can read the token can
+    // replace the site.
     const withToken = steps.filter(holdsToken);
-    expect(withToken.map((step) => step.name)).toEqual([
-      'Read what is live',
-      'Upload',
-      'Go live',
-    ]);
+    expect(withToken.map((step) => step.name)).toEqual(['Read what is live', 'Upload', 'Go live']);
     for (const { name, run, env } of withToken) {
       expect(env.CLOUDFLARE_API_TOKEN, name).toBe(SECRET);
       expect(run, name).toContain('node_modules/.bin/wrangler ');
@@ -40,6 +47,7 @@ describe('deploy-site.yml', () => {
   });
 
   it('knows outside those steps only whether the token exists', () => {
+    // Why: a job-wide token would reach every step the test above keeps it from.
     const rest = JSON.stringify([workflow.env ?? {}, job]);
     expect(rest.replaceAll("secrets.CLOUDFLARE_API_TOKEN != ''", '')).not.toContain('secrets.');
   });
@@ -52,14 +60,120 @@ describe('deploy-site.yml', () => {
   });
 
   it('does nothing without the token: every step but the first two asks for it', () => {
+    // Why: a fork has no token, and its run should say so instead of failing.
     for (const step of steps.slice(2)) {
-      expect(step.if, step.name ?? step.uses).toMatch(/env\.(HAS_TOKEN|BUILD|GO_LIVE) == 'true'|steps\.switch/);
+      expect(step.if, step.name ?? step.uses).toMatch(
+        /env\.(HAS_TOKEN|BUILD|GO_LIVE|SWITCH_FIRST|CHECK_FIRST) == 'true'|steps\.switch/,
+      );
     }
   });
 
   it('pins every action to a commit', () => {
+    // Why: a moved tag would run a stranger's code in the job of the token.
     for (const { uses } of steps.filter((step) => step.uses)) {
       expect(uses).toMatch(/@[0-9a-f]{40}$/);
     }
+  });
+
+  it('tells a rollback that goes live from every run that checks first', () => {
+    // Why: the order of the steps below hangs on these two flags alone.
+    expect(job.env.SWITCH_FIRST).toBe(
+      "${{ secrets.CLOUDFLARE_API_TOKEN != '' && inputs.version != '' && inputs.go_live }}",
+    );
+    expect(job.env.CHECK_FIRST).toBe(
+      "${{ secrets.CLOUDFLARE_API_TOKEN != '' && (inputs.version == '' || !inputs.go_live) }}",
+    );
+  });
+
+  it('needs only the checkout and wrangler before a rollback switches', () => {
+    // Why: a rollback runs while the site is broken. A browser download that
+    // hangs or fails must not stand between the call and the switch.
+    const before = steps
+      .slice(0, indexOf('Go live'))
+      .filter((step) => !/env\.(BUILD|CHECK_FIRST) == 'true'$/.test(step.if ?? ''));
+    expect(before.map((step) => step.name ?? step.uses.split('@')[0])).toEqual([
+      'Check the call',
+      'Skip without the API token',
+      'actions/checkout',
+      'pnpm/action-setup',
+      'actions/setup-node',
+      'Install wrangler',
+      'Read what is live',
+      'Name the version',
+    ]);
+    const wrangler = steps[indexOf('Install wrangler')];
+    expect(wrangler.if).toBe(SWITCH_FIRST);
+    const node = steps.find((step) => step.uses?.startsWith('actions/setup-node@'));
+    expect(node.with.cache).toBe("${{ inputs.version == '' && 'pnpm' || '' }}");
+    // The workspace root alone: no app, no browser.
+    expect(wrangler.run).toBe('pnpm install --frozen-lockfile --filter .');
+  });
+
+  it('gives a rollback what its check needs after the switch', () => {
+    // Why: without this the live check of every rollback would be red.
+    const [goLive, install, browser, live] = [
+      'Go live',
+      'Install dependencies after the switch',
+      'Install the browser after the switch',
+      'Check the live site',
+    ].map(indexOf);
+    expect([goLive, install, browser, live]).toEqual([goLive, goLive + 1, goLive + 2, goLive + 3]);
+    for (const [after, first] of [
+      [install, 'Install dependencies'],
+      [browser, 'Install the browser'],
+    ]) {
+      expect(steps[after].if).toBe(SWITCH_FIRST);
+      expect(steps[after].run).toBe(steps[indexOf(first)].run);
+      expect(steps[after]['working-directory']).toBe(steps[indexOf(first)]['working-directory']);
+    }
+  });
+
+  it('builds, uploads and checks the preview before a build goes live', () => {
+    // Why: a build that switches before its check puts an unproven site online.
+    const order = [
+      'Install dependencies',
+      'Install the browser',
+      'Build',
+      'Upload',
+      'Check the preview',
+      'Go live',
+      'Check the live site',
+    ].map(indexOf);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    for (const name of ['Install dependencies', 'Install the browser', 'Check the preview']) {
+      expect(steps[indexOf(name)].if, name).toBe(CHECK_FIRST);
+      expect(steps[indexOf(name)], name).not.toHaveProperty('continue-on-error');
+    }
+  });
+
+  it('asks the preview and the live site for the files of a build', () => {
+    // Why: a rollback has no build folder; a build without this argument would
+    // miss a file that a page loads only later.
+    expect(job.env.BUILT_SITE).toBe("${{ inputs.version == '' && 'dist-site' || '' }}");
+    for (const name of ['Check the preview', 'Check the live site']) {
+      expect(steps[indexOf(name)].run, name).toMatch(
+        /node scripts\/check-site\.mjs "\$(PREVIEW|SITE)" \$\{BUILT_SITE:\+"\$BUILT_SITE"\}\s*$/,
+      );
+    }
+  });
+
+  it('says how to go back when a run fails or is cut off after the switch', () => {
+    // Why: a cancelled or timed-out run leaves the new version live unchecked,
+    // and a rollback started meanwhile waits behind a run that hangs.
+    const hint = steps[indexOf('Say how to go back')];
+    expect(hint.if).toBe(
+      "(failure() || cancelled()) && steps.switch.outcome != 'skipped' && steps.switch.outcome != ''",
+    );
+    expect(hint.run).toMatch(/gh run cancel.*gh workflow run deploy-site\.yml -f version=/s);
+  });
+
+  it('limits every step, and the job above the sum of them', () => {
+    // Why: at the job's limit the runner cuts off whatever runs, the way back
+    // included; a step's own limit leaves the steps after it their time.
+    for (const step of steps) {
+      expect(step['timeout-minutes'], step.name ?? step.uses).toBeGreaterThan(0);
+    }
+    const sum = steps.reduce((total, step) => total + step['timeout-minutes'], 0);
+    expect(job['timeout-minutes']).toBeGreaterThan(sum);
   });
 });

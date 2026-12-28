@@ -42,3 +42,12 @@ export async function requestPhotoPoses(
   validateLicenseKey(licenseKey);
   return request(startWorker, job, { ...options, licenseKey });
 }
+
+/** The longest the calculation of one piece of a walk may take: this long, or
+ *  this long a photo when that is more. Picked, not measured on a phone: 100 photos of the usual size took
+ *  16 to 38 s on one core of a computer. */
+const LIMIT_S = { least: 180, perPhoto: 3 } as const;
+
+/** `timeLimitMs` for a piece of `photos` photos. */
+export const photoPosesLimitMs = (photos: number): number =>
+  1000 * Math.max(LIMIT_S.least, LIMIT_S.perPhoto * photos);

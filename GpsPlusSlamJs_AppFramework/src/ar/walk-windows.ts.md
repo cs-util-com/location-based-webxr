@@ -2,15 +2,15 @@
 
 ## Purpose
 
-Cuts a recorded walk into the units the splat trainer trains one at a
-time: segments between tracking jumps, hold-outs for evaluation chosen
+Cuts a recorded walk into the units that are calculated and trained one at a
+time, by one rule for every app: segments between tracking jumps, hold-outs for evaluation chosen
 over the whole walk, and windows along each segment that overlap a little
 at their seams. Pure functions over frame indices.
 
 ## Public API
 
-- `WalkFrame` - `{ position, capturedAt }`; the reader's captures
-  (`recording-reader.ts`) satisfy it.
+- `WalkFrame` - `{ position, capturedAt }`; `WalkCapture`
+  (`walk-captures.ts`) satisfies it.
 - `jumpSegments(frames, jumpSpeedMPerS) -> number[][]` - runs of
   consecutive frame indices. A step between two timed frames faster than
   the jump speed starts a new run; a step with movement and no time
@@ -23,7 +23,7 @@ at their seams. Pure functions over frame indices.
 - `planWindows(frames, settings) -> WalkPlan` - `{ segments, holdouts,
 along, windows }`. `along[i]` is frame `i`'s distance along its
   segment's walk from the segment's first frame (m); ownership decides a
-  revisit by it (`splat-ownership.ts`). Each `WalkWindow`:
+  revisit by it (the Tour Viewer's `splat-ownership.ts`). Each `WalkWindow`:
   - `segment` - its segment's index;
   - `core` - its frames, hold-outs included; the cores partition the
     walk, except the frames of a segment with no training frame at all
@@ -58,7 +58,7 @@ along, windows }`. `along[i]` is frame `i`'s distance along its
   `maxFrames` of them spread evenly in walking order (`evenlySpaced`: the
   first and last kept, so both seams keep their photos). The hold-outs are
   chosen before that, so none is trained on; they are not thinned here; where they
-  and the training photos do not fit the card, `gpu-trainer.ts` takes fewer of
+  and the training photos do not fit the card, the Tour Viewer's `gpu-trainer.ts` takes fewer of
   both. The spread is by place in the
   list, not by metres: where the walker stood still, more photos stay.
 - **Hold-outs are global.** Chosen over the whole walk before any cut, so
@@ -72,14 +72,14 @@ along, windows }`. `along[i]` is frame `i`'s distance along its
   between two jumps, makes one); the budgets could not size it and the
   trainer could not run it.
 - Distances are straight steps between consecutive frames of a segment
-  (`distance` and `requirePositive` come from `splat-math.ts`).
+  (`distance` and `requirePositive` come from `utils/spacing.ts`).
 - Defensive: settings are validated (RangeError); frames are trusted to
-  carry finite positions (the reader refuses any other).
+  carry finite positions (`selectWalkCaptures` refuses any other).
 
 ## Examples
 
 ```ts
-const plan = planWindows(inputs.captures, TRAINER_DEFAULTS);
+const plan = planWindows(captures, WALK_WINDOW_DEFAULTS);
 for (const w of plan.windows) train(w.train, w.holdouts);
 ```
 

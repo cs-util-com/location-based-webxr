@@ -52,8 +52,9 @@ which a visitor never sees.
   action entries by `isActionEntryName`, `frame-NNNNNN.<ext>` in `images/` or the legacy
   `frames/`, the framework's `SESSION_IMAGES_DIR` and
   `LEGACY_SESSION_IMAGES_DIR`, and the Recorder's scan folders `sparse/`
-  (COLMAP: the point cloud and every frame's pose) and `refPoints/`
-  (timestamped GPS points)) that are not in `visitorEntryNames`. What a
+  (COLMAP: the point cloud and every frame's pose), `refPoints/`
+  (timestamped GPS points) and `photo-positions/` (every photo's calculated
+  pose, `PHOTO_POSITIONS_DIR`)) that are not in `visitorEntryNames`. What a
   lean Finish removes. `recorder-walk-folders.test.ts` reads the
   Recorder's zip contributors and fails when one is added undecided.
 - `unnamedTimingEntryNames(entryNames, manifest, wrap, keep?) -> string[]`
