@@ -51,6 +51,11 @@ export default defineConfig({
         arAnchorsCheck: fileURLToPath(
           new URL('../ar-anchors-check.html', import.meta.url)
         ),
+        // On-phone check of a zip append that is cut off, linked from nothing
+        // (see `zip-write-check.html.md`); an entry so it is deployed.
+        zipWriteCheck: fileURLToPath(
+          new URL('../zip-write-check.html', import.meta.url)
+        ),
         // EXPERIMENTAL on-phone burst photo lab, linked from nothing (see
         // `experimental-burst-photo-lab.html.md`); an entry so it is deployed.
         experimentalBurstPhotoLab: fileURLToPath(
