@@ -378,6 +378,7 @@ describe("cropping a speech", () => {
 // too near to its start, or past it, it cuts nothing any more: words that
 // nobody heard are back, and the actor says them over the new ones.
 describe("a take that waits and goes on from another", () => {
+  /** Where the waiting take begins then, and how much is left of the other. */
   const pulled = (startS: number, wordS: number, kingSays: SpeechBlock[]) => {
     const takes = [
       take("k", "king", startS, 4, { shownS: 0.5 }),
@@ -389,7 +390,8 @@ describe("a take that waits and goes on from another", () => {
     expect(stoppedBy).toBe("king");
     const startOf = (takeId: string) =>
       times.find((one) => one.takeId === takeId)?.to.startS;
-    return startOf("w")! - (startOf("k") ?? startS);
+    const beginsS = startOf("w")!;
+    return { beginsS, leftS: beginsS - (startOf("k") ?? startS) };
   };
 
   it.each([
@@ -399,7 +401,11 @@ describe("a take that waits and goes on from another", () => {
     for (const startS of [0, 3]) {
       // The first word at once, and after a quiet that gives way.
       for (const wordS of [0, 0.15]) {
-        expect(pulled(startS, wordS, kingSays)).toBeCloseTo(0.3, 6);
+        const { beginsS, leftS } = pulled(startS, wordS, kingSays);
+        // Counted from where that one began. One that moves along, as its
+        // first word comes later, may keep more than it needs.
+        expect(beginsS).toBeCloseTo(startS + 0.3, 6);
+        expect(leftS).toBeGreaterThan(0.3 - 1e-6);
       }
     }
   });
