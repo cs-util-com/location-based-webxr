@@ -22,6 +22,21 @@ import {
 import { unchangedFile } from './add-photo-positions';
 import { isFileEntry } from './complete-zip';
 import { startPhotoPositionsJob } from './photo-positions-job';
+import type * as WalkPieces from './walk-pieces';
+
+const failing = vi.hoisted((): { photo: string | null } => ({ photo: null }));
+vi.mock('./walk-pieces', async (importOriginal) => {
+  const real = await importOriginal<typeof WalkPieces>();
+  const readPiecePhotos: typeof real.readPiecePhotos = (zip, files, signal) => {
+    const { photo } = failing;
+    if (photo === null || !files.includes(photo)) {
+      return real.readPiecePhotos(zip, files, signal);
+    }
+    failing.photo = null;
+    return Promise.reject(new Error(`cannot read ${photo}`));
+  };
+  return { ...real, readPiecePhotos };
+});
 
 /**
  * Why these tests matter: the browser copy of a walk goes on the word of this
@@ -117,6 +132,10 @@ async function setup(
     journal.push(`release ${size}`);
   });
   const onAdded = vi.fn();
+  const keepZipOnly = vi.fn(() => {
+    journal.push('kept what only the zip has');
+    return Promise.resolve();
+  });
   const awake = { end: vi.fn() };
   const warnOnLeave = vi.fn((on: boolean) => void journal.push(`warn ${on}`));
   const start = () =>
@@ -127,6 +146,7 @@ async function setup(
         dispatch: store.dispatch,
         release,
         onAdded,
+        keepZipOnly,
       },
       {
         calculation: {
@@ -158,11 +178,33 @@ async function setup(
     workers,
     release,
     onAdded,
+    keepZipOnly,
     awake,
     start,
     nth,
     phase,
   };
+}
+
+type Setup = Awaited<ReturnType<typeof setup>>;
+
+/** One wrong byte in the zip on the disk, which keeps its size and time. */
+async function damage(
+  t: Setup,
+  at: (bytes: Uint8Array, text: string) => number
+): Promise<void> {
+  const bytes = new Uint8Array(await t.zip.blob.arrayBuffer());
+  const i = at(bytes, new TextDecoder('latin1').decode(bytes));
+  bytes[i] = (bytes[i] ?? 0) ^ 1;
+  t.put(bytes.buffer);
+  const { lastModified } = await t.zip.handle.getFile();
+  Object.assign(t.zip, { lastModified });
+}
+
+/** The first piece that asks for `photo` gets an error from the disk; the
+ *  bytes themselves are right. */
+function failReadsOf(photo: string): void {
+  failing.photo = photo;
 }
 
 async function storedPositions(zip: Blob) {
@@ -181,6 +223,7 @@ async function storedPositions(zip: Blob) {
 }
 
 afterEach(() => {
+  failing.photo = null;
   vi.restoreAllMocks();
 });
 
@@ -213,6 +256,7 @@ describe('the photo positions job', () => {
       'running',
       'saving',
       'warn true',
+      'kept what only the zip has',
       'warn false',
       'done',
       `release ${zip.size}`,
@@ -266,6 +310,22 @@ describe('the photo positions job', () => {
     const pieces = (await storedPositions(t.stored()))?.pieces;
     expect(pieces).toHaveLength(1);
     expect(pieces?.[0]?.photos.at(-1)?.file).toBe(walkPhoto(149));
+  });
+
+  // Why: one photo the browser cannot read must not cost the minutes of work
+  // that the later pieces are.
+  it('goes on after a piece whose photo cannot be read', async () => {
+    const t = await setup();
+    failReadsOf(walkPhoto(75));
+    const job = t.start();
+    (await t.nth(1)).finish();
+    (await t.nth(2)).finish();
+    await job.settled;
+    const pieces = (await storedPositions(t.stored()))?.pieces;
+    expect(pieces).toHaveLength(2);
+    expect(pieces?.[0]?.photos[0]?.file).toBe(walkPhoto(0));
+    expect(pieces?.[1]?.photos.at(-1)?.file).toBe(walkPhoto(149));
+    expect(t.phase()).toBe('done');
   });
 
   describe('releases the browser copy without a write', () => {
@@ -330,6 +390,22 @@ describe('the photo positions job', () => {
       expect(await ending(t, t.start().settled)).toEqual(released(t));
     });
 
+    // Why: a read that failed says nothing about the zip. All of it was
+    // compared, so asking about this recording again would be wrong.
+    it('when a photo could not be read, but every byte of the zip is right', async () => {
+      const t = await setup({});
+      failReadsOf(walkPhoto(3));
+      expect(await ending(t, t.start().settled)).toEqual(released(t));
+    });
+
+    it('when what only the zip has cannot be kept', async () => {
+      const t = await setup({});
+      t.keepZipOnly.mockRejectedValue(new Error('full'));
+      const job = t.start();
+      (await t.nth(1)).finish();
+      expect(await ending(t, job.settled)).toEqual(released(t));
+    });
+
     it('when there is no room', async () => {
       const t = await setup({}, { room: 10 });
       const job = t.start();
@@ -384,6 +460,36 @@ describe('the photo positions job', () => {
       expect(await ending(t, job.settled)).toEqual(KEPT);
       expect(await unchangedFile(t.zip)).not.toBeNull();
     });
+
+    // Why: the job itself found the zip unreadable, and its size and time are
+    // still right. Released then, the walk is gone.
+    it('when the zip on the disk no longer opens', async () => {
+      const t = await setup({});
+      await damage(t, (bytes) => bytes.length - 22);
+      expect(await ending(t, t.start().settled)).toEqual(KEPT);
+      expect(await unchangedFile(t.zip)).not.toBeNull();
+    });
+
+    it.each(['an only piece', 'a middle piece'])(
+      'when a photo of %s is damaged on the disk',
+      async (what) => {
+        const only = what === 'an only piece';
+        const t = await setup(only ? {} : LONG);
+        // The mark that begins the photo's entry, so that it does not open.
+        const photo = walkPhoto(only ? 3 : 75);
+        const entry = new RegExp(`PK\\x03\\x04[^]{26}${photo}`);
+        await damage(t, (_, text) => text.search(entry));
+        const writes = vi.spyOn(t.zip.handle, 'createWritable');
+        const job = t.start();
+        if (!only) {
+          (await t.nth(1)).finish();
+          (await t.nth(2)).finish();
+        }
+        expect(await ending(t, job.settled)).toEqual(KEPT);
+        expect(writes).not.toHaveBeenCalled();
+        expect(await unchangedFile(t.zip)).not.toBeNull();
+      }
+    );
 
     // Why: what was proven at Stop was proven about another file.
     it('when somebody changed the file during the calculation', async () => {

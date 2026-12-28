@@ -315,12 +315,14 @@ vi.mock('../storage/pending-exports', () => ({
   pendingExportStore: mockPendingExportStore,
 }));
 
-const { mockReleaseRecordingFolder } = vi.hoisted(() => ({
+const { mockReleaseRecordingFolder, mockKeepZipOnly } = vi.hoisted(() => ({
   mockReleaseRecordingFolder: vi.fn().mockResolvedValue({ kind: 'released' }),
+  mockKeepZipOnly: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('./unfinished-recordings-app', () => ({
   releaseRecordingFolder: mockReleaseRecordingFolder,
   countRecordingFiles: vi.fn().mockResolvedValue(3),
+  keepZipOnly: mockKeepZipOnly,
   loadUnfinishedRecordings: vi
     .fn()
     .mockResolvedValue({ entries: [], unlisted: [] }),
@@ -1841,7 +1843,11 @@ describe('handleStopRecording', () => {
   // whole from, so its release has to wait for the end of that job.
   describe('with the exact photo positions switched on', () => {
     const job = { skip: vi.fn(), end: vi.fn(), settled: Promise.resolve() };
-    const startPhotoPositions = vi.fn((_: PhotoPositionsRequest) => job);
+    /** Ends the job of the test. */
+    let settle = (): void => {};
+    const startPhotoPositions = vi.fn((_: PhotoPositionsRequest) => ({
+      ...job,
+    }));
     const zip = new Blob(['zip-bytes']);
     const picked = (file: object) => ({
       name: 'picked.zip',
@@ -1865,6 +1871,9 @@ describe('handleStopRecording', () => {
 
     beforeEach(() => {
       vi.clearAllMocks();
+      job.settled = new Promise<void>((resolve) => {
+        settle = resolve;
+      });
     });
     afterEach(() => {
       mockGetSaveFileHandle.mockReturnValue(null);
@@ -1954,10 +1963,6 @@ describe('handleStopRecording', () => {
     // storage that hangs must not keep the person either.
     it('waits for the browser copy to be dealt with, but not for ever', async () => {
       await stopWith(picked({ size: 9, lastModified: 77 }));
-      let over = (): void => {};
-      job.settled = new Promise<void>((resolve) => {
-        over = resolve;
-      });
       const gone = vi.fn();
       vi.useFakeTimers();
       void handlers.endPhotoPositions().then(gone);
@@ -1965,10 +1970,32 @@ describe('handleStopRecording', () => {
       expect(gone).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(200);
       expect(gone).toHaveBeenCalledOnce();
-      over();
+      settle();
       await handlers.endPhotoPositions();
       vi.useRealTimers();
-      job.settled = Promise.resolve();
+    });
+
+    // Why: the job holds the zip of Stop in memory, hundreds of megabytes
+    // beside the file the page shares from then on.
+    it('lets go of the job once it is over', async () => {
+      await stopWith(picked({ size: 9, lastModified: 77 }));
+      handlers.skipPhotoPositions();
+      expect(job.skip).toHaveBeenCalledOnce();
+      settle();
+      await job.settled;
+      handlers.skipPhotoPositions();
+      expect(job.skip).toHaveBeenCalledOnce();
+    });
+
+    // Why: they are kept for this recording, under the names its release and
+    // its completion look for.
+    it('keeps what only the zip has for this recording', async () => {
+      const sessionName = await stopWith(picked({ size: 9, lastModified: 77 }));
+      await startPhotoPositions.mock.calls[0]?.[0].keepZipOnly(zip);
+      expect(mockKeepZipOnly).toHaveBeenCalledExactlyOnceWith(
+        { scenarioName: expect.any(String), sessionName },
+        zip
+      );
     });
 
     it('ends them for a new recording and with the page, and passes on Skip', async () => {

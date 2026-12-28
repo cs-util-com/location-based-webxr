@@ -12,7 +12,8 @@
  *   session's own; anything else is refused unchanged.
  * - NEVER WORSE THAN BEFORE. Entries of the old zip the rebuild does not
  *   produce (`sparse/`, `qr/`, `diagnostics/`: the session log lived only
- *   in the recording page's memory) are carried over, and the write is
+ *   in the recording page's memory) are carried over, or taken from what
+ *   the browser kept of that zip (`zipOnly`), and the write is
  *   streamed into the file's writable and aborted on any failure, so the
  *   file keeps its old content until a complete zip replaces it.
  * - PROOF BEFORE ANY DELETE. The outcome `written` carries the bytes
@@ -98,7 +99,7 @@ export type CompleteOutcome =
       readonly filesInZip: number;
       readonly verified: boolean;
       /** An old zip's entries (`qr/`, `sparse/`, `diagnostics/`) were
-       *  carried into the file; false when it was written from the browser
+       *  carried into the file, or what was kept of them; false when it was written from the browser
        *  copy alone, so an old zip beside it still holds what it lacks. */
       readonly carriedOver: boolean;
     }
@@ -129,6 +130,10 @@ export interface CompleteZipRequest {
   readonly suggestedName: string;
   /** The zip's extra sections, as the recording's own sync wrote them. */
   readonly contributors: readonly ZipExportContributor[];
+  /** What only the recording's zip had, kept in the browser before that zip
+   *  was written to again (`storage/zip-only-entries.ts`). Written like the
+   *  contributors, and instead of one for the same folder. */
+  readonly zipOnly?: readonly ZipExportContributor[];
   /** Runs before the zip is built (the rebuilt `session.json` of a killed
    *  recording, the empty files of killed writes dropped). */
   readonly prepare?: () => Promise<void>;
@@ -681,8 +686,18 @@ async function appendOrRebuild(
  */
 export async function completeZip(
   target: CompleteTarget,
-  request: CompleteZipRequest
+  asked: CompleteZipRequest
 ): Promise<CompleteOutcome> {
+  const zipOnly = asked.zipOnly ?? [];
+  const request: CompleteZipRequest = {
+    ...asked,
+    contributors: [
+      ...asked.contributors.filter(
+        ({ subdir }) => !zipOnly.some((kept) => kept.subdir === subdir)
+      ),
+      ...zipOnly,
+    ],
+  };
   const resolved = await resolveTarget(target, request);
   if (resolved.kind !== 'handle') return resolved;
   const { handle } = resolved;
@@ -714,7 +729,7 @@ export async function completeZip(
       sizeReadBack: back.size,
       filesInZip,
       verified: bytes > 0 && back.size === bytes && back.entries === fileCount,
-      carriedOver: old !== null,
+      carriedOver: old !== null || zipOnly.length > 0,
     };
   } catch (err) {
     log.error(`Completing the zip into ${handle.name} failed:`, err);

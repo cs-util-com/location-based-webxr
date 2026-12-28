@@ -21,7 +21,7 @@ The recordings whose zip is not known to be complete, and the one way their brow
 1. Check the proof, that this page is not recording into the folder, the lock, and (for a write) the folder's file count.
 2. Mark the entry of exactly this recording released (`markReleased`, adding one for a recording that had none). The entry is found by scenario and session name together: another scenario's session of the same name is never marked.
 3. Drop this page's storage handles when the folder is the current session.
-4. Delete exactly the session folder (`deleteSessionFolder`).
+4. Delete exactly the session folder, then the file beside it with what only its zip has (`deleteSessionFolder`).
 5. Remove the entry; forget the kept file handle (by the `sessionLockKey`).
 
 Each step runs only after the one before it succeeded. A failure up to and including step 2 is a `storage-failed` refusal; a failure after step 2 is `interrupted`, which the load-time repair finishes as it finishes a crash after the mark.
@@ -29,14 +29,14 @@ Each step runs only after the one before it succeeded. A failure up to and inclu
 ## The load-time repair
 
 - A released entry: the release is finished (steps 3 to 5); its proof was given before the mark.
-- An entry whose folder is gone: removed with its kept file handle, so no card stands for nothing.
+- An entry whose folder is gone: removed with its kept file handle and the file beside the folder, so no card stands for nothing.
 - A folder that cannot be read keeps its entry listed.
 
 ## Invariants and defensive measures
 
 - A folder whose Web Lock another page holds is a live recording there: never listed, never repaired, never deleted. This page's own locks do not hide its folders.
 - A crash after any step leaves either the folder with its entry, or a released entry the next load finishes; never a dead card and never a deleted recording listed as unknown.
-- The delete scope is one session folder: never `refPoints/`, the scenario folder, the Tour Viewer's `tour-viewer/` or the list files.
+- The delete scope is one session folder and the file beside it with what only its zip has (`storage/zip-only-entries.ts`): never `refPoints/`, the scenario folder, the Tour Viewer's `tour-viewer/` or the list files.
 
 ## Tests
 

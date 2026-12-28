@@ -92,6 +92,7 @@ function setup(over: Partial<UnfinishedSheetDeps> = {}) {
     prepare: vi.fn(() => Promise.resolve()),
     countFolder: vi.fn(() => Promise.resolve({ images: 3, bytes: 50 })),
     contributors: () => [],
+    recallZipOnly: vi.fn(() => Promise.resolve([])),
     recallHandle: vi.fn(() => Promise.resolve(storedHandle)),
     estimate: vi.fn(() => Promise.resolve({ quota: 1e12, usage: 0 })),
     win: {},
@@ -119,6 +120,20 @@ describe('unfinished sheet actions', () => {
     });
     await failing.actions.refresh();
     expect(failing.sheet().loadFailed).toBe(true);
+  });
+
+  // Why this test matters: what only the zip had is read back for this
+  // recording and handed on, or the completed zip lacks it for good.
+  it('hands a completion what was kept of the zip', async () => {
+    const part = { subdir: 'qr', contribute: () => Promise.resolve(0) };
+    const t = setup({ recallZipOnly: vi.fn(() => Promise.resolve([part])) });
+    await t.actions.refresh();
+    await t.actions.complete(keyA, 'new-file');
+    expect(t.deps.recallZipOnly).toHaveBeenCalledExactlyOnceWith(A);
+    expect(t.deps.complete).toHaveBeenCalledExactlyOnceWith(
+      'new-file',
+      expect.objectContaining({ zipOnly: [part] })
+    );
   });
 
   // Why this test matters: the free-space warning asks for room to rewrite

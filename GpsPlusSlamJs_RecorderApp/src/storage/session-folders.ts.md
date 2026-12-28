@@ -17,7 +17,8 @@ The Recorder's recording folders in OPFS as one list across both layouts, `gps-p
 - `countFolderFiles(folder)`: every file under it.
 - `listSessionFiles(folder, onFile?)`: every file under it as `{ relativePath, size, isImage }`, delegating the walk and relative-path mapping to `listDirectoryFiles` in `zip-export.ts`; calls `onFile(filesRead)` after each file's metadata is read.
 - `measureFolder(folder)`: `{ images, bytes }` under it (images are `.jpg`, `.jpeg`, `.png`, `.webp`), for the unfinished-zips sheet's cards.
-- `deleteSessionFolder(appDir, ref)`: `'deleted'` or `'absent'`; removes `<session>` from its parent with `recursive: true`, and nothing else.
+- `deleteSessionFolder(appDir, ref)`: `'deleted'` or `'absent'`; removes `<session>` from its parent with `recursive: true`, then `<session>.zip-only` beside it, and nothing else. The file goes last, also when the folder is gone already, so a delete cut short in between is finished by the next one.
+- `openZipOnlyFile(appDir, ref, { create }?)`, `removeZipOnlyFile(appDir, ref)`: that file, which holds what only the recording's zip has (`zip-only-entries.ts`).
 
 ## Invariants and defensive measures
 
@@ -28,4 +29,4 @@ The Recorder's recording folders in OPFS as one list across both layouts, `gps-p
 
 ## Tests
 
-`session-folders.test.ts`: only recordings listed, both layouts; exactly one folder deleted, `refPoints/` and unsafe names refused, everything beside it kept; folders opened and counted, lock keys named.
+`session-folders.test.ts`: only recordings listed, both layouts; exactly one folder deleted, `refPoints/` and unsafe names refused, everything beside it kept; the file with what only the zip has going with its folder; folders opened and counted, lock keys named.

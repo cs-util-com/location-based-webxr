@@ -13,7 +13,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   addPhotoPositions,
+  comparedWhole,
   unchangedFile,
+  type AddPositionsEnv,
   type WrittenZip,
 } from './add-photo-positions';
 
@@ -30,6 +32,9 @@ const WALK = {
   'images/frame-000001.jpg': 'photo one '.repeat(50),
 };
 const ROOM = () => Promise.resolve({ quota: 1e9, usage: 0 });
+const envOf = (
+  estimate: AddPositionsEnv['estimate'] = ROOM
+): AddPositionsEnv => ({ estimate, keepZipOnly: () => Promise.resolve() });
 
 async function zipOf(entries: Record<string, string>): Promise<Blob> {
   const writer = new ZipWriter(new BlobWriter('application/zip'), { level: 0 });
@@ -78,13 +83,25 @@ async function written(entries: Record<string, string> = WALK) {
   };
 }
 
+/** `bytes` in the chosen file, with the size and time Stop read back;
+ *  `blob` is what Stop built, when it was not `t`'s zip. */
+async function onDisk(
+  t: Awaited<ReturnType<typeof written>>,
+  bytes: Uint8Array<ArrayBuffer>,
+  blob = t.zip.blob
+) {
+  t.put(bytes.buffer);
+  const { lastModified } = await t.zip.handle.getFile();
+  return { ...t, zip: { ...t.zip, lastModified, blob } };
+}
+
 /** What an attempt answers, and whether it touched the file. */
 async function attempt(
   t: Awaited<ReturnType<typeof written>>,
-  estimate: Parameters<typeof addPhotoPositions>[2] = ROOM
+  estimate?: AddPositionsEnv['estimate']
 ) {
   const before = t.stored();
-  const outcome = await addPhotoPositions(t.zip, TEXT, estimate);
+  const outcome = await addPhotoPositions(t.zip, TEXT, envOf(estimate));
   return {
     outcome,
     wrote: t.createWritable.mock.calls.length > 0,
@@ -128,7 +145,7 @@ function afterNextWrite(
 describe('addPhotoPositions', () => {
   it('adds one entry and leaves every byte of the recording as it was', async () => {
     const t = await written();
-    const r = await addPhotoPositions(t.zip, TEXT, ROOM);
+    const r = await addPhotoPositions(t.zip, TEXT, envOf());
     if (r.kind !== 'added') throw new Error(r.why);
     expect(r.fileCount).toBe(4);
     expect(r.file.size).toBe(t.stored().length);
@@ -148,9 +165,9 @@ describe('addPhotoPositions', () => {
       expect(await attempt(t, room(need - 1))).toEqual(
         untouched('not-written', /room/)
       );
-      expect((await addPhotoPositions(t.zip, TEXT, room(need))).kind).toBe(
-        'added'
-      );
+      expect(
+        (await addPhotoPositions(t.zip, TEXT, envOf(room(need)))).kind
+      ).toBe('added');
     });
 
     it('when the room is not known', async () => {
@@ -174,19 +191,30 @@ describe('addPhotoPositions', () => {
 
     // Why: such a zip would have to be built anew, which risks all of it for
     // something the splat page can calculate itself.
-    it('when the zip cannot be appended to', async () => {
+    it('when the zip that was written cannot be appended to', async () => {
       const t = await written();
-      const broken = t.original.slice();
-      // Not a zip's end any more, with the size and time as they were.
-      broken[broken.length - 22] = 0;
-      t.put(broken.buffer);
-      const now = await t.zip.handle.getFile();
+      const end = t.original.slice();
+      // Stop itself wrote a zip whose end the append does not take.
+      end[end.length - 22] = 0;
+      expect(await attempt(await onDisk(t, end, new Blob([end])))).toEqual(
+        untouched('not-written', /End-of-central-directory/)
+      );
+    });
+
+    // Why: a page that dies in the write can leave a broken zip, and the
+    // browser copy alone cannot give back what only the zip had.
+    it('when what only the zip has cannot be kept', async () => {
+      const t = await written();
+      const keepZipOnly = vi.fn(() => Promise.reject(new Error('full')));
       expect(
-        await attempt({
-          ...t,
-          zip: { ...t.zip, lastModified: now.lastModified },
-        })
-      ).toEqual(untouched('not-written', /End-of-central-directory/));
+        await addPhotoPositions(t.zip, TEXT, { estimate: ROOM, keepZipOnly })
+      ).toEqual({
+        kind: 'not-written',
+        why: expect.stringContaining('full') as string,
+      });
+      expect(keepZipOnly).toHaveBeenCalledExactlyOnceWith(t.zip.blob);
+      expect(t.createWritable).not.toHaveBeenCalled();
+      expect(t.stored()).toEqual(t.original);
     });
 
     // Why: one byte over the limit, and the splat page no longer opens the
@@ -209,6 +237,39 @@ describe('addPhotoPositions', () => {
   });
 
   describe('keeps the browser copy, and writes nothing', () => {
+    // Why: the size and the time are right, but the zip no longer opens. The
+    // browser copy is the walk then.
+    it('when the zip has no end any more, though its size and time are right', async () => {
+      const t = await written();
+      const broken = t.original.slice();
+      broken[broken.length - 22] = 0;
+      expect(await attempt(await onDisk(t, broken))).toEqual(
+        untouched('doubtful', /End-of-central-directory/)
+      );
+    });
+
+    // Why: the write takes the list of files from the disk. A wrong byte in
+    // it would go into the new list, and a check against the list on the disk
+    // would find nothing.
+    it.each([
+      ['the time of a file', 12],
+      ["a file's place", 42],
+    ])('when %s in the list has another byte', async (_what, at) => {
+      const t = await written();
+      const changed = t.original.slice();
+      const name = new TextDecoder('latin1')
+        .decode(changed)
+        .lastIndexOf('session.json');
+      const byte = name - 46 + at;
+      changed[byte] = (changed[byte] ?? 0) ^ 1;
+      const r = await attempt(await onDisk(t, changed));
+      expect(r).toMatchObject({
+        outcome: { kind: 'doubtful' },
+        wrote: false,
+        sameFile: true,
+      });
+    });
+
     // Why: the proof that the file is whole was about another file then.
     it('when the file has another size', async () => {
       const t = await written();
@@ -242,7 +303,7 @@ describe('addPhotoPositions', () => {
         onNextWritable(t, (w) => {
           vi.spyOn(w, step).mockRejectedValue(new Error('disk full'));
         });
-        expect(await addPhotoPositions(t.zip, TEXT, ROOM)).toEqual({
+        expect(await addPhotoPositions(t.zip, TEXT, envOf())).toEqual({
           kind: 'not-written',
           why: expect.stringContaining('disk full') as string,
         });
@@ -253,7 +314,7 @@ describe('addPhotoPositions', () => {
     it('because the browser gives no writable leaves the old file', async () => {
       const t = await written();
       t.createWritable.mockRejectedValue(new Error('not allowed'));
-      expect(await addPhotoPositions(t.zip, TEXT, ROOM)).toMatchObject({
+      expect(await addPhotoPositions(t.zip, TEXT, envOf())).toMatchObject({
         kind: 'not-written',
         why: expect.stringContaining('not allowed') as string,
       });
@@ -270,7 +331,7 @@ describe('addPhotoPositions', () => {
           return Promise.reject(new Error('disk full'));
         });
       });
-      expect(await addPhotoPositions(t.zip, TEXT, ROOM)).toEqual({
+      expect(await addPhotoPositions(t.zip, TEXT, envOf())).toEqual({
         kind: 'doubtful',
         why: 'disk full',
       });
@@ -287,7 +348,7 @@ describe('addPhotoPositions', () => {
           return Promise.reject(new Error('odd'));
         });
       });
-      expect((await addPhotoPositions(t.zip, TEXT, ROOM)).kind).toBe(
+      expect((await addPhotoPositions(t.zip, TEXT, envOf())).kind).toBe(
         'doubtful'
       );
     });
@@ -299,7 +360,7 @@ describe('addPhotoPositions', () => {
       afterNextWrite(t, () => {
         t.put(damage(t.stored().slice()).slice().buffer);
       });
-      return addPhotoPositions(t.zip, TEXT, ROOM);
+      return addPhotoPositions(t.zip, TEXT, envOf());
     }
     const flip = (at: (bytes: Uint8Array) => number) => (bytes: Uint8Array) => {
       const i = at(bytes);
@@ -342,7 +403,7 @@ describe('addPhotoPositions', () => {
       afterNextWrite(t, () => {
         vi.spyOn(t.zip.handle, 'getFile').mockRejectedValue(new Error('gone'));
       });
-      expect(await addPhotoPositions(t.zip, TEXT, ROOM)).toEqual({
+      expect(await addPhotoPositions(t.zip, TEXT, envOf())).toEqual({
         kind: 'doubtful',
         why: 'gone',
       });
@@ -356,5 +417,26 @@ describe('unchangedFile', () => {
     expect((await unchangedFile(t.zip))?.size).toBe(t.zip.size);
     t.put(t.original.slice().buffer);
     expect(await unchangedFile(t.zip)).toBeNull();
+  });
+});
+
+// Why: called when reading the file has already failed once. It must answer,
+// and a file that cannot be read is never called whole.
+describe('comparedWhole', () => {
+  it('goes by every byte', async () => {
+    const t = await written();
+    expect(await comparedWhole(t.zip, 'odd')).toEqual({
+      kind: 'not-written',
+      why: 'odd',
+    });
+    const last = t.original.slice();
+    last[last.length - 1] = 1;
+    t.put(last.buffer);
+    expect((await comparedWhole(t.zip, 'odd')).kind).toBe('doubtful');
+    vi.spyOn(t.zip.handle, 'getFile').mockRejectedValue(new Error('gone'));
+    expect(await comparedWhole(t.zip, 'odd')).toEqual({
+      kind: 'doubtful',
+      why: 'odd; gone',
+    });
   });
 });

@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BlobReader, TextWriter, ZipReader } from '@zip.js/zip.js';
+import {
+  BlobReader,
+  BlobWriter,
+  TextReader,
+  TextWriter,
+  ZipReader,
+  ZipWriter,
+} from '@zip.js/zip.js';
 import {
   MockOPFSDirectoryHandle,
   MockOPFSFileHandle,
@@ -14,6 +21,7 @@ import {
   SESSION_LOCK_PREFIX,
   sessionLockKey,
 } from '../storage/session-folders';
+import { keepZipOnlyEntries } from '../storage/zip-only-entries';
 import { completeZip } from './complete-zip';
 import {
   loadUnfinished,
@@ -140,6 +148,39 @@ describe('loadUnfinished', () => {
     expect((await loadUnfinished(deps)).entries).toEqual([]);
     expect(await list.list()).toEqual([]);
     expect(deps.handles.forget).toHaveBeenCalledWith(sessionLockKey(ref1));
+  });
+});
+
+describe('what the browser kept of the zip', () => {
+  // Why this test matters: it holds the places of printed codes and the log
+  // of a walk. A deleted recording must leave nothing of itself behind.
+  it('goes with the browser copy, and with a folder that is gone', async () => {
+    const { appDir, scenario, list, deps } = await world();
+    await addSession(scenario, S1);
+    const zip = new ZipWriter(new BlobWriter('application/zip'));
+    await zip.add('qr/a.json', new TextReader('{}'));
+    const built = await zip.close();
+    const names = async () => {
+      const out: string[] = [];
+      for await (const name of scenario.keys()) out.push(name);
+      return out.sort();
+    };
+
+    await keepZipOnlyEntries(appDir, ref1, built);
+    expect(await names()).toEqual([S1, `${S1}.zip-only`, 'refPoints']);
+    // Not counted as a file of the recording: the release goes ahead.
+    expect(await releaseUnfinished(ref1, verified, deps)).toEqual({
+      kind: 'released',
+    });
+    expect(await names()).toEqual(['refPoints']);
+
+    await addSession(scenario, S2);
+    const ref2 = { ...ref1, sessionName: S2 };
+    await keepZipOnlyEntries(appDir, ref2, built);
+    await list.add({ ...ref2, recordedAt: 5 });
+    await scenario.removeEntry(S2, { recursive: true });
+    expect(await loadUnfinished(deps)).toEqual({ entries: [], unlisted: [] });
+    expect(await names()).toEqual(['refPoints']);
   });
 });
 

@@ -10,6 +10,7 @@ Calculates the exact photo positions of a finished recording while its summary i
   - `request.zip`: the zip as Stop wrote it (`WrittenZip`). The job keeps this file handle, so a new recording cannot change what it writes to.
   - `request.onAdded(file, fileCount)`: the zip has the positions; share this file from now on.
   - `request.release(size)`: the zip is whole, so the browser copy may go. Called at most once; the job waits for it.
+  - `request.keepZipOnly(zip)`: keeps what the browser copy lacks of the zip before the write (`add-photo-positions.ts`).
   - `env`: the pose worker, the free room, the screen that stays on and the warning before leaving (`photo-positions-app.ts`; fakes in tests).
 - `PhotoPositionsJob`
   - `skip()`: ends the calculation and writes the finished pieces.
@@ -21,15 +22,15 @@ It tells the store how far it is (`state/photo-positions-slice.ts`).
 ## The way it runs
 
 1. The file must still have the size and time of the write at Stop. The walk is read from it (`walk-pieces.ts`).
-2. One piece after the other: its photos are read, one worker calculates, and the worker has ended before the next one starts. A piece without a usable result costs only itself.
+2. One piece after the other: its photos are read, one worker calculates, and the worker has ended before the next one starts. A piece without a usable result, or with a photo that cannot be read, costs only itself.
 3. One write at the end with every finished piece (`add-photo-positions.ts`), since each write makes the browser copy the whole zip. Without a finished piece nothing is written.
 
 ## When the browser copy goes
 
 - **After a write:** once the zip was read back whole.
-- **Without a write** (ended, nothing usable, refused): when the file still has the size and time of Stop.
+- **Without a write** (ended, nothing usable, refused): when the file still has the size and time of Stop. When reading the zip failed once, for another reason than a stop, that is not enough: all of it is compared with what Stop wrote, before a write too, and one other byte keeps the copy.
 - **Never** when the file changed, is gone, cannot be read or is not whole after the write. The summary then says so, Share still has the zip of Stop in memory, and the setup screen offers the recording again.
-- A page that dies leaves it, during the calculation and during the write.
+- A page that dies leaves it, during the calculation and during the write, and beside it what only the zip had.
 
 ## Invariants & assumptions
 
@@ -50,5 +51,5 @@ skipButton.onclick = job.skip;
 
 ## Tests
 
-- `photo-positions-job.test.ts`, on a walk's zip in a fake file with fake workers: the write and its order, one worker at a time, skip, unusable pieces, each way to release without a write, each way to keep the copy, and no end during the write.
+- `photo-positions-job.test.ts`, on a walk's zip in a fake file with fake workers: the write and its order, one worker at a time, skip, unusable pieces, each way to release without a write, each way to keep the copy (a zip that no longer opens and a damaged photo among them), a piece that cannot be read before one that can, and no end during the write.
 - `playwright-tests/photo-positions.spec.js`, in a real browser with a stand-in for the calculation: a whole recording with every old entry compared, a page that dies or is left in the calculation, one that dies in the write, one that dies right after it and is settled at the next start by looking at the zip, and a new recording in the middle.

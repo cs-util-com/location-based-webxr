@@ -52,8 +52,9 @@ import type {
   PhotoPositionsRequest,
 } from './photo-positions-job';
 import type { ReleaseProof } from './unfinished-recordings';
-import { countRecordingFiles } from './unfinished-recordings-app';
+import { countRecordingFiles, keepZipOnly } from './unfinished-recordings-app';
 import { selectRefPointDisplayEntries } from '../state/ref-point-display';
+import type { SessionFolderRef } from '../storage/session-folders';
 import {
   generateSessionFilename,
   getSaveFileHandle,
@@ -519,11 +520,12 @@ export function startPackaging(
   function startPositions(
     start: NonNullable<StopRecordingDeps['startPhotoPositions']>,
     zip: WrittenZip,
+    ref: SessionFolderRef,
     release: (size: number) => Promise<void>
   ): void {
     // The zip is in the file, so closing the page loses nothing.
     recordingDelivered();
-    runtime.photoPositions = start({
+    const job = start({
       sessionName,
       zip,
       dispatch: store.dispatch,
@@ -539,6 +541,13 @@ export function startPackaging(
         );
       },
       release,
+      keepZipOnly: (built) => keepZipOnly(ref, built),
+    });
+    runtime.photoPositions = job;
+    // The job holds the zip of Stop in memory, which the summary no longer
+    // needs once the new one is on the disk.
+    void job.settled.then(() => {
+      if (runtime.photoPositions === job) runtime.photoPositions = null;
     });
   }
 
@@ -579,7 +588,7 @@ export function startPackaging(
         recordingWrittenToFile(ref, proof);
         return;
       }
-      startPositions(deps.startPhotoPositions, writtenZip, (size) =>
+      startPositions(deps.startPhotoPositions, writtenZip, ref, (size) =>
         releaseWrittenRecording(ref, {
           ...proof,
           bytes: size,

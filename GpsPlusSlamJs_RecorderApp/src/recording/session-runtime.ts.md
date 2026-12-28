@@ -24,7 +24,8 @@ scenario name used when it has none.
     `sessionExport` slice's. Once photo positions were added to the zip, it is
     the file on the disk.
   - `photoPositions`: the calculation of this recording's exact photo positions
-    (`photo-positions-job.ts`), from the written zip until the summary is left;
+    (`photo-positions-job.ts`), from the written zip until it is over or the summary is left (it holds the
+    zip in memory);
     `null` without `?positions=exact`.
   - `unsubscribeStore`: teardown for this recording's store subscriptions;
     its `refreshMap()` redraws the live map once when it is shown again.

@@ -204,6 +204,11 @@ export interface UnfinishedSheetDeps {
     opened: OpenedRecording,
     ref: SessionFolderRef
   ) => readonly ZipExportContributor[];
+  /** What only the recording's zip had, when it was kept in the browser
+   *  before that zip was written to again. Never rejects. */
+  readonly recallZipOnly: (
+    ref: SessionFolderRef
+  ) => Promise<readonly ZipExportContributor[]>;
   /** The file handle kept at Start, by the card's `sessionLockKey`, or
    *  null. Never rejects. */
   readonly recallHandle: (key: string) => Promise<WritableFileHandle | null>;
@@ -1288,10 +1293,11 @@ export function createUnfinishedSheetActions(
     store.dispatch(writeStarted(key));
     if (cardOf(key)?.phase !== 'writing') return;
     try {
-      // Both at once: the picker must open while the click still counts.
-      const [opened, storedHandle] = await Promise.all([
+      // All at once: the picker must open while the click still counts.
+      const [opened, storedHandle, zipOnly] = await Promise.all([
         deps.openRecording(refOf(card)),
         handleForComplete(card),
+        deps.recallZipOnly(refOf(card)),
       ]);
       if (opened === null) {
         store.dispatch(
@@ -1325,6 +1331,7 @@ export function createUnfinishedSheetActions(
         suggestedName:
           target === 'new-file' ? newFileNameOf(card) : zipNameOf(card),
         contributors: deps.contributors(opened, refOf(card)),
+        zipOnly,
         prepare: () => deps.prepare(opened.session, refOf(card)),
         onProgress: report,
         win: deps.win,

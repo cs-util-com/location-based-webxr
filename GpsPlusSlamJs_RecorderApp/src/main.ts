@@ -72,6 +72,7 @@ import {
   bindRecordingActive,
   loadUnfinishedRecordings,
   openRecording,
+  recallZipOnly,
   releaseRecordingFolder,
 } from './recording/unfinished-recordings-app';
 import { isRecordingActive } from './state/recording-active';
@@ -987,7 +988,7 @@ function wireUnfinishedRecordingsSheet(): void {
     countFolder: measureFolder,
     // The scenario's refPoints and COLMAP sparse/ model derived from the
     // session's actions; qr/ and the in-memory session log come from the
-    // picked zip's carry-over when available.
+    // picked zip's carry-over, or from what was kept of it, when available.
     contributors: (opened, ref) => [
       createRefPointsZipContributor(opened.scenario, ref.sessionName),
       createColmapZipContributorFromSessionFolder(
@@ -995,6 +996,7 @@ function wireUnfinishedRecordingsSheet(): void {
         () => recordingOptions.occupancy.minConfidence
       ),
     ],
+    recallZipOnly,
     recallHandle: (key) => pickedZipHandles.recall(key),
     estimate: async () => navigator.storage?.estimate?.(),
     win: window,

@@ -139,7 +139,8 @@ When a recording stops, the summary shows:
 - A line under the title shows the piece of the walk that is calculated, with "Skip", which keeps the finished pieces. Share, New Recording and leaving work at once and end it without a write.
 - Only while the zip is written (seconds) the buttons wait and say "Saving, a moment".
 - The recorded positions are never changed, and nothing else in the zip is. When anything is in doubt, nothing is written.
-- The browser copy of the recording stays until the zip was read back whole, or until the calculation ended without writing.
+- The browser copy of the recording stays until the zip was read back whole, or until the calculation ended without writing and the zip is still the one of Stop.
+- Before the zip is written to, what the browser copy lacks of it (`qr/`, `sparse/` and the session log) is kept in the browser too. If the page dies in the write and the zip is broken, a complete zip can still be saved as a new file.
 - It needs depth samples and a chosen save file. It is a trial: the time and the heat on a phone have not been measured.
 
 The code starts in [`src/recording/photo-positions-job.ts`](src/recording/photo-positions-job.ts.md).
@@ -160,7 +161,7 @@ While the list has not been read, the hint says "Checking for incomplete zips…
 **Decisions for a card:**
 
 - **Complete zip** appends only the missing entries, in place, into the same file. It does so when the zip's central directory parses cleanly and every existing entry matches in size; otherwise the zip is rebuilt completely and what only the old zip holds is carried over.
-- **Save as a new file** writes a complete zip elsewhere, including `refPoints/` and the COLMAP model derived from the browser copy. It carries over the `qr/` and session log files of the old zip when that can still be read, and otherwise says to keep both zips.
+- **Save as a new file** writes a complete zip elsewhere, including `refPoints/` and the COLMAP model derived from the browser copy. It carries over the `qr/` and session log files of the old zip when that can still be read, or those the browser kept of it, and otherwise says to keep both zips.
 - **Accept loss** (one card, or all from the foot) deletes the browser copy after a tick in a confirm dialog.
 - **Complete all** walks through the open cards that still need a rewrite and stops at the first that is cancelled or fails, naming it.
 

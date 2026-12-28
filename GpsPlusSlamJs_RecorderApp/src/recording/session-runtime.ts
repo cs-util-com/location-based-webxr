@@ -75,7 +75,8 @@ export interface SessionRuntime {
   keptZip: { readonly sessionName: string; readonly blob: Blob } | null;
   /**
    * The calculation of this recording's exact photo positions, from the
-   * written zip until the summary is left. The browser copy waits for it.
+   * written zip until it is over or the summary is left. The browser copy
+   * waits for it, and it holds the zip of Stop in memory.
    */
   photoPositions: PhotoPositionsJob | null;
   /**

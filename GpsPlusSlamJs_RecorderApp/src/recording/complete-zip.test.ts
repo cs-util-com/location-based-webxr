@@ -370,6 +370,53 @@ describe('completeZip', () => {
     expect(alone).toMatchObject({ kind: 'written', carriedOver: false });
   });
 
+  // Why this test matters: a page that died while it wrote into the finished
+  // zip can leave one that no longer opens, or an empty one. The browser copy
+  // alone would then give a zip without the places of the printed codes and
+  // the log, and the copy is deleted right after.
+  it.each<[string, Uint8Array | null]>([
+    ['broken', new Uint8Array([80, 75, 3, 4])],
+    ['empty', null],
+  ])(
+    'takes over what was kept of the zip when that one is %s',
+    async (_what, left) => {
+      const session = await sessionFolder();
+      const part = (subdir: string, text: string) => ({
+        subdir,
+        contribute: async (
+          addFile: (path: string, blob: Blob) => Promise<void>
+        ) => {
+          await addFile('a.txt', new Blob([text]));
+          return 1;
+        },
+      });
+      const fresh = pickedFile(null);
+      const outcome = await completeZip(
+        'new-file',
+        request(session, {
+          storedHandle: pickedFile(left).handle,
+          contributors: [part('refPoints', 'p'), part('sparse', 'rebuilt')],
+          zipOnly: [part('qr', 'code'), part('sparse', 'of the live scan')],
+          win: { showSaveFilePicker: () => Promise.resolve(fresh.handle) },
+        })
+      );
+      expect(outcome).toMatchObject({
+        kind: 'written',
+        verified: true,
+        carriedOver: true,
+      });
+      const entries = await entriesOf(
+        fresh.parent.getStoredContent('rec.zip') ?? new ArrayBuffer(0)
+      );
+      expect(Object.fromEntries(entries)).toMatchObject({
+        'actions/000001.json': OWN_FIRST,
+        'refPoints/a.txt': 'p',
+        'qr/a.txt': 'code',
+        'sparse/a.txt': 'of the live scan',
+      });
+    }
+  );
+
   // Why this test matters: a zip copied off the phone and deleted leaves a
   // kept handle that fails with NotFoundError on every try; the user must
   // reach the picker instead of a failure that repeats forever.

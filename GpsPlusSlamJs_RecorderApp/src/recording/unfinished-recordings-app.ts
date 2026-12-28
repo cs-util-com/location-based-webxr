@@ -7,10 +7,15 @@
  */
 
 import { resetSessionHandles } from 'gps-plus-slam-app-framework/storage/opfs-storage';
+import type { ZipExportContributor } from 'gps-plus-slam-app-framework/storage/zip-export';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { pendingExportStore } from '../storage/pending-exports';
 import { pickedZipHandles } from '../storage/picked-zip-handles';
 import { getCurrentSessionRef } from '../storage/scenario-storage';
+import {
+  keepZipOnlyEntries,
+  keptZipOnlyEntries,
+} from '../storage/zip-only-entries';
 import {
   APP_DIR,
   countFolderFiles,
@@ -87,6 +92,27 @@ export async function countRecordingFiles(
   } catch (err) {
     log.warn('Could not count the recording files:', err);
     return null;
+  }
+}
+
+/** Keep what only `zip`, the zip of `ref`, has. Rejects when it is not all
+ *  kept: the zip must not be written to then. */
+export async function keepZipOnly(
+  ref: SessionFolderRef,
+  zip: Blob
+): Promise<void> {
+  await keepZipOnlyEntries(await appDir(), ref, zip);
+}
+
+/** What was kept so of `ref`; empty when nothing was. Never rejects. */
+export async function recallZipOnly(
+  ref: SessionFolderRef
+): Promise<readonly ZipExportContributor[]> {
+  try {
+    return await keptZipOnlyEntries(await appDir(), ref);
+  } catch (err) {
+    log.warn('The browser storage cannot be opened:', err);
+    return [];
   }
 }
 

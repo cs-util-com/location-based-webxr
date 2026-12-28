@@ -77,6 +77,7 @@ All IO is injected (`UnfinishedSheetDeps`):
 - `openRecording` and `countFolder` (`measureFolder`);
 - `prepare` (`repairSessionFolder`), passed to the completion so the folder is made whole before the zip is built;
 - `contributors` (`createRefPointsZipContributor` and `createColmapZipContributorFromSessionFolder`, so a new file includes `refPoints/`, and `sparse/` when the replay can derive it: a derivation failure is logged and leaves `sparse/` out);
+- `recallZipOnly` (`storage/zip-only-entries.ts`: what only the recording's zip had, when the browser kept it before that zip was written to again);
 - `recallHandle` (`picked-zip-handles.ts`, by the card's key);
 - `estimate`;
 - the picker window.

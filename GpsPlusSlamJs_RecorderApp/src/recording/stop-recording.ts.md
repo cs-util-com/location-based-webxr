@@ -22,7 +22,8 @@ flow that persists, packages and summarises what it produced.
   and a zip whose size was read back as written, the warning is lifted as
   before, but the release waits: the job calculates the photo positions, adds
   them to the same file and says when the browser copy may go
-  (`photo-positions-job.ts`). Never rejects. The factory calls it after `performStop` and
+  (`photo-positions-job.ts`). Once it is over the runtime lets go of it, since
+  it holds the zip of Stop in memory. Never rejects. The factory calls it after `performStop` and
   again for a retry.
 - `stopLiveFeeds(runtime, deps): void` — the ONE teardown for the
   feeds-a-recording cluster: the perf samples (final note), the revisit
@@ -180,7 +181,8 @@ drive this through `createRecordingSessionHandlers` (the stop-phase order,
 the leave-page warning kept until the zip is shared or written to the save
 file, the release only after a verified write, the failure toast, share, the session-mismatch
 refusal and retry; and with the photo positions switched on: the release held
-back, none started for a zip that is not proven whole, Share, a new recording
+back, the job let go once it is over, what only the zip has kept under this
+recording's name, none started for a zip that is not proven whole, Share, a new recording
 and the page ending them). **None of them was edited
 when this module was extracted**, which is what makes them evidence that the
 extraction preserved behaviour rather than a description of it.

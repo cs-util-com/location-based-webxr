@@ -46,6 +46,14 @@ export type AddPositionsOutcome =
   /** The file is not known to be whole: the browser copy must stay. */
   | { readonly kind: 'doubtful'; readonly why: string };
 
+/** What the write needs of the page. */
+export interface AddPositionsEnv {
+  readonly estimate: () => Promise<StorageEstimate | undefined>;
+  /** Keeps what the browser copy lacks of `zip`, until that copy goes.
+   *  Rejects when it is not all kept; nothing is written then. */
+  readonly keepZipOnly: (zip: Blob) => Promise<void>;
+}
+
 const notWritten = (why: string): AddPositionsOutcome => ({
   kind: 'not-written',
   why,
@@ -118,7 +126,7 @@ async function faultAfterWrite(
   if (
     !(await sameStart(
       new Blob([after.cdBytes]),
-      new Blob([before.cdBytes]),
+      built.slice(before.cdOffset),
       before.cdSize
     ))
   ) {
@@ -143,35 +151,51 @@ async function faultAfterWrite(
   );
 }
 
-/** Why the positions are not to be written into `file`, or its directory. */
+/** Reads all of the file: `not-written` for `why` when it is still what was
+ *  written, else `doubtful`. For whenever something about the file was not as
+ *  it should be: its size and time prove nothing then. Never rejects. */
+export async function comparedWhole(
+  zip: WrittenZip,
+  why: string
+): Promise<AddPositionsOutcome> {
+  try {
+    const file = await zip.handle.getFile();
+    return (await sameBytes(file, zip.blob)) ? notWritten(why) : doubtful(why);
+  } catch (err) {
+    return doubtful(`${why}; ${messageOf(err)}`);
+  }
+}
+
+/** The directory of `file` when it can take the positions, or the answer when
+ *  nothing is to be written. */
 async function readyToWrite(
+  zip: WrittenZip,
   file: File,
   textBytes: number,
   estimate: () => Promise<StorageEstimate | undefined>
-): Promise<string | ParsedZipDirectory> {
+): Promise<AddPositionsOutcome | ParsedZipDirectory> {
   const size = file.size + textBytes;
   // One more byte must not make a zip that the splat page refuses to open.
   if (size > DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes) {
-    return 'the zip is too large';
+    return notWritten('the zip is too large');
+  }
+  const directory = await inspectZipDirectory(file);
+  if (directory.kind !== 'ok') return comparedWhole(zip, directory.message);
+  // What is on the disk now is not trusted: the write would build the new
+  // list of files from it, and the check after the write rests on it.
+  const { cdOffset } = directory;
+  if (!(await sameBytes(file.slice(cdOffset), zip.blob.slice(cdOffset)))) {
+    return doubtful('its list of files is not the one that was written');
   }
   // The browser writes into a copy of the whole file. An unknown amount of
   // room counts as none.
   const free = freeStorageBytes(await estimate());
-  if (free === null || free < size) return 'there is too little room';
-  const directory = await inspectZipDirectory(file);
-  if (directory.kind !== 'ok') return directory.message;
+  if (free === null || free < size) {
+    return notWritten('there is too little room');
+  }
   return directory.entries.has(PHOTO_POSITIONS_ENTRY)
-    ? 'the zip has photo positions already'
+    ? notWritten('the zip has photo positions already')
     : directory;
-}
-
-/** After a write that threw: whether the file is still the one that was built. */
-async function afterFailedWrite(
-  zip: WrittenZip,
-  why: string
-): Promise<AddPositionsOutcome> {
-  const file = await zip.handle.getFile();
-  return (await sameBytes(file, zip.blob)) ? notWritten(why) : doubtful(why);
 }
 
 /**
@@ -183,7 +207,7 @@ async function afterFailedWrite(
 export async function addPhotoPositions(
   zip: WrittenZip,
   text: string,
-  estimate: () => Promise<StorageEstimate | undefined>
+  { estimate, keepZipOnly }: AddPositionsEnv
 ): Promise<AddPositionsOutcome> {
   try {
     const file = await unchangedFile(zip);
@@ -191,8 +215,15 @@ export async function addPhotoPositions(
       return doubtful('the file is not the one that was written');
     }
     const entry = new Blob([text]);
-    const before = await readyToWrite(file, entry.size, estimate);
-    if (typeof before === 'string') return notWritten(before);
+    const before = await readyToWrite(zip, file, entry.size, estimate);
+    if (before.kind !== 'ok') return before;
+    // The last step before the write: a page that dies in it may leave a
+    // broken zip, and the browser copy lacks what only the zip has.
+    try {
+      await keepZipOnly(zip.blob);
+    } catch (err) {
+      return notWritten(`what only the zip has is not kept: ${messageOf(err)}`);
+    }
     let result;
     try {
       result = await appendEntriesToZipFile(zip.handle, before, [
@@ -203,10 +234,10 @@ export async function addPhotoPositions(
         },
       ]);
     } catch (err) {
-      return await afterFailedWrite(zip, messageOf(err));
+      return await comparedWhole(zip, messageOf(err));
     }
     if (result.kind === 'fallback') {
-      return await afterFailedWrite(zip, result.message);
+      return await comparedWhole(zip, result.message);
     }
     const written = await zip.handle.getFile();
     const fault = await faultAfterWrite(

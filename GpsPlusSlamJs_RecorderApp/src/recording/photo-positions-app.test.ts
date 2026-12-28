@@ -62,6 +62,7 @@ describe('photoPositionsStarter', () => {
       dispatch: () => {},
       onAdded: () => {},
       release,
+      keepZipOnly: () => Promise.resolve(),
     }).settled;
     expect(made).toHaveLength(1);
     expect(made[0]?.[0]).not.toMatch(/^blob:/);

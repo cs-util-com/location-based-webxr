@@ -328,6 +328,7 @@ async function checkScenario(
     prepare: () => Promise.resolve(),
     countFolder: () => Promise.resolve({ images: 1, bytes: 100 }),
     contributors: () => [],
+    recallZipOnly: () => Promise.resolve([]),
     recallHandle: () => Promise.resolve(null),
     // Also runs on load and after the free; only the first call once the
     // scan settled is the one between the scan and its free.

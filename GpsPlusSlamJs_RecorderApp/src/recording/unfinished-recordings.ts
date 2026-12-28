@@ -183,6 +183,8 @@ async function keepsCard(
       await finishRelease(appDir, entry, deps);
       log.info(`Finished the interrupted release of ${key}`);
     } else if (exists === false) {
+      // What was kept beside the folder goes too.
+      await deleteSessionFolder(appDir, refOf(entry));
       await deps.list.remove(refOf(entry));
       await deps.handles.forget(sessionLockKey(refOf(entry)));
       log.info(`Dropped the entry of ${key}: its folder is gone`);

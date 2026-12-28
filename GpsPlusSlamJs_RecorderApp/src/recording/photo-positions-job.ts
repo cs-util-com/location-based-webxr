@@ -29,6 +29,7 @@ import {
 } from '../state/photo-positions-slice';
 import {
   addPhotoPositions,
+  comparedWhole,
   unchangedFile,
   type AddPositionsOutcome,
   type WrittenZip,
@@ -51,6 +52,9 @@ export interface PhotoPositionsRequest {
   /** The zip of `size` bytes is whole, so the browser copy may go. Called at
    *  most once, and never while the zip is in doubt. */
   readonly release: (size: number) => Promise<void>;
+  /** Keeps what the browser copy lacks of `zip` before the zip is written to.
+   *  Rejects when it is not all kept. */
+  readonly keepZipOnly: (zip: Blob) => Promise<void>;
 }
 
 /** What the page gives every job. */
@@ -118,6 +122,16 @@ export function startPhotoPositionsJob(
   const stop = new AbortController();
   /** Set by `end`: what is finished is not written. */
   let dropped = false;
+  /** Why the zip on the disk is in doubt: reading it threw. Its size and time
+   *  do not release the browser copy then. */
+  let doubt: string | null = null;
+
+  /** Notes what reading the zip threw, unless a stop did it. */
+  function noteFault(what: string, err: unknown): void {
+    log.info(`${what}:`, err);
+    if (stop.signal.aborted && err === stop.signal.reason) return;
+    doubt ??= `${what}: ${err instanceof Error ? err.message : String(err)}`;
+  }
 
   async function calculateOne(
     file: File,
@@ -168,8 +182,13 @@ export function startPhotoPositionsJob(
         );
       };
       onFraction(0);
-      const done = await calculateOne(file, piece, projection, onFraction);
-      if (done !== null) finished.push(done);
+      try {
+        const done = await calculateOne(file, piece, projection, onFraction);
+        if (done !== null) finished.push(done);
+      } catch (err) {
+        // One photo that cannot be read costs its piece, not the later ones.
+        noteFault(`Piece ${i + 1} cannot be read`, err);
+      }
     }
   }
 
@@ -178,7 +197,10 @@ export function startPhotoPositionsJob(
     dispatch(photoPositionsSaving(sessionName));
     env.warnOnLeave(true);
     try {
-      return await addPhotoPositions(zip, text, env.estimate);
+      return await addPhotoPositions(zip, text, {
+        estimate: env.estimate,
+        keepZipOnly: request.keepZipOnly,
+      });
     } finally {
       env.warnOnLeave(false);
     }
@@ -218,12 +240,13 @@ export function startPhotoPositionsJob(
       try {
         await calculate(finished);
       } catch (err) {
-        // A stop, or a zip that cannot be read: what is finished still counts.
-        log.info('The calculation ended early:', err);
+        noteFault('The walk cannot be read', err);
       }
       const text = textOf(finished, env.libraryVersion);
+      const compared = doubt === null ? null : await comparedWhole(zip, doubt);
       // No await between this look at `dropped` and the start of the write.
-      if (dropped) outcome = { kind: 'not-written', why: 'ended' };
+      if (compared?.kind === 'doubtful') outcome = compared;
+      else if (dropped) outcome = { kind: 'not-written', why: 'ended' };
       else if (text !== null) {
         outcome = { kind: 'doubtful', why: 'the write did not end' };
         outcome = await save(text);
