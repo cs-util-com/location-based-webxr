@@ -34,6 +34,12 @@
   a roof too** (`mesh`): it was drawn flat. Its floors set the height of the roof.
 - **Invented roofs take the colour of the mapped roofs nearby** (`mesh`), for a scheme
   with `houseColours`: clay, slate or grey, where at least 5 roofs name one.
+- **The open water as an exact mesh** (`mesh`): `buildWaterSurface` joins rivers,
+  lakes, ponds, the sea beside a coast and the water in fountains' basins to one
+  surface on the levelled ground, and `fountainJets` says where jets rise. With
+  `BuildGroundTintOptions.shore` the ground paint marks the water's edge, and
+  `AppliedGroundTint.setShore` (`three`) draws it as land near the camera, under
+  the exact edge.
 - **The ground is level under open water** (`city`): `loadCityData` delivers its
   heights without the humps that bridges leave in rivers. A caller with its own
   grid uses `createLevelWater` and `openWaterAmong` (`mesh`).

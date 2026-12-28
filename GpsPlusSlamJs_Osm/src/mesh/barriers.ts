@@ -119,7 +119,7 @@ function isCityWall(tags: OsmTags): boolean {
  * A fountain that holds water. One tagged as a building too belongs to the
  * building builder, and a splash pad is paving people walk across.
  */
-function isFountain(tags: OsmTags): boolean {
+export function isFountain(tags: OsmTags): boolean {
   return (
     tags["amenity"] === "fountain" &&
     tags["building"] === undefined &&

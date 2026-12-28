@@ -149,6 +149,12 @@ const MEADOW_BOUNDARY_VALUE = FIELD_BOUNDARY_VALUE + 1;
 export const GROUND_TINT_PALETTE_LENGTH = MEADOW_BOUNDARY_VALUE + 1;
 
 /**
+ * With `shore`, a water texel that touches land holds this plus the land's
+ * value: water and the land beside it in one byte. Over every palette entry.
+ */
+export const GROUND_SHORE_BASE = 128;
+
+/**
  * The width of a field boundary, in texels of the raster (a band narrower
  * than a texel would miss texel centres and break into dashes).
  */
@@ -536,6 +542,12 @@ export interface BuildGroundTintOptions extends GroundTintLook {
    */
   readonly builtUpGround?: boolean;
   /**
+   * Mark the water's outermost texels with the land beside them
+   * (`GROUND_SHORE_BASE`), for a page that draws the exact water over the
+   * paint near the camera; default false.
+   */
+  readonly shore?: boolean;
+  /**
    * The colours per look (`GroundTint.lookPalettes`); the caller passes
    * the options' own colours as entry 0. Absent: no look palettes. The
    * raster does not depend on the colours, so it is painted once whatever
@@ -574,8 +586,12 @@ export interface GroundTint {
    * Row-major, row 0 the SOUTH edge: 0 for unpainted ground, `i + 1` for
    * `GROUND_CLASS_NAMES[i]`, then (with parcels) 26..35 a field tone,
    * 36..39 a meadow tone, 40 a farmland boundary and 41 a meadow boundary.
+   * With `hasShore`, from `GROUND_SHORE_BASE` on: water that touches land,
+   * which is the value above the base.
    */
   readonly classes: Uint8Array;
+  /** Present and true when `classes` holds shore marks. */
+  readonly hasShore?: true;
   /**
    * sRGB, `GROUND_TINT_PALETTE_LENGTH` entries in the layout of `classes`:
    * the neutral ground, the classes, the field and meadow tones, and the
@@ -597,7 +613,8 @@ export interface GroundTint {
   readonly skipped: number;
 }
 
-function localBox(window: Bbox, frame: EnuFrame): EnuBox {
+/** A window as a box in the frame, as the raster covers it. */
+export function groundTintBox(window: Bbox, frame: EnuFrame): EnuBox {
   const sw = frame.toEnu({ lat: window.south, lng: window.west });
   const ne = frame.toEnu({ lat: window.north, lng: window.east });
   return { minX: sw.x, minY: sw.y, maxX: ne.x, maxY: ne.y };
@@ -664,6 +681,43 @@ function paintSea(
   }
 }
 
+/**
+ * Marks each water texel beside land with that land. ALL EIGHT NEIGHBOURS: a
+ * filtered sample past the water's edge reads the texel across a corner too.
+ */
+function markShore(
+  classes: Uint8Array,
+  { width, height }: GroundTintPlan,
+): void {
+  const water = classValue("water");
+  // Straight neighbours first: they are the nearer land.
+  const steps = [
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ] as const;
+  const landBeside = (row: number, col: number): number | undefined => {
+    for (const [north, east] of steps) {
+      const [r, c] = [row + north, col + east];
+      if (r < 0 || c < 0 || r >= height || c >= width) continue;
+      const value = classes[r * width + c]!;
+      // A marked texel is water too.
+      if (value !== water && value < GROUND_SHORE_BASE) return value;
+    }
+    return undefined;
+  };
+  for (let i = classes.indexOf(water); i >= 0;) {
+    const land = landBeside(Math.floor(i / width), i % width);
+    if (land !== undefined) classes[i] = GROUND_SHORE_BASE + land;
+    i = classes.indexOf(water, i + 1);
+  }
+}
+
 /** Every land-use area of `features` with its class and polygons. */
 function groundTintEntries(
   features: Iterable<OsmFeature>,
@@ -696,7 +750,7 @@ export function buildGroundTint(
 ): GroundTint {
   // Read more than once: for the areas, the coast and the towns.
   const features = [...input];
-  const box = localBox(options.window, options.frame);
+  const box = groundTintBox(options.window, options.frame);
   const plan = groundTintPlan(
     box,
     options.texelM ?? DEFAULT_GROUND_TINT_TEXEL_M,
@@ -734,10 +788,12 @@ export function buildGroundTint(
       shares[cls] = (shares[cls] ?? 0) + n / classes.length;
     }
   });
+  if (options.shore === true) markShore(classes, plan);
   return {
     width: plan.width,
     height: plan.height,
     texelM: plan.texelM,
+    ...(options.shore === true ? { hasShore: true as const } : {}),
     originX: box.minX,
     originY: box.minY,
     classes,

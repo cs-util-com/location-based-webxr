@@ -302,6 +302,7 @@ export {
   DEFAULT_GROUND_RGB,
   DEFAULT_GROUND_TINT_TEXEL_M,
   groundClassOf,
+  groundTintBox,
   isPedestrianArea,
   DEFAULT_LAND_USE_RGB,
   GROUND_CLASS_NAMES,
@@ -309,6 +310,10 @@ export {
 } from "./ground-tint.js";
 export type { LevelWater } from "./level-water.js";
 export { createLevelWater, openWaterAmong } from "./level-water.js";
+export type { WaterSurfaceMesh, WaterSurfaceOptions } from "./water-surface.js";
+export { buildWaterSurface, WATER_WAVES } from "./water-surface.js";
+export type { FountainJet, FountainJetOptions } from "./fountain-jets.js";
+export { fountainJets } from "./fountain-jets.js";
 export {
   deriveFieldBoundary,
   deriveFieldTones,

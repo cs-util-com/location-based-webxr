@@ -6,6 +6,7 @@ import { enuFrameAt } from "../mesh/enu.js";
 import {
   buildGroundTint,
   GROUND_CLASS_NAMES,
+  GROUND_SHORE_BASE,
   GROUND_TINT_PALETTE_LENGTH,
   type GroundTint,
 } from "../mesh/ground-tint.js";
@@ -362,6 +363,72 @@ describe("applyGroundTint with looks: class raster and mixed palette", () => {
     expect(() => fixed.setLookWeights([1])).toThrow(RangeError);
     // The fixed tint's neutral is settable too.
     expect(() => fixed.setNeutral(0x445566)).not.toThrow();
+  });
+});
+
+describe("a tint with a shore", () => {
+  const water = GROUND_CLASS_NAMES.indexOf("water") + 1;
+  const palette = Array.from({ length: GROUND_TINT_PALETTE_LENGTH }, (_, i) =>
+    i === water ? 0x0000ff : 0x00ff00 + i,
+  );
+  const shored = (over: Partial<GroundTint> = {}): GroundTint =>
+    tint({
+      classes: Uint8Array.from([1, GROUND_SHORE_BASE + 2, water, water]),
+      palette,
+      hasShore: true,
+      ...over,
+    });
+  const applied = (of: GroundTint) => {
+    const material = new THREE.MeshStandardMaterial();
+    const handle = applyGroundTint(material, of);
+    const program = shader();
+    material.onBeforeCompile(program, {} as THREE.WebGLRenderer);
+    return { material, handle, program };
+  };
+
+  // WHY: the texel has to be land near the camera and water far away. The
+  // colour says the one, the alpha the other, and the shader chooses.
+  it("holds the land's colour and the water's mark in one texel", () => {
+    const data = groundTintTexture(shored()).image.data as Uint8Array;
+    expect([...data.subarray(4, 8)]).toEqual([0, 0xff, 2, 0]);
+    expect([...data.subarray(8, 12)]).toEqual([0, 0, 0xff, 0]);
+  });
+
+  // WHY: with the marks ignored, the shore would be land from far away too and
+  // every canal would lose two texels of its width.
+  it("chooses by the distance in both modes", () => {
+    for (const of of [shored(), shored({ lookPalettes: [palette] })]) {
+      const { program } = applied(of);
+      expect(program.fragmentShader).toContain("groundShoreNear()");
+      expect(program.uniforms).toHaveProperty("groundShore");
+    }
+    const looks = applied(shored({ lookPalettes: [palette] })).program;
+    expect(looks.fragmentShader).toContain(`c >= ${GROUND_SHORE_BASE}`);
+  });
+
+  // WHY: the paint is the only water until the surface is there, so it must
+  // be whole until then, and again when the surface goes.
+  it("is all water until a surface covers it", () => {
+    const { handle, program } = applied(shored());
+    const { value } = program.uniforms["groundShore"] as {
+      value: THREE.Vector2;
+    };
+    expect(value.x).toBeGreaterThanOrEqual(value.y);
+    handle.setShore({ fromM: 300, toM: 500 });
+    expect([value.x, value.y]).toEqual([300, 500]);
+    handle.setShore(undefined);
+    expect(value.x).toBeGreaterThanOrEqual(value.y);
+    expect(() => handle.setShore({ fromM: 5, toM: 5 })).toThrow(RangeError);
+  });
+
+  // WHY: the ground without marks must keep the very program it had.
+  it("leaves the shader of a tint without a shore alone", () => {
+    const { material, program } = applied(tint());
+    expect(program.fragmentShader).not.toContain("groundShore");
+    expect(material.customProgramCacheKey()).not.toContain("shore");
+    expect(applied(shored()).material.customProgramCacheKey()).toContain(
+      "shore",
+    );
   });
 });
 

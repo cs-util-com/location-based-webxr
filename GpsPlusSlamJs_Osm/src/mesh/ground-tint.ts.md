@@ -215,3 +215,15 @@ tones are fixed counts, so every look's palette indexes the same raster.
 - `BuildGroundTintOptions.looks`: `GroundTintLook { ground, landUse, fieldTones, meadowTones, fieldBoundary }` per look (the caller passes its own colours as entry 0). The tint then carries `lookPalettes`, one palette per look in `palette`'s layout, each validated like `palette` (RangeError for a missing class or a wrong tone count). The raster does not depend on the colours, so it is painted once whatever the count; `classes` indexed through `lookPalettes[k]` is what a fixed build of look k paints. Absent: no `lookPalettes` key.
 - The three side draws it from a class texture and a palette texture (`three/ground-tint.ts.md`, "Looks").
 - Tests: `ground-tint.test.ts` ("buildGroundTint with looks"), `city-looks.property.test.ts`.
+
+## The shore
+
+- `BuildGroundTintOptions.shore` (default false): every water texel with land
+  among its eight neighbours holds `GROUND_SHORE_BASE` (128) plus that land's
+  value, and the tint says `hasShore`. For a page that draws the exact water
+  (`water-surface.ts`) over the paint near the camera: a filtered sample past the
+  exact edge then meets land alone, and no blurred blue shows beside it. It is
+  still water in `shares`.
+- Straight neighbours are asked before diagonal ones.
+- `groundTintBox(window, frame)`: a window in ENU metres, as the raster has it.
+- Tests: `ground-tint.test.ts` ("buildGroundTint with a shore").

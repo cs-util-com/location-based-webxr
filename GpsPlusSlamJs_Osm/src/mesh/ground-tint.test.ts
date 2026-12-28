@@ -16,6 +16,7 @@ import {
   DEFAULT_LAND_USE_RGB,
   DEFAULT_MEADOW_TONES_RGB,
   GROUND_CLASS_NAMES,
+  GROUND_SHORE_BASE,
   GROUND_CLASS_TIERS,
   GROUND_TINT_PALETTE_LENGTH,
   groundClassOf,
@@ -457,6 +458,47 @@ describe("buildGroundTint at the sea", () => {
     expect(at(tint, -70, 50)).toBeUndefined();
     expect(at(tint, -20, 50)).toBeUndefined();
     expect(at(tint, 50, 50)).toBe("water");
+  });
+});
+
+describe("buildGroundTint with a shore", () => {
+  const water = GROUND_CLASS_NAMES.indexOf("water") + 1;
+  const features = [
+    wayBox(1, { leisure: "park" }, [-90, -90, 90, 90]),
+    wayBox(2, { natural: "water" }, [-40, -40, 40, 40]),
+  ];
+  const plain = buildGroundTint(features, options);
+  const marked = buildGroundTint(features, { ...options, shore: true });
+  const neighbours = (i: number): number[] =>
+    [-1, 0, 1].flatMap((r) =>
+      [-1, 0, 1].map((c) => plain.classes[i + r * plain.width + c]!),
+    );
+
+  // Why this test matters: near the camera the exact water has the edge, and
+  // each texel of blue paint that touches land blurs past it.
+  it("marks the water's outermost texels with the land beside them", () => {
+    const park = GROUND_CLASS_NAMES.indexOf("park") + 1;
+    const isShore = (value: number, i: number) =>
+      value === water && neighbours(i).some((n) => n !== water);
+    const expected = plain.classes.map((value, i) =>
+      isShore(value, i) ? GROUND_SHORE_BASE + park : value,
+    );
+    expect(marked.classes).toEqual(expected);
+    expect(expected.filter((value) => value > water + 99).length).toBe(
+      4 * (Math.round(80 / plain.texelM) - 1),
+    );
+    expect(marked.hasShore).toBe(true);
+  });
+
+  // Why this test matters: the mark is a way to draw, the ground is water.
+  it("still counts them as water", () => {
+    expect(marked.shares).toEqual(plain.shares);
+  });
+
+  // Why this test matters: the look without the new water has to stay as it is.
+  it("marks nothing unless asked", () => {
+    expect(plain.hasShore).toBeUndefined();
+    expect(Math.max(...plain.classes)).toBeLessThan(GROUND_SHORE_BASE);
   });
 });
 

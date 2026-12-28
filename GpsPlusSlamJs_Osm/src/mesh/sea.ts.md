@@ -14,6 +14,8 @@ left and the sea on its right.
   a grid, row by row; `xs` and `ys` ascend and need not be evenly spaced.
   Undefined without a coast.
 - `crossRows(ys, a, b, cross)` - where an edge crosses each row of a grid.
+- `firstFrom(values, limit)` - the first index of ascending values not below a
+  limit.
 
 No error modes: nothing throws, and a coast without length is skipped.
 

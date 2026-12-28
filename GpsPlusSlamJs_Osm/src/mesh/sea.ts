@@ -40,7 +40,7 @@ export function coastOf(
 }
 
 /** The first index of ascending `values` that is not below `limit`. */
-function firstFrom(values: ArrayLike<number>, limit: number): number {
+export function firstFrom(values: ArrayLike<number>, limit: number): number {
   let low = 0;
   let high = values.length;
   while (low < high) {
