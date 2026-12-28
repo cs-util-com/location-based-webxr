@@ -297,7 +297,9 @@ editor's own namespace, one tab at a time.
   - the settings wait for the record of an item that stands in a story of that
     file: they take the story's copy away;
   - a deletion waits for the settings: the item may stand in a story there, and
-    the deletion alone would take it out of the saved file.
+    the deletion alone would take it out of the saved file. One that was
+    left out before, because the settings write it needed was refused
+    (`saveDeletion`'s `needs`), stays left out.
   - A refused write ends each wait. Everything else lands at once.
   - Known limit: while settings that name such a file wait for its copy, the
     settings of later steps wait behind them, and with them the items these

@@ -33,6 +33,8 @@ import {
   supersededLine,
   restoreOfferText,
   withBaseKey,
+  withoutOlderAway,
+  WRITTEN_AWAY,
   type DraftBase,
 } from "./authoring-draft.js";
 import {
@@ -53,8 +55,8 @@ import {
   draftEntryOf,
   SETTINGS_REJECTED,
   storedMeta,
-  addDraftBaseKey,
   noteDraftBuilt,
+  noteDraftHosted,
   writeDraftCodes,
   writeDraftLiveRecord,
   writeDraftMeta,
@@ -146,9 +148,12 @@ export interface CreatorDraft {
   /** One awaited write of an object's record, with its base (M6 E2p):
    *  the object list's edits, moves and undos. */
   writeObject(object: TourObject, blob?: Blob): Promise<boolean>;
-  /** A Finish wrote these objects into `written` (M6 E2p):
-   *  their versions there are this device's own work, whether or not the
-   *  creator uploads the file. */
+  /** A Finish wrote `written`: what it holds of the objects `ids` - every
+   *  one this page had an entry or a deletion of as it landed, an entry
+   *  changed again while the file was built among them - is this device's own
+   *  work, whether or not the creator uploads the file. One it lacks although
+   *  a file had it was deleted or moved into a story here, not elsewhere
+   *  (`WRITTEN_AWAY`). */
   finished(ids: readonly string[], written: TourManifest): void;
   /**
    * The creator said a Finish's file was uploaded (follow-up F19):
@@ -156,7 +161,8 @@ export interface CreatorDraft {
    * was asked - never a later Finish's that was not
    * saved. Every object a Finish of this load wrote gets its version in
    * `written` as SEEN hosted, so a delete made elsewhere afterwards is
-   * honoured rather than offered back. Whether every note landed; true
+   * honoured rather than offered back - also of one that an older Finish of
+   * this device left out (`withoutOlderAway`). Whether every note landed; true
    * with nothing to note.
    */
   uploaded(written: TourManifest): Promise<boolean>;
@@ -518,6 +524,13 @@ export function wireCreatorDraft(deps: {
   /** The objects this load's Finishes wrote (F19): what a yes to "did you
    *  upload it?" can be about. */
   const finishedIds = new Set<string>();
+  /** The objects this open wrote a record of. One can stand without an entry
+   *  of its own as a Finish lands: a moved station carries it. */
+  const recordedIds = new Set<string>();
+  /** This load's Finishes by number, and per object the last without it. */
+  let finishes = 0;
+  const finishOf = new WeakMap<TourManifest, number>();
+  const awayIn = new Map<string, number>();
   /** The versions the opened draft had noted, this load's Finishes wrote
    *  and its uploads noted, per id. Every record written gets them: a
    *  forget removes the record WITH its base, and a note that does not land
@@ -526,7 +539,8 @@ export function wireCreatorDraft(deps: {
   const knownBases = new Map<string, DraftBase>();
 
   function rememberKey(id: string, list: keyof DraftBase, key: string) {
-    knownBases.set(id, withBaseKey(knownBases.get(id), list, key));
+    const noted = withBaseKey(undefined, list, key);
+    knownBases.set(id, mergeBases(knownBases.get(id), noted) ?? noted);
   }
 
   /** The opened tour's version of an object, recorded as seen with each
@@ -1465,9 +1479,16 @@ export function wireCreatorDraft(deps: {
       // into this store.
       caughtUp = true;
       if (stored === undefined) return false;
+      const hosted = hostedObjects(opened);
+      // Those the opened file holds in a version newer than this device's own
+      // file without them: a later file that lacks one was made elsewhere.
+      const backInFile = new Set<string>();
       for (const [id, base] of stored.draft.bases ?? []) {
-        const known = mergeBases(knownBases.get(id), base);
-        if (known !== undefined) knownBases.set(id, known);
+        const known = mergeBases(knownBases.get(id), base) ?? base;
+        const key = hosted.key(id);
+        const now = key === undefined ? known : withoutOlderAway(known, key);
+        if (now !== known) backInFile.add(id);
+        knownBases.set(id, now);
       }
       // A newer edit elsewhere wins: those records are not offered
       // back, and the page says so once.
@@ -1552,11 +1573,13 @@ export function wireCreatorDraft(deps: {
       // on the spent path above, which must leave the files alone when its
       // commit is refused.
       // The hosted key, which a stored copy reads back as.
-      const hosted = hostedObjects(opened);
+      for (const { id } of draftObjectsPublished(stored.draft, opened)) {
+        backInFile.add(id);
+      }
       void inFolder(tourUrl, async () => {
-        for (const { id } of draftObjectsPublished(stored.draft, opened)) {
+        for (const id of backInFile) {
           const key = hosted.key(id);
-          if (key !== undefined) await addDraftBaseKey(store, id, "seen", key);
+          if (key !== undefined) await noteDraftHosted(store, id, key);
         }
       }).catch(() => undefined);
       const hasLevel = draftHasUnhostedLevel(stored.draft, hostedLevel);
@@ -1709,6 +1732,8 @@ export function wireCreatorDraft(deps: {
       gate.release();
       ctx.store.dispatch(tourDraftActions.questionEnded());
       finishedIds.clear();
+      recordedIds.clear();
+      awayIn.clear();
       knownBases.clear();
       offered = null;
       draftStore = undefined;
@@ -1738,20 +1763,28 @@ export function wireCreatorDraft(deps: {
     writeObject: (object, blob) => {
       const seen = seenKey(object.id);
       const known = knownBases.get(object.id);
+      recordedIds.add(object.id);
       return objectWrite(object.id, (s) =>
         writeDraftLiveRecord(s, object, blob, seen, known),
       );
     },
     finished: (ids, written) => {
-      for (const id of ids) finishedIds.add(id);
+      for (const id of [...ids, ...recordedIds]) finishedIds.add(id);
       const store = draftStore;
       const tourUrl = draftTourUrl;
       if (store === undefined || tourUrl === null) return;
       // As a reader of the written file sees it.
       const read = hostedObjects(manifestAsRead(written));
-      for (const id of ids) {
-        const key = read.key(id);
+      finishes += 1;
+      finishOf.set(written, finishes);
+      // Those of earlier Finishes too: the file may have them elsewhere now.
+      for (const id of finishedIds) {
+        // One that no file had yet (placed while this one was built) did not
+        // leave it: noted so, a deletion elsewhere would never count for it.
+        const had = knownBases.has(id) || seenKey(id) !== undefined;
+        const key = read.key(id) ?? (had ? WRITTEN_AWAY : undefined);
         if (key === undefined) continue;
+        if (key === WRITTEN_AWAY) awayIn.set(id, finishes);
         rememberKey(id, "written", key);
         // Said only when an older base stays: the finished file would call an
         // edit made during the Finish replaced. No base is never superseded.
@@ -1774,8 +1807,13 @@ export function wireCreatorDraft(deps: {
       const notes = [...finishedIds].flatMap((id) => {
         const key = read.key(id);
         if (key === undefined) return [];
+        const newer = (finishOf.get(written) ?? 0) > (awayIn.get(id) ?? 0);
+        const known = knownBases.get(id);
+        if (known !== undefined) {
+          knownBases.set(id, withoutOlderAway(known, key, newer));
+        }
         rememberKey(id, "seen", key);
-        return [draftWrite(id, (s) => addDraftBaseKey(s, id, "seen", key))];
+        return [draftWrite(id, (s) => noteDraftHosted(s, id, key, newer))];
       });
       return (await Promise.all(notes)).every(Boolean);
     },

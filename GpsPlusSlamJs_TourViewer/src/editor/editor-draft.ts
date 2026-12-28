@@ -637,6 +637,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /** Per id, this page's latest change since the opened file: the object,
    *  or null for a deletion. */
   const pending = new Map<string, TourObject | null>();
+  /** Per pending deletion that has one, the write it needs (`saveDeletion`):
+   *  refused, the deletion is on no disk, and a key move brings none. */
+  const needed = new Map<string, Promise<boolean>>();
   /** The bases as written (a mirror, for a key move). */
   const bases = new Map<string, DraftBase>();
   /** The offer, until restored or deleted ("Just look" keeps it). */
@@ -1111,7 +1114,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /**
    * `id`'s change written into `s` with its base (a key move); whether it
    * landed. NOT a claim: an id "Delete it" rejected since the move is
-   * skipped, never brought back.
+   * skipped, never brought back. `needs`: as for `saveDeletion`.
    */
   function carry(
     s: Space,
@@ -1120,12 +1123,14 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     base: DraftBase | undefined,
     picture?: Blob,
     after?: Promise<unknown>,
+    needs?: Promise<boolean>,
   ): Promise<boolean> {
     s.ids.add(id);
     return inSpace(
       s,
       chain.run(objectChain(s, id), async () => {
         await after;
+        if ((await needs) === false) return false;
         if (s.rejected.includes(id)) return true;
         const store = await s.store;
         if (store === undefined) return false;
@@ -1208,6 +1213,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     opened = null;
     offer = null;
     pending.clear();
+    needed.clear();
     pendingPictures.clear();
     files.clear();
     filesHere.clear();
@@ -1341,7 +1347,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     const carried = [writeMeta(next), ...filesCarried];
     // The order of a step (`followDocument`), read over the saved file: the
     // items that leave a story of it, the settings, then the deletions, whose
-    // items may stand in a story of the settings.
+    // items may stand in a story of the settings. One left out because the
+    // write it needed was refused (`needed`) stays left out.
     const saved = built.at(-1);
     const inStories = storyItemIds(saved ?? { stations: [] });
     const inSaved = new Set(saved?.assets.map((a) => a.id));
@@ -1352,8 +1359,10 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       change: TourObject | null,
       picture?: Blob,
       after?: Promise<unknown>,
+      needs?: Promise<boolean>,
     ): void => {
-      const landing = carry(next, id, change, bases.get(id), picture, after);
+      const base = bases.get(id);
+      const landing = carry(next, id, change, base, picture, after, needs);
       carried.push(landing);
       if (inStories.has(id)) left.push(landing);
     };
@@ -1385,7 +1394,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     }
     const gone = [...pending].flatMap(([id, to]) => (to === null ? [id] : []));
     for (const id of [...gone, ...(offer?.deleted ?? [])]) {
-      bring(id, null, undefined, landing);
+      bring(id, null, undefined, landing, needed.get(id));
     }
     // The old namespace goes only once the new one holds everything:
     // a tab closed right after "Saved to" - nothing
@@ -1802,8 +1811,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       return {
         saveObject: (object, blob, after) =>
           live() ? api.saveObject(object, blob, after) : Promise.resolve(true),
-        saveDeletion: (id, after) =>
-          live() ? api.saveDeletion(id, after) : Promise.resolve(true),
+        saveDeletion: (id, after, needs) =>
+          live() ? api.saveDeletion(id, after, needs) : Promise.resolve(true),
         forgetDeletion: (id, after) =>
           live() ? api.forgetDeletion(id, after) : Promise.resolve(true),
         forgetObject: (id, after) =>
@@ -1965,9 +1974,16 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         after,
       );
     },
-    saveDeletion(id, after) {
+    saveDeletion(id, after, needs) {
       pending.set(id, null);
-      return write(id, (store) => writeDraftDeletion(store, id), after);
+      if (needs === undefined) needed.delete(id);
+      else needed.set(id, needs);
+      return write(
+        id,
+        async (store) =>
+          (await needs) !== false && (await writeDraftDeletion(store, id)),
+        after,
+      );
     },
     forgetDeletion(id, after) {
       if (pending.get(id) === null) pending.delete(id);

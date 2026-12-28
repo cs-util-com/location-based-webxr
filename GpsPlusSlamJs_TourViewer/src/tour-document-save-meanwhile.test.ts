@@ -432,6 +432,18 @@ describe("a write that lands after steps made while it ran", () => {
     },
   );
 
+  // Why: a station started while the write runs may stand between two that the
+  // file holds. Put after them all, the order the creator gave was gone.
+  it("a station started meanwhile keeps its place among the others", () => {
+    const start = open();
+    const order = ["st-a", "st-b", "st-far", "st-c"];
+    const during = savedWith(start, [
+      placed("far"),
+      () => act.stationsReordered({ order, what: "ordered" }),
+    ]);
+    expect(during.stations.map((s) => s.id)).toEqual(order);
+  });
+
   // Why: a write in place that fails after its build has landed in the
   // document all the same: the next save rebuilds from that build, so its
   // items are the ones to delete.

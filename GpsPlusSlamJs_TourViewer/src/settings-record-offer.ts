@@ -100,11 +100,13 @@ function changedFrames(
       return other !== undefined && !sameBeyondPose(other, f);
     })
     .map((f) => f.id);
+  const byHand = new Set(wanted.handMadeStations);
   const added = wanted.frames
     .filter(
       (f) =>
         !theirs.has(f.id) &&
-        (f.title !== undefined ||
+        (byHand.has(f.id) ||
+          f.title !== undefined ||
           tourStories(f).length > 0 ||
           f.description !== undefined ||
           f.image !== undefined),

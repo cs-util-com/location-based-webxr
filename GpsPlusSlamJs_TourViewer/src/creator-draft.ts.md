@@ -29,7 +29,9 @@ Split out of `creator-setup.ts` unchanged.
     open, whose tour is not the one edited); `finished(ids, written)` adds a
     Finish's versions as written, keyed as a reader of the written file (`manifestAsRead`, `authoring-draft.ts`)
     parses them; records the hosted zip carries unchanged
-    are added as seen on open (`draftObjectsPublished`). Superseded
+    are added as seen on open (`draftObjectsPublished`). An item that a file of
+    this phone lacked once counts as deleted elsewhere again as soon as a newer
+    file with it was opened (`withoutOlderAway`). Superseded
     records are not offered, one line says so (combined with the AR note
     when in AR, never overwritten by it), and their files are removed:
     the edits made meanwhile waited (`draft-edit-gate.ts`), so none of
@@ -56,7 +58,15 @@ Split out of `creator-setup.ts` unchanged.
     `creator-draft-follow.test.ts`, "the phone draft's flag for a settings
     write that did not land".
   - `finished(ids, written)` - `creator-finish.ts` after a Finish wrote
-    these objects: their versions in `written` are this device's own work.
+    `written`, with the ids of every entry and deletion the page had as it
+    landed: what the file has of them, of every object this open wrote a record
+    of (a moved station carries one without an entry), and of the objects of this
+    load's earlier Finishes, is this device's own work, an entry edited while the file was
+    built among them. One the file lacks although a file had it was deleted or
+    moved into a story here (`WRITTEN_AWAY`), so an undo that brings it back is
+    offered. One that no file had yet (placed while this one was built) gets no
+    such note: it did not leave the file, and the note would hide a deletion
+    elsewhere later on.
     The ids (all of this load's Finishes) are kept for `uploaded`. When
     neither the version nor the removal of an older base lands
     (`noteDraftBuilt`), the "not saving a backup copy" note is given: the
@@ -144,13 +154,21 @@ Split out of `creator-setup.ts` unchanged.
     creator answered yes to "did you upload it?" (`creator-handoff.ts`),
     and `written` is the tour.json of the file the question was asked
     about, never a later Finish's (F19 review #2): every object a Finish of
-    this load wrote gets its version in `written` added as SEEN (`addDraftBaseKey`), so a delete
-    made elsewhere afterwards is honoured instead of offered back. Resolves
+    this load wrote gets its version in `written` added as SEEN (`noteDraftHosted`), so a delete
+    made elsewhere afterwards is honoured instead of offered back, also of an
+    item that an older Finish of this phone left out. Which of the two files
+    is newer is told by the number of the Finish that wrote it, so this holds
+    also for an item brought back with its first text, which reads the same in
+    both. Resolves
     whether every note landed (true with nothing to note - and true on a
     phone without a draft store or before the tour's namespace exists,
     where no later open could offer anything back, so a yes never says
     "could not note it" there, PR #626 bot finding 3); a note that did
     not land leaves no base, which is never superseded (the safe side).
+  - **Not covered: an item this phone left out of a file and brought back**,
+    until a newer file with it was opened here or its upload confirmed: a
+    deletion elsewhere cannot be told from this phone's own older file, so the
+    item is offered back.
   - **Not covered (E2p review #3, #7).** A desktop delete is honoured only
     once a version of the record was SEEN hosted. Nothing tells the phone an
     upload happened (a delivered save, `saves.newest().delivered`, is not proof of one), so since
@@ -637,6 +655,12 @@ notice), plus the draft e2e specs.
   wrote, what the page says it could not read, "Delete it"'s commit point
   holding the settings and codes records, the claim wherever its write runs
   (after a close, a move, a reopen), and the settings flag.
+- `draft-other-device.test.ts`: files opened one after another in one browser,
+  one of them changed on another device. An item deleted there stays deleted
+  after this phone wrote it away and brought it back (seen in the uploaded file,
+  or its upload confirmed), or placed it while a Finish was built (each seen
+  red). One this phone wrote away and brought back is still offered when the
+  file seen in between is older than the file without it.
 - `creator-draft-claims.test.ts`: "Delete it" after a move beside another
   draft, and where a record did not read, leaving what was not offered;
   an edit after a Finish that could not be noted;

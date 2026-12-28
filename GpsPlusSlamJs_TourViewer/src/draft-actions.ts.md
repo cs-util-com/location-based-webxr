@@ -17,7 +17,10 @@ LOW-4).
 - `DraftObjectWrites` - each method takes, last, an optional `after`: a write
   of the same step that must land (or fail) first, which a draft with a queue
   per object waits for and the phone's one queue per tour ignores. `saveObject(object, blob?)` (a record with its
-  base), `saveDeletion(id)` (a tombstone), `forgetDeletion(id)` (an Undo's
+  base), `saveDeletion(id, after?, needs?)` (a tombstone; left out, and read as
+  not landed, when the earlier write `needs` did not land - it keeps its place
+  among the id's writes, so a later step's write still lands after it),
+  `forgetDeletion(id)` (an Undo's
   tombstone removal), each resolving whether it landed; `forgetObject(id)`
   (a local record dropped, reports nothing).
 - `draftObjectWrites(draft)` - the four over a draft that queues tasks per
@@ -45,7 +48,8 @@ followDocument(writes, before, after, pictureOf); // tour-document-draft.ts
 
 ## Tests
 
-`draft-actions.test.ts`: the builder's tombstone tasks through a store.
+`draft-actions.test.ts`: the builder's tombstone tasks through a store, one
+whose needed write did not land among them.
 The order of a delete's and an undo's writes is `followDocument`'s
 (`tour-document-draft.test.ts`); the phone's composed suites
 (`creator-setup.test.ts`, `authoring-settle.test.ts`) run it through

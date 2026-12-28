@@ -32,6 +32,7 @@ import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 import {
   mergeBases,
   withBaseKey,
+  withoutOlderAway,
   type AuthoringDraft,
   type DraftBase,
 } from "./authoring-draft.js";
@@ -395,17 +396,40 @@ export async function noteDraftBuilt(
   );
 }
 
-/** Add `keys` to an object's base, read and written in place, in one
- *  write; keys already there write nothing, and a base that cannot be read or
- *  written is removed. */
-async function addDraftBaseKeys(
+/** Note that version `key` of `id` was seen hosted, in a file that may be
+ *  newer than this device's own one without the object (`withoutOlderAway`);
+ *  written as `addDraftBaseKey` writes. */
+export function noteDraftHosted(
+  store: DraftFileStore,
+  id: string,
+  key: string,
+  newer = false,
+): Promise<boolean> {
+  return changeDraftBase(store, id, (base) =>
+    withBaseKey(base && withoutOlderAway(base, key, newer), "seen", key),
+  );
+}
+
+/** Add `keys` to an object's base (`changeDraftBase`). */
+function addDraftBaseKeys(
   store: DraftFileStore,
   id: string,
   keys: DraftBase,
 ): Promise<boolean> {
+  return changeDraftBase(store, id, (base) => mergeBases(base, keys));
+}
+
+/** Change an object's base, read and written in place, in one write; an
+ *  unchanged one writes nothing, and a base that cannot be read or written is
+ *  removed. */
+async function changeDraftBase(
+  store: DraftFileStore,
+  id: string,
+  change: (base: DraftBase | undefined) => DraftBase | undefined,
+): Promise<boolean> {
   try {
     const before = parseDraftBase(await store.getText(baseKey(id)));
-    const after = mergeBases(before, keys);
+    const after = change(before);
     if (after === before) return true;
     if (await store.put(baseKey(id), JSON.stringify(after))) return true;
   } catch {
