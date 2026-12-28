@@ -44,6 +44,19 @@
   puts no area there but a car park.
 - **Open water with a negative `layer` is at the surface** (`model`), unless a
   tunnel, a cover or a cellar lies over it. Ratings of such water become 0.
+- **A fountain mapped as an area is a barrier** (`mesh`, `nav`): a stone rim of 0.6 m
+  with water in it, drawn and in the way of a walker, who went through it before. A
+  splash pad is none.
+- **A wall below the ground is no barrier** (`mesh`, `nav`): one with a negative
+  `level` or `layer`, or `location=underground`, is neither drawn nor in the way.
+- **A retaining wall without a height reaches the ground it holds up** (`mesh`), and
+  leaves the tunnels in it open.
+- **Benches, bins, boards and statues face something** (`mesh`) where the map gives no
+  `direction`: the nearest path within 10 m, or away from a building; a machine or a
+  board at a wall looks away from it. They were turned at random.
+- **Markers and street furniture below the ground are left out** (`mesh`).
+- **The fountain model stands on the ground at real size** (`three`), not on a pole.
+  **A placed model takes its colour from its vertices**, no longer from its material.
 - **A bridge keeps 4.5 m of air over a street or track** (`mesh`) and comes down
   on both sides by the slope of its way. A caller that builds cell by cell hands
   the streets of the other cells to `withBridgeDecks` too.
@@ -53,6 +66,8 @@
 - **Tunnels have mouths** (`mesh`): a gate with a dark opening where a road or
   track goes into a slope or under a house, a dark ramp on flat ground where no
   street or track lies over it.
+- **`modelGeometry` and `modelMaterial`** (`three`): the merged geometry of a model
+  with its colours in the vertices, and the one material that draws them all.
 - **High bridges stand on pillars** (`mesh`): invented ones about every 30 m, in
   the chunks of the roads, never on a street, a track or in a house. In open water
   only on mapped piers, under a beam bridge or a viaduct, or where the way over it is
