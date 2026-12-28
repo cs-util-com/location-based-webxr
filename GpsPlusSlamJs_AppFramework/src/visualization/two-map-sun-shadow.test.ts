@@ -190,25 +190,25 @@ describe('createTwoMapSunShadow: when maps render', () => {
   });
 });
 
-  // Why this matters: a page opened at night had two casting lights and no
-  // map at all, WebGL then refuses every draw of a lit material, and the
-  // whole city was black.
-  it('gives every casting light a map once when it starts below the floor', () => {
-    for (const tier of ['low', 'phone', 'high'] as const) {
-      const { shadow, consume, sun } = rig(tier);
-      const night = input({ sunDir: sunAt(200, -15) });
-      const two = shadow.farLight !== undefined;
-      shadow.update(night);
-      expect(consume()).toEqual([true, two]);
-      shadow.update(night);
-      expect(consume()).toEqual([false, false]);
-      // Not a render of the rule: the first sun above the floor still is one.
-      expect(shadow.renders).toBe(0);
-      expect(sun.shadow.intensity).toBe(0);
-      shadow.update(input());
-      expect(consume()).toEqual([true, two]);
-    }
-  });
+// Why this matters: a page opened at night had two casting lights and no
+// map at all, WebGL then refuses every draw of a lit material, and the
+// whole city was black.
+it('gives every casting light a map once when it starts below the floor', () => {
+  for (const tier of ['low', 'phone', 'high'] as const) {
+    const { shadow, consume, sun } = rig(tier);
+    const night = input({ sunDir: sunAt(200, -15) });
+    const two = shadow.farLight !== undefined;
+    shadow.update(night);
+    expect(consume()).toEqual([true, two]);
+    shadow.update(night);
+    expect(consume()).toEqual([false, false]);
+    // Not a render of the rule: the first sun above the floor still is one.
+    expect(shadow.renders).toBe(0);
+    expect(sun.shadow.intensity).toBe(0);
+    shadow.update(input());
+    expect(consume()).toEqual([true, two]);
+  }
+});
 
 describe('createTwoMapSunShadow: the sun ramp, the floor and the horizon', () => {
   it('requests no map below the floor, keeps the program key, and aims along the sun', () => {
