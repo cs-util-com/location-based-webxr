@@ -13,6 +13,13 @@ import {
 } from "./ar-fakes.js";
 import { E2E_QR_TEXT } from "./qr-fixture.mjs";
 
+/*
+ * Why these tests matter: "Add" is the one way to put something into a tour
+ * while standing in it. In AR nothing can be scrolled into view behind the
+ * list, so a row past the edge is a kind that cannot be added; and the
+ * creator aims with the camera view, so the list has to leave them some.
+ */
+
 /** @param {string} name */
 const fixture = (name) =>
   readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
@@ -112,13 +119,6 @@ async function endAr(page) {
     "true",
   );
 }
-
-/**
- * Why these tests matter: "Add" is the one way to put something into a tour
- * while standing in it. In AR nothing can be scrolled into view behind the
- * list, so a row past the edge is a kind that cannot be added; and the
- * creator aims with the camera view, so the list has to leave them some.
- */
 
 /** @param {import("@playwright/test").Page} page */
 async function creatorInAr(page) {

@@ -226,6 +226,10 @@ interface Step {
   readonly to: number;
 }
 
+/** The field an item's own words stand in. */
+const textField = ({ kind }: { readonly kind: string }): "caption" | "title" =>
+  kind === "shortText" || kind === "picture" ? "caption" : "title";
+
 /** The file brought in for a step. */
 interface BroughtIn {
   readonly kind: (typeof FILE_KINDS)[number];
@@ -339,7 +343,7 @@ function actionOf(
             object: {
               ...object,
               // One in four back to the words the file opened with.
-              caption: to === 0 ? `pin ${object.id}` : text,
+              [textField(object)]: to === 0 ? `pin ${object.id}` : text,
             } as typeof object,
             what,
           });
@@ -349,7 +353,11 @@ function actionOf(
         : tourDocumentActions.stationEdited({
             stationId: item.station.id,
             edit: {
-              storyText: { block: item.item.id, field: "caption", value: text },
+              storyText: {
+                block: item.item.id,
+                field: textField(item.item),
+                value: text,
+              },
             },
             what,
           });
@@ -504,7 +512,8 @@ function textsOf(tour: TourManifest | null): Map<string, string[]> {
       ...station.children.filter((c) => !isStory.has(c)),
       ...stories.flatMap((story) => story.children),
     ]) {
-      const text = "caption" in item ? String(item.caption) : "";
+      const own = item as unknown as Readonly<Record<string, unknown>>;
+      const text = String(own[textField(item)] ?? "");
       texts.set(item.id, [...(texts.get(item.id) ?? []), text]);
     }
   }
