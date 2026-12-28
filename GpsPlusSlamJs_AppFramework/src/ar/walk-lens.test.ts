@@ -25,7 +25,7 @@ const sample = (over: object = {}) => ({
   payload: { ...payload, ...over },
 });
 const changed = (element: number, by: number): Matrix4 => {
-  const m = [...P] as unknown as number[];
+  const m = [...P];
   m[element] = (m[element] ?? 0) + by;
   return m as unknown as Matrix4;
 };
