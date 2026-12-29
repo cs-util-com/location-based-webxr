@@ -182,6 +182,31 @@ describe("joinStreetLights", () => {
     expect(lifted[0]!.y).toBeCloseTo(listed(here)[0]!.y + 3, 4);
   });
 
+  // WHY THIS TEST MATTERS. Two cells are built in two frames, so one lamp stands
+  // a little apart in them. Compared exactly it is drawn twice, twice as bright.
+  it("draws a lamp once that two cells place 30 cm apart", () => {
+    const [one, other] = [100, 100.3].map((x) => lightsOf([lamp(1, x, 40)]));
+    expect(joined(one!, other!)).toHaveLength(1);
+    expect(joined(other!, one!)).toEqual(joined(one!, other!));
+  });
+
+  // WHY THIS TEST MATTERS. Where two lights are too close, the weaker one must
+  // go: kept by its place or its cell, a main road's light would give way to a
+  // side street's, and a corner be darker than the streets that meet there.
+  it.each([
+    ["mapped lamps", 1, 1],
+    ["invented lights", 0, 10],
+  ])("keeps the brighter of two %s", (_, mapped, apartM) => {
+    const weak = new Float32Array([0, 6, 0, 0.5, mapped]);
+    const bright = new Float32Array([apartM, 6, 0, 0.75, mapped]);
+    for (const cells of [
+      [weak, bright],
+      [bright, weak],
+    ]) {
+      expect(joined(...cells).map((l) => l.strength)).toEqual([0.75]);
+    }
+  });
+
   // WHY: a buffer of another layout would put lamps at random places.
   it("refuses a buffer that is no whole number of lights", () => {
     expect(() =>
