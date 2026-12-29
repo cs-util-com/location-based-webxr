@@ -22,38 +22,40 @@ import { waterSlope } from './water-surface-material.js';
 
 type Slope = (x: number, z: number) => readonly [number, number];
 
+const [STEP_M, SIDE, REACH] = [2.5, 200, 100];
+
+/** How well the field fits onto itself, moved by so many steps. */
+function fitMoved(field: Float64Array, right: number, down: number): number {
+  let [both, here, there] = [0, 0, 0];
+  const lastCol = Math.min(SIDE, SIDE - right);
+  for (let row = 0; row < SIDE - down; row += 5) {
+    for (let col = Math.max(0, -right); col < lastCol; col += 3) {
+      const p = (row * SIDE + col) * 2;
+      const q = ((row + down) * SIDE + col + right) * 2;
+      both += field[p]! * field[q]! + field[p + 1]! * field[q + 1]!;
+      here += field[p]! ** 2 + field[p + 1]! ** 2;
+      there += field[q]! ** 2 + field[q + 1]! ** 2;
+    }
+  }
+  return both / Math.sqrt(here * there);
+}
+
 /**
  * How well the best shifted copy of 500 m of water fits onto itself, for shifts
  * of 40 to 250 m: 1 is a perfect repeat, 0 is none.
  */
 function strongestRepeat(slope: Slope, atX = 0, atZ = 0): number {
-  const [stepM, side, reach] = [2.5, 200, 100];
-  const field = new Float64Array(side * side * 2);
-  for (let row = 0; row < side; row += 1) {
-    for (let col = 0; col < side; col += 1) {
-      const at = (row * side + col) * 2;
-      const [sx, sz] = slope(atX + col * stepM, atZ + row * stepM);
-      field[at] = sx;
-      field[at + 1] = sz;
-    }
+  const field = new Float64Array(SIDE * SIDE * 2);
+  for (let i = 0; i < SIDE * SIDE; i += 1) {
+    const [col, row] = [i % SIDE, Math.floor(i / SIDE)];
+    field.set(slope(atX + col * STEP_M, atZ + row * STEP_M), i * 2);
   }
   let strongest = 0;
-  for (let down = 0; down <= reach; down += 1) {
-    for (let right = -reach; right <= reach; right += 1) {
-      const shiftM = Math.hypot(right, down) * stepM;
-      if (shiftM < 40 || shiftM > reach * stepM) continue;
-      let [both, here, there] = [0, 0, 0];
-      const lastCol = Math.min(side, side - right);
-      for (let row = 0; row < side - down; row += 5) {
-        for (let col = Math.max(0, -right); col < lastCol; col += 3) {
-          const p = (row * side + col) * 2;
-          const q = ((row + down) * side + col + right) * 2;
-          both += field[p]! * field[q]! + field[p + 1]! * field[q + 1]!;
-          here += field[p]! ** 2 + field[p + 1]! ** 2;
-          there += field[q]! ** 2 + field[q + 1]! ** 2;
-        }
-      }
-      strongest = Math.max(strongest, both / Math.sqrt(here * there));
+  for (let down = 0; down <= REACH; down += 1) {
+    for (let right = -REACH; right <= REACH; right += 1) {
+      const shift = Math.hypot(right, down);
+      if (shift * STEP_M < 40 || shift > REACH) continue;
+      strongest = Math.max(strongest, fitMoved(field, right, down));
     }
   }
   return strongest;
