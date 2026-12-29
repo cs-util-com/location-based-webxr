@@ -127,6 +127,13 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     extent by definition, so they can neither lower the base nor raise the rise.
   - A non-finite sample is SKIPPED rather than compared, or one NaN from a provider
     would poison the whole building and a NaN position silently drops triangles.
+- **A part with a `min_height` is raised by the rise as well**, like every roof:
+  all heights of a building are measured from its highest ground, and only walls
+  that stand on the ground run down to the lowest. Left at the lowest ground, an
+  upper storey reached down over the storey below by the whole rise, two walls in
+  one plane that flickered (104 m2 on one building in
+  Prague). In 14 cities 4 parts with a base under 2.5 m have nothing
+  under them and stand higher over the low side now.
 - **A wall mapped by its outline is no building here**, nor in the plans of the invented roofs, whatever its `building` tag
   (`wallArea`, [`sloped-walls.ts`](sloped-walls.ts.md)): its top follows the
   ground, and `buildBarriers` draws it. `solidBuildingFootprints` still holds it, so

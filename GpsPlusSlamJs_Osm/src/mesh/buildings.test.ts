@@ -764,11 +764,40 @@ describe("buildBuildings — one base per BUILDING, not per part", () => {
       throw new Error("both parts must be built");
     }
 
-    // The hall starts at the building's base; the tower starts `min_height`
-    // above THAT SAME base. Both numbers are relative to one ground, which is
-    // the whole claim.
+    // The hall's walls run down to the building's lowest ground; the tower
+    // starts `min_height` above the ground the building's heights are measured
+    // from, its highest. Both numbers are the building's, not the part's own.
     expect(lowestY(hall.mesh)).toBeCloseTo(10, 3);
-    expect(lowestY(tower.mesh)).toBeCloseTo(10 + 12, 3);
+    expect(lowestY(tower.mesh)).toBeCloseTo(30 + 12, 3);
+  });
+
+  it("starts a part exactly where the part under it ends, on a slope too", () => {
+    // Why this test matters: tops were raised by the slope under the building
+    // and `min_height` was not, so an upper storey reached down over the wall
+    // of the storey below by the whole rise. The two walls lay in one plane and
+    // flickered in both colours.
+    const storey = (id: number, tags: Record<string, string>): OsmFeature => ({
+      ...HALL,
+      id,
+      tags: { "building:part": "yes", ...tags },
+    });
+    const lower = storey(103, { height: "12" });
+    const upper = storey(104, { min_height: "12", height: "15" });
+    for (const riseM of [0, 0.4, 3, 20]) {
+      const volumes = buildBuildings([OUTLINE, lower, upper], {
+        frame: FRAME,
+        groundHeightM: ({ lng }) => (lng < 6.95895 ? 10 + riseM : 10),
+      });
+      const mesh = (key: string) => {
+        const found = volumes.find((v) => v.feature === key);
+        if (found === undefined) throw new Error(`${key} must be built`);
+        return found.mesh;
+      };
+      expect(lowestY(mesh("way/104"))).toBeCloseTo(
+        highestY(mesh("way/103")),
+        3,
+      );
+    }
   });
 
   it("uses the minimum under the WHOLE building, including its parts", () => {

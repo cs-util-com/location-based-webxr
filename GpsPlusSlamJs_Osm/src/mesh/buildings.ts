@@ -1374,13 +1374,12 @@ function openRoof(
   heights: BuildingHeights,
   ground: { lowest: number; rise: number },
 ): BuildingVolume {
-  const slab = { ...heights, minHeightM: heights.minHeightM + ground.rise };
   const meshes = polygons.map((rings): ExtrudedBuilding => {
-    const roof = extrudeOne(rings, slab, ground);
+    const roof = extrudeOne(rings, heights, ground);
     const posts = roofPosts(
       rings[0] ?? [],
       ground.lowest,
-      ground.lowest + slab.minHeightM,
+      ground.lowest + ground.rise + heights.minHeightM,
     );
     // The posts come last, so the roof's vertex range stays where it is.
     return { ...roof, ...mergeMeshes([roof, posts]) };
@@ -1598,7 +1597,10 @@ function extrudeOne(
 ): ExtrudedBuilding {
   return extrudeBuilding(rings, {
     omitWalls,
-    minHeightM: heights.minHeightM,
+    // A PART THAT STARTS HIGHER UP IS RAISED AS THE ROOFS ARE: left at its
+    // height over the lowest ground it reached down over the wall of the part
+    // below, by the whole rise, and the two walls flickered in one plane.
+    minHeightM: heights.minHeightM + (heights.minHeightM > 0 ? ground.rise : 0),
     // THE WALLS RUN DOWN TO THE LOWEST GROUND, THE ROOF STAYS ABOVE THE HIGHEST.
     // Both halves are needed and neither alone is right: basing at the minimum
     // without lengthening the walls drops the roof below its tagged height on the
