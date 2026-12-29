@@ -165,7 +165,7 @@ it("every item comes back with a file that has its own, and is said to be left o
             "a Finish",
             "a file of the tour opened",
             "a file of the tour opened",
-          ) as fc.Arbitrary<Step["what"]>,
+          ),
           pick: fc.nat(5),
         }),
         { minLength: 5, maxLength: 12, size: "max" },

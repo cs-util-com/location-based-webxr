@@ -191,7 +191,7 @@ export function authorStatusLine(
     if (codeVoted && alignment.hasMatrix) {
       return {
         text:
-          `The tour's code places you - pins and photos go where it puts them. ` +
+          `The tour's code places you - items go where it puts them. ` +
           `Measuring a new code needs GPS (${String(alignment.sampleCount)} of ${String(MIN_ALIGNMENT_SAMPLES)} fixes).`,
         canMint: false,
       };
@@ -345,7 +345,7 @@ export const TOUR_BROKEN_PLACING_LOCKED =
  */
 export const CREATOR_SCAN_CARD = {
   title: "First, point the camera at this tour's printed code",
-  line: "Pins and photos placed before it is seen are less exact.",
+  line: "Items placed before it is seen are less exact.",
 } as const;
 
 /**
@@ -426,7 +426,7 @@ export function setupHint(state: {
   if (!state.measured) return "";
   const next =
     state.inAr === true
-      ? "Place pins and photos; Done saves the tour."
+      ? "Place items; Done saves the tour."
       : "Place content, or tap Finish to rebuild the zip.";
   // With no tour open, `codeTourLine` says what is happening to the tour
   // the code names (scan-to-open plan §9 #9).

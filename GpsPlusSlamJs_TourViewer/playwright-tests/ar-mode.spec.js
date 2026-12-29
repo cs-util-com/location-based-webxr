@@ -686,9 +686,7 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   );
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("pin-description")).toBeHidden();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
   // The outcome survives the store's dispatches (M4 review #3): frames and
   // a fix re-render the readout, and used to erase it within a frame.
   await page.evaluate(() => {
@@ -710,7 +708,7 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   });
   await page.getByTestId("setup-photo").click();
   await expect(page.getByTestId("setup-status")).toContainText(
-    /2 objects placed/,
+    /2 items placed/,
   );
   // No surface under the reticle: the pin is refused with a reason.
   await page.evaluate(() => {
@@ -890,9 +888,7 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   await openTextForm(page);
   await page.getByTestId("pin-label").fill("The second visit");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
   await tapFinish(page);
   await expect(page.getByTestId("enter-ar")).toHaveText("Start creating", {
     timeout: 15000,
@@ -1008,7 +1004,7 @@ test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip
   // Nothing stored, nothing kept: the measurement IS the code's position.
   await expect(page.getByTestId("setup-status")).toContainText(
     // In AR the next move names Done (polish round M3, Q-Done).
-    /Position saved\. Place pins and photos; Done saves the tour/,
+    /Position saved\. Place items; Done saves the tour/,
   );
   await expect(page.getByTestId("setup-status")).not.toContainText(
     /kept|replaces/i,
@@ -1018,9 +1014,7 @@ test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip
   await openTextForm(page);
   await page.getByTestId("pin-label").fill("First code's pin");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   // The second code, 20 m east of the first ([1, 1.5, -2] by default; x is
   // east in the fakes' world).
@@ -1029,7 +1023,7 @@ test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip
   await page.getByTestId("pin-label").fill("Pin at the second code");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
-    /2 objects placed/,
+    /2 items placed/,
   );
 
   await tapFinish(page);
@@ -1208,7 +1202,7 @@ test("the creator's AR visit first asks for the tour's code on the scan card, cl
     "First, point the camera at this tour's printed code",
   );
   await expect(page.getByTestId("scan-card-line")).toHaveText(
-    "Pins and photos placed before it is seen are less exact.",
+    "Items placed before it is seen are less exact.",
   );
   await expect(page.getByTestId("scan-card-close")).toBeVisible();
   // The visitor's escape belongs to the visitor's gate.
@@ -2371,9 +2365,7 @@ test("Done leaves AR at once after a visit that changed nothing; otherwise it sa
   await openTextForm(page);
   await page.getByTestId("pin-label").fill("Saved later");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
   /** @type {() => void} */
   let release = () => undefined;
   const held = new Promise((resolve) => (release = () => resolve(undefined)));
@@ -2417,9 +2409,7 @@ test("a session that ends without a Finish keeps the work: the pin is still list
   await openTextForm(page);
   await page.getByTestId("pin-label").fill("Kept by the exit");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   await page.evaluate(() => {
     /** @type {any} */ (window).__tourViewerTest.endXrSession();
@@ -2496,9 +2486,7 @@ test("a draft is offered again after Not now, holds AR back until it is answered
   await openTextForm(page);
   await page.getByTestId("pin-label").fill("A pin to abandon");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   const reopen = async () => {
     await page.reload();
@@ -2578,9 +2566,7 @@ test("a draft is offered again after Not now, holds AR back until it is answered
   await openTextForm(page);
   await page.getByTestId("pin-label").fill("Placed after the discard");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
   // Wait for the FILES: the writes are not awaited by the page, so a reload
   // that beats them finds no draft, and the failure would point at the offer
   // rather than at the race. It also asserts the durability directly instead
@@ -2696,9 +2682,7 @@ test("a crash does not lose the walk: a draft accumulates ACROSS finishes, and b
   await openTextForm(page);
   await page.getByTestId("pin-label").fill("Batch one");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
   await tapFinish(page);
   await expect(page.getByTestId("finish-block")).toBeVisible({
     timeout: 30000,
@@ -2710,9 +2694,7 @@ test("a crash does not lose the walk: a draft accumulates ACROSS finishes, and b
   await openTextForm(page);
   await page.getByTestId("pin-label").fill("Batch two");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   // The crash.
   await page.reload();
@@ -3012,9 +2994,7 @@ test("an opted-in authoring session is recorded across the finish and saved as i
   await openTextForm(page);
   await page.getByTestId("pin-label").fill("Recorded gate");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   // The Finish ends the AR session.
   await tapFinish(page);

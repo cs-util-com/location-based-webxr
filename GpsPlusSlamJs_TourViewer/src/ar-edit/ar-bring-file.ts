@@ -9,6 +9,8 @@
  */
 import type { TourAssetKind } from "gps-plus-slam-app-framework/ar/tour-assets";
 
+import { disposeObject3D } from "gps-plus-slam-app-framework/visualization/three-dispose";
+
 import type { ArAddHost } from "../ar-add-host.js";
 import { creatorAddActions } from "../creator-add-slice.js";
 import type { BroughtFile } from "../draft-persistence.js";
@@ -31,6 +33,7 @@ import { KIND_EDIT, type FileAddKind } from "../kinds/edit-kinds.js";
 import { largestSide } from "../model-scale.js";
 import { manifestNow } from "../tour-document.js";
 import { arFileItem } from "./ar-new-item.js";
+import { tourFilesOf } from "./ar-tour-files.js";
 
 /** The largest file the phone takes (bytes). It is held in memory, copied
  *  when the tour is saved, and loaded by every visitor on a mobile
@@ -112,6 +115,16 @@ export function createArBringFile(
   /** The picks so far: only the newest one's end is said. */
   let picks = 0;
 
+  /** A 3D model's largest side, read from a copy that is freed at once. */
+  const measureModel = async (blob: Blob) => {
+    const model = await host.loadModel(blob);
+    try {
+      return largestSide(model);
+    } finally {
+      disposeObject3D(model);
+    }
+  };
+
   /** The tour's files, by id. */
   const listed = () =>
     new Map((manifestNow(tour.state())?.assets ?? []).map((a) => [a.id, a]));
@@ -131,7 +144,7 @@ export function createArBringFile(
         known: (id) => listed().get(id),
         kinds: [KIND_EDIT[kind].add.file],
         limits: PHONE_LIMITS,
-        measureModel: async (blob) => largestSide(await host.loadModel(blob)),
+        measureModel,
         videoLookOf: deps.videoLookOf ?? ((blob) => videoLookOf(blob)),
       },
       deps.smaller ?? madeSmaller,
@@ -143,18 +156,30 @@ export function createArBringFile(
         ? host.refusesFiles()
         : NO_TOUR_OPEN;
     if (refused !== null) return `${refused} ${NOTHING_ADDED}`;
-    const { asset, poster } = read;
+    const { asset } = read;
+    // A video the tour has keeps its poster: another browser makes another
+    // one of it, which would belong to nothing.
+    const shown =
+      kind === "video" && !read.isNew
+        ? tourFilesOf(kind, tour.state(), (id) => tour.broughtFile(id)).find(
+            (f) => f.asset.id === asset.id,
+          )?.poster
+        : undefined;
+    const made = shown === undefined ? read.poster : undefined;
+    const poster = shown ?? made?.asset;
     const files: BroughtFile[] = [
-      ...(poster?.isNew === true
-        ? [{ asset: poster.asset, blob: poster.blob, name: file.name }]
+      ...(made?.isNew === true
+        ? [{ asset: made.asset, blob: made.blob, name: file.name }]
         : []),
-      ...(read.isNew
+      // Said again for a video that gets its first poster: its own record
+      // says whose the poster is.
+      ...(read.isNew || made !== undefined
         ? [
             {
               asset,
               blob: read.blob,
               name: file.name,
-              ...(poster === undefined ? {} : { posterId: poster.asset.id }),
+              ...(made === undefined ? {} : { posterId: made.asset.id }),
             },
           ]
         : []),
@@ -163,20 +188,23 @@ export function createArBringFile(
     if (kept === null) return `${NO_TOUR_OPEN} ${NOTHING_ADDED}`;
     const copy = kept ? "" : ` ${NOT_KEPT}`;
     if (ctx.arSessionGeneration !== visit || !host.inAr()) {
-      return `${inTour(file.name)}. Start creating again and place it with Add.${copy}`;
+      const next = host.inAr()
+        ? "Place it with Add."
+        : "Start creating again and place it with Add.";
+      return `${inTour(file.name)}. ${next}${copy}`;
     }
     const source: FileItemSource = {
       kind,
       asset,
       fileName: file.name,
-      ...(poster === undefined ? {} : { poster: poster.asset }),
+      ...(poster === undefined ? {} : { poster }),
     };
     const stations = tour.manifest()?.stations ?? [];
     const { item, liftM } = arFileItem(stations, source);
-    if (!host.place(item, liftM)) {
-      return `${inTour(file.name)}, but not placed yet. Point the phone at a surface until the ring appears, then place it with Add.${copy}`;
-    }
-    return null;
+    const whyNot = host.place(item, liftM);
+    return whyNot === null
+      ? null
+      : `${inTour(file.name)}, but not placed yet. ${whyNot}${copy}`;
   }
 
   return {

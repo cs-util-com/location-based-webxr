@@ -6261,8 +6261,7 @@
                   </button>
                   <p class="step-copy hint--dim">
                     Placing needs a GPS fix, so start outdoors: a new tour has
-                    no measured code yet, and indoors the pin buttons stay
-                    locked.
+                    no measured code yet, and indoors placing stays locked.
                   </p>
                 </div>
                 <p class="step-copy start-back">
@@ -6647,10 +6646,9 @@
             </summary>
             <p class="step-copy hint--dim creator-only" hidden>
               Now the tour itself: start creating (best at the hung code, so it
-              is measured first) and walk the route, placing text pins and
-              photos where they belong. When you are done, the tour file is
-              saved to this phone, and the last step shows how to put it in
-              place.
+              is measured first) and walk the route, placing items where they
+              belong. When you are done, the tour file is saved to this phone,
+              and the last step shows how to put it in place.
             </p>
             <!-- Step 5 on a device without AR: shown by the CSS once the AR check says
              "unsupported", in place of the disabled button. -->
@@ -6774,8 +6772,7 @@
                (visitor-screen.ts). -->
               <p id="ar-hint" class="hint--dim" data-testid="ar-hint">
                 In AR: point the camera at the hung code until it is measured,
-                walk the route placing pins and photos, then tap Done - the tour
-                is saved.
+                walk the route placing items, then tap Done - the tour is saved.
               </p>
               <!-- The visible line changes per camera frame for a creator and
                with ?debug=1, so it is NOT a live region; a visitor's
@@ -7636,7 +7633,7 @@
                       data-testid="pin-label"
                       type="text"
                       autocomplete="off"
-                      placeholder="The pin's text"
+                      placeholder="The text"
                       aria-describedby="pin-label-count"
                       hidden
                     />
@@ -7653,7 +7650,7 @@
                       rows="2"
                       autocomplete="off"
                       placeholder="Description (optional)"
-                      aria-label="The pin's description (optional)"
+                      aria-label="Description (optional)"
                       aria-describedby="pin-description-count"
                       hidden
                     ></textarea>

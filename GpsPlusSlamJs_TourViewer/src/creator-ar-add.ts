@@ -47,6 +47,9 @@ export function wireCreatorArAdd(deps: {
   readonly label?: Pick<HTMLElement, "textContent"> | undefined;
   /** An item may be placed now: asked at the press. */
   readonly allowed: () => boolean;
+  /** "Add" was pressed and its list is on its way: a sheet still on its own
+   *  way must not come over it. */
+  readonly pressed: () => void;
 }): CreatorArAdd {
   const { loader, host, button, label } = deps;
   const { store } = host.ctx;
@@ -69,6 +72,7 @@ export function wireCreatorArAdd(deps: {
   button.addEventListener("click", () => {
     if (state() !== "closed" || !deps.allowed()) return;
     if (store.getState().creatorAdd.reading) return;
+    deps.pressed();
     store.dispatch(creatorAddActions.listOpening());
     loader
       .load()

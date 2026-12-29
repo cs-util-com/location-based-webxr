@@ -17,6 +17,8 @@ The list behind "Add" in AR: a sheet over the lower part of the scene with the r
 - A press closes the list before it does anything: what follows is said in the panel, which the open list hides.
 - The sheet has the class of the editing sheet (`ar-sheet`) for its place, colours and finger sizes; `ar-add-list.css` gives it a height of its own, at most 70 % of what is in sight.
 - A tap on it is no XR select.
+- The second tap of a double tap presses nothing in the overlay when the first one changed the list: it was meant for what stood there before. The browser says which tap is a second one (`detail`), so no time is set here.
+- The files are read from the tour each time the list opens: one that a save left out is gone.
 
 ## Example
 

@@ -818,10 +818,12 @@ export function wireCreatorDraft(deps: {
       (id) => filesNotKept.get(id) ?? [],
     );
     if (refused.length === 0) return () => Promise.resolve(true);
-    const held = new Set(
+    const inFile = new Set(
       ctx.tourDocument.state().written?.assets.map((a) => a.id),
     );
-    const needed = tourBlockAssetIds(object, true).filter((n) => !held.has(n));
+    const needed = tourBlockAssetIds(object, true).filter(
+      (n) => !inFile.has(n),
+    );
     const ended = openEnded();
     const fresh = { tourUrl: draftTourUrl ?? "", sizeM: printedSizeM() };
     return async (store) => {
@@ -1427,7 +1429,7 @@ export function wireCreatorDraft(deps: {
       ctx.activeSizeM = waiting.sizeM;
     }
     // The draft is the document's now; new edits land on it. Drawn by
-    // `decided`, or the readout says "5 objects placed" over an empty
+    // `decided`, or the readout says "5 items placed" over an empty
     // scene and the creator places them again - new ids, real duplicates
     // at the same spot in the published zip.
     decided();

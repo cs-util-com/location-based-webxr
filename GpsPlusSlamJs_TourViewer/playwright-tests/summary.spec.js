@@ -52,9 +52,7 @@ async function placePin(page, label) {
   await openTextForm(page);
   await page.getByTestId("pin-label").fill(label);
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 }
 
 async function finish(page) {

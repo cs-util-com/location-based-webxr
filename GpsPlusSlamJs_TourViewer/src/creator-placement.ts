@@ -1,13 +1,12 @@
 /**
- * Placing a pin or a photo in AR (code book refactor plan M2, split out of
- * `creator-setup.ts` unchanged; guided-setup plan M4, DEC-N9): the gate a
- * placement needs, the pin's label input, the photo's capture, and the
- * troubleshooting recording's record of each placement.
+ * Placing an item of any kind, or a photo, in AR: the gate a placement
+ * needs, a short text's form, the photo's capture, and the troubleshooting
+ * recording's record of each placement.
  *
  * @see creator-placement.ts.md
  */
 
-import { FINISH_RUNS_WAIT, finishRunning } from "./finish-status.js";
+import { FINISH_RUNS_WAIT, refusedByFinish } from "./finish-status.js";
 import type { CapturedCameraFrame } from "gps-plus-slam-app-framework/ar/captured-camera-frame";
 import {
   MIN_ALIGNMENT_SAMPLES,
@@ -64,6 +63,11 @@ import {
   odomNueFromWebXr,
   type NuePose,
 } from "./visit-anchoring.js";
+import {
+  NO_TOUR_PLACING_LOCKED,
+  TOUR_BROKEN_PLACING_LOCKED,
+  TOUR_LOADING_PLACING_LOCKED,
+} from "./qr-author-mode.js";
 import { writeArPose } from "./ar-pose-write.js";
 import type { SettleAlignmentInput, VisitPlacement } from "./visit-settle.js";
 import { inputText } from "./input-text.js";
@@ -82,7 +86,15 @@ const PLACE_REFUSED: Readonly<
 
 /** Said when nothing is under the ring as an item is chosen. */
 const NO_SURFACE =
-  "Point the phone at a surface until the ring appears, then tap again.";
+  "Point the phone at a surface until the ring appears, then tap Add again.";
+
+/** Said when an item is chosen as the visit ends. */
+const NOT_IN_AR =
+  "The camera view is closed. Start creating again, then tap Add.";
+
+/** Said when an item is chosen before the phone knows where it is. */
+const NOT_LINED_UP =
+  "GPS does not place the phone yet. Walk a few metres outdoors, then tap Add again.";
 
 /** What a sentence calls an item: "pin", "edge hint", "video". */
 function kindThing(item: {
@@ -150,10 +162,9 @@ export interface CreatorPlacement {
   /** Open the form for a short text standing in `view`. */
   startText: ArAddHost["startText"];
   /** Place `item` at the ring as it is now, with one Undo, and tell
-   *  `placedNow`; whether the tour took it, or holds it for the draft
-   *  question. Why it did not is in the note. */
-  placeNew(item: UnplacedItem, liftM?: number): boolean;
-  /** " · N objects placed" for the readout, or "" with none. */
+   *  `placedNow` (`ArAddHost.place` says what it returns). */
+  placeNew: ArAddHost["place"];
+  /** " · N items placed" for the readout, or "" with none. */
   countLine(): string;
 }
 
@@ -206,7 +217,8 @@ export function wireCreatorPlacement(deps: {
     SettleAlignmentInput,
     "visit" | "alignment" | "zero"
   >;
-  /** An item was placed in the visit that runs: the page selects it.
+  /** An item was placed in the visit that runs, and nothing else is in the
+   *  creator's hands: the page selects it.
    *  Absent: nobody does. */
   placedNow?: (id: string) => void;
   /** The strip's Undo takes this placement back. Absent: none does. */
@@ -284,16 +296,24 @@ export function wireCreatorPlacement(deps: {
    * keeps no draft and its finish refuses.
    */
   function placementAllowed(): boolean {
+    return placingLocked() === null;
+  }
+
+  /** Why nothing can be placed now, in words, or null when something can. */
+  function placingLocked(): string | null {
+    if (ctx.session === null) return NO_TOUR_PLACING_LOCKED;
+    const manifest = selectManifestStatus(ctx.store.getState());
+    if (manifest === "broken") return TOUR_BROKEN_PLACING_LOCKED;
+    if (manifest !== "settled") return TOUR_LOADING_PLACING_LOCKED;
+    if (arController.getState().status !== "running") return NOT_IN_AR;
+    const finish = refusedByFinish(ctx.tourDocument.state());
+    if (finish !== null) return finish;
     const alignment = deps.alignmentInfo();
-    return (
-      ctx.session !== null &&
-      selectManifestStatus(ctx.store.getState()) === "settled" &&
+    const linedUp =
       alignment.hasMatrix &&
       (alignment.sampleCount >= MIN_ALIGNMENT_SAMPLES ||
-        deps.codeVoted?.() === true) &&
-      arController.getState().status === "running" &&
-      !finishRunning(ctx.tourDocument.state())
-    );
+        deps.codeVoted?.() === true);
+    return linedUp ? null : NOT_LINED_UP;
   }
 
   function renderPlacementButtons(): void {
@@ -339,7 +359,7 @@ export function wireCreatorPlacement(deps: {
    *  lands (a pin's; a photo's opened at the shutter tap); the station it
    *  started takes the same moment. Its draft write is the document's
    *  listener's; one that does not land is said once (`warnNoBackup`).
-   *  Whether the document took it, or holds it. */
+   *  Null once the document took it, or holds it; else why not. */
   function placeInTour(
     object: TourObject,
     extras: Parameters<TourViewerSession["tourDocument"]["place"]>[1],
@@ -350,7 +370,7 @@ export function wireCreatorPlacement(deps: {
       ownStation: boolean,
       change: DocumentChange,
     ) => void,
-  ): boolean {
+  ): string | null {
     const armTaken = extras.ownStation === true;
     const what = stepName(object);
     const refusal = placeRefusal(ctx.tourDocument.state(), object);
@@ -358,8 +378,7 @@ export function wireCreatorPlacement(deps: {
       refusal === null ? ctx.tourDocument.place(object, extras, what) : null;
     if (change === null) {
       giveBackNewStationArm(armTaken, visit);
-      note(PLACE_REFUSED[refusal ?? "too-far"]);
-      return false;
+      return refused(PLACE_REFUSED[refusal ?? "too-far"]);
     }
     // An item made of a file: its file may have found no room long before.
     const ofFile =
@@ -395,10 +414,10 @@ export function wireCreatorPlacement(deps: {
         deps.render();
       });
       deps.render();
-      return true;
+      return null;
     }
     follow(change.object);
-    return true;
+    return null;
   }
 
   /** The moments the settle reads for `id`, placed in AR in `visit`: its
@@ -441,12 +460,18 @@ export function wireCreatorPlacement(deps: {
   }
 
   function countPlaced(count: number): string {
-    return count === 1 ? "1 object placed" : `${String(count)} objects placed`;
+    return count === 1 ? "1 item placed" : `${String(count)} items placed`;
   }
 
   function note(text: string): void {
     ctx.placementNote = text;
     deps.render();
+  }
+
+  /** `why` nothing was placed, said. */
+  function refused(why: string): string {
+    note(why);
+    return why;
   }
 
   /** " - it starts Station 3" / " - in Station 2" for a placement's note
@@ -588,8 +613,8 @@ export function wireCreatorPlacement(deps: {
     };
   }
 
-  /** Place `item` at the ring, `liftM` over it; whether the tour took it (or
-   *  holds it for the draft question). `noSurface` is said when nothing is
+  /** Place `item` at the ring, `liftM` over it; null once the tour took it (or
+   *  holds it for the draft question), else why not, said. `noSurface` is said when nothing is
    *  under the ring; `landed` runs once the tour has it, before it is
    *  named. */
   function placeAtRing(
@@ -603,19 +628,17 @@ export function wireCreatorPlacement(deps: {
       readonly noSurface?: string;
       readonly landed?: () => void;
     } = {},
-  ): boolean {
+  ): string | null {
     const spot = ringSpot();
-    if (spot === null) {
-      note(noSurface);
-      return false;
-    }
+    if (spot === null) return refused(noSurface);
     const { world, local } = spot;
     const reticleWorld = world.clone();
     world.y += liftM;
     const geo = standingGeo(world, selectZeroReference(arStore.getState()));
     if (geo === null) {
-      note(`No GPS fix yet - the ${kindThing(item)} cannot be placed.`);
-      return false;
+      return refused(
+        `No GPS fix yet - the ${kindThing(item)} cannot be placed.`,
+      );
     }
     const bare = { ...item, geo } as TourObject;
     const [north, up, east] = local?.position ?? [0, 0, 0];
@@ -643,11 +666,19 @@ export function wireCreatorPlacement(deps: {
         if (visit !== ctx.arSessionGeneration) return;
         if (arController.getState().status !== "running") return;
         offerUndo(taken, change);
-        // A selection closes the form, and with it the words of a next one
-        // that were typed while this one waited.
-        if (dom.pinLabel.hidden !== false) deps.placedNow?.(taken.id);
+        if (freeToSelect()) deps.placedNow?.(taken.id);
       },
     );
+  }
+
+  /** Whether what was just placed may be selected: nothing else is in the
+   *  creator's hands. A file can take seconds to land. By then they may type
+   *  into another item's sheet, which would change to this one under them, or
+   *  hold an item; and a selection closes the form with the words of a next
+   *  short text. */
+  function freeToSelect(): boolean {
+    const { sheet, fingers } = ctx.store.getState().creatorSelection;
+    return dom.pinLabel.hidden !== false && sheet === "closed" && !fingers.held;
   }
 
   /** The strip's Undo of a placement: the item goes, and with it the station
@@ -687,8 +718,9 @@ export function wireCreatorPlacement(deps: {
    *  input, not window.prompt (unavailable in an XR session). */
   function startText(view: string): void {
     ctx.placementNote = null;
-    if (!placementAllowed()) {
-      deps.render();
+    const locked = placingLocked();
+    if (locked !== null) {
+      note(locked);
       return;
     }
     if (ringSpot() === null) {
@@ -715,13 +747,14 @@ export function wireCreatorPlacement(deps: {
   dom.pinSave.addEventListener("click", () => {
     const label = inputText(dom.pinLabel.value).trim();
     const about = inputText(description?.value ?? "").trim();
-    if (!placementAllowed()) {
+    const locked = placingLocked();
+    if (locked !== null) {
       hideLabelInput();
-      deps.render();
+      note(locked);
       return;
     }
     if (label === "") {
-      note("Type the pin's text first.");
+      note("Type the text first.");
       return;
     }
     if (pinTextTooLong(label)) {
@@ -884,11 +917,8 @@ export function wireCreatorPlacement(deps: {
     startText,
     placeNew: (item, liftM = 0) => {
       ctx.placementNote = null;
-      if (!placementAllowed()) {
-        deps.render();
-        return false;
-      }
-      return placeAtRing(item, { liftM });
+      const locked = placingLocked();
+      return locked === null ? placeAtRing(item, { liftM }) : refused(locked);
     },
     countLine: () =>
       newlyPlaced() > 0 ? ` · ${countPlaced(newlyPlaced())}` : "",

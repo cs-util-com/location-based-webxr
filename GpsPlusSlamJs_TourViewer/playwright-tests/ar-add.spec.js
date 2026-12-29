@@ -241,7 +241,7 @@ test("a short text in each of its views and a long text stand at the ring, selec
   await page.getByTestId("setup-add").click();
   await page.getByTestId("ar-add-longText").click();
   await expect(status).toContainText(`Long text placed`);
-  await expect(status).toContainText(`${String(count + 1)} objects placed`);
+  await expect(status).toContainText(`${String(count + 1)} items placed`);
   await expect(page.getByTestId("object-title")).toContainText("New long text");
   await page.getByTestId("setup-undo").click();
   await expect(page.getByTestId("setup-add")).toBeVisible();
@@ -341,4 +341,121 @@ test("a choice that is cancelled, and a file of the wrong kind, leave nothing be
   await expect(page.getByTestId("ar-add")).toContainText(
     "This tour has no file of this kind yet.",
   );
+});
+
+/** Two taps of one finger at once; the second one's click says that it is
+ *  the second (`detail`).
+ *
+ * @param {import("@playwright/test").Page} page
+ * @param {number} x
+ * @param {number} y */
+async function doubleTap(page, x, y) {
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.__taps = [];
+    window.addEventListener(
+      "click",
+      (event) => {
+        if (event.isTrusted) w.__taps.push(event.detail);
+      },
+      { capture: true },
+    );
+  });
+  await page.touchscreen.tap(x, y);
+  await page.touchscreen.tap(x, y);
+  await expect
+    .poll(() => page.evaluate(() => /** @type {any} */ (window).__taps))
+    .toEqual([1, 2]);
+}
+
+test.describe("a double tap", () => {
+  test.use({ hasTouch: true, viewport: { width: 412, height: 915 } });
+
+  for (const [button, press] of /** @type {const} */ ([
+    ["Add", "setup-add"],
+    ["Take a photo", "setup-photo"],
+  ])) {
+    test(`on "Choose a file" does not press "${button}", which comes under the finger`, async ({
+      page,
+    }) => {
+      // Why: the list closes with the first tap, and the second one lands on
+      // the panel's buttons. A photo nobody wanted stood in the tour.
+      await creatorInAr(page);
+      const behind = await page.getByTestId(press).boundingBox();
+      await page.getByTestId("setup-add").click();
+      await page.getByTestId("ar-add-audio").click();
+      const choose = page.getByTestId("ar-add-choose");
+      const box = await choose.boundingBox();
+      if (behind === null || box === null) throw new Error("no button");
+      // Both buttons are under this spot, or this shows nothing.
+      const x = behind.x + behind.width / 2;
+      const y = Math.max(box.y, behind.y) + 4;
+      expect(y).toBeLessThan(
+        Math.min(box.y + box.height, behind.y + behind.height),
+      );
+      let pickers = 0;
+      page.on("filechooser", () => (pickers += 1));
+      await doubleTap(page, x, y);
+      await expect.poll(() => pickers).toBe(1);
+      await expect(page.getByTestId("ar-add")).toBeHidden();
+      await expect(page.getByTestId("setup-photo")).toBeEnabled();
+      await expect(page.getByTestId("setup-status")).not.toContainText(
+        /Photo|Capturing|placed/,
+      );
+    });
+  }
+
+  test("on a kind places none of the files that come under the finger", async ({
+    page,
+  }) => {
+    await creatorInAr(page);
+    const picker = await openPicker(page, "audio");
+    await picker.setFiles((await FILES["audio"]?.(page)) ?? []);
+    await expect(page.getByTestId("setup-status")).toContainText(
+      "1 item placed",
+    );
+    await letGoOfItem(page);
+    await page.getByTestId("setup-add").click();
+    const list = page.getByTestId("ar-add");
+    const kind = await page.getByTestId("ar-add-audio").boundingBox();
+    // The file's row stands where the second tap lands, or this shows nothing.
+    await page.getByTestId("ar-add-audio").click();
+    const row = await list.locator(".ar-add-file").first().boundingBox();
+    if (kind === null || row === null) throw new Error("no row");
+    const y = kind.y + kind.height / 2;
+    expect(y).toBeGreaterThan(row.y);
+    expect(y).toBeLessThan(row.y + row.height);
+    await page.getByTestId("ar-add-back").click();
+    await doubleTap(page, kind.x + kind.width / 2, y);
+    await expect(list.locator(".ar-add-file")).toHaveCount(1);
+    await expect(list).toBeVisible();
+    await expect(page.getByTestId("setup-status")).not.toContainText(
+      "2 items placed",
+    );
+  });
+});
+
+test("a file that lands while another item's text is typed takes neither its sheet nor its words", async ({
+  page,
+}) => {
+  // Why: reading a file takes seconds, and the creator goes on meanwhile. The
+  // sheet changed to the new item, and the rest of the words went into it.
+  await creatorInAr(page);
+  const picker = await openPicker(page, "audio");
+  // The picker of this browser covers nothing: the visit goes on behind it.
+  await openTextForm(page, "sign");
+  await page.getByTestId("pin-label").fill("Mill");
+  await page.getByTestId("pin-save").click();
+  await page.getByTestId("object-edit").click();
+  const sheet = page.getByTestId("ar-sheet");
+  await expect(sheet).toBeVisible();
+  const text = sheet.getByRole("textbox").first();
+  await text.click();
+  await text.fill("First ha");
+  await picker.setFiles((await FILES["audio"]?.(page)) ?? []);
+  await expect(page.getByTestId("setup-status")).toContainText(
+    'Sound "bells" placed',
+  );
+  await page.keyboard.type("lf");
+  await expect(text).toHaveValue("First half");
 });

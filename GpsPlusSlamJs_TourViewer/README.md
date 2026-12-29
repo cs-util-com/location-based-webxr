@@ -91,7 +91,7 @@ that step.
    - **A tour file on this phone:** open it.
    - **Start on this phone now, share later:** one tap saves the empty starter
      tour on this phone and opens it, then placing runs on GPS alone
-     (outdoors; indoors the pin buttons stay locked). Done leads to making the
+     (outdoors; indoors placing stays locked). Done leads to making the
      code: upload the saved zip, paste its link, print and hang the code, and
      measure it at the next visit. Pins placed by GPS alone may shift a little
      when the code is measured then; that step is not tested yet.
@@ -105,7 +105,7 @@ that step.
      reception lets the phone align to the map, and the panel shows the
      accuracy.
    - **On a later visit** to a tour whose code is measured, a card under the
-     readout asks for the printed code first (pins and photos placed before it
+     readout asks for the printed code first (items placed before it
      is seen are less exact). Its x closes it at once, and it goes by itself
      once the code is seen.
    - **"Add"** opens a list of what can stand at the ring, the same kinds as

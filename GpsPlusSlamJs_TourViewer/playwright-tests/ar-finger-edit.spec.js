@@ -545,9 +545,7 @@ test("while the question about earlier unsaved work is open a gesture is refused
   await openTextForm(page);
   await page.getByTestId("pin-label").fill("Earlier work");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   await page.goto("/");
   await openMeasureStep(page);

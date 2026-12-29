@@ -22,9 +22,8 @@ rule before a third page used it (the shared-helper rule). Pure.
   "3D model", "Character"), `kindNoun`, and its `look`. They lived here
   until the list took them.
   - **Why "Pin" and "Photo", not the format's "short text" and
-    "picture":** the phone places a pin and takes a photo (the list's "Pin",
-    "Take a photo"), its list, toasts and AR hints say "pins and photos",
-    the rail groups them as "Pins" and "Photos", and the landing and
+    "picture":** the phone's list has a "Pin" among a short text's views, its
+    button says "Take a photo", the rail groups them as "Pins" and "Photos", and the landing and
     visitor pages speak of photos. The 3D editor alone said "Short text"
     and "Picture", and the 2D card "Pin note" and "Photo note": three
     names for two things. "Note" remains the one word for "a pin or a

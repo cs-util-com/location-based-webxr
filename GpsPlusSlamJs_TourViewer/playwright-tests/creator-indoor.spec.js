@@ -151,9 +151,7 @@ test("a creator with location allowed but no fix is lined up by the tour's store
   await openTextForm(page);
   await page.getByTestId("pin-label").fill("Placed indoors");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   await finishAndDownload(page, 0);
   const zip = await downloadedZip(page, 0);

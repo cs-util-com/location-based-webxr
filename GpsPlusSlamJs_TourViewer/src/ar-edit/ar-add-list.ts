@@ -85,6 +85,23 @@ export function createArAddList(host: ArAddHost): ArAddList {
   });
   root.append(sheet);
 
+  /** The list changed since the last tap that was not part of a double tap. */
+  let changed = false;
+  // The second tap of a double tap meets what the first one put under the
+  // finger: a file's row, the panel's own buttons. It was meant for neither.
+  root.addEventListener(
+    "click",
+    (event) => {
+      // 0 is no tap: the keyboard, or the page's own click on its file input.
+      if (event.detail === 1) changed = false;
+      else if (event.detail > 1 && changed) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    { capture: true },
+  );
+
   /** A row's icon and words. */
   const words = ({ look, label, hint }: AddChoice): Node[] => {
     const text = part("span", "ar-add-words");
@@ -202,6 +219,7 @@ export function createArAddList(host: ArAddHost): ArAddList {
       const now = list === "open" ? (filesOf ?? "kinds") : null;
       if (now === drawn) return;
       drawn = now;
+      changed = true;
       letGo?.();
       letGo = null;
       sheet.hidden = now === null;

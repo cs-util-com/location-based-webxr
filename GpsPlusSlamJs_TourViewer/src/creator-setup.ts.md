@@ -32,7 +32,7 @@ is an instruction for a situation a desktop creator is not in.
 root.** Each concern is its own `creator-*.ts` module with its own sidecar:
 `creator-draft.ts` (the on-device draft), `creator-previews.ts` (the AR
 previews), `creator-alignment-picks.ts` (the per-moment alignments),
-`creator-placement.ts` (pins and photos), `creator-codes.ts` (the one
+`creator-placement.ts` (items of every kind, and photos), `creator-codes.ts` (the one
 owner of the codes, M4a), `creator-measuring.ts` (the QR
 pipeline, the size offer, automatic measuring), `creator-settle.ts` (the
 visit settle, the visit log, the summary), `creator-finish.ts` (the rebuilt
@@ -240,7 +240,7 @@ were here. What stays is the Finish's side:
 - **A stored code ignored as moved** (`ctx.viewerIgnoredText`): the line
   leads with `MOVED_CODE_SENTENCE` and "Placing goes by GPS.", as the
   visitor is told - its votes are withdrawn, so a visit it lined up waits
-  for GPS again and the creator must learn why the pin button went grey.
+  for GPS again and the creator must learn why "Add" went grey.
 - **Content that cannot be drawn** (`ctx.contentNotDrawn`, set and cleared by
   `ar-entry.ts`): the live line says `CONTENT_NOT_DRAWN` for the rest of the
   session, right after `ctx.placementNote`. That order keeps the once-said
@@ -372,7 +372,7 @@ were here. What stays is the Finish's side:
     itself whether a poster moved (`creator-settle.ts`, "The automatic
     code spots"); a sighting at a second print is kept out of the visit
     log, and a move or its undo is the code's move boundary.
-  - The readout's "N objects placed" counts only objects the zip does not
+  - The readout's "N items placed" counts only objects the zip does not
     carry; an edit of a hosted object is not a placement.
 - Owns the session fields `lastDetectedText`, `activeSizeM`,
   `authorErrorText`, `mintGeneration`,

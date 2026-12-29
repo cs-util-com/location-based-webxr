@@ -531,7 +531,7 @@ function writtenObject(
 /** `object` with the narration `file` gives it in place of its own (none
  *  when the file gives none): a long text whose narration names what is
  *  held nowhere keeps its words. Any other object is returned as it is. */
-export function withFiledNarration(
+function withFiledNarration(
   object: TourObject,
   file: TourManifest | null,
 ): TourObject {

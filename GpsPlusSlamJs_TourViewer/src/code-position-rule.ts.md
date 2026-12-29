@@ -42,7 +42,7 @@ buttons and the replace's confirm (the code is measured on its own:
   (no button announces the decision any more): an applied improvement or
   move outranks a later "kept" (a replace for a turn says that the
   saved DIRECTION was corrected, by how many degrees the visit's GPS
-  disagreed, and that nearby pins and photos moved with it); otherwise the
+  disagreed, and that nearby items moved with it); otherwise the
   latest speaks - how many
   metres this visit's walk was short of what its accuracy needs, for
   `not-walked`; `stored-good` and `far` say nothing. When the latest

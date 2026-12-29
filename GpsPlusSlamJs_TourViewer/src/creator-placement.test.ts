@@ -19,6 +19,7 @@ import {
   wireCreatorPlacement,
   type CreatorPlacementDom,
 } from "./creator-placement.js";
+import { creatorSelectionActions as act } from "./creator-selection-slice.js";
 import type { UndoOffer } from "./creator-undo.js";
 import { tourManifestIs } from "./test-support/open-tour.js";
 import { createTourViewerSession } from "./tour-viewer-session.js";
@@ -61,7 +62,12 @@ function setUp({
   ctx.session = {} as never;
   tourManifestIs(ctx, "settled");
   ctx.tourDocument.open(createEmptyTourManifest());
-  const page = { visible: true, status: "running", ring };
+  const page = {
+    visible: true,
+    status: "running",
+    ring,
+    fixes: MIN_ALIGNMENT_SAMPLES,
+  };
   const group = new Group();
   group.rotation.y = (yawDeg * Math.PI) / 180;
   group.updateMatrixWorld();
@@ -105,7 +111,7 @@ function setUp({
     previews: { sync: vi.fn() },
     alignmentInfo: () => ({
       hasMatrix: true,
-      sampleCount: MIN_ALIGNMENT_SAMPLES,
+      sampleCount: page.fixes,
     }),
     sizeOf: () => 0.16,
     settledVisit: () => undefined,
@@ -121,6 +127,8 @@ function setUp({
   const entries = () => ctx.tourDocument.entries();
   return { ctx, page, dom, placement, offers, selected, settleLate, entries };
 }
+
+type Page = ReturnType<typeof setUp>;
 
 const video: UnplacedItem = {
   id: "clip",
@@ -238,7 +246,7 @@ describe("an item placed at the ring", () => {
     const { placement, selected, ctx } = setUp();
     placement.placeNew(longText);
     expect(selected.mock.calls).toEqual([["words"]]);
-    expect(ctx.placementNote).toBe("Long text placed · 1 object placed.");
+    expect(ctx.placementNote).toBe("Long text placed · 1 item placed.");
   });
 
   it("goes with one Undo, its station too", async () => {
@@ -266,9 +274,10 @@ describe("an item placed at the ring", () => {
     const { placement, page, entries, ctx } = setUp();
     page.visible = false;
     ctx.tourDocument.armNewStation(true);
-    expect(placement.placeNew(video)).toBe(false);
+    const why = placement.placeNew(video);
     expect(entries()).toEqual([]);
     const said = ctx.placementNote;
+    expect(why).toBe(said);
     expect(said).toMatch(/^Point the phone at a surface until the ring/);
     // The arm is still there for the next try.
     expect(ctx.tourDocument.newStationArmed()).toBe(true);
@@ -277,11 +286,87 @@ describe("an item placed at the ring", () => {
     expect(ctx.placementNote).toBe(said);
   });
 
-  it("is not placed while placing is locked", () => {
-    const { placement, page, entries } = setUp();
-    page.status = "stopping";
-    expect(placement.placeNew(video)).toBe(false);
-    expect(entries()).toEqual([]);
+  // Why: the list closes with the press. Without a word the item is gone, and
+  // with the wrong one the creator looks for a surface that is there.
+  it.each([
+    [
+      "the camera view is over",
+      (p: Page) => {
+        p.page.status = "stopping";
+      },
+      /camera view/,
+    ],
+    [
+      "a Finish runs",
+      (p: Page) => p.ctx.tourDocument.finishClaimed(),
+      /zip is rebuilt/,
+    ],
+    [
+      "no tour is open",
+      (p: Page) => {
+        p.ctx.session = null;
+      },
+      /hung code/,
+    ],
+    [
+      "the tour still opens",
+      (p: Page) => tourManifestIs(p.ctx, "pending"),
+      /still opening/,
+    ],
+    [
+      "the tour did not read",
+      (p: Page) => tourManifestIs(p.ctx, "broken"),
+      /did not read/,
+    ],
+    [
+      "the phone is not lined up",
+      (p: Page) => {
+        p.page.fixes = 0;
+      },
+      /GPS/,
+    ],
+  ] as const)(
+    "is not placed while %s, and that is said, as for a short text",
+    (_what, lock, words) => {
+      const locked = setUp();
+      const { placement, entries, ctx, dom } = locked;
+      lock(locked);
+      const why = placement.placeNew(video);
+      expect(why).toMatch(words);
+      expect(entries()).toEqual([]);
+      expect(ctx.placementNote).toBe(why);
+      for (const press of [
+        () => placement.startText("sign"),
+        () => dom.pinSave.click(),
+      ]) {
+        ctx.placementNote = null;
+        press();
+        expect(ctx.placementNote).toBe(why);
+        expect(dom.pinLabel.hidden).toBe(true);
+      }
+    },
+  );
+
+  // Why: a chosen file can land while the creator types into another item's
+  // sheet or moves it. Selected then, the new item took the sheet, and the
+  // rest of the words went into its title.
+  it.each([
+    ["a sheet is open", [act.sheetOpening(), act.sheetOpened()]],
+    ["a sheet is on its way", [act.sheetOpening()]],
+    [
+      "a finger holds an item",
+      [act.fingersReady({ ready: true }), act.itemHeld({ held: true })],
+    ],
+  ])("is placed, and not selected, while %s", (_what, steps) => {
+    const { placement, selected, entries, offers, ctx } = setUp();
+    placement.placeNew(longText);
+    ctx.store.dispatch(act.selected({ id: "words" }));
+    selected.mockClear();
+    for (const step of steps) ctx.store.dispatch(step);
+    placement.placeNew(video);
+    expect(entries()).toHaveLength(2);
+    expect(selected).not.toHaveBeenCalled();
+    expect(offers).toHaveLength(2);
   });
 });
 

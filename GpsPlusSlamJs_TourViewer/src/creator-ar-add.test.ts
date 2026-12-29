@@ -38,6 +38,7 @@ function setUp() {
   const label = { textContent: "Add" };
   const say = vi.fn<(text: string) => void>();
   const page = { allowed: true };
+  const pressed = vi.fn<() => void>();
   const list: ArAddList = { follow: vi.fn() };
   const createArAddList = vi.fn(() => list);
   const loads: { land: () => void; fail: (why: Error) => void }[] = [];
@@ -46,6 +47,7 @@ function setUp() {
     button: button as unknown as HTMLButtonElement,
     label,
     allowed: () => page.allowed,
+    pressed,
     loader: {
       load: () =>
         new Promise((resolve, reject) => {
@@ -66,6 +68,7 @@ function setUp() {
   });
   return {
     ...{ add, store, page, button, label, say, loads, createArAddList },
+    pressed,
     busy: () => attributes.get("aria-busy"),
     press: () => {
       press();
@@ -76,6 +79,19 @@ function setUp() {
 const settled = () => new Promise((done) => setTimeout(done));
 
 describe("pressing Add in AR", () => {
+  // Why: a station's sheet can be long on its way. Come later it lay over the
+  // list, and stayed open for the item the list placed.
+  it("tells the page at once, so that a sheet on its way is given up; not while placing is locked", () => {
+    const page = setUp();
+    page.page.allowed = false;
+    page.press();
+    expect(page.pressed).not.toHaveBeenCalled();
+    page.page.allowed = true;
+    page.press();
+    expect(page.pressed).toHaveBeenCalledOnce();
+    expect(page.now()).toBe("opening");
+  });
+
   it("shows that the list is on its way, then opens it, made once", async () => {
     const page = setUp();
     for (let i = 0; i < 2; i++) {

@@ -1173,17 +1173,21 @@ export function wireCreatorSetup(deps: {
     },
   });
 
-  /** Placing a pin or a photo in AR (`creator-placement.ts`). */
+  /** A station's sheet that is still on its way does not come: something else
+   *  was asked for. */
+  const giveUpOpeningSheet = () => {
+    const about = selectCreatorStationSheet(ctx.store.getState());
+    if (about?.sheet === "opening") arEdit?.close();
+  };
+
+  /** Placing items and taking photos in AR (`creator-placement.ts`). */
   const placement = wireCreatorPlacement({
     // A station's sheet can be long on its way, with no card to close it
     // by: placing goes on until it is there.
     objectSelected: () =>
       selectedInAr() !== null &&
       selectCreatorStationSheet(ctx.store.getState())?.sheet !== "opening",
-    pinFormOpened: () => {
-      const about = selectCreatorStationSheet(ctx.store.getState());
-      if (about?.sheet === "opening") arEdit?.close();
-    },
+    pinFormOpened: giveUpOpeningSheet,
     ctx,
     arStore,
     arController,
@@ -1253,6 +1257,7 @@ export function wireCreatorSetup(deps: {
           button: dom.addButton,
           label: dom.addLabel,
           allowed: () => placement.allowed(),
+          pressed: giveUpOpeningSheet,
         });
 
   /** The code's measuring: the QR pipeline, the size offer, the automatic

@@ -14,8 +14,10 @@ each placement.
     in this visit (`creator-setup.ts`: `ctx.viewerVotedLocks > 0`).
   - `placedNow(id)` (optional) - an item (no photo) was placed in the visit
     that runs: the page selects it, so the fingers can move it at once. Not
-    called while the words of a next short text are being typed: a
-    selection closes that form.
+    called while something else is in the creator's hands (a file can take
+    seconds to land): the words of a next short text, whose form a selection
+    closes; an item's open sheet, which would change to the new one under the
+    typing; an item that a finger holds.
   - `offerUndo(offer)`, `sayWritten(writes, outcome)` (optional) - the
     strip's Undo of such a placement, and how it ended.
   - `dom` (`CreatorPlacementDom`): `addButton` (enabled, hidden and shown
@@ -54,8 +56,10 @@ each placement.
     list asks it too.
   - `startText(view)` - opens the form for a short text that will stand in
     `view` (a pin, a sign, an edge hint, a ground arrow), worded for it.
-  - `placeNew(item, liftM?)` - places `item` at the ring as it is now; false,
-    with the reason in the note, when the tour did not take it.
+  - `placeNew(item, liftM?)` - places `item` at the ring as it is now; null,
+    or why the tour did not take it, which is in the note too: no surface, no
+    GPS, a running Finish, a tour that is not open, a visit that is over.
+    A short text's form says the same reasons.
   - `renderButtons()` - the Add and photo buttons enabled by the gate (the
     photo also needs a frame); the label input hidden when closed. In
     object mode (`deps.objectSelected()`, polish round M3, B5) both are
@@ -63,7 +67,7 @@ each placement.
     actions take their place. A station whose sheet is still on its way
     counts as not selected: its code can take long, and nothing on screen
     would close it.
-  - `countLine()` - " · N objects placed" for the readout: only objects
+  - `countLine()` - " · N items placed" for the readout: only objects
     the zip does not carry (an edit of a hosted object is not a placement),
     or "" with none.
 
@@ -232,7 +236,7 @@ each placement.
   - **The result is said in the placement note**, the phone creator's one
     channel for every placement outcome (the invariant above), not a
     separate toast: `Pin "Gate" placed - New station started: Station 2 ·
-2 objects placed.` (the station named as `placedIn` would, hedged
+2 items placed.` (the station named as `placedIn` would, hedged
     while the walk's photos are pending).
   - **It looks and steps aside like the other chips**: the photo chip's
     dark pill, the same gate (disabled when a placement is not allowed),

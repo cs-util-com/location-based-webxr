@@ -19,6 +19,7 @@ import {
   SHORT_TEXT_VIEWS,
 } from "../kinds/edit-kinds.js";
 import { inspectorTour } from "../test-support/inspector-tour.js";
+import { manifestNow, tourDocumentActions } from "../tour-document.js";
 import {
   createTourViewerSession,
   createTourViewerStore,
@@ -33,7 +34,7 @@ function setUp() {
   const ctx = createTourViewerSession(store);
   ctx.tourDocument.open(inspectorTour());
   const startText = vi.fn<ArAddHost["startText"]>();
-  const place = vi.fn<ArAddHost["place"]>(() => true);
+  const place = vi.fn<ArAddHost["place"]>(() => null);
   const say = vi.fn<ArAddHost["say"]>();
   const readFile = vi.fn<ArAddHost["readFile"]>((path) =>
     Promise.resolve(new Blob([path])),
@@ -192,6 +193,83 @@ describe("the list of what can be added in AR", () => {
     page.input.dispatchEvent(new Event("cancel"));
     await vi.waitFor(() => {
       expect(page.say.mock.calls).toEqual([[NOTHING_CHOSEN]]);
+    });
+  });
+
+  // Why this test matters: a save leaves out a file that nothing uses. Offered
+  // still, it would make an item without its file, and the next save fail.
+  it("offers the tour's files as they are when it opens: one that a save dropped is gone", () => {
+    const spare: TourAsset = {
+      id: "spare",
+      path: "content/spare.mp3",
+      kind: "audio",
+    };
+    const tour = inspectorTour();
+    page.ctx.tourDocument.open({ ...tour, assets: [...tour.assets, spare] });
+    const files = () => {
+      page.open();
+      page.press("audio");
+      const names = page.names();
+      page.press("close");
+      return names;
+    };
+    const before = files();
+    page.ctx.store.dispatch(
+      tourDocumentActions.saved({
+        generation: page.ctx.tourDocument.state().generation,
+        written: tour,
+        appliedDeletions: [],
+        stationsAtStart: page.ctx.tourDocument.state().stations,
+      }),
+    );
+    expect(
+      manifestNow(page.ctx.tourDocument.state())?.assets,
+    ).not.toContainEqual(spare);
+    const after = files();
+    expect(after).toHaveLength(before.length - 1);
+  });
+
+  // Why this test matters: a double tap meets what the first tap put under
+  // the finger: a photo nobody wanted, a file nobody chose.
+  describe("the second tap of a double tap", () => {
+    const tap = (on: Element, detail: number) => {
+      on.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail }),
+      );
+    };
+    const row = (id: string) =>
+      page.el.querySelector(`[data-testid="ar-add-${id}"]`)!;
+
+    it("presses nothing that has just appeared, in the list or behind it", () => {
+      const behind = document.createElement("button");
+      const pressed = vi.fn();
+      behind.addEventListener("click", pressed);
+      page.el.parentElement!.append(behind);
+      page.open();
+      tap(row("model"), 1);
+      const opened = vi.spyOn(page.input, "click");
+      tap(row("choose"), 2);
+      expect(opened).not.toHaveBeenCalled();
+      tap(row("choose"), 1);
+      expect(opened).toHaveBeenCalledOnce();
+      expect(page.state()).toBe("closed");
+      tap(behind, 2);
+      expect(pressed).not.toHaveBeenCalled();
+      tap(behind, 1);
+      expect(pressed).toHaveBeenCalledOnce();
+    });
+
+    it("counts where nothing changed, and from the keyboard", () => {
+      page.open();
+      const seen = vi.fn();
+      page.el.addEventListener("click", seen);
+      const title = page.el.querySelector("h2")!;
+      tap(title, 1);
+      tap(title, 2);
+      expect(seen).toHaveBeenCalledTimes(2);
+      tap(row("audio"), 0);
+      tap(row("back"), 0);
+      expect(page.names()).toEqual(ADD_CHOICES.map((c) => c.label));
     });
   });
 

@@ -20,6 +20,7 @@ import {
   NOTHING_CHOSEN,
   PHONE_FILE_MAX_BYTES,
 } from "./ar-bring-file.js";
+import { tourFilesOf } from "./ar-tour-files.js";
 
 const glb = (): Blob => {
   const text = new TextEncoder().encode(
@@ -53,6 +54,7 @@ function setUp() {
   const page = {
     inAr: true,
     ring: true,
+    whyNot: "Point the phone at a surface until the ring appears.",
     room: true,
     refuses: null as string | null,
   };
@@ -70,13 +72,16 @@ function setUp() {
       return Promise.resolve(page.room);
     },
   });
+  const box = new BoxGeometry(1, 2, 1);
+  let poster: Blob | null = pngBlob(16, 9);
   const host: ArAddHost = {
     ctx,
     root: null as never,
     startText: vi.fn(),
     place: (item, liftM) => {
-      if (page.ring) placed.push({ item, liftM });
-      return page.ring;
+      if (!page.ring) return page.whyNot;
+      placed.push({ item, liftM });
+      return null;
     },
     say,
     inAr: () => page.inAr,
@@ -85,7 +90,7 @@ function setUp() {
     readFile: () => Promise.reject(new Error("none")),
     loadModel: () => {
       const model = new Object3D();
-      model.add(new Mesh(new BoxGeometry(1, 2, 1)));
+      model.add(new Mesh(box));
       return Promise.resolve(model);
     },
   };
@@ -103,12 +108,16 @@ function setUp() {
   const files = createArBringFile(host, {
     pick,
     smaller,
-    videoLookOf: () => Promise.resolve({ poster: pngBlob(16, 9), seconds: 3 }),
+    videoLookOf: () => Promise.resolve({ poster, seconds: 3 }),
   });
   const added = () => ctx.tourDocument.state().addedAssets;
   const before = JSON.stringify(ctx.tourDocument.state());
   return {
     ...{ ctx, store, page, files, say, placed, drafted, smaller, pick, added },
+    box,
+    poster: (blob: Blob | null) => {
+      poster = blob;
+    },
     choose: (file: File | null, at = chosen.length - 1) => {
       chosen[at]?.(file);
     },
@@ -143,12 +152,22 @@ describe.each(["picture", "video", "audio", "model"] as const)(
       expect(page.say).not.toHaveBeenCalled();
     });
 
+    // Why this test matters: "Start creating again" sends a creator who is
+    // creating already out of the camera view.
     it.each([
-      ["is over", () => (page.page.inAr = false)],
-      ["is another one", () => (page.ctx.arSessionGeneration = 2)],
+      [
+        "is over",
+        () => (page.page.inAr = false),
+        "Start creating again and place it with Add.",
+      ],
+      [
+        "is another one",
+        () => (page.ctx.arSessionGeneration = 2),
+        "Place it with Add.",
+      ],
     ])(
       "stays in the tour, unplaced and said, when the visit %s",
-      async (_what, end) => {
+      async (_what, end, next) => {
         const done = page.files.choose(kind);
         end();
         page.choose(FILES[kind]());
@@ -157,9 +176,7 @@ describe.each(["picture", "video", "audio", "model"] as const)(
         expect(page.drafted.length).toBeGreaterThan(0);
         expect(page.added()).toHaveLength(page.drafted.length);
         expect(page.say.mock.calls).toEqual([
-          [
-            `"${FILES[kind]().name}" is in your tour. Start creating again and place it with Add.`,
-          ],
+          [`"${FILES[kind]().name}" is in your tour. ${next}`],
         ]);
       },
     );
@@ -266,6 +283,85 @@ describe("choosing a file in AR", () => {
 
   // Why this test matters: a file that waits in the tour with no copy on the
   // phone is gone with the page. Of a placed one the placement speaks.
+  // Why this test matters: the ring takes no item for several reasons, and
+  // the wrong one sends the creator looking for a surface while the tour is
+  // being saved.
+  it("gives the page's own reason when the ring takes no item", async () => {
+    page.page.ring = false;
+    page.page.whyNot = "Wait until the zip is rebuilt.";
+    const done = page.files.choose("audio");
+    page.choose(FILES.audio());
+    await done;
+    expect(page.say.mock.calls).toEqual([
+      [
+        '"bells.mp3" is in your tour, but not placed yet. Wait until the zip is rebuilt.',
+      ],
+    ]);
+  });
+
+  /** The video chosen again, its poster made anew with other bytes. */
+  const again = async () => {
+    page.poster(pngBlob(20, 9));
+    page.page.inAr = false;
+    const done = page.files.choose("video");
+    page.choose(FILES.video());
+    await done;
+  };
+
+  // Why this test matters: another browser makes another poster of the same
+  // video. Added beside the first it belonged to nothing, and the list
+  // offered it as a picture that nobody chose.
+  it("keeps the poster of a video the tour has", async () => {
+    const done = page.files.choose("video");
+    page.choose(FILES.video());
+    await done;
+    const before = page.added();
+    await again();
+    expect(page.added()).toEqual(before);
+    page.page.inAr = true;
+    const third = page.files.choose("video");
+    page.choose(FILES.video());
+    await third;
+    const [first, last] = page.placed.map((p) => p.item);
+    expect(last).toMatchObject({
+      poster: (first as { poster: string }).poster,
+    });
+  });
+
+  // Why this test matters: a video that came in without a poster gets one
+  // now, and the two have to know of each other, placed or not.
+  it("gives a video without a poster its first one, which is no picture of its own", async () => {
+    page.poster(null);
+    const done = page.files.choose("video");
+    page.choose(FILES.video());
+    await done;
+    expect(page.added()).toHaveLength(1);
+    await again();
+    expect(page.added()).toHaveLength(2);
+    const offered = (kind: "picture" | "video") =>
+      tourFilesOf(
+        kind,
+        page.ctx.tourDocument.state(),
+        page.ctx.tourDocument.broughtFile,
+      );
+    expect(offered("picture").map((f) => f.name)).not.toContain("clip.mp4");
+    expect(
+      offered("video").find((f) => f.name === "clip.mp4")?.poster?.width,
+    ).toBe(20);
+  });
+
+  // Why this test matters: the model is loaded once only to be measured. On a
+  // phone that draws the camera at the same time its buffers are missed.
+  it("frees the model it measured", async () => {
+    const freed = vi.fn();
+    page.box.addEventListener("dispose", freed);
+    const done = page.files.choose("model");
+    page.choose(FILES.model());
+    await done;
+    expect(page.placed).toHaveLength(1);
+    expect(freed).toHaveBeenCalledOnce();
+  });
+
   it("says that a copy found no room on the phone, unless its item is placed", async () => {
     page.page.room = false;
     for (const inAr of [true, false]) {

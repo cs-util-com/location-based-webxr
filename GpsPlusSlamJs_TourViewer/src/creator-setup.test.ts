@@ -318,7 +318,7 @@ function pin(id: string): TourPin {
 /**
  * A store state aligned enough for a placement to be allowed.
  *
- * Only the three selectors `placementAllowed` and `mintPin` reach for -
+ * Only the three selectors `placementAllowed` and `standingGeo` reach for -
  * the alignment matrix, this session's GPS fixes, and the zero reference -
  * so this is deliberately the SHAPE those selectors read rather than a
  * real store driven by real actions. A real one would need the whole
@@ -1352,7 +1352,7 @@ describe("a placement reaches the draft", () => {
     expect(dom.pinLabelCount.attributes["data-over"]).toBe("");
     dom.pinSave.click();
     await settle();
-    expect(ctx.placementNote).toBe("A pin's text takes at most 40 characters.");
+    expect(ctx.placementNote).toBe("A short text takes at most 40 characters.");
     expect(ctx.tourDocument.entries(), "nothing placed").toEqual([]);
     expect(dom.pinLabel.value, "the text stays to be shortened").toBe(
       "x".repeat(41),
@@ -1393,7 +1393,7 @@ describe("a placement reaches the draft", () => {
     dom.pinSave.click();
     await settle();
     expect(ctx.placementNote).toBe(
-      "A pin's description takes at most 160 characters.",
+      "A description takes at most 160 characters.",
     );
     expect(ctx.tourDocument.entries(), "nothing placed").toEqual([]);
     expect(dom.pinLabel.value, "the caption stays").toBe("Gate");
@@ -3992,7 +3992,7 @@ describe("'New station here' (D8)", () => {
     dom.pinLabel.value = "";
     dom.pinSave.click();
     await settle();
-    expect(ctx.placementNote).toBe("Type the pin's text first.");
+    expect(ctx.placementNote).toBe("Type the text first.");
     expect(ctx.tourDocument.newStationArmed()).toBe(true);
     // The label input cancelled: nothing placed.
     setup.adds.startText("pin");

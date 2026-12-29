@@ -101,35 +101,41 @@ describe("an item made of a file that only a newer file of the tour holds", () =
 
   // Why: what the older file cannot show is still the creator's work, and
   // neither its Finish nor "Delete it" was about that item.
-  it.each([
-    ["a Finish", (page: PhonePage) => page.finish()],
-    ["Delete it", (page: PhonePage) => page.discard()],
-  ])(
-    "comes back with the newer file, after %s over the older one",
-    async (what, act) => {
-      const { browser, older, newer, id } = await madeOverTheNewer("audio");
-      let page = await openPhone(browser, { saved: older });
-      await page.edit("b", "The well");
-      if (what === "Delete it") {
-        page.close();
-        page = await openPhone(browser, { saved: older });
-        expect(page.offer()).toContain("1 change");
-        expect(page.offer()).not.toContain("placed");
-      }
-      const over = await act(page);
-      if (over !== undefined) {
-        expect(kindsOf(over.tour)).not.toContain("audio");
-      }
-      page.close();
-      const next = await openPhone(browser, { saved: newer });
-      expect(next.offer()).toContain("1 thing you placed");
-      await next.restore();
-      expect(idsOn(next)).toContain(id);
-      expect(
-        kindsOf((await next.finish()).tour).filter((k) => k === "audio"),
-      ).toHaveLength(2);
-    },
-  );
+  async function comesBack(
+    browser: MemoryDraftStores,
+    newer: SavedFile,
+    id: string,
+  ): Promise<void> {
+    const next = await openPhone(browser, { saved: newer });
+    expect(next.offer()).toContain("1 thing you placed");
+    await next.restore();
+    expect(idsOn(next)).toContain(id);
+    expect(
+      kindsOf((await next.finish()).tour).filter((k) => k === "audio"),
+    ).toHaveLength(2);
+  }
+
+  it("comes back with the newer file, after a Finish over the older one", async () => {
+    const { browser, older, newer, id } = await madeOverTheNewer("audio");
+    const page = await openPhone(browser, { saved: older });
+    await page.edit("b", "The well");
+    expect(kindsOf((await page.finish()).tour)).not.toContain("audio");
+    page.close();
+    await comesBack(browser, newer, id);
+  });
+
+  it("comes back with the newer file, after Delete it over the older one", async () => {
+    const { browser, older, newer, id } = await madeOverTheNewer("audio");
+    const first = await openPhone(browser, { saved: older });
+    await first.edit("b", "The well");
+    first.close();
+    const page = await openPhone(browser, { saved: older });
+    expect(page.offer()).toContain("1 change");
+    expect(page.offer()).not.toContain("placed");
+    await page.discard();
+    page.close();
+    await comesBack(browser, newer, id);
+  });
 
   // Why: a sign placed in the same visit needs no file, and must not be held
   // back with the one that does.

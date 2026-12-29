@@ -31,8 +31,9 @@ export interface ArAddHost {
   readonly startText: (view: string) => void;
   /** Places `item` at the ring as it is now, and selects it. `liftM`: how
    *  far its pose stands over the ground, for one whose pose is its middle.
-   *  Whether the tour took it; why not is said. */
-  readonly place: (item: UnplacedItem, liftM?: number) => boolean;
+   *  Null once the tour took it, or holds it for the draft question; else why
+   *  it did not, which is in the page's note already. */
+  readonly place: (item: UnplacedItem, liftM?: number) => string | null;
   /** Says how a file's way into the tour ended: in AR, and on the page once
    *  the visit is over. */
   readonly say: (text: string) => void;
