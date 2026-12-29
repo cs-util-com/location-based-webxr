@@ -32,6 +32,7 @@ Part 3 is therefore the one that can break the file. When making the file showed
 
 ## Limits
 
+- The check says "whole" for the old file only when its size and time stay the same for 5 seconds after it was read. A browser that begins its copy later than that is not seen, and the check always takes those 5 seconds longer, except when the new file is there.
 - "Closed during the write" means that the write was noted as begun and never as ended. A reload or a crash of the page alone counts as well; the page cannot tell them apart.
 - Swiping Chrome away may leave its browser process running for a moment, and that process does part 3. A good result then shows what a swipe does, not what a power loss does. "Force stop" in the Android settings is the harder test.
 - The time of a cut write is the last one noted, up to about half a second old (a second when the page is in the background).

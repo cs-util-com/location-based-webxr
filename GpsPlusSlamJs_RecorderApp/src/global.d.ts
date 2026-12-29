@@ -46,6 +46,8 @@ declare global {
       packageRecordingWithoutAr: () => void;
       /** Finish that build: true gives the zip, false fails it. */
       finishPackagingWithoutAr: (ok: boolean) => void;
+      /** A whole recording without AR, through the real handlers and storage. */
+      recordWalkWithoutAr: (photos: number) => Promise<void>;
       updatePermissionStatus: (result: PermissionCheckResult) => void;
       setPermissionsReady: (ready: boolean) => void;
       /**

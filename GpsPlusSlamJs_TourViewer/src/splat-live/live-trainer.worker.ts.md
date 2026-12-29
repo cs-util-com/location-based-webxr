@@ -1,0 +1,19 @@
+# live-trainer.worker.ts
+
+## Purpose
+
+Ties `live-trainer.ts` to the graphics card, the photo decoder and the clock.
+
+## Public API
+
+None: a module Worker that hears `ToLive` and posts `FromLive`.
+
+## Invariants & assumptions
+
+- Started from its own address (`worker-src 'self'`). It loads nothing from
+  another site.
+- A large photo is halved until it is less than twice too large, as in Splat.js.
+
+## Tests
+
+None (needs a graphics card); run in the browser.

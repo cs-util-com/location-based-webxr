@@ -154,6 +154,23 @@ const sessionExportSlice = createSlice({
       state.packaging = 'failed';
       state.error = isName(error) ? error : 'Unknown error';
     },
+    /** The ready zip of the named session has more in it now. */
+    zipExtended(
+      state,
+      action: PayloadAction<{
+        sessionName: string;
+        zipSizeBytes: number;
+        zipFileCount: number;
+      }>
+    ) {
+      const { sessionName, zipSizeBytes, zipFileCount } = action.payload;
+      if (state.packaging !== 'ready' || sessionName !== state.sessionName) {
+        return;
+      }
+      if (!isCount(zipSizeBytes) || !isCount(zipFileCount)) return;
+      state.zipSizeBytes = zipSizeBytes;
+      state.zipFileCount = zipFileCount;
+    },
     /** The zip of the named session left the page. A share resolves long
      *  after its tap, so a late one naming another session is ignored. */
     zipDelivered(state, action: PayloadAction<string>) {
@@ -173,6 +190,7 @@ export const {
   packagingProgressed,
   packagingSucceeded,
   packagingFailed,
+  zipExtended,
   zipDelivered,
 } = sessionExportSlice.actions;
 export const sessionExportReducer = sessionExportSlice.reducer;

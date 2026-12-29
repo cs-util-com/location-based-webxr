@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MockOPFSDirectoryHandle } from 'gps-plus-slam-app-framework/test-utils/browser-mocks';
 import {
   countFolderFiles,
@@ -7,6 +7,7 @@ import {
   listSessionFiles,
   listSessionFolders,
   measureFolder,
+  openZipOnlyFile,
   openScenarioFolder,
   openSessionFolder,
   sessionLockKey,
@@ -91,6 +92,36 @@ describe('session folders', () => {
     await expect(
       appDir.getDirectoryHandle('tour-viewer')
     ).resolves.toBeDefined();
+  });
+
+  // Why this test matters: the file beside the folder holds what only the zip
+  // has. It must never be offered as a recording, must outlive nothing, and
+  // must not go before the folder: a delete that stops half way would leave
+  // a recording that is poorer than it was.
+  it('takes the file beside the folder along, after the folder', async () => {
+    const { appDir, scenario } = await app();
+    const ref = { scenarioName: 'park', sessionName: 'recording-a' };
+    const before = await listSessionFolders(appDir);
+    await openZipOnlyFile(appDir, ref, { create: true });
+    await openZipOnlyFile(
+      appDir,
+      { ...ref, sessionName: 'recording-b' },
+      { create: true }
+    );
+    expect(await listSessionFolders(appDir)).toEqual(before);
+
+    const remove = vi.spyOn(scenario, 'removeEntry');
+    remove.mockRejectedValueOnce(new Error('refused'));
+    await expect(deleteSessionFolder(appDir, ref)).rejects.toThrow('refused');
+    expect(await openZipOnlyFile(appDir, ref)).not.toBeNull();
+
+    // Cut short between the two: the next delete finishes it.
+    await scenario.removeEntry('recording-a', { recursive: true });
+    expect(await deleteSessionFolder(appDir, ref)).toBe('absent');
+    expect(await openZipOnlyFile(appDir, ref)).toBeNull();
+    expect(
+      await openZipOnlyFile(appDir, { ...ref, sessionName: 'recording-b' })
+    ).not.toBeNull();
   });
 
   // Why this test matters: a card shows how many images and bytes the

@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import { createGlobeAir } from "./globe-air.js";
 import { observerAltitudeKm } from "./globe-atmosphere-frame.js";
 import { shellThicknessAt } from "./globe-sky-hand-over.js";
+import { lowSunAdaptationShare } from "./globe-sun-air.js";
 
 const RADII = [6378137, 6378137, 6356752.314245] as const;
 const GROUND_KM = 6360;
@@ -359,6 +360,7 @@ describe("createGlobeAir", () => {
         groundShare: 1,
         sceneDepth,
         sceneDepthWeight: 0.25,
+        keepRimColour: false,
       },
       {
         worldFromEcef,
@@ -368,8 +370,38 @@ describe("createGlobeAir", () => {
         groundShare: expect.closeTo(0.15, 9) as number,
         sceneDepth,
         sceneDepthWeight: 0.25,
+        keepRimColour: false,
       },
     ]);
+  });
+
+  // Why this test matters: an app's view asks for the low sun's calmer camera
+  // and the rim's colour in one switch. The lab's own look must not get them,
+  // and before a frame target the world's up is no place's up.
+  it("calms the camera and keeps the rim's colour only where asked", () => {
+    const { air, sun, updates, renders } = setup();
+    // Level once its group has turned it: a sun at the horizon.
+    sun.position.set(1, 0, 0);
+    const calm = { ...PARAMS, lowSunCalm: 1 };
+    const camera = new THREE.PerspectiveCamera();
+    const share = (params: typeof PARAMS, framed: boolean) => {
+      air.step(params, { cameraEcef: at(20_000), framed });
+      return (updates.at(-1) as { calmShare: number }).calmShare;
+    };
+    const framed = share(calm, true);
+    const [, y] = (updates.at(-1) as { sunWorld: number[] }).sunWorld;
+    expect(framed).toBe(lowSunAdaptationShare(y!, 20));
+    expect(framed).toBe(1);
+    expect(share(calm, false)).toBe(0);
+    expect(share(PARAMS, true)).toBe(0);
+    air.finish(calm);
+    air.render(camera, calm, {
+      drawn: true,
+      worldFromEcef: new THREE.Matrix4(),
+      sunEcef: new THREE.Vector3(1, 0, 0),
+      sceneDepth: { depth: true },
+    });
+    expect(renders.at(-1)).toMatchObject({ keepRimColour: true });
   });
 
   it("reports the ground sky's state with the observer's height", () => {

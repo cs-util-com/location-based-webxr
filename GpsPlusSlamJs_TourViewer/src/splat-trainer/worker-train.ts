@@ -15,7 +15,11 @@ import {
   type LensBend,
   type Pinhole,
 } from "./camera-lens.js";
-import { SplatJsMismatchError, type SplatJsModule } from "./splat-js.js";
+import {
+  type SeedPoint,
+  SplatJsMismatchError,
+  type SplatJsModule,
+} from "./splat-js.js";
 import {
   depthSeeds,
   seedsWithin,
@@ -23,6 +27,7 @@ import {
   voxelThin,
   type ColourAt,
   type WindowJob,
+  type WindowPhoto,
 } from "./splat-inputs.js";
 import { saysMemoryRanOut, type RunNote } from "./trainer-adapter.js";
 import {
@@ -108,6 +113,33 @@ export const bentColour =
   (colour: ColourAt, K: Pinhole, bend: LensBend): ColourAt =>
   (u, v) =>
     colour(...bentPosition(K, bend, u, v));
+
+/**
+ * The start points one photo gives: its depth readings, and the far shell when
+ * it grows one. `colour` is the photo as it was taken; with a `bend` the
+ * camera is for the photo freed from it.
+ */
+export function photoSeeds(
+  p: WindowPhoto,
+  job: Pick<WindowJob, "shellDistanceM" | "shellGridPx">,
+  colour: ColourAt,
+  bend?: LensBend,
+): { readonly depth: SeedPoint[]; readonly shell: SeedPoint[] } {
+  const { width, height } = p.camera;
+  return {
+    depth: depthSeeds(p.depth, width, height, colour),
+    shell: p.shell
+      ? shellSeeds(
+          p.pose,
+          p.camera,
+          width,
+          height,
+          { distanceM: job.shellDistanceM, gridPx: job.shellGridPx },
+          bend === undefined ? colour : bentColour(colour, p.camera, bend),
+        )
+      : [],
+  };
+}
 
 /** Thrown when the library's download outlasts its cap. */
 class LoadTimeout extends Error {}
@@ -222,21 +254,9 @@ export async function trainInWorker<P = unknown>(
           p.camera.width,
           p.camera.height,
         );
-        depthPts.push(
-          ...depthSeeds(p.depth, p.camera.width, p.camera.height, colour),
-        );
-        if (p.shell) {
-          shellPts.push(
-            ...shellSeeds(
-              p.pose,
-              p.camera,
-              p.camera.width,
-              p.camera.height,
-              { distanceM: job.shellDistanceM, gridPx: job.shellGridPx },
-              bend === undefined ? colour : bentColour(colour, p.camera, bend),
-            ),
-          );
-        }
+        const seen = photoSeeds(p, job, colour, bend);
+        depthPts.push(...seen.depth);
+        shellPts.push(...seen.shell);
       }
     } catch (err) {
       const why = errorText(err);

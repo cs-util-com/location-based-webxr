@@ -4,7 +4,8 @@
  * flat `gps-plus-slam/sessions/<session>/`. Listing, opening, the Web Lock
  * key of a folder, and the one delete this app does to a recording.
  *
- * The delete removes exactly one session folder. It never touches the
+ * The delete removes exactly one session folder, and the file beside it with
+ * what only its zip has. It never touches the
  * scenario folder, its `refPoints/` (every session's reference points, read
  * at each Start), the Tour Viewer's `tour-viewer/`, or the list files in
  * `gps-plus-slam/`.
@@ -288,11 +289,46 @@ export async function measureFolder(
   return { images, bytes };
 }
 
+/** The file beside a session's folder with what only its zip has
+ *  (`zip-only-entries.ts`). A file, so it is never listed as a recording. */
+const zipOnlyFileName = (ref: SessionFolderRef): string =>
+  `${ref.sessionName}.zip-only`;
+
+/** That file of `ref`, or null when there is none; with `create` it is made,
+ *  and null means that the folder it belongs beside is gone. */
+export async function openZipOnlyFile(
+  appDir: FileSystemDirectoryHandle,
+  ref: SessionFolderRef,
+  options: { readonly create?: boolean } = {}
+): Promise<FileSystemFileHandle | null> {
+  if (!isSessionRef(ref)) return null;
+  const parent = await parentOf(appDir, ref);
+  try {
+    return parent === null
+      ? null
+      : await parent.getFileHandle(zipOnlyFileName(ref), options);
+  } catch (err) {
+    if (isNotFound(err)) return null;
+    throw err;
+  }
+}
+
+/** Removes that file, when there is one. Rejects when OPFS refuses. */
+export async function removeZipOnlyFile(
+  appDir: FileSystemDirectoryHandle,
+  ref: SessionFolderRef
+): Promise<void> {
+  if ((await openZipOnlyFile(appDir, ref)) === null) return;
+  const parent = await parentOf(appDir, ref);
+  await parent?.removeEntry(zipOnlyFileName(ref));
+}
+
 /**
  * Remove `ref`'s folder and everything in it: `removeEntry(<session>,
- * { recursive: true })` on its parent, and nothing else. `absent` when it
- * was gone already. Rejects for a ref that is not a session folder (a
- * scenario's `refPoints/`, an unsafe name) and when OPFS refuses.
+ * { recursive: true })` on its parent, then the file beside it with what only
+ * its zip has, and nothing else. `absent` when the folder was gone already.
+ * Rejects for a ref that is not a session folder (a scenario's `refPoints/`,
+ * an unsafe name) and when OPFS refuses.
  */
 export async function deleteSessionFolder(
   appDir: FileSystemDirectoryHandle,
@@ -303,7 +339,8 @@ export async function deleteSessionFolder(
   }
   const parent = await parentOf(appDir, ref);
   if (parent === null) return 'absent';
-  if ((await subdirOrNull(parent, ref.sessionName)) === null) return 'absent';
-  await parent.removeEntry(ref.sessionName, { recursive: true });
-  return 'deleted';
+  const there = (await subdirOrNull(parent, ref.sessionName)) !== null;
+  if (there) await parent.removeEntry(ref.sessionName, { recursive: true });
+  await removeZipOnlyFile(appDir, ref);
+  return there ? 'deleted' : 'absent';
 }

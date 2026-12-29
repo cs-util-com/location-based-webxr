@@ -562,7 +562,7 @@ export const PROJECTS = [
         // Every module worker is a cycle root of its own: they are spawned
         // from URL strings, which dpdm cannot follow from `main.ts`.
         command:
-          "dpdm -T --exit-code circular:1 --no-warning --no-tree ./src/main.ts ./src/recording/image-quality.worker.ts ./src/workers/occlusion-mesher.worker.ts ./src/workers/revisit-correction.worker.ts",
+          "dpdm -T --exit-code circular:1 --no-warning --no-tree ./src/main.ts ./src/recording/image-quality.worker.ts ./src/recording/photo-poses.worker.ts ./src/workers/occlusion-mesher.worker.ts ./src/workers/revisit-correction.worker.ts",
         counts: null,
       },
       {
@@ -621,6 +621,7 @@ export const PROJECTS = [
         "./src/workers/occlusion-mesher.worker.ts",
         "./src/editor3d/globe-city-worker.ts",
         "./src/editor/asset-shelf/asset-optimizer.worker.ts",
+        "./src/splat-live/live-trainer.worker.ts",
         "./src/editor/model-convert/model-import.worker.ts",
         "./src/characters/character-cut.worker.ts",
         "./src/splat-trainer/photo-poses.worker.ts",

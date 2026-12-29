@@ -18,10 +18,21 @@ import {
   type SessionExportState,
   type StopStep,
 } from '../state/session-export-slice';
+import {
+  selectPhotoPositions,
+  selectSavingPositions,
+  type WithPhotoPositions,
+} from '../state/photo-positions-slice';
 import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
 
 export const SHARE_LABEL = '📤 Share Session';
 export const RETRY_LABEL = '🔁 Retry packaging';
+const NEW_RECORDING_LABEL = '🔄 New Recording';
+/** Said while more is written into the finished zip: by the line under the
+ *  title, and by each button that waits for it. */
+export const SAVING_LABEL = 'Saving, a moment';
+/** On New Recording once it was tapped, until the summary is left. */
+const LEAVING_LABEL = 'One moment';
 
 export interface SessionExportView {
   readonly share: {
@@ -34,6 +45,7 @@ export interface SessionExportView {
   readonly zipFiles: string;
   readonly footnote: string;
   readonly newRecordingDisabled: boolean;
+  readonly newRecordingLabel: string;
   /** The QR verdicts to show once the zip is built; null leaves the block as is. */
   readonly qrAnchors: readonly QrAnchorOutcome[] | null;
 }
@@ -58,10 +70,22 @@ function tooLargeNote(zipSizeBytes: number | null): string {
     : '';
 }
 
+/** What the buttons wait for, some seconds at most: `saving` while more is
+ *  written into the ready zip, `leaving` once the person goes on. */
+type Waiting = 'saving' | 'leaving' | null;
+
+const WAITING_LABEL = { saving: SAVING_LABEL, leaving: LEAVING_LABEL };
+
 export function describeSessionExport(
-  s: SessionExportState
+  s: SessionExportState,
+  waiting: Waiting = null
 ): SessionExportView {
-  const noStats = { zipSize: '—', zipFiles: '—', qrAnchors: null };
+  const noStats = {
+    zipSize: '—',
+    zipFiles: '—',
+    qrAnchors: null,
+    newRecordingLabel: NEW_RECORDING_LABEL,
+  };
   switch (s.packaging) {
     case 'packaging':
       return {
@@ -80,14 +104,16 @@ export function describeSessionExport(
       return {
         share: {
           hidden: false,
-          disabled: false,
-          busy: false,
-          label: SHARE_LABEL,
+          disabled: waiting !== null,
+          busy: waiting === 'saving',
+          label: waiting === 'saving' ? SAVING_LABEL : SHARE_LABEL,
         },
         zipSize: s.zipSizeBytes != null ? formatFileSize(s.zipSizeBytes) : '—',
         zipFiles: s.zipFileCount != null ? String(s.zipFileCount) : '—',
         footnote: `Zip ready. The recording is also stored on this device.${tooLargeNote(s.zipSizeBytes)}`,
-        newRecordingDisabled: false,
+        newRecordingDisabled: waiting !== null,
+        newRecordingLabel:
+          waiting === null ? NEW_RECORDING_LABEL : WAITING_LABEL[waiting],
         qrAnchors: s.qrAnchors,
       };
     case 'failed':
@@ -133,14 +159,16 @@ export function stopStepLabel(step: StopStep): string | null {
 
 /**
  * May the user leave the summary (New Recording, Back)? Not while the zip is
- * being built: that would end the job's page state and lose the zip. After a
+ * being built, which would end the job's page state and lose the zip, nor
+ * while more is written into it (`saving`). After a
  * failure, or while a built zip has not left the device, only with a
  * confirmation ({@link summaryExitConfirmMessage}).
  */
 export function summaryExitDecision(
-  s: SessionExportState
+  s: SessionExportState,
+  saving = false
 ): 'allow' | 'block' | 'confirm' {
-  if (s.packaging === 'packaging') return 'block';
+  if (saving || s.packaging === 'packaging') return 'block';
   if (s.packaging === 'failed') return 'confirm';
   if (s.packaging === 'ready' && !s.delivered) return 'confirm';
   return 'allow';
@@ -154,8 +182,13 @@ export function summaryExitConfirmMessage(s: SessionExportState): string {
   return 'The zip of this recording could not be built. Leave anyway? The recording stays stored on this device.';
 }
 
+function waitingOf(state: WithPhotoPositions): Waiting {
+  if (selectSavingPositions(state)) return 'saving';
+  return selectPhotoPositions(state).leaving ? 'leaving' : null;
+}
+
 interface ExportViewStore {
-  getState(): { sessionExport?: SessionExportState };
+  getState(): { sessionExport?: SessionExportState } & WithPhotoPositions;
   subscribe(listener: () => void): () => void;
 }
 
@@ -173,16 +206,20 @@ export function wireSessionExportView(
   renderers: SessionExportRenderers
 ): () => void {
   let last: SessionExportState | null = null;
+  let lastWaiting: Waiting = null;
   const render = (): void => {
-    const s = selectSessionExport(store.getState());
-    if (s === last) return;
+    const state = store.getState();
+    const s = selectSessionExport(state);
+    const waiting = waitingOf(state);
+    if (s === last && waiting === lastWaiting) return;
     const previous = last;
     last = s;
+    lastWaiting = waiting;
     if (s.stopStep !== null && s.stopStep !== previous?.stopStep) {
       const label = stopStepLabel(s.stopStep);
       if (label !== null) renderers.renderStopStep(label);
     }
-    renderers.renderSummary(describeSessionExport(s));
+    renderers.renderSummary(describeSessionExport(s, waiting));
   };
   render();
   return store.subscribe(render);

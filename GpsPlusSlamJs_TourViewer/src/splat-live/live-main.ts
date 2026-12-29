@@ -1,0 +1,257 @@
+/**
+ * Entry of the live splat page (`splat/live/index.html`): gives the run its
+ * address, device, worker, picture and log, and keeps the screen on while it
+ * trains.
+ *
+ * @see live-main.ts.md
+ */
+
+import { combineReducers, configureStore } from "@reduxjs/toolkit";
+import {
+  downloadBlob,
+  ZIP_FILE_TYPE,
+} from "gps-plus-slam-app-framework/storage";
+import { copyWithFeedback } from "gps-plus-slam-app-framework/utils/copy-with-feedback";
+import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device";
+
+import { deviceFacts } from "../checks/device-facts.js";
+import { pageStorage } from "../page-storage.js";
+import {
+  guardRun,
+  type RunGuard,
+} from "gps-plus-slam-app-framework/utils/run-guard";
+import {
+  type AdapterFacts,
+  browserLine,
+  graphicsLines,
+  windowLine,
+} from "../splat-trainer/device-lines.js";
+import {
+  readRecordingPhotos,
+  readSplatInputs,
+} from "../splat-trainer/recording-reader.js";
+import { createRunLog } from "../splat-trainer/run-log.js";
+import { packageFileName } from "../splat-trainer/save-package.js";
+import { type GpuLike, probeWebGpu } from "../splat-trainer/trainer-adapter.js";
+import {
+  runProfile,
+  trainerChoiceFrom,
+} from "../splat-trainer/trainer-choice.js";
+import { isHandheld } from "../splat-trainer/trainer-device.js";
+import { walkedLine } from "../splat-trainer/walked-line.js";
+import { windowPlanner } from "../splat-trainer/window-plan.js";
+import {
+  initialViewerState,
+  viewerReducer,
+} from "../splat-viewer/viewer-slice.js";
+import { createStage } from "../splat-viewer/viewer-stage.js";
+import { mountLivePage } from "./live-page.js";
+import { deviceRefusal } from "./live-refusals.js";
+import { createLiveRun, type LiveWorker } from "./live-run.js";
+import { liveActions, liveReducer } from "./live-slice.js";
+import { liveSwitches, switchesText } from "./live-switches.js";
+import { createLiveView } from "./live-view.js";
+
+/** The most real pixels per CSS pixel: the viewer page's, less on a phone,
+ *  where the trainer needs the card too. */
+const PIXEL_RATIO = { phone: 1.25, computer: 2 } as const;
+const LOG_KEY = "splat-live.run-log";
+
+type LiveNavigator = Navigator & {
+  readonly gpu?: GpuLike & {
+    requestAdapter(o: object): Promise<AdapterFacts | null>;
+  };
+  readonly userAgentData?: { readonly mobile?: boolean };
+};
+
+const root = document.getElementById("viewer-root");
+if (root !== null) {
+  const nav = navigator as LiveNavigator;
+  const { search } = location;
+  const choice = trainerChoiceFrom(search);
+  const switches = liveSwitches(search);
+  const handheld = isHandheld({
+    mobile: nav.userAgentData?.mobile,
+    userAgent: nav.userAgent,
+    maxTouchPoints: nav.maxTouchPoints,
+    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
+  });
+  const profile = runProfile(choice, handheld);
+  const settings = profile.settings.first;
+  const exact = choice.exactPositions === true;
+
+  const store = configureStore({
+    reducer: combineReducers({ live: liveReducer, viewer: viewerReducer }),
+    preloadedState: { viewer: initialViewerState(1) },
+  });
+  const live = {
+    getState: () => store.getState().live,
+    dispatch: store.dispatch,
+    subscribe: (heard: () => void) => store.subscribe(heard),
+  };
+
+  const log = createRunLog({
+    key: LOG_KEY,
+    storage: pageStorage(),
+    now: () => performance.now(),
+  });
+  const built = PIXEL_RATIO[handheld ? "phone" : "computer"];
+  log.fact(
+    `live splat page, ${new Date().toISOString()}, settings of a ${profile.name}`,
+  );
+  log.fact(switchesText(switches, exact));
+  log.fact(
+    `limits: ${String(settings.minIterations)} steps in the first round, ${String(settings.maxSplats ?? "the library's")} splats, ${String(settings.targetMemoryBytes / 1e6)} MB of photos, ${String(settings.maxFrames)} photos, ${String(settings.windowM)} m`,
+  );
+  log.fact(
+    windowLine(readBrowserDevice(null, null), {
+      width: innerWidth,
+      height: innerHeight,
+    }),
+  );
+  void deviceFacts().then((facts) => log.fact(browserLine(facts)));
+  void Promise.resolve(
+    nav.gpu?.requestAdapter({ powerPreference: "high-performance" }),
+  )
+    .catch(() => null)
+    .then((adapter) => {
+      for (const line of graphicsLines(adapter ?? null, null)) log.fact(line);
+    });
+
+  const probed = probeWebGpu(nav.gpu);
+  void probed.then((found) =>
+    store.dispatch(
+      liveActions.probed({ kind: found.kind, refusal: deviceRefusal(found) }),
+    ),
+  );
+
+  let name = "recording";
+  const css = (key: string): string =>
+    getComputedStyle(root).getPropertyValue(key).trim() || "#888888";
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let repaint = (): void => {};
+  let goHome = (): void => {};
+
+  const page = mountLivePage(root, {
+    store: live,
+    onFile: (file) => {
+      name = file.name;
+      void run.open(file);
+    },
+    onContinue: () => run.continueRun(),
+    onHome: () => goHome(),
+    onSave: async () => {
+      const zip = await run.pack();
+      if (zip === null) throw new Error("nothing to save");
+      const done = await downloadBlob(
+        zip,
+        packageFileName(name),
+        ZIP_FILE_TYPE,
+      );
+      if (done) log.line(`saved ${(zip.size / 1e6).toFixed(1)} MB`);
+      return done;
+    },
+    onCopyLog: (button) => {
+      const clipboard = nav.clipboard as Clipboard | undefined;
+      void copyWithFeedback(
+        button,
+        log.copyText() ?? log.text(),
+        clipboard === undefined ? undefined : (t) => clipboard.writeText(t),
+        { busy: "Copying", done: "Log copied", failed: "Could not copy" },
+      ).then(() =>
+        window.setTimeout(() => (button.textContent = "Copy log"), 2500),
+      );
+    },
+  });
+
+  const run = createLiveRun({
+    ...{ store: live, settings, switches, log },
+    spawn: () =>
+      new Worker(new URL("./live-trainer.worker.ts", import.meta.url), {
+        type: "module",
+      }) as unknown as LiveWorker,
+    probe: () => probed,
+    read: (file, onProgress) => readSplatInputs(file, { onProgress }),
+    readPhotos: readRecordingPhotos,
+    plan: windowPlanner(settings),
+    line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
+    decode: (photo) => createImageBitmap(photo),
+    makeView: (hooks) => {
+      const view = createLiveView({
+        ...hooks,
+        ...{ host: page.view, stick: page.stick, glide: page.glide },
+        win: window,
+        store: {
+          getState: () => store.getState().viewer,
+          dispatch: store.dispatch,
+          subscribe: (heard) => store.subscribe(heard),
+        },
+        makeStage: (stageHooks) =>
+          createStage(page.view, {
+            ...stageHooks,
+            pixelRatio: Math.min(devicePixelRatio, built),
+          }),
+        colours: () => ({
+          skyHigh: css("--sky-high"),
+          skyLow: css("--sky-low"),
+          skyGround: css("--sky-ground"),
+          accent: css("--accent"),
+        }),
+        calm: () => reduced.matches,
+        onLost: () => run.pictureLost(),
+      });
+      repaint = () => view.repaint();
+      goHome = () => view.home();
+      return view;
+    },
+    // Its code and the calculation's are fetched only when it is asked for.
+    ...(exact
+      ? {
+          lineUp: () =>
+            import("../splat-trainer/photo-poses-spawn.js").then((m) =>
+              m.lineUpPhotos(handheld),
+            ),
+        }
+      : {}),
+    now: () => performance.now(),
+  });
+
+  // The screen stays on while it works: a dark phone stops the training.
+  let guard: RunGuard | null = null;
+  const watch = (): void => {
+    const { phase } = live.getState();
+    const works =
+      phase === "reading" || phase === "preparing" || phase === "training";
+    if (works && guard === null) {
+      guard = guardRun({
+        doc: document,
+        wakeLock: "wakeLock" in navigator ? navigator.wakeLock : undefined,
+        log: (line) => log.line(line),
+        note: (what) => {
+          if (what === "hidden" || what === "visible") {
+            log.line(`the page is ${what}`);
+          }
+        },
+      });
+    } else if (!works && guard !== null) {
+      guard.end();
+      guard = null;
+    }
+  };
+  const unwatch = store.subscribe(watch);
+
+  const onResize = (): void => repaint();
+  window.addEventListener("resize", onResize);
+  window
+    .matchMedia("(prefers-color-scheme: light)")
+    .addEventListener("change", onResize);
+  // A page kept in the back/forward cache comes back alive: only one that is
+  // really going away is torn down.
+  window.addEventListener("pagehide", (event) => {
+    if (event.persisted) return;
+    unwatch();
+    guard?.end();
+    run.dispose();
+    page.dispose();
+  });
+}

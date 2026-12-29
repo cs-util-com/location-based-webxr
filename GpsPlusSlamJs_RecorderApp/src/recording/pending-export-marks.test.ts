@@ -34,6 +34,7 @@ import {
   noteRecordingNotDelivered,
   recordingDelivered,
   recordingWrittenToFile,
+  releaseWrittenRecording,
 } from './pending-export-marks';
 
 const entry = {
@@ -117,5 +118,21 @@ describe('pending-export-marks', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  // Why: this release may come when the next recording already runs, whose
+  // leave-page warning it must not lift.
+  it('releases alone without touching the leave-page warning', async () => {
+    mockRelease.mockResolvedValueOnce({ kind: 'released' });
+    const ref = { scenarioName: 'Default', sessionName: 'recording-1' };
+    const proof = {
+      kind: 'verified-write',
+      bytes: 5,
+      sizeReadBack: 5,
+      filesInZip: 2,
+    } as const;
+    await releaseWrittenRecording(ref, proof);
+    expect(mockRelease).toHaveBeenCalledWith(ref, proof);
+    expect(mockDisable).not.toHaveBeenCalled();
   });
 });

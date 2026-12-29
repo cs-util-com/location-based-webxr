@@ -42,11 +42,19 @@ import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
 import { showSessionSummary } from '../ui/session-summary';
 import {
   noteRecordingNotDelivered,
+  recordingDelivered,
   recordingWrittenToFile,
+  releaseWrittenRecording,
 } from './pending-export-marks';
+import type { WrittenZip } from './add-photo-positions';
+import type {
+  PhotoPositionsJob,
+  PhotoPositionsRequest,
+} from './photo-positions-job';
 import type { ReleaseProof } from './unfinished-recordings';
-import { countRecordingFiles } from './unfinished-recordings-app';
+import { countRecordingFiles, keepZipOnly } from './unfinished-recordings-app';
 import { selectRefPointDisplayEntries } from '../state/ref-point-display';
+import type { SessionFolderRef } from '../storage/session-folders';
 import {
   generateSessionFilename,
   getSaveFileHandle,
@@ -56,7 +64,11 @@ import {
   exportScenarioSessionAsZip,
   syncScenarioSessionToExternalZip,
 } from '../storage/scenario-zip-export';
-import { stopStepReached, zipDelivered } from '../state/session-export-slice';
+import {
+  stopStepReached,
+  zipDelivered,
+  zipExtended,
+} from '../state/session-export-slice';
 import { runPackagingJob } from './packaging-job';
 import { buildSessionSummary } from './build-session-summary';
 import {
@@ -138,6 +150,12 @@ export interface StopRecordingDeps extends ZipContributorDeps {
    * feeder) are NOT disposed by it; the zip build still reads them.
    */
   endArSession: () => Promise<void>;
+  /**
+   * Calculates the exact photo positions of the recording and adds them to
+   * its zip in the chosen file. Absent when that is switched off; the browser
+   * copy then goes as soon as the zip is written.
+   */
+  startPhotoPositions?: (request: PhotoPositionsRequest) => PhotoPositionsJob;
 }
 
 /**
@@ -471,10 +489,18 @@ export function startPackaging(
       session,
       options
     );
-    const sizeReadBack = await Promise.resolve()
+    const readBack = await Promise.resolve()
       .then(() => saveHandle.getFile())
-      .then((file) => file.size)
       .catch(() => null);
+    const sizeReadBack = readBack?.size ?? null;
+    if (readBack !== null && sizeReadBack === result.blob.size) {
+      writtenZip = {
+        handle: saveHandle,
+        size: readBack.size,
+        lastModified: readBack.lastModified,
+        blob: result.blob,
+      };
+    }
     written = {
       kind: 'verified-write',
       bytes: result.blob.size,
@@ -485,7 +511,46 @@ export function startPackaging(
     return result;
   }
   // The proof of the zip written to the picked file, once it is there.
-  let written: ReleaseProof | null = null;
+  let written: Extract<ReleaseProof, { kind: 'verified-write' }> | null = null;
+  // The same zip as a file, only when its size was read back as written.
+  let writtenZip: WrittenZip | null = null;
+
+  /** Lets the photo positions be calculated and added to the zip; the browser
+   *  copy stays until that is over. */
+  function startPositions(
+    start: NonNullable<StopRecordingDeps['startPhotoPositions']>,
+    zip: WrittenZip,
+    ref: SessionFolderRef,
+    release: (size: number) => Promise<void>
+  ): void {
+    // The zip is in the file, so closing the page loses nothing.
+    recordingDelivered();
+    const job = start({
+      sessionName,
+      zip,
+      dispatch: store.dispatch,
+      onAdded: (file, fileCount) => {
+        if (runtime.keptZip?.sessionName !== sessionName) return;
+        runtime.keptZip = { sessionName, blob: file };
+        store.dispatch(
+          zipExtended({
+            sessionName,
+            zipSizeBytes: file.size,
+            zipFileCount: fileCount,
+          })
+        );
+      },
+      release,
+      keepZipOnly: (built, options) => keepZipOnly(ref, built, options),
+    });
+    runtime.photoPositions = job;
+    // The job holds the zip of Stop in memory, which the summary no longer
+    // needs once the new one is on the disk.
+    void job.settled.then(() => {
+      if (runtime.photoPositions === job) runtime.photoPositions = null;
+    });
+  }
+
   return runPackagingJob({
     dispatch: store.dispatch,
     getState: store.getState,
@@ -515,11 +580,26 @@ export function startPackaging(
     onReady: () => {
       // The picked file holds the zip: the browser copy goes when the size
       // read back proves it whole.
-      if (written === null) return;
+      const proof = written;
+      if (proof === null) return;
       store.dispatch(zipDelivered(sessionName));
-      recordingWrittenToFile(
-        { scenarioName: scenarioNameOf(store), sessionName },
-        written
+      const ref = { scenarioName: scenarioNameOf(store), sessionName };
+      if (deps.startPhotoPositions === undefined || writtenZip === null) {
+        recordingWrittenToFile(ref, proof);
+        return;
+      }
+      startPositions(deps.startPhotoPositions, writtenZip, ref, (size) =>
+        releaseWrittenRecording(ref, {
+          ...proof,
+          bytes: size,
+          sizeReadBack: size,
+          // The release need not look at the bytes. When the job wrote to
+          // the zip, or something about it was in doubt, the job compared all
+          // of it with what Stop wrote. Else (ended by New Recording or Share,
+          // too little room) the file only has the size and time Stop read
+          // back, which is what releases a recording without this job too.
+          zip: 'compared',
+        })
       );
     },
     // A toast: the HUD status line sits under the summary.

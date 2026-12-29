@@ -62,6 +62,8 @@ export const CLOUD_SOFT_LIGHT = {
   /** The sun's height (sine) over which its light comes in. */
   sunFrom: -0.02,
   sunTo: 0.06,
+  /** The fill's colour (`cloudSoftFill`), a soft blue of luminance 1. */
+  fillTint: [0.92, 0.99, 1.33],
 } as const;
 
 const L = CLOUD_SOFT_LIGHT;
@@ -179,6 +181,29 @@ export function cloudSoftHollow(rawM: number, aroundM: number): number {
   return Math.min(Math.max(L.hollowRest + (aroundM - rawM) / L.hollowM, 0), 1);
 }
 
+const luminance = (c: readonly [number, number, number]): number =>
+  0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+
+/**
+ * The sky's light raised to a luminance of at least `least`, in a soft blue. A
+ * scene that lights its ground at dusk by more than the real sky gives (so it
+ * can be seen) hands the clouds the same here, or they are dark holes over it.
+ * GLSL twin: `atmSoftFill`.
+ *
+ * @throws RangeError for a `least` that is not >= 0.
+ */
+export function cloudSoftFill(
+  sky: readonly [number, number, number],
+  least: number
+): [number, number, number] {
+  if (!(least >= 0)) {
+    throw new RangeError(`the fill must be >= 0, got ${least}`);
+  }
+  const more = Math.max(0, least - luminance(sky));
+  const [r, g, b] = L.fillTint;
+  return [sky[0] + more * r, sky[1] + more * g, sky[2] + more * b];
+}
+
 /** A column's light: of its sunlit top and of its underside, [r, g, b]. */
 interface CloudSoftLit {
   readonly over: readonly [number, number, number];
@@ -240,6 +265,11 @@ float atmSoftScatter(float depth, float cosToSun, float hollow) {
 // Twin of cloudSoftSunShare.
 float atmSoftSunShare(float sunY) {
   return smoothstep(${glslFloat(L.sunFrom)}, ${glslFloat(L.sunTo)}, sunY);
+}
+
+// Twin of cloudSoftFill.
+vec3 atmSoftFill(vec3 sky, float least) {
+  return sky + max(0.0, least - dot(sky, vec3(0.2126, 0.7152, 0.0722))) * vec3(${L.fillTint.map(glslFloat).join(', ')});
 }
 
 // Twin of cloudSoftSunDepth: from p, h metres up in the deck.

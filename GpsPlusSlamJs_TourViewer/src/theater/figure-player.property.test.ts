@@ -79,13 +79,20 @@ const MOMENTS = Array.from(
   (_, n) => [n / 48, n % 3 === 0 ? 0 : (n * 2.4) % (2 * Math.PI)] as const,
 );
 
+/** Turned a little, where an arm goes from all of its way to a third of it. */
+const A_LITTLE = MOMENTS.map(
+  ([part], n) => [part, (((n * 7) % 13) - 6) * 0.13] as const,
+);
+
 describe.each(FIGURES)("$id", ({ pixels, layout, sure }) => {
   const guess = guessSkeleton(pixels, layout, sure);
 
   it.each([STRENGTH.start, STRENGTH.most])(
     "stays whole and on the ground in every movement at strength %d",
     (strength) =>
-      expect(faultsOf(guess, pixels, strength, MOMENTS)).toEqual([]),
+      expect(
+        faultsOf(guess, pixels, strength, [...MOMENTS, ...A_LITTLE]),
+      ).toEqual([]),
     30_000,
   );
 });
@@ -105,7 +112,9 @@ it("does so wherever the points of a figure are put", () => {
           const to: Spot = [x + ways[i]![0], y + ways[i]![1]];
           return withPoint(all, name, to, pixels.width / pixels.height);
         }, guess);
-        const some = MOMENTS.filter((_, n) => n % 4 === 1);
+        const some = [MOMENTS, A_LITTLE].flatMap((all) =>
+          all.filter((_, n) => n % 4 === 1),
+        );
         expect(faultsOf(skeleton, pixels, strength, some)).toEqual([]);
       },
     ),

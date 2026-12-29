@@ -41,6 +41,9 @@ import type { RecorderStore } from '../state/recorder-store';
 import { selectRefPointEntries } from '../state/ref-points-slice';
 import { navigateTo } from '../state/routing-slice';
 import { buildSessionSummary } from '../recording/build-session-summary';
+import { selectSaveFile } from '../storage/external-file-storage';
+import type { CapturedImage } from 'gps-plus-slam-app-framework/ar/image-capture';
+import type { DepthSample } from 'gps-plus-slam-app-framework/state';
 import { runPackagingJob } from '../recording/packaging-job';
 
 /** A fixture tour: a named GPS path Playwright hands in as plain JSON. */
@@ -82,6 +85,49 @@ export interface E2eHookDeps {
   getStore: () => RecorderStore;
   /** Mute the live store's writes for good (a recording without AR). */
   muteLiveWrites: () => void;
+  /** The real recording, and the real handlers of what AR captures. */
+  startRecording: () => Promise<void>;
+  stopRecording: () => Promise<readonly string[]>;
+  captureImage: (image: CapturedImage) => void;
+  captureDepth: (sample: DepthSample) => void;
+}
+
+/** A small JPEG that differs from photo to photo. */
+async function picture(index: number): Promise<Blob> {
+  const canvas = new OffscreenCanvas(64, 48);
+  const pen = canvas.getContext('2d');
+  if (pen === null) throw new Error('no canvas');
+  pen.fillStyle = `hsl(${index * 37} 80% 50%)`;
+  pen.fillRect(0, 0, 64, 48);
+  pen.fillStyle = 'white';
+  pen.fillText(String(index), 20, 28);
+  return canvas.convertToBlob({ type: 'image/jpeg' });
+}
+
+/** Captures `photos` photos with depth, 1.6 m and 1.2 s apart. */
+async function captureWalk(deps: E2eHookDeps, photos: number): Promise<void> {
+  for (let i = 0; i < photos; i += 1) {
+    const timestamp = 1_700_000_000_000 + 1200 * i;
+    deps.captureImage({
+      blob: await picture(i),
+      frameIndex: i + 1,
+      timestamp,
+      position: { x: 1.6 * i, y: 1.5, z: 0 },
+      rotation: { x: 0, y: 0, z: 0, w: 1 },
+      screenRotation: 0,
+      width: 64,
+      height: 48,
+    });
+    deps.captureDepth({
+      timestamp,
+      cameraPos: [1.6 * i, 1.5, 0],
+      cameraRot: [0, 0, 0, 1],
+      points: [{ screenX: 0.5, screenY: 0.5, depthM: 2 }],
+      projectionMatrix: [
+        1.25, 0, 0, 0, 0, 1.67, 0, 0, 0, 0, -1, -1, 0, 0, -0.02, 0,
+      ],
+    });
+  }
 }
 
 /**
@@ -200,6 +246,20 @@ export function installE2eTestHooks(deps: E2eHookDeps): void {
     /** Let that build finish: `true` gives the zip, `false` fails it. */
     finishPackagingWithoutAr: (ok: boolean) => {
       finishPackaging?.(ok);
+    },
+    /**
+     * A whole recording of `photos` photos without AR, from the chosen save
+     * file to Stop, through the real handlers: every write reaches the
+     * browser's storage and the zip the chosen file. Resolves with the
+     * summary on the screen; the zip is then built in the background.
+     */
+    recordWalkWithoutAr: async (photos: number) => {
+      const chosen = await selectSaveFile();
+      if (!chosen.success) throw new Error('no save file chosen');
+      hideSetupModal();
+      await deps.startRecording();
+      await captureWalk(deps, photos);
+      await deps.stopRecording();
     },
     updatePermissionStatus,
     setPermissionsReady,

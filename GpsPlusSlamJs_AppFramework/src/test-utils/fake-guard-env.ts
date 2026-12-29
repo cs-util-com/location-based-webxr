@@ -2,13 +2,13 @@
  * Test-only: the page and the screen wake lock `guardRun` works on, for
  * the guard's own tests and for those of what starts it.
  */
-import type { RunGuardEnv } from "../run-guard.js";
+import type { RunGuardEnv } from '../utils/run-guard.js';
 
 /** A page whose visibility the test flips, and a wake lock that records. */
 export function fakeGuardEnv(
-  opts: { refuse?: boolean; noApi?: boolean; slow?: boolean } = {},
+  opts: { refuse?: boolean; noApi?: boolean; slow?: boolean } = {}
 ) {
-  let state: DocumentVisibilityState = "visible";
+  let state: DocumentVisibilityState = 'visible';
   const listeners = new Set<() => void>();
   const lines: string[] = [];
   let requests = 0;
@@ -29,9 +29,9 @@ export function fakeGuardEnv(
       release: () => {
         drop();
         // A real sentinel may reject a second release; the guard must not care.
-        return Promise.reject(new Error("already released"));
+        return Promise.reject(new Error('already released'));
       },
-      addEventListener: (_t: "release", f: () => void) => {
+      addEventListener: (_t: 'release', f: () => void) => {
         onRelease.push(f);
       },
       /** The browser drops the lock itself when the page is hidden. */
@@ -62,7 +62,7 @@ export function fakeGuardEnv(
           request: () => {
             requests++;
             if (opts.refuse) {
-              return Promise.reject(new Error("NotAllowedError"));
+              return Promise.reject(new Error('NotAllowedError'));
             }
             if (opts.slow) {
               return new Promise((r) => pending.push(() => r(grantOne())));
@@ -74,7 +74,7 @@ export function fakeGuardEnv(
   };
   const flip = (s: DocumentVisibilityState) => {
     state = s;
-    if (s === "hidden") {
+    if (s === 'hidden') {
       locks.splice(0).forEach((l) => l.drop());
     }
     [...listeners].forEach((f) => f());

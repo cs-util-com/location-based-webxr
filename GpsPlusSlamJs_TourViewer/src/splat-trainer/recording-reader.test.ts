@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DOMINANT_SIZE_SHARE } from "gps-plus-slam-app-framework/ar/walk-captures";
+import { ASPECT_TOL, PROJ_TOL } from "gps-plus-slam-app-framework/ar/walk-lens";
 import type { Matrix4 } from "gps-plus-slam-app-framework/core";
 import {
   ArchiveLimitError,
@@ -20,8 +21,6 @@ import {
 } from "../test-support/synthetic-recording.js";
 import { readZipBlobEntry } from "../zip-blob.js";
 import {
-  ASPECT_TOL,
-  PROJ_TOL,
   readRecordingPhotos,
   readSplatInputs,
   type SplatInputs,

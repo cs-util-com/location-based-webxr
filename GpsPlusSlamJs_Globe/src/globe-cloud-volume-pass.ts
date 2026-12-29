@@ -30,6 +30,7 @@
 import * as THREE from "three";
 import { WGS84_ELLIPSOID } from "3d-tiles-renderer";
 
+import { ATMOSPHERE_RADIANCE_SCALE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-glsl";
 import { CLOUD_LAYER } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-layer";
 import { CLOUD_NOISE_PERIOD_TILES } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-hex";
 import type { CloudNoiseMode } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-live-noise";
@@ -52,6 +53,7 @@ import {
   cloudVolumeShare,
   unwrapDriftRad,
 } from "./globe-cloud-volume.js";
+import { cloudDip, cloudFill } from "./globe-cloud-fill.js";
 import type { GlobeSceneDepth } from "./globe-scene-depth.js";
 import type { GlobeSurfaceUniforms } from "./globe-surface-material.js";
 import type { LatLng } from "./globe-target.js";
@@ -276,6 +278,13 @@ export interface GlobeCloudVolume {
    * spherical volume takes it (`SkyAtmosphere.setCloudSoftLight`).
    */
   setSoftLight(soft: boolean): void;
+  /**
+   * The slab's light for a sun of sine `sunUp` over a ground that has
+   * `ambientShare` of the sun's radiance beside it, seen from `aloft`
+   * (`globe-cloud-fill.ts`), as the spherical volume takes it. RangeError as
+   * `cloudFill`.
+   */
+  setGroundLight(sunUp: number, ambientShare: number, aloft: number): void;
   /** `setNoise` as the older switch: hex on, or the tile. */
   setHex(on: boolean): void;
   /**
@@ -625,6 +634,12 @@ export function createGlobeCloudVolume(
     setFineGain(fineGain) {
       if (fineGain === atmosphere.cloudNoiseFineGain) return;
       atmosphere.configure({ cloudNoiseFineGain: fineGain });
+    },
+    setGroundLight(sunUp, ambientShare, aloft) {
+      const fill =
+        cloudFill(sunUp, ambientShare, aloft) * ATMOSPHERE_RADIANCE_SCALE;
+      const dip = cloudDip(sunUp);
+      atmosphere.setCloudLowSun(dip > 0 ? { fill, dip } : null);
     },
     setSoftLight(soft) {
       atmosphere.setCloudSoftLight(soft);

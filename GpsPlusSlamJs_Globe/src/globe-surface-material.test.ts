@@ -632,8 +632,8 @@ describe("the clouds in the surface or on their own shell", () => {
     // v12: the clouds through the B-spline; v13: the sea; v14: the far
     // clouds' look; v15: the ground around a city; v16: the far clouds'
     // one look, without the screen-space shading; v17: the water around a
-    // city in the map's colour.
-    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v18");
+    // city in the map's colour; v19: the sun through the air.
+    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v19");
   });
 });
 

@@ -111,6 +111,11 @@ it only in `cloudMode: 'slab'`.
   `CLOUD_LAYER.aerialKm`) as before). For a page that mixes the slab with
   another drawer of the same clouds, so both fade alike. `cloudSlabMarch`'s
   `aerial` option is its twin. RangeError outside 0..1.
+- `setCloudSlabLowSun(slab, { fill, dip } | null)`: the soft light at a low sun
+  over a ground lit by more than the real sky: the least luminance of the sky's
+  light (LUT units) and how much longer the deck has the sun (a sine). Two
+  uniforms, 0 by default. `assertCloudSlabLowSun`: RangeError for a fill under
+  0 or a dip outside 0..1.
 - `setCloudSlabSoftLight(slab, soft)`: the slab's light, the uniform
   `atmSlabSoft`: the soft one (1, the default; `cloud-soft-light.ts.md`), or
   with `false` the flat top's, to compare. No new program. `cloudSlabMarch`'s

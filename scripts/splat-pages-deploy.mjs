@@ -1,8 +1,8 @@
 // @ts-check
 /**
- * The site build's step that serves the two splat pages at `/splat/` and
- * `/splat/view/`. They are part of the Tour Viewer's one build (they share its
- * code), but have nothing to do with tours, so only their two HTML files move:
+ * The site build's step that serves the splat pages at `/splat/`,
+ * `/splat/view/` and `/splat/live/`. They are part of the Tour Viewer's one build (they share its
+ * code), but have nothing to do with tours, so only their HTML files move:
  * their scripts keep loading from `/tour/assets/`.
  *
  * @see splat-pages-deploy.mjs.md
@@ -12,7 +12,7 @@ import { existsSync, readdirSync, renameSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 /** What the Tour Viewer build writes into its `splat/` folder. */
-const PAGES = ['index.html', 'view/index.html'];
+const PAGES = ['index.html', 'view/index.html', 'live/index.html'];
 
 /**
  * Moves `tour/splat/` of the built site to `splat/`, so that nothing is left
@@ -36,7 +36,7 @@ export function moveSplatPages({ siteDir }) {
     .map((entry) => relative(from, join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
     .filter((file) => !PAGES.includes(file));
   if (others.length > 0) {
-    throw new Error(`tour/splat/ holds more than its two pages: ${others.join(', ')}.`);
+    throw new Error(`tour/splat/ holds more than its pages: ${others.join(', ')}.`);
   }
   if (existsSync(to)) throw new Error(`${to} exists already.`);
   renameSync(from, to);

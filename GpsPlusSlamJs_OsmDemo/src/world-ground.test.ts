@@ -14,6 +14,7 @@ describe("worldGroundAt", () => {
         picture: 0,
         paint: 1,
         edgeM: 40,
+        lift: 0,
       });
     }
   });

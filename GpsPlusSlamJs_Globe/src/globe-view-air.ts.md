@@ -79,6 +79,11 @@
     drawn relief's depth; the view does not, since a veil kept below the
     edge is a full-canvas march (about 0.65 s of a 1 s frame in a software
     renderer).
+  - **The low sun.** The view's sun stays white all the way down; the ground's
+    shader takes the air off it (`uSunAir`, set to 1 here), each pixel by its
+    own sun, so slopes that face a low sun are not burnt white. From 1.5 to
+    8 km up a low sun also gets the calmer camera, and the Earth's rim keeps
+    its colour (`lowSunCalm`). From a 20 degree sun up none of it counts.
   - **Known price of the fade:** the haze's strength follows the
     observer's height, so at 40 km it is nearly nothing and cannot replace
     the veil. A descent turns blue to olive and loses almost half its

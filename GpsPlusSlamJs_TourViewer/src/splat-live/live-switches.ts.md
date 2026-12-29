@@ -1,0 +1,24 @@
+# live-switches.ts
+
+## Purpose
+
+The live page's switches, from its address, and their line in the log.
+
+## Public API
+
+- `liveSwitches(search) -> LiveSwitches` - `discs`, `small`, `steps`, `early` are
+  on unless given as exactly `0`; `fullColour` is on for exactly `colour=full`.
+  Never throws.
+- `switchesText(switches, exact)` - the log's line.
+
+Example: `liveSwitches("?discs=0").discs === false`.
+
+## Invariants & assumptions
+
+- `steps` is also the trainer page's number of steps (`trainer=phone&steps=3000`);
+  only `0`, which that page does not take, is the switch. Both can be given:
+  `trainer=phone&steps=1000&steps=0`.
+
+## Tests
+
+`live-switches.test.ts`.

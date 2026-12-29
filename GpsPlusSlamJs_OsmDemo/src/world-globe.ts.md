@@ -99,7 +99,8 @@ the globe is wanted or a link will want it for certain.
   that does not come leaves the city's neutral there. Water has the painted
   map's colour on both sides, by the heights each side draws.
 - **One light on that colour.** Every frame the globe's light on level ground at
-  the place (its sun, sky fill and hemisphere light, in the city's exposure) goes
+  the place (its sun through the air, its sky fill as far as the relief is drawn, and the
+  hemisphere light, in the city's exposure) goes
   to `groundBase.matchGlobe`, which sets the gain between the two sides.
 - The clouds' shadow on the ground is 0.25 of a whole one: hard dark shadows
   read as holes in the land.

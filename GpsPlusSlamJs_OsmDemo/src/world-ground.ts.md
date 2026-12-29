@@ -14,8 +14,9 @@ the globe stands around the city. Pure numbers;
 - `worldGroundAt(distanceM) -> WorldGround`: `landMix` and `seaMix` (0 the
   city's neutral, 1 what the satellite sees), `picture` (the satellite's land
   in the map's colours, 0, or as it is, 1), `paint` (the weight of the painted
-  map and of the houses' own colours) and `edgeM` (the painted map's soft
-  edge).
+  map and of the houses' own colours), `edgeM` (the painted map's soft
+  edge) and `lift` (how much of the globe's light over `gainMax` the city has
+  taken: none to 2 km, all from 8 km).
 
 Any number is taken; under 1 m counts as 1 m.
 
@@ -37,8 +38,10 @@ Any number is taken; under 1 m counts as 1 m.
   few kilometres across. The painted water has a narrow one (600 m at most):
   under the wide edge New York had no rivers from 3 km up. Beyond it the
   heights draw the water ([`ground-base.ts`](./ground-base.ts.md)).
-- `gainMin` and `gainMax` only guard the ratio of the two sides' light
-  ([`ground-base.ts`](./ground-base.ts.md)) against a sky without any.
+- `gainMin` and `ratioMax` only guard the ratio of the two sides' light
+  ([`ground-base.ts`](./ground-base.ts.md)) against a sky without any. What is
+  over `gainMax` is real: at the horizon the globe's light is 40 to 90 times
+  the city's.
 - Known limits: a river above the sea's height ends at the painted map's edge,
   as the heights do not tell it from a valley. The land's pattern outside the
   city has pixels of about 2.4 km, the finest picture served, so a wood or a

@@ -22,6 +22,7 @@ import {
 } from './qr-multi-view-pose.js';
 import { geodesicAngleRad } from '../../utils/geodesic-angle.js';
 import { interpolatingMedian } from '../../utils/median.js';
+import { distance } from '../../utils/spacing.js';
 
 export type QrMotionState = 'still' | 'moving' | 'turning' | 'moving+turning';
 
@@ -122,10 +123,6 @@ const NONE: QrMotionSignals = {
 function medianPosition(ps: readonly Vector3[]): Vector3 {
   const axis = (a: 0 | 1 | 2) => interpolatingMedian(ps.map((p) => p[a]));
   return [axis(0), axis(1), axis(2)];
-}
-
-function distance(a: Vector3, b: Vector3): number {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
 /**

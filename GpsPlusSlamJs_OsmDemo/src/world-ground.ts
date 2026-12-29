@@ -33,9 +33,21 @@ export const WORLD_GROUND = Object.freeze({
   edgeFarM: 4500,
   /** The painted map says what is water up to here from its edge. */
   edgeWaterM: 600,
-  /** The most and least the globe's light may be over the city's. */
+  /**
+   * The globe's light over the city's, at least and at most: the rest of it
+   * lights the city's ground up (`liftFromM`).
+   */
   gainMin: 0.5,
   gainMax: 20,
+  /** The whole ratio's guard, against a sky without any light. */
+  ratioMax: 10_000,
+  /**
+   * At a low sun the globe's light can be far over `gainMax` times the city's.
+   * The city keeps its own dusk near by and takes the globe's light in the
+   * rest of the way out; the land around has the same light at each distance.
+   */
+  liftFromM: 2000,
+  liftToM: 8000,
   /** The land around leaves the neutral here, metres from the city. */
   returnFromM: 2500,
   returnToM: 12_000,
@@ -52,6 +64,8 @@ export interface WorldGround {
   readonly paint: number;
   /** The painted map's soft edge, metres. */
   readonly edgeM: number;
+  /** How much of the globe's light over `gainMax` the city has taken. */
+  readonly lift: number;
 }
 
 /** How far `x` is from `from` to `to` by equal factors, eased, 0 to 1. */
@@ -68,6 +82,7 @@ export function worldGroundAt(distanceM: number): WorldGround {
     landMix: share(g.baseFromM, g.baseToM, distanceM),
     seaMix: share(g.edgeFromM, g.seaToM, distanceM),
     picture: share(g.pictureFromM, g.pictureToM, distanceM),
+    lift: share(g.liftFromM, g.liftToM, distanceM),
     paint: 1 - share(g.paintFromM, g.paintToM, distanceM),
     edgeM: between(
       g.edgeNearM,

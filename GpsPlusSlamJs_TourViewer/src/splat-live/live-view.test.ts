@@ -1,0 +1,131 @@
+// @vitest-environment jsdom
+import { Group } from "three";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { splatCamera } from "../splat-trainer/splat-inputs.js";
+import type { SplatLayer } from "../splat-view/splat-layer.js";
+import { viewerStore } from "../test-support/splat-viewer-fixtures.js";
+import { viewerActions as V } from "../splat-viewer/viewer-slice.js";
+import type { ViewerStage } from "../splat-viewer/viewer-stage.js";
+import { gaussiansToPly } from "./splat-js/ply.js";
+import { createLiveView } from "./live-view.js";
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => {
+  document.body.textContent = "";
+  vi.useRealTimers();
+});
+
+const POSE = { position: [0, 0, 0], rotation: [0, 0, 0, 1] } as const;
+const CAMERA = splatCamera(
+  "f0",
+  { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+  { fx: 50, fy: 50, cx: 24, cy: 40 },
+  48,
+  80,
+);
+/** A file of one splat, ahead. */
+const ply = (): Blob => {
+  const row = new Float32Array(16);
+  row.set([0, 0, -2, -3, -3, -3, 1, 0, 0, 0, 0, 0, 0, 2, 0, 0]);
+  return gaussiansToPly(row, 1, null, 0);
+};
+
+function setup() {
+  const box = (): HTMLElement => {
+    const el = document.createElement("div");
+    el.innerHTML = "<i></i>";
+    el.setPointerCapture = () => undefined;
+    document.body.append(el);
+    return el;
+  };
+  const store = viewerStore();
+  const draw = vi.fn();
+  const held: string[] = [];
+  const layer = {
+    group: new Group(),
+    add: (n: number) => {
+      held.push(`add ${String(n)}`);
+      return Promise.resolve({ kind: "loaded" });
+    },
+    drawn: (n: number) => {
+      held.push(`drawn ${String(n)}`);
+      return Promise.resolve(true);
+    },
+    remove: (n: number) => void held.push(`remove ${String(n)}`),
+  } as unknown as SplatLayer;
+  const stage = {
+    ...{ layer, draw, resize() {}, paint() {}, dispose() {} },
+    halfView: () => ({ side: 0.3, up: 0.7 }),
+  } as unknown as ViewerStage;
+  const heard = new Set<() => void>();
+  const moves: boolean[] = [];
+  const view = createLiveView({
+    ...{ host: box(), stick: box(), glide: box(), win: window },
+    store: {
+      getState: () => store.getState(),
+      dispatch: store.dispatch,
+      subscribe: (f) => {
+        heard.add(f);
+        const off = store.subscribe(f);
+        return () => {
+          heard.delete(f);
+          off();
+        };
+      },
+    },
+    makeStage: () => stage,
+    colours: () => ({ skyHigh: "", skyLow: "", skyGround: "", accent: "" }),
+    calm: () => true,
+    onLost: () => {},
+    onMoving: (moving) => moves.push(moving),
+    onGap: () => {},
+  });
+  view.begin(
+    { close() {} } as ImageBitmap,
+    { ...POSE, position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+    CAMERA,
+  );
+  /** What a store shared with the trainer's state does at every batch. */
+  const batch = (): void => heard.forEach((f) => f());
+  const turn = (yaw: number): void =>
+    void store.dispatch(
+      V.movedFreely({ view: { position: [0, 0, 0], yaw, pitch: 0 } }),
+    );
+  return { view, draw, held, moves, batch, turn };
+}
+
+describe("createLiveView", () => {
+  // Why this test matters: one card trains and draws. A picture drawn again
+  // after every batch of steps is time taken from the training for nothing.
+  it("draws when the view moved, not when the training did", async () => {
+    const { draw, batch, turn } = setup();
+    await vi.advanceTimersByTimeAsync(1000);
+    draw.mockClear();
+    batch();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(draw).not.toHaveBeenCalled();
+    turn(0.5);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(draw).toHaveBeenCalled();
+  });
+
+  // Why this test matters: loading a splat makes the picture stutter, which is
+  // seen under a moving finger; and without the older one it would blink.
+  it("swaps a newer splat in at rest, and only then lets the older go", async () => {
+    const { view, held, moves, turn } = setup();
+    await view.show(ply());
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(held).toEqual(["add 1", "drawn 1"]);
+    turn(0.5);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(moves.at(-1)).toBe(true);
+    const second = view.show(ply());
+    await vi.advanceTimersByTimeAsync(50);
+    expect(held).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1000);
+    await second;
+    expect(moves.at(-1)).toBe(false);
+    expect(held.slice(2)).toEqual(["add 2", "drawn 2", "remove 1"]);
+  });
+});

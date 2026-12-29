@@ -30,7 +30,7 @@ exposes a _different_, nullable variant from `sensors/gps.ts` (see
 - `RecorderStore`: `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata, flushPendingActionWrites, flushPendingFrameWrites }`. `flushPendingFrameWrites()` resolves once no frame write is in flight, including writes started while it waits (Stop drains it before the zip lists the folder).
 - `RecorderStoreOptions`: `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, readCompassOptions?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency?, enableCompassExperiment?, enableConsensusSolverComparison?, compassVoteWeight?, enableRevisitAlignment? }`, forwarded by name to `createSlamAppStore`. `readCompassOptions` is read each time a recording's compass opt-ins are applied, so a settings change reaches the next recording of the same store.
 - `CombinedRootState` — `LibraryRootState` + `recording`, `tracking`,
-  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `recordingSize`, `unfinishedSheet`, `recordingCounter`, `replayNotes`, `surveyPoints`.
+  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `photoPositions`, `recordingSize`, `unfinishedSheet`, `recordingCounter`, `replayNotes`, `surveyPoints`.
 - `RECORDER_KEEP_ON_RESET`: the slices a `resetSlamAppState` keeps:
   `scenario`, `routing`, `unfinishedSheet`, `qrDetected` (which
   clears its own markers on the reset and keeps its history cap) and

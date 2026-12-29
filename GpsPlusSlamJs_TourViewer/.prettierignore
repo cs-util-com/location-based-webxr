@@ -5,3 +5,7 @@ src/__golden__/
 # Throwaway design prototypes (root CLAUDE.md "Throwaway UX prototypes"):
 # standalone drafts, not app code. Remove this line with the folder.
 public/prototypes/
+
+# A changed copy of Splat.js, kept in its authors' layout so that it can be
+# compared with the original.
+src/splat-live/splat-js/*.js

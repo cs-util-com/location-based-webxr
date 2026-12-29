@@ -41,7 +41,9 @@ lowSun, shares, shadow }`. The shell draws only with the slab on
     the flat layer (`cloudLowSunShare`), 0 unless a soft-lit shell takes the
     clouds over. The shares and shadows
     are kept for the update and the drawing.
-  - `updateVolumes(p, { observerKm, cameraAltM, target, view, deck })`:
+  - `updateVolumes(p, { observerKm, cameraAltM, target, view, deck, ground })`
+    (`ground`: the sun and the ground's light beside it, for the slab at a low
+    sun):
     the slab's switches (on, shadow, noise, fine gain, soft light), its update (the
     disc ahead along the view for `cloudVolume=2`, on the camera for 1;
     `mixed` while the shell draws) and the deck's hole (only for 1); then
@@ -52,7 +54,7 @@ lowSun, shares, shadow }`. The shell draws only with the slab on
     high layer as ice; 0: the flat top's light and the high layer as a march, to
     compare) reaches both layers alike.
   - `render(camera, { relief, extra, worldFromEcef, sunEcef,
-sunIntensity, sceneDepthWeight, flatten })`: the slab over the Earth
+sunIntensity, groundAmbient, aloft, sceneDepthWeight, flatten })`: the slab over the Earth
     (its own composite unless the shell mixes it), then the shell with
     the slab's texture when the slab drew, and the slab's disc. Nothing
     without the slab.
