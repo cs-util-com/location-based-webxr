@@ -127,6 +127,19 @@ describe("the splat layer", () => {
     expect(renderers).toHaveLength(1);
   });
 
+  // Why: an SPZ was taken apart when it was read. Read once more it would
+  // cost a phone the time and the memory twice; and Spark must not take its
+  // bytes for a PLY.
+  it("draws what was read already, and does not read the file again", async () => {
+    const { layer } = layerWith();
+    const decoded = {} as NonNullable<StretchSplat["decoded"]>;
+    const adding = layer.add(1, { ...stretch(5), decoded });
+    const mesh = await meshAt(1);
+    mesh.finish();
+    expect(await adding).toEqual({ kind: "loaded" });
+    expect(mesh.options).toEqual({ extSplats: decoded });
+  });
+
   // Why: the splats were trained with one order, by depth along the view.
   // Spark's own default is another, by distance from the eye: in a small room
   // it puts what stands behind a wall in front of it.

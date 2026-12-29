@@ -1,5 +1,8 @@
 /** The splat renderer's package, wherever pnpm installs it. */
 const SPARK = "/node_modules/@sparkjsdev/spark/";
+/** The one test that holds a file this app writes to what Spark reads in it.
+ *  No page's bundle has it. */
+const SPARK_READS_OURS = "^src/splat-view/spz-file\\.property\\.test\\.ts$";
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -164,18 +167,37 @@ module.exports = {
     {
       name: "spark-only-through-splat-layer",
       severity: "error",
-      from: { pathNot: "^src/splat-view/splat-layer\\.ts$" },
+      from: {
+        pathNot: ["^src/splat-view/splat-layer\\.ts$", SPARK_READS_OURS],
+      },
       to: { path: SPARK },
     },
     {
       name: "spark-only-by-dynamic-import",
       severity: "error",
-      from: {},
+      from: { pathNot: SPARK_READS_OURS },
       to: {
         path: SPARK,
         dynamic: false,
         dependencyTypesNot: ["type-only"],
       },
+    },
+    // The SPZ writer (WebAssembly in a script of 0.9 MB) runs in a worker of
+    // its own, so only the module behind that worker may name it.
+    {
+      name: "spz-only-through-spz-file",
+      severity: "error",
+      from: { pathNot: "^src/splat-view/spz-file(\\.property\\.test)?\\.ts$" },
+      to: { path: "/node_modules/@adobe/spz/" },
+    },
+    {
+      name: "spz-file-only-in-its-worker",
+      severity: "error",
+      from: {
+        path: "^src/",
+        pathNot: ["\\.test\\.ts$", "^src/splat-live/spz\\.worker\\.ts$"],
+      },
+      to: { path: "^src/splat-view/spz-file\\.ts$" },
     },
     // ...and the module that names it stays with the pages that draw
     // splats: the viewer and the check page.
@@ -186,6 +208,7 @@ module.exports = {
         path: "^src/",
         pathNot: [
           "\\.test\\.ts$",
+          "^src/test-support/spark-worker\\.ts$",
           "^src/splat-view/",
           "^src/splat-viewer/",
           "^src/checks/splat-view/",

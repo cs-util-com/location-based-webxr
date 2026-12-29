@@ -32,6 +32,7 @@
     "node": ">=26.0.0"
   },
   "dependencies": {
+    "@adobe/spz": "0.3.2",
     "@reduxjs/toolkit": "^2.12.0",
     "@sentry/browser": "^10.73.0",
     "@sparkjsdev/spark": "2.4.0",

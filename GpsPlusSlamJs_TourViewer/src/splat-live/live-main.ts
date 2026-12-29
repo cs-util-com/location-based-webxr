@@ -36,7 +36,10 @@ import {
   readSplatInputs,
 } from "../splat-trainer/recording-reader.js";
 import { createRunLog } from "../splat-trainer/run-log.js";
-import { packageFileName } from "../splat-trainer/save-package.js";
+import {
+  packageFileName,
+  splatFileName,
+} from "../splat-trainer/save-package.js";
 import { type GpuLike, probeWebGpu } from "../splat-trainer/trainer-adapter.js";
 import {
   runProfile,
@@ -53,11 +56,12 @@ import { createStage } from "../splat-viewer/viewer-stage.js";
 import type { RequestAr } from "./ar-course.js";
 import { mountLivePage } from "./live-page.js";
 import { deviceRefusal } from "./live-refusals.js";
-import { createLiveRun, type LiveWorker } from "./live-run.js";
+import { createLiveRun, type LiveWorker, type SplatFiles } from "./live-run.js";
 import { liveActions, liveReducer } from "./live-slice.js";
 import { plannedSteps } from "./run-plan.js";
 import { exactPositions, liveSwitches, switchesText } from "./live-switches.js";
 import { createLiveView } from "./live-view.js";
+import { spzOf } from "./spz-spawn.js";
 
 /** The most real pixels per CSS pixel: the viewer page's, less on a phone,
  *  where the trainer needs the card too. */
@@ -162,6 +166,8 @@ if (root !== null) {
   );
 
   let name = "recording";
+  /** The files the export's choice shows the sizes of. */
+  let offered: SplatFiles | null = null;
   const css = (key: string): string =>
     getComputedStyle(root).getPropertyValue(key).trim() || "#888888";
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -192,6 +198,24 @@ if (root !== null) {
       if (done) log.line(`saved ${(zip.size / 1e6).toFixed(1)} MB`);
       return done;
     },
+    onExportFiles: async () => {
+      const files = await run.files();
+      if (files === null) throw new Error("nothing to export");
+      offered = files;
+      return { spz: files.spz?.size ?? null, ply: files.ply.size };
+    },
+    onExport: async (kind) => {
+      const file = offered?.[kind];
+      if (!file) throw new Error(`no ${kind} to export`);
+      const done = await downloadBlob(file, splatFileName(name, kind), {
+        description: "Gaussian splat",
+        mimeType: "application/octet-stream",
+        extension: `.${kind}`,
+      });
+      if (done)
+        log.line(`exported a ${kind} of ${(file.size / 1e6).toFixed(1)} MB`);
+      return done;
+    },
     onCopyLog: (button) => {
       const clipboard = nav.clipboard as Clipboard | undefined;
       void copyWithFeedback(
@@ -217,6 +241,7 @@ if (root !== null) {
     plan: windowPlanner(settings),
     line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
     decode: (photo) => createImageBitmap(photo),
+    toSpz: spzOf,
     makeView: (hooks) => {
       const view = createLiveView({
         ...hooks,

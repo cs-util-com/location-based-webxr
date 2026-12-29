@@ -313,6 +313,7 @@ describe('thirdPartyLicences', () => {
   it.each([
     ['@zip.js/zip.js', ['SJCL', 'zlib'], { 'sjcl-LICENSE.txt': 'Emily Stark', 'zlib-LICENSE.txt': 'Jean-loup Gailly' }],
     ['@sentry/browser-utils', ['web-vitals'], { 'web-vitals-LICENSE.txt': 'Apache License' }],
+    ['@adobe/spz', ['Zstandard', 'zlib'], { 'zstd-LICENSE.txt': 'Meta Platforms', 'zlib-LICENSE.txt': 'Jean-loup Gailly' }],
     ['zxing-wasm', ['zxing-cpp'], { 'zxing-cpp-LICENSE.txt': 'Apache License' }],
     ['qrcode', ['Kazuhiko'], {}],
     ['@dimforge/rapier3d-compat', ['parry3d', 'nalgebra'], {}],
