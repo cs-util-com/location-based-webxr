@@ -24,10 +24,9 @@ asked. Pure - the OPFS mechanics are the framework's
   hosted version is in neither list, or the object is gone though a
   version of it was SEEN hosted (a written-only placement may simply not
   be uploaded) and no file of this device was written without it
-  (`WRITTEN_AWAY` in `written`, added by both drafts): not offered, not keeping the draft alive
-  (`draftObjectsSuperseded`); the page says so (`supersededLine(count,
-where)`, owner question Q-E2-2's default; `where` is the phone's "on this
-  phone" by default, the desktop editor's "in this browser", M6 E2c). `draftObjectsPublished` names the records
+  (`WRITTEN_AWAY` in `written`, added by both drafts): not offered
+  (`draftObjectsSuperseded`), but kept (`draftLeftOut` below), since an older
+  file of the tour looks the same; the page says so (`leftOutLine`). `draftObjectsPublished` names the records
   the hosted zip carries with the same content not yet in `seen` - the page
   adds them, so a later delete elsewhere is not undone. A draft without
   bases (every draft before E2p) behaves as before. No hosted manifest
@@ -51,6 +50,21 @@ where)`, owner question Q-E2-2's default; `where` is the phone's "on this
   upload names one file, `creator-draft.ts` `uploaded`).
   `mergeBases` therefore keeps the mark behind every version that it was noted
   behind; noted again, it moves to the end.
+- `draftLeftOut(draft, manifest) -> { gone, changed, quiet }` - the ids whose
+  entries stay on the disk over a file that neither has them nor lets the page
+  offer them. Every file of a tour opens the same draft, and an older one lacks
+  what came later, so what a file lacks is no proof of anything:
+  - `gone`: a changed item that the file lacks. An item deleted elsewhere
+    leaves its record behind too; that harms less than a lost change.
+  - `changed`: one whose version in the file this browser neither saw nor
+    wrote. It may be older, or made elsewhere.
+  - `quiet`: a change back to what this file has, unless it is the version this
+    browser saved or saw last; and the deletion of an item that the file has
+    nowhere, unless a save wrote it (`WRITTEN_AWAY`).
+  - Nothing without a manifest, which proves nothing about any item.
+- `leftOutLine(kind, count)` (`LEFT_OUT_KINDS`: `gone`, `changed`, and
+  `fileless`, an item whose file is missing) and `stationsLeftOutLine(count)` -
+  what a page says about them: why it does not show, and that it comes back.
 - `draftObjectsNotYetHosted(draft, manifest) -> readonly TourObject[]` -
   the whole state machine in one function; see the invariants. Compares
   CONTENT (`objectContentKey`), not ids, through `hostedObjects`.

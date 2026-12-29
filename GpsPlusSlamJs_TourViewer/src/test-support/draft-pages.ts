@@ -494,7 +494,8 @@ export const openDesktop = async (
   if (offer === null) {
     store.dispatch(tourDraftActions.noneFound({ generation: question }));
   }
-  let said = "";
+  // The open's toasts about the draft.
+  let said = opened.leftOut.join(" ");
   let view: DraftOfferView | null = null;
   // As `edit-main.ts` wires it: the page's own answers, rendered into
   // `view` instead of its dialog.

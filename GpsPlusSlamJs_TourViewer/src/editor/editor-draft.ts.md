@@ -84,7 +84,7 @@ editor's own namespace, one tab at a time.
     opens moves nothing of the new tour's draft.
   - `open(fileKey, manifest, entryInFile?)` - closes the last tour's hold, holds
     `editor:<fileKey>`, reads it, clears what the file carries, and
-    resolves `{ offer, superseded, backedUp }`: `offer` (`objects`,
+    resolves `{ offer, leftOut, backedUp }`: `offer` (`objects`,
     `deleted`, `made?` - the ids among `objects` that are copies made here
     (below), `pictures?` - those copies' photo bytes by id, `settings?` -
     the record when the file does not carry it,
@@ -103,8 +103,9 @@ editor's own namespace, one tab at a time.
     counts as one change of its own),
     `settingsWhat` (how `restoredLine` names the settings part: the
     setting, "this tour's details", "this tour's station positions", or
-    "this tour's settings" for more than one kind), or null; `superseded` -
-    `supersededLine(n, "in this browser")` or null. Awaited before the
+    "this tour's settings" for more than one kind), or null; `leftOut` - the
+    lines on what the draft keeps without offering it (`leftOutLine`), none
+    for nothing. Awaited before the
     tour shows.
   - `restored()` - the session applied the offer (its writes rewrote what
     it applied).
@@ -228,16 +229,27 @@ editor's own namespace, one tab at a time.
   "a placement whose settings write was refused and the tab closed at
   once still comes back"). What this gives up: a note made here that
   this browser never saw in an opened file, later deleted elsewhere with
-  its station, is now offered back with a new station instead of counted
-  as replaced; an offer the user can decline ("Delete it") is worth more
+  its station, is now offered back with a new station; an offer the user can decline ("Delete it") is worth more
   than a silent irreversible delete, and the phone already does this. A
   picture record offered so without its bytes (including one whose
   station is unknown) is reported as part of the draft that did not read
-  (`unreadDraft`) instead of counted as replaced, and goes. Any other
-  such record counts as given way (said with the replaced ones), as
-  before. The same rule also lets an object an undo re-added after an
+  (`unreadDraft`), and goes - unless a file had it once (it has a base): then
+  the bytes are in that file, and the record waits for it (`fileless`). The same rule also lets an object an undo re-added after an
   in-place save wrote its delete through, when its record carries no
   `seen` base (pinned in `editor-session.test.ts`).
+- **An older file of the tour deletes nothing**: the phone's rule
+  (`creator-draft.ts.md`), here in `kept`, `leftOut`, `filesAside` and
+  `keptSettings`. An open removes only what the file has or what does not
+  read.
+  - `filesAside`: the entries of the file list that kept records or the kept
+    part of the settings name, and a smaller file made for an asset the opened
+    file lacks. They stay in the list with their bytes, are offered only when
+    the offer needs them too, and neither "Delete it" nor a landed save spends
+    them.
+  - A key move does not carry what is kept: it belongs to files that open the
+    old namespace, which is then not emptied.
+  - A build writes the settings record again when it holds it whole, marked as
+    saved (`settings-record-kept.ts`).
 - **A photo note's record has no bytes**: they are
   in the file the editor opened, and the rebuild keeps that entry, so the
   draft is read with `readDraft(store, { photoBytesRequired: false })` - the
@@ -336,9 +348,8 @@ editor's own namespace, one tab at a time.
   files' list, against the opened file and the files the draft holds: a
   new station's story may name a file brought in. A station in it that no
   longer reads (its story names what the file no longer declares) is told
-  too, and the record stays, as a file with that asset reads it again; it
-  lasts until the next whole write of the record, which holds only what read;
-  a landed write that carries it clears it; a key move carries it (and an
+  too, and stays with every later write (`keptSettings`), as a file with that
+  asset reads it again; a landed write that carries it clears it; a key move carries it (and an
   unanswered offer's), and the old namespace's goes with it; "Delete it"
   rejects an offered one in the meta's commit point and removes it after:
   a rejected record is never offered again, and a setting
@@ -424,7 +435,7 @@ const draft = createEditorDraft({
   holdLock: (key) => holdEditorDraftLock(navigator.locks, key),
   noBackup: (reason) => say(NO_BACKUP[reason]),
 });
-const { offer, superseded } = await draft.open(session.archive.url, manifest);
+const { offer, leftOut } = await draft.open(session.archive.url, manifest);
 const editor = createEditorSession({ session, manifest, levels, draft });
 ```
 
@@ -473,7 +484,7 @@ a file moved and renamed elsewhere bringing back only the station edited
 here, at the file's pose - seen red, "the details of 2 stations"; a copy
 made here, saved in place, deleted, saved in place and undone, offered
 after a reload; a copied photo whose picture does not read told as
-unread, not as replaced - seen red, the superseded line);
+unread, not as an item the file lacks - seen red);
 a draft with one unreadable file (settings, file list, a file brought in,
 meta, a note, a picture) left as it is and offered by the next open that reads;
 an edit claimed against the meta on disk when the pruning write was refused;

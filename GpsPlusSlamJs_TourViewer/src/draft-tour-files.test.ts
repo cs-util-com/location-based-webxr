@@ -19,7 +19,7 @@ import {
   manifestNow,
   tourDocumentActions,
 } from "./tour-document.js";
-import { DRAFT_PART_UNREAD } from "./tour-document-draft.js";
+import { leftOutLine } from "./authoring-draft.js";
 import {
   FILE_KINDS,
   flush,
@@ -87,14 +87,15 @@ describe("an item made of a file that only a newer file of the tour holds", () =
   }
 
   // Why: "restored" was said of an item that was in neither the tour nor the
-  // next file, and said again at every open.
+  // next file, and said again at every open. That a part of the draft could
+  // not be read is not true of it, and reads like a loss.
   it.each(FILE_KINDS)(
-    "a %s: the older file does not offer it and says that a part was left out",
+    "a %s: the older file does not offer it and says what is missing",
     async (kind) => {
       const { browser, older } = await madeOverTheNewer(kind);
       const page = await openPhone(browser, { saved: older });
       expect(page.offer()).toBe("");
-      expect(page.said()).toContain(DRAFT_PART_UNREAD);
+      expect(page.said()).toBe(leftOutLine("fileless", 1));
       page.close();
     },
   );

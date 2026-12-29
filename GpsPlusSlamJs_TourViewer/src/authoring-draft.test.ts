@@ -43,7 +43,10 @@ import {
   objectContentKey,
   restoredText,
   restoreOfferText,
-  supersededLine,
+  draftLeftOut,
+  leftOutLine,
+  LEFT_OUT_KINDS,
+  stationsLeftOutLine,
   type AuthoringDraft,
   type DraftBase,
   DRAFT_BASE_MAX_KEYS,
@@ -725,18 +728,83 @@ describe("a newer edit elsewhere wins over the phone's draft (M6 E2p)", () => {
   });
 });
 
-describe("the editor's uses of the shared rules (M6 E2c)", () => {
-  // Why: the desktop editor's draft says the same line in its own place
-  // ("in this browser"); the phone's words stay as they were.
-  it("names where the replaced changes were kept", () => {
-    expect(supersededLine(1)).toBe(
-      "1 change on this phone was replaced by a newer one in the tour file.",
-    );
-    expect(supersededLine(2, "in this browser")).toBe(
-      "2 changes in this browser were replaced by newer ones in the tour file.",
-    );
+describe("draftLeftOut", () => {
+  const key = (o: TourObject): string => objectContentKey(asHosted(o));
+  const left = (
+    draft: Partial<AuthoringDraft>,
+    hosted: readonly TourObject[],
+  ) => draftLeftOut({ ...draftOf([]), ...draft }, manifestOf([...hosted]));
+  const base = (seen: readonly TourObject[], written: readonly TourObject[]) =>
+    new Map([["a", { seen: seen.map(key), written: written.map(key) }]]);
+  const [first, second, third] = ["1", "2", "3"].map((t) =>
+    withCaption(pin("a"), t),
+  ) as [TourObject, TourObject, TourObject];
+  const NONE = { gone: [], changed: [], quiet: [] };
+
+  // Why: what is in none of the three lists is offered or removed. A change
+  // missing here is a change deleted by opening a file.
+  it("names a change whose item the file lacks, or has in an unknown version", () => {
+    const draft = { objects: [third], bases: base([second], []) };
+    expect(left(draft, [])).toEqual({ ...NONE, gone: ["a"] });
+    expect(left(draft, [first])).toEqual({ ...NONE, changed: ["a"] });
+    expect(left(draft, [second])).toEqual(NONE);
   });
 
+  // Why: a change back to the older text equals the older file. Only what this
+  // browser saved or saw last is known to have reached a file.
+  it("names a change back to an older version, but not one that a save wrote", () => {
+    const back = { objects: [first] };
+    expect(
+      left({ ...back, bases: base([first, second], []) }, [first]),
+    ).toEqual({ ...NONE, quiet: ["a"] });
+    expect(left({ ...back, bases: base([second], []) }, [first])).toEqual({
+      ...NONE,
+      quiet: ["a"],
+    });
+    expect(left({ ...back, bases: base([second], [first]) }, [first])).toEqual(
+      NONE,
+    );
+    expect(left(back, [first])).toEqual(NONE);
+  });
+
+  // Why: a deletion that no save wrote is unsaved work also over a file that
+  // never had the item.
+  it("names a deletion over a file without the item until a save wrote it", () => {
+    const draft = { deleted: ["a"] };
+    expect(left(draft, [])).toEqual({ ...NONE, quiet: ["a"] });
+    expect(left(draft, [first])).toEqual(NONE);
+    const away = new Map([["a", { seen: [], written: [WRITTEN_AWAY] }]]);
+    expect(left({ ...draft, bases: away }, [])).toEqual(NONE);
+  });
+
+  // Why: without a manifest nothing is known of any item.
+  it("names nothing without a manifest", () => {
+    const draft = { ...draftOf([third]), bases: base([second], []) };
+    expect(draftLeftOut(draft, null)).toEqual(NONE);
+  });
+});
+
+describe("what a page says about changes it keeps without an offer", () => {
+  // Why: a creator who reads "replaced" or "could not be read" takes the work
+  // for lost. Each line says why it does not show and when it comes back.
+  it.each(LEFT_OUT_KINDS)(
+    "%s: says that it comes back, for one and more",
+    (kind) => {
+      expect(leftOutLine(kind, 1)).toMatch(
+        /^1 item .* comes back with the file/,
+      );
+      expect(leftOutLine(kind, 3)).toMatch(
+        /^3 items .* come back with the file/,
+      );
+    },
+  );
+  it("says it of stations too", () => {
+    expect(stationsLeftOutLine(1)).toMatch(/^1 station .* comes back/);
+    expect(stationsLeftOutLine(2)).toMatch(/^2 stations .* come back/);
+  });
+});
+
+describe("the editor's uses of the shared rules (M6 E2c)", () => {
   // Why (E2p third review #5, lifted for the editor): the written
   // versions are keyed as a READER of the written file sees them - the
   // parser normalises a heading into [0, 360) - or a base never matches

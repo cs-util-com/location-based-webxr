@@ -10,7 +10,7 @@
  *
  * What is held after each open and Restore, for every item made here that no
  * saved file has: it is in the tour when the opened file and the draft hold
- * its files, and otherwise the page said that a part was left out. The offer
+ * its files, and otherwise the page said how many lack theirs. The offer
  * counts what comes back. At the end each one comes back with a file of the
  * tour that has its files.
  *
@@ -21,7 +21,7 @@ import fc from "fast-check";
 import type { TourAsset } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { expect, it } from "vitest";
 
-import { DRAFT_PART_UNREAD } from "./tour-document-draft.js";
+import { leftOutLine } from "./authoring-draft.js";
 import { documentObjects } from "./tour-document.js";
 import {
   CAST,
@@ -99,12 +99,14 @@ async function hold(steps: readonly Step[]): Promise<void> {
     const now = idsOn(page);
     const count = Number(/(\d+) things? you placed/.exec(offer)?.[1] ?? 0);
     expect(now.length - before, offer).toBe(count);
+    const without = [...unsaved.values()].filter(
+      (file) => file !== null && !held.has(file),
+    ).length;
+    if (without > 0) expect(said).toContain(leftOutLine("fileless", without));
     for (const [id, file] of unsaved) {
       const whole = file === null || held.has(file);
       expect(now.includes(id), `${id} of ${file ?? "no file"}`).toBe(whole);
-      if (whole) continue;
-      leftOut += 1;
-      expect(said).toContain(DRAFT_PART_UNREAD);
+      if (!whole) leftOut += 1;
     }
   };
 

@@ -331,6 +331,18 @@ add after a surprise.
   file that has them. Random steps show it only when they open older files in
   between (`draft-tour-files.property.test.ts`).
 
+## What an opened file lacks proves nothing about the draft
+
+- Twelve of thirteen kinds of change were deleted by opening an older file of
+  the tour once, on both pages. The draft dropped what the opened file already
+  had, or lacked although it was seen before, and an older file looks like
+  that: a deletion of an item that came later reads as done, a text taken back
+  to the old one as saved, a moved station that is not there as no change.
+- Rule: a stored change goes with the creator's answer about it, or once a save
+  of this browser wrote it and a file shows it. Everything else stays, and what
+  the page then writes carries it on. A new kind of change gets its row in
+  `draft-older-file.test.ts`.
+
 ## A click made by code looks like the end of a double tap's first tap
 
 - The guard against the second tap of a double tap forgot what the first one

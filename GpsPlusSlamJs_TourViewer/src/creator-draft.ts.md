@@ -197,10 +197,8 @@ Split out of `creator-setup.ts` unchanged.
     between) still offers the pin back, as before - the offer is a question
     the creator can decline. A yes given for a file that was NOT uploaded
     makes the phone's own new objects read as "deleted elsewhere" at the
-    next open of the old file, and they are not offered back: the question's
-    words say to answer yes only once the file is replaced. And a
-    record superseded by a desktop edit is dropped whole: a code move the
-    phone made to it since is not merged. And (third review #3, #4) a
+    next open of the old file, and they are not offered there: the question's
+    words say to answer yes only once the file is replaced. And (third review #3, #4) a
     Finish that completes before the draft namespace opens records no
     written versions, and its objects are not in the live set that guards
     the open's removals: the window is the OPFS open right after the
@@ -254,7 +252,7 @@ Split out of `creator-setup.ts` unchanged.
     Its base goes with them, so the versions the opened draft had noted, this
     load's Finishes wrote and its uploads noted are kept in memory per id,
     and every record (`writeObject`) is written with them: without them a
-    reopen would call this device's own saved work "replaced by a newer one".
+    reopen would not offer this device's own saved work.
     The same holds after a note of a version that did not land, which takes
     the base away. Cleared by `reset`.
   - `warnNoBackup()` / `persists()` - the once-only "not saving a backup
@@ -484,6 +482,27 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
     open offers that one. Restoring it puts the old text over the newer one.
   - Known limit: while an unread entry survives, a visit's new work is stored
     under the print size the draft already had, unless the creator types one.
+- **An older file of the tour deletes nothing** (`DraftOpen.kept`). Every file
+  saved of a tour opens the same draft, and an older one lacks items, stations
+  and files that came later. So an entry goes only with the creator's answer
+  about it, or once a file shows it that this phone saved or saw last.
+  - Kept, and told in one line for each kind (`leftOutLine`): changed items the
+    file lacks, has in another version, or lacks the file of. Kept without a
+    word: what `draftLeftOut` calls `quiet`. With each goes every file of the
+    draft that it names, and a video's poster. A file that only kept entries
+    name is not offered as one the creator chose.
+  - Of the settings record the parts that `settings-record-kept.ts` names
+    (`DraftOpen.keptSettings`): every settings write of this open carries them
+    on.
+  - "Delete it" and the sweep of a spent draft leave them. The settings record
+    is then not rejected but written again with the kept parts alone, behind
+    the commit: a tab closed in between offers its deleted part once more.
+  - An item kept because the file has another version of it is given up once
+    the creator changes the same item here: the draft holds one change for each
+    item, and this is the later one. The page says so beforehand.
+  - A Finish notes on the settings record that it is saved
+    (`noteSettingsSaved`), as it notes the objects' versions: only such a record
+    goes with a file that has it already.
 - **A write of the codes before the offer is answered keeps the stored
   draft's codes** (`DraftOpen.codes`): the open reads them, and every later
   write re-states them as they stand when it runs - `level` falls back to
@@ -532,9 +551,8 @@ the opened tour, whose assets and characters a stored frame may name. What
 did not read is told on the status line (`DRAFT_PART_UNREAD`), beside any
 other note of the open, as is a captured photo whose bytes did not read
 (`StoredDraft.bytesUnread`; `creator-draft-follow.test.ts`, seen red:
-no word at all); a record with a station that did not read is kept
-though spent, since a corrected file reads it again, until the next whole
-write. The
+no word at all); a station that did not read is kept (`keptSettings`), since
+the file that has its pictures reads it again. The
 document's listener writes it whole on each change. The
 phone offers and restores the WHOLE record, by the desktop's rule
 (`settings-record-offer.ts`, one module for both pages):
@@ -572,8 +590,8 @@ phone offers and restores the WHOLE record, by the desktop's rule
 - **No pose rides along**: no edit lands while the stored record is
   undecided, so every record this page writes is the document's own,
   whole.
-- **Removed** with a spent draft (after its meta commit; not while a
-  station in it did not read, which a corrected file reads again) and by
+- **Removed** with a spent draft (after its meta commit), but for the parts
+  that are kept, and by
   "Delete it", whose rejection names the record whether or not a file is
   there, unless this open never read it (`SETTINGS_REJECTED`, in the same
   meta write as the objects' ids; the
@@ -639,6 +657,11 @@ photo's bytes (`creator-document.ts.md`).
 
 ## Tests
 
+`draft-older-file.test.ts` (both pages: thirteen kinds of change made over the
+newer file of a tour, the older one opened in between and left, changed and
+saved, restored over or answered with "Delete it"; the files of kept items; what
+the page says; what a save wrote leaves nothing behind; any mix of changes and
+opens, `DRAFT_SAVE_RUNS` and `DRAFT_SAVE_SEED` for a sweep),
 `draft-tour-files.test.ts` (items and their files: an older file opened, a
 lost poster, a full disk, a tour closed during the write) and
 `draft-tour-files.property.test.ts` (the files of a tour opened in any order,
@@ -684,6 +707,7 @@ notice), plus the draft e2e specs.
   (after a close, a move, a reopen), and the settings flag.
 - `draft-other-device.test.ts`: files opened one after another in one browser,
   one of them changed on another device. An item deleted there stays deleted
+  (its record too, which the page says is of an item not in this file)
   after this phone wrote it away and brought it back (seen in the uploaded file,
   or its upload confirmed), or placed it while a Finish was built (each seen
   red). One this phone wrote away and brought back is still offered when the

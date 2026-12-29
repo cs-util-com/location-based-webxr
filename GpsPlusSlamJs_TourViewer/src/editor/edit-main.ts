@@ -3953,7 +3953,7 @@ async function openFile(
   fileToasts.push(
     ...showOpenedNotices(
       openedNoticeLines(outcome.dropped, outcome.manifest),
-      drafted.superseded,
+      drafted.leftOut,
       toast,
     ),
   );

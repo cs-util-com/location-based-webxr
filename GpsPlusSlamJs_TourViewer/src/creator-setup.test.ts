@@ -2639,20 +2639,33 @@ describe("a draft holding edits and deletions (authoring plan 2026-09-28-0953 §
     expect(disk.files.has(deletedKey("hosted"))).toBe(true);
   });
 
-  it("treats a deletion the hosted zip no longer carries as spent", async () => {
-    const { store, files } = memoryStore({
-      [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16, level: null }),
-      [deletedKey("gone")]: "1",
-    });
-    const { ctx, dom, setup } = wire(store);
-    ctx.tourDocument.open(tourOf([HOSTED]));
-    dom.draftOffer.hidden = true;
-    setup.presentDraftForTour(TOUR);
-    await settle();
+  // Why: a file without the item is this phone's own once a Finish wrote the
+  // deletion (its base says so). Before that it may be an older file, which
+  // never had the item, and dropping the deletion there brings the item back
+  // with the newer one.
+  it.each([
+    ["once a Finish wrote it", true],
+    ["not before a Finish wrote it", false],
+  ])(
+    "treats a deletion the hosted zip no longer carries as spent, %s",
+    async (_what, written) => {
+      const { store, files } = memoryStore({
+        [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16, level: null }),
+        [deletedKey("gone")]: "1",
+        ...(written
+          ? { "base:gone": JSON.stringify({ seen: ["v"], written: [""] }) }
+          : {}),
+      });
+      const { ctx, dom, setup } = wire(store);
+      ctx.tourDocument.open(tourOf([HOSTED]));
+      dom.draftOffer.hidden = true;
+      setup.presentDraftForTour(TOUR);
+      await settle();
 
-    expect(dom.draftOffer.hidden).toBe(true);
-    expect(files.has(deletedKey("gone"))).toBe(false);
-  });
+      expect(dom.draftOffer.hidden).toBe(true);
+      expect(files.has(deletedKey("gone"))).toBe(!written);
+    },
+  );
 
   it("does not sweep a hosted object's file the creator edited while the draft was being read", async () => {
     // A spent draft deletes what the read returned. An edit keeps its id,
@@ -3440,16 +3453,28 @@ describe("the draft keeps a moved station's pose (tour editor plan §19 #1)", ()
     expect(stationGeo(page)).toEqual(MOVED);
   });
 
-  it("removes a record the opened tour already carries, as spent", async () => {
-    const { store, files } = memoryStore({
-      ...metaOnly(),
-      [SETTINGS_KEY]: record(openedPoses),
-    });
-    const page = await opened(store);
+  // Why: a record that a Finish wrote is in a file. One that none wrote and
+  // that the opened file has already is a change back to what an older file of
+  // the tour holds, made over a newer one.
+  it.each([
+    ["once a Finish wrote it", true],
+    ["not before a Finish wrote it", false],
+  ])(
+    "removes a record the opened tour already carries, as spent, %s",
+    async (_what, saved) => {
+      const { store, files } = memoryStore({
+        ...metaOnly(),
+        [SETTINGS_KEY]: JSON.stringify({
+          ...(JSON.parse(record(openedPoses)) as object),
+          ...(saved ? { saved } : {}),
+        }),
+      });
+      const page = await opened(store);
 
-    expect(page.dom.draftOffer.hidden).toBe(true);
-    expect(files.has(SETTINGS_KEY)).toBe(false);
-  });
+      expect(page.dom.draftOffer.hidden).toBe(true);
+      expect(files.has(SETTINGS_KEY)).toBe(!saved);
+    },
+  );
 
   it("removes the record with the draft on Delete it", async () => {
     const { store, files } = memoryStore({

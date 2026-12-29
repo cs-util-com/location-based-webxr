@@ -44,7 +44,11 @@ import {
 } from "../test-support/memory-draft-stores.js";
 import { settle } from "../test-support/settle.js";
 import { captionOf, stationIdOf, tourOf } from "../test-support/tour-of.js";
-import { hostedObjects, manifestAsRead } from "../authoring-draft.js";
+import {
+  hostedObjects,
+  leftOutLine,
+  manifestAsRead,
+} from "../authoring-draft.js";
 import { restoreWithSettings } from "../settings-record-offer.js";
 import {
   followDocument,
@@ -347,7 +351,7 @@ describe("createEditorDraft", () => {
     await draft.idle();
     draft.close();
     const opened = await draftIn(b).open(K1, written);
-    expect(opened.superseded).toBeNull();
+    expect(opened.leftOut).toEqual([]);
     expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
   });
 
@@ -364,7 +368,7 @@ describe("createEditorDraft", () => {
     draft.close();
     for (const file of [original, built]) {
       const opened = await draftIn(b).open(K1, file);
-      expect(opened.superseded).toBeNull();
+      expect(opened.leftOut).toEqual([]);
       expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
     }
   });
@@ -398,7 +402,7 @@ describe("createEditorDraft", () => {
       draft.close();
       for (const file of [original, built]) {
         const opened = await draftIn(b).open(K1, file);
-        expect(opened.superseded).toBeNull();
+        expect(opened.leftOut).toEqual([]);
         expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
       }
     },
@@ -426,7 +430,7 @@ describe("createEditorDraft", () => {
     b.failPutsOf = null;
     draft.close();
     const opened = await draftIn(b).open(K2, written);
-    expect(opened.superseded).toBeNull();
+    expect(opened.leftOut).toEqual([]);
     expect(opened.offer?.objects.map(captionOf)).toEqual(["second"]);
   });
 
@@ -471,7 +475,7 @@ describe("createEditorDraft", () => {
       const { said, written } = await moveOffered(b);
       expect(said).toEqual([]);
       const opened = await draftIn(b).open(K2, written);
-      expect(opened.superseded).toBeNull();
+      expect(opened.leftOut).toEqual([]);
       expect(opened.offer?.objects.map(captionOf)).toEqual(["mine"]);
     });
 
@@ -523,7 +527,10 @@ describe("createEditorDraft", () => {
     });
   });
 
-  it("an object changed elsewhere since is not offered back, is said once, and its record goes", async () => {
+  // Why: a file changed elsewhere and an older file of the tour look alike.
+  // The older one once took these records with it, and the newer one then
+  // offered nothing.
+  it("an object with another version, or none, in the file is not offered, is said, and its record stays", async () => {
     const b = memoryDraftStores();
     const first = draftIn(b);
     await first.open(K1, tour(pin("a"), pin("b")));
@@ -537,11 +544,14 @@ describe("createEditorDraft", () => {
     const second = draftIn(b);
     const opened = await second.open(K1, elsewhere);
     expect(opened.offer).toBeNull();
-    expect(opened.superseded).toBe(
-      "2 changes in this browser were replaced by newer ones in the tour file.",
-    );
+    expect(opened.leftOut).toEqual([
+      leftOutLine("gone", 1),
+      leftOutLine("changed", 1),
+    ]);
     await second.idle();
-    expect(b.spaces.get(editorDraftKey(K1))?.has(objectKey("a"))).toBe(false);
+    const files = b.spaces.get(editorDraftKey(K1));
+    expect(files?.has(objectKey("a"))).toBe(true);
+    expect(files?.has(objectKey("b"))).toBe(true);
   });
 
   it("an in-place write that landed clears what it wrote and keeps an edit made while it ran", async () => {
@@ -928,8 +938,8 @@ describe("createEditorDraft", () => {
     await first.forgetDeletion("q");
     await first.idle();
     first.close();
-    const { offer, superseded } = await draftIn(b).open(K1, opened);
-    expect(superseded).toBeNull();
+    const { offer, leftOut } = await draftIn(b).open(K1, opened);
+    expect(leftOut).toEqual([]);
     expect(offer?.objects.map((o) => o.id)).toEqual(["p", "q"]);
   });
 
@@ -1062,7 +1072,7 @@ describe("createEditorDraft", () => {
     // The new edit's seen version is the second tour's, never the old
     // file's: it is offered, not called replaced.
     const again = await draftIn(b).open(K2, second);
-    expect(again.superseded).toBeNull();
+    expect(again.leftOut).toEqual([]);
     expect(again.offer?.objects.map(captionOf)).toEqual(["new"]);
   });
 
@@ -1728,17 +1738,30 @@ describe("createEditorDraft, the settings record's edge walks", () => {
     // Why: the offer's words fell back to naming the "needs no GPS" setting
     // whenever no detail, station or frame changed, so a record holding
     // only a declared character said the setting was "turned off" though
-    // it never changed, and never named the character.
+    // it never changed, and never named the character. (The tour has his
+    // picture: without it he waits for the file that does.)
     const b = memoryDraftStores();
+    const opened: TourManifest = {
+      ...tour(pin("a")),
+      assets: [
+        {
+          id: "rita-image",
+          path: "content/rita-image.png",
+          kind: "image",
+          width: 4,
+          height: 2,
+        },
+      ],
+    };
     const first = draftIn(b);
-    await first.open(K1, tour(pin("a")));
+    await first.open(K1, opened);
     void first.saveSettings({
       needsNoGps: false,
       characters: [{ id: "k1", name: "Rita", image: "rita-image" }],
     });
     await first.idle();
     first.close();
-    expect((await draftIn(b).open(K1, tour(pin("a")))).offer?.text).toBe(
+    expect((await draftIn(b).open(K1, opened)).offer?.text).toBe(
       "Unsaved work from this tour is still on this device: 1 change. Add it back? Changed: the tour's characters, replacing the current ones.",
     );
   });
@@ -2912,7 +2935,7 @@ describe("a draft whose files cannot be read", () => {
       const page = draftIn(b);
       expect(await page.open(K1, OPENED)).toEqual({
         offer: null,
-        superseded: null,
+        leftOut: [],
         backedUp: false,
       });
       expect(page.unread()).toBe(1);

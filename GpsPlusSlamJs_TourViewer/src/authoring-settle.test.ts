@@ -43,7 +43,7 @@ import { stationBlocks } from "./test-support/station-content.js";
 import { isAnyOf } from "@reduxjs/toolkit";
 import fc from "fast-check";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { objectContentKey } from "./authoring-draft.js";
+import { leftOutLine, objectContentKey } from "./authoring-draft.js";
 import {
   buildObjectPoints,
   projectViewPoint,
@@ -7731,7 +7731,7 @@ describe(
           expect(b.dom.draftOfferText.textContent).not.toBe("");
         });
         expect(b.dom.draftOfferText.textContent).toMatch(/1 thing you placed/);
-        expect(b.ctx.placementNote ?? "").not.toMatch(/replaced/);
+        expect(b.ctx.placementNote ?? "").not.toMatch(/your change is kept/i);
       });
 
       it("offers a later edit of an object the phone itself published (review #1)", async () => {
@@ -7762,7 +7762,7 @@ describe(
           expect(c.dom.draftOfferText.textContent).not.toBe("");
         });
         expect(c.dom.draftOfferText.textContent).toMatch(/1 change/);
-        expect(c.ctx.placementNote ?? "").not.toMatch(/replaced/);
+        expect(c.ctx.placementNote ?? "").not.toMatch(/your change is kept/i);
       });
 
       // Why (re-review #1): the creator uploads this page's own Finish
@@ -7796,7 +7796,7 @@ describe(
           expect(c.dom.draftOfferText.textContent).not.toBe("");
         });
         expect(c.dom.draftOfferText.textContent).toMatch(/1 change/);
-        expect(c.ctx.placementNote ?? "").not.toMatch(/replaced/);
+        expect(c.ctx.placementNote ?? "").not.toMatch(/your change is kept/i);
       });
 
       // Why (re-review #2): an edit made while the draft is still opening
@@ -7881,9 +7881,7 @@ describe(
           // The desktop's file, uploaded: the tour without the pin.
           const b = await load(store, []);
           await vi.waitFor(() => {
-            expect(b.ctx.placementNote ?? "").toMatch(
-              /replaced by a newer one/,
-            );
+            expect(b.ctx.placementNote ?? "").toContain(leftOutLine("gone", 1));
           });
           expect(b.dom.draftOfferText.textContent).not.toMatch(/you placed/);
         });
@@ -7914,7 +7912,7 @@ describe(
               /1 thing you placed/,
             );
           });
-          expect(b.ctx.placementNote ?? "").not.toMatch(/replaced/);
+          expect(b.ctx.placementNote ?? "").not.toMatch(/your change is kept/i);
         });
 
         // Why (F19 milestone review #2): the question about Finish A's file
@@ -7949,11 +7947,13 @@ describe(
               /1 thing you placed/,
             );
           });
-          expect(b.ctx.placementNote ?? "").not.toMatch(/replaced/);
+          expect(b.ctx.placementNote ?? "").not.toMatch(/your change is kept/i);
         });
       });
 
-      it("says a desktop edit won once, and forgets the replaced record (review #4)", async () => {
+      // Why: the phone cannot tell a version made elsewhere from one of an
+      // older file, so its own change is neither offered over it nor removed.
+      it("offers nothing over a desktop edit, says so, and keeps the record", async () => {
         const store = memoryDraftStore();
         const { files } = store;
         const a0 = hosted("h1", "Gate");
@@ -7968,14 +7968,14 @@ describe(
         const desk = { ...a0, caption: "Gate, desk" } as TourObject;
         const b = await load(store, [desk]);
         await vi.waitFor(() => {
-          expect(b.ctx.placementNote ?? "").toMatch(/replaced by a newer one/);
+          expect(b.ctx.placementNote ?? "").toContain(
+            leftOutLine("changed", 1),
+          );
         });
         await flush();
-        expect(files.has("object:h1")).toBe(false);
-        expect(files.has("base:h1")).toBe(false);
-        const c = await load(store, [desk]);
-        await flush();
-        expect(c.ctx.placementNote ?? "").not.toMatch(/replaced/);
+        expect(b.dom.draftOfferText.textContent).not.toMatch(/1 change/);
+        expect(files.has("object:h1")).toBe(true);
+        expect(files.has("base:h1")).toBe(true);
       });
     });
 

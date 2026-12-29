@@ -12,7 +12,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { manifestAsRead } from "./authoring-draft.js";
+import { leftOutLine, manifestAsRead } from "./authoring-draft.js";
 import type * as finishRebuild from "./finish-rebuild.js";
 import {
   type DraftPage,
@@ -126,10 +126,11 @@ async function openedAfterDelete(
   return { said, offer, item: textOf(page, id), other: textOf(page, "b") };
 }
 
-/** The item stays deleted, and the creator hears of it; the edit of pin b
+/** The item stays deleted, and the creator hears that it is not in this file;
+ *  the edit of pin b
  *  beside it is offered and comes back. */
 const STAYS_DELETED = {
-  said: "1 change on this phone was replaced by a newer one in the tour file.",
+  said: leftOutLine("gone", 1),
   offer:
     "Unsaved work from this tour is still on this device: 1 change. Add it back?",
   item: undefined,

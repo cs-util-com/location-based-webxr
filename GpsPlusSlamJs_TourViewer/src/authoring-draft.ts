@@ -33,6 +33,7 @@ import {
   type TourObject,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { tourObjects } from "gps-plus-slam-app-framework/ar/tour-station-pose";
+import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 
 import { asStored } from "./tour-content.js";
 
@@ -306,8 +307,8 @@ function superseded(
 /**
  * The draft's objects a newer edit elsewhere replaced (M6 E2p, the E2
  * plan review #1): edited or deleted in the hosted file since this device
- * changed them. They are not offered back - the hosted file wins (owner
- * question Q-E2-2's default) - and the page says so.
+ * changed them, or the file is an older one of the tour. They are not offered
+ * back - the hosted file wins - and stay on the disk ({@link draftLeftOut}).
  */
 export function draftObjectsSuperseded(
   draft: AuthoringDraft,
@@ -321,6 +322,67 @@ export function draftObjectsSuperseded(
   return draft.objects.filter(
     (o) => !hosted.holds(o) && superseded(draft, hosted, o.id),
   );
+}
+
+/** The entries of a draft that the opened file neither shows nor lets the page
+ *  offer, and that no save of this browser wrote: the file may be an older one
+ *  of the tour, so they stay on the disk. */
+export interface DraftLeftOut {
+  /** Changed items that the file lacks. */
+  readonly gone: readonly string[];
+  /** Changed items that the file has in a version this browser does not know:
+   *  an older one, or one made elsewhere. */
+  readonly changed: readonly string[];
+  /** Nothing to tell: an item changed back to what this file has, and the
+   *  deletion of an item that the file lacks. */
+  readonly quiet: readonly string[];
+}
+
+/** What of `draft` stays on the disk over `manifest` ({@link DraftLeftOut});
+ *  nothing without a manifest, which says nothing about any item. */
+export function draftLeftOut(
+  draft: AuthoringDraft,
+  manifest: TourManifest | null,
+): DraftLeftOut {
+  if (manifest === null) return { gone: [], changed: [], quiet: [] };
+  const hosted = hostedObjects(manifest);
+  const replaced = draftObjectsSuperseded(draft, manifest).map((o) => o.id);
+  const told = new Set(
+    manifest.stations.flatMap((station) =>
+      tourStories(station).flatMap((s) => s.children.map((c) => c.id)),
+    ),
+  );
+  return {
+    gone: replaced.filter((id) => hosted.key(id) === undefined),
+    changed: replaced.filter((id) => hosted.key(id) !== undefined),
+    quiet: [
+      ...draft.objects
+        .filter((o) => hosted.holds(o) && !reachedAFile(draft, hosted, o.id))
+        .map((o) => o.id),
+      // One that a save wrote is noted so (`WRITTEN_AWAY`). An item in a story
+      // of the file left its free place, which is all the deletion says.
+      ...draft.deleted.filter(
+        (id) =>
+          hosted.key(id) === undefined &&
+          !told.has(id) &&
+          draft.bases?.get(id)?.written.includes(WRITTEN_AWAY) !== true,
+      ),
+    ],
+  };
+}
+
+/** Whether the file's version of `id`, which the draft's record equals, is the
+ *  last one this browser saved or saw. Of an older one the record is a change
+ *  back to it, made over a newer file. */
+function reachedAFile(
+  draft: AuthoringDraft,
+  hosted: HostedObjects,
+  id: string,
+): boolean {
+  const base = draft.bases?.get(id);
+  if (base === undefined) return true;
+  const key = hosted.key(id);
+  return base.written.at(-1) === key || base.seen.at(-1) === key;
 }
 
 /**
@@ -590,14 +652,38 @@ export function restoredText(
   return `${listed(parts)} restored - ${total === 1 ? "it goes" : "they go"} into the zip on the next Finish.${filesBack}${alsoVisits}${measured}`;
 }
 
-/** Said when a draft gave way to newer edits in the tour file (M6 E2p;
- *  owner question Q-E2-2's default: the file wins, said once). `where`
- *  names where the draft was kept: the phone's, or the desktop editor's
- *  "in this browser" (M6 E2c). */
-export function supersededLine(count: number, where = "on this phone"): string {
+/** Why a draft's items are not offered over the opened file: it lacks them,
+ *  it has them in another version (`DraftLeftOut`), or it lacks the file they
+ *  are made of. */
+export const LEFT_OUT_KINDS = ["gone", "changed", "fileless"] as const;
+export type LeftOutKind = (typeof LEFT_OUT_KINDS)[number];
+
+/** What a page says about `count` items it keeps without offering them.
+ *  Neither line claims that something newer replaced them: nothing tells an
+ *  older file of the tour from one that was changed elsewhere. */
+export function leftOutLine(kind: LeftOutKind, count: number): string {
+  const one = count === 1;
+  if (kind === "gone") {
+    return one
+      ? "1 item you changed is not in this file. Your change is kept and comes back with the file of the tour that has the item."
+      : `${String(count)} items you changed are not in this file. Your changes are kept and come back with the file of the tour that has the items.`;
+  }
+  if (kind === "changed") {
+    return one
+      ? "1 item you changed has another version in this file. Your change is kept and comes back with the file you made it in, unless you change the item here."
+      : `${String(count)} items you changed have other versions in this file. Your changes are kept and come back with the file you made them in, unless you change the items here.`;
+  }
+  return one
+    ? "1 item is not in this file, because its sound or picture is missing here. It comes back with the file of the tour that has it."
+    : `${String(count)} items are not in this file, because their sounds or pictures are missing here. They come back with the file of the tour that has them.`;
+}
+
+/** The same for `count` stations with changes of their own that the file lacks
+ *  (`settings-record-kept.ts`). */
+export function stationsLeftOutLine(count: number): string {
   return count === 1
-    ? `1 change ${where} was replaced by a newer one in the tour file.`
-    : `${String(count)} changes ${where} were replaced by newer ones in the tour file.`;
+    ? "1 station you changed is not in this file. Your change is kept and comes back with the file of the tour that has the station."
+    : `${String(count)} stations you changed are not in this file. Your changes are kept and come back with the file of the tour that has the stations.`;
 }
 
 /**

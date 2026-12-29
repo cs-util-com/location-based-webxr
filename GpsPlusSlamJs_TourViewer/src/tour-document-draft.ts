@@ -286,7 +286,13 @@ function readSettingsRecord(
     const value: unknown = JSON.parse(text);
     if (value === null || typeof value !== "object") return undefined;
     const record = value as Record<string, unknown>;
-    const { needsNoGps } = record;
+    // A record of kept parts alone may have no opinion about the setting
+    // (`settings-record-kept.ts`): the tour's own stands.
+    const needsNoGps =
+      record["needsNoGps"] ??
+      (against === undefined || Object.keys(record).length === 0
+        ? undefined
+        : against.needsNoGps === true);
     const details = parseDetails(record["details"]);
     const stations = parseStations(record["stations"]);
     if (typeof needsNoGps !== "boolean" || details === null) return undefined;
