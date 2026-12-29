@@ -27,10 +27,6 @@ compared with it; Prettier and ESLint leave them alone.
   width and height, from a buffer of their own, because both sizes together can
   exceed one binding (128 MiB on some devices). It is freed after the last such step.
   A pixel with a part outside the photo gets no loss.
-- **`raiseShDegree(degree)`**: goes on with more colour terms. Values and both running
-  averages are moved into wider rows by the card, one buffer after the other; the
-  new terms start at 0, which is what they are in a run that has them from the start
-  and has not reached them. Everything else stays untouched. Throws for a degree that is not higher.
 - **Photos come packed** (`images[].packed`) and go to the card one by one.
 - **`dispose()`** frees what `setup()` made; the graphics programs stay and `setup()`
   can be called again.
@@ -59,12 +55,12 @@ compared with it; Prettier and ESLint leave them alone.
 ## Invariants & assumptions
 
 - Without the options above a step is the original's.
-- Colour degree 2 costs 24 numbers a splat in each of four buffers, degree 3 costs 45:
-  84 MB less for 250,000 splats. A first round of 3,000 steps never reaches degree 3.
+- Colour degree 3 costs 45 numbers a splat in each of four buffers: 180 MB for 250,000
+  splats.
 
 ## Tests
 
 `tile-scan.property.test.ts` (runs the scan program's own text as JavaScript),
 `read-gaussians.test.ts`, `live-photos.test.ts` (`halved`), `live-trainer.test.ts` (the options handed over). The
 trainer itself runs only on a graphics card: checked in the browser with a processor in
-its place, two rounds with the raise between them.
+its place.
