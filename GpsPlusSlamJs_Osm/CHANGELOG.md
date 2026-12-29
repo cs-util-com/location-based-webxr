@@ -66,6 +66,14 @@
   on both sides by the slope of its way. A caller that builds cell by cell hands
   the streets of the other cells to `withBridgeDecks` too.
 
+- **A `width` no such way can have counts as none** (`mesh`): above 60 m for a road,
+  30 m for a path and 100 m for steps and pedestrian streets, `roadWidthM` answers with
+  the usual width. A mistyped footpath of 3000 m was drawn that wide.
+- **A forest tile's reply names `provisional`** (`mesh`, `three`): it has invented trees
+  in a park or cemetery that reaches into a map cell still to come. `createForestLayer`
+  asks for it again after new data, so the trees go when mapped ones arrive.
+  **Breaking:** a `ForestClient` of your own must deliver the field.
+
 ### Added
 
 - **Details near the camera** (`mesh`): `buildCityDetails` returns one mesh with the

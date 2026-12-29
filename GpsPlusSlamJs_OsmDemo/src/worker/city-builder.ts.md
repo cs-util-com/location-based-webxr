@@ -98,7 +98,8 @@ repaint of the ground and the squares at the cells' edges.
   - A failure is named once and tried again by a refresh, like the paint's.
 - **The details near the camera wait for every cell** (`complete`: each neighbour held or
   given up, none owed). They are one mesh over all cells, and built with the first one
-  too they kept the city back by 0.5 s. The exact water is built with the first cell as
+  too they kept the city back by 0.5 s. After a move the old ones stay until then: built
+  at every arrival they would cost 0.3 to 1.0 s each time. The exact water is built with the first cell as
   well, or the river would be pixels for the whole load.
 - **What other cells know of a bridge is kept** until a cell or a version
   changes, for every request makes a plan. Kept, a plan takes under 1 ms. An
