@@ -30,3 +30,7 @@ the chosen one and the others, as inspiration for later work.
   areas. Real AR on a phone, a simulated room elsewhere. Its `index.html` is a
   bare check page, `NOTES.md` its interface; its maths has tests
   (`node --test` in the folder, no gate runs them).
+- `measure-1-shutter/`, `measure-2-hold-still/`, `measure-3-line-first/` -
+  three directions for measuring lengths, lines and areas on that base: a
+  camera-like shutter, views taken by holding still, and a measuring tape at
+  the lower edge that shows the current line.

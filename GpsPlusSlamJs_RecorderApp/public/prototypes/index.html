@@ -35,8 +35,8 @@
     <h1>Recorder design prototypes</h1>
     <p>
       Standalone drafts made to choose a direction. They are linked from nothing
-      in the app and not wired into its logic: every interaction is faked. Each
-      page has a collapsible prototype control strip to switch the HUD state,
+      in the app and not wired into its logic: the interactions are faked unless a
+      section says otherwise. Most pages have a collapsible prototype control strip to switch the HUD state,
       debug mode and the clipboard result.
     </p>
     <h2 id="hud-overflow-menu">HUD overflow menu</h2>
@@ -119,6 +119,33 @@
         scrubs it, and the replay ends in an overview of the whole walk. Its
         parameters are <code>?walk=150|1000|5000</code> (metres) and
         <code>?autoplay=0</code>.
+      </li>
+    </ul>
+    <h2 id="measure">Measuring with the crosshair</h2>
+    <p>
+      Lengths, lines of several points and areas, measured in real AR on a
+      phone (a simulated room elsewhere). A point is set by aiming at the same
+      spot from several places. The measuring is real here, only the recorder
+      around it is missing. All three share one base, whose
+      <a href="measure-shared/index.html">check page</a> also measures how
+      steadily a hand aims.
+    </p>
+    <ul>
+      <li>
+        <a href="measure-1-shutter/index.html">1 - Shutter</a>: feels like a
+        camera. One round shutter does the next right thing, and a ring around
+        the crosshair fills as you walk around the spot, not as you fire.
+      </li>
+      <li>
+        <a href="measure-2-hold-still/index.html">2 - Hold still</a>: no
+        shutter. One tap begins a point, then each view is taken by itself while
+        you hold still, and lights in the room show where to stand next.
+      </li>
+      <li>
+        <a href="measure-3-line-first/index.html">3 - Line first</a>: tap the
+        picture to aim. The current line lies below as a yellow measuring tape
+        whose beads and lengths you can tap, and a small sketch from above shows
+        where to step next.
       </li>
     </ul>
   </body>
