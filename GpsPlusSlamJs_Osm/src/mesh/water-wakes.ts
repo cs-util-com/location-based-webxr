@@ -216,10 +216,10 @@ export function wakesOf(
   current: Current,
 ): Wakes {
   const squares = new Map<number, Source[]>();
-  const sources = withRowsJoined(
+  const obstacles = withRowsJoined(
     pillars.flatMap((pillar) => sourceOf(pillar, current) ?? []),
   );
-  for (const source of sources) {
+  for (const source of obstacles) {
     const { x, y } = source;
     const [col, row] = [Math.floor(x / SQUARE_M), Math.floor(y / SQUARE_M)];
     const far = Math.ceil((WAKE_M + source.long) / SQUARE_M);
