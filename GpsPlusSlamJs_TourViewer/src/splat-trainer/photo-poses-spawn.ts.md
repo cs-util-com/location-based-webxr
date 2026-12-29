@@ -4,7 +4,8 @@
 
 The page's own `LineUp` (`line-up.ts`): the real pose worker and the browser's photo
 decoder. `splat-main.ts` imports it at run time, once a sharper version asks for
-corrected positions, so no other visit loads it or the calculation.
+corrected positions, and the live page (`live-main.ts`) once a recording has no
+stored ones, so no other visit loads it or the calculation.
 
 ## Public API
 
