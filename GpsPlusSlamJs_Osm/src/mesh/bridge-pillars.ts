@@ -100,7 +100,7 @@ function wayTaken(
   way: Way,
   { frame, groundHeightM, heightFor }: Ground,
 ): (readonly [Extent, Taken])[] {
-  const reach = widthOf(way) / 2 + THICK_M / 2 + FREE_M;
+  const reach = widthOf(way) / 2 + FREE_M;
   const heightAt = heightFor?.(way) ?? groundHeightM;
   return [...piecesOf(way, frame)].map((piece) => [
     grown(piece, reach),
@@ -126,7 +126,7 @@ function takenGround(
     decks
       .flatMap((deck) =>
         [...piecesOf(deck, frame)].map((piece) =>
-          grown(piece, acrossOf(deck) / 2),
+          grown(piece, (acrossOf(deck) + THICK_M) / 2),
         ),
       )
       .flatMap((extent) => [...squaresOf(extent)].map((key) => [key, []])),
@@ -305,24 +305,39 @@ function metresBeside(
   return found;
 }
 
+/** A pillar's four corners seen from its middle, in halves of its size. */
+const CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+] as const;
+
+/** Where what stands in a pillar's way is asked for: its front and its back. */
+const FRONT_AND_BACK = [...CORNERS, [-1, 0], [1, 0]] as const;
+
+/** A place in a pillar, `u` along its deck and `v` across. */
+const placeIn = (
+  { p, along }: Spot,
+  across: number,
+  [u, v]: readonly [number, number],
+): EnuPoint => {
+  const [s, t] = [(u * THICK_M) / 2, (v * across) / 2];
+  return {
+    x: p.x + along.x * s - along.y * t,
+    y: p.y + along.y * s + along.x * t,
+  };
+};
+
 /** The four corners of a pillar's foot, each on its ground. */
 const footOf = (
-  { p, along }: Spot,
+  spot: Spot,
   across: number,
   { frame, groundHeightM }: Ground,
 ): DeckCorner[] =>
-  [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ].map(([u, v]) => {
-    const [s, t] = [(u! * THICK_M) / 2, (v! * across) / 2];
-    const corner = {
-      x: p.x + along.x * s - along.y * t,
-      y: p.y + along.y * s + along.x * t,
-    };
-    return { ...corner, height: groundHeightM(frame.toLatLng(corner)) };
+  CORNERS.map((corner) => {
+    const at = placeIn(spot, across, corner);
+    return { ...at, height: groundHeightM(frame.toLatLng(at)) };
   });
 
 /** The four sides of a pillar at a spot. */
@@ -387,12 +402,9 @@ export function buildBridgePillars(
     const isFree = (spot: Spot): boolean =>
       spot.air >= LEAST_AIR_M &&
       isKnown(spot) &&
-      ![-1, 0, 1].some((side) => {
-        const { p, along, deckHeight } = spot;
-        const reach = (side * across) / 2;
-        const q = { x: p.x - along.y * reach, y: p.y + along.x * reach };
-        return isTaken(q, deckHeight);
-      });
+      !FRONT_AND_BACK.some((place) =>
+        isTaken(placeIn(spot, across, place), spot.deckHeight),
+      );
     /** The pillars that stand near a spot: how far along the way and beside. */
     const near = ({ p, along }: Spot) =>
       standing

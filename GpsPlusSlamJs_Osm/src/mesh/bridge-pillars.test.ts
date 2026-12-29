@@ -170,6 +170,29 @@ describe("the pillars of a bridge", () => {
     );
   });
 
+  // Why this test matters: a pillar is 1.2 m thick, and only its middle and its
+  // sides were asked for. A house a little before or behind them stood in it.
+  it("step aside from a house at their front or back", () => {
+    const wallAt = (x: number, to: number) =>
+      way({ building: "yes" }, [
+        [x, -20],
+        [to, -20],
+        [to, 20],
+        [x, 20],
+        [x, -20],
+      ]);
+    for (const [from, to] of [
+      [-14.7, -11],
+      [-19, -15.3],
+    ] as const) {
+      const pillars = pillarsOf([bridge(), wallAt(from, to)]);
+      expect(pillars).toHaveLength(10);
+      for (const { x } of pillars) {
+        expect(x + 0.6 <= from || x - 0.6 >= to).toBe(true);
+      }
+    }
+  });
+
   it("are left out where a street or a house takes all the room", () => {
     const along = way({ highway: "primary" }, [
       [-148, 0],
