@@ -590,11 +590,7 @@ export function createCreatorDocument(
     const entry = s.placed.find((p) => p.object.id === id);
     const draft = following;
     if (entry === undefined || draft === null) return Promise.resolve(false);
-    const kept = draftableObject(
-      entry.object,
-      s,
-      (asset) => draft.holdsFile?.(asset) ?? true,
-    );
+    const kept = draftableObject(entry.object, s);
     return kept === null
       ? Promise.resolve(false)
       : draft.saveObject(kept, pictures.get(id)).catch(() => false);
@@ -689,15 +685,10 @@ export function createCreatorDocument(
     },
     async addFiles(files) {
       const { generation } = state();
-      const mine = () => state().generation === generation;
-      let kept = true;
-      for (const file of files) {
-        const landed = await (
-          following?.saveFile?.(file) ?? Promise.resolve(true)
-        ).catch(() => false);
-        if (!landed) kept = false;
-      }
-      if (!mine()) return null;
+      const kept = await (
+        following?.saveFiles?.(files) ?? Promise.resolve(true)
+      ).catch(() => false);
+      if (kept === null || state().generation !== generation) return null;
       for (const file of files) holdFile(file);
       store.dispatch(
         tourDocumentActions.assetsAdded({ assets: files.map((f) => f.asset) }),
@@ -1020,7 +1011,6 @@ export function createCreatorDocument(
         },
         saveSettings: collected((record) => draft.saveSettings(record)),
         settingsUnsaved: () => draft.settingsUnsaved?.() === true,
-        holdsFile: (id) => draft.holdsFile?.(id) ?? true,
         ...(draft.saveCodes === undefined
           ? {}
           : { saveCodes: collected(draft.saveCodes.bind(draft)) }),

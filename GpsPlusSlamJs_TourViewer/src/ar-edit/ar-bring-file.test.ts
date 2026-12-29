@@ -65,8 +65,8 @@ function setUp() {
     forgetDeletion: nothing,
     forgetObject: () => Promise.resolve(),
     saveSettings: nothing,
-    saveFile: (file) => {
-      if (page.room) drafted.push(file);
+    saveFiles: (files) => {
+      if (page.room) drafted.push(...files);
       return Promise.resolve(page.room);
     },
   });
@@ -264,12 +264,18 @@ describe("choosing a file in AR", () => {
     );
   });
 
-  it("says that a copy found no room on the phone", async () => {
+  // Why this test matters: a file that waits in the tour with no copy on the
+  // phone is gone with the page. Of a placed one the placement speaks.
+  it("says that a copy found no room on the phone, unless its item is placed", async () => {
     page.page.room = false;
-    const done = page.files.choose("audio");
-    page.choose(FILES.audio());
-    await done;
-    expect(page.placed).toHaveLength(1);
+    for (const inAr of [true, false]) {
+      page.page.inAr = inAr;
+      const done = page.files.choose("audio");
+      page.choose(inAr ? FILES.audio() : new File(["other"], "b.mp3"));
+      await done;
+      expect(page.placed).toHaveLength(1);
+      expect(page.say).toHaveBeenCalledTimes(inAr ? 0 : 1);
+    }
     expect(page.say.mock.calls[0]?.[0]).toMatch(/could not keep a copy/);
   });
 

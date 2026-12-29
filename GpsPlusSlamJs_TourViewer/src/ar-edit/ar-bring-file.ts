@@ -117,7 +117,7 @@ export function createArBringFile(
     new Map((manifestNow(tour.state())?.assets ?? []).map((a) => [a.id, a]));
 
   /** Read `file`, put it into the tour and place it; what to say, or null
-   *  when the placement said it. */
+   *  when the placement said it, a copy that found no room included. */
   async function bring(
     kind: FileAddKind,
     file: File,
@@ -176,7 +176,7 @@ export function createArBringFile(
     if (!host.place(item, liftM)) {
       return `${inTour(file.name)}, but not placed yet. Point the phone at a surface until the ring appears, then place it with Add.${copy}`;
     }
-    return kept ? null : `"${file.name}" is placed. ${NOT_KEPT}`;
+    return null;
   }
 
   return {

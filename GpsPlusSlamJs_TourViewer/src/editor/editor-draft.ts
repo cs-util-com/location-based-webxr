@@ -110,14 +110,14 @@ import {
   type ShelfDetail,
   shelfDetailOf,
 } from "./asset-shelf/asset-shelf-slice.js";
-import { objectAssetsHeld, storyItemIds } from "../tour-document.js";
+import { storyItemIds } from "../tour-document.js";
 import { sameJson } from "../same-json.js";
 import {
   parseSettingsRecord,
   settingsRecordText,
   SETTINGS_KEY,
   type TourSettingsRecord,
-  withFiledNarration,
+  offerableObject,
 } from "../tour-document-draft.js";
 import {
   addsStations,
@@ -1698,16 +1698,12 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     ];
     const replaced = draftObjectsSuperseded(stored.draft, manifest).length;
     // A record naming a file neither the opened file nor this draft
-    // holds is not offered as it is: a restore of it would make every
-    // save fail (told: part of the draft did not read). A long text
-    // whose voice is gone keeps its words, with the opened file's
-    // narration; any other such record is left out.
+    // holds is not offered as it is (told: part of the draft did not read).
     const heldFiles = new Set([...inFile, ...files.keys()]);
     const waiting = offered.flatMap((o) => {
-      if (objectAssetsHeld(o, heldFiles)) return [o];
-      lost = true;
-      const kept = withFiledNarration(o, manifest);
-      return kept !== o && objectAssetsHeld(kept, heldFiles) ? [kept] : [];
+      const kept = offerableObject(o, manifest, heldFiles);
+      if (kept !== o) lost = true;
+      return kept === null ? [] : [kept];
     });
     const deleted = draftDeletionsNotYetHosted(stored.draft, manifest);
     const kept = new Set([...waiting.map((o) => o.id), ...deleted]);

@@ -17,6 +17,7 @@ import type {
   TourObject,
   TourPicture,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import { tourBlockAssetIds } from "gps-plus-slam-app-framework/ar/tour-kinds";
 import type { LatLong, Matrix4 } from "gps-plus-slam-app-framework/core";
 import {
   selectAlignmentMatrix,
@@ -360,8 +361,11 @@ export function wireCreatorPlacement(deps: {
       note(PLACE_REFUSED[refusal ?? "too-far"]);
       return false;
     }
+    // An item made of a file: its file may have found no room long before.
+    const ofFile =
+      extras.blob === undefined && tourBlockAssetIds(object).length > 0;
     void change.backedUp.then((ok) => {
-      if (!ok) deps.draft.warnNoBackup();
+      if (!ok) deps.draft.warnNoBackup(ofFile);
     });
     /** What follows once the document has it, as `taken`. */
     const follow = (taken: TourObject): void => {

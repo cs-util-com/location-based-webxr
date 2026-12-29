@@ -366,9 +366,10 @@ export interface TourDocumentDraft extends DraftObjectWrites {
   saveCodes?(codes: TourCodesRecord): Promise<boolean>;
   /** Whether the draft holds a file brought in (absent: every one). */
   holdsFile?(id: string): boolean;
-  /** Keep a file brought in, before anything names it; whether it landed
-   *  (absent: the page's draft is handed its files another way). */
-  saveFile?(file: BroughtFile): Promise<boolean>;
+  /** Keep files brought in, before anything names them; whether they landed,
+   *  null when the tour closed meanwhile and nothing of them stayed (absent:
+   *  the page's draft is handed its files another way). */
+  saveFiles?(files: readonly BroughtFile[]): Promise<boolean | null>;
 }
 
 /** The settings record as the document holds it now. */
@@ -545,6 +546,21 @@ export function withFiledNarration(
   return filed?.kind === "longText" && filed.narration !== undefined
     ? { ...rest, narration: filed.narration }
     : rest;
+}
+
+/** A draft's `object` as it can be offered over `file`, when only the files
+ *  `held` are there: a restore of a record that names another one would make
+ *  every save fail. A long text whose voice is gone keeps its words
+ *  (`withFiledNarration`); any other such record is none (null), and the page
+ *  says that a part was left out (`DRAFT_PART_UNREAD`). */
+export function offerableObject(
+  object: TourObject,
+  file: TourManifest | null,
+  held: ReadonlySet<string>,
+): TourObject | null {
+  if (objectAssetsHeld(object, held)) return object;
+  const kept = withFiledNarration(object, file);
+  return kept !== object && objectAssetsHeld(kept, held) ? kept : null;
 }
 
 /** Where an id stands against every file a reload may open: as `standing`, but

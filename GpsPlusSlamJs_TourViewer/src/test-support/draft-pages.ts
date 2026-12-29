@@ -422,6 +422,15 @@ export interface PhonePage extends DraftPage {
   finish(handed?: () => void): Promise<SavedFile>;
   /** "Yes" to the question whether the last Finish's file was uploaded. */
   sayUploaded(): Promise<void>;
+  /** A new item at the ring, made from a file the tour has, as the list
+   *  behind "Add" places one; its id. */
+  addFrom(
+    kind: FileAddKind,
+    asset: TourAsset,
+    poster?: TourAsset,
+  ): Promise<string>;
+  /** Another tour opened on this page, the one before it closed. */
+  openNext(saved: SavedFile): Promise<void>;
 }
 
 /** What only the desktop does: a save by download, which the draft follows. */
@@ -901,6 +910,20 @@ export const openPhone = async (
     return asset;
   };
   let added = 0;
+  const putAtRing = async (
+    id: string,
+    kind: AddedKind,
+    asset: TourAsset | null,
+    poster?: TourAsset,
+  ): Promise<string> => {
+    last = "other";
+    spot = 0;
+    arStatus = "running";
+    setup.adds.place(unplacedItem(kind, id, asset, poster));
+    arStatus = "idle";
+    await idle();
+    return id;
+  };
   /** The step an Undo would take back, by the way the creator made it. */
   let last: "remove" | "settle" | "other" = "other";
   const answer = async (button: ReturnType<typeof phoneElement>) => {
@@ -939,19 +962,27 @@ export const openPhone = async (
       return undone.kind === "undone";
     },
     add: async (kind) => {
-      last = "other";
       const asset = isFileKind(kind) ? await bring(kind) : null;
-      added += 1;
-      const id = `added${String(added)}`;
-      spot = 0;
-      arStatus = "running";
       const poster = selectTourDocument(store.getState()).addedAssets.find(
         (a) => a.id === `${asset?.id ?? ""}-poster`,
       );
-      setup.adds.place(unplacedItem(kind, id, asset, poster));
-      arStatus = "idle";
+      added += 1;
+      return putAtRing(`added${String(added)}`, kind, asset, poster);
+    },
+    addFrom: (kind, asset, poster) => {
+      madeFrom += 1;
+      return putAtRing(`from${String(madeFrom)}`, kind, asset, poster);
+    },
+    openNext: async (saved) => {
+      setup.resetFinishStep();
+      ctx.tourDocument.close();
+      ctx.openGeneration += 1;
+      const next = await openTourFile(saved.file);
+      ctx.session = next;
+      tourManifestIs(ctx, "settled");
+      ctx.tourDocument.open(saved.tour);
+      setup.presentDraftForTour(next.archive.url);
       await idle();
-      return id;
     },
     bring,
     place: async (at) => {
@@ -1061,6 +1092,10 @@ export const openPhone = async (
     },
   };
 };
+
+/** The items `addFrom` made, on every page: one of them may be opened in a
+ *  tour that another page saved, so no two share an id. */
+let madeFrom = 0;
 
 /** A photo object standing at pin a's station. */
 function photo(id: string, asset: TourAsset, lat = 48.5201): TourPicture {

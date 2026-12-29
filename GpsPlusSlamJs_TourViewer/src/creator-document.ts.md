@@ -72,8 +72,8 @@ what)` dispatches them with the settle's codes as one
     `settleApplied` and returns the change (null for no step, and for a second commit).
     The settle commits through `creator-codes.ts`'s `applySettle`.
   - `addFiles(files)` - files brought into the tour (`BroughtFile`: the
-    asset, its bytes, the name it was chosen under, a video's poster). Each
-    is handed to the draft first (`TourDocumentDraft.saveFile`), then all are
+    asset, its bytes, the name it was chosen under, a video's poster). They
+    are handed to the draft first (`TourDocumentDraft.saveFiles`), then all are
     listed with the tour's assets, so no record names a file the draft was
     not asked to keep. No step: the item made of one is. False when one was
     not kept (it is in the tour all the same), null, nothing held, when the

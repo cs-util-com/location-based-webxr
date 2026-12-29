@@ -482,8 +482,7 @@ export function wireCreatorSetup(deps: {
     saveSettings: (settings) => draft.saveSettings(settings),
     settingsUnsaved: () => draft.settingsUnsaved(),
     saveCodes: (record) => draft.saveCodes(record),
-    saveFile: (file) => draft.saveFile(file),
-    holdsFile: (id) => draft.holdsFile(id),
+    saveFiles: (files) => draft.saveFiles(files),
   });
   /** The placed objects' previews and the earlier visits' frame
    *  (`creator-previews.ts`). */

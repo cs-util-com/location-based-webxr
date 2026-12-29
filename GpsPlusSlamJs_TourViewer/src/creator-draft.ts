@@ -21,8 +21,8 @@ import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 import {
   draftDeletionsNotYetHosted,
   draftHasUnhostedLevel,
-  draftLevels,
   draftIsSpent,
+  draftLevels,
   draftKeyForTour,
   draftObjectsNotYetHosted,
   draftObjectsPublished,
@@ -45,6 +45,7 @@ import {
   photoKey,
   copyDraftEntry,
   deletedKey,
+  fileKey,
   draftRecordOf,
   metaRejectedIds,
   NO_CODES,
@@ -82,6 +83,7 @@ import { createKeyedChain } from "gps-plus-slam-app-framework/utils/keyed-chain"
 import { isTourContentKey } from "./tour-file-key.js";
 import {
   forgetStoryCopies,
+  offerableObject,
   DRAFT_PART_UNREAD,
   parseSettingsRecord,
   settingsRecordText,
@@ -179,12 +181,11 @@ export interface CreatorDraft {
   /** Remove object `id`'s draft files, after any write queued for it; not
    *  a version that did not read when the tour was opened. */
   forgetObject(id: string): Promise<void>;
-  /** Keep a file brought into the open tour, before an item names it. False,
-   *  said once, when it did not land. */
-  saveFile(file: BroughtFile): Promise<boolean>;
-  /** Whether the draft holds a file brought in: false once its write did not
-   *  land, so that no record names it (`draftableObject`). */
-  holdsFile(id: string): boolean;
+  /** Keep files brought into the open tour, before an item names them.
+   *  False, said once, when one did not land: it is written again before the
+   *  next record that names it. Null when the tour closed meanwhile: nothing
+   *  of them is left in its draft, and nothing comes into the next one's. */
+  saveFiles(files: readonly BroughtFile[]): Promise<boolean | null>;
   /** Write the tour document's settings record (`tour-document-draft.ts`,
    *  whole: the setting, the details once set, the stations and the
    *  characters once changed).
@@ -214,8 +215,9 @@ export interface CreatorDraft {
    * refused tour never opens its draft.
    */
   forgetRefused(tourUrl: string): Promise<boolean>;
-  /** Say, once, that this device keeps no backup copy. */
-  warnNoBackup(): void;
+  /** Say, once, that this device keeps no backup copy; `again`: also when it
+   *  was said before. */
+  warnNoBackup(again?: boolean): void;
   /** The work this page holds is backed up on this device: a tour's draft
    *  has opened and taken the work made before it (`present` ran to its
    *  end for the open tour), every write asked for has ended, and none
@@ -339,14 +341,19 @@ function withFiles(
 }
 
 /** The draft's files that the opened tour does not hold (`listed`: the ids of
- *  its assets). A poster nobody chose: it comes back with its video alone. */
+ *  its assets). A poster nobody chose: it comes back with its video, or with
+ *  one of the draft's `objects` that shows it. */
 function filesToOffer(
   files: readonly BroughtFile[],
   listed: ReadonlySet<string>,
+  objects: readonly TourObject[],
 ): readonly BroughtFile[] {
   const missing = files.filter((f) => !listed.has(f.asset.id));
   const posters = new Set(files.flatMap((f) => f.posterId ?? []));
-  const wanted = new Set(missing.flatMap((f) => f.posterId ?? []));
+  const wanted = new Set([
+    ...missing.flatMap((f) => f.posterId ?? []),
+    ...objects.flatMap((o) => tourBlockAssetIds(o)),
+  ]);
   return missing.filter(
     ({ asset }) => !posters.has(asset.id) || wanted.has(asset.id),
   );
@@ -367,6 +374,10 @@ function looseFiles(
 
 /** The entries that are one record for the whole draft. */
 const WHOLE_RECORDS: readonly string[] = [SETTINGS_REJECTED, CODES_REJECTED];
+
+/** Said once this device keeps no copy of the work. */
+const NO_BACKUP_COPY =
+  "This device is not saving a backup copy - finish and download before closing the page.";
 
 /** Said when AR is asked for while the draft is undecided. */
 export const DRAFT_DECIDE_BEFORE_AR =
@@ -519,8 +530,8 @@ export function wireCreatorDraft(deps: {
    *  order issued and a move holds the later ones, so the last to settle
    *  decides; one of an earlier open sets nothing (`presentEpoch`). */
   let settingsUnsaved = false;
-  /** The files whose write to the open tour's draft did not land. */
-  const filesNotKept = new Set<string>();
+  /** The files whose write to the open tour's draft did not land, by id. */
+  const filesNotKept = new Map<string, BroughtFile>();
   /** The open tour's draft took the page's earlier work. Until then that
    *  work waits in memory. */
   let caughtUp = false;
@@ -543,15 +554,13 @@ export function wireCreatorDraft(deps: {
    *  "make it again" for an edit it dropped): that line stays, the
    *  warning after it, so the creator learns both. Only the "being read"
    *  status gives way, as it did before. */
-  function noteNoPersistence(): void {
-    if (warnedAboutPersistence) return;
+  function noteNoPersistence(again = false): void {
+    if (warnedAboutPersistence && !again) return;
     warnedAboutPersistence = true;
     const standing =
       ctx.placementNote === DRAFT_BEING_READ ? null : ctx.placementNote;
-    ctx.placementNote = [
-      standing,
-      "This device is not saving a backup copy - finish and download before closing the page.",
-    ]
+    if (standing?.includes(NO_BACKUP_COPY) === true) return;
+    ctx.placementNote = [standing, NO_BACKUP_COPY]
       .filter((line) => line !== null && line !== "")
       .join(" ");
     deps.render();
@@ -738,6 +747,93 @@ export function wireCreatorDraft(deps: {
       const wrote = await write(store);
       return claimed && wrote;
     }).catch(() => false);
+  }
+
+  /**
+   * Write `files` for the open tour as one task, so a tour that closes
+   * meanwhile finds none of them half way: what was written goes before
+   * anything else reads the folder, the same tour opened again included.
+   */
+  function saveFiles(files: readonly BroughtFile[]): Promise<boolean | null> {
+    const store = draftStore;
+    const tourUrl = draftTourUrl;
+    if (tourUrl === null) return Promise.resolve(true);
+    if (store === undefined) {
+      noteNoPersistence();
+      return Promise.resolve(false);
+    }
+    const ended = openEnded();
+    const fresh = { tourUrl, sizeM: printedSizeM() };
+    return inFolder(tourUrl, async () => {
+      const had = new Set(await store.keys().catch(() => []));
+      let kept = true;
+      for (const file of files) {
+        if (ended()) break;
+        if (!(await keepFile(store, file, fresh, ended))) kept = false;
+      }
+      if (!ended()) return kept;
+      for (const { asset } of files) {
+        if (!had.has(fileKey(asset.id)))
+          await removeDraftEntry(store, asset.id);
+      }
+      return null;
+    })
+      .catch(() => (ended() ? null : false))
+      .then((kept) => {
+        if (kept === false) noteNoPersistence();
+        return kept;
+      });
+  }
+
+  /** One brought file's write within a task of the folder; one that does not
+   *  land is remembered for the next record that names it. `ended`: the open
+   *  it is for has. */
+  async function keepFile(
+    store: DraftFileStore,
+    file: BroughtFile,
+    fresh: DraftMeta,
+    ended: () => boolean,
+  ): Promise<boolean> {
+    const { id } = file.asset;
+    const claimed = await claim(store, id, fresh).catch(() => false);
+    const wrote = await writeDraftFile(store, file).catch(() => false);
+    const kept = claimed && wrote;
+    if (!ended()) {
+      if (kept) filesNotKept.delete(id);
+      else filesNotKept.set(id, file);
+    }
+    return kept;
+  }
+
+  /**
+   * What goes before `object`'s record, within the record's task: each file
+   * it names that found no room is written again. Whether the record may
+   * follow: not while a file it needs is in neither the draft nor the tour
+   * file last written, or the next open could only leave it out.
+   */
+  function filesFirst(
+    object: TourObject,
+  ): (store: DraftFileStore) => Promise<boolean> {
+    const refused = tourBlockAssetIds(object).flatMap(
+      (id) => filesNotKept.get(id) ?? [],
+    );
+    if (refused.length === 0) return () => Promise.resolve(true);
+    const held = new Set(
+      ctx.tourDocument.state().written?.assets.map((a) => a.id),
+    );
+    const needed = tourBlockAssetIds(object, true).filter((n) => !held.has(n));
+    const ended = openEnded();
+    const fresh = { tourUrl: draftTourUrl ?? "", sizeM: printedSizeM() };
+    return async (store) => {
+      let ok = true;
+      for (const file of refused) {
+        // Another record's task may have written it by now.
+        if (!ended() && !filesNotKept.has(file.asset.id)) continue;
+        const kept = await keepFile(store, file, fresh, ended);
+        if (!kept && needed.includes(file.asset.id)) ok = false;
+      }
+      return ok;
+    };
   }
 
   /** Steps 1 and 2 of `writeEntry`: whether there is a meta (`fresh` where
@@ -1494,8 +1590,11 @@ export function wireCreatorDraft(deps: {
       // The creator is told, never left to find it gone. (A captured photo
       // whose bytes are missing is dropped by the read: its restore would
       // name a content entry the zip lacks.)
-      const unread = open.unread.size > 0;
-      if (lost.length > 0 || unread || (stored?.bytesUnread ?? 0) > 0) {
+      if (
+        lost.length > 0 ||
+        open.unread.size > 0 ||
+        (stored?.bytesUnread ?? 0) > 0
+      ) {
         notePartUnread();
       }
       // The meta, stamped by this version (`writeDraftMeta`), once per
@@ -1535,6 +1634,25 @@ export function wireCreatorDraft(deps: {
       caughtUp = true;
       if (stored === undefined) return false;
       const hosted = hostedObjects(opened);
+      const tour = opened ?? createEmptyTourManifest();
+      const notHosted = draftObjectsNotYetHosted(stored.draft, opened);
+      // A file the opened tour lists is in its zip.
+      const listed = new Set(tour.assets.map((a) => a.id));
+      const files = filesToOffer(stored.files, listed, notHosted);
+      // An item made of a file that neither has is not offered: a newer file
+      // of the tour may hold it, so its record stays, as one that did not
+      // read does, and the creator is told.
+      const heldFiles = new Set([...listed, ...files.map((f) => f.asset.id)]);
+      const fileless = new Set<string>();
+      let cut = false;
+      const waiting = notHosted.flatMap((object) => {
+        const kept = offerableObject(object, opened, heldFiles);
+        if (kept === null) fileless.add(object.id);
+        if (kept !== object) cut = true;
+        return kept ?? [];
+      });
+      for (const id of fileless) open.unread.add(id);
+      if (cut) notePartUnread();
       // Those the opened file holds in a version newer than this device's own
       // file without them: a later file that lacks one was made elsewhere.
       const backInFile = new Set<string>();
@@ -1560,7 +1678,6 @@ export function wireCreatorDraft(deps: {
           for (const { id } of superseded) await removeDraftEntry(store, id);
         }).catch(() => undefined);
       }
-      const waiting = draftObjectsNotYetHosted(stored.draft, opened);
       const waitingDeletions = draftDeletionsNotYetHosted(stored.draft, opened);
       // The settings record by the desktop's rule: offered when it changes
       // anything the opened tour holds, or holds a station the draft's
@@ -1568,7 +1685,6 @@ export function wireCreatorDraft(deps: {
       // draft is not spent while it waits. The phone never edits the "no
       // GPS" setting, so a record's copy of it is no change: the tour's
       // own stands (an older copy would undo a change made elsewhere).
-      const tour = opened ?? createEmptyTourManifest();
       const file = settingsOf(tour);
       const record =
         storedSettings === undefined
@@ -1592,13 +1708,14 @@ export function wireCreatorDraft(deps: {
       const hostedLevel = (id: string): string | null =>
         hostedTexts.get(id) ?? null;
       if (stale()) return false;
-      // A file the opened tour lists is in its zip.
-      const listed = new Set(tour.assets.map((a) => a.id));
-      const files = filesToOffer(stored.files, listed);
+      const shown = {
+        ...stored.draft,
+        objects: stored.draft.objects.filter((o) => !fileless.has(o.id)),
+      };
       if (
         waitingSettings === undefined &&
         files.length === 0 &&
-        draftIsSpent(stored.draft, opened, hostedLevel, stored.visits.length)
+        draftIsSpent(shown, opened, hostedLevel, stored.visits.length)
       ) {
         // SPENT: the hosted zip carries every object AND the measurement,
         // and the draft holds no AR visit (the zip never carries those).
@@ -1606,7 +1723,7 @@ export function wireCreatorDraft(deps: {
         // sees, and the only thing that deletes a draft. A file that did
         // not read proves nothing: the draft stays as it is, for an open
         // that reads it.
-        if (unread) return false;
+        if (open.unread.size > 0) return false;
         // Rejected like a discarded one: exactly what `readDraft` returned
         // (`storedIds`, not `draft.objects`: a record this read refused
         // still has files, and nothing else reclaims them), and nothing of
@@ -1822,27 +1939,19 @@ export function wireCreatorDraft(deps: {
       return said(writeCodes(store, tourUrl, codes, held));
     },
     recordVisit,
-    saveFile: async (file) => {
-      const { id } = file.asset;
-      const epoch = presentEpoch;
-      const kept = await said(
-        draftWrite(id, (store) => writeDraftFile(store, file)),
-      );
-      if (epoch === presentEpoch) {
-        if (kept) filesNotKept.delete(id);
-        else filesNotKept.add(id);
-      }
-      return kept;
-    },
-    holdsFile: (id) => !filesNotKept.has(id),
+    saveFiles,
     // The document's writes (`draftObjectWrites`).
     write: objectWrite,
     writeObject: (object, blob) => {
       const seen = seenKey(object.id);
       const known = knownBases.get(object.id);
       recordedIds.add(object.id);
-      return objectWrite(object.id, (s) =>
-        writeDraftLiveRecord(s, object, blob, seen, known),
+      const files = filesFirst(object);
+      return objectWrite(
+        object.id,
+        async (s) =>
+          (await files(s)) &&
+          writeDraftLiveRecord(s, object, blob, seen, known),
       );
     },
     finished: (ids, written) => {
