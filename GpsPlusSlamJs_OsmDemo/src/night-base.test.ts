@@ -236,4 +236,28 @@ describe("createNightBase", () => {
       fragmentShader.indexOf("#include <aomap_fragment>"),
     );
   });
+
+  // WHY THIS TEST MATTERS. The far trees are drawn by a shader of their own that
+  // takes the scene's lights and its haze. Without the correction the woods
+  // stood violet and black in a grey town at dusk.
+  it("gives the curve to a lit shader of its own that takes the haze", () => {
+    const base = createNightBase(1);
+    const trees = new THREE.ShaderMaterial({
+      lights: true,
+      fragmentShader: "#include <common>\nvoid main() {}",
+    });
+    trees.userData["atmosphereHaze"] = true;
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), trees));
+    base.applyTo(root);
+    base.setSun(-20 * DEG);
+    const shader = {
+      uniforms: trees.uniforms,
+      vertexShader: trees.vertexShader,
+      fragmentShader: trees.fragmentShader,
+    } as Shader;
+    trees.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    expect(shader.fragmentShader).toContain(NIGHT_TOE_GLSL);
+    expect(shader.uniforms["nightShare"]!.value).toBe(1);
+  });
 });

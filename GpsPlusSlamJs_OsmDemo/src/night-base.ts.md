@@ -61,6 +61,8 @@ that part of the curve, which looks like dusk.
 - **Half of a surface's colour goes to grey,** as the eye sees little colour in
   such light. Only light that a surface gives back: what glows by itself (lamps on
   the road, lit windows) keeps its colour.
+- **A lit shader of its own that takes the haze** (`userData.atmosphereHaze`: the far
+  trees) gets the curve's correction and keeps its colour.
 - **Unlit materials are left alone:** the heat grid's colours are data.
 - **No draw call and no triangle more.** Two lights and about 15 operations a pixel
   while the link asks for it; frame time unmeasured.

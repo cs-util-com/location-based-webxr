@@ -180,12 +180,15 @@ export function createNightBase(strength: number): NightBase {
       (shader) => {
         shader.uniforms["nightShare"] = share;
         shader.fragmentShader = insertAfterAnchor(
-          insertAfterAnchor(
-            shader.fragmentShader,
-            "#include <common>",
-            NIGHT_TOE_GLSL,
-            where,
-          ),
+          shader.fragmentShader,
+          "#include <common>",
+          NIGHT_TOE_GLSL,
+          where,
+        );
+        // A shader of its own has no such light terms; it gets the curve alone.
+        if (material instanceof THREE.ShaderMaterial) return;
+        shader.fragmentShader = insertAfterAnchor(
+          shader.fragmentShader,
           "#include <aomap_fragment>",
           GREY_GLSL,
           where,
@@ -201,7 +204,11 @@ export function createNightBase(strength: number): NightBase {
       for (const m of material === undefined ? [] : [material].flat()) {
         const lit =
           m instanceof THREE.MeshStandardMaterial ||
-          m instanceof THREE.MeshLambertMaterial;
+          m instanceof THREE.MeshLambertMaterial ||
+          // The far trees, whose shader has three's chunks (`forest-renderer.ts`).
+          (m instanceof THREE.ShaderMaterial &&
+            m.lights &&
+            m.userData["atmosphereHaze"] === true);
         if (!lit || patched.has(m)) continue;
         patched.add(m);
         patch(m);
