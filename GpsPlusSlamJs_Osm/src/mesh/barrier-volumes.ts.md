@@ -20,7 +20,8 @@ with that answer; this puts the wall on screen.
   - Returns one `BarrierVolume` per feature that produced at least one quad:
     `{ feature, heightM, mesh, water?, place? }`; `water` marks a fountain's water surface
     ([`fountain-basin.ts`](./fountain-basin.ts.md)). `place` is the outline and the
-    top of a filled wall that is mapped as a building, for a marker on it.
+    top of a filled wall that is mapped as a building or a part of one, for a
+    marker on it.
 - `BarrierVolume`, `BuildBarriersOptions` — the types above.
 - `RETAINED_REACH_M` - see the retaining wall below.
 

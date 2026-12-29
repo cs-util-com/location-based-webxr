@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { LatLng, OsmWay } from "../model/osm-feature.js";
 import { buildBarriers } from "./barrier-volumes.js";
-import { buildBuildings } from "./buildings.js";
+import { buildBuildings, inventedRoofPlans } from "./buildings.js";
 import { enuFrameAt, type EnuPoint } from "./enu.js";
 import type { MeshData } from "./mesh-data.js";
 import { wallArea } from "./sloped-walls.js";
@@ -264,12 +264,34 @@ describe("a wall mapped by its outline", () => {
 
   it("tells where it stands when the map has it as a building", () => {
     // WHY: the buildings leave it out, and with it went the marker of the place.
-    const [asBuilding, plain] = [
+    const [asBuilding, asPart, plain] = [
       { ...CITY_WALL, building: "yes" },
+      { ...CITY_WALL, "building:part": "yes" },
       CITY_WALL,
     ].map((tags) => buildBarriers([way(tags, STRIP)], onGround(HILL))[0]!);
-    expect(asBuilding!.place!.footprint).toHaveLength(4);
-    expect(asBuilding!.place!.topM).toBeCloseTo(110, 1);
+    for (const wall of [asBuilding, asPart]) {
+      expect(wall!.place?.footprint).toHaveLength(4);
+      expect(wall!.place?.topM).toBeCloseTo(110, 1);
+    }
     expect(plain!.place).toBeUndefined();
+  });
+
+  it("is no house whose roof is invented", () => {
+    // WHY: the drawn town plans its roofs without the wall. The index of
+    // obstacles asks for the same plan, and with one house more in it the
+    // houses round the wall could get other heights than are drawn.
+    const wall = way({ ...CITY_WALL, building: "yes" }, STRIP);
+    const house = {
+      ...way({ building: "yes" }, [
+        [0, 20],
+        [12, 20],
+        [12, 30],
+        [0, 30],
+        [0, 20],
+      ]),
+      id: 2,
+    };
+    const planned = inventedRoofPlans([wall, house], frame);
+    expect([...planned.keys()]).toEqual(["way/2"]);
   });
 });

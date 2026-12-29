@@ -315,6 +315,16 @@ function isolated(
 }
 
 /**
+ * NOT A WALL that is tagged as a building too: a house is level, a wall
+ * follows its hill, and `barrier-volumes.ts` draws it.
+ */
+const withoutWalls = (
+  features: Iterable<OsmFeature>,
+  frame: EnuFrame,
+): OsmFeature[] =>
+  [...features].filter((feature) => wallArea(feature, frame) === undefined);
+
+/**
  * Extrudes every building in `features`, honouring `building:part`.
  *
  * Features that are not buildings are ignored. A feature whose geometry cannot
@@ -325,11 +335,7 @@ export function buildBuildings(
   all: Iterable<OsmFeature>,
   options: BuildBuildingsOptions,
 ): BuildingVolume[] {
-  // NOT A WALL that is tagged as a building too: a house is level, a wall
-  // follows its hill, and `barrier-volumes.ts` draws it.
-  const features = [...all].filter(
-    (feature) => wallArea(feature, options.frame) === undefined,
-  );
+  const features = withoutWalls(all, options.frame);
   const { outlines, parts } = collectFootprints(features, options.frame);
   const { claimed, partsByOutline, parentOf } = assignPartsToOutlines(
     outlines,
@@ -1531,7 +1537,10 @@ export function inventedRoofPlans(
   frame: EnuFrame,
   params?: RoofscapeParams,
 ): Map<OsmFeatureKey, InventedPlan> {
-  const { outlines, parts } = collectFootprints(features, frame);
+  const { outlines, parts } = collectFootprints(
+    withoutWalls(features, frame),
+    frame,
+  );
   const { claimed, partsByOutline } = assignPartsToOutlines(outlines, parts);
   return planInventedRoofs(
     inventedFootprints(outlines, parts, partsByOutline, claimed),
