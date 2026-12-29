@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BlobReader, TextWriter, ZipReader } from '@zip.js/zip.js';
+import {
+  BlobReader,
+  BlobWriter,
+  TextReader,
+  TextWriter,
+  ZipReader,
+  ZipWriter,
+} from '@zip.js/zip.js';
 import {
   MockOPFSDirectoryHandle,
   MockOPFSFileHandle,
@@ -14,7 +21,12 @@ import {
   SESSION_LOCK_PREFIX,
   sessionLockKey,
 } from '../storage/session-folders';
+import {
+  keepZipOnlyEntries,
+  keptZipOnlyEntries,
+} from '../storage/zip-only-entries';
 import { completeZip } from './complete-zip';
+import type { ZipToCompare } from './rewritten-zip';
 import {
   loadUnfinished,
   releaseUnfinished,
@@ -83,6 +95,20 @@ async function world() {
   return { appDir, scenario, held, list, deps };
 }
 
+async function zipWith(entries: Record<string, string>): Promise<Blob> {
+  const zip = new ZipWriter(new BlobWriter('application/zip'));
+  for (const [path, text] of Object.entries(entries)) {
+    await zip.add(path, new TextReader(text));
+  }
+  return zip.close();
+}
+
+async function namesIn(folder: FileSystemDirectoryHandle): Promise<string[]> {
+  const out: string[] = [];
+  for await (const name of folder.keys()) out.push(name);
+  return out.sort();
+}
+
 const verified = {
   kind: 'verified-write',
   bytes: 10,
@@ -140,6 +166,296 @@ describe('loadUnfinished', () => {
     expect((await loadUnfinished(deps)).entries).toEqual([]);
     expect(await list.list()).toEqual([]);
     expect(deps.handles.forget).toHaveBeenCalledWith(sessionLockKey(ref1));
+  });
+});
+
+describe('what the browser kept of the zip', () => {
+  // Why this test matters: it holds the places of printed codes and the log
+  // of a walk. A deleted recording must leave nothing of itself behind.
+  it('goes with the browser copy, and with a folder that is gone', async () => {
+    const { appDir, scenario, list, deps } = await world();
+    await addSession(scenario, S1);
+    const built = await zipWith({ 'qr/a.json': '{}' });
+    const names = () => namesIn(scenario);
+
+    await keepZipOnlyEntries(appDir, ref1, built);
+    expect(await names()).toEqual([S1, `${S1}.zip-only`, 'refPoints']);
+    // Not counted as a file of the recording: the release goes ahead.
+    expect(
+      await releaseUnfinished(ref1, { ...verified, zip: 'compared' }, deps)
+    ).toEqual({ kind: 'released' });
+    expect(await names()).toEqual(['refPoints']);
+
+    await addSession(scenario, S2);
+    const ref2 = { ...ref1, sessionName: S2 };
+    await keepZipOnlyEntries(appDir, ref2, built);
+    await list.add({ ...ref2, recordedAt: 5 });
+    await scenario.removeEntry(S2, { recursive: true });
+    expect(await loadUnfinished(deps)).toEqual({ entries: [], unlisted: [] });
+    expect(await names()).toEqual(['refPoints']);
+  });
+});
+
+describe('an entry whose folder is not found', () => {
+  // Why this test matters: one failed look at the storage is no proof. Removed
+  // for it, the file beside the folder would take the places of the printed
+  // codes with it, and the sign that names and sizes prove nothing.
+  it('never costs a folder that is there after all', async () => {
+    const { appDir, scenario, list, deps } = await world();
+    await addSession(scenario, S1);
+    await keepZipOnlyEntries(appDir, ref1, await zipWith({ 'qr/a.json': '1' }));
+    await list.add({ ...ref1, recordedAt: 5 });
+    vi.spyOn(scenario, 'getDirectoryHandle').mockRejectedValueOnce(
+      new DOMException('gone', 'NotFoundError')
+    );
+    await loadUnfinished(deps);
+    expect(await namesIn(scenario)).toEqual([
+      S1,
+      `${S1}.zip-only`,
+      'refPoints',
+    ]);
+    expect((await loadUnfinished(deps)).unlisted).toMatchObject([ref1]);
+  });
+});
+
+/** The zip of `S1` as the second write left it, and what was kept for it. */
+async function writtenTwice() {
+  const w = await world();
+  await addSession(w.scenario, S1);
+  const entries = {
+    'session.json': '{"contextTag":"park"}',
+    'actions/000001.json': `{"n":"${S1}"}`,
+    'qr/a.json': '{"lat":1}',
+  };
+  await keepZipOnlyEntries(w.appDir, ref1, await zipWith(entries));
+  /** Releases on a match by names and sizes of a zip with `changed`. */
+  const release = async (
+    changed: Record<string, string | undefined> = {},
+    look: Partial<ZipToCompare> = {}
+  ) => {
+    const all = Object.entries({ ...entries, ...changed });
+    const zip = await zipWith(
+      Object.fromEntries(all.filter((e): e is [string, string] => !!e[1]))
+    );
+    return releaseUnfinished(
+      ref1,
+      {
+        kind: 'matched-zip',
+        identity: 'same',
+        filesChecked: 2,
+        filesFound: 2,
+        zip: { file: () => Promise.resolve(zip), ...look },
+      },
+      w.deps
+    );
+  };
+  const left = () => namesIn(w.scenario);
+  return { ...w, entries, release, left };
+}
+
+/**
+ * Why these tests matter: a page that dies in or after the second write leaves
+ * a zip nobody read back. Its names and sizes say nothing about its bytes, and
+ * the browser copy is then the only thing that can.
+ */
+describe('the release after a second write into the zip', () => {
+  const ALL = [S1, `${S1}.zip-only`, 'refPoints'];
+
+  it('goes ahead when every byte of both is in the zip', async () => {
+    const t = await writtenTwice();
+    expect(await t.release({ 'photo-positions/1.json': '{}' })).toEqual({
+      kind: 'released',
+    });
+    expect(await t.left()).toEqual(['refPoints']);
+  });
+
+  it.each<[string, Record<string, string | undefined>]>([
+    [
+      'a file of the recording has another byte',
+      { 'session.json': '{"contextTag":"pare"}' },
+    ],
+    [
+      'what only the old zip had has another byte',
+      { 'qr/a.json': '{"lat":2}' },
+    ],
+    ['what only the old zip had is missing', { 'qr/a.json': undefined }],
+  ])('is refused when %s', async (_what, changed) => {
+    const t = await writtenTwice();
+    expect(await t.release(changed)).toEqual({
+      kind: 'refused',
+      reason: 'zip-differs',
+    });
+    expect(await t.left()).toEqual(ALL);
+  });
+
+  // Why this test matters: not found once is no proof that a folder is gone or
+  // that nothing was kept. The delete right after would find both.
+  it.each<[string, 'getDirectoryHandle' | 'getFileHandle']>([
+    ['the folder', 'getDirectoryHandle'],
+    ['the file with what only the zip had', 'getFileHandle'],
+  ])('is refused though one look did not find %s', async (_what, look) => {
+    const t = await writtenTwice();
+    const looks = vi
+      .spyOn(t.scenario, look)
+      .mockRejectedValueOnce(new DOMException('gone', 'NotFoundError'));
+    expect(await t.release({ 'qr/a.json': '{"lat":2}' })).toEqual({
+      kind: 'refused',
+      reason: 'zip-differs',
+    });
+    expect(looks).toHaveBeenCalled();
+    expect(await t.left()).toEqual(ALL);
+  });
+
+  it('is refused when the zip cannot be read, or nobody can show it', async () => {
+    const t = await writtenTwice();
+    expect(
+      await t.release({}, { file: () => Promise.reject(new Error('gone')) })
+    ).toEqual({ kind: 'refused', reason: 'zip-differs' });
+    expect(await releaseUnfinished(ref1, verified, t.deps)).toEqual({
+      kind: 'refused',
+      reason: 'not-compared',
+    });
+    expect(await t.left()).toEqual(ALL);
+  });
+
+  // Why: a file on a cloud drive can hang. The card must open again.
+  it('is refused when it is stopped in a read that never answers', async () => {
+    const t = await writtenTwice();
+    const stop = new AbortController();
+    const steps = vi.fn(() => stop.abort());
+    expect(
+      await t.release(
+        {},
+        {
+          file: () => new Promise(() => {}),
+          signal: stop.signal,
+          onStep: steps,
+        }
+      )
+    ).toEqual({ kind: 'refused', reason: 'not-compared' });
+    expect(steps).toHaveBeenCalled();
+    expect(await t.left()).toEqual(ALL);
+  });
+
+  // Why: the page that wrote it has just read it back whole.
+  it('needs no second look by the page that compared it', async () => {
+    const t = await writtenTwice();
+    expect(
+      await releaseUnfinished(ref1, { ...verified, zip: 'compared' }, t.deps)
+    ).toEqual({ kind: 'released' });
+  });
+
+  // Why: the matcher accepts a zip without the bare last marker.
+  it('lets the zip miss the end marker the match left out', async () => {
+    const t = await writtenTwice();
+    const session = (await t.scenario.getDirectoryHandle(
+      S1
+    )) as MockOPFSDirectoryHandle;
+    (await dir(session, 'actions')).setStoredContent(
+      '000002.json',
+      JSON.stringify({ type: 'recording/endSession' })
+    );
+    const zip = await zipWith(t.entries);
+    const proof = {
+      kind: 'matched-zip',
+      identity: 'same',
+      filesChecked: 3,
+      filesFound: 2,
+      endMarkerOnly: true,
+      zip: { file: () => Promise.resolve(zip) },
+    } as const;
+    expect(await releaseUnfinished(ref1, proof, t.deps)).toEqual({
+      kind: 'released',
+    });
+  });
+
+  // Why: only a loss the person accepts may go ahead without proof.
+  it('leaves an accepted loss as it is', async () => {
+    const t = await writtenTwice();
+    expect(
+      await releaseUnfinished(
+        ref1,
+        { kind: 'accepted-loss', confirmed: true },
+        t.deps
+      )
+    ).toEqual({ kind: 'released' });
+    expect(await t.left()).toEqual(['refPoints']);
+  });
+
+  // Why: the completed zip lacks the places of the codes and the log, and
+  // nobody can tell. The release would delete the last trace of them.
+  it('is refused after a completion that could not read what was kept', async () => {
+    const t = await writtenTwice();
+    t.scenario.setStoredContent(`${S1}.zip-only`, new ArrayBuffer(0));
+    const kept = await keptZipOnlyEntries(t.appDir, ref1);
+    expect(kept).toEqual({ kind: 'unreadable' });
+    const folder = new MockOPFSDirectoryHandle('downloads');
+    folder.setStoredContent('new.zip', new ArrayBuffer(0));
+    const outcome = await completeZip('new-file', {
+      sessionHandle: await t.scenario.getDirectoryHandle(S1),
+      storedHandle: null,
+      suggestedName: 'new.zip',
+      contributors: [],
+      zipOnly: [],
+      win: {
+        showSaveFilePicker: async () => folder.getFileHandle('new.zip'),
+      },
+    });
+    if (outcome.kind !== 'written') throw new Error(outcome.kind);
+    // The recording itself is safe in the new file.
+    expect(outcome.verified).toBe(true);
+    expect(
+      await releaseUnfinished(
+        ref1,
+        {
+          kind: 'verified-write',
+          bytes: outcome.bytes,
+          sizeReadBack: outcome.sizeReadBack,
+          filesInZip: outcome.filesInZip,
+          zip: { file: () => outcome.handle.getFile() },
+        },
+        t.deps
+      )
+    ).toEqual({ kind: 'refused', reason: 'zip-only-unreadable' });
+    expect(await t.left()).toEqual(ALL);
+  });
+});
+
+/** A match of all files of `S1` by names and sizes. */
+const matched = {
+  kind: 'matched-zip',
+  identity: 'same',
+  filesChecked: 2,
+  filesFound: 2,
+} as const;
+
+describe('the release of a recording with nothing kept beside it', () => {
+  // Why this test matters: that is every recording without exact positions. A
+  // look at all of its zip would cost minutes and could refuse the release.
+  it('never opens the zip that matched', async () => {
+    const { scenario, deps } = await world();
+    await addSession(scenario, S1);
+    const file = vi.fn<ZipToCompare['file']>();
+    expect(
+      await releaseUnfinished(ref1, { ...matched, zip: { file } }, deps)
+    ).toEqual({ kind: 'released' });
+    expect(file).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: a storage that did not answer says nothing about
+  // the zip. Told that files can no longer be read, a person would accept a
+  // loss that is none.
+  it('is refused by the storage when the look for kept files fails', async () => {
+    const { scenario, deps } = await world();
+    await addSession(scenario, S1);
+    vi.spyOn(scenario, 'getFileHandle').mockRejectedValueOnce(
+      new DOMException('busy', 'InvalidStateError')
+    );
+    expect(await releaseUnfinished(ref1, matched, deps)).toEqual({
+      kind: 'refused',
+      reason: 'storage-failed',
+    });
+    expect(await namesIn(scenario)).toEqual([S1, 'refPoints']);
   });
 });
 

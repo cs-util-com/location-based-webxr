@@ -14,7 +14,7 @@ How far each joint of a figure can go before its picture looks broken, and where
 ## Invariants & assumptions
 
 - First each joint alone is turned both ways until a triangle is stretched 2.8 times, pressed to 0.22, or folds. A movement that wants more shrinks as a whole: one that stopped at its limit would stand still in its middle.
-- Then each movement is looked at from eight sides at 10 to 16 moments, and is followed less (first the head, then the rest) until nothing is stretched more than 3.4 times or pressed under 0.13. Between those moments it stays within `never` (3.8 and 0.05), and nothing folds: that is what the test holds.
+- Then each movement is looked at from eight sides, and between the front and the first side also each 15 degrees, at 10 to 16 moments, and is followed less (first the head, then the rest) until nothing is stretched more than 3.4 times or pressed under 0.13. Between two of those steps it is followed no more than both bear: an arm that points can be fine at 22 and at 45 degrees and fold at 37. Between those moments it stays within `never` (3.8 and 0.05), and nothing folds: that is what the test holds.
 - `strength` makes swings larger. An arm that points somewhere is there from 1 on; below it goes part of the way.
 - Limits of a joint were tried from 1.6 and 0.5 to 6 and 0.04. At the tight end an arm stops at 45 degrees and a robe hardly moves. At the loose end the king's sleeve, which lies on his body, folds up beside him like a wing.
 - Strengths 0.2 to 1.8: below 0.5 a walk is a shuffle, 1 reads at a glance, 1.8 is a caricature and still whole.

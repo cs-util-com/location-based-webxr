@@ -56,6 +56,7 @@ import {
   renderSessionExport,
 } from './ui/session-summary';
 import {
+  SAVING_LABEL,
   summaryExitConfirmMessage,
   summaryExitDecision,
   wireSessionExportView,
@@ -71,6 +72,7 @@ import {
   bindRecordingActive,
   loadUnfinishedRecordings,
   openRecording,
+  recallZipOnly,
   releaseRecordingFolder,
 } from './recording/unfinished-recordings-app';
 import { isRecordingActive } from './state/recording-active';
@@ -200,6 +202,15 @@ import { createArSessionResources } from './ar/ar-session-resources';
 import { wireArScene } from './ar/wire-ar-scene';
 import { createArFrameTick } from './ar/create-ar-frame-tick';
 import { createNwSurveyPointSource } from './survey-points/alkis-wfs-source';
+import {
+  endPositionsWithPage,
+  photoPositionsStarter,
+} from './recording/photo-positions-app';
+import {
+  photoPositionsAwaited,
+  selectSavingPositions,
+} from './state/photo-positions-slice';
+import { wirePhotoPositionsLine } from './ui/photo-positions-line';
 import { surveyPointsEnabledFromSearch } from './survey-points/survey-points-flag';
 import { mountSurveyPointsNote } from './ui/survey-points-note';
 import { subscribeHudToTrackingQuality } from './ui/hud-tracking-quality-subscriber';
@@ -370,6 +381,9 @@ let uaChPrefetch: UaChPrefetch = { read: () => null };
 // (Finding #7 decomposition: extracted from main.ts to replay/replay-handlers.ts)
 const replayHandlers = createReplayHandlers();
 
+// The exact photo positions after a recording, only with `?positions=exact`.
+const startPhotoPositions = photoPositionsStarter(window.location.search);
+
 // Recording session handlers — encapsulates start/stop recording lifecycle
 // (Finding #7 decomposition Step 3: extracted from main.ts to recording/recording-session-handlers.ts)
 const recordingSessionHandlers = createRecordingSessionHandlers({
@@ -419,6 +433,7 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
   applyAlignmentMatrix: (matrix: readonly number[]) =>
     arSessionResources.alignmentLerper?.setTarget(matrix),
   endArSession: () => endARSession(),
+  ...(startPhotoPositions === undefined ? {} : { startPhotoPositions }),
   onNewGpsLatLng: (lat: number, lng: number) => {
     const nearby = refPointHandlers.checkNearbyRefPoint(lat, lng);
     updateRefPointButtonLabel(nearby?.displayName);
@@ -606,6 +621,7 @@ export function resetMainState(): void {
   replayHandlers.reset();
   setSaveLocationSelected(false);
   refusedStartReload = null;
+  summaryLeave = null;
 }
 
 /**
@@ -683,23 +699,39 @@ export function getReplaySessionEntriesForTesting(): SessionEntry[] {
   return replayHandlers.getSessionEntries();
 }
 
+/** The leave that runs, if any; true once the summary is left. */
+let summaryLeave: Promise<boolean> | null = null;
+
 /**
- * Leave the summary (New Recording, or Back). Not while the zip is being
- * built: the summary stays and says why. After a failed packaging, or with a
- * zip that never left the device, only on confirmation (the recording stays
- * in OPFS and on the recovery list). On Back the navigation already moved
- * to setup, so staying re-pushes the summary.
+ * Leave the summary (New Recording, or Back). One leave at a time: a second
+ * tap while the first one waits joins it, because a reset of its own would
+ * come later, when the next AR session may be running. On Back the navigation
+ * already moved to setup, so staying re-pushes the summary.
  */
 async function leaveSummary(via: 'button' | 'back'): Promise<void> {
+  summaryLeave ??= tryLeaveSummary().finally(() => {
+    summaryLeave = null;
+  });
+  const left = await summaryLeave;
+  if (!left && via === 'back') pushScreenState('summary');
+}
+
+/**
+ * Not while the zip is being built: the summary stays and says why. After a
+ * failed packaging, or with a zip that never left the device, only on
+ * confirmation (the recording stays in OPFS and on the recovery list).
+ */
+async function tryLeaveSummary(): Promise<boolean> {
   const exported = selectSessionExport(store.getState());
-  const decision = summaryExitDecision(exported);
-  const stay = (): void => {
-    if (via === 'back') pushScreenState('summary');
-  };
+  const saving = selectSavingPositions(store.getState());
+  const decision = summaryExitDecision(exported, saving);
   if (decision === 'block') {
-    showToast('Still packaging the recording - wait until Share is ready.');
-    stay();
-    return;
+    showToast(
+      saving
+        ? SAVING_LABEL
+        : 'Still packaging the recording - wait until Share is ready.'
+    );
+    return false;
   }
   if (decision === 'confirm') {
     const leave = await showConfirmDialog({
@@ -707,12 +739,18 @@ async function leaveSummary(via: 'button' | 'back'): Promise<void> {
       confirmLabel: 'Leave',
       cancelLabel: 'Stay',
     });
-    if (!leave) {
-      stay();
-      return;
-    }
+    if (!leave) return false;
   }
-  await resetForNewRecording();
+  // The buttons say that they wait; the reset clears it, and so does a leave
+  // that fails.
+  store.dispatch(photoPositionsAwaited(true));
+  try {
+    await recordingSessionHandlers.endPhotoPositions();
+    await resetForNewRecording();
+  } finally {
+    store.dispatch(photoPositionsAwaited(false));
+  }
+  return true;
 }
 
 /**
@@ -973,7 +1011,7 @@ function wireUnfinishedRecordingsSheet(): void {
     countFolder: measureFolder,
     // The scenario's refPoints and COLMAP sparse/ model derived from the
     // session's actions; qr/ and the in-memory session log come from the
-    // picked zip's carry-over when available.
+    // picked zip's carry-over, or from what was kept of it, when available.
     contributors: (opened, ref) => [
       createRefPointsZipContributor(opened.scenario, ref.sessionName),
       createColmapZipContributorFromSessionFolder(
@@ -981,6 +1019,7 @@ function wireUnfinishedRecordingsSheet(): void {
         () => recordingOptions.occupancy.minConfidence
       ),
     ],
+    recallZipOnly,
     recallHandle: (key) => pickedZipHandles.recall(key),
     estimate: async () => navigator.storage?.estimate?.(),
     win: window,
@@ -994,6 +1033,21 @@ function wireUnfinishedRecordingsSheet(): void {
     actions,
     setUnfinishedBlock,
     selectStartBlock
+  );
+}
+
+/**
+ * The exact photo positions, when they are switched on: their line, and their
+ * end with the page. The browser copy waits for them, and a page that goes
+ * cannot use them.
+ */
+function wirePhotoPositions(): void {
+  if (startPhotoPositions === undefined) return;
+  wirePhotoPositionsLine(store, () =>
+    recordingSessionHandlers.skipPhotoPositions()
+  );
+  endPositionsWithPage(window, () =>
+    recordingSessionHandlers.endPhotoPositions()
   );
 }
 
@@ -1154,6 +1208,8 @@ async function main(): Promise<void> {
     renderSummary: renderSessionExport,
     renderStopStep: (label) => setStopButtonBusy(true, label),
   });
+
+  wirePhotoPositions();
 
   // The setup screen's blocking sheet: recordings whose zip on the phone
   // is incomplete. Each one is completed (into the picked file, or a new
@@ -1972,6 +2028,10 @@ if (
       getDebugWheel: () => debugWheel,
       getStore: () => store,
       muteLiveWrites: () => liveStorage.mute(),
+      startRecording: () => recordingSessionHandlers.handleStartRecording(),
+      stopRecording: () => recordingSessionHandlers.handleStopRecording(),
+      captureImage: handleImageCaptured,
+      captureDepth: handleDepthSampleCaptured,
     })
   );
 }

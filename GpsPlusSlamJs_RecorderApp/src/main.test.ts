@@ -24,6 +24,8 @@ import type { GpsCoord } from 'gps-plus-slam-app-framework/types/geo-types';
 import type * as StoreModule from './state/recorder-store';
 import type * as UnfinishedAppModule from './recording/unfinished-recordings-app';
 import type * as PendingExportsModule from './storage/pending-exports';
+import type * as SessionHandlersModule from './recording/recording-session-handlers';
+import type { RecordingSessionHandlers } from './recording/recording-session-handlers';
 
 // Use vi.hoisted to define mock state that can be used inside vi.mock factory
 const {
@@ -247,6 +249,17 @@ vi.mock('./ui/toast', () => ({
 
 // The list of incomplete zips the Start guard reloads; the start block
 // tests set its answer.
+// The app's own handlers, so that a test can hold one of them up.
+const { appHandlers } = vi.hoisted(() => ({
+  appHandlers: { current: null as RecordingSessionHandlers | null },
+}));
+vi.mock('./recording/recording-session-handlers', async (importOriginal) => {
+  const real = await importOriginal<typeof SessionHandlersModule>();
+  const createRecordingSessionHandlers: typeof real.createRecordingSessionHandlers =
+    (deps) => (appHandlers.current = real.createRecordingSessionHandlers(deps));
+  return { ...real, createRecordingSessionHandlers };
+});
+
 vi.mock('./recording/unfinished-recordings-app', async (importOriginal) => ({
   ...(await importOriginal<typeof UnfinishedAppModule>()),
   loadUnfinishedRecordings: vi.fn(),
@@ -609,6 +622,10 @@ import {
 } from './ui/hud';
 import { showToast } from './ui/toast';
 import { recordingBytesWritten } from './state/recording-size-slice';
+import {
+  photoPositionsAwaited,
+  selectPhotoPositions,
+} from './state/photo-positions-slice';
 import {
   listScenariosFromFolder,
   extractScenarioNamesFromZips,
@@ -2861,6 +2878,10 @@ describe('leaveSummary', () => {
     undefined,
     packagingStarted({ sessionName: 'rec-leave', zipFilename: 'rec.zip' })
   );
+  const ready = sessionExportReducer(
+    started,
+    packagingSucceeded({ zipSizeBytes: 4, zipFileCount: 1, qrAnchors: [] })
+  );
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -2869,6 +2890,7 @@ describe('leaveSummary', () => {
 
   afterEach(() => {
     delete state.sessionExport;
+    delete state.photoPositions;
   });
 
   // Why: while the zip is still being built, leaving would drop the only
@@ -2882,6 +2904,86 @@ describe('leaveSummary', () => {
     );
     expect(pushScreenState).toHaveBeenCalledWith('summary');
     expect(hideSessionSummary).not.toHaveBeenCalled();
+  });
+
+  // Why: for these seconds the zip on the phone is being written; leaving
+  // would let a new recording and its share begin beside that write.
+  it.each(['back', 'button'] as const)(
+    'stays while the photo positions are written (%s)',
+    async (via) => {
+      state.sessionExport = sessionExportReducer(
+        ready,
+        zipDelivered('rec-leave')
+      );
+      state.photoPositions = { ...selectPhotoPositions({}), phase: 'saving' };
+      await leaveSummaryForTesting(via);
+      expect(showToast).toHaveBeenCalledWith('Saving, a moment');
+      expect(showConfirmDialog).not.toHaveBeenCalled();
+      expect(hideSessionSummary).not.toHaveBeenCalled();
+      expect(vi.mocked(pushScreenState).mock.calls).toEqual(
+        via === 'back' ? [['summary']] : []
+      );
+    }
+  );
+
+  // Why: the page waits up to 3 s for the calculation to end. A second tap
+  // with a reset of its own would end the AR session that the person has
+  // started by then.
+  it.each(['button', 'back'] as const)(
+    'resets once for two taps while it waits (%s second)',
+    async (second) => {
+      state.sessionExport = sessionExportReducer(
+        ready,
+        zipDelivered('rec-leave')
+      );
+      let end = (): void => {};
+      const waits = vi
+        .spyOn(appHandlers.current!, 'endPhotoPositions')
+        .mockReturnValue(
+          new Promise<void>((resolve) => {
+            end = resolve;
+          })
+        );
+      const dispatched = vi.spyOn(mockStore, 'dispatch');
+      const both = [
+        leaveSummaryForTesting('button'),
+        leaveSummaryForTesting(second),
+      ];
+      await Promise.resolve();
+      // The button says so from the store.
+      expect(dispatched).toHaveBeenCalledWith(photoPositionsAwaited(true));
+      expect(hideSessionSummary).not.toHaveBeenCalled();
+      end();
+      await Promise.all(both);
+      expect(waits).toHaveBeenCalledOnce();
+      expect(hideSessionSummary).toHaveBeenCalledOnce();
+      expect(pushScreenState).not.toHaveBeenCalled();
+      expect(dispatched).toHaveBeenLastCalledWith(photoPositionsAwaited(false));
+
+      // The next summary can be left again.
+      await leaveSummaryForTesting('button');
+      expect(hideSessionSummary).toHaveBeenCalledTimes(2);
+      waits.mockRestore();
+      dispatched.mockRestore();
+    }
+  );
+
+  // Why: a leave that fails keeps the summary, whose buttons must work again.
+  it('gives the buttons back when the reset fails', async () => {
+    state.sessionExport = sessionExportReducer(
+      ready,
+      zipDelivered('rec-leave')
+    );
+    const waits = vi
+      .spyOn(appHandlers.current!, 'endPhotoPositions')
+      .mockRejectedValueOnce(new Error('odd'));
+    const dispatched = vi.spyOn(mockStore, 'dispatch');
+    await expect(leaveSummaryForTesting('button')).rejects.toThrow('odd');
+    expect(dispatched).toHaveBeenLastCalledWith(photoPositionsAwaited(false));
+    await leaveSummaryForTesting('button');
+    expect(hideSessionSummary).toHaveBeenCalledOnce();
+    waits.mockRestore();
+    dispatched.mockRestore();
   });
 
   // Why: after a failed packaging no zip exists; leaving needs a yes, and
@@ -2911,11 +3013,6 @@ describe('leaveSummary', () => {
     expect(hideSessionSummary).toHaveBeenCalled();
     expect(pendingExportStore.remove).not.toHaveBeenCalled();
   });
-
-  const ready = sessionExportReducer(
-    started,
-    packagingSucceeded({ zipSizeBytes: 4, zipFileCount: 1, qrAnchors: [] })
-  );
 
   // Why: a built zip that never left the device is dropped with the page
   // state on leave; one tap must not do that unasked, and Stay keeps the

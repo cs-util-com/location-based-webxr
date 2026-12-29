@@ -53,6 +53,10 @@ import {
   type SessionExportState,
 } from './session-export-slice';
 import {
+  photoPositionsReducer,
+  type PhotoPositionsState,
+} from './photo-positions-slice';
+import {
   recordingSizeReducer,
   type RecordingSizeState,
 } from './recording-size-slice';
@@ -90,6 +94,7 @@ export interface CombinedRootState extends LibraryRootState {
   scenario: ScenarioState;
   qrDetected: QrDetectedState;
   sessionExport: SessionExportState;
+  photoPositions: PhotoPositionsState;
   recordingSize: RecordingSizeState;
   unfinishedSheet: UnfinishedSheetState;
   recordingCounter: RecordingCounterState;
@@ -250,6 +255,9 @@ export function createRecorderStore(
       // App workflow state (Stop steps, background packaging). Its prefix
       // is deliberately NOT in persistedExtraPrefixes above.
       sessionExport: sessionExportReducer,
+      // How far the exact photo positions of the finished recording are; not
+      // persisted either.
+      photoPositions: photoPositionsReducer,
       // The bytes this recording has written; not persisted either (a
       // persisted count would be a file to count).
       recordingSize: recordingSizeReducer,

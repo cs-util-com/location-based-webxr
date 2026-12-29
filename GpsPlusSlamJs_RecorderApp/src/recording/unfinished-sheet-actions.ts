@@ -76,6 +76,7 @@ import {
   type ZipMatchOutcome,
 } from './match-picked-zips';
 import { PROGRESS_INTERVAL_MS, throttleProgress } from './progress-throttle';
+import type { ZipToCompare } from './rewritten-zip';
 import type {
   ReleaseOutcome,
   ReleaseProof,
@@ -204,6 +205,11 @@ export interface UnfinishedSheetDeps {
     opened: OpenedRecording,
     ref: SessionFolderRef
   ) => readonly ZipExportContributor[];
+  /** What only the recording's zip had, when it was kept in the browser
+   *  before that zip was written to again. Never rejects. */
+  readonly recallZipOnly: (
+    ref: SessionFolderRef
+  ) => Promise<readonly ZipExportContributor[]>;
   /** The file handle kept at Start, by the card's `sessionLockKey`, or
    *  null. Never rejects. */
   readonly recallHandle: (key: string) => Promise<WritableFileHandle | null>;
@@ -294,6 +300,14 @@ function keptText(
     // The repair rebuilds session.json from the folder name's start time;
     // without one no attempt can ever succeed.
     return `The zip is written to ${fileName}, but without a session.json: the folder name holds no start time to rebuild one from, so trying again cannot help. Keep the zip, and use Accept loss to delete the browser copy.`;
+  }
+  switch (reason) {
+    case 'zip-differs':
+      return `${fileName} does not hold the recording exactly as this browser does, so the browser copy was kept. Save as a new file, and keep ${fileName} until then.`;
+    case 'zip-only-unreadable':
+      return `${fileName} holds the recording, but the QR, point and log files of its first zip can no longer be read from this browser and may be missing from it. The browser copy was kept: keep every zip of this recording, then use Accept loss to delete the copy.`;
+    case 'not-compared':
+      return `${fileName} was not compared with the browser copy to its end, so that copy was kept. ${retry}`;
   }
   return `The zip is complete in ${fileName}, but the browser copy was kept: ${REFUSAL_TEXT[reason] ?? reason}. ${retry}`;
 }
@@ -415,14 +429,24 @@ function readDeadline(): ReadDeadline {
   };
 }
 
+/** The zip a release may have to compare, within `deadline` for each file. */
+function shown(
+  file: () => Promise<File>,
+  deadline: ReadDeadline
+): ZipToCompare {
+  return { file, signal: deadline.signal, onStep: deadline.renew };
+}
+
 function proofOf(
-  outcome: Extract<CompleteOutcome, { kind: 'written' }>
+  outcome: Extract<CompleteOutcome, { kind: 'written' }>,
+  deadline: ReadDeadline
 ): ReleaseProof {
   return {
     kind: 'verified-write',
     bytes: outcome.bytes,
     sizeReadBack: outcome.sizeReadBack,
     filesInZip: outcome.filesInZip,
+    zip: shown(() => outcome.handle.getFile(), deadline),
   };
 }
 
@@ -1049,9 +1073,14 @@ export function createUnfinishedSheetActions(
     outcome: Extract<ZipMatchOutcome, { status: 'complete' }>
   ): Promise<void> {
     let released: ReleaseOutcome;
+    // Stop ends the comparison a release may begin with; the delete itself
+    // hears of no stop.
+    const deadline = readDeadline();
+    activeRead = deadline;
     try {
       released = await deps.release(refOf(card), {
         kind: 'matched-zip',
+        zip: shown(() => outcome.source.getFile(), deadline),
         identity: outcome.identity,
         filesChecked: outcome.filesChecked,
         filesFound: outcome.filesFound,
@@ -1070,7 +1099,14 @@ export function createUnfinishedSheetActions(
         })
       );
       return;
+    } finally {
+      deadline.stop();
+      activeRead = null;
     }
+    // Cut short by Stop: the card waits for the next free without a word.
+    const unread =
+      released.kind === 'refused' && released.reason === 'not-compared';
+    if (unread && isStopping()) return;
     // A release cut short after its mark is committed: the card counts as
     // freed and offers no action on a browser copy that is partly gone.
     deps.getStore().dispatch(
@@ -1213,8 +1249,9 @@ export function createUnfinishedSheetActions(
       return;
     }
     let released: ReleaseOutcome;
+    const deadline = readDeadline();
     try {
-      released = await deps.release(refOf(card), proofOf(outcome));
+      released = await deps.release(refOf(card), proofOf(outcome, deadline));
     } catch (err) {
       // `releaseUnfinished` never rejects: this guards a release dep that
       // breaks that contract. The zip is written and verified, so the
@@ -1233,6 +1270,8 @@ export function createUnfinishedSheetActions(
         })
       );
       return;
+    } finally {
+      deadline.stop();
     }
     if (released.kind === 'refused') {
       store.dispatch(
@@ -1288,10 +1327,11 @@ export function createUnfinishedSheetActions(
     store.dispatch(writeStarted(key));
     if (cardOf(key)?.phase !== 'writing') return;
     try {
-      // Both at once: the picker must open while the click still counts.
-      const [opened, storedHandle] = await Promise.all([
+      // All at once: the picker must open while the click still counts.
+      const [opened, storedHandle, zipOnly] = await Promise.all([
         deps.openRecording(refOf(card)),
         handleForComplete(card),
+        deps.recallZipOnly(refOf(card)),
       ]);
       if (opened === null) {
         store.dispatch(
@@ -1325,6 +1365,7 @@ export function createUnfinishedSheetActions(
         suggestedName:
           target === 'new-file' ? newFileNameOf(card) : zipNameOf(card),
         contributors: deps.contributors(opened, refOf(card)),
+        zipOnly,
         prepare: () => deps.prepare(opened.session, refOf(card)),
         onProgress: report,
         win: deps.win,

@@ -6,8 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { guardRun } from "../run-guard.js";
-import { fakeGuardEnv } from "../test-support/fake-guard-env.js";
+import { guardRun } from "gps-plus-slam-app-framework/utils/run-guard";
+import { fakeGuardEnv } from "gps-plus-slam-app-framework/test-utils/fake-guard-env";
 import {
   failCurrent,
   finishCurrent,

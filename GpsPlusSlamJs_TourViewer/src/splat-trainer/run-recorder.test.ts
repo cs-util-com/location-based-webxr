@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { guardRun } from "../run-guard.js";
-import { fakeGuardEnv } from "../test-support/fake-guard-env.js";
+import { guardRun } from "gps-plus-slam-app-framework/utils/run-guard";
+import { fakeGuardEnv } from "gps-plus-slam-app-framework/test-utils/fake-guard-env";
 import { plan } from "../test-support/splat-trainer-fixtures.js";
 import type { SplatInputs, SplatInputsRead } from "./recording-reader.js";
 import { createRunLog } from "./run-log.js";

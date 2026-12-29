@@ -11,7 +11,7 @@
 
 import { formatFileSize } from "gps-plus-slam-app-framework/utils/format-file-size";
 
-import type { RunGuardNote } from "../run-guard.js";
+import type { RunGuardNote } from "gps-plus-slam-app-framework/utils/run-guard";
 import type { TrainingEnd } from "./during-training.js";
 import { trainedOn } from "./gpu-trainer.js";
 import {

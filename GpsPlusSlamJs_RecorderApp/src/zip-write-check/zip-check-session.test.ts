@@ -152,7 +152,9 @@ describe('the zip write check session', () => {
     kept.put = () => Promise.reject(new Error('storage full'));
     await session.add();
     expect(store.getState().message).toContain('storage full');
-    expect(await readBytes(await file())).toEqual(before);
+    // Compared as one block: `toEqual` takes seconds for a megabyte.
+    const same = Buffer.compare(await readBytes(await file()), before) === 0;
+    expect(same).toBe(true);
     kept.put = put;
     await session.check();
     expect(store.getState().shown?.counted).toBe(false);
@@ -182,9 +184,36 @@ describe('the zip write check session', () => {
     const second = openPage();
     await second.session.restore();
     await second.session.check();
-    expect(wait).toHaveBeenCalledTimes(2);
+    // Twice for the copy, and once more for the whole file it left.
+    expect(wait).toHaveBeenCalledTimes(3);
     expect(second.store.getState().rounds).toMatchObject([
       { verdict: { kind: 'old-whole' }, part: 3 },
+    ]);
+  });
+
+  // Why this matters: the browser can begin to copy over the old file only
+  // after the page is gone. An old file found whole before that has survived
+  // nothing yet, and the round would say it did.
+  it('waits for an old file that is written over after it was read', async () => {
+    const { openPage, cut, values, file, wait } = setUp();
+    const first = openPage();
+    await first.session.make(1, 'pick');
+    cut.at = 3;
+    void first.session.add();
+    await vi.waitFor(() =>
+      expect(values.get('state')).toMatchObject({ write: { part: 3 } })
+    );
+    cut.at = null;
+    const whole = await readBytes(await file());
+    wait.mockImplementationOnce(async () =>
+      writeBytes(await file(), whole.slice(0, 5000))
+    );
+    const second = openPage();
+    await second.session.restore();
+    await second.session.check();
+    expect(wait).toHaveBeenCalledTimes(2);
+    expect(second.store.getState().rounds).toMatchObject([
+      { verdict: { kind: 'broken' }, part: 3 },
     ]);
   });
 
