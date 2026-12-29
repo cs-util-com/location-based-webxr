@@ -26,7 +26,7 @@ asked. Pure - the OPFS mechanics are the framework's
   be uploaded) and no file of this device was written without it
   (`WRITTEN_AWAY` in `written`, added by both drafts): not offered
   (`draftObjectsSuperseded`), but kept (`draftLeftOut` below), since an older
-  file of the tour looks the same; the page says so (`leftOutLine`). `draftObjectsPublished` names the records
+  file of the tour looks the same; the page says so (`left-out.ts`). `draftObjectsPublished` names the records
   the hosted zip carries with the same content not yet in `seen` - the page
   adds them, so a later delete elsewhere is not undone. A draft without
   bases (every draft before E2p) behaves as before. No hosted manifest
@@ -62,11 +62,7 @@ asked. Pure - the OPFS mechanics are the framework's
     browser saved or saw last; and the deletion of an item that the file has
     nowhere, unless a save wrote it (`WRITTEN_AWAY`).
   - Nothing without a manifest, which proves nothing about any item.
-- `LeftOut` - the ids a page tells of, by `LEFT_OUT_KINDS`: `gone`, `changed`,
-  `fileless` (an item whose own file is missing) and `stations`.
-  `leftOutCounts` counts them, `withoutLeftOut` takes out an item changed here,
-  and `leftOutLine(kind, count)` says why they do not show, and that they come
-  back.
+    What a page says about them: `left-out.ts`.
 - `draftObjectsNotYetHosted(draft, manifest) -> readonly TourObject[]` -
   the whole state machine in one function; see the invariants. Compares
   CONTENT (`objectContentKey`), not ids, through `hostedObjects`.

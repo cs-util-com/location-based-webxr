@@ -54,7 +54,7 @@ import { wireCreatorHandoff } from "./creator-handoff.js";
 import { wireCreatorDebugSave } from "./creator-debug-save.js";
 import type { TourHost } from "./tour-host.js";
 import { wireCreatorCodes, type CreatorCodes } from "./creator-codes.js";
-import type { LeftOutKind } from "./authoring-draft.js";
+import type { LeftOutKind } from "./left-out.js";
 import { wireCreatorDraft } from "./creator-draft.js";
 import { tourFileKeyOfFile } from "./tour-session.js";
 import {

@@ -30,19 +30,21 @@ import {
   hostedObjects,
   manifestAsRead,
   mergeBases,
+  restoredText,
+  restoreOfferText,
+  withBaseKey,
+  withoutOlderAway,
+  WRITTEN_AWAY,
+  type DraftBase,
+} from "./authoring-draft.js";
+import {
   type LeftOut,
   leftOutCounts,
   leftOutLine,
   type LeftOutKind,
   NOTHING_LEFT_OUT,
-  restoredText,
-  restoreOfferText,
-  withBaseKey,
   withoutLeftOut,
-  withoutOlderAway,
-  WRITTEN_AWAY,
-  type DraftBase,
-} from "./authoring-draft.js";
+} from "./left-out.js";
 import {
   CODES_REJECTED,
   META_KEY,

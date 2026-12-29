@@ -43,7 +43,8 @@ import { stationBlocks } from "./test-support/station-content.js";
 import { isAnyOf } from "@reduxjs/toolkit";
 import fc from "fast-check";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { leftOutLine, objectContentKey } from "./authoring-draft.js";
+import { objectContentKey } from "./authoring-draft.js";
+import { leftOutLine } from "./left-out.js";
 import {
   buildObjectPoints,
   projectViewPoint,

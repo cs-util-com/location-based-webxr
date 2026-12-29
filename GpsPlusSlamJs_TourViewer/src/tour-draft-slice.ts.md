@@ -43,7 +43,7 @@ rules, whichever page asks it.
     edits (`draft-edit-gate.ts` dispatches it). A first waiting edit
     shows a put-off offer again.
   - `keptCounted({ kept })` - what the draft keeps without offering it over this
-    file, `{ kind, count }` each (`authoring-draft.ts` `leftOutCounts`): after
+    file, `{ kind, count }` each (`left-out.ts` `leftOutCounts`): after
     the read, and once an item of it was changed here. How far a deletion of a
     kind is stays.
   - `keptDeleteStarted({ generation, kind })` / `keptDeleteEnded({ generation,

@@ -44,8 +44,6 @@ import {
   restoredText,
   restoreOfferText,
   draftLeftOut,
-  leftOutLine,
-  LEFT_OUT_KINDS,
   type AuthoringDraft,
   type DraftBase,
   DRAFT_BASE_MAX_KEYS,
@@ -781,22 +779,6 @@ describe("draftLeftOut", () => {
     const draft = { ...draftOf([third]), bases: base([second], []) };
     expect(draftLeftOut(draft, null)).toEqual(NONE);
   });
-});
-
-describe("what a page says about changes it keeps without an offer", () => {
-  // Why: a creator who reads "replaced" or "could not be read" takes the work
-  // for lost. Each line says why it does not show and when it comes back.
-  it.each(LEFT_OUT_KINDS)(
-    "%s: says that it comes back, for one and more",
-    (kind) => {
-      expect(leftOutLine(kind, 1)).toMatch(
-        /^1 (item|station) .* comes back with the file/,
-      );
-      expect(leftOutLine(kind, 3)).toMatch(
-        /^3 (item|station)s .* come back with the file/,
-      );
-    },
-  );
 });
 
 describe("the editor's uses of the shared rules", () => {

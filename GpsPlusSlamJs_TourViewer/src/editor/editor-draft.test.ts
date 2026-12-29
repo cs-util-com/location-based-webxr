@@ -44,11 +44,8 @@ import {
 } from "../test-support/memory-draft-stores.js";
 import { settle } from "../test-support/settle.js";
 import { captionOf, stationIdOf, tourOf } from "../test-support/tour-of.js";
-import {
-  hostedObjects,
-  leftOutLine,
-  manifestAsRead,
-} from "../authoring-draft.js";
+import { hostedObjects, manifestAsRead } from "../authoring-draft.js";
+import { leftOutLine } from "../left-out.js";
 import { restoreWithSettings } from "../settings-record-offer.js";
 import {
   followDocument,

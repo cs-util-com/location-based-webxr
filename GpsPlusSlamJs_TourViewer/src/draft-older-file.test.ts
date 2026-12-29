@@ -43,7 +43,7 @@ import {
   type MemoryDraftStores,
 } from "./test-support/memory-draft-stores.js";
 import { META_KEY } from "./draft-persistence.js";
-import { leftOutLine } from "./authoring-draft.js";
+import { leftOutLine } from "./left-out.js";
 import { openTourFile } from "./tour-session.js";
 import { storyOf } from "./test-support/station-content.js";
 import { captionOf, tourOf } from "./test-support/tour-of.js";

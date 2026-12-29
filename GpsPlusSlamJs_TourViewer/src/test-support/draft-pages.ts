@@ -23,11 +23,8 @@ import {
 import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
-import {
-  type LeftOutKind,
-  manifestAsRead,
-  objectContentKey,
-} from "../authoring-draft.js";
+import { manifestAsRead, objectContentKey } from "../authoring-draft.js";
+import type { LeftOutKind } from "../left-out.js";
 import { DRAFT_EDIT_MAKE_AGAIN } from "../draft-edit-gate.js";
 import {
   createDraftOffer,

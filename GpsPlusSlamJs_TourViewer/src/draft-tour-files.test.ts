@@ -19,7 +19,7 @@ import {
   manifestNow,
   tourDocumentActions,
 } from "./tour-document.js";
-import { leftOutLine } from "./authoring-draft.js";
+import { leftOutLine } from "./left-out.js";
 import {
   FILE_KINDS,
   flush,

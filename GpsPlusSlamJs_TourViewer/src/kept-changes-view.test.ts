@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { leftOutLine } from "./authoring-draft.js";
+import { leftOutLine } from "./left-out.js";
 import {
   type DeletableKind,
   KEPT_NOT_DELETED,

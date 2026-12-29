@@ -78,6 +78,12 @@ import {
   draftObjectsNotYetHosted,
   hostedObjects,
   manifestAsRead,
+  restoreOfferText,
+  withBaseKey,
+  WRITTEN_AWAY,
+  type DraftBase,
+} from "../authoring-draft.js";
+import {
   type LeftOut,
   type LeftOutCount,
   leftOutCounts,
@@ -85,11 +91,7 @@ import {
   type LeftOutKind,
   NOTHING_LEFT_OUT,
   withoutLeftOut,
-  restoreOfferText,
-  withBaseKey,
-  WRITTEN_AWAY,
-  type DraftBase,
-} from "../authoring-draft.js";
+} from "../left-out.js";
 import type { DraftObjectWrites } from "../draft-actions.js";
 import {
   META_KEY,

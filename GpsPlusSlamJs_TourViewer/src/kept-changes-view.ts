@@ -8,7 +8,7 @@
  */
 import type { UnknownAction } from "@reduxjs/toolkit";
 
-import { leftOutLine, type LeftOutKind } from "./authoring-draft.js";
+import { leftOutLine, type LeftOutKind } from "./left-out.js";
 import { DRAFT_DELETING } from "./draft-edit-gate.js";
 import {
   type KeptChanges,

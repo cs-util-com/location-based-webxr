@@ -21,7 +21,7 @@ import fc from "fast-check";
 import type { TourAsset } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { expect, it } from "vitest";
 
-import { leftOutLine } from "./authoring-draft.js";
+import { leftOutLine } from "./left-out.js";
 import { documentObjects } from "./tour-document.js";
 import {
   CAST,

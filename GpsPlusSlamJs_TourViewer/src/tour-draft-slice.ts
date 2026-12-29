@@ -17,7 +17,7 @@
  */
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import type { LeftOutCount, LeftOutKind } from "./authoring-draft.js";
+import type { LeftOutCount, LeftOutKind } from "./left-out.js";
 import { tourDocumentActions } from "./tour-document.js";
 
 /**

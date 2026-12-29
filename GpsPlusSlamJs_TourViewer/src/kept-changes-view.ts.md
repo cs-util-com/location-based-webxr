@@ -3,7 +3,7 @@
 ## Purpose
 
 The lines about what the saved draft keeps without offering it over the opened
-file (`authoring-draft.ts` `LeftOut`), each with a button that deletes the
+file (`left-out.ts`), each with a button that deletes the
 changes of that line and nothing else. One view for the creator's page (step 5,
 above the draft's offer) and the desktop editor (one toast that stays).
 

@@ -12,7 +12,8 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { leftOutLine, manifestAsRead } from "./authoring-draft.js";
+import { manifestAsRead } from "./authoring-draft.js";
+import { leftOutLine } from "./left-out.js";
 import type * as finishRebuild from "./finish-rebuild.js";
 import {
   type DraftPage,
