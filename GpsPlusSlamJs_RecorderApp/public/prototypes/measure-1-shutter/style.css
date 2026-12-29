@@ -1,0 +1,609 @@
+:root {
+  --accent: #ffa62b;
+  --ink: #0c0e11;
+  --glass: rgb(12 14 17 / 0.76);
+  --thin: rgb(255 255 255 / 0.32);
+  --top: max(12px, env(safe-area-inset-top));
+  --bottom: max(14px, env(safe-area-inset-bottom));
+  --side: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--ink);
+}
+#overlay {
+  position: fixed;
+  inset: 0;
+  color: #fff;
+  font:
+    16px/1.35 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  /* The picture below takes every touch that no control wants. */
+  pointer-events: none;
+  user-select: none;
+}
+#overlay :is(button, #card, #start) {
+  pointer-events: auto;
+}
+[hidden] {
+  display: none !important;
+}
+svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+#shutter:focus-visible {
+  outline: none;
+}
+#shutter:focus-visible .disc {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* ------------------------------------------------ the sight in the middle */
+
+#sight,
+.arrow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+#sight {
+  width: 160px;
+  height: 160px;
+  margin: -80px;
+  overflow: visible;
+}
+#sight :is(path, circle) {
+  stroke-linecap: butt;
+}
+.cross-shade {
+  stroke: rgb(0 0 0 / 0.6);
+  stroke-width: 4.5;
+}
+.cross {
+  stroke: #fff;
+  stroke-width: 1.8;
+}
+.dot-shade {
+  fill: rgb(0 0 0 / 0.6);
+  stroke: none;
+}
+.dot {
+  fill: #fff;
+  stroke: none;
+}
+#ring {
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+[data-aiming] #ring {
+  opacity: 1;
+}
+.ring-shade {
+  stroke: rgb(12 14 17 / 0.55);
+  stroke-width: 9;
+}
+.ring-track {
+  stroke: rgb(255 255 255 / 0.5);
+  stroke-width: 1.2;
+}
+.ring-live,
+.ring-locked {
+  transform: rotate(-90deg);
+  stroke-dasharray: var(--part, 0) 2;
+  transition: stroke-dasharray 0.2s ease-out;
+}
+.ring-live {
+  stroke: #fff;
+  stroke-width: 3;
+}
+.ring-locked {
+  stroke: var(--accent);
+  stroke-width: 5;
+}
+[data-full] .ring-locked {
+  stroke-width: 7;
+}
+#ripple {
+  stroke: var(--accent);
+  stroke-width: 5;
+  opacity: 0;
+}
+
+.arrow {
+  width: 40px;
+  height: 48px;
+  margin-top: -24px;
+  opacity: 0;
+}
+.arrow.left {
+  margin-left: -118px;
+}
+.arrow.right {
+  margin-left: 78px;
+}
+.arrow path:first-child {
+  stroke: rgb(12 14 17 / 0.75);
+  stroke-width: 9;
+}
+.arrow path:last-child {
+  stroke: var(--accent);
+  stroke-width: 4.5;
+}
+:is([data-side='left'], [data-side='both']) .arrow.left,
+:is([data-side='right'], [data-side='both']) .arrow.right {
+  opacity: 1;
+  animation: go-aside 1.1s ease-in-out infinite;
+}
+.arrow.left {
+  --way: -9px;
+}
+.arrow.right {
+  --way: 9px;
+}
+@keyframes go-aside {
+  50% {
+    transform: translateX(var(--way));
+  }
+}
+
+#guide {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 74px);
+  width: max-content;
+  max-width: min(330px, calc(100% - 24px));
+  padding: 8px 16px 9px;
+  border-radius: 16px;
+  background: var(--glass);
+  text-align: center;
+  text-wrap: balance;
+  transform: translateX(-50%);
+}
+#text {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+#detail {
+  display: block;
+  color: #d5dae0;
+  font-size: 15px;
+}
+#detail:empty {
+  display: none;
+}
+[data-card] :is(#guide, #ring, .arrow, #controls) {
+  visibility: hidden;
+}
+
+/* ---------------------------------------------------------- the controls */
+
+.scrim {
+  position: absolute;
+  inset: auto 0 0;
+  height: 190px;
+  background: linear-gradient(transparent, rgb(12 14 17 / 0.62) 70%);
+}
+#controls {
+  position: absolute;
+  inset: auto var(--side) var(--bottom);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  max-width: 440px;
+  margin: auto;
+}
+.quiet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--thin);
+  border-radius: 24px;
+  background: var(--glass);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.15;
+}
+.quiet svg {
+  width: 20px;
+  height: 20px;
+}
+/* Beside the shutter, level with its disc and not with its label. */
+#controls .quiet {
+  justify-self: center;
+  max-width: 100%;
+  margin-bottom: 24px;
+  padding: 0 12px;
+}
+#controls .is-off {
+  visibility: hidden;
+}
+#shutter {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  grid-column: 2;
+  padding: 0;
+}
+#undo {
+  grid-column: 1;
+}
+#shutter-label {
+  font-size: 15px;
+  font-weight: 600;
+  text-shadow: 0 1px 3px #000;
+  white-space: nowrap;
+}
+.disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: rgb(12 14 17 / 0.35);
+  transition: transform 0.12s;
+}
+.disc::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: #fff;
+  transition:
+    transform 0.25s,
+    background-color 0.25s,
+    opacity 0.25s;
+}
+.disc svg {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  color: var(--ink);
+  stroke-width: 2.4;
+  opacity: 0;
+  transform: scale(0.5);
+  transition:
+    transform 0.25s,
+    opacity 0.2s;
+}
+#shutter:active .disc,
+#shutter[data-busy] .disc {
+  transform: scale(0.92);
+}
+#shutter[data-busy] .disc::before {
+  transform: scale(0.8);
+}
+#shutter[data-kind='wait'] .disc::before {
+  opacity: 0.55;
+  transform: scale(0.42);
+}
+#shutter[data-kind='off'] {
+  opacity: 0.45;
+}
+#shutter:is([data-kind='accept'], [data-kind='close'], [data-kind='done'])
+  .disc::before,
+#shutter[data-hot] .disc::before {
+  background: var(--accent);
+}
+#shutter:is([data-kind='accept'], [data-kind='done']) .icon-accept,
+#shutter[data-kind='close'] .icon-close,
+#shutter[data-kind='undo'] .icon-undo {
+  opacity: 1;
+  transform: none;
+}
+
+.round {
+  position: absolute;
+  top: var(--top);
+  right: var(--side);
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--glass);
+}
+.round svg {
+  width: 22px;
+  height: 22px;
+}
+#walk-help {
+  position: absolute;
+  top: var(--top);
+  left: var(--side);
+  max-width: calc(100% - 2 * var(--side) - 60px);
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--glass);
+  font-size: 14px;
+}
+
+/* -------------------------------------------------------------- the card */
+
+#card {
+  position: absolute;
+  inset: auto var(--side) var(--bottom);
+  max-width: 420px;
+  margin: auto;
+  padding: 18px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 24px;
+  background: rgb(12 14 17 / 0.93);
+  animation: rise 0.22s ease-out;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+#card h2 {
+  padding-right: 44px;
+  font-size: 18px;
+  font-weight: 600;
+}
+#card .round {
+  top: 7px;
+  right: 7px;
+  background: none;
+}
+#card .value {
+  font-size: 38px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+#card .note {
+  margin-top: 4px;
+  color: #c4cad1;
+  font-size: 15px;
+}
+#card dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin-top: 10px;
+}
+#card :is(dt, dd) {
+  padding: 8px 0;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+}
+#card dt {
+  color: #c4cad1;
+}
+#card dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#card .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+#card .row button {
+  flex: 1 1 40%;
+}
+#card .main,
+#go {
+  min-height: 52px;
+  padding: 0 20px;
+  border-radius: 26px;
+  background: var(--accent);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 650;
+}
+#card .row .main {
+  flex-basis: 100%;
+}
+#card .quiet {
+  background: none;
+}
+
+/* ------------------------------------------------------------- the start */
+
+#start {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--top) 28px var(--bottom);
+  background: rgb(12 14 17 / 0.86);
+  text-align: center;
+}
+#idea {
+  width: 240px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.sight-line {
+  stroke: #fff;
+  stroke-width: 1.2;
+  opacity: 0.55;
+}
+.walk {
+  stroke: #fff;
+  stroke-width: 1.2;
+  stroke-dasharray: 2 7;
+  opacity: 0.7;
+}
+.phone {
+  fill: var(--ink);
+  offset-path: path('M30 122q90 26 180 0');
+  offset-rotate: 0deg;
+  animation: stroll 6s ease-in-out infinite alternate;
+}
+.phone circle {
+  fill: var(--accent);
+  stroke: none;
+}
+@keyframes stroll {
+  0%,
+  12% {
+    offset-distance: 0%;
+  }
+  44%,
+  56% {
+    offset-distance: 50%;
+  }
+  88%,
+  100% {
+    offset-distance: 100%;
+  }
+}
+.spot {
+  fill: var(--accent);
+  stroke: none;
+}
+.spot-ring {
+  stroke: var(--accent);
+}
+#start h1 {
+  margin-top: 26px;
+  font-size: 34px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+}
+#intro {
+  max-width: 19em;
+  margin: 6px 0 26px;
+  color: #d5dae0;
+  font-size: 17px;
+  text-wrap: balance;
+}
+#go {
+  min-width: 220px;
+}
+#go:disabled {
+  opacity: 0.6;
+}
+#problem:not(:empty) {
+  max-width: 22em;
+  margin-top: 14px;
+}
+.link {
+  min-height: 48px;
+  margin-top: 10px;
+  padding: 0 16px;
+  color: #d5dae0;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* On its side the phone has its shutter under the right thumb. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .scrim {
+    inset: 0 0 0 auto;
+    width: 230px;
+    height: auto;
+    background: linear-gradient(90deg, transparent, rgb(12 14 17 / 0.42));
+  }
+  #controls {
+    inset: 0 var(--side) 0 auto;
+    grid-template: 48px auto 48px / 140px;
+    align-content: center;
+    gap: 14px;
+  }
+  #controls > * {
+    grid-column: 1;
+    margin: 0;
+  }
+  #controls .quiet {
+    margin: 0;
+  }
+  #extra {
+    grid-row: 1;
+  }
+  #shutter {
+    grid-row: 2;
+  }
+  #undo {
+    grid-row: 3;
+  }
+  #leave {
+    right: auto;
+    left: var(--side);
+  }
+  #walk-help {
+    left: calc(var(--side) + 60px);
+  }
+  #card {
+    inset: 50% var(--side) auto auto;
+    width: min(330px, 44%);
+    max-height: calc(100% - 16px);
+    margin: 0;
+    padding: 14px 16px;
+    overflow: auto;
+    transform: translateY(-50%);
+    animation: none;
+  }
+  #card :is(dt, dd) {
+    padding: 5px 0;
+  }
+  #start {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 340px);
+    gap: 0 48px;
+    align-content: center;
+    justify-items: start;
+    text-align: left;
+  }
+  #idea {
+    grid-row: 1 / 7;
+    align-self: center;
+  }
+  #start h1 {
+    margin: 0;
+  }
+  #intro {
+    margin-bottom: 18px;
+  }
+  .link {
+    margin-left: -16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
