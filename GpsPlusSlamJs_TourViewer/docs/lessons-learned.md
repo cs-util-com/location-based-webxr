@@ -333,8 +333,9 @@ add after a surprise.
 
 ## What an opened file lacks proves nothing about the draft
 
-- Twelve of thirteen kinds of change were deleted by opening an older file of
-  the tour once, on both pages. The draft dropped what the opened file already
+- Of thirteen kinds of change, opening an older file of the tour once deleted
+  nine on the phone and ten in the desktop editor. The others went with the next
+  change made there, or with "Delete it" about something else. The draft dropped what the opened file already
   had, or lacked although it was seen before, and an older file looks like
   that: a deletion of an item that came later reads as done, a text taken back
   to the old one as saved, a moved station that is not there as no change.
