@@ -30,9 +30,9 @@ the globe's tiles.
     with the next call.
   - `clear()`: no city is drawn any more (a failed refresh, every layer off):
     the haze is off until the next `setCity`.
-  - `follow({ heightM, light, atMs })`: once a frame, before the draw: the share by
-    the camera's height, and for a look the light on the ground and the time of its
-    drift (`still` or no time: it stands).
+  - `follow({ heightM, light })`: once a frame, before the draw: the share by
+    the camera's height, and for a look the light on the ground.
+  - `drift(atMs)`: the time of a shown frame, for the fog; nothing with `still`.
   - `matchGlobe({ nearFromWorld, lift, exposureRatio, height })`: once a globe
     frame, after `follow`: the matrix from the globe's world into the demo's scene,
     what makes a look equally bright in both scenes, and the drawn land's heights
@@ -56,5 +56,5 @@ the globe's tiles.
 `city-surroundings.test.ts`: the key; the share by height; off until a cell is
 there and on by the strength; off after a clear and back with the city; a cell on the
 antimeridian; a failed edge, tried again; one map for both scenes; a part that is no cell;
-one light in both scenes; the land macro on the ground and on a tile, once per tile. The shaders compile
+one light in both scenes; the drift, and none with `still`; the land macro on the ground and on a tile, once per tile. The shaders compile
 only in a browser: open the page with `cityhaze=1`.

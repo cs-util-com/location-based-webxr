@@ -79,8 +79,6 @@ interface SurroundingsFrame {
   readonly heightM: number;
   /** The light of now, for a look: read only then. */
   readonly light: () => SurroundingsLight;
-  /** The time, ms, for the fog's drift; undefined: it stands still. */
-  readonly atMs?: number | undefined;
 }
 
 /** The city's light, scene-linear, in the city's exposure. */
@@ -114,6 +112,8 @@ export interface CitySurroundings {
   /** No city is drawn any more: it is off until the next one. */
   clear(): void;
   follow(frame: SurroundingsFrame): void;
+  /** Moves the fog on to a shown frame's time, ms; it asks for no frame. */
+  drift(atMs: number): void;
   /** Once a globe frame, after `follow`. */
   matchGlobe(globe: SurroundingsGlobe): void;
   /** Patches the ground's lit material, for good; before the haze does. */
@@ -239,7 +239,7 @@ export function createCitySurroundings(
       drawn = [];
       hasCity = false;
     },
-    follow({ heightM, light, atMs }) {
+    follow({ heightM, light }) {
       const seen = hasCity ? surroundingsShareAt(heightM) : 0;
       const densityPerM = air.densityPerM * strength * seen;
       for (const layer of [near, globe]) {
@@ -248,7 +248,9 @@ export function createCitySurroundings(
       if (look === undefined || densityPerM === 0) return;
       const { level, sun, sunUp } = light();
       nearLight.copy(hazeLight(level, sun, sunUp, cityLight));
-      if (atMs !== undefined && !still) time.value = atMs / 1000;
+    },
+    drift(atMs) {
+      if (!still) time.value = atMs / 1000;
     },
     matchGlobe({ nearFromWorld, lift, exposureRatio, height }) {
       nearLight.copy(cityLight).multiply(lift);

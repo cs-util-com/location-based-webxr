@@ -226,4 +226,14 @@ describe("createCitySurroundings", () => {
     expect(numbered.globe.look).toBeUndefined();
     numbered.dispose();
   });
+
+  // WHY: a visitor who asked for less motion must not get drifting fog.
+  it("drifts with the frame's time, and stands for less motion", () => {
+    for (const still of [false, true]) {
+      const made = createCitySurroundings({ haze: "c" }, { still });
+      made.drift(5000);
+      expect(made.near.look?.uniforms["hazeTime"]?.value).toBe(still ? 0 : 5);
+      made.dispose();
+    }
+  });
 });

@@ -1967,15 +1967,11 @@ export class BuildingView {
     };
   }
 
-  /**
-   * Before every render: the haze and the sky light on buildings. `atMs` is
-   * the time of a frame that is shown.
-   */
-  private prepareFrame(atMs?: number): void {
+  /** Before every render: the haze and the sky light on buildings. */
+  private prepareFrame(): void {
     this.surroundings?.follow({
       heightM: this.camera.position.y,
       light: () => this.surroundingsLight(),
-      atMs,
     });
     this.world?.prepareCity();
     this.nightBase?.setHeight(this.camera.position.y);
@@ -2298,9 +2294,10 @@ export class BuildingView {
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
+    this.surroundings?.drift(atMs);
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
-    this.prepareFrame(atMs);
+    this.prepareFrame();
     // The shadow maps this frame renders (the rule sets `needsUpdate` only
     // for a sun step, a caster change, a re-centre or a zoom step).
     const target = this.controls.target;
