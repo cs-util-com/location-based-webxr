@@ -574,6 +574,19 @@ function savesOf(value: unknown): readonly string[] | undefined {
   return ids.length === 0 ? undefined : ids;
 }
 
+/** What only a creator's draft reads: the tour's id and its saves, each
+ *  present only when set. */
+function draftFieldsOf(
+  data: Record<string, unknown>
+): Pick<TourManifest, 'tourId' | 'saves'> {
+  const tourId = tourIdOf(data.tourId);
+  const saves = savesOf(data.saves);
+  return {
+    ...(tourId === undefined ? {} : { tourId }),
+    ...(saves === undefined ? {} : { saves }),
+  };
+}
+
 /** The title and the tour details, each present only when set. */
 function titleAndDetailsOf(
   data: Record<string, unknown>,
@@ -633,19 +646,16 @@ export function parseTourManifest(
       : { onDropped: options.onDropped }),
   });
   const needsNoGps = needsNoGpsOf(data.needsNoGps, lenient);
-  const tourId = tourIdOf(data.tourId);
-  const saves = savesOf(data.saves);
   return {
     version: TOUR_MANIFEST_VERSION,
     minor,
-    ...(tourId === undefined ? {} : { tourId }),
+    ...draftFieldsOf(data),
     ...titleAndDetailsOf(data, assets, options),
     order: orderOf(data.order, lenient),
     assets,
     ...(characters.length === 0 ? {} : { characters }),
     stations,
     ...(needsNoGps === undefined ? {} : { needsNoGps }),
-    ...(saves === undefined ? {} : { saves }),
   };
 }
 
