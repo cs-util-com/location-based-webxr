@@ -54,7 +54,7 @@ mitreLimit, rankStepM }` (`CityRoadOptions`, see `city.ts.md`), which passes
   `GpsPlusSlamJs_OsmDemo/src/worker/mesh-decomposability-evidence.test.ts`
   (roads back among the builders that can run over a delta, on real fixtures).
 - **Width comes from LANES, not from the highway class.** Precedence: `width`
-  tag → `lanes` × lane width → the class's default lanes × lane width. The oracle is
+  tag, where such a way can be that wide (`mapped-width.ts`) → `lanes` × lane width → the class's default lanes × lane width. The oracle is
   `streets-gl`.
   A flat per-class table cannot tell a two-lane primary from a six-lane one, and
   `lanes` is well-mapped on exactly the classes where width varies most.
@@ -435,7 +435,7 @@ const merged = mergeMeshes(ribbons.map((r) => r.mesh));
 ## Tests
 
 - `roads.test.ts`
-  - **`roadWidthM`** - the width tag wins (including `7 m`); lanes-derived width;
+  - **`roadWidthM`** - the width tag wins (including `7 m`) unless no such way is that wide; lanes-derived width;
     the single-lane 4 m rule; per-class defaults; `service` at 4 m; flat path
     widths; an unknown class gets a finite documented default; a malformed
     `lanes` is ignored.

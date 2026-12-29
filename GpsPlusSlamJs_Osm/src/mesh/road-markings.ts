@@ -14,7 +14,7 @@
 
 import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { featureKey, type OsmFeatureKey } from "../model/osm-feature.js";
-import { parseLengthMetres } from "./building-heights.js";
+import { mappedWidthM } from "./mapped-width.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
 import { isRoad, roadMarkingLiftM, roadRank, roadWidthM } from "./roads.js";
@@ -101,9 +101,7 @@ export function zebraCrossings(
   const out: ZebraCrossing[] = [];
   const striped = new PointIndex();
   for (const crossing of crossingWays) {
-    const lengthM =
-      positive(parseLengthMetres(crossing.tags["width"])) ??
-      ZEBRA_PARAMS.lengthM;
+    const lengthM = mappedWidthM(crossing.tags, "path") ?? ZEBRA_PARAMS.lengthM;
     const stripes = stripesAlong(crossing.points, lengthM, pitchM);
     if (stripes.length === 0) continue;
     out.push({ feature: crossing.key, stripes });
@@ -199,10 +197,6 @@ function streetWayOf(
   }
   if (points.length < 2) return undefined;
   return { key: featureKey(feature), tags: feature.tags, points };
-}
-
-function positive(value: number | undefined): number | undefined {
-  return value !== undefined && value > 0 ? value : undefined;
 }
 
 function validPitch(pitchM: number | undefined): number {

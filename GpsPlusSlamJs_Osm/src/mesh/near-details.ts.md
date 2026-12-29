@@ -17,7 +17,6 @@ all of them in one call.
   reach in units of `REACH_UNIT_M`), `indices` sorted by block, and `blocks`,
   `NEAR_BLOCK_FIELDS` numbers each: a sphere, the reach, the first index and the
   number of indices.
-- `WIDEST_DETAIL_M` (100): stairs and jetties mapped wider are left out.
 - `shade(rgb, factor)`: a colour made darker or lighter.
 
 ## Invariants & assumptions

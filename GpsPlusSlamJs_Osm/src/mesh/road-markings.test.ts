@@ -108,6 +108,14 @@ describe("stripes along a crossing way", () => {
     ]);
     expect(stripes).toHaveLength(7);
     for (const s of stripes) expect(s.lengthM).toBe(4.5);
+    // Why this matters: a slip of the keyboard would stripe the whole street.
+    const [slip] = stripesOf([
+      way({ ...ZEBRA_WAY, crossing: "zebra", width: "4500" }, [
+        [0, 0],
+        [7, 0],
+      ]),
+    ]);
+    expect(slip!.lengthM).toBe(ZEBRA_PARAMS.lengthM);
   });
 
   it("draws nothing on a crossing shorter than one pitch", () => {

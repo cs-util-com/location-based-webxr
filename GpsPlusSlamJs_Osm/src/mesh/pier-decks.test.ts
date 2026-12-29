@@ -113,9 +113,10 @@ describe("addPierDecks", () => {
 
   // Why this test matters: a mistyped width laid a deck of kilometres over the
   // city beside it.
-  it("leaves out a line of an impossible width", () => {
-    expect(decks([line({ width: "5000" })]).triangles).toEqual([]);
-    expect(decks([line({ width: "101" })]).drawn).toBe(0);
-    expect(decks([line({ width: "20" })]).drawn).toBe(1);
+  it("gives a line of an impossible width the usual one", () => {
+    const usual = decks([line()]).areaM2;
+    expect(decks([line({ width: "5000" })]).areaM2).toBe(usual);
+    expect(decks([line({ width: "101" })]).areaM2).toBe(usual);
+    expect(decks([line({ width: "20" })]).areaM2).toBeGreaterThan(5 * usual);
   });
 });

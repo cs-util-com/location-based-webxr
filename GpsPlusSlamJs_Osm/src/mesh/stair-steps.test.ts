@@ -139,17 +139,22 @@ describe("addStairSteps", () => {
   });
 
   // Why this test matters: one mistyped width filled the memory, and then all
-  // details of the place were missing.
-  it("leaves out stairs of an impossible width", () => {
-    const flights = (width: string) =>
-      addStairSteps(new NearDetailBuilder(), [flight({ width })], {
+  // details of the place were missing. Such stairs are as wide as their path.
+  it("gives stairs of an impossible width the usual one", () => {
+    const xsOf = (tags: Record<string, string>) => {
+      const out = new NearDetailBuilder();
+      addStairSteps(out, [flight(tags)], {
         frame: FRAME,
         box: BOX,
         roadLiftM: LIFT_M,
         colourOf: () => RGB,
       });
-    expect(flights("1000000")).toBe(0);
-    expect(flights("101")).toBe(0);
-    expect(flights("60")).toBe(1);
+      return [...out.build().positions];
+    };
+    const usual = xsOf({});
+    expect(usual.length).toBeGreaterThan(0);
+    expect(xsOf({ width: "1000000" })).toEqual(usual);
+    expect(xsOf({ width: "101" })).toEqual(usual);
+    expect(xsOf({ width: "60" })).not.toEqual(usual);
   });
 });

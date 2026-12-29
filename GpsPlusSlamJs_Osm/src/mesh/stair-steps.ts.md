@@ -22,8 +22,8 @@ Steps on every mapped flight of stairs near the camera, a few stripes farther ou
   12 m apart, so a short flight can lie on a plane.
 - Round a bend the steps fan out over the path's width.
 - Steps are seen up to 120 m, the stripes on the path below them up to 320 m.
-- A moving stair (`conveying`) gets none, nor does one mapped wider than 100 m: the
-  index of its path would fill the memory.
+- A moving stair (`conveying`) gets none. One mapped wider than 100 m is as
+  wide as its path is drawn, 2 m (`mapped-width.ts`).
 
 ## Tests
 

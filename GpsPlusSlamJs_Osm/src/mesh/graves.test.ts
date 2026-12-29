@@ -74,6 +74,16 @@ describe("buildGraves", () => {
     expect(wet.length).toBeGreaterThan(300);
   });
 
+  // Why this test matters: a path whose width is a slip of the keyboard kept
+  // every stone of the cemetery away.
+  it("does not believe a path as wide as the cemetery", () => {
+    const slip = wayOf(2, { highway: "footway", width: "3000" }, [
+      [-60, 0],
+      [60, 0],
+    ]);
+    expect(graves([yard(), slip]).built).toEqual(graves([yard(), path]).built);
+  });
+
   // Why this test matters: no cemetery, no stone; a grave under the ground or
   // a single mapped tomb in a park must not start a field of them.
   it("draws none without a cemetery", () => {
@@ -135,7 +145,7 @@ describe("buildGraves", () => {
       [1000.7, 0],
       [-611.3, 803.9],
     ] as const) {
-      const there = from(east, north, features.toReversed());
+      const there = from(east, north, [...features].reverse());
       expect(there.map(({ look }) => look)).toEqual(
         here.map(({ look }) => look),
       );
