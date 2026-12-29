@@ -184,6 +184,7 @@ uniform float baseLandMix;
 uniform float baseSeaMix;
 uniform float basePicture;
 uniform vec3 baseGain;
+uniform vec3 baseLift;
 uniform float basePaint;
 uniform float baseEdgeM;
 uniform vec3 baseFlatLight;
@@ -239,7 +240,7 @@ const BARE_VERTEX = `
 vGroundBaseY = ( modelMatrix * vec4( position.xy, groundTop, 1.0 ) ).y;`;
 
 const BARE = `
-diffuseColor.rgb = groundBaseHere( 0.0 );`;
+diffuseColor.rgb = groundBaseHere( 0.0 ) * baseLift;`;
 
 const LIT = `
 if ( baseOn > 0.0 ) {
@@ -251,7 +252,7 @@ if ( baseOn > 0.0 ) {
 #else
   vec3 base = groundBaseHere( 0.0 );
 #endif
-  diffuseColor.rgb = base;
+  diffuseColor.rgb = base * baseLift;
 }`;
 
 /** The ground's own edge: there the houses leave first. */
@@ -261,6 +262,7 @@ if ( baseOn > 0.0 ) {
   float inside = smoothstep( 0.0, max( 0.01, baseEdgeM - ${WORLD_GROUND.edgeNearM.toFixed(1)} ), min( fromEdge.x, fromEdge.y ) );
   float own = basePaint * inside;
   if ( own < 1.0 ) diffuseColor.rgb = mix( groundBaseHere( 0.0 ), diffuseColor.rgb, own );
+  diffuseColor.rgb *= baseLift;
 }`;
 
 /** The ramp has no light of its own: the base takes the flat ground's. */
@@ -268,7 +270,7 @@ const RAMP = `
 if ( baseOn > 0.0 ) {
   vec2 fromEdge = baseSquare.zz - abs( vGroundBaseXZ - baseSquare.xy );
   float inside = smoothstep( 0.0, max( 0.01, baseEdgeM - ${WORLD_GROUND.edgeNearM.toFixed(1)} ), min( fromEdge.x, fromEdge.y ) );
-  diffuseColor.rgb = mix( groundBaseHere( 0.0 ) * baseFlatLight, diffuseColor.rgb, basePaint * inside );
+  diffuseColor.rgb = mix( groundBaseHere( 0.0 ) * baseLift * baseFlatLight, diffuseColor.rgb, basePaint * inside );
 }`;
 
 /** One texel without a picture. */
@@ -314,6 +316,11 @@ function flatGroundLight(
   }
 }
 
+/** The city's own part of a light ratio, by how far the camera is out. */
+function liftOf(ratio: number, share: number): number {
+  return Math.max(1, ratio / WORLD_GROUND.gainMax) ** share;
+}
+
 /**
  * Patches the ground's materials for good; call it before the first land-use
  * tint is applied, since the tint's removal restores the hook it found. A
@@ -331,8 +338,11 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
   const near = new THREE.Vector3();
   const sea = new THREE.Vector3();
   const gain = new THREE.Vector3(1, 1, 1);
+  /** What of the globe's light the gain does not hold, on the city's side. */
+  const lift = new THREE.Vector3(1, 1, 1);
+  let liftShare = 0;
   const own = new THREE.Vector3();
-  const { gainMin, gainMax } = WORLD_GROUND;
+  const { gainMin, ratioMax } = WORLD_GROUND;
   const uniforms = {
     baseOn: { value: 0 },
     baseNear: { value: near },
@@ -344,6 +354,7 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     baseSeaMix: { value: 0 },
     basePicture: { value: 0 },
     baseGain: { value: gain },
+    baseLift: { value: lift },
     basePaint: { value: 1 },
     baseEdgeM: { value: 0 },
     baseFlatLight: { value: new THREE.Vector3(1, 1, 1) },
@@ -410,7 +421,19 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
       flatGroundLight(scene, skyLight?.(), own);
       // Before the sky's first tables, and in a night without any light.
       own.addScalar(1e-6);
-      gain.copy(light).divide(own).clampScalar(gainMin, gainMax);
+      gain.copy(light).divide(own).clampScalar(0, ratioMax);
+      // Gain times lift is the whole ratio, so both sides show one colour.
+      lift.set(
+        liftOf(gain.x, liftShare),
+        liftOf(gain.y, liftShare),
+        liftOf(gain.z, liftShare),
+      );
+      gain.divide(lift);
+      gain.set(
+        Math.max(gain.x, gainMin),
+        Math.max(gain.y, gainMin),
+        Math.max(gain.z, gainMin),
+      );
     },
     litNeutral(into) {
       flatGroundLight(scene, skyLight?.(), into);
@@ -428,6 +451,8 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
       colour.setHex(water());
       sea.set(colour.r, colour.g, colour.b);
       const at = worldGroundAt(on ? distanceM : 0);
+      liftShare = at.lift;
+      if (!on) lift.set(1, 1, 1);
       // Also at street level: the wall at the edge has no switch.
       uniforms.baseLandMix.value = at.landMix;
       uniforms.baseSeaMix.value = at.seaMix;

@@ -15,6 +15,7 @@ import { CLOUD_COLUMN } from './cloud-column.js';
 import {
   CLOUD_SOFT_LIGHT,
   CLOUD_SOFT_LIGHT_GLSL,
+  cloudSoftFill,
   cloudSoftHollow,
   cloudSoftLit,
   cloudSoftScatter,
@@ -218,6 +219,22 @@ describe('CLOUD_SOFT_LIGHT_GLSL', () => {
     ]) {
       expect(CLOUD_SOFT_LIGHT_GLSL).toContain(line);
     }
+  });
+
+  // WHY: the fill is a least brightness, not more light: a sky that already
+  // gives it must stay as it is, and the clouds' shaded side a soft blue.
+  it('fills the sky up to a least luminance, in a soft blue', () => {
+    const lum = (c: readonly number[]) =>
+      0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+    expect(cloudSoftFill([1, 2, 3], 0)).toEqual([1, 2, 3]);
+    expect(cloudSoftFill([10, 20, 30], 15)).toEqual([10, 20, 30]);
+    const filled = cloudSoftFill([1, 1, 2], 28);
+    expect(lum(filled)).toBeCloseTo(28, 1);
+    expect(filled[2]).toBeGreaterThan(filled[0]);
+    expect(() => cloudSoftFill([1, 1, 1], -1)).toThrow(RangeError);
+    expect(CLOUD_SOFT_LIGHT_GLSL).toContain(
+      'sky + max(0.0, least - dot(sky, vec3(0.2126, 0.7152, 0.0722)))'
+    );
   });
 
   // WHY: a drawer brings its own column (flat or on a sphere); without the

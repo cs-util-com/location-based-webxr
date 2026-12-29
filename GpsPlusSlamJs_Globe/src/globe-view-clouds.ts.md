@@ -12,6 +12,10 @@
     `cloudShellShadow 0.5`, plus `cloudShellKm` (the cloud shell's height,
     3 km), `cloudShadow` (the shell's soft ground shadow, 0.6) and
     `cloudShellFlat`.
+  - `GlobeViewCloudsOptions.groundAmbient` (a function, asked each step): the
+    light the app's ground has beside the sun and its fill, a hemisphere
+    light's intensity. At a low sun the slab and the shell take it too, or the
+    clouds are darker than the land. Absent: 0.
   - `globeViewClouds(view, options?)`: a `CloudsFactory` for the air; it
     gets the air's ground sky and space pass and returns the clouds, or
     null where the ground sky cannot draw (its slab is the cloud volume).

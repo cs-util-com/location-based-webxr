@@ -42,6 +42,7 @@ import {
   setCloudSlabReach,
   setCloudSlabSceneDepth,
   setCloudSlabSoftLight,
+  setCloudSlabLowSun,
   setCloudSlabSteps,
   type CloudSlabMarchInput,
   type Vec3,
@@ -2022,6 +2023,36 @@ describe('the soft light on the slab', () => {
     setCloudSlabSoftLight(slab, true);
     expect(m.uniforms['atmSlabSoft']!.value).toBe(1);
     expect(m.version).toBe(version);
+  });
+
+  // WHY: a page that lights its ground at dusk by more than the real sky has
+  // its clouds dark over it. The fill is the page's to give, off by default,
+  // or the clouds over every street would change.
+  it('takes a low sun as uniforms, none by default', () => {
+    const slab = createCloudSlab({});
+    const m = slab.material as THREE.ShaderMaterial;
+    const { version } = m;
+    const low = m.uniforms['atmSlabLowSun']!.value as THREE.Vector2;
+    expect(low.toArray()).toEqual([0, 0]);
+    setCloudSlabLowSun(slab, { fill: 28, dip: 0.03 });
+    expect(low.toArray()).toEqual([28, 0.03]);
+    for (const bad of [
+      { fill: -1, dip: 0 },
+      { fill: Number.NaN, dip: 0 },
+      { fill: 0, dip: 2 },
+    ]) {
+      expect(() => setCloudSlabLowSun(slab, bad)).toThrow(RangeError);
+    }
+    expect(low.toArray()).toEqual([28, 0.03]);
+    setCloudSlabLowSun(slab, null);
+    expect(low.toArray()).toEqual([0, 0]);
+    expect(m.version).toBe(version);
+    for (const text of [
+      'atmSoftSunShare(atmSunDirection.y + atmSlabLowSun.y)',
+      '* ATM_CLOUD_SKY_AMBIENT, atmSlabLowSun.x);',
+    ]) {
+      expect(CLOUD_SLAB_FRAGMENT_GLSL).toContain(text);
+    }
   });
 
   // WHY: the tests above run the TypeScript twin; the shader's own entry

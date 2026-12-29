@@ -85,6 +85,7 @@ interface AirView {
     readonly surfaceUniforms: {
       readonly uSunEcef: { readonly value: THREE.Vector3 };
       readonly uNightGain: { value: number };
+      readonly uSunAir: { value: number };
     };
     /** The cloud shell, its height set here when no heavy clouds do. */
     readonly cloudShell: { setHeightM(heightM: number): void };
@@ -270,6 +271,7 @@ export function mountGlobeViewAir(
     atmoGround: 0,
     atmoSteps: defaultAtmosphereSteps(options.coarsePointer),
     atmoStrength: GLOBE_ATMOSPHERE.strength,
+    lowSunCalm: 1,
   };
   const air = createGlobeAir({
     ellipsoidRadii: [radius.x, radius.y, radius.z],
@@ -282,6 +284,9 @@ export function mountGlobeViewAir(
     haze,
   });
   air.setLook(params);
+  // The view's sun is white all the way down: the ground's shader takes the
+  // air off it, each pixel by its own sun.
+  view.globe.surfaceUniforms.uSunAir.value = 1;
   let stepped = false;
   let disposed = false;
   /** Drawn only between the first step and the dispose. */

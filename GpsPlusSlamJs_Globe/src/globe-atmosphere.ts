@@ -36,6 +36,8 @@ import {
   atmosphereLook,
   ellipsoidToModel,
 } from "./globe-atmosphere-frame.js";
+import { GLOBE_RIM_GLSL, RIM } from "./globe-rim.js";
+import { lowSunShare } from "./globe-sun-air.js";
 import { fullScreenPass } from "./globe-full-screen.js";
 import { SCENE_DEPTH_GLSL } from "./globe-scene-depth.js";
 
@@ -109,6 +111,10 @@ varying vec3 vDirection;
 // Chapman's grazing-incidence function and the compensation (the frame
 // module's chapman, grazingCompensation and lowestPointMu).
 ${CHAPMAN_GLSL}
+${GLOBE_RIM_GLSL}
+// The air's brightest channel before the tone curve, and how much it holds.
+uniform float uRimMost;
+uniform float uRimShare;
 
 // One step of the march. wR and wM weight the Rayleigh (with ozone) and
 // the Mie parts of the air: 1 / k times each one's grazing compensation.
@@ -197,9 +203,16 @@ void main() {
   // comes through: one grey value, the mean over R, G, B (a per-channel
   // veil needs the ground's own shader). Space behind keeps its stars.
   float through = mix( 1.0, dot( throughput, vec3( 1.0 / 3.0 ) ), groundness );
-  gl_FragColor = vec4( radiance * share * uRadiance, ( 1.0 - through ) * share );
+  vec3 air = radiance * uRadiance;
+  if ( uRimShare > 0.0 ) air = mix( air, globeRimColour( air, uRimMost ), uRimShare );
+  gl_FragColor = vec4( air * share, ( 1.0 - through ) * share );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  // Added to the clouds that stand over the limb, or to land that is lit, even
+  // a limited air sums up to white: what lies behind gives way to it. Not the
+  // sun, where no land stands before it.
+  float givesWay = uRimShare * mix( globeRimGivesWay( cosTheta ), 1.0, groundness );
+  gl_FragColor.a = max( gl_FragColor.a, givesWay * max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) );
 }`;
 
 /**
@@ -229,6 +242,11 @@ interface GlobeAtmosphereFrame {
   sceneDepth?: SceneDepth | null;
   /** The depth's weight, 0-1 (default 1). */
   sceneDepthWeight?: number;
+  /**
+   * True holds the air at a low sun under the brightness where the tone curve
+   * turns every colour white (`globe-rim.ts`); absent: as it is.
+   */
+  keepRimColour?: boolean;
 }
 
 export interface GlobeAtmosphere {
@@ -320,6 +338,8 @@ export function createGlobeAtmosphere(
     uSceneDepth: { value: null as THREE.Texture | null },
     uSceneInverseProjection: { value: new THREE.Matrix4() },
     uSceneDepthWeight: { value: 0 },
+    uRimMost: { value: 1 },
+    uRimShare: { value: 0 },
   };
   let built = false;
   // A restored WebGL context comes back without the two tables (they are
@@ -360,6 +380,18 @@ export function createGlobeAtmosphere(
       );
     }
   };
+  /**
+   * The rim's limit, after the camera and the sun are set: by the sun under
+   * the camera, not under the rim, for the rim beside the sun has day already
+   * while the view stands in the evening.
+   */
+  const setRim = (keepRimColour: boolean) => {
+    const { uCamera, uSun, uRimMost, uRimShare } = uniforms;
+    uRimMost.value = RIM.most / Math.max(renderer.toneMappingExposure, 1e-3);
+    uRimShare.value = keepRimColour
+      ? lowSunShare(uCamera.value.dot(uSun.value) / uCamera.value.length())
+      : 0;
+  };
   /** The two tables, drawn once (they depend on neither camera nor sun). */
   const buildTables = () => {
     if (built) return;
@@ -393,6 +425,7 @@ export function createGlobeAtmosphere(
         groundShare = 1,
         sceneDepth = null,
         sceneDepthWeight = 1,
+        keepRimColour = false,
       },
     ) {
       requireUnit("skyShare", skyShare);
@@ -432,6 +465,7 @@ export function createGlobeAtmosphere(
           sunEcef.z * toModel[2],
         )
         .normalize();
+      setRim(keepRimColour);
       // The tables hold radiance for a sun of ATMOSPHERE_RADIANCE_SCALE:
       // per unit of that, times the scene's sun and the look's strength.
       uniforms.uRadiance.value =

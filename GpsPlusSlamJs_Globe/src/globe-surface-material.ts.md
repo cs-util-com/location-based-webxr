@@ -28,7 +28,8 @@
     mask fades with the flat layer, `-v11` since a tile without its imagery
     shows the first look, `-v14` since the far clouds' look, `-v15` since
     the ground around a city, `-v16` since the far clouds' one look,
-    without the screen-space shading). A page with a relief compiles
+    without the screen-space shading, `-v19` since the air dims a low sun).
+    A page with a relief compiles
     the band (`band: true`) under its own key, the same with `-band`, and
     a globe that fills the relief's gaps through the stencil (`band: true,
 fill: true`) under `-band-fill`.
