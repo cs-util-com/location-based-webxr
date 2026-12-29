@@ -341,6 +341,11 @@ add after a surprise.
 - Rule: two kinds of content with two ends get two fields, not one field with a
   flag about it. And what waits needs an end of its own: here a file that names
   the saves it was made over, and lacks the station all the same.
+- The first version of that split no longer offered a new order over a file that
+  lacked one of the stations. Every listed test was green; the random steps
+  around a save found it at 25 runs per case, not at the gate's 7.
+- Rule: a change of what a draft offers or keeps is run once with more random
+  steps (`DRAFT_SAVE_RUNS=25`, two values of `DRAFT_SAVE_SEED`) before it ships.
 
 ## A click made by code looks like the end of a double tap's first tap
 
