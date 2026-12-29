@@ -10,7 +10,7 @@ The way of the figure and what it does: `carried`, `standing`, `ducked`, `flying
   - `step(hand, timeS, room, settings) -> PuppetState | null` - once a frame. `hand` `null`: the phone is lost and the hand stays; `null` comes back only before the first hand.
   - `reset()` - begins anew at the next hand.
 - `PuppetState` - `feet`, `groundY` (the last known height below), `isKnown`, `doing`, `yaw`, `squash` (0 to 1), `strayM` (how far something keeps it from the hand).
-- `mixStates(a, b, k)`, `FASTEST_MPS`.
+- `mixStates(a, b, k)`, `FASTEST_MPS`, `GRAVITY` (with which it falls), `Doing` (the four words above).
 
 ## The rules
 

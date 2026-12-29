@@ -8,6 +8,7 @@
 
 import { recordableFormats, startRecording } from "./mic-recorder";
 import type { FigureStand } from "./figure-place";
+import type { LedRecorder } from "./led-track";
 import type { OpenScene } from "./open-scene";
 import type { TrackRecorder } from "./pose-track";
 import type { Clocks, TakeStart } from "./take-files";
@@ -44,6 +45,8 @@ export interface Reached {
 interface TakeBegin extends Pick<TakeStart, "joint"> {
   /** The phone's movement, begun already; the caller adds each frame. */
   readonly track: TrackRecorder;
+  /** The same of the way of its figure, for one that is led. */
+  readonly led?: LedRecorder | undefined;
   readonly stand: FigureStand;
 }
 
@@ -107,15 +110,20 @@ export async function prepareTake({
     return stopping;
   };
 
-  function begin({ track, ...placed }: TakeBegin): TakeRecording {
+  function begin({ track, led, ...placed }: TakeBegin): TakeRecording {
     const startedMs = performance.now();
     const startedS = context.currentTime;
     const movement = () => track.from(startedMs);
+    const way = () => led?.from(startedMs);
     recording = startRecording(stream, SLICE_MS, {
-      onSlice: (voice) => live.add(voice, movement()),
+      onSlice: (voice) => live.add(voice, movement(), way()),
       onLost,
     });
-    live.acted({ ...placed, clocks: clocks() });
+    live.acted({
+      ...placed,
+      ...(led && { isLed: true }),
+      clocks: clocks(),
+    });
 
     // One of the clocks may stand still: the sound's while the phone rings.
     const elapsedS = (): number =>
@@ -128,7 +136,7 @@ export async function prepareTake({
       trackS: movement().times.at(-1) ?? null,
     });
     const end = ({ recordedS, trackS } = reached()): number => {
-      const length = live.end(recordedS, clocks(), movement(), trackS);
+      const length = live.end(recordedS, clocks(), movement(), trackS, way());
       void stop();
       return length;
     };

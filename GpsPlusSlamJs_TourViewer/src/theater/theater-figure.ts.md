@@ -25,6 +25,7 @@ One figure on the stage: its picture on a bent grid, its shadow, and its movemen
 - The cut beside the head goes past what the back has there, too. Where that leaves no way, as for a back with its weapon in the wrong hand, it is that of the front alone.
 - What rises beside the head stays with the body (`head-cut.ts`, `figure-grid.ts`). The pictures of the mouth share one grid.
 - `placed.size` makes all of it larger about its feet, the shadow too.
+- **A figure that was led is where its feet are, also in the air**, and its shadow is on the surface below it (`placed.led`), at its feet while it still climbs. Its squash lowers the head and lets it look down (`seenHead`), and so it does with the pale one.
 - **The edge is soft:** a pixel blends with what is behind it, down to 2 % of its picture, so hair stays fine before the camera picture. Figures are drawn from the farthest to the nearest, each writes its depth, and all shadows come first. As every picture faces the viewer, two of them cross only where two figures stand in one place.
 - One that took the front is drawn last, without a look at the depth of the others.
 

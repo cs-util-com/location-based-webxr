@@ -14,10 +14,11 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `voice` and `movement` are `Settings`, named numbers and switches for all takes of the actor. What they mean is up to the host (`theater/actor-settings.ts`).
   - `parts` is the script (`theater/play-script.ts`). A line stays when its actor is taken out, who is then kept in `removed`; one of somebody whom the play never knew stays as well.
   - `typed` is what somebody typed as the script and that cannot be used yet.
-  - A take is `{ takeId, actorId, startS, lengthS, againId, status, fromS?, pauses?, clipId?, pins?, continuesId?, leftAtS?, joint?, asActed?, lines?, pulledAtS? }`. `againId` is the take it was made again for, or `null`.
+  - A take is `{ takeId, actorId, startS, lengthS, againId, status, fromS?, pauses?, clipId?, pins?, continuesId?, leftAtS?, joint?, asActed?, isLed?, lines?, pulledAtS? }`. `againId` is the take it was made again for, or `null`.
     - `startS` and `lengthS` are seconds of the scene. `fromS` is the second of its recording with which it begins, 0 unless given, and `pauses` are the rests in it that last another time than they were recorded with. `theater/clip-time.ts` leads from the one time to the other, and nothing else does.
     - `continuesId` is the take of the same actor that it goes on from, and `leftAtS` the second of the recording of that one at which it was left. `joint` leads from where it was recorded to where that one stood (`theater/actor-path.ts`).
     - `asActed` says that it was acted where the actor's base had put the figure: the base does not move it.
+    - `isLed` says that its figure was led like a puppet: the take has files with the way of the figure (`theater/take-files.ts`). It is set as the take is recorded and never changes.
     - `lengthS` may be shorter than the recording. That is all a cut is: the files of the take know the whole length, which is called `recordedS` wherever it is known.
     - `lines` says which line of the script was spoken in it, and when.
     - `pulledAtS` - seconds of the recording: before the speech in which one lies somebody made the pause by hand. Tidying up leaves that pause (`theater/pause-tidy.ts`). At most 1000, and none before the one ahead of it; else all are left out.

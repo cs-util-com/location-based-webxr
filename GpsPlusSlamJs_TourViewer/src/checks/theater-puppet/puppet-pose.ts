@@ -9,13 +9,8 @@ import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Euler, Quaternion, Vector3 } from "three";
 import { headingOf, type PlacedFigure } from "../../theater/figure-place";
 import type { FigureSize } from "../../theater/head-body-map";
+import { DUCK_LEAN, DUCK_PART } from "../../theater/led-figure";
 import type { Hand, PuppetState } from "../../theater/puppet-walk";
-
-/** A full duck takes this part of the head's height. */
-const DUCK_PART = 0.4;
-/** And lets the head look down by so much, radians. The body leans with a
- *  third of it. */
-const LEAN = 0.6;
 
 /** The hand is in the middle of what the phone sees, `aheadM` away. */
 export function handOf(phone: Pose, aheadM: number): Hand {
@@ -41,7 +36,9 @@ export function placedOf(
     y: qy,
     z: qz,
     w,
-  } = new Quaternion().setFromEuler(new Euler(-LEAN * squash, yaw, 0, "YXZ"));
+  } = new Quaternion().setFromEuler(
+    new Euler(-DUCK_LEAN * squash, yaw, 0, "YXZ"),
+  );
   return {
     feet: [x, floorY, z],
     head: {
