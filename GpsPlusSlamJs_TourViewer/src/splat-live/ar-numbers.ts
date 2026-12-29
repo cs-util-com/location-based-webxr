@@ -1,5 +1,5 @@
 /** Timing and tracking within one AR load interval. */
-import { percentileOfSorted } from "gps-plus-slam-app-framework/utils/percentile";
+import { percentile } from "./live-log.js";
 
 export interface ArPosition {
   readonly x: number;
@@ -60,14 +60,12 @@ export function measurePart(samples: readonly ArSample[], durationMs: number) {
   gaps.sort((a, b) => a - b);
   const seconds = Math.max(0, durationMs - SETTLE_MS) / 1000;
   const rate = (n: number) => (seconds > 0 ? n / seconds : 0);
-  const percentile = (p: number) =>
-    gaps.length ? percentileOfSorted(gaps, p) : null;
   return {
     seconds,
     pictures: frames.length,
     fps: rate(frames.length),
-    medianMs: percentile(0.5),
-    p95Ms: percentile(0.95),
+    medianMs: percentile(gaps, 0.5),
+    p95Ms: percentile(gaps, 0.95),
     longestMs: gaps.at(-1) ?? null,
     over50: gaps.filter((g) => g > 50).length,
     ...tracking(frames),
