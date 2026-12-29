@@ -18,6 +18,7 @@ import {
 } from "osm-h3";
 
 import { tileBounds, touches } from "../fetch-extent.js";
+import { lngDelta } from "../lng-delta.js";
 import type { BuildArea } from "./build-window.js";
 
 /**
@@ -25,11 +26,6 @@ import type { BuildArea } from "./build-window.js";
  * walk would draw, and rebuild on every move, each cell it ever passed.
  */
 export const KEPT_VISITED_CELLS = 6;
-
-/** A longitude difference wrapped to [-180, 180), so the antimeridian is near. */
-function lngDelta(a: number, b: number): number {
-  return ((((a - b) % 360) + 540) % 360) - 180;
-}
 
 /** `cells` by the distance of their centre from `position`, ties by id. */
 export function nearestFirst(

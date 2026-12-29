@@ -25,6 +25,7 @@
 
 import { fallbackSky } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-fallback";
 import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
+import type { HazeGroundLayer } from "gps-plus-slam-app-framework/visualization/atmosphere/haze-ground-layer";
 import { CloudShadow } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-shadow";
 import { checkedVeilRiseDeg } from "gps-plus-slam-app-framework/visualization/atmosphere/horizon-veil";
 import {
@@ -490,6 +491,8 @@ export interface AtmosphereRigOptions {
    * the haze has no such option.
    */
   readonly hazeAlongView?: boolean | undefined;
+  /** The haze's low layer around the city (`city-surroundings.ts`), if any. */
+  readonly hazeGroundLayer?: HazeGroundLayer | undefined;
   /**
    * Builds the sky. Defaults to a real `SkyAtmosphere`; tests substitute a
    * stub. Throwing `SkyAtmosphereUnsupportedError` selects the fallback.
@@ -568,6 +571,7 @@ export class AtmosphereRig {
     this.haze = new AtmosphereHaze({
       visibilityKm: this.visibilityKm,
       alongView: options.hazeAlongView === true,
+      groundLayer: options.hazeGroundLayer,
     });
     if (options.hazeAlongView === true) this.haze.setAlongView(false);
     this.nightFloor = new THREE.AmbientLight(NIGHT_FLOOR.colour, 0);

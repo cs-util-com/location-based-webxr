@@ -1,6 +1,9 @@
 # A sort before render reaches the GPU a frame late - followup
 
-Status: open. Filed 2026-12-15.
+Status: solved for a scene that calls `repackBeforeRender`
+(`three/before-render.ts`), which OsmDemo's map does. Open for AR: the
+framework owns that scene, so a sort there still shows one frame late, and
+the next frame corrects it. Filed 2026-12-15.
 
 `trunk-trees.ts` and `street-furniture.ts` re-sort their instances in
 `onBeforeRender`. three 0.185.1 uploads a mesh's instance buffers when it
