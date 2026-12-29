@@ -372,6 +372,8 @@ is not kept. Only the first piece of a long walk is trained.
   `far=0` (leave out what is beyond the depth readings' reach), `colour=full` (all colour terms in the first round), `early=0` (build
   the graphics programs only once a recording is chosen). `positions=exact` and,
   with `trainer=phone`, the trainer page's limits work too. The log names them.
+  With `beside=ar`, a tap after the first step measures picture rate, tracking
+  and training speed during five 90-second parts of an AR session and puts the results in the log.
 - Training pauses while the view is moved: one graphics card does both.
 - The recording and the splat are not kept on the device: a reload loses what was
   not saved. The last logs stay, for "Copy log".

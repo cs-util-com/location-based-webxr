@@ -45,6 +45,7 @@ import {
   viewerReducer,
 } from "../splat-viewer/viewer-slice.js";
 import { createStage } from "../splat-viewer/viewer-stage.js";
+import type { RequestAr } from "./ar-course.js";
 import { mountLivePage } from "./live-page.js";
 import { deviceRefusal } from "./live-refusals.js";
 import { createLiveRun, type LiveWorker } from "./live-run.js";
@@ -89,6 +90,20 @@ if (root !== null) {
     dispatch: store.dispatch,
     subscribe: (heard: () => void) => store.subscribe(heard),
   };
+
+  let requestAr: RequestAr | undefined;
+  if (switches.besideAr) {
+    store.dispatch(liveActions.arChecking());
+    void import("./ar-session.js")
+      .then((api) => {
+        requestAr = api.requestAr(page.overlay);
+        return api.isWebXRSupported();
+      })
+      .then(
+        (supported) => store.dispatch(liveActions.arSupported(supported)),
+        () => store.dispatch(liveActions.arSupported(false)),
+      );
+  }
 
   const log = createRunLog({
     key: LOG_KEY,
@@ -139,6 +154,9 @@ if (root !== null) {
       void run.open(file);
     },
     onContinue: () => run.continueRun(),
+    onAr: () => {
+      if (requestAr) void run.startAr(requestAr);
+    },
     onHome: () => goHome(),
     onSave: async () => {
       const zip = await run.pack();

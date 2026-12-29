@@ -34,3 +34,11 @@ describe("liveSwitches", () => {
     );
   });
 });
+
+// Why this test matters: only the requested experiment should ask for AR.
+it("opts into AR explicitly and records it in the switches line", () => {
+  const ar = liveSwitches("?beside=ar");
+  expect(ar.besideAr).toBe(true);
+  expect(switchesText(ar, false)).toContain("beside=ar");
+  expect(liveSwitches("?beside=yes")).toEqual(liveSwitches(""));
+});

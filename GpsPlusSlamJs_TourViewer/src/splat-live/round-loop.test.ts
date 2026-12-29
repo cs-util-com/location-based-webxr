@@ -109,3 +109,72 @@ describe("runRound", () => {
     expect(moving.s).toBe(0);
   });
 });
+
+function paced(share?: number) {
+  const stillness = new Stillness();
+  if (share !== undefined) stillness.pace(share);
+  let ms = 0;
+  const order: string[] = [];
+  const t = {
+    iter: 0,
+    stepOnce() {
+      this.iter++;
+      ms += 60;
+      order.push("submit");
+    },
+    done: () =>
+      Promise.resolve()
+        .then(() => {})
+        .then(() => {
+          order.push("done");
+        }),
+  };
+  const round = runRound(t, 4, {
+    now: () => ms,
+    stillness,
+    onStep: () => order.push("report"),
+    wait: (delay: number) => {
+      ms += delay;
+      return Promise.resolve();
+    },
+    breathe: () => Promise.resolve(),
+    renew: () => Promise.resolve(),
+    tend: () => Promise.resolve(),
+  });
+  return { round, order, stillness, t, time: () => ms };
+}
+
+// Why this test matters: another queued batch would fill the idle interval.
+it("waits for one batch at a time at fractional shares", async () => {
+  for (const share of [0.25, 0.5, 0.75]) {
+    const b = paced(share);
+    await b.round;
+    expect(240 / b.time()).toBeCloseTo(share);
+    expect(b.order).toEqual(
+      Array<string[]>(4).fill(["submit", "done", "report"]).flat(),
+    );
+  }
+});
+
+// Why this test matters: the control parts must have no training load.
+it("holds zero through a view change and releases at full pace", async () => {
+  const b = paced(0);
+  b.stillness.set(true);
+  b.stillness.set(false);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(b.t.iter).toBe(0);
+  b.stillness.pace(1);
+  await b.round;
+  expect(b.time()).toBe(240);
+});
+
+// Why this test matters: normal training must retain its two-batch pipeline.
+it("keeps the original call order without a pace message", async () => {
+  const b = paced();
+  await b.round;
+  expect(b.stillness.share).toBe(1);
+  expect(b.order).toEqual(
+    Array<string[]>(4).fill(["submit", "report", "done"]).flat(),
+  );
+});

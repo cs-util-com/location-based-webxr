@@ -9,7 +9,12 @@
 import "../splat-viewer/viewer.css";
 import "./live.css";
 
-import { liveActions as A, type LiveState, progressOf } from "./live-slice.js";
+import {
+  AR_PARTS,
+  liveActions as A,
+  type LiveState,
+  progressOf,
+} from "./live-slice.js";
 import { mainLine, sideLine } from "./live-words.js";
 
 const HTML = `
@@ -23,10 +28,16 @@ const HTML = `
   <input data-ref="file" type="file" accept=".zip,application/zip" aria-label="Open a recording" hidden />
   <p class="quiet" data-ref="reading" role="status"></p>
 </main>
+<div data-ref="overlay" class="ar-overlay" hidden>
+ <div class="ar-card"><strong>Walk around slowly</strong><p data-ref="timer"></p></div>
+</div>
 <section id="live" data-ref="panel" hidden>
   <div class="live-line" aria-hidden="true"><span data-ref="bar"></span></div>
   <p data-ref="main" role="status"></p>
   <p class="quiet" data-ref="side"></p>
+  <div data-ref="results" class="ar-results" hidden></div>
+  <button class="main" type="button" data-ref="ar" hidden>Start the AR test</button>
+  <button class="main" type="button" data-ref="copy" hidden>Copy log</button>
   <div class="live-actions" data-ref="actions">
     <button class="main" data-ref="more" type="button">Continue</button>
     <button class="live-save" data-ref="save" type="button">Save</button>
@@ -52,6 +63,7 @@ export interface LivePageDeps {
     dispatch(action: ReturnType<(typeof A)[keyof typeof A]>): unknown;
   };
   readonly onFile: (file: File) => void;
+  readonly onAr: () => void;
   readonly onContinue: () => void;
   /** Back to where the first photo was taken. */
   readonly onHome: () => void;
@@ -62,6 +74,7 @@ export interface LivePageDeps {
 }
 
 export interface LivePage {
+  readonly overlay: HTMLElement;
   readonly view: HTMLElement;
   readonly stick: HTMLElement;
   readonly glide: HTMLElement;
@@ -84,6 +97,11 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     ...{ head: ref("head"), body: ref("body"), reading: ref("reading") },
     ...{ panel: ref("panel"), bar: ref("bar"), main: ref("main") },
     ...{ side: ref("side"), actions: ref("actions") },
+    overlay: ref("overlay"),
+    timer: ref("timer"),
+    results: ref("results"),
+    ar: ref("ar"),
+    copy: ref("copy") as HTMLButtonElement,
     choose: ref("choose") as HTMLButtonElement,
     file: ref("file") as HTMLInputElement,
     more: ref("more") as HTMLButtonElement,
@@ -99,6 +117,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     els.file.value = "";
     if (file !== undefined) deps.onFile(file);
   });
+  els.ar.addEventListener("click", deps.onAr);
+  els.copy.addEventListener("click", () => deps.onCopyLog(els.copy));
   els.more.addEventListener("click", deps.onContinue);
   ref("home").addEventListener("click", deps.onHome);
   els.save.addEventListener("click", () => {
@@ -127,17 +147,57 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
         }),
       );
     }
+    els.choose.disabled = s.ar.status === "checking";
     els.choose.hidden = s.phase !== "start" || s.refusal?.again === false;
     setText(
       els.reading,
-      s.phase === "start"
-        ? s.gpu === "integrated" && s.refusal === null
-          ? SLOW
-          : ""
-        : mainLine(s),
+      s.ar.status === "unsupported" && s.phase === "start"
+        ? "This device does not support immersive AR."
+        : s.phase === "start"
+          ? s.gpu === "integrated" && s.refusal === null
+            ? SLOW
+            : ""
+          : mainLine(s),
     );
   };
 
+  function renderAr(s: LiveState) {
+    const { status, left, results } = s.ar;
+    const done = status === "done";
+    const running = status === "running";
+    els.overlay.hidden = !running;
+    if (running)
+      setText(
+        els.timer,
+        `Part ${String(s.ar.part)} of ${String(AR_PARTS.length)}, ${String(left)} ${left === 1 ? "second" : "seconds"} left`,
+      );
+    els.ar.hidden =
+      (status !== "ready" && status !== "error") ||
+      s.step === 0 ||
+      s.phase === "failed";
+    els.copy.hidden = !done;
+    els.results.hidden = !done;
+    if (status === "error")
+      setText(
+        els.side,
+        "AR could not start. Try again, or copy the log for details.",
+      );
+    if (!done) return;
+    els.log.hidden = true;
+    setText(
+      els.main,
+      s.failure ?? (s.ar.early ? "AR test ended early" : "AR test complete"),
+    );
+    setText(els.side, "");
+    if (els.results.childElementCount === results.length) return;
+    els.results.replaceChildren(
+      ...results.map((r, i) => {
+        const p = document.createElement("p");
+        p.textContent = `${AR_PARTS[i]?.label ?? ""}: ${r.fps.toFixed(1)} pictures a second, position lost ${String(r.losses)} ${r.losses === 1 ? "time" : "times"}, ${r.stepsPerS.toFixed(1)} steps a second.`;
+        return p;
+      }),
+    );
+  }
   const render = (): void => {
     const s = store.getState();
     const inView = s.shows !== "nothing" || s.phase === "failed";
@@ -149,6 +209,11 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     els.bar.style.transform = `scaleX(${String(progressOf(s))})`;
     setText(els.main, mainLine(s));
     setText(els.side, sideLine(s));
+    if (s.ar.status !== "off" && s.ar.status !== "unsupported") {
+      els.actions.hidden = true;
+      renderAr(s);
+      return;
+    }
     const canSave = s.kept !== null;
     els.actions.hidden =
       s.phase !== "rest" && !(s.phase === "failed" && canSave);
@@ -161,6 +226,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   render();
 
   return {
+    overlay: els.overlay,
     view: part("view"),
     stick: part("stick"),
     glide: part("glide"),

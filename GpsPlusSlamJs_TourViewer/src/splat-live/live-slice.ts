@@ -9,6 +9,7 @@
 
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
+import type { ArResult } from "./ar-numbers.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
 import type { LiveStage, RoundResult } from "./live-trainer.js";
 
@@ -20,7 +21,31 @@ export interface Refusal {
   readonly again: boolean;
 }
 
+export const AR_PARTS = [
+  { share: 0, label: "AR alone" },
+  { share: 0.25, label: "Training a quarter of the time" },
+  { share: 0.5, label: "Training half the time" },
+  { share: 1, label: "Training all the time" },
+  { share: 0, label: "AR alone again" },
+] as const;
+export const PART_SECONDS = 90;
 export interface LiveState {
+  readonly ar: {
+    readonly status:
+      | "off"
+      | "checking"
+      | "unsupported"
+      | "ready"
+      | "starting"
+      | "running"
+      | "done"
+      | "error";
+    readonly early: boolean;
+    readonly part: number;
+    readonly left: number;
+    readonly since: number;
+    readonly results: readonly ArResult[];
+  };
   /** `rest`: a round is over and waits for the person. */
   readonly phase:
     "start" | "reading" | "preparing" | "training" | "rest" | "failed";
@@ -49,6 +74,7 @@ export interface LiveState {
 }
 
 const initialLiveState: LiveState = {
+  ar: { status: "off", early: false, part: 0, left: 0, since: 0, results: [] },
   phase: "start",
   gpu: "probing",
   refusal: null,
@@ -86,6 +112,56 @@ const liveSlice = createSlice({
   name: "splatLive",
   initialState: initialLiveState,
   reducers: {
+    arChecking(s) {
+      if (s.ar.status === "off") s.ar.status = "checking";
+    },
+    arSupported(s, a: PayloadAction<boolean>) {
+      if (s.ar.status === "checking" || s.ar.status === "off")
+        s.ar.status = a.payload ? "ready" : "unsupported";
+    },
+    arRequested(s) {
+      if (
+        // After an error too: a refused camera can be allowed and tried again.
+        (s.ar.status === "ready" || s.ar.status === "error") &&
+        s.step > 0 &&
+        (s.phase === "training" || s.phase === "rest")
+      )
+        s.ar.status = "starting";
+    },
+    arStarted(s, a: PayloadAction<number>) {
+      if (s.ar.status !== "starting") return;
+      s.ar.status = "running";
+      s.ar.part = 1;
+      s.ar.left = PART_SECONDS;
+      s.ar.since = a.payload;
+    },
+    arTick(s, a: PayloadAction<number>) {
+      if (s.ar.status === "running")
+        s.ar.left = Math.max(
+          0,
+          Math.ceil(PART_SECONDS - (a.payload - s.ar.since) / 1000),
+        );
+    },
+    arMeasured(
+      s,
+      a: PayloadAction<{ result: ArResult; at: number; early: boolean }>,
+    ) {
+      const ar = s.ar;
+      if (ar.status !== "running" || ar.results.length >= ar.part) return;
+      ar.results.push(a.payload.result);
+      if (a.payload.early || ar.part === AR_PARTS.length) {
+        ar.early = a.payload.early;
+        ar.left = 0;
+        return;
+      }
+      ar.part++;
+      ar.left = PART_SECONDS;
+      ar.since = a.payload.at;
+    },
+    arEnded(s) {
+      if (s.ar.status === "running" || s.ar.status === "starting")
+        s.ar.status = s.ar.results.length ? "done" : "error";
+    },
     probed(
       s,
       a: PayloadAction<{ kind: GpuProbe["kind"]; refusal: Refusal | null }>,

@@ -13,11 +13,13 @@ One run, from the chosen file to the last round.
 
 - Reads the recording, takes the first piece, shows its first photo before the
   others are read, and hands the job to the worker.
-- Holds one splat: the kept round's. After a worse round it is shown again.
+- Outside AR it holds the kept round's splat. After a worse round it is shown again.
 - Asked for corrected positions it lines the photos up before the first round;
   where that fails the recorded ones are used, and the log says why.
 - A failure, a lost picture among them, ends the worker. The picture
   goes back to the kept round, which is what Save writes.
+
+`startAr(request)` needs the switch, support and a first step. It releases a pending draw once and acknowledges new splats immediately, retaining only the newest for display on exit alongside the best for saving. Rounds continue automatically during AR. Failure stops the session. `live-run.test.ts` covers these transitions.
 
 ## Tests
 

@@ -27,6 +27,7 @@ export interface LiveSwitches {
   /** The graphics programs are built when the page opens (`early=0`: when a
    *  recording is). */
   readonly early: boolean;
+  readonly besideAr?: true;
 }
 
 /** Everything is on unless the address says exactly the value that ends it. */
@@ -41,11 +42,12 @@ export function liveSwitches(search: string): LiveSwitches {
     far: on("far"),
     fullColour: q.get("colour") === "full",
     early: on("early"),
+    ...(q.get("beside") === "ar" ? { besideAr: true } : {}),
   };
 }
 
 /** For the log. */
 export function switchesText(s: LiveSwitches, exact: boolean): string {
   const word = (on: boolean): string => (on ? "on" : "off");
-  return `switches: discs ${word(s.discs)}, small photos ${word(s.small)}, step sizes ${word(s.steps)}, no thin discs ${word(s.round)}, far background ${word(s.far)}, colour ${s.fullColour ? "full" : "as used"}, early ${word(s.early)}, positions ${exact ? "exact" : "as recorded"}`;
+  return `switches: discs ${word(s.discs)}, small photos ${word(s.small)}, step sizes ${word(s.steps)}, no thin discs ${word(s.round)}, far background ${word(s.far)}, colour ${s.fullColour ? "full" : "as used"}, early ${word(s.early)}, positions ${exact ? "exact" : "as recorded"}${s.besideAr ? ", beside=ar" : ""}`;
 }

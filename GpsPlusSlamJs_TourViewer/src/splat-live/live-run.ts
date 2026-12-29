@@ -2,7 +2,7 @@
  * One run of the live page, from the chosen file to the last round: reads the
  * recording, takes the first piece of its walk, hands it to the trainer's
  * worker and passes on what comes back to the store, the view and the log. It
- * holds the splats beside the store: the kept round's only.
+ * holds the kept splat and, during AR, the latest one awaiting display.
  *
  * @see live-run.ts.md
  */
@@ -22,6 +22,7 @@ import type {
   WindowPlanner,
 } from "../splat-trainer/window-plan.js";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
+import { createCourse, type RequestAr } from "./ar-course.js";
 import { createRoundNumbers } from "./live-log.js";
 import { livePackage } from "./live-package.js";
 import { recordingRefusal } from "./live-refusals.js";
@@ -68,7 +69,7 @@ export interface LiveRunDeps {
   readonly lineUp?: () => Promise<LineUp>;
   readonly log: {
     begin(): void;
-    line(text: string): void;
+    line(text: string, keep?: boolean): void;
     text(): string;
   };
   readonly now: () => number;
@@ -77,6 +78,7 @@ export interface LiveRunDeps {
 export interface LiveRun {
   open(file: Blob): Promise<void>;
   continueRun(): void;
+  startAr(request: RequestAr): Promise<void>;
   /** The package of the kept round, or null when there is none. */
   pack(): Promise<Blob> | null;
   /** The view's memory was taken back: the training ends too. */
@@ -102,6 +104,18 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   let view: LiveView | null = null;
   let kept: Blob | null = null;
   let openedAt = 0;
+  const inAr = () =>
+    ["starting", "running"].includes(store.getState().ar.status);
+  const course = createCourse(deps, (share) =>
+    worker?.postMessage({ type: "pace", share }),
+  );
+  let newest: { ply: Blob; step: number } | null = null;
+  let pending: (() => void) | null = null;
+  function continueRun() {
+    if (store.getState().phase !== "rest") return;
+    store.dispatch(A.continued());
+    worker?.postMessage({ type: "continue" });
+  }
   let source: {
     readonly inputs: SplatInputs;
     readonly stretch: PlannedWindow;
@@ -112,11 +126,16 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
    *  be saved, unless it is `pictureGone`. */
   const fail = (say: string, pictureGone = false): void => {
     if (store.getState().phase === "failed" || stop.signal.aborted) return;
-    log.line(`the run stopped: ${say}`);
+    log.line(`the run stopped: ${say}`, inAr());
     // The card's memory goes back at once; the picture stays.
     worker?.terminate();
     worker = null;
     store.dispatch(A.failed(say));
+    if (inAr()) {
+      newest = null;
+      course.stop();
+      return;
+    }
     const round = store.getState().kept;
     if (pictureGone || kept === null || round === null) return;
     show(kept, round.step).catch((err: unknown) =>
@@ -146,21 +165,38 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         if (store.getState().phase === "preparing") {
           log.line(`first steps done ${sinceOpened()} after the file`);
         }
+        if (inAr()) course.steps(message.step - store.getState().step);
         store.dispatch(A.stepped(message));
         return;
-      case "splat":
-        show(message.ply, message.step).then(
-          () => worker?.postMessage({ type: "shown" }),
-          (err: unknown) =>
-            fail(`The splat could not be shown (${errorText(err)}).`),
+      case "splat": {
+        if (inAr()) {
+          newest = message;
+          worker?.postMessage({ type: "shown" });
+          return;
+        }
+        const acknowledge = () => {
+          if (pending !== acknowledge) return;
+          pending = null;
+          worker?.postMessage({ type: "shown" });
+        };
+        pending = acknowledge;
+        show(message.ply, message.step).then(acknowledge, (err: unknown) =>
+          fail(`The splat could not be shown (${errorText(err)}).`),
         );
         return;
+      }
       case "round": {
         const { result } = message;
         store.dispatch(A.roundEnded(result));
         const better = store.getState().kept === result;
         // Shown also when it is worse: then the kept one comes back.
         if (better) kept = message.ply;
+        if (inAr()) {
+          newest = { ply: message.ply, step: result.step };
+          log.line(numbers.line(result, better));
+          continueRun();
+          return;
+        }
         if (kept !== null) {
           show(kept, result.step)
             .catch((err: unknown) =>
@@ -276,7 +312,9 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     if (first === undefined) return refuse("The recording has no photos.");
     try {
       view = deps.makeView({
-        onMoving: (moving) => worker?.postMessage({ type: "moving", moving }),
+        onMoving: (moving) => {
+          if (!inAr()) worker?.postMessage({ type: "moving", moving });
+        },
         onGap: (ms) => numbers.gap(ms),
       });
       // Alone and before the others, so that it is there at once.
@@ -307,10 +345,24 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
 
   return {
     open,
-    continueRun() {
-      if (store.getState().phase !== "rest") return;
-      store.dispatch(A.continued());
-      worker?.postMessage({ type: "continue" });
+    continueRun,
+    async startAr(request) {
+      if (!deps.switches.besideAr || inAr()) return;
+      store.dispatch(A.arRequested());
+      if (!inAr()) return;
+      worker?.postMessage({ type: "pace", share: 0 });
+      worker?.postMessage({ type: "moving", moving: false });
+      pending?.();
+      continueRun();
+      await course.run(request);
+      if (stop.signal.aborted || store.getState().phase === "failed") return;
+      view?.repaint();
+      const latest = newest;
+      newest = null;
+      if (latest)
+        await show(latest.ply, latest.step).catch((err: unknown) =>
+          fail(`The splat could not be shown (${errorText(err)}).`),
+        );
     },
     pack() {
       const round = store.getState().kept;
@@ -328,6 +380,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     pictureLost: () => fail("The device took the picture's memory back.", true),
     dispose() {
       stop.abort();
+      course.stop();
       worker?.terminate();
       view?.dispose();
     },

@@ -19,6 +19,8 @@ Example: `liveSwitches("?discs=0").discs === false`.
   only `0`, which that page does not take, is the switch. Both can be given:
   `trainer=phone&steps=1000&steps=0`.
 
+`liveSwitches("?beside=ar").besideAr` is true only for that exact value. Otherwise the property and its log entry are absent.
+
 ## Tests
 
 `live-switches.test.ts`.

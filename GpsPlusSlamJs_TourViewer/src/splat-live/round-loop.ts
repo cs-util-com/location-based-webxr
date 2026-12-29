@@ -18,16 +18,31 @@ export interface Steps {
 /** Whether the person moves the view. */
 export class Stillness {
   private held = false;
+  private fraction = 1;
+  get share(): number {
+    return this.fraction;
+  }
+  pace(share: number): void {
+    if (!Number.isFinite(share) || share < 0 || share > 1) return;
+    const was = this.moving;
+    this.fraction = share;
+    this.changed(was);
+  }
   private waiting: (() => void)[] = [];
   /** Hears each change, before those who wait go on. */
   onChange: (moving: boolean) => void = () => {};
 
   get moving(): boolean {
-    return this.held;
+    return this.held || this.fraction === 0;
   }
   set(moving: boolean): void {
-    if (moving === this.held) return;
+    const was = this.moving;
     this.held = moving;
+    this.changed(was);
+  }
+  private changed(was: boolean): void {
+    const moving = this.moving;
+    if (was === moving) return;
     this.onChange(moving);
     if (moving) return;
     const go = this.waiting;
@@ -36,7 +51,7 @@ export class Stillness {
   }
   /** Resolves when nobody moves the view, at once where nobody does. */
   still(): Promise<void> {
-    return this.held
+    return this.moving
       ? new Promise((resolve) => this.waiting.push(resolve))
       : Promise.resolve();
   }
@@ -58,6 +73,8 @@ export interface LoopDeps {
   readonly renew: (iter: number) => Promise<void>;
   /** The one place where splats are added, moved or removed between steps. */
   readonly tend: (iter: number) => Promise<void>;
+  /** Clock for the idle interval. Defaults to a worker timer. */
+  readonly wait?: (ms: number) => Promise<void>;
   /** Lets messages in, the one that says the view moves among them. */
   readonly breathe: () => Promise<void>;
 }
@@ -121,12 +138,20 @@ export async function runRound(
         batchFrom = now();
         continue;
       }
+      const share = stillness.share;
+      if (share < 1) {
+        // Drain the full-speed pipeline before timing a single batch.
+        await before;
+        if (stillness.moving || share !== stillness.share) continue;
+        batchFrom = now();
+      }
       const steps = Math.min(batch, until - t.iter);
       for (let i = 0; i < steps; i++) t.stepOnce();
       rest.steps += steps;
       const mine = t.done();
       // Two batches under way: the card has work while this one is counted.
-      await before;
+      if (share < 1) await mine;
+      else await before;
       before = mine;
       const took = now() - batchFrom;
       batchFrom = now();
@@ -136,6 +161,12 @@ export async function runRound(
       );
       deps.onStep(t.iter, perS());
       await deps.tend(t.iter);
+      if (share < 1 && share === stillness.share) {
+        const delay = (took * (1 - share)) / share;
+        if (deps.wait) await deps.wait(delay);
+        else await new Promise<void>((resolve) => setTimeout(resolve, delay));
+        batchFrom = now();
+      }
       // One just before the end would show nothing the end does not.
       if (t.iter < renewAt || until - t.iter < spacing / 2) continue;
       await before;

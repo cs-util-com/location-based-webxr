@@ -38,8 +38,9 @@ export type ToLive =
        *  photos freed from it. */
       readonly bend?: LensBend;
     }
+  | { readonly type: "pace"; readonly share: number }
   | { readonly type: "moving"; readonly moving: boolean }
-  /** The splat sent last is in the picture. */
+  /** The page has shown the splat or set it aside during AR. */
   | { readonly type: "shown" }
   | { readonly type: "continue" };
 
@@ -341,6 +342,7 @@ export function createLiveTrainer(
         },
       });
       await waiting;
+      if (stillness.share === 0) await stillness.still();
       // Nothing below runs in a first round: the larger step sizes and the
       // small photos have ended with it.
       if (trainer.shDeg < FULL_DEGREE) {
@@ -381,6 +383,9 @@ export function createLiveTrainer(
         return;
       case "open":
         open(message).catch(caught);
+        return;
+      case "pace":
+        stillness.pace(message.share);
         return;
       case "moving":
         stillness.set(message.moving);
