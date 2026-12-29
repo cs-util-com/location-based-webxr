@@ -107,27 +107,71 @@ describe("the ends of a bridge's ways", () => {
     expect(level - heightAtBank(apart, road[1]!, 6.5)).toBeGreaterThan(0.3);
   });
 
-  it("are level or not whichever of the two the map lists first", () => {
-    // WHY: two ways that meet the bank at an angle to each other were side by
-    // side seen from the one and one behind the other seen from the other.
+  /** A bridge way that meets the land at point `end` of it. */
+  const meetingLand = (
+    tags: Record<string, string>,
+    points: readonly (readonly [number, number])[],
+    end = 0,
+  ): BridgeLine => {
+    const geometry = points.map(([x, y]) => at(x, y));
+    return {
+      way: {
+        type: "way",
+        id: ++id,
+        tags: { ...tags, bridge: "yes" },
+        geometry,
+      },
+      line: points.map(([x, y], i) => ({
+        p: { x, y },
+        joint: i === end ? geometry[i] : undefined,
+      })),
+    };
+  };
+
+  it("are level whichever of the two the map lists first", () => {
+    // WHY: two ways that meet the bank at an angle to each other are side by
+    // side seen from the one, and one behind the other seen from the other.
+    // ONE LOOK IS ENOUGH: asking for both left real pavements in a step beside
+    // their road. And either look counts, or the order would decide.
     const lineAt = (y: number, degrees: number): BridgeLine => {
       const turn = (degrees * Math.PI) / 180;
-      const far = { x: 50 * Math.cos(turn), y: y + 50 * Math.sin(turn) };
-      return {
-        way: way({ ...ROAD, bridge: "yes" }, y, 0, 50),
-        line: [
-          { p: { x: 0, y }, joint: at(0, y) },
-          { p: far, joint: undefined },
-        ],
-      };
+      return meetingLand(ROAD, [
+        [0, y],
+        [50 * Math.cos(turn), y + 50 * Math.sin(turn)],
+      ]);
     };
     const [a, b] = [lineAt(0, -20), lineAt(5, -45)];
-    expect(levelEnds([a, b])).toEqual([]);
-    expect(levelEnds([b, a])).toEqual([]);
-    // Both within 30 degrees of square to the line between them.
-    const c = lineAt(5, -25);
-    expect(levelEnds([a, c])).toHaveLength(1);
-    expect(levelEnds([c, a])).toHaveLength(1);
+    expect(levelEnds([a, b])).toHaveLength(1);
+    expect(levelEnds([b, a])).toHaveLength(1);
+    // Beside it seen from neither.
+    const [c, d] = [lineAt(0, -40), lineAt(5, -45)];
+    expect(levelEnds([c, d])).toEqual([]);
+    expect(levelEnds([d, c])).toEqual([]);
+  });
+
+  it("are level where the last piece of a pavement is short and bent", () => {
+    // WHY: the shape of a real bridge, metres. The road lies ahead seen from
+    // the pavement's bent end, and the pavement ended 1.7 m under the road.
+    const road = meetingLand(
+      { highway: "secondary" },
+      [
+        [0, 0],
+        [2.3, -1],
+        [4.8, -2.1],
+      ],
+      2,
+    );
+    const pavement = meetingLand(
+      PAVEMENT,
+      [
+        [0.4, -2.7],
+        [4.2, -4.8],
+        [5.1, -5.6],
+      ],
+      2,
+    );
+    expect(levelEnds([road, pavement])).toHaveLength(1);
+    expect(levelEnds([pavement, road])).toHaveLength(1);
   });
 
   it.each([

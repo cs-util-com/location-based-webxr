@@ -79,8 +79,9 @@ function isLevelWith(one: End, other: End): boolean {
   return (
     away > 0 &&
     away <= one.half + other.half + END_GAP_M &&
-    // SEEN FROM BOTH, or the answer would depend on which one comes first.
-    [one, other].every(
+    // SEEN FROM EITHER: a pavement's last piece is often short and bent, and
+    // its road lies ahead of it. Asking one of them only, the order decided.
+    [one, other].some(
       ({ u }) => Math.abs(v.x * u.x + v.y * u.y) <= AHEAD * away,
     ) &&
     Math.abs(one.u.x * other.u.x + one.u.y * other.u.y) >= ALONG
