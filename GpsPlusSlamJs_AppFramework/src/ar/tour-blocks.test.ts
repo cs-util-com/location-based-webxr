@@ -513,7 +513,7 @@ describe('media references and sizes', () => {
     for (const groundM of [0.2, -0.175, 500, -500]) {
       expect(one('shortText', { groundM })).toMatchObject({ groundM });
     }
-    expect('groundM' in one('shortText')).toBe(false);
+    expect(one('shortText', {})).not.toHaveProperty('groundM');
     for (const groundM of [Number.NaN, 501, -501, '0.2', null]) {
       expect(() => one('shortText', { groundM })).toThrow(
         /"\S*groundM" must be/
