@@ -36,7 +36,7 @@ bridgeWays?, streets? }) -> { geometry, groundTint? }`
 - Markers get their hosts from what was BUILT: an area cut away at the edge of
   the drawn ground hides no marker. Buildings come before areas, because the
   first enabled host wins.
-- Hosts are looked up among all buildings and areas the features hold, also the
+- Hosts are looked up among all buildings, walls and areas the features hold, also the
   skipped ones, so a marker hides with the building another part draws. A marker
   made from a building comes only from one this part draws.
 - A place mapped only as a building or area gets one marker, at its host's

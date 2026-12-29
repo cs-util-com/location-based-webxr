@@ -132,7 +132,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
         ground,
         [
           ...city.knownVolumes.map(hostOfVolume),
-          ...city.barriers.flatMap(hostOfWall),
+          ...city.knownBarriers.flatMap(hostOfWall),
         ],
         knownPlates,
         skip,
