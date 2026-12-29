@@ -1,8 +1,8 @@
 /**
  * The splats of a live run as a splat file: what the view shows and the page
  * saves. As in Splat.js's own export the opacities carry the trainer's
- * correction for thin splats and the invisible ones are left out; as in the
- * trainer page those far from every camera are too.
+ * correction for thin splats and the invisible ones are left out; with a
+ * `keepM` those far from every camera are too, as in the trainer page.
  *
  * @see splat-file.ts.md
  */

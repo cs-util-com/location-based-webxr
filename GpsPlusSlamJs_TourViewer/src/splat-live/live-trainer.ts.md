@@ -18,6 +18,12 @@ The live page's trainer as its worker runs it.
   filled, first step.
 - **First round:** small photos for 60 % of it, step sizes falling from 4 times
   (scale, turn) and 2 times (opacity) to 1, colour degree 2. Each has its switch.
+- **No thin discs** (`round`): Splat.js's own `blobRatio`, here 5, holds a splat's
+  longest axis at 5 times its shortest after every step, in all rounds. A flat disc
+  seen from its edge draws a line, and those lines were needles in the picture; with
+  8 they came back.
+- **The far background stays** (`far`): splats farther than `keepM` from every camera
+  are only cut from the file with `far=0`. Cutting them left holes in windows and sky.
 - **Continue:** the same trainer with all its running averages; colour degree 3
   before the next step; 5,000 more steps.
 - **The position step size** is laid out for the whole length known so far, as the

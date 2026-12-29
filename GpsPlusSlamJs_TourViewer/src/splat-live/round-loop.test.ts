@@ -169,6 +169,15 @@ it("holds zero through a view change and releases at full pace", async () => {
   expect(b.time()).toBe(240);
 });
 
+// Why this test matters: a share that is no share would stop the training or
+// make its rests endless.
+it("ignores a pace that is not a share", () => {
+  const stillness = new Stillness();
+  stillness.pace(0.5);
+  for (const wrong of [Number.NaN, Infinity, -0.1, 1.1]) stillness.pace(wrong);
+  expect(stillness.share).toBe(0.5);
+});
+
 // Why this test matters: normal training must retain its two-batch pipeline.
 it("keeps the original call order without a pace message", async () => {
   const b = paced();

@@ -186,6 +186,29 @@ it("keeps completed and partial numbers on early exit", async () => {
   expect(b.lines.join()).toContain("ended early");
 });
 
+// Why this test matters: the picture has to be the one that Save writes, and
+// behind the camera nothing can be drawn.
+it("shows the kept round after a failure in AR, once the camera is gone", async () => {
+  const b = await inAr();
+  const best = new Blob(["best"]);
+  b.say({
+    type: "round",
+    ply: best,
+    result: {
+      ...{ round: 1, step: 3000, splats: 1, photosUsed: 5 },
+      ...{ heldOutDb: 21, atCameraDb: 22 },
+      speed: { rest: { steps: 1, s: 1 }, moving: { steps: 0, s: 0 } },
+    },
+  });
+  b.say({ type: "splat", step: 3500, ply: new Blob(["later"]) });
+  const before = b.shown.length;
+  b.say({ type: "failed", say: "The card gave up." });
+  expect(b.close).toHaveBeenCalledOnce();
+  await b.finished;
+  expect(b.shown.slice(before)).toEqual([best]);
+  expect(b.store.getState().ar.status).toBe("done");
+});
+
 // Why this test matters: a suspended page cannot finish a draw to release the worker.
 it("acknowledges outstanding and new splats once, continues and draws only the latest on exit", async () => {
   const b = await inAr();

@@ -19,7 +19,7 @@ One run, from the chosen file to the last round.
 - A failure, a lost picture among them, ends the worker. The picture
   goes back to the kept round, which is what Save writes.
 
-`startAr(request)` needs the switch, support and a first step. It releases a pending draw once and acknowledges new splats immediately, retaining only the newest for display on exit alongside the best for saving. Rounds continue automatically during AR. Failure stops the session. `live-run.test.ts` covers these transitions.
+`startAr(request)` needs the switch, support and a first step. It releases a pending draw once and acknowledges new splats immediately, retaining only the newest for display on exit alongside the best for saving. Rounds continue automatically during AR. A failure ends the session, and the kept round is shown once the camera is gone. `live-run.test.ts` covers these transitions.
 
 ## Tests
 

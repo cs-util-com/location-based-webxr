@@ -18,4 +18,5 @@ zero without measured time. Gaps use nearest ranks and are null without a pair.
 
 ## Tests
 
-`ar-numbers.test.ts` covers gaps, tracking, warmup and partial rates.
+`ar-numbers.test.ts` covers gaps, tracking, warmup and partial rates;
+`ar-numbers.property.test.ts` that the numbers of any part agree with each other.

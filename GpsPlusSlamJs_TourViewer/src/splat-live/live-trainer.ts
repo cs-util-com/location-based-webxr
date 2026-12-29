@@ -141,7 +141,7 @@ function trainerOptions(
     ...(switches.steps
       ? { stepSizes: { until: firstSteps, ...STEP_SIZES } }
       : {}),
-    ...(switches.round ? { thinLimit: THIN_LIMIT } : {}),
+    ...(switches.round ? { blobRatio: THIN_LIMIT } : {}),
   };
 }
 

@@ -104,6 +104,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   let view: LiveView | null = null;
   let kept: Blob | null = null;
   let openedAt = 0;
+  let lost = false;
   const inAr = () =>
     ["starting", "running"].includes(store.getState().ar.status);
   const course = createCourse(deps, (share) =>
@@ -122,8 +123,16 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     readonly positions: "recorded" | "corrected";
   } | null = null;
 
-  /** Ends the run. The picture goes back to the kept round, which is what can
-   *  be saved, unless it is `pictureGone`. */
+  /** The picture goes back to the kept round, which is what can be saved. */
+  function showKept(): void {
+    const round = store.getState().kept;
+    if (kept === null || round === null) return;
+    show(kept, round.step).catch((err: unknown) =>
+      log.line(`the splat could not be shown: ${errorText(err)}`),
+    );
+  }
+
+  /** Ends the run, and shows the kept round unless the picture is gone. */
   const fail = (say: string, pictureGone = false): void => {
     if (store.getState().phase === "failed" || stop.signal.aborted) return;
     log.line(`the run stopped: ${say}`, inAr());
@@ -131,16 +140,14 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     worker?.terminate();
     worker = null;
     store.dispatch(A.failed(say));
+    lost = pictureGone;
     if (inAr()) {
+      // Nothing is drawn behind the camera: `startAr` shows it afterwards.
       newest = null;
       course.stop();
       return;
     }
-    const round = store.getState().kept;
-    if (pictureGone || kept === null || round === null) return;
-    show(kept, round.step).catch((err: unknown) =>
-      log.line(`the splat could not be shown: ${errorText(err)}`),
-    );
+    if (!lost) showKept();
   };
   const sinceOpened = (): string => seconds(now() - openedAt);
 
@@ -355,8 +362,9 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       pending?.();
       continueRun();
       await course.run(request);
-      if (stop.signal.aborted || store.getState().phase === "failed") return;
+      if (stop.signal.aborted || lost) return;
       view?.repaint();
+      if (store.getState().phase === "failed") return showKept();
       const latest = newest;
       newest = null;
       if (latest)

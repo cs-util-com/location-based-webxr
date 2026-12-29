@@ -209,15 +209,14 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     els.bar.style.transform = `scaleX(${String(progressOf(s))})`;
     setText(els.main, mainLine(s));
     setText(els.side, sideLine(s));
-    if (s.ar.status !== "off" && s.ar.status !== "unsupported") {
-      els.actions.hidden = true;
-      renderAr(s);
-      return;
-    }
+    const measures = s.ar.status !== "off" && s.ar.status !== "unsupported";
+    if (measures) renderAr(s);
     const canSave = s.kept !== null;
+    const over = s.phase === "rest" || s.phase === "failed";
     els.actions.hidden =
-      s.phase !== "rest" && !(s.phase === "failed" && canSave);
-    els.more.hidden = s.phase !== "rest";
+      !over || (!canSave && (s.phase === "failed" || measures));
+    // The measurement has a main button of its own; two would compete.
+    els.more.hidden = s.phase !== "rest" || measures;
     els.save.hidden = !canSave;
     els.save.disabled = s.save === "saving";
     setText(els.save, s.save === "saving" ? "Saving" : "Save");
