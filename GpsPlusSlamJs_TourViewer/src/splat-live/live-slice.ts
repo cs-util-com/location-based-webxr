@@ -12,6 +12,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import type { ArResult } from "./ar-numbers.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
+import type { RunOver } from "./kept-run-format.js";
 import type { LiveStage, RunResult } from "./live-trainer.js";
 import { FINISH_STEPS } from "./run-plan.js";
 
@@ -65,10 +66,13 @@ export interface LiveState {
     readonly since: number;
     readonly results: readonly ArResult[];
   };
-  /** `paused`: held until "Continue"; `finishing`: the last steps after "Good
-   *  enough"; `ended`: over for good, with a score. */
+  /** `returned`: a run of an earlier visit is in the picture and waits for a
+   *  word; `paused`: held until "Continue"; `finishing`: the last steps after
+   *  "Good enough"; `ended`: over for good, with a score unless it was ended
+   *  as it came back. */
   readonly phase:
     | "start"
+    | "returned"
     | "reading"
     | "preparing"
     | "training"
@@ -76,6 +80,17 @@ export interface LiveState {
     | "finishing"
     | "ended"
     | "failed";
+  /** What an earlier visit left, as the start page tells it: nothing it knows
+   *  of, a splat on its way into the picture, or why there is none. */
+  readonly earlier:
+    "none" | "opening" | "not-shown" | "newer" | "unreadable" | "damaged";
+  /** This run came back: it had stopped on its way, or was over and never
+   *  saved. */
+  readonly back: "stopped" | "over" | null;
+  /** How often it stopped in a row without a newer splat being stored. */
+  readonly stopped: number;
+  /** Nothing of this run can be stored just now. */
+  readonly unkept: boolean;
   readonly gpu: "probing" | GpuProbe["kind"];
   readonly refusal: Refusal | null;
   /** 0 to 1 of the recording's text entries. */
@@ -112,6 +127,7 @@ export interface LiveState {
 const initialLiveState: LiveState = {
   ar: { status: "off", early: false, part: 0, left: 0, since: 0, results: [] },
   phase: "start",
+  ...{ earlier: "none", back: null, stopped: 0, unkept: false },
   gpu: "probing",
   refusal: null,
   read: 0,
@@ -194,11 +210,55 @@ const liveSlice = createSlice({
       s.gpu = a.payload.kind;
       if (a.payload.refusal !== null) refuse(s, a.payload.refusal);
     },
+    /** What became of the run of an earlier visit, while it is not there. */
+    earlierRun(s, a: PayloadAction<LiveState["earlier"]>) {
+      if (s.phase === "start") s.earlier = a.payload;
+    },
+    /** The splat of an earlier visit is in the picture. */
+    cameBack(
+      s,
+      a: PayloadAction<{
+        step: number;
+        until: number;
+        over: RunOver;
+        result: RunResult | null;
+        stopped: number;
+      }>,
+    ) {
+      if (s.phase !== "start" || s.earlier !== "opening") return;
+      const { step, until, over, result, stopped } = a.payload;
+      s.step = step;
+      s.earlier = "none";
+      s.shows = "splat";
+      s.kept = { step, result };
+      s.until = Math.max(step, until);
+      s.stopped = stopped;
+      s.enough = over === "enough";
+      s.back = over === null ? "stopped" : "over";
+      s.phase = over === null ? "returned" : "ended";
+    },
+    /** "Go on": the photos and the card are made ready again. */
+    wentOn(s) {
+      if (s.phase !== "returned" || !canTrain(s)) return;
+      s.phase = "preparing";
+      s.stage = "photos";
+      s.stageDone = 0;
+    },
+    /** Whether the newest stored splat outlives a crash. */
+    keptChanged(s, a: PayloadAction<boolean>) {
+      s.unkept = !a.payload;
+    },
     /** A recording was chosen. */
     opening(s) {
-      if (s.phase !== "start" || (s.refusal !== null && !s.refusal.again))
-        return;
+      const again = s.refusal === null || s.refusal.again;
+      if (!again || s.earlier === "opening") return;
+      if (canReplace(s)) {
+        const { gpu, ar } = s;
+        Object.assign(s, { ...initialLiveState, gpu, ar });
+      }
+      if (s.phase !== "start") return;
       s.phase = "reading";
+      s.earlier = "none";
       s.refusal = null;
       s.read = 0;
     },
@@ -264,8 +324,13 @@ const liveSlice = createSlice({
     continued(s) {
       if (s.phase === "paused") s.phase = "training";
     },
-    /** "Good enough": only once it is paused, and for good. */
+    /** "Good enough": only once it is paused, and for good. A run that came
+     *  back ends as it is: calculating may be what had stopped it. */
     goodEnough(s) {
+      if (s.phase === "returned") {
+        s.phase = "ended";
+        s.enough = true;
+      }
       if (s.phase !== "paused") return;
       s.phase = "finishing";
       s.enough = true;
@@ -332,15 +397,37 @@ const liveSlice = createSlice({
 });
 
 function refuse(
-  s: { phase: LiveState["phase"]; refusal: Refusal | null },
+  s: {
+    phase: LiveState["phase"];
+    refusal: Refusal | null;
+    readonly back: LiveState["back"];
+  },
   refusal: Refusal,
 ): void {
-  s.phase = "start";
+  // A splat that came back needs no such card to be looked at and saved.
+  if (s.back === null) s.phase = "start";
   s.refusal = refusal;
 }
 
 export const liveActions = liveSlice.actions;
 export const liveReducer = liveSlice.reducer;
+
+/** Whether the browser has a graphics card for the training, as far as is
+ *  known. */
+export const canTrain = (s: Pick<LiveState, "gpu">): boolean =>
+  s.gpu !== "no-webgpu" && s.gpu !== "no-adapter";
+
+/** Whether another recording may take the place of a run that came back: not
+ *  once it went on, nor while it is saved or exported. */
+export const canReplace = (
+  s: Pick<LiveState, "phase" | "back" | "save" | "export" | "refusal">,
+): boolean =>
+  (s.refusal === null || s.refusal.again) &&
+  (s.phase === "returned" ||
+    (s.phase === "ended" &&
+      s.back === "over" &&
+      (s.save === "idle" || s.save === "failed") &&
+      !busyExport(s)));
 
 /** Whether AR starts or runs. */
 export const busyAr = (s: Pick<LiveState, "ar">): boolean =>

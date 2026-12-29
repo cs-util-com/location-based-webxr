@@ -66,7 +66,12 @@ function bed(over: Partial<LiveRunDeps> = {}) {
         return Promise.resolve();
       },
     }),
-    log: { begin() {}, line: (t) => lines.push(t), text: () => "" },
+    log: {
+      begin() {},
+      resume() {},
+      line: (t) => lines.push(t),
+      text: () => "",
+    },
     toSpz: async (ply) => new Blob([`spz of ${await ply.text()}`]),
     forEditor: async (ply) => new Blob([`turned ${await ply.text()}`]),
     ...over,

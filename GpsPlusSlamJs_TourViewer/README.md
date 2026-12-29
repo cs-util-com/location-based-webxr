@@ -407,8 +407,20 @@ piece of a long walk is trained.
   the lens.
 
 - Training rests while the view is moved: one graphics card does both.
-- The recording and the splat are not kept on the device: a reload loses what was
-  not saved. The last logs stay, for "Copy log", and so do the calculated
+- **A crash, a reload or a closed tab does not lose the run.** The photos it trains on and
+  its newest splat are kept in the browser's private storage, the splat about once a
+  minute, until it is saved. The next visit shows it at once:
+  - "Go on" trains from there to the end of the plan; the recording is not needed again.
+  - "Good enough" keeps it as it is, without any calculation. It is the main button once
+    the page stopped twice without a newer splat in between.
+  - "Open another recording" lets go of it, once that one has a splat of its own.
+  - A run that was over and never saved comes back with "Save".
+
+  One run is kept, for one tab at a time. "Save" deletes it; an export does not. Where the
+  browser cannot store it, the page says that a crash would lose it, and the log why
+  (`src/splat-live/run-keeper.ts.md`).
+
+- The last logs stay on the device too, for "Copy log", and so do the calculated
   positions of the photos.
 
 ## The splat viewer page (`/splat/view/`)

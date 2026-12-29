@@ -9,6 +9,8 @@ Reads what lies on the disk of a kept job. Changes nothing.
 - `OnDisk<T>` - a record's judgement (`kept-records.ts`), or `none` when the
   disk says that there is no such file, or `unreadable` for every other
   failure.
+- `readRecord(store, key, readers, own?)` - any record, judged; the live page's run
+  uses it too (`../splat-live/kept-run.ts`).
 - `readJobRecord(store, contentKey)`,
   `readStretchRecord(store, contentKey, stretchKey)`.
 - `filesOf(store, contentKey, stretchKey, record) -> FilesRead` - the splat

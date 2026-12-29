@@ -8,11 +8,23 @@
 import { formatFileSize } from "gps-plus-slam-app-framework/utils/format-file-size";
 
 import type { SplatFileKind } from "../splat-view/splat-package-format.js";
-import { canSave, type LiveExport, type LiveState } from "./live-slice.js";
+import {
+  canSave,
+  canTrain,
+  type LiveExport,
+  type LiveState,
+} from "./live-slice.js";
 
 /** `spz` and `ply` hand over that file of the splat. */
 export type ControlAction =
-  "pause" | "continue" | "enough" | "save" | "ar" | "export" | SplatFileKind;
+  | "pause"
+  | "continue"
+  | "go-on"
+  | "enough"
+  | "save"
+  | "ar"
+  | "export"
+  | SplatFileKind;
 export type ControlIcon =
   "pause" | "play" | "save" | "check" | "camera" | "file";
 
@@ -57,12 +69,19 @@ const only = (m: Control["main"]): Control => ({
 });
 const waits = (wait: string): Control => ({ ...only(null), wait });
 
+const ENOUGH: Control["second"] = {
+  ...{ does: "enough", icon: "check" },
+  ...{ text: "Good enough", note: "ends it here" },
+};
+
 /** Null where the page has nothing to offer and nothing to wait for. */
 export function controlOf(s: LiveState): Control | null {
   switch (s.phase) {
     case "start":
     case "reading":
       return null;
+    case "returned":
+      return returned(s);
     case "preparing":
       if (s.shows === "splat") return waits("");
       return waits(
@@ -73,10 +92,7 @@ export function controlOf(s: LiveState): Control | null {
     case "paused":
       return {
         ...only(main("continue", "play", "Continue")),
-        second: {
-          ...{ does: "enough", icon: "check" },
-          ...{ text: "Good enough", note: "ends it here" },
-        },
+        second: ENOUGH,
       };
     case "finishing":
       return waits("Finishing");
@@ -85,6 +101,22 @@ export function controlOf(s: LiveState): Control | null {
       if (!canSave(s)) return null;
       return whenOver(s);
   }
+}
+
+/** A run that came back: going on is the main way, until it has stopped twice
+ *  at the same splat. */
+function returned(s: LiveState): Control {
+  const keep = only(main("enough", "check", "Good enough"));
+  if (!canTrain(s)) return keep;
+  if (s.stopped > 1)
+    return {
+      ...keep,
+      second: {
+        ...{ does: "go-on", icon: "play" },
+        ...{ text: "Go on", note: "tries again" },
+      },
+    };
+  return { ...only(main("go-on", "play", "Go on")), second: ENOUGH };
 }
 
 /** The run is over, with something to save. */

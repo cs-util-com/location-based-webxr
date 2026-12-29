@@ -4,7 +4,7 @@
  * the one door to the job of an open recording, and to all kept jobs
  * without their recordings.
  *
- * NOTHING USES THIS YET. What a page must do before it may is in the
+ * NO PAGE USES THIS DOOR YET. What a page must do before it may is in the
  * sidecar.
  *
  * @see kept-stretches.ts.md

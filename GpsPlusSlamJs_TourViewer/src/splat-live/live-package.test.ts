@@ -37,7 +37,7 @@ const made = () => {
 const PACKAGE: LivePackage = {
   census: {
     ...{ frames: 40, pathM: 12.34, frameWidth: 480, frameHeight: 640 },
-  } as SplatInputs["census"],
+  },
   line: [[{ atM: 0, position: [0, 0, 0], look: [0, 0, -1] }]],
   stretch: { id: "w0", index: 0, fromM: 0, toM: 12.34, frames: 40 },
   result: {

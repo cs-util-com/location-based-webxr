@@ -1,7 +1,12 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
 
-import { liveActions as A, liveReducer, progressOf } from "./live-slice.js";
+import {
+  canSave,
+  liveActions as A,
+  liveReducer,
+  progressOf,
+} from "./live-slice.js";
 import type { RunResult } from "./live-trainer.js";
 
 const result: RunResult = {
@@ -160,4 +165,113 @@ it("takes an export's offer back when a newer splat is shown", () => {
   // Not there, so it cannot be chosen.
   s.dispatch(A.exportChosen("spz"));
   expect(s.getState().export.status).toBe("choosing");
+});
+
+describe("a run that came back", () => {
+  const came = (over: Partial<Parameters<typeof A.cameBack>[0]> = {}) => {
+    const store = configureStore({ reducer: liveReducer });
+    store.dispatch(A.earlierRun("opening"));
+    store.dispatch(
+      A.cameBack({
+        ...{ step: 3000, until: 8000, over: null, result: null, stopped: 1 },
+        ...over,
+      }),
+    );
+    return { ...store, phase: () => store.getState().phase };
+  };
+
+  // Why this test matters: a splat of an earlier visit that arrives after a
+  // recording was chosen would take the place of what the person asked for.
+  it("comes only at the start, before a recording is chosen", () => {
+    expect(came().phase()).toBe("returned");
+    const chosen = configureStore({ reducer: liveReducer });
+    chosen.dispatch(A.opening());
+    const was = chosen.getState();
+    chosen.dispatch(A.earlierRun("opening"));
+    chosen.dispatch(
+      A.cameBack({
+        ...{ step: 3000, until: 8000, over: null, result: null, stopped: 1 },
+      }),
+    );
+    expect(chosen.getState()).toEqual(was);
+    // And none can be chosen while it is on its way into the picture.
+    const coming = configureStore({ reducer: liveReducer });
+    coming.dispatch(A.earlierRun("opening"));
+    coming.dispatch(A.opening());
+    expect(coming.getState().phase).toBe("start");
+  });
+
+  // Why this test matters: "Go on" and "Continue" are two things: only the
+  // first has to load the photos and the card. The ring must not fall back.
+  it("goes on through the preparation, with its splat and its ring", () => {
+    const s = came();
+    const ring = progressOf(s.getState());
+    expect(ring).toBeGreaterThan(0.4);
+    for (const a of [A.continued(), A.paused()]) s.dispatch(a);
+    expect(s.phase()).toBe("returned");
+    s.dispatch(A.wentOn());
+    expect(s.phase()).toBe("preparing");
+    s.dispatch(A.stageReached({ stage: "photos", done: 0.5 }));
+    expect(progressOf(s.getState())).toBe(ring);
+    s.dispatch(at(3008));
+    expect(s.getState()).toMatchObject({
+      ...{ phase: "training", kept: { step: 3000, result: null } },
+    });
+  });
+
+  // Why this test matters: the calculation may be what killed the page. "Good
+  // enough" must not start it again for a last few steps.
+  it("ends at once with Good enough, ready to be saved", () => {
+    const s = came();
+    s.dispatch(A.goodEnough());
+    expect(s.getState()).toMatchObject({ phase: "ended", enough: true });
+    expect(canSave(s.getState())).toBe(true);
+  });
+
+  // Why this test matters: an ended run has nothing to go on with; what is
+  // missing is only the save.
+  it("is ready to be saved when it had ended", () => {
+    const s = came({ step: 8000, over: "itself", result });
+    expect(s.getState()).toMatchObject({
+      ...{ phase: "ended", back: "over", enough: false },
+      kept: { step: 8000, result },
+    });
+  });
+
+  // Why this test matters: after a crash of the card the browser may refuse it
+  // until a restart. The splat needs none to be shown and saved.
+  it("stays when the browser has no graphics card for the training", () => {
+    const refusal = { head: "No", body: [], again: false };
+    const none = A.probed({ kind: "no-adapter", refusal });
+    const s = came();
+    s.dispatch(none);
+    s.dispatch(A.wentOn());
+    expect(s.phase()).toBe("returned");
+    s.dispatch(A.goodEnough());
+    expect(canSave(s.getState())).toBe(true);
+    const before = configureStore({ reducer: liveReducer });
+    before.dispatch(none);
+    before.dispatch(A.earlierRun("opening"));
+    before.dispatch(
+      A.cameBack({
+        ...{ step: 3000, until: 8000, over: null, result: null, stopped: 1 },
+      }),
+    );
+    expect(before.getState().phase).toBe("returned");
+  });
+
+  // Why this test matters: whoever wants another recording must not have to go
+  // on with, or save, the old one first; nothing of the old may stay behind.
+  it("gives way to another recording", () => {
+    for (const s of [came(), came({ over: "enough" })]) {
+      s.dispatch(A.opening());
+      const fresh = configureStore({ reducer: liveReducer });
+      fresh.dispatch(A.opening());
+      expect(s.getState()).toEqual(fresh.getState());
+    }
+    const own = training();
+    own.dispatch(A.ended(result));
+    own.dispatch(A.opening());
+    expect(own.phase()).toBe("ended");
+  });
 });

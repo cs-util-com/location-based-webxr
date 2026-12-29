@@ -19,12 +19,13 @@ import {
 import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import {
   AR_PARTS,
+  canReplace,
   type FileSizes,
   liveActions as A,
   type LiveState,
   progressOf,
 } from "./live-slice.js";
-import { readingLine, wordsOf } from "./live-words.js";
+import { earlierLine, readingLine, wordsOf } from "./live-words.js";
 
 const ICONS: Readonly<Record<ControlIcon, string>> = {
   pause: '<path d="M8 5v14M16 5v14"/>',
@@ -63,6 +64,7 @@ const HTML = `
 <section id="live" data-ref="panel" hidden>
   <div class="live-say" data-ref="say">
     <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
+    <button class="live-other" data-ref="other" type="button" hidden>Open another recording</button>
     <div data-ref="results" class="ar-results" hidden></div>
   </div>
   <div class="live-knob" data-ref="knob">
@@ -98,6 +100,8 @@ export interface LivePageDeps {
   readonly onAr: () => void;
   readonly onPause: () => void;
   readonly onContinue: () => void;
+  /** Goes on with the run of an earlier visit. */
+  readonly onGoOn: () => void;
   readonly onEnough: () => void;
   /** Back to where the first photo was taken. */
   readonly onHome: () => void;
@@ -142,11 +146,13 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     file: ref<HTMLInputElement>("file"),
     main: ref<HTMLButtonElement>("main"),
     second: ref<HTMLButtonElement>("second"),
+    other: ref<HTMLButtonElement>("other"),
     log: ref<HTMLButtonElement>("log"),
   };
   const { store } = deps;
 
-  els.choose.addEventListener("click", () => els.file.click());
+  for (const button of [els.choose, els.other])
+    button.addEventListener("click", () => els.file.click());
   els.file.addEventListener("change", () => {
     const file = els.file.files?.[0];
     // The same file can be chosen again after a refusal.
@@ -178,6 +184,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   const does: Readonly<Record<ControlAction, () => void>> = {
     ...{ pause: deps.onPause, continue: deps.onContinue, save },
     ...{ enough: deps.onEnough, ar: deps.onAr, export: openExport },
+    "go-on": deps.onGoOn,
     ...{ spz: exportAs("spz"), ply: exportAs("ply") },
   };
   /** What each button does, and since when a tap on it counts as meant. */
@@ -185,33 +192,35 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     main: { does: null as ControlAction | null, at: -Infinity },
     second: { does: null as ControlAction | null, at: -Infinity },
   };
-  const writesFile = (action: ControlAction | null): boolean =>
-    action === "spz" || action === "ply";
+  /** Until when no button takes a tap: "Go on" and "Good enough" of a run that
+   *  came back put another action under the finger, at once or in between. */
+  let settled = -Infinity;
+  const weighs = (action: ControlAction | null): boolean =>
+    action !== null && ["spz", "ply", "go-on", "enough"].includes(action);
   /** Notes what a button does now. The main one goes from Pause to Continue
-   *  and back at once: only a file must not leave by a second tap. */
+   *  and back at once: only what cannot be taken back waits for a tap of its
+   *  own. */
   function offer(at: "main" | "second", action: ControlAction | null): void {
     const was = offered[at];
     if (was.does === action) return;
-    const guards =
-      at === "second" || writesFile(action) || writesFile(was.does);
+    const guards = at === "second" || weighs(action) || weighs(was.does);
     offered[at] = {
       does: action,
       at: guards && action !== null ? performance.now() : -Infinity,
     };
   }
-  const tooSoon = (at: "main" | "second"): boolean =>
-    performance.now() - offered[at].at < OPENING_MS;
-  els.main.addEventListener("click", () => {
-    if (tooSoon("main")) return;
-    const main = controlOf(store.getState())?.main;
-    if (main) does[main.does]();
-  });
+  const tap = (at: "main" | "second") => (): void => {
+    const now = performance.now();
+    if (now < settled || now - offered[at].at < OPENING_MS) return;
+    const s = store.getState();
+    const button = controlOf(s)?.[at];
+    if (!button) return;
+    if (s.phase === "returned") settled = now + OPENING_MS;
+    does[button.does]();
+  };
+  els.main.addEventListener("click", tap("main"));
   els.second.hidden = true;
-  els.second.addEventListener("click", () => {
-    if (tooSoon("second")) return;
-    const second = controlOf(store.getState())?.second;
-    if (second) does[second.does]();
-  });
+  els.second.addEventListener("click", tap("second"));
   els.log.addEventListener("click", () => deps.onCopyLog(els.log));
 
   const setText = (el: HTMLElement, text: string): void => {
@@ -232,15 +241,17 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       );
     }
     els.choose.disabled = s.ar.status === "checking";
-    els.choose.hidden = s.phase !== "start" || s.refusal?.again === false;
+    els.choose.hidden =
+      s.phase !== "start" ||
+      s.earlier === "opening" ||
+      s.refusal?.again === false;
     setText(
       els.reading,
       s.ar.status === "unsupported" && s.phase === "start"
         ? "This device does not support immersive AR."
         : s.phase === "start"
-          ? s.gpu === "integrated" && s.refusal === null
-            ? SLOW
-            : ""
+          ? earlierLine(s) ||
+            (s.gpu === "integrated" && s.refusal === null ? SLOW : "")
           : readingLine(s),
     );
   };
@@ -350,6 +361,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     const { head, line } = wordsOf(s);
     setText(els.words, head);
     setText(els.line, line);
+    els.other.hidden = !canReplace(s);
     renderAr(s);
     renderControl(controlOf(s), progressOf(s));
     if (said === head + line) return showSay();
