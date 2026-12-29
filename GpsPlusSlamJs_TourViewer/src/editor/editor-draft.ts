@@ -49,6 +49,7 @@
  * @see editor-draft.ts.md
  */
 
+import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { AUTHOR_DEFAULT_SIZE_M } from "gps-plus-slam-app-framework/ar/qr/qr-mint-level";
 import type {
   TourAsset,
@@ -840,7 +841,10 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
    * out of the tour on another device: an item made of it since would have no
    * file then. The next save that has the item marks them again (`landed`).
    */
-  function holdAgain(s: Space, object: TourObject): void {
+  function holdAgain(
+    s: Space,
+    object: Parameters<typeof tourBlockAssetIds>[0],
+  ): void {
     for (const id of tourBlockAssetIds(object)) {
       const file = filesWritten.get(id);
       const kept = filesSaved.get(id);
@@ -1976,6 +1980,13 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       settingsRead = coverChosen(settingsRead, own);
       const settings = withShown(own, settingsRead);
       settingsWanted = settings;
+      // An item in a story stands in this record alone, so its files are held
+      // for it as `saveObject` holds a free item's.
+      if (space !== null) {
+        for (const story of (own.frames ?? []).flatMap(tourStories)) {
+          for (const item of story.children) holdAgain(space, item);
+        }
+      }
       // Kept while a file of this visit differs (THE SETTINGS); else the record
       // goes.
       settingsPending = settingsToKeep(settings);

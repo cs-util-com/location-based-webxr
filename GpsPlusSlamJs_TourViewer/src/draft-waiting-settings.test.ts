@@ -265,6 +265,30 @@ describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
     expect(page.offer()).toContain("a story removed");
   });
 
+  // Why: the saved file has the sound, but the other device takes it out, and
+  // the story is then the only thing that names it.
+  it("keeps the file of a saved sound that moved into a story", async () => {
+    const browser = memoryDraftStores();
+    const { page, save } = await kind.open(browser, await opened());
+    const id = await page.addFrom("audio", await page.bring("audio"));
+    const saved = await save();
+    const station = documentObjects(page.state()).find(
+      (o) => o.object.id === id,
+    )!.object.station!;
+    await intoStory(page, station, id);
+    await page.act(renamed(station, "The hill"));
+    await flush(browser);
+    page.close();
+    const without = await elsewhere(
+      await elsewhere(saved, (p) => p.remove(id)),
+      (p) => p.edit("b", "x"),
+    );
+    expect(without.tour.assets.some((a) => a.kind === "audio")).toBe(false);
+    const { page: next } = await kind.open(browser, without);
+    await next.restore();
+    expect(JSON.stringify(next.written())).toContain("The hill");
+  });
+
   /** One change of `station`, which another device then deletes. */
   const CHANGES = [
     ["position", (page: DraftPage, id: string) => page.moveStation(id, MOVED)],
