@@ -29,6 +29,9 @@ export interface WallHeights {
 
 export type WallHeightsAt = (point: EnuPoint) => WallHeights;
 
+/** What a wall stands on: the terrain, or a bridge that carries it. */
+export type WallFooting = "terrain" | "deck";
+
 /**
  * How far a wall may leave the ground before it is divided, metres. The walls
  * of a flat town stay in one piece.
@@ -61,9 +64,15 @@ const footOf =
   (sinkM: number) =>
   (corner: EnuPoint): number =>
     (corner as Corner).ground - sinkM;
-/** Where the ground is level the foot stands on it. */
-const sinkUnder = (corners: readonly Corner[]): number =>
-  corners.every(({ ground }) => ground === corners[0]!.ground) ? 0 : SINK_M;
+/** Level ground has no bends; and under a deck a foot would hang out. */
+const sinkUnder = (
+  corners: readonly Corner[],
+  footing: WallFooting = "terrain",
+): number =>
+  footing === "deck" ||
+  corners.every(({ ground }) => ground === corners[0]!.ground)
+    ? 0
+    : SINK_M;
 
 const between = (a: EnuPoint, b: EnuPoint, t: number): EnuPoint => ({
   x: a.x + (b.x - a.x) * t,
@@ -124,6 +133,7 @@ export function addBand(
   [from, to]: readonly [EnuPoint, EnuPoint],
   thicknessM: number,
   heightsAt: WallHeightsAt,
+  footing: WallFooting,
 ): void {
   if (barrierFootprints([from, to], thicknessM).length === 0) return;
   const bends = bendsOf(from, to, heightsAt);
@@ -133,7 +143,13 @@ export function addBand(
     const ends = [a, b, b, a];
     for (const quad of barrierFootprints([a, b], thicknessM)) {
       const corners = quad.map((p, k): Corner => ({ ...ends[k]!, ...p }));
-      addWalls(builder, corners, footOf(sinkUnder([a, b])), topOf, true);
+      addWalls(
+        builder,
+        corners,
+        footOf(sinkUnder([a, b], footing)),
+        topOf,
+        true,
+      );
       addTop(builder, corners, [0, 1, 2, 0, 2, 3]);
     }
   });

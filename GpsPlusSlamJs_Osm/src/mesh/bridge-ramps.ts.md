@@ -12,7 +12,7 @@ hold it, and the ways behind it, up by that slope.
 
 Inside `mesh/` only.
 
-- `rampsAt(joints, ways, isDeck, { frame, groundHeightM }, clear?, level?)` -
+- `rampsAt(joints, ways, isDeck, { frame, groundHeightM }, clear, level)` -
   `{ leastAt, ramps }`: the least height at each node round the `joints`
   (where bridges meet the land; minus infinity where nothing says one) and of the
   decks, and the
@@ -98,7 +98,7 @@ New York, Tokyo, Heidelberg and Prague.
 ## Examples
 
 ```ts
-const { leastAt, ramps } = rampsAt(ends, ways, isBridgeWay, ground);
+const { leastAt, ramps } = rampsAt(ends, ways, isBridgeWay, ground, [], []);
 ```
 
 `withBridgeDecks` does this itself and answers with `heightFor` and `wallsFor`.

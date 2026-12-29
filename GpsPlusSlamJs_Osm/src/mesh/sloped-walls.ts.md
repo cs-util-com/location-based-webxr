@@ -12,7 +12,7 @@ highest.
 
 Inside `mesh/` only.
 
-- `addBand(builder, [from, to], thicknessM, heightsAt)` - a wall along a line.
+- `addBand(builder, [from, to], thicknessM, heightsAt, footing)` - a wall along a line.
   Nothing for a line without length. Throws a `RangeError` for a thickness that is
   not a positive number (`barrierFootprints`).
 - `wallArea(feature, frame)` - the polygons of a wall that the map gives by its
@@ -20,6 +20,7 @@ Inside `mesh/` only.
   and `buildings.ts` leaves them out: one answer for both.
 - `addWallArea(builder, rings, heightsAt) -> forcedEars` - one such polygon,
   closed above.
+- `WallFooting` - "terrain" or "deck", for a wall that a bridge carries.
 - `WallHeights`, `WallHeightsAt` - the ground and the top at a point, metres.
 
 ## The rule
@@ -28,7 +29,8 @@ Inside `mesh/` only.
    piece would leave the ground or the top by more than 0.3 m. On level and evenly
    rising ground a segment stays one piece.
 2. **On a slope the foot goes 0.3 m into the ground**, for the piece is straight
-   where the ground is not.
+   where the ground is not. Not on a bridge
+   (`footing` "deck"): it would hang out under the deck.
 3. **A wall by its outline** (`wallArea`) is
    - a `city_wall` (or `historic=citywalls`), or a `wall` or `hedge` with
      `area=yes` or a `building` tag, above ground;
@@ -69,10 +71,16 @@ Athens, Hamburg, Seoul and Rome.
 
 ```ts
 const builder = new MeshBuilder();
-addBand(builder, [a, b], 0.4, (p) => {
-  const ground = groundAt(p);
-  return { ground, top: ground + 2 };
-});
+addBand(
+  builder,
+  [a, b],
+  0.4,
+  (p) => {
+    const ground = groundAt(p);
+    return { ground, top: ground + 2 };
+  },
+  "terrain",
+);
 ```
 
 ## Tests

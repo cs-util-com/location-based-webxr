@@ -190,8 +190,8 @@ export function rampsAt(
   ways: readonly Way[],
   isDeck: (way: Way) => boolean,
   { frame, groundHeightM }: { frame: EnuFrame; groundHeightM: HeightAt },
-  clear: readonly Clearance[] = [],
-  level: readonly LevelEnds[] = [],
+  clear: readonly Clearance[],
+  level: readonly LevelEnds[],
 ): { readonly leastAt: (p: LatLng) => number; readonly ramps: Ramp[] } {
   const seeds = [...joints, ...clear.map(({ at }) => at)];
   const at = waysByNode(ways, nearTo(seeds));
