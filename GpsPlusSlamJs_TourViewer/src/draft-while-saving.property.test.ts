@@ -14,7 +14,8 @@
  * file the creator opens next - the one opened before, or the one just saved -
  * a Restore gives the tour the page showed last. For a tab closed inside the
  * writes of a landed save: with the file opened before (the saved one is
- * handed over later) exactly that tour too.
+ * handed over later) exactly that tour too. On the phone every file the
+ * creator brought in is there as well, used by an item or not.
  *
  * `DRAFT_SAVE_RUNS` raises the runs for a sweep, `DRAFT_SAVE_SEED` moves the
  * seeds.
@@ -25,7 +26,6 @@ import {
   serializeTourManifest,
   type TourAsset,
   type TourManifest,
-  type TourObject,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { describe, expect, it, vi } from "vitest";
@@ -37,12 +37,17 @@ import {
   type MemoryDraftStores,
 } from "./test-support/memory-draft-stores.js";
 import {
+  ADDED_KINDS,
   type DraftPage,
+  FILE_KINDS,
   flush,
+  itemFromFile,
+  openPhone,
   pin,
   STATUE,
   type SavedFile,
   tourFile,
+  unplacedItem,
 } from "./test-support/draft-pages.js";
 import {
   SAVING_KINDS as KINDS,
@@ -147,6 +152,9 @@ function startTour({ story, named, unused }: Start): TourManifest {
 const KINDS_OF_STEP = [
   "add an item",
   "add an item at a new station",
+  "add a long text",
+  "add an item from a file",
+  "bring in a file",
   "add an item with a listed file",
   "delete an item",
   "delete an item of a story",
@@ -177,12 +185,26 @@ interface Step {
   readonly to: number;
 }
 
+/** The field an item's own words stand in. */
+const textField = ({ kind }: { readonly kind: string }): "caption" | "title" =>
+  kind === "shortText" || kind === "picture" ? "caption" : "title";
+
+/** The kind of file each kind of item is made from. */
+const MADE_FROM: Record<(typeof FILE_KINDS)[number], TourAsset["kind"]> = {
+  picture: "image",
+  video: "video",
+  audio: "audio",
+  model: "model",
+};
+
+/** The file brought in for a step. */
+interface BroughtIn {
+  readonly kind: (typeof FILE_KINDS)[number];
+  readonly asset: TourAsset;
+}
+
 const at = <T>(list: readonly T[], n: number): T | undefined =>
   list.length === 0 ? undefined : list[n % list.length];
-
-/** The field an item's text is in: a 3D model has a title, no caption. */
-const textFieldOf = ({ kind }: { readonly kind: string }) =>
-  kind === "model" ? "title" : "caption";
 
 /** `step` as an action on the tour the page holds, or null where nothing
  *  there can take it; `n` makes new ids and texts unlike all others. */
@@ -190,6 +212,7 @@ function actionOf(
   { kind, pick, to }: Step,
   page: DraftPage,
   n: number,
+  file: BroughtIn | null,
 ): UnknownAction | null {
   const state = page.state();
   const stations = page.written()?.stations ?? [];
@@ -224,31 +247,41 @@ function actionOf(
         what,
         newStationId: `s${String(n)}`,
       });
+    case "add a long text":
+      return station === undefined
+        ? null
+        : tourDocumentActions.placed({
+            object: {
+              id,
+              kind: "longText",
+              view: "reading",
+              title: text,
+              body: text,
+              geo: { ...station.geo, lat: station.geo.lat + 0.00002 },
+              station: station.id,
+            },
+            what,
+          });
+    case "add an item from a file":
+      return station === undefined || file === null
+        ? null
+        : tourDocumentActions.placed({
+            object: itemFromFile(file.kind, file.asset, id, station),
+            what,
+          });
+    // No step of the tour: the file waits for an item.
+    case "bring in a file":
+      return null;
+    // The files a page offers: those the tour lists as it stands.
     case "add an item with a listed file": {
-      // The files a page offers: those the tour lists as it stands.
-      const file = at(state.written?.assets ?? [], to);
-      if (file === undefined || station === undefined) return null;
-      const { caption: _none, ...spot } = pin(
-        id,
-        text,
-        station.geo.lat + 0.00002 * (to + 1),
-      );
-      return tourDocumentActions.placed({
-        object: {
-          ...spot,
-          station: station.id,
-          ...(file.kind === "model"
-            ? { kind: "model", view: "placed", asset: file.id, sizeM: 1 }
-            : {
-                kind: "picture",
-                view: "plane",
-                image: file.id,
-                imageAsset: file,
-                widthM: 1,
-              }),
-        } as unknown as TourObject,
-        what,
-      });
+      const listed = at(state.written?.assets ?? [], to);
+      const made = FILE_KINDS.find((k) => MADE_FROM[k] === listed?.kind);
+      return listed === undefined || station === undefined || !made
+        ? null
+        : tourDocumentActions.placed({
+            object: itemFromFile(made, listed, id, station),
+            what,
+          });
     }
     case "delete an item":
       return object === undefined
@@ -288,7 +321,7 @@ function actionOf(
             object: {
               ...object,
               // One in four back to the words the file opened with.
-              [textFieldOf(object)]: to === 0 ? `pin ${object.id}` : text,
+              [textField(object)]: to === 0 ? `pin ${object.id}` : text,
             },
             what,
           });
@@ -300,7 +333,7 @@ function actionOf(
             edit: {
               storyText: {
                 block: item.item.id,
-                field: textFieldOf(item.item),
+                field: textField(item.item),
                 value: text,
               },
             },
@@ -457,11 +490,12 @@ function textsOf(tour: TourManifest | null): Map<string, string[]> {
       ...station.children.filter((c) => !isStory.has(c)),
       ...stories.flatMap((story) => story.children),
     ]) {
-      const { caption, title } = item as {
+      const own: {
+        readonly id: string;
         readonly caption?: string;
         readonly title?: string;
-      };
-      const text = (item.kind === "model" ? title : caption) ?? "";
+      } = item;
+      const text = own[textField(item)] ?? "";
       texts.set(item.id, [...(texts.get(item.id) ?? []), text]);
     }
   }
@@ -515,20 +549,31 @@ type Disk = MemoryDraftStores["spaces"];
 const copyOf = (disk: Disk): Disk =>
   new Map([...disk].map(([key, files]) => [key, new Map(files)]));
 
+/** The ids of the files the page's tour has, used by an item or not. */
+const filesOf = (page: DraftPage): ReadonlySet<string> => {
+  const { written, addedAssets } = page.state();
+  return new Set([...(written?.assets ?? []), ...addedAssets].map((a) => a.id));
+};
+
 /** The tour a Restore gives over `disk` once `file` is opened there. */
 async function restoredFrom(
   kind: SavingKind,
   disk: Disk,
   file: SavedFile,
-): Promise<{ tour: TourManifest | null; offered: boolean }> {
+): Promise<{
+  tour: TourManifest | null;
+  offered: boolean;
+  files: ReadonlySet<string>;
+}> {
   const browser = memoryDraftStores();
   for (const [key, files] of copyOf(disk)) browser.spaces.set(key, files);
   const { page } = await kind.open(browser, file);
   const offered = page.offer() !== "";
   if (offered) await page.restore();
   const tour = page.written();
+  const files = filesOf(page);
   page.close();
-  return { tour, offered };
+  return { tour, offered, files };
 }
 
 /** The files `saved` lists and holds no bytes of. */
@@ -573,6 +618,8 @@ async function firstLoss(
   const opened: SavedFile = { file: await tourFile(tour), tour };
   const browser = memoryDraftStores();
   const { page, save } = await kind.open(browser, opened);
+  /** Every file brought in so far. */
+  const brought = new Set<string>();
   /** Every station that held an item so far. */
   const held = new Set<string>();
   const seen = () => {
@@ -596,10 +643,18 @@ async function firstLoss(
         ...(await restoredFrom(kind, disk, file)),
       })),
     );
-    for (const { name, file, tour: restored, offered } of got) {
+    const loose = [...brought].filter(() => kind.keepsLoose);
+    for (const { name, file, tour: restored, offered, files } of got) {
       const loss = lossOf(`${when}, then ${name}`, shown, restored, held);
       if (loss !== null) return loss;
-      const same = linesOf(file.tour).join() === linesOf(page.written()).join();
+      const gone = loose.filter((id) => !files.has(id));
+      if (gone.length > 0) {
+        return { when: `${when}, then ${name}: files`, gone, instead: [] };
+      }
+      const inFile = new Set(file.tour.assets.map((a) => a.id));
+      const same =
+        linesOf(file.tour).join() === linesOf(page.written()).join() &&
+        loose.every((id) => inFile.has(id));
       if (offered && same) {
         return {
           when: `${when}, then ${name}: an offer of what it has`,
@@ -624,7 +679,14 @@ async function firstLoss(
       ...KINDS_OF_STEP.slice(0, from),
     ];
     for (const kind of exact ? [step.kind] : kinds) {
-      const action = actionOf({ ...step, kind }, page, n);
+      let file: BroughtIn | null = null;
+      if (kind === "add an item from a file" || kind === "bring in a file") {
+        const what = at(FILE_KINDS, step.to)!;
+        file = { kind: what, asset: await page.bring(what) };
+        brought.add(file.asset.id);
+        if (kind === "bring in a file") return kind;
+      }
+      const action = actionOf({ ...step, kind }, page, n, file);
       if (action === null) continue;
       const was = page.state().revision;
       await page.act(action);
@@ -777,6 +839,44 @@ const runArb: fc.Arbitrary<Run> = fc.record({
  *  after it, then the same for a second save. The items of a tour stand in the
  *  file's order, new ones after them: a, b (and c in the story) or a, c, b. */
 const KNOWN: readonly (readonly [string, Run])[] = [
+  ...FILE_KINDS.map(
+    (kind, i) =>
+      [
+        `a new ${kind} with its file before a save, another while it builds and after it`,
+        run(
+          { story: false, named: i % 2 === 0 },
+          [`add an item from a file 0 ${String(i)}`],
+          [`add an item from a file 1 ${String(i)}`],
+          [`add an item from a file 0 ${String(i)}`],
+        ),
+      ] as const,
+  ),
+  [
+    "an item of the file's story deleted while the save builds",
+    run(
+      { story: true, named: true },
+      ["change an item's text 0 1"],
+      ["delete an item of a story"],
+    ),
+  ],
+  [
+    "a file no item uses, brought in before a save and while it builds",
+    run(
+      { story: false, named: false },
+      ["bring in a file 0 2", "add an item"],
+      ["bring in a file 0 3"],
+      ["delete an item"],
+    ),
+  ],
+  [
+    "a new picture taken away by an undo after the save that wrote it",
+    run(
+      { story: false, named: true },
+      ["add an item from a file"],
+      [],
+      ["undo", "redo"],
+    ),
+  ],
   [
     "a new item in the file's story, taken out while the save builds and given a new text",
     run(
@@ -1046,6 +1146,113 @@ describe.each(KINDS)("%s: a full disk around a save", (_name, kind) => {
       expect(placesOf(after.tour)).toEqual([]);
       page.close();
     },
+  );
+});
+
+// Why: every kind that can be added has a record of its own and four have a
+// file besides; the random steps add only some of them, and none fails a save.
+describe("the phone page: an item of each kind around a Finish", () => {
+  const FILES: readonly string[] = FILE_KINDS;
+
+  /** The phone's page with its save held: `end` lets it go on, or fail. */
+  async function heldFinish() {
+    const tour = startTour({ story: false, named: true });
+    const opened: SavedFile = { file: await tourFile(tour), tour };
+    const browser = memoryDraftStores();
+    const page = await openPhone(browser, { saved: opened });
+    let end = (_failure?: Error): void => undefined;
+    builds.set(
+      page.session,
+      new Promise((resolve, reject) => {
+        end = (failure) => {
+          if (failure === undefined) resolve();
+          else reject(failure);
+        };
+      }),
+    );
+    return {
+      opened,
+      browser,
+      page,
+      end: (failure?: Error) => {
+        end(failure);
+      },
+    };
+  }
+
+  /** The item and its file are what a Restore over `file` gives, and the
+   *  file's bytes go into the next save. */
+  async function comesBack(
+    browser: MemoryDraftStores,
+    file: SavedFile,
+    id: string,
+    withFile: boolean,
+  ): Promise<void> {
+    const next = await openPhone(browser, { saved: file });
+    expect(next.offer()).not.toBe("");
+    await next.restore();
+    expect([...textsOf(next.written()).keys()]).toContain(id);
+    const { addedAssets } = next.state();
+    expect(addedAssets.length > 0).toBe(withFile);
+    const saved = await next.finish();
+    const { entries } = await openTourFile(saved.file);
+    const sizes = new Map(entries.map((e) => [e.filename, e.size]));
+    for (const { path } of addedAssets) {
+      expect(sizes.get(path), path).toBeGreaterThan(0);
+    }
+    next.close();
+  }
+
+  it.each(ADDED_KINDS)(
+    "a new %s and its file outlive a Finish that fails",
+    async (kind) => {
+      const { opened, browser, page, end } = await heldFinish();
+      const id = await page.add(kind);
+      void page.finish();
+      end(new Error("disk full"));
+      await vi.waitFor(() => {
+        expect(page.state().save.error).toContain("disk full");
+      });
+      await flush(browser);
+      page.close();
+      await comesBack(browser, opened, id, FILES.includes(kind));
+    },
+    60_000,
+  );
+
+  // Why: the page takes no item while the Finish builds, but a file whose
+  // picker answers then is taken; and whatever does reach the tour in that
+  // time is in no finished file, so the draft alone has it.
+  it.each(ADDED_KINDS)(
+    "a new %s is refused by the page while the Finish builds; one that reached the tour, and its file, come back beside the finished file",
+    async (kind) => {
+      const { browser, page, end } = await heldFinish();
+      await page.add("sign");
+      const saving = page.finish();
+      const refused = await page.add(kind);
+      expect([...textsOf(page.written()).keys()]).not.toContain(refused);
+      const { addedAssets, written } = page.state();
+      const station = written!.stations[0]!;
+      const item = unplacedItem(
+        kind,
+        "late",
+        addedAssets.find((a) => !a.id.endsWith("-poster")) ?? null,
+        addedAssets.find((a) => a.id.endsWith("-poster")),
+      );
+      await page.act(
+        tourDocumentActions.placed({
+          object: { ...item, geo: station.geo, station: station.id },
+          what: "",
+        }),
+      );
+      end();
+      const file = await saving;
+      await flush(browser);
+      expect([...textsOf(file.tour).keys()]).not.toContain("late");
+      page.close();
+      await comesBack(browser, file, "late", FILES.includes(kind));
+    },
+    60_000,
   );
 });
 

@@ -26,6 +26,8 @@ import {
   tourObjectRecord,
   type TourObject,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import type { TourAsset } from "gps-plus-slam-app-framework/ar/tour-assets";
+import { tourMediaTypeOf } from "gps-plus-slam-app-framework/ar/tour-media";
 import { isWritableQrLevelId } from "gps-plus-slam-app-framework/ar/qr/qr-level-archive";
 import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 
@@ -107,7 +109,13 @@ const PHOTO_PREFIX = "photo:";
 const DELETED_PREFIX = "deleted:";
 const VISIT_PREFIX = "visit:";
 const BASE_PREFIX = "base:";
+/** A file brought into the tour here (`BroughtFile`): its record, and its
+ *  bytes. */
+const FILE_PREFIX = "file:";
+const FILE_BYTES_PREFIX = "file-bytes:";
 const ENTRY_PREFIXES = [
+  FILE_PREFIX,
+  FILE_BYTES_PREFIX,
   OBJECT_PREFIX,
   PHOTO_PREFIX,
   DELETED_PREFIX,
@@ -127,10 +135,12 @@ export function draftEntryOf(key: string): string | undefined {
 }
 
 /** `draftEntryOf`, for a file that is a version of its entry by itself: a
- *  photo's bytes without their record (a write that failed half way) and a
- *  base are none. */
+ *  photo's or a brought file's bytes without their record (a write that
+ *  failed half way) and a base are none. */
 export function draftRecordOf(key: string): string | undefined {
-  return key.startsWith(PHOTO_PREFIX) || key.startsWith(BASE_PREFIX)
+  return [PHOTO_PREFIX, FILE_BYTES_PREFIX, BASE_PREFIX].some((prefix) =>
+    key.startsWith(prefix),
+  )
     ? undefined
     : draftEntryOf(key);
 }
@@ -150,6 +160,27 @@ export function objectKey(id: string): string {
  *  small and a failed photo write does not cost the pin beside it. */
 export function photoKey(id: string): string {
   return `${PHOTO_PREFIX}${id}`;
+}
+
+/** A brought file's record key; its id is its asset's. */
+export function fileKey(id: string): string {
+  return `${FILE_PREFIX}${id}`;
+}
+
+/** A brought file's bytes, apart from its record as a photo's are. */
+export function fileBytesKey(id: string): string {
+  return `${FILE_BYTES_PREFIX}${id}`;
+}
+
+/** A file brought into the tour on this page, which its zip does not hold
+ *  yet. */
+export interface BroughtFile {
+  readonly asset: TourAsset;
+  readonly blob: Blob;
+  /** What it was called where it was chosen. */
+  readonly name: string;
+  /** A video's poster, another brought file. */
+  readonly posterId?: string;
 }
 
 /** A deletion's file key (a tombstone, authoring plan 2026-09-28-0953
@@ -189,6 +220,8 @@ export async function removeDraftObject(
   await store.remove(deletedKey(id));
   await store.remove(visitKey(id));
   await store.remove(baseKey(id));
+  await store.remove(fileKey(id));
+  await store.remove(fileBytesKey(id));
 }
 
 /** Delete the files of one entry of a meta's `rejected` list
@@ -207,7 +240,14 @@ export async function removeDraftEntry(
 function entryFiles(id: string): string[] {
   if (id === SETTINGS_REJECTED) return [SETTINGS_KEY];
   if (id === CODES_REJECTED) return [CODES_KEY];
-  return [photoKey(id), deletedKey(id), objectKey(id), visitKey(id)];
+  return [
+    photoKey(id),
+    deletedKey(id),
+    objectKey(id),
+    visitKey(id),
+    fileBytesKey(id),
+    fileKey(id),
+  ];
 }
 
 /** Remove `keys` from `store`; whether they are gone. A removal never says
@@ -258,7 +298,9 @@ export async function copyDraftEntry(
   const files: [string, string | Blob][] = [];
   for (const key of entryFiles(id).filter((k) => listed.includes(k))) {
     const data = await (
-      key === photoKey(id) ? from.getBlob(key) : from.getText(key)
+      key === photoKey(id) || key === fileBytesKey(id)
+        ? from.getBlob(key)
+        : from.getText(key)
     ).catch(() => undefined);
     if (data === undefined) return false;
     files.push([key, data]);
@@ -269,6 +311,7 @@ export async function copyDraftEntry(
   }
   const copied = new Set(files.map(([key]) => key));
   if (copied.has(objectKey(id))) copied.add(photoKey(id));
+  if (copied.has(fileKey(id))) copied.add(fileBytesKey(id));
   const others = entryFiles(id).filter((key) => !copied.has(key));
   const alone = await removeAndCheck(to, others);
   if (listed.includes(baseKey(id))) {
@@ -749,6 +792,96 @@ export async function writeDraftObject(
   return wroteObject && wrotePhoto;
 }
 
+/**
+ * Record a file brought into the tour: its bytes, then the record that needs
+ * them, so a crash in between leaves bytes nobody names and never a record of
+ * a file that is not there.
+ */
+export async function writeDraftFile(
+  store: DraftFileStore,
+  { asset, blob, name, posterId }: BroughtFile,
+): Promise<boolean> {
+  return (
+    (await store.put(fileBytesKey(asset.id), blob)) &&
+    (await store.put(
+      fileKey(asset.id),
+      JSON.stringify({
+        asset,
+        name,
+        ...(posterId === undefined ? {} : { posterId }),
+      }),
+    ))
+  );
+}
+
+/** Whether `item` is an asset the format takes: its path `content/<id>.<ext>`
+ *  of an extension of its kind. */
+export function readsAsAsset(item: unknown): item is TourAsset {
+  const a = item as Partial<Record<keyof TourAsset, unknown>> | null;
+  if (
+    typeof a?.id !== "string" ||
+    typeof a.path !== "string" ||
+    typeof a.kind !== "string"
+  ) {
+    return false;
+  }
+  const ext = a.path.slice(a.path.lastIndexOf(".") + 1);
+  return (
+    a.path === `content/${a.id}.${ext}` && tourMediaTypeOf(ext)?.kind === a.kind
+  );
+}
+
+/** A brought file's record as stored under `id`, without its bytes; null for
+ *  one that does not read. */
+function parseBroughtFile(
+  text: string,
+  id: string,
+): Omit<BroughtFile, "blob"> | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (value === null || typeof value !== "object") return null;
+    const { asset, name, posterId } = value as Record<string, unknown>;
+    if (!readsAsAsset(asset) || asset.id !== id) return null;
+    return {
+      asset,
+      name: typeof name === "string" ? name : "",
+      ...(typeof posterId === "string" ? { posterId } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The files brought in among `keys`, minus rejected ids, in the order of
+ *  their ids. One whose record or bytes do not read costs itself. The bytes
+ *  are copied into memory, as a photo's are (`readDraft`). */
+async function readFiles(
+  store: DraftFileStore,
+  keys: readonly string[],
+  rejected: ReadonlySet<string>,
+  failed: (id: string) => () => undefined,
+): Promise<{ files: BroughtFile[]; unread: number }> {
+  const files: BroughtFile[] = [];
+  let unread = 0;
+  for (const key of keys) {
+    if (!key.startsWith(FILE_PREFIX)) continue;
+    const id = key.slice(FILE_PREFIX.length);
+    if (rejected.has(id)) continue;
+    const didNotRead = failed(id);
+    const text = await store.getText(key).catch(didNotRead);
+    const record = text === undefined ? null : parseBroughtFile(text, id);
+    const stored = await store.getBlob(fileBytesKey(id)).catch(didNotRead);
+    const bytes = await stored?.arrayBuffer().catch(didNotRead);
+    if (record === null || stored === undefined || bytes === undefined) {
+      unread += 1;
+      continue;
+    }
+    files.push({ ...record, blob: new Blob([bytes], { type: stored.type }) });
+  }
+  files.sort((a, b) => a.asset.id.localeCompare(b.asset.id));
+  return { files, unread };
+}
+
 /** Record one AR visit's log (one file per visit; a visit settled again
  *  replaces its file). */
 export async function writeDraftVisit(
@@ -807,12 +940,14 @@ export interface StoredDraft {
    * session writes afterwards can be in the list.
    */
   storedIds: readonly string[];
+  /** The files brought in here, with their bytes. */
+  files: readonly BroughtFile[];
   /**
-   * How many photo records the read dropped because their bytes did not
-   * read (`photoBytesRequired`, the phone's rule): part of the draft that
-   * did not read, which the caller tells the creator.
+   * How many photo records (`photoBytesRequired`, the phone's rule) and
+   * brought files the read dropped because their bytes did not read: part of
+   * the draft that did not read, which the caller tells the creator.
    */
-  photosUnread: number;
+  bytesUnread: number;
   /**
    * The entries (`draftEntryOf`) with a file the store failed to read (none
    * for one that is missing or does not parse): each costs itself, but it
@@ -948,6 +1083,7 @@ export async function readDraft(
     if (base !== undefined) bases.set(id, base);
   }
   const visits = await readVisits(store, keys, rejected, failed);
+  const brought = await readFiles(store, keys, rejected, failed);
   return {
     draft: {
       tourUrl: meta.tourUrl,
@@ -965,7 +1101,8 @@ export async function readDraft(
     storedIds: [...entries].filter(
       (id) => id !== SETTINGS_REJECTED && id !== CODES_REJECTED,
     ),
-    photosUnread,
+    files: brought.files,
+    bytesUnread: photosUnread + brought.unread,
     unread: [...unread],
   };
 }

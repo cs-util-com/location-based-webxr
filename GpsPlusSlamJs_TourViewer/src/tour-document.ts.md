@@ -710,7 +710,7 @@ hosted` for a Finish, `hosted` for the draft), `hostedLevelTexts(state)`
   holds it, or a free image asset (`freeImageAssets`). One pass over the
   objects per call. `fileUsesAll` counts a card only where this admits
   it, so "Used in" names the cards a save writes.
-- `freeImageAssets(state)` (module-private) - the image assets a cover,
+- `freeImageAssets(state)` - the image assets a cover,
   a station's card, a station kept bare by its card (`withoutEmptied`,
   and `withFrames` through `keptStationsOf`'s `images`, so such a
   station is also written) and a duplicated station's card may name: the written tour's that are

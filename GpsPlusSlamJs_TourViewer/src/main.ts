@@ -621,7 +621,7 @@ const summary = createSummaryPanel({
 // long press that unfolds a label must not also place a pin.
 if (mode === "creator") {
   for (const [id, label] of [
-    ["setup-pin", "Place a pin"],
+    ["setup-add", "Add"],
     ["setup-photo", "Take a photo"],
     ["setup-new-station", "New station here"],
   ] as const) {
@@ -728,7 +728,8 @@ const setup = wireCreatorSetup({
     debugSaveText: element("debug-save-text"),
     debugSaveButton: element("debug-save-btn"),
     debugSaveStatus: element("debug-save-status"),
-    pinButton: element("setup-pin"),
+    addButton: element("setup-add"),
+    addLabel: element("setup-add-label"),
     pinLabel: element("pin-label"),
     pinLabelCount: element("pin-label-count"),
     pinDescription: element("pin-description"),

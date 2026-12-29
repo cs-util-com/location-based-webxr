@@ -32,14 +32,17 @@ import { describe, expect, it } from "vitest";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import {
   serializeTourManifest,
+  type TourAsset,
   type TourObject,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import { tourBlockAssetIds } from "gps-plus-slam-app-framework/ar/tour-kinds";
 import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import { manifestAsRead } from "./authoring-draft.js";
 import { DRAFT_EDIT_MAKE_AGAIN } from "./draft-edit-gate.js";
 import { tourDocumentActions } from "./tour-document.js";
+import { openTourFile } from "./tour-session.js";
 import { META_KEY } from "./draft-persistence.js";
 import { SETTINGS_KEY } from "./tour-document-draft.js";
 import {
@@ -63,6 +66,11 @@ import {
   type SavedFile,
   type DesktopPage,
   openDesktop,
+  openPhone,
+  itemFromFile,
+  ADDED_KINDS,
+  FILE_KINDS,
+  type PhonePage,
   PAGES,
 } from "./test-support/draft-pages.js";
 
@@ -120,6 +128,28 @@ function holds(page: DraftPage, id: string): boolean {
 /** Whether a document holds an object with this id. */
 function holdsIn(shape: DocumentShape, id: string): boolean {
   return shape.objects.some((o) => o.includes(`"id":"${id}"`));
+}
+
+/** The files that items of the page's tour name. */
+function filesNamed(page: DraftPage): TourAsset[] {
+  const tour = page.written();
+  const named = new Set(
+    page
+      .shape()
+      .objects.flatMap((o) => tourBlockAssetIds(JSON.parse(o) as TourObject)),
+  );
+  return (tour?.assets ?? []).filter((a) => named.has(a.id));
+}
+
+/** The entries of the file the page saves now, by their size. */
+async function savedEntries(
+  page: DraftPage,
+): Promise<ReadonlyMap<string, number>> {
+  const saving = page as Partial<PhonePage> & Partial<DesktopPage>;
+  const saved = await (saving.finish?.() ?? saving.save?.());
+  if (saved === undefined) throw new Error("the page saved nothing");
+  const session = await openTourFile(saved.file);
+  return new Map(session.entries.map((e) => [e.filename, e.size]));
 }
 
 describe("the draft of a recording opened from a file", () => {
@@ -298,6 +328,28 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
       await next.restore();
       expect(shows(next)).toEqual(left);
       expect(next.shape()).toEqual(page.shape());
+    },
+    60_000,
+  );
+
+  // Why: each kind of item goes through a record of its own shape, and one
+  // made from a file needs that file too: an item back without its file is an
+  // empty place, and the next save writes a tour nobody can open. The save
+  // proves the bytes, not only the list of them.
+  it.each(ADDED_KINDS)(
+    "add: a new %s is offered, comes back, and is saved with its file",
+    async (kind) => {
+      const next = await restoresWhatWasLeft(open, async (page) => {
+        await page.add(kind);
+      });
+      const files = filesNamed(next);
+      expect(files.length > 0).toBe(
+        (FILE_KINDS as readonly string[]).includes(kind),
+      );
+      const saved = await savedEntries(next);
+      for (const { path } of files) {
+        expect(saved.get(path), path).toBeGreaterThan(0);
+      }
     },
     60_000,
   );
@@ -3055,5 +3107,111 @@ describe.each(PAGES)("the %s page's draft, a property", (name, open) => {
     const last = await reopen(open, browser, page);
     if (last.offer() !== "") await last.restore();
     expect(placesOf(last.shape()).get("object:b")).toBe(seen);
+  }, 60_000);
+});
+
+/** The files of a draft's disk, by what they start with. */
+const brought = (page: DraftPage): string[] =>
+  [...page.space().keys()].filter((key) => key.startsWith("file"));
+
+describe("a file chosen on the phone that no item uses yet", () => {
+  // Why: the camera view can end while the file is being chosen. The file is
+  // then all the creator has, and they were told that it is in the tour.
+  it.each(FILE_KINDS)(
+    "%s: is offered, comes back, and an item made of it is saved with it",
+    async (kind) => {
+      const { browser, page } = await freshPage(openPhone);
+      const asset = await page.bring(kind);
+      const next = await reopen(openPhone, browser, page);
+      expect(next.offer()).toContain("1 file you chose. Add it back?");
+      await next.restore();
+      expect(next.said()).toBe(
+        "1 file you chose is in your tour again - place it with Add.",
+      );
+      expect(next.state().addedAssets).toContainEqual(asset);
+      await next.act(
+        tourDocumentActions.placed({
+          object: itemFromFile(kind, asset, "x", openedTour().stations[0]!),
+          what: "",
+        }),
+      );
+      expect((await savedEntries(next)).get(asset.path)).toBeGreaterThan(0);
+    },
+    60_000,
+  );
+
+  // Why: a Finish leaves out what nothing uses, and a creator who finished
+  // before placing it still has it on this phone.
+  it("outlives a Finish, and is offered beside the finished file", async () => {
+    const browser = memoryDraftStores();
+    const page = await openPhone(browser);
+    const asset = await page.bring("audio");
+    await page.edit("a", "The gate");
+    const saved = await page.finish();
+    const next = await openPhone(browser, { saved });
+    expect(next.offer()).toContain("1 file you chose");
+    await next.restore();
+    expect(next.state().addedAssets).toContainEqual(asset);
+  });
+
+  // Why: one the finished file holds is no work any more; offered for good it
+  // would ask the creator about nothing at every open.
+  it("is not offered once the finished file holds it", async () => {
+    const browser = memoryDraftStores();
+    const page = await openPhone(browser);
+    await page.add("video");
+    const saved = await page.finish();
+    const next = await openPhone(browser, { saved });
+    expect(next.offer()).toBe("");
+    expect(brought(next)).toEqual([]);
+  });
+
+  // Why: "Delete it" is how a creator gets a large file off the phone.
+  it("is gone from the phone after Delete it", async () => {
+    const { browser, page } = await freshPage(openPhone);
+    await page.add("video");
+    expect(brought(page)).toHaveLength(4);
+    const next = await reopen(openPhone, browser, page);
+    await next.discard();
+    expect(brought(next)).toEqual([]);
+    expect((await reopen(openPhone, browser, next)).offer()).toBe("");
+  });
+
+  // Why: a video that fills the phone must not take the item's record with
+  // it into a draft that then offers an item without its file.
+  it("whose copy finds no room is said, and nothing is offered in its place", async () => {
+    const { browser, page } = await freshPage(openPhone);
+    browser.failPutsOf = /^file-bytes:/;
+    await page.add("video");
+    browser.failPutsOf = null;
+    expect(page.saidNotKept()).toBe(true);
+    expect(page.state().addedAssets, "it is in the tour").toHaveLength(2);
+    const next = await reopen(openPhone, browser, page);
+    expect(filesNamed(next)).toEqual([]);
+    if (next.offer() !== "") await next.restore();
+    expect(next.shape().objects).toHaveLength(2);
+  });
+
+  // Why: the tab can go between any two writes, a file's and its item's
+  // among them. Whatever comes back has to be whole.
+  it("a tab closed after any write leaves the item whole or not at all", async () => {
+    for (let after = 0; ; after += 1) {
+      const { browser, page } = await freshPage(openPhone);
+      browser.crashAfter = after;
+      await page.add("video");
+      const whole = browser.crashAfter > 0;
+      const next = await reopen(openPhone, browser, page);
+      if (next.offer() !== "") await next.restore();
+      const videos = next.shape().objects.filter((o) => o.includes("video"));
+      const named = filesNamed(next).map((a) => a.kind);
+      expect([
+        [0, []],
+        [1, ["image", "video"]],
+      ]).toContainEqual([videos.length, named.sort()]);
+      if (!whole) continue;
+      expect(videos).toHaveLength(1);
+      expect(after).toBeGreaterThan(4);
+      return;
+    }
   }, 60_000);
 });

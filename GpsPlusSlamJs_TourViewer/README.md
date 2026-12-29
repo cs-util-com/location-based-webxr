@@ -91,7 +91,7 @@ that step.
    - **A tour file on this phone:** open it.
    - **Start on this phone now, share later:** one tap saves the empty starter
      tour on this phone and opens it, then placing runs on GPS alone
-     (outdoors; indoors the pin buttons stay locked). Done leads to making the
+     (outdoors; indoors placing stays locked). Done leads to making the
      code: upload the saved zip, paste its link, print and hang the code, and
      measure it at the next visit. Pins placed by GPS alone may shift a little
      when the code is measured then; that step is not tested yet.
@@ -105,10 +105,23 @@ that step.
      reception lets the phone align to the map, and the panel shows the
      accuracy.
    - **On a later visit** to a tour whose code is measured, a card under the
-     readout asks for the printed code first (pins and photos placed before it
+     readout asks for the printed code first (items placed before it
      is seen are less exact). Its x closes it at once, and it goes by itself
      once the code is seen.
-   - **"Place a pin"** puts a text label on the surface under the ring.
+   - **"Add"** opens a list of what can stand at the ring, the same kinds as
+     in the desktop editor: a short text (as a pin, a sign, a hint at the
+     screen's edge or an arrow on the ground), a long text to read, a
+     picture, a video, a sound and a 3D model. The new item faces you, it is
+     selected at once so that your fingers can move it, and "Undo" takes it
+     away again.
+     - **A picture, a video, a sound or a 3D model** is made from a file. The
+       list shows those your tour has already, and "Choose a file" opens the
+       phone's own. A file can have up to 64 MB; a picture is made smaller by
+       itself.
+     - Should the camera view close while you choose, the file is in your tour
+       all the same, and the page says so: start creating again, and place it
+       from the list.
+     - A file that no item uses is kept on this phone, not in the saved tour.
      - The ring follows a mesh the phone builds of the surroundings from its
        depth sensor, easing over the surface and lying flat to it. The mesh is
        never drawn, so pins behind it stay visible.
@@ -120,7 +133,7 @@ that step.
    - Placing needs only the GPS alignment, never the code: it works anywhere
      along the walk, also before the code is measured or after its print size
      changed.
-   - **Stations:** each new pin or photo joins the nearest station whose
+   - **Stations:** each new item joins the nearest station whose
      radius (25 m at first) reaches where it lands, else starts a new one
      there. "New station here" makes
      the next one start its own station even within that radius (for places

@@ -58,6 +58,7 @@ import { wireCreatorDraft } from "./creator-draft.js";
 import { tourFileKeyOfFile } from "./tour-session.js";
 import {
   notShownNote,
+  readTourFileBytes,
   wireCreatorPreviews,
   type CreatorPreviewDrawings,
 } from "./creator-previews.js";
@@ -86,16 +87,19 @@ import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 import type { SelectTargetRay } from "gps-plus-slam-app-framework/ar";
 
 import { draftObjectWrites } from "./draft-actions.js";
+import { refusedByDraft } from "./draft-edit-gate.js";
 
 import type { SummaryPanel } from "./summary-panel.js";
 import { createVisitLog } from "./visit-log.js";
 import { wireObjectEditing } from "./object-editing.js";
+import type { ArAddHost } from "./ar-add-host.js";
 import type { ArEditLoader } from "./ar-edit-loader.js";
 import type {
   ArGestureLayerHost,
   ArGestureWriteHost,
   SurfaceAt,
 } from "./ar-gesture-host.js";
+import { wireCreatorArAdd } from "./creator-ar-add.js";
 import { wireCreatorArEdit } from "./creator-ar-edit.js";
 import {
   selectCreatorFingers,
@@ -216,9 +220,12 @@ export interface CreatorSetupDom {
   /** Step 5 on the page (outside the overlay): where the download lands. */
   finishStatus: HTMLElement;
   downloadButton: HTMLButtonElement;
-  /** The placement controls (inside the overlay): a pin at the reticle
-   *  with a label, a photo of the current camera frame. */
-  pinButton: HTMLButtonElement;
+  /** The placement controls (inside the overlay): the list of what can be
+   *  added (`creator-ar-add.ts`), a short text's words, a photo of the
+   *  current camera frame. */
+  addButton: HTMLButtonElement;
+  /** Its word. Absent in the node tests that do not need it. */
+  addLabel?: Pick<HTMLElement, "textContent">;
   pinLabel: HTMLInputElement;
   /** The pin text's "12 / 40" beside the field (`pin-text.ts`). Absent in
    *  the node tests that do not need it. */
@@ -284,8 +291,13 @@ interface CreatorGestures extends ArGestureWriteHost {
   readonly offerUndo: (offer: UndoOffer) => void;
 }
 
+/** What the list behind "Add" does on the page (`creator-ar-add.ts`). */
+type CreatorAdds = Pick<ArAddHost, "startText" | "place">;
+
 /** Properties, not methods: they are handed to the hooks object unbound. */
 export interface CreatorSetup {
+  /** What the list behind "Add" does. */
+  readonly adds: CreatorAdds;
   /** The one owner of the codes (`creator-codes.ts`): the code in hand,
    *  its measurement and the book, read and written only through it. */
   readonly codes: CreatorCodes;
@@ -470,6 +482,7 @@ export function wireCreatorSetup(deps: {
     saveSettings: (settings) => draft.saveSettings(settings),
     settingsUnsaved: () => draft.settingsUnsaved(),
     saveCodes: (record) => draft.saveCodes(record),
+    saveFiles: (files) => draft.saveFiles(files),
   });
   /** The placed objects' previews and the earlier visits' frame
    *  (`creator-previews.ts`). */
@@ -532,9 +545,7 @@ export function wireCreatorSetup(deps: {
    *  §3.4, M4): edit, move and delete over the same in-memory state the
    *  placement fills, and the selection a tap in AR makes. */
   const loadPicture = (path: string): Promise<Blob> =>
-    ctx.session === null
-      ? Promise.reject(new Error("no tour is open"))
-      : ctx.session.loadContentEntry(path);
+    readTourFileBytes(ctx, path);
   const editing = wireObjectEditing({
     // Object mode moves the place buttons aside (polish round M3).
     selectionChanged: () => {
@@ -928,6 +939,7 @@ export function wireCreatorSetup(deps: {
     settle.judgeOnNewFix();
     editing.render();
     arEdit?.follow();
+    arAdd?.follow();
     renderHeld();
     undo.render();
     renderSelectionMark();
@@ -1161,17 +1173,21 @@ export function wireCreatorSetup(deps: {
     },
   });
 
-  /** Placing a pin or a photo in AR (`creator-placement.ts`). */
+  /** A station's sheet that is still on its way does not come: something else
+   *  was asked for. */
+  const giveUpOpeningSheet = () => {
+    const about = selectCreatorStationSheet(ctx.store.getState());
+    if (about?.sheet === "opening") arEdit?.close();
+  };
+
+  /** Placing items and taking photos in AR (`creator-placement.ts`). */
   const placement = wireCreatorPlacement({
     // A station's sheet can be long on its way, with no card to close it
     // by: placing goes on until it is there.
     objectSelected: () =>
       selectedInAr() !== null &&
       selectCreatorStationSheet(ctx.store.getState())?.sheet !== "opening",
-    pinFormOpened: () => {
-      const about = selectCreatorStationSheet(ctx.store.getState());
-      if (about?.sheet === "opening") arEdit?.close();
-    },
+    pinFormOpened: giveUpOpeningSheet,
     ctx,
     arStore,
     arController,
@@ -1191,10 +1207,58 @@ export function wireCreatorSetup(deps: {
     stationOf: (id) => stations.placedIn(id),
     stationNameOf: (id) => stations.nameOf(id),
     settleInputs,
+    placedNow: pickedInAr,
+    offerUndo: (offer) => {
+      undo.offer(offer);
+    },
+    sayWritten: (writes, outcome) => editing.announceWritten(writes, outcome),
     render: () => {
       renderAuthorReadout();
     },
   });
+
+  const adds: CreatorAdds = {
+    startText: (view) => {
+      placement.startText(view);
+    },
+    place: (item, liftM) => placement.placeNew(item, liftM),
+  };
+
+  /** "Add" and its list (`creator-ar-add.ts`). */
+  const arAdd =
+    deps.arEdit === undefined
+      ? null
+      : wireCreatorArAdd({
+          loader: deps.arEdit.loader,
+          host: {
+            ...adds,
+            ctx,
+            root: deps.arEdit.root,
+            say: (text) => {
+              ctx.placementNote = text;
+              renderAuthorReadout();
+            },
+            inAr: () => arController.getState().status === "running",
+            refusesFiles: () =>
+              ctx.session === null
+                ? NO_TOUR_PLACING_LOCKED
+                : refusedByDraft(ctx.store),
+            tourBytes: () =>
+              ctx.tourDocument
+                .state()
+                .addedAssets.reduce(
+                  (sum, { id }) =>
+                    sum + (ctx.tourDocument.pictureOf(id)?.size ?? 0),
+                  ctx.session?.archive.size ?? 0,
+                ),
+            readFile: loadPicture,
+            loadModel: (blob) => seams.loadGlbModel(blob),
+          },
+          button: dom.addButton,
+          label: dom.addLabel,
+          allowed: () => placement.allowed(),
+          pressed: giveUpOpeningSheet,
+        });
 
   /** The code's measuring: the QR pipeline, the size offer, the automatic
    *  measurement and the codes seen (`creator-measuring.ts`). */
@@ -1385,6 +1449,7 @@ export function wireCreatorSetup(deps: {
       return finish.start();
     },
     codes,
+    adds,
     renderAuthorReadout,
     tickStations: () => {
       if (!creator) return;
@@ -1437,6 +1502,7 @@ export function wireCreatorSetup(deps: {
       // Before the settle, which reads the tour: what is being typed is in
       // it.
       arEdit?.endVisit();
+      arAdd?.endVisit();
       typedTextSaid = false;
       // The settle's own changes render the readout already.
       measuring.endVisit();

@@ -206,6 +206,9 @@ export function wireCreatorFinish(deps: {
       tour: session,
       generation,
       fileOf: (id) => ctx.tourDocument.pictureOf(id),
+      fileNameOf: (id) => ctx.tourDocument.broughtFile(id)?.name,
+      // The phone makes a file smaller before it is in the tour.
+      shrinking: () => false,
       // The phone reads no picture in the background: each is kept as it
       // is taken.
       picturesRead: () => Promise.resolve(),

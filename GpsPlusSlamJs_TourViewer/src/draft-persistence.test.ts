@@ -56,6 +56,9 @@ import {
   writeDraftCodes,
   writeDraftMeta,
   writeDraftObject,
+  fileKey,
+  fileBytesKey,
+  writeDraftFile,
 } from "./draft-persistence.js";
 import "./test-support/tour-of.js";
 import { createCreatorDocument } from "./creator-document.js";
@@ -1355,5 +1358,98 @@ describe("writeDraftBase (M6 E2c)", () => {
       seen: ["v0"],
       written: ["v1"],
     });
+  });
+});
+
+describe("a file brought into the tour", () => {
+  const asset = { id: "bells", path: "content/bells.mp3", kind: "audio" };
+  const file = {
+    asset: { ...asset, kind: "audio" as const },
+    blob: new Blob(["ding"], { type: "audio/mpeg" }),
+    name: "church bells.mp3",
+    posterId: "still",
+  };
+  async function draftWith(put: (store: DraftFileStore) => Promise<unknown>) {
+    const store = memoryDraftStore();
+    await writeDraftMeta(store, { tourUrl: "https://t.test", sizeM: 0.16 });
+    await put(store);
+    return { store, read: await readDraft(store) };
+  }
+
+  it("is read back whole", async () => {
+    // Why this test matters: until the tour is saved this copy is the only
+    // one, and the name is all a creator knows the file by.
+    const { read } = await draftWith((s) => writeDraftFile(s, file));
+    const [back] = read?.files ?? [];
+    expect(back).toMatchObject({
+      asset: file.asset,
+      name: file.name,
+      posterId: "still",
+    });
+    expect(await back?.blob.text()).toBe("ding");
+    expect(back?.blob.type).toBe("audio/mpeg");
+    expect(read?.bytesUnread).toBe(0);
+    expect(read?.storedIds).toEqual(["bells"]);
+  });
+
+  it.each([
+    ["no JSON", "{"],
+    ["no asset", "{}"],
+    ["another file's record", { asset: { ...asset, id: "x" } }],
+    ["a path out of the folder", { asset: { ...asset, path: "../a.mp3" } }],
+    ["a kind that is not the file's", { asset: { ...asset, kind: "image" } }],
+  ])("costs itself alone when its record is %s", async (_what, record) => {
+    // Why this test matters: what is read here goes into the tour file,
+    // which a reader refuses as a whole for one bad entry.
+    const { read } = await draftWith(async (s) => {
+      await writeDraftFile(s, file);
+      await s.put(
+        fileKey("bells"),
+        typeof record === "string" ? record : JSON.stringify(record),
+      );
+      await writeDraftObject(s, pin("a"));
+    });
+    expect(read?.files).toEqual([]);
+    expect(read?.bytesUnread).toBe(1);
+    expect(read?.draft.objects).toHaveLength(1);
+  });
+
+  it("costs itself alone without its bytes, and is not written without them", async () => {
+    const { store, read } = await draftWith(async (s) => {
+      await writeDraftFile(s, file);
+      await s.remove(fileBytesKey("bells"));
+    });
+    expect(read?.files).toEqual([]);
+    expect(read?.bytesUnread).toBe(1);
+    const full: DraftFileStore = {
+      ...store,
+      put: (key, data) =>
+        key === fileBytesKey("new")
+          ? Promise.resolve(false)
+          : store.put(key, data),
+    };
+    const more = { ...file, asset: { ...file.asset, id: "new" } };
+    expect(await writeDraftFile(full, more)).toBe(false);
+    expect(await store.keys()).not.toContain(fileKey("new"));
+  });
+
+  it("goes with a rejection and with a copy of the draft, as an object does", async () => {
+    // Why this test matters: a first save can move the draft to another
+    // folder, and a large file must not stay behind in either case.
+    const { store } = await draftWith((s) => writeDraftFile(s, file));
+    const to = memoryDraftStore();
+    await writeDraftMeta(to, { tourUrl: "https://t.test", sizeM: 0.16 });
+    expect(await copyDraftEntry(store, to, "bells", await store.keys())).toBe(
+      true,
+    );
+    const [copy] = (await readDraft(to))?.files ?? [];
+    expect(await copy?.blob.text()).toBe("ding");
+    await writeDraftMeta(store, {
+      ...{ tourUrl: "https://t.test", sizeM: 0.16 },
+      rejected: ["bells"],
+    });
+    expect((await readDraft(store))?.files).toEqual([]);
+    await removeDraftEntry(store, "bells");
+    expect(await store.keys()).toEqual([META_KEY]);
   });
 });

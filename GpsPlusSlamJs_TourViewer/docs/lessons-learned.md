@@ -307,3 +307,35 @@ add after a surprise.
   "Done" once and then waits for the next line hangs when its tap is quick.
 - Rule: a test taps until the state has changed (`toPass`), and asserts the
   state, not the tap.
+
+## A box that scrolls does not say that its rows overlap
+
+- The rows of the list behind "Add" had a `min-height`, and as grid items
+  they shrank to it when the list reached its greatest height: at 320 px
+  the last button of the first row lay under the second row. Every button
+  was 44 px high and inside the screen, so a layout test that asked for
+  those two things passed.
+- Rule: rows in a box with a `max-height` are `grid-auto-rows: max-content`,
+  and a layout test compares the boxes with each other and `scrollHeight`
+  with `clientHeight`, not only with the screen's edges. Look at a picture
+  of the smallest size once.
+
+## A tour's files hold different files, and one draft serves them all
+
+- Every file saved of a tour opens the same draft. An item made over a newer
+  file named a sound that only that one held; over the older one the page
+  said "restored" and the document left the item out without a word, since a
+  record that names a file held nowhere would make every save fail.
+- Rule: what an open offers is asked against the files that are there
+  (`offerableObject`), what is left out is said, and its record stays for the
+  file that has them. Random steps show it only when they open older files in
+  between (`draft-tour-files.property.test.ts`).
+
+## A click made by code looks like the end of a double tap's first tap
+
+- The guard against the second tap of a double tap forgot what the first one
+  had changed at the next click with `detail` below 2. Opening the file picker
+  is `input.click()`, a click with `detail` 0 inside the overlay, so the guard
+  was off again before the second tap came.
+- Rule: a guard on taps reads `detail` 1 and above. 0 is the keyboard or the
+  page itself.

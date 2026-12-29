@@ -80,7 +80,7 @@ describe("pinTextEdit", () => {
   it("refuses a pin's text past 40 characters, counted as the file counts them", () => {
     expect(pinTextEdit(pin("a", "Old"), "x".repeat(41))).toEqual({
       kind: "refused",
-      reason: "A pin's text takes at most 40 characters.",
+      reason: "A short text takes at most 40 characters.",
     });
     const emoji = "😀".repeat(40);
     expect(pinTextEdit(pin("a", "Old"), emoji)).toEqual({

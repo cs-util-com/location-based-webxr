@@ -32,11 +32,14 @@ export interface SavingKind {
   readonly inPlace: boolean;
   /** The page saves only when something is unsaved. */
   readonly needsWork: boolean;
+  /** A file brought in that no item uses comes back too. */
+  readonly keepsLoose: boolean;
 }
 
 const desktop = (inPlace: boolean): SavingKind => ({
   inPlace,
   needsWork: false,
+  keepsLoose: false,
   open: async (browser, saved) => {
     const page = await openDesktop(browser, { saved });
     return {
@@ -67,6 +70,7 @@ export const SAVING_KINDS: readonly (readonly [string, SavingKind])[] = [
     {
       inPlace: false,
       needsWork: true,
+      keepsLoose: true,
       open: async (browser, saved) => {
         const page = await openPhone(browser, { saved });
         return { page, save: (handed) => page.finish(handed) };

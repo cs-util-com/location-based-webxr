@@ -8,6 +8,8 @@ import {
   seedAlignment,
   tapFinish,
   worldManifest,
+  letGoOfItem,
+  openTextForm,
 } from "./ar-fakes.js";
 import {
   enterArAndMeasure,
@@ -667,13 +669,13 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   // the current frame. The reticle fake sits on a surface at a known NUE
   // position; the encoder fake yields a 3-byte "JPEG". Both records land in
   // tour.json, the photo's bytes as content/<id>.jpg.
-  await expect(page.getByTestId("setup-pin")).toBeEnabled();
+  await expect(page.getByTestId("setup-add")).toBeEnabled();
   // A cancelled pin leaves nothing behind (M4 review, minor).
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await expect(page.getByTestId("pin-label")).toBeVisible();
   await page.getByTestId("pin-cancel").click();
   await expect(page.getByTestId("pin-label")).toBeHidden();
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("The old gate");
   // The pin's optional description: typed with the
   // text, it lands in tour.json with it.
@@ -684,9 +686,7 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   );
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("pin-description")).toBeHidden();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
   // The outcome survives the store's dispatches (M4 review #3): frames and
   // a fix re-render the readout, and used to erase it within a frame.
   await page.evaluate(() => {
@@ -696,6 +696,8 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   await expect(page.getByTestId("setup-status")).toContainText(
     /Pin "The old gate" placed/,
   );
+  // What was just placed is selected: its card stands where the buttons do.
+  await letGoOfItem(page);
   // A frame must have flowed for the photo button; the poll above emitted
   // several.
   await expect(page.getByTestId("setup-photo")).toBeEnabled();
@@ -706,13 +708,13 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   });
   await page.getByTestId("setup-photo").click();
   await expect(page.getByTestId("setup-status")).toContainText(
-    /2 objects placed/,
+    /2 items placed/,
   );
   // No surface under the reticle: the pin is refused with a reason.
   await page.evaluate(() => {
     /** @type {any} */ (window).__tourViewerTest.reticleVisible = false;
   });
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await expect(page.getByTestId("setup-status")).toContainText(
     /point the phone at a surface/i,
   );
@@ -868,7 +870,7 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   ).toMatch(/0 of 3 fixes/i);
   // Placement waits for THIS session's alignment too (M4 review #2): the
   // level survived the session end, the fixes did not.
-  await expect(page.getByTestId("setup-pin")).toBeDisabled();
+  await expect(page.getByTestId("setup-add")).toBeDisabled();
   await expect(page.getByTestId("setup-photo")).toBeDisabled();
 
   // A SECOND finish in the same open tour keeps the first one's objects
@@ -882,13 +884,11 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   await page.evaluate(() => {
     /** @type {any} */ (window).__tourViewerTest.reticleVisible = true;
   });
-  await expect(page.getByTestId("setup-pin")).toBeEnabled();
-  await page.getByTestId("setup-pin").click();
+  await expect(page.getByTestId("setup-add")).toBeEnabled();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("The second visit");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
   await tapFinish(page);
   await expect(page.getByTestId("enter-ar")).toHaveText("Start creating", {
     timeout: 15000,
@@ -1004,28 +1004,26 @@ test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip
   // Nothing stored, nothing kept: the measurement IS the code's position.
   await expect(page.getByTestId("setup-status")).toContainText(
     // In AR the next move names Done (polish round M3, Q-Done).
-    /Position saved\. Place pins and photos; Done saves the tour/,
+    /Position saved\. Place items; Done saves the tour/,
   );
   await expect(page.getByTestId("setup-status")).not.toContainText(
     /kept|replaces/i,
   );
   await seedAlignment(page);
-  await expect(page.getByTestId("setup-pin")).toBeEnabled();
-  await page.getByTestId("setup-pin").click();
+  await expect(page.getByTestId("setup-add")).toBeEnabled();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("First code's pin");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   // The second code, 20 m east of the first ([1, 1.5, -2] by default; x is
   // east in the fakes' world).
   await measureAnotherCode(page, E2E_QR_UNKNOWN_TEXT, [21, 1.5, -2]);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Pin at the second code");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
-    /2 objects placed/,
+    /2 items placed/,
   );
 
   await tapFinish(page);
@@ -1204,7 +1202,7 @@ test("the creator's AR visit first asks for the tour's code on the scan card, cl
     "First, point the camera at this tour's printed code",
   );
   await expect(page.getByTestId("scan-card-line")).toHaveText(
-    "Pins and photos placed before it is seen are less exact.",
+    "Items placed before it is seen are less exact.",
   );
   await expect(page.getByTestId("scan-card-close")).toBeVisible();
   // The visitor's escape belongs to the visitor's gate.
@@ -1272,7 +1270,7 @@ test("a failed finish says so with priority and can be retried; the panel shows 
   await measureWithGpsFirst(page);
   // Something to write, so Done runs a finish (a visit that changed nothing
   // just leaves).
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Kept through a failure");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("enter-ar")).toHaveText("Done");
@@ -2364,12 +2362,10 @@ test("Done leaves AR at once after a visit that changed nothing; otherwise it sa
 
   // The next visit places a pin, so its Done has something to write.
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Saved later");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
   /** @type {() => void} */
   let release = () => undefined;
   const held = new Promise((resolve) => (release = () => resolve(undefined)));
@@ -2410,12 +2406,10 @@ test("a session that ends without a Finish keeps the work: the pin is still list
     },
   );
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Kept by the exit");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   await page.evaluate(() => {
     /** @type {any} */ (window).__tourViewerTest.endXrSession();
@@ -2489,12 +2483,10 @@ test("a draft is offered again after Not now, holds AR back until it is answered
     },
   );
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("A pin to abandon");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   const reopen = async () => {
     await page.reload();
@@ -2571,12 +2563,10 @@ test("a draft is offered again after Not now, holds AR back until it is answered
   // silent, because the writes succeed and the notice only comes when one
   // fails.
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Placed after the discard");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
   // Wait for the FILES: the writes are not awaited by the page, so a reload
   // that beats them finds no draft, and the failure would point at the offer
   // rather than at the race. It also asserts the durability directly instead
@@ -2689,12 +2679,10 @@ test("a crash does not lose the walk: a draft accumulates ACROSS finishes, and b
   await measureTheCode(page);
 
   // Batch one.
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Batch one");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
   await tapFinish(page);
   await expect(page.getByTestId("finish-block")).toBeVisible({
     timeout: 30000,
@@ -2703,12 +2691,10 @@ test("a crash does not lose the walk: a draft accumulates ACROSS finishes, and b
 
   // Batch two, without ever uploading batch one to the host.
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Batch two");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   // The crash.
   await page.reload();
@@ -2862,7 +2848,7 @@ async function measureAndFinish(page, url) {
   );
   await measureTheCode(page);
   // Something to write: Done on a visit that changed nothing just leaves.
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Drive pin");
   await page.getByTestId("pin-save").click();
   await tapFinish(page);
@@ -3005,12 +2991,10 @@ test("an opted-in authoring session is recorded across the finish and saved as i
     /** @type {any} */ (window).__tourViewerTest.emitDepthSample();
   });
 
-  await page.getByTestId("setup-pin").click();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Recorded gate");
   await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
 
   // The Finish ends the AR session.
   await tapFinish(page);

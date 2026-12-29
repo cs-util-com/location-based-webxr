@@ -929,6 +929,33 @@ export async function enterArAndMeasure(page) {
 }
 
 /**
+ * Open the form for a short text's words: "Add", then the view it shows in
+ * ("pin", "sign", "edgeHint" or "ground"). An item still selected is let go.
+ *
+ * @param {import("@playwright/test").Page} page
+ * @param {string} [view]
+ */
+export async function openTextForm(page, view = "pin") {
+  // What was placed before is selected still, and its card is in the way.
+  if (await page.getByTestId("object-close").isVisible()) {
+    await letGoOfItem(page);
+  }
+  await page.getByTestId("setup-add").click();
+  await page.getByTestId(`ar-add-${view}`).click();
+}
+
+/**
+ * Let go of the item that was just placed, which is selected: the place
+ * buttons stand there again.
+ *
+ * @param {import("@playwright/test").Page} page
+ */
+export async function letGoOfItem(page) {
+  await page.getByTestId("object-close").click();
+  await expect(page.getByTestId("setup-add")).toBeVisible();
+}
+
+/**
  * In a running creator visit: the fixes first (`seedAlignment`), then the
  * fixture's code, fed frames until it is measured; placement unlocks.
  *
@@ -950,7 +977,7 @@ export async function measureWithGpsFirst(page) {
       { timeout: 15000 },
     )
     .toMatch(/Code measured/);
-  await expect(page.getByTestId("setup-pin")).toBeEnabled();
+  await expect(page.getByTestId("setup-add")).toBeEnabled();
 }
 
 /**
