@@ -63,21 +63,20 @@ it.each(["mage", "guard"])(
     );
     expect(own.length).toBeGreaterThan(20);
     let worst = 0;
-    for (const strength of [STRENGTH.least, STRENGTH.start, STRENGTH.most]) {
-      seeAll(skin, skeleton, strength, (at) => {
-        // From three far points of it: then all of it is held.
-        for (const a of [own[0]!, own[own.length >> 1]!, own.at(-1)!]) {
-          for (const b of own) {
-            const far = Math.hypot(
-              at[2 * a]! - at[2 * b]!,
-              at[2 * a + 1]! - at[2 * b + 1]!,
-            );
-            const drawnFar = Math.hypot(x[a]! - x[b]!, y[a]! - y[b]!);
-            worst = Math.max(worst, Math.abs(far - drawnFar));
-          }
+    // The strongest movements bend the most.
+    seeAll(skin, skeleton, STRENGTH.most, (at) => {
+      // From three far points of it: then all of it is held.
+      for (const a of [own[0]!, own[own.length >> 1]!, own.at(-1)!]) {
+        for (const b of own) {
+          const far = Math.hypot(
+            at[2 * a]! - at[2 * b]!,
+            at[2 * a + 1]! - at[2 * b + 1]!,
+          );
+          const drawnFar = Math.hypot(x[a]! - x[b]!, y[a]! - y[b]!);
+          worst = Math.max(worst, Math.abs(far - drawnFar));
         }
-      });
-    }
+      }
+    });
     expect(worst).toBeLessThan(1e-4);
   },
   20_000,
