@@ -34,6 +34,9 @@ compared with it; Prettier and ESLint leave them alone.
 - **Photos come packed** (`images[].packed`) and go to the card one by one.
 - **`dispose()`** frees what `setup()` made; the graphics programs stay and `setup()`
   can be called again.
+- **`readGaussians()`** copies the splats there are, not the whole buffer, which has
+  room for up to four times as many: at 250,000 splats of room and 60,000 there,
+  3.8 MB instead of 16 MB for each renewal of the picture.
 - For these, the graphics programs that depend on the colour degree
   (`_buildColourPipelines`) and the bind groups (`_bindGroups`) are methods of their
   own. The options `ssimWeight` and `ssaa` are refused: their bind groups were left out.
@@ -62,6 +65,6 @@ compared with it; Prettier and ESLint leave them alone.
 ## Tests
 
 `tile-scan.property.test.ts` (runs the scan program's own text as JavaScript),
-`live-photos.test.ts` (`halved`), `live-trainer.test.ts` (the options handed over). The
+`read-gaussians.test.ts`, `live-photos.test.ts` (`halved`), `live-trainer.test.ts` (the options handed over). The
 trainer itself runs only on a graphics card: checked in the browser with a processor in
 its place, two rounds with the raise between them.
