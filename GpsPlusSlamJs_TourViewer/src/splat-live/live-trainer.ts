@@ -1,0 +1,392 @@
+/**
+ * The live page's trainer, as its worker runs it: builds the graphics
+ * programs before there is a recording, makes the start splats, trains round
+ * after round with the same trainer and hands the page the splat as it grows.
+ * The changed Splat.js trainer, the photo decoder and the clock come in, so
+ * the order of things is testable without a graphics card.
+ *
+ * @see live-trainer.ts.md
+ */
+
+import type { LensBend } from "../splat-trainer/camera-lens.js";
+import type { WindowJob } from "../splat-trainer/splat-inputs.js";
+import {
+  MEMORY_RAN_OUT,
+  saysMemoryRanOut,
+} from "../splat-trainer/trainer-adapter.js";
+import type { DecodedPhoto } from "../splat-trainer/worker-train.js";
+import { evenlySpaced } from "gps-plus-slam-app-framework/utils/spacing";
+import { packedPhoto, trainerCamera, trainSize } from "./live-photos.js";
+import type { LiveSwitches } from "./live-switches.js";
+import { type RoundSpeed, runRound, Stillness } from "./round-loop.js";
+import type { GpuContext } from "./splat-js/context.js";
+import type { GSTrainer, TrainerOptions } from "./splat-js/trainer.js";
+import { type FileFrame, splatFile, type SplatValues } from "./splat-file.js";
+import { startModel } from "./start-model.js";
+
+/** What the page tells the worker. */
+export type ToLive =
+  /** Build the graphics programs now. */
+  | { readonly type: "warm"; readonly setup: LiveSetup }
+  | {
+      readonly type: "open";
+      readonly setup: LiveSetup;
+      readonly job: WindowJob;
+      /** One for each photo of the job, in its order. */
+      readonly photos: readonly Blob[];
+      /** The lens the photos were taken with, when the job's cameras are for
+       *  photos freed from it. */
+      readonly bend?: LensBend;
+    }
+  | { readonly type: "moving"; readonly moving: boolean }
+  /** The splat sent last is in the picture. */
+  | { readonly type: "shown" }
+  | { readonly type: "continue" };
+
+/** What is known before there is a recording. */
+export interface LiveSetup {
+  readonly switches: LiveSwitches;
+  readonly maxSplats?: number;
+}
+
+export interface RoundResult {
+  /** 1 for the first. */
+  readonly round: number;
+  readonly step: number;
+  readonly splats: number;
+  /** Sharpness at the photos held out of training, dB; null without any. */
+  readonly heldOutDb: number | null;
+  /** The same at some of the photos trained on. */
+  readonly atCameraDb: number;
+  readonly photosUsed: number;
+  readonly speed: RoundSpeed;
+}
+
+/** What the worker does before the first step. */
+export type LiveStage = "photos" | "start" | "card";
+
+/** What the worker tells the page. */
+export type FromLive =
+  | { readonly type: "stage"; readonly stage: LiveStage; readonly done: number }
+  | {
+      readonly type: "step";
+      readonly step: number;
+      readonly from: number;
+      readonly until: number;
+    }
+  /** A splat to show: the start splats at step 0. */
+  | { readonly type: "splat"; readonly step: number; readonly ply: Blob }
+  | {
+      readonly type: "round";
+      readonly result: RoundResult;
+      readonly ply: Blob;
+    }
+  | { readonly type: "failed"; readonly say: string }
+  /** For the log. */
+  | { readonly type: "note"; readonly text: string };
+
+export interface LiveTrainerDeps {
+  readonly createGpu: () => Promise<GpuContext>;
+  readonly createTrainer: (opts: TrainerOptions) => Promise<GSTrainer>;
+  /** `photo` as opaque RGBA at the size `sizeOf` gives for its own. */
+  readonly decode: (
+    photo: Blob,
+    sizeOf: (
+      width: number,
+      height: number,
+    ) => { readonly width: number; readonly height: number },
+  ) => Promise<DecodedPhoto>;
+  readonly now: () => number;
+  readonly breathe: () => Promise<void>;
+}
+
+/** Steps of every round after the first. */
+export const LATER_STEPS = 5000;
+/** The part of the first round that trains on small photos. */
+const SMALL_SHARE = 0.6;
+/** The colour degree the first round can reach, one degree in 1,000 steps, and
+ *  the one the library ends with. */
+const FIRST_DEGREE = 2;
+const FULL_DEGREE = 3;
+/** Times the usual step size at the start of the first round and at its end. */
+const STEP_SIZES = { scale: [4, 1], turn: [4, 1], opacity: [2, 1] } as const;
+/** So many of the photos trained on are scored after a round: all of them
+ *  would take ten seconds on a phone, and the held-out ones decide. */
+const SCORED_PHOTOS = 24;
+/** As Splat.js's own session does it: not before the first step, and so many
+ *  steps apart. */
+const REFINE_FROM = 1500;
+const REFINE_EVERY = 2500;
+
+const errorText = (err: unknown): string =>
+  err instanceof Error ? err.message : String(err);
+const seconds = (s: number): string => `${s.toFixed(1)} s`;
+
+function trainerOptions(
+  gpu: GpuContext,
+  { switches, maxSplats }: LiveSetup,
+  firstSteps: number,
+): TrainerOptions {
+  return {
+    ...{ gpu, maxIters: firstSteps, camOpt: false, expComp: false },
+    ...(maxSplats === undefined ? {} : { maxSplats }),
+    shDeg: switches.fullColour ? FULL_DEGREE : FIRST_DEGREE,
+    ...(switches.small
+      ? { halfUntil: Math.round(SMALL_SHARE * firstSteps) }
+      : {}),
+    ...(switches.steps
+      ? { stepSizes: { until: firstSteps, ...STEP_SIZES } }
+      : {}),
+  };
+}
+
+/** One splat before one tiny photo. */
+const TINY = {
+  model: () => {
+    const data = new Float32Array(16);
+    data.set([0, 0, 2, -3, -3, -3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    return { data, n: 1 };
+  },
+  camera: {
+    ...{ R: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] },
+    ...{ f: 16, fy: 16, cx: 16, cy: 16, imgIdx: 0 },
+  },
+};
+
+/** The worker's side of the page: hears `ToLive`, says `FromLive`. */
+export function createLiveTrainer(
+  post: (message: FromLive) => void,
+  deps: LiveTrainerDeps,
+): (message: ToLive) => void {
+  const stillness = new Stillness();
+  const { now } = deps;
+  const note = (text: string): void => post({ type: "note", text });
+  let failed = false;
+  /** The card or the library said that memory ran out. */
+  let memoryRanOut = false;
+  const fail = (why: string): void => {
+    if (failed) return;
+    failed = true;
+    const memory = memoryRanOut || saysMemoryRanOut(why);
+    if (memory) note(`stopped: ${why}`);
+    post({
+      type: "failed",
+      say: memory ? MEMORY_RAN_OUT.say : `Training stopped: ${why}`,
+    });
+  };
+
+  let engine: Promise<{ gpu: GpuContext; trainer: GSTrainer }> | null = null;
+  /** The device and the graphics programs; built once. */
+  function start(setup: LiveSetup) {
+    engine ??= (async () => {
+      const from = now();
+      const gpu = await deps.createGpu();
+      gpu.onLost = (info) =>
+        fail(`the graphics card stopped (${info?.message ?? "no reason"}).`);
+      let told = false;
+      gpu.device.addEventListener("uncapturederror", ({ error }) => {
+        // The kind says it where a browser's words do not.
+        const kind = error?.constructor?.name ?? "";
+        const text = `${kind} ${error?.message ?? "unknown"}`.slice(0, 300);
+        if (saysMemoryRanOut(text)) {
+          // Steps on a buffer that was never made train nothing.
+          memoryRanOut = true;
+          fail(text);
+          return;
+        }
+        // Only the first is told: the rest follow from it, by the thousand.
+        if (!told) note(`graphics card error: ${text}`);
+        told = true;
+      });
+      const trainer = await deps.createTrainer(trainerOptions(gpu, setup, 1));
+      // A program can be built only at its first use, so one step is made.
+      const { entriesCap, opts } = trainer;
+      trainer.entriesCap = 4096;
+      const photo = { tw: 32, th: 32, packed: new Uint32Array(1024).fill(~0) };
+      trainer.setup(TINY.model(), [TINY.camera], [photo], 32, 32, 1);
+      trainer.stepOnce();
+      await gpu.device.queue.onSubmittedWorkDone();
+      trainer.dispose();
+      trainer.entriesCap = entriesCap;
+      trainer.opts = opts;
+      trainer.iter = trainer.pixelsSeen = 0;
+      note(`graphics programs built in ${seconds((now() - from) / 1000)}`);
+      return { gpu, trainer };
+    })();
+    return engine;
+  }
+
+  let shown: () => void = () => {};
+  /** Goes on with the run: set while a round's end waits for the person. */
+  let goOn: (() => void) | null = null;
+
+  async function open(message: Extract<ToLive, { type: "open" }>) {
+    const { job, photos, bend, setup } = message;
+    // Built meanwhile, where it is not already; what it throws is met below.
+    const building = start(setup);
+    building.catch(() => {});
+
+    const photosFrom = now();
+    const images: DecodedPhoto[] = [];
+    for (const [i, photo] of photos.entries()) {
+      images.push(
+        await deps.decode(photo, (width, height) =>
+          trainSize(photos.length, width, height, job.photoBudgetBytes),
+        ),
+      );
+      post({ type: "stage", stage: "photos", done: (i + 1) / photos.length });
+    }
+    const [first] = images;
+    if (first === undefined) throw new Error("the recording has no photos.");
+    note(
+      `${String(images.length)} photos of ${String(first.width)} x ${String(first.height)} ready in ${seconds((now() - photosFrom) / 1000)}`,
+    );
+
+    post({ type: "stage", stage: "start", done: 0 });
+    const startFrom = now();
+    const model = startModel(job, images, {
+      discs: setup.switches.discs,
+      ...(bend === undefined ? {} : { bend }),
+    });
+    note(
+      `${String(model.n)} start splats, ${model.discs > 0 ? `${String(model.discs)} of them discs` : "round ones, as the library makes them"}, in ${seconds((now() - startFrom) / 1000)}`,
+    );
+    const cameras = job.photos.map((p, i) =>
+      trainerCamera(p.camera, images[i]?.width ?? first.width, i),
+    );
+    const frame: Omit<FileFrame, "dilate"> = {
+      f: cameras[0]?.f ?? 1,
+      cameras: job.photos.map((p) => p.pose.position),
+      keepM: job.keepM,
+      trained: job.trainPositions,
+    };
+    // The start splats are shown before the card is even asked.
+    const show = async (step: number, values: SplatValues, dilate: number) => {
+      const { ply } = splatFile(values, { ...frame, dilate });
+      const seen = new Promise<void>((resolve) => (shown = resolve));
+      post({ type: "splat", step, ply });
+      await seen;
+    };
+    // The trainer's own correction for thin splats, which is not there yet.
+    const seenStart = show(0, { ...model, sh: null, shK: 0 }, 0.1);
+
+    post({ type: "stage", stage: "card", done: 0 });
+    const { gpu, trainer } = await building;
+    const cardFrom = now();
+    trainer.opts = trainerOptions(gpu, setup, job.maxIters);
+    trainer.setup(
+      model,
+      cameras,
+      job.photos.map((p, i) => packedPhoto(images[i] ?? first, p.camera, bend)),
+      first.width,
+      first.height,
+      model.radius,
+    );
+    images.length = 0;
+    const heldOut = job.photos.flatMap((p, i) => (p.train ? [] : [i]));
+    const trained = job.photos.flatMap((p, i) => (p.train ? [i] : []));
+    trainer.excluded = new Set(heldOut);
+    await gpu.device.queue.onSubmittedWorkDone();
+    note(`graphics card ready in ${seconds((now() - cardFrom) / 1000)}`);
+    await seenStart;
+
+    const steps = {
+      get iter() {
+        return trainer.iter;
+      },
+      stepOnce: () => trainer.stepOnce(),
+      done: () => gpu.device.queue.onSubmittedWorkDone(),
+    };
+    const meanDb = async (which: readonly number[]): Promise<number | null> => {
+      let sum = 0;
+      for (const i of which) sum += await trainer.evalCamPsnr(i);
+      return which.length === 0 ? null : sum / which.length;
+    };
+    let until = job.maxIters;
+    for (let round = 1; ; round++) {
+      const from = trainer.iter;
+      let begun = false;
+      const speed = await runRound(steps, until, {
+        ...{ now, stillness, breathe: deps.breathe },
+        onStep: (step) => {
+          if (!begun) note(`round ${String(round)}: first step`);
+          begun = true;
+          post({ type: "step", step, from, until });
+        },
+        renew: async (step) => {
+          await show(step, await trainer.readGaussians(), trainer.dilate);
+        },
+        tend: (step) => tend(trainer, step),
+      });
+      const heldOutDb = await meanDb(heldOut);
+      const atCameraDb = await meanDb(evenlySpaced(trained, SCORED_PHOTOS));
+      const { ply, splats } = splatFile(await trainer.readGaussians(), {
+        ...frame,
+        dilate: trainer.dilate,
+      });
+      const waiting = new Promise<void>((resolve) => (goOn = resolve));
+      post({
+        type: "round",
+        ply,
+        result: {
+          ...{ round, step: trainer.iter, splats, speed },
+          heldOutDb:
+            heldOutDb !== null && Number.isFinite(heldOutDb) ? heldOutDb : null,
+          atCameraDb: atCameraDb ?? 0,
+          photosUsed: trained.length,
+        },
+      });
+      await waiting;
+      // Nothing below runs in a first round: the larger step sizes and the
+      // small photos have ended with it.
+      if (trainer.shDeg < FULL_DEGREE) {
+        const widened = now();
+        trainer.raiseShDegree(FULL_DEGREE);
+        await gpu.device.queue.onSubmittedWorkDone();
+        note(
+          `all colour terms from now on, ${seconds((now() - widened) / 1000)}`,
+        );
+      }
+      until += LATER_STEPS;
+      trainer.horizon = until;
+    }
+  }
+
+  /**
+   * Where splats are added, moved and removed between two steps: the library's
+   * own rule for now, which does nothing in a first round of 3,000 steps. A
+   * rule that adds splats during the first round belongs here.
+   */
+  async function tend(trainer: GSTrainer, step: number): Promise<void> {
+    if (step <= REFINE_FROM || step - trainer.lastRefine < REFINE_EVERY) return;
+    trainer.lastRefine = step;
+    const { moved, grown } = await trainer.refine();
+    if (moved + grown > 0) {
+      note(
+        `step ${String(step)}: ${String(grown)} splats added, ${String(moved)} moved`,
+      );
+    }
+  }
+
+  return (message) => {
+    const caught = (err: unknown): void => fail(errorText(err));
+    switch (message.type) {
+      case "warm":
+        // Why it failed is told when a recording is opened.
+        start(message.setup).catch(() => {});
+        return;
+      case "open":
+        open(message).catch(caught);
+        return;
+      case "moving":
+        stillness.set(message.moving);
+        return;
+      case "shown":
+        shown();
+        return;
+      case "continue":
+        goOn?.();
+        goOn = null;
+    }
+  };
+}

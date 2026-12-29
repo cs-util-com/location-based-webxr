@@ -375,6 +375,17 @@ async function run(
   return { delivered, report, load };
 }
 
+/** A tile at 435 m with a ridge of 30 m in every sixteenth column of pixels. */
+function ridgedTile(): DecodedImage {
+  const ridged = flatTile(435);
+  const ridge = flatTile(465);
+  for (let i = 0; i < ridged.data.length; i += 4) {
+    if ((i / 4) % 16 !== 0) continue;
+    ridged.data.set(ridge.data.subarray(i, i + 4), i);
+  }
+  return ridged;
+}
+
 /** A plan with more than one Overpass tile (a place near a tile corner). */
 function multiTilePlan(): CityDataPlan {
   // Searched once: the first of these grid points whose working set spans
@@ -407,6 +418,87 @@ describe("loadCityData", () => {
     expect(last?.groundM).toBeCloseTo(435, 3);
     expect(last?.features.length).toBe(plan.overpassTiles.length);
     expect(last?.ground.groundHeightM?.(LUCERNE)).toBeCloseTo(435, 3);
+  });
+
+  // WHY: the heights hold bridges as ridges of ground. A loader that samples
+  // its own grid must level the water like every other, or the same bridge
+  // climbs a hill in one app and not in the next.
+  it("levels the ground under the water its tiles bring", async () => {
+    const plan = cityDataPlan(LUCERNE, { heights: RELIEF });
+    const source = fakeSource();
+    const [south, west, north, east] = [
+      LUCERNE.lat - 0.004,
+      LUCERNE.lng - 0.006,
+      LUCERNE.lat + 0.004,
+      LUCERNE.lng + 0.006,
+    ];
+    const lake: OsmFeature = {
+      type: "way",
+      id: 9_000,
+      tags: { natural: "water" },
+      geometry: [
+        { lat: south, lng: west },
+        { lat: south, lng: east },
+        { lat: north, lng: east },
+        { lat: north, lng: west },
+        { lat: south, lng: west },
+      ],
+    };
+    const { delivered } = await run(plan, {
+      source: {
+        ...source,
+        fetchTile: async (tile, options) => {
+          const result = await source.fetchTile(tile, options);
+          return { ...result, features: [...result.features, lake] };
+        },
+      },
+      heightFetch: fakeHeights().fetch,
+      decodePng: () => Promise.resolve(ridgedTile()),
+    });
+    const heightAt = delivered.at(-1)!.ground.groundHeightM!;
+    const across = (lat: number) =>
+      Array.from({ length: 60 }, (_, i) =>
+        heightAt({ lat, lng: west + 0.0005 + (i / 60) * 0.011 }),
+      );
+    expect(Math.max(...across(LUCERNE.lat))).toBeCloseTo(435, 1);
+    expect(Math.max(...across(north + 0.001))).toBeGreaterThan(450);
+  });
+
+  // WHY: the sea has no area, only a coast, and counts as known only in the map
+  // cells the loader names. Naming none, it left every hump in the sea.
+  it("levels the sea in the tiles it has loaded", async () => {
+    const plan = cityDataPlan(LUCERNE, { heights: RELIEF });
+    const source = fakeSource();
+    const coast: OsmFeature = {
+      type: "way",
+      id: 9_001,
+      tags: { natural: "coastline" },
+      // The sea is on its right, so to the south.
+      geometry: [-0.1, 0.1].map((east) => ({
+        lat: LUCERNE.lat,
+        lng: LUCERNE.lng + east,
+      })),
+    };
+    const { delivered } = await run(plan, {
+      source: {
+        ...source,
+        fetchTile: async (tile, options) => {
+          const result = await source.fetchTile(tile, options);
+          return { ...result, features: [...result.features, coast] };
+        },
+      },
+      heightFetch: fakeHeights().fetch,
+      decodePng: () => Promise.resolve(ridgedTile()),
+    });
+    const heightAt = delivered.at(-1)!.ground.groundHeightM!;
+    const highest = (lat: number) =>
+      Math.max(
+        ...Array.from({ length: 60 }, (_, i) =>
+          heightAt({ lat, lng: LUCERNE.lng + (i / 60 - 0.5) * 0.008 }),
+        ),
+      );
+    expect(highest(LUCERNE.lat - 0.001)).toBeCloseTo(435, 1);
+    expect(highest(LUCERNE.lat + 0.001)).toBeGreaterThan(450);
   });
 
   it("delivers the city after the first ring, then again with the rest (as OsmDemo draws its first ring first)", async () => {

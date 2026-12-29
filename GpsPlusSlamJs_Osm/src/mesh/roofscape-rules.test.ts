@@ -55,7 +55,9 @@ describe("keepReason", () => {
       { building: "yes", "roof:shape": "flat" },
       { building: "yes", "roof:shape": "gabled" },
       { building: "yes", "roof:height": "2" },
-      { building: "yes", "roof:levels": "1" },
+      { building: "yes", "roof:levels": "0" },
+      { building: "yes", "roof:levels": "many" },
+      { building: "yes", "roof:levels": "1", "roof:shape": "flat" },
       { building: "yes", min_height: "3" },
       { building: "yes", "building:min_level": "1" },
       { building: "roof" },
@@ -64,6 +66,18 @@ describe("keepReason", () => {
     ];
     for (const tags of cases)
       expect(keepReason(tags, low), JSON.stringify(tags)).toBeDefined();
+  });
+
+  it("asks about a building with floors in its roof and no shape", () => {
+    // Why: floors in a roof say that it is not a lid, and not which roof it is.
+    // Taken as a description, they drew old Vienna's roofed houses flat.
+    const floors = { building: "yes", "roof:levels": "2" };
+    expect(keepReason(floors, low)).toBeUndefined();
+    expect(keepReason({ ...floors, "roof:height": "5" }, low)).toBeUndefined();
+    expect(keepReason({ ...floors, height: "16" }, low)).toBe("tall");
+    expect(keepReason({ ...floors, building: "roof" }, low)).toBe(
+      "no roof by class",
+    );
   });
 
   it("leaves a building with parts, and one below the surface, alone", () => {

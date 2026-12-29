@@ -222,6 +222,7 @@ const EXTRA_PAGES = [
   'GpsPlusSlamJs_TourViewer/edit.html',
   'GpsPlusSlamJs_TourViewer/splat/index.html',
   'GpsPlusSlamJs_TourViewer/splat/view/index.html',
+  'GpsPlusSlamJs_TourViewer/splat/live/index.html',
 ];
 
 const LINK = /href="\/legal\/(#[\w-]+)?"/;

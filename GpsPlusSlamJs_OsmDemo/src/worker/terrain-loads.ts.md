@@ -23,6 +23,10 @@ replaced and whether that asks for a rebuild of the city. Outside
 
 ## Invariants & assumptions
 
+- **The reply carries the ground levelled** under the water known by then
+  (`held.grid`) and its version. The frame's origin is set before the grid is
+  held, because the water is found by it.
+
 - **The outer heights are asked at the same moment as the near ones** when the
   request has `outer`, and come in one of three ways:
   - with the first reply, when they are there at most 0.3 s after the near

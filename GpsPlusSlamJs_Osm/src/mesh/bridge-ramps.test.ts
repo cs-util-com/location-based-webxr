@@ -121,14 +121,16 @@ describe("the end of a bridge", () => {
     expect(ground.heightFor?.(all[0]!)).toBeUndefined();
   });
 
-  it.each([[{ railway: "funicular" }], [{ railway: "monorail" }]])(
-    "asks nothing of %o",
-    (tags) => {
-      // They climb as they like: a funicular would raise a bridge by 40 m.
-      const all = [near(tags), bridge(ROAD), far(ROAD)];
-      expect(settledOn(all).height(all[1]!, 0)).toBeCloseTo(7, 6);
-    },
-  );
+  it.each([
+    [{ railway: "funicular" }],
+    [{ railway: "monorail" }],
+    [{ railway: "narrow_gauge", rack: "von_roll" }],
+  ] as Record<string, string>[][])("asks nothing of %o", (tags) => {
+    // They climb as they like: a funicular would raise a bridge by 40 m, and
+    // a rack railway of 19 % stood on walls of 75 m.
+    const all = [near(tags), bridge(ROAD), far(ROAD)];
+    expect(settledOn(all).height(all[1]!, 0)).toBeCloseTo(7, 6);
+  });
 
   it("goes on through a short stretch of land to the next bridge", () => {
     // Between two bridges the higher of both lines counts.

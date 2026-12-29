@@ -177,20 +177,23 @@ function assertClosed(mesh: MeshData, eaveM: number): void {
 
 /**
  * One id per distinct position: the builder repeats a corner once per face.
- * The template string makes -0 and 0 one position, as they are.
+ * NUMBERS AS KEYS, no text per corner: this runs for every roof that is tried.
+ * Each value gets a number, and three of them make one below 2^53 for up to
+ * 69,000 corners. A `Map` takes -0 and 0 for one key, as they are one place.
  */
 function positionIds(positions: Float32Array): Int32Array {
-  const count = positions.length / 3;
-  const ids = new Map<string, number>();
-  const id = new Int32Array(count);
-  for (let i = 0; i < count; i++) {
-    const position = `${positions[i * 3]},${positions[i * 3 + 1]},${positions[i * 3 + 2]}`;
-    let known = ids.get(position);
-    if (known === undefined) {
-      known = ids.size;
-      ids.set(position, known);
-    }
-    id[i] = known;
+  const idIn = (ids: Map<number, number>, key: number): number => {
+    const known = ids.get(key) ?? ids.size;
+    if (known === ids.size) ids.set(key, known);
+    return known;
+  };
+  const values = new Map<number, number>();
+  const ids = new Map<number, number>();
+  const id = new Int32Array(positions.length / 3);
+  const valueAt = (i: number) => idIn(values, positions[i] as number);
+  for (let i = 0; i < id.length; i++) {
+    const [x, y, z] = [valueAt(3 * i), valueAt(3 * i + 1), valueAt(3 * i + 2)];
+    id[i] = idIn(ids, (x * positions.length + y) * positions.length + z);
   }
   return id;
 }

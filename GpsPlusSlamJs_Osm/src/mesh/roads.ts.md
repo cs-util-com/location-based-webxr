@@ -119,8 +119,9 @@ mitreLimit, rankStepM }` (`CityRoadOptions`, see `city.ts.md`), which passes
     eight triangles a junction and made roads non-decomposable. The same holds
     for a point one way visits twice (a figure eight): mitred, no disc.
     Junction coverage on random networks is a property test.
-  - **Triangle count is exactly 2 per segment + 1 per bevel + 8 per disc**, never
-    more than the old count. Measured on the three O3 scenes (disc per vertex,
+  - **Triangle count is exactly 2 per segment + 1 per bevel + 8 per disc on
+    level or evenly sloping ground**, and one more per extra point (next
+    section); never more than the old count there. Measured on the three O3 scenes (disc per vertex,
     then a strip with junction breaks, then this strip): Heidelberg 8,884 /
     5,164 / 4,700, Meggen 18,490 / 10,786 / 8,450, Park Slope 11,404 / 9,484 /
     6,292 (pinned in `testdata/sites/site-roads.test.ts`). Swept: limit 4 draws
@@ -148,6 +149,40 @@ mitreLimit, rankStepM }` (`CityRoadOptions`, see `city.ts.md`), which passes
     under that where they overlap. Filed, not
     fixed :
     [`2026-11-09-1241-road-class-order-ignores-bridge-and-layer-followup.md`](../../docs/2026-11-09-1241-road-class-order-ignores-bridge-and-layer-followup.md).
+- **An edge gets extra points where the ground rises over it** (`pointsOnRises`).
+  Between two mapped points a street is a straight strip, and the ground came
+  through it. Each edge of each segment looks at the ground every `PROBE_M` (1.5 m)
+  and gets a point at the highest rise over its line when that is more than
+  `MAX_RISE_M` (4 cm), then again on both halves. Both edges are tested, each
+  for itself: on a cross slope only one of them is under the ground. The points
+  lie on the straight edges, so no join, disc or outline changes.
+  - **Dips get no point.** The street stays straight over them, as over a
+    culvert that the map does not have.
+  - Share of edge length more than 10 cm under a real 12 m ground, before and
+    after: Porto 19.3 to 0.1 %, Bern 14.4 to 0.0, Hamburg 21.1 to 0.0, Prague
+    12.8 to 0.0, Cologne 8.6 to 0.0, San Francisco 15.4 to 0.0. Triangles rise
+    by 5.6 % (Cologne) to 10.8 % (Porto).
+- **Between its edges it follows a rise too** (`onRises`). A crease of the ground
+  can run along a street, mostly beside a quay: both edges lay on the ground, and
+  it came through the middle by 0.4 m. Every edge of the strip's triangles is
+  split where the ground rises more than `MAX_RISE_M` over it too. Streets are drawn
+  8 cm over the ground: a rise of 5 cm left so little between them that the depth
+  buffer mixed the two from 150 m, and brown specks lay on a quay street.
+  - Share of the area more than 8 cm under the ground, without any extra points,
+    with those of the outer edges, and with these: Porto 19.7, 1.4 and 0.2 %, Bern
+    14.3, 0.6 and 0.1, Hamburg 20.0, 0.6 and 0.1, Cologne 8.5, 1.1 and 0.4, San
+    Francisco 13.6, 0.2 and 0.0.
+  - Those shares are from 8 cm between the edges and a look every 3 m. With 4 cm
+    and 1.5 m the share of the area more than 4 cm under the ground falls again: Porto 1.13
+    to 0.25 %, Bern 0.66 to 0.08, Hamburg 0.68 to 0.13, Cologne 0.94 to 0.50, San
+    Francisco 0.37 to 0.05.
+  - The price: 1.6 % (San Francisco) to 4.6 % (Porto) more street triangles, 0.1 s per
+    map cell in Node on a server CPU.
+  - Swept in the same cities: 6 cm costs half of that and leaves about twice the share;
+    a look every 1 m gains little more; 4 cm with a look every 3 m leaves the crests that
+    lie between two looks.
+  - Without the outer points first, the same share cost 5 to 25 % more
+    triangles.
 - **Terrain is sampled PER VERTEX**, like the plates and unlike a building. A
   road is a long surface; one sample would cut into the hill at one end and float
   at the other — the artefact `buildings.ts` removed.
@@ -416,6 +451,8 @@ const merged = mergeMeshes(ribbons.map((r) => r.mesh));
     and a figure eight (mitred through its doubled point); **a 4-degree curve
     has no notch**; each way built from its own geometry alone; input order
     does not change the mesh; every triangle faces up; invalid limits throw.
+  - **On the ground** - extra points on the one edge the ground rises over, none
+    on even ground or over a dip.
   - **Class order** - the rank table; a carriageway above a crossing footway; a
     way's discs at its own strip's height, never under it; every lift in [0, 2 cm); a zero step puts
     everything on the ground; invalid steps throw.

@@ -13,6 +13,11 @@
  * hold new ones; whether they differ is seen when the grid is there. A stamp
  * that moved for the same heights rebuilt the whole city for the same picture.
  *
+ * TWO GRIDS, ONE FOR THE BUILDERS. The raw one is as it was sampled. The other
+ * is level under the water of the map cells held so far, and is made again from
+ * the raw one when more of them come. The stamp is the raw one's: a cell knows
+ * by itself what water changed in it (`ground-level.ts`).
+ *
  * Outside `demo-worker.ts` because a test cannot import that file.
  *
  * @see held-terrain.ts.md
@@ -28,12 +33,18 @@ import {
 export interface HeldTerrain {
   /** The grid every builder samples; `undefined` draws flat ground. */
   readonly grid: HeightfieldData | undefined;
-  /** The stamp of the heights in `grid`: part of the mesh's build key. */
+  /** The same grid as it was sampled, its water not levelled. */
+  readonly raw: HeightfieldData | undefined;
+  /** The stamp of the heights in `raw`: part of the mesh's build key. */
   readonly gridStamp: number;
+  /** Moves with every other height in `grid`: tells which one a page draws. */
+  readonly version: number;
   /** The store may hold new heights; `grid` is as it was. */
   heightsChanged(): void;
   /** A grid sampled from the store as it is now replaces the held one. */
   hold(grid: HeightfieldData | undefined): void;
+  /** More of the map is held: its water is levelled in `grid` too. */
+  relevel(): void;
   /** The page now draws a mesh built on `grid`, for this position. */
   meshBuilt(centre: MeshBuildRecord["centre"]): void;
   /** Whether the held grid arrived too late for the drawn mesh. */
@@ -74,14 +85,31 @@ function sameHeights(
   return true;
 }
 
-export function createHeldTerrain(): HeldTerrain {
+/** `level` gives the grid with the ground under the known water levelled. */
+export function createHeldTerrain(
+  level: (raw: HeightfieldData) => HeightfieldData = (raw) => raw,
+): HeldTerrain {
+  let raw: HeightfieldData | undefined;
   let grid: HeightfieldData | undefined;
+  let version = 0;
   let heightsStamp = 0;
   let gridStamp = 0;
   let lastMesh: MeshBuildRecord | undefined;
+  const relevel = (): void => {
+    const next = raw && level(raw);
+    if (next === grid) return;
+    if (!sameHeights(grid, next)) version += 1;
+    grid = next;
+  };
   return {
     get grid() {
       return grid;
+    },
+    get raw() {
+      return raw;
+    },
+    get version() {
+      return version;
     },
     get gridStamp() {
       return gridStamp;
@@ -90,11 +118,13 @@ export function createHeldTerrain(): HeldTerrain {
       heightsStamp += 1;
     },
     hold(next) {
-      if (gridStamp !== heightsStamp && !sameHeights(grid, next)) {
+      if (gridStamp !== heightsStamp && !sameHeights(raw, next)) {
         gridStamp = heightsStamp;
       }
-      grid = next;
+      raw = next;
+      relevel();
     },
+    relevel,
     meshBuilt(centre) {
       lastMesh = { centre, terrainStamp: gridStamp };
     },

@@ -52,6 +52,10 @@ follow yet.
   different heights. Most on wide railway bridges: at the west bank of the
   Hohenzollern Bridge the terrain differs by 4 m from the first track to the
   last. The slope of the tracks now evens out most of it.
+  - In Munich the road and the tram of one bridge end over the bank, where the
+    heights fall by 2.5 m within 12 m. Each end is held up by the slope its kind of way
+    may have, 15 % and 8 %, so they lie 1 m apart, and the surface between them folds
+    into pale triangles.
   - Holding the common height up to the end makes a step of up to 2 m to the
     tracks on land. A fix has to fade on the land, so it lifts or lowers roads
     and tracks that are no part of the bridge.

@@ -78,9 +78,9 @@ const buildings = chunkMeshes(
   (v) => v.mesh,
   (v) => meshCentroidEnu(v.mesh),
   undefined,
-  (v) => buildingColour(tagsOf(v), outlineTagsOf(v)),
+  (v) => coloursOf(v).wall,
   undefined,
-  (v) => roofColour(tagsOf(v), outlineTagsOf(v)),
+  (v) => coloursOf(v).roof,
 );
 ```
 
