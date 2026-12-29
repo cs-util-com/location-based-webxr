@@ -139,6 +139,55 @@ describe("buildCity with glowing roads", () => {
     }
   });
 
+  // WHY THIS TEST MATTERS. White paint that glows more than its road is a light
+  // of its own: on an unlit road the stripes would shine in the dark, and on a
+  // main road paint that glows less would look like gaps in it.
+  it("lets a zebra glow like the darkest road it lies on", () => {
+    const crossing = { highway: "footway", crossing: "zebra" };
+    const paint = (...all: OsmFeature[]) => {
+      const { roads } = buildCity(
+        all,
+        { frame },
+        { window: WINDOW, roads: { glow: true, markings: true } },
+      );
+      // The paint lies over every road: the highest vertices are its own.
+      const top = Math.max(
+        ...roads.flatMap(({ mesh }) =>
+          [...mesh.positions].filter((_, i) => i % 3 === 1),
+        ),
+      );
+      const found = roads.flatMap(({ mesh, glow }) =>
+        [...glow!].filter(
+          (_, i) => Math.abs(mesh.positions[i * 3 + 1]! - top) < 1e-6,
+        ),
+      );
+      expect(found.length).toBeGreaterThan(0);
+      return new Set(found);
+    };
+    const road = (id: number, tags: Record<string, string>, y = 0) =>
+      way(id, tags, [-50, y], [0, y], [50, y]);
+    const across = way(9, crossing, [0, -5], [0, 0], [0, 20], [0, 25]);
+    const byte = (highway: string) => Math.round(255 * streetGlow({ highway }));
+
+    for (const highway of ["primary", "residential", "service"]) {
+      const on = new Set([byte(highway)]);
+      expect(paint(road(1, { highway }), across), highway).toEqual(on);
+      const node = {
+        ...lamp(8, 0, 0),
+        tags: { highway: "crossing", crossing: "zebra" },
+      } as OsmFeature;
+      expect(paint(road(1, { highway }), node), highway).toEqual(on);
+    }
+    const unlit = road(1, { highway: "primary", lit: "no" });
+    expect(paint(unlit, across)).toEqual(new Set([0]));
+    // One crossing over two roads, whichever comes first.
+    const lit = road(2, { highway: "primary" }, 20);
+    expect(paint(unlit, lit, across)).toEqual(new Set([0]));
+    expect(paint(lit, unlit, across)).toEqual(new Set([0]));
+    // On no road of the map there is nothing it could take its light from.
+    expect(paint(way(7, crossing, [0, 40], [0, 46]))).toEqual(new Set([0]));
+  });
+
   // WHY THIS TEST MATTERS. The lamps of a street stand on its pavement: a dark
   // band beside a glowing road would look like a ditch.
   it("lets a pavement glow like its street", () => {

@@ -69,6 +69,8 @@ export interface ZebraStripe {
 
 /** The stripes of one crossing: a way, or a lone node. */
 export interface ZebraCrossing {
+  /** The car roads it lies on: for each of its points the first with one there. */
+  readonly roads: readonly OsmFeatureKey[];
   readonly feature: OsmFeatureKey;
   readonly stripes: readonly ZebraStripe[];
 }
@@ -99,6 +101,10 @@ export function zebraCrossings(
   const pitchM = validPitch(options.pitchM);
   const { crossingWays, carRoads, zebraNodes } = sortFeatures(features, frame);
   const out: ZebraCrossing[] = [];
+  const roadVertices = new PointIndex<CarRoad>();
+  for (const road of carRoads) {
+    for (const p of road.points) roadVertices.add(p, road);
+  }
   const striped = new PointIndex();
   for (const crossing of crossingWays) {
     const lengthM =
@@ -106,11 +112,17 @@ export function zebraCrossings(
       ZEBRA_PARAMS.lengthM;
     const stripes = stripesAlong(crossing.points, lengthM, pitchM);
     if (stripes.length === 0) continue;
-    out.push({ feature: crossing.key, stripes });
+    const roads = crossing.points.flatMap(
+      (p) => roadVertices.near(p)?.key ?? [],
+    );
+    out.push({ feature: crossing.key, roads, stripes });
     for (const p of crossing.points) striped.add(p, crossing);
   }
 
-  return [...out, ...loneNodeCrossings(zebraNodes, carRoads, striped, pitchM)];
+  return [
+    ...out,
+    ...loneNodeCrossings(zebraNodes, roadVertices, striped, pitchM),
+  ];
 }
 
 /**
@@ -119,14 +131,10 @@ export function zebraCrossings(
  */
 function loneNodeCrossings(
   zebraNodes: readonly { key: OsmFeatureKey; point: EnuPoint }[],
-  carRoads: readonly CarRoad[],
+  roadVertices: PointIndex<CarRoad>,
   striped: PointIndex,
   pitchM: number,
 ): ZebraCrossing[] {
-  const roadVertices = new PointIndex<CarRoad>();
-  for (const road of carRoads) {
-    for (const p of road.points) roadVertices.add(p, road);
-  }
   const out: ZebraCrossing[] = [];
   for (const zebra of zebraNodes) {
     // A crossing mapped as a way and as its node is ONE crossing.
@@ -134,7 +142,8 @@ function loneNodeCrossings(
     const road = roadVertices.near(zebra.point);
     if (road === undefined) continue;
     const stripes = stripesAcross(road, zebra.point, pitchM);
-    if (stripes.length > 0) out.push({ feature: zebra.key, stripes });
+    if (stripes.length === 0) continue;
+    out.push({ feature: zebra.key, roads: [road.key], stripes });
   }
   return out;
 }
@@ -343,6 +352,8 @@ export interface BuildRoadMarkingsOptions extends ZebraCrossingOptions {
 /** One crossing's paint as a mesh. */
 export interface RoadMarking {
   readonly feature: OsmFeatureKey;
+  /** The car roads it lies on (`ZebraCrossing.roads`). */
+  readonly roads: readonly OsmFeatureKey[];
   readonly stripeCount: number;
   readonly mesh: MeshData;
 }
@@ -363,6 +374,7 @@ export function buildRoadMarkings(
   }
   return zebraCrossings(features, options.frame, options).map((crossing) => ({
     feature: crossing.feature,
+    roads: crossing.roads,
     stripeCount: crossing.stripes.length,
     mesh: stripeMesh(crossing.stripes, liftM, options),
   }));

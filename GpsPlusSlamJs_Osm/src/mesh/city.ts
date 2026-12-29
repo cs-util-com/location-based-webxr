@@ -236,7 +236,8 @@ export interface CityOptions {
  * draws none of them. `tracks` (default true): also the railway tracks in use
  * (`buildRailTracks`), in the scheme's `trackBed` and `trackRail`. `glow`
  * (default false): also each vertex's glow at night by its road's class
- * (`streetGlow`), as the chunks' `glow`; a pavement has its street's.
+ * (`streetGlow`), as the chunks' `glow`; a pavement and a zebra have their
+ * road's.
  */
 export type CityRoadOptions = Pick<
   BuildRoadsOptions,
@@ -1003,8 +1004,14 @@ function cityRoads(
     ...zebras.map((zebra) => ({
       mesh: zebra.mesh,
       colourIn: (scheme: CityColourScheme) => scheme.markings,
-      // On the glowing road under it: a dark stripe would read as a gap.
-      glow: MARKING_GLOW,
+      // Its road's: paint that glows less would read as a gap in it, and on
+      // an unlit road it has no light to throw back. On two roads the darker's.
+      glow:
+        zebra.roads.length === 0
+          ? 0
+          : Math.min(
+              ...zebra.roads.map((key) => streetGlow(tagsByKey.get(key) ?? {})),
+            ),
     })),
     ...tracks.map(({ mesh, part }) => ({
       mesh,
@@ -1037,9 +1044,6 @@ function cityRoads(
 /** Reads an item's glow, or nothing where the chunks carry none. */
 const glowIf = (on: boolean) =>
   on ? (item: { readonly glow: number }) => item.glow : undefined;
-
-/** The glow of the paint on a road: between a side street's and a main road's. */
-const MARKING_GLOW = 0.6;
 
 /** The least a bridge's surface is over a street it covers, metres. */
 const HEADROOM_M = 2;

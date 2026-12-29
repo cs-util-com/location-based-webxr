@@ -36,4 +36,4 @@ Pure data; an app turns it on after sunset.
 
 `street-light.test.ts`: the classes and `lit`; the steps on both sides; mapped
 lamps in place of invented ones; the spacing over two carriageways; an unlit
-road; skipped ways and the window; the road chunks' `glow`, only when asked.
+road; skipped ways and the window; the road chunks' `glow`, only when asked, on pavements and zebras too.

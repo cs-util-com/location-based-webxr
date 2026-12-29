@@ -19,14 +19,16 @@ road is skipped rather than given a guessed direction.
   `crossing_ref=zebra`. `undefined` tags read as false.
 - `ZebraStripe` - `{ cx, cy, ux, uy, widthM, lengthM }`: centre (ENU metres),
   unit direction ACROSS the walk, the two sizes.
-- `ZebraCrossing` - `{ feature, stripes }`.
+- `ZebraCrossing` - `{ feature, roads, stripes }`; `roads` are the keys of the
+  car roads it lies on: for each of its points the first one with a vertex
+  there, so none for a crossing way that shares no point with a road.
 - `zebraCrossings(features, frame, { pitchM? }) -> ZebraCrossing[]` - ways
   first (input order), then nodes. `RangeError` for a pitch that is not finite
   or not above `barM` (the stripes would touch).
 - `BuildRoadMarkingsOptions` - `{ frame, groundHeightM?, liftM?, pitchM? }`;
   `liftM` defaults to `roadMarkingLiftM()` and must be finite, else
   `RangeError`.
-- `RoadMarking` - `{ feature, stripeCount, mesh }`.
+- `RoadMarking` - `{ feature, roads, stripeCount, mesh }`.
 - `buildRoadMarkings(features, options) -> RoadMarking[]` - two up-facing
   triangles per stripe, draped per corner on the ground (a ground that is not
   a number reads as 0), one mesh per crossing.
