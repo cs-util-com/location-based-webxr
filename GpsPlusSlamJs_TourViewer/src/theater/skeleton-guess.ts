@@ -17,6 +17,7 @@ import {
 import type { Pixels } from "./figure-picture";
 import type { FigureLayout } from "./figure-warp";
 import type { FoundHead } from "./head-finder";
+import { withGuessedHeld } from "./held-guess";
 import {
   POINTS,
   SIDES,
@@ -340,9 +341,10 @@ export function guessSkeleton(
     const [x, y] = points[name]!;
     return [name, [rounded(x), rounded(y)]];
   });
-  return {
+  const bare: Skeleton = {
     points: Object.fromEntries(placed) as Skeleton["points"],
     limbs: limbs as Skeleton["limbs"],
     sure: sure as Skeleton["sure"],
   };
+  return { held: {}, ...withGuessedHeld(ground, bare) };
 }

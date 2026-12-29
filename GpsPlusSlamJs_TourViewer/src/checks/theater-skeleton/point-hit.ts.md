@@ -11,7 +11,7 @@ Which point or limb of the skeleton a finger or a mouse has landed on.
 ## Invariants & assumptions
 
 - A finger takes a point up to 28 pixels away and a limb up to 16, a mouse 14 and 8. The nearest point comes before any limb.
-- `points` holds all of them, or none while there is no figure: then nothing is hit.
+- `points` holds all of them, those of held things too, or none while there is no figure: then nothing is hit.
 
 ## Tests
 

@@ -5,7 +5,8 @@
  */
 import { assert, boolean, integer, property, record, tuple } from "fast-check";
 import { expect, it } from "vitest";
-import { POINTS } from "../../theater/skeleton";
+import { POINTS, type SpotName } from "../../theater/skeleton";
+import type { Place } from "./canvas-view";
 import { skeletonHit } from "./point-hit";
 
 const place = record({
@@ -13,7 +14,8 @@ const place = record({
   y: integer({ min: 0, max: 200 }),
 });
 const figure = tuple(...POINTS.map(() => place)).map(
-  (places) => new Map(POINTS.map((name, i) => [name, places[i]!] as const)),
+  (places) =>
+    new Map<SpotName, Place>(POINTS.map((name, i) => [name, places[i]!])),
 );
 
 it("takes the nearest point in reach, and a limb only where there is none", () => {

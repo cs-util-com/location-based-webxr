@@ -23,8 +23,8 @@ const SHADOW = { radius: 0.17, opacity: 0.25, lift: 0.004 } as const;
 /** From where on its mouth is half and wide open. */
 const MOUTH = { ajar: 0.25, open: 0.65 } as const;
 /** What lies over what, from behind to the front, and how far apart it is,
- *  part of the height. */
-const LAYER = { arm: 3, leg: 0.6, head: 1.5, apart: 0.002 } as const;
+ *  part of the height. `held`: so much further from the body than its arm. */
+const LAYER = { arm: 3, held: 1, leg: 0.6, head: 1.5, apart: 0.002 } as const;
 
 /** The pictures of a figure as textures, the same for every skeleton. */
 export interface FigureLook {
@@ -103,7 +103,7 @@ export function geometryOf(
   limbs: Skeleton["limbs"],
   { uvOf }: Pick<FigureLook, "uvOf">,
 ): SkinGeometry {
-  const { count, x, y, below, index, bones, shares } = skin;
+  const { count, x, y, below, index, bones, shares, held } = skin;
   const uv = new Float32Array(2 * count);
   for (let i = 0; i < count; i++) {
     uv.set(uvOf(x[i]!, 1 - y[i]! - below), 2 * i);
@@ -123,6 +123,11 @@ export function geometryOf(
     for (let k = 0; k < count * MOST_BONES; k++) {
       z[Math.floor(k / MOST_BONES)]! +=
         layers[bones[k]!]! * shares[k]! * LAYER.apart;
+    }
+    for (const { side, share } of held) {
+      const layer = layers[BONE[`arm${side}`]]!;
+      const own = (layer + Math.sign(layer) * LAYER.held) * LAYER.apart;
+      for (let i = 0; i < count; i++) z[i]! += share[i]! * (own - z[i]!);
     }
     const triangles = Array.from({ length: index.length / 3 }, (_, t) => ({
       t,

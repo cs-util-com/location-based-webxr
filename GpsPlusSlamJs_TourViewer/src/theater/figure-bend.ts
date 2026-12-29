@@ -25,6 +25,9 @@ export interface Moment {
    *  picture's right. */
   readonly turn: number;
   readonly headTurn: number;
+  /** Of how a turned body gets narrower and its clothes slide, so much is
+   *  shown, 0 to 1: stiff things beside each other have no room for all. */
+  readonly narrow: number;
   /** Up is more than 0. */
   readonly nod: number;
   /** The head about the neck, and the body about the hips. */
@@ -43,26 +46,26 @@ export interface Moment {
 const HANGS: LimbTurn = Object.freeze({ upper: 0, lower: 0 });
 /** As it was drawn. */
 export const AT_REST: Moment = Object.freeze({
-  ...{ turn: 0, headTurn: 0, nod: 0, tilt: 0, lean: 0 },
+  ...{ turn: 0, headTurn: 0, narrow: 1, nod: 0, tilt: 0, lean: 0 },
   limbs: Object.freeze({ armR: HANGS, armL: HANGS, legR: HANGS, legL: HANGS }),
   lift: Object.freeze({ legR: 0, legL: 0 }),
   ...{ hop: 0, stretch: 0, rise: 0 },
 });
 
-/** As `figure-warp.ts` has them; a test holds them to it. */
+/** The body as `figure-warp.ts` has it; a test holds it to that. The head is
+ *  far stiffer than there. On this mesh it has no neck of its own to bend, so
+ *  what slides within it pulls at a hat, a brim and a beard. It goes aside and
+ *  down as one piece instead. */
 const LOOK = {
   squash: { body: 0.24, head: 0.08 },
   skew: 0.035,
-  reach: 0.015,
-  slide: { body: 0.2, head: 0.34 },
+  slide: { body: 0.2, head: 0.12 },
+  /** How far a head goes to where it looks, part of the height. */
+  reach: 0.02,
 } as const;
-/** Softer than in `figure-warp.ts`: a head that ends at its own chin is
- *  short, and there a stronger nod pushes the mouth into the neck. */
-const NOD = {
-  down: { squash: 0.3, slide: 0.2 },
-  up: { squash: 0.2, slide: 0.2 },
-  mostSlide: 0.1,
-} as const;
+/** Of the head's height: so much lower it is with a nod of one radian, and so
+ *  much less tall. */
+const NOD = { down: 0.25, squash: 0.12 } as const;
 /** Further round than this it shows its back. */
 const AWAY = Math.cos(MathUtils.degToRad(100));
 
@@ -89,6 +92,32 @@ function setBone(bone: number, on: number, pivot: Spot, turn: number): void {
   m[bone * 6 + 5] = b * ex + d * ey + f;
 }
 
+/** The one stiff movement of what a hand holds: where the hand goes, and the
+ *  turn of the lower arm. Nothing of it is squashed or slides. */
+function gripOf(
+  { joints }: FigureSkin,
+  { side, room }: FigureSkin["held"][number],
+  m: Moment,
+  mirror: number,
+): readonly number[] {
+  const hand = joints[`arm${side}`][2]!;
+  const o = (BONE[`arm${side}`] + 1) * 6;
+  const [a, b, c, d, e, f] = bonesNow.subarray(o, o + 6) as unknown as [
+    ...[number, number, number, number, number, number],
+  ];
+  const bodySide = Math.sin(m.turn);
+  const px = hand[0] + mirror * LOOK.slide.body * m.narrow * bodySide * room;
+  const [bx, by] = [a * px + c * hand[1] + e, b * px + d * hand[1] + f];
+  const narrow = 1 - LOOK.squash.body * m.narrow * Math.abs(bodySide);
+  const toX = mirror * bx * narrow + LOOK.skew * bodySide * by;
+  const toY = by * (1 + m.rise);
+  return [
+    ...[mirror * a, b, mirror * c, d],
+    toX - mirror * (a * hand[0] + c * hand[1]),
+    toY - (b * hand[0] + d * hand[1]),
+  ];
+}
+
 /**
  * Puts the place of each point of `skin` at the moment `m` into `out`, x and y
  * of one after the other: parts of the height, y from the ground. Says how far
@@ -99,19 +128,18 @@ export function bendFigure(
   m: Moment,
   out: Float32Array,
 ): number {
-  const { count, x, y, bones, shares, head, room, inside, down } = skin;
+  const { count, x, y, bones, shares, head, room, down } = skin;
   const { neck, hips, headH, joints } = skin;
   const { nod } = m;
   // Seen from behind the picture is the other way round.
   const mirror = isAwayAt(m) ? -1 : 1;
   const [headSide, headFace] = [Math.sin(m.headTurn), Math.cos(m.headTurn)];
   const bodySide = Math.sin(m.turn);
-  const { squash, slide } = nod > 0 ? NOD.up : NOD.down;
-  const slides =
-    MathUtils.clamp(-slide * nod * headFace, -NOD.mostSlide, NOD.mostSlide) *
-    headH;
-  const headTall =
-    (1 - squash * Math.abs(nod * headFace)) * (1 + m.stretch) - 1;
+  const slide = LOOK.slide.body * m.narrow;
+  const squash = LOOK.squash.body * m.narrow;
+  const nods = nod * headFace;
+  const drop = NOD.down * nods * headH;
+  const headTall = (1 - NOD.squash * Math.abs(nods)) * (1 + m.stretch) - 1;
 
   bonesNow.set([1, 0, 0, 1, 0, 0]);
   setBone(BONE.chest, BONE.hips, hips, mirror * m.lean);
@@ -125,19 +153,19 @@ export function bendFigure(
     setBone(BONE[limb] + 1, BONE[limb], middle, mirror * lower);
   }
 
+  const grips = skin.held.map((one) => ({
+    share: one.share,
+    g: gripOf(skin, one, m, mirror),
+  }));
   const { legR, legL } = down;
   for (let i = 0; i < count; i++) {
     const h = head[i]!;
     const side = bodySide + (headSide - bodySide) * h;
     const px =
       x[i]! +
-      mirror *
-        (LOOK.slide.body + (LOOK.slide.head - LOOK.slide.body) * h) *
-        side *
-        room[i]!;
+      mirror * (slide + (LOOK.slide.head - slide) * h) * side * room[i]!;
     let py = y[i]! + legR[i]! * m.lift.legR + legL[i]! * m.lift.legL;
-    const over = py - neck[1];
-    if (over > 0) py += h * (headTall * over - slides * inside[i]!);
+    py += h * (drop + headTall * Math.max(0, py - neck[1]));
     let bx = 0;
     let by = 0;
     for (let k = i * MOST_BONES; k < (i + 1) * MOST_BONES; k++) {
@@ -151,14 +179,22 @@ export function bendFigure(
         (bonesNow[o + 1]! * px + bonesNow[o + 3]! * py + bonesNow[o + 5]!);
     }
     const narrow =
-      1 -
-      (LOOK.squash.body + (LOOK.squash.head - LOOK.squash.body) * h) *
-        Math.abs(side);
-    out[2 * i] =
+      1 - (squash + (LOOK.squash.head - squash) * h) * Math.abs(side);
+    const softX =
       mirror * bx * narrow +
       LOOK.skew * bodySide * by +
       LOOK.reach * headSide * h;
-    out[2 * i + 1] = by * (1 + m.rise);
+    const softY = by * (1 + m.rise);
+    out[2 * i] = softX;
+    out[2 * i + 1] = softY;
+    // The shares of two things are no more than 1 together.
+    for (const { share, g } of grips) {
+      const k = share[i]!;
+      if (k === 0) continue;
+      const [ox, oy] = [x[i]!, y[i]!];
+      out[2 * i]! += k * (g[0]! * ox + g[2]! * oy + g[4]! - softX);
+      out[2 * i + 1]! += k * (g[1]! * ox + g[3]! * oy + g[5]! - softY);
+    }
   }
 
   let lowest = Infinity;
@@ -175,23 +211,34 @@ export function bendFigure(
 }
 
 /** What became of the triangles of a mesh. */
-export interface Strain {
+interface Stretch {
   /** The longest that a length in one of them became, times its own. */
   readonly most: number;
   /** The shortest. */
   readonly least: number;
+}
+export interface Strain extends Stretch {
+  /** The same of those that lie beside a held thing; they do not count for the
+   *  others. */
+  readonly beside: Stretch;
   /** One of them lies the other way round. */
   readonly isFolded: boolean;
 }
 
 /** How far the mesh is stretched, pressed and folded at the places `at`. */
 export function strainOf(
-  { index, x, y }: Pick<FigureSkin, "index" | "x" | "y">,
+  {
+    index,
+    x,
+    y,
+    beside,
+  }: Pick<FigureSkin, "index" | "x" | "y"> &
+    Partial<Pick<FigureSkin, "beside">>,
   at: Float32Array,
   isAway = false,
 ): Strain {
-  let most = 0;
-  let least = Infinity;
+  const most = [0, 0];
+  const least = [Infinity, Infinity];
   let isFolded = false;
   const turned = isAway ? -1 : 1;
   for (let t = 0; t < index.length; t += 3) {
@@ -210,9 +257,13 @@ export function strainOf(
     // No `hypot`: thousands of these are measured for one figure.
     const p = Math.sqrt((a + d) ** 2 + (b - c) ** 2);
     const q = Math.sqrt((a - d) ** 2 + (b + c) ** 2);
-    most = Math.max(most, (p + q) / 2);
-    least = Math.min(least, Math.abs(p - q) / 2);
+    const which = beside?.[t / 3] ?? 0;
+    most[which] = Math.max(most[which]!, (p + q) / 2);
+    least[which] = Math.min(least[which]!, Math.abs(p - q) / 2);
     isFolded ||= turned * (a * d - b * c) <= 0;
   }
-  return { most, least, isFolded };
+  return {
+    ...{ most: most[0]!, least: least[0]!, isFolded },
+    beside: { most: most[1]!, least: least[1]! },
+  };
 }
