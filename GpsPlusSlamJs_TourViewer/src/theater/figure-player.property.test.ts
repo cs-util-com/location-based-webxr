@@ -138,6 +138,24 @@ describe("a figure with something in its hands", () => {
   );
 });
 
+// A nod is at its deepest for a moment only. With the neck point near the
+// chin the mesh between them was pressed flat there, and only there.
+it("stays whole at the deepest of a nod, looked at from the side", () => {
+  const { pixels, layout, sure } = FIGURES.find(
+    ({ id }) => id === "arms-apart",
+  )!;
+  const guess = guessSkeleton(pixels, layout, sure);
+  const [x, y] = guess.points.neck;
+  const skeleton = withPoint(
+    guess,
+    "neck",
+    [x - 0.05, y - 0.05],
+    pixels.width / pixels.height,
+  );
+  const turned = MOMENTS.map(([part]) => [part, Math.PI / 4] as const);
+  expect(faultsOf(skeleton, pixels, STRENGTH.most, turned)).toEqual([]);
+}, 30_000);
+
 it("does so wherever the points of a figure are put", () => {
   const by = fc.double({ min: -0.05, max: 0.05, noNaN: true });
   const names = ["handR", "elbowL", "hips", "kneeR", "neck"] as const;

@@ -429,10 +429,13 @@ export function* measureLimits(
       headings: readonly number[],
       count: number,
     ): Generator<undefined, Follow> {
+      // Also at each key: there it goes farthest, for a moment only.
+      const parts = new Set([
+        ...Array.from({ length: count }, (_, n) => n / count),
+        ...pose.keys.map(({ at }) => at % 1),
+      ]);
       const looks = headings.flatMap((heading) =>
-        Array.from({ length: count }, (_, n) =>
-          script.wantedAt(pose, n / count, heading),
-        ),
+        [...parts].map((part) => script.wantedAt(pose, part, heading)),
       );
       const isFineAt = (now: Follow): boolean => {
         const bad = looks.findIndex((want) => {
