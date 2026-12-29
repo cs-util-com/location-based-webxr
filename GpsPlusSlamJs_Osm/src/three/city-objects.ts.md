@@ -22,6 +22,9 @@ three-free; three.js is an optional peer, loaded only by this entry.
   shared `LookMix`, a chunk carrying `lookColours` draws their mix in
   place of `colors` (`look-colours.ts`, the linear decode row); without a
   mix, or for a chunk without looks, `colors` as before.
+  `buildingObjects(chunks, { windows })` (`BuildingObjectOptions`): with a
+  `WallWindows`, a chunk carrying `wallFronts` draws them as windows
+  (`wall-windows.ts`), over the wall's final colour.
 - `treeObjects(placements, { form? })` → one `InstancedMesh` per tree variant present
   (`packInstances` groups and reflects ENU to scene), on shared geometry and
   material, each flagged `userData.sharedResources`, each instance coloured

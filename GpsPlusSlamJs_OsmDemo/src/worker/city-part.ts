@@ -111,6 +111,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
   return {
     geometry: {
       buildings: city.buildings,
+      ...(city.facades === undefined ? {} : { facades: city.facades }),
       trees: city.trees,
       furniture: city.furniture,
       // ALSO THOSE ANOTHER CELL HAS: the page draws each once. Left out here,

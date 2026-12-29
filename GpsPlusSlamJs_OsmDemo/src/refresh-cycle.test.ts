@@ -1364,6 +1364,37 @@ describe("the colour scheme", () => {
     expect(sent.at(-1)).not.toHaveProperty("tagSoftening");
   });
 
+  // Why this test matters: a page without the windows key must send the
+  // request it always sent, so the worker does no work for windows nobody
+  // draws.
+  it("asks for windows only when the page draws them", async () => {
+    const sent: object[] = [];
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    const page: { windows?: boolean } = { windows: true };
+    const refresh = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker: {
+        call: (_kind, payload) => {
+          sent.push(payload);
+          return Promise.resolve({
+            snapshot: { ...snapshot(payload.category), radius: payload.radius },
+            ...builtCity(),
+            workerTimings: ZERO_WORKER_TIMINGS,
+          });
+        },
+      },
+      onCity: () => {},
+      windows: () => page.windows,
+    });
+    await refresh();
+    expect(sent.at(-1)).toHaveProperty("windows", true);
+    delete page.windows;
+    await refresh();
+    expect(sent.at(-1)).not.toHaveProperty("windows");
+  });
+
   it("sends whether zebras and pedestrian areas are wanted, read at POST time", async () => {
     // Why this test matters: as for the roofs, a value captured when the
     // cycle was made would keep building the old choice after a switch.

@@ -30,6 +30,8 @@
  * @see mesh-layers.ts.md
  */
 
+import { FacadeView } from "./trials/facade-view.js";
+import { triesAtBoot } from "./trials/tries.js";
 import * as THREE from "three";
 import { markArShadowCaster } from "./ar-sun-shadow.js";
 import {
@@ -56,6 +58,7 @@ import {
   type LookMix,
   type LookObjectOptions,
   type TreeObjectOptions,
+  type WallWindows,
 } from "osm-h3/three";
 
 import { RENDER_ORDER, groundLift } from "./layer-order.js";
@@ -208,6 +211,8 @@ export interface MeshLayerContext {
    * scheme (and set by `drawMeshLayers`, never by a caller's context).
    */
   readonly looks?: LookMix;
+  /** The windows to draw on the buildings (`city-windows.ts`), if any. */
+  readonly windows?: WallWindows;
 }
 
 /**
@@ -387,8 +392,20 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
     // chunk, a material per chunk, white plus vertex colours, single-sided,
     // flat, roughness 0.55, `userData.solid` for picking and the material's
     // `neutralSurface` for the noon brightening. Its header carries why.
-    build: (mesh, context) =>
-      buildingObjects(mesh.buildings, lookOptions(context)),
+    build: (mesh, context) => [
+      ...buildingObjects(mesh.buildings, {
+        ...lookOptions(context),
+        ...(context.windows === undefined ? {} : { windows: context.windows }),
+      }),
+      ...(mesh.facades === undefined
+        ? []
+        : [
+            new FacadeView(
+              mesh.facades,
+              triesAtBoot(globalThis.location?.search ?? ""),
+            ),
+          ]),
+    ],
     counters: (mesh) => ({
       volumes: mesh.volumes,
       parts: mesh.parts,

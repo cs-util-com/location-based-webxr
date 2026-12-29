@@ -236,6 +236,12 @@ Asks for one more cell of the city, between two updates.
   are pulled into the look, 0 to 1; omitted means the scheme's own value. It
   comes from the link and never changes in a session, so no reply echoes it.
 
+## `windows`
+
+- Request: `update.request.windows?` - whether to work out where the windows of
+  the buildings are (`CityOptions.wallFronts`); omitted means not. From the
+  link, so it never changes in a session and no reply echoes it.
+
 ## `inventedRoofs`
 
 - Request: `update.request.inventedRoofs?` and `planRoute.request.inventedRoofs?`

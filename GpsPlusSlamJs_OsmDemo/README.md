@@ -161,6 +161,13 @@ Read-only link keys, read once at boot and never written back:
   the look's lightness and at most its colourfulness, keeping their hue.
   Anything else is ignored with one console warning; every other scheme
   ignores it.
+- `windows=engraved`, `glass` or `framed` draws invented windows on the
+  buildings, in one of three looks; without the key the walls are smooth.
+  Which windows a wall gets follows from the building's use, floors, year and
+  neighbours (`GpsPlusSlamJs_Osm/src/mesh/front-rules.ts.md`), and the same
+  building has the same ones at every visit. In the evening a share of them is
+  lit. `windowfade=<metres>` (20 to 5000, default 350) sets where they begin to
+  fade into the smooth wall. AR draws none.
 - `paintevening=<high>,<low>` (two sun heights in degrees, the higher first)
   replaces the 12 to 3 degrees over which the painted light leaves; anything
   else is ignored with one console warning.

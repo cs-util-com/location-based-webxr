@@ -99,6 +99,10 @@ import {
   type FurniturePlacement,
 } from "./street-furniture.js";
 import { buildTrees, type TreePlacement } from "./trees.js";
+import { buildFacades, type CityFacades } from "./facades.js";
+import { townTones } from "./house-tones.js";
+import { glassTone, withSurfaces } from "./facade-surfaces.js";
+import { wallFronts, type PlacedFront } from "./wall-fronts.js";
 
 export { MAX_CITY_LOOKS } from "./colour-scheme.js";
 
@@ -223,6 +227,14 @@ export interface CityOptions {
    * already draws benches and bins. RangeError for an unknown kind.
    */
   readonly furniture?: readonly FurnitureKind[];
+  /**
+   * Also work out where the windows of every building are
+   * (`MeshChunk.wallFronts`), for a renderer that draws them on the walls.
+   * Default false: twelve bytes per vertex that nothing else reads.
+   */
+  readonly wallFronts?: boolean;
+  /** TRIAL looks by name, separated by commas; absent: none. */
+  readonly tries?: string;
 }
 
 /**
@@ -305,6 +317,8 @@ export interface City {
    * fails the city.
    */
   readonly fallbackBuildings: number;
+  /** TRIAL: only with `tries`. */
+  readonly facades?: CityFacades;
 }
 
 /**
@@ -410,6 +424,30 @@ export function buildCity(
   const tonesNearby = readsHouseColours
     ? roofTonesNearby(built, tagsByKey, ground.frame)
     : (): undefined => undefined;
+  const tries = new Set((options.tries ?? "").split(",").filter(Boolean));
+  const tone = tries.has("palette")
+    ? townTones(knownVolumes, tagsByKey, ground.frame.origin.lat)
+    : (): undefined => undefined;
+  const placed: PlacedFront[] = [];
+  const frontOf = new Map<BuildingVolume, PlacedFront>();
+  const fronts =
+    options.wallFronts === true
+      ? wallFronts({
+          known: knownVolumes,
+          drawn: volumes,
+          tagsByKey,
+          latitudeDeg: ground.frame.origin.lat,
+          ...(tries.size === 0
+            ? {}
+            : {
+                onFront: (front: PlacedFront) => {
+                  placed.push(front);
+                  frontOf.set(front.volume, front);
+                },
+              }),
+        })
+      : undefined;
+  const paints = new Map<BuildingVolume, { wall: number; roof: number }>();
   const drawn = [
     ...volumes.map((volume) => {
       const tags = tagsByKey.get(volume.feature) ?? {};
@@ -436,10 +474,23 @@ export function buildCity(
           flatTown,
           scheme.houseColours ? nearbyRoofs : undefined,
         );
+      const plain = paint(colours);
+      const wall =
+        glassTone(tries, frontOf.get(volume), building) ??
+        tone(volume) ??
+        plain.wall;
+      paints.set(volume, { wall, roof: plain.roof ?? plain.wall });
       return {
         mesh: volume.mesh,
+        fronts: withSurfaces(tries, volume, fronts?.get(volume), {
+          tags: { ...outline, ...tags },
+          roof: plain.roof ?? plain.wall,
+          wall,
+          pitched: drawsPitchedRoof(volume),
+        }),
         roofVertexRanges: volume.roofVertexRanges,
-        ...paint(colours),
+        ...plain,
+        wall,
         ...(looks === undefined ? {} : { looks: looks.map(paint) }),
       };
     }),
@@ -447,6 +498,7 @@ export function buildCity(
       const tags = tagsByKey.get(barrier.feature) ?? {};
       return {
         mesh: barrier.mesh,
+        fronts: undefined,
         // A barrier has no roof block: it is all wall, in its own muted kind
         // colour, not a building's. Only a fountain has a second colour, its
         // water's.
@@ -485,6 +537,8 @@ export function buildCity(
       looks === undefined
         ? undefined
         : (item) => buildingLooks(item, roofPaint),
+      undefined,
+      (item) => item.fronts,
     ),
   );
   const roadOptions = roadBuildOptions(options.roads, ground);
@@ -518,6 +572,20 @@ export function buildCity(
     furniture,
     ...cityRoadParts,
     fallbackBuildings,
+    ...(tries.size === 0
+      ? {}
+      : {
+          facades: buildFacades({
+            features: all,
+            fronts: placed,
+            volumes,
+            tagsByKey,
+            coloursOf: (v) =>
+              paints.get(v) ?? { wall: 0xe8dfcc, roof: 0x888888 },
+            frame: ground.frame,
+            groundHeightM: ground.groundHeightM,
+          }),
+        }),
   };
   const tint = () => groundTintOf(all, ground, options, colours, looks);
   return withGroundTint(city, options.groundTint, tint);

@@ -6,6 +6,8 @@
  * @see city-detail.ts.md
  */
 
+import { triesAtBoot } from "./trials/tries.js";
+
 /**
  * The ground between a city's houses: `off` leaves it as the map's land use
  * paints it, `town` gives dense towns a paved ground of their own, `pavement`
@@ -34,6 +36,8 @@ export interface CityDetail {
   readonly laneLines: boolean;
   /** Trees scattered in parks that have none mapped. */
   readonly parkTrees: boolean;
+  /** TRIAL looks for buildings (`trials/tries.ts`), by name; absent: none. */
+  readonly tries?: string;
 }
 
 /** Nothing of it: AR, and a request that names none. */
@@ -64,6 +68,7 @@ export function cityDetailAtBoot(
   if (raw !== null && asked === undefined) {
     warn(`cityground "${raw}" ignored: it is off, town, pavement or both`);
   }
+  const tries = triesAtBoot(search);
   const near = params.get("details") !== "off";
   return {
     cityGround: asked ?? DEFAULT_CITY_GROUND,
@@ -71,5 +76,6 @@ export function cityDetailAtBoot(
     graves: near && params.get("graves") !== "off",
     laneLines: near && params.get("lanelines") === "1",
     parkTrees: params.get("parktrees") === "1",
+    ...(tries.length === 0 ? {} : { tries: tries.join() }),
   };
 }

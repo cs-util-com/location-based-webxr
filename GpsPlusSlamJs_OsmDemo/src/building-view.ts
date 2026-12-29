@@ -44,6 +44,7 @@ import type { CellMesh } from "./cell-mesh.js";
 import { type GroundAppearance, type GroundStrategy } from "./ground-mode.js";
 import type { PartShift } from "./held-city.js";
 import { NearView } from "./near-view.js";
+import { followFacades } from "./trials/facade-view.js";
 import { OpenWaterView, WATER_NEAR } from "./open-water.js";
 import {
   DEFAULT_PIXEL_RATIO_CAP,
@@ -2277,6 +2278,8 @@ export class BuildingView {
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
+    // TRIAL: more of the fronts in the next frame while some are missing.
+    if (followFacades(this.group, this.camera)) this.requestFrame();
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
     this.prepareFrame();

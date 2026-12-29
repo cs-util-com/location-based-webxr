@@ -365,3 +365,6 @@ export {
   furnitureModelOf,
   furnitureWithinCut,
 } from "./street-furniture.js";
+
+export type { CityFacades } from "./facades.js";
+export { FACADE_DOOR, FACADE_ITEM, FACADE_SHOP, FACADE_WALL, ITEM } from "./facades.js";

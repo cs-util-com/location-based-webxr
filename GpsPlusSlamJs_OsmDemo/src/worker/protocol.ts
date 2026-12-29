@@ -29,6 +29,7 @@
 import type { ForestTileReply } from "osm-h3";
 import type {
   GroundTint,
+  CityFacades,
   MeshChunk,
   CellExplanation,
   RacingProviderStats,
@@ -75,6 +76,8 @@ export interface TransferableMesh {
    * being drawn. A list of chunks is a list of things that can be culled.
    */
   readonly buildings: readonly MeshChunk[];
+  /** TRIAL: what stands on the walls and roofs (`trials/facade-view.ts`). */
+  readonly facades?: CityFacades;
   readonly trees: readonly TreePlacement[];
   /**
    * Mapped street lamps and bollards (`City.furniture`, input order), drawn
@@ -704,6 +707,11 @@ export interface WorkerCalls {
        */
       readonly nightStreets?: boolean;
       /**
+       * Whether the full build works out where the windows of the buildings
+       * are. Omitted means not. Part of the build key.
+       */
+      readonly windows?: boolean;
+      /**
        * Rings of chunks to score (W16). Omitted means the first pass's radius.
        *
        * The progressive path is repeated `update` calls with a growing radius
@@ -768,6 +776,7 @@ export interface WorkerCalls {
       | "detail"
       | "tagSoftening"
       | "nightStreets"
+      | "windows"
       | "reportMemory"
     >;
     readonly result: CityPartReply;

@@ -10,6 +10,7 @@
 
 import { chainShaderPatch } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
 import * as THREE from "three";
+import { FacadeView } from "./trials/facade-view.js";
 import type { FurniturePlacement, PoiMarker, TreePlacement } from "osm-h3";
 import type { LookMix } from "osm-h3/three";
 
@@ -193,6 +194,7 @@ export class CityParts {
   private remove(drawn: Drawn): void {
     for (const { object } of drawn.objects) {
       this.root.remove(object);
+      if (object instanceof FacadeView) object.disposeAll();
       disposeGeometry(object);
       for (const material of ownMaterials(object)) {
         this.retire(drawn.kind, material);
