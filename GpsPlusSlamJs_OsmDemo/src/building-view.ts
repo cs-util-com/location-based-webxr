@@ -43,6 +43,7 @@ import { disposeObject3D } from "gps-plus-slam-app-framework/visualization/three
 import type { CellMesh } from "./cell-mesh.js";
 import { type GroundAppearance, type GroundStrategy } from "./ground-mode.js";
 import type { PartShift } from "./held-city.js";
+import { LifeView, lifeKindsAtBoot } from "./life/life-view.js";
 import { NearView } from "./near-view.js";
 import { OpenWaterView, WATER_NEAR } from "./open-water.js";
 import {
@@ -178,7 +179,7 @@ import {
 } from "./atmosphere-rig.js";
 import type { PlacedCity } from "./held-city.js";
 import type { WeatherLook } from "./weather-look.js";
-import type { CityDetails } from "osm-h3";
+import type { CityLife, CityDetails } from "osm-h3";
 import type { CityWater } from "./worker/city-water.js";
 
 // Re-exported so the many call sites that import these from the view keep working.
@@ -648,6 +649,8 @@ export class BuildingView {
   private readonly openWater: OpenWaterView | undefined;
   /** Lines, steps, jetties and gravestones close to the camera. */
   private readonly near: NearView;
+  /** What moves in the city, a trial; absent without `?try=`. */
+  private readonly life: LifeView | undefined;
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
@@ -913,6 +916,10 @@ export class BuildingView {
     // e2e caught it by measuring nothing when they were cleared.
     this.content.add(this.questBeacons.root);
     this.near = new NearView(this.content.root);
+    const lifeKinds = lifeKindsAtBoot(window.location.search);
+    if (lifeKinds.size > 0) {
+      this.life = new LifeView(this.content.root, lifeKinds);
+    }
     const waterLook = options.waterLook ?? "paint";
     this.container.dataset["water"] = waterLook;
     if (waterLook !== "paint") {
@@ -2022,6 +2029,7 @@ export class BuildingView {
     // this direction before the next render (its own centre and distance).
     this.cityShadows.sunChanged([direction.x, direction.y, direction.z]);
     this.nightStreets?.setSunHeight(direction.y);
+    this.life?.setSun(direction);
     this.nightBase?.setSun(this.sunAngles.elevationRad);
     // A monotonic counter, like `data-frames`: a timelapse test holds the
     // map renders to the sun steps, never to the frames.
@@ -2277,6 +2285,12 @@ export class BuildingView {
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
+    this.life?.setGain(this.cityLook.neutralSurfaceFactor);
+    this.life?.follow(
+      this.camera,
+      atMs,
+      this.ground.visible && this.arShellMaterial === undefined,
+    );
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
     this.prepareFrame();
@@ -2361,7 +2375,7 @@ export class BuildingView {
     // its end on.
     if (walking || orbiting || this.world?.wantsFrame() === true) {
       this.requestFrame();
-    } else if (this.waterMoves()) {
+    } else if (this.waterMoves() || this.life?.wantsFrame() === true) {
       this.keepMoving(WATER_FRAME_MS);
     } else if (this.atmosphere.castsCloudShadows) {
       this.keepMoving(CLOUD_FRAME_MS);
@@ -2395,11 +2409,12 @@ export class BuildingView {
    * undefined draws none.
    */
   renderNear(
-    built: CityDetails | undefined,
+    built: (CityDetails & { readonly life?: CityLife }) | undefined,
     shift: PartShift | undefined,
     withRoads: boolean,
   ): void {
     this.near.show(built, shift, withRoads);
+    this.life?.show(built?.life, shift);
     this.requestFrame();
   }
 
@@ -3507,6 +3522,7 @@ export class BuildingView {
     this.forests = undefined;
     this.openWater?.dispose();
     this.near.dispose();
+    this.life?.dispose();
     this.cityShadows.dispose();
     this.perfReadout?.remove();
     this.perfLog?.dispose();

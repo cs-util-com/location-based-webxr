@@ -34,6 +34,8 @@ export interface CityDetail {
   readonly laneLines: boolean;
   /** Trees scattered in parks that have none mapped. */
   readonly parkTrees: boolean;
+  /** What moves in the city (`life/life-view.ts`), a trial: `try=`. */
+  readonly life: boolean;
 }
 
 /** Nothing of it: AR, and a request that names none. */
@@ -43,6 +45,7 @@ export const NO_CITY_DETAIL: CityDetail = Object.freeze({
   graves: false,
   laneLines: false,
   parkTrees: false,
+  life: false,
 });
 
 /**
@@ -71,5 +74,6 @@ export function cityDetailAtBoot(
     graves: near && params.get("graves") !== "off",
     laneLines: near && params.get("lanelines") === "1",
     parkTrees: params.get("parktrees") === "1",
+    life: near && params.has("try"),
   };
 }

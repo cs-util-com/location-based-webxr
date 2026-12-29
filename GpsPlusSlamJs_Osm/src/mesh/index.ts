@@ -329,6 +329,17 @@ export type { WaterSurfaceMesh, WaterSurfaceOptions } from "./water-surface.js";
 export { buildWaterSurface, WATER_WAVES } from "./water-surface.js";
 export type { CityDetails, CityDetailsOptions } from "./city-details.js";
 export { buildCityDetails } from "./city-details.js";
+export {
+  buildCityLife,
+  flagCode,
+  lifeBuffers,
+  lifeRandom,
+  LIFE_ROUTE_FIELDS,
+  LIFE_SPOT_FIELDS,
+  type CityLife,
+  type LifeRoute,
+  type LifeRouteKind,
+} from "./city-life.js";
 export type { NearDetailMesh } from "./near-details.js";
 export { NEAR_BLOCK_FIELDS, REACH_UNIT_M } from "./near-details.js";
 export type { Graves } from "./graves.js";

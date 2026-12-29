@@ -40,6 +40,7 @@ import type {
   FurniturePlacement,
   FountainJet,
   CityDetails,
+  CityLife,
   WaterSurfaceMesh,
 } from "osm-h3";
 
@@ -242,7 +243,7 @@ export interface PaintedGround {
 export interface NearThings extends CityPlacement {
   readonly key: string;
   /** Absent when the page asked for none, and it then drops what it has. */
-  readonly built?: CityDetails;
+  readonly built?: CityDetails & { readonly life?: CityLife };
 }
 
 /** The exact water of the city and its fountains' jets. */
