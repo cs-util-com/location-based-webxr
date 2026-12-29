@@ -11,6 +11,8 @@ import {
   downloadBlob,
   ZIP_FILE_TYPE,
 } from "gps-plus-slam-app-framework/storage";
+import { indexedDbKeyValueStore } from "gps-plus-slam-app-framework/storage/key-value-db";
+import { getBuildInfo } from "gps-plus-slam-app-framework/utils/build-info";
 import { copyWithFeedback } from "gps-plus-slam-app-framework/utils/copy-with-feedback";
 import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device";
 
@@ -26,8 +28,11 @@ import {
   graphicsLines,
   windowLine,
 } from "../splat-trainer/device-lines.js";
+import { createKeptPositions } from "../splat-trainer/kept-positions.js";
+import { createPiecePositions } from "../splat-trainer/piece-positions.js";
 import {
   readRecordingPhotos,
+  readRecordingPositions,
   readSplatInputs,
 } from "../splat-trainer/recording-reader.js";
 import { createRunLog } from "../splat-trainer/run-log.js";
@@ -57,6 +62,17 @@ import { createLiveView } from "./live-view.js";
  *  where the trainer needs the card too. */
 const PIXEL_RATIO = { phone: 1.25, computer: 2 } as const;
 const LOG_KEY = "splat-live.run-log";
+const POSITIONS_DB = "splat-photo-positions";
+
+/** The browser's database, or undefined where reading it throws (storage
+ *  forbidden). */
+function browserDatabase(): IDBFactory | undefined {
+  try {
+    return window.indexedDB;
+  } catch {
+    return undefined;
+  }
+}
 
 type LiveNavigator = Navigator & {
   readonly gpu?: GpuLike & {
@@ -222,13 +238,25 @@ if (root !== null) {
       goHome = () => view.home();
       return view;
     },
-    // Its code and the calculation's are fetched only when it is asked for.
     ...(exact
       ? {
-          lineUp: () =>
-            import("../splat-trainer/photo-poses-spawn.js").then((m) =>
-              m.lineUpPhotos(handheld),
+          place: createPiecePositions({
+            inRecording: readRecordingPositions,
+            kept: createKeptPositions(
+              indexedDbKeyValueStore(
+                browserDatabase(),
+                POSITIONS_DB,
+                "positions",
+              ),
             ),
+            // The calculation's code is fetched only when it is needed.
+            lineUp: () =>
+              import("../splat-trainer/photo-poses-spawn.js").then((m) =>
+                m.lineUpPhotos(handheld),
+              ),
+            library: () => getBuildInfo().libraryVersion,
+            now: () => performance.now(),
+          }),
         }
       : {}),
     now: () => performance.now(),

@@ -1,8 +1,14 @@
+import { PHOTO_POSITIONS_ENTRY } from "gps-plus-slam-app-framework/ar/photo-positions-file";
 import { describe, expect, it } from "vitest";
-import { withZipBlobDirectory } from "../zip-blob.js";
+import { recordingFoldersOf } from "../tour-read-set.js";
+import { withZipBlobDirectory, zipBlobEntryNames } from "../zip-blob.js";
 import { readSplatPackage } from "../splat-view/read-splat-package.js";
-import type { SplatInputs } from "../splat-trainer/recording-reader.js";
-import { livePackage } from "./live-package.js";
+import {
+  readRecordingPositions,
+  readSplatInputs,
+  type SplatInputs,
+} from "../splat-trainer/recording-reader.js";
+import { type LivePackage, livePackage } from "./live-package.js";
 import { ROW } from "./start-discs.js";
 import { splatFile } from "./splat-file.js";
 
@@ -21,28 +27,44 @@ const made = () => {
   return splatFile({ data, n: 3, sh: null, shK: 0 }, frame);
 };
 
+const PACKAGE: LivePackage = {
+  census: {
+    ...{ frames: 40, pathM: 12.34, frameWidth: 480, frameHeight: 640 },
+  } as SplatInputs["census"],
+  line: [[{ atM: 0, position: [0, 0, 0], look: [0, 0, -1] }]],
+  stretch: { id: "w0", index: 0, fromM: 0, toM: 12.34, frames: 40 },
+  kept: {
+    ...{ round: 2, step: 8000, splats: 1, heldOutDb: 21.5 },
+    ...{ atCameraDb: 26, photosUsed: 35 },
+    speed: { rest: { steps: 0, s: 0 }, moving: { steps: 0, s: 0 } },
+  },
+  positions: "corrected",
+  settings: { goodHeldOutDb: 20, weakHeldOutDb: 16 },
+};
+
 describe("the saved package", () => {
+  // Why this test matters: the exact positions exist nowhere else once the page
+  // is closed, and a viewer that does not know them must open the file as ever.
+  // Taken for a recording, the file would be refused as a broken one.
+  it("carries the photos' positions beside the splat, and is no recording", async () => {
+    const zip = await livePackage(PACKAGE, made().ply, "", "the positions");
+    const read = await readSplatPackage(zip);
+    if (read.kind !== "read") throw new Error(read.refusal.sentence);
+    expect(await read.readStretch(1)).toMatchObject({ kind: "read" });
+    const names = await zipBlobEntryNames(zip);
+    expect(recordingFoldersOf(names)).toEqual([]);
+    expect(await readRecordingPositions(zip, "")).toBe("the positions");
+    expect(await readSplatInputs(zip)).toMatchObject({
+      ...{ kind: "refused", reason: expect.stringMatching(/no recording/) },
+    });
+    const plain = await livePackage(PACKAGE, made().ply, "");
+    expect(await zipBlobEntryNames(plain)).not.toContain(PHOTO_POSITIONS_ENTRY);
+  });
+
   // Why this test matters: the page's only lasting result is this file, and
   // the viewer that opens it knows nothing of this page.
   it("opens in the viewer's reader, with the log and the kept round's numbers", async () => {
-    const zip = await livePackage(
-      {
-        census: {
-          ...{ frames: 40, pathM: 12.34, frameWidth: 480, frameHeight: 640 },
-        } as SplatInputs["census"],
-        line: [[{ atM: 0, position: [0, 0, 0], look: [0, 0, -1] }]],
-        stretch: { id: "w0", index: 0, fromM: 0, toM: 12.34, frames: 40 },
-        kept: {
-          ...{ round: 2, step: 8000, splats: 1, heldOutDb: 21.5 },
-          ...{ atCameraDb: 26, photosUsed: 35 },
-          speed: { rest: { steps: 0, s: 0 }, moving: { steps: 0, s: 0 } },
-        },
-        positions: "corrected",
-        settings: { goodHeldOutDb: 20, weakHeldOutDb: 16 },
-      },
-      made().ply,
-      "what happened",
-    );
+    const zip = await livePackage(PACKAGE, made().ply, "what happened");
     const read = await readSplatPackage(zip);
     if (read.kind !== "read") throw new Error(read.refusal.sentence);
     expect(read.manifest.stretches).toMatchObject([

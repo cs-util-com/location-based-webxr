@@ -43,11 +43,12 @@ async function inTime<T>(work: Promise<T>): Promise<T> {
 async function use(db: KeyValueStore, key: string): Promise<void> {
   const noted: unknown = await db.get(ORDER);
   const held = (await db.keys()).filter((k) => k !== ORDER);
-  const known = Array.isArray(noted)
-    ? noted.filter((k) => held.includes(k))
-    : [];
+  const list: readonly unknown[] = Array.isArray(noted) ? noted : [];
+  const known = held
+    .filter((k) => list.includes(k))
+    .sort((a, b) => list.indexOf(a) - list.indexOf(b));
   // What the list does not name (another tab wrote it) counts as the oldest.
-  const order = [...new Set<string>([key, ...known, ...held])];
+  const order = [...new Set([key, ...known, ...held])];
   for (const old of order.slice(MOST)) await db.delete(old);
   await db.put(ORDER, order.slice(0, MOST));
 }
