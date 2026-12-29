@@ -2568,11 +2568,13 @@ describe("moving the walk out (W2, D19)", () => {
     // Why: the opened file's own bytes are the older ones then. Brought in
     // again they would replace the smaller file, in the save and in the draft.
     await placedDuringTheMove("small", {
-      beforeMove: (editor) =>
-        editor.swapAsset(BUST.id, {
-          blob: new Blob(["small"]),
-          path: BUST.path,
-        }),
+      beforeMove: async (editor) =>
+        expect(
+          await editor.swapAsset(BUST.id, {
+            blob: new Blob(["small"]),
+            path: BUST.path,
+          }),
+        ).toEqual({ kind: "swapped", backedUp: true }),
     });
   });
 

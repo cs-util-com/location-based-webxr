@@ -280,6 +280,30 @@ describe("a tour closed while a chosen file is written", () => {
     expect(again.offer()).toBe("");
   });
 
+  // Why: what goes again is what this choice wrote. A video chosen a second
+  // time was kept before, and an item of the draft may be made of it. When the
+  // folder cannot be listed nobody knows, so nothing goes.
+  it.each([
+    ["was kept before", false],
+    ["may have been, the folder cannot be listed", true],
+  ])("leaves a file on the disk that %s", async (_what, failKeys) => {
+    const browser = memoryDraftStores();
+    const page = await openPhone(browser, { saved: await opened() });
+    await page.bring("video");
+    const kept = filesOnDisk(browser);
+    expect(kept).not.toEqual([]);
+    browser.holdPutsOf = /^file-bytes:video-\d+$/;
+    browser.failKeys = failKeys;
+    const bringing = page.bring("video", true);
+    await flush(browser);
+    browser.failKeys = false;
+    const opening = page.openNext(await elsewhere());
+    browser.releasePuts();
+    await Promise.all([bringing, opening]);
+    await flush(browser);
+    expect(filesOnDisk(browser)).toEqual(kept);
+  });
+
   // Why: the same tour opened again reads the same folder. What it reads
   // there it offers, although the page said that nothing was added.
   it("is not offered by the same tour opened again meanwhile", async () => {

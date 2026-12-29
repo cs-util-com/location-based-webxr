@@ -765,7 +765,7 @@ export function wireCreatorDraft(deps: {
     const ended = openEnded();
     const fresh = { tourUrl, sizeM: printedSizeM() };
     return inFolder(tourUrl, async () => {
-      const had = new Set(await store.keys().catch(() => []));
+      const had = await store.keys().catch(() => null);
       let kept = true;
       for (const file of files) {
         if (ended()) break;
@@ -773,7 +773,8 @@ export function wireCreatorDraft(deps: {
       }
       if (!ended()) return kept;
       for (const { asset } of files) {
-        if (!had.has(fileKey(asset.id)))
+        // A folder that cannot be listed may have held it before.
+        if (had !== null && !had.includes(fileKey(asset.id)))
           await removeDraftEntry(store, asset.id);
       }
       return null;

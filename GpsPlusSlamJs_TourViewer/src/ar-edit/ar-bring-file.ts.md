@@ -20,6 +20,7 @@ A file chosen on the phone for a new item in AR: the picker, the check and the r
 - **A refused or cancelled choice leaves nothing behind**, in the tour or in the draft, and is said.
 - No file is asked for or taken while the question about earlier unsaved work is open: "Delete it" would take the file away with the rest.
 - A file the tour holds already is used, not added again: files are told apart by their bytes. A video keeps its poster then, since another browser makes another one; one that has none gets the new one, with its own record said again so that the poster is known to be the video's.
+- The tour is asked again after the reading: a save that landed meanwhile leaves out a file nothing used, and such a file is added like a new one. A save still running when the file is added is not looked at.
 - A copy that found no room on the phone is said here for a file that waits; for a placed one the placement says it.
 - A model is loaded once to be measured and freed at once.
 - Of two pickers opened one after the other only the newer one's end counts.

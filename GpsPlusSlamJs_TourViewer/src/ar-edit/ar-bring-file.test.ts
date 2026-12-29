@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ArAddHost, UnplacedItem } from "../ar-add-host.js";
 import type { BroughtFile } from "../draft-persistence.js";
+import { tourDocumentActions } from "../tour-document.js";
 import { inspectorTour } from "../test-support/inspector-tour.js";
 import { pngBlob } from "../test-support/png-blob.js";
 import {
@@ -74,6 +75,7 @@ function setUp() {
   });
   const box = new BoxGeometry(1, 2, 1);
   let poster: Blob | null = pngBlob(16, 9);
+  let whileLoading = (): void => undefined;
   const host: ArAddHost = {
     ctx,
     root: null as never,
@@ -89,6 +91,7 @@ function setUp() {
     tourBytes: () => 1000,
     readFile: () => Promise.reject(new Error("none")),
     loadModel: () => {
+      whileLoading();
       const model = new Object3D();
       model.add(new Mesh(box));
       return Promise.resolve(model);
@@ -117,6 +120,9 @@ function setUp() {
     box,
     poster: (blob: Blob | null) => {
       poster = blob;
+    },
+    duringTheLoad: (run: () => void) => {
+      whileLoading = run;
     },
     choose: (file: File | null, at = chosen.length - 1) => {
       chosen[at]?.(file);
@@ -281,8 +287,6 @@ describe("choosing a file in AR", () => {
     );
   });
 
-  // Why this test matters: a file that waits in the tour with no copy on the
-  // phone is gone with the page. Of a placed one the placement speaks.
   // Why this test matters: the ring takes no item for several reasons, and
   // the wrong one sends the creator looking for a surface while the tour is
   // being saved.
@@ -362,6 +366,8 @@ describe("choosing a file in AR", () => {
     expect(freed).toHaveBeenCalledOnce();
   });
 
+  // Why this test matters: a file that waits in the tour with no copy on the
+  // phone is gone with the page. Of a placed one the placement speaks.
   it("says that a copy found no room on the phone, unless its item is placed", async () => {
     page.page.room = false;
     for (const inAr of [true, false]) {
@@ -373,6 +379,35 @@ describe("choosing a file in AR", () => {
       expect(page.say).toHaveBeenCalledTimes(inAr ? 0 : 1);
     }
     expect(page.say.mock.calls[0]?.[0]).toMatch(/could not keep a copy/);
+  });
+
+  // Why this test matters: a save leaves out a file nothing uses. One chosen
+  // again while such a save lands was said to be in the tour, and was not.
+  it("adds a file of the tour again that a save left out while it was read", async () => {
+    const tour = page.ctx.tourDocument.manifest()!;
+    const first = page.files.choose("model");
+    page.choose(FILES.model());
+    await first;
+    const { asset } = page.placed[0]!.item as { asset: string };
+    const spare = page.added().find((a) => a.id === asset)!;
+    page.ctx.tourDocument.open({ ...tour, assets: [...tour.assets, spare] });
+    page.drafted.length = 0;
+    page.duringTheLoad(() => {
+      page.ctx.store.dispatch(
+        tourDocumentActions.saved({
+          generation: page.ctx.tourDocument.state().generation,
+          written: tour,
+          appliedDeletions: [],
+          stationsAtStart: page.ctx.tourDocument.state().stations,
+        }),
+      );
+    });
+    const done = page.files.choose("model");
+    page.choose(FILES.model());
+    await done;
+    expect(page.added()).toEqual([spare]);
+    expect(page.drafted.map((f) => f.asset)).toEqual([spare]);
+    expect(page.placed).toHaveLength(2);
   });
 
   it("asks for no file while earlier work waits for its answer, and takes none that comes then", async () => {

@@ -4249,7 +4249,7 @@ export function createEditorSession(input: {
         // brought in again, for the draft and the next save.
         const kept = late.map(({ asset, blob }) => {
           files.set(asset.id, blob);
-          return draft?.saveAsset(asset, blob) ?? true;
+          return draft?.saveAsset(asset, blob) ?? Promise.resolve(true);
         });
         if (late.length > 0) {
           store.dispatch(

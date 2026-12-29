@@ -7,7 +7,10 @@
  *
  * @see ar-bring-file.ts.md
  */
-import type { TourAssetKind } from "gps-plus-slam-app-framework/ar/tour-assets";
+import type {
+  TourAsset,
+  TourAssetKind,
+} from "gps-plus-slam-app-framework/ar/tour-assets";
 
 import { disposeObject3D } from "gps-plus-slam-app-framework/visualization/three-dispose";
 
@@ -167,13 +170,18 @@ export function createArBringFile(
         : undefined;
     const made = shown === undefined ? read.poster : undefined;
     const poster = shown ?? made?.asset;
+    // One the tour listed when it was read is new again once a save landing
+    // meanwhile left it out, as a file nothing used.
+    const now = listed();
+    const lacks = (f: { asset: TourAsset; isNew: boolean }): boolean =>
+      f.isNew || !now.has(f.asset.id);
     const files: BroughtFile[] = [
-      ...(made?.isNew === true
+      ...(made !== undefined && lacks(made)
         ? [{ asset: made.asset, blob: made.blob, name: file.name }]
         : []),
       // Said again for a video that gets its first poster: its own record
       // says whose the poster is.
-      ...(read.isNew || made !== undefined
+      ...(lacks(read) || made !== undefined
         ? [
             {
               asset,

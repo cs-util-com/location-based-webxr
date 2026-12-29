@@ -47,7 +47,9 @@ Split out of `creator-setup.ts` unchanged.
       the last written file lacks it too, the record is not written, and that
       write reads as not landed.
     - A tour that closes meanwhile: null, and what was written is removed in
-      the same task, so not even the same tour opened again reads it.
+      the same task, so not even the same tour opened again reads it. A file
+      the draft held before stays, and so does each one when the folder
+      cannot be listed.
     - At the next open the files the tour's zip lacks are part of the
       offer: those an offered item uses go with it, a poster goes with its
       video or with an item that shows it, and any other counts as "a file you

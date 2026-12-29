@@ -417,6 +417,8 @@ export interface SavedFile {
 /** What only the phone does: its Finish, which hands the file over as a
  *  download at once. */
 export interface PhonePage extends DraftPage {
+  /** `again`: the file the last call brought, chosen a second time. */
+  bring(kind: FileAddKind, again?: boolean): Promise<TourAsset>;
   /** The Finish button tapped; the file, once everything after its hand-over
    *  is done. `handed` hears the hand-over itself. */
   finish(handed?: () => void): Promise<SavedFile>;
@@ -879,8 +881,11 @@ export const openPhone = async (
     return bound;
   };
   let brought = 0;
-  const bring = async (kind: FileAddKind): Promise<TourAsset> => {
-    brought += 1;
+  const bring = async (
+    kind: FileAddKind,
+    again = false,
+  ): Promise<TourAsset> => {
+    if (!again) brought += 1;
     const { name, blob } = sampleFile(kind, brought);
     const id = `${kind}-${String(brought)}`;
     const asset: TourAsset = {
