@@ -283,9 +283,9 @@ class Surface {
   /** The first vertex of water that has no banks. */
   private bankless: number | undefined;
 
-  /** A stretch of bank. */
-  bank(edge: Edge): void {
-    this.banks.add(edge);
+  /** Stretches of bank. */
+  addBanks(edges: readonly Edge[]): void {
+    for (const edge of edges) this.banks.add(edge);
   }
 
   /** What follows stands in a basin. */
@@ -644,6 +644,35 @@ interface Span {
   readonly isEast: boolean;
 }
 
+/** Where a line is crossed on the way east. */
+interface Crossing {
+  readonly x: number;
+  readonly line: Edge;
+}
+
+/**
+ * Notes a bank where the waves change from or to none. TWO PIECES OF ONE RIVER
+ * share a line, and between them is no bank.
+ */
+function noteBank(
+  banks: Crossing[],
+  at: Crossing,
+  waves: number,
+  next: number,
+): void {
+  if (waves > 0 && next > 0) return;
+  const last = banks.at(-1);
+  const isSeam = waves === 0 && last !== undefined && at.x - last.x < SEAM_M;
+  if (isSeam) banks.pop();
+  else banks.push(at);
+}
+
+/** The part of a line between two heights. */
+const cutTo = (line: Edge, low: number, high: number): Edge => [
+  { x: xOn(line, low), y: low },
+  { x: xOn(line, high), y: high },
+];
+
 /** The heights at which something begins, ends or crosses in a square. */
 function levelsIn(
   lines: readonly Edge[],
@@ -799,7 +828,7 @@ function addCutSquare(
     let waves = wavesIn(now);
     let isEast = false;
     /** Where water begins or ends, from the west: in turns. */
-    const banks: { readonly x: number; readonly line: Edge }[] = [];
+    const banks: Crossing[] = [];
     const upTo = (line: Edge, next: number, nextIsEast: boolean): void => {
       if (waves > 0) {
         spans.push({ left, right: line, low, high, waves, isEast });
@@ -812,21 +841,10 @@ function addCutSquare(
       step(body, isSea);
       const next = wavesIn(now);
       if (next === waves) continue;
-      if (next === 0 || waves === 0) {
-        // TWO PIECES OF ONE RIVER share a line, and between them is no bank.
-        const isSeam =
-          waves === 0 && x - (banks.at(-1)?.x ?? -Infinity) < SEAM_M;
-        if (isSeam) banks.pop();
-        else banks.push({ x, line });
-      }
+      noteBank(banks, { x, line }, waves, next);
       upTo(line, next, isEast);
     }
-    for (const { line } of banks) {
-      surface.bank([
-        { x: xOn(line, low), y: low },
-        { x: xOn(line, high), y: high },
-      ]);
-    }
+    surface.addBanks(banks.map(({ line }) => cutTo(line, low, high)));
     if (!isEast) upTo(diagonal, waves, true);
     upTo(eastSide, 0, true);
     goOn(open, spans).forEach(add);
