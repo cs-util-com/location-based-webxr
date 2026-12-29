@@ -160,7 +160,7 @@ describe("trees and lamps in the first frame after a rebuild", () => {
   // Without this call that frame shows no trunk trees until the camera
   // moves. The sort itself is tested in the Osm package (`before-render`).
   it("sorts them before every render of the scene", () => {
-    expect(SOURCE).toMatch(/\n    repackBeforeRender\(this\.scene\);\n/);
+    expect(SOURCE).toMatch(/\n {4}repackBeforeRender\(this\.scene\);\n/);
     // The scene has one such hook: a second user would switch the sort off.
     expect(SOURCE).not.toMatch(/scene\.onBeforeRender/);
   });
