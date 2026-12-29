@@ -6,7 +6,9 @@
  * @see photo-poses-spawn.ts.md
  */
 
-import { createLineUp, HANDHELD_PIXELS, type LineUp } from "./line-up.js";
+import { HANDHELD_PIXELS } from "gps-plus-slam-app-framework/ar/photo-poses-piece";
+
+import { createLineUp, type LineUp } from "./line-up.js";
 
 export const lineUpPhotos = (handheld: boolean): LineUp =>
   createLineUp({

@@ -623,14 +623,14 @@ async function inspectOneZip(
   }
 }
 
-const ABORTED = Symbol('aborted');
+export const ABORTED = Symbol('aborted');
 
 /**
  * `work`, or ABORTED as soon as `signal` aborts: an open or read that
  * never settles cannot hold a cancelled scan, and what it answers later is
  * dropped.
  */
-function unlessAborted<T>(
+export function unlessAborted<T>(
   work: Promise<T>,
   signal: AbortSignal | undefined
 ): Promise<T | typeof ABORTED> {

@@ -3,7 +3,8 @@
 ## Purpose
 
 Helpers of code that plans along a walk: the pieces of a walk
-(`ar/walk-windows.ts`) and the Tour Viewer's splat trainer.
+(`ar/walk-windows.ts`) and the Tour Viewer's splat trainer. The QR modules take
+`distance` from here too.
 
 ## Public API
 

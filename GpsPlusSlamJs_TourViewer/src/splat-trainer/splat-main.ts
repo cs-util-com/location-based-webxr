@@ -15,7 +15,7 @@ import {
 import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device";
 import { writeFileOrAbort } from "gps-plus-slam-app-framework/storage/write-file-or-abort";
 
-import { guardRun } from "../run-guard.js";
+import { guardRun } from "gps-plus-slam-app-framework/utils/run-guard";
 import { pageStorage } from "../page-storage.js";
 import { deviceFacts } from "../checks/device-facts.js";
 import {

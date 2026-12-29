@@ -96,6 +96,14 @@ const CROSSING = {
  */
 const STREET_ASIDE_M = 1;
 
+/**
+ * What a distance loses on its way through degrees and back, metres. A thing
+ * that lies exactly on the edge of a cell comes out a few billionths of a
+ * metre to either side of it, so a bound allows for a thousandth of a
+ * millimetre and for nothing a builder could read.
+ */
+const ROUNDING_M = 1e-6;
+
 /** What a slot of 44 x 40 m can hold, built around its centre. */
 const BUILDERS = {
   // A row of three, walls shared.
@@ -499,22 +507,20 @@ describe("a city built one cell at a time", () => {
         }
 
         for (const key of comparison.otherVolumes) {
-          expect(depth(key)).toBeLessThan(PRIOR_REACH_M);
+          expect(depth(key)).toBeLessThan(PRIOR_REACH_M + ROUNDING_M);
         }
         for (const key of comparison.extraVolumes) {
           expect(merged.get(key)?.tags["building"]).toBeDefined();
-          expect(depth(key)).toBeLessThan(0);
+          expect(depth(key)).toBeLessThan(ROUNDING_M);
         }
         for (const key of comparison.otherBarriers) {
-          expect(depth(key)).toBeLessThan(0);
+          expect(depth(key)).toBeLessThan(ROUNDING_M);
         }
         for (const key of comparison.otherHeights) {
-          expect(depth(key)).toBeLessThan(0);
+          expect(depth(key)).toBeLessThan(ROUNDING_M);
         }
         for (const key of comparison.otherRails) {
-          // A street right on the edge has its rails this deep, but for the
-          // rounding of the way to latitude and longitude and back.
-          expect(depth(key)).toBeLessThan(STREET_ASIDE_M + 1e-6);
+          expect(depth(key)).toBeLessThan(STREET_ASIDE_M + ROUNDING_M);
         }
       }),
     );
@@ -615,6 +621,22 @@ describe("a city built one cell at a time", () => {
       const { comparison } = compare(features, [WEST, EAST]);
       expect(comparison.otherRails).toEqual([featureKey(tram)]);
       expect(compare(features, [EAST, WEST]).comparison.otherRails).toEqual([]);
+    });
+
+    // Why this test matters: a street exactly on the edge is outside its cell
+    // by rounding alone, and the tram then lies deeper than the plain bound.
+    it("lays a tram on the ground where its street lies on the edge itself", () => {
+      const features = featuresOf(slot("tram in a street", { row: -1 }));
+      const [tram] = features as [OsmFeature];
+      const edge = -40 - STREET_ASIDE_M;
+      const { comparison } = compare(features, [
+        { west: -FAR, east: FAR, south: edge, north: FAR },
+        { west: -FAR, east: FAR, south: -FAR, north: edge },
+      ]);
+      expect(comparison.otherRails).toEqual([featureKey(tram)]);
+      const depth = comparison.depth(featureKey(tram));
+      expect(depth).toBeGreaterThan(STREET_ASIDE_M);
+      expect(depth).toBeLessThan(STREET_ASIDE_M + ROUNDING_M);
     });
 
     it("invents another roof where the neighbourhood lies beyond the edge", () => {

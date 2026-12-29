@@ -1286,6 +1286,28 @@ describe('Stop-phase support', () => {
   });
 
   /**
+   * Why this test matters: the calculation after a recording is work of this
+   * page, not a part of any recording.
+   */
+  it('never persists photoPositions actions, even while recording', async () => {
+    const { writeAction } =
+      await import('gps-plus-slam-app-framework/storage/opfs-storage');
+    const { photoPositionsStarted } = await import('./photo-positions-slice');
+    const s = createRecorderStore();
+    s.dispatch(
+      startSession({
+        contextTag: 'Test',
+        sessionName: 'test-session',
+        startTime: Date.now(),
+      })
+    );
+    vi.mocked(writeAction).mockClear();
+    s.dispatch(photoPositionsStarted('before'));
+    expect(s.getState().photoPositions.phase).toBe('running');
+    expect(writeAction).not.toHaveBeenCalled();
+  });
+
+  /**
    * Why this test matters: every file written dispatches its size while
    * isRecording is true. Persisted, each count would itself be written and
    * counted, without end.

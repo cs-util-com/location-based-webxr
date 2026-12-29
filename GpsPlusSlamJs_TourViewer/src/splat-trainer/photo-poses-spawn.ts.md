@@ -9,7 +9,7 @@ corrected positions, so no other visit loads it or the calculation.
 ## Public API
 
 - `lineUpPhotos(handheld)` - a `LineUp`; on a phone with the cap on the pixels of all
-  photos (`HANDHELD_PIXELS`).
+  photos (the framework's `HANDHELD_PIXELS`).
 
 ## Decisions
 

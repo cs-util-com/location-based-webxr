@@ -44,6 +44,14 @@ afterEach(() => {
   showSessionSummary.mockReset();
 });
 
+/** What only the recorded walk of the browser tests needs. */
+const NO_WALK = {
+  startRecording: () => Promise.resolve(),
+  stopRecording: () => Promise.resolve([]),
+  captureImage: () => {},
+  captureDepth: () => {},
+};
+
 describe('packageRecordingWithoutAr', () => {
   function install() {
     const { store, muteLiveWrites } = liveStore();
@@ -52,6 +60,7 @@ describe('packageRecordingWithoutAr', () => {
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
+      ...NO_WALK,
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;
@@ -114,6 +123,7 @@ describe('startRecordingWithoutAr', () => {
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
+      ...NO_WALK,
     });
     (
       window.testHooks as unknown as { startRecordingWithoutAr: () => void }
@@ -140,6 +150,7 @@ describe('stopRecordingWithoutAr', () => {
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
+      ...NO_WALK,
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;
@@ -167,6 +178,7 @@ describe('stopRecordingWithoutAr', () => {
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
+      ...NO_WALK,
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;

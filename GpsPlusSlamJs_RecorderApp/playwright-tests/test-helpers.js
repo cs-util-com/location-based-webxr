@@ -144,6 +144,8 @@ export const REQUIRED_TEST_HOOKS = [
   // The summary while the zip packages in the background, then ready or failed
   'packageRecordingWithoutAr',
   'finishPackagingWithoutAr',
+  // A whole recording into a chosen file, without AR
+  'recordWalkWithoutAr',
   'validateEnterButton',
   'updatePermissionStatus',
   'setPermissionsReady',

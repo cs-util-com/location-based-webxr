@@ -67,7 +67,20 @@ export function recordingWrittenToFile(
   proof: ReleaseProof
 ): void {
   disableBeforeUnloadWarning();
-  void releaseRecordingFolder(ref, proof).then((outcome) => {
+  void releaseWrittenRecording(ref, proof);
+}
+
+/**
+ * The release alone, for a recording whose warning was lifted before: when the
+ * browser copy had to wait for a second write into the same file. It leaves
+ * the warning as it is, since another recording may run by then. Resolves when
+ * the release is over, whatever came of it.
+ */
+export function releaseWrittenRecording(
+  ref: SessionFolderRef,
+  proof: ReleaseProof
+): Promise<void> {
+  return releaseRecordingFolder(ref, proof).then((outcome) => {
     if (outcome.kind === 'refused') {
       log.warn(
         `Kept the browser copy of ${ref.sessionName} (${outcome.reason})`

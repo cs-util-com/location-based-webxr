@@ -7,6 +7,7 @@
 
 import type { Pose, Point2, CameraIntrinsics } from './qr-pose.js';
 import type { CornerOrderSource } from './qr-corner-order.js';
+import { distance } from '../../utils/spacing.js';
 
 /** One detection, as the window needs it. */
 export interface QrFusedEntry {
@@ -74,10 +75,6 @@ export function resolveFusedWindowOptions(
     radiusM: pick(options.radiusM, d.radiusM, (x) => x > 0),
     sinceMs: pick(options.sinceMs, d.sinceMs, (x) => !Number.isNaN(x)),
   };
-}
-
-function distance(a: Pose['position'], b: Pose['position']): number {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
 /** Where the run ending at the newest entry starts (non-empty input): same epoch, no step over `gapMs`. */

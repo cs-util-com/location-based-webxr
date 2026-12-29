@@ -36,4 +36,5 @@ The splat trainer's module Worker: wires `worker-train.ts` to the real
 The device seam: not unit-tested (it needs a real Worker and a graphics
 card); the work it runs is (`worker-train.test.ts`, `window-run.test.ts`
 for when looks are taken). The local GPU acceptance spec runs it for
-real.
+real. `splat-trainer.worker.test.ts` holds that nothing of the library is
+loaded with it.
