@@ -38,8 +38,9 @@ export type ToLive =
        *  photos freed from it. */
       readonly bend?: LensBend;
     }
+  | { readonly type: "pace"; readonly share: number }
   | { readonly type: "moving"; readonly moving: boolean }
-  /** The splat sent last is in the picture. */
+  /** The page has shown the splat or set it aside during AR. */
   | { readonly type: "shown" }
   | { readonly type: "continue" };
 
@@ -110,6 +111,9 @@ const FIRST_DEGREE = 2;
 const FULL_DEGREE = 3;
 /** Times the usual step size at the start of the first round and at its end. */
 const STEP_SIZES = { scale: [4, 1], turn: [4, 1], opacity: [2, 1] } as const;
+/** The most a splat's longest axis may be of its shortest. The discs start at
+ *  4; with 8 the lines in the picture came back. */
+const THIN_LIMIT = 5;
 /** So many of the photos trained on are scored after a round: all of them
  *  would take ten seconds on a phone, and the held-out ones decide. */
 const SCORED_PHOTOS = 24;
@@ -137,6 +141,7 @@ function trainerOptions(
     ...(switches.steps
       ? { stepSizes: { until: firstSteps, ...STEP_SIZES } }
       : {}),
+    ...(switches.round ? { blobRatio: THIN_LIMIT } : {}),
   };
 }
 
@@ -257,7 +262,7 @@ export function createLiveTrainer(
     const frame: Omit<FileFrame, "dilate"> = {
       f: cameras[0]?.f ?? 1,
       cameras: job.photos.map((p) => p.pose.position),
-      keepM: job.keepM,
+      keepM: setup.switches.far ? null : job.keepM,
       trained: job.trainPositions,
     };
     // The start splats are shown before the card is even asked.
@@ -337,6 +342,7 @@ export function createLiveTrainer(
         },
       });
       await waiting;
+      if (stillness.share === 0) await stillness.still();
       // Nothing below runs in a first round: the larger step sizes and the
       // small photos have ended with it.
       if (trainer.shDeg < FULL_DEGREE) {
@@ -377,6 +383,9 @@ export function createLiveTrainer(
         return;
       case "open":
         open(message).catch(caught);
+        return;
+      case "pace":
+        stillness.pace(message.share);
         return;
       case "moving":
         stillness.set(message.moving);

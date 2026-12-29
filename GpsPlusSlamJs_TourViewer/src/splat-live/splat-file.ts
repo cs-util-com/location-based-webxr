@@ -1,8 +1,8 @@
 /**
  * The splats of a live run as a splat file: what the view shows and the page
  * saves. As in Splat.js's own export the opacities carry the trainer's
- * correction for thin splats and the invisible ones are left out; as in the
- * trainer page those far from every camera are too.
+ * correction for thin splats and the invisible ones are left out; with a
+ * `keepM` those far from every camera are too, as in the trainer page.
  *
  * @see splat-file.ts.md
  */
@@ -32,8 +32,9 @@ export interface FileFrame {
   /** Where every photo was taken. */
   readonly cameras: readonly Readonly<Vector3>[];
   readonly dilate: number;
-  /** Splats farther than `keepM` from all of `trained` are left out. */
-  readonly keepM: number;
+  /** Splats farther than this from all of `trained` are left out; null keeps
+   *  them all. */
+  readonly keepM: number | null;
   readonly trained: readonly Vector3[];
 }
 
@@ -48,16 +49,22 @@ export function splatFile(
     baked[i * ROW + 1] ?? NaN,
     baked[i * ROW + 2] ?? NaN,
   ];
-  const near = shellCrop(
-    Array.from({ length: n }, (_, i) => at(i)),
-    frame.trained,
-    frame.keepM,
-  );
+  const near =
+    frame.keepM === null
+      ? null
+      : shellCrop(
+          Array.from({ length: n }, (_, i) => at(i)),
+          frame.trained,
+          frame.keepM,
+        );
   const perSh = shK * 3;
   let kept = 0;
   // Moved to the front in place: both arrays are this call's own.
   for (let i = 0; i < n; i++) {
-    if (near[i] !== true || !((baked[i * ROW + 13] ?? -99) > INVISIBLE)) {
+    if (
+      (near !== null && near[i] !== true) ||
+      !((baked[i * ROW + 13] ?? -99) > INVISIBLE)
+    ) {
       continue;
     }
     baked.copyWithin(kept * ROW, i * ROW, (i + 1) * ROW);

@@ -10,6 +10,8 @@ export interface TrainerOptions {
   readonly shDeg: number;
   /** Steps on photos of half the width and height; none when absent. */
   readonly halfUntil?: number;
+  /** The most a splat's longest axis may be of its shortest; over 1. */
+  readonly blobRatio?: number;
   readonly stepSizes?: {
     readonly until: number;
     readonly scale: readonly [number, number];

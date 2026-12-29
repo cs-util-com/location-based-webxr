@@ -11,7 +11,8 @@ The geometry of moving freely through a splat, off the walked line. Pure.
   - `turned(view, yaw, pitch)`, `turnedRound(view, farM, yaw, pitch)` - round
     oneself, or round the point `farM` ahead.
 - `placeOf(solid, boxes?) -> Place | null` - the splats held now with their
-  middle and reach. Where no splat is solid (a file of haze) both come from
+  middle and reach; what stands more than 10 times farther off than half of them is
+  background (sky, a view through a window) and does not count. Where no splat is solid (a file of haze) both come from
   `boxes`, the stretches' own; null without either. With it: `kept` (nobody gets lost), `topSpeedIn`,
   `pivotIn` and `pivotCloser` (what the place is turned round), `goneTo` (where
   a double tap leads, null when it meets nothing).

@@ -368,11 +368,15 @@ is not kept. Only the first piece of a long walk is trained.
   (`trainer.js.md` lists the changes); the trainer page keeps the original.
 - **Switches, everything on without them:** `discs=0` (the library's round start
   splats), `small=0` (full-size photos from the start), `steps=0` (usual step
-  sizes), `colour=full` (all colour terms in the first round), `early=0` (build
+  sizes), `round=0` (splats may get so flat that they draw lines from the side),
+  `far=0` (leave out what is beyond the depth readings' reach), `colour=full` (all colour terms in the first round), `early=0` (build
   the graphics programs only once a recording is chosen). `positions=exact` and,
   with `trainer=phone`, the trainer page's limits work too. The log names them.
+  With `beside=ar`, a tap after the first step measures picture rate, tracking
+  and training speed during five 90-second parts of an AR session and puts the results in the log.
 - Training pauses while the view is moved: one graphics card does both.
-- Nothing is kept on the device: a reload loses what was not saved.
+- The recording and the splat are not kept on the device: a reload loses what was
+  not saved. The last logs stay, for "Copy log".
 
 ## The splat viewer page (`/splat/view/`)
 

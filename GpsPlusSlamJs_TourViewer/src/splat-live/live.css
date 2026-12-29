@@ -83,3 +83,33 @@
   gap: 10px;
   justify-items: center;
 }
+
+.ar-overlay {
+  background: transparent;
+  pointer-events: none;
+}
+.ar-card {
+  position: fixed;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 12px 20px;
+  border-radius: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: var(--panel);
+  color: var(--ink);
+}
+.ar-results {
+  display: grid;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 50dvh;
+  text-align: left;
+  font-size: 14px;
+}
+#live:has(.ar-results:not([hidden])) .live-line {
+  display: none;
+}

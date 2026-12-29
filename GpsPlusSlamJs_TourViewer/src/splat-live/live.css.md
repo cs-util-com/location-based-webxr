@@ -12,6 +12,8 @@ None.
 
 - The panel stands above the phone's own bar at the bottom.
 
+`.ar-card` sits above the lower safe area in a transparent overlay. The results scroll independently on small screens.
+
 ## Tests
 
 None.

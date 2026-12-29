@@ -15,12 +15,19 @@ export interface LiveSwitches {
   readonly small: boolean;
   /** Larger step sizes that fall over the first round (`steps=0`). */
   readonly steps: boolean;
+  /** No splat gets so flat that it draws a line when seen from its edge
+   *  (`round=0`). */
+  readonly round: boolean;
+  /** What lies beyond the reach of the recording is shown and saved too
+   *  (`far=0`). */
+  readonly far: boolean;
   /** All colour terms from the start (`colour=full`), not only those the first
    *  round can reach. */
   readonly fullColour: boolean;
   /** The graphics programs are built when the page opens (`early=0`: when a
    *  recording is). */
   readonly early: boolean;
+  readonly besideAr?: true;
 }
 
 /** Everything is on unless the address says exactly the value that ends it. */
@@ -31,13 +38,16 @@ export function liveSwitches(search: string): LiveSwitches {
     discs: on("discs"),
     small: on("small"),
     steps: on("steps"),
+    round: on("round"),
+    far: on("far"),
     fullColour: q.get("colour") === "full",
     early: on("early"),
+    ...(q.get("beside") === "ar" ? { besideAr: true } : {}),
   };
 }
 
 /** For the log. */
 export function switchesText(s: LiveSwitches, exact: boolean): string {
   const word = (on: boolean): string => (on ? "on" : "off");
-  return `switches: discs ${word(s.discs)}, small photos ${word(s.small)}, step sizes ${word(s.steps)}, colour ${s.fullColour ? "full" : "as used"}, early ${word(s.early)}, positions ${exact ? "exact" : "as recorded"}`;
+  return `switches: discs ${word(s.discs)}, small photos ${word(s.small)}, step sizes ${word(s.steps)}, no thin discs ${word(s.round)}, far background ${word(s.far)}, colour ${s.fullColour ? "full" : "as used"}, early ${word(s.early)}, positions ${exact ? "exact" : "as recorded"}${s.besideAr ? ", beside=ar" : ""}`;
 }

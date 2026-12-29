@@ -7,7 +7,7 @@ The live page's trainer as its worker runs it.
 ## Public API
 
 - `createLiveTrainer(post, deps) -> (message: ToLive) => void`.
-- `ToLive`: `warm`, `open`, `moving`, `shown`, `continue`. `FromLive`: `stage`,
+- `ToLive`: `warm`, `open`, `moving`, `pace`, `shown`, `continue`. `FromLive`: `stage`,
   `step`, `splat`, `round`, `failed`, `note`.
 - `LATER_STEPS`.
 
@@ -18,6 +18,12 @@ The live page's trainer as its worker runs it.
   filled, first step.
 - **First round:** small photos for 60 % of it, step sizes falling from 4 times
   (scale, turn) and 2 times (opacity) to 1, colour degree 2. Each has its switch.
+- **No thin discs** (`round`): Splat.js's own `blobRatio`, here 5, holds a splat's
+  longest axis at 5 times its shortest after every step, in all rounds. A flat disc
+  seen from its edge draws a line, and those lines were needles in the picture; with
+  8 they came back.
+- **The far background stays** (`far`): splats farther than `keepM` from every camera
+  are only cut from the file with `far=0`. Cutting them left holes in windows and sky.
 - **Continue:** the same trainer with all its running averages; colour degree 3
   before the next step; 5,000 more steps.
 - **The position step size** is laid out for the whole length known so far, as the
@@ -32,6 +38,8 @@ The live page's trainer as its worker runs it.
 - When the card says that memory ran out, the run ends: its steps would train nothing.
 - There is no time limit: the person sees how far it is. After `failed` the page
   ends the worker.
+
+`{ type: "pace", share: 0.25 }` requests quarter speed across rounds. Zero also holds the colour expansion on Continue. During AR, `shown` means the page accepted the splat for later display.
 
 ## Tests
 

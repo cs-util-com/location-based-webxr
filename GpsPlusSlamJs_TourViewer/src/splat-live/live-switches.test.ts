@@ -9,9 +9,12 @@ describe("liveSwitches", () => {
     const all = liveSwitches("");
     expect(all).toEqual({
       ...{ discs: true, small: true, steps: true },
-      ...{ fullColour: false, early: true },
+      ...{ round: true, far: true, fullColour: false, early: true },
     });
-    for (const key of ["discs", "small", "steps", "early"] as const) {
+    for (const key of [
+      ...["discs", "small", "steps"],
+      ...["round", "far", "early"],
+    ] as const) {
       expect(liveSwitches(`?${key}=0`)).toEqual({ ...all, [key]: false });
     }
     expect(liveSwitches("?colour=full")).toEqual({ ...all, fullColour: true });
@@ -27,7 +30,15 @@ describe("liveSwitches", () => {
   // Why this test matters: a pasted log is all that tells what was switched.
   it("names every switch for the log", () => {
     expect(switchesText(liveSwitches("?discs=0&colour=full"), true)).toBe(
-      "switches: discs off, small photos on, step sizes on, colour full, early on, positions exact",
+      "switches: discs off, small photos on, step sizes on, no thin discs on, far background on, colour full, early on, positions exact",
     );
   });
+});
+
+// Why this test matters: only the requested experiment should ask for AR.
+it("opts into AR explicitly and records it in the switches line", () => {
+  const ar = liveSwitches("?beside=ar");
+  expect(ar.besideAr).toBe(true);
+  expect(switchesText(ar, false)).toContain("beside=ar");
+  expect(liveSwitches("?beside=yes")).toEqual(liveSwitches(""));
 });

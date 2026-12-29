@@ -90,6 +90,8 @@ export function turnedRound(
 
 /** Points the reach of a place is taken from, at most. */
 const REACH_POINTS = 6000;
+/** Times as far from the middle as half of the splats: background. */
+const BACKGROUND_TIMES = 10;
 
 /** The place the boxes make together; null for none. */
 function placeIn(boxes: readonly SplatBounds[]): Place | null {
@@ -108,8 +110,10 @@ function placeIn(boxes: readonly SplatBounds[]): Place | null {
   };
 }
 
-/** The place these splats make. A few far away do not count. Where none is
- *  solid it is as large as `boxes`, those of all the splats; null for none. */
+/** The place these splats make. A few far away do not count, and neither does
+ *  a background: sky and what a window shows stand many times farther off than
+ *  the things one walks among, and would make a small room a wide one. Where
+ *  none is solid it is as large as `boxes`, those of all the splats; null for none. */
 export function placeOf(
   solid: readonly Vector3[],
   boxes: readonly SplatBounds[] = [],
@@ -125,8 +129,10 @@ export function placeOf(
       0.5,
     );
   const middle: Vector3 = [middleOn(0), middleOn(1), middleOn(2)];
+  const off = some.map((p) => Math.hypot(...between(middle, p)));
+  const background = share(off, 0.5) * BACKGROUND_TIMES;
   const farM = share(
-    some.map((p) => Math.hypot(...between(middle, p))),
+    off.filter((m) => m <= background),
     0.9,
   );
   return { solid, middle, farM };
