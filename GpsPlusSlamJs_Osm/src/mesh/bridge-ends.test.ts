@@ -149,6 +149,27 @@ describe("the ends of a bridge's ways", () => {
     expect(levelEnds([d, c])).toEqual([]);
   });
 
+  it("stay as they are where one way turns back on itself", () => {
+    // WHY: a footbridge that comes back beside its start meets the land twice
+    // there, high and low. Level, its low end stood in the air over its path.
+    const geometry = [at(0, 0), at(40, 0), at(40, 4), at(0, 4)];
+    const loop: BridgeLine = {
+      way: {
+        type: "way",
+        id: ++id,
+        tags: { ...PAVEMENT, bridge: "yes" },
+        geometry,
+      },
+      line: [
+        { p: { x: 0, y: 0 }, joint: geometry[0] },
+        { p: { x: 40, y: 0 }, joint: undefined },
+        { p: { x: 40, y: 4 }, joint: undefined },
+        { p: { x: 0, y: 4 }, joint: geometry[3] },
+      ],
+    };
+    expect(levelEnds([loop])).toEqual([]);
+  });
+
   it("are level where the last piece of a pavement is short and bent", () => {
     // WHY: the shape of a real bridge, metres. The road lies ahead seen from
     // the pavement's bent end, and the pavement ended 1.7 m under the road.

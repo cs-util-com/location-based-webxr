@@ -27,6 +27,7 @@ No error modes: a way without a joint gives no pair.
 
 Two ends are level when all of these hold:
 
+- they are of two ways: a footbridge that turns back on itself keeps both heights;
 - a road or path is at least one of the two;
 - both have the same `layer` (1 without the tag);
 - the gap between their edges is at most 3 m;
@@ -88,5 +89,6 @@ levelEnds([
 `bridge-ends.test.ts`, through `withBridgeDecks`: a tram in a carriageway with a
 pavement beside it, another layer, a wide gap, two tracks, a funicular, a rack railway, two mapped outlines,
 a cell of the map that has only the road behind the bridge, two
-ways at an angle in both orders, and a pavement whose last piece is bent. `bridge-ends.property.test.ts`: the same pairs in
+ways at an angle in both orders, a pavement whose last piece is bent, and a way that
+turns back on itself. `bridge-ends.property.test.ts`: the same pairs in
 any order of the ways, and no end that sinks when a way lies beside it.

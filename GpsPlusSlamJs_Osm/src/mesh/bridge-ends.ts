@@ -42,6 +42,7 @@ export interface BridgeLine {
 }
 
 interface End {
+  readonly way: OsmFeature;
   readonly position: LatLng;
   readonly p: EnuPoint;
   /** The way's direction, of length 1. */
@@ -59,6 +60,7 @@ function endsOf({ way, line }: BridgeLine): End[] {
     const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     return [
       {
+        way,
         position: joint,
         p,
         u: { x: (b.x - a.x) / length, y: (b.y - a.y) / length },
@@ -72,6 +74,8 @@ function endsOf({ way, line }: BridgeLine): End[] {
 
 /** Whether two ends lie side by side in one surface, a road in one of them. */
 function isLevelWith(one: End, other: End): boolean {
+  // NOT ONE WAY that turns back on itself: it climbs from the one to the other.
+  if (one.way === other.way) return false;
   // NOT TWO TRACKS: each has its own bed, and they may lie apart.
   if (one.layer !== other.layer || !(one.isRoad || other.isRoad)) return false;
   const v = { x: other.p.x - one.p.x, y: other.p.y - one.p.y };
