@@ -2,22 +2,31 @@
 
 ## Purpose
 
-What lies over the view: the start page, the thin line with its text, and the two
-buttons at the end of a round.
+What lies over the view: the start page, then one round control with a ring of
+progress and a card of words above it.
 
 ## Public API
 
-- `mountLivePage(root, deps) -> { view, stick, glide, overlay, dispose }`.
+- `mountLivePage(root, deps) -> { view, stick, glide, overlay, dispose }`. `overlay` is
+  the root of the AR countdown.
 
 ## Invariants & assumptions
 
 - It uses the viewer's style sheet, so the root is `#viewer-root` with
   `data-phase` `empty` or `view`.
-- One main button at a time. "Back to start" is there while the view is. "Copy log" is the viewer's.
-
-`mountLivePage` also returns `overlay`, the root of the AR countdown. In measurement mode the panel calls `onAr` after the first step and offers Copy log with the results. Continue is left out in measurement mode, so that there is one main button; Save is there whenever a round is over. An unsupported device gets a sentence before file selection.
+- What the control offers comes from `live-control.ts`, the words from `live-words.ts`;
+  taps go to the callbacks, the state comes back from the store.
+- The card fades 9 s after its words changed, only while it trains with nobody turning
+  the view. It comes back with new words, for 6 s after a tap on the picture (a finger
+  that moved less than 10 px), and when the page becomes visible again.
+- "Good enough" takes no tap in the first 600 ms after it opened: it lies where "Pause"
+  was, and a double tap would end the run for good.
+- "Back to start" is quiet in the top left corner, "Copy log" (the viewer's) in the top
+  right one, in every state.
+- With `beside=ar` the results stand in the card once the test has run. An unsupported
+  device gets a sentence before file selection.
 
 ## Tests
 
-`live-page.test.ts` (when Continue and Save show; saving, saved, failed, called off);
+`live-page.test.ts` (the control in each state, the double tap, the card, saving);
 the rest in the browser run.

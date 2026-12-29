@@ -16,7 +16,10 @@ Promise<Blob>`; `p` is `LivePackage`.
 ## Invariants & assumptions
 
 - The verdict is the trainer page's (`judgeGpuRun`).
-- `version` is `first` after one round and `sharper` for a later one.
+- A splat without a `result`, from a run that stopped early, has no verdict and no
+  score, and its reason says so. The format always allowed that; viewers call it weak.
+- `version` is left out: one long run is neither the trainer page's first version nor
+  its sharper one. Older files have it and are read as before.
 - `atCameraDb` is the mean of at most 24 photos, spread evenly.
 - No name of the recording goes in; the positions name its photos
   (`images/frame-000001.jpg`) as its captures do.
@@ -26,4 +29,4 @@ Promise<Blob>`; `p` is `LivePackage`.
 ## Tests
 
 `live-package.test.ts`: opened by the viewer's own reader, with and without
-positions; refused as a recording.
+positions, with and without a score; refused as a recording.

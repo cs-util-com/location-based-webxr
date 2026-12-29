@@ -1,7 +1,7 @@
 /**
  * The live page's trainer, as its worker runs it: builds the graphics
- * programs before there is a recording, makes the start splats, trains round
- * after round with the same trainer and hands the page the splat as it grows.
+ * programs before there is a recording, makes the start splats, trains one run
+ * that can be held and ended early, and hands the page the splat as it grows.
  * The changed Splat.js trainer, the photo decoder and the clock come in, so
  * the order of things is testable without a graphics card.
  *
@@ -16,13 +16,14 @@ import {
 } from "../splat-trainer/trainer-adapter.js";
 import type { DecodedPhoto } from "../splat-trainer/worker-train.js";
 import { evenlySpaced } from "gps-plus-slam-app-framework/utils/spacing";
+import { FINISH_STEPS, SETTLE_STEPS } from "./run-plan.js";
 import { packedPhoto, trainerCamera, trainSize } from "./live-photos.js";
 import type { LiveSwitches } from "./live-switches.js";
-import { type RoundSpeed, runRound, Stillness } from "./round-loop.js";
 import type { GpuContext } from "./splat-js/context.js";
 import type { GSTrainer, TrainerOptions } from "./splat-js/trainer.js";
 import { type FileFrame, splatFile, type SplatValues } from "./splat-file.js";
 import { startModel } from "./start-model.js";
+import { type RunSpeed, Stillness, train } from "./train-loop.js";
 
 /** What the page tells the worker. */
 export type ToLive =
@@ -42,7 +43,9 @@ export type ToLive =
   | { readonly type: "moving"; readonly moving: boolean }
   /** The page has shown the splat or set it aside during AR. */
   | { readonly type: "shown" }
-  | { readonly type: "continue" };
+  | { readonly type: "pause"; readonly paused: boolean }
+  /** "Good enough": a few steps more, then the end. */
+  | { readonly type: "finish" };
 
 /** What is known before there is a recording. */
 export interface LiveSetup {
@@ -50,9 +53,7 @@ export interface LiveSetup {
   readonly maxSplats?: number;
 }
 
-export interface RoundResult {
-  /** 1 for the first. */
-  readonly round: number;
+export interface RunResult {
   readonly step: number;
   readonly splats: number;
   /** Sharpness at the photos held out of training, dB; null without any. */
@@ -60,7 +61,7 @@ export interface RoundResult {
   /** The same at some of the photos trained on. */
   readonly atCameraDb: number;
   readonly photosUsed: number;
-  readonly speed: RoundSpeed;
+  readonly speed: RunSpeed;
 }
 
 /** What the worker does before the first step. */
@@ -72,14 +73,16 @@ export type FromLive =
   | {
       readonly type: "step";
       readonly step: number;
+      /** Where the plan (0) or the finish began, and where it ends. */
       readonly from: number;
       readonly until: number;
     }
   /** A splat to show: the start splats at step 0. */
   | { readonly type: "splat"; readonly step: number; readonly ply: Blob }
   | {
-      readonly type: "round";
-      readonly result: RoundResult;
+      /** The run is over for good. */
+      readonly type: "ended";
+      readonly result: RunResult;
       readonly ply: Blob;
     }
   | { readonly type: "failed"; readonly say: string }
@@ -101,20 +104,16 @@ export interface LiveTrainerDeps {
   readonly breathe: () => Promise<void>;
 }
 
-/** Steps of every round after the first. */
-export const LATER_STEPS = 5000;
-/** The part of the first round that trains on small photos. */
+/** The part of the plan that trains on small photos. */
 const SMALL_SHARE = 0.6;
-/** The colour degree the first round can reach, one degree in 1,000 steps, and
- *  the one the library ends with. */
-const FIRST_DEGREE = 2;
-const FULL_DEGREE = 3;
-/** Times the usual step size at the start of the first round and at its end. */
+/** The colour degree the run reaches, one degree in 1,000 steps. */
+const COLOUR_DEGREE = 3;
+/** Times the usual step size at the start of the plan and at its end. */
 const STEP_SIZES = { scale: [4, 1], turn: [4, 1], opacity: [2, 1] } as const;
 /** The most a splat's longest axis may be of its shortest. The discs start at
  *  4; with 8 the lines in the picture came back. */
 const THIN_LIMIT = 5;
-/** So many of the photos trained on are scored after a round: all of them
+/** So many of the photos trained on are scored at the end: all of them
  *  would take ten seconds on a phone, and the held-out ones decide. */
 const SCORED_PHOTOS = 24;
 /** As Splat.js's own session does it: not before the first step, and so many
@@ -129,18 +128,14 @@ const seconds = (s: number): string => `${s.toFixed(1)} s`;
 function trainerOptions(
   gpu: GpuContext,
   { switches, maxSplats }: LiveSetup,
-  firstSteps: number,
+  planned: number,
 ): TrainerOptions {
   return {
-    ...{ gpu, maxIters: firstSteps, camOpt: false, expComp: false },
+    ...{ gpu, maxIters: planned, camOpt: false, expComp: false },
     ...(maxSplats === undefined ? {} : { maxSplats }),
-    shDeg: switches.fullColour ? FULL_DEGREE : FIRST_DEGREE,
-    ...(switches.small
-      ? { halfUntil: Math.round(SMALL_SHARE * firstSteps) }
-      : {}),
-    ...(switches.steps
-      ? { stepSizes: { until: firstSteps, ...STEP_SIZES } }
-      : {}),
+    shDeg: COLOUR_DEGREE,
+    ...(switches.small ? { halfUntil: Math.round(SMALL_SHARE * planned) } : {}),
+    ...(switches.steps ? { stepSizes: { until: planned, ...STEP_SIZES } } : {}),
     ...(switches.round ? { blobRatio: THIN_LIMIT } : {}),
   };
 }
@@ -224,8 +219,8 @@ export function createLiveTrainer(
   }
 
   let shown: () => void = () => {};
-  /** Goes on with the run: set while a round's end waits for the person. */
-  let goOn: (() => void) | null = null;
+  /** Ends the run soon; there once it trains. */
+  let finish: () => void = () => {};
 
   async function open(message: Extract<ToLive, { type: "open" }>) {
     const { job, photos, bend, setup } = message;
@@ -307,82 +302,82 @@ export function createLiveTrainer(
     const meanDb = async (which: readonly number[]): Promise<number | null> => {
       let sum = 0;
       for (const i of which) {
-        // Scoring is work for the card too: at share 0 it waits.
-        if (stillness.share === 0) await stillness.still();
+        // Scoring is work for the card too: paused or at share 0 it waits.
+        if (stillness.stopped) await stillness.still();
         sum += await trainer.evalCamPsnr(i);
       }
       return which.length === 0 ? null : sum / which.length;
     };
-    let until = job.maxIters;
-    for (let round = 1; ; round++) {
-      const from = trainer.iter;
-      let begun = false;
-      const speed = await runRound(steps, until, {
-        ...{ now, stillness, breathe: deps.breathe },
-        onStep: (step) => {
-          if (!begun) note(`round ${String(round)}: first step`);
-          begun = true;
-          post({ type: "step", step, from, until });
-        },
-        renew: async (step) => {
-          await show(step, await trainer.readGaussians(), trainer.dilate);
-        },
-        tend: (step) => tend(trainer, step),
-      });
-      const heldOutDb = await meanDb(heldOut);
-      const atCameraDb = await meanDb(evenlySpaced(trained, SCORED_PHOTOS));
-      // A card that dropped the work counts no error, an endlessly good score.
-      const scored = (db: number | null): db is number =>
-        db !== null && Number.isFinite(db);
-      if (!scored(atCameraDb) || (heldOut.length > 0 && !scored(heldOutDb))) {
-        fail("the graphics card gave no result that can be scored.");
-        return;
-      }
-      const { ply, splats } = splatFile(await trainer.readGaussians(), {
-        ...frame,
-        dilate: trainer.dilate,
-      });
-      const waiting = new Promise<void>((resolve) => (goOn = resolve));
-      post({
-        type: "round",
-        ply,
-        result: {
-          ...{ round, step: trainer.iter, splats, speed },
-          ...{ heldOutDb, atCameraDb },
-          photosUsed: trained.length,
-        },
-      });
-      await waiting;
-      if (stillness.share === 0) await stillness.still();
-      // Nothing below runs in a first round: the larger step sizes and the
-      // small photos have ended with it.
-      if (trainer.shDeg < FULL_DEGREE) {
-        const widened = now();
-        trainer.raiseShDegree(FULL_DEGREE);
-        await gpu.device.queue.onSubmittedWorkDone();
-        note(
-          `all colour terms from now on, ${seconds((now() - widened) / 1000)}`,
-        );
-      }
-      until += LATER_STEPS;
-      trainer.horizon = until;
+    const planned = job.maxIters;
+    // The AR measurement takes as long as it takes: its run ends only by
+    // "Good enough", past the plan with the plan's last step sizes.
+    let end = setup.switches.besideAr ? Infinity : planned;
+    let finishFrom: number | null = null;
+    finish = () => {
+      finishFrom = trainer.iter;
+      end = Math.min(end, finishFrom + FINISH_STEPS);
+      note(
+        `finish: ${String(end - finishFrom)} steps from step ${String(finishFrom)}`,
+      );
+    };
+    note(
+      `planned: ${String(planned)} steps${end > planned ? ", and on until it is ended by hand" : ""}`,
+    );
+    let begun = false;
+    const speed = await train(steps, {
+      ...{ now, stillness, breathe: deps.breathe, until: () => end },
+      onStep: (step) => {
+        if (!begun) note("first step");
+        begun = true;
+        post({
+          ...{ type: "step", step, from: finishFrom ?? 0 },
+          until: finishFrom === null ? planned : end,
+        });
+      },
+      renew: async (step) => {
+        await show(step, await trainer.readGaussians(), trainer.dilate);
+      },
+      tend: (step) =>
+        finishFrom !== null || step > planned - SETTLE_STEPS
+          ? Promise.resolve(false)
+          : tend(trainer, step),
+    });
+    const heldOutDb = await meanDb(heldOut);
+    const atCameraDb = await meanDb(evenlySpaced(trained, SCORED_PHOTOS));
+    // A card that dropped the work counts no error, an endlessly good score.
+    const scored = (db: number | null): db is number =>
+      db !== null && Number.isFinite(db);
+    if (!scored(atCameraDb) || (heldOut.length > 0 && !scored(heldOutDb))) {
+      fail("the graphics card gave no result that can be scored.");
+      return;
     }
+    const { ply, splats } = splatFile(await trainer.readGaussians(), {
+      ...frame,
+      dilate: trainer.dilate,
+    });
+    post({
+      ...{ type: "ended", ply },
+      result: {
+        ...{ step: trainer.iter, splats, speed, heldOutDb, atCameraDb },
+        photosUsed: trained.length,
+      },
+    });
   }
 
   /**
    * Where splats are added, moved and removed between two steps: the library's
-   * own rule for now, which does nothing in a first round of 3,000 steps. A
-   * rule that adds splats during the first round belongs here.
+   * own rule. True when it did something.
    */
-  async function tend(trainer: GSTrainer, step: number): Promise<void> {
-    if (step <= REFINE_FROM || step - trainer.lastRefine < REFINE_EVERY) return;
+  async function tend(trainer: GSTrainer, step: number): Promise<boolean> {
+    if (step <= REFINE_FROM || step - trainer.lastRefine < REFINE_EVERY)
+      return false;
     trainer.lastRefine = step;
     const { moved, grown } = await trainer.refine();
-    if (moved + grown > 0) {
-      note(
-        `step ${String(step)}: ${String(grown)} splats added, ${String(moved)} moved`,
-      );
-    }
+    if (moved + grown === 0) return false;
+    note(
+      `step ${String(step)}: ${String(grown)} splats added, ${String(moved)} moved`,
+    );
+    return true;
   }
 
   return (message) => {
@@ -399,14 +394,18 @@ export function createLiveTrainer(
         stillness.pace(message.share);
         return;
       case "moving":
-        stillness.set(message.moving);
+        stillness.move(message.moving);
         return;
       case "shown":
         shown();
         return;
-      case "continue":
-        goOn?.();
-        goOn = null;
+      case "pause":
+        stillness.pause(message.paused);
+        return;
+      case "finish":
+        // The end first: the loop goes on the moment nothing holds it.
+        finish();
+        stillness.pause(false);
     }
   };
 }
