@@ -41,7 +41,7 @@
 
 import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { featureKey, type OsmFeatureKey } from "../model/osm-feature.js";
-import { parseLengthMetres } from "./building-heights.js";
+import { mappedWidthM } from "./mapped-width.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { inShortPieces, type EnuFrame, type EnuPoint } from "./enu.js";
 import { groundFor, type GroundHeights, type HeightAt } from "./ground-for.js";
@@ -112,6 +112,9 @@ const PATH_WIDTH_M: ReadonlyMap<string, number> = new Map([
   ["cycleway", 3],
 ]);
 
+/** The paths that can be as wide as a square. */
+const WIDE_PATHS: ReadonlySet<string> = new Set(["pedestrian", "steps"]);
+
 /** Lanes assumed for a `highway` value nothing else recognises. */
 const UNKNOWN_CLASS_LANES = 2;
 
@@ -139,22 +142,31 @@ function parseLanes(raw: string | undefined): number | undefined {
 }
 
 /**
+ * The `width` of a road or path where a way of its class can be that wide
+ * (`mapped-width.ts`), metres; else undefined. ONE PLACE for which class can
+ * be how wide: what is painted on a way asks here too.
+ */
+export function mappedRoadWidthM(tags: OsmTags): number | undefined {
+  const highway = tags["highway"] ?? "";
+  if (WIDE_PATHS.has(highway)) return mappedWidthM(tags, "square");
+  return mappedWidthM(tags, PATH_WIDTH_M.has(highway) ? "path" : "carriageway");
+}
+
+/**
  * Drawn width of a road, metres. Never `NaN`, never zero.
  *
- * Precedence: the `width` tag, then `lanes` × lane width, then the class's
+ * Precedence: the `width` tag where a way of the class can be that wide
+ * (`mappedRoadWidthM`), then `lanes` × lane width, then the class's
  * default lanes × lane width. A zero-width ribbon is invisible and a `NaN` one
  * removes the geometry entirely — both are the silent-absence failure this round
  * has met repeatedly, so the fallback chain has no hole in it.
  */
 export function roadWidthM(tags: OsmTags): number {
   const record = tags as Record<string, string>;
-  // `parseLengthMetres`, not `Number`: `width=7 m` is ordinary and `Number`
-  // returns NaN for it, which the fallback would then swallow — a tagged road
-  // silently becoming an untagged one at a plausible width.
-  const tagged = parseLengthMetres(record["width"]);
-  if (tagged !== undefined && tagged > 0) return tagged;
-
   const highway = record["highway"] ?? "";
+  const tagged = mappedRoadWidthM(tags);
+  if (tagged !== undefined) return tagged;
+
   const flat = PATH_WIDTH_M.get(highway);
   if (flat !== undefined) return flat;
 

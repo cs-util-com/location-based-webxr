@@ -187,6 +187,41 @@ describe("createLiveTrainer", () => {
     expect((await optionsFor("?steps=0"))?.opts.stepSizes).toBeUndefined();
     expect((await optionsFor("?colour=full"))?.opts.shDeg).toBe(3);
     expect((await optionsFor("?discs=0"))?.n).not.toBe(on?.n);
+    expect(on?.opts.blobRatio).toBe(5);
+    expect((await optionsFor("?round=0"))?.opts.blobRatio).toBeUndefined();
+  });
+
+  // Why this test matters: cut away, the far background leaves holes in the
+  // windows and the sky, and only the splat's file shows it.
+  it("keeps the far background in the splat unless told to cut it", async () => {
+    const splatsWith = async (search: string): Promise<number> => {
+      const b = bed();
+      b.open(search);
+      const round = await b.until("round");
+      return round.type === "round" ? round.result.splats : 0;
+    };
+    const cut = await splatsWith("?far=0");
+    expect(cut).toBeGreaterThan(0);
+    expect(await splatsWith("")).toBeGreaterThan(cut);
+  });
+
+  // Why this test matters: scored in the part without training, a round would
+  // load the card that is meant to be idle.
+  it("does not score a round while the pace is 0", async () => {
+    const b = bed();
+    let scored = 0;
+    b.fake.evalCamPsnr = () => {
+      scored++;
+      if (scored === 1) b.hear({ type: "pace", share: 0 });
+      return Promise.resolve(20);
+    };
+    b.open();
+    while (scored === 0) await new Promise((resolve) => setTimeout(resolve));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(scored).toBe(1);
+    b.hear({ type: "pace", share: 1 });
+    await b.until("round");
+    expect(scored).toBeGreaterThan(1);
   });
 
   // Why this test matters: outdoors a phone may measure no depth at all, and

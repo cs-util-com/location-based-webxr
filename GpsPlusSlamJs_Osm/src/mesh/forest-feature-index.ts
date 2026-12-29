@@ -17,14 +17,26 @@
  * @see forest-feature-index.ts.md
  */
 
-import type {
-  LatLng,
-  OsmFeature,
-  OsmFeatureKey,
+import {
+  featureKey,
+  type LatLng,
+  type OsmFeature,
+  type OsmFeatureKey,
 } from "../model/osm-feature.js";
 import { bboxesIntersect, type Bbox } from "../spatial/clip.js";
-import { forestTileReachBounds } from "./forest-tiles.js";
+import { fetchCellsOver, forestTileReachBounds } from "./forest-tiles.js";
 import { treelessAreas, type TreelessArea } from "./treeless-areas.js";
+
+/** A park or cemetery without trees that reaches into a tile. */
+export interface TreelessNearby {
+  readonly key: OsmFeatureKey;
+  readonly kind: TreelessArea;
+  /**
+   * The fetch cells its box overlaps. A mapped tree in one that is not loaded
+   * yet can still make it an area with trees.
+   */
+  readonly cells: readonly string[];
+}
 
 export interface ForestFeatureIndex {
   /** Features held (those with at least one finite position). */
@@ -33,6 +45,8 @@ export interface ForestFeatureIndex {
   near(key: string): OsmFeature[];
   /** The parks and cemeteries without trees; worked out when first asked. */
   treeless(): ReadonlyMap<OsmFeatureKey, TreelessArea>;
+  /** Those of them whose box touches tile `key`'s grown box. */
+  treelessNear(key: string): TreelessNearby[];
 }
 
 /** An index over `features`; it keeps them, so build a new one when they change. */
@@ -45,10 +59,27 @@ export function createForestFeatureIndex(
     if (box !== undefined) held.push({ feature, box });
   }
   let treeless: ReadonlyMap<OsmFeatureKey, TreelessArea> | undefined;
+  const allTreeless = () =>
+    (treeless ??= treelessAreas(held.map(({ feature }) => feature)));
+  let nearby: (TreelessNearby & { readonly box: Bbox })[] | undefined;
+  const withBoxes = () =>
+    held.flatMap(({ feature, box }) => {
+      const key = featureKey(feature);
+      const kind = allTreeless().get(key);
+      return kind === undefined
+        ? []
+        : [{ key, kind, box, cells: fetchCellsOver(box) }];
+    });
   return {
     size: held.length,
-    treeless: () =>
-      (treeless ??= treelessAreas(held.map(({ feature }) => feature))),
+    treeless: allTreeless,
+    treelessNear(key) {
+      const reach = forestTileReachBounds(key);
+      nearby ??= withBoxes();
+      return nearby
+        .filter(({ box }) => bboxesIntersect(box, reach))
+        .map(({ key: area, kind, cells }) => ({ key: area, kind, cells }));
+    },
     near(key) {
       const reach = forestTileReachBounds(key);
       const out: OsmFeature[] = [];

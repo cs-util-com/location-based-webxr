@@ -32,7 +32,8 @@ rowSpacingM: 8, roadMarginM: 1 }`.
   out: about 2 mm for a frame 5 km away. The tile's centre is
   shifted by whole turns to the side nearest the frame, so a tile across the
   antimeridian lies next door.
-- `forestTileCacheKey(key, options, generations) → string`: the key, every
+- `fetchCellsOver(box)`: the fetch cells a lat/lng box overlaps, unsorted.
+- `forestTileCacheKey(key, options, generations, treeless?) → string`: the key, every
   option (defaults spelt out) and the generation of each covering cell (`-`
   when absent). Only an `ok` tile may be cached under it: the terrain window
   and `heightAt` are not in the key, so an `outside-window` answer is asked

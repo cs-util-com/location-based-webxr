@@ -521,26 +521,27 @@ describe("followCityShadows", () => {
 });
 
 describe("parseCityShadows", () => {
-  // `1` and `on` mean auto; a tier forces it; anything else is off, and a
-  // typo says so once instead of silently showing no shadows.
+  // WHY THIS TEST MATTERS. A page opened without the key shows the houses'
+  // shadows, and `auto` is what gives a phone its smaller maps: a fixed tier
+  // here would send a computer's maps to every phone.
+  it("without the key leaves the tier to the device", () => {
+    expect(parseCityShadows("")).toBe("auto");
+  });
+
+  // `1` and `on` mean auto; a tier forces it; a typo opens the default and
+  // says so once.
   it("reads the link's choice", () => {
     const warnings: string[] = [];
-    const warn = (m: string): void => {
-      warnings.push(m);
-    };
-    expect(parseCityShadows("", warn)).toBe("off");
-    for (const on of [
-      "?cityShadows=1",
-      "?cityShadows=on",
-      "?cityShadows=TRUE",
-    ]) {
-      expect(parseCityShadows(on, warn)).toBe("auto");
+    const read = (search: string) =>
+      parseCityShadows(search, (m) => warnings.push(m));
+    for (const on of ["1", "on", "TRUE"]) {
+      expect(read(`?cityShadows=${on}`)).toBe("auto");
     }
     for (const tier of ["off", "auto", "low", "phone", "high"] as const) {
-      expect(parseCityShadows(`?cityShadows=${tier}`, warn)).toBe(tier);
+      expect(read(`?cityShadows=${tier}`)).toBe(tier);
     }
     expect(warnings).toEqual([]);
-    expect(parseCityShadows("?cityShadows=ultra", warn)).toBe("off");
+    expect(read("?cityShadows=ultra")).toBe("auto");
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("ultra");
   });

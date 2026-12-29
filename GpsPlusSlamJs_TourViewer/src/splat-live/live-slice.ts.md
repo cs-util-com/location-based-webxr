@@ -23,6 +23,8 @@ Example: `store.dispatch(liveActions.roundEnded(result))`.
 - A failure keeps the kept round, which can still be saved.
 - Splats, worker and picture are outside the store (`live-run.ts`).
 
+`AR_PARTS` and `PART_SECONDS` describe the five loads. `liveActions.arRequested()` needs support and a training step. The slice keeps the active part, clock origin, countdown and one result per measured part, including an interrupted one. `live-run.test.ts` exercises the course.
+
 ## Tests
 
 `live-slice.test.ts`.

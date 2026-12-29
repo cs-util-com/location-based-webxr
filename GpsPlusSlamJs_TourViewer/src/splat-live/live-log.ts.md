@@ -9,6 +9,8 @@ The numbers of a round for the log.
 - `createRoundNumbers()` - `gap(ms)` for each time between two pictures of the
   moving view, `renewed(step, ms)` for each renewal, `line(result, kept)` for the
   round's line; the next round starts empty.
+- `percentile(values, part)` - by nearest rank, null without values; the AR
+  measurement uses it too.
 
 ## Invariants & assumptions
 
@@ -19,4 +21,4 @@ The numbers of a round for the log.
 
 ## Tests
 
-None of its own; seen in the browser run.
+`ar-numbers.test.ts` pins `percentile`; the rest is seen in the browser run.
