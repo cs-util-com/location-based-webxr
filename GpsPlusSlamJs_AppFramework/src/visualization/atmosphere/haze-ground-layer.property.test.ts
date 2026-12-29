@@ -35,7 +35,7 @@ describe('hazeGroundLayerDepth, for any view', () => {
         expect(Number.isFinite(depth)).toBe(true);
         expect(depth).toBeGreaterThanOrEqual(0);
         expect(depth).toBeLessThanOrEqual(a.densityPerM * v.wayM * (1 + 1e-9));
-        if (v.beyondM <= 0) expect(depth).toBe(0);
+        expect(v.beyondM <= 0 && depth !== 0).toBe(false);
       })
     );
   });

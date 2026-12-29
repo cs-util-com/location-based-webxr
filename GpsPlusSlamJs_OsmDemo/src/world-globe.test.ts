@@ -26,10 +26,10 @@ const HEIGHT_M = 900;
  * runs its seams in a frame's order, and an air that keeps the visibility it
  * was made with until a step names another, as the real one does.
  */
-const air = vi.hoisted(() => ({
+const air = vi.hoisted((): { visibilityKm: number; skyGlow: unknown } => ({
   visibilityKm: 60,
   /** The night's glow in its last step. */
-  skyGlow: undefined as unknown,
+  skyGlow: undefined,
 }));
 /** Who listens to the globe's and the relief's tiles, in order. */
 const heard = vi.hoisted(() => ({

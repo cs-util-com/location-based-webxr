@@ -253,8 +253,8 @@ export function createCitySurroundings(
           outline: isValidCell(part.cell)
             ? cellToBoundary(part.cell).map(([lat, lng]) => {
                 // A cell on the antimeridian has corners on both sides of it.
-                const near = originLng + lngDelta(lng, originLng);
-                const { x, y } = frame.toEnu({ lat, lng: near });
+                const nearLng = originLng + lngDelta(lng, originLng);
+                const { x, y } = frame.toEnu({ lat, lng: nearLng });
                 return { x, z: -y };
               })
             : [],

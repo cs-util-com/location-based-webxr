@@ -592,6 +592,7 @@ describe("chunkMeshes with a glow", () => {
     normals: new Float32Array(9),
     indices: new Uint32Array([0, 1, 2]),
     triangleCount: 1,
+    forcedEars: 0,
   };
   const glowing = (glow: number) =>
     chunkMeshes(
