@@ -16,6 +16,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { photoPositionsReducer } from '../state/photo-positions-slice';
 import {
+  keepZipOnlyEntries,
+  keptZipOnlyEntries,
+} from '../storage/zip-only-entries';
+import {
   inChosenFile,
   WALK_PROJECTION,
   walkPhoto,
@@ -755,6 +759,43 @@ describe('the photo positions job', () => {
       expect(await ending(t, job.settled)).toEqual(KEPT);
     });
   });
+
+  // Why: the sign is for the next start, which knows nothing of this page. It
+  // has to be in the storage itself while a later piece is still calculated,
+  // also when there is no room for more than an empty file.
+  it.each([
+    ['kept', false],
+    ['unreadable', true],
+  ])(
+    'leaves what reads as %s to the next start when the page dies in a later piece',
+    async (kind, full) => {
+      const t = await setup();
+      const appDir = new MockOPFSDirectoryHandle('gps-plus-slam');
+      const make = { create: true };
+      const sessions = await appDir.getDirectoryHandle('sessions', make);
+      await sessions.getDirectoryHandle('walk', make);
+      const ref = { scenarioName: '', sessionName: 'walk' };
+      const open = sessions.getFileHandle.bind(sessions);
+      vi.spyOn(sessions, 'getFileHandle').mockImplementation(async (...of) => {
+        const file = await open(...of);
+        if (full) file.createWritable = () => Promise.reject(new Error('full'));
+        return file;
+      });
+      t.keepZipOnly.mockImplementation((zip, options) =>
+        keepZipOnlyEntries(appDir, ref, zip, options)
+      );
+      await damage(t, (_, text) => text.indexOf('photo 3'));
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      await t.nth(2);
+      await comparison(1);
+      expect((await keptZipOnlyEntries(appDir, ref)).kind).toBe(kind);
+      job.end();
+      await job.settled;
+      expect((await keptZipOnlyEntries(appDir, ref)).kind).toBe(kind);
+      expect(t.release).not.toHaveBeenCalled();
+    }
+  );
 
   // Why: cutting a write short is the one thing that could harm the zip.
   it('is not ended once the write has begun', async () => {
