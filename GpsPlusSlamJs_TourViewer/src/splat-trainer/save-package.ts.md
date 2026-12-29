@@ -26,6 +26,10 @@ placeholder ones. The names, the version and the manifest's type are in
 - Internal, not exported: `packageManifest(state, splats) ->
 PackageManifest`. Only stretches that go into the file are listed
   (`windowsInFile`); `marked` is true for anything not good.
+- `walkNumbers(census)` - what the manifest says of the whole walk.
+- `packSplats(manifest, splats, logText?) -> Promise<Blob>` - the zip itself,
+  from a manifest and the PLYs by stretch number. The live page
+  (`src/splat-live/live-package.ts`) packs with it too.
 - `buildPackage(state, splats, logText?) -> Promise<Blob>` packs with the
   framework's `packFilesAsZip`. Nonempty text becomes `run-log.txt` in UTF-8.
   The caller supplies only the current run with names removed.

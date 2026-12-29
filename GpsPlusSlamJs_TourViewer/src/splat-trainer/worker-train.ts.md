@@ -25,6 +25,8 @@ result }`.
   the run's `RunPreview<P>`, passed to `runWindow` as it is.
 - `colourSampler(photo, width, height) -> ColourAt` - a camera pixel
   scaled to the decoded photo's size; null off the photo.
+- `photoSeeds(photo, job, colour, bend?) -> { depth, shell }` - the start points
+  one photo gives, for this worker and the live page's.
 - `bentColour(colour, K, bend) -> ColourAt` - a photo's colour at a place of the
   straight view its lens would have shown without the bend.
 - `trainInWorker(msg, onProgress, signal, deps) -> Promise<RunResult>`.

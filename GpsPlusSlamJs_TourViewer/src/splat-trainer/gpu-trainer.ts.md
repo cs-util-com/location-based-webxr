@@ -26,6 +26,10 @@ settings) -> { budgetBytes, holds } | null` - the card's memory
   the larger of the settings' `minShortSidePx` and Splat.js's own floor
   (`SPLAT_JS_MIN_TRAIN_DIM` on the longer side), since the library never
   shrinks a photo below that.
+- `jobForCard(inputs, planned, timeScale, settings, limits) -> { kind: "fits",
+job, fewer } | { kind: "too-small", detail }` - the stretch's job with fewer
+  photos where the card cannot hold them all (`fewer` says how many, else null)
+  and the photo memory it allows; the live page plans with it too.
 - `trainedOn(window, most) -> PlannedWindow` - the window with at most `most`
   photos to train on, its held-out ones thinned in the same share; the run log
   counts with it too.

@@ -179,7 +179,7 @@ describe('the multi-app site build', () => {
       SCRIPT.indexOf('function assertSiteTree()'),
       SCRIPT.indexOf('const missing', SCRIPT.indexOf('function assertSiteTree()'))
     );
-    for (const file of ['splat/index.html', 'splat/view/index.html']) {
+    for (const file of ['splat/index.html', 'splat/view/index.html', 'splat/live/index.html']) {
       expect(tree, `assertSiteTree does not require ${file}`).toContain(`'${file}'`);
     }
   });
@@ -197,6 +197,7 @@ describe('the multi-app site build', () => {
     expect(description.length).toBeGreaterThan(50);
     expect(description.length).toBeLessThan(170);
     expect(page('view', 'index.html')).toMatch(noindex);
+    expect(page('live', 'index.html')).toMatch(noindex);
   });
 
   it('writes the site sitemap after the last build and requires the crawler files', () => {
