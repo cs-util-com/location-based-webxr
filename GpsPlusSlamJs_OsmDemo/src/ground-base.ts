@@ -100,6 +100,12 @@ export interface GroundBase {
   readonly sea: THREE.Vector3;
   /** The globe's light over the city's, per channel, shared with the globe. */
   readonly gain: THREE.Vector3;
+  /**
+   * What the city's ground is lit up by here, per channel, for a later patch
+   * that paints a colour of its own on it: gain times lift is the ratio of the
+   * two lights.
+   */
+  readonly lift: THREE.Vector3;
 }
 
 /** Keeps the satellite picture at its place on the Earth. */
@@ -421,6 +427,7 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     near,
     sea,
     gain,
+    lift,
     matchGlobe(light) {
       flatGroundLight(scene, skyLight?.(), own);
       // Before the sky's first tables, and in a night without any light.

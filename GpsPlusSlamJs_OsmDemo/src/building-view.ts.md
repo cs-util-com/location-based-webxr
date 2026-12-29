@@ -587,7 +587,7 @@ renderer the buffer that the globe's drawing needs. `surroundings`
 the page makes for a link that asks: the view patches its ground with the first
 and gives it the camera's height each frame, and hands the second the drawn city
 and the sun's height. The third gets the sun's and the camera's height and every
-new lit material before the haze does, and is off between `suspend()` and
+new lit material before the haze does, and both lights are off between `suspend()` and
 `resume()`. `hazeAlongView` builds
 the rig's haze able to take the mean air density along the line of sight
 (`AtmosphereRigOptions.hazeAlongView`), switched off in the view's own

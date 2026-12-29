@@ -28,9 +28,11 @@ map of the edge (`city-edge.ts`).
   - `follow({ heightM, neutral })`: once a frame, before the draw: the share by
     the camera's height, and the town's colour, a greyer and warmer form of the
     ground's neutral, so it follows the scheme.
-  - `matchGlobe(gain, nearFromWorld)`: once a globe frame: the globe's light over
-    the city's (`ground-base.ts`), which the town's colour is divided by, and the
-    matrix into the demo's scene.
+  - `matchGlobe({ gain, lift }, nearFromWorld)`: once a globe frame, after
+    `follow`: the globe's light over the city's in the ground's two parts
+    (`ground-base.ts`) and the matrix into the demo's scene. The globe's tiles
+    divide the town's colour by the gain, the city's ground multiplies it by the
+    lift, so at a low sun both sides show one town.
   - `paintGround(material)`: patches the ground's lit material for good, before
     the haze does. `onTile`: a tile set's `load-model` listener, after those that
     give the tiles their material.

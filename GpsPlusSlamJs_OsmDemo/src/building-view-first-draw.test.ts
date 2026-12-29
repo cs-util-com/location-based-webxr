@@ -169,6 +169,27 @@ describe("BuildingView's sky before the first frame", () => {
     expect(order).toEqual(["sky again", "drawn"]);
   });
 
+  // Why: AR draws the city's own roads and houses over the camera's picture. At
+  // night the page's lamps and base light would glow in a real street.
+  it("switches the night's own lights off for an AR session and on after it", () => {
+    const { view } = viewWithSky(true);
+    const nightStreets = { setEnabled: vi.fn() };
+    const nightBase = { setEnabled: vi.fn() };
+    Object.assign(view, {
+      atmosphere: { redraw: vi.fn(), setCloudShadows: vi.fn() },
+      cityShadows: { suspend: vi.fn(), resume: vi.fn() },
+      container: { style: {} },
+      frameTask: undefined,
+      nightStreets,
+      nightBase,
+    });
+    BuildingView.prototype.suspend.call(view);
+    BuildingView.prototype.resume.call(view);
+    for (const { setEnabled } of [nightStreets, nightBase]) {
+      expect(setEnabled.mock.calls).toEqual([[false], [true]]);
+    }
+  });
+
   // Why: an AR start calls `suspend` once and goes on with its own steps. A
   // sky that cannot be drawn must not stop them, nor leave the shadow maps'
   // memory taken and the map's canvas over the camera picture.

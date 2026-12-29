@@ -99,6 +99,31 @@ describe("createNightStreets", () => {
     made.dispose();
   });
 
+  // WHY THIS TEST MATTERS. AR draws the same roads over the camera's picture:
+  // lamps that glow there at night stand in a real street that has its own.
+  it("goes dark while the view is paused, whatever the sun does", () => {
+    const made = createNightStreets(1);
+    const root = new THREE.Group();
+    const lit = road(true);
+    root.add(lit);
+    made.setCity(city(part([1, 6, 2, 1])), root);
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    const shader = { uniforms: {}, vertexShader, fragmentShader } as Shader;
+    lit.material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    const glow = shader.uniforms["streetGlow"]!;
+    made.setSunHeight(-0.5);
+    const night = glow.value as number;
+    expect(night).toBeGreaterThan(0);
+    made.setEnabled(false);
+    expect([glow.value, made.lights.visible]).toEqual([0, false]);
+    made.setSunHeight(-0.6);
+    made.setCity(city(part([1, 6, 2, 1]), part([5, 6, 2, 1])), root);
+    expect([glow.value, made.lights.visible]).toEqual([0, false]);
+    made.setEnabled(true);
+    expect([glow.value, made.lights.visible]).toEqual([night, true]);
+    made.dispose();
+  });
+
   // WHY: a road built without the glow has no attribute to read; patched, it
   // would glow by whatever the driver gives for a missing one.
   it("patches the roads that carry a glow, once", () => {

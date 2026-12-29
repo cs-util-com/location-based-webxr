@@ -477,7 +477,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       const { lat, lng } = anchor();
       groundBase.matchGlobe(globeLight({ lat, lng }));
       feedGlobeGround(base, groundBase, distanceM);
-      options.surroundings?.matchGlobe(groundBase.gain, nearFromWorld);
+      options.surroundings?.matchGlobe(groundBase, nearFromWorld);
       if (frameAt.origin.lat !== lat || frameAt.origin.lng !== lng) {
         frameAt = enuFrameAt({ lat, lng });
         placer.moveTo(frameAt);

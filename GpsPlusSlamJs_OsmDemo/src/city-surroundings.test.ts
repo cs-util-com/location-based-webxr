@@ -123,11 +123,52 @@ describe("createCitySurroundings", () => {
     expect(shader.fragmentShader).not.toContain("groundBaseWater");
     // The globe shows a colour in its own light: divided by the gain.
     made.follow({ heightM: 100, neutral: 0xffffff });
-    made.matchGlobe(new THREE.Vector3(2, 2, 4), new THREE.Matrix4());
+    made.matchGlobe(
+      { gain: new THREE.Vector3(2, 2, 4), lift: new THREE.Vector3(1, 1, 1) },
+      new THREE.Matrix4(),
+    );
     const near = compiled(lit).uniforms["surroundTown"]!.value as THREE.Vector3;
     const far = shader.uniforms["surroundTown"]!.value as THREE.Vector3;
     expect(far.x).toBeCloseTo(near.x / 2);
     expect(far.z).toBeCloseTo(near.z / 4);
+    made.dispose();
+  });
+
+  // WHY THIS TEST MATTERS. At a low sun the city's ground takes a part of the
+  // globe's stronger light on its own side. A town painted there without it
+  // would end in a dark line where the globe's tiles go on with it.
+  it("shows one town on both sides when the city's ground is lit up", () => {
+    const made = createCitySurroundings({ haze: 0, town: 1 });
+    const lit = new THREE.MeshStandardMaterial();
+    const tile = new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      new THREE.MeshStandardMaterial(),
+    );
+    made.paintGround(lit);
+    made.onTile({ scene: tile });
+    const near = compiled(lit).uniforms["surroundTown"]!.value as THREE.Vector3;
+    const far = compiled(tile.material).uniforms["surroundTown"]!
+      .value as THREE.Vector3;
+    const own = 0.02;
+    for (const lift of [1, 1.5, 4]) {
+      const gain = 20;
+      const globeLight = own * gain * lift;
+      made.follow({ heightM: 2500, neutral: 0x8fa870 });
+      const plain = near.x;
+      const sides = {
+        gain: new THREE.Vector3().setScalar(gain),
+        lift: new THREE.Vector3().setScalar(lift),
+      };
+      made.matchGlobe(sides, new THREE.Matrix4());
+      // Twice in one frame must not light it up twice.
+      made.matchGlobe(sides, new THREE.Matrix4());
+      expect(near.x).toBeCloseTo(plain * lift, 9);
+      expect(far.x * globeLight).toBeCloseTo(near.x * own, 9);
+    }
+    // Without the globe the ground is the city's own again.
+    const lifted = near.x;
+    made.follow({ heightM: 2500, neutral: 0x8fa870 });
+    expect(near.x).toBeCloseTo(lifted / 4, 9);
     made.dispose();
   });
 });

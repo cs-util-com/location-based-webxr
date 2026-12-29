@@ -23,6 +23,8 @@ points for the whole city.
     again only when a part or a shift changed. Call it before the haze patches
     the materials.
   - `setSunHeight(sunUp)`: two uniforms; nothing is rebuilt at dusk.
+  - `setEnabled(on)`: off while an AR session borrows the roads (`BuildingView`'s
+    `suspend()` and `resume()`): the real street has its own lamps.
   - `dispose()`: frees the points.
 
 ## Invariants and assumptions
@@ -39,5 +41,5 @@ points for the whole city.
 ## Tests
 
 `night-streets.test.ts`: the key; the share over dusk; one object for all parts,
-each moved with its part; hidden by day and without a city; the patch only on
+each moved with its part; hidden by day, without a city and while paused; the patch only on
 roads with a glow, once, and its uniform by the sun.

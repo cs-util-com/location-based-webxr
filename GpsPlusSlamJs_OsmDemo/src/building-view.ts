@@ -2093,6 +2093,7 @@ export class BuildingView {
     this.world?.release();
     this.atmosphere.setCloudShadows(false);
     this.nightBase?.setEnabled(false);
+    this.nightStreets?.setEnabled(false);
     // The maps' GPU memory goes back while AR owns the GPU.
     this.cityShadows.suspend();
     this.cancelFrame();
@@ -2128,6 +2129,7 @@ export class BuildingView {
     this.suspended = false;
     this.atmosphere.setCloudShadows(true);
     this.nightBase?.setEnabled(true);
+    this.nightStreets?.setEnabled(true);
     this.cityShadows.resume();
     this.container.style.visibility = "";
     this.requestFrame();

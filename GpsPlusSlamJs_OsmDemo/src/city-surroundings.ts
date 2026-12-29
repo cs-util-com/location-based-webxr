@@ -21,6 +21,7 @@ import * as THREE from "three";
 
 import { cityEdgeMap, EDGE_MAP_CELLS, type EdgePart } from "./city-edge.js";
 import { smoothstep } from "./easing.js";
+import type { GroundBase } from "./ground-base.js";
 import type { PlacedCity } from "./held-city.js";
 
 /** The haze at strength 1: a kilometre of it hides four fifths. */
@@ -136,6 +137,9 @@ interface SurroundingsFrame {
   readonly neutral: number;
 }
 
+/** The globe divides a colour by the gain, the city's ground takes the lift. */
+type GroundLight = Pick<GroundBase, "gain" | "lift">;
+
 export interface CitySurroundings {
   /** The haze's layer for the demo's own scene. */
   readonly near: HazeGroundLayer;
@@ -145,10 +149,11 @@ export interface CitySurroundings {
   setCity(city: PlacedCity, frame: EnuFrame): void;
   follow(frame: SurroundingsFrame): void;
   /**
-   * The globe's side for this frame: its light over the city's, per channel,
-   * and the matrix from its world to the demo's scene.
+   * The globe's side for this frame: its light over the city's in two parts,
+   * per channel, as the ground has them (`ground-base.ts`), and the matrix from
+   * its world to the demo's scene.
    */
-  matchGlobe(gain: THREE.Vector3, nearFromWorld: THREE.Matrix4): void;
+  matchGlobe(light: GroundLight, nearFromWorld: THREE.Matrix4): void;
   /** Patches the ground's lit material, for good; before the haze does. */
   paintGround(material: THREE.MeshStandardMaterial): void;
   /** A tile set's `load-model` listener, after those that give materials. */
@@ -184,6 +189,8 @@ export function createCitySurroundings(
   const near = createHazeGroundLayer(map);
   const globe = createHazeGroundLayer(map);
   const share = { value: 0 };
+  /** The town's colour in the city's own light. */
+  const town = new THREE.Vector3();
   const nearTown = { value: new THREE.Vector3() };
   const globeTown = { value: new THREE.Vector3() };
   let drawn: readonly unknown[] = [];
@@ -193,7 +200,7 @@ export function createCitySurroundings(
   const patch = (
     material: THREE.Material,
     layer: HazeGroundLayer,
-    town: { readonly value: THREE.Vector3 },
+    colour: { readonly value: THREE.Vector3 },
     land: string,
     name: string,
   ) => {
@@ -202,7 +209,7 @@ export function createCitySurroundings(
       material,
       (shader) => {
         Object.assign(shader.uniforms, layer.uniforms, {
-          surroundTown: town,
+          surroundTown: colour,
           surroundTownShare: share,
         });
         shader.fragmentShader = insertAfterAnchor(
@@ -263,10 +270,12 @@ export function createCitySurroundings(
       for (const layer of [near, globe]) {
         layer.setAir({ ...CITY_HAZE, densityPerM });
       }
-      townColour(neutral, nearTown.value);
+      townColour(neutral, town);
+      nearTown.value.copy(town);
     },
-    matchGlobe(gain, nearFromWorld) {
-      globeTown.value.copy(nearTown.value).divide(gain);
+    matchGlobe({ gain, lift }, nearFromWorld) {
+      globeTown.value.copy(town).divide(gain);
+      nearTown.value.copy(town).multiply(lift);
       globe.uniforms.atmLayerFrom.value.copy(nearFromWorld);
     },
     paintGround(material) {

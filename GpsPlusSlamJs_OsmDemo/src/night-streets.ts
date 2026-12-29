@@ -47,6 +47,8 @@ export interface NightStreets {
   setCity(city: PlacedCity, root: THREE.Object3D): void;
   /** The sine of the sun's height. */
   setSunHeight(sunUp: number): void;
+  /** Off while AR borrows the roads: the real street has its own lamps. */
+  setEnabled(on: boolean): void;
   dispose(): void;
 }
 
@@ -131,7 +133,12 @@ export function createNightStreets(strength: number): NightStreets {
   const patched = new WeakSet<THREE.Material>();
   let drawn: readonly unknown[] = [];
   let count = 0;
+  let share = 0;
+  let enabled = true;
   const show = () => {
+    const now = enabled ? share * strength : 0;
+    glow.value = now * ROAD_RADIANCE;
+    on.value = now * LIGHT.radiance;
     lights.visible = count > 0 && on.value > 0;
   };
   show();
@@ -198,9 +205,11 @@ export function createNightStreets(strength: number): NightStreets {
       show();
     },
     setSunHeight(sunUp) {
-      const share = streetLightShare(sunUp) * strength;
-      glow.value = share * ROAD_RADIANCE;
-      on.value = share * LIGHT.radiance;
+      share = streetLightShare(sunUp);
+      show();
+    },
+    setEnabled(next) {
+      enabled = next;
       show();
     },
     dispose() {

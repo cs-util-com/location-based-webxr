@@ -31,7 +31,8 @@ without the globe never makes it.
     what the city's side is lit up by itself.
   - `litNeutral(into)`: the neutral as level ground shows it in the light of
     now, linear; the page's first picture has that land.
-  - `near`: the neutral in linear light; `sea`: the painted water; `gain`: that ratio, per channel.
+  - `near`: the neutral in linear light; `sea`: the painted water; `gain`: that ratio, per channel;
+    `lift`: what is over it, on the city's side, for a later patch with a colour of its own.
 - `createCutPlacer(groundBase, frame) -> CutPlacer`: `show(cut | undefined)`
   places a satellite picture by its box in degrees; `moveTo(frame)` places the
   held one again when the city's metres count from a new origin.
