@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <title>A long splat run: quiet picture</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../splat-long-run-shared/base.css" />
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.min.js" } }
+    </script>
+    <style>
+      /* One round control under the thumb. Pausing widens it into a capsule. */
+      #quiet {
+        position: fixed;
+        left: 50%;
+        bottom: calc(22px + var(--low));
+        translate: -50% 0;
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        width: calc(100% - 2 * var(--side));
+        pointer-events: none;
+      }
+      #line {
+        display: block;
+      }
+      #say {
+        max-width: 330px;
+        padding: 10px 18px;
+        border-radius: 20px;
+        background: var(--panel);
+        text-align: center;
+        text-wrap: balance;
+        transition: opacity 600ms;
+      }
+      #say.away {
+        opacity: 0;
+      }
+      #knob {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        width: 104px;
+        height: 104px;
+        border-radius: 52px;
+        background: var(--panel);
+        box-shadow: 0 4px 22px rgb(0 0 0 / 35%);
+        overflow: hidden;
+        pointer-events: auto;
+        transition: width 320ms cubic-bezier(0.3, 1.3, 0.6, 1);
+      }
+      #knob.open {
+        width: 300px;
+      }
+      #main,
+      #wait {
+        position: relative;
+        flex: none;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 1px;
+        width: 104px;
+        height: 104px;
+        padding: 0;
+        border-radius: 50%;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 1.15;
+        text-align: center;
+      }
+      #main:focus-visible,
+      #enough:focus-visible {
+        outline-offset: -4px;
+      }
+      #main::before {
+        content: "";
+        position: absolute;
+        inset: 13px;
+        border-radius: 50%;
+        background: transparent;
+        transition: background 250ms;
+      }
+      #main.strong::before {
+        background: var(--accent);
+      }
+      #main.strong {
+        color: #000;
+      }
+      #main > * {
+        position: relative;
+      }
+      #main.busy {
+        opacity: 0.6;
+      }
+      #ring {
+        position: absolute;
+        right: 0;
+        width: 104px;
+        height: 104px;
+        rotate: -90deg;
+        stroke-width: 6;
+        stroke-linecap: butt;
+        pointer-events: none;
+      }
+      #ring circle:first-child {
+        stroke: var(--edge);
+      }
+      #ring circle:last-child {
+        stroke: var(--accent);
+      }
+      #enough {
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        flex: 1;
+        height: 104px;
+        padding-left: 14px;
+        line-height: 1.2;
+        white-space: nowrap;
+        font-weight: 700;
+      }
+      #enough small {
+        color: var(--ink-dim);
+        font-size: 13px;
+        font-weight: 500;
+      }
+      @media (height <= 500px) {
+        #quiet {
+          left: auto;
+          right: var(--side);
+          bottom: calc(14px + var(--low));
+          translate: none;
+          width: auto;
+          max-width: calc(100% - 2 * var(--side));
+          grid-auto-flow: column;
+          align-items: center;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="view" aria-hidden="true"></div>
+    <main id="quiet">
+      <div id="say"><p role="status"><strong id="head"></strong><span id="line" class="dim"></span></p></div>
+      <div id="knob">
+        <button id="enough" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          Good enough<small>ends it here</small>
+        </button>
+        <p id="wait"></p>
+        <button id="main" type="button"></button>
+        <svg id="ring" viewBox="0 0 104 104" aria-hidden="true">
+          <circle cx="52" cy="52" r="47" />
+          <circle cx="52" cy="52" r="47" pathLength="100" stroke-dasharray="0 100" />
+        </svg>
+      </div>
+    </main>
+    <script type="module">
+      import { doneOf, icon, LINING, mainOf, minutesOf, WHOLE, wordsOf } from "../splat-long-run-shared/run.js";
+      import { setHtml, setText, start } from "../splat-long-run-shared/start.js";
+
+      const el = Object.fromEntries([...document.querySelectorAll("[id]")].map((e) => [e.id, e]));
+      let act = null;
+      let enough = null;
+      el.main.addEventListener("click", () => act?.());
+      el.enough.addEventListener("click", () => enough?.());
+      let woke = 0; // a tap on the picture brings the words back for a while
+
+      start({
+        onTap: () => (woke = performance.now() + 6000),
+        draw(s, run) {
+          const [head, line] = wordsOf(s);
+          const main = mainOf(s, run);
+          const choice = s.phase === "paused" || s.phase === "returned";
+          setText(el.head, head);
+          setText(el.line, line);
+          // The picture stays free while it works; the words were read by then.
+          const quiet = s.phase === "sharpening" && s.since > 9 && performance.now() > woke && !s.turning;
+          el.say.classList.toggle("away", quiet);
+          el.knob.classList.toggle("open", choice);
+          el.enough.hidden = !choice;
+          enough = run.enough;
+          act = main?.act;
+          el.main.hidden = main === null;
+          el.wait.hidden = main !== null;
+          el.main.disabled = main?.busy === true;
+          el.main.classList.toggle("busy", main?.busy === true);
+          el.main.classList.toggle("strong", main !== null && s.phase !== "sharpening");
+          if (main === null)
+            setHtml(el.wait, s.phase === "lining" ? `first look<br />${minutesOf(s.t, LINING)} min` : `${icon("check")}Done`);
+          else {
+            const time = `${minutesOf(s.t, WHOLE)} min`;
+            setHtml(el.main, `${icon(main.icon)}<span>${s.phase === "sharpening" ? time : main.label.replace("Export ", "Export<br />")}</span>`);
+            el.main.setAttribute("aria-label", s.phase === "sharpening" ? `Pause, about ${time} left` : main.label);
+          }
+          const part = s.phase === "over" && s.end !== "failed" ? 1 : doneOf(s);
+          el.ring.lastElementChild.setAttribute("stroke-dasharray", `${(part * 100).toFixed(1)} 100`);
+        },
+      });
+    </script>
+  </body>
+</html>

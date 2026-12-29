@@ -3,7 +3,7 @@
 Steps, lines, jetties, gravestones, pavements and the exact water are built near the camera only. These points are open.
 
 - **After a walk into the next map cell, or a change of colours, the old details stay until all new neighbours are there.**
-  - `city-builder.ts` waits for every neighbour (`overAllCells`, `waits`), so that the details are built once and do not hold the city back.
+  - Only a page that draws none yet, or those of the user's cell alone, gets them early. `city-builder.ts` waits for every neighbour before it replaces those of all cells (`overAllCells`, `waits`).
   - Waiting only while no details are drawn yet was measured and is too dear. Every arrival would build them again over all cells held: with 4 to 7 cells about 0.3 s in New York, 0.5 to 0.6 s in Cologne and 0.6 to 1.0 s in Tokyo, on a server CPU. The aim was 0.1 s.
   - What could get there: details per map cell, so that an arrival builds only its own.
 - **Rules that can be broken with all tests green:**
