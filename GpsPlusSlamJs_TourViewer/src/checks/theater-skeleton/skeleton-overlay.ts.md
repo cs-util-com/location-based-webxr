@@ -12,6 +12,7 @@ The lines and points of the skeleton, their names and those of the copies, as el
 
 - All of it is as large on the screen at every zoom; only the names of the copies get smaller where these are small.
 - An unsure point is a dotted ring and has a question mark. The point under a finger is an open ring, so that the picture is seen in it.
+- The area of a held thing is a faint band under the lines, as wide as what stays stiff.
 - While a copy is selected the names are faint: its ring can lie under them.
 
 ## Tests

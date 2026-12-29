@@ -371,10 +371,15 @@ is not kept. Only the first piece of a long walk is trained.
   splats), `small=0` (full-size photos from the start), `steps=0` (usual step
   sizes), `round=0` (splats may get so flat that they draw lines from the side),
   `far=0` (leave out what is beyond the depth readings' reach), `colour=full` (all colour terms in the first round), `early=0` (build
-  the graphics programs only once a recording is chosen). `positions=exact` and,
-  with `trainer=phone`, the trainer page's limits work too. The log names them.
+  the graphics programs only once a recording is chosen). `positions=recorded`
+  trains on the positions as recorded. With `trainer=phone` the trainer page's
+  limits work too. The log names them.
   With `beside=ar`, a tap after the first step measures picture rate, tracking
   and training speed during five 90-second parts of an AR session and puts the results in the log.
+- **The photos' positions are corrected first** ("Lining up the photos", the same
+  calculation as on the trainer page), and training starts once that is done.
+  Where the result cannot be used it trains on the recorded positions, and the log
+  says why.
 - Training pauses while the view is moved: one graphics card does both.
 - The recording and the splat are not kept on the device: a reload loses what was
   not saved. The last logs stay, for "Copy log".
@@ -544,8 +549,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   person puts the points of a figure's rough skeleton where they belong, while
   copies of it walk, talk and turn beside it. What it rests on is made to last:
   `theater/skeleton.ts` has the points and their rules,
-  `theater/skeleton-guess.ts` makes the first one, `theater/kept-skeleton.ts`
-  keeps them, `theater/figure-skin.ts` lays one connected mesh over the picture,
+  `theater/skeleton-guess.ts` makes the first one, `theater/held-guess.ts` finds
+  what its hands hold, which stays stiff and moves with the hand,
+  `theater/kept-skeleton.ts` keeps them, `theater/figure-skin.ts` lays one connected mesh over the picture,
   `theater/figure-bend.ts` bends it, `theater/figure-poses.ts` is the table of
   movements, `theater/figure-player.ts` plays them as far as the figure bears
   it, and `theater/posed-figure.ts` draws it. The theater does not use them yet.

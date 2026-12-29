@@ -62,6 +62,7 @@ export class OpenWaterView {
   private built: CityWater | undefined;
   private waters: readonly Moving[] = [];
   private jets: readonly Moving[] = [];
+  private withModels = true;
   private lastMs: number | undefined;
   private time = 0;
   private readonly frustum = new THREE.Frustum();
@@ -93,10 +94,20 @@ export class OpenWaterView {
 
   /**
    * Draws `built`, moved by `shift` into the frame of now; undefined draws
-   * none. The same object again moves only.
+   * none. The same object again moves only. Without the models of the points
+   * the jets on them go too, and a basin round such a point has its own.
    */
-  show(built: CityWater | undefined, shift: PartShift | undefined): void {
-    if (built !== this.built) this.take(built);
+  show(
+    built: CityWater | undefined,
+    shift: PartShift | undefined,
+    withModels = true,
+  ): void {
+    const isNew = built !== this.built;
+    if (isNew) this.take(built);
+    if (isNew || withModels !== this.withModels) {
+      this.withModels = withModels;
+      this.takeJets(built?.jets ?? []);
+    }
     if (shift === undefined) return;
     this.mesh.position.set(shift.x, shift.up + WATER_LIFT_M, -shift.y);
     this.spray.object.position.set(shift.x, shift.up, -shift.y);
@@ -122,12 +133,13 @@ export class OpenWaterView {
       const [x, y, z, radius] = blocks.subarray(i * 4, i * 4 + 4);
       return new THREE.Sphere(new THREE.Vector3(x, y, z), radius);
     });
-    const jets = (built?.jets ?? []).map(({ x, y, baseM, heightM }) => ({
-      x,
-      y: baseM,
-      z: -y,
-      heightM,
-    }));
+  }
+
+  private takeJets(all: CityWater["jets"]): void {
+    const hidden = this.withModels ? "without-models" : "with-models";
+    const jets = all
+      .filter(({ shown }) => shown !== hidden)
+      .map(({ x, y, baseM, heightM }) => ({ x, y: baseM, z: -y, heightM }));
     this.spray.setJets(jets);
     this.jets = jets.map(
       ({ x, y, z, heightM }) =>

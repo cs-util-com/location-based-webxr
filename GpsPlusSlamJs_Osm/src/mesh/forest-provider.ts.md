@@ -17,7 +17,8 @@ worker is busy.
   - `request(key, priority, signal?)`: a promise of a `ForestTileReply`.
     - `ok`: `tile` (the caller's own copy of the words, free to transfer),
       `source` (`built`, `cached` or `reheighted`), `generationMs` (0 for a
-      plain hit) and `cacheBytes`.
+      plain hit), `cacheBytes` and `provisional` (it plants trees in a park or
+      cemetery that reaches into a cell not loaded yet: ask again after new data).
     - `not-ready` with `missingCells`: a covering fetch cell is not loaded.
     - `outside-window`: the tile is not wholly inside the worker's terrain
       window, or there is no window yet. Checked before the cache, so a
@@ -43,8 +44,9 @@ worker is busy.
   loaded and the tile lies inside the window. Neither `not-ready` nor
   `outside-window` is cached; the page asks again after new data.
 - **The cache key** is `forestTileCacheKey`: the tile key, every generation
-  option and the load generation of each covering cell, so a cell that
-  reloads makes the entry stale. A worker whose cells never reload can pass
+  option, the load generation of each covering cell and the parks and
+  cemeteries without mapped trees the tile plants some in, so a cell that
+  reloads, or a tree mapped in a cell farther off, makes the entry stale. A worker whose cells never reload can pass
   a constant generation for a loaded cell.
 - **A new heightfield re-heights**: an entry built under an older height
   stamp (the worker moves it when its held height grid is replaced) is
@@ -89,6 +91,8 @@ if (reply.status === "ok") self.postMessage(reply, [reply.tile.words.buffer]);
 - a cached tile refused once the window moved off it, and served again
   when the window holds it;
 - the features re-indexed when the data changes;
+- a cached tile built again when its own park has trees now, not when another
+  has; `provisional` only while a cell of its park is missing;
 - a mesh request behind five forest jobs runs after at most one tile;
 - an awaiting build (a tile load, then the terrain gate) runs no tile in its
   gaps, and the queue resumes after it;

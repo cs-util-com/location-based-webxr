@@ -9,6 +9,7 @@ import {
   forestTileKey,
   forestTileReachBounds,
   forestTilesAround,
+  type ForestTileOptions,
 } from "./forest-tiles.js";
 
 import {
@@ -71,7 +72,10 @@ interface Harness {
   drain(): void;
 }
 
-function harness(cacheBytes?: number): Harness {
+function harness(
+  cacheBytes?: number,
+  tileOptions: ForestTileOptions = {},
+): Harness {
   const world: Harness["world"] = {
     busy: false,
     stamp: 1,
@@ -99,6 +103,7 @@ function harness(cacheBytes?: number): Harness {
   let clock = 0;
   const provider = createForestProvider({
     world: view,
+    tileOptions,
     schedule: (run) => loop.push(run),
     now: () => (clock += 5),
     ...(cacheBytes === undefined ? {} : { cacheBytes }),
@@ -291,6 +296,80 @@ describe("forest provider: readiness and the cache", () => {
     expect(forestTreeCount(okTile(await ask(h)).tile.words)).toBeGreaterThan(
       100,
     );
+  });
+});
+
+describe("forest provider: parks and cemeteries without trees", () => {
+  const park = (id: number, x: number): OsmFeature => ({
+    type: "way",
+    id,
+    tags: { leisure: "park" },
+    geometry: [
+      at(x - 100, -100),
+      at(x + 100, -100),
+      at(x + 100, 100),
+      at(x - 100, 100),
+      at(x - 100, -100),
+    ],
+  });
+  const TREES = Array.from({ length: 30 }, (_, i): OsmFeature => ({
+    type: "node",
+    id: 50 + i,
+    tags: { natural: "tree" },
+    position: at(-90 + i * 6, 0),
+  }));
+
+  // WHY: the generations of a tile's own cells do not change when a cell
+  // beside it brings the trees of a park that reaches into both, so without
+  // the park in the key the tile kept its invented trees for good. A change
+  // in a park elsewhere must not cost a build.
+  it("builds a cached tile again only when its own park has trees now", async () => {
+    const h = harness(undefined, { parkTrees: true });
+    const [here, far] = [park(1, 0), park(2, 1500)];
+    h.world.features = [here, far];
+    const first = okTile(await ask(h));
+    expect(forestTreeCount(first.tile.words)).toBeGreaterThan(0);
+
+    h.world.features = [here];
+    h.world.featuresVersion = 2;
+    expect(okTile(await ask(h)).source).toBe("cached");
+
+    h.world.features = [here, ...TREES];
+    h.world.featuresVersion = 3;
+    const late = okTile(await ask(h));
+    expect(late.source).toBe("built");
+    expect(forestTreeCount(late.tile.words)).toBe(0);
+  });
+
+  // WHY: the page asks a drawn tile again only when the reply says that it
+  // can still change. Never said, the trees stay; always said, every arrival
+  // asks for every tile.
+  it("calls a tile provisional while a cell of its park is missing", async () => {
+    const wide: OsmFeature = {
+      ...(park(1, 0) as OsmFeature & { type: "way" }),
+      geometry: [
+        at(-100, -100),
+        at(3000, -100),
+        at(3000, 100),
+        at(-100, 100),
+        at(-100, -100),
+      ],
+    };
+    const beyond = at(3000, 0);
+    const cell = forestTileFetchCells(
+      forestTileKey(beyond.lat, beyond.lng),
+    )[0]!;
+    const h = harness(undefined, { parkTrees: true });
+    h.world.features = [wide];
+    h.world.missing.add(cell);
+    expect(okTile(await ask(h)).provisional).toBe(true);
+    h.world.missing.clear();
+    expect(okTile(await ask(h)).provisional).toBe(false);
+    // Without trees in parks no park can change a tile.
+    const plain = harness();
+    plain.world.features = [wide];
+    plain.world.missing.add(cell);
+    expect(okTile(await ask(plain)).provisional).toBe(false);
   });
 });
 

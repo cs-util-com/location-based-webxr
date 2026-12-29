@@ -23,6 +23,11 @@ import {
 } from "./bridge-surfaces.js";
 import { isBuilding, isBuildingPart } from "./building-heights.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
+import { containsPoint } from "../spatial/point-in-ring.js";
+import {
+  pointToSegment,
+  segmentDistance,
+} from "../spatial/segment-distance.js";
 import type { DeckCorner, GroundHeights, HeightAt } from "./ground-for.js";
 import { enuPolygons } from "./ground-tint.js";
 import { isRailTrack } from "./rail-tracks.js";
@@ -63,8 +68,17 @@ const NO_PILLARS = new Set([
   "arch",
 ]);
 
-/** Whether something is in the way of a pillar under a deck of this height. */
-type Taken = (p: EnuPoint, deckHeight: number) => boolean;
+/** What a pillar would cover, and the height of the deck over it. */
+interface Foot {
+  readonly middle: EnuPoint;
+  /** Its four corners, one after the other. */
+  readonly corners: readonly EnuPoint[];
+  /** From its middle to a corner, metres. */
+  readonly radius: number;
+  readonly deckHeight: number;
+}
+/** Whether something is in the way of a pillar. */
+type Taken = (foot: Foot) => boolean;
 /** The two ends of a piece, or two corners of a box. */
 type Extent = Pick<Piece, "a" | "b">;
 
@@ -88,11 +102,25 @@ function grown({ a, b }: Extent, by: number): Extent {
   };
 }
 
-function distanceTo({ a, b }: Piece, p: EnuPoint): number {
+/** The point of a piece that is nearest to `p`. */
+function nearestOn({ a, b }: Extent, p: EnuPoint): EnuPoint {
   const [x, y] = [b.x - a.x, b.y - a.y];
   const along = ((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1);
   const t = Math.min(1, Math.max(0, along));
-  return Math.hypot(a.x + x * t - p.x, a.y + y * t - p.y);
+  return { x: a.x + x * t, y: a.y + y * t };
+}
+
+/** Whether a piece comes within `reach` of a pillar's foot; 0: meets it. */
+function comesTo({ a, b }: Extent, foot: Foot, reach: number): boolean {
+  const { middle, corners, radius } = foot;
+  // THE QUICK QUESTION FIRST: nearly every piece in a square is far away.
+  if (pointToSegment(middle, a, b) > reach + radius + 1e-6) return false;
+  return (
+    containsPoint(corners, a) ||
+    corners.some(
+      (c, i) => segmentDistance(a, b, c, corners[(i + 1) % 4]!) <= reach,
+    )
+  );
 }
 
 /** Where a road or track keeps pillars away, piece by piece. */
@@ -100,14 +128,16 @@ function wayTaken(
   way: Way,
   { frame, groundHeightM, heightFor }: Ground,
 ): (readonly [Extent, Taken])[] {
-  const reach = widthOf(way) / 2 + THICK_M / 2 + FREE_M;
+  const reach = widthOf(way) / 2 + FREE_M;
   const heightAt = heightFor?.(way) ?? groundHeightM;
   return [...piecesOf(way, frame)].map((piece) => [
     grown(piece, reach),
-    (p, deckHeight) =>
-      distanceTo(piece, p) < reach &&
+    (foot) =>
+      // BY THE WHOLE FOOT: under a wide deck a street fits between its corners.
+      comesTo(piece, foot, reach) &&
       // NOT WHAT RUNS BESIDE IT on the same bridge, nor the deck itself.
-      heightAt(frame.toLatLng(p)) < deckHeight - LEAST_AIR_M / 2,
+      heightAt(frame.toLatLng(nearestOn(piece, foot.middle))) <
+        foot.deckHeight - LEAST_AIR_M / 2,
   ]);
 }
 
@@ -126,7 +156,7 @@ function takenGround(
     decks
       .flatMap((deck) =>
         [...piecesOf(deck, frame)].map((piece) =>
-          grown(piece, acrossOf(deck) / 2),
+          grown(piece, (acrossOf(deck) + THICK_M) / 2),
         ),
       )
       .flatMap((extent) => [...squaresOf(extent)].map((key) => [key, []])),
@@ -138,7 +168,18 @@ function takenGround(
     if (!isBuilding(feature) && !isBuildingPart(feature)) return [];
     return enuPolygons(feature, frame).map((rings) => {
       const [a, b] = boxOf(rings[0]!);
-      return [{ a, b }, (p) => isInside(rings, p)];
+      return [
+        { a, b },
+        // ROUND ITS MIDDLE, or with a wall that meets it: a narrow house can
+        // stand between any places in the foot that are asked for.
+        (foot) =>
+          isInside(rings, foot.middle) ||
+          rings.some((ring) =>
+            ring.some((c, i) =>
+              comesTo({ a: c, b: ring[(i + 1) % ring.length]! }, foot, 0),
+            ),
+          ),
+      ];
     });
   };
   for (const feature of features) {
@@ -146,9 +187,11 @@ function takenGround(
       for (const key of squaresOf(extent)) squares.get(key)?.push(taken);
     }
   }
-  return (p, deckHeight) => {
-    const [key] = squaresOf({ a: p, b: p });
-    return squares.get(key!)?.some((is) => is(p, deckHeight)) ?? false;
+  return (foot) => {
+    const [a, b] = boxOf(foot.corners);
+    return [...squaresOf({ a, b })].some((key) =>
+      squares.get(key)?.some((is) => is(foot)),
+    );
   };
 }
 
@@ -293,7 +336,7 @@ function metresBeside(
     const { a, b } = piece;
     const length = Math.hypot(b.x - a.x, b.y - a.y);
     if (length === 0) continue;
-    const away = distanceTo(piece, p);
+    const away = pointToSegment(p, a, b);
     if (away < best) {
       best = away;
       const ahead =
@@ -305,24 +348,36 @@ function metresBeside(
   return found;
 }
 
+/** A pillar's four corners seen from its middle, in halves of its size. */
+const CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+] as const;
+
+/** A place in a pillar, `u` along its deck and `v` across. */
+const placeIn = (
+  { p, along }: Spot,
+  across: number,
+  [u, v]: readonly [number, number],
+): EnuPoint => {
+  const [s, t] = [(u * THICK_M) / 2, (v * across) / 2];
+  return {
+    x: p.x + along.x * s - along.y * t,
+    y: p.y + along.y * s + along.x * t,
+  };
+};
+
 /** The four corners of a pillar's foot, each on its ground. */
 const footOf = (
-  { p, along }: Spot,
+  spot: Spot,
   across: number,
   { frame, groundHeightM }: Ground,
 ): DeckCorner[] =>
-  [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ].map(([u, v]) => {
-    const [s, t] = [(u! * THICK_M) / 2, (v! * across) / 2];
-    const corner = {
-      x: p.x + along.x * s - along.y * t,
-      y: p.y + along.y * s + along.x * t,
-    };
-    return { ...corner, height: groundHeightM(frame.toLatLng(corner)) };
+  CORNERS.map((corner) => {
+    const at = placeIn(spot, across, corner);
+    return { ...at, height: groundHeightM(frame.toLatLng(at)) };
   });
 
 /** The four sides of a pillar at a spot. */
@@ -387,11 +442,11 @@ export function buildBridgePillars(
     const isFree = (spot: Spot): boolean =>
       spot.air >= LEAST_AIR_M &&
       isKnown(spot) &&
-      ![-1, 0, 1].some((side) => {
-        const { p, along, deckHeight } = spot;
-        const reach = (side * across) / 2;
-        const q = { x: p.x - along.y * reach, y: p.y + along.x * reach };
-        return isTaken(q, deckHeight);
+      !isTaken({
+        middle: spot.p,
+        corners: CORNERS.map((corner) => placeIn(spot, across, corner)),
+        radius: Math.hypot(THICK_M, across) / 2,
+        deckHeight: spot.deckHeight,
       });
     /** The pillars that stand near a spot: how far along the way and beside. */
     const near = ({ p, along }: Spot) =>

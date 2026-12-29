@@ -13,8 +13,8 @@
  * rung, with the `forestnear` ring as the full forests' near radius.
  *
  * THE KNOBS ARE READ-ONLY BOOT OVERRIDES (`url-state.ts`): `woodsauto=off`
- * switches the governor off for a measurement, `treeform=trunk` draws the
- * trunk-and-crown trees, `perf=1` shows this readout, `forestdensity` (trees
+ * switches the governor off for a measurement, `treeform=trunk` or
+ * `crown` picks the trees with trunks (the default) or the crowns alone, `perf=1` shows this readout, `forestdensity` (trees
  * a hectare in a wood), `forestnear` (the near ring, metres), `forestfar`
  * (how far from the eye the far trees are drawn, metres) and `forestreach`
  * (how far around the camera's target trees are planted, metres) run the phone
@@ -120,7 +120,7 @@ export function readWoodsKnobs(
   const params = new URLSearchParams(search);
   return {
     auto: coarsePointer && params.get("woodsauto") !== "off",
-    treeForm: params.get("treeform") === "trunk" ? "trunk" : "crown",
+    treeForm: params.get("treeform") === "crown" ? "crown" : "trunk",
     perf: params.get("perf") === "1",
     forestDensityPerHa: numberIn(
       params.get("forestdensity"),
