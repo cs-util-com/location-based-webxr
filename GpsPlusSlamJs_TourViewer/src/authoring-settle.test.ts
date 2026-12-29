@@ -10466,6 +10466,22 @@ describe(
       expect(a.dom.pinLabel.hidden).toBe(false);
     });
 
+    // Why: the same with the list behind "Add": both codes load at once, and a
+    // sheet that comes last would lie over the list the creator asked for.
+    it("does not open over the list of what can be added", async () => {
+      const { a } = await withOpenSheet(() => undefined);
+      a.ctx.store.dispatch(creatorSelectionActions.selected({ id: null }));
+      a.seams.getArPose = () => ({ position: { x: 0, y: 0, z: 0 } });
+      a.setup.tickStations();
+      a.stationLine.edit.click();
+      expect(sheetOf(a)).toBe("opening");
+      a.dom.addButton.click();
+      expect(a.ctx.store.getState().creatorAdd.list).toBe("opening");
+      expect(sheetOf(a)).toBe("closed");
+      await flush();
+      expect(sheetOf(a)).toBe("closed");
+    });
+
     // Why: Edit is tapped outdoors, often without a connection, and works
     // there only when its code is on the phone already. A visitor never
     // edits, and a desktop has no AR: neither pays for it.
