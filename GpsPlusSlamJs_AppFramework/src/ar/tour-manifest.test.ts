@@ -827,6 +827,10 @@ describe('parseTourObject and tourObjectRecord (the world view a draft keeps)', 
     expect(parseTourObject(tourObjectRecord(worldPin))).toEqual(worldPin);
     const stationed = { ...worldPin, station: 'gate' };
     expect(parseTourObject(tourObjectRecord(stationed))).toEqual(stationed);
+    // An item in the ground keeps how deep it stands: a draft without it
+    // brings the item back lying whole over the ground.
+    const sunk = { ...worldPin, groundM: 0.25 };
+    expect(parseTourObject(tourObjectRecord(sunk))).toEqual(sunk);
   });
 
   it('writes the record in its format: the block, the picture asset entry, the geo pose and the station', () => {

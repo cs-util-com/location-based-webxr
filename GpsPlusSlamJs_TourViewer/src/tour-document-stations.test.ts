@@ -813,6 +813,20 @@ describe("objectDuplicated", () => {
 });
 
 describe("itemsGrounded", () => {
+  // Why: the ground does not rise with the item. Its record would say that it
+  // stands as deep as before, and the visitor's page would cut it in the air.
+  it("leaves the ground where it is that an item stands in", () => {
+    const before = open();
+    const sunk = { ...objectOf(before, "a"), groundM: 0.5 };
+    const placed = reduce(before, act.edited({ object: sunk, what: "sink" }));
+    const alt = sunk.geo.alt + 0.2;
+    const after = reduce(
+      placed,
+      act.itemsGrounded({ items: [{ id: "a", alt }], what: "ground" }),
+    );
+    expect(objectOf(after, "a").groundM).toBeCloseTo(0.3, 6);
+  });
+
   it("puts N items at the given altitudes as ONE step; an unknown id refuses the whole", () => {
     const before = open();
     const after = reduce(

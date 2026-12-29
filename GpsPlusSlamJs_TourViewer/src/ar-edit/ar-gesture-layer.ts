@@ -20,6 +20,7 @@ import {
   selectCreatorSheet,
 } from "../creator-selection-slice.js";
 import type { ScreenPoint, WorldPoint } from "../editor3d/gizmo-maths.js";
+import { cutAtGround } from "../ground-cut.js";
 import { STATION_PREFIX } from "../station-key.js";
 import { gestureTimed } from "../tour-authoring-actions.js";
 import {
@@ -42,10 +43,20 @@ import { gestureAddress } from "./ar-gesture-address.js";
 import layerCss from "./ar-gesture-layer.css?inline";
 import { hasEdit, nextHint, valueText } from "./ar-gesture-words.js";
 import { createArGestureWriter } from "./ar-gesture-write.js";
-import { groundBelow, searchGround } from "./ar-ground.js";
-import { createHeldItem, shapeOf, type StandsAt } from "./ar-held-item.js";
+import {
+  groundAround,
+  groundBelow,
+  searchGround,
+  type Ground,
+} from "./ar-ground.js";
+import {
+  createHeldItem,
+  itemIn,
+  shapeOf,
+  type DrawnShape,
+  type StandsAt,
+} from "./ar-held-item.js";
 import { arItemOf, overGround, type ArItem } from "./ar-item.js";
-import type { ItemShape } from "./ar-parts.js";
 import { listenToFingers } from "./ar-pointers.js";
 import type { ArView } from "./ar-view.js";
 
@@ -68,14 +79,14 @@ const AXES = new Matrix4().makeRotationY(-Math.PI / 2);
 interface AtHand {
   readonly id: string;
   item: ArItem;
-  groundY: number;
-  shape: ItemShape;
+  ground: Ground;
+  shape: DrawnShape;
   /** When its ground is looked for next, on the layer's clock. */
   groundDueS: number;
   /** A look that is on, one question per frame. */
   search: {
     readonly foot: WorldPoint;
-    readonly steps: Generator<undefined, number>;
+    readonly steps: Generator<undefined, Ground>;
   } | null;
   /** It was moved: its next look is done in one frame, so that the finger
    *  that comes down next finds the ground there. */
@@ -87,6 +98,29 @@ interface Stage {
   readonly group: Object3D;
   readonly axes: Group;
   readonly controls: ArControls;
+}
+
+/** So much of an item stays over the ground, to be seen and grabbed: this
+ *  share of its height, and this much (m). */
+const LEAST_OVER = 0.1;
+const LEAST_OVER_M = 0.05;
+
+/** How deep an item of this height may be pushed into the ground (m). */
+const deepestM = (heightM: number): number =>
+  Math.max(0, Math.min(heightM * (1 - LEAST_OVER), heightM - LEAST_OVER_M));
+
+/** How small an item may get where it stands (`liftM` under 0: in the
+ *  ground), as a share of its size: enough of it stays over the ground. It
+ *  shrinks towards its pose, and the ground stays. */
+function leastShare({ heightM, edgeM }: DrawnShape, liftM: number): number {
+  if (liftM >= 0) return 0;
+  const groundM = edgeM - liftM;
+  const topM = edgeM + heightM;
+  const share = Math.max(
+    groundM / (topM - LEAST_OVER * heightM),
+    (groundM + LEAST_OVER_M) / topM,
+  );
+  return Math.min(1, share);
 }
 
 function addStyles(doc: Document): void {
@@ -176,8 +210,12 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     return item === null ? null : { id, item };
   }
 
-  const storedPose = ({ item, groundY }: AtHand): ArItemPose =>
-    overGround(item, groundY);
+  const groundOf = ({ ground, shape }: AtHand) => ({
+    groundY: ground.y,
+    edgeM: shape.edgeM,
+  });
+  const storedPose = (now: AtHand): ArItemPose =>
+    overGround(now.item, groundOf(now));
 
   /** What a finger changes now, of what the item has; null: it is shown
    *  where it stands. */
@@ -216,7 +254,7 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
    *  tour has it, and the fingers still down do nothing more. */
   function dropGesture(): void {
     step = NO_STEP;
-    held.release();
+    putBack();
     endTiming();
     tellHeld(false);
   }
@@ -236,51 +274,117 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
 
   function standsAt(now: AtHand, pose: ArItemPose): StandsAt {
     const { x, z, liftM, headingDeg, sizeM } = pose;
-    return { foot: { x, y: now.groundY + liftM, z }, headingDeg, sizeM };
+    const y = now.ground.y + liftM - now.shape.edgeM;
+    return { foot: { x, y, z }, headingDeg, sizeM };
   }
 
-  /** Shows the item at `pose`, or where it stands with null. */
-  function showAt(now: AtHand, pose: ArItemPose | null): void {
+  /** The drawing that is cut where a finger pushes it, not where the tour
+   *  has it. */
+  let pushed: Object3D | null = null;
+
+  /** The item is shown where the tour has it, and cut there. */
+  function putBack(): void {
+    held.release();
+    cutAsStored();
+  }
+
+  function cutAsStored(): void {
+    if (pushed !== null) {
+      cutAtGround(pushed, hand?.item.groundM ?? null, "faint");
+    }
+    pushed = null;
+  }
+
+  /** The item was written where it is shown: that drawing stays until the
+   *  page has the new one. */
+  function leave(): void {
+    held.leave();
+    pushed = null;
+  }
+
+  /** Shows the item at `pose`, `higherM` higher for a ground that is, or where
+   *  it stands with null. */
+  function showAt(now: AtHand, pose: ArItemPose | null, higherM = 0): void {
     const root = pose === null ? null : host.rootOf(now.id);
     if (pose === null || root === null || stage === null) {
-      held.release();
+      putBack();
       return;
     }
-    const from = standsAt(now, storedPose(now));
-    held.show(root, stage.group, from, standsAt(now, pose));
+    const stored = storedPose(now);
+    const to = { ...pose, liftM: pose.liftM + higherM };
+    held.show(root, stage.group, standsAt(now, stored), standsAt(now, to));
+    if (pose.liftM === stored.liftM) {
+      cutAsStored();
+      return;
+    }
+    const { edgeM, scale } = now.shape;
+    pushed = itemIn(root);
+    cutAtGround(
+      pushed,
+      pose.liftM < 0 ? (edgeM - pose.liftM) / scale : null,
+      "faint",
+    );
+  }
+
+  /** How much higher the ground is where a move put an item that stands in
+   *  it; 0 for any other, and where nothing shows it. */
+  function risesM(now: AtHand, edit: ArEdit): number {
+    if (edit.kind !== "move" || now.item.groundM === null || view === null) {
+      return 0;
+    }
+    const { y } = now.ground;
+    const there = groundAround({
+      ...{ view, spot: { x: edit.x, y, z: edit.z } },
+      ...{ surfaceAt: host.surfaceAt, maxLiftM: params.maxLiftM },
+    });
+    return there === null ? 0 : there - y;
   }
 
   function writeEdit(now: AtHand, edit: ArEdit): void {
     if (!hasEdit(now.item, edit.kind)) return;
     // Shown there first: the page may draw the item anew in the call.
-    showAt(now, editedPose(storedPose(now), edit));
-    const outcome = write(now.id, edit, now.groundY);
+    const higherM = risesM(now, edit);
+    showAt(now, editedPose(storedPose(now), edit), higherM);
+    const { scale } = now.shape;
+    const ground = { ...groundOf(now), scale, risesM: higherM };
+    const outcome = write(now.id, edit, ground);
     if (outcome === "written") {
-      held.leave();
+      leave();
       now.moved = true;
       now.item = wanted()?.item ?? now.item;
       store.dispatch(creatorSelectionActions.gestureUsed({ kind: edit.kind }));
       return;
     }
     if (outcome === "unchanged") {
-      held.release();
+      putBack();
       return;
     }
     // The page draws it anew where it asks about it, and again with the
     // answer.
-    if (outcome === "asking") held.leave();
+    if (outcome === "asking") leave();
     dropGesture();
   }
 
   function send(event: GestureEvent): void {
     const now = hand;
     if (now === null || view === null) return;
-    const { item, groundY } = now;
-    const selected = { pose: storedPose(now), sizeBounds: item.sizeBounds };
+    const { item, ground, shape } = now;
+    const pose = storedPose(now);
+    const { min, max } = item.sizeBounds;
+    const selected = {
+      pose,
+      sizeBounds: {
+        min: Math.max(min, item.sizeM * leastShare(shape, pose.liftM)),
+        max,
+      },
+      // A guessed ground would cut it in the air.
+      ...(item.sinks &&
+        !ground.guessed && { minLiftM: -deepestM(shape.heightM) }),
+    };
     const next = gestureStep(
       step.state,
       event,
-      { view, groundY, selected },
+      { view, groundY: ground.y, selected },
       params,
     );
     step = next;
@@ -350,15 +454,30 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
 
   /** The ground under the item, and how far it reaches; never while a finger
    *  is down, so that nothing jumps under it. */
-  function lookAround(now: AtHand, from: ArView, last: number | null): void {
-    const { surfaceAt } = host;
-    const { maxLiftM } = params;
-    const { foot } = now.item;
-    found(now, groundBelow({ view: from, foot, surfaceAt, last, maxLiftM }));
+  function lookAround(now: AtHand, from: ArView, last: Ground | null): void {
+    const { foot, sizeM } = now.item;
+    now.shape = shapeOf(host.rootOf(now.id), sizeM);
+    const { edgeM } = now.shape;
+    found(
+      now,
+      groundInTour(now) ??
+        groundBelow({
+          ...{ view: from, foot, edgeM, last },
+          ...{ surfaceAt: host.surfaceAt, maxLiftM: params.maxLiftM },
+        }),
+    );
   }
 
-  function found(now: AtHand, groundY: number): void {
-    now.groundY = groundY;
+  /** The ground of an item that stands in it: the tour says where, whatever
+   *  the mesh shows now, so that its depth stays what it was. */
+  function groundInTour({ item, shape }: AtHand): Ground | null {
+    const { foot, groundM } = item;
+    if (groundM === null) return null;
+    return { y: foot.y + groundM * shape.scale, guessed: false };
+  }
+
+  function found(now: AtHand, ground: Ground): void {
+    now.ground = ground;
     now.shape = shapeOf(host.rootOf(now.id), now.item.sizeM);
     now.groundDueS = clockS + GROUND_EVERY_S;
     now.search = null;
@@ -368,7 +487,15 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
   /** The look at the ground of an item no finger is on. */
   function keepLooking(now: AtHand, from: ArView): void {
     if (now.moved) {
-      lookAround(now, from, now.groundY);
+      lookAround(now, from, now.ground);
+      return;
+    }
+    const known = groundInTour(now);
+    if (known !== null) {
+      now.search = null;
+      // Drawn at each settling alignment, and measured with the rest.
+      if (clockS < now.groundDueS) now.ground = known;
+      else found(now, known);
       return;
     }
     if (now.search === null && clockS < now.groundDueS) return;
@@ -383,7 +510,8 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
         view: () => view ?? from,
         foot: () => now.item.foot,
         surfaceAt: host.surfaceAt,
-        last: now.groundY,
+        last: now.ground,
+        edgeM: now.shape.edgeM,
         maxLiftM: params.maxLiftM,
       }),
     };
@@ -396,7 +524,8 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     from: ArView,
   ): AtHand {
     const taken: AtHand = {
-      ...{ id, item, groundY: item.foot.y, groundDueS: 0 },
+      ...{ id, item, groundDueS: 0 },
+      ground: { y: item.foot.y, guessed: false },
       shape: shapeOf(null, item.sizeM),
       ...{ search: null, moved: false },
     };
@@ -407,13 +536,14 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
 
   function layOut(now: AtHand): void {
     if (stage === null || view === null) return;
-    const { item, groundY, shape } = now;
+    const { item, ground, shape } = now;
     const trying = tried(now);
     const stored = storedPose(now);
     const shown = trying?.pose ?? stored;
     const by = shown.sizeM / stored.sizeM;
     stage.controls.layOut(view, {
-      ...{ stored, shown, groundY, changing: trying?.kind ?? null },
+      ...{ stored, shown, changing: trying?.kind ?? null },
+      groundY: ground.y,
       shape: {
         halfWidthM: shape.halfWidthM * by,
         heightM: shape.heightM * by,

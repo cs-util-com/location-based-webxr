@@ -38,6 +38,18 @@ describe("the hint", () => {
 
 describe("the value", () => {
   const pose = { x: 0, z: -3, liftM: 0.5, headingDeg: 350, sizeM: 12.34 };
+  // Why: pushed on past the ground the item is hidden bit by bit, and the
+  // number must say so in words: a height below nothing means nothing.
+  it.each([
+    [0, "0.00 m"],
+    [-0.004, "0.00 m"],
+    [-0.2, "20 cm in the ground"],
+    [-0.996, "1.00 m in the ground"],
+    [-1.234, "1.23 m in the ground"],
+  ])("of a height of %s m is %s", (liftM, text) => {
+    expect(valueText("lift", phoneView(), pose, { ...pose, liftM })).toBe(text);
+  });
+
   it.each([
     ["move", "3.00 m"],
     ["size", "12.3 m"],

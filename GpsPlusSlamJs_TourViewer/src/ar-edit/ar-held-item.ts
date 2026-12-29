@@ -8,6 +8,7 @@
 import { Box3, Matrix4, Vector3, type Mesh, type Object3D } from "three";
 
 import type { WorldPoint } from "../editor3d/gizmo-maths.js";
+import { inheritedScaleOf } from "../placement/place-scale.js";
 import type { ItemShape } from "./ar-parts.js";
 
 const RAD = Math.PI / 180;
@@ -102,11 +103,36 @@ export function createHeldItem(): HeldItem {
   };
 }
 
+/** The object under a preview's `root` that stands at the item's pose. */
+export function itemIn(root: Object3D): Object3D {
+  let found: Object3D | null = null;
+  root.traverse((node) => {
+    if (node.userData["objectId"] !== undefined) found ??= node;
+  });
+  return found ?? root;
+}
+
+/** How a drawing stands at its item's pose. */
+export interface DrawnShape extends ItemShape {
+  /** How high over the pose its lower edge is (m). */
+  readonly edgeM: number;
+  /** How much larger than its own size its folders draw it. */
+  readonly scale: number;
+}
+
+/** What is flatter lies on the ground: a shadow, a mark (m). */
+const FLAT_M = 0.01;
+
 /** How far the drawing under `root` reaches, whichever way it faces; from
- *  its size alone while nothing is drawn yet. */
-export function shapeOf(root: Object3D | null, sizeM: number): ItemShape {
+ *  its size alone while nothing is drawn yet. What lies flat on the ground
+ *  counts for its width, and for its height only where there is nothing
+ *  else. */
+export function shapeOf(root: Object3D | null, sizeM: number): DrawnShape {
   const box = new Box3();
+  const upright = new Box3();
   let scale = 1;
+  let poseY = 0;
+  let folders = 1;
   if (root !== null) {
     root.updateWorldMatrix(true, true);
     const inverse = root.matrixWorld.clone().invert();
@@ -117,15 +143,31 @@ export function shapeOf(root: Object3D | null, sizeM: number): ItemShape {
       // A walk over every vertex, asked for twice a second.
       if (geometry.boundingBox === null) geometry.computeBoundingBox();
       if (geometry.boundingBox === null) return;
-      box.union(
-        geometry.boundingBox
-          .clone()
-          // In one step: two would fit a box around a turned box.
-          .applyMatrix4(inverse.clone().multiply(node.matrixWorld)),
-      );
+      const own = geometry.boundingBox
+        .clone()
+        // In one step: two would fit a box around a turned box.
+        .applyMatrix4(inverse.clone().multiply(node.matrixWorld));
+      box.union(own);
+      if ((own.max.y - own.min.y) * scale > FLAT_M) upright.union(own);
     });
+    const item = itemIn(root);
+    folders = inheritedScaleOf(item);
+    poseY = new Vector3()
+      .setFromMatrixPosition(item.matrixWorld)
+      .applyMatrix4(inverse).y;
   }
-  if (box.isEmpty()) return { halfWidthM: sizeM / 2, heightM: sizeM };
+  if (box.isEmpty()) {
+    return {
+      ...{ halfWidthM: sizeM / 2, heightM: sizeM },
+      ...{ edgeM: 0, scale: folders },
+    };
+  }
   const size = box.getSize(new Vector3()).multiplyScalar(scale);
-  return { halfWidthM: Math.max(size.x, size.z) / 2, heightM: size.y };
+  const { min, max } = upright.isEmpty() ? box : upright;
+  return {
+    halfWidthM: Math.max(size.x, size.z) / 2,
+    heightM: (max.y - min.y) * scale,
+    edgeM: (min.y - poseY) * scale,
+    scale: folders,
+  };
 }

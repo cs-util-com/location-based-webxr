@@ -39,7 +39,7 @@ imageHeight, nowIso }): TourPicture | null` - the camera's RAW odometry pose
   rule every page that turns a stand uses: the renderer here and the 3D
   editor's drag preview (`editor3d-stations.ts`), so a drag or a
   cancelled one never tilts a stand.
-- `renderTourObjects(objects, { scene, zero, poseOf?, makeLabel, loadPhotoTexture, makeLectern?, makeReadingSign?, worldPart? })`
+- `renderTourObjects(objects, { scene, zero, poseOf?, makeLabel, loadPhotoTexture, underGround?, makeLectern?, makeReadingSign?, worldPart? })`
   builds ONE `Group` and adds it to the scene only after the last photo
   decoded (photos decode one at a time - memory), so a session ending
   mid-run owns no stray labels; `dispose` removes the group.
@@ -56,7 +56,8 @@ way). The visitor's models are drawn by `renderTourStation` (below);`dispose()`r
 frees everything.`root` is the one group every rendered object hangs
 under - what a tap in AR is cast against to name the object
 (`object-pick.ts`, authoring plan 2026-09-28-0953 M4).
-- `renderTourStation(station, { scene, zero, assets, makeLabel, loadPhotoTexture, alive?, makeLectern?, makeReadingSign?, worldPart? })
+- `underGround` (both renderers): what is seen of an item that was pushed into the ground where it is under it, `"hidden"` or `"faint"` (`ground-cut.ts`, by the block's `groundM`). Absent: all of it, as the desktop editor shows it.
+- `renderTourStation(station, { scene, zero, assets, makeLabel, loadPhotoTexture, underGround?, alive?, makeLectern?, makeReadingSign?, worldPart? })
 -> Promise<RenderedTourObjects>` - the visitor's playback of ONE station
   (one call per station, so each station is drawn and freed on its own,
   `station-content.ts`): a `Group` at the station's geo pose in the

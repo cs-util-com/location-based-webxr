@@ -59,6 +59,7 @@ import {
   TOUR_PICTURE_MIN_DISTANCE_M,
   TOUR_PICTURE_MIN_HFOV_DEG,
 } from "gps-plus-slam-app-framework/ar/tour-kinds";
+import { posedInGround } from "../placement/item-ground.js";
 import { posedEntryOf } from "../placement/placeables.js";
 import { mintViewpoint, viewpointAt } from "./picture-viewpoint.js";
 import { tourCoverEntry } from "gps-plus-slam-app-framework/ar/tour-details";
@@ -3826,7 +3827,7 @@ export function createEditorSession(input: {
         return { kind: "refused", reason: NOT_ON_MAP };
       }
       const { newStation, joinStation } = options;
-      const object = { ...found.object, geo };
+      const object = posedInGround(found.object, geo);
       if (newStation !== true && !fitsAnswer(own(), object, joinStation)) {
         return { kind: "refused", reason: TOO_FAR_FROM_STATION };
       }

@@ -6,7 +6,7 @@ The words the fingers' gestures show over the camera: the value that changes, an
 
 ## Public API
 
-- `valueText(kind, view, from, now)`: a move says how far the item is from the viewer, a size and a height say their metres, a turn the degrees since `from`.
+- `valueText(kind, view, from, now)`: a move says how far the item is from the viewer, a size and a height say their metres, a turn the degrees since `from`. An item in the ground says how deep ("20 cm in the ground").
 - `ItemAbilities`, `hasEdit(item, kind)`: whether the item has what a gesture changes. Every item can be moved.
 - `GESTURE_HINTS`, `nextHint(item, used)`: the hint of the first gesture the item has and that is not in `used`; `""` once all were used.
 

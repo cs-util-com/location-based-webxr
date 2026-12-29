@@ -264,6 +264,7 @@ const envelope = <V>(id: string, views: readonly V[]) => ({
   view: fc.constantFrom(...views),
   pose,
   createdAtIso: maybe(fc.constant("2026-11-06T00:00:00.000Z")),
+  groundM: maybe(number),
 });
 
 const note = everyField<TourModelNote>({

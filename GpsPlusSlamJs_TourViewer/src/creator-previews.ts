@@ -622,6 +622,8 @@ export function wireCreatorPreviews(deps: {
     };
     const drawing: Omit<TourObjectRendererDeps, "scene" | "poseOf"> = {
       zero,
+      // It has to be found again, to be pulled out.
+      underGround: "faint",
       makeLabel: (text) => seams.createLabel(text),
       makeLectern: drawings.makeLectern,
       makeReadingSign: drawings.makeReadingSign,

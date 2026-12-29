@@ -58,6 +58,7 @@ import {
 import type { FigureSource, PaintedFigure } from "./character-canvas.js";
 import type { FigureMemo } from "./figure-memo.js";
 import { restYawOf, type StageCharacterView } from "./character-views.js";
+import { cutAtGround } from "./ground-cut.js";
 import { drawInherited } from "./placement/place-scale.js";
 import { anchorRoot, type AnchoredRoot } from "./anchor-root.js";
 import { stationAnchorKey } from "./station-content.js";
@@ -86,6 +87,9 @@ export interface StageCharacterLook {
   /** How much larger than his own size to draw him: the scale of the
    *  folders holding him; absent: 1. */
   readonly scale?: number;
+  /** Where the ground meets him, over his pose, where he was pushed into it
+   *  (the block's `groundM`): what is lower is hidden. */
+  readonly groundM?: number;
   /** The block's pose in the station's frame (NUE m, a quaternion [x, y,
    *  z, w]); absent: on the station's spot, facing its +Z. */
   readonly pose?: {
@@ -470,6 +474,7 @@ export function createSceneStage(deps: SceneStageDeps): SceneStage {
       });
       look.root.name = "station-character";
       drawInherited(look.root, lookSpec.scale ?? 1);
+      cutAtGround(look.root, lookSpec.groundM ?? null, "hidden");
       await mount(mine, stationId, look, onWaiting, lookSpec.pose);
     },
     clear,

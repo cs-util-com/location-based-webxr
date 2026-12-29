@@ -27,7 +27,7 @@ The free items' host: what a station shows that no story brings. It is the secon
 - His look follows his voice: `speaking` with what is left of it, `spoken` once it ran out, `idle` when held, paused or never heard.
 - A free video is not built here: it stands as a screen, a cutout, a porthole, a window or a stand-here projection through its world part (`kinds/video/video-world.ts`), by the station renderer's world door (`content-placement.ts`).
 - A free figure's words are in his look, so the card's places are written and read by nobody, and no `surface` is offered.
-- Its stage gives an item only a figure's door (`ItemWorld.showCharacter`, his look marked `noCard` and given his folders' `scale` from `tourFreeEntries`, so a character in a scaled folder stands as large as the editor draws him); no model door exists here, so a row that needs one stands nothing. Nothing waits for the visitor's position with a line, so `stand` passes no `onWaiting`.
+- Its stage gives an item only a figure's door (`ItemWorld.showCharacter`, his look marked `noCard` and given his folders' `scale` from `tourFreeEntries`, so a character in a scaled folder stands as large as the editor draws him, and his `groundM`, so one pushed into the ground is cut there); no model door exists here, so a row that needs one stands nothing. Nothing waits for the visitor's position with a line, so `stand` passes no `onWaiting`.
 
 ## Not a world part yet: who owns a free figure's object
 

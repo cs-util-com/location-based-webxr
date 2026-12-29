@@ -122,6 +122,7 @@ import {
   blockPlacement,
   writesBlockNumber,
 } from "./placement/placement-rows.js";
+import { posedInGround } from "./placement/item-ground.js";
 import { finishedManifest, pendingAfterRebuild } from "./finish-rebuild.js";
 import { stationHolding, type StationPoint } from "./station-assign.js";
 import {
@@ -4279,7 +4280,7 @@ function itemsGround(
     const object = objects.get(id);
     if (object === undefined || !Number.isFinite(alt)) return before;
     if (object.geo.alt === alt) continue;
-    const grounded = { ...object, geo: { ...object.geo, alt } };
+    const grounded = posedInGround(object, { ...object.geo, alt });
     if (!objectFits(before, grounded)) return before;
     placed = upsertPlaced(placed, { object: grounded });
   }

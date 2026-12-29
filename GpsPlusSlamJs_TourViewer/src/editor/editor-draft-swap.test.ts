@@ -17,7 +17,7 @@ import type {
 import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 import { describe, expect, it } from "vitest";
 
-import { crc32 } from "../characters/png-text.js";
+import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
 
 import {
   freeLocks,
