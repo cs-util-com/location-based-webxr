@@ -805,6 +805,10 @@ field ask that raised the default was literally about zooming further out.
 
 ## Land-use tint and scheme ground colours
 
+- The scene sorts its trunk trees and street lamps before each render
+  (`repackBeforeRender` of the Osm package), so the one frame a rebuild asks
+  for already draws them. A sort in the meshes' own hook comes after three's
+  upload and would leave a view at rest without trees.
 - `render(mesh)` hands `mesh.groundTint` to a `land-use-tint.ts` control on
   the lit ground material (every build, so a build without one drops it).
 - `setLandUseTint(on)` - the `tint` layer switch, a uniform write;
