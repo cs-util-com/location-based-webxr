@@ -844,6 +844,9 @@ describe("buildGroundTint with built-up ground", () => {
     expect(at(track({ lanes: "8" }), 0, 27)).toBe(CLAY);
     expect(at(track({ width: "14" }), 0, 24)).toBe(CLAY);
     expect(at(track({ area: "yes" }), 0, 0)).toBe(CLAY);
+    // A mistyped width would paint the town: such a track is a usual one.
+    expect(at(track({ width: "1400" }), 0, 30)).toBe(CLAY);
+    expect(at(track({ width: "1400" }), 0, 24)).toBe(0);
   });
 
   // Why this test matters: the ground must agree with the buildings drawn on

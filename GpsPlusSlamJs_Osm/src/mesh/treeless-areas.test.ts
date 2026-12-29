@@ -57,6 +57,18 @@ describe("treelessAreas", () => {
     expect(kinds([rectOf(1, { landuse: "grass" }, [200, 150])])).toEqual([]);
     expect(kinds([tree(1, 0)])).toEqual([]);
   });
+
+  // Why this test matters: a relation can come without the geometry of its
+  // members. One such park must not take the answer from all others.
+  it("looks past an area without geometry", () => {
+    const bare: OsmFeature = {
+      type: "relation",
+      id: 9,
+      tags: { leisure: "park", type: "multipolygon" },
+      members: [{ type: "way", ref: 90, role: "outer" }],
+    };
+    expect(kinds([bare, park])).toEqual(["park"]);
+  });
 });
 
 describe("inventForestTrees in areas without trees", () => {
@@ -78,6 +90,54 @@ describe("inventForestTrees in areas without trees", () => {
       expect(Math.abs(y)).toBeLessThanOrEqual(75);
       expect(Math.abs(y)).toBeGreaterThan(1.9);
       expect(Math.abs(x) < 30 && Math.abs(y) < 20).toBe(false);
+    }
+  });
+
+  // Why this test matters: an island in a lake is a hole of the water, and
+  // the park on it has trees like any other.
+  it("puts trees on an island in a lake", () => {
+    const ring = (halfM: number) =>
+      rectOf(0, {}, [2 * halfM, 2 * halfM]).geometry;
+    const lake: OsmFeature = {
+      type: "relation",
+      id: 5,
+      tags: { natural: "water", type: "multipolygon" },
+      members: [
+        { type: "way", ref: 50, role: "outer", geometry: ring(200) },
+        { type: "way", ref: 51, role: "inner", geometry: ring(60) },
+      ],
+    };
+    const all = trees([park, lake], { parkTrees: true });
+    expect(all.length).toBeGreaterThan(10);
+    for (const { x } of all) expect(Math.abs(x)).toBeLessThanOrEqual(60);
+  });
+
+  // Why this test matters: nothing of a garage under a park is seen above it,
+  // while an open car park keeps trees away.
+  it("puts trees over an underground car park, none on an open one", () => {
+    const cars = (parking: string) =>
+      rectOf(6, { amenity: "parking", parking }, [80, 60]);
+    const onIt = (parking: string) =>
+      trees([park, cars(parking)], { parkTrees: true }).filter(
+        ({ x, y }) => Math.abs(x) < 40 && Math.abs(y) < 30,
+      ).length;
+    expect(onIt("underground")).toBeGreaterThan(3);
+    expect(onIt("surface")).toBe(0);
+  });
+
+  // Why this test matters: a garden inside a park asks for the same places.
+  // Two trees on one spot flicker and cost twice.
+  it("plants no two trees on one spot where areas overlap", () => {
+    const garden = rectOf(7, { leisure: "garden" }, [120, 90]);
+    const grave = rectOf(8, { amenity: "grave_yard" }, [120, 90]);
+    for (const nested of [
+      [park, garden],
+      [yard, grave],
+    ]) {
+      const all = trees(nested, { parkTrees: true, cemeteryTrees: true });
+      const spots = new Set(all.map(({ at: { lat, lng } }) => `${lat},${lng}`));
+      expect(new Set(all.map(({ key }) => key.split("#")[0])).size).toBe(2);
+      expect(spots.size).toBe(all.length);
     }
   });
 

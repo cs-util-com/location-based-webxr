@@ -16,9 +16,6 @@ colours from a colour scheme. `three/ground-tint.ts` draws it.
   `GROUND_COLOUR`). `DEFAULT_LAND_USE_RGB` - O2's class colours, sRGB.
 - `GROUND_CLASS_TIERS` - 0 zoning, 1 open land, 2 water, 3 surfaces.
 - `groundClassOf(tags: unknown) -> GroundClass | undefined` - never throws.
-- `paintedPolygons(feature, frame)` - the ground a feature takes up as the paint draws
-  it: its areas, or the band of a running track, whose loop is not filled. Read by the
-  water, the pavements, the graves and the scattered trees.
   A building (other than `building=no`) paints nothing; any `water=*` is
   water; keys are read in the order water, waterway, natural, leisure,
   amenity, landuse, man_made, place; a pitch or track is what covers it (below); any `highway=*` + `area=yes` is a square (`isPedestrianArea`,
@@ -26,6 +23,11 @@ colours from a colour scheme. `three/ground-tint.ts` draws it.
   mesh never disagree; widened from `highway=pedestrian` alone to the set the
   chosen O3 lab drew, a deliberate change of tint). Value tables are `Map`s,
   so `landuse=constructor` finds nothing inherited.
+- `paintedPolygons(feature, frame)` - the ground a feature takes up as the paint draws
+  it: its areas, or the band of a running track, whose loop is not filled. Read by the
+  water, the pavements, the graves and the scattered trees.
+- `isUnderPaint(feature, cls)` - whether an area lies under the ground that is painted,
+  such as an underground car park.
 - `paintOrder(entries)` - tier ascending, then area descending, then
   feature key: the last painted wins.
 - `polygonAreaM2(rings)` - shoelace, outer minus holes.
@@ -236,7 +238,8 @@ tones are fixed counts, so every look's palette indexes the same raster.
 - **A track mapped as its line is a band**, also where the line closes: only
   `area=yes` says that the ring is an outline, and filling the loop puts the
   lawn inside it under the track. Its width is `width`, else `lanes` times
-  1.22 m, else 6 m, and at least one texel.
+  1.22 m, else 6 m, and at least one texel. A `width` over 60 m is a slip of the
+  keyboard and is passed over.
 
 ## Dense towns
 

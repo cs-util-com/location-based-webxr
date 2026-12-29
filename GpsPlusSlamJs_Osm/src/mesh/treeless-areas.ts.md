@@ -20,7 +20,10 @@ Internal to the library; reached through `ForestFeatureIndex.treeless()`.
   invented trees when the next map cell brings mapped ones.
 - What is planted, in `forest-tiles.ts`: in a park one place in 260 m2, in a cemetery
   one in 520 m2, of which half are left out more than 14 m from the outline. Never on
-  a path, a building, water, a sports ground, a playground or a square.
+  a path, a building, water, a sports ground, a playground or a square. An island in the
+  water is a hole of it and gets trees; what lies underground keeps none away.
+- Areas that overlap plant one tree per place, the first area by key.
+- An area without geometry (a relation can come without it) is passed over.
 
 ## Tests
 

@@ -425,6 +425,8 @@ export interface GroundTintEntry {
 
 /** A running track mapped as a line, without a width or lanes, metres. */
 const TRACK_WIDTH_M = 6;
+/** A track mapped wider is a slip of the keyboard, metres. */
+const WIDEST_TRACK_M = 60;
 /** The width of one running lane, metres. */
 const RUNNING_LANE_M = 1.22;
 
@@ -444,8 +446,9 @@ function trackBand(
   if (line.length < 2) return undefined;
   const lanes = Number(tags["lanes"]);
   const laneWidthM = lanes >= 1 && lanes <= 12 ? lanes * RUNNING_LANE_M : 0;
+  const mappedM = parseLengthMetres(tags["width"]) ?? 0;
   const widthM =
-    parseLengthMetres(tags["width"]) || laneWidthM || TRACK_WIDTH_M;
+    (mappedM <= WIDEST_TRACK_M && mappedM) || laneWidthM || TRACK_WIDTH_M;
   return { line, widthM };
 }
 
@@ -909,7 +912,7 @@ function markShore(
  * because a bridge crosses it. But a car park with one is a garage, unless it
  * is mapped as an open one.
  */
-function isUnderPaint(feature: OsmFeature, cls: GroundClass): boolean {
+export function isUnderPaint(feature: OsmFeature, cls: GroundClass): boolean {
   const { layer: _drawingOrder, ...tags } = feature.tags;
   const { parking } = tags;
   if (cls === "parking") {

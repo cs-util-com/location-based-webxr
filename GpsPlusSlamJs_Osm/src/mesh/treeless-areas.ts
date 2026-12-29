@@ -73,8 +73,10 @@ export function treelessAreas(
 ): ReadonlyMap<OsmFeatureKey, TreelessArea> {
   const { areas, trees, woods } = sorted(features);
   const out = new Map<OsmFeatureKey, TreelessArea>();
-  const [first] = areas;
-  const origin = first && pointOf(first.feature);
+  // The first that HAS a point: a relation can come without geometry.
+  const origin = areas
+    .map(({ feature }) => pointOf(feature))
+    .find((point) => point !== undefined);
   if (origin === undefined) return out;
   const frame = enuFrameAt(origin);
   const places = (of: readonly OsmFeature[]): EnuPoint[] =>

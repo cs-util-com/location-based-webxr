@@ -129,6 +129,18 @@ describe("buildPavements", () => {
     ]);
   });
 
+  // Why this test matters: one mistyped width would pave a kilometre, and the
+  // points added on hilly ground would fill the memory.
+  it("does not believe a footpath of a kilometre", () => {
+    const path = way(2, { highway: "footway", width: "3000" }, [
+      [-100, 7],
+      [100, 7],
+    ]);
+    expect(
+      paved([street(), path, ...blocks], [30, 7.8], [30, 11.8], [30, 12.2]),
+    ).toEqual([true, true, false]);
+  });
+
   // Why this test matters: a strip of grass between a street and its houses
   // is mapped with care; paving it would undo that.
   it("leaves mapped grass alone", () => {
