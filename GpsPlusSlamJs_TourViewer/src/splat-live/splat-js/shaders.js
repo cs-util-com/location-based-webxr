@@ -1,7 +1,8 @@
 // Copied from Splat.js (https://github.com/arrival-space/splat.js), commit
 // a84620c05f210a304b2d8de1d5c9f19d3657126f, src/gs/shaders.js.
 // MIT License, Copyright (c) 2026 Stratum1 GmbH: LICENSE.txt in this folder.
-// Changed: a person's name in one comment.
+// Changed: a person's name in one comment, and what says CHANGED; trainer.js.md
+// lists it.
 
 // shaders.js — WGSL for the WebGPU 3DGS trainer.
 //
@@ -389,6 +390,8 @@ export const SCAN_SRC = CAM_STRUCT + /* wgsl */ `
 
 const CHUNK = 64u; // 256 threads x 64 = up to 16384 tiles
 var<workgroup> sums: array<u32, 256>;
+// CHANGED: where the last tile that fits ends
+var<workgroup> cut: atomic<u32>;
 
 fn paddedSize(c: u32) -> u32 {
   if (c <= SHSORT) { return c; }
@@ -417,21 +420,30 @@ fn main(@builtin(local_invocation_index) li: u32) {
     }
   }
   workgroupBarrier();
+  // CHANGED: the starts count every tile, dropped or not, so the first tile
+  // that ends beyond the budget drops all after it too, and they all start and
+  // end at the cut. The original shifted the starts only within a chunk of 64:
+  // the next chunk began beyond the cut, and the tile before it got the gap as
+  // its range, stale entries and all, up to beyond the buffer.
   var acc = sums[li];
   for (var k = 0u; k < CHUNK; k++) {
     let t = li * CHUNK + k;
     if (t >= numTiles) { break; }
-    var p = paddedSize(tileCnt[t]);
-    if (acc + p > ENTCAP) { // out of entry budget: drop this tile, flag it
-      p = 0u;
-      atomicAdd(&stats[3], 1u);
-    }
-    tileStart[t] = acc;
-    tileCursor[t] = acc;
+    acc += paddedSize(tileCnt[t]);
+    if (acc <= ENTCAP) { atomicMax(&cut, acc); }
+    else if (tileCnt[t] > 0u) { atomicAdd(&stats[3], 1u); }
+  }
+  workgroupBarrier();
+  let end = atomicLoad(&cut);
+  acc = sums[li];
+  for (var k = 0u; k < CHUNK; k++) {
+    let t = li * CHUNK + k;
+    if (t >= numTiles) { break; }
     // dropped tiles get zero-length segments (start == next start)
-    if (p == 0u && tileCnt[t] > 0u) { tileStart[t] = acc; }
-    acc += p;
-    if (t == numTiles - 1u) { tileStart[numTiles] = acc; }
+    tileStart[t] = min(acc, end);
+    tileCursor[t] = min(acc, end);
+    acc += paddedSize(tileCnt[t]);
+    if (t == numTiles - 1u) { tileStart[numTiles] = min(acc, end); }
   }
 }
 `;

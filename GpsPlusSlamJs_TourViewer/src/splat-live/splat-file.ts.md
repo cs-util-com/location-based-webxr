@@ -18,4 +18,5 @@ The live run's splats as a PLY file, for the view and the package.
 
 ## Tests
 
-`live-package.test.ts`.
+`live-package.test.ts`, `splat-file.property.test.ts` (every splat left keeps its own
+values and colour terms).

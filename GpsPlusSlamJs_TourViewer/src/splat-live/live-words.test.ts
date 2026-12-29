@@ -17,6 +17,15 @@ describe("the words of the AR measurement", () => {
     expect(mainLine(s)).toBe("Starting AR");
   });
 
+  // Why this test matters: the trainer can stop behind the permission prompt.
+  // "Starting AR" would then stand there with no reason and no end.
+  it("says why training stopped, also while AR starts", () => {
+    const failed = { phase: "failed", failure: "The card gave up." } as const;
+    for (const status of ["starting", "running", "error"] as const) {
+      expect(mainLine(state(failed, { status }))).toBe("The card gave up.");
+    }
+  });
+
   // Why this test matters: a failed save without a word is a lost splat.
   it("never hides what became of a save", () => {
     for (const status of ["done", "error"] as const) {
