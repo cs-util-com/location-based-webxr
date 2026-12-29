@@ -16,6 +16,9 @@
 - **`visualization/atmosphere/cloud-soft-light`** (deep import): the light of the
   marched clouds, scattered many times and shaded by the clouds toward the sun,
   as TypeScript and as a GLSL chunk, for a page that marches its own clouds.
+- **`SkyAtmosphere.setCloudLowSun({ fill, dip })`** and `setCloudSlabLowSun`: the
+  slab's light at a low sun, for a page whose ground is lit by more than the real
+  sky. `cloudSoftFill` is its formula. Off by default.
 - **`SkyAtmosphere.setCloudSoftLight(soft)`** and `setCloudSlabSoftLight`: the
   cloud slab's soft light (the default) or, with false, the flat top's.
 - **`ar/photo-poses`** (deep import) and **`ar/photo-poses-worker`** (deep import):

@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
+import { RIM } from "./globe-rim.js";
 import { ATMOSPHERE_RADIANCE_SCALE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-glsl";
 
 import { createGlobeAtmosphere } from "./globe-atmosphere.js";
@@ -223,6 +224,29 @@ describe("createGlobeAtmosphere", () => {
     );
     expect(value("uSceneDepthWeight")).toBe(0.5);
     expect(value("uSceneDepth")).toBe(texture);
+  });
+
+  // Why: the rim's limit counts before the tone curve, so a darker camera
+  // allows more of it; by day, and for a page that does not ask, the pass has
+  // to stay as it is.
+  it("limits the air by the sun under the camera, and only when asked", () => {
+    const { renderer } = fakeRenderer(true);
+    renderer.toneMappingExposure = 0.5;
+    const material = materialOf(renderer);
+    const pass = createGlobeAtmosphere(renderer, RADII);
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(RADII[0] + 300_000, 0, 0);
+    camera.updateMatrixWorld();
+    const shareAt = (deg: number, keepRimColour?: boolean): number => {
+      const r = THREE.MathUtils.degToRad(deg);
+      const sunEcef = new THREE.Vector3(Math.sin(r), Math.cos(r), 0);
+      pass.render(camera, frame({ sunEcef, keepRimColour }));
+      return material()?.uniforms["uRimShare"]?.value as number;
+    };
+    expect(shareAt(2, true)).toBe(1);
+    expect(shareAt(20.1, true)).toBe(0);
+    expect(shareAt(2)).toBe(0);
+    expect(material()?.uniforms["uRimMost"]?.value).toBe(RIM.most / 0.5);
   });
 
   it("draws nothing and has no table without float targets", () => {

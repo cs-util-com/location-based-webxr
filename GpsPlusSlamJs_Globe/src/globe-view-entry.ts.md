@@ -60,7 +60,8 @@
   - The speed dust: `createSpeedDustPass` and `SPEED_DUST_LOOK`
     (`globe-speed-dust-pass.ts`), the streaks the lab draws at speed, in
     the lab's look.
-  - `skyLevel`, for a page that matches its own ground's light
+  - `levelGroundLight` (`globe-sun-air.ts`), the light the surface gives level
+    ground, for a page that matches its own
   - The imagery's credits: `creditsFor(globe.activeSources())`
     (`globe-credits.ts`), and `GIBS_ACKNOWLEDGEMENT`
     (`globe-sources.ts`), the sentence GIBS asks to be shown in full

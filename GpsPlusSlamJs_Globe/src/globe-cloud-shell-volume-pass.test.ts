@@ -834,7 +834,9 @@ describe("createGlobeCloudShellVolume", () => {
     for (const line of [
       "if ( entries == 0 || ( fa > 0.0 && entries < ATM_SOFT_ENTRIES ) ) {",
       "side = atmSoftSunDepth( lit, uSun, h0, mu, deck, uThickness, t0 * uPixelAngle, thLit );",
-      "atmSoftLit( softSun, zenith * SHELL_SKY_AMBIENT, side, column, mu, cosToSun, hollow, over, under );",
+      "vec3 softSky = atmSoftFill( zenith * SHELL_SKY_AMBIENT, ATM_RADIANCE_SCALE * globeCloudFill( mu, uGroundAmbient, uAloft ) );",
+      "atmSoftSunShare( mu + globeCloudDip( mu ) )",
+      "atmSoftLit( softSun, softSky, side, column, mu, cosToSun, hollow, over, under );",
       "( over - under ) * shellInStepLight( tau, sunA, sunB )",
     ]) {
       expect(fragmentShader).toContain(line);

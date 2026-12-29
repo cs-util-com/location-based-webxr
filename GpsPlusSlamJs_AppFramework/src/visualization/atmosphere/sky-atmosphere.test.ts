@@ -1751,6 +1751,27 @@ describe('SkyAtmosphere soft cloud light', () => {
     atmosphere.setCloudSoftLight(true);
     expect(softOf()).toBe(1);
   });
+
+  // WHY: the slab is made anew on a mode switch; a low sun lost there would
+  // leave its clouds dark until the sun moves.
+  it('hands the low sun to the slab, now and after a mode switch', () => {
+    const { atmosphere, scene } = setup();
+    atmosphere.setCloudLowSun({ fill: 5, dip: 0.03 });
+    atmosphere.configure({ cloudMode: 'slab' });
+    const lowOf = () => {
+      const slab = scene.children.find(
+        (c) => c.name === 'atmosphere-cloud-slab'
+      ) as THREE.Mesh;
+      const { uniforms } = slab.material as THREE.ShaderMaterial;
+      return (uniforms['atmSlabLowSun']!.value as THREE.Vector2).toArray();
+    };
+    expect(lowOf()).toEqual([5, 0.03]);
+    atmosphere.setCloudLowSun(null);
+    expect(lowOf()).toEqual([0, 0]);
+    expect(() => atmosphere.setCloudLowSun({ fill: -1, dip: 0 })).toThrow(
+      RangeError
+    );
+  });
 });
 
 describe('SkyAtmosphere cloud disc centre', () => {

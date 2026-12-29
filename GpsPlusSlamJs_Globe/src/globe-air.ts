@@ -22,6 +22,7 @@ import * as THREE from "three";
 
 import { observerAltitudeKm } from "./globe-atmosphere-frame.js";
 import { shellThicknessAt } from "./globe-sky-hand-over.js";
+import { lowSunAdaptationShare } from "./globe-sun-air.js";
 
 /** This frame's hand-over: the ground sky's share and the sun's scale. */
 interface AirHandOver {
@@ -48,6 +49,8 @@ interface GroundSkyFrame {
   spaceExposure: number;
   /** The ground look (`atmoGround` 1): its own camera and the ground's own sun. */
   groundLook: boolean;
+  /** The calmer camera's share without the ground look, 0-1. */
+  calmShare?: number;
 }
 
 /** The lab's ground sky, as the wiring uses it. */
@@ -73,6 +76,7 @@ interface SpacePassFrame<Depth> {
   groundShare: number;
   sceneDepth: Depth;
   sceneDepthWeight: number;
+  keepRimColour?: boolean;
 }
 
 /** The lab's space pass (the atmosphere over the Earth), as used here. */
@@ -104,6 +108,12 @@ export interface AirParams {
   atmoGround: number;
   atmoSteps: number;
   atmoStrength: number;
+  /**
+   * 1 calms the camera's adaptation for a low sun seen from the air
+   * (`lowSunAdaptationShare`) and keeps the colour of the Earth's rim beside
+   * it (`globe-rim.ts`); absent or 0 leaves both.
+   */
+  lowSunCalm?: number;
 }
 
 interface GlobeAirOptions<Sky, Depth> {
@@ -203,6 +213,11 @@ export function createGlobeAir<Sky, Depth>(
             stepPct: params.skyStepPct,
             spaceExposure: params.sunIntensity,
             groundLook: params.atmoGround === 1,
+            // Framed, the world's up is the place's, so y is the sun's sine.
+            calmShare:
+              params.lowSunCalm === 1 && framed
+                ? lowSunAdaptationShare(sunWorld.y, Math.max(0, observerKm))
+                : 0,
           })
         : { weight: 0, exposure: params.sunIntensity };
       onGround = grounded ? groundSky.sunOnGround() : SPACE_SUN;
@@ -255,6 +270,7 @@ export function createGlobeAir<Sky, Depth>(
         sceneDepth,
         // From nothing at the 80 km edge, so the depth is no jump there.
         sceneDepthWeight: handOver.weight,
+        keepRimColour: params.lowSunCalm === 1,
       });
     },
     observerKm: () => observerKm,

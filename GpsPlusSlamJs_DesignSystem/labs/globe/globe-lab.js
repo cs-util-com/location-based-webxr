@@ -130,6 +130,7 @@ import {
   defaultAtmosphereSteps,
 } from "/globe/globe-atmosphere-frame.js";
 import { createGlobeAir } from "/globe/globe-air.js";
+import { aloftShare } from "/globe/globe-sun-air.js";
 import { createGlobeGroundSky } from "/globe/globe-ground-sky.js";
 import { createGlobeHaze } from "/globe/globe-haze.js";
 import { GLOBE_CLOUD_LOOK } from "/globe/globe-cloud-look.js";
@@ -2452,12 +2453,19 @@ async function start() {
         direction: camera.getWorldDirection(volumeView).toArray(),
       },
       deck: globe.cloudShell,
+      ground: {
+        sunEcef: globe.surfaceUniforms.uSunEcef.value,
+        ambientShare: 0,
+        aloft: cameraAloft(),
+      },
     });
     // The eased exposure scales the globe's sun (after the cloud volumes,
     // which update with the frame's previous sun), and the space pass's
     // shell thins on the way down.
     air.finish(params);
   };
+  /** How far the camera is off the street: the clouds' light at a low sun. */
+  const cameraAloft = () => aloftShare(Math.max(0, air.observerKm()));
   /**
    * The view's `beforeScene` seam (after the clear and the sky pass): the
    * speed dust where the camera now is, after the clearance's lift, drawn
@@ -2520,6 +2528,7 @@ async function start() {
         sunIntensity: globe.sunExposure.value,
         sceneDepthWeight: air.weight(),
         flatten: params.cloudShellFlat,
+        aloft: cameraAloft(),
       });
     }
     // The air over the Earth and the sky, lit by the same sun (or, while

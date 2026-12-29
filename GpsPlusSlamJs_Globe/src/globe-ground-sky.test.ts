@@ -270,6 +270,22 @@ describe("createGlobeGroundSky", () => {
     );
   });
 
+  // Why this test matters: a low sun seen from the air takes the calmer
+  // camera by a share, so the step from the street up shows no jump.
+  it("calms the camera by the share asked for", () => {
+    const sky = createGlobeGroundSky(fakeRenderer(true).renderer);
+    const calm = GLOBE_SKY_HAND_OVER.exposureAdaptation;
+    for (const [calmShare, adaptation] of [
+      [1, calm],
+      [0.5, (calm + AUTO_EXPOSURE.adaptation) / 2],
+      [0, AUTO_EXPOSURE.adaptation],
+    ] as const) {
+      sky.update({ ...FRAME, groundLook: false, altitudeKm: 10, calmShare });
+      expect(sky.atmosphere?.autoExposureAdaptation).toBeCloseTo(adaptation);
+      expect(sky.sunOnGround()).toEqual({ scale: 1, colour: [1, 1, 1] });
+    }
+  });
+
   it("keeps a white sun without its sky", () => {
     const sky = createGlobeGroundSky(fakeRenderer(false).renderer);
     sky.update({ ...FRAME, altitudeKm: 10 });

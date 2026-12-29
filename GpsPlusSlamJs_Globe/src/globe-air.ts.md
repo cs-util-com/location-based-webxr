@@ -38,7 +38,10 @@ hazeScale)`. RangeError for a camera that is not finite.
       its `state()` adapter.
   - `params` carries the lab's hash names: `groundSky`, `sky`,
     `skyEdgeKm`, `skyWidthKm`, `skyStepPct`, `sunIntensity`, `hazeScale`,
-    `atmoRamp`, `atmoThickness`, `atmoGround`, `atmoSteps`, `atmoStrength`;
+    `atmoRamp`, `atmoThickness`, `atmoGround`, `atmoSteps`, `atmoStrength`,
+    and `lowSunCalm` (1 in an app's view, absent in the lab: a calmer camera
+    from the air at a low sun, `globe-sun-air.ts`, and the rim's own colour,
+    `globe-rim.ts`);
     the lab passes its `params`.
 - Invariants & assumptions:
   - The lab's order is kept: `step` between the clip planes and the cloud

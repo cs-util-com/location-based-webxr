@@ -61,7 +61,7 @@ vi.mock("gps-plus-slam-globe/view", async () => {
       clouds.options = options;
     },
     globeZoomOutLimitM: () => 1,
-    skyLevel: (up: number, floor: number) => Math.max(up, floor),
+    levelGroundLight: () => [1, 1, 1],
     resolveGlobeQuality: () => "high",
     mountGlobeRelief: () => ({
       step: nothing,
@@ -96,6 +96,7 @@ vi.mock("gps-plus-slam-globe/view", async () => {
             uGroundGain: { value: new three.Vector3() },
             uSkyShare: { value: 0.2 },
             uSkyFloor: { value: 0.5 },
+            uCarrierShare: { value: 1 },
             uGroundAt: { value: new three.Vector3() },
           },
           activeSources: () => [],

@@ -172,6 +172,8 @@ function recordingSlab() {
     setNoise: (mode: string) => told.push({ noise: mode }),
     setFineGain: (gain: number) => told.push({ fineGain: gain }),
     setSoftLight: (soft: boolean) => told.push({ soft }),
+    // Not part of the characterized look: nothing by day (its own tests).
+    setGroundLight: () => undefined,
     update(frame: Record<string, unknown>) {
       const { view: _view, ...rest } = frame;
       told.push({ update: settle(rest) });

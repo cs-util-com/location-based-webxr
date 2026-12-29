@@ -61,6 +61,7 @@ const fakeView = (altitudeM: number, framed = true) => {
       surfaceUniforms: {
         uSunEcef: { value: new THREE.Vector3(1, 0, 0) },
         uNightGain: { value: 0 },
+        uSunAir: { value: 0 },
       },
       cloudShell: {
         heights: [] as number[],

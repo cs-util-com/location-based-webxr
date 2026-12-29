@@ -85,6 +85,9 @@ import {
   setCloudSlabReach,
   setCloudSlabSceneDepth,
   setCloudSlabSoftLight,
+  setCloudSlabLowSun,
+  assertCloudSlabLowSun,
+  type CloudSlabLowSun,
   setCloudSlabSteps,
   type CloudSlabReach,
 } from './cloud-slab.js';
@@ -446,6 +449,8 @@ export class SkyAtmosphere {
   private aerial: number | null = null;
   /** The slab's soft light (`setCloudSoftLight`), kept across modes. */
   private softLight = true;
+  /** The slab's low sun (`setCloudLowSun`), kept across modes; null none. */
+  private lowSun: CloudSlabLowSun | null = null;
   /**
    * The horizon veil (`setHorizonVeil`): the VISIBLE sky's only. The bake
    * has its own uniforms, always off, so the veil never lights a surface.
@@ -1334,6 +1339,21 @@ export class SkyAtmosphere {
   }
 
   /**
+   * The slab's soft light at a low sun over a ground lit by more than the
+   * real sky (`setCloudSlabLowSun`); null, the default, takes it off. Kept
+   * across modes. No GPU work: an app may call it every frame.
+   *
+   * @throws RangeError for a fill or a dip out of range.
+   */
+  setCloudLowSun(low: CloudSlabLowSun | null): void {
+    if (low !== null) assertCloudSlabLowSun(low);
+    this.lowSun = low;
+    if (this.mode === 'slab' && this.cloudMesh !== undefined) {
+      setCloudSlabLowSun(this.cloudMesh, low);
+    }
+  }
+
+  /**
    * The horizon veil (`horizon-veil.ts`): the visible sky takes a fixed
    * colour at and below the horizon, fading back to its own colour above
    * with the height `riseDeg` (1/e there; 0 leaves the sky as it is). The
@@ -1483,6 +1503,7 @@ export class SkyAtmosphere {
     if (this.reach !== null) setCloudSlabReach(slab, this.reach);
     if (this.aerial !== null) setCloudSlabAerial(slab, this.aerial);
     if (!this.softLight) setCloudSlabSoftLight(slab, false);
+    if (this.lowSun !== null) setCloudSlabLowSun(slab, this.lowSun);
     if (this.discCentre !== null) setCloudSlabDiscCentre(slab, this.discCentre);
   }
 

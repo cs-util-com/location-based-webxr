@@ -870,6 +870,9 @@ uniform vec3 atmSlabReach;
 uniform float atmSlabAerial;
 // The soft light (setCloudSlabSoftLight; 1 the default), 0 the flat top's.
 uniform float atmSlabSoft;
+// A low sun over a lit ground (setCloudSlabLowSun): the least sky light, and
+// how much longer the deck has the sun than the ground (a sine).
+uniform vec2 atmSlabLowSun;
 #ifdef ATM_SLAB_SCENE_DEPTH
 uniform sampler2D atmSlabSceneDepth;
 #endif
@@ -977,9 +980,9 @@ void main() {
   vec3 softSun = vec3(0.0);
   vec3 softSky = vec3(0.0);
   if (soft) {
-    softSun = ATM_RADIANCE_SCALE * atmSoftSunShare(atmSunDirection.y)
+    softSun = ATM_RADIANCE_SCALE * atmSoftSunShare(atmSunDirection.y + atmSlabLowSun.y)
       * atmSampleTransmittance(atmTransmittanceLut, atmObserverRadius + ATM_CLOUD_ALTITUDE, atmSunDirection.y);
-    softSky = texture2D(atmSkyViewLut, atmSkyViewUv(atmObserverRadius, vec3(0.0, 1.0, 0.0), atmSunDirection)).rgb * ATM_CLOUD_SKY_AMBIENT;
+    softSky = atmSoftFill(texture2D(atmSkyViewLut, atmSkyViewUv(atmObserverRadius, vec3(0.0, 1.0, 0.0), atmSunDirection)).rgb * ATM_CLOUD_SKY_AMBIENT, atmSlabLowSun.x);
   } else {
     under0 = atmCloudLit(dir, atmObserverRadius, 0.0);
     under1 = atmCloudLit(dir, atmObserverRadius, 1.0);
@@ -1321,6 +1324,45 @@ export function setCloudSlabSoftLight(slab: THREE.Mesh, soft: boolean): void {
   material.uniforms['atmSlabSoft']!.value = soft ? 1 : 0;
 }
 
+/** What a low sun adds to the soft light (`setCloudSlabLowSun`). */
+export interface CloudSlabLowSun {
+  /** The least luminance of the sky's light (LUT units), >= 0. */
+  readonly fill: number;
+  /**
+   * How much longer the deck has the sun than the ground below, as a sine
+   * added to the sun's height, 0..1: 0.03 for a deck 3 km up.
+   */
+  readonly dip: number;
+}
+
+/** @throws RangeError for a fill or a dip out of range. */
+export function assertCloudSlabLowSun({ fill, dip }: CloudSlabLowSun): void {
+  if (!(fill >= 0 && Number.isFinite(fill) && dip >= 0 && dip <= 1)) {
+    throw new RangeError(
+      `the low sun needs a fill >= 0 and a dip in 0..1, got ${fill}, ${dip}`
+    );
+  }
+}
+
+/**
+ * The soft light at a low sun, for a scene that lights its ground by more
+ * than the real sky does; null: the sky's own light, the default. Uniforms
+ * only, and nothing in the flat top's light.
+ *
+ * @throws RangeError as `assertCloudSlabLowSun`.
+ */
+export function setCloudSlabLowSun(
+  slab: THREE.Mesh,
+  low: CloudSlabLowSun | null
+): void {
+  if (low !== null) assertCloudSlabLowSun(low);
+  const material = slab.material as THREE.ShaderMaterial;
+  (material.uniforms['atmSlabLowSun']!.value as THREE.Vector2).set(
+    low?.fill ?? 0,
+    low?.dip ?? 0
+  );
+}
+
 /**
  * The slab mesh, reading the given uniforms (the sky's LUTs, sun, scale and
  * the cloud uniforms, spread so one update reaches the sky and the slab) plus
@@ -1343,6 +1385,8 @@ export function createCloudSlab(
     atmSlabAerial: { value: 1 },
     // The soft light, until setCloudSlabSoftLight.
     atmSlabSoft: { value: 1 },
+    // No fill and no longer sun, until setCloudSlabLowSun.
+    atmSlabLowSun: { value: new THREE.Vector2() },
     // The reach (R1): the default until setCloudSlabReach.
     atmSlabReach: {
       value: new THREE.Vector3(

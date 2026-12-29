@@ -14,6 +14,7 @@
  */
 import * as THREE from "three";
 import { WGS84_ELLIPSOID } from "3d-tiles-renderer";
+import { cloudDip, cloudFill } from "./globe-cloud-fill.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { CLOUD_LAYER } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-layer";
@@ -350,6 +351,21 @@ describe("createGlobeCloudVolume", () => {
     volume.setSoftLight(false);
     volume.setSoftLight(true);
     expect(told.mock.calls).toEqual([[false], [true]]);
+  });
+
+  // WHY: the slab has one sun and takes the ground's light by the same rule
+  // as the shell; by day it must be the framework's own slab again.
+  it("hands the ground's light at a low sun to the sky, and none by day", () => {
+    const { volume, atmosphere } = setUp();
+    const told = vi.spyOn(atmosphere, "setCloudLowSun");
+    volume.setGroundLight(0, 0.1, 1);
+    volume.setGroundLight(0, 0.1, 0);
+    volume.setGroundLight(0.5, 0.1, 1);
+    expect(told.mock.calls).toEqual([
+      [{ fill: 1000 * cloudFill(0, 0.1, 1), dip: cloudDip(0) }],
+      [{ fill: 0, dip: cloudDip(0) }],
+      [null],
+    ]);
   });
 
   // The noise switch reconfigures the sky once per change; the older hex

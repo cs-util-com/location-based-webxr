@@ -103,6 +103,11 @@ interface GroundSkyFrame {
   spaceExposure: number;
   /** The ground look: its own camera and the ground's own sun. */
   groundLook: boolean;
+  /**
+   * How much of the calmer camera (`exposureAdaptation`) the framework's
+   * takes without the ground look, 0 (none, as when left out) to 1.
+   */
+  calmShare?: number;
 }
 
 /** What the debug panel and the smokes read. */
@@ -244,16 +249,20 @@ export function createGlobeGroundSky(
   /**
    * The ground look: the camera's adaptation and, each frame (the
    * sky's sun moves in steps that jump this light at a low sun), the sun
-   * that reached the ground. Off, the framework's camera and a white sun.
+   * that reached the ground. Off, a white sun and
+   * the framework's camera, calmed by `calmShare`.
    */
   const lookOn = (
     sky: SkyAtmosphere,
     groundLook: boolean,
+    calmShare: number,
     sunWorld: THREE.Vector3,
   ) => {
+    const calm = GLOBE_SKY_HAND_OVER.exposureAdaptation;
     const adaptation = groundLook
-      ? GLOBE_SKY_HAND_OVER.exposureAdaptation
-      : AUTO_EXPOSURE.adaptation;
+      ? calm
+      : AUTO_EXPOSURE.adaptation +
+        (calm - AUTO_EXPOSURE.adaptation) * calmShare;
     if (sky.autoExposureAdaptation !== adaptation) {
       sky.setAutoExposureAdaptation(adaptation);
     }
@@ -283,12 +292,13 @@ export function createGlobeGroundSky(
       stepPct,
       spaceExposure,
       groundLook,
+      calmShare = 0,
     }) {
       const working =
         atmosphere !== null && framed && altitudeKm < edgeKm + widthKm;
       weight = working ? groundSkyWeight(altitudeKm, { edgeKm, widthKm }) : 0;
       if (working) {
-        lookOn(atmosphere, groundLook, sunWorld);
+        lookOn(atmosphere, groundLook, calmShare, sunWorld);
         advance(atmosphere, altitudeKm, stepPct, sunWorld);
       }
       // The automatic exposure alone (without this page's compensation),
