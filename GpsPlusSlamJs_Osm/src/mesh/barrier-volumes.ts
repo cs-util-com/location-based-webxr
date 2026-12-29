@@ -271,7 +271,7 @@ function volumeOf(
     );
 
   // A barrier whose every segment was degenerate produces no volume rather
-  // than an empty one — an empty mesh in the scene is still a draw call and a
+  // than an empty one: an empty mesh in the scene is still a draw call and a
   // disposal obligation, which is the rule `chunkMeshes` already follows.
   if (mesh.triangleCount === 0) return [];
 
