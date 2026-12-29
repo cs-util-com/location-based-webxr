@@ -48,7 +48,9 @@ finished, abort() }`. Options: `source`, `heightFetch` (e.g.
     - `onData({ stage, features, ground, groundM, window, tiles })`: `first` after
       the first rings (only when more rings follow), `full` after every
       ring, `retry` after a retry that brought something new. `ground` is
-      `buildCity`'s input (`cityGround` on the frame at the target).
+      `buildCity`'s input (`cityGround` on the frame at the target), level
+      under the water of the tiles so far (`mesh/level-water.ts.md`);
+      `groundM` is the target's own height before that, as the globe has it.
       `window` is the union of the loaded tiles' Overpass boxes
       (`cellToBoundingBox`), the data actually fetched, and so
       `buildCity`'s required `window`; it grows with each delivery. Nothing is delivered before

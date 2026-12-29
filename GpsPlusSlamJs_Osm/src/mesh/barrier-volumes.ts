@@ -32,19 +32,25 @@ import { barrierFootprints } from "./barrier-shape.js";
 import { gateOpenings } from "./barrier-gates.js";
 import {
   barrierCentrelines,
+  isFountainArea,
   isSolidBarrier,
+  isUntaggedRetainingWall,
   resolveBarrier,
 } from "./barriers.js";
-import { inShortPieces, type EnuFrame } from "./enu.js";
-import { extrudeBuilding, mergeMeshes } from "./extrude.js";
+import { inShortPieces, type EnuFrame, type EnuPoint } from "./enu.js";
+import { extrudeBuilding, mergeMeshes, type VertexRange } from "./extrude.js";
+import { fountainBasin } from "./fountain-basin.js";
 import type { GroundHeights } from "./ground-for.js";
 import type { MeshData } from "./mesh-data.js";
+import { GATE_DEPTH_M, tunnelEnds, type TunnelEnd } from "./tunnel-mouths.js";
 
 /** One drawn barrier, with the provenance to trace it back to OSM. */
 export interface BarrierVolume {
   readonly feature: OsmFeatureKey;
   /**
    * The height the volume was extruded to, metres above the ground under it.
+   * An untagged retaining wall may be drawn taller (`retainedHeight`): it
+   * blocks the same steps at either height.
    *
    * **The same number `nav/obstacles.ts` indexes**, and carried so a consumer
    * can check that rather than trust it. A drawn wall and an indexed wall that
@@ -52,6 +58,8 @@ export interface BarrierVolume {
    */
   readonly heightM: number;
   readonly mesh: MeshData;
+  /** A fountain's water surfaces within `mesh`; absent for a wall. */
+  readonly water?: readonly VertexRange[];
 }
 
 export interface BuildBarriersOptions {
@@ -62,9 +70,80 @@ export interface BuildBarriersOptions {
   readonly heightFor?: GroundHeights["heightFor"];
 }
 
-/** Midpoint of two lat/lng positions, good enough at segment scale. */
-function midpoint(a: LatLng, b: LatLng): LatLng {
-  return { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
+/**
+ * A NON-FINITE SAMPLE FALLS BACK TO ZERO rather than propagating. `NaN`
+ * vertices reach three.js, which draws nothing and reports no error — a wall
+ * that silently does not exist.
+ */
+function finiteOrZero(ground: number): number {
+  return Number.isFinite(ground) ? ground : 0;
+}
+
+/**
+ * How far behind a retaining wall the ground it holds up is read, metres.
+ * The terrain has a height every 12 m, so a step in the ground is a slope of
+ * about that width with the wall in its middle.
+ */
+export const RETAINED_REACH_M = 6;
+
+/**
+ * The ground a retaining wall from `a` to `b` holds up, or -Infinity when the
+ * ground does not say. The low side of a retaining wall is mapped on the right
+ * of its direction, so ground that is higher there is not what it holds.
+ */
+function retainedHeight(
+  a: EnuPoint,
+  b: EnuPoint,
+  groundAt: (point: EnuPoint) => number,
+): number {
+  const scale = RETAINED_REACH_M / Math.hypot(b.x - a.x, b.y - a.y);
+  const left = { x: (a.y - b.y) * scale, y: (b.x - a.x) * scale };
+  const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const high = groundAt({ x: middle.x + left.x, y: middle.y + left.y });
+  const low = groundAt({ x: middle.x - left.x, y: middle.y - left.y });
+  return high > low ? high : -Infinity;
+}
+
+/** A piece of a wall, and whether it may grow to the ground it holds up. */
+type Stretch = readonly [from: EnuPoint, to: EnuPoint, retains: boolean];
+
+/**
+ * A segment of a retaining wall, cut where a tunnel opens in it: grown there,
+ * the wall would close the mouth. A wall BESIDE the way into a tunnel does not
+ * cross its axis and is left whole.
+ */
+function aroundMouths(
+  from: EnuPoint,
+  to: EnuPoint,
+  mouths: readonly TunnelEnd[],
+): Stretch[] {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const u = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  const openings = mouths.flatMap(({ at, into, halfM }) => {
+    const across = u.x * into.y - u.y * into.x;
+    const [x, y] = [at.x - from.x, at.y - from.y];
+    const along = (x * into.y - y * into.x) / across;
+    const beyond = (x * u.y - y * u.x) / across;
+    return Math.abs(beyond) <= GATE_DEPTH_M &&
+      along > -halfM &&
+      along < length + halfM
+      ? [[along - halfM, along + halfM] as const]
+      : [];
+  });
+  const cuts = [0, ...openings.flat(), length]
+    .map((metres) => Math.min(length, Math.max(0, metres)))
+    .sort((a, b) => a - b);
+  const pointAt = (metres: number): EnuPoint => ({
+    x: from.x + u.x * metres,
+    y: from.y + u.y * metres,
+  });
+  return cuts.slice(1).flatMap((end, i): Stretch[] => {
+    const start = cuts[i]!;
+    if (end === start) return [];
+    const middle = (start + end) / 2;
+    const isOpen = openings.some(([a, b]) => middle > a && middle < b);
+    return [[pointAt(start), pointAt(end), !isOpen]];
+  });
 }
 
 /**
@@ -80,39 +159,68 @@ function extrudeLine(
   frame: EnuFrame,
   { heightM, thicknessM }: { heightM: number; thicknessM: number },
   groundAt: (position: LatLng) => number,
+  /** The tunnels that may open in a retaining wall; undefined for any other. */
+  mouths: readonly TunnelEnd[] | undefined,
 ): MeshData[] {
   const meshes: MeshData[] = [];
+  const groundOf = (p: EnuPoint) => groundAt(frame.toLatLng(p));
+  /** How high a piece is drawn, and the ground under its middle. */
+  const heightsOf = ([from, to, retains]: Stretch) => {
+    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    const ground = finiteOrZero(groundOf(middle));
+    const held = retains ? retainedHeight(from, to, groundOf) : -Infinity;
+    return { ground, topM: Math.max(heightM, held - ground) };
+  };
+  const stretches = line.slice(1).flatMap((b, i): Stretch[] => {
+    const [from, to] = [frame.toEnu(line[i]!), frame.toEnu(b)];
+    const whole = [from, to, mouths !== undefined] as const;
+    // ONLY A WALL THAT GROWS is cut: every other one hides no mouth.
+    return mouths === undefined || !(heightsOf(whole).topM > heightM)
+      ? [whole]
+      : aroundMouths(from, to, mouths);
+  });
 
-  for (let i = 0; i + 1 < line.length; i++) {
-    const a = line[i]!;
-    const b = line[i + 1]!;
-    const quads = barrierFootprints(
-      [frame.toEnu(a), frame.toEnu(b)],
-      thicknessM,
-    );
+  for (const stretch of stretches) {
+    const quads = barrierFootprints([stretch[0], stretch[1]], thicknessM);
     if (quads.length === 0) continue;
 
-    const ground = groundAt(midpoint(a, b));
+    const { ground, topM } = heightsOf(stretch);
     for (const quad of quads) {
       meshes.push(
         extrudeBuilding([quad], {
           minHeightM: 0,
-          eaveHeightM: heightM,
-          totalHeightM: heightM,
+          eaveHeightM: topM,
+          totalHeightM: topM,
           // FLAT, ALWAYS. `roofShape` on a wall is not a tagging question — a
           // 0.5 m-wide quad has no roof form worth generating, and a gable on
           // it would be a ridge nobody mapped.
           roofShape: "flat",
-          // A NON-FINITE SAMPLE FALLS BACK TO ZERO rather than propagating.
-          // `NaN` vertices reach three.js, which draws nothing and reports no
-          // error — a wall that silently does not exist.
-          groundHeightM: Number.isFinite(ground) ? ground : 0,
+          groundHeightM: ground,
         }),
       );
     }
   }
 
   return meshes;
+}
+
+/** The basin of a fountain area; none when its rings enclose nothing. */
+function basinVolumes(
+  feature: OsmFeature,
+  lines: readonly (readonly LatLng[])[],
+  frame: EnuFrame,
+  groundAt: (position: LatLng) => number,
+): BarrierVolume[] {
+  const dimensions = resolveBarrier(feature.tags);
+  const basin = fountainBasin(
+    lines.map((line) => line.map((p) => frame.toEnu(p))),
+    dimensions,
+    (point) => finiteOrZero(groundAt(frame.toLatLng(point))),
+  );
+  if (basin === undefined) return [];
+  return [
+    { feature: featureKey(feature), heightM: dimensions.heightM, ...basin },
+  ];
 }
 
 /**
@@ -137,6 +245,7 @@ export function buildBarriers(
   // by their caller — so what is drawn and what is indexed open in the same
   // places.
   const gates = gateOpenings(all);
+  let mouths: TunnelEnd[] | undefined;
 
   for (const feature of all) {
     if (!isSolidBarrier(feature)) continue;
@@ -147,12 +256,20 @@ export function buildBarriers(
     const dimensions = resolveBarrier(feature.tags);
     const carried = options.heightFor?.(feature);
     const groundAt = carried ?? options.groundHeightM ?? (() => 0);
+    if (isFountainArea(feature)) {
+      volumes.push(...basinVolumes(feature, lines, frame, groundAt));
+      continue;
+    }
+    // On a bridge there is no slope beside the wall to hold.
+    const retains =
+      carried === undefined && isUntaggedRetainingWall(feature.tags);
     const meshes = lines.flatMap((line) =>
       extrudeLine(
         carried === undefined ? line : inShortPieces(line, frame),
         frame,
         dimensions,
         groundAt,
+        retains ? (mouths ??= tunnelEnds(all, frame)) : undefined,
       ),
     );
 

@@ -79,6 +79,9 @@ field by field.
   two planes disagree (`flat-frame.ts.md`). That much can be missing without
   being said: some centimetres over a few hundred metres, and up to 0.4 m
   between two promises that keep 3,000 m at 50 degrees.
+- **The safe upper limit for a pair is the sum of both `missingM`.** Each place
+  measures only to the border of its own region, so two that each miss 60 m can
+  together miss up to 120 m.
 - `missingM` of a promise covers half the distance to the border as well. It can
   say that metres are missing although the neighbour region has nothing near.
 - More often never removes: a higher share only adds candidates of that kind with

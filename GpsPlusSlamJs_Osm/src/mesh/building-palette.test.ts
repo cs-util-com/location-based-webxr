@@ -9,6 +9,7 @@ import {
   softenTagged,
   type PaletteColours,
 } from "./building-palette.js";
+import { houseColour } from "./house-colours.js";
 import { rgbToLab } from "./cielab.js";
 
 /**
@@ -417,5 +418,92 @@ describe("softened colour tags", () => {
     expect(of({ "building:material": "brick" }).wall).toBe(0x8f695e);
     expect(cream).toContain(of({}).wall);
     expect(of({}).roof).toBe(0xa05a3c);
+  });
+});
+
+describe("mapped colours as house colours", () => {
+  const paint = (
+    houseColours: boolean,
+    tags: Record<string, string>,
+    outline?: Record<string, string>,
+  ) =>
+    seededBuildingColours(tags, outline, "way/5", true, {
+      ...DEFAULT_PALETTE_COLOURS,
+      houseColours,
+    });
+
+  it("reaches walls and roofs, also through the outline", () => {
+    // Why: the switch is read in one place for four tags; a part that took its
+    // outline's raw red would stand beside calm walls.
+    const red = { "building:colour": "red", "roof:colour": "blue" };
+    expect(paint(false, red)).toEqual({ wall: 0xff0000, roof: 0x0000ff });
+    const calm = { wall: houseColour("red"), roof: houseColour("blue") };
+    expect(paint(true, red)).toEqual(calm);
+    expect(paint(true, { "building:part": "yes" }, red)).toEqual(calm);
+  });
+
+  it("leaves an untagged house in the scheme's own tones", () => {
+    // Why: the tones of the lists are muted already.
+    expect(paint(true, {})).toEqual(paint(false, {}));
+  });
+});
+
+describe("a mapped roof material under house colours", () => {
+  const roofOf = (
+    tags: Record<string, string>,
+    outline?: Record<string, string>,
+    houseColours = true,
+    key = "way/5",
+  ) =>
+    seededBuildingColours(tags, outline, key, true, {
+      ...DEFAULT_PALETTE_COLOURS,
+      houseColours,
+    });
+  const lab = (rgb: number) => rgbToLab(rgb);
+
+  it("decides the roof where no colour is mapped", () => {
+    // Why: 6 100 mapped tile roofs took a random tone, two in seven of them
+    // slate grey, and green copper roofs came out brown.
+    for (let i = 0; i < 40; i++) {
+      const at = (material: string) =>
+        lab(
+          roofOf({ "roof:material": material }, undefined, true, `way/${i}`)
+            .roof,
+        );
+      expect(at("roof_tiles").a).toBeGreaterThan(8);
+      expect(at("copper").a).toBeLessThan(-5);
+      expect(Math.hypot(at("slate").a, at("slate").b)).toBeLessThan(6);
+    }
+  });
+
+  it("takes the wall's colour for stone", () => {
+    // Why: a stone tower wore a ring of red tiles under its stone spire.
+    const { wall, roof } = roofOf({
+      "building:colour": "#726555",
+      "roof:material": "stone",
+    });
+    expect(roof).toBe(wall);
+  });
+
+  it("asks the part first, then its outline, and a colour before a material", () => {
+    // Why: a stone part of a building with a red roof is not red.
+    const red = { "roof:colour": "#8a4a3a" };
+    const stone = roofOf({ "roof:material": "stone" }, red);
+    expect(stone.roof).toBe(stone.wall);
+    expect(roofOf({}, { "roof:material": "stone" }).roof).toBe(roofOf({}).wall);
+    expect(roofOf({ ...red, "roof:material": "copper" }).roof).toBe(
+      roofOf(red).roof,
+    );
+  });
+
+  it("changes nothing for an unknown material or a scheme that does not ask", () => {
+    // Why: `roof:material` is free text, and the other apps' cities stay as
+    // they are.
+    const plain = roofOf({});
+    for (const material of ["constructor", "", "asbestos"])
+      expect(roofOf({ "roof:material": material })).toEqual(plain);
+    expect(roofOf({ "roof:material": "copper" }, undefined, false)).toEqual(
+      plain,
+    );
   });
 });

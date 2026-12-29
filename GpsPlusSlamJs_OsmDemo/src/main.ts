@@ -188,7 +188,12 @@ import {
 import { attachSheetDrag } from "./sheet-drag.js";
 import { EMPTY_CELL_MESH } from "./cell-mesh.js";
 import { createCellMeshCycle } from "./cell-mesh-cycle.js";
-import { heightfieldFrom, TERRAIN_EXTENT_M, type Heightfield } from "osm-h3";
+import {
+  heightfieldFrom,
+  TERRAIN_EXTENT_M,
+  type Heightfield,
+  type HeightfieldData,
+} from "osm-h3";
 import { savesData } from "./data-saver.js";
 import { createCityArrival } from "./city-arrival.js";
 import { createTerrainCycle } from "./terrain-cycle.js";
@@ -1682,7 +1687,10 @@ async function main(): Promise<void> {
       }),
     // THE BUILDS THE PAGE DRAWS, so the worker builds again what a reply
     // that never reached the page (an aborted pass) had brought.
-    drawn: () => drawnKeys(city),
+    drawn: () => ({
+      ...drawnKeys(city),
+      ...(heightsVersion === undefined ? {} : { heights: heightsVersion }),
+    }),
     // THE GROUND TINT ONLY WHERE A GROUND IS DRAWN: AR shows no ground plane,
     // so its passes skip the tint's rasterise, transfer and texture.
     groundTint: () => arSession === undefined,
@@ -1719,9 +1727,33 @@ async function main(): Promise<void> {
     roofsSwitch.meshDrawn(part.inventedRoofs);
     markingsSwitch.meshDrawn(part.markings);
   };
+  /**
+   * Puts the ground on these heights, and all that stands on it but the city:
+   * the caller draws that in the same turn, or one frame shows it floating.
+   */
+  const takeGround = (
+    field: HeightfieldData | undefined,
+    centreEnu: { readonly x: number; readonly y: number } | undefined,
+    version: number | undefined,
+  ): void => {
+    terrain = field && heightfieldFrom(field);
+    heightsVersion = version;
+    buildingView.setTerrain(terrain, centreEnu);
+    // The forests stand on the ground: each tile is re-heighted in turn.
+    forestLayer.terrainChanged();
+    // AND THE QUEST MARKS FOLLOW THE GROUND THEY MARK. Their height
+    // is measured from this field, so replacing it without re-deriving them
+    // is what left them ~100 m under the AR city. See `drawQuestBeacons`.
+    drawQuestBeacons();
+  };
   /** Takes a reply's city in, and tells everything that follows the city. */
   const takeCity = (update: CityUpdate): void => {
     city = applyCityUpdate(city, update);
+    const { heights } = update;
+    // The same ones can have come with the terrain's own reply meanwhile.
+    if (heights !== undefined && heights.version !== heightsVersion) {
+      takeGround(heights.field, heights.field.centreEnu, heights.version);
+    }
     // New features or a new window: the forest tiles that waited ask again,
     // also those of a cell whose buildings failed.
     if (update.part !== undefined || update.failed !== undefined) {
@@ -1826,13 +1858,14 @@ async function main(): Promise<void> {
       ),
     onBuilt: (reply) => {
       const before = city;
+      const groundBefore = terrain;
       takeCity(reply.city);
       // ONLY LOGGED AND NAMED IN THE STATUS LINE. Nobody asked for this cell
       // just now, so it raises no message, and no switch turns back for it.
       if (reply.city.failed !== undefined) {
         reportFailedBuild(failedBuildError(reply.city.failed));
       }
-      if (!sameDrawing(before, city)) redrawCity();
+      if (!sameDrawing(before, city) || terrain !== groundBefore) redrawCity();
       takeReport(reply);
       writeStatus();
     },
@@ -3279,6 +3312,8 @@ async function main(): Promise<void> {
    * be tiles requested for ground that has not moved.
    */
   let terrain: Heightfield | undefined;
+  /** Which heights those are, for the worker (`DrawnCityKeys.heights`). */
+  let heightsVersion: number | undefined;
   let terrainNote = "";
   // Which DEM composition sampled `terrain` — the worker's own `sourceId`,
   // applied atomically with the field so the AR readout can never label a
@@ -3397,9 +3432,9 @@ async function main(): Promise<void> {
       centreEnu,
       demSourceId: loadedSourceId,
       demStats: loadedStats,
+      heightsVersion: loadedVersion,
       meshOutdated,
     }) => {
-      terrain = field === undefined ? undefined : heightfieldFrom(field);
       terrainNote = note;
       demSourceId = loadedSourceId;
       demStats = loadedStats;
@@ -3407,17 +3442,11 @@ async function main(): Promise<void> {
       // undefined while the window still has a place — and the ground plane has
       // to follow it either way, or a walk during an outage takes the user off
       // the edge of a finite plane.
-      buildingView.setTerrain(terrain, centreEnu);
+      takeGround(field, centreEnu, loadedVersion);
       // THE PARTS ALREADY DRAWN FOLLOW IN THE SAME TURN: their heights are
       // measured from the old ground's reference, and one frame on the new
       // ground would show the city floating or sunk by the difference.
       redrawCity();
-      // The forests stand on the ground: each tile is re-heighted in turn.
-      forestLayer.terrainChanged();
-      // AND THE QUEST MARKS FOLLOW THE GROUND THEY MARK (DEC-M4). Their height
-      // is measured from this field, so replacing it without re-deriving them
-      // is what left them ~100 m under the AR city. See `drawQuestBeacons`.
-      drawQuestBeacons();
       // The elevation credits go into the map footer's Credits view, and only
       // while terrain is in use; why that placement suffices is in
       // `attribution-view.ts.md`.

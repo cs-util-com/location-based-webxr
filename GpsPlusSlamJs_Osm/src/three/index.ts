@@ -47,6 +47,7 @@ export {
   groundPaletteTexture,
   groundTintTexture,
 } from "./ground-tint.js";
+export { modelGeometry, modelMaterial } from "./model-geometry.js";
 export type { LookMix } from "./look-colours.js";
 export {
   applyLookColours,

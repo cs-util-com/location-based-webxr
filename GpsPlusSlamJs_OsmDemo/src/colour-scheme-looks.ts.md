@@ -86,6 +86,11 @@ library's `deriveFieldTones`, `deriveMeadowTones` and
 `deriveFieldBoundary`). Every other city field is today's by reference.
 The page opens in it, paired with the painted ground appearance.
 
+Mapped building colours are read as house colours (`houseColours`, the library's
+`house-colours.ts`): `blue` is a dusty tile blue, a loud number keeps its hue and
+loses what is loud in it. The other looks that honour the tags take them as
+written; AR draws today's look, so it does too.
+
 - **Exempt from the land-use chroma cap** the library holds its default scheme
   (Today) to:
   this look's land cover is meant to be read as colour.

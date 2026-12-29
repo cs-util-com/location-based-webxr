@@ -24,6 +24,13 @@ import type { PlanarPoint } from "../spatial/point-in-ring.js";
  */
 export const PART_COVERAGE_TO_HIDE_OUTLINE = 0.9;
 
+/**
+ * The share that is enough when the highest part ends at the outline's own
+ * tagged height, so the parts are the whole building; the sweep is in the
+ * sidecar.
+ */
+export const PART_COVERAGE_AT_FULL_HEIGHT = 0.7;
+
 /** One polygon: outer ring first, then holes. */
 export type PlanarPolygon = readonly (readonly PlanarPoint[])[];
 

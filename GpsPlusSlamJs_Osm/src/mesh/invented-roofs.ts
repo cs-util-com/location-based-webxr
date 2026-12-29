@@ -50,6 +50,7 @@ import {
   offsetRing,
   ROOFSCAPE_DEFAULTS,
   refusedHeightM,
+  roofFloorsRiseM,
   sharedWalls,
   simplifyRing,
 } from "./roofscape-rules.js";
@@ -292,6 +293,30 @@ function placedRing(ring: readonly EnuPoint[], place: PlanPlace): EnuPoint[] {
   }));
 }
 
+/**
+ * Whether the footprint is asked about a roof, and as what; `undefined` when it
+ * keeps the library's volume. A TALL HOUSE ON EVIDENCE ONLY: a block of five to
+ * nine floors is as often flat as not, so it takes a roof only where the mapped
+ * roofs say so, or its own tag.
+ */
+function askedHeight(
+  { key, tags, hasParts }: InventedFootprint,
+  priors: NeighbourhoodPriors,
+  params: RoofscapeParams,
+): "low" | "tall" | undefined {
+  const keptAbove = (heightLimitM: number) =>
+    keepReason(tags, { hasParts, belowSurface: false, heightLimitM });
+  const reason = keptAbove(params.heightLimitM);
+  if (reason === undefined) return "low";
+  if (reason !== "tall") return undefined;
+  // THE TAG IS EVIDENCE ENOUGH, however high the house.
+  if (roofFloorsRiseM(tags) !== undefined) return "tall";
+  return keptAbove(params.tallLimitM) === undefined &&
+    priors.roofsArePitched(key)
+    ? "tall"
+    : undefined;
+}
+
 function planOne(
   footprint: InventedFootprint,
   local: Local,
@@ -307,16 +332,14 @@ function planOne(
   const polygons = footprint.polygons.map((rings) =>
     rings.map((ring) => ring.map((p) => toLocal(p, local))),
   );
-  const reason = keepReason(tags, {
-    hasParts: footprint.hasParts,
-    belowSurface: false,
-    heightLimitM: params.heightLimitM,
-  });
-  if (reason !== undefined) return undefined;
+  const height = askedHeight(footprint, priors, params);
+  if (height === undefined) return undefined;
   const given = polygons[0] ?? [];
   const area = Math.abs(signedArea2(dropClosingPoint(given[0] ?? []))) / 2;
   if (!(area > 0)) return undefined;
-  const prior = priors.get(key);
+  const tall = height === "tall";
+  // The evidence has spoken for a tall one; its own 200 m may hold too little.
+  const prior = tall ? undefined : priors.get(key);
   const why = inventedRoofRefusal(tags, area, prior, params);
   if (why !== undefined) {
     return {
@@ -340,8 +363,8 @@ function roofFor(
   walls: SegmentGrid,
   run: PlanRun,
 ): InventedPlan | undefined {
-  const { params } = run;
   const { key, tags } = footprint;
+  const params = roofParams(tags, run.params);
   const rings = orientedRings(
     footprint.polygons[0] ?? [],
     params.simplifyToleranceM,
@@ -353,7 +376,10 @@ function roofFor(
     .near(placedRing(outer, place))
     .map((s) => ({ ...s, a: toLocal(s.a, local), b: toLocal(s.b, local) }));
   const shared = sharedWalls(outer, key, near, params);
-  const best = bestRoof(rings, shared, houseOf(tags, key, params), run);
+  const best = bestRoof(rings, shared, houseOf(tags, key, params), {
+    ...run,
+    params,
+  });
   const eave = inventedEaveHeightM(tags, area, key);
   if (best === undefined) {
     return { kind: "lid", why: "no sound roof", heightM: eave };
@@ -373,7 +399,24 @@ function roofFor(
   };
 }
 
-/** The seeded slope and gable wish of one house; a sacred building's are fixed. */
+/**
+ * The parameters for one roof: with a known height it rises to that and not to
+ * `maxRiseM`, at most half of a stated height.
+ */
+function roofParams(tags: OsmTags, params: RoofscapeParams): RoofscapeParams {
+  const known = roofFloorsRiseM(tags);
+  if (known === undefined) return params;
+  const stated = parseLengthMetres(tags["height"]) ?? 0;
+  return {
+    ...params,
+    maxRiseM: stated > 0 ? Math.min(known, stated / 2) : known,
+  };
+}
+
+/**
+ * The seeded slope and gable wish of one house; a sacred building's are fixed,
+ * and floors in the roof make it as steep as they need, up to a church's.
+ */
 function houseOf(
   tags: OsmTags,
   key: string,
@@ -383,8 +426,10 @@ function houseOf(
   return {
     wantsGable: mixedUnit(key, "roofscape-gable") < params.gableShare,
     tan:
-      params.tanMin +
-      mixedUnit(key, "roofscape-pitch") * (params.tanMax - params.tanMin),
+      roofFloorsRiseM(tags) === undefined
+        ? params.tanMin +
+          mixedUnit(key, "roofscape-pitch") * (params.tanMax - params.tanMin)
+        : params.sacredTan,
   };
 }
 
@@ -480,8 +525,9 @@ function bestRoof(
 /**
  * Which outer walls stand vertical, best first: the shared ones if a run
  * with them is sound (else none), and before them, if the house wants
- * gables and a run with them is sound too, the same plus the chosen gable
- * ends. Empty when no run at all is sound.
+ * gables, the same plus the chosen gable ends. Empty when no run at all is
+ * sound. WHETHER THE GABLED ONE IS SOUND `fitRoof` finds out: a run is dear,
+ * and nearly all are.
  */
 function verticalWalls(
   rings: Rings,
@@ -505,9 +551,7 @@ function verticalWalls(
   const ends = chooseGableEnds(wingEnds(roof), rings[0] ?? [], shared, params);
   if (ends.size === 0) return [plain];
   const withEnds = new Set([...zero, ...ends]);
-  return runSkeleton(rings, withEnds) === undefined
-    ? [plain]
-    : [{ zero: withEnds, style: "gable" }, plain];
+  return [{ zero: withEnds, style: "gable" }, plain];
 }
 
 /**

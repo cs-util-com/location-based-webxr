@@ -50,8 +50,11 @@ tag set of no known kind keeps the 2 m / 0.5 m constants.
 - `resolveBarrier(tags) => { heightM, thicknessM }` — tagged `height` and
   `width` win, else the kind's size, else 2 m and 0.5 m.
 - `barrierKind(tags) => BarrierKind | undefined` — `wall`, `city_wall`,
-  `retaining_wall`, `fence` or `hedge`; a city wall under either tag first.
+  `retaining_wall`, `fence`, `hedge` or `fountain`; a city wall under either tag first.
   Its colour is `barrierColour` in [`barrier-colours.ts`](./barrier-colours.ts.md).
+- `isFountainArea(feature) => boolean` - a fountain with a rim (see below).
+- `isUntaggedRetainingWall(tags) => boolean` - one whose drawn height the ground
+  decides ([`barrier-volumes.ts`](./barrier-volumes.ts.md)).
 - `barrierCentrelines(feature, gates) => readonly (readonly LatLng[])[]` — every
   lat/lng line the barrier runs along, **with mapped gates opened**. Empty when
   the geometry is unusable; a line of fewer than two nodes is dropped.
@@ -85,6 +88,10 @@ tag set of no known kind keeps the 2 m / 0.5 m constants.
     `DEFAULT_CITY_WALL_HEIGHT_M`, because it is a city wall whichever tag
     records it. Narrow on purpose: `historic=castle` stays out, since a castle
     outline is a building question and banding it would wall off the bailey.
+  - **Plus `amenity=fountain` on an area**: its rim, 0.6 m high and 0.4 m thick
+    whatever `height` and `width` say (those are the jet's and the basin's).
+    Not a `fountain=splash_pad`, which people walk across, nor an unclosed way.
+    [`fountain-basin.ts`](./fountain-basin.ts.md) draws it with its water.
   - Not solid: `gate`, `lift_gate`, `entrance`, `cycle_barrier` — **a gate is a
     hole in a wall.** Sealing them would close the very route the design's own
     test case depends on: the path that reaches the gate instead of going over
@@ -92,6 +99,9 @@ tag set of no known kind keeps the 2 m / 0.5 m constants.
   - Not solid: `kerb`, `bollard`, `block` — all inside `STEP_THRESHOLD_M`, so
     treating them as obstacles would contradict the column model rather than
     complement it.
+- **A wall below ground is never a barrier** (`isBelowSurface`: negative
+  `level` or `layer`, `location=underground`, `tunnel=yes`). Buried foundations
+  are neither drawn nor obstacles.
 - **A node is never a barrier.** It has no extent to obstruct, and
   `barrier=gate` on a node is the common tagging.
 - **An unknown value is passable.** Failing towards passable is the cheaper

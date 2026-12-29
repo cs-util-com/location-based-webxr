@@ -93,23 +93,16 @@ export { buildBuildings, solidBuildingFootprints } from "./buildings.js";
 export type { RoadColours, Rgb } from "./feature-colours.js";
 export {
   DEFAULT_ROAD_COLOURS,
-  DEFAULT_BUILDING_RGB,
   DEFAULT_ROAD_RGB,
   REFERENCE_GROUND_RGB,
-  allBuildingColours,
   allRoadColours,
-  buildingColour,
   channelDistance,
   luma,
   parseOsmColour,
   roadColour,
 } from "./feature-colours.js";
 
-export type {
-  BuildingColours,
-  BuildingPalette,
-  PaletteColours,
-} from "./building-palette.js";
+export type { BuildingColours, PaletteColours } from "./building-palette.js";
 export {
   DEFAULT_PALETTE_COLOURS,
   FLAT_ROOF_TONES,
@@ -314,6 +307,8 @@ export {
   GROUND_CLASS_NAMES,
   GROUND_TINT_PALETTE_LENGTH,
 } from "./ground-tint.js";
+export type { LevelWater } from "./level-water.js";
+export { createLevelWater, levelledByAmong } from "./level-water.js";
 export {
   deriveFieldBoundary,
   deriveFieldTones,

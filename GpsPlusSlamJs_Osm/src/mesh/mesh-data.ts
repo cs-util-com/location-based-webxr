@@ -116,7 +116,7 @@ export interface MeshData {
   readonly normals: Float32Array;
   readonly indices: Uint32Array;
   /**
-   * Per-vertex RGB in 0..1, or **`undefined` when nothing was painted**.
+   * Per-vertex sRGB codes in 0..1, or **`undefined` when nothing was painted**.
    *
    * OPTIONAL RATHER THAN ALWAYS PRESENT, and that is a cost decision rather
    * than a style one. Buildings, roads, plates and region slabs all build
@@ -125,11 +125,10 @@ export interface MeshData {
    * builds. Emitting an array here for them would be one more buffer the size
    * of `positions`, allocated and transferred per chunk, that nothing reads.
    *
-   * **The values MULTIPLY the material colour**, which is what three's
-   * `vertexColors` does. So white is the identity: an unpainted vertex in a
-   * partly-painted mesh renders as the model's own `colour`, unchanged. That is
-   * why partial painting is safe and why `paint` can be introduced one face at
-   * a time rather than all-or-nothing per model.
+   * **White means "not painted".** A renderer gives such a vertex the model's
+   * own `colour` and every other vertex its paint (`three/model-geometry.ts`).
+   * That is why partial painting is safe and why `paint` can be introduced one
+   * face at a time rather than all-or-nothing per model.
    */
   readonly colours?: Float32Array;
   /** Triangles emitted. Cheap for a consumer to budget against. */

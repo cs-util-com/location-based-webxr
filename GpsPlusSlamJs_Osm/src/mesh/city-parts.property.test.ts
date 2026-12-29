@@ -44,7 +44,8 @@ const ground = {
 /**
  * How far an earlier cell's missing surroundings reach into its box. An
  * invented height or roof reads the buildings within `priorRadiusM`, centre to
- * centre; the rest is for the buildings' own size.
+ * centre; the rest is for the buildings' own size. (A house above 14 m without
+ * a mapped roof looks up to `wideRadiusM` far; none is generated here.)
  */
 const PRIOR_REACH_M = ROOFSCAPE_DEFAULTS.priorRadiusM + 50;
 

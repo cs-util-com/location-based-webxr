@@ -170,6 +170,25 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     and so are hidden inside it** (68 of them the Tower Hotel's, whose 51 m
     outline is 80-90 % covered) and **12 share its roof height** (coplanar roofs,
     a z-fighting risk). The remainder polygon is the fix for both and is filed.
+  - **Less is enough where the parts are the whole building**: any part when the
+    outline says `building:part=no`, and 70 % when the highest part ends at the
+    outline's tagged height. Why the height alone does not do is in the sidecar
+    of `part-coverage.ts`.
+  - **`BuildingVolume.enclosingFeature`** names the outline that a building WITH parts
+    is nested in (a cathedral around its tower), so `buildCity` can ask it for a
+    colour. A nested house without parts has none: a kiosk in a station hall is a
+    building of its own.
+  - **A dome without `roof:height` or `roof:levels` is a half ball**: as high as the
+    radius of the circle with its footprint's area, under the same top, the walls
+    ending lower. At most half of a building that stands on the ground, and all of
+    a part that starts above it. 99 of 497 mapped domes in 22 city centres have no
+    height, 24 of them wider than 10 m (20 m wide on Munich's Theatine Church);
+    all of them got 5 m.
+  - **`building=roof` and `building=carport` stand on posts** (`open-roofs.ts`),
+    unless they have a `min_height` or no headroom.
+  - **A part tagged `wall=no` is a plate**: its roof surface from both sides, no
+    walls and no floor (the legs of a lattice tower are mapped so). On a whole
+    building the tag is ignored: there it is used for other things.
   - **`partCoverageToHideOutline`** varies the threshold for sweeps and the lab.
     Swept 0.5 / 0.7 / 0.8 / 0.9 / 0.95: outlines drawn with parts 20 / 23 / 29 /
     34 / 37, parts swallowed 20 / 21 / 26 / 96 / 101, coplanar roofs 8 / 9 / 10 /

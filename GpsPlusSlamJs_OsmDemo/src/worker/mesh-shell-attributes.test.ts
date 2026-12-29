@@ -21,7 +21,6 @@
 import { describe, expect, it } from "vitest";
 import {
   buildBuildings,
-  buildingColour,
   chunkMeshes,
   enuFrameAt,
   meshCentroidEnu,
@@ -76,14 +75,13 @@ function buildChunks(features: OsmFeature[]) {
   const volumes = buildBuildings(features, { frame });
   const drawn = volumes.map((volume) => ({
     mesh: volume.mesh,
-    tags: { building: "yes" },
   }));
   return chunkMeshes(
     drawn,
     (item) => item.mesh,
     (item) => meshCentroidEnu(item.mesh),
     undefined,
-    (item) => buildingColour(item.tags),
+    () => 0xc8ccd8,
     (item) => shellRandFor(item.mesh),
   );
 }

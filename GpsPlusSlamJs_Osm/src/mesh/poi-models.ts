@@ -307,6 +307,21 @@ function models(): PoiModel[] {
     return symbolModel(kind, colour, build);
   };
 
+  /** A symbol's shape at real-world height on the ground, without the column. */
+  const standing = (
+    kind: string,
+    colour: number,
+    symbols: ReadonlyMap<string, Parameters<typeof composed>[0]>,
+    heightM: number,
+  ): PoiModel => {
+    const build = symbols.get(kind);
+    if (build === undefined) {
+      throw new Error(`no ported symbol builds "${kind}"`);
+    }
+    const mesh = scaledToHeight(groundedMesh(composed(build)), heightM);
+    return { kind, colour, heightM: peakOf(mesh), mesh };
+  };
+
   /**
    * A FAMILY-L model whose geometry is ported, at the source's real-world size.
    *
@@ -512,8 +527,9 @@ function models(): PoiModel[] {
     // 46 — `historic=yes`, unspecified: a plain marker stone. Deliberately
     // featureless, because the tag itself says nothing more than "old".
     symbolFrom("historic=yes", STONE, A_SYMBOLS),
-    // 47 — a fountain: a basin with a central jet column.
-    symbolFrom("amenity=fountain", STONE, A_SYMBOLS),
+    // 47 — a fountain: a two-tier basin on the ground, 2.4 m across. A jet
+    // starts on the axis at `heightM`, the upper water surface.
+    standing("amenity=fountain", STONE, A_SYMBOLS, 1.16),
     // 48 — a parking entrance: a ramp mouth with a headroom bar.
     adopted(
       "amenity=parking_entrance",

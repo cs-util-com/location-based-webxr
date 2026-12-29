@@ -513,7 +513,8 @@ const PROTOTYPE_TONES = new Set([
 
 /**
  * The city fields the painted scheme may change; every other is today's. The
- * parcel tones, meadow tones and field boundary are ground-facing too.
+ * parcel tones, meadow tones and field boundary are ground-facing too; mapped
+ * building colours are read as house colours.
  */
 const PAINTED_CITY_FIELDS = [
   "ground",
@@ -521,6 +522,7 @@ const PAINTED_CITY_FIELDS = [
   "fieldTones",
   "meadowTones",
   "fieldBoundary",
+  "houseColours",
 ];
 
 describe("the painted scheme", () => {
@@ -534,8 +536,9 @@ describe("the painted scheme", () => {
     expect(() => validateColourScheme(painted)).not.toThrow();
   });
 
-  it("keeps today's city colours except the named ground-facing fields", () => {
-    // Why this test matters: the scheme recolours the ground only. A field
+  it("keeps today's city colours except the named fields", () => {
+    // Why this test matters: the scheme recolours the ground and calms the
+    // mapped building colours. A field
     // changed outside this list would repaint buildings, roads or trees
     // unnoticed, and the named list is the one place that says what may differ.
     const keys = new Set([

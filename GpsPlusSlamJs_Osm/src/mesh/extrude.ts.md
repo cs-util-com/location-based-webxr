@@ -13,7 +13,9 @@ Footprint plus heights to a triangle mesh: walls, roof, and optionally a floor.
 - `mergeMeshes(meshes): MeshData`
 - `interface ExtrudeOptions` — `minHeightM`, `eaveHeightM`, `totalHeightM`,
   `roofShape`, `roofDirectionDeg?`, `roofOrientation?` (passed to `buildRoof`
-  as `directionDeg` and `orientation`), `groundHeightM?`, `includeFloor?`
+  as `directionDeg` and `orientation`), `groundHeightM?`, `includeFloor?`,
+  `omitWalls?` (the roof's surface alone, from both sides, with no gables, walls
+  or floor: a part tagged `wall=no`)
 
 ## Invariants & assumptions
 

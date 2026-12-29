@@ -5,7 +5,6 @@ import { test } from "node:test";
 
 import {
   BUILDINGS,
-  PALETTES,
   allShots,
   fixtureUrl,
   parseParams,
@@ -51,27 +50,6 @@ test("every building has a fixture URL, and an unknown one throws", () => {
   assert.throws(() => fixtureUrl("nowhere"), TypeError);
 });
 
-// Why this test matters: the colour toggle is the only
-// place `palette: "class"` is used, the before-and-after of the seeded
-// palette; a link that dropped it, or an unknown value that reached
-// `buildCity` (which throws on it), would make the comparison silently
-// impossible.
-test("the colour toggle round-trips, defaults to the seeded palette", () => {
-  assert.equal(parseParams("").palette, "seeded");
-  assert.equal(parseParams("?palette=loud").palette, "seeded");
-  assert.equal(parseParams("?palette=class").palette, "class");
-  for (const palette of PALETTES) {
-    const state = parseParams(searchFor("cologne", "plate", palette));
-    assert.equal(state.palette, palette);
-    assert.equal(state.view, "plate");
-  }
-  // The default stays out of the link, so the old links are the new ones.
-  assert.equal(
-    searchFor("cologne", "plate", "seeded"),
-    searchFor("cologne", "plate"),
-  );
-});
-
 // Why this test matters: the roofs toggle is the before-and-after of the
 // library's invented roofs on one building at one camera. Invented roofs
 // are the library's default, so "on" stays out of the link; only roofs=off
@@ -82,11 +60,8 @@ test("the roofs toggle round-trips, defaults to invented roofs", () => {
   assert.equal(parseParams("?roofs=no").roofs, true);
   assert.doesNotMatch(searchFor("heidelberg", "spire"), /roofs=/);
   for (const roofs of [true, false]) {
-    for (const palette of PALETTES) {
-      const state = parseParams(searchFor("ulm", "street", palette, roofs));
-      assert.equal(state.roofs, roofs);
-      assert.equal(state.palette, palette);
-      assert.equal(state.view, "street");
-    }
+    const state = parseParams(searchFor("ulm", "street", roofs));
+    assert.equal(state.roofs, roofs);
+    assert.equal(state.view, "street");
   }
 });
