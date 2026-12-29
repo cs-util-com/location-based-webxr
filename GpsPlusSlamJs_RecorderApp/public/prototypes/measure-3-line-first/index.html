@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#ffd21f" />
+    <title>Measure: line first</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.185.1/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="overlay" data-screen="start">
+      <main id="start" data-no-tap>
+        <!-- The one idea of the page: three places, one spot. -->
+        <svg id="idea" viewBox="0 0 300 220" aria-hidden="true">
+          <path class="wall" d="M20 34h260" />
+          <g class="look" style="--i: 0">
+            <path d="M62 186 150 40" />
+            <rect x="52" y="180" width="20" height="32" rx="4" />
+          </g>
+          <g class="look" style="--i: 1">
+            <path d="M150 180V40" />
+            <rect x="140" y="180" width="20" height="32" rx="4" />
+          </g>
+          <g class="look" style="--i: 2">
+            <path d="M238 186 150 40" />
+            <rect x="228" y="180" width="20" height="32" rx="4" />
+          </g>
+          <circle class="spot" cx="150" cy="36" r="17" />
+          <circle class="spot-fill" cx="150" cy="36" r="13" />
+        </svg>
+        <h1>Aim at one spot from three places.</h1>
+        <p>Your phone works out where it is, then the lengths in between.</p>
+        <p id="start-problem" role="alert" hidden></p>
+        <button id="begin" class="main" disabled>One moment</button>
+        <button id="copy" class="quiet" hidden>Copy log</button>
+      </main>
+
+      <div id="hud">
+        <button id="leave" aria-label="Stop measuring" class="round">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+        <p id="room-help" hidden></p>
+
+        <div id="aim" aria-hidden="true">
+          <svg viewBox="0 0 120 120">
+            <circle class="track" cx="60" cy="60" r="34" />
+            <circle class="fill" cx="60" cy="60" r="34" pathLength="100" />
+            <path class="halo" d="M60 34v16M60 70v16M34 60h16M70 60h16" />
+            <path class="cross" d="M60 34v16M60 70v16M34 60h16M70 60h16" />
+            <circle class="dot" cx="60" cy="60" r="1.7" />
+          </svg>
+          <svg class="step" viewBox="0 0 60 40">
+            <path class="halo" d="m8 6 14 14L8 34M26 6l14 14-14 14" />
+            <path d="m8 6 14 14L8 34M26 6l14 14-14 14" />
+          </svg>
+        </div>
+        <div id="pointer" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 4 22 12 3 20l5-8z" />
+          </svg>
+        </div>
+
+        <div id="dock">
+          <section id="guide" data-no-tap>
+            <svg id="sketch" viewBox="0 0 92 92" aria-hidden="true"></svg>
+            <div class="words">
+              <p id="title" role="status"></p>
+              <p id="note"></p>
+              <div id="guide-buttons"></div>
+            </div>
+            <button id="undo" class="undo" data-action="undo">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 5 4 9l4 4M4 9h9a6 6 0 0 1 0 12H9" />
+              </svg>
+              Undo
+            </button>
+          </section>
+          <section id="card" data-no-tap role="dialog" hidden></section>
+          <div id="line">
+            <div id="tape-window"><div id="tape" data-no-tap></div></div>
+            <button id="case">
+              <span id="total"></span>
+              <span id="case-action"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,748 @@
+:root {
+  --yellow: #ffd21f;
+  --deep: #f2b705;
+  --ink: #14130f;
+  --good: #35d07f;
+  --weak: #ff8a1f;
+  --bad: #ff5340;
+  --paper: #fffbea;
+  --numerals:
+    'Roboto Condensed', 'sans-serif-condensed', 'Arial Narrow', system-ui,
+    sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ink);
+}
+[hidden] {
+  display: none !important;
+}
+/* The picture below takes every touch that no control wants. */
+#overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  color: #fff;
+  font:
+    16px/1.35 system-ui,
+    sans-serif;
+}
+#overlay :is(button, [data-no-tap]) {
+  pointer-events: auto;
+}
+[data-screen='start'] #hud,
+[data-screen='measure'] #start {
+  display: none;
+}
+p,
+h1,
+h2,
+dl,
+dd {
+  margin: 0;
+}
+button {
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  padding: 6px 16px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -5px;
+}
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------------------------------------ start screen */
+#start {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 14px;
+  padding: calc(40px + env(safe-area-inset-top)) 28px
+    calc(28px + env(safe-area-inset-bottom));
+  background:
+    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 60px) 0
+      0 / 100% 26px no-repeat,
+    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 12px) 0
+      0 / 100% 13px no-repeat,
+    var(--yellow);
+  color: var(--ink);
+}
+#start > * {
+  width: 100%;
+  max-width: 380px;
+  margin-inline: auto;
+}
+#start h1 {
+  font: 800 38px/1.04 var(--numerals);
+  letter-spacing: -0.01em;
+}
+#start p {
+  font-size: 18px;
+}
+#start-problem {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.6);
+}
+#start .main {
+  min-height: 64px;
+  margin-top: 14px;
+  background: var(--ink);
+  color: var(--yellow);
+  font-size: 20px;
+}
+#start .main:disabled {
+  opacity: 0.6;
+}
+#start .quiet {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#idea {
+  overflow: visible;
+}
+#idea .wall {
+  stroke-width: 5;
+}
+#idea .look {
+  animation: look 5s calc(var(--i) * 0.7s) infinite both;
+}
+#idea .look path {
+  stroke-dasharray: 5 7;
+}
+#idea rect {
+  fill: var(--ink);
+}
+#idea .spot {
+  fill: var(--yellow);
+  stroke-width: 4;
+}
+#idea .spot-fill {
+  fill: var(--ink);
+  stroke: none;
+  transform-origin: 150px 36px;
+  animation: fill-spot 5s infinite both;
+}
+@keyframes look {
+  0%,
+  100% {
+    opacity: 0.12;
+  }
+  8%,
+  78% {
+    opacity: 1;
+  }
+}
+@keyframes fill-spot {
+  0%,
+  100% {
+    scale: 0;
+  }
+  10%,
+  14% {
+    scale: 0.35;
+  }
+  24%,
+  28% {
+    scale: 0.65;
+  }
+  40%,
+  86% {
+    scale: 1;
+  }
+}
+
+/* --------------------------------------------------------------- crosshair */
+#aim {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  margin: -60px;
+}
+.has-card #aim {
+  display: none;
+}
+#aim > svg:first-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#aim .halo {
+  stroke: rgb(20 19 15 / 0.75);
+  stroke-width: 5.5;
+}
+#aim .cross {
+  stroke: #fff;
+  stroke-width: 2;
+}
+#aim .dot {
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+#aim .track {
+  stroke: rgb(20 19 15 / 0.5);
+  stroke-width: 7;
+}
+#aim[data-state='none'] .track {
+  stroke-width: 4;
+}
+#aim .fill {
+  stroke: var(--yellow);
+  stroke-width: 4.5;
+  stroke-linecap: butt;
+  stroke-dasharray: calc(var(--fill, 0) * 100) 200;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  transition: stroke-dasharray 0.35s ease-out;
+}
+#aim[data-state='weak'] .fill {
+  stroke: var(--weak);
+}
+#aim[data-state='good'] .fill {
+  stroke: var(--good);
+}
+#aim[data-state='conflict'] .fill {
+  stroke: var(--bad);
+}
+#aim[data-ready='true'] .track {
+  stroke: #fff;
+  animation: breathe 0.8s ease-in-out infinite alternate;
+}
+#aim.shot > svg:first-child {
+  animation: shot 0.28s ease-out;
+}
+#aim.done > svg:first-child {
+  animation: shot 0.5s ease-out;
+}
+#aim.no > svg:first-child {
+  animation: shake 0.35s;
+}
+#aim .step {
+  position: absolute;
+  top: 40px;
+  left: 122px;
+  width: 60px;
+  height: 40px;
+  stroke: var(--yellow);
+  stroke-width: 6;
+  opacity: 0;
+}
+#aim .step .halo {
+  stroke-width: 11;
+}
+#aim:is([data-step='right'], [data-step='left'], [data-step='side']) .step {
+  opacity: 1;
+  animation: nudge 1s ease-in-out infinite;
+}
+#aim[data-step='left'] .step {
+  left: -62px;
+  rotate: 180deg;
+}
+@keyframes breathe {
+  from {
+    opacity: 0.35;
+  }
+}
+@keyframes shot {
+  40% {
+    scale: 0.86;
+  }
+}
+@keyframes shake {
+  25%,
+  75% {
+    translate: -6px;
+  }
+  50% {
+    translate: 6px;
+  }
+}
+@keyframes nudge {
+  50% {
+    transform: translateX(9px);
+  }
+}
+#pointer {
+  z-index: 1;
+  position: absolute;
+  left: calc(50% - 22px);
+  top: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+}
+#pointer path {
+  fill: var(--yellow);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+/* --------------------------------------------------------------------- top */
+.round {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
+  width: 48px;
+  padding: 12px;
+  border-radius: 50%;
+  background: rgb(20 19 15 / 0.72);
+}
+.round svg {
+  display: block;
+}
+#room-help {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 72px;
+  max-width: calc(100% - 84px);
+  padding: 7px 14px;
+  border-radius: 14px;
+  background: rgb(20 19 15 / 0.72);
+  font-size: 15px;
+}
+
+/* -------------------------------------------------------------------- dock */
+#dock {
+  position: absolute;
+  left: env(safe-area-inset-left);
+  right: env(safe-area-inset-right);
+  bottom: calc(14px + env(safe-area-inset-bottom));
+}
+#guide {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  margin: 0 10px 12px;
+  padding: 10px 4px 10px 16px;
+  border-radius: 16px;
+  background: rgb(20 19 15 / 0.88);
+}
+.has-card #guide {
+  visibility: hidden;
+}
+#sketch {
+  flex: none;
+  width: 92px;
+  height: 92px;
+  margin: 0 0 0 -6px;
+  border-radius: 10px;
+  background: #2f2c22;
+}
+#sketch .look {
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+#sketch .now {
+  stroke: var(--yellow);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 4;
+}
+#sketch .walk {
+  stroke: var(--yellow);
+  stroke-width: 3;
+}
+#sketch .shot {
+  fill: #fff;
+  stroke: none;
+}
+#sketch .spot {
+  fill: #2f2c22;
+  stroke: #fff;
+}
+#sketch .next {
+  fill: #2f2c22;
+  stroke: var(--yellow);
+  stroke-dasharray: 3 4.3;
+}
+#sketch .you {
+  fill: var(--yellow);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+#sketch .ready {
+  stroke: #fff;
+  stroke-width: 3;
+}
+.words {
+  flex: 1;
+  min-width: 0;
+}
+#title {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+#note {
+  margin-top: 3px;
+  color: #d9d5c6;
+  font-size: 15px;
+}
+#note:empty {
+  display: none;
+}
+#guide.result #title {
+  color: var(--yellow);
+  font: 800 28px/1.1 var(--numerals);
+}
+#guide-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#guide-buttons button {
+  margin-top: 8px;
+  padding: 6px 14px;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.55);
+}
+#guide-buttons .main {
+  background: var(--yellow);
+  box-shadow: none;
+  color: var(--ink);
+}
+.undo {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: stretch;
+  justify-content: center;
+  width: 58px;
+  padding: 0;
+  font-size: 14px;
+}
+.undo svg {
+  width: 26px;
+}
+
+/* -------------------------------------------------------------------- tape */
+#line {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+}
+#tape-window {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 6px 0 6px 10px;
+}
+#tape {
+  flex: none;
+  display: flex;
+  height: 64px;
+  margin-left: auto;
+  border-left: 7px solid #b9bcc2;
+  border-radius: 4px 0 0 4px;
+  background:
+    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 50px) 0
+      0 / 100% 14px no-repeat,
+    repeating-linear-gradient(90deg, var(--ink) 0 1.5px, transparent 1.5px 10px)
+      0 0 / 100% 8px no-repeat,
+    linear-gradient(#ffdf52, var(--yellow) 40%, var(--deep));
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgb(20 19 15 / 0.45);
+}
+#tape button {
+  flex: none;
+  height: 100%;
+  border-radius: 0;
+  padding: 0;
+}
+#tape .bead {
+  position: relative;
+  width: 50px;
+}
+.bead span {
+  position: absolute;
+  left: 50%;
+  top: 37px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -18px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font: 800 18px/1 var(--numerals);
+}
+/* Point 1 stays in view: that is where an area closes. */
+#tape .bead.first {
+  position: sticky;
+  left: -10px;
+  z-index: 2;
+}
+#tape.scrolled .bead.first {
+  background: linear-gradient(#ffdf52, var(--yellow) 40%, var(--deep));
+  box-shadow: 5px 0 6px -2px rgb(20 19 15 / 0.55);
+}
+.bead.weak span {
+  background: var(--weak);
+  color: var(--ink);
+}
+.bead.open span {
+  --colour: #cfc7a4;
+  background: linear-gradient(
+    to top,
+    var(--colour) calc(var(--fill) * 100%),
+    #fff7d1 calc(var(--fill) * 100%)
+  );
+  color: var(--ink);
+}
+.bead[data-state='empty'] span {
+  border-style: dashed;
+}
+.bead[data-state='weak'] span {
+  --colour: var(--weak);
+}
+.bead[data-state='good'] span {
+  --colour: var(--good);
+}
+.bead[data-state='conflict'] span {
+  --colour: var(--bad);
+}
+.bead.new span {
+  animation: arrive 0.5s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+.bead.selected span,
+.bead.target span {
+  scale: 1.15;
+  background: #fff;
+  color: var(--ink);
+}
+#tape .bead.pulled {
+  z-index: 3;
+}
+.closable .bead.end {
+  touch-action: none;
+}
+.closable .bead.first span {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+@keyframes arrive {
+  from {
+    scale: 0.3;
+  }
+}
+.piece {
+  position: relative;
+  font: 800 21px/1 var(--numerals);
+  white-space: nowrap;
+}
+/* The thread the beads sit on. */
+.piece::before,
+.slack::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  top: 36px;
+  height: 3px;
+  background: var(--ink);
+}
+.piece span {
+  position: relative;
+  top: 5px;
+  padding: 4px 5px;
+  background: #ffd01d;
+}
+.piece.selected span {
+  border-radius: 6px;
+  padding: 6px;
+  background: #fff;
+}
+.slack {
+  position: relative;
+  width: 18px;
+}
+#case {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 96px;
+  height: 80px;
+  margin-right: 10px;
+  border: 3px solid var(--yellow);
+  border-radius: 18px 26px 10px 10px;
+  padding: 4px;
+  background: var(--ink);
+  line-height: 1;
+}
+#total {
+  color: var(--yellow);
+  font: 800 22px/1 var(--numerals);
+  white-space: nowrap;
+}
+#case:disabled {
+  cursor: default;
+}
+#case:disabled #case-action {
+  display: none;
+}
+
+/* -------------------------------------------------------------------- card */
+#card {
+  position: absolute;
+  bottom: 90px;
+  width: min(340px, calc(100vw - 20px));
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 6px 24px rgb(20 19 15 / 0.5);
+  transform-origin: var(--tip) 100%;
+  animation: grow 0.22s cubic-bezier(0.3, 1.3, 0.6, 1);
+}
+#card:not(.no-tip)::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--tip) - 11px);
+  bottom: -10px;
+  border: solid transparent;
+  border-width: 11px 11px 0;
+  border-top-color: var(--paper);
+}
+@keyframes grow {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+#card h2 {
+  font: 800 26px/1.1 var(--numerals);
+}
+#card p {
+  margin-top: 4px;
+}
+#card .buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+#card button {
+  padding: 6px 8px;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+#card .main {
+  background: var(--ink);
+  color: var(--yellow);
+}
+#card .wide {
+  grid-column: 1 / -1;
+}
+.side {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 10px;
+}
+.side svg {
+  flex: none;
+  width: 120px;
+}
+.side .length {
+  stroke-width: 4;
+}
+.side .help {
+  stroke: #8a7a33;
+  stroke-dasharray: 3 5;
+}
+.side circle {
+  fill: var(--ink);
+  stroke: none;
+}
+.side dt {
+  color: #5b5433;
+  font-size: 14px;
+}
+.side dd {
+  font: 800 21px/1.15 var(--numerals);
+}
+.side dd + dt {
+  margin-top: 8px;
+}
+.side small {
+  font: 500 14px/1 system-ui;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------- landscape */
+@media (orientation: landscape) and (max-height: 520px) {
+  #start {
+    display: grid;
+    grid-template-columns: minmax(200px, 300px) minmax(260px, 400px);
+    align-content: center;
+    justify-content: center;
+    column-gap: 40px;
+  }
+  #idea {
+    grid-row: 1 / span 5;
+    align-self: center;
+  }
+  #start > * {
+    margin-inline: 0;
+  }
+  #start .main {
+    margin-top: 0;
+  }
+  /* Beside the crosshair, not under it. */
+  #guide,
+  #card {
+    width: min(350px, calc(50vw - 72px));
+  }
+  #dock {
+    bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+}
+@media (min-width: 700px) and (min-height: 521px) {
+  #guide {
+    max-width: 480px;
+    margin-inline: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before {
+    animation-duration: 0.01s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
