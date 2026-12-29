@@ -1601,7 +1601,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u,
   else if (slot < 12u) { lr = au.lr2[slot - 8u]; }
   else { lr = au.lr3[slot - 12u]; }
   if (lr == 0.0) { return; }
-
+/*SHAPE*/
   var g = gradF[j];
   if (!(abs(g) < 1e18)) { g = 0.0; } // NaN/Inf guard
   // flg.x: regularizers act only on splats the last render touched (their
@@ -2147,8 +2147,37 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
 // Langevin noise, scales 3-5 for scaleReg, opacity 13 for opacityReg) with a
 // zero data gradient — keeps the MCMC death signal the compaction would
 // otherwise silence (rung 2: regVisOnly cost −0.02 / −0.15)
-export const makeAdamSrc = (mode = 'all') => {
-  let s = ADAM_SRC;
+// CHANGED: thin > 1 bounds a splat's longest axis at thin x its SHORTEST, inside
+// this pass: a disc seen from its edge otherwise draws a line. The lane of slot 3
+// steps all three sizes, then both ends give half of the excess (the nearest
+// allowed shape in log sizes); the lanes of 4 and 5 return. One lane has to own
+// the three, or it would read sizes another lane is writing.
+const thinStep = (thin, data) => /* wgsl */ `
+  if (slot >= 3u && slot <= 5u) {
+    if (slot != 3u) { return; }
+    let on = au.flg.x < 0.5 || gradF[(j / 16u) * 16u + 13u] != 0.0;
+    var l: vec3f;
+    for (var k = 0u; k < 3u; k++) {
+      let c = j + k;
+      var gs = ${data ? 'gradF[c]' : '0.0'};
+      if (!(abs(gs) < 1e18)) { gs = 0.0; }
+      if (au.reg.y > 0.0 && on) { gs += au.reg.y * exp(clamp(params[c], -20.0, 5.0)); }
+      let ms = au.hp.x * mBuf[c] + (1.0 - au.hp.x) * gs;
+      let vs = au.hp.y * vBuf[c] + (1.0 - au.hp.y) * gs * gs;
+      mBuf[c] = ms;
+      vBuf[c] = vs;
+      l[k] = clamp(params[c] - lr * ms * au.bc.x / (sqrt(vs * au.bc.y) + au.hp.z), au.cl.x, au.cl.y);
+    }
+    let hi = max(l.x, max(l.y, l.z));
+    let lo = min(l.x, min(l.y, l.z));
+    let over = 0.5 * max(0.0, hi - lo - ${Math.log(thin).toFixed(6)});
+    l = clamp(l, vec3f(lo + over), vec3f(hi - over));
+    params[j] = l.x; params[j + 1u] = l.y; params[j + 2u] = l.z;
+    return;
+  }
+`;
+export const makeAdamSrc = (mode = 'all', thin = 0) => {
+  let s = ADAM_SRC.replace('/*SHAPE*/', () => (thin > 1 ? thinStep(thin, mode !== 'invis') : ''));
   if (mode === 'all') return s;
   s = s.replace('@group(0) @binding(4) var<storage, read_write> vBuf: array<f32>;',
     '@group(0) @binding(4) var<storage, read_write> vBuf: array<f32>;\n@group(0) @binding(5) var<storage, read> proj: array<f32>;');

@@ -7,7 +7,7 @@
 
 import {
   STRIDE, TILE, ENTRIES_CAP, makeProjectSrc, makeRenderSrc, makeChainSrc,
-  SCAN_SRC, SCATTER_SRC, SORT_SRC, ADAM_SRC, SH_ADAM_SRC, BLIT_SRC, shRestCoefs,
+  SCAN_SRC, SCATTER_SRC, SORT_SRC, SH_ADAM_SRC, BLIT_SRC, shRestCoefs,
   VIS_COUNT_SRC, VIS_SCAN_SRC, VIS_SCATTER_SRC, makeAdamSrc, makeSHAdamSrc, makeShapeClampSrc,
   GATHER_SRC, REFINE_APPLY_SRC, REFINE_PATCH_SRC, SSIM_SRC, makeSsaaLossSrc,
 } from './shaders.js';
@@ -229,7 +229,7 @@ export class GSTrainer {
     this.pipeShape = this.opts.blobRatio > 1 ? d.createComputePipeline({ label: 'shape-clamp', layout: 'auto', compute: { module: mk(makeShapeClampSrc(this.opts.blobRatio), 'shape-clamp'), entryPoint: 'main' } }) : null;
     this.pipeAdam = d.createComputePipeline({
       label: 'adam', layout: 'auto',
-      compute: { module: mk(ADAM_SRC, 'adam'), entryPoint: 'main' },
+      compute: { module: mk(makeAdamSrc('all', this.opts.thinLimit), 'adam'), entryPoint: 'main' },
     });
     this._buildColourPipelines();
     if (this.shK) {
@@ -243,8 +243,8 @@ export class GSTrainer {
       this.pipeVisCount = cp('vis-count', VIS_COUNT_SRC);
       this.pipeVisScan = cp('vis-scan', VIS_SCAN_SRC);
       this.pipeVisScatter = cp('vis-scatter', VIS_SCATTER_SRC);
-      this.pipeAdamC = cp('adam-compact', makeAdamSrc('compact'));
-      this.pipeAdamI = cp('adam-invisible', makeAdamSrc('invis'));
+      this.pipeAdamC = cp('adam-compact', makeAdamSrc('compact', this.opts.thinLimit));
+      this.pipeAdamI = cp('adam-invisible', makeAdamSrc('invis', this.opts.thinLimit));
       if (this.shK) this.pipeSHAdamC = cp('sh-adam-compact', makeSHAdamSrc('compact'));
     }
     this.pipeGather = d.createComputePipeline({

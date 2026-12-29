@@ -27,6 +27,11 @@ compared with it; Prettier and ESLint leave them alone.
   width and height, from a buffer of their own, because both sizes together can
   exceed one binding (128 MiB on some devices). It is freed after the last such step.
   A pixel with a part outside the photo gets no loss.
+- **Bounded thinness** (`opts.thinLimit`, over 1): a splat's longest axis is at most
+  that many times its shortest. A flat disc seen from its edge draws a line, and those
+  lines were the needles in the picture. The bound sits in the step of the sizes
+  (`thinStep` in `shaders.js`): no new pass or buffer. Without the option the program
+  is the original's.
 - **`raiseShDegree(degree)`**: goes on with more colour terms. Values and both running
   averages are moved into wider rows by the card, one buffer after the other; the
   new terms start at 0, which is what they are in a run that has them from the start
@@ -52,6 +57,7 @@ compared with it; Prettier and ESLint leave them alone.
 
 ## Tests
 
-`live-photos.test.ts` (`halved`), `live-trainer.test.ts` (the options handed over). The
+`live-photos.test.ts` (`halved`), `live-trainer.test.ts` (the options handed over),
+`thin-limit.test.ts` (the bound is in every form of the pass, or in none). The
 trainer itself runs only on a graphics card: checked in the browser with a processor in
 its place, two rounds with the raise between them.

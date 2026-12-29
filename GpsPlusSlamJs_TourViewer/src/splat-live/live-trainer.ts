@@ -110,6 +110,9 @@ const FIRST_DEGREE = 2;
 const FULL_DEGREE = 3;
 /** Times the usual step size at the start of the first round and at its end. */
 const STEP_SIZES = { scale: [4, 1], turn: [4, 1], opacity: [2, 1] } as const;
+/** The most a splat's longest axis may be of its shortest. The discs start at
+ *  4; with 8 the lines in the picture came back. */
+const THIN_LIMIT = 5;
 /** So many of the photos trained on are scored after a round: all of them
  *  would take ten seconds on a phone, and the held-out ones decide. */
 const SCORED_PHOTOS = 24;
@@ -137,6 +140,7 @@ function trainerOptions(
     ...(switches.steps
       ? { stepSizes: { until: firstSteps, ...STEP_SIZES } }
       : {}),
+    ...(switches.round ? { thinLimit: THIN_LIMIT } : {}),
   };
 }
 
@@ -257,7 +261,7 @@ export function createLiveTrainer(
     const frame: Omit<FileFrame, "dilate"> = {
       f: cameras[0]?.f ?? 1,
       cameras: job.photos.map((p) => p.pose.position),
-      keepM: job.keepM,
+      keepM: setup.switches.far ? null : job.keepM,
       trained: job.trainPositions,
     };
     // The start splats are shown before the card is even asked.

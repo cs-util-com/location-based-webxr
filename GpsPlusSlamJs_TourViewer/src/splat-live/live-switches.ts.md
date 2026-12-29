@@ -6,7 +6,7 @@ The live page's switches, from its address, and their line in the log.
 
 ## Public API
 
-- `liveSwitches(search) -> LiveSwitches` - `discs`, `small`, `steps`, `early` are
+- `liveSwitches(search) -> LiveSwitches` - `discs`, `small`, `steps`, `round`, `far`, `early` are
   on unless given as exactly `0`; `fullColour` is on for exactly `colour=full`.
   Never throws.
 - `switchesText(switches, exact)` - the log's line.
