@@ -18,11 +18,11 @@ const percent = (s: LiveState): string =>
 
 /** The one short text beside the thin line. */
 export function mainLine(s: LiveState): string {
+  // First: a trainer that stops while AR starts or runs has the more to say.
+  if (s.phase === "failed") return s.failure ?? "Training stopped.";
   if (s.ar.status === "starting") return "Starting AR";
   if (s.ar.status === "done")
-    return (
-      s.failure ?? (s.ar.early ? "AR test ended early" : "AR test complete")
-    );
+    return s.ar.early ? "AR test ended early" : "AR test complete";
   switch (s.phase) {
     case "start":
       return "";
@@ -38,8 +38,6 @@ export function mainLine(s: LiveState): string {
       return s.lastWasWorse
         ? "This round made it no better, so the one before stays"
         : "Your splat is ready. It can get sharper still";
-    case "failed":
-      return s.failure ?? "Training stopped.";
   }
 }
 
