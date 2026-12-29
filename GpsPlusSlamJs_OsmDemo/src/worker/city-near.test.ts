@@ -28,7 +28,7 @@ const build = (features: readonly OsmFeature[], reach: number) => {
       east: high.lng,
     },
     scheme: "painted",
-    detail: cityDetailAtBoot("", { coarsePointer: false }),
+    detail: cityDetailAtBoot(""),
   });
 };
 

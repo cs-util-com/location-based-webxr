@@ -188,7 +188,6 @@ describe('createTwoMapSunShadow: when maps render', () => {
     shadow.update(input({ casterGeneration: 'build:2' }));
     expect(consume()).toEqual([true, true]);
   });
-});
 
   // Why this matters: a page opened at night had two casting lights and no
   // map at all, WebGL then refuses every draw of a lit material, and the
@@ -209,6 +208,7 @@ describe('createTwoMapSunShadow: when maps render', () => {
       expect(consume()).toEqual([true, two]);
     }
   });
+});
 
 describe('createTwoMapSunShadow: the sun ramp, the floor and the horizon', () => {
   it('requests no map below the floor, keeps the program key, and aims along the sun', () => {

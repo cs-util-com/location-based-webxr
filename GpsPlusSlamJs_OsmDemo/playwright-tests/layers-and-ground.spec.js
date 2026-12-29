@@ -788,6 +788,14 @@ test.describe("the layer toggles", () => {
     ).toBe(
       `date=x&forests=on&ground=cpu&world=off&cityShadows=off&scheme=${SUITE_SCHEME}`,
     );
+    // The shadows alone missing is enough to leave the early return.
+    expect(
+      withPinnedSunDate(
+        "/?date=x&forests=on&ground=cpu&world=on&scheme=night",
+      ).split("?")[1],
+    ).toBe(
+      "date=x&forests=on&ground=cpu&world=on&scheme=night&cityShadows=off",
+    );
     // A spec's own keys win.
     const own = new URLSearchParams(
       withPinnedSunDate("/?ground=none&scheme=night&world=on").split("?")[1],
