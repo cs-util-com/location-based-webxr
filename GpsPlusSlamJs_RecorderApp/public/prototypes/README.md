@@ -25,3 +25,8 @@ the chosen one and the others, as inspiration for later work.
   the loop closures appear as the walk passes them, ending in an overview;
   `screenshots/` holds its look at phone portrait, phone landscape and
   desktop sizes.
+- `measure-shared/` - no variant but the common base of the measuring
+  prototypes: rays along a crosshair meet in a point, points form lines and
+  areas. Real AR on a phone, a simulated room elsewhere. Its `index.html` is a
+  bare check page, `NOTES.md` its interface; its maths has tests
+  (`node --test` in the folder, no gate runs them).
