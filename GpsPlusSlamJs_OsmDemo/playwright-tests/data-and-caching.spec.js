@@ -663,11 +663,16 @@ test.describe("the neighbour ring", () => {
     const since = (await traffic()).slice(booted);
     expect(since.filter(isRingNotice).length).toBeGreaterThan(0);
     expect(since.filter(passAsked)).toEqual([]);
-    expect(since.filter(cellAsked)).toHaveLength(1);
-    const replies = since.filter(({ owed }) => owed !== undefined);
+    const questions = since.filter(cellAsked);
+    expect(questions).toHaveLength(1);
+    // BY ITS QUESTION: the answer to the boot's last one can come late.
+    const replies = since.filter(
+      ({ dir, id }) => dir === "in" && id === questions[0]?.id,
+    );
     expect(replies).toHaveLength(1);
     expect(replies[0]).toMatchObject({ owed: 0, details: true });
     expect(replies[0]?.part).toBeUndefined();
+    expect(replies[0]?.tint).toBeUndefined();
 
     const asked = counts.overpassQuery;
     await expect
