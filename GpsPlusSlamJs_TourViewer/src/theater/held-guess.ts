@@ -84,12 +84,23 @@ function piecesOf(ground: Ground): Piece[] {
   const pieces: Piece[] = [];
   for (let i = 0; i < w * h; i++) {
     if (isOpen[i] === 0) continue;
+    // Only its own cells are looked at: a painted picture has many sparks.
     const cells: Spot[] = [];
-    spread(ground, [i], (n) => isOpen[n] === 1).far.forEach((way, n) => {
-      if (way === Infinity) return;
-      isOpen[n] = 0;
-      cells.push([(n % w) + 0.5, Math.floor(n / w) + 0.5]);
-    });
+    const open = [i];
+    isOpen[i] = 0;
+    while (open.length > 0) {
+      const at = open.pop()!;
+      const [x, y] = [at % w, Math.floor(at / w)];
+      cells.push([x + 0.5, y + 0.5]);
+      for (let ny = Math.max(0, y - 1); ny <= Math.min(h - 1, y + 1); ny++) {
+        for (let nx = Math.max(0, x - 1); nx <= Math.min(w - 1, x + 1); nx++) {
+          const n = ny * w + nx;
+          if (isOpen[n] === 0) continue;
+          isOpen[n] = 0;
+          open.push(n);
+        }
+      }
+    }
     if (cells.length < PIECE.long * h) continue;
     const piece = pieceOf(cells);
     if (piece.long < PIECE.long * h) continue;

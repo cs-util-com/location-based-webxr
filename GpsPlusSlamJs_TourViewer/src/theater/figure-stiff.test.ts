@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 import { DRAWN_FIGURES } from "../checks/theater-skeleton/drawn-figures";
 import { guardSkeleton, mageSkeleton } from "../test-support/set-skeletons";
 import { cutTo, pixelsOfDrawn } from "../test-support/shape-pixels";
-import { bendFigure, isAwayAt, strainOf } from "./figure-bend";
+import { AT_REST, bendFigure, isAwayAt, strainOf } from "./figure-bend";
 import { groundOf } from "./figure-ground";
 import { createFigurePlayer, limitsOf, STRENGTH } from "./figure-player";
 import { POSES } from "./figure-poses";
@@ -96,6 +96,26 @@ it("stands on its feet and not on its staff", () => {
   for (const { corners } of soles) expect(x[corners[0]]).toBeLessThan(0.2);
 });
 
+// The thing pulls softly at the shoe beside it, and that shoe still stands: if
+// only the other one counted, the figure would sink when that one is lifted.
+it("stands on a foot that the tip of a held thing is beside", () => {
+  const { pixels, layout, sure } = drawn("arms-apart");
+  const guess = guessSkeleton(pixels, layout, sure);
+  const [fx, fy] = guess.points.footL;
+  const blade = stickOf(guess.points.handL, [fx + 0.05, fy - 0.02]);
+  const skin = createSkin(groundOf(pixels), withHeld(guess, "L", blade));
+  const at = new Float32Array(2 * skin.count);
+  const lift = { legR: 0.05, legL: 0 };
+  bendFigure(skin, { ...AT_REST, lift }, at);
+  let lowest = Infinity;
+  for (let i = 0; i < skin.count; i++) {
+    const isInPicture = skin.y[i]! >= 0;
+    if (skin.x[i]! > 0 && isInPicture)
+      lowest = Math.min(lowest, at[2 * i + 1]!);
+  }
+  expect(Math.abs(lowest)).toBeLessThan(0.015);
+});
+
 it("keeps a hat, a face and a long beard in shape in every movement", () => {
   const skeleton = mageSkeleton();
   const skin = createSkin(groundOf(drawn("mage").pixels), skeleton);
@@ -120,8 +140,8 @@ it("keeps a hat, a face and a long beard in shape in every movement", () => {
     most = Math.max(most, strain.most);
     least = Math.min(least, strain.least);
   });
-  // With a face that slid as far as in the theater, and a seam that reached up
-  // into it, these were 1.84 and 0.27.
+  // A face that slides as far as in the theater, under a seam that reaches up
+  // into it, comes to 1.84 and 0.27.
   expect(most).toBeLessThan(1.4);
   expect(least).toBeGreaterThan(0.5);
 });
