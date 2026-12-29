@@ -3540,6 +3540,9 @@ export class BuildingView {
     // use-after-free three does not report: it silently stops drawing the
     // materials that sample it.
     this.nightBase?.dispose();
+    this.nightStreets?.dispose();
+    // The globe's land read its map too; `world.release()` above ended that.
+    this.surroundings?.dispose();
     this.atmosphere.dispose();
     this.perfStats?.dispose();
     this.perfStats = undefined;

@@ -195,7 +195,8 @@ map scored.
 - **`clearScene()` clears AND repaints**, with a requested frame. The view
   renders on demand, so a clear without a repaint would leave the last frame in the drawing buffer with
   nothing to ever overwrite it — the pane would keep showing buildings that are
-  no longer anywhere in the app's state.
+  no longer anywhere in the app's state. The lamps, the haze and the far town go
+  with the city; the lamps also with the `roads` layer, along which they stand.
 - **`resize()` repaints too, and sets the new size only in the frame that
   draws it.** `setSize` reallocates the drawing buffer, which CLEARS it, so a
   size set at once leaves the pane blank until the next drawn frame: a second
@@ -588,7 +589,7 @@ the page makes for a link that asks: the view patches its ground with the first
 and gives it the camera's height each frame, and hands the second the drawn city
 and the sun's height. The third gets the sun's and the camera's height and every
 new lit material before the haze does, and both lights are off between `suspend()` and
-`resume()`. `hazeAlongView` builds
+`resume()`. `dispose()` frees all three, once the globe is gone. `hazeAlongView` builds
 the rig's haze able to take the mean air density along the line of sight
 (`AtmosphereRigOptions.hazeAlongView`), switched off in the view's own
 frames; the world view switches it on for the frames under the globe's
