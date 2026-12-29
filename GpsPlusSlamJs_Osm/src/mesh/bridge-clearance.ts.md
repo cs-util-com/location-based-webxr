@@ -51,7 +51,7 @@ York, Paris, Bern, Los Angeles, Zürich), 1,437 crossings:
 
 ```ts
 const needs = clearancesOf(decks, streets, { frame, groundHeightM });
-const { leastAt } = rampsAt(joints, ways, isDeck, ground, needs);
+const { leastAt } = rampsAt(joints, ways, isDeck, ground, needs, []);
 ```
 
 ## Tests
