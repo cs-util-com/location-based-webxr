@@ -1367,6 +1367,21 @@ describe('flat rays', () => {
     }
   );
 
+  // WHY: a placement that is the same in every pixel can draw the far deck as
+  // terraces, which are smooth along a row and jump from row to row, so the
+  // test above cannot see them. The bound sits between the values MEASURED over
+  // these views: at most 0.084, and 0.239 from 2000 m without the added steps.
+  // 32 steps give 0.087 at most, and 8 steps with a shift per pixel 0.114.
+  it.each(VIEWS)(
+    'draws no terraces from $y m at cover $cover',
+    ({ y, el0, cover }) => {
+      const columns = (alpha: number[][]) =>
+        alpha[0]!.map((_, col) => alpha.map((row) => row[col]!));
+      const now = roughness(columns(patch(y, el0, cover, 8)));
+      expect(now).toBeLessThan(0.1);
+    }
+  );
+
   // WHY: with 8 steps the edges of far clouds seen from inside the
   // layer come out as flat tongues; the added steps are what removes them.
   it('is nearer to the fine march than 8 steps alone, from inside the layer', () => {

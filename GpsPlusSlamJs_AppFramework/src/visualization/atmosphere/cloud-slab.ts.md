@@ -292,10 +292,12 @@ m.opacity; // the column's opacity straight up
   fade removed fails the early-exit case).
 - `cloud-slab.test.ts` also: flat rays, on numbers: neighbouring pixels at the
   shader's own shift (read from its text) differ no more than those of 32
-  steps, and the added steps bring the edges nearer to the fine march.
+  steps, the rows show no terraces, and the added steps bring the edges
+  nearer to the fine march.
 - `cloud-slab.property.test.ts`: every point the interval allows lies in
   the slab and in the far fade, for any camera and direction; the nodes
-  tile any interval for any jitter and share.
+  tile any interval for any jitter, share and step count, and are never more
+  than the shader's loop visits.
 - `cloud-slab.test.ts` also covers the shader's text (the shared chunks,
   every constant, explicit-level reads and no LUT reads inside the loop,
   the ray from `gl_FragCoord`, the node loop, the secant step and the
