@@ -538,10 +538,10 @@ describe.each(PAGES)("what the %s page says and cleans up", (_n, open) => {
     await first.edit("a", "pin a");
     await first.edit("b", "The bridge");
     first.close();
-    for (let i = 0; i < 2; i += 1) {
+    for (const answer of ["decline", "discard"] as const) {
       const older = await open(browser, { saved: await saved(olderTour()) });
       expect(older.offer()).toContain("1 change");
-      await older.decline();
+      await older[answer]();
       older.close();
     }
     const next = await open(browser, { saved: newer });
