@@ -773,6 +773,14 @@ export function cleanName(text: string): string | null {
   return [...line].slice(0, LONGEST_NAME).join("").trim() || null;
 }
 
+/** The colon, and what counts as one when names are compared. */
+const COLONS = /[:\uFF1A\uFE13\uFE55]/g;
+
+/** `text` as the name of somebody who plays: without a colon, since the text
+ *  of a play has one between a name and what is said. */
+export const cleanActorName = (text: string): string | null =>
+  cleanName(text.slice(0, LOOKED_AT).replace(COLONS, " "));
+
 /** What a scene says of itself; `leftOut` hears of what is not usable. */
 function headIn(
   { name = null, importedFrom = null }: Readonly<Record<string, unknown>>,
@@ -1404,7 +1412,7 @@ function comingIn(s: Doc, cast: readonly Coming[]): RemovedActor[] | null {
   const coming = cast.flatMap(({ actorId, name, libraryId }) => {
     const out = removed.find((one) => one.actorId === actorId);
     if (out !== undefined) return [out];
-    const clean = cleanName(name);
+    const clean = cleanActorName(name);
     const isThere = !isOwnId(libraryId) && libraryId !== "";
     const isNew = isId(actorId) && !hasActor(scene, actorId);
     if (!isNew || clean === null || !isThere) return [];
@@ -1794,7 +1802,7 @@ const theaterDocumentSlice = createSlice({
         payload: { actorId, name, ...looks },
       }: PayloadAction<Pick<TheaterActor, "actorId" | "name"> & Looks>,
     ) {
-      const clean = cleanName(name);
+      const clean = cleanActorName(name);
       if (!isId(actorId) || isKnownActor(s.scene, actorId)) return;
       if (clean === null || fullOf(s) === "actors") return;
       const libraryId = takeLooks(s, looks);
@@ -1827,7 +1835,7 @@ const theaterDocumentSlice = createSlice({
         Pick<TheaterActor, "actorId" | "name"> & { readonly goesOn?: true }
       >,
     ) {
-      const name = cleanName(text);
+      const name = cleanActorName(text);
       if (name === null) return;
       const last = s.past.at(-1);
       if (goesOn && last?.kind === "rename" && last.actorId === actorId) {

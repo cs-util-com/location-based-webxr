@@ -53,6 +53,13 @@ export function nameOf(name: SpotName | LimbName): string {
   }
   return `${own} ${PARTS[part]![0]}`;
 }
+/** The same for a screen reader, which cannot tell the hands apart by their
+ *  colours. */
+export function spokenNameOf(name: SpotName): string {
+  const held = /^(?:end|tip|side)([RL])$/.exec(name);
+  if (held === null) return nameOf(name);
+  return `${nameOf(name)}, ${held[1] === "R" ? "right" : "left"} hand`;
+}
 const useOf = (name: SpotName): string => PARTS[name.replace(/[RL]$/, "")]![1];
 
 /** `holds`: whether the hand of the arm holds something stiff. */

@@ -4,9 +4,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { madeSkeleton } from "../../test-support/made-skeleton";
-import { LIMBS, POINTS } from "../../theater/skeleton";
+import { HELD_POINTS, LIMBS, POINTS } from "../../theater/skeleton";
 import type { Effects, Selected } from "./skeleton-slice";
-import { nameOf, panelOf } from "./skeleton-words";
+import { nameOf, panelOf, spokenNameOf } from "./skeleton-words";
 
 const effects = (swings: boolean, front: boolean): Effects =>
   Object.fromEntries(
@@ -25,6 +25,12 @@ describe("what is said of a point", () => {
       expect(text).toMatch(/^[A-Z].*\.$/);
       expect(text).not.toContain("guess");
     }
+  });
+
+  it("is read out as another one for each point", () => {
+    const all = [...POINTS, ...HELD_POINTS];
+    expect(new Set(all.map(spokenNameOf)).size).toBe(all.length);
+    expect(spokenNameOf("tipL")).toBe("Held: tip, left hand");
   });
 
   it("says when it is only a guess", () => {
