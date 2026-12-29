@@ -79,6 +79,11 @@ export default defineConfig({
         splatView: fileURLToPath(
           new URL("splat/view/index.html", import.meta.url),
         ),
+        // The live splat page (`splat/live/index.html.md`): one 3D view that
+        // gets sharper while it trains, a test version linked from nothing.
+        splatLive: fileURLToPath(
+          new URL("splat/live/index.html", import.meta.url),
+        ),
         // The prototype-parity views without an AR session, one per
         // `?view=` (`check.html.md`), linked from nothing.
         check: fileURLToPath(new URL("check.html", import.meta.url)),

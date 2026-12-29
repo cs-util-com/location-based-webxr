@@ -1,0 +1,85 @@
+/* The live splat page (live-page.ts), on top of the splat viewer's look. */
+
+/* A picture taller than the panel stays free above it. */
+#live {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 6px;
+  width: min(420px, calc(100% - 2 * var(--side)));
+  padding: 14px 18px 16px;
+  translate: -50% 0;
+  border-radius: 18px;
+  background: var(--panel);
+  text-align: center;
+  text-wrap: balance;
+}
+#live p:empty {
+  display: none;
+}
+#live[data-phase="failed"] .live-line,
+#live[data-phase="rest"] .live-line {
+  display: none;
+}
+.live-line {
+  overflow: hidden;
+  height: 3px;
+  margin-bottom: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.live-line span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+#live p[role="status"] {
+  font-variant-numeric: tabular-nums;
+}
+/* Whoever goes through a wall sees nothing that would lead back. */
+#home {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: env(safe-area-inset-left);
+  padding: 0 16px;
+  font-size: 13px;
+  opacity: 0.65;
+  text-shadow:
+    0 0 6px var(--paper),
+    0 0 2px var(--paper);
+}
+#home:hover,
+#home:focus-visible {
+  opacity: 1;
+}
+#viewer-root:not([data-phase="view"]) #home {
+  display: none;
+}
+.live-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+.live-actions .main {
+  flex: 2;
+}
+.live-save {
+  flex: 1;
+  min-height: 56px;
+  padding: 0 20px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  font-weight: 700;
+}
+.live-save:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+#open [data-ref="body"] {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}

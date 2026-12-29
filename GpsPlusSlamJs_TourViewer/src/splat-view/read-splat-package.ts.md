@@ -19,6 +19,8 @@ splats, bounds, solid }` (the PLY byte for byte, its splat count, its box by
   package that was never packed: the page that trained the stretches has them
   as Blobs already, and a zip of them would hold a walk of 300 MB twice. The
   manifest is checked as a file's is.
+- `splatOf(ply) -> StretchRead` of kind `read` - one PLY on its own, as the live
+  page gets it from its trainer. Throws for one that holds no splat to draw.
 - `StretchSplat` - what `readStretch` read, which `splat-layer.ts` draws.
 - `manifest.version` is the file's own, 0 or 1. `manifest.line` is the
   walked line, or null: for a version 0 file, which has none; for a file

@@ -59,6 +59,19 @@ const splatOf = (
 
 const round1 = (x: number): number => Math.round(x * 10) / 10;
 
+/** What the manifest says of the whole walk. */
+export const walkNumbers = (census: {
+  readonly frames: number;
+  readonly pathM: number;
+  readonly frameWidth: number;
+  readonly frameHeight: number;
+}): NonNullable<PackageManifest["walk"]> => ({
+  photos: census.frames,
+  lengthM: round1(census.pathM),
+  photoWidth: census.frameWidth,
+  photoHeight: census.frameHeight,
+});
+
 type VersionOf = (w: WindowState) => VersionName;
 
 function packageManifest(
@@ -79,15 +92,7 @@ function packageManifest(
     ...(placeholder
       ? { note: "A placeholder from a practice run: it holds no splat." }
       : {}),
-    walk:
-      census === null
-        ? null
-        : {
-            photos: census.frames,
-            lengthM: round1(census.pathM),
-            photoWidth: census.frameWidth,
-            photoHeight: census.frameHeight,
-          },
+    walk: census === null ? null : walkNumbers(census),
     line: state.recording?.line ?? null,
     stretches: windows.map((w) => {
       const version = versionOf(w);
@@ -158,27 +163,37 @@ export function partsToLookAt(
   };
 }
 
-export function buildPackage(
-  state: TrainerPageState,
-  splats: SplatTables,
-  logText?: string,
+/** The package's zip: the manifest, the run's log where there is one, and
+ *  `splats` by their stretches' numbers. */
+export function packSplats(
+  manifest: PackageManifest,
+  splats: ReadonlyMap<number, Blob>,
+  logText = "",
 ): Promise<Blob> {
   const entries: ZipEntryInput[] = [
     {
       path: PACKAGE_MANIFEST,
       // Not indented: that would put every number of the line on a line of
       // its own.
-      data: `${JSON.stringify(packageManifest(state, splats))}\n`,
+      data: `${JSON.stringify(manifest)}\n`,
     },
   ];
-  if (logText !== undefined && logText !== "") {
-    entries.push({ path: "run-log.txt", data: logText });
-  }
-  for (const w of windowsInFile(state)) {
-    const ply = splatOf(splats, w);
-    if (ply !== undefined) {
-      entries.push({ path: stretchPath(stretchNo(w)), data: ply });
-    }
+  if (logText !== "") entries.push({ path: "run-log.txt", data: logText });
+  for (const [number, ply] of splats) {
+    entries.push({ path: stretchPath(number), data: ply });
   }
   return packFilesAsZip(entries);
+}
+
+export function buildPackage(
+  state: TrainerPageState,
+  splats: SplatTables,
+  logText?: string,
+): Promise<Blob> {
+  const held = new Map<number, Blob>();
+  for (const w of windowsInFile(state)) {
+    const ply = splatOf(splats, w);
+    if (ply !== undefined) held.set(stretchNo(w), ply);
+  }
+  return packSplats(packageManifest(state, splats), held, logText);
 }

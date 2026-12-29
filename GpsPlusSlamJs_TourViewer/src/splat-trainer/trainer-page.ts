@@ -46,6 +46,7 @@ import {
   wouldBeLost,
   windowsInFile,
 } from "./trainer-page-slice.js";
+import { refusalWords } from "./refusal-words.js";
 import { type WalkPicture, walkPicture } from "./walk-picture.js";
 import {
   barTexts,
@@ -233,42 +234,11 @@ interface Refusal {
 function refusalOf(s: TrainerPageState): Refusal | null {
   const r = s.refusal;
   if (r === null) return null;
-  if (r.kind === "no-webgpu") {
-    return {
-      art: "monitor",
-      head: "This browser cannot make splats",
-      body: [
-        "Making a splat uses the graphics card through a feature called WebGPU. This browser does not offer it, or it is switched off.",
-        "Update this browser, or open the page in a current Chrome or Edge, here or on another device. Your recording stays where it is.",
-      ],
-      action: "copy",
-    };
-  }
-  if (r.kind === "no-adapter") {
-    return {
-      art: "monitor",
-      head: "This page gets no graphics card",
-      body: [
-        `Making a splat needs the graphics card. This browser knows how to use one, but gives this page none. ${r.reason ?? ""}`.trim(),
-        "Restart or update the browser, or open the page in another browser or on another device. Your recording stays where it is.",
-      ],
-      action: "copy",
-    };
-  }
-  const reason = r.reason ?? "The file could not be read as a recording.";
-  const noDepth = r.code === "no-depth";
+  const file = r.kind === "recording";
   return {
-    art: "file",
-    head: noDepth
-      ? "This recording has no depth"
-      : "This recording cannot be used",
-    body: [
-      reason,
-      noDepth
-        ? "Record the place again on a phone that records depth."
-        : "Record the place again with the current recorder app.",
-    ],
-    action: "again",
+    ...refusalWords(r),
+    art: file ? "file" : "monitor",
+    action: file ? "again" : "copy",
   };
 }
 

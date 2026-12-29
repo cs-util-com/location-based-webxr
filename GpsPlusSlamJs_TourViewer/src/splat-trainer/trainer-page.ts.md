@@ -27,6 +27,8 @@ dialog is open.
     log the save dialog also says that the file holds it and describes the
     device.
 
+The words of a refusal are in `refusal-words.ts`.
+
 ## States it shows
 
 - **Start and reading:** choose or drop, with a link to the Recorder app; a

@@ -373,7 +373,9 @@ const solidOf = ({ count, positions, opacities }: PlyView): Vector3[] => {
 };
 
 /** The splat in `ply`. Throws for one that is not what the format says. */
-function splatOf(ply: ArrayBuffer): StretchRead {
+export function splatOf(ply: ArrayBuffer): StretchSplat & {
+  readonly kind: "read";
+} {
   const view = readPly(ply);
   const bounds = splatBounds(view.positions);
   if (bounds === null || !holdsSplats(view)) {
