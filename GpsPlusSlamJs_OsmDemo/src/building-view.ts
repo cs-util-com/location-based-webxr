@@ -439,6 +439,9 @@ export interface CameraView {
   readonly distanceM: number;
 }
 
+/** A draw of no city, for whatever follows the drawn one. */
+const NO_CITY: PlacedCity = { parts: [] };
+
 export class BuildingView {
   private readonly renderer: THREE.WebGLRenderer;
   /**
@@ -2635,7 +2638,11 @@ export class BuildingView {
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
     const stats = this.cityLook.draw(city, layers, context);
-    this.nightStreets?.setCity(city, this.group);
+    // The lamps stand along the roads, so they go with that layer.
+    this.nightStreets?.setCity(
+      layers?.roads === false ? NO_CITY : city,
+      this.group,
+    );
     if (city.parts.length > 0) this.firstDraw.arrived("city");
     if (stats.volumes > 0 && this.loadMarks.firstBuildingAtMs === undefined) {
       this.loadCostDue.building = true;
@@ -2726,7 +2733,10 @@ export class BuildingView {
     // A DRAW OF NO CITY, not `cityLook.clear()`: the city comes back after the
     // last layer was switched off or the place changed, and the draw keeps
     // what it needs to come back without linking its shader programs again.
-    this.cityLook.draw({ parts: [] }, undefined, undefined);
+    this.cityLook.draw(NO_CITY, undefined, undefined);
+    // What was drawn for that city beside it.
+    this.nightStreets?.setCity(NO_CITY, this.group);
+    this.surroundings?.clear();
     // That is the city alone, and the underground lines are added
     // straight to the scene — so a failed refresh left them on screen,
     // describing a scored working set that no longer exists. Cleared HERE

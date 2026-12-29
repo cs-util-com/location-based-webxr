@@ -147,6 +147,8 @@ export interface CitySurroundings {
   readonly globe: HazeGroundLayer;
   /** The city as it is drawn, in the scene's frame. */
   setCity(city: PlacedCity, frame: EnuFrame): void;
+  /** No city is drawn any more: both are off until the next one. */
+  clear(): void;
   follow(frame: SurroundingsFrame): void;
   /**
    * The globe's side for this frame: its light over the city's in two parts,
@@ -262,6 +264,10 @@ export function createCitySurroundings(
         texels[i] = THREE.DataUtils.toHalfFloat(value);
       });
       map.needsUpdate = true;
+    },
+    clear() {
+      drawn = [];
+      hasCity = false;
     },
     follow({ heightM, neutral }) {
       const seen = hasCity ? surroundingsShareAt(heightM) : 0;

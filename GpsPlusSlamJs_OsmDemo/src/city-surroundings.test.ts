@@ -89,6 +89,26 @@ describe("createCitySurroundings", () => {
     made.dispose();
   });
 
+  // WHY: after a failed refresh, or with every layer off, no city stands there.
+  // The old edge would leave a haze and a town around an empty ground, and the
+  // same city must get both back.
+  it("draws nothing after the city was cleared, until it is back", () => {
+    const made = createCitySurroundings({ haze: 1, town: 0 });
+    const air = made.near.uniforms.atmLayerAir.value;
+    const parts = city([CELL]);
+    const follow = () => {
+      made.follow({ heightM: 100, neutral: 0 });
+      return air.x;
+    };
+    made.setCity(parts, FRAME);
+    expect(follow()).toBeGreaterThan(0);
+    made.clear();
+    expect(follow()).toBe(0);
+    made.setCity(parts, FRAME);
+    expect(follow()).toBeGreaterThan(0);
+    made.dispose();
+  });
+
   // WHY: the border squares between cells are drawn as a part of their own,
   // under a name that is no map cell. Their outline is unknown.
   it("skips a part that is no map cell", () => {

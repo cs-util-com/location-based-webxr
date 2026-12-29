@@ -412,6 +412,58 @@ describe("BuildingView's frames while the first draw compiles", () => {
     expect(render).not.toHaveBeenCalled();
   });
 
+  // Why: the lamps, the haze and the far town belong to the city that was
+  // drawn. Kept after it is gone they glow over empty ground and veil a place
+  // from the edge of another.
+  it("takes the lamps and the surroundings away with a cleared city", () => {
+    const group = {};
+    const nightStreets = { setCity: vi.fn() };
+    const surroundings = { clear: vi.fn() };
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      {
+        cityLook: { draw: vi.fn() },
+        clearUnderground: vi.fn(),
+        requestFrame: vi.fn(),
+        group,
+        nightStreets,
+        surroundings,
+      },
+    );
+    BuildingView.prototype.clearScene.call(view);
+    expect(nightStreets.setCity.mock.calls).toEqual([[{ parts: [] }, group]]);
+    expect(surroundings.clear).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: the lamps stand along the roads. With the roads switched off they
+  // would mark streets nobody can see, and they must come back with them.
+  it("draws the lamps only while the roads are drawn", () => {
+    const setCity = vi.fn();
+    const group = {};
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      {
+        cityLook: { draw: () => ({ volumes: 0 }) },
+        landUse: { setTint: vi.fn() },
+        firstDraw: { arrived: vi.fn() },
+        loadMarks: {},
+        reapplyArShadowCasting: vi.fn(),
+        requestFrame: vi.fn(),
+        group,
+        nightStreets: { setCity },
+      },
+    );
+    const city = { parts: [{}] } as never;
+    const drawn = (layers?: { roads: boolean }) => {
+      setCity.mockClear();
+      BuildingView.prototype.render.call(view, city, undefined, layers);
+      return setCity.mock.calls;
+    };
+    expect(drawn({ roads: true })).toEqual([[city, group]]);
+    expect(drawn({ roads: false })).toEqual([[{ parts: [] }, group]]);
+    expect(drawn()).toEqual([[city, group]]);
+  });
+
   // Why: the forests' meshes are made when they are given the eye. Without
   // it the compile finds none, and the frame waits for their links.
   it("gives the forests the eye in the draw that is compiled", () => {

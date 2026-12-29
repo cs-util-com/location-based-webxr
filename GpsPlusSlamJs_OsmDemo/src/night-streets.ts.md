@@ -20,7 +20,8 @@ points for the whole city.
   - `setCity(city, root)`: joins every part's `streetLights`, each moved by its
     part's shift, and patches the new road materials under `root` that carry the
     glow attribute (`ROAD_GLOW_ATTRIBUTE` of `osm-h3/three`). The points are built
-    again only when a part or a shift changed. Call it before the haze patches
+    again only when a part or a shift changed. `BuildingView` hands over no
+    parts when the scene is cleared or the `roads` layer is off. Call it before the haze patches
     the materials.
   - `setSunHeight(sunUp)`: two uniforms; nothing is rebuilt at dusk.
   - `setEnabled(on)`: off while an AR session borrows the roads (`BuildingView`'s
