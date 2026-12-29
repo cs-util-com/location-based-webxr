@@ -6,7 +6,7 @@ The words of the page: what each point is called and for, and what the settings 
 
 ## Public API
 
-- `nameOf(name)`, `panelOf(selected, skeleton, effects) -> Panel | null`.
+- `nameOf(name)`, `spokenNameOf(name)` (with the hand where only a colour shows it), `panelOf(selected, skeleton, effects) -> Panel | null`.
 
 ## Invariants & assumptions
 

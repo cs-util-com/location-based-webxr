@@ -25,7 +25,7 @@ import { toScreen, type Box, type Place } from "./canvas-view";
 import type { CopyPlace } from "./copy-places";
 import { NAMES, placeNames, type PlacedName } from "./name-places";
 import type { SkeletonPageState } from "./skeleton-slice";
-import { nameOf } from "./skeleton-words";
+import { nameOf, spokenNameOf } from "./skeleton-words";
 
 /** Pixels. */
 const RADIUS = { point: 7, chosen: 10, held: 15 } as const;
@@ -107,11 +107,7 @@ export function createSkeletonOverlay(
       button.dataset["point"] = name;
       button.dataset["colour"] = colourOf(name);
       button.textContent = nameOf(name);
-      // Both hands can hold something: here only the colour tells them apart.
-      if (button.textContent.startsWith("Held")) {
-        const side = name.endsWith("R") ? "right" : "left";
-        button.ariaLabel = `${button.textContent}, ${side} hand`;
-      }
+      button.ariaLabel = spokenNameOf(name);
       // A finger is heard by the canvas, which knows whether it pans.
       button.addEventListener("click", ({ detail }) => {
         if (detail === 0) onName(name);

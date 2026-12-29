@@ -9,7 +9,7 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { newLibraryId } from "../characters/character-record";
 import {
-  cleanName,
+  cleanActorName,
   fullOf,
   hasActor,
   keptTakes,
@@ -384,7 +384,7 @@ export function createCastEditor({
     const { sheet, busy } = cast();
     if (busy !== null || sheet?.is !== "name") return;
     const { chosen, name: written } = sheet;
-    const name = cleanName(written);
+    const name = cleanActorName(written);
     if (name === null) return void say(NO_NAME, true);
     const taken = whyTaken(name);
     if (taken !== null) return void say(taken, true);
@@ -424,7 +424,7 @@ export function createCastEditor({
   function takeName(): string | null {
     const { nameDraft, actorId } = cast();
     if (nameDraft === null || actorId === null) return null;
-    const name = cleanName(nameDraft);
+    const name = cleanActorName(nameDraft);
     if (name === null) return NO_NAME;
     const taken = whyTaken(name, actorId);
     if (taken !== null) return taken;

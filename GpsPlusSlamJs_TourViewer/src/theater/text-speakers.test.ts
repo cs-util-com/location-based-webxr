@@ -6,6 +6,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  cleanActorName,
   NEW_SCENE,
   theaterDocumentActions as doc,
   theaterDocumentReducer as reduce,
@@ -282,12 +283,23 @@ describe("a typed text", () => {
 it("is said by the same people once one of them has another name", () => {
   // Why this test matters: the text of a play waits for days, and the name that
   // it begins a line with is all that says whose words those are.
-  const name = fc.oneof(
-    fc.constantFrom("Ada", "ADA B", "a", "King (old)", "K: K", "\u00c5sa", "."),
-    fc
-      .string({ minLength: 1, maxLength: 8 })
-      .filter((one) => /\p{L}/u.test(one)),
-  );
+  const name = fc
+    .oneof(
+      fc.constantFrom(
+        "Ada",
+        "ADA B",
+        "a",
+        "King (old)",
+        "K: K",
+        "\u00c5sa",
+        ".",
+      ),
+      fc
+        .string({ minLength: 1, maxLength: 8 })
+        .filter((one) => /\p{L}/u.test(one)),
+    )
+    // As a name is stored: a colon would end it in the text.
+    .map((one) => cleanActorName(one)!);
   const row = fc.oneof(
     fc.constantFrom("", "ada: Yes.", "**Ada** (low): No", "10:30 - Ada: Ada!"),
     fc.string({ maxLength: 14 }),
