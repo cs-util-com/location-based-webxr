@@ -313,8 +313,11 @@ const CORNERS = [
   [-1, 1],
 ] as const;
 
-/** Where what stands in a pillar's way is asked for: its front and its back. */
-const FRONT_AND_BACK = [...CORNERS, [-1, 0], [1, 0]] as const;
+/**
+ * Where what stands in a pillar's way is asked for: all round it and in its
+ * middle. A house's corner can poke into a side between two of its corners.
+ */
+const ASKED = [...CORNERS, [-1, 0], [1, 0], [0, -1], [0, 0], [0, 1]] as const;
 
 /** A place in a pillar, `u` along its deck and `v` across. */
 const placeIn = (
@@ -402,7 +405,7 @@ export function buildBridgePillars(
     const isFree = (spot: Spot): boolean =>
       spot.air >= LEAST_AIR_M &&
       isKnown(spot) &&
-      !FRONT_AND_BACK.some((place) =>
+      !ASKED.some((place) =>
         isTaken(placeIn(spot, across, place), spot.deckHeight),
       );
     /** The pillars that stand near a spot: how far along the way and beside. */

@@ -193,6 +193,22 @@ describe("the pillars of a bridge", () => {
     }
   });
 
+  // Why this test matters: a pillar is much wider than thick, and a corner of a
+  // house can poke into its side between two of its own corners.
+  it("step aside from the corner of a house in their side", () => {
+    const house = way({ building: "yes" }, [
+      [-15, 2],
+      [-10, 7],
+      [-15, 12],
+      [-20, 7],
+      [-15, 2],
+    ]);
+    const pillars = pillarsOf([bridge(), house]);
+    expect(pillars).toHaveLength(10);
+    // Half a pillar's width is 2.25 m, so the house is 0.25 m wide there.
+    for (const { x } of pillars) expect(Math.abs(x + 15)).toBeGreaterThan(0.85);
+  });
+
   it("are left out where a street or a house takes all the room", () => {
     const along = way({ highway: "primary" }, [
       [-148, 0],
