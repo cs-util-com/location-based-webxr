@@ -52,6 +52,21 @@ const take: NewTake = {
 const names = ({ scene }: TheaterDocumentState): string[] =>
   scene.actors.map((actor) => actor.name);
 
+it("stores the name of nobody with a colon, however they come", () => {
+  // Why this test matters: in the text of a play the colon ends a name, so the
+  // words of "K: K" would be said by "K".
+  const cast = [{ ...ada, name: "K: K" }, bob];
+  const named = [
+    doc.actorAdded({
+      ...{ actorId: "eve", libraryId: "none:name", name: "E: E" },
+    }),
+    doc.actorRenamed({ actorId: "king", name: "Old: King" }),
+    doc.textSet({ parts: ADAS, cast }),
+  ];
+  const all = names(after(named));
+  expect(all).toEqual(expect.arrayContaining(["E E", "Old King", "K K"]));
+});
+
 describe("the text of a play", () => {
   it("is put in, changed and taken out, each as one step", () => {
     // Why this test matters: an undo that skips one of them brings back the

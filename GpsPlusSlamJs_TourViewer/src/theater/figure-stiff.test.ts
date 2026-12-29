@@ -100,6 +100,14 @@ it.each([1, 0.97, 0.94, 0.9, 0.8])(
   },
 );
 
+// Paws marked as arms, or a figure that leans on its hand: without a sole there
+// it would sink into the ground. The long stick stands for such an arm.
+it("stands on an arm that reaches the ground and holds nothing", () => {
+  const { held: _, ...skeleton } = mageSkeleton();
+  const { soles, x } = createSkin(groundOf(drawn("mage").pixels), skeleton);
+  expect(soles.some(({ corners }) => x[corners[0]]! > 0.2)).toBe(true);
+});
+
 // The thing pulls softly at the shoe beside it, and that shoe still stands: if
 // only the other one counted, the figure would sink when that one is lifted.
 it("stands on a foot that the tip of a held thing is beside", () => {

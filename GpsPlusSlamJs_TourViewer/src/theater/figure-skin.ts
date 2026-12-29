@@ -663,11 +663,12 @@ function solesOf(
     }
     return [];
   });
-  /** How much of a point goes with an arm. */
-  const armOf = (i: number): number => {
+  /** How much of a point goes with the arm of `side`. */
+  const armOf = (i: number, side: Side): number => {
+    const upper = BONE[`arm${side}`];
     let sum = 0;
     for (let k = i * MOST_BONES; k < (i + 1) * MOST_BONES; k++) {
-      if (bones[k]! >= BONE.armR && bones[k]! < BONE.legR) sum += shares[k]!;
+      if (bones[k] === upper || bones[k] === upper + 1) sum += shares[k]!;
     }
     return sum;
   };
@@ -675,8 +676,8 @@ function solesOf(
   // what is left of it past its tip: that goes with the arm. A shoe beside the
   // tip stands, however much it is pulled along.
   const free = all.filter(({ corners }) =>
-    corners.every(
-      (i) => armOf(i) < 0.5 && held.every(({ share }) => share[i]! < 1),
+    held.every(({ side, share }) =>
+      corners.every((i) => share[i]! < 1 && armOf(i, side) < 0.5),
     ),
   );
   return free.length > 0 ? free : all;

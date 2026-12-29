@@ -27,6 +27,8 @@ describe("what is said of a point", () => {
     }
   });
 
+  // Why this test matters: both hands can hold something, and only a colour
+  // tells their points apart, which a screen reader does not say.
   it("is read out as another one for each point", () => {
     const all = [...POINTS, ...HELD_POINTS];
     expect(new Set(all.map(spokenNameOf)).size).toBe(all.length);
