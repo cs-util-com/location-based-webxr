@@ -4584,6 +4584,16 @@
         background: rgb(20 22 26 / 66%);
         color: #fff;
       }
+      /* The card is dark in both modes, over whatever the camera shows: its
+         words are white with a dark glow, not the page's ink. */
+      body[data-mode="creator"][data-ar-active="true"]
+        #object-list:has([data-selected="true"])
+        :is(.object-title, .object-detail, .object-busy, .object-list-note) {
+        color: #fff;
+        text-shadow:
+          0 0 4px rgb(0 0 0 / 80%),
+          0 1px 2px rgb(0 0 0 / 70%);
+      }
       /* The list's buttons in AR: dark pills. */
       body[data-mode="creator"][data-ar-active="true"] #object-list .btn {
         min-width: 44px;

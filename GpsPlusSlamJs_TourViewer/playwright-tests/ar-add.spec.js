@@ -459,3 +459,84 @@ test("a file that lands while another item's text is typed takes neither its she
   await page.keyboard.type("lf");
   await expect(text).toHaveValue("First half");
 });
+
+for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
+  test(`the selected item's card reads over any camera picture on a ${colorScheme} page`, async ({
+    page,
+  }) => {
+    // Why: the card is dark in both modes, and its words had the page's
+    // colours: dark ink on a dark card on a phone in light mode, outdoors.
+    await page.emulateMedia({ colorScheme });
+    await creatorInAr(page);
+    await openTextForm(page, "sign");
+    await page.getByTestId("pin-label").fill("The old mill");
+    await page.getByTestId("pin-save").click();
+    await expect(page.getByTestId("object-title")).toContainText("mill");
+    const card = page.getByTestId("object-list");
+    for (const [ground, colour] of [
+      ["black", "#000"],
+      ["grey", "#808080"],
+      ["white", "#fff"],
+    ]) {
+      // The camera's picture, behind everything the overlay shows.
+      await page.evaluate((c) => {
+        const root = /** @type {HTMLElement} */ (
+          document.getElementById("ar-root")
+        );
+        let back = document.getElementById("test-ground");
+        if (back === null) {
+          back = document.createElement("div");
+          back.id = "test-ground";
+          back.style.cssText = "position:fixed;inset:0;z-index:0";
+          root.prepend(back);
+        }
+        back.style.background = c;
+      }, /** @type {string} */ (colour));
+      const shot = await card.screenshot({ animations: "disabled" });
+      const contrasts = await card.evaluate(async (el, png) => {
+        /** @param {readonly number[]} rgb */
+        const luminance = (rgb) => {
+          const [r = 0, g = 0, b = 0] = rgb.map((v) => {
+            const s = v / 255;
+            return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const image = await createImageBitmap(
+          await (await fetch(`data:image/png;base64,${png}`)).blob(),
+        );
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const g = /** @type {any} */ (canvas.getContext("2d"));
+        g.drawImage(image, 0, 0);
+        // Inside the card's edge, where no word or button stands.
+        const behind = luminance(
+          [...g.getImageData(Math.round(image.width / 2), 4, 1, 1).data].slice(
+            0,
+            3,
+          ),
+        );
+        return [...el.querySelectorAll(".object-title, .object-detail")].map(
+          (word) => {
+            const { color, textShadow } = getComputedStyle(word);
+            const [r = 0, gr = 0, b = 0, a = 1] = (
+              color.match(/[\d.]+/g) ?? []
+            ).map(Number);
+            const own = luminance([r, gr, b]);
+            const [hi, lo] = own > behind ? [own, behind] : [behind, own];
+            return {
+              word: word.className,
+              glow: /rgba?\(0, 0, 0/.test(textShadow),
+              solid: a === 1,
+              ratio: (hi + 0.05) / (lo + 0.05),
+            };
+          },
+        );
+      }, shot.toString("base64"));
+      expect(contrasts).toHaveLength(2);
+      for (const { word, glow, solid, ratio } of contrasts) {
+        expect(ratio, `${word} over ${ground}`).toBeGreaterThanOrEqual(4.5);
+        expect([glow, solid], word).toEqual([true, true]);
+      }
+    }
+  });
+}

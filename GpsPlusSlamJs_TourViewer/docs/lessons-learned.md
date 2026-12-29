@@ -319,3 +319,23 @@ add after a surprise.
   and a layout test compares the boxes with each other and `scrollHeight`
   with `clientHeight`, not only with the screen's edges. Look at a picture
   of the smallest size once.
+
+## A tour's files hold different files, and one draft serves them all
+
+- Every file saved of a tour opens the same draft. An item made over a newer
+  file named a sound that only that one held; over the older one the page
+  said "restored" and the document left the item out without a word, since a
+  record that names a file held nowhere would make every save fail.
+- Rule: what an open offers is asked against the files that are there
+  (`offerableObject`), what is left out is said, and its record stays for the
+  file that has them. Random steps show it only when they open older files in
+  between (`draft-tour-files.property.test.ts`).
+
+## A click made by code looks like the end of a double tap's first tap
+
+- The guard against the second tap of a double tap forgot what the first one
+  had changed at the next click with `detail` below 2. Opening the file picker
+  is `input.click()`, a click with `detail` 0 inside the overlay, so the guard
+  was off again before the second tap came.
+- Rule: a guard on taps reads `detail` 1 and above. 0 is the keyboard or the
+  page itself.
