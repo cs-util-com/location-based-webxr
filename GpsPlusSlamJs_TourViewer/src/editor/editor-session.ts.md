@@ -406,8 +406,8 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
   - `save({ keepScan, inPlace? })` - the document's save thunk
     (`../tour-document-save.ts` `save`, through `dispatchThunk`):
     `rebuildFinishedTour` with `levels: []`, from the last
-    save's bytes; returns `{ blob, filename, scanLeftOut, written }` (`written`: the manifest the zip carries, for the draft's
-    bases) and advances to what was written (`saved`,
+    save's bytes; returns `{ blob, filename, scanLeftOut, written }` (`written`: the manifest the zip carries, which the draft
+    is told of) and advances to what was written (`saved`,
     `pendingAfterRebuild`). `inPlace`: the page writes it over the opened
     file, and the document learns where in its history that file stands
     (`saved`'s `inPlaceAt`): an undo or a redo across it is then due a
@@ -567,11 +567,9 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
   (the objects as they stand, the setting, the details), and going back
   to it is measured against the file as saved NOW - so an undo after the
   save that wrote its step is a change of its own, pending until the next
-  save writes it. Written to the draft too - but a note an undo brings
-  back after a save wrote its delete is offered by a later open only when
-  its record carries no `seen` base (`editor-draft.ts.md`), so such an undo
-  may last only this tab; the page
-  therefore holds autosave while a delete's Undo toast is offered.
+  save writes it. Written to the draft too, so a later open offers it, also a
+  note brought back after a save wrote its delete. The page holds autosave
+  while a delete's Undo toast is offered.
 - Undo and redo are refused while a save runs: the save's end moves the
   saved file the step is measured against.
 
