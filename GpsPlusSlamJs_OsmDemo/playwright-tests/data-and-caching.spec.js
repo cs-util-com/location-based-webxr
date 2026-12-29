@@ -633,8 +633,9 @@ test.describe("the neighbour ring", () => {
     page,
   }) => {
     // WHY THIS TEST MATTERS. A refused cell changes nothing drawn, so no cell
-    // may be built again for it; but the ring has settled, so the details that
-    // wait for all neighbours come, with ONE question however many refused.
+    // may be built again for it, and with ONE question however many refused.
+    // Nor are the details near the camera: they came with the user's own cell,
+    // and with every neighbour refused there is nothing to add to them.
     // The pane must say so and the orbit that waits for it must start. And a map server that refused under load is asked again later,
     // since a user who stays in place would otherwise look at a hole for
     // good. The first further try is due 30 s after the refusal. The refusals
@@ -670,7 +671,9 @@ test.describe("the neighbour ring", () => {
       ({ dir, id }) => dir === "in" && id === questions[0]?.id,
     );
     expect(replies).toHaveLength(1);
-    expect(replies[0]).toMatchObject({ owed: 0, details: true });
+    expect(replies[0]).toMatchObject({ owed: 0, details: false });
+    // Without this, details that never come at all would pass as well.
+    expect((await traffic()).filter(({ details }) => details)).toHaveLength(1);
     expect(replies[0]?.part).toBeUndefined();
     expect(replies[0]?.tint).toBeUndefined();
 

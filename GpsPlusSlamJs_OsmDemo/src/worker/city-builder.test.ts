@@ -18,6 +18,7 @@ import { demoCityOptions } from "./city-options.js";
 import { buildCityPart } from "./city-part.js";
 import type { CityDetails } from "osm-h3";
 import { NO_CITY_DETAIL, type CityDetail } from "../city-detail.js";
+import type { buildCityNear } from "./city-near.js";
 import type { buildCityWater } from "./city-water.js";
 import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
 import {
@@ -1143,16 +1144,21 @@ describe("the details near the camera", () => {
     expect(buildNear).toHaveBeenCalledTimes(3);
   });
 
-  // WHY: they are small things, and built with the first cell they kept the city
-  // back for half a second. Nor may they come while a neighbour is on its way,
-  // for its arrival builds them again.
-  it("wait until every neighbour is there or given up", () => {
-    const buildNear = vi.fn(() => ({ mesh: {} }) as CityDetails);
+  /** A page that loads: its neighbours are still on their way. */
+  const loading = () => {
+    const buildNear = vi.fn(
+      (_job: Parameters<typeof buildCityNear>[0]) =>
+        ({ mesh: {} }) as CityDetails,
+    );
     let isComplete = false;
-    const world = cityWorld({ buildNear, complete: () => isComplete });
+    const world = cityWorld({
+      buildNear,
+      complete: () => isComplete,
+      // The cells' requests ask for none, so that `ask` alone brings them.
+      detail: { ...detail, near: false },
+    });
     world.startUpdate();
-    world.finishUpdate(fileOf(own, smallCity()));
-    const ask = (near = true, drawn?: string) =>
+    const ask = (drawn?: string, near = true) =>
       world.builder.forUpdate({
         ...world.request(),
         detail: { ...detail, near },
@@ -1161,19 +1167,83 @@ describe("the details near the camera", () => {
           ...(drawn === undefined ? {} : { near: drawn }),
         },
       }).near;
+    return { buildNear, world, ask, complete: () => (isComplete = true) };
+  };
+
+  // WHY: the neighbours are downloaded one after the other, for a minute and
+  // more, and until the last one was built a cemetery at the user's feet stood
+  // empty. Nor may they come with the first cell itself: they would keep the
+  // city back.
+  it("come for the user's cell as soon as it is drawn", () => {
+    const { world, ask, buildNear } = loading();
     expect(ask()).toBeUndefined();
-    expect(ask(true, "those of before")).toBeUndefined();
-    expect(buildNear).not.toHaveBeenCalled();
-    // What is not wanted goes at once.
-    expect(ask(false, "those of before")?.built).toBeUndefined();
-    expect(ask(false, "those of before")).toBeDefined();
-    isComplete = true;
+    world.finishUpdate(fileOf(own, smallCity()));
     expect(ask()?.built).toBeDefined();
-    expect(buildNear).toHaveBeenCalledTimes(1);
+    expect(buildNear.mock.lastCall![0].features).toEqual(
+      fileOf(own, smallCity()).features,
+    );
+  });
+
+  // WHY: a build over many cells takes up to a second. One at every arrival
+  // would hold up the very cells the user waits for.
+  it("stay while neighbours arrive, and come once more with the last", () => {
+    const { world, ask, buildNear, complete } = loading();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const early = ask()!.key;
+    for (const cell of world.wanted()) {
+      world.arrive(fileOf(cell, smallCity()));
+      expect(ask(early)).toBeUndefined();
+      world.settle();
+      expect(ask(early)).toBeUndefined();
+    }
+    complete();
+    const whole = ask(early);
+    expect(whole?.built).toBeDefined();
+    expect(buildNear).toHaveBeenCalledTimes(2);
+    expect(buildNear.mock.lastCall![0].features.length).toBeGreaterThan(
+      buildNear.mock.calls[0]![0].features.length,
+    );
+    expect(ask(whole!.key)).toBeUndefined();
+  });
+
+  // WHY: better heights come within the first seconds, long before the last
+  // neighbour. The stones would float over the new ground or lie under it.
+  it("follow other heights while neighbours are on their way", () => {
+    const { world, ask } = loading();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const early = ask()!.key;
+    world.raiseGround(2);
+    expect(ask(early)?.built).toBeDefined();
+  });
+
+  // WHY: the page discards a reply it has already asked past. It goes on
+  // drawing the stones of the reply before, and those must still give way, or
+  // they stay at the old height until the last neighbour is there.
+  it("follow other heights also when the page discarded a reply", () => {
+    const { world, ask } = loading();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const early = ask()!.key;
+    world.raiseGround(2);
+    expect(ask(early)?.built).toBeDefined();
+    expect(ask(early)?.built).toBeDefined();
+  });
+
+  // WHY: after a walk into the next cell the page draws those of all cells
+  // around the last place. The new cell's alone would take most of them away.
+  it("of all cells stay until every new neighbour is there and built", () => {
+    const { world, ask, buildNear, complete } = loading();
+    world.finishUpdate(fileOf(own, smallCity()));
+    expect(ask("those of before")).toBeUndefined();
+    // What is not wanted goes at once.
+    expect(ask("those of before", false)).toBeDefined();
+    expect(ask("those of before", false)?.built).toBeUndefined();
+    complete();
     // A cell that is there but not built yet is waited for as well.
     world.arrive(fileOf(world.wanted()[0]!, smallCity()));
-    world.arrive(fileOf(world.wanted()[0]!, smallCity()));
-    expect(ask()).toBeUndefined();
+    expect(ask("those of before")).toBeUndefined();
+    expect(buildNear).not.toHaveBeenCalled();
+    world.settle();
+    expect(ask("those of before")?.built).toBeDefined();
   });
 
   // WHY: AR asks for none, and what the page still draws has to go.
