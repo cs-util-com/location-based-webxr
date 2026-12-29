@@ -32,7 +32,8 @@ faded comes back as roughness.
   length, steepness, phase, bend). Lengths are those of the open sea.
 - `openWaterGlsl()`: the fragment shader's
   `OpenWater openWaterAt(vec2 p, float t, float strength, float footprint)`, with
-  `slope`, `lost` (variance), `bend` (the noise), `crest` and `lace` (foam).
+  `slope`, `lost` (variance), `bend` (the noise), `relief` (the slope with the
+  short waves at half), `crest` and `lace` (foam).
 - `openWaterWindGlsl()`: the vertex shader's
   `float waterWindAt(vec2 ground, float t)`.
 - `openWaterSlope(x, z, t, size?, footprintM?)`, `openWaterWind(x, z, t)`,
@@ -48,6 +49,8 @@ Nothing here throws; a `size` of 0 gives values that are not finite.
 - **The wind is per vertex:** triangles have to be smaller than its patches
   (170 m). A larger one only blurs them.
 - The foam has no twin: it is judged by eye.
+- No two waves of neighbouring length cross at a right angle: from above such a pair
+  looks woven.
 - `lostHalfM` fits the waves and their fade; a test holds it within an eighth.
 - Time is never rebased: after a day the shortest waves of a pond step by about
   0.1 radian.

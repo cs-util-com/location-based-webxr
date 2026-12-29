@@ -32,6 +32,8 @@ and the answer to whether any of it moves in this picture.
 - **No hard line between surface and paint.** First the paint's shore turns from
   land to water, under the whole surface, then the surface fades over it. The
   other way round a rim of land shines through.
+- The water is the framework's `OpenWaterSurface`: the mesh brings the size of the
+  water and the distance to its bank at every vertex.
 - **No flicker.** The surface lies 2 cm over the ground's own triangles, which are drawn
   a little farther back (`GROUND_OFFSET`), writes no depth and is drawn before all
   other blended things.

@@ -141,6 +141,17 @@ describe('the waves', () => {
     }
   });
 
+  // WHY: two waves of about the same length at a right angle are a woven cloth,
+  // seen from above.
+  it('never cross at a right angle with the next in length', () => {
+    const all = [...OPEN_WATER.long, ...OPEN_WATER.short];
+    all.slice(1).forEach((w, i) => {
+      const between = Math.abs(w.directionDeg - all[i]!.directionDeg) % 180;
+      expect(Math.abs(between - 90)).toBeGreaterThan(5);
+      expect(Math.min(between, 180 - between)).toBeGreaterThan(20);
+    });
+  });
+
   it('move', () => {
     const before = openWaterSlope(10, 20, 0);
     const after = openWaterSlope(10, 20, 0.5);

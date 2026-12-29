@@ -80,7 +80,7 @@ if (waterFade <= 0.0) discard;`;
 
 const BANK_FOAM = /* glsl */ `
   // Foam at the bank: it comes and goes with the bend and breaks at ripples.
-  float reach = ${f(foam.bankM)} * mix(0.3, 1.0, vWaterHow.x) * (0.6 + 0.4 * water.bend.x + 2.0 * water.slope.x);
+  float reach = ${f(foam.bankM)} * mix(0.3, 1.0, vWaterHow.x) * (0.6 + 0.4 * water.bend.x + water.slope.x);
   waterFoam = max(waterFoam, 1.0 - smoothstep(0.1 * reach, reach, vWaterShore));`;
 
 const start = (hasBanks: boolean, isNear: boolean) => /* glsl */ `
@@ -98,6 +98,7 @@ float waterFoam = smoothstep(${f(foam.steep[0])}, ${f(foam.steep[1])}, water.cre
 const colour = (isNear: boolean) => /* glsl */ `
 // Ruffled water is darker: what is left to see of the waves from high above.
 diffuseColor.rgb *= ${f(1 + OPEN_WATER.wind.shade)} - ${f(OPEN_WATER.wind.shade)} * vWaterHow.z;
+diffuseColor.rgb *= max(0.0, 1.0 + ${f(OPEN_WATER.relief.gain)} * dot(water.relief, vec2(${OPEN_WATER.relief.toward.map(f).join(', ')})));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${foam.colour.map(f).join(', ')}), waterFoam);
 ${isNear ? 'diffuseColor.a *= waterFade;' : ''}`;
 

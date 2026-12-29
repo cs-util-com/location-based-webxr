@@ -34,6 +34,9 @@ the sun's glitter, haze and cloud shadows come from three.js and the page.
   far water is a bright sheet of the horizon's colour.
 - Ruffled water is darker, which keeps the wind's patches visible from high above,
   where little sky is mirrored.
+- **The waves shade the water's own colour** (`OPEN_WATER.relief`), not only its
+  mirror image. Under a map's dim sky the mirror image alone leaves the water
+  flat from above; under a bright one more than this looks blotchy.
 - Foam ends where a pixel is longer than 1.6 m, before it could flicker.
 - Each set of options has its own program. Haze and cloud shadows chain after it.
 - A chunk three.js no longer has throws at the first compile, by name.

@@ -60,10 +60,10 @@ export const OPEN_WATER = {
     wave(29, 7.9, 0.044, 5.5, [-5.9, -4.1]),
   ],
   short: [
-    wave(-14, 4.3, 0.046, 1.1, [4.7, -2.1]),
-    wave(77, 2.6, 0.04, 3.0, [2.3, 5.3]),
-    wave(24, 1.57, 0.038, 0.2, [-5.9, 3.1]),
-    wave(-50, 0.93, 0.034, 4.8, [3.7, 6.1]),
+    wave(-19, 4.3, 0.044, 1.1, [6.1, -3.7]),
+    wave(46, 2.6, 0.04, 3.0, [3.9, 7.1]),
+    wave(9, 1.57, 0.038, 0.2, [-5.9, 3.1]),
+    wave(83, 0.93, 0.034, 4.8, [3.7, 6.1]),
   ],
   /** The steepness of the smallest water's waves, as a share of the sea's. */
   calmest: 0.55,
@@ -89,6 +89,13 @@ export const OPEN_WATER = {
     rough: 1.3,
     shade: 0.3,
   },
+  /**
+   * How much lighter the water itself is on a face that rises with the wind and
+   * darker on one that falls, per unit of slope. Under a dim sky the mirror
+   * image alone leaves the waves unseen from above. The short waves count half:
+   * from high above their crossings look woven.
+   */
+  relief: { gain: 2.2, toward: [0.88, 0.475] as const },
   roughnessNear: 0.06,
   roughnessFoam: 0.75,
   /** The footprint at which half of the slopes' variance has faded, metres. */
@@ -251,7 +258,7 @@ float waterWindAt(vec2 ground, float t) {
  * the calm of the size.
  */
 export const openWaterGlsl = (): string => `${hashNoise2Glsl('waterBend')}
-struct OpenWater { vec2 slope; float lost; vec2 bend; float crest; float lace; };
+struct OpenWater { vec2 slope; float lost; vec2 bend; vec2 relief; float crest; float lace; };
 OpenWater openWaterAt(vec2 p, float t, float strength, float footprint) {
   vec2 bend = waterBendNoise2((p - ${vec(W.bendDrift)} * t) * ${glslFloat(1 / W.bendCellM)});
   vec2 groups = strength * (1.0 + ${glslFloat(W.groups)} * bend);
@@ -261,5 +268,5 @@ ${fourWaves(W.short, { at: 'q', to: 'near', group: 'groups.y' })}
   float lost = ${glslFloat(OPEN_WATER_VARIANCE)} * strength * strength * footprint / (footprint + ${glslFloat(W.lostHalfM)});
   // Foam is a net: it is thin where the short waves lift it apart.
   float lace = 1.0 - min(1.0, abs(dot(nearSteep, ${vec(W.short.map(({ steepness }, i) => [0.45, -0.75, 0.75, 0.6][i]! / steepness))})));
-  return OpenWater(far + near, lost, bend, length(far), lace);
+  return OpenWater(far + near, lost, bend, far + 0.5 * near, length(far), lace);
 }`;
