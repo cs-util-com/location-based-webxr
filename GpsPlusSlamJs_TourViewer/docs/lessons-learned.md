@@ -332,6 +332,16 @@ add after a surprise.
   file that has them. Random steps show it only when they open older files in
   between (`draft-tour-files.property.test.ts`).
 
+## What a file cannot show is kept apart from what it can
+
+- The draft's settings are one record. What an older file could not show of it
+  went into every write, and a flag kept the whole record from being marked as
+  saved. One station deleted elsewhere was enough: saved work was offered for
+  ever, and a Restore put it over what the other device had done since.
+- Rule: two kinds of content with two ends get two fields, not one field with a
+  flag about it. And what waits needs an end of its own: here a file that names
+  the saves it was made over, and lacks the station all the same.
+
 ## A click made by code looks like the end of a double tap's first tap
 
 - The guard against the second tap of a double tap forgot what the first one

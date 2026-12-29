@@ -17,6 +17,8 @@ and the desktop editor (`editor/editor-draft.ts`).
   that file, or was changed after it. A mark the list lacks means that the file
   is from before the save, or of another branch: the record is offered like
   unsaved work. So is an unmarked one.
+- Of a marked settings record its `waits` stay: what the file that was open could
+  not show is not in the save (`unoffered-settings.ts`).
 
 ## Public API
 

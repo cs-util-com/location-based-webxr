@@ -94,12 +94,11 @@ function changedFrames(
 ): FrameChanges {
   if (wanted.frames === undefined) return NO_FRAME_CHANGES;
   const theirs = new Map((against.frames ?? []).map((f) => [f.id, f]));
-  const edited = wanted.frames
-    .filter((f) => {
-      const other = theirs.get(f.id);
-      return other !== undefined && !sameBeyondPose(other, f);
-    })
-    .map((f) => f.id);
+  const editedFrames = wanted.frames.filter((f) => {
+    const other = theirs.get(f.id);
+    return other !== undefined && !sameBeyondPose(other, f);
+  });
+  const edited = editedFrames.map((f) => f.id);
   const byHand = new Set(wanted.handMadeStations);
   const added = wanted.frames
     .filter(
@@ -367,7 +366,12 @@ export function restoreWithSettings(
   settings: TourSettingsRecord | undefined,
 ): { readonly work: TourRestore; readonly withObjects: TourDocumentState } {
   const moved = new Set(changedStations(settings?.stations, state.stations));
-  const stations = (settings?.stations ?? []).filter((p) => moved.has(p.id));
+  const held = new Set(state.stations.map((s) => s.id));
+  // A station the frames bring stands where its frame says; its pose goes with
+  // it, so the page's own record keeps the move for a file that has it.
+  const stations = (settings?.stations ?? []).filter(
+    (p) => moved.has(p.id) || !held.has(p.id),
+  );
   const created = settings?.createdStations ?? [];
   const handMade = settings?.handMadeStations ?? [];
   const stationsWork: Partial<TourRestore> = {

@@ -128,9 +128,13 @@ export async function dropSaved(
   for (const id of new Set(keys.flatMap((key) => draftRecordOf(key) ?? []))) {
     if (id === CODES_REJECTED) continue;
     const key = statingKey(id, keys);
-    if (key !== undefined && isSavedIn(await recordAt(store, key), saves)) {
-      await removeDraftEntry(store, id);
-    }
+    if (key === undefined) continue;
+    const record = await recordAt(store, key);
+    if (!isSavedIn(record, saves)) continue;
+    // What the saved file could not show is not in it (`settingsText`).
+    const waits = isRecord(record) ? record["waits"] : undefined;
+    if (waits === undefined) await removeDraftEntry(store, id);
+    else await store.put(key, JSON.stringify({ waits }));
   }
   const codes = await readDraftCodes(store).catch(() => undefined);
   if (codes === undefined) return;

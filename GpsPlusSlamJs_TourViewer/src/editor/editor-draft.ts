@@ -93,8 +93,6 @@ import {
 import { storyItemIds } from "../tour-document.js";
 import { sameJson } from "../same-json.js";
 import {
-  parseSettingsRecord,
-  settingsRecordText,
   SETTINGS_KEY,
   type TourSettingsRecord,
   offerableObject,
@@ -105,7 +103,6 @@ import {
   changedDetails,
   changesSettings,
   frameChangeCount,
-  heldAgainst,
   joinedParts,
   movedIds,
   type SettingsChanges,
@@ -115,9 +112,12 @@ import {
   settingsParts,
 } from "../settings-record-offer.js";
 import {
-  unofferedSettings,
-  withUnoffered,
-  type UnofferedSettings,
+  coverChosen,
+  offerDeleted,
+  openSettings,
+  type OpenedSettings,
+  settingsText,
+  withShown,
 } from "../unoffered-settings.js";
 
 /** The tour-level settings the editor changes: what the
@@ -635,9 +635,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /** The settings as last set here since the open, or null. Kept
    *  whether or not its record is, so a save can decide the keep again. */
   let settingsWanted: EditorTourSettings | null = null;
-  /** What the opened file cannot show of the stored settings: every write of
-   *  the record keeps it. */
-  let unoffered: UnofferedSettings | undefined;
+  /** The stored settings as this open read them: what the opened file cannot
+   *  show of them waits beside every write of the record. */
+  let settingsRead: OpenedSettings = {};
   /** The file of a save on its way. */
   let built: TourManifest | null = null;
   /** A save of this visit arrived: `opened` is its file. */
@@ -648,28 +648,25 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   let settingsWrites = 0;
 
   /** Whether `settings` must be kept: the newest file does not carry them, or
-   *  one on its way does not (THE SETTINGS), or the opened file could not show
-   *  all of them. */
+   *  one on its way does not (THE SETTINGS). */
   function keepSettings(settings: EditorTourSettings): boolean {
     const holds = (id: string): boolean =>
       files.has(id) || (pending.get(id) ?? null) !== null;
-    return (
-      unoffered?.unseen === true ||
-      [opened, built].some(
-        (file) => file !== null && !carriesSettings(settings, file, holds),
-      )
+    return [opened, built].some(
+      (file) => file !== null && !carriesSettings(settings, file, holds),
     );
   }
 
   /** `settings` as the record to keep: marked where the newest file has them
    *  from a save of this visit, since the file from before it may not (one that
    *  stands as it did keeps the mark it has); null
-   *  where no save was needed for that. */
+   *  where no save was needed for that, unless an earlier visit left some of
+   *  them: another file of the tour may not have those. */
   function settingsToKeep(
     settings: EditorTourSettings,
   ): (EditorTourSettings & SaveMark) | null {
     if (keepSettings(settings)) return settings;
-    if (!savedHere) return null;
+    if (!savedHere) return settingsRead.shown === undefined ? null : settings;
     const stands = sameRecord(settings, settingsPending);
     return markedIn(
       (stands && settingsPending) || settings,
@@ -929,13 +926,13 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       });
   }
 
-  /** `s`'s settings record written (`value`) or removed (null), in its
+  /** `s`'s settings record written (`text`) or removed (undefined), in its
    *  own queue; whether it landed. Not said: callers say what they ask. A
    *  record the meta rejects (`SETTINGS_REJECTED`) is CLAIMED first, as
    *  an object's id is (`inQueue`). */
   function settingsIn(
     s: Space,
-    value: EditorTourSettings | null,
+    text: string | undefined,
     after?: Promise<unknown>,
   ): Promise<boolean> {
     return inSpace(
@@ -944,7 +941,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         await after;
         const store = await s.store;
         if (store === undefined) return false;
-        if (value === null) {
+        if (text === undefined) {
           await store.remove(SETTINGS_KEY);
           return true;
         }
@@ -957,7 +954,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           s.rejected = s.rejected.filter((r) => r !== SETTINGS_REJECTED);
           claimed = await writeMeta(s);
         }
-        const wrote = await store.put(SETTINGS_KEY, settingsRecordText(value));
+        const wrote = await store.put(SETTINGS_KEY, text);
         return claimed && wrote;
       }),
     ).catch(() => false);
@@ -980,17 +977,23 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     ).catch(() => undefined);
   }
 
-  /** `settingsIn`, and a write that did not land said, once, and kept
-   *  as `settingsUnsaved` while it is the latest issued for this open. */
+  /** The settings kept, as they are stored now. */
+  function keptSettings(): string | undefined {
+    return settingsText(settingsPending, settingsRead.waits, opened);
+  }
+
+  /** `settingsIn` for the settings kept, and a write that did not land said,
+   *  once, and kept as `settingsUnsaved` while it is the latest issued for this
+   *  open. */
   function writeSettingsIn(
     s: Space,
-    value: EditorTourSettings | null,
+    text = keptSettings(),
     after?: Promise<unknown>,
   ): Promise<boolean> {
     settingsWrites += 1;
     const mine = settingsWrites;
     const open = generation;
-    return settingsIn(s, value, after).then((ok) => {
+    return settingsIn(s, text, after).then((ok) => {
       if (!ok) say(s, s.refused ?? "storage");
       if (mine === settingsWrites && open === generation) {
         settingsUnsaved = !ok;
@@ -1152,7 +1155,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     filesCarried.clear();
     settingsPending = null;
     settingsWanted = null;
-    unoffered = undefined;
+    settingsRead = {};
     settingsUnsaved = false;
     built = null;
     if (s === null) return;
@@ -1184,17 +1187,22 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     // and a Restore writes here only once all of it came through. All of the
     // draft but a record of a file held nowhere now (`readSpace`).
     const ids = [...s.ids];
-    // The draft's settings record is rejected with them.
+    // The draft's settings record is rejected with them, unless some of it
+    // waits: the offer did not name that.
+    const settingsLeft = offerDeleted(settingsRead, opened);
+    const left = settingsText(null, settingsLeft.waits, null);
     const settings =
-      (was.settings ?? settingsPending) === null ? [] : [SETTINGS_REJECTED];
+      left !== undefined || (was.settings ?? settingsPending) === null
+        ? []
+        : [SETTINGS_REJECTED];
     // The draft's files go too, minus those brought in since. Listed now:
     // the tour may be closed by the time the rejection lands.
     const gone = [...files.values()].filter((f) => !filesHere.has(f.asset.id));
     const goneIds = new Set(gone.map((f) => f.asset.id));
     const keys = gone.flatMap(keysOf);
-    const left = (): string | null =>
+    const filesLeft = (): string | null =>
       listText([...files.values()].filter((f) => !goneIds.has(f.asset.id)));
-    let list = left();
+    let list = filesLeft();
     const done: { readonly at: Space; readonly before: readonly string[] }[] =
       [];
     for (let at: Space | null = s; at !== null;) {
@@ -1231,8 +1239,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       offer = null;
       for (const id of ids) pending.delete(id);
       settingsPending = null;
-      if (settings.length > 0) unoffered = undefined;
-      list = left();
+      settingsRead = settingsLeft;
+      list = filesLeft();
       for (const id of goneIds) files.delete(id);
     }
     for (const at of spaces) {
@@ -1251,7 +1259,11 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         ).catch(() => undefined);
       }
     }
-    await Promise.all(spaces.map(sweepSettings));
+    await Promise.all(
+      spaces.map((at) =>
+        left === undefined ? sweepSettings(at) : settingsIn(at, left),
+      ),
+    );
     return true;
   }
 
@@ -1315,13 +1327,16 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         names ? filesIn : undefined,
       );
     }
-    const settings = settingsPending ?? offer?.settings;
+    // An offer's was made over nobody knows which file.
+    const text =
+      offer?.settings === undefined
+        ? keptSettings()
+        : settingsText(offer.settings, settingsRead.waits, null);
     let landing: Promise<boolean> | undefined;
-    if (settings !== undefined) {
-      const text = settingsRecordText(settings);
+    if (text !== undefined) {
       const names = awaited.some((id) => text.includes(JSON.stringify(id)));
       if (names) left.push(filesIn);
-      landing = writeSettingsIn(next, settings, Promise.all(left));
+      landing = writeSettingsIn(next, text, Promise.all(left));
       carried.push(landing);
     }
     const gone = [...pending].flatMap(([id, to]) => (to === null ? [id] : []));
@@ -1365,7 +1380,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     // The settings record (THE SETTINGS), read whether or not a meta
     // landed: its namespace already names the tour. Offered while the
     // file does not carry it.
-    const settingsText = await readSettingsText(store);
+    const text = await readSettingsText(store);
     if (mine !== generation) return none;
     let lost = false;
     // The files brought in: one the file on disk lists is
@@ -1491,13 +1506,10 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     };
     // Told, and the record stays: a station that no longer reads may read
     // again against a corrected file.
-    const readSettings = parseSettingsRecord(settingsText, withHeld, () => {
+    settingsRead = openSettings(text, withHeld, true, () => {
       lost = true;
     });
-    const storedSettings =
-      readSettings === undefined
-        ? undefined
-        : heldAgainst(readSettings, withHeld);
+    const storedSettings = settingsRead.shown;
     let settings: EditorTourSettings | undefined;
     /** The record offered beside `notes` offered notes, or none. Stations
      *  the page created alone are offered only for the notes that name
@@ -1514,16 +1526,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     /** The offer decided. Nothing goes but bytes that no list names; what is
      *  not offered waits for a save, or for another file of the tour. */
     const settle = (): void => {
-      unoffered = unofferedSettings(
-        settingsText,
-        readSettings,
-        settings,
-        withHeld,
-      );
-      // Settings of which this file shows only a part are not for a save over
-      // it to judge: the record stays as it is.
-      if (settings === undefined && !lost && storedSettings === readSettings) {
-        settingsPending = storedSettings ?? null;
+      if (settings === undefined) {
+        settingsRead = openSettings(text, withHeld, false);
+        settingsPending = settingsRead.shown ?? null;
       }
       // One that did not read may be there still.
       if (lost) deps.unreadDraft?.();
@@ -1780,7 +1785,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       built = manifestAsRead(written);
       // A setting turned back while this save built is measured against
       // the build now.
-      if (redecideSettings()) void writeSettingsIn(s, settingsPending);
+      if (redecideSettings()) void writeSettingsIn(s);
     },
 
     landed(written, fileKey, wrote) {
@@ -1837,7 +1842,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
             markDraftEntry(store, id, saves).then(() => true),
           );
         }
-        if (settingsChanged) void writeSettingsIn(s, settingsPending);
+        if (settingsChanged) void writeSettingsIn(s);
         const before = listText();
         for (const file of spentFiles) filesSaved.set(file.asset.id, file);
         // One that a later item is made of is not that save's alone.
@@ -1967,8 +1972,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       );
     },
     holdsOriginal: (id) => files.get(id)?.original?.blob !== undefined,
-    saveSettings(shown, after) {
-      const settings = withUnoffered(shown, unoffered);
+    saveSettings(own, after) {
+      settingsRead = coverChosen(settingsRead, own);
+      const settings = withShown(own, settingsRead);
       settingsWanted = settings;
       // Kept while a file of this visit differs (THE SETTINGS); else the record
       // goes.
@@ -1976,7 +1982,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       const s = space;
       return s === null
         ? Promise.resolve(true)
-        : writeSettingsIn(s, settingsPending, after);
+        : writeSettingsIn(s, undefined, after);
     },
     settingsUnsaved: () => settingsUnsaved,
     forgetObject(id, after) {

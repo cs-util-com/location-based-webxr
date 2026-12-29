@@ -43,7 +43,8 @@ pages keep their own words around it and their own stores.
   frame's change, never counted on their own.
 - `restoreWithSettings(state, base, settings)` -> `{ work, withObjects }`
   - `work` is the `TourRestore` the slice's `restored` takes: `base`'s
-    objects, deletions and assets, the poses that differ from `state`'s,
+    objects, deletions and assets, the poses that differ from `state`'s or are
+    of a station it lacks (so the page's record keeps them),
     the created and hand-made stations, frames, order, deleted stations,
     characters, the setting when it differs, and the details as the details
     form checks them (a cover may name a photo the objects bring back).
