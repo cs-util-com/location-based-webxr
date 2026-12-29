@@ -23,12 +23,15 @@ import {
 /** Half as thick as this at most. An arm is thicker. */
 const THIN = 0.018;
 /** One piece of it is at least so long, and so many times as long as wide. */
-const PIECE = { long: 0.045, slender: 3 };
+const PIECE = { long: 0.06, slender: 3 };
 /** A hand is at most this far from its line, and this far from the piece. */
 const HAND = { aside: 0.04, away: 0.12 };
 /** Two pieces are one thing that lies over the body when their directions
  *  differ by no more than this, and one is so near to the line of the other. */
 const SAME = { cos: Math.cos((9 * Math.PI) / 180), aside: 0.015 };
+/** Between two pieces of one thing at most so much is covered. What is further
+ *  away on the same line is another thing: the hilt of a sword on the back. */
+const COVERED = 0.25;
 /** It goes at least so far beyond the hand. */
 const BEYOND = 0.09;
 /** What is nearer to the arm than this is the arm. */
@@ -71,8 +74,16 @@ function pieceOf(cells: readonly Spot[]): Piece {
   };
 }
 
-/** All that is thin and long. */
-function piecesOf(ground: Ground): Piece[] {
+const found = new WeakMap<Ground, readonly Piece[]>();
+
+/** All that is thin and long. Looked for once in a picture. */
+function piecesOf(ground: Ground): readonly Piece[] {
+  const known = found.get(ground) ?? lookFor(ground);
+  found.set(ground, known);
+  return known;
+}
+
+function lookFor(ground: Ground): Piece[] {
   const { w, h, solid } = ground;
   const thin = THIN * h;
   const depth = depthOf(ground);
@@ -109,6 +120,74 @@ function piecesOf(ground: Ground): Piece[] {
   return pieces;
 }
 
+/** From where to where it goes along its own line. */
+function endsOf(piece: Piece): readonly [low: number, high: number] {
+  const along = piece.cells.map((cell) => alongOf(piece, cell));
+  return [Math.min(...along), Math.max(...along)];
+}
+
+/** `first` and all that is one thing with it. */
+function wholeOf(first: Piece, pieces: readonly Piece[], h: number): Piece {
+  const others = pieces
+    .filter(
+      (piece) =>
+        piece !== first &&
+        Math.abs(piece.way[0] * first.way[0] + piece.way[1] * first.way[1]) >=
+          SAME.cos &&
+        asideOf(first, piece.middle) <= SAME.aside * h,
+    )
+    .map((piece) => {
+      const along = piece.cells.map((cell) => alongOf(first, cell));
+      return { piece, low: Math.min(...along), high: Math.max(...along) };
+    });
+  const all = [first];
+  let [low, high] = endsOf(first);
+  for (;;) {
+    const next = others.findIndex(
+      (one) => Math.max(one.low - high, low - one.high) <= COVERED * h,
+    );
+    if (next < 0) break;
+    const [one] = others.splice(next, 1);
+    all.push(one!.piece);
+    [low, high] = [Math.min(low, one!.low), Math.max(high, one!.high)];
+  }
+  return all.length === 1 ? first : pieceOf(all.flatMap(({ cells }) => cells));
+}
+
+/** What sticks out of a hand: at least so long, and the hand is so far beyond
+ *  its end. */
+const GRIP = { long: 0.13, beyond: 0.035 };
+
+/** Where a hand holds something long and thin, in cells: at that end of it
+ *  which is nearest to `shoulder`, a little beyond it. Wide
+ *  sleeves hang lower than a hand, and are thicker. `null` when there is no
+ *  such thing with an end that `canBe` a hand. */
+export function handOnThing(
+  ground: Ground,
+  shoulder: Spot,
+  canBe: (spot: Spot) => boolean,
+): Spot | null {
+  const { h, w, solid } = ground;
+  const ends = piecesOf(ground).flatMap((piece) => {
+    if (piece.long < GRIP.long * h) return [];
+    const [low, high] = endsOf(piece);
+    const spotAt = (k: number): Spot => [
+      piece.middle[0] + k * piece.way[0],
+      piece.middle[1] + k * piece.way[1],
+    ];
+    const beyond = GRIP.beyond * h;
+    return [spotAt(low - beyond), spotAt(high + beyond)].flatMap((spot) => {
+      const [x, y] = spot;
+      // Nothing is beyond an end that no hand holds.
+      const isOn = solid[Math.floor(y) * w + Math.floor(x)] === 1;
+      const away = Math.hypot(x - shoulder[0], y - shoulder[1]);
+      return isOn && canBe(spot) ? [{ spot, away }] : [];
+    });
+  });
+  const [first] = ends.sort((a, b) => a.away - b.away);
+  return first?.spot ?? null;
+}
+
 function heldBy(
   ground: Ground,
   pieces: readonly Piece[],
@@ -130,15 +209,8 @@ function heldBy(
     )
     .sort((a, b) => b.long - a.long);
   if (first === undefined) return null;
-  const all = pieces.filter(
-    (piece) =>
-      piece === first ||
-      (Math.abs(piece.way[0] * first.way[0] + piece.way[1] * first.way[1]) >=
-        SAME.cos &&
-        asideOf(first, piece.middle) <= SAME.aside * h),
-  );
-  const line = pieceOf(all.flatMap(({ cells }) => cells));
-  const along = line.cells.map((cell) => alongOf(line, cell));
+  const line = wholeOf(first, pieces, h);
+  const [low, high] = endsOf(line);
   const own = alongOf(line, hand);
   /** From the last cell on as far as the thing itself goes. */
   const reach = (from: number, step: 1 | -1): number => {
@@ -153,7 +225,6 @@ function heldBy(
     }
     return at;
   };
-  const [low, high] = [Math.min(...along), Math.max(...along)];
   // Seen on one side of the hand only, it ends in the hand.
   const from = low < own ? reach(low, -1) : own;
   const to = high > own ? reach(high, 1) : own;
@@ -189,12 +260,12 @@ export function guessHeld(
   { points }: Pick<Skeleton, "points">,
 ): Holding {
   const pieces = piecesOf(ground);
-  const found = SIDES.flatMap((side) => {
+  const both = SIDES.flatMap((side) => {
     const arm = LIMB_POINTS[`arm${side}`].map((p) => toCell(ground, points[p]));
     const one = heldBy(ground, pieces, arm);
     return one === null ? [] : [{ side, ...one }];
   });
-  const [a, b] = found.sort((p, q) => p.aside - q.aside);
+  const [a, b] = both.sort((p, q) => p.aside - q.aside);
   const holding: Partial<Record<Side, Held>> = {};
   if (a) holding[a.side] = a.held;
   // One thing that both hands are near to belongs to the nearer one.

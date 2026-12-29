@@ -10,11 +10,17 @@ A first skeleton from the outline and the proportions of a body.
 
 ## Invariants & assumptions
 
-- Hands are the far ends of what is as thick as an arm, the hips are a little above where the legs part, elbows and knees are half way.
+- The head finder names a place in the outline that can be a wrist or a waist, or none, and then the middle of the picture counts. So the head is looked for once more: the highest place over the feet that is at least 0.034 of the height deep and hangs on the body by something as thick as a neck. When the two are more than 0.06 apart, this one holds, the neck is 0.155 of the body below the crown and asks to be looked at.
+- A neck that the head finder has seen stays. Without one, a place where the figure gets much wider is the chin.
+- Hands are the far ends of what is as thick as an arm, elbows and knees are half way. A long thin thing beside the figure comes first: the hand is where that goes over into the figure, not at the end of a wide sleeve below it.
+- The hips are a little above where the legs part. The gap between two arms is not that between two legs: nothing of the body lies in it. When that place is more than 0.62 of the way from the neck to the feet, a coat hides the legs, and the hips are at 0.4 of that way. Feet that are not seen stand 0.055 to 0.12 of the body aside.
+- Those numbers were moved one at a time on 21 painted figures with a skeleton set by hand: 0.026 to 0.042 deep, 0.01 to 0.025 for a neck, 0.04 to 0.09 apart, 0.13 to 0.18 for the neck, 0.36 to 0.46 for hidden hips. The mean distance to the hand-set points changes by 0.024 of the height at most (a hand, with a shorter neck), mostly by under 0.01.
+- The limit of 0.62 is a choice between two things. With 0.5 to 0.58 the hips are nearer to those set by hand (off by 0.05 to 0.06 instead of 0.07), but the legs of a robot and of three painted figures swing only half as far, since their seam then lies where the legs are one piece. With 0.7 the hips are off by 0.08.
+- Taking the worse of each pair of points, the head is off by 0.03 of the height on average, a foot by 0.03, a knee or hip joint by 0.07, a hand by 0.17: hands before the body stay unseen.
 - An arm is held still in a walk when it lies on the body for more than 65 % of its lower half, points up, or holds something that reaches further than 9 % of the body beyond the hand. The way to what it holds has to lead through the hand: a broad hip beside it is not held.
 - What the hands hold comes from `held-guess.ts`; `held` is always there, also when it is empty.
-- It is wrong where the outline does not tell: a plume for a head, wide sleeves, animals on four legs. `sure` is low there.
-- It ran on the painted characters, a robot, arms far from the body, a spear across it and a robe. No collection of drawn characters was measured.
+- It is wrong where the outline does not tell: a hand before the body, a shield before an arm, large horns, animals on four legs. `sure` is low there.
+- It ran on the painted characters, a robot, arms far from the body, a spear across it and a robe.
 
 ## Tests
 

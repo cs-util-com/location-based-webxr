@@ -6,8 +6,9 @@
  */
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
-import { placeFigure, type PlacedFigure } from "./figure-place";
+import { isCarried, placeFigure, type PlacedFigure } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
+import { placeLed, seenHead } from "./led-figure";
 import { correctedTrack } from "./movement";
 import { movesAlike, type MovementSettings } from "./movement-settings";
 import { interpolatePose, type PoseTrack } from "./pose-track";
@@ -53,6 +54,9 @@ export interface Recording extends Voice {
   readonly speeches: readonly SpeechBlock[] | null;
   /** The phone knew its place in it. */
   readonly isPlaced: boolean;
+  /** Some of the way on which its figure was led is missing: from there on
+   *  the figure is carried. Not there for a take that was not led. */
+  readonly isWayShort?: boolean;
   /** As a figure of this size plays it. What was asked for last is kept: the
    *  same object for the same size. */
   readonly playedBy: (size: FigureSize) => RecordedTake;
@@ -64,7 +68,8 @@ const NOWHERE: Pose = { position: [0, 1.5, 0], rotation: [0, 0, 0, 1] };
 /** Where the voice of `figure` comes from: from its head. */
 export function voicePlace(figure: PlacedFigure | null): Place {
   if (figure === null) return placeOf(NOWHERE);
-  const { feet, head, size = 1 } = figure;
+  const { feet, size = 1 } = figure;
+  const head = seenHead(figure);
   const [x, y, z] = head.position.map((v) => v * size) as [
     number,
     number,
@@ -93,7 +98,7 @@ function lastOf<By, Made>(
 
 /** Never rejects: a voice that cannot be decoded leaves the figure. */
 export async function loadTake(
-  { voice, track, start, recordedS }: StoredTake,
+  { voice, track, start, recordedS, led }: StoredTake,
   decode: (bytes: ArrayBuffer) => Promise<AudioBuffer>,
 ): Promise<Recording> {
   const buffer = await voice
@@ -123,11 +128,24 @@ export async function loadTake(
     quietStretches(of, spoken.loudnessAt, recordedS);
   const quiet = quietIn(track);
 
+  /** By what a figure of `size` is placed at each second. */
+  function placeOfTake(
+    size: FigureSize,
+  ): ((t: number, phone: Pose) => PlacedFigure) | null {
+    if (first === null) return null;
+    // Who is played from inside is nobody's puppet.
+    if (led && led.track.times.length > 0 && isCarried(size.sizeM)) {
+      return placeLed(led, size, (t) => poseAt(track, t) ?? first);
+    }
+    const carry = placeFigure(first, size, start.stand);
+    return (_t, phone) => carry(phone);
+  }
+
   function playedBy(size: FigureSize): RecordedTake {
-    const place = first && placeFigure(first, size, start.stand);
+    const place = placeOfTake(size);
     const placedIn = (of: PoseTrack) => (t: number) => {
       const pose = poseAt(of, t);
-      return pose && place ? place(pose) : null;
+      return pose && place ? place(t, pose) : null;
     };
     const media: TakeMedia = {
       ...spoken,
@@ -151,6 +169,7 @@ export async function loadTake(
     ...spoken,
     speeches: buffer === null ? null : speechBlocks(measured, recordedS),
     isPlaced: first !== null,
+    ...(led && { isWayShort: led.isShort }),
     playedBy: lastOf(isSameSize, playedBy),
   };
 }

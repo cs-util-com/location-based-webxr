@@ -98,7 +98,7 @@ export function interpolatePose(
 
 /** The place in `times` of the first one from `t` on; their number when all
  *  are earlier. Asked many times a frame, of ten thousand and more. */
-function firstFrom(times: readonly number[], t: number): number {
+export function firstFrom(times: readonly number[], t: number): number {
   let [from, to] = [0, times.length];
   while (from < to) {
     const middle = Math.floor((from + to) / 2);

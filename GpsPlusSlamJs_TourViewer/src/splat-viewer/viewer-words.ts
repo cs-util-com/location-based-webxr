@@ -219,5 +219,6 @@ export const TROUBLE_OF_STRETCH: Readonly<Record<StretchRefused, TroubleKind>> =
     "stretch-unreadable": "damaged",
     "too-large": "too-large",
     "no-memory": "no-memory",
+    "no-reader": "stuck",
     unreadable: "unreadable",
   };

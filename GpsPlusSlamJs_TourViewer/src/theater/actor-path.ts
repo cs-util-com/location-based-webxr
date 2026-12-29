@@ -26,6 +26,7 @@ import {
 } from "./clip-time";
 import { createIdle, idleFrom } from "./idle-motion";
 import { jointOf, NO_JOINT, recordedBy } from "./joint";
+import { letDown } from "./led-figure";
 import {
   correctTake,
   distance,
@@ -221,7 +222,9 @@ export function createActorPath(
       if (t >= fromS && t <= endS) return within(t);
       const s = clipSecond(take, t);
       const [acted, awayS] = t < fromS ? [first, -s] : [last, s - take.lengthS];
-      return standing(acted, t, smoothstep(0, SETTLE_S, awayS));
+      // Nobody holds it up any more once its take is over.
+      const left = t < fromS ? acted : letDown(acted, awayS);
+      return standing(left, t, smoothstep(0, SETTLE_S, awayS));
     };
     if (fromS === 0 && pauses === undefined) return { seen, recorded: seen };
     const recorded = (t: number): PlacedFigure => {
@@ -348,10 +351,14 @@ export function createActorPath(
     const thenAt = othersThen(startS, sceneS, otherAt);
     const { from, there, isNear, leavesS } = wayTo(take, next, thenAt);
     const mixed = (k: number): PlacedFigure => {
-      const { feet, head, size } = mixPlaced(here, there, k);
+      const { feet, head, size, led } = mixPlaced(here, there, k);
       const { position } = head;
       const rotation = turnedOn(here, from, there, k);
-      return { feet, head: { position, rotation }, ...(size && { size }) };
+      return {
+        ...{ feet, head: { position, rotation } },
+        ...(size && { size }),
+        ...(led && { led }),
+      };
     };
     if (isNear) return mixed(smoothstep(startS - leavesS, startS, sceneS));
     const k = Math.max(0, 1 - (startS - sceneS) / leavesS);

@@ -196,6 +196,14 @@ export function bendFigure(
       out[2 * i + 1]! += k * (g[1]! * ox + g[3]! * oy + g[5]! - softY);
     }
   }
+  // A point in the middle of a longer side stays on it, or the mesh opens
+  // there.
+  const { ties } = skin;
+  for (let t = 0; t < ties.length; t += 3) {
+    const [middle, a, b] = [ties[t]!, ties[t + 1]!, ties[t + 2]!];
+    out[2 * middle] = (out[2 * a]! + out[2 * b]!) / 2;
+    out[2 * middle + 1] = (out[2 * a + 1]! + out[2 * b + 1]!) / 2;
+  }
 
   let lowest = Infinity;
   for (const { corners, parts } of skin.soles) {
@@ -232,8 +240,9 @@ export function strainOf(
     x,
     y,
     beside,
+    firm = index.length,
   }: Pick<FigureSkin, "index" | "x" | "y"> &
-    Partial<Pick<FigureSkin, "beside">>,
+    Partial<Pick<FigureSkin, "beside" | "firm">>,
   at: Float32Array,
   isAway = false,
 ): Strain {
@@ -241,7 +250,7 @@ export function strainOf(
   const least = [Infinity, Infinity];
   let isFolded = false;
   const turned = isAway ? -1 : 1;
-  for (let t = 0; t < index.length; t += 3) {
+  for (let t = 0; t < firm; t += 3) {
     const o = index[t]!;
     const h = index[t + 1]!;
     const v = index[t + 2]!;

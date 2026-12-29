@@ -53,6 +53,14 @@ BSD 2-Clause License, text in sjcl-LICENSE.txt, and, in its WebAssembly,
 zlib (https://zlib.net/), zlib License, text in zlib-LICENSE.txt.`,
     texts: ['sjcl-LICENSE.txt', 'zlib-LICENSE.txt'],
   },
+  '@adobe/spz': {
+    checked: '0.3.2',
+    note: `Its text names the MIT License, its package.json ISC. Its WebAssembly
+holds Zstandard (https://github.com/facebook/zstd), BSD License, text in
+zstd-LICENSE.txt, and zlib (https://zlib.net/), zlib License, text in
+zlib-LICENSE.txt.`,
+    texts: ['zstd-LICENSE.txt', 'zlib-LICENSE.txt'],
+  },
   '@sentry/browser-utils': {
     checked: '10.73.0',
     note: `It holds parts of web-vitals (https://github.com/GoogleChrome/web-vitals),

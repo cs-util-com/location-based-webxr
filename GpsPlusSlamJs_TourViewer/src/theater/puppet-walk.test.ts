@@ -7,9 +7,9 @@ import { OccupancyGrid } from "gps-plus-slam-app-framework/ar/occupancy-grid";
 import { meshOccupiedCells } from "gps-plus-slam-app-framework/ar/occupancy-mesher";
 import { makeWorldPointSample } from "gps-plus-slam-app-framework/test-utils/synthetic-depth-samples";
 import { expect, it } from "vitest";
-import { leadThrough, wayThrough } from "../../test-support/puppet-hands";
+import { leadThrough, wayThrough } from "../test-support/puppet-hands";
 import { boxesOf, CHAIR, HOLE, madeRoom, TABLE } from "./made-room";
-import { DEFAULT_SETTINGS, stringsOf } from "./puppet-settings";
+import { DEFAULT_SETTINGS, stringsOf } from "./lead-settings";
 import { createPuppetWalk } from "./puppet-walk";
 import { createRoomMesh, EMPTY_ROOM, type Point } from "./room-mesh";
 

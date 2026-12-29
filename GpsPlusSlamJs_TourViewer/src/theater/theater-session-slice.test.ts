@@ -621,6 +621,20 @@ describe("a recording", () => {
     expect(stepTheater(s, end)).toEqual({ state: s, refusal });
   });
 
+  it("says of a take that its figure was led, and of no later one", () => {
+    // Why this test matters: by this word the files with the way of the figure
+    // are asked for, and missed when they are gone.
+    const led: FlowEvent = { type: "countdown end", takeId: "a", isLed: true };
+    const stop: FlowEvent = { type: "stop", recordedS: 2 };
+    const s = run(START, ...KING, { type: "record", headS: 0 }, led, stop);
+    expect(s.document.draft).toMatchObject({ takeId: "a", isLed: true });
+    const kept = run(s, { type: "keep" }, { type: "done", takeId: "a" });
+    expect(kept.document.scene.takes[0]).toMatchObject({ isLed: true });
+    const next = run(kept, { type: "next" }, choose("jester"), ...act("b"));
+    expect(next.document.draft).toMatchObject({ takeId: "b" });
+    expect(next.document.draft).not.toHaveProperty("isLed");
+  });
+
   it("does not begin with an id that is taken or names no folder", () => {
     // Why this test matters: found out after the take, there would be no place
     // to put it.

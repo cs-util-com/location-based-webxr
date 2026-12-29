@@ -27,7 +27,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - `makeVoiceAgain(actorId)` - tries a voice of this actor again that could not be made.
   - `shown()`, `viewer()` - the figures and the phone of the last frame.
   - `frame(frame, surfaceY)` - every frame of AR. `surfaceY` is how high the person's own figure would stand.
-- None throws. A take that cannot be read is told through `onStatus`, which also hears how long each could be in the scene.
+- None throws. A take that cannot be read is told through `onStatus`, which also hears how long each could be in the scene, and whether some of the way of a led figure is missing (`isWayShort`).
 
 - `options.pictures` - `{ read, decode }`, where the pictures of the play's own figures come from (`own-looks.ts`).
 - `options.ranS()` - the second of the recording that runs; asked for only while somebody acts with the text.

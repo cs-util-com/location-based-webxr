@@ -27,11 +27,14 @@ Layout - follow it exactly:
   8. HURT - seen from the front, leaning back as if hit, a pained face, both feet on the ground.
 - No motion lines and no effects.
 
-Free arms - each arm is moved by itself later, so nothing may be stuck to it:
-- In drawings 1 to 5 a clear gap of empty, transparent background separates each arm from the body, all the way from the armpit to the fingertips. The gap is at least as wide as a hand.
+Free arms, in drawings 1 to 5 - each arm is moved by itself later, so nothing may be stuck to it:
+- A clear gap of empty, transparent background separates each arm from the body, all the way from the armpit to the fingertips. The gap is at least as wide as a hand.
 - No hand, sleeve or held item touches or covers the body, the belt, a bag, a pouch, a sheath, a cloak or a leg, not even slightly. Bags and cloaks stay close to the body. Where one is in the way, lift the arm higher instead.
 - A held item stands free beside the body, on the outer side of the hand. A long one, such as a staff or a spear, touches neither the clothes nor a foot.
 - Hands are not folded, not on the hips and not in pockets, and no item is held with both hands.
+- Empty background shows between the legs, from the feet up to the thighs. A robe or coat ends above the ankles and does not lie on the ground.
+- A shield is held out to the side and covers neither the body nor the head.
+- Long hair, a beard, horns and shoulder armour touch no arm and no held item.
 
 Background and edges:
 - Isolated on a transparent background, a PNG with an alpha channel. Everything outside the character is fully transparent.

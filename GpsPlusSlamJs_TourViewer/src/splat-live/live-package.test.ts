@@ -9,7 +9,13 @@ import {
   readSplatInputs,
   type SplatInputs,
 } from "../splat-trainer/recording-reader.js";
-import { type LivePackage, livePackage } from "./live-package.js";
+import { plyToSpz } from "../splat-view/spz-file.js";
+import { sparkInNode } from "../test-support/spark-worker.js";
+import {
+  type LivePackage,
+  livePackage,
+  type PackageFiles,
+} from "./live-package.js";
 import { ROW } from "./start-discs.js";
 import { splatFile } from "./splat-file.js";
 
@@ -42,12 +48,51 @@ const PACKAGE: LivePackage = {
   settings: { goodHeldOutDb: 20, weakHeldOutDb: 16 },
 };
 
+/** The zip of `p` with a PLY and nothing beside it but what `over` says. */
+const zipped = (p: LivePackage, over: Partial<PackageFiles> = {}) =>
+  livePackage(p, {
+    ...{ splat: made().ply, kind: "ply", logText: "", poses: "the poses" },
+    ...{ positionsFile: null, ...over },
+  });
+
 describe("the saved package", () => {
+  // Why this test matters: this is the zip whoever saves gets. The splat in it
+  // is another file than the PLY, and the viewer has to find it by what the
+  // manifest says, with the version that older pages refuse in plain words.
+  it("carries an SPZ and the photos' poses, and opens in the viewer's reader", async () => {
+    const spz = await plyToSpz(await made().ply.arrayBuffer());
+    const zip = await zipped(PACKAGE, { splat: new Blob([spz]), kind: "spz" });
+    expect([...(await zipBlobEntryNames(zip))].sort()).toEqual(
+      ["poses.json", "splat-package.json", "stretches/01.spz"].sort(),
+    );
+    const read = await readSplatPackage(zip, sparkInNode);
+    if (read.kind !== "read") throw new Error(read.refusal.sentence);
+    expect(read.manifest).toMatchObject({
+      ...{ version: 2, stretches: [{ splat: "stretches/01.spz" }] },
+    });
+    expect(await read.readStretch(1)).toMatchObject({
+      ...{ kind: "read", splats: 1 },
+    });
+    const poses = await withZipBlobDirectory(zip, async (dir) =>
+      (await dir.read("poses.json")).text(),
+    );
+    expect(poses).toBe("the poses");
+  });
+
+  // Why this test matters: where no SPZ could be made the zip is the one that
+  // every page can open, older ones too.
+  it("with a PLY is a file of the version older pages read", async () => {
+    const read = await readSplatPackage(await zipped(PACKAGE));
+    expect(read).toMatchObject({ manifest: { version: 1 } });
+  });
+
   // Why this test matters: the exact positions exist nowhere else once the page
   // is closed, and a viewer that does not know them must open the file as ever.
   // Taken for a recording, the file would be refused as a broken one.
   it("carries the photos' positions beside the splat, and is no recording", async () => {
-    const zip = await livePackage(PACKAGE, made().ply, "", "the positions");
+    const zip = await zipped(PACKAGE, {
+      positionsFile: "the positions",
+    });
     const read = await readSplatPackage(zip);
     if (read.kind !== "read") throw new Error(read.refusal.sentence);
     expect(await read.readStretch(1)).toMatchObject({ kind: "read" });
@@ -57,14 +102,14 @@ describe("the saved package", () => {
     expect(await readSplatInputs(zip)).toMatchObject({
       ...{ kind: "refused", reason: expect.stringMatching(/no recording/) },
     });
-    const plain = await livePackage(PACKAGE, made().ply, "");
+    const plain = await zipped(PACKAGE);
     expect(await zipBlobEntryNames(plain)).not.toContain(PHOTO_POSITIONS_ENTRY);
   });
 
   // Why this test matters: the page's only lasting result is this file, and
   // the viewer that opens it knows nothing of this page.
   it("opens in the viewer's reader, with the log and the run's numbers", async () => {
-    const zip = await livePackage(PACKAGE, made().ply, "what happened");
+    const zip = await zipped(PACKAGE, { logText: "what happened" });
     const read = await readSplatPackage(zip);
     if (read.kind !== "read") throw new Error(read.refusal.sentence);
     expect(read.manifest.stretches).toMatchObject([
@@ -84,7 +129,7 @@ describe("the saved package", () => {
   // Why this test matters: a run that stopped half way leaves a splat nobody
   // checked. The file must open, and must not pass for a good one.
   it("opens without a score, and says that it has none", async () => {
-    const zip = await livePackage({ ...PACKAGE, result: null }, made().ply, "");
+    const zip = await zipped({ ...PACKAGE, result: null });
     const read = await readSplatPackage(zip);
     if (read.kind !== "read") throw new Error(read.refusal.sentence);
     const [stretch] = read.manifest.stretches;

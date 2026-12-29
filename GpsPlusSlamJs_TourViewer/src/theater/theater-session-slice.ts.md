@@ -39,7 +39,7 @@ The flow of recording a scene: in which state the person is, which event leads w
   - `stagePlaced`, `micOpen`, `isPurging`.
 - `FlowEvent` - what the page reports. With more than a name:
   - `choose { actorId, headS }`, `record { headS }` - `headS` is where the play head is.
-  - `countdown end { takeId, joint? }` - the id of the new take, and what ties it to the one it goes on from.
+  - `countdown end { takeId, joint?, isLed? }` - the id of the new take, what ties it to the one it goes on from, and whether its figure is led.
   - `continue { headS }` - the picked take goes on anew from there. Refused where `headS` is neither in it nor at its end, or less than 0.3 s of it would be left.
   - `bring rest { recordedS }` - the picked take, which was cut, goes on again up to the end of its recording, which is `recordedS` long.
   - `stop`, `timeout`, `interrupt`, `ar ended`, `mic closed { recordedS }` - how long the recording had run; any number where none runs.
