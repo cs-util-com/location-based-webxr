@@ -22,7 +22,7 @@ One connected mesh over a figure's picture, and how much of each bone's movement
 - `held` has for each thing in a hand how much of its stiff movement a point takes. Every triangle that has any of the thing or of the hand in it takes all of it. From there it goes down to nothing over 0.16 of the height along the mesh, which is where the picture stretches. `beside` marks those triangles.
 - That way was tried from 0.06 to 0.25 with a spear over a body and with an axe and a knife over two legs. Up to 0.12 the arm with the spear turns by 10 degrees and less, and the free arm hardly at all. From 0.2 on a leg that does not touch the thing is pulled along. Where a thing hangs free beside the figure it makes no difference.
 - Two things beside each other share what is between them.
-- What stands on the ground is never a held thing: a staff neither lifts the figure nor lets it sink.
+- What stands on the ground is never a held thing, nor what goes with an arm past the tip of it: a staff neither lifts the figure nor lets it sink.
 - What slides in a head is measured by the widest of it, for all of its rows alike: a brim that slides by its own width twists the hat on it.
 
 ## Example

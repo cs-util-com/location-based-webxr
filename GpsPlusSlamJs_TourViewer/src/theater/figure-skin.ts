@@ -612,7 +612,12 @@ export function createSkin(
     ...{ count, x, y, bones, shares, head, room, down, held },
     index: Uint32Array.from(index),
     ...{ joints, neck, hips, headH, below },
-    soles: solesOf(ground, bottom, { x, y, index, held }, placed),
+    soles: solesOf(
+      ground,
+      bottom,
+      { x, y, bones, shares, index, held },
+      placed,
+    ),
   };
 }
 
@@ -629,9 +634,11 @@ function solesOf(
   {
     x,
     y,
+    bones,
+    shares,
     index,
     held,
-  }: Pick<FigureSkin, "x" | "y" | "held"> & {
+  }: Pick<FigureSkin, "x" | "y" | "bones" | "shares" | "held"> & {
     readonly index: readonly number[];
   },
   placed: (cell: Spot) => Spot,
@@ -656,10 +663,21 @@ function solesOf(
     }
     return [];
   });
-  // A held thing does not stand, unless there is nothing else. A shoe beside
-  // its tip does, however much it is pulled along.
+  /** How much of a point goes with an arm. */
+  const armOf = (i: number): number => {
+    let sum = 0;
+    for (let k = i * MOST_BONES; k < (i + 1) * MOST_BONES; k++) {
+      if (bones[k]! >= BONE.armR && bones[k]! < BONE.legR) sum += shares[k]!;
+    }
+    return sum;
+  };
+  // A held thing does not stand, unless there is nothing else, and neither does
+  // what is left of it past its tip: that goes with the arm. A shoe beside the
+  // tip stands, however much it is pulled along.
   const free = all.filter(({ corners }) =>
-    held.every(({ share }) => corners.every((i) => share[i]! < 1)),
+    corners.every(
+      (i) => armOf(i) < 0.5 && held.every(({ share }) => share[i]! < 1),
+    ),
   );
   return free.length > 0 ? free : all;
 }

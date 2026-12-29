@@ -83,18 +83,22 @@ it.each(["mage", "guard"])(
   20_000,
 );
 
-// A staff that reaches the ground would lift the figure or let it sink.
-it("stands on its feet and not on its staff", () => {
-  const skeleton = mageSkeleton();
-  const { pixels } = drawn("mage");
-  const staff = stickOf([0.227, 0.098], [0.227, 1]);
-  const { soles, x } = createSkin(
-    groundOf(pixels),
-    withHeld(skeleton, "L", staff),
-  );
-  expect(soles.length).toBeGreaterThan(3);
-  for (const { corners } of soles) expect(x[corners[0]]).toBeLessThan(0.2);
-});
+// A staff that reaches the ground would lift the figure or let it sink. By hand
+// its tip is seldom put on its very end.
+it.each([1, 0.97, 0.94, 0.9, 0.8])(
+  "stands on its feet and not on its staff, with its tip at %s",
+  (tip) => {
+    const skeleton = mageSkeleton();
+    const { pixels } = drawn("mage");
+    const staff = stickOf([0.227, 0.098], [0.227, tip]);
+    const { soles, x } = createSkin(
+      groundOf(pixels),
+      withHeld(skeleton, "L", staff),
+    );
+    expect(soles.length).toBeGreaterThan(3);
+    for (const { corners } of soles) expect(x[corners[0]]).toBeLessThan(0.2);
+  },
+);
 
 // The thing pulls softly at the shoe beside it, and that shoe still stands: if
 // only the other one counted, the figure would sink when that one is lifted.
