@@ -10,6 +10,8 @@
   directory cannot be listed (was: undefined and `[]`). A caller that took a
   failed read for "no draft" could write over the draft. Writes and removals
   still never throw.
+- **`DraftFileStore.clear` is gone** (`storage/opfs-draft-store`): nothing
+  empties a whole draft any more. Remove the keys with `remove`.
 
 ### Added
 

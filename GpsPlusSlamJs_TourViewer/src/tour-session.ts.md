@@ -33,10 +33,8 @@ loading with MIME types, and the poisoned-cache recovery loop.
     zip carries `manifest.json` (tour kit plan K1, R7), else the tour's
     own id from its `tour.json` (`local-file:tour:<tourId>`,
     debug-captures plan Q-I; read under the text cap as the RAW field
-    against `TOUR_ID_PATTERN`, never a parse of the whole tour, so an
-    older format the parse refuses is still keyed by its id and its draft
-    found (B2a review 1); a `tour.json` that does not parse reads as
-    none), else the content key.
+    against `TOUR_ID_PATTERN`, never a parse of the whole tour; a `tour.json`
+    that does not parse reads as none), else the content key.
 - `tourFileKeyOfFile(file, limits?): Promise<string>` (M6 E2c) - the key
   `openTourFile` would give `file`, without opening a session: the desktop
   editor's draft follows the bytes an in-place save wrote or a download

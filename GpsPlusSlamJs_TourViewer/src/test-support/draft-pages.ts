@@ -422,8 +422,6 @@ export interface PhonePage extends DraftPage {
   /** The Finish button tapped; the file, once everything after its hand-over
    *  is done. `handed` hears the hand-over itself. */
   finish(handed?: () => void): Promise<SavedFile>;
-  /** "Yes" to the question whether the last Finish's file was uploaded. */
-  sayUploaded(): Promise<void>;
   /** A new item at the ring, made from a file the tour has, as the list
    *  behind "Add" places one; its id. */
   addFrom(
@@ -700,10 +698,6 @@ const PHONE_DOM_KEYS = [
   "replaceHelpGeneric",
   "replaceHelpDrive",
   "replaceDriveCopy",
-  "uploadAsk",
-  "uploadAskText",
-  "uploadYes",
-  "uploadNo",
   "sizeInput",
   "printPanel",
   "status",
@@ -1057,11 +1051,6 @@ export const openPhone = async (
       const written = ctx.saves?.newest()?.written;
       if (written === undefined) throw new Error("the Finish wrote no file");
       return { file, tour: manifestAsRead(written) };
-    },
-    sayUploaded: async () => {
-      if (dom.uploadAsk.hidden) throw new Error("the phone did not ask");
-      dom.uploadYes.click();
-      await idle();
     },
     act: async (action) => {
       last = "other";

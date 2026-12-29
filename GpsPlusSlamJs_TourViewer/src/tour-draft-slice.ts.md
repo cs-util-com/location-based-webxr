@@ -101,12 +101,11 @@ failed, editsWaiting }`; `TourDraftStatus` is `none`, `reading`, `offered`,
     settings record; the object records and photo bytes stay a side
     table), `caughtUp` (the open's draft took the page's earlier work),
     `warnedAboutPersistence` (the no-storage line was said), `undecided`
-    (the open's codes holder), and the read's notes (`supersededNote`,
-    `unreadNote`);
+    (the open's codes holder), and the read's note (`unreadNote`);
   - the desktop (`editor/editor-draft.ts`, `edit-main.ts`): the offer it
     keeps until it is restored or deleted (`offer`), whether the
     no-backup line was said (`told`), and the notes (`noBackupNote`,
-    `unreadDraftNote`, the superseded lines of an open).
+    `unreadDraftNote`).
 
 ## Examples
 

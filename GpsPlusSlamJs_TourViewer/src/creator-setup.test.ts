@@ -9,8 +9,8 @@
  * had nothing. Its window is not reachable from an e2e - it needs the zip
  * read inside `presentDraftForTour` held open mid-open - but it is
  * trivially reachable one level down, because `wireCreatorSetup` takes
- * `openDraftStore` as an injected dependency. A fake store whose `clear`
- * resolves from a deferred this file controls proves both re-writes with
+ * `openDraftStore` as an injected dependency. A fake store whose writes
+ * resolve from a deferred this file controls proves both re-writes with
  * no timing in them at all.
  *
  * These are the tests that fail if either loop is deleted.
@@ -149,10 +149,6 @@ const DOM_KEYS = [
   "replaceHelpGeneric",
   "replaceHelpDrive",
   "replaceDriveCopy",
-  "uploadAsk",
-  "uploadAskText",
-  "uploadYes",
-  "uploadNo",
   "sizeInput",
   "printPanel",
   "status",
@@ -192,8 +188,8 @@ function fakeDom(): Record<(typeof DOM_KEYS)[number], FakeEl> {
   return out;
 }
 
-/** A plain in-memory store. No deferred `clear` any more: the deletes are
- *  targeted, so which id is deleted no longer depends on when anything
+/** A plain in-memory store. The deletes are targeted,
+ *  so which id is deleted no longer depends on when anything
  *  settles - which is the property these tests exist to hold. */
 function memoryStore(
   seed: Record<string, string> = {},
@@ -278,12 +274,6 @@ function memoryStore(
         return Promise.resolve();
       }
       files.delete(key);
-      return Promise.resolve();
-    },
-    clear: () => {
-      // Empties, like the real one. A no-op here would let a test pass
-      // against production code that still called `clear` (PR #454 review).
-      files.clear();
       return Promise.resolve();
     },
   };
@@ -528,14 +518,12 @@ describe("rejecting a draft deletes what was rejected, and nothing else", () => 
   });
 
   it("reclaims files the read could not parse, which nothing else collects", async () => {
-    // `draft.objects` is what PARSED. A record from an older version of the
-    // app, or a photo whose bytes never landed - `writeDraftObject` returns
+    // `draft.objects` is what PARSED. A record that does not parse, or a
+    // photo whose bytes never landed - `writeDraftObject` returns
     // false when the photo write hits a quota wall and the record it already
     // wrote stays - are skipped by `readDraft` and leave their files behind.
-    // `clear` used to sweep them on both paths; with its last caller gone,
-    // deleting only the parsed ids would leak them for the life of the
-    // origin, in a namespace keyed by tour url (PR #454 review, found
-    // independently by both reviewers).
+    // Deleting only the parsed ids would leak them for the life of the
+    // origin, in a namespace keyed by tour url.
     const { store, files } = memoryStore({
       [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16, level: null }),
       [objectKey("good")]: recordText(pin("good")),
@@ -971,7 +959,7 @@ describe("the rejection is committed by the meta write", () => {
 
   it("sweeps a rejection whose deletes never finished, on the next open", async () => {
     // The files of an interrupted sweep have no other collector: the offer
-    // never shows them again, and `clear` lost its last caller. Without
+    // never shows them again. Without
     // this they would sit in the tour's namespace for the life of the
     // origin.
     //
@@ -1034,9 +1022,8 @@ describe("the rejection is committed by the meta write", () => {
 describe("the spent-draft path", () => {
   it("deletes the draft the hosted zip already carries, and keeps the gate file", async () => {
     // Spent means the hosted zip has everything, so the files are safe to
-    // drop - and this used to be a `clear`, which could not tell them from
-    // anything placed during the reads that decide "spent". The list comes
-    // from the read now, so it cannot include a later placement.
+    // drop. The list comes from the read, so it cannot include a later
+    // placement.
     const { store, files } = memoryStore({
       [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16, level: null }),
       [objectKey("hosted")]: recordText(pin("hosted")),
@@ -1119,105 +1106,6 @@ describe("the spent-draft path", () => {
       ctx.placementNote,
       "and the creator has to hear that nothing is being saved",
     ).toContain("not saving a backup copy");
-  });
-});
-
-/**
- * Why these tests matter: a tour of an older format is refused, never
- * converted, so its draft has nothing left to be restored into. The
- * refusal deletes it and says so - but only that tour's: the draft of
- * another tour on the same device is its creator's unsaved work.
- */
-describe("a refused older tour's draft", () => {
-  it("is deleted, another tour's is left, and whether one was there is said", async () => {
-    const a = memoryStore({
-      [META_KEY]: "{}",
-      [objectKey("p1")]: "{}",
-    });
-    const b = memoryStore({
-      [META_KEY]: "{}",
-      [objectKey("p2")]: "{}",
-    });
-    const { setup } = wire(a.store, {
-      storeFor: (key) => (key.includes("other-tour") ? b.store : a.store),
-    });
-    await expect(setup.forgetRefusedDraft(TOUR)).resolves.toBe(true);
-    expect([...a.files.keys()]).toEqual([]);
-    expect([...b.files.keys()].sort()).toEqual(
-      [META_KEY, objectKey("p2")].sort(),
-    );
-    await expect(
-      setup.forgetRefusedDraft(TOUR),
-      "nothing is left to delete",
-    ).resolves.toBe(false);
-    // The other tour's link refused in turn: its own draft goes.
-    await expect(setup.forgetRefusedDraft(OTHER_TOUR)).resolves.toBe(true);
-    expect([...b.files.keys()]).toEqual([]);
-  });
-
-  // Why: a refused 3.x copy and the 4.0 copy of the same tour carry the
-  // same tour id, so they share a draft. Only a draft PROVED to be from an
-  // older version may go - a record this version would read is the newer
-  // copy's unsaved work.
-  it("is kept when it holds a record this version reads (the newer copy's work)", async () => {
-    const a = memoryStore({
-      [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16 }),
-      [objectKey("p1")]: recordText(pin("p1")),
-      [objectKey("p2")]: "{}",
-    });
-    const { setup } = wire(a.store);
-    await expect(setup.forgetRefusedDraft(TOUR)).resolves.toBe(false);
-    expect(a.files.size).toBe(3);
-  });
-
-  it("is kept when nothing in it says which version wrote it", async () => {
-    const a = memoryStore({
-      [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16 }),
-      [objectKey("p1")]: "not json",
-    });
-    const { setup } = wire(a.store);
-    await expect(setup.forgetRefusedDraft(TOUR)).resolves.toBe(false);
-    expect(a.files.size).toBe(2);
-  });
-
-  // Why: a draft this version opened is this version's from then on,
-  // whatever its object records. One holding only an older version's
-  // records and a deletion (a tombstone writes no meta) read as older, so
-  // refusing an older copy of the same tour cleared it and the deletion
-  // was lost. Opening the draft stamps the meta, so the refusal keeps it.
-  it("is kept once this version opened it, though its records are older and its work a deletion", async () => {
-    const a = memoryStore({
-      [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16 }),
-      [objectKey("old")]: "{}",
-      [deletedKey("hosted")]: "1",
-    });
-    const { ctx, dom, setup } = wire(a.store);
-    ctx.tourDocument.open(tourOf([pin("hosted")]));
-    dom.draftOffer.hidden = true;
-    setup.presentDraftForTour(TOUR);
-    await settle();
-    // The precondition: the draft stays (its deletion is offered), so no
-    // spent sweep stamped the meta on its own.
-    expect(dom.draftOffer.hidden).toBe(false);
-    await expect(setup.forgetRefusedDraft(TOUR)).resolves.toBe(false);
-    expect(a.files.has(deletedKey("hosted"))).toBe(true);
-  });
-
-  it("is none where the device keeps no drafts", async () => {
-    const { setup } = wire(memoryStore().store, { firstOpenFails: true });
-    await expect(setup.forgetRefusedDraft(TOUR)).resolves.toBe(false);
-  });
-
-  // Why (B2a review finding 4): a file's content key names the recording,
-  // not the tour, so another tour on the same recording may keep its
-  // draft under it; a refusal must never delete by such a key.
-  it("is kept when the refused file is known only by its content key", async () => {
-    const a = memoryStore({ [META_KEY]: "{}", [objectKey("p1")]: "{}" });
-    const { setup } = wire(a.store);
-    await expect(
-      setup.forgetRefusedDraft("local-file:0123456789abcdef0123456789abcdef"),
-    ).resolves.toBe(false);
-    expect(a.files.size).toBe(2);
   });
 });
 
@@ -2201,7 +2089,10 @@ describe("work made before the tour's draft opened reaches it", () => {
   it("Restore beside a code measured here does not claim the draft's position came back", async () => {
     const { store } = memoryStore({
       [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16 }),
-      [CODES_KEY]: JSON.stringify({ level: { id: "old", json: "{}" } }),
+      [CODES_KEY]: JSON.stringify({
+        level: { id: "old", json: "{}" },
+        levels: [{ id: "old", json: "{}" }],
+      }),
     });
     const { ctx, dom, setup } = wire(store);
     setup.codes.setInHand({ id: "fresh", json: "{}" }, null);

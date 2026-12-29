@@ -929,7 +929,7 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
  *  code measured into it is a FIRST measurement (D10b keeps nothing). */
 const PLAIN_ARCHIVE = "http://127.0.0.1:5197/ranges-ok/plain-tour.zip";
 
-test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip and re-minted by one Finish, which asks once whether the file was uploaded @pr", async ({
+test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip and re-minted by one Finish @pr", async ({
   page,
 }) => {
   // Two measurements, two pins, a Finish and the zip read back: longer
@@ -1071,21 +1071,6 @@ test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip
   await expect(
     page.getByTestId("summary").getByTestId("summary-code"),
   ).toHaveCount(2);
-
-  // A page cannot know that the creator uploaded the zip it saved, so it asks
-  // once, after the save delivered. A yes is noted (what the note does is in
-  // authoring-settle.test.ts), and the same file saved again asks no more.
-  const text = page.getByTestId("upload-ask-text");
-  await expect(page.getByTestId("upload-ask")).toBeVisible();
-  await expect(text).toContainText("Did you upload it?");
-  await page.getByTestId("upload-yes").click();
-  await expect(text).toContainText("Noted.");
-  await expect(page.getByTestId("upload-yes")).toBeHidden();
-  await expect(page.getByTestId("upload-no")).toBeHidden();
-  await page.getByTestId("finish-download").click();
-  await expect(page.getByTestId("finish-download")).toBeEnabled();
-  await expect(text).toContainText("Noted.");
-  await expect(page.getByTestId("upload-yes")).toBeHidden();
 });
 
 /**

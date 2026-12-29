@@ -208,11 +208,6 @@ export interface ArchiveOpenCalls extends Pick<
    *  already absorbed. It waits for the manifest because "spent" is
    *  defined against it. */
   presentDraftForTour(tourUrl: string): void;
-  /** A tour refused as an older format (`TourManifestOlderFormatError`):
-   *  delete the draft this device holds for it (its creator-facing url),
-   *  which has nothing left to be restored into. True when there was one.
-   *  Never rejects. */
-  forgetRefusedDraft(tourUrl: string): Promise<boolean>;
   /** A tour closed: the gate belongs to it (idle, clock cancelled). */
   resetScanGate(): void;
   /** The tour's levels arrived (or could not be read): a scanning gate may
@@ -668,24 +663,6 @@ export function wireArchiveOpen(deps: {
         calls.tryPlaceTour(); // a visitor's content may now be placeable
         return filled;
       };
-      /** A tour of a format this app no longer opens: refused. A
-       *  creator's draft for it has nothing left to be restored into, so
-       *  it is deleted, and the refusal says so once it is gone. */
-      const refuseOlderFormat = (err: TourManifestOlderFormatError): void => {
-        dom.errorBox.textContent = olderFormatRefusal(err, false, deps.mode);
-        if (deps.mode !== "creator") return;
-        void calls
-          .forgetRefusedDraft(tourKeyOf(source, opened))
-          .then((deleted) => {
-            if (deleted && ctx.session === opened) {
-              dom.errorBox.textContent = olderFormatRefusal(
-                err,
-                true,
-                deps.mode,
-              );
-            }
-          });
-      };
       const manifestDone = opened.loadTourManifest().then(
         (manifest) => {
           if (ctx.session !== opened) return;
@@ -704,13 +681,12 @@ export function wireArchiveOpen(deps: {
           // overwrite a placement it could not read.
           ctx.store.dispatch(viewerSessionActions.broken());
           const filled = fillGallery(opened);
-          if (err instanceof TourManifestOlderFormatError) {
-            refuseOlderFormat(err);
-          } else {
-            dom.errorBox.textContent = `Reading the tour's content list (tour.json) failed: ${
-              err instanceof Error ? err.message : String(err)
-            }`;
-          }
+          dom.errorBox.textContent =
+            err instanceof TourManifestOlderFormatError
+              ? olderFormatRefusal(err)
+              : `Reading the tour's content list (tour.json) failed: ${
+                  err instanceof Error ? err.message : String(err)
+                }`;
           calls.renderAuthorReadout();
           return filled;
         },

@@ -215,18 +215,15 @@ add after a surprise.
   the moment it lands (`leftOut` in `src/tour-document-save.ts`), and a test
   reads the bytes in the saved file, not only its list.
 
-## An opened file that has the item may be older than the one without it
+## A version list cannot tell which of a tour's files is the newer one
 
-- The phone's draft notes that a file of its own lacks an item, so that the item
-  brought back is no deletion elsewhere. Dropping that note as soon as any file
-  with the item was opened looked right and lost work: the file from before the
-  delete was opened once more, then the one without the item, and the creator's
-  item was thrown away as "replaced by a newer one".
-- Random steps did not show it: they opened each file once, over a copy of the
-  disk, never two files one after another in one browser.
-- Rule: a file seen proves something about another file only when it is known to
-  be the newer one (`withoutOlderAway`); where the order is not known, keep what
-  can only offer too much. Test it by opening several files in a row.
+- The draft noted per item which versions it had seen and written, to tell a
+  deletion or an edit made elsewhere from an older file of its own. Every rule
+  for it had a next case, and an older file opened in between threw away
+  changes that were saved nowhere else.
+- Rule: an open never deletes. It offers what the file does not carry, and the
+  creator decides; only a save, or a file that carries all of the draft, ends
+  it (`src/draft-tour-files.test.ts`).
 
 ## The live host adds requests of its own to a page
 

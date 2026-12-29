@@ -9,48 +9,11 @@ asked. Pure - the OPFS mechanics are the framework's
 
 ## Public API
 
-- `AuthoringDraft` - `{ tourUrl, sizeM, level, objects, deleted }`;
+- `AuthoringDraft` - `{ tourUrl, sizeM, level, levels, objects, deleted }`;
+  `levels` holds every code the draft keeps, `level` among them;
   `deleted` holds the ids deleted on this device (tombstones, authoring
   plan 2026-09-28-0953 §3.4, M4).
 - `draftKeyForTour(tourUrl) -> string`.
-- **A newer edit elsewhere wins (M6 E2p, the E2 plan review #1, its
-  milestone review and re-review).** A draft may carry `bases`: per object
-  id a `DraftBase`, the versions this device knows as its own line, as
-  content keys - `seen` (versions it saw hosted: the tour as a page opened
-  it, a record found published) and `written` (versions its own Finishes
-  wrote, which the creator may upload from the same tab). Only facts, so
-  they only accumulate (`withBaseKey`, `mergeBases` for a whole base, newest last, at most
-  `DRAFT_BASE_MAX_KEYS` = 32 per list), but for the mark `WRITTEN_AWAY` below. A record is SUPERSEDED when the
-  hosted version is in neither list, or the object is gone though a
-  version of it was SEEN hosted (a written-only placement may simply not
-  be uploaded) and no file of this device was written without it
-  (`WRITTEN_AWAY` in `written`, added by both drafts): not offered, not keeping the draft alive
-  (`draftObjectsSuperseded`); the page says so (`supersededLine(count,
-where)`, owner question Q-E2-2's default; `where` is the phone's "on this
-  phone" by default, the desktop editor's "in this browser", M6 E2c). `draftObjectsPublished` names the records
-  the hosted zip carries with the same content not yet in `seen` - the page
-  adds them, so a later delete elsewhere is not undone. A draft without
-  bases (every draft before E2p) behaves as before. No hosted manifest
-  (`null`: no readable `tour.json`) supersedes nothing - it is no evidence
-  about any object (PR #612 review). Not covered: a phone deletion against
-  a newer edit elsewhere (the tombstone still deletes); and a hosted copy
-  OLDER than this device has seen but never seen by it (a rolled-back
-  upload) reads as made elsewhere and wins - telling older from newer
-  needs the signed series version, and whether to ask instead is owner
-  question Q-E2-2.
-- `withoutOlderAway(base, key, newer = false) -> DraftBase` - `WRITTEN_AWAY` says that a
-  file without the object may be this device's own. It goes once a hosted file
-  holds the object in version `key` and is newer than that file: this device
-  wrote `key` after it (the list's order) and had not seen `key` hosted before.
-  A file that lacks the object is then a deletion elsewhere again. In every
-  other case the mark stays, which can only offer too much: the file with the
-  object may be an older one opened again, and the one without it may still be
-  uploaded. So an object brought back in a version that was hosted before (its
-  first text) keeps the mark, and a later deletion elsewhere is offered back,
-  unless the caller knows that the file is the newer one (`newer`: a confirmed
-  upload names one file, `creator-draft.ts` `uploaded`).
-  `mergeBases` therefore keeps the mark behind every version that it was noted
-  behind; noted again, it moves to the end.
 - `draftObjectsNotYetHosted(draft, manifest) -> readonly TourObject[]` -
   the whole state machine in one function; see the invariants. Compares
   CONTENT (`objectContentKey`), not ids, through `hostedObjects`.
@@ -76,11 +39,8 @@ where)`, owner question Q-E2-2's default; `where` is the phone's "on this
   tombstones whose id the hosted manifest still carries.
 - `objectContentKey(object) -> string` - an object's JSON with every key
   sorted: one comparable string whatever order its fields were written in.
-- `draftLevels(draft)` - every code a draft keeps: its `levels` (M4c-1),
-  else its one `level`.
-- `HostedLevelText` - what the hosted zip stores for a level: the text for
-  the draft's one `level` (the form before M4c-1), or a function per level
-  id; null where it stores nothing.
+- `HostedLevelText` - `(levelId) -> string | null`: what the hosted zip stores
+  for a level; null where it stores nothing.
 - `draftHasUnhostedLevel(draft, hosted)` - ANY of the draft's codes is not
   in the hosted zip (M4c-1: a draft with two codes was judged by one).
 - `draftIsSpent(draft, manifest, hostedLevelJson, visitCount = 0) -> boolean`
@@ -100,9 +60,8 @@ where)`, owner question Q-E2-2's default; `where` is the phone's "on this
 
 - `manifestAsRead(manifest)` - the manifest as a reader of the written
   file parses it (serialize, then parse: a heading normalised into
-  [0, 360)), or the manifest itself when the round trip fails; the phone's
-  and the editor's `written` versions are keyed by it (E2p third review #5,
-  lifted from `creator-draft.ts` for the editor, M6 E2c).
+  [0, 360)), or the manifest itself when the round trip fails; the
+  desktop editor compares what a save wrote through it.
 
 ## Invariants & assumptions
 
@@ -145,8 +104,10 @@ where)`, owner question Q-E2-2's default; `where` is the phone's "on this
   content reached the file the world sees. A download tap is NOT proof - on
   Android the save resolves true the moment a download starts, and the
   creator still has to upload it by hand afterwards.
-  - A draft made against a hosted zip that changed underneath is a real
-    hazard this does not detect. Carried knowingly rather than guessed at.
+  - Nothing tells which version of an object is the newer one. A draft's
+    version the file does not hold is offered as a change, also when the file
+    was changed elsewhere since: the creator decides, and an open never
+    throws it away.
 - **The settle rewrites records in place, and changes no shape**
   (authoring plan 2026-09-28-0953 §3.2, M2c): at a visit's end (and at
   Finish for a running visit) `creator-setup.ts` writes each settled object's

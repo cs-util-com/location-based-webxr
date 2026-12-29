@@ -43,7 +43,6 @@ import { stationBlocks } from "./test-support/station-content.js";
 import { isAnyOf } from "@reduxjs/toolkit";
 import fc from "fast-check";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { objectContentKey } from "./authoring-draft.js";
 import {
   buildObjectPoints,
   projectViewPoint,
@@ -106,7 +105,6 @@ import {
   photoKey,
   readDraft,
   visitKey,
-  parseDraftBase,
 } from "./draft-persistence.js";
 import type { SummaryModel } from "./summary-model.js";
 import type { SummaryPanel } from "./summary-panel.js";
@@ -117,7 +115,6 @@ import { qrCodeId } from "gps-plus-slam-app-framework/utils/qr-payload/qr-code-i
 import { mintQrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-geo-pose-minting";
 import { NOT_BACKED_UP, OUTCOME_HOLD_MS } from "./object-editing.js";
 import { undoSettle } from "./creator-undo.js";
-import { UPLOAD_ASK_LABELS } from "./creator-handoff.js";
 import { WEBXR_TO_NUE } from "gps-plus-slam-app-framework/ar/webxr-nue-basis";
 import {
   correctedAlignment,
@@ -276,10 +273,6 @@ const DOM_KEYS = [
   "replaceHelpGeneric",
   "replaceHelpDrive",
   "replaceDriveCopy",
-  "uploadAsk",
-  "uploadAskText",
-  "uploadYes",
-  "uploadNo",
   "sizeInput",
   "printPanel",
   "status",
@@ -2812,25 +2805,6 @@ describe(
       a.dom.objectList.listHandlers!.editText("h1", "   ");
       expect(a.ctx.tourDocument.entries()[0]?.object).toMatchObject({
         caption: "The old mill",
-      });
-    });
-
-    it("records the hosted version an edit started from, once (M6 E2p)", async () => {
-      // Why: the base is what lets a newer edit elsewhere (the desktop
-      // editor) win over this draft; a second edit must not move it.
-      const store = memoryDraftStore();
-      const { files } = store;
-      const hosted = hostedPin("h1", "Gate");
-      const a = await withHostedTour([hosted], store);
-      a.pick.fn = () => "h1";
-      a.setup.selectInView(null);
-      a.dom.objectList.listHandlers!.editText("h1", "First");
-      await flush();
-      a.dom.objectList.listHandlers!.editText("h1", "Second");
-      await flush();
-      expect(parseDraftBase(files.get("base:h1") as string)).toEqual({
-        seen: [objectContentKey(asHosted(hosted))],
-        written: [],
       });
     });
 
@@ -7842,140 +7816,6 @@ describe(
           expect(c.dom.draftOfferText.textContent).not.toBe("");
         });
         expect(c.dom.draftOfferText.textContent).toMatch(/1 change/);
-      });
-
-      // Why (F19, owner decision 2026-10-14): place a pin, Finish with a
-      // download, upload that file, delete the pin on the desktop - the
-      // phone's draft never learned of the upload, so the next open offered
-      // the deleted pin back. Nothing tells a page an upload happened, so it
-      // asks once; a yes makes the written versions SEEN hosted.
-      describe("a download-only Finish, then a delete elsewhere (F19)", () => {
-        async function placeAndFinish(
-          store: DraftFileStore | undefined,
-        ): Promise<ReturnType<typeof authoring>> {
-          const a = await load(store, []);
-          expect(a.dom.uploadAsk.hidden).toBe(true);
-          a.setWalk(walk());
-          await a.mint();
-          await a.placePin("Gate", [2, 0, -1]);
-          a.endVisit();
-          await flush();
-          a.device.live = false;
-          a.dom.finishButton.click();
-          await finished(a.ctx);
-          // Asked once the Finish's own save delivered the file.
-          await vi.waitFor(() => {
-            expect(a.dom.uploadAsk.hidden).toBe(false);
-          });
-          return a;
-        }
-
-        it("after a yes, a pin deleted on the desktop stays deleted", async () => {
-          const store = memoryDraftStore();
-          const a = await placeAndFinish(store);
-          a.dom.uploadYes.click();
-          await vi.waitFor(() => {
-            expect(a.dom.uploadYes.hidden).toBe(true);
-          });
-          await flush();
-          // The desktop's file, uploaded: the tour without the pin.
-          const b = await load(store, []);
-          await vi.waitFor(() => {
-            expect(b.ctx.placementNote ?? "").toMatch(
-              /replaced by a newer one/,
-            );
-          });
-          expect(b.dom.draftOfferText.textContent).not.toMatch(/you placed/);
-        });
-
-        // Why (PR #626 bot finding 3): a phone without a draft store has
-        // nothing to note, so a yes cannot fail there - yet it said "This
-        // phone could not note it", a warning that cannot come true, and
-        // every later Save again asked again and failed again.
-        it("on a phone without a draft store, a yes is noted: nothing to note, nothing failed", async () => {
-          const a = await placeAndFinish(undefined);
-          a.dom.uploadYes.click();
-          await vi.waitFor(() => {
-            expect(a.dom.uploadYes.hidden).toBe(true);
-          });
-          await flush();
-          expect(a.dom.uploadAskText.textContent).toBe(UPLOAD_ASK_LABELS.noted);
-        });
-
-        it("with no yes, the pin is offered back as before", async () => {
-          const store = memoryDraftStore();
-          const a = await placeAndFinish(store);
-          a.dom.uploadNo.click();
-          expect(a.dom.uploadAsk.hidden).toBe(true);
-          await flush();
-          const b = await load(store, []);
-          await vi.waitFor(() => {
-            expect(b.dom.draftOfferText.textContent).toMatch(
-              /1 thing you placed/,
-            );
-          });
-          expect(b.ctx.placementNote ?? "").not.toMatch(/replaced/);
-        });
-
-        // Why (F19 milestone review #2): the question about Finish A's file
-        // stayed on screen through a second Finish whose save did not go
-        // through, and a yes then noted that LATER, never-delivered file's
-        // versions as hosted - so a pin placed after Finish A read as
-        // "deleted elsewhere" at the next open of A's file, and was lost.
-        it("a question left from an earlier Finish never notes a later Finish that was not saved", async () => {
-          const store = memoryDraftStore();
-          const a = await placeAndFinish(store);
-          const first = a.ctx.saves?.newest();
-          const hostedA = [...tourObjects(a.ctx.tourDocument.manifest()!)];
-          a.beginVisit();
-          a.seeTheCode();
-          await flush();
-          await a.placePin("Bench", [3, 0, 1]);
-          a.endVisit();
-          await flush();
-          a.device.live = false;
-          a.seams.downloadZip = () => Promise.resolve(false);
-          a.dom.finishButton.click();
-          await vi.waitFor(() => {
-            expect(a.ctx.saves?.newest()).not.toBe(first);
-          });
-          await flush();
-          a.dom.uploadYes.click();
-          await flush();
-          // A's file is the one hosted: the bench is offered back.
-          const b = await load(store, hostedA);
-          await vi.waitFor(() => {
-            expect(b.dom.draftOfferText.textContent).toMatch(
-              /1 thing you placed/,
-            );
-          });
-          expect(b.ctx.placementNote ?? "").not.toMatch(/replaced/);
-        });
-      });
-
-      it("says a desktop edit won once, and forgets the replaced record (review #4)", async () => {
-        const store = memoryDraftStore();
-        const { files } = store;
-        const a0 = hosted("h1", "Gate");
-        const a = await load(store, [a0]);
-        a.setWalk(walk());
-        await a.mint();
-        a.endVisit();
-        await flush();
-        a.dom.objectList.listHandlers!.editText("h1", "Gate, phone");
-        await flush();
-        // The desktop editor renamed it in the hosted file meanwhile.
-        const desk = { ...a0, caption: "Gate, desk" } as TourObject;
-        const b = await load(store, [desk]);
-        await vi.waitFor(() => {
-          expect(b.ctx.placementNote ?? "").toMatch(/replaced by a newer one/);
-        });
-        await flush();
-        expect(files.has("object:h1")).toBe(false);
-        expect(files.has("base:h1")).toBe(false);
-        const c = await load(store, [desk]);
-        await flush();
-        expect(c.ctx.placementNote ?? "").not.toMatch(/replaced/);
       });
     });
 

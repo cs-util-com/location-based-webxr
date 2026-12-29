@@ -675,7 +675,6 @@ describe("a Finish after the tour closed", () => {
     await deleteWithSweepHeld(disk, page);
     const edit = editAll(page);
     page.close();
-    page.draft.finished(["a"], tourOf([pin("a", "a new")]));
     const moved = page.draft.follow(SAVED);
     await flush();
     disk.releasePuts();
@@ -702,114 +701,6 @@ describe("a Finish after the tour closed", () => {
     await flush();
     expect(await nextOpen(disk, SAVED)).toEqual(EVERY_EDIT_LEFT);
   });
-
-  // Why this matters: work that is in the saved file must not be offered as
-  // unsaved, and what was deleted before it must not take its place.
-  it("offers nothing that the saved file holds", async () => {
-    const disk = await diskWithDraft();
-    const page = newPage(disk);
-    await openAndDelete(page);
-    expect(await KINDS["an object"]!.edit(page)).toBe(true);
-    const saved = tourOf([pin("hosted", "hosted"), pin("a", "a new")]);
-    page.draft.finished(["a"], saved);
-    await flush();
-    page.close();
-    expect(await nextOpen(disk, TOUR, saved)).toEqual({
-      ...NOTHING,
-      objects: { hosted: "hosted", a: "a new" },
-    });
-  });
-});
-
-describe("an edit after a Finish that could not be noted", () => {
-  const first = tourOf([pin("hosted", "first")]);
-
-  // Why this matters: a Finish notes the version it wrote beside the edit. When
-  // that one write failed, the next edit was noted without it: the page called
-  // it saved, and the finished file took it for one replaced elsewhere.
-  it("is offered on the finished file", async () => {
-    const disk = memoryDraftStores();
-    const page = newPage(disk);
-    page.open(TOUR);
-    await flush();
-    await page.draft.writeObject(pin("hosted", "first"));
-    disk.failPutsOf = /^base:/;
-    page.draft.finished(["hosted"], first);
-    await flush();
-    disk.failPutsOf = null;
-    expect(await page.draft.writeObject(pin("hosted", "second"))).toBe(true);
-    await flush();
-    page.close();
-    expect((await nextOpen(disk, TOUR, first)).objects).toEqual({
-      hosted: "second",
-    });
-  });
-
-  it("is offered on a file finished at an earlier visit", async () => {
-    const disk = memoryDraftStores();
-    const before = newPage(disk);
-    before.open(TOUR);
-    await flush();
-    await before.draft.writeObject(pin("hosted", "first"));
-    before.draft.finished(["hosted"], first);
-    await flush();
-    before.close();
-    const page = newPage(disk);
-    page.open(TOUR);
-    await flush();
-    page.dom.draftRestore.click();
-    await flush();
-    disk.failPutsOf = /^base:/;
-    page.draft.finished(["hosted"], tourOf([pin("hosted", "second")]));
-    await flush();
-    disk.failPutsOf = null;
-    expect(await page.draft.writeObject(pin("hosted", "third"))).toBe(true);
-    await flush();
-    page.close();
-    expect((await nextOpen(disk, TOUR, first)).objects).toEqual({
-      hosted: "third",
-    });
-  });
-
-  // Why this matters: an edit made while the Finish runs is on the disk before
-  // the version is noted beside it. When that note fails and the older one
-  // stays, the finished file takes the edit for one replaced elsewhere, though
-  // the page called it saved.
-  it.each([
-    { older: "stays", keeps: false },
-    { older: "went", keeps: true },
-  ])(
-    "is called unsaved only when the older note stays: it $older",
-    async ({ keeps }) => {
-      const disk = memoryDraftStores();
-      const page = newPage({
-        open: async (key) => {
-          const store = await disk.open(key);
-          return (
-            store && {
-              ...store,
-              remove: (name) =>
-                !keeps && name.startsWith("base:")
-                  ? Promise.resolve()
-                  : store.remove(name),
-            }
-          );
-        },
-      });
-      page.open(TOUR);
-      await flush();
-      expect(await page.draft.writeObject(pin("hosted", "second"))).toBe(true);
-      disk.failPutsOf = /^base:/;
-      page.draft.finished(["hosted"], first);
-      await flush();
-      disk.failPutsOf = null;
-      expect(page.draft.persists()).toBe(keeps);
-      page.close();
-      expect((await nextOpen(disk, TOUR, first)).objects).toEqual({
-        hosted: keeps ? "second" : "first",
-      });
-    },
-  );
 });
 
 describe("the tour's address and printed size", () => {

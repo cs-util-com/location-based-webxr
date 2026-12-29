@@ -29,9 +29,6 @@ cold-review G3: "open a file" needs its own cache and draft key).
   (`crypto.getRandomValues`), within the manifest's id rule. The tour
   document's open mints one for a tour without an id (`tour-document.ts`).
 - `isTourFileKey(key)` - true for a key made here (all three forms).
-- `isTourContentKey(key)` - true for the bare content key only (neither
-  `series:` nor `tour:`). It names the recording, not the tour, so a
-  refusal never deletes a draft by it (B2a review 4).
 - macOS metadata (`__MACOSX/` or a `._` resource-fork file) is left out
   of the content key by `isMacOsMetadataName`, imported from the
   framework's `storage/zip-reader`: the same rule its `isActionEntryName`

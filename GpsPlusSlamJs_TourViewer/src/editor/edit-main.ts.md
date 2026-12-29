@@ -165,10 +165,8 @@ browser, offered back by the next open (`editor-draft.ts`).
 - **File > Open…** shows the dialog with Cancel (and Esc) back to
   the open tour; the open tour stays until the new file has opened, so a
   refused file costs nothing. A tour of an older format is
-  refused in `#open-error` (`olderFormatRefusal`), and the draft this
-  browser kept for its file is deleted (`EditorDraft.forget`); once one
-  was, and the box still shows that refusal, it adds that its unsaved
-  changes cannot be restored (`playwright-tests/older-format.spec.js`).
+  refused in `#open-error` (`olderFormatRefusal`;
+  `playwright-tests/older-format.spec.js`).
 - **Toasts in a short window** stand at the 3D view's bottom-left
   corner beside the map controls, the newest alone, so they never cover
   the selection's gizmo (`toast-spot.ts`; `toast()` places them each
@@ -185,8 +183,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   third, naming each block (`droppedBlockFieldsLine`); plain folders'
   sizes a newer editor wrote (`droppedFolderScalesLine`) and whole items
   the reader could not read (`droppedChildrenLine`) in a fourth and a
-  fifth. All come from `openedNoticeLines` and are shown by
-  `showOpenedNotices`, so a test can see them without the page. The
+  fifth. All come from `openedNoticeLines`. The
   plain folders themselves take no toast: the editor keeps them and the
   next save writes them back.
 - **A failure latched during the open** (`integrityFailure()` right after

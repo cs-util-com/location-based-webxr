@@ -19,27 +19,19 @@ Split out of `creator-setup.ts` unchanged.
     visit is recorded into it, and `notLive` keeps this page's visits out
     of any sweep.
 - `CreatorDraft`:
-  - The base (M6 E2p, its review and re-review): `present` compares with
+  - **An open deletes nothing.** `present` compares with
     the tour AS OPENED, which the document keeps (`opened()`; a Finish
     later advances the document's written tour to what this page wrote,
-    which is not hosted until the creator uploads it) - no copy of its own
-    (the r880 milestone review LOW-5). Every
-    draft write of an object adds the opened tour's version of it as seen,
-    taken when the write is queued (a queued write can run after another
-    open, whose tour is not the one edited); `finished(ids, written)` adds a
-    Finish's versions as written, keyed as a reader of the written file (`manifestAsRead`, `authoring-draft.ts`)
-    parses them; records the hosted zip carries unchanged
-    are added as seen on open (`draftObjectsPublished`). An item that a file of
-    this phone lacked once counts as deleted elsewhere again as soon as a newer
-    file with it was opened (`withoutOlderAway`). Superseded
-    records are not offered, one line says so (combined with the AR note
-    when in AR, never overwritten by it), and their files are removed:
-    the edits made meanwhile waited (`draft-edit-gate.ts`), so none of
-    them is this page's.
-  - `writeObject(object, blob?)` - the awaited record write, with its
-    seen version: the tour document's listener writes every change through
-    it (`creator-setup.ts` hands `draftObjectWrites(draft)` to
-    `ctx.tourDocument.follow`).
+    which is not hosted until the creator uploads it) - no copy of its own.
+    What the draft holds and that file does not carry with the same content is
+    offered, whatever the file holds instead: another version, or no item. A
+    change made elsewhere since is not told apart; the creator can discard
+    the offer. The draft stays whole while a part of it is offered, because
+    another file of the tour may lack the rest. Only a file that carries all
+    of it clears it.
+  - `writeObject(object, blob?)` - the awaited record write: the tour
+    document's listener writes every change through it (`creator-setup.ts`
+    hands `draftObjectWrites(draft)` to `ctx.tourDocument.follow`).
   - `saveFiles(files)` - files brought into the tour, kept before an item
     names them, as one task of the folder.
     - One that found no room is said (false). It is written again before the
@@ -77,41 +69,6 @@ Split out of `creator-setup.ts` unchanged.
     landed, which no view shows and no action changes. Tests in
     `creator-draft-follow.test.ts`, "the phone draft's flag for a settings
     write that did not land".
-  - `finished(ids, written)` - `creator-finish.ts` after a Finish wrote
-    `written`, with the ids of every entry and deletion the page had as it
-    landed: what the file has of them, of every object this open wrote a record
-    of (a moved station carries one without an entry), and of the objects of this
-    load's earlier Finishes, is this device's own work, an entry edited while the file was
-    built among them. One the file lacks although a file had it was deleted or
-    moved into a story here (`WRITTEN_AWAY`), so an undo that brings it back is
-    offered. One that no file had yet (placed while this one was built) gets no
-    such note: it did not leave the file, and the note would hide a deletion
-    elsewhere later on.
-    The ids (all of this load's Finishes) are kept for `uploaded`. When
-    neither the version nor the removal of an older base lands
-    (`noteDraftBuilt`), the "not saving a backup copy" note is given: the
-    finished file would call an edit made during the Finish replaced.
-  - `forgetRefused(tourUrl)` - `tourUrl` was refused as an older format
-    (a bare content key, `isTourContentKey`, deletes nothing and reads
-    false: it names the recording, which another tour may share; B2a
-    review 4)
-    (`archive-open.ts`): its namespace (`draftKeyForTour`) is emptied
-    with `clear(META_KEY)`, the meta first so a reload midway finds no
-    draft, in the folder's queue (after any write issued for it). True when
-    a draft was there (its meta); false for none or no persistence; never
-    rejects. The refused tour never presented its draft, so no open
-    tour's state is touched. The emptied directory itself stays (the store
-    empties in place). Only a draft PROVED to be an older version's is
-    emptied (`isOlderVersionDraft`; a draft of an older format goes at open,
-    `discardOlderFormatDraft` in `present`): a refused older copy and the current
-    copy of the same tour share the tour id, so the draft under the key may
-    be the current copy's unsaved work. A draft holding a record this
-    version reads, or nothing that decides it (no object records, or one
-    that does not read), is kept and reads false - it stays until its own
-    tour opens; nothing deletes it. A draft this version opened is never
-    such a draft (`present` stamps its meta). Tests:
-    `creator-setup.test.ts` ("a refused older tour's draft", among them
-    one this version opened that holds older records and a deletion).
   - `follow(tourUrl)` - the file a Finish delivered of a tour opened from
     a file opens under another key once its save wrote the tour's own id:
     the draft moves to that namespace.
@@ -170,58 +127,19 @@ Split out of `creator-setup.ts` unchanged.
       only, and on a false or failed move (still the same tour) says no
       backup is kept (`warnNoBackup`): the saved file then opens under a key
       that does not hold all of the draft.
-  - `uploaded(written)` (follow-up F19, owner decision 2026-10-14) - the
-    creator answered yes to "did you upload it?" (`creator-handoff.ts`),
-    and `written` is the tour.json of the file the question was asked
-    about, never a later Finish's (F19 review #2): every object a Finish of
-    this load wrote gets its version in `written` added as SEEN (`noteDraftHosted`), so a delete
-    made elsewhere afterwards is honoured instead of offered back, also of an
-    item that an older Finish of this phone left out. Which of the two files
-    is newer is told by the number of the Finish that wrote it, so this holds
-    also for an item brought back with its first text, which reads the same in
-    both. Resolves
-    whether every note landed (true with nothing to note - and true on a
-    phone without a draft store or before the tour's namespace exists,
-    where no later open could offer anything back, so a yes never says
-    "could not note it" there, PR #626 bot finding 3); a note that did
-    not land leaves no base, which is never superseded (the safe side).
-  - **Not covered: an item this phone left out of a file and brought back**,
-    until a newer file with it was opened here or its upload confirmed: a
-    deletion elsewhere cannot be told from this phone's own older file, so the
-    item is offered back.
-  - **Not covered (E2p review #3, #7).** A desktop delete is honoured only
-    once a version of the record was SEEN hosted. Nothing tells the phone an
-    upload happened (a delivered save, `saves.newest().delivered`, is not proof of one), so since
-    F19 the phone asks once after a delivered Finish; without a yes the usual
-    walk (place, upload, delete on the desktop, with no phone open in
-    between) still offers the pin back, as before - the offer is a question
-    the creator can decline. A yes given for a file that was NOT uploaded
-    makes the phone's own new objects read as "deleted elsewhere" at the
-    next open of the old file, and they are not offered back: the question's
-    words say to answer yes only once the file is replaced. And a
-    record superseded by a desktop edit is dropped whole: a code move the
-    phone made to it since is not merged. And (third review #3, #4) a
-    Finish that completes before the draft namespace opens records no
-    written versions, and its objects are not in the live set that guards
-    the open's removals: the window is the OPFS open right after the
-    manifest settles, which a Finish (an AR visit, a rebuild) cannot fit
-    in.
   - `present(tourUrl)` - a tour opened and its manifest settled: open the
     namespace, then sweep a spent draft, offer what is not hosted yet, or
     start one. Every continuation re-checks `ctx.openGeneration`. Right
-    after the read it writes the meta once (`recordMeta`, stamped with
-    this version's format by `writeDraftMeta`), whether or not a draft was
-    there: a deletion writes only its tombstone, and a restore or a code
-    no meta, so without the stamp a draft of an older version's records
-    plus such work read as older (`isOlderVersionDraft`) and refusing an
-    older copy of the same tour cleared it, the deletion with it. That
+    after the read it writes the meta once (`recordMeta`), whether or not a
+    draft was there. That
     write drops the rejected ids the read saw no file of, which keeps the
     list from growing, and rejects nothing new; then the files of what is
     still rejected are swept. The whole draft is read in one task of the
     folder's queue, so every write issued before it has landed. A file the
     store fails to read costs itself, the creator is told
     (`DRAFT_PART_UNREAD`), and the draft never counts as spent: it stays for
-    an open that reads it.
+    an open that reads it. So does one with a record that does not parse, or
+    without its bytes (`StoredDraft.unusable`).
   - `reset()` - a tour closed: the offer and the namespace go. Writes
     already issued still run, into their own folder.
   - `saveMeta()` - rewrite the open tour's meta (tour, printed size from
@@ -251,12 +169,6 @@ Split out of `creator-setup.ts` unchanged.
   - `write(id, write)` - one AWAITED write for the object list's actions.
   - `forgetObject(id)` - remove an id's files after any write issued
     before it.
-    Its base goes with them, so the versions the opened draft had noted, this
-    load's Finishes wrote and its uploads noted are kept in memory per id,
-    and every record (`writeObject`) is written with them: without them a
-    reopen would call this device's own saved work "replaced by a newer one".
-    The same holds after a note of a version that did not land, which takes
-    the base away. Cleared by `reset`.
   - `warnNoBackup()` / `persists()` - the once-only "not saving a backup
     copy" note. It is added after the note already standing, never in
     its place (only the "being read" status gives way): a refused write
@@ -467,8 +379,7 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
     which objects it holds, so every object with a file this open did not
     write counts (`DraftOpen.written`).
   - An object whose files are gone, by another tab or a rejection, is
-    written again. The base notes of a Finish and an upload are no change of
-    the record and are always taken.
+    written again.
   - "Delete it" leaves the marks and what they name: a later edit of such an
     object and a later settings write still read as not saved, a later write
     of the codes reads them first, and the next open that reads the entry
@@ -478,10 +389,6 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
     object that the offer named. "Delete it" names the object by its id, so
     that version, which nobody was offered, is deleted with it. After a move
     that landed it is gone already: the moved version took its place.
-  - Known limit: a move that breaks off can offer an older note again.
-    Stopped while it writes a note, it can leave the saved file's folder its
-    older version of that note without the base it was made from, and the next
-    open offers that one. Restoring it puts the old text over the newer one.
   - Known limit: while an unread entry survives, a visit's new work is stored
     under the print size the draft already had, unless the creator types one.
 - **A write of the codes before the offer is answered keeps the stored
@@ -531,10 +438,10 @@ whole frames of the stations this page created) is one file, `settings`
 the opened tour, whose assets and characters a stored frame may name. What
 did not read is told on the status line (`DRAFT_PART_UNREAD`), beside any
 other note of the open, as is a captured photo whose bytes did not read
-(`StoredDraft.bytesUnread`; `creator-draft-follow.test.ts`, seen red:
-no word at all); a record with a station that did not read is kept
-though spent, since a corrected file reads it again, until the next whole
-write. The
+(`StoredDraft.unusable`; `creator-draft-follow.test.ts`, seen red:
+no word at all); a draft with a station that did not read is kept
+though the rest is spent, since a corrected file reads it again, until the
+next whole write. The
 document's listener writes it whole on each change. The
 phone offers and restores the WHOLE record, by the desktop's rule
 (`settings-record-offer.ts`, one module for both pages):
@@ -564,7 +471,7 @@ phone offers and restores the WHOLE record, by the desktop's rule
   stations, the characters, and the details as the details form checks
   them. A station moved while the offer stood waited, and Restore dropped
   it: made again, it lands on the restored pose.
-- **Remaining risk, the desktop's too**: the record has no base, so its
+- **Remaining risk, the desktop's too**: nothing says which is newer, so the record's
   details or frames restored over a newer change of them made in the
   editor since (the tour file moved on) put the older values back; the
   offer names what it would change, so the creator sees it before saying
@@ -678,16 +585,9 @@ notice), plus the draft e2e specs.
   a photo as a blob, the meta re-stated, later writes in the new namespace,
   the old one kept; a write issued during the copy never overwritten by it;
   an unreadable file reported; two moves at once; a tour closed during the
-  move), a record written again after a forget keeping the versions a Finish
-  wrote, what the page says it could not read, "Delete it"'s commit point
+  move), what the page says it could not read, "Delete it"'s commit point
   holding the settings and codes records, the claim wherever its write runs
   (after a close, a move, a reopen), and the settings flag.
-- `draft-other-device.test.ts`: files opened one after another in one browser,
-  one of them changed on another device. An item deleted there stays deleted
-  after this phone wrote it away and brought it back (seen in the uploaded file,
-  or its upload confirmed), or placed it while a Finish was built (each seen
-  red). One this phone wrote away and brought back is still offered when the
-  file seen in between is older than the file without it.
 - `creator-draft-claims.test.ts`: "Delete it" after a move beside another
   draft, and where a record did not read, leaving what was not offered;
   an edit after a Finish that could not be noted;

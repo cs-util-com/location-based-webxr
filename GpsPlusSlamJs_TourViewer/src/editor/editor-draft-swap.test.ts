@@ -620,9 +620,9 @@ describe("the draft of a smaller file", () => {
         entryAt(OPUS.path, "OggS"),
       ),
     ).toEqual([]);
-    // Let go for good: the next open finds nothing, sizes or not.
-    expect(await offeredAfterReload(stores, downloaded, K1)).toEqual([]);
-    expect([...(stores.spaces.get(SPACE)?.keys() ?? [])]).not.toContain(
+    // Not offered, and still there: the text beside it waits, and another
+    // file of the tour may need the sound.
+    expect([...(stores.spaces.get(SPACE)?.keys() ?? [])]).toContain(
       `asset:${ID}`,
     );
   });

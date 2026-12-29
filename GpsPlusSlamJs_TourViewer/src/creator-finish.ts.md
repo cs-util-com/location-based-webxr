@@ -36,10 +36,6 @@ module's sidecar states them as its contract.
   - With an AR session running (a new one began during the rebuild, or
     ending the session failed) the zip is offered on the button instead
     (`handoff.offer`): no download inside AR (F4 milestone review #6).
-  - A Finish's start calls `handoff.finishStarted()`: a "did you upload
-    it?" question left from the previous Finish's file goes, so its yes is
-    never read as this Finish's (F19 review #2). The rebuilt zip carries
-    its `written` tour.json, which a yes notes.
   - Each Finish that made its zip tells `debugSave` (`creator-debug-save.ts`,
     debug-captures plan M2) of it: the bytes it read (`FinishedTour.source`,
     kept from the first Finish of the open tour), whether it left the walk
@@ -240,10 +236,6 @@ module's sidecar states them as its contract.
   rejects duplicates: one already-hosted object would otherwise make every
   finish throw for as long as the draft was restored, with no escape inside
   the app.
-- Every entry and deletion the page had as the write landed is reported to
-  the draft (`draft.finished`): what this file has of them is this device's
-  own, so a creator who uploads it from this tab is not told that an edit
-  made since, or while the file was built, was replaced by a newer one.
 
 ## Tests
 

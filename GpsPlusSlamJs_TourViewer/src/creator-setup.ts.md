@@ -138,9 +138,7 @@ were here. What stays is the Finish's side:
     `resetFinishStep` (a tour closed: the code module's `reset` runs first,
     so nothing reset after it reads the closing tour's codes), `presentDraftForTour` (a tour
     opened AND its manifest settled - "spent" is a question about that
-    manifest, so it cannot be asked earlier), `forgetRefusedDraft` (a tour
-    refused as an older format: the draft's `forgetRefused`; a visitor's
-    page resolves false), `beginAuthorVisit`,
+    manifest, so it cannot be asked earlier), `beginAuthorVisit`,
     `endAuthorVisit` (the item's sheet closed first, so that what is being
     typed in it is settled and saved too, and the fingers let go, unwritten; the settle, then the end of every
     module's visit, also when the settle throws; it also ends the stations' line and ring,

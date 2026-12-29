@@ -71,7 +71,7 @@ import {
 } from "../tour-document.js";
 import type { ChildMoveTo } from "../station-children-moves.js";
 import { stationMoveQuestion } from "./station-move-question.js";
-import { describeIntegrityError, olderFormatRefusal } from "../open-errors.js";
+import { describeIntegrityError } from "../open-errors.js";
 import { debugCapturesOf, type DebugCapture } from "../debug-captures.js";
 import { pictureProblem } from "../image-cap.js";
 import {
@@ -130,11 +130,7 @@ import {
   pasteOf,
 } from "./clipboard.js";
 import { EDIT_STILL_RUNNING, runReadingEdit } from "./reading-edit-flow.js";
-import {
-  openedNoticeLines,
-  openTourForEditing,
-  showOpenedNotices,
-} from "./editor-open.js";
+import { openedNoticeLines, openTourForEditing } from "./editor-open.js";
 import {
   createStatusLines,
   createMenuButton,
@@ -3829,20 +3825,6 @@ async function openFile(
     setBusy(false, "");
     openError.textContent = outcome.reason;
     openError.hidden = false;
-    const older = outcome.olderFormat;
-    if (older !== undefined) {
-      // Its draft has nothing left to be restored into: deleted, and the
-      // refusal says so once it is gone.
-      void draft.forget(older.fileKey).then((forgotten) => {
-        if (forgotten && openError.textContent === outcome.reason) {
-          openError.textContent = olderFormatRefusal(
-            older.error,
-            true,
-            "creator",
-          );
-        }
-      });
-    }
     return false;
   }
   // A failure the background check latched before the tour was ours.
@@ -3951,10 +3933,8 @@ async function openFile(
   // What the reader dropped is said, never lost silently by the next
   // save; kept until closed, as an instruction.
   fileToasts.push(
-    ...showOpenedNotices(
-      openedNoticeLines(outcome.dropped, outcome.manifest),
-      drafted.superseded,
-      toast,
+    ...openedNoticeLines(outcome.dropped, outcome.manifest).map((line) =>
+      toast(line, undefined, null),
     ),
   );
   // A tour opened afresh into the 3D view flies in; a draft to restore

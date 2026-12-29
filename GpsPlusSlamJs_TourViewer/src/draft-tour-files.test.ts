@@ -21,8 +21,11 @@ import {
 } from "./tour-document.js";
 import { DRAFT_PART_UNREAD } from "./tour-document-draft.js";
 import {
+  type DesktopPage,
   FILE_KINDS,
   flush,
+  MOVED,
+  openDesktop,
   openedTour,
   openPhone,
   pin,
@@ -45,6 +48,22 @@ async function opened(tourId = "tour-1"): Promise<SavedFile> {
 const idsOn = (page: PhonePage): string[] =>
   documentObjects(page.state()).map((o) => o.object.id);
 
+/** The text of the item `id` as `page` holds it; undefined without it. */
+const textOn = (page: PhonePage | DesktopPage, id: string) =>
+  page
+    .shape()
+    .objects.map((o) => JSON.parse(o) as { id: string; caption?: string })
+    .find((o) => o.id === id)?.caption;
+
+/** A file of the tour, saved to put it in place by hand (a Finish, or the
+ *  desktop's download). */
+async function savedBy(page: PhonePage | DesktopPage): Promise<SavedFile> {
+  if ("finish" in page) return page.finish();
+  const saved = await page.save();
+  await page.downloaded(saved);
+  return saved;
+}
+
 const kindsOf = (tour: TourManifest): string[] =>
   tour.stations.flatMap((s) => s.children.map((c) => c.kind));
 
@@ -64,6 +83,134 @@ const filesOnDisk = (browser: MemoryDraftStores): string[] =>
   [...browser.spaces.values()].flatMap((space) =>
     [...space.keys()].filter((key) => key.startsWith("file")),
   );
+
+describe.each([
+  ["phone", openPhone],
+  ["desktop", openDesktop],
+] as const)("the %s's draft over the files of one tour", (_name, open) => {
+  /** The tour saved twice, the second time with one more pin. */
+  async function savedTwice() {
+    const browser = memoryDraftStores();
+    const page = await open(browser, { saved: await opened() });
+    await page.edit("b", "The well");
+    const older = await savedBy(page);
+    const id = await page.place(2);
+    const newer = await savedBy(page);
+    page.close();
+    return { browser, older, newer, id };
+  }
+
+  // Why: an older file lacks the item, as if somebody had deleted it. Opening
+  // it threw the change away, and the newer file then offered nothing.
+  it("offers a change again after an older file was opened in between", async () => {
+    const { browser, older, newer, id } = await savedTwice();
+    const page = await open(browser, { saved: newer });
+    await page.edit(id, "The gate");
+    page.close();
+    const between = await open(browser, { saved: older });
+    expect(between.offer()).not.toBe("");
+    await between.decline();
+    between.close();
+    const again = await open(browser, { saved: newer });
+    expect(again.offer()).toContain("1 change");
+    await again.restore();
+    expect(textOn(again, id)).toBe("The gate");
+  });
+
+  // Why: the newer file has the item and its sound, and the older one neither.
+  // Whatever the newer one's open tidied away was missing in the older one.
+  it("keeps what one file holds for the file that lacks it", async () => {
+    const browser = memoryDraftStores();
+    const page = await open(browser, { saved: await opened() });
+    await page.edit("b", "The well");
+    const older = await savedBy(page);
+    await page.add("audio");
+    const newer = await savedBy(page);
+    await page.edit("a", "The gate");
+    page.close();
+    const between = await open(browser, { saved: newer });
+    expect(between.offer()).toContain("1 change");
+    between.close();
+    const again = await open(browser, { saved: older });
+    await again.restore();
+    expect(textOn(again, "a")).toBe("The gate");
+    expect(kindsOf((await savedBy(again)).tour)).toContain("audio");
+  });
+
+  // Why: an item whose sound only the newer file holds cannot be shown over
+  // the older one. It is still the creator's work.
+  it("keeps an item whose file the opened tour lacks", async () => {
+    const browser = memoryDraftStores();
+    const page = await open(browser, { saved: await opened() });
+    await page.edit("b", "The well");
+    const older = await savedBy(page);
+    const id = await page.add("audio");
+    const newer = await savedBy(page);
+    page.close();
+    const next = await open(browser, { saved: newer });
+    const sound = documentObjects(next.state()).find(
+      (o) => o.object.id === id,
+    )!.object;
+    const geo = { ...sound.geo, alt: sound.geo.alt + 1 };
+    const object = { ...sound, geo } as typeof sound;
+    await next.act(tourDocumentActions.edited({ object, what: "a move" }));
+    await next.edit("a", "The gate");
+    next.close();
+    const between = await open(browser, { saved: older });
+    expect(between.offer()).toContain("1 change");
+    // "Delete it" is about what was offered.
+    await between.discard();
+    between.close();
+    const again = await open(browser, { saved: newer });
+    expect(again.offer()).toContain("1 change");
+    await again.restore();
+    expect(textOn(again, "a")).toBe("pin a");
+  });
+
+  // Why: nothing is left to offer, in this file or another one.
+  it("is gone once a file that holds all of it was opened", async () => {
+    const { browser, older, newer } = await savedTwice();
+    (await open(browser, { saved: newer })).close();
+    const page = await open(browser, { saved: older });
+    expect(page.offer()).toBe("");
+  });
+
+  // Why: nobody can say what such a record holds, so the file does not prove
+  // that it carries the whole draft.
+  it("stays whole while a record in it does not parse", async () => {
+    const browser = memoryDraftStores();
+    const page = await open(browser, { saved: await opened() });
+    await page.edit("b", "The well");
+    const older = await savedBy(page);
+    await page.place(2);
+    const newer = await savedBy(page);
+    page.space().set("object:x", "{");
+    page.close();
+    const next = await open(browser, { saved: newer });
+    expect(next.offer()).toBe("");
+    expect(next.space().has("object:x")).toBe(true);
+    next.close();
+    const again = await open(browser, { saved: older });
+    expect(again.offer()).not.toBe("");
+  });
+});
+
+// Why: a save in place is the desktop's own proof. Left behind, what the file
+// had already carried would come up again over every older copy.
+it("the desktop's draft is gone once a save in place wrote the rest of it", async () => {
+  const browser = memoryDraftStores();
+  const page = await openDesktop(browser, { saved: await opened() });
+  await page.moveStation("st-b", MOVED);
+  await page.add("audio");
+  const newer = await savedBy(page);
+  await page.edit("a", "The gate");
+  page.close();
+  const next = await openDesktop(browser, { saved: newer });
+  await next.restore();
+  await next.writtenOver(await next.save({ inPlace: true }));
+  await flush(browser);
+  expect([...next.space().keys()]).toEqual(["meta"]);
+});
 
 describe("an item made of a file that only a newer file of the tour holds", () => {
   /** The tour finished twice, the second time with a file of `kind`; the

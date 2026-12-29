@@ -22,25 +22,14 @@ import {
   draftDeletionsNotYetHosted,
   draftHasUnhostedLevel,
   draftIsSpent,
-  draftLevels,
   draftKeyForTour,
   draftObjectsNotYetHosted,
-  draftObjectsPublished,
-  draftObjectsSuperseded,
   hostedObjects,
-  manifestAsRead,
-  mergeBases,
   restoredText,
-  supersededLine,
   restoreOfferText,
-  withBaseKey,
-  withoutOlderAway,
-  WRITTEN_AWAY,
-  type DraftBase,
 } from "./authoring-draft.js";
 import {
   CODES_REJECTED,
-  META_KEY,
   objectKey,
   photoKey,
   copyDraftEntry,
@@ -57,13 +46,9 @@ import {
   draftEntryOf,
   SETTINGS_REJECTED,
   storedMeta,
-  noteDraftBuilt,
-  noteDraftHosted,
   writeDraftCodes,
   writeDraftLiveRecord,
   writeDraftMeta,
-  discardOlderFormatDraft,
-  isOlderVersionDraft,
   writeDraftFile,
   writeDraftVisit,
   type BroughtFile,
@@ -80,7 +65,6 @@ import {
   draftEditsMakeAgain,
 } from "./draft-edit-gate.js";
 import { createKeyedChain } from "gps-plus-slam-app-framework/utils/keyed-chain";
-import { isTourContentKey } from "./tour-file-key.js";
 import {
   forgetStoryCopies,
   offerableObject,
@@ -150,27 +134,9 @@ export interface CreatorDraft {
   saveCodes(codes: TourCodesRecord): Promise<boolean>;
   /** Record one AR visit's log entry, in memory and in the draft. */
   recordVisit(entry: VisitLogEntry): void;
-  /** One awaited write of an object's record, with its base (M6 E2p):
-   *  the object list's edits, moves and undos. */
+  /** One awaited write of an object's record: the object list's edits, moves
+   *  and undos. */
   writeObject(object: TourObject, blob?: Blob): Promise<boolean>;
-  /** A Finish wrote `written`: what it holds of the objects `ids` - every
-   *  one this page had an entry or a deletion of as it landed, an entry
-   *  changed again while the file was built among them - is this device's own
-   *  work, whether or not the creator uploads the file. One it lacks although
-   *  a file had it was deleted or moved into a story here, not elsewhere
-   *  (`WRITTEN_AWAY`). */
-  finished(ids: readonly string[], written: TourManifest): void;
-  /**
-   * The creator said a Finish's file was uploaded (follow-up F19):
-   * `written` is the tour.json of THAT file, captured when the question
-   * was asked - never a later Finish's that was not
-   * saved. Every object a Finish of this load wrote gets its version in
-   * `written` as SEEN hosted, so a delete made elsewhere afterwards is
-   * honoured rather than offered back - also of one that an older Finish of
-   * this device left out (`withoutOlderAway`). Whether every note landed; true
-   * with nothing to note.
-   */
-  uploaded(written: TourManifest): Promise<boolean>;
   /** One awaited write for object `id` (the object list's actions). False,
    *  with nothing written, while the draft holds a version of it that did not
    *  read when the tour was opened; so is `writeObject`. */
@@ -206,15 +172,6 @@ export interface CreatorDraft {
    * land.
    */
   follow(tourUrl: string): Promise<boolean>;
-  /**
-   * `tourUrl` was refused as an older format: its draft has nothing left
-   * to be restored into, so its namespace is emptied, the meta first (a
-   * reload midway finds no draft). After any write queued for its meta.
-   * True when a draft was there (its meta); false for none, or for a
-   * device that keeps no drafts. Never rejects. Never the open tour's: a
-   * refused tour never opens its draft.
-   */
-  forgetRefused(tourUrl: string): Promise<boolean>;
   /** Say, once, that this device keeps no backup copy; `again`: also when it
    *  was said before. */
   warnNoBackup(again?: boolean): void;
@@ -456,8 +413,7 @@ export function wireCreatorDraft(deps: {
      *  offer shows, and not just the ones that parsed. Rejecting a draft
      *  deletes what was there: objects the hosted zip already carries
      *  (filtered out of the offer but still files), and records `readDraft`
-     *  refused - an older version's shape, or a photo whose bytes never
-     *  landed. `clear` used to sweep those and nothing else does now. */
+     *  refused, which `rejectDraft` leaves alone. */
     storedIds: readonly string[];
     photos: ReadonlyMap<string, Blob>;
     /** The measured level and the size it was measured at - the other
@@ -579,40 +535,8 @@ export function wireCreatorDraft(deps: {
    *  uses it. The document keeps it (`opened()`), so the
    *  draft holds no copy of its own. */
   const openedTour = (): TourManifest | null => ctx.tourDocument.opened();
-  /** The line saying the draft gave way to newer edits, for the open. */
-  let supersededNote: string | null = null;
   /** The line saying part of the draft did not read, for the open. */
   let unreadNote: string | null = null;
-  /** The objects this load's Finishes wrote (F19): what a yes to "did you
-   *  upload it?" can be about. */
-  const finishedIds = new Set<string>();
-  /** The objects this open wrote a record of. One can stand without an entry
-   *  of its own as a Finish lands: a moved station carries it. */
-  const recordedIds = new Set<string>();
-  /** This load's Finishes by number, and per object the last without it. */
-  let finishes = 0;
-  const finishOf = new WeakMap<TourManifest, number>();
-  const awayIn = new Map<string, number>();
-  /** The versions the opened draft had noted, this load's Finishes wrote
-   *  and its uploads noted, per id. Every record written gets them: a
-   *  forget removes the record WITH its base, and a note that does not land
-   *  takes the base away. Without them a reopen would call this device's own
-   *  saved work "replaced by a newer one". */
-  const knownBases = new Map<string, DraftBase>();
-
-  function rememberKey(id: string, list: keyof DraftBase, key: string) {
-    const noted = withBaseKey(undefined, list, key);
-    knownBases.set(id, mergeBases(knownBases.get(id), noted) ?? noted);
-  }
-
-  /** The opened tour's version of an object, recorded as seen with each
-   *  draft write of it (M6 E2p); none for an object it does not carry.
-   *  Taken when the write is QUEUED: a queued write can run after another
-   *  open (`reset`, `present`), whose tour is not the one edited. */
-  function seenKey(id: string): string | undefined {
-    return hostedObjects(openedTour()).key(id);
-  }
-
   /**
    * Record one AR visit's log (M3b) in memory and in the draft, the way a
    * placement is recorded: fire-and-forget, and before the tour's draft is open it is written when it opens.
@@ -1241,22 +1165,6 @@ export function wireCreatorDraft(deps: {
     return true;
   }
 
-  function forgetRefused(tourUrl: string): Promise<boolean> {
-    // A content key may be another tour's on the same recording.
-    if (isTourContentKey(tourUrl)) return Promise.resolve(false);
-    return inFolder(tourUrl, async () => {
-      const store = await deps.openDraftStore(draftKeyForTour(tourUrl));
-      if (store === undefined) return false;
-      const keys = await store.keys();
-      if (keys.length === 0) return false;
-      // Only a draft proved to be an older version's: the same tour's
-      // current copy shares this key.
-      if (!(await isOlderVersionDraft(store))) return false;
-      await store.clear(META_KEY);
-      return keys.includes(META_KEY);
-    }).catch(() => false);
-  }
-
   function forgetObject(id: string): Promise<void> {
     const store = draftStore;
     const tourUrl = draftTourUrl;
@@ -1319,10 +1227,8 @@ export function wireCreatorDraft(deps: {
     // the tour mid-session would not see it and would place the same
     // content again - or would not know why a tap placed nothing.
     if (deps.sessionLive()) {
-      // With the superseded line, which this note must not hide.
       ctx.placementNote = [
         waits ? EDIT_WAITS_IN_AR : OFFER_IN_AR,
-        ...(supersededNote === null ? [] : [supersededNote]),
         ...(unreadNote === null ? [] : [unreadNote]),
       ].join(" ");
       deps.render();
@@ -1521,11 +1427,10 @@ export function wireCreatorDraft(deps: {
     // three are the data loss this milestone exists to prevent, and the
     // open path already guards every other continuation this way.
     const stale = openEnded();
-    // The tour as opened (M6 E2p): every hosted comparison below uses it,
+    // The tour as opened: every hosted comparison below uses it,
     // never a manifest a Finish advanced meanwhile (the continuation is
     // this open's: `stale`).
     const opened = openedTour();
-    supersededNote = null;
     unreadNote = null;
     // This open's own: its writes read it, whatever opens after it.
     const open = newOpen(printedSizeM());
@@ -1557,7 +1462,6 @@ export function wireCreatorDraft(deps: {
       // it.
       const lost: string[] = [];
       const { stored, storedSettings } = await inFolder(tourUrl, async () => {
-        await discardOlderFormatDraft(store);
         // First: one that does not read offers nothing, so both records
         // stay in `unread` and no write replaces them unseen.
         const draft = await readDraft(store);
@@ -1569,13 +1473,14 @@ export function wireCreatorDraft(deps: {
             ? await readDraftCodes(store).catch(() => undefined)
             : draft.unread.includes(CODES_REJECTED)
               ? undefined
-              : { level: draft.draft.level, levels: draftLevels(draft.draft) };
+              : draft.draft;
         if (codes !== undefined) {
           open.codes = codes;
           open.unread.delete(CODES_REJECTED);
         }
         open.written = null;
         for (const id of draft?.unread ?? []) open.unread.add(id);
+        lost.push(...(draft?.unusable ?? []));
         let settings: TourSettingsRecord | undefined;
         try {
           settings = parseSettingsRecord(
@@ -1593,20 +1498,8 @@ export function wireCreatorDraft(deps: {
       // The creator is told, never left to find it gone. (A captured photo
       // whose bytes are missing is dropped by the read: its restore would
       // name a content entry the zip lacks.)
-      if (
-        lost.length > 0 ||
-        open.unread.size > 0 ||
-        (stored?.bytesUnread ?? 0) > 0
-      ) {
-        notePartUnread();
-      }
-      // The meta, stamped by this version (`writeDraftMeta`), once per
-      // open: from here on the draft is this version's work, whatever its
-      // object records. A deletion writes a tombstone and no meta, and a
-      // restore or a code writes none either, so without this a draft of
-      // older records plus such work read as an older version's
-      // (`isOlderVersionDraft`), and refusing an older copy of the same
-      // tour cleared it. With no draft yet it records what is already
+      if (lost.length > 0 || open.unread.size > 0) notePartUnread();
+      // The meta, once per open. With no draft yet it records what is already
       // known, so a crash before the first placement still leaves the tour
       // and the printed size behind; one that did not land is made up for
       // by the first write (`claim`). It drops the rejected ids the read saw no
@@ -1656,31 +1549,6 @@ export function wireCreatorDraft(deps: {
       });
       for (const id of fileless) open.unread.add(id);
       if (cut) notePartUnread();
-      // Those the opened file holds in a version newer than this device's own
-      // file without them: a later file that lacks one was made elsewhere.
-      const backInFile = new Set<string>();
-      for (const [id, base] of stored.draft.bases ?? []) {
-        const known = mergeBases(knownBases.get(id), base) ?? base;
-        const key = hosted.key(id);
-        const now = key === undefined ? known : withoutOlderAway(known, key);
-        if (now !== known) backInFile.add(id);
-        knownBases.set(id, now);
-      }
-      // A newer edit elsewhere wins: those records are not offered
-      // back, and the page says so once.
-      const superseded = draftObjectsSuperseded(stored.draft, opened);
-      supersededNote =
-        superseded.length === 0 ? null : supersededLine(superseded.length);
-      if (supersededNote !== null) {
-        ctx.placementNote = [unreadNote, supersededNote]
-          .filter((line) => line !== null)
-          .join(" ");
-        deps.render();
-        // Said once: the replaced records go.
-        void inFolder(tourUrl, async () => {
-          for (const { id } of superseded) await removeDraftEntry(store, id);
-        }).catch(() => undefined);
-      }
       const waitingDeletions = draftDeletionsNotYetHosted(stored.draft, opened);
       // The settings record by the desktop's rule: offered when it changes
       // anything the opened tour holds, or holds a station the draft's
@@ -1705,7 +1573,7 @@ export function wireCreatorDraft(deps: {
       // What the hosted zip stores for each of the draft's codes (M4c-1):
       // the content, read one by one like the one level was.
       const hostedTexts = new Map<string, string | null>();
-      for (const level of draftLevels(stored.draft)) {
+      for (const level of stored.draft.levels) {
         hostedTexts.set(level.id, await hostedLevelJson(ctx.session, level.id));
       }
       const hostedLevel = (id: string): string | null =>
@@ -1725,42 +1593,24 @@ export function wireCreatorDraft(deps: {
         // That is the only proof the content reached the file the world
         // sees, and the only thing that deletes a draft. A file that did
         // not read proves nothing: the draft stays as it is, for an open
-        // that reads it.
-        if (open.unread.size > 0) return false;
+        // that reads it (a recorded station may read again against a
+        // corrected file).
+        if (open.unread.size > 0 || lost.length > 0) return false;
         // Rejected like a discarded one: exactly what `readDraft` returned
         // (`storedIds`, not `draft.objects`: a record this read refused
         // still has files, and nothing else reclaims them), and nothing of
         // this session's. The settings record is spent too: the opened tour
-        // carries its poses. Not while a station in it did not read: it may
-        // read again against a corrected file, and removing the record
-        // would take it for good.
+        // carries its poses.
         const landed = await rejectDraft(
           store,
           tourUrl,
           open,
-          [
-            ...notLive(stored.storedIds),
-            ...(lost.includes("frame") ? [] : [SETTINGS_REJECTED]),
-          ],
-          { level: stored.draft.level, levels: draftLevels(stored.draft) },
+          [...notLive(stored.storedIds), SETTINGS_REJECTED],
+          stored.draft,
         );
         if (!landed && !stale()) noteNoPersistence();
         return false;
       }
-      // The draft stays: records the hosted zip already carries get their
-      // base now (M6 E2p), so a later delete elsewhere is not undone. Not
-      // on the spent path above, which must leave the files alone when its
-      // commit is refused.
-      // The hosted key, which a stored copy reads back as.
-      for (const { id } of draftObjectsPublished(stored.draft, opened)) {
-        backInFile.add(id);
-      }
-      void inFolder(tourUrl, async () => {
-        for (const id of backInFile) {
-          const key = hosted.key(id);
-          if (key !== undefined) await noteDraftHosted(store, id, key);
-        }
-      }).catch(() => undefined);
       const hasLevel = draftHasUnhostedLevel(stored.draft, hostedLevel);
       // New placements, and changes of objects the hosted zip carries.
       // An item a recorded frame moves between a story and the free items
@@ -1800,7 +1650,7 @@ export function wireCreatorDraft(deps: {
         // `hasLevel` only decides the WORDS and whether the draft counts
         // as spent.
         level: stored.draft.level,
-        levels: draftLevels(stored.draft),
+        levels: stored.draft.levels,
         sizeM: stored.draft.sizeM,
         deleted: waitingDeletions,
         counts,
@@ -1901,10 +1751,8 @@ export function wireCreatorDraft(deps: {
 
   return {
     present,
-    forgetRefused,
     readyForAr,
     reset: () => {
-      supersededNote = null;
       unreadNote = null;
       held = newOpen(printedSizeM());
       caughtUp = false;
@@ -1914,10 +1762,6 @@ export function wireCreatorDraft(deps: {
       gate.drop();
       gate.release();
       ctx.store.dispatch(tourDraftActions.questionEnded());
-      finishedIds.clear();
-      recordedIds.clear();
-      awayIn.clear();
-      knownBases.clear();
       offered = null;
       filesNotKept.clear();
       draftStore = undefined;
@@ -1946,65 +1790,11 @@ export function wireCreatorDraft(deps: {
     // The document's writes (`draftObjectWrites`).
     write: objectWrite,
     writeObject: (object, blob) => {
-      const seen = seenKey(object.id);
-      const known = knownBases.get(object.id);
-      recordedIds.add(object.id);
       const files = filesFirst(object);
       return objectWrite(
         object.id,
-        async (s) =>
-          (await files(s)) &&
-          writeDraftLiveRecord(s, object, blob, seen, known),
+        async (s) => (await files(s)) && writeDraftLiveRecord(s, object, blob),
       );
-    },
-    finished: (ids, written) => {
-      for (const id of [...ids, ...recordedIds]) finishedIds.add(id);
-      const store = draftStore;
-      const tourUrl = draftTourUrl;
-      if (store === undefined || tourUrl === null) return;
-      // As a reader of the written file sees it.
-      const read = hostedObjects(manifestAsRead(written));
-      finishes += 1;
-      finishOf.set(written, finishes);
-      // Those of earlier Finishes too: the file may have them elsewhere now.
-      for (const id of finishedIds) {
-        // One that no file had yet (placed while this one was built) did not
-        // leave it: noted so, a deletion elsewhere would never count for it.
-        const had = knownBases.has(id) || seenKey(id) !== undefined;
-        const key = read.key(id) ?? (had ? WRITTEN_AWAY : undefined);
-        if (key === undefined) continue;
-        if (key === WRITTEN_AWAY) awayIn.set(id, finishes);
-        rememberKey(id, "written", key);
-        // Said only when an older base stays: the finished file would call an
-        // edit made during the Finish replaced. No base is never superseded.
-        void said(
-          writeEntry(store, tourUrl, id, (s) => noteDraftBuilt(s, id, key)),
-        );
-      }
-    },
-    uploaded: async (written) => {
-      // No draft here (no persistence, or no tour's namespace yet): there
-      // is nothing a later open could offer back, so nothing to note and
-      // nothing failed - never "could not note it", asked again on every
-      // Save again.
-      if (draftStore === undefined || draftTourUrl === null) return true;
-      // The file asked about: an earlier Finish's objects are in it too, in
-      // the version the creator just said is hosted (a later Finish carries
-      // them on); an object absent from it is not noted. As a reader of
-      // that file sees them.
-      const read = hostedObjects(manifestAsRead(written));
-      const notes = [...finishedIds].flatMap((id) => {
-        const key = read.key(id);
-        if (key === undefined) return [];
-        const newer = (finishOf.get(written) ?? 0) > (awayIn.get(id) ?? 0);
-        const known = knownBases.get(id);
-        if (known !== undefined) {
-          knownBases.set(id, withoutOlderAway(known, key, newer));
-        }
-        rememberKey(id, "seen", key);
-        return [draftWrite(id, (s) => noteDraftHosted(s, id, key, newer))];
-      });
-      return (await Promise.all(notes)).every(Boolean);
     },
     forgetObject,
     follow,

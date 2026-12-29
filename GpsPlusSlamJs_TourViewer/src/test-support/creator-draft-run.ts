@@ -685,12 +685,7 @@ export function failing(disk: Pick<MemoryDraftStores, "open">) {
        *  the record is rejected, and costs it when it fails. */
       let whole: string | undefined;
       const readFile = <T>(k: string, get: () => Promise<T>): Promise<T> => {
-        const costs =
-          k === META_KEY
-            ? whole
-            : k.startsWith("base:")
-              ? undefined
-              : draftEntryOf(k);
+        const costs = k === META_KEY ? whole : draftEntryOf(k);
         whole = k === SETTINGS_KEY || k === CODES_KEY ? costs : undefined;
         return read(k, get, () => {
           if (costs !== undefined)

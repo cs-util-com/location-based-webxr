@@ -152,7 +152,7 @@ cap), share of svh)`); the page uses `l`,
      phone) `#make-code` ("Make your code now": upload, link, print, measure
      the code at the next visit, and the untested re-basing of GPS-placed
      pins) shows, and `#step-done[data-hosted="false"]` hides
-     `#replace-help` and `#upload-ask` (`start-question.ts`). Until then `.done-pending` says what the step
+     `#replace-help` (`start-question.ts`). Until then `.done-pending` says what the step
      is for; page CSS hides it once the block shows.
 
 - The visitor's start page in the owner's V4 look (polish round M4a,

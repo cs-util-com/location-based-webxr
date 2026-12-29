@@ -247,11 +247,10 @@ unchanged across the split (the split's behaviour-neutrality proof).
 
 ## UI round 1 additions
 
-- `forgetRefusedDraft` and `confirmLeaveTour` moved to the open path's
+- `confirmLeaveTour` moved to the open path's
   calls (`ArchiveOpenCalls` in `archive-open.ts`, `tour-events.ts`).
 - `saves.newest().delivered` - a save delivered the rebuilt file (U2).
-- `saves.newest().written` - the tour.json that zip carries: what a yes to
-  "did you upload it?" notes (F19 review #2).
+- `saves.newest().written` - the tour.json that zip carries.
 - `scanEntries` - see the S1 note above.
 
 - `frameEpochAtSessionStart` (code book plan M6 v5.1): the odometry
