@@ -56,10 +56,13 @@ describe("wakesOf", () => {
   // wake outside of it would be drawn on triangles too large for it.
   it("is near wherever there is a wake", () => {
     const wakes = wakesOf([pillar], () => [0.6, 0.5]);
+    const inWake: (readonly [number, number])[] = [];
     for (let x = -90; x < 120; x += 3) {
       for (let y = -90; y < 130; y += 3) {
-        if (wakes.at(x, y).wake > 0.2) expect(wakes.isNear(x, y)).toBe(true);
+        if (wakes.at(x, y).wake > 0.2) inWake.push([x, y]);
       }
     }
+    expect(inWake.length).toBeGreaterThan(20);
+    expect(inWake.filter(([x, y]) => !wakes.isNear(x, y))).toEqual([]);
   });
 });

@@ -469,6 +469,38 @@ function levelOf(
     : undefined;
 }
 
+type RankAt = (col: number, row: number) => number;
+
+/**
+ * Whether four squares are alike level water, by their south-west post, whose
+ * two numbers are even.
+ */
+function largeSquares(
+  lattice: Lattice,
+  rankAt: RankAt,
+): (col: number, row: number) => boolean {
+  const known = new Map<number, boolean>();
+  const isAlike = (col: number, row: number): boolean => {
+    const rank = rankAt(col, row);
+    const level = rank === 0 ? undefined : levelOf(lattice, col, row);
+    const joins = (c: number, r: number): boolean =>
+      rankAt(c, r) === rank && levelOf(lattice, c, r) === level;
+    return (
+      level !== undefined &&
+      joins(col + 1, row) &&
+      joins(col, row + 1) &&
+      joins(col + 1, row + 1)
+    );
+  };
+  return (col, row) => {
+    if (col < 0 || row < 0) return false;
+    const at = row * lattice.xs.length + col;
+    let answer = known.get(at);
+    if (answer === undefined) known.set(at, (answer = isAlike(col, row)));
+    return answer;
+  };
+}
+
 /**
  * The squares that are water from edge to edge. Four level ones are drawn as
  * one, always the same four, so that large ones meet large ones.
@@ -480,67 +512,48 @@ function addWholeSquares(
 ): void {
   const { xs, ys, heightAt } = lattice;
   const width = xs.length - 1;
-  const rankAt = (col: number, row: number) =>
+  const rankAt: RankAt = (col, row) =>
     col < width && row < ys.length - 1 ? covered[row * width + col]! : 0;
-  /** By the south-west post of the four, whose two numbers are even. */
-  const larges = new Map<number, boolean>();
-  const isLarge = (col: number, row: number): boolean => {
-    if (col < 0 || row < 0) return false;
-    const at = row * width + col;
-    let known = larges.get(at);
-    if (known === undefined) {
-      const rank = rankAt(col, row);
-      const level = rank === 0 ? undefined : levelOf(lattice, col, row);
-      known =
-        level !== undefined &&
-        [
-          [col + 1, row],
-          [col, row + 1],
-          [col + 1, row + 1],
-        ].every(
-          ([c, r]) =>
-            rankAt(c!, r!) === rank && levelOf(lattice, c!, r!) === level,
-        );
-      larges.set(at, known);
-    }
-    return known;
+  const isLarge = largeSquares(lattice, rankAt);
+  const add = (col: number, row: number, rank: number): void => {
+    const vertex = (c: number, r: number) =>
+      surface.vertex(xs[c]!, ys[r]!, heightAt(c, r), rank, blockOf(col, row));
+    const [sw, se] = [vertex(col, row), vertex(col + 1, row)];
+    const [ne, nw] = [vertex(col + 1, row + 1), vertex(col, row + 1)];
+    // Along the ground's own diagonal.
+    surface.triangle(sw, se, ne);
+    surface.triangle(sw, ne, nw);
+  };
+  const addLarge = (col: number, row: number, rank: number): void => {
+    const vertex = (c: number, r: number) =>
+      surface.vertex(xs[c]!, ys[r]!, heightAt(c, r), rank, blockOf(col, row));
+    // A POST BETWEEN TWO CORNERS is a corner too where small squares lie
+    // beside: a long edge along two short ones leaves pixels open.
+    const between = (isWhole: boolean, c: number, r: number) =>
+      isWhole ? [] : [vertex(c, r)];
+    const rim = [
+      vertex(col, row),
+      ...between(isLarge(col, row - 2), col + 1, row),
+      vertex(col + 2, row),
+      ...between(isLarge(col + 2, row), col + 2, row + 1),
+      vertex(col + 2, row + 2),
+      ...between(isLarge(col, row + 2), col + 1, row + 2),
+      vertex(col, row + 2),
+      ...between(isLarge(col - 2, row), col, row + 1),
+    ];
+    // Without any between them, two triangles do.
+    const from = rim.length === 4 ? rim[0]! : vertex(col + 1, row + 1);
+    rim.forEach((corner, k) => {
+      surface.triangle(from, corner, rim[(k + 1) % rim.length]!);
+    });
   };
   for (let row = 0; row < ys.length - 1; row += 1) {
     for (let col = 0; col < width; col += 1) {
       const rank = rankAt(col, row);
       if (rank === 0) continue;
-      const block = blockOf(col, row);
-      const vertex = (c: number, r: number) =>
-        surface.vertex(xs[c]!, ys[r]!, heightAt(c, r), rank, block);
       const [west, south] = [col - (col % 2), row - (row % 2)];
-      const large = isLarge(west, south);
-      if (large && (west !== col || south !== row)) continue;
-      const size = large ? 2 : 1;
-      const [sw, se] = [vertex(col, row), vertex(col + size, row)];
-      const nw = vertex(col, row + size);
-      const ne = vertex(col + size, row + size);
-      // A POST BETWEEN TWO CORNERS is a corner too where small squares lie
-      // beside: a long edge along two short ones leaves pixels open.
-      const rim = [
-        sw,
-        ...(large && !isLarge(col, row - 2) ? [vertex(col + 1, row)] : []),
-        se,
-        ...(large && !isLarge(col + 2, row) ? [vertex(col + 2, row + 1)] : []),
-        ne,
-        ...(large && !isLarge(col, row + 2) ? [vertex(col + 1, row + 2)] : []),
-        nw,
-        ...(large && !isLarge(col - 2, row) ? [vertex(col, row + 1)] : []),
-      ];
-      if (rim.length === 4) {
-        // Along the ground's own diagonal.
-        surface.triangle(sw, se, ne);
-        surface.triangle(sw, ne, nw);
-        continue;
-      }
-      const middle = vertex(col + 1, row + 1);
-      rim.forEach((corner, k) => {
-        surface.triangle(middle, corner, rim[(k + 1) % rim.length]!);
-      });
+      if (!isLarge(west, south)) add(col, row, rank);
+      else if (west === col && south === row) addLarge(col, row, rank);
     }
   }
 }

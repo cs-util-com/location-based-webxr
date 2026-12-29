@@ -335,10 +335,9 @@ describe("buildWaterSurface", () => {
           expect(shore[k]).toBeCloseTo(Math.min(real(p), SHORE_REACH_M), 2);
           // Foam is at most 2 m wide: only there a middle has to be right.
           const middle = real({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
-          if (middle > 2) {
-            const said = (shore[k]! + shore[(k + 1) % 3]!) / 2;
-            expect(said).toBeGreaterThan(Math.min(1, widthM / 8));
-          }
+          const said = (shore[k]! + shore[(k + 1) % 3]!) / 2;
+          const least = middle > 2 ? Math.min(1, widthM / 8) : -1;
+          expect(said).toBeGreaterThan(least);
         });
       });
       expect(deepest).toBeGreaterThan(Math.min(SHORE_REACH_M, widthM / 2) - 2);
