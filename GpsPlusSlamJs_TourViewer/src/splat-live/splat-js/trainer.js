@@ -402,6 +402,8 @@ export class GSTrainer {
       // pass) gradients + Adam moments; zero-initialized per the WebGPU spec
       const shb = this.cap * this.shK * 3 * 4;
       this.bufSH = buf(shb, B.STORAGE | B.COPY_DST | B.COPY_SRC, 'sh');
+      // CHANGED: the colour terms of splats that were trained before
+      if (gaussians.sh) d.queue.writeBuffer(this.bufSH, 0, gaussians.sh, 0, this.n * this.shK * 3);
       this.bufSHGrad = buf(shb, B.STORAGE | B.COPY_SRC, 'shGrad');
       // COPY_SRC is load-bearing: refine() reads these back to relocate donor
       // moments — without it the readback encoder errors and refine silently

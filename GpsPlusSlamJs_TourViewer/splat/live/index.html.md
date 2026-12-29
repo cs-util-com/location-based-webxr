@@ -17,4 +17,5 @@ package's `README.md`.
 ## Tests
 
 `tests/repo-config/build-site-wiring.test.js` and `legal-page.test.js`,
-`scripts/splat-pages-deploy.test.mjs`. No end-to-end spec: it is a test version.
+`scripts/splat-pages-deploy.test.mjs`, `playwright-tests/splat-live-return.spec.js` (a run
+that comes back after a reload).

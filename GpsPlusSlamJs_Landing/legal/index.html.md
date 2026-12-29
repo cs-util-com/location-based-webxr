@@ -34,6 +34,8 @@ landing page.
 - The splat part says that a splat stays in the browser until it is saved:
   "Look at it" hands it to a second tab over a channel only this site's
   pages hear (`GpsPlusSlamJs_TourViewer/src/splat-viewer/hand-over.ts`).
+  The live page keeps the photos too, until the splat is saved
+  (`GpsPlusSlamJs_TourViewer/src/splat-live/run-keeper.ts`).
 
 ## The operator and the contact address
 

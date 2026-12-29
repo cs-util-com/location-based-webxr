@@ -14,7 +14,9 @@ Example: `controlOf(state)?.main?.does === "pause"` while it trains.
 
 ## Invariants & assumptions
 
-- At most one main action. Lining up: none, "first look" with its minutes. Training:
+- At most one main action. Came back: Go on, and Good enough beside it; the other way
+  round once it stopped twice in a row; Good enough alone where the card is refused.
+  Lining up: none, "first look" with its minutes. Training:
   Pause with the minutes left. Paused: Continue, and Good enough beside it.
   Finishing: none. Over: Save, then Saving, then Save again, because the browser does
   not say whether the file arrived; "Export splat" beside it.

@@ -1,0 +1,252 @@
+/**
+ * What the live page stores of its run, and the check of what comes back: one
+ * record that names two files, the run's start (its photos and all it was
+ * begun with) and its newest splat. Pure but for reading a file's text.
+ *
+ * @see kept-run-format.ts.md
+ */
+
+import type { LensBend } from "../splat-trainer/camera-lens.js";
+import {
+  fileOf,
+  isFlag,
+  isNumber,
+  isPositive,
+  isText,
+  type Json,
+  listOf,
+  oneOf,
+  orNull,
+  type Readers,
+  shaped,
+} from "../splat-trainer/kept-records.js";
+import type { SplatInputs } from "../splat-trainer/recording-reader.js";
+import type { WindowJob, WindowPhoto } from "../splat-trainer/splat-inputs.js";
+import type { SplatCameraEntry } from "../splat-trainer/splat-js.js";
+import type { StretchSummary } from "../splat-trainer/window-plan.js";
+import {
+  isWalkedLine,
+  type WalkedLine,
+} from "../splat-view/splat-package-format.js";
+import type { LiveSwitches } from "./live-switches.js";
+import type { LiveSetup, RunCarry, RunResult } from "./live-trainer.js";
+import type { RunSpeed } from "./train-loop.js";
+
+/** RAISE IT when a field of either file changes its meaning or a new one is
+ *  required, and keep a reader for the version left behind. */
+export const RUN_VERSION = 1;
+
+/** What the saved zip says of the recording. */
+export interface RunSource {
+  readonly census: Pick<
+    SplatInputs["census"],
+    "frames" | "pathM" | "frameWidth" | "frameHeight"
+  >;
+  readonly line: WalkedLine;
+  readonly stretch: StretchSummary;
+  readonly positions: "recorded" | "corrected";
+  /** The positions as a file for the package. */
+  readonly file: string | null;
+  /** The photos' poses as a file for it. */
+  readonly poses: string;
+}
+
+/** What a run was begun with: enough to go on without the recording. */
+export interface RunStart {
+  /** The recording's file name. */
+  readonly name: string;
+  readonly setup: LiveSetup;
+  readonly job: WindowJob;
+  readonly bend?: LensBend;
+  /** One for each photo of the job, in its order. */
+  readonly photos: readonly Blob[];
+  readonly source: RunSource;
+}
+
+/** How a run ended, or null for one that did not. */
+export type RunOver = "itself" | "enough" | null;
+
+export interface RunRecord {
+  readonly version: number;
+  /** The start's file, its size, and how much of it is its text. */
+  readonly start: string;
+  readonly startBytes: number;
+  readonly textBytes: number;
+  readonly splat: string;
+  readonly splatBytes: number;
+  readonly step: number;
+  readonly carry: RunCarry;
+  readonly over: RunOver;
+  readonly result: RunResult | null;
+  /** How often it went on since this splat was stored. */
+  readonly tries: number;
+  readonly log: string;
+}
+
+const isCount = (v: unknown): boolean =>
+  Number.isSafeInteger(v) && Number(v) >= 0;
+const isTupleOf =
+  (length: number) =>
+  (v: unknown): boolean =>
+    listOf(isNumber)(v) && (v as unknown[]).length === length;
+const isOptional =
+  (check: (v: unknown) => boolean) =>
+  (v: unknown): boolean =>
+    v === undefined || check(v);
+
+const isRecord = shaped<RunRecord>({
+  version: isNumber,
+  start: fileOf(".start"),
+  startBytes: isPositive,
+  textBytes: isPositive,
+  splat: fileOf(".ply"),
+  splatBytes: isPositive,
+  step: isPositive,
+  carry: shaped<RunCarry>({ radius: isPositive, lastRefine: isCount }),
+  over: oneOf("itself", "enough", null),
+  result: orNull(
+    shaped<RunResult>({
+      step: isPositive,
+      splats: isCount,
+      heldOutDb: orNull(isNumber),
+      atCameraDb: isNumber,
+      photosUsed: isCount,
+      speed: shaped<RunSpeed>({
+        steps: isNumber,
+        s: isNumber,
+        restedS: isNumber,
+      }),
+    }),
+  ),
+  tries: isCount,
+  log: isText,
+});
+
+export const RUN_READERS: Readers<RunRecord> = {
+  1: (raw) => (isRecord(raw) ? (raw as unknown as RunRecord) : null),
+};
+
+/** The start's text: all but the photos, of which it has the sizes. */
+type StartText = Omit<RunStart, "photos"> & {
+  readonly photoBytes: readonly number[];
+};
+
+const isStart = shaped<StartText>({
+  name: isText,
+  setup: shaped<LiveSetup>({
+    switches: shaped<LiveSwitches>({
+      discs: isFlag,
+      small: isFlag,
+      steps: isFlag,
+      round: isFlag,
+      far: isFlag,
+      early: isFlag,
+      besideAr: isOptional(isFlag),
+    }),
+    maxSplats: isOptional(isPositive),
+  }),
+  job: shaped<WindowJob>({
+    photos: listOf(
+      shaped<WindowPhoto>({
+        name: isText,
+        entry: isText,
+        train: isFlag,
+        camera: shaped<SplatCameraEntry>({
+          image: isText,
+          R_w2c_rowmajor: isTupleOf(9),
+          t_w2c: isTupleOf(3),
+          fx: isPositive,
+          fy: isPositive,
+          cx: isNumber,
+          cy: isNumber,
+          width: isPositive,
+          height: isPositive,
+        }),
+        pose: shaped<WindowPhoto["pose"]>({
+          position: isTupleOf(3),
+          rotation: isTupleOf(4),
+        }),
+        depth: isTupleOf(0),
+        shell: isFlag,
+      }),
+    ),
+    evalFrames: listOf(isText),
+    maxIters: isPositive,
+    deadlineMs: isNumber,
+    prepareCapMs: isNumber,
+    photoBudgetBytes: isOptional(isPositive),
+    maxSplats: isOptional(isPositive),
+    lowMem: oneOf(undefined, true),
+    keepM: isPositive,
+    trainPositions: listOf(isTupleOf(3)),
+    seedVoxelM: isNumber,
+    shellVoxelM: isNumber,
+    shellDistanceM: isNumber,
+    shellGridPx: isNumber,
+    etaMinIterations: isNumber,
+  }),
+  bend: isOptional(shaped<LensBend>({ k: isNumber, k2: isNumber })),
+  source: shaped<RunSource>({
+    census: shaped<RunSource["census"]>({
+      frames: isNumber,
+      pathM: isNumber,
+      frameWidth: isNumber,
+      frameHeight: isNumber,
+    }),
+    line: isWalkedLine,
+    stretch: shaped<StretchSummary>({
+      id: isText,
+      index: isCount,
+      fromM: isNumber,
+      toM: isNumber,
+      frames: isNumber,
+    }),
+    positions: oneOf("recorded", "corrected"),
+    file: orNull(isText),
+    poses: isText,
+  }),
+  photoBytes: listOf(isPositive),
+});
+
+/** The start as one file, and how much of it is text. The depth readings stay
+ *  out: they only make start splats, and a run is stored from its first
+ *  trained splat on. */
+export function startFile({ photos, ...rest }: RunStart): {
+  readonly file: Blob;
+  readonly textBytes: number;
+} {
+  const job = {
+    ...rest.job,
+    photos: rest.job.photos.map((p) => ({ ...p, depth: [] })),
+  };
+  const said: StartText = {
+    ...{ ...rest, job },
+    photoBytes: photos.map((p) => p.size),
+  };
+  const text = new Blob([JSON.stringify(said)]);
+  return { file: new Blob([text, ...photos]), textBytes: text.size };
+}
+
+function parsed(text: string): Json | null {
+  try {
+    const raw: unknown = JSON.parse(text);
+    return isStart(raw) ? (raw as Json) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The start in `file`, its photos still on the disk; null for one that cannot
+ *  be used. Rejects where the disk does not give its text. */
+export async function readStart(
+  file: Blob,
+  textBytes: number,
+): Promise<RunStart | null> {
+  const raw = parsed(await file.slice(0, textBytes).text());
+  if (raw === null) return null;
+  const { photoBytes, ...rest } = raw as unknown as StartText;
+  let at = textBytes;
+  const photos = photoBytes.map((size) => file.slice(at, (at += size)));
+  const whole = at === file.size && photos.length === rest.job.photos.length;
+  return whole && photos.length > 0 ? { ...rest, photos } : null;
+}

@@ -364,7 +364,8 @@ looking at and saving a splat all work on a phone and on a computer.
 
 One 3D view from the first moment, linked from nothing: it opens on the
 recording's first photo, then shows the start splats, then the splat as it gets
-sharper, and one can look round in it all the time. It is one run of 8,000 steps
+sharper, and one can look round in it all the time; after a double tap on a thing one finger
+turns round it. It is one run of 15,000 steps
 that ends by itself. "Pause" holds it as long as one likes, then "Continue" goes on
 and "Good enough" ends it for good after 300 more steps. At the end there is "Save"
 (the trainer page's package, with a smaller splat file). A run that had to stop early still saves
@@ -407,8 +408,20 @@ piece of a long walk is trained.
   the lens.
 
 - Training rests while the view is moved: one graphics card does both.
-- The recording and the splat are not kept on the device: a reload loses what was
-  not saved. The last logs stay, for "Copy log", and so do the calculated
+- **A crash, a reload or a closed tab does not lose the run.** The photos it trains on and
+  its newest splat are kept in the browser's private storage, the splat about once a
+  minute, until it is saved. The next visit shows it at once:
+  - "Go on" trains from there to the end of the plan; the recording is not needed again.
+  - "Good enough" keeps it as it is, without any calculation. It is the main button once
+    the page stopped twice without a newer splat in between.
+  - "Open another recording" lets go of it, once that one has a splat of its own.
+  - A run that was over and never saved comes back with "Save".
+
+  One run is kept, for one tab at a time. "Save" deletes it; an export does not. Where the
+  browser cannot store it, the page says that a crash would lose it, and the log why
+  (`src/splat-live/run-keeper.ts.md`).
+
+- The last logs stay on the device too, for "Copy log", and so do the calculated
   positions of the photos.
 
 ## The splat viewer page (`/splat/view/`)
