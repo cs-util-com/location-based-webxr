@@ -410,6 +410,86 @@ describe("choosing a file in AR", () => {
     expect(page.placed).toHaveLength(2);
   });
 
+  describe("while a save runs that began before the choice", () => {
+    /** The tour with a model nothing uses, a save of it running, and that
+     *  model chosen again: listed still, so it is not added. */
+    async function chosenDuringTheSave() {
+      const tour = page.ctx.tourDocument.manifest()!;
+      const first = page.files.choose("model");
+      page.choose(FILES.model());
+      await first;
+      const spare = page.added().at(-1)!;
+      page.ctx.tourDocument.open({ ...tour, assets: [...tour.assets, spare] });
+      page.drafted.length = 0;
+      page.say.mockClear();
+      const { generation, stations } = page.ctx.tourDocument.state();
+      const { dispatch } = page.ctx.store;
+      dispatch(tourDocumentActions.saveStarted({ generation }));
+      const done = page.files.choose("model");
+      page.choose(FILES.model());
+      await done;
+      return {
+        spare,
+        lands: async () => {
+          dispatch(
+            tourDocumentActions.saved({
+              generation,
+              written: tour,
+              appliedDeletions: [],
+              stationsAtStart: stations,
+            }),
+          );
+          dispatch(tourDocumentActions.saveEnded({ generation }));
+          await settled();
+        },
+        fails: async () => {
+          dispatch(
+            tourDocumentActions.saveEnded({ generation, error: "no room" }),
+          );
+          await settled();
+        },
+      };
+    }
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const listed = () =>
+      page.ctx.tourDocument.manifest()?.assets.map((a) => a.id) ?? [];
+
+    // Why this test matters: the page says that the file is in the tour, and
+    // to place it later. The save was made without it and leaves out what
+    // nothing used when it began, so later it was not there.
+    it("keeps a file it says is in the tour, once the save left it out", async () => {
+      page.page.inAr = false;
+      const { spare, lands } = await chosenDuringTheSave();
+      expect(page.say.mock.lastCall?.[0]).toContain("is in your tour");
+      expect(page.drafted).toEqual([]);
+      await lands();
+      expect(listed()).toContain(spare.id);
+      expect(page.added()).toEqual([spare]);
+      expect(page.drafted.map((f) => f.asset)).toEqual([spare]);
+    });
+
+    it("says when there is no room for it then", async () => {
+      page.page.ring = false;
+      const { lands } = await chosenDuringTheSave();
+      page.page.room = false;
+      await lands();
+      expect(page.say.mock.lastCall?.[0]).toMatch(/could not keep a copy/);
+    });
+
+    // Why: a save that failed left nothing out, and another tour never had it.
+    it("adds nothing once the save failed, or another tour is open", async () => {
+      page.page.inAr = false;
+      const { fails } = await chosenDuringTheSave();
+      await fails();
+      expect(page.added()).toEqual([]);
+      const { lands } = await chosenDuringTheSave();
+      page.ctx.tourDocument.open(inspectorTour());
+      await lands();
+      expect(page.added()).toEqual([]);
+      expect(page.drafted).toEqual([]);
+    });
+  });
+
   it("asks for no file while earlier work waits for its answer, and takes none that comes then", async () => {
     // Why this test matters: "Delete it" takes every file of the draft away,
     // one brought in under the open question with them.

@@ -20,7 +20,7 @@ A file chosen on the phone for a new item in AR: the picker, the check and the r
 - **A refused or cancelled choice leaves nothing behind**, in the tour or in the draft, and is said.
 - No file is asked for or taken while the question about earlier unsaved work is open: "Delete it" would take the file away with the rest.
 - A file the tour holds already is used, not added again: files are told apart by their bytes. A video keeps its poster then, since another browser makes another one; one that has none gets the new one, with its own record said again so that the poster is known to be the video's.
-- The tour is asked again after the reading: a save that landed meanwhile leaves out a file nothing used, and such a file is added like a new one. A save still running when the file is added is not looked at.
+- The tour is asked again after the reading: a save that landed meanwhile leaves out a file nothing used, and such a file is added like a new one. A save still running then leaves it out too when it lands, so a file that waits in the tour is looked at once more when no save runs, and added again when it is gone; no room for it then is said. A placed one needs no second look: the save keeps what an item came to use (`tour-document-save.ts` `leftOut`).
 - A copy that found no room on the phone is said here for a file that waits; for a placed one the placement says it.
 - A model is loaded once to be measured and freed at once.
 - Of two pickers opened one after the other only the newer one's end counts.
@@ -34,4 +34,4 @@ void files.choose("video");
 
 ## Tests
 
-`ar-bring-file.test.ts`: each kind with the visit still running, over, and another one; a cancel, each refusal, the limit before the file is read, a smaller picture, a file the tour has, no surface, no room, the open question, another tour, two pickers. `playwright-tests/ar-add.spec.js` runs each kind's reader in a browser.
+`ar-bring-file.test.ts`: each kind with the visit still running, over, and another one; a cancel, each refusal, the limit before the file is read, a smaller picture, a file the tour has, no surface, no room, the open question, another tour, two pickers, a save that began before the choice and lands, fails, or lands after another tour was opened. `playwright-tests/ar-add.spec.js` runs each kind's reader in a browser.

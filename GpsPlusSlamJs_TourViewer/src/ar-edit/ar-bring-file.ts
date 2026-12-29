@@ -132,33 +132,13 @@ export function createArBringFile(
   const listed = () =>
     new Map((manifestNow(tour.state())?.assets ?? []).map((a) => [a.id, a]));
 
-  /** Read `file`, put it into the tour and place it; what to say, or null
-   *  when the placement said it, a copy that found no room included. */
-  async function bring(
+  /** The files to add for `read`, those the tour lacks now, and the poster of
+   *  a video. */
+  function filesOf(
     kind: FileAddKind,
     file: File,
-    { visit, generation }: { visit: number; generation: number },
-  ): Promise<string | null> {
-    const read = await readFor(
-      KIND_EDIT[kind].add.file,
-      file,
-      {
-        tourBytes: host.tourBytes(),
-        known: (id) => listed().get(id),
-        kinds: [KIND_EDIT[kind].add.file],
-        limits: PHONE_LIMITS,
-        measureModel,
-        videoLookOf: deps.videoLookOf ?? ((blob) => videoLookOf(blob)),
-      },
-      deps.smaller ?? madeSmaller,
-    );
-    if (read.kind === "refused") return `${read.reason} ${NOTHING_ADDED}`;
-    // The question about earlier work may have come up meanwhile.
-    const refused =
-      tour.state().generation === generation
-        ? host.refusesFiles()
-        : NO_TOUR_OPEN;
-    if (refused !== null) return `${refused} ${NOTHING_ADDED}`;
+    read: TourFileRead,
+  ): { files: BroughtFile[]; poster: TourAsset | undefined } {
     const { asset } = read;
     // A video the tour has keeps its poster: another browser makes another
     // one of it, which would belong to nothing.
@@ -192,14 +172,78 @@ export function createArBringFile(
           ]
         : []),
     ];
+    return { files, poster };
+  }
+
+  /**
+   * A file that nothing uses yet is left out by a save that began before it
+   * was chosen, although the tour listed it then and the page says that it is
+   * in the tour. So it is added again once no save runs; nothing when the save
+   * failed, an item came to use the file, or another tour was opened.
+   */
+  async function addOnceSaved(
+    kind: FileAddKind,
+    file: File,
+    read: TourFileRead,
+    generation: number,
+  ): Promise<void> {
+    const open = () => tour.state().generation === generation;
+    if (tour.state().save.rebuilds === 0) return;
+    await new Promise<void>((resolve) => {
+      const stop = ctx.store.subscribe(() => {
+        if (open() && tour.state().save.rebuilds > 0) return;
+        stop();
+        resolve();
+      });
+    });
+    if (!open() || listed().has(read.asset.id)) return;
+    const kept = await tour.addFiles(filesOf(kind, file, read).files);
+    if (kept === false) host.say(`${inTour(file.name)}. ${NOT_KEPT}`);
+  }
+
+  /** Read `file`, put it into the tour and place it; what to say, or null
+   *  when the placement said it, a copy that found no room included. */
+  async function bring(
+    kind: FileAddKind,
+    file: File,
+    { visit, generation }: { visit: number; generation: number },
+  ): Promise<string | null> {
+    const read = await readFor(
+      KIND_EDIT[kind].add.file,
+      file,
+      {
+        tourBytes: host.tourBytes(),
+        known: (id) => listed().get(id),
+        kinds: [KIND_EDIT[kind].add.file],
+        limits: PHONE_LIMITS,
+        measureModel,
+        videoLookOf: deps.videoLookOf ?? ((blob) => videoLookOf(blob)),
+      },
+      deps.smaller ?? madeSmaller,
+    );
+    if (read.kind === "refused") return `${read.reason} ${NOTHING_ADDED}`;
+    // The question about earlier work may have come up meanwhile.
+    const refused =
+      tour.state().generation === generation
+        ? host.refusesFiles()
+        : NO_TOUR_OPEN;
+    if (refused !== null) return `${refused} ${NOTHING_ADDED}`;
+    const { asset } = read;
+    const { files, poster } = filesOf(kind, file, read);
     const kept = files.length === 0 || (await tour.addFiles(files));
     if (kept === null) return `${NO_TOUR_OPEN} ${NOTHING_ADDED}`;
     const copy = kept ? "" : ` ${NOT_KEPT}`;
+    /** Said of a file that waits in the tour: a save that began before may
+     *  still leave it out. */
+    const waits = (text: string): string => {
+      void addOnceSaved(kind, file, read, generation);
+      return text;
+    };
     if (ctx.arSessionGeneration !== visit || !host.inAr()) {
       const next = host.inAr()
         ? "Place it with Add."
         : "Start creating again and place it with Add.";
-      return `${inTour(file.name)}. ${next}${copy}`;
+      return waits(`${inTour(file.name)}. ${next}${copy}`);
     }
     const source: FileItemSource = {
       kind,
@@ -212,7 +256,7 @@ export function createArBringFile(
     const whyNot = host.place(item, liftM);
     return whyNot === null
       ? null
-      : `${inTour(file.name)}, but not placed yet. ${whyNot}${copy}`;
+      : waits(`${inTour(file.name)}, but not placed yet. ${whyNot}${copy}`);
   }
 
   return {
