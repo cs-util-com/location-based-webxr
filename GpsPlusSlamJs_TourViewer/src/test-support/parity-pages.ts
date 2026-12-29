@@ -242,7 +242,20 @@ export async function desktopPage(
     draft.restored();
     await draft.idle();
   }
-  const key = `editor:${session.archive.url}`;
+  let key = `editor:${session.archive.url}`;
+  /** As `edit-main.ts`'s save path runs a download that arrived. */
+  const download = async (): Promise<{ file: File; written: TourManifest }> => {
+    const made = await editor.save({ keepScan: false });
+    draft.writes().built(made.written);
+    const saved = new File([made.blob], made.filename, {
+      type: "application/zip",
+    });
+    const fileKey = await tourFileKeyOfFile(saved);
+    draft.writes().landed(made.written, fileKey, made.wrote);
+    key = `editor:${fileKey}`;
+    await draft.idle();
+    return { file: saved, written: made.written };
+  };
   return {
     edit: (id, text) => {
       editor.editText(id, text);
@@ -302,19 +315,8 @@ export async function desktopPage(
       });
       return draft.idle();
     },
-    save: async () => (await editor.save({ keepScan: false })).written,
-    download: async () => {
-      // As `edit-main.ts`'s save path runs a download that arrived: the
-      // build noted, and the draft moved to the saved file's key.
-      const made = await editor.save({ keepScan: false });
-      draft.writes().built(made.written);
-      const saved = new File([made.blob], made.filename, {
-        type: "application/zip",
-      });
-      draft.writes().moved(await tourFileKeyOfFile(saved));
-      await draft.idle();
-      return { file: saved, written: made.written };
-    },
+    save: async () => (await download()).written,
+    download,
     editStations: async (edit) => {
       await edit(editor);
       await draft.idle();

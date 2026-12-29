@@ -207,8 +207,8 @@ module's sidecar states them as its contract.
   can name it (a root `qr/` beside a wrapped list would be unlisted).
   Afterwards the document (`saved`) drops from the page's entries only
   what the zip carries WITH THE SAME CONTENT, and clears the applied
-  deletions. The draft's tombstones stay until the hosted zip lacks the
-  ids, the same proof the objects wait for.
+  deletions. The draft keeps its records until the zip is handed over
+  (`creator-setup.ts`, `onDelivered`).
 - **The Finish writes no debug camera captures**: the format no longer
   has the field (an earlier file's `captureSpots` is ignored by the
   reader), so `tour.json` carries none; the Finish replays nothing and

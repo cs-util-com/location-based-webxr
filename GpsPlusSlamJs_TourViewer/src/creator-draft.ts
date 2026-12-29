@@ -21,10 +21,10 @@ import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 import {
   draftDeletionsNotYetHosted,
   draftHasUnhostedLevel,
-  draftIsSpent,
   draftKeyForTour,
   draftObjectsNotYetHosted,
   hostedObjects,
+  manifestAsRead,
   restoredText,
   restoreOfferText,
 } from "./authoring-draft.js";
@@ -37,12 +37,15 @@ import {
   fileKey,
   draftRecordOf,
   metaRejectedIds,
+  CODES_KEY,
   NO_CODES,
+  parseDraftObject,
   readDraft,
   readDraftCodes,
   readSettingsText,
   rejectedIdsOf,
   removeDraftEntry,
+  visitKey,
   draftEntryOf,
   SETTINGS_REJECTED,
   storedMeta,
@@ -77,6 +80,7 @@ import {
 } from "./tour-document-draft.js";
 import {
   addsStations,
+  carriesSettings,
   changesSettings,
   heldAgainst,
   joinedParts,
@@ -112,8 +116,12 @@ export interface CreatorDraftDom {
 
 export interface CreatorDraft {
   /** A tour opened and its manifest settled: open its draft namespace,
-   *  then offer what is not hosted yet, sweep a spent draft, or start one. */
+   *  then offer what is not hosted yet, or start one. */
   present(tourUrl: string): void;
+  /** A save handed the creator a file holding `written`: every record it
+   *  carries leaves the draft. What was changed since the file was built
+   *  stays, and so does an AR visit, which is in no file. */
+  saved(written: TourManifest): void;
   /** A tour closed: its offer, namespace, rejections and answers go. */
   reset(): void;
   /** The start of AR, answered at once (WebXR starts only inside the
@@ -165,9 +173,8 @@ export interface CreatorDraft {
    * Finish saved of a tour opened from a file opens under another key once
    * its save wrote the tour's own id. Every file of the namespace is copied
    * there and the meta re-stated under it; the writes go there from now
-   * on. The old namespace keeps what it holds - a saved file is not known
-   * to be put anywhere ("NOT cleared here" in `creator-finish.ts`), so the
-   * opened file opened again still offers what it did. True once the
+   * on. The old namespace keeps what it holds, for the opened file opened
+   * again, until a save carries it (`saved`). True once the
    * draft is under `tourUrl` (or none is open); false when a copy did not
    * land.
    */
@@ -271,16 +278,24 @@ function withStoredCodes(record: DraftCodes, stored: DraftCodes): DraftCodes {
   };
 }
 
+/** `codes` without those that go by `gone`. */
+function codesLeft(
+  { level, levels }: DraftCodes,
+  gone: (code: DraftCodes["levels"][number]) => boolean,
+): DraftCodes {
+  return {
+    level: level === null || gone(level) ? null : level,
+    levels: levels.filter((l) => !gone(l)),
+  };
+}
+
 /** `codes` without those `offered` names. */
 function withoutCodes(
   codes: DraftCodes,
   offered: DraftCodes["levels"],
 ): DraftCodes {
   const ids = new Set(offered.map((l) => l.id));
-  return {
-    level: codes.level !== null && ids.has(codes.level.id) ? null : codes.level,
-    levels: codes.levels.filter((l) => !ids.has(l.id)),
-  };
+  return codesLeft(codes, (l) => ids.has(l.id));
 }
 
 const holdsCodes = (codes: DraftCodes): boolean =>
@@ -359,7 +374,7 @@ export function wireCreatorDraft(deps: {
   /** The codes: written to the codes record, restored from it. */
   codes: Pick<
     CreatorCodes,
-    "inHand" | "restoreInHand" | "restoreLevels" | "notHosted"
+    "inHand" | "restoreInHand" | "restoreLevels" | "notHosted" | "inFile"
   >;
   wizard: Pick<Wizard, "revealStep">;
   sessionLive: () => boolean;
@@ -373,6 +388,8 @@ export function wireCreatorDraft(deps: {
   let draftStore: DraftFileStore | undefined;
   /** The creator-facing url of the open tour, for later draft writes. */
   let draftTourUrl: string | null = null;
+  /** The folder the open tour's draft moved out of (`follow`). */
+  let movedFrom: { store: DraftFileStore; tourUrl: string } | null = null;
   /**
    * ONE QUEUE PER DRAFT FOLDER: every read, write, claim, rejection and
    * sweep of a folder is one task here, so each sees the disk as the tasks
@@ -486,8 +503,10 @@ export function wireCreatorDraft(deps: {
    *  order issued and a move holds the later ones, so the last to settle
    *  decides; one of an earlier open sets nothing (`presentEpoch`). */
   let settingsUnsaved = false;
-  /** The files whose write to the open tour's draft did not land, by id. */
-  const filesNotKept = new Map<string, BroughtFile>();
+  /** The files this page has the bytes of, by id: brought in here, or
+   *  restored. The draft may lack one: its write did not land, or a save
+   *  carried it. */
+  const filesHere = new Map<string, BroughtFile>();
   /** The open tour's draft took the page's earlier work. Until then that
    *  work waits in memory. */
   let caughtUp = false;
@@ -638,8 +657,7 @@ export function wireCreatorDraft(deps: {
    * rejects it. One task of the folder's queue.
    *
    * THE META OUTRANKS AN ENTRY'S FILES (`readDraft`), so a change to an id
-   * the meta rejects - a published tour reopened and its spent draft swept,
-   * or "Delete it" - was hidden by the next read and swept by the next
+   * the meta rejects ("Delete it") was hidden by the next read and swept by the next
    * open: the edit lost, or the deleted object back at the next Finish. A
    * change made now is newer than that rejection, so the id is CLAIMED
    * first, in this order, each step awaited:
@@ -693,7 +711,8 @@ export function wireCreatorDraft(deps: {
       let kept = true;
       for (const file of files) {
         if (ended()) break;
-        if (!(await keepFile(store, file, fresh, ended))) kept = false;
+        filesHere.set(file.asset.id, file);
+        if (!(await keepFile(store, file, fresh))) kept = false;
       }
       if (!ended()) return kept;
       for (const { asset } of files) {
@@ -710,53 +729,44 @@ export function wireCreatorDraft(deps: {
       });
   }
 
-  /** One brought file's write within a task of the folder; one that does not
-   *  land is remembered for the next record that names it. `ended`: the open
-   *  it is for has. */
+  /** One brought file's write within a task of the folder. */
   async function keepFile(
     store: DraftFileStore,
     file: BroughtFile,
     fresh: DraftMeta,
-    ended: () => boolean,
   ): Promise<boolean> {
-    const { id } = file.asset;
-    const claimed = await claim(store, id, fresh).catch(() => false);
+    const claimed = await claim(store, file.asset.id, fresh).catch(() => false);
     const wrote = await writeDraftFile(store, file).catch(() => false);
-    const kept = claimed && wrote;
-    if (!ended()) {
-      if (kept) filesNotKept.delete(id);
-      else filesNotKept.set(id, file);
-    }
-    return kept;
+    return claimed && wrote;
   }
 
   /**
    * What goes before `object`'s record, within the record's task: each file
-   * it names that found no room is written again. Whether the record may
+   * it names that the draft lacks is written again - the tour file has one that
+   * a save carried, until somebody takes it out there. Whether the record may
    * follow: not while a file it needs is in neither the draft nor the tour
    * file last written, or the next open could only leave it out.
    */
   function filesFirst(
     object: TourObject,
   ): (store: DraftFileStore) => Promise<boolean> {
-    const refused = tourBlockAssetIds(object).flatMap(
-      (id) => filesNotKept.get(id) ?? [],
+    const named = tourBlockAssetIds(object).flatMap(
+      (id) => filesHere.get(id) ?? [],
     );
-    if (refused.length === 0) return () => Promise.resolve(true);
+    if (named.length === 0) return () => Promise.resolve(true);
     const inFile = new Set(
       ctx.tourDocument.state().written?.assets.map((a) => a.id),
     );
     const needed = tourBlockAssetIds(object, true).filter(
       (n) => !inFile.has(n),
     );
-    const ended = openEnded();
     const fresh = { tourUrl: draftTourUrl ?? "", sizeM: printedSizeM() };
     return async (store) => {
       let ok = true;
-      for (const file of refused) {
-        // Another record's task may have written it by now.
-        if (!ended() && !filesNotKept.has(file.asset.id)) continue;
-        const kept = await keepFile(store, file, fresh, ended);
+      const keys = await store.keys().catch((): string[] => []);
+      for (const file of named) {
+        if (keys.includes(fileKey(file.asset.id))) continue;
+        const kept = await keepFile(store, file, fresh);
         if (!kept && needed.includes(file.asset.id)) ok = false;
       }
       return ok;
@@ -785,7 +795,7 @@ export function wireCreatorDraft(deps: {
   }
 
   /**
-   * Remove the files of what the meta rejects (a discard, a spent draft, an
+   * Remove the files of what the meta rejects (a discard, an
    * unfinished earlier sweep), one task of the folder's queue. The meta is
    * asked when it runs: a change made since the rejection claimed its id,
    * and the file on disk is that change now.
@@ -957,7 +967,7 @@ export function wireCreatorDraft(deps: {
   }
 
   /**
-   * Reject the draft's entries `ids` ("Delete it", or a spent draft) and the
+   * Reject the draft's entries `ids` ("Delete it") and the
    * codes `offeredCodes` with them; whether that landed.
    *
    * THE META WRITE IS THE COMMIT POINT. It carries the rejected ids, so the
@@ -1039,13 +1049,76 @@ export function wireCreatorDraft(deps: {
     return committed;
   }
 
+  function saved(written: TourManifest): void {
+    if (draftStore === undefined || draftTourUrl === null) return;
+    const open = held;
+    // As a reader of the file sees it.
+    const file = manifestAsRead(written);
+    const inFile = deps.codes.inFile();
+    const carriesCode = (l: DraftCodes["levels"][number]): boolean =>
+      inFile.get(l.id) === l.json;
+    const now = { store: draftStore, tourUrl: draftTourUrl };
+    for (const { store, tourUrl } of movedFrom ? [now, movedFrom] : [now]) {
+      // In the queue: a write issued before is on the disk then, one issued
+      // since lands after. One that fails leaves a record that a later save
+      // clears.
+      void inFolder(tourUrl, async () => {
+        await clearCarried(store, file);
+        open.codes = codesLeft(open.codes, carriesCode);
+        const left = codesLeft(await readDraftCodes(store), carriesCode);
+        if (holdsCodes(left)) await writeDraftCodes(store, left);
+        else await store.remove(CODES_KEY);
+      }).catch(() => undefined);
+    }
+  }
+
+  /** The items, deletions, files and settings in `store` that `file` carries
+   *  removed, by content. Judged by the records alone: no photo or file is
+   *  read for it. */
+  async function clearCarried(
+    store: DraftFileStore,
+    file: TourManifest,
+  ): Promise<void> {
+    const hosted = hostedObjects(file);
+    const assets = new Set(file.assets.map((a) => a.id));
+    const keys = await store.keys();
+    const left = new Set<string>();
+    const carries = async (id: string): Promise<boolean> => {
+      if (keys.includes(fileKey(id))) return assets.has(id);
+      // A tombstone outranks a record a crash left behind it.
+      if (keys.includes(deletedKey(id))) return hosted.key(id) === undefined;
+      const text = await store.getText(objectKey(id)).catch(() => undefined);
+      const object = text === undefined ? null : parseDraftObject(text);
+      return object !== null && hosted.holds(object);
+    };
+    for (const id of new Set(keys.flatMap((key) => draftRecordOf(key) ?? []))) {
+      if (WHOLE_RECORDS.includes(id) || keys.includes(visitKey(id))) continue;
+      if (await carries(id)) await removeDraftEntry(store, id);
+      else left.add(id);
+    }
+    let whole = true;
+    const record = parseSettingsRecord(
+      await readSettingsText(store),
+      file,
+      () => {
+        whole = false;
+      },
+    );
+    if (record === undefined || !whole) return;
+    // The setting is never the phone's (`present`).
+    const own = { ...record, needsNoGps: file.needsNoGps === true };
+    if (carriesSettings(own, file, (id) => left.has(id))) {
+      await removeDraftEntry(store, SETTINGS_REJECTED);
+    }
+  }
+
   async function follow(tourUrl: string): Promise<boolean> {
     const ended = openEnded();
     const there = (): boolean =>
       draftTourUrl !== null &&
       draftKeyForTour(draftTourUrl) === draftKeyForTour(tourUrl);
-    // The open's own work on the old folder (its read, a spent draft's
-    // rejection) names that folder: it ends before the draft moves.
+    // The open's own work on the old folder (its read) names that folder: it
+    // ends before the draft moves.
     await presenting;
     const from = draftStore;
     const fromUrl = draftTourUrl;
@@ -1068,6 +1141,7 @@ export function wireCreatorDraft(deps: {
     // Synchronously: every write issued from here on lands in the new one.
     draftStore = to;
     draftTourUrl = tourUrl;
+    movedFrom = { store: from, tourUrl: fromUrl };
     const open = held;
     // Now, while the field is this tour's: by the end of the copy it may be
     // another one's.
@@ -1306,6 +1380,7 @@ export function wireCreatorDraft(deps: {
     // draft's. Dropped before anything is put back, and the note says so.
     const dropped = gate.drop();
     ctx.store.dispatch(tourDraftActions.restored({ generation: asked }));
+    for (const file of waiting.files) filesHere.set(file.asset.id, file);
     // Into the SAME document a live placement changes, so the finish needs
     // no second path: it writes these into the manifest exactly as it
     // writes anything else (an edit of a hosted object replaces it by id),
@@ -1461,6 +1536,10 @@ export function wireCreatorDraft(deps: {
       // landed, and one issued from here on (a code, a visit) runs after
       // it.
       const lost: string[] = [];
+      const hosted = hostedObjects(opened);
+      const tour = opened ?? createEmptyTourManifest();
+      // A file the opened tour lists is in its zip.
+      const listed = new Set(tour.assets.map((a) => a.id));
       const { stored, storedSettings } = await inFolder(tourUrl, async () => {
         // First: one that does not read offers nothing, so both records
         // stay in `unread` and no write replaces them unseen.
@@ -1480,7 +1559,12 @@ export function wireCreatorDraft(deps: {
         }
         open.written = null;
         for (const id of draft?.unread ?? []) open.unread.add(id);
-        lost.push(...(draft?.unusable ?? []));
+        // Nothing is lost of what the opened tour holds.
+        lost.push(
+          ...(draft?.unusable ?? []).filter(
+            (id) => hosted.key(id) === undefined && !listed.has(id),
+          ),
+        );
         let settings: TourSettingsRecord | undefined;
         try {
           settings = parseSettingsRecord(
@@ -1529,11 +1613,7 @@ export function wireCreatorDraft(deps: {
       // into this store.
       caughtUp = true;
       if (stored === undefined) return false;
-      const hosted = hostedObjects(opened);
-      const tour = opened ?? createEmptyTourManifest();
       const notHosted = draftObjectsNotYetHosted(stored.draft, opened);
-      // A file the opened tour lists is in its zip.
-      const listed = new Set(tour.assets.map((a) => a.id));
       const files = filesToOffer(stored.files, listed, notHosted);
       // An item made of a file that neither has is not offered: a newer file
       // of the tour may hold it, so its record stays, as one that did not
@@ -1552,8 +1632,7 @@ export function wireCreatorDraft(deps: {
       const waitingDeletions = draftDeletionsNotYetHosted(stored.draft, opened);
       // The settings record by the desktop's rule: offered when it changes
       // anything the opened tour holds, or holds a station the draft's
-      // objects name that the tour lacks - work like any other, so the
-      // draft is not spent while it waits. The phone never edits the "no
+      // objects name that the tour lacks. The phone never edits the "no
       // GPS" setting, so a record's copy of it is no change: the tour's
       // own stands (an older copy would undo a change made elsewhere).
       const file = settingsOf(tour);
@@ -1579,39 +1658,17 @@ export function wireCreatorDraft(deps: {
       const hostedLevel = (id: string): string | null =>
         hostedTexts.get(id) ?? null;
       if (stale()) return false;
-      const shown = {
-        ...stored.draft,
-        objects: stored.draft.objects.filter((o) => !fileless.has(o.id)),
-      };
+      const hasLevel = draftHasUnhostedLevel(stored.draft, hostedLevel);
+      const work = [waiting, waitingDeletions, files, stored.visits];
       if (
         waitingSettings === undefined &&
-        files.length === 0 &&
-        draftIsSpent(shown, opened, hostedLevel, stored.visits.length)
+        !hasLevel &&
+        work.every((part) => part.length === 0)
       ) {
-        // SPENT: the hosted zip carries every object AND the measurement,
-        // and the draft holds no AR visit (the zip never carries those).
-        // That is the only proof the content reached the file the world
-        // sees, and the only thing that deletes a draft. A file that did
-        // not read proves nothing: the draft stays as it is, for an open
-        // that reads it (a recorded station may read again against a
-        // corrected file).
-        if (open.unread.size > 0 || lost.length > 0) return false;
-        // Rejected like a discarded one: exactly what `readDraft` returned
-        // (`storedIds`, not `draft.objects`: a record this read refused
-        // still has files, and nothing else reclaims them), and nothing of
-        // this session's. The settings record is spent too: the opened tour
-        // carries its poses.
-        const landed = await rejectDraft(
-          store,
-          tourUrl,
-          open,
-          [...notLive(stored.storedIds), SETTINGS_REJECTED],
-          stored.draft,
-        );
-        if (!landed && !stale()) noteNoPersistence();
+        // The opened tour carries all of it. It stays all the same: another
+        // file of the tour may not, and only a save clears.
         return false;
       }
-      const hasLevel = draftHasUnhostedLevel(stored.draft, hostedLevel);
       // New placements, and changes of objects the hosted zip carries.
       // An item a recorded frame moves between a story and the free items
       // is part of that frame's change, counted there (as on the desktop).
@@ -1647,8 +1704,8 @@ export function wireCreatorDraft(deps: {
         // zip already stores the same measurement: the finish refuses to
         // run without a code in hand, so withholding it would leave a
         // creator with restorable objects and no way to publish them.
-        // `hasLevel` only decides the WORDS and whether the draft counts
-        // as spent.
+        // `hasLevel` only decides the WORDS and whether the code is work of
+        // its own.
         level: stored.draft.level,
         levels: stored.draft.levels,
         sizeM: stored.draft.sizeM,
@@ -1751,6 +1808,7 @@ export function wireCreatorDraft(deps: {
 
   return {
     present,
+    saved,
     readyForAr,
     reset: () => {
       unreadNote = null;
@@ -1763,9 +1821,10 @@ export function wireCreatorDraft(deps: {
       gate.release();
       ctx.store.dispatch(tourDraftActions.questionEnded());
       offered = null;
-      filesNotKept.clear();
+      filesHere.clear();
       draftStore = undefined;
       draftTourUrl = null;
+      movedFrom = null;
       settingsUnsaved = false;
     },
     saveMeta: () =>

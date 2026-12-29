@@ -90,10 +90,9 @@ Consequences:
   two tours made from the same starter file never share one), and every
   save writes it: from the first save on, every copy has one key. A file
   without an id keeps its content key; the save that writes the id takes
-  the draft to the id's key once (`editor-draft.ts` `landed`/`moved`,
-  `creator-draft.ts` `follow`), and a download leaves the opened file's
-  draft as it was. Named cost: the opened id-less file, opened again after
-  that save, offers only what its draft held then.
+  the draft to the id's key once (`editor-draft.ts` `landed`,
+  `creator-draft.ts` `follow`). The opened id-less file, opened again after
+  that save, offers nothing of what the save wrote.
   - **Two copies of one tour share one draft on one browser** (r901
     review #8): the id is the tour's, not the file's, so every file that
     carries it - a duplicated template, a co-author's copy, a backup next

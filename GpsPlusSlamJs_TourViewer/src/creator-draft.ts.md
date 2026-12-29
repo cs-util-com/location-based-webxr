@@ -19,23 +19,50 @@ Split out of `creator-setup.ts` unchanged.
     visit is recorded into it, and `notLive` keeps this page's visits out
     of any sweep.
 - `CreatorDraft`:
-  - **An open deletes nothing.** `present` compares with
+  - **An open clears nothing.** `present` compares with
     the tour AS OPENED, which the document keeps (`opened()`; a Finish
-    later advances the document's written tour to what this page wrote,
-    which is not hosted until the creator uploads it) - no copy of its own.
+    later advances the document's written tour to what this page wrote) - no
+    copy of its own.
     What the draft holds and that file does not carry with the same content is
     offered, whatever the file holds instead: another version, or no item. A
     change made elsewhere since is not told apart; the creator can discard
-    the offer. The draft stays whole while a part of it is offered, because
-    another file of the tour may lack the rest. Only a file that carries all
-    of it clears it.
+    the offer. What the file carries is not offered and stays, because
+    another file of the tour may lack it.
+  - `saved(written)` - **a save that handed its file over clears what the
+    file carries**: the Finish's own save and the button's
+    (`creator-setup.ts`, `onDelivered`). A cancelled or failed one clears
+    nothing.
+    - By content, against the file as a reader parses it (`manifestAsRead`):
+      an item it holds as it is (`hostedObjects`), a deletion whose item it
+      lacks, a file it lists, the settings it carries whole
+      (`carriesSettings`), a code whose text it holds (`codes.inFile`). What
+      was changed after the file was built differs, and stays.
+    - Judged by the records alone: no photo or file is read for it, so a
+      photo's record whose picture found no room goes too.
+    - An AR visit is in no file. It stays, and holds nothing else back.
+    - One task of the folder's queue. After a move it runs in the folder the
+      draft came from as well (`movedFrom`), so the opened file opened again
+      does not offer what a later save carries.
+    - What fails stays for the next save. Nothing is said: the work is in the
+      file.
+    - The meta rejects nothing for it: a tab closed in between leaves records
+      that the saved file carries, and these are not offered over it.
+    - Known limit: a save over an OLDER file of the tour clears by the same
+      rule. A deletion of an item that only a newer file has is then gone, and
+      so is a change back to what the older file says.
+    - Known limit: the browser says that it took a download, not that the file
+      arrived. Where it then fails or is deleted, the work is in this page
+      only.
   - `writeObject(object, blob?)` - the awaited record write: the tour
     document's listener writes every change through it (`creator-setup.ts`
     hands `draftObjectWrites(draft)` to `ctx.tourDocument.follow`).
   - `saveFiles(files)` - files brought into the tour, kept before an item
     names them, as one task of the folder.
-    - One that found no room is said (false). It is written again before the
-      next record that names it, in that record's task; while it finds none and
+    - One that found no room is said (false). A file the draft lacks and this
+      page has (`filesHere`: brought in or restored) is written before the
+      next record that names it, in that record's task; also one that a save
+      carried, since the item it is then used for is in no file, and the file
+      may leave the tour elsewhere. While it finds no room and
       the last written file lacks it too, the record is not written, and that
       write reads as not landed.
     - A tour that closes meanwhile: null, and what was written is removed in
@@ -45,8 +72,7 @@ Split out of `creator-setup.ts` unchanged.
     - At the next open the files the tour's zip lacks are part of the
       offer: those an offered item uses go with it, a poster goes with its
       video or with an item that shows it, and any other counts as "a file you
-      chose". A draft holding one is not spent, a Finish that left it out
-      included.
+      chose". A Finish leaves such a one out of its file, so it stays.
     - An item made of a file that neither the opened tour nor the draft holds
       is not offered (`offerableObject`): the opened file is an older one, and
       a newer one brings the item back. Its record stays, through a "Delete it"
@@ -72,8 +98,8 @@ Split out of `creator-setup.ts` unchanged.
   - `follow(tourUrl)` - the file a Finish delivered of a tour opened from
     a file opens under another key once its save wrote the tour's own id:
     the draft moves to that namespace.
-    - It first waits for the open's own work (`present`), whose read and
-      spent commit name the old folder. Then it switches synchronously:
+    - It first waits for the open's own work (`present`), whose read names
+      the old folder. Then it switches synchronously:
       every write from then on goes to the new folder.
     - The copy runs in the queue's `exclusive` task: after every write
       already issued, before every one issued since, so the old copy of a
@@ -116,20 +142,17 @@ Split out of `creator-setup.ts` unchanged.
       tour closed after the switch: the copy is in the saved tour's folder.
       False when a listed file could not be read, a write did not land, or
       another tour opened or the draft went elsewhere before the switch.
-    - The old namespace keeps what it holds: the file is not known to be put
-      anywhere, so the opened file opened again offers what it did. Cost: a
-      moved draft's files, a photo's bytes among them, are stored twice on
-      the phone, each copy until it is cleared where its own file is opened
-      ("Delete it", or the spent-draft sweep); the browser's storage quota
-      bounds it.
+    - The old namespace keeps what it holds, which is what the delivered file
+      does not carry (`saved` runs first), until a later save of this visit
+      carries it. Cost: until then a photo's or a file's bytes made while the
+      Finish ran are stored twice; the browser's storage quota bounds it.
     - `creator-setup.ts` calls it from the hand-off's `onDelivered` with
       `tourFileKeyOfFile` of the delivered file, for a file-opened tour
       only, and on a false or failed move (still the same tour) says no
       backup is kept (`warnNoBackup`): the saved file then opens under a key
       that does not hold all of the draft.
   - `present(tourUrl)` - a tour opened and its manifest settled: open the
-    namespace, then sweep a spent draft, offer what is not hosted yet, or
-    start one. Every continuation re-checks `ctx.openGeneration`. Right
+    namespace, then offer what is not hosted yet, or start one. Every continuation re-checks `ctx.openGeneration`. Right
     after the read it writes the meta once (`recordMeta`), whether or not a
     draft was there. That
     write drops the rejected ids the read saw no file of, which keeps the
@@ -137,9 +160,10 @@ Split out of `creator-setup.ts` unchanged.
     still rejected are swept. The whole draft is read in one task of the
     folder's queue, so every write issued before it has landed. A file the
     store fails to read costs itself, the creator is told
-    (`DRAFT_PART_UNREAD`), and the draft never counts as spent: it stays for
-    an open that reads it. So does one with a record that does not parse, or
-    without its bytes (`StoredDraft.unusable`).
+    (`DRAFT_PART_UNREAD`), and it stays for
+    an open that reads it. So does a record that does not parse, or one
+    without its bytes (`StoredDraft.unusable`); of an id the opened tour
+    holds, nothing is said.
   - `reset()` - a tour closed: the offer and the namespace go. Writes
     already issued still run, into their own folder.
   - `saveMeta()` - rewrite the open tour's meta (tour, printed size from
@@ -344,7 +368,7 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
     them): nobody can tell without reading them.
 - **A change to an id the meta rejects CLAIMS the id first** (`writeEntry`,
   `claim`). The meta's rejected list outranks an object's files, so an edit
-  of a thing a spent draft or "Delete it" had rejected would be hidden by the
+  of a thing "Delete it" had rejected would be hidden by the
   next read and swept by the next open. In one task, each step awaited:
   remove the rejected files, rewrite the meta without the id, write the
   change. A crash between two steps leaves the rejection or nothing for the
@@ -423,10 +447,9 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   brought it back deleted. Record first, then the
   tombstone, as an undo of a delete writes them: a crash between the two
   leaves the object deleted, never half restored.
-- **A draft is deleted only on PROOF**: a re-opened tour whose `tour.json`
-  already carries its ids. Not on the download tap - on Android that
-  resolves true the moment a download starts, and the creator still has to
-  upload the file by hand afterwards.
+- **Only a save that handed its file over and "Delete it" clear a draft**
+  (`saved`, above). A creator who goes on at the computer with the saved file
+  otherwise meets the phone's older work as a change over it.
 
 ## The settings record (tour editor plan §19 #1)
 
@@ -439,9 +462,8 @@ the opened tour, whose assets and characters a stored frame may name. What
 did not read is told on the status line (`DRAFT_PART_UNREAD`), beside any
 other note of the open, as is a captured photo whose bytes did not read
 (`StoredDraft.unusable`; `creator-draft-follow.test.ts`, seen red:
-no word at all); a draft with a station that did not read is kept
-though the rest is spent, since a corrected file reads it again, until the
-next whole write. The
+no word at all); a record with a station that did not read stays through a
+save, since a corrected file reads it again, until the next whole write. The
 document's listener writes it whole on each change. The
 phone offers and restores the WHOLE record, by the desktop's rule
 (`settings-record-offer.ts`, one module for both pages):
@@ -450,7 +472,7 @@ phone offers and restores the WHOLE record, by the desktop's rule
   a station's pose, a station's own fields, the order, a deleted or an
   added station, the characters: `changesSettings`), or holds a station
   the draft's objects name that the tour lacks (`addsStations`). Such a
-  record is work like any object: the draft is not spent while it waits.
+  record is work like any object.
   The offer counts it as the desktop does (`settingsChangeCount`) and
   names its parts after the objects' words ("Changed: the tour's details
   (name), and the order of the stations."); an item a recorded frame moves
@@ -479,8 +501,9 @@ phone offers and restores the WHOLE record, by the desktop's rule
 - **No pose rides along**: no edit lands while the stored record is
   undecided, so every record this page writes is the document's own,
   whole.
-- **Removed** with a spent draft (after its meta commit; not while a
-  station in it did not read, which a corrected file reads again) and by
+- **Removed** by a save whose file carries all of it (`carriesSettings`; not
+  while a station in it did not read against that file, nor while its cover is
+  a photo that only the draft has), and by
   "Delete it", whose rejection names the record whether or not a file is
   there, unless this open never read it (`SETTINGS_REJECTED`, in the same
   meta write as the objects' ids; the
@@ -536,24 +559,23 @@ photo's bytes (`creator-document.ts.md`).
   opens. A restored draft brings its visits back into the log; a dismissed
   one does not. A visit's id is a stored id, so a discard sweeps it with
   the objects; this page's own visit ids are never swept (`notLive`).
-- **Visits keep a draft alive** (M3a/M3b review #5): the zip never carries
-  them, so `draftIsSpent` gets the read's visit count and a draft holding
-  one is never spent - it is offered ("N AR visits for the summary map")
-  until the author restores or discards it. Before, a draft holding only
-  re-scan visits of a hosted code counted as spent and the reload's sweep
-  deleted the visit files. The cost: such a draft is offered on every
-  reload of the tour until a discard.
+- **No save clears a visit**: no zip carries one, so it is offered ("N AR
+  visits for the summary map") at every open of the tour until the author
+  discards it. A re-scan of a hosted code leaves nothing else, and it is the
+  summary's only evidence for that code. What a save carries beside it goes
+  all the same.
 
 ## Tests
 
+`draft-saving-clears.test.ts` (what a save clears and an open leaves, on both
+pages, and a tour that goes from one device to the other),
 `draft-tour-files.test.ts` (items and their files: an older file opened, a
 lost poster, a full disk, a tour closed during the write) and
 `draft-tour-files.property.test.ts` (the files of a tour opened in any order,
 items made of their files in between).
 
 The codes record (plan M3b), through `wireCreatorSetup`: the
-characterization tests of the waiting draft's codes and the spent rule,
-moved from the meta to the codes record rule for rule, and a "Delete it"
+tests of the waiting draft's codes and of what the hosted zip has of them, and a "Delete it"
 whose commit is refused keeping the draft's codes (checked to fail with
 them forgotten at the tap).
 
@@ -574,10 +596,8 @@ counting the whole draft with the waiting edit dropped, beside a
 code measured here and beside visits the log already held; a draft object
 whose id equals a visit id restored; the waiting draft's codes re-stated
 after the page's, the page's winning, kept through "Not now" and dropped
-by "Delete it", and the spent rule judging each code by the hosted zip's
-content - spent when it holds the same text, kept and offered when it holds
-another, none, or cannot be read - pinned before the codes move into the
-store, plan 2026-10-20-1159 M3a), `creator-finish.test.ts` and
+by "Delete it", and each code judged by the hosted zip's
+content - offered when it holds another text, none, or cannot be read), `creator-finish.test.ts` and
 `authoring-settle.test.ts` (the meta a mint or settle writes, the backup
 notice), plus the draft e2e specs.
 

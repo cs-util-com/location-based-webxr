@@ -88,6 +88,16 @@ function baseline(code: TourCode): string | null {
  *  them only from the first Finish on: `withHosted`). */
 type HostedTexts = ReadonlyMap<string, string>;
 
+/** `baseline` of each code that has one, by id. */
+export function codesInFile(book: CodeBook): ReadonlyMap<string, string> {
+  return new Map(
+    [...book.values()].flatMap((code) => {
+      const text = baseline(code);
+      return text === null ? [] : [[code.levelId, text] as const];
+    }),
+  );
+}
+
 /** Work done live in this page: a measurement, or a saved pose that is
  *  not what the zip holds. Before the first Finish the book has no hosted
  *  text, so `hosted` stands in for it: a stored code this page only kept

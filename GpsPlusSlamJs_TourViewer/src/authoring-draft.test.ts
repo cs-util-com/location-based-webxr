@@ -32,7 +32,6 @@ import {
   applyObjectChanges,
   draftDeletionsNotYetHosted,
   draftHasUnhostedLevel,
-  draftIsSpent,
   draftKeyForTour,
   draftObjectsNotYetHosted,
   hostedObjects,
@@ -120,9 +119,8 @@ describe("draftObjectsNotYetHosted", () => {
 
   it("counts an EDIT of a hosted object as not yet hosted - content, not ids (plan §3.4)", () => {
     // Why this test matters: comparing ids made an edit to a hosted pin
-    // look "already in the zip", so the restore dropped it and the spent
-    // rule deleted the draft that held it - the edit was lost silently
-    // (cold review #8).
+    // look "already in the zip", so the restore dropped it, and a save that
+    // lacks it cleared it - the edit was lost silently.
     const hosted = manifestOf([pin("a"), pin("b")]);
     const draft = draftOf([edited(pin("a"), "the new text"), pin("b")]);
     expect(draftObjectsNotYetHosted(draft, hosted).map((o) => o.id)).toEqual([
@@ -166,8 +164,8 @@ describe("draftObjectsNotYetHosted", () => {
   // Why: the hosted comparison re-expresses a draft object
   // in its HOSTED station's frame to absorb the round trip's micrometres,
   // and that step overwrote the object's own `station` - so an object moved
-  // into another station at the same spot read as already saved, was never
-  // offered back, and a spent draft would have deleted the re-assignment.
+  // into another station at the same spot read as already saved and was never
+  // offered back.
   it("counts a re-assignment to another station as not yet hosted, at the same spot", () => {
     const hosted = manifestOf([pin("a"), pin("b")]);
     const inA = asHosted(pin("a"));
@@ -176,7 +174,6 @@ describe("draftObjectsNotYetHosted", () => {
     expect(draftObjectsNotYetHosted(draft, hosted).map((o) => o.id)).toEqual([
       "a",
     ]);
-    expect(draftIsSpent({ ...draft, level: null }, hosted)).toBe(false);
     // The same object in its own station is still held, round trip and all.
     expect(draftObjectsNotYetHosted(draftOf([inA]), hosted)).toEqual([]);
     // A station the file does not have is no move: the writer keeps the
@@ -222,70 +219,10 @@ describe("deletions (tombstones, plan §3.4)", () => {
     ]);
     expect(draftDeletionsNotYetHosted(draft, null)).toEqual([]);
   });
-
-  it("is not spent while a deletion has not reached the hosted zip", () => {
-    // A draft holding only a deletion is real work: deleting it as spent
-    // would bring the deleted object back on the next Finish.
-    const draft = { ...draftOf([], ["a"]), ...NO_LEVEL };
-    expect(draftIsSpent(draft, manifestOf([pin("a")]))).toBe(false);
-    expect(draftIsSpent(draft, manifestOf([pin("b")]))).toBe(true);
-  });
 });
 
-describe("draftIsSpent", () => {
-  it("is spent exactly when the hosted zip carries all of it", () => {
-    // This is the ONLY signal that deletes a draft. Not "the creator
-    // tapped download": on Android that resolves true the moment a
-    // download starts, before any file is known to exist - and the
-    // creator still has to upload it by hand afterwards.
-    const draft = draftOf([pin("a"), pin("b")]);
-    expect(draftIsSpent(draft, manifestOf([pin("a")]), holdsLevel)).toBe(false);
-    expect(
-      draftIsSpent(draft, manifestOf([pin("a"), pin("b")]), holdsLevel),
-    ).toBe(true);
-    expect(draftIsSpent(draft, null, holdsLevel)).toBe(false);
-    // ...and NOT spent while the measurement is still only on this device,
-    // however many of its objects the zip already has.
-    expect(
-      draftIsSpent(draft, manifestOf([pin("a"), pin("b")]), holdsNone),
-    ).toBe(false);
-  });
-
-  it("an object-less draft is NOT spent while it still holds a measurement", () => {
-    // The blocker this rule was written wrong for. Measuring is the most
-    // expensive thing a creator does - walking to the poster, holding the
-    // phone until the pose is stable and GPS has aligned. Mint, then have
-    // the tab killed before the first pin, and a draft holds a level and
-    // no objects. Judging that by objects alone DELETED the measurement
-    // and sent them back to the wall.
-    //
-    // The earlier version of this test asserted the opposite and was the
-    // reason the bug looked correct: not offering and DELETING are
-    // different actions, and only the second is destructive.
-    const withLevel = draftOf([]);
-    expect(draftIsSpent(withLevel, null, holdsNone)).toBe(false);
-    // ...and it IS spent once the hosted zip carries that same level.
-    expect(draftIsSpent(withLevel, null, holdsLevel)).toBe(true);
-  });
-
-  it("a draft with neither objects nor a measurement is spent", () => {
-    const empty = { ...draftOf([]), ...NO_LEVEL };
-    expect(draftIsSpent(empty, null)).toBe(true);
-  });
-
-  it("a draft holding AR visits is NOT spent: the zip never carries them (M3a/M3b review #5)", () => {
-    // A visit that only re-scanned a hosted code leaves nothing else, and
-    // the sweep that follows "spent" deleted its file - the summary's only
-    // evidence for that code. Only a discard drops visits.
-    const empty = { ...draftOf([]), ...NO_LEVEL };
-    expect(draftIsSpent(empty, null, holdsNone, 1)).toBe(false);
-    expect(
-      draftIsSpent(draftOf([pin("a")]), manifestOf([pin("a")]), holdsLevel, 2),
-    ).toBe(false);
-    expect(draftIsSpent(empty, null, holdsNone, 0)).toBe(true);
-  });
-
-  it("draftHasUnhostedLevel says when a measurement is worth offering", () => {
+describe("draftHasUnhostedLevel", () => {
+  it("says when a measurement is worth offering", () => {
     expect(draftHasUnhostedLevel(draftOf([]), holdsNone)).toBe(true);
     expect(draftHasUnhostedLevel(draftOf([]), holdsLevel)).toBe(false);
     expect(
@@ -471,25 +408,14 @@ describe("the words the creator reads", () => {
 
 describe("a draft with several codes (code book plan M4c-1)", () => {
   // Why: a draft holding two measured codes was judged by its one `level`,
-  // so a draft whose OTHER code the hosted zip does not hold yet could be
-  // deleted as spent - the measurement lost. Every code must be hosted.
+  // so one whose OTHER code the hosted zip does not hold yet was not offered.
   const a = { id: "aaaaaaaaaaa1", json: "A" };
   const b = { id: "bbbbbbbbbbb2", json: "B" };
   const twoCodes: AuthoringDraft = { ...draftOf([]), level: b, levels: [a, b] };
   const hostedOf = (texts: Record<string, string>) => (id: string) =>
     texts[id] ?? null;
 
-  it("is spent only when the hosted zip holds every code", () => {
-    expect(
-      draftIsSpent(
-        twoCodes,
-        manifestOf([]),
-        hostedOf({ [a.id]: "A", [b.id]: "B" }),
-      ),
-    ).toBe(true);
-    expect(
-      draftIsSpent(twoCodes, manifestOf([]), hostedOf({ [b.id]: "B" })),
-    ).toBe(false);
+  it("has an unhosted one until the hosted zip holds every code", () => {
     expect(draftHasUnhostedLevel(twoCodes, hostedOf({ [b.id]: "B" }))).toBe(
       true,
     );

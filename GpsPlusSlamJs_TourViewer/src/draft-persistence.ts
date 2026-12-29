@@ -636,11 +636,10 @@ export interface StoredDraft {
   /**
    * The AR visits' logs (M3b), oldest first: what the summary after Finish
    * needs from visits of an earlier page load. Not part of `draft`: a visit
-   * is never written into the zip - but it is offered with the draft and
-   * keeps it from counting as spent (`draftIsSpent`),
-   * so only a discard drops it. A visit id the meta
+   * is never written into the zip - but it is offered with the draft, and
+   * only a discard drops it. A visit id the meta
    * rejects is skipped like an object's, and its file is among
-   * `storedIds`, so a discard or a spent draft sweeps it with the rest.
+   * `storedIds`, so a discard sweeps it with the rest.
    */
   visits: readonly VisitLogEntry[];
   /**
@@ -663,7 +662,7 @@ export interface StoredDraft {
   /**
    * The entries (`draftEntryOf`) with a file the store failed to read (none
    * for one that is missing or does not parse): each costs itself, but it
-   * may hold work, so the draft is not known to be spent and what is named
+   * may hold work, so what is named
    * here must not be written over as if it had been offered.
    */
   unread: readonly string[];

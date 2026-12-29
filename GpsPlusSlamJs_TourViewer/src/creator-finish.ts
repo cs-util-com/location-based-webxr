@@ -392,10 +392,8 @@ export function wireCreatorFinish(deps: {
             atMs: Date.now(),
           }),
         );
-        // NOT cleared here, and not on the download tap either: the zip is
-        // only in the creator's hands, not yet in the file the world sees.
-        // It is cleared when a re-opened tour turns out to carry these ids
-        // (see presentDraftForTour) - the one signal that is proof.
+        // The draft is not cleared here: the zip is built, and the creator
+        // does not have it yet. Its hand-over clears it (`onDelivered`).
         void deps.draft.saveMeta();
         // The session ends so the creator lands on the page, where the
         // result and the save are - unless it already ended and another one

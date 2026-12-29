@@ -7654,11 +7654,9 @@ describe(
       expect(model?.objects.map((o) => o.label)).toEqual(["Gate"]);
     });
 
-    // M6 E2p review #1, #2, #4: the walks the pure rules could not see.
-    // Each loses the phone's own work if the base is taken from the wrong
-    // version: "replaced by a newer one" would be false, and the record
-    // would not be offered back.
-    describe("the draft's base comes from the tour as opened (M6 E2p review)", () => {
+    // Why these tests matter: walks of a whole page, in which the hosted file
+    // changes between two loads. Each once lost the phone's own work.
+    describe("the draft over a tour file that changed since", () => {
       /** A pin the hosted zip carries. */
       function hosted(id: string, label: string): TourObject {
         return mintPin({
@@ -7705,7 +7703,6 @@ describe(
           expect(b.dom.draftOfferText.textContent).not.toBe("");
         });
         expect(b.dom.draftOfferText.textContent).toMatch(/1 thing you placed/);
-        expect(b.ctx.placementNote ?? "").not.toMatch(/replaced/);
       });
 
       it("offers a later edit of an object the phone itself published (review #1)", async () => {
@@ -7736,14 +7733,12 @@ describe(
           expect(c.dom.draftOfferText.textContent).not.toBe("");
         });
         expect(c.dom.draftOfferText.textContent).toMatch(/1 change/);
-        expect(c.ctx.placementNote ?? "").not.toMatch(/replaced/);
       });
 
-      // Why (re-review #1): the creator uploads this page's own Finish
-      // from the same tab and edits again. The version they uploaded is
-      // this device's work, so the later edit must be offered - a base
-      // decided once per page load called it "replaced" and deleted it.
-      it("offers an edit made after the creator uploaded this page's own Finish (re-review #1)", async () => {
+      // Why: the creator uploads this page's own Finish from the same tab and
+      // edits again. The upload has the first edit, and only the draft has
+      // the later one.
+      it("offers an edit made after the creator uploaded this page's own Finish", async () => {
         const store = memoryDraftStore();
         const a = await load(store, [hosted("h1", "Gate")]);
         a.setWalk(walk());
@@ -7755,8 +7750,8 @@ describe(
         a.device.live = false;
         a.dom.finishButton.click();
         await finished(a.ctx);
-        // As the next open reads it: parsed from the written file (third
-        // review #5), not the page's in-memory object.
+        // As the next open reads it: parsed from the written file, not the
+        // page's in-memory object.
         const uploaded = tourObjects(
           parseTourManifest(
             JSON.parse(serializeTourManifest(a.ctx.tourDocument.manifest()!)),
@@ -7770,14 +7765,12 @@ describe(
           expect(c.dom.draftOfferText.textContent).not.toBe("");
         });
         expect(c.dom.draftOfferText.textContent).toMatch(/1 change/);
-        expect(c.ctx.placementNote ?? "").not.toMatch(/replaced/);
       });
 
-      // Why (re-review #2): an edit made while the draft is still opening
-      // waits for the answer; Restore drops it and says to make it again,
-      // and the edit made again must still name the version the creator
-      // edited (the desktop's) as its base, or the next load drops it.
-      it("keeps an edit made while the draft opens, over a desktop edit (re-review #2)", async () => {
+      // Why: an edit made while the draft is still opening waits for the
+      // answer; Restore drops it and says to make it again, and the edit made
+      // again over the desktop's version must be offered at the next load.
+      it("keeps an edit made while the draft opens, over a desktop edit", async () => {
         const store = memoryDraftStore();
         const a0 = hosted("h1", "Gate");
         const a = await load(store, [a0]);
@@ -7853,12 +7846,10 @@ describe(
       expect(summary.shown.at(-1)?.codes[0]?.reference?.ringM).not.toBeNull();
     });
 
-    // Why this test matters (M3a/M3b review #5): a visit that only re-scans
+    // Why this test matters: a visit that only re-scans
     // a hosted code leaves a draft with no object, no deletion and no new
-    // measurement - exactly what the spent rule deletes. The visit files
-    // went with it on the next reload, and with them the summary's only
-    // evidence for that code. Visits keep a draft alive until the author
-    // discards it (the zip never carries them).
+    // measurement. Its file is the summary's only evidence for that code, and
+    // no zip carries it, so it stays until the author discards it.
     it("keeps a draft that holds only AR visits across a reload, offers them, and drops them only on a discard", async () => {
       const store = memoryDraftStore();
       const { files } = store;

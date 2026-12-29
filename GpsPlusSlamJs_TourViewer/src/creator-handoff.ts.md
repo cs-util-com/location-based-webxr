@@ -37,11 +37,12 @@ Split out of `creator-setup.ts`.
   - `reset()` - a tour closed: the button disabled with its label, the line
     and the notes cleared, the replace steps hidden and the generic text
     back.
-- `onDelivered?(rebuilt)` (debug-captures plan, Q-I) - a save delivered
-  `rebuilt` (its blob and file name) for the tour still open; not called
+- `onDelivered?(rebuilt)` - a save delivered
+  `rebuilt` (its blob, the tour in it and its file name) for the tour still open; not called
   for a save that did not deliver or that settled after the tour closed.
-  `creator-setup.ts` takes the draft to the delivered file's key with it
-  (`creator-draft.ts` `follow`).
+  `creator-setup.ts` clears what the file carries from the draft
+  (`creator-draft.ts` `saved`) and takes the rest to the file's key
+  (`follow`).
 
 ## Invariants & assumptions
 

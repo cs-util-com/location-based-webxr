@@ -4324,32 +4324,12 @@ async function deliver(
     }
     // No dialog after all (the browser refused it): the download below.
   }
+  const arrived = await arrival(mine, save, writes);
   if (into === null) {
-    const arrived = await download(save);
-    if (arrived) {
-      const saved = new File([save.blob], save.filename, {
-        type: "application/zip",
-      });
-      // The first save of a tour without an id writes one, so the file it
-      // makes opens under the id's key: the draft follows it there,
-      // or an edit made after the download is not offered by that file.
-      // Unreadable (never for a zip this page built): the draft stays.
-      const savedKey = await tourFileKeyOfFile(saved).catch(() => null);
-      if (editor === mine && savedKey !== null && savedKey !== fileKey) {
-        writes?.moved(savedKey);
-        fileKey = savedKey;
-      }
-      await readPhotosFrom(mine, saved);
-    }
-    return { arrived, inPlace: false };
+    if (!(await download(save))) return { arrived: false, inPlace: false };
+    await arrived();
+    return { arrived: true, inPlace: false };
   }
-  // The key of the bytes about to be written, worked out BEFORE the
-  // write: once it lands, the draft follows it in the same step.
-  // Unreadable (never for a zip this page built) keeps the
-  // key the draft has.
-  const writtenKey = await tourFileKeyOfFile(
-    new File([save.blob], save.filename, { type: "application/zip" }),
-  ).catch(() => fileKey);
   try {
     await into.write(save.blob);
   } catch (err) {
@@ -4360,21 +4340,38 @@ async function deliver(
     if (offerDownload) refuseInPlace(mine, into.name, refusal, true);
     return { arrived: false, inPlace: true, refusal };
   }
-  // The write landed: what follows can no longer make it "not written".
-  if (editor === mine && writtenKey !== null) {
-    // A no-op once another tour's draft began to open.
-    writes?.landed(save.written, writtenKey, save.wrote);
-    fileKey = writtenKey;
-  }
-  // The photos read from this page's copy of what it wrote, never from
-  // the file on disk: once something else rewrites that file, a File
-  // read from it no longer reads. The copy is the one the next rebuild
-  // starts from anyway (the download path holds the same).
-  await readPhotosFrom(
-    mine,
-    new File([save.blob], save.filename, { type: "application/zip" }),
-  ).catch(() => undefined);
+  await arrived();
   return { arrived: true, inPlace: true };
+}
+
+/**
+ * What a save that arrived does, in place or as a download: what it carries
+ * leaves the draft (`landed`), and the photos are read from it. The key of
+ * its bytes is worked out here, BEFORE they are written: once they are, the
+ * draft follows it in the same step.
+ */
+async function arrival(
+  mine: EditorSession,
+  save: EditorSave,
+  writes: EditorTourDraft | null,
+): Promise<() => Promise<void>> {
+  const written = new File([save.blob], save.filename, {
+    type: "application/zip",
+  });
+  // Unreadable (never for a zip this page built) keeps the key the draft has.
+  const writtenKey = await tourFileKeyOfFile(written).catch(() => fileKey);
+  return async () => {
+    if (editor === mine && writtenKey !== null) {
+      // A no-op once another tour's draft began to open.
+      writes?.landed(save.written, writtenKey, save.wrote);
+      fileKey = writtenKey;
+    }
+    // The photos read from this page's copy of what it wrote, never from
+    // the file on disk: once something else rewrites that file, a File
+    // read from it no longer reads. The copy is the one the next rebuild
+    // starts from anyway. The save arrived: no failure here says otherwise.
+    await readPhotosFrom(mine, written).catch(() => undefined);
+  };
 }
 
 /**
@@ -4393,10 +4390,7 @@ async function writeChosen(
   inPlace: boolean;
   chosen?: FileSystemFileHandle;
 }> {
-  const written = new File([save.blob], save.filename, {
-    type: "application/zip",
-  });
-  const writtenKey = await tourFileKeyOfFile(written).catch(() => fileKey);
+  const arrived = await arrival(mine, save, writes);
   try {
     await writeFileOrAbort(handle, save.blob);
   } catch (err) {
@@ -4411,11 +4405,7 @@ async function writeChosen(
     }
     return { arrived: false, inPlace: false };
   }
-  if (editor === mine && writtenKey !== null) {
-    writes?.landed(save.written, writtenKey, save.wrote);
-    fileKey = writtenKey;
-  }
-  await readPhotosFrom(mine, written).catch(() => undefined);
+  await arrived();
   return { arrived: true, inPlace: true, chosen: handle };
 }
 
@@ -4966,10 +4956,7 @@ async function buildAndDeliver(
             inPlace: into !== null || pick !== null,
           });
     if (editor !== mine) return abandon();
-    if (save !== undelivered) {
-      // A build's versions are this browser's own work, delivered or not.
-      writes?.built(save.written);
-    }
+    writes?.built(save.written);
     store.dispatch(tourDocumentActions.saveBuilt());
     // A later save rebuilds from this one's bytes, so the walk switch can
     // no longer change anything (the phone's rule).

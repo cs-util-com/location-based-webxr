@@ -579,12 +579,10 @@ browser, offered back by the next open (`editor-draft.ts`).
   are said once. Every edit goes to the draft through the session, whose
   writes are bound to its tour (`draft.writes()`: a closed tour's late
   write is dropped); a build
-  adds its versions (`built`), and an in-place write that landed
+  is told (`built`), and a save that arrived, in place or as a download,
   clears what it wrote and moves the draft to the written bytes' key
-  (`tourFileKeyOfFile`, worked out before the write, `landed`), and a
-  download that arrived whose bytes have another key (the first save of a
-  tour without an id) takes the draft there (`moved`, the old
-  namespace kept) - all
+  (`arrival`: `tourFileKeyOfFile`, worked out before the write, then
+  `landed`) - all
   through the tour's own `draft.writes()`, taken when the save started, so
   a save of a closed tour moves nothing of the next. A tab
   that keeps no backup (no storage, a failed write, another tab holding the

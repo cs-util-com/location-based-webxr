@@ -86,8 +86,7 @@ are the framework's.
   through `parseVisitLogEntry` (a corrupt file costs that visit only).
   NOT part of `draft`: a visit is nothing to offer and nothing for the zip.
   A visit id the meta rejects is skipped like an object's; its file is in
-  `storedIds`, so a discard or a spent draft sweeps it with the objects,
-  through the same commit point.
+  `storedIds`, so a discard sweeps it with the objects.
 - `StoredDraft.storedIds` - EVERY id the read saw on disk (objects,
   photos, tombstones and visits), not just the ones that parsed.
   - **It exists because cleanup must cover what the reader refused.** A
@@ -182,8 +181,8 @@ files, unusable, unread }` (`files`: the files brought in here, with
   caller tells the creator, and an open leaves the files alone;
   `unread`: the entries (`draftEntryOf`) with a file the store FAILED to
   read, each costing only itself. A missing file or one that does not parse
-  is not named. Such a file may hold work, so the caller must not take the
-  draft for spent, nor write over the entry as if it had been offered), or
+  is not named. Such a file may hold work, so the caller must not
+  write over the entry as if it had been offered), or
   `undefined` when there
   is no meta file. Objects the meta rejects are absent from `draft.objects`
   and `photos` whether or not their files are still on disk.
@@ -197,8 +196,7 @@ files, unusable, unread }` (`files`: the files brought in here, with
   be the only copy of a picture that was duplicated there.
 - `readDraft` also returns `draft.deleted` - the tombstoned ids (sorted),
   minus rejected ones; a tombstoned id's record and bytes are skipped.
-  `storedIds` includes tombstone ids, so a discard or a spent draft sweeps
-  them too.
+  `storedIds` includes tombstone ids, so a discard sweeps them too.
 - `parseDraftObject(text)`, `objectKey(id)`, `photoKey(id)`,
   `deletedKey(id)`, `visitKey(visitId)`.
 - **Why a deletion is a FILE and not a list in the meta**: the meta is

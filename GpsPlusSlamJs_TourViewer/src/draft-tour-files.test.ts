@@ -117,26 +117,6 @@ describe.each([
     expect(textOn(again, id)).toBe("The gate");
   });
 
-  // Why: the newer file has the item and its sound, and the older one neither.
-  // Whatever the newer one's open tidied away was missing in the older one.
-  it("keeps what one file holds for the file that lacks it", async () => {
-    const browser = memoryDraftStores();
-    const page = await open(browser, { saved: await opened() });
-    await page.edit("b", "The well");
-    const older = await savedBy(page);
-    await page.add("audio");
-    const newer = await savedBy(page);
-    await page.edit("a", "The gate");
-    page.close();
-    const between = await open(browser, { saved: newer });
-    expect(between.offer()).toContain("1 change");
-    between.close();
-    const again = await open(browser, { saved: older });
-    await again.restore();
-    expect(textOn(again, "a")).toBe("The gate");
-    expect(kindsOf((await savedBy(again)).tour)).toContain("audio");
-  });
-
   // Why: an item whose sound only the newer file holds cannot be shown over
   // the older one. It is still the creator's work.
   it("keeps an item whose file the opened tour lacks", async () => {
@@ -167,31 +147,31 @@ describe.each([
     expect(textOn(again, "a")).toBe("pin a");
   });
 
-  // Why: nothing is left to offer, in this file or another one.
-  it("is gone once a file that holds all of it was opened", async () => {
+  // Why: what a saved file has is no unsaved work, in this file or an older
+  // one.
+  it("offers nothing of what was saved, over the older file either", async () => {
     const { browser, older, newer } = await savedTwice();
-    (await open(browser, { saved: newer })).close();
-    const page = await open(browser, { saved: older });
-    expect(page.offer()).toBe("");
+    for (const saved of [newer, older]) {
+      const page = await open(browser, { saved });
+      expect(page.offer()).toBe("");
+      page.close();
+    }
   });
 
-  // Why: nobody can say what such a record holds, so the file does not prove
-  // that it carries the whole draft.
-  it("stays whole while a record in it does not parse", async () => {
+  // Why: nobody can say what such a record holds, so no file proves that it
+  // carries it: neither an open nor a save takes it.
+  it("keeps a record that does not parse, and lets it hold nothing else back", async () => {
     const browser = memoryDraftStores();
     const page = await open(browser, { saved: await opened() });
     await page.edit("b", "The well");
-    const older = await savedBy(page);
-    await page.place(2);
-    const newer = await savedBy(page);
     page.space().set("object:x", "{");
+    const saved = await savedBy(page);
+    await flush(browser);
+    expect([...page.space().keys()].sort()).toEqual(["meta", "object:x"]);
     page.close();
-    const next = await open(browser, { saved: newer });
+    const next = await open(browser, { saved });
     expect(next.offer()).toBe("");
     expect(next.space().has("object:x")).toBe(true);
-    next.close();
-    const again = await open(browser, { saved: older });
-    expect(again.offer()).not.toBe("");
   });
 });
 

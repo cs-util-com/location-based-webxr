@@ -173,27 +173,25 @@ describe("createEditorDraft", () => {
     expect(offer?.text).toContain("1 change and 1 deletion");
   });
 
-  it("a download clears nothing: the original reopened still offers, the downloaded copy put in place does not", async () => {
-    // Why: a download only STARTED; the draft is cleared by a
-    // file that is seen to carry the content, never by a download.
+  it("a save that was built and never arrived clears nothing, and neither does an open of the file it made", async () => {
+    // Why: the creator may have no file with the edit. And one file that
+    // carries it says nothing about the tour's other files.
     const b = memoryDraftStores();
     const draft = draftIn(b);
     const original = tour(pin("a"));
     await draft.open(K1, original);
     void draft.saveObject(pin("a", "edited"));
-    const downloaded = tour(pin("a", "edited"));
-    draft.writes().built(downloaded);
+    const built = tour(pin("a", "edited"));
+    draft.writes().built(built);
     await draft.idle();
     draft.close();
     expect(
       (await draftIn(b).open(K1, original)).offer?.objects.map(captionOf),
     ).toEqual(["edited"]);
-    // The copy put in place (a recording tour keeps its key): spent, and
-    // its record goes.
     const again = draftIn(b);
-    expect((await again.open(K1, downloaded)).offer).toBeNull();
+    expect((await again.open(K1, built)).offer).toBeNull();
     await again.idle();
-    expect(b.spaces.get(editorDraftKey(K1))?.has(objectKey("a"))).toBe(false);
+    expect(b.spaces.get(editorDraftKey(K1))?.has(objectKey("a"))).toBe(true);
   });
 
   it("an in-place save and then an edit: the next open offers the edit", async () => {
@@ -283,13 +281,11 @@ describe("createEditorDraft", () => {
     expect(opened.offer?.deleted).toEqual([]);
   });
 
-  it("a download whose bytes have another key moves the draft there: the edit after it is offered under the new key, the original still offers what it did", async () => {
+  it("a download whose bytes have another key moves the draft there: the edit after it is offered under the new key, and the original offers nothing", async () => {
     // Why: the first save of a tour without an id writes one, so the file
     // it makes - downloaded, not written in place - opens under the id's
     // key. The draft must follow it there, or an edit made after the
-    // download is lost to the file the creator opens next. A download
-    // clears nothing: the original opened again still offers the edit made
-    // before it.
+    // download is lost to the file the creator opens next.
     const b = memoryDraftStores();
     const draft = draftIn(b);
     const original = tour(pin("a"), pin("b"));
@@ -297,51 +293,13 @@ describe("createEditorDraft", () => {
     void draft.saveObject(pin("a", "saved"));
     const written = tour(pin("a", "saved"), pin("b"));
     draft.writes().built(written);
-    draft.writes().moved(K2);
+    draft.writes().landed(written, K2);
     void draft.saveObject(pin("b", "after"));
     await draft.idle();
     draft.close();
     const opened = await draftIn(b).open(K2, written);
     expect(opened.offer?.objects.map(captionOf)).toEqual(["after"]);
-    const before = await draftIn(b).open(K1, original);
-    expect(before.offer?.objects.map(captionOf)).toEqual(["saved"]);
-  });
-
-  it("a download's move spends nothing: a download never put anywhere leaves every edit offered", async () => {
-    // Why: unlike an in-place write, a download is not known to be the
-    // file anyone opens - the creator may never use it. So the move takes
-    // every record along as it is; only an open of a file that carries an
-    // edit spends it.
-    const b = memoryDraftStores();
-    const draft = draftIn(b);
-    const original = tour(pin("a"), pin("b"));
-    await draft.open(K1, original);
-    void draft.saveObject(pin("a", "saved"));
-    draft.writes().built(tour(pin("a", "saved"), pin("b")));
-    draft.writes().moved(K2);
-    void draft.saveObject(pin("b", "after"));
-    await draft.idle();
-    draft.close();
-    const opened = await draftIn(b).open(K2, original);
-    expect(opened.offer?.objects.map(captionOf).sort()).toEqual([
-      "after",
-      "saved",
-    ]);
-  });
-
-  it("a download to the key the draft has already moves nothing", async () => {
-    // Why: every save after the first carries the same id, so most
-    // downloads land on the draft's own key - and must leave it be.
-    const b = memoryDraftStores();
-    const draft = draftIn(b);
-    await draft.open(K1, tour(pin("a")));
-    void draft.saveObject(pin("a", "saved"));
-    draft.writes().moved(K1);
-    await draft.idle();
-    draft.close();
-    expect([...(b.spaces.get(editorDraftKey(K1))?.keys() ?? [])]).toContain(
-      objectKey("a"),
-    );
+    expect((await draftIn(b).open(K1, original)).offer).toBeNull();
   });
 
   it("a key move carries an edit made while the save ran, and an offer not yet answered", async () => {
@@ -705,7 +663,7 @@ describe("createEditorDraft", () => {
 
   // Why: the draft switched to the new tour while the old
   // editor was still live, so a late write of the old tour landed in the
-  // new tour's namespace with the new tour's seen version.
+  // new tour's namespace.
   it("drops a write of a tour that is no longer open", async () => {
     const b = memoryDraftStores();
     const draft = draftIn(b);
@@ -724,8 +682,7 @@ describe("createEditorDraft", () => {
   // Why: an autosave of the old tour can land
   // while "Open another tour" is still reading the new tour's draft - the
   // page makes the new tour current only after that read. Its `landed`
-  // then moved the NEW tour's draft to the old file's key, emptied it, and
-  // made the old file the source of the new tour's seen versions.
+  // then moved the NEW tour's draft to the old file's key.
   it("a save of the old tour that lands while the next tour opens changes nothing of it", async () => {
     const b = memoryDraftStores();
     const K3 = "local-file:00000000000000000000000000000003";
@@ -759,8 +716,6 @@ describe("createEditorDraft", () => {
     expect(files?.has(objectKey("b"))).toBe(true);
     expect(files?.has(META_KEY)).toBe(true);
     draft.close();
-    // The new edit's seen version is the second tour's, never the old
-    // file's: it is offered, not called replaced.
     const again = await draftIn(b).open(K2, second);
     expect(again.offer?.objects.map(captionOf)).toEqual(["new"]);
   });
@@ -834,7 +789,7 @@ describe("createEditorDraft", () => {
     await draft.open(K1, tour(pin("a")));
     b.holdPuts = true;
     void draft.saveObject(pin("a", "slow"));
-    draft.writes().moved(K2);
+    draft.writes().landed(tour(pin("a")), K2);
     draft.close();
     void draft.letGo().then(() => {
       order.push("closed");
@@ -1021,9 +976,8 @@ describe("createEditorDraft, the tour's settings", () => {
     });
   });
 
-  it("a file that carries the setting spends the record: a downloaded copy put in place", async () => {
-    // Why: a download clears nothing - the original
-    // reopened still offers - but a file seen to carry the value does.
+  it("a setting is offered over a file that lacks it, and stays, not offered, over one that has it", async () => {
+    // Why: an open clears nothing. The next file may lack the value again.
     const b = memoryDraftStores();
     const draft = draftIn(b);
     const original = tour(pin("a"));
@@ -1038,7 +992,7 @@ describe("createEditorDraft, the tour's settings", () => {
     const again = draftIn(b);
     expect((await again.open(K1, flagged(pin("a")))).offer).toBeNull();
     await again.idle();
-    expect(b.spaces.get(editorDraftKey(K1))?.has(SETTINGS)).toBe(false);
+    expect(b.spaces.get(editorDraftKey(K1))?.has(SETTINGS)).toBe(true);
   });
 
   // Why: the flag makes the next edit write the record again. Kept past
@@ -1089,7 +1043,7 @@ describe("createEditorDraft, the tour's settings", () => {
     const older = draft.saveSettings({ needsNoGps: true });
     await settled();
     b.failIn.add(editorDraftKey(K2));
-    draft.writes().moved(K2);
+    draft.writes().landed(tour(pin("a")), K2);
     await settled();
     expect(draft.settingsUnsaved()).toBe(true);
     b.releasePuts(true);
@@ -1118,7 +1072,7 @@ describe("createEditorDraft, the tour's settings", () => {
       needsNoGps: false,
     });
     copy.close();
-    // The original carries "off": spent there.
+    // The original carries "off": nothing to offer there.
     expect((await draftIn(b).open(K1, original)).offer).toBeNull();
   });
 
@@ -1381,7 +1335,7 @@ describe("createEditorDraft, the settings record's edge walks", () => {
     }
   });
 
-  it("the download's original, reopened, carries the value turned back to: spent there", async () => {
+  it("the download's original, reopened, carries the value turned back to: nothing is offered", async () => {
     const b = memoryDraftStores();
     const draft = draftIn(b);
     const original = tour(pin("a"));
@@ -1926,7 +1880,7 @@ describe("createEditorDraft, the stations the page created", () => {
     expect(b.spaces.get(editorDraftKey(K1))?.has(SETTINGS)).toBe(false);
   });
 
-  it("created stations with no note left to offer are no offer, and go", async () => {
+  it("created stations with no note left to offer are no offer, and stay", async () => {
     const b = memoryDraftStores();
     const first = draftIn(b);
     const opened = tour(pin("a"), pin("b"));
@@ -1940,7 +1894,7 @@ describe("createEditorDraft, the stations the page created", () => {
     const again = draftIn(b);
     expect((await again.open(K1, opened)).offer).toBeNull();
     await again.idle();
-    expect(b.spaces.get(editorDraftKey(K1))?.has(SETTINGS)).toBe(false);
+    expect(b.spaces.get(editorDraftKey(K1))?.has(SETTINGS)).toBe(true);
   });
 });
 
@@ -2011,6 +1965,9 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
         : station,
     ),
   };
+  /** What a save wrote that began before the statue's file was brought in: the
+   *  draft still holds that file, and copies it. */
+  const OTHER_BYTES = new Map([[STATUE.id, new Blob(["older"])]]);
   const renamed = (title: string) =>
     act.storyRenamed({ story: "tale", title, what: "the story's name" });
 
@@ -2034,7 +1991,7 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
             generation: state.generation,
           }),
         );
-        writes.moved(K2);
+        writes.landed(written, K2, OTHER_BYTES);
         return written;
       },
       step: (...actions: Parameters<typeof reduce>[1][]) => {
@@ -2067,7 +2024,7 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
     const discarded = draft.discard();
     const page = followed(draft);
     page.step(TALE, bBesideA, into("a"), free("a"), act.undone(), into("b"));
-    draft.writes().moved(K2);
+    draft.writes().landed(ORIGINAL, K2);
     page.step(act.undone(), free("a"), into("a"), into("b"), act.undone());
     page.step(act.redone(), free("a"), edited("a", "The gate"));
     expect(await discarded).toBe(true);
@@ -2103,7 +2060,8 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
     page.step(renamed("The new tale"));
     await draft.idle();
     b.holdPutsOf = /^asset:/;
-    draft.writes().moved(K2);
+    // The save began before the statue was in the tour: its file lacks it.
+    draft.writes().landed(ORIGINAL, K2);
     page.step(into("a"), edited("b", "The well"));
     await settled();
     const landed = b.spaces.get(editorDraftKey(K2))!;
@@ -2284,7 +2242,7 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
         b.holdPutsOf = /^asset:/;
         b.crashAfter = landed;
         draft.writes().built(manifest);
-        draft.writes().moved(K2);
+        draft.writes().landed(manifest, K2, OTHER_BYTES);
         await settled();
         whole = b.log.length - before < landed;
         expect(
@@ -2335,7 +2293,7 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
         b.holdPutsOf = /^asset:/;
         b.crashAfter = landed;
         draft.writes().built(manifest);
-        draft.writes().moved(K2);
+        draft.writes().landed(manifest, K2, OTHER_BYTES);
         await settled();
         whole = b.log.length - before < landed;
         expect(
@@ -2356,7 +2314,7 @@ describe("createEditorDraft, writes that wait for a write in another queue", () 
     page.step(TALE, into("a"));
     await draft.idle();
     b.failPutsOf = new RegExp(`^${SETTINGS_KEY}$`);
-    draft.writes().moved(K2);
+    draft.writes().landed(ORIGINAL, K2);
     await draft.idle();
     expect(b.spaces.get(editorDraftKey(K2))?.has("deleted:a")).toBe(true);
     expect(draft.said).toEqual(["storage"]);
@@ -2418,20 +2376,21 @@ describe("createEditorDraft, Delete it while the draft moves to another key", ()
 
   // Why: the deletion looked for the next place in the open tour, so with
   // the tour closed it ended after the first one and reported success, and
-  // the saved file offered the deleted draft once more. Two moves, because
-  // a download in between leaves the middle place's draft where it is.
+  // the saved file offered the deleted draft once more.
   it("the tour closed meanwhile: the deletion still reaches every place the draft moved to", async () => {
     const b = memoryDraftStores();
     const hold = locks();
-    // Whether a place's rejection had landed when its lock was let go: an
-    // unlocked place is another tab's to write.
+    // Whether a place's rejection had landed, or its draft had gone on, when
+    // its lock was let go: an unlocked place is another tab's to write.
     const letGo: Record<string, boolean> = {};
     const draft = await offered(b, async (key) => {
       const lock = await hold(key);
       return {
         ...lock,
         release: () => {
-          letGo[key] = rejects(b, key.replace(/^editor:/, ""));
+          letGo[key] =
+            rejects(b, key.replace(/^editor:/, "")) ||
+            b.spaces.get(key)?.has(objectKey("a")) !== true;
           lock.release();
         },
       };
@@ -2442,8 +2401,8 @@ describe("createEditorDraft, Delete it while the draft moves to another key", ()
     await settled();
     // The first rejection is still being written; all else lands meanwhile.
     b.holdPuts = false;
-    draft.writes().moved(K2);
-    draft.writes().moved(K3);
+    draft.writes().landed(ORIGINAL, K2);
+    draft.writes().landed(ORIGINAL, K3);
     draft.close();
     await settled();
     b.releasePuts();
@@ -2471,7 +2430,7 @@ describe("createEditorDraft, Delete it while the draft moves to another key", ()
     await draft.idle();
     b.holdPuts = true;
     const discarded = draft.discard();
-    draft.writes().moved(K2);
+    draft.writes().landed(ORIGINAL, K2);
     await settled();
     b.releasePuts();
     let metas = 0;
@@ -2489,7 +2448,7 @@ describe("createEditorDraft, Delete it while the draft moves to another key", ()
 
   // Why: the page says "not deleted" on this answer. While the old place
   // still rejects the draft, a tab closed right after that loses it there.
-  it("refused in the new place: the old place holds the draft again before the answer", async () => {
+  it("refused in the new place: the old place no longer rejects the draft before the answer, and the new one offers it", async () => {
     const { b, draft } = await refusedInTheNewPlace(async () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     });
@@ -2498,10 +2457,8 @@ describe("createEditorDraft, Delete it while the draft moves to another key", ()
     await draft.idle();
     draft.close();
     await draft.letGo();
-    for (const key of [K1, K2]) {
-      const { offer } = await draftIn(b).open(key, ORIGINAL);
-      expect(offer?.objects.map(captionOf), key).toEqual(["offered"]);
-    }
+    const { offer } = await draftIn(b).open(K2, ORIGINAL);
+    expect(offer?.objects.map(captionOf)).toEqual(["offered"]);
   });
 
   // Why: the page had said that the draft was not deleted, while the old
@@ -2548,7 +2505,7 @@ describe("createEditorDraft, Delete it while the draft moves to another key", ()
     const discarded = draft.discard();
     await settled();
     b.holdPutsOf = null;
-    draft.writes().moved(K2);
+    draft.writes().landed(ORIGINAL, K2);
     await settled();
     expect(
       b.spaces.get(editorDraftKey(K2))?.has(objectKey("a")),
@@ -2782,7 +2739,7 @@ describe("the files a draft keeps", () => {
     await draft.open(K1, tour(pin("a")));
     await draft.saveAsset(STATUE, new Blob(["glTF-statue"]));
     await draft.saveObject(MODEL);
-    draft.writes().moved(K2);
+    draft.writes().landed(tour(pin("a")), K2);
     await draft.idle();
     draft.close();
     const { offer } = await draftIn(b).open(K2, tour(pin("a")));
@@ -2854,7 +2811,7 @@ describe("the files a draft keeps", () => {
     await draft.saveObject(MODEL);
     await draft.idle();
     b.holdPutsOf = /^asset:/;
-    draft.writes().moved(K2);
+    draft.writes().landed(tour(pin("a")), K2);
     await new Promise((resolve) => setTimeout(resolve, 0));
     // The tab closes here: what the new key holds is all a reopen finds.
     const closed = memoryDraftStores();
@@ -2901,7 +2858,7 @@ describe("the files a draft keeps", () => {
     b.failPutsOf = /^/;
     await moving.saveAsset(STATUE, new Blob(["glTF-statue"]));
     b.failPutsOf = null;
-    moving.writes().moved(K1);
+    moving.writes().landed(tour(pin("a")), K1);
     await moving.idle();
     expect(moving.holdsFile(STATUE.id)).toBe(true);
   });
@@ -2919,7 +2876,7 @@ describe("the files a draft keeps", () => {
     await draft.saveObject(pin("a", "Edited before the move"));
     await draft.idle();
     b.holdPutsOf = /^asset:/;
-    draft.writes().moved(K2);
+    draft.writes().landed(tour(pin("a")), K2);
     await new Promise((resolve) => setTimeout(resolve, 0));
     const closed = memoryDraftStores();
     closed.spaces.set(

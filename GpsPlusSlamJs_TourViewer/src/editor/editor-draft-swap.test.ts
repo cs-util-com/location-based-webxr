@@ -484,12 +484,11 @@ describe("the draft of a smaller file", () => {
   // deletion lands. What was deleted must be gone where it was carried to,
   // and where it had been, or the next open offers it again.
   it.each([
-    ["in place", K1, "landed"],
-    ["into another file", K2, "landed"],
-    ["as a download", K2, "moved"],
+    ["over the opened file", K1],
+    ["whose file has another key", K2],
   ] as const)(
     "a write %s while a deletion runs that lands: nothing is offered again",
-    async (_where, key, how) => {
+    async (_where, key) => {
       const { stores, tour, inFile } = await undecidedWork();
       const slow = heldRejection(stores);
       const looking = draftOf(slow);
@@ -497,8 +496,7 @@ describe("the draft of a smaller file", () => {
       const deleting = looking.discard();
       await slow.held;
       looking.writes().built(tour);
-      if (how === "landed") looking.writes().landed(tour, key, new Map());
-      else looking.writes().moved(key);
+      looking.writes().landed(tour, key, new Map());
       slow.finish(true);
       expect(await deleting).toBe(true);
       await looking.idle();
@@ -568,10 +566,10 @@ describe("the draft of a smaller file", () => {
     expect(await offeredAfterReload(stores, tour)).toEqual([]);
   });
 
-  it("carries the smaller file and the original when a download moves the key", async () => {
+  it("carries a smaller file made while a save ran, and the original, to the saved file's key", async () => {
     const stores = memoryDraftStores();
     const draft = await swapped(stores);
-    draft.writes().moved(K2);
+    draft.writes().landed(opened(), K2);
     await draft.idle();
     draft.close();
     expect(await offeredAfterReload(stores, opened(), K2)).toEqual([
@@ -579,9 +577,8 @@ describe("the draft of a smaller file", () => {
     ]);
   });
 
-  // Why: a save by download writes the smaller file into a NEW file and
-  // lands nothing in place, so the draft keeps the entry. Opening the
-  // downloaded file must not offer it again on every reload: the file
+  // Why: a tab closed as a save arrived leaves the entry in the draft. Opening
+  // the saved file must not offer it again on every reload: the file
   // lists it at its path with bytes of its size, so it is the file's own.
   // The path alone is no proof - a file at the same path with bytes of
   // another size (the original, or another swap) keeps the entry - and

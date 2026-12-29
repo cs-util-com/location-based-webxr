@@ -18,6 +18,7 @@ import { copyWithFeedback } from "gps-plus-slam-app-framework/utils/copy-with-fe
 import { isDriveUrl } from "./open-errors.js";
 import { hostReplaceText, type TourHost } from "./tour-host.js";
 import { tourDocumentActions } from "./tour-document.js";
+import type { NewestBytes } from "./tour-document-save.js";
 import type { TourViewerSeams } from "./seams.js";
 import type { TourViewerSession } from "./tour-viewer-session.js";
 
@@ -69,9 +70,11 @@ export function wireCreatorHandoff(deps: {
   /** The host chosen in step 1 (`tour-host.ts`), read at each save; null
    *  or absent: none chosen, and the paragraph about every host stays. */
   host?: () => TourHost | null;
-  /** A save delivered this file, of the tour still open (debug-captures
-   *  plan, Q-I: the draft follows the key it opens under). */
-  onDelivered?: (rebuilt: { blob: Blob; filename: string }) => void;
+  /** A save delivered this file, of the tour still open: what it carries
+   *  leaves the draft, which follows the key it opens under. */
+  onDelivered?: (
+    rebuilt: Pick<NewestBytes, "blob" | "written"> & { filename: string },
+  ) => void;
 }): CreatorHandoff {
   const { ctx, seams, dom } = deps;
   /** The open tour's Drive address while the Drive steps show. */
@@ -170,7 +173,7 @@ export function wireCreatorHandoff(deps: {
           // they are the flow's last instruction (PR #439 review #3). Only
           // `reset`, on a tour close, hides them again.
           if (delivered) {
-            deps.onDelivered?.({ blob: rebuilt.blob, filename: fileName });
+            deps.onDelivered?.({ ...rebuilt, filename: fileName });
             presentReplaceSteps(fileName);
             dom.replaceHelp.hidden = false;
           }

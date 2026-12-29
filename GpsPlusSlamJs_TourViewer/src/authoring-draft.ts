@@ -1,6 +1,6 @@
 /**
  * The authoring draft: what survives a crash, and the rules about when it
- * is offered, when it is spent, and what restoring it actually adds.
+ * is offered, and what restoring it actually adds.
  *
  * WHY A DRAFT EXISTS (second testing session, F13). Everything a creator
  * measures and places lives in page memory until they tap Finish. An AR
@@ -8,18 +8,12 @@
  * memory reclaim, an accidental back gesture - and today that loses the
  * whole walk.
  *
- * WHY THE DRAFT IS "SINCE THE HOSTED ZIP", NOT "SINCE THE LAST FINISH".
- * This is the rule the milestone's cold review turned on, so it is worth
- * stating plainly. Finishing is not terminal: it merges the placed objects
- * into the in-memory manifest, empties the list, and leaves that batch
- * alive only inside the save handle's newest bytes (`ctx.saves`) - a Blob
- * that dies with the page. A
- * draft reset by each finish would therefore hold only the objects placed
- * AFTER the last download, while the finish itself would rebuild from the
- * hosted zip, which never had the earlier ones. The creator would end up
- * with two downloads, each missing the other's content, and nothing on
- * screen would say so. So the draft accumulates until the hosted zip is
- * seen to contain it.
+ * WHEN IT GOES. A save that handed its file over clears what the file
+ * carries: from then on the creator has that work in the file, and a copy
+ * left here would come up as a change over whatever another device writes
+ * next. A save that built a file and handed over none clears nothing: its
+ * bytes die with the page. Opening a file clears nothing either, whatever
+ * the file carries: the tour has other files, and one of them may lack it.
  *
  * Everything here is pure: the OPFS mechanics live in the framework's
  * store, and this file is the part that can be wrong in ways a reader
@@ -83,25 +77,17 @@ export function draftKeyForTour(tourUrl: string): string {
 /**
  * The draft's objects that the hosted manifest does not already carry.
  *
- * This is the whole state machine in one function. It answers both
- * questions the draft has:
- *
- * - **What does restoring add?** Exactly these. Never an object the zip
- *   already contains, because `serializeTourManifest` rejects duplicate
- *   ids - so appending one would make every future finish throw, forever,
- *   with no way out inside the app.
- * - **Is the draft spent?** When this is empty. That is the only staleness
- *   this design can honestly act on: proof that the content reached the
- *   file the world sees.
+ * What restoring adds is exactly these. Never an object the zip
+ * already contains, because `serializeTourManifest` rejects duplicate
+ * ids - so appending one would make every future finish throw, forever,
+ * with no way out inside the app.
  */
 export function draftObjectsNotYetHosted(
   draft: AuthoringDraft,
   manifest: TourManifest | null,
 ): readonly TourObject[] {
-  // CONTENT, not ids (authoring plan 2026-09-28-0953 §3.4, cold review
-  // #8): an edit or a move of a hosted object keeps its id, so "the zip has
-  // this id" said the edit was already published - the restore dropped it
-  // and the spent rule deleted the draft that held it.
+  // CONTENT, not ids: an edit or a move of a hosted object keeps its id, so
+  // "the zip has this id" would say that the edit is published.
   const hosted = hostedObjects(manifest);
   return draft.objects.filter((o) => !hosted.holds(o));
 }
@@ -205,43 +191,6 @@ export function objectContentKey(object: TourObject): string {
         )
       : value,
   );
-}
-
-/**
- * A draft has done its job and may be DELETED.
- *
- * Two conditions, and the second is the whole reason this is not just "no
- * objects left". A creator's most expensive act is measuring: walking to
- * the poster, holding the phone until the pose is stable and GPS has
- * aligned. If they mint and the tab dies before the first pin, the draft
- * holds a level and no objects - and judging that by objects alone would
- * delete the measurement and send them back to the wall. Not offering and
- * DELETING are different actions, and only the second is destructive.
- *
- * @param hostedLevelJson what the hosted zip currently stores for this
- *   draft's level id, or null when it stores nothing for it. It is the
- *   CONTENT and not the id, because a level's id is a hash of the printed
- *   TEXT: re-measuring the same poster produces a new measurement under
- *   the same id, so "the zip has a level with this id" is not evidence
- *   that it has THIS measurement.
- * @param visitCount the AR visits' logs the draft holds (`visit-log.ts`,
- *   M3b). The zip never carries them, so a draft holding one is never
- *   spent: a visit that only re-scanned a hosted code leaves nothing else,
- *   and deleting it lost the summary's only evidence for that code
- *   (M3a/M3b review #5). Only the author's discard drops visits.
- */
-export function draftIsSpent(
-  draft: AuthoringDraft,
-  manifest: TourManifest | null,
-  hostedLevelJson: HostedLevelText = () => null,
-  visitCount = 0,
-): boolean {
-  if (visitCount > 0) return false;
-  if (draftObjectsNotYetHosted(draft, manifest).length > 0) return false;
-  // A deletion the zip has not seen is work too: dropping the draft would
-  // bring the deleted object back on the next Finish.
-  if (draftDeletionsNotYetHosted(draft, manifest).length > 0) return false;
-  return !draftHasUnhostedLevel(draft, hostedLevelJson);
 }
 
 /** What the hosted zip stores for a level; null where it stores nothing. */
@@ -406,12 +355,11 @@ export function restoredText(
 }
 
 /**
- * `manifest` as a reader of the written file sees it (the E2p third
- * review #5): the parser normalises some fields (a heading into
- * [0, 360)), and every base comparison is between parsed versions. The
- * manifest itself when the round trip fails - a key that may not match
- * only offers too much. The phone's `creator-draft.ts` and the desktop
- * editor's `editor/editor-draft.ts` key their written versions by it.
+ * `manifest` as a reader of the written file sees it: the parser normalises
+ * some fields (a heading into [0, 360)), and a draft's records are parsed
+ * ones. The manifest itself when the round trip fails - a record that then
+ * does not match stays, and is only offered too often. Both pages' drafts
+ * measure what a save clears against it.
  */
 export function manifestAsRead(manifest: TourManifest): TourManifest {
   try {

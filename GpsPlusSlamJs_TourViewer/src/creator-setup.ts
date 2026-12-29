@@ -1369,12 +1369,13 @@ export function wireCreatorSetup(deps: {
       renderAuthorReadout();
     },
     ...(deps.host === undefined ? {} : { host: deps.host }),
-    // A tour opened from a FILE is known by its file's key, and the first
-    // save that wrote the tour's own id gives the saved file another one
-    // (Q-I): the draft follows the file the creator now has. A link's
-    // tour keeps its link's key. The old key's draft stays as it was, so a
-    // copy that did not land loses nothing the opened file offers.
+    // What the file carries leaves the draft. A tour opened from a FILE is
+    // known by its file's key, and the first
+    // save that wrote the tour's own id gives the saved file another one:
+    // the rest of the draft follows the file the creator now has. A link's
+    // tour keeps its link's key.
     onDelivered: (rebuilt) => {
+      draft.saved(rebuilt.written);
       const session = ctx.session;
       if (session === null || !session.fromFile) return;
       const saved = new File([rebuilt.blob], rebuilt.filename, {

@@ -37,8 +37,7 @@ loading with MIME types, and the poisoned-cache recovery loop.
     that does not parse reads as none), else the content key.
 - `tourFileKeyOfFile(file, limits?): Promise<string>` (M6 E2c) - the key
   `openTourFile` would give `file`, without opening a session: the desktop
-  editor's draft follows the bytes an in-place save wrote or a download
-  made (`editor/editor-draft.ts`), and the phone's the file a Finish
+  editor's draft follows the bytes a save wrote, in place or as a download (`editor/editor-draft.ts`), and the phone's the file a Finish
   delivered (`creator-draft.ts` `follow`). Rejects as the open does for a file that is
   not a readable zip. Its directory is read by the framework's one capped
   open (`withCappedZipEntries` of `storage/zip-reader`, under the same

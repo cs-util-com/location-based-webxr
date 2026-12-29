@@ -177,6 +177,7 @@ export function newPage(disk: Pick<MemoryDraftStores, "open">) {
         for (const level of levels) codes.kept.set(level.id, level);
       },
       notHosted: () => [...codes.kept.values()],
+      inFile: () => new Map(),
     },
     wizard: { revealStep: () => undefined },
     sessionLive: () => false,

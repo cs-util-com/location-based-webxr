@@ -174,7 +174,7 @@ export function addsStations(
 }
 
 /** Whether `wanted` holds anything `against` lacks. */
-export function differs(
+function differs(
   wanted: TourSettingsRecord,
   against: TourSettingsRecord,
 ): boolean {
@@ -306,6 +306,21 @@ export function heldAgainst(
     details:
       manifest.cover === undefined ? rest : { ...rest, cover: manifest.cover },
   };
+}
+
+/** Whether a file of `manifest` carries all of `settings`. `holds`: whether the
+ *  draft still has a photo or a file of that id. A cover of one of those is
+ *  not in the file, though `heldAgainst` leaves it out of the comparison. */
+export function carriesSettings(
+  settings: TourSettingsRecord,
+  manifest: TourManifest,
+  holds: (id: string) => boolean,
+): boolean {
+  const cover = settings.details?.cover;
+  return (
+    (cover === undefined || cover === manifest.cover || !holds(cover)) &&
+    !differs(heldAgainst(settings, manifest), settingsOf(manifest))
+  );
 }
 
 /** A record's details put back by the details form's own checks (a record

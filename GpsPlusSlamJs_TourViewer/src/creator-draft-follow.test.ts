@@ -705,57 +705,44 @@ describe("an object edited after Delete it claims its id wherever its write runs
     expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
   });
 
-  // Why: the reopen's own meta writes, issued when its read still
+  // Why: the reopen's own meta write, issued when its read still
   // rejected the id, may land after the old store's claim rewrote the
   // meta without it. Nothing ordered the two, so a late write re-rejected
   // the id on disk and the next open hid the claimed edit. Held at its
-  // put, the reopen's first write already holds its list (the run-time
-  // list must drop the claimed id), and its last has no later write to
-  // mend the disk (the claim must wait for it).
-  it.each([
-    ["first", 1],
-    ["last", 2],
-  ])(
-    "a reopen's %s meta write held past the claim does not reject the id again",
-    async (_which, nth) => {
-      const { ns, page } = await deleted(true);
-      const wrote = page.draft.writeObject(pin("a", "edited"));
-      page.draft.reset();
-      let openGate: () => void = () => undefined;
-      const gate = new Promise<void>((resolve) => {
-        openGate = resolve;
-      });
-      let metaPuts = 0;
-      ns.beforePut = async (key) => {
-        if (key !== META_KEY) return;
-        metaPuts += 1;
-        if (metaPuts < nth) return;
-        ns.beforePut = null;
-        await gate;
-      };
-      page.draft.present(OLD);
-      await flush();
-      ns.releasePuts();
-      await flush();
-      openGate();
-      expect(await wrote).toBe(true);
-      await flush();
-      const meta = JSON.parse(ns.files(OLD).get(META_KEY) as string) as {
-        rejected?: string[];
-      };
-      expect(meta.rejected ?? []).not.toContain("a");
-      const next = await wired(ns);
-      expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
-    },
-  );
+  // put, it already holds its list, and no later write mends the disk: the
+  // claim must wait for it.
+  it("a reopen's meta write held past the claim does not reject the id again", async () => {
+    const { ns, page } = await deleted(true);
+    const wrote = page.draft.writeObject(pin("a", "edited"));
+    page.draft.reset();
+    let openGate: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    ns.beforePut = async (key) => {
+      if (key !== META_KEY) return;
+      ns.beforePut = null;
+      await gate;
+    };
+    page.draft.present(OLD);
+    await flush();
+    ns.releasePuts();
+    await flush();
+    openGate();
+    expect(await wrote).toBe(true);
+    await flush();
+    const meta = JSON.parse(ns.files(OLD).get(META_KEY) as string) as {
+      rejected?: string[];
+    };
+    expect(meta.rejected ?? []).not.toContain("a");
+    const next = await wired(ns);
+    expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
+  });
 
   // Why: the same held write, with the reopen closed again before it
-  // landed. Its spent commit, queued behind it, then runs for a store that
-  // is no longer the open tour's, so it can only drop the ids claimed in
-  // this namespace since its call. The claim was made through the OLDER
-  // store object of the same namespace: a filter that looked only at the
-  // reopen's own claims wrote the rejection back, and the next open hid
-  // the claimed edit and swept it.
+  // landed: it then lands for a store that is no longer the open tour's. The
+  // claim was made through the OLDER store object of the same namespace, and
+  // must not be undone, or the next open hides the claimed edit and sweeps it.
   it("a reopen closed while its held meta write waits does not reject an id the older store claimed", async () => {
     const { ns, page } = await deleted(true);
     const wrote = page.draft.writeObject(pin("a", "edited"));
@@ -773,7 +760,6 @@ describe("an object edited after Delete it claims its id wherever its write runs
     };
     page.draft.present(OLD);
     await flush();
-    // The reopen's commit is queued behind its held first write.
     page.draft.reset();
     ns.releasePuts();
     await flush();
@@ -788,26 +774,6 @@ describe("an object edited after Delete it claims its id wherever its write runs
     expect(meta.rejected ?? []).not.toContain("a");
     const next = await wired(ns);
     expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
-  });
-
-  // Why: the two tests above rest on the reopen taking the spent path
-  // (its draft holds nothing but the rejected id), whose commit is the
-  // reopen's second meta write. Were it not spent, "last" would hold no
-  // write at all and pass without proving the queue order.
-  it("the reopen after Delete it is spent: its stamp and its commit both write the meta", async () => {
-    const { ns, page } = await deleted(true);
-    page.draft.reset();
-    let metaPuts = 0;
-    ns.beforePut = (key) => {
-      if (key === META_KEY) metaPuts += 1;
-      return Promise.resolve();
-    };
-    page.draft.present(OLD);
-    // The reopen's read waits for the sweep that is still running.
-    ns.releasePuts();
-    await flush();
-    expect(metaPuts).toBe(2);
-    expect(page.dom.draftOffer.hidden, "nothing is offered").toBe(true);
   });
 
   // Why: a meta write the page issued before the tour closed can run after
