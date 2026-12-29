@@ -140,6 +140,12 @@
 
 ### Fixed
 
+- **Clouds near the horizon have clean edges** (`cloudMode: 'slab'`,
+  `visualization/atmosphere/cloud-slab`): against a bright evening sky they were
+  jagged like a comb. The march places its samples alike in every pixel, and a
+  flat ray takes up to twice as many. `cloudSlabStepCount` is new, and
+  `cloudSlabNodes` takes the count and places its nodes at 0.3 of a step by
+  default (was 0.5).
 - **`createTwoMapSunShadow` no longer turns a scene black at night**: a page
   opened with the sun below the floor had shadow-casting lights without a
   map, and WebGL refused every draw of a lit material.
