@@ -11,7 +11,8 @@ jets of its fountains, for `open-water.ts` to draw.
   - `features`: every feature once, of all cells that reach the painted ground;
   - `ground`: the frame, and the heights the fountains stand on;
   - `grid`: the levelled heights the ground is drawn from, undefined for flat;
-  - `window`: the painted ground.
+  - `window`: the painted ground;
+  - `pillars`: where the drawn bridges stand in the water, for the wakes.
   - Returns `{ surface, jets }` (`buildWaterSurface`, `fountainJets`).
   - Throws a `RangeError` when the window lies wholly outside the heights;
     `city-builder.ts` reports it as `waterFailed`.

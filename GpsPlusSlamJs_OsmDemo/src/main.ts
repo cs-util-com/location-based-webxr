@@ -3710,7 +3710,10 @@ async function main(): Promise<void> {
       openWater?.built,
       openWater === undefined
         ? undefined
-        : partShift(openWater, cityPlacementNow()),
+        : {
+            placement: openWater,
+            shift: partShift(openWater, cityPlacementNow()),
+          },
       isLayerEnabled(layers, "poi"),
     );
     buildingView.renderNear(

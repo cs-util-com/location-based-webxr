@@ -30,6 +30,7 @@ import {
   type GroundTint,
   type OsmFeature,
   type PoiMarker,
+  type WaterPillar,
 } from "osm-h3";
 
 import type { Bounds } from "../fetch-extent.js";
@@ -73,6 +74,8 @@ type Skip = NonNullable<CityOptions["skip"]>;
 export interface BuiltCityPart {
   readonly geometry: Omit<TransferableMesh, "regions">;
   readonly groundTint?: GroundTint;
+  /** Where the bridges' pillars it draws stand in open water. */
+  readonly waterPillars?: readonly WaterPillar[];
 }
 
 /** Builds the scene geometry of `job.features` on `job.ground`. */
@@ -138,6 +141,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
       fallbackBuildings: city.fallbackBuildings,
       barriers: city.barriers.length,
     },
+    waterPillars: city.waterPillars,
     ...(city.groundTint === undefined ? {} : { groundTint: city.groundTint }),
   };
 }

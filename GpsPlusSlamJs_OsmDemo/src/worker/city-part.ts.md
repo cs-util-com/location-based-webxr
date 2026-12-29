@@ -9,7 +9,7 @@ line. Outside `demo-worker.ts`, which a test cannot import.
 ## Public API
 
 - `buildCityPart({ features, ground, clip, choices, skip?, skipSquares?,
-bridgeWays?, streets? }) -> { geometry, groundTint? }`
+bridgeWays?, streets? }) -> { geometry, groundTint?, waterPillars? }`
   - `ground`: the frame and the heights everything stands on.
   - `clip`: the drawn ground. Only areas are cut to it.
   - `choices`: `DemoCityChoices` (`city-options.ts`).

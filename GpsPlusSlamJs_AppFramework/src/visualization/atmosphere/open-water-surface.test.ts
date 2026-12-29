@@ -1,0 +1,175 @@
+/**
+ * Why this file matters: a patch that misses its place in three's shader draws
+ * a grey plate and says nothing, and a clock that jumps is seen by everybody.
+ */
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+
+import { AtmosphereHaze } from './atmosphere-haze.js';
+import { CloudShadow } from './cloud-shadow.js';
+import {
+  OPEN_WATER_ATTRIBUTES,
+  OpenWaterSurface,
+} from './open-water-surface.js';
+
+const NEAR = { fromM: 900, toM: 1400 };
+const DAY_S = 86_400;
+
+/** three's real source for the material, patched. */
+function compile(
+  { material }: OpenWaterSurface,
+  { vertexShader, fragmentShader } = THREE.ShaderLib.standard
+) {
+  const shader = {
+    uniforms: {} as Record<string, THREE.IUniform>,
+    vertexShader,
+    fragmentShader,
+  };
+  material.onBeforeCompile(
+    shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+    {} as THREE.WebGLRenderer
+  );
+  return shader;
+}
+
+describe('OpenWaterSurface', () => {
+  it('reads what the geometry says, and shares its uniforms', () => {
+    const water = new OpenWaterSurface({ near: NEAR });
+    const { vertexShader, uniforms } = compile(water);
+    for (const name of Object.values(OPEN_WATER_ATTRIBUTES)) {
+      expect(vertexShader).toMatch(
+        new RegExp(`attribute (float|vec2) ${name};`)
+      );
+    }
+    for (const [name, uniform] of Object.entries(water.uniforms)) {
+      expect(uniforms[name]).toBe(uniform);
+    }
+  });
+
+  // WHY: three's light sums would cost a phone as much again, for a result
+  // that is thrown away.
+  it("takes the place of three's own light", () => {
+    const { fragmentShader } = compile(new OpenWaterSurface({ near: NEAR }));
+    expect(fragmentShader).not.toContain('#include <lights_fragment_begin>');
+    expect(fragmentShader).not.toContain('#include <lights_physical_fragment>');
+    const at = (text: string) => fragmentShader.indexOf(text);
+    expect(at('outgoingLight = waterColour;')).toBeGreaterThan(
+      at('vec3 outgoingLight =')
+    );
+    expect(at('#include <opaque_fragment>')).toBeGreaterThan(
+      at('outgoingLight = waterColour;')
+    );
+  });
+
+  // WHY: a page with painted water below needs the surface only where it is
+  // seen from close by; working out pixels that are not drawn costs a phone its
+  // frame rate, and a surface that writes depth hides what is blended later.
+  it('ends far pixels before the waves and writes no depth', () => {
+    const water = new OpenWaterSurface({ near: NEAR });
+    const { fragmentShader } = compile(water);
+    expect(water.material.transparent).toBe(true);
+    expect(water.material.depthWrite).toBe(false);
+    expect(water.uniforms.uWaterNear.value.toArray()).toEqual([900, 1400]);
+    const discard = fragmentShader.indexOf('if (waterFade <= 0.0) discard;');
+    expect(discard).toBeGreaterThan(0);
+    expect(fragmentShader.indexOf('vec3 waterColour;')).toBeGreaterThan(
+      discard
+    );
+  });
+
+  it('refuses a range that is none', () => {
+    for (const near of [
+      { fromM: 5, toM: 5 },
+      { fromM: -1, toM: 5 },
+      { fromM: 0, toM: Infinity },
+    ]) {
+      expect(() => new OpenWaterSurface({ near })).toThrow(RangeError);
+    }
+  });
+
+  // WHY: at the hand-over to the painted ground both have to stand in the same
+  // haze and under the same clouds, or an edge shows.
+  it('takes cloud shadows and haze like the ground beside it', () => {
+    const water = new OpenWaterSurface({ near: NEAR });
+    new CloudShadow().apply(water.material);
+    new AtmosphereHaze({ visibilityKm: 45 }).apply(water.material);
+    const { fragmentShader } = compile(water);
+    expect(fragmentShader).toContain('atmHazeKeep');
+    // The shadow renames the function: the water has to call it by that name.
+    expect(
+      fragmentShader.indexOf('getDirectionalLightInfo(directionalLights[0]')
+    ).toBeGreaterThan(
+      fragmentShader.indexOf('#define getDirectionalLightInfo')
+    );
+  });
+
+  // WHY: a chunk that a three update renames has to stop the compile by name.
+  it.each([
+    ['vertexShader', 'common'],
+    ['vertexShader', 'project_vertex'],
+    ['fragmentShader', 'common'],
+    ['fragmentShader', 'clipping_planes_fragment'],
+    ['fragmentShader', 'lights_physical_fragment'],
+    ['fragmentShader', 'lights_fragment_begin'],
+    ['fragmentShader', 'lights_fragment_maps'],
+    ['fragmentShader', 'lights_fragment_end'],
+    ['fragmentShader', 'opaque_fragment'],
+  ] as const)('names the chunk it misses: %s, %s', (stage, chunk) => {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    const source = {
+      ...THREE.ShaderLib.standard,
+      vertexShader,
+      fragmentShader,
+    };
+    source[stage] = source[stage].replaceAll(`#include <${chunk}>`, '');
+    expect(() => compile(new OpenWaterSurface({ near: NEAR }), source)).toThrow(
+      `has no "#include <${chunk}>" to patch after`
+    );
+  });
+
+  // WHY: a phone reads these in 32 bits. A clock that grows for a day moves in
+  // steps, and one that starts again anywhere but at its period jumps.
+  it('keeps its clocks small, and moves on evenly after a day', () => {
+    const water = new OpenWaterSurface({ near: NEAR });
+    const read = (seconds: number): number[] => {
+      water.setTime(seconds);
+      const u = water.uniforms;
+      return [
+        u.uWaterTurns.value,
+        ...u.uWaterGust.value.toArray(),
+        ...u.uWaterRipple.value.toArray(),
+        ...u.uWaterFar.value.toArray(),
+      ].map(Math.fround);
+    };
+    const [turns, ...drifts] = read(DAY_S);
+    expect(turns).toBeLessThan(1024);
+    for (const drift of drifts) expect(drift).toBeLessThan(1);
+    const stepAt = (from: number) => {
+      const [a, b] = [read(from), read(from + 1 / 30)];
+      return a.map((value, i) => {
+        const step = b[i]! - value;
+        // Over the end of a period: the pictures repeat there.
+        return step < -0.5 ? step + (i === 0 ? 1024 : 1) : step;
+      });
+    };
+    stepAt(DAY_S).forEach((step, i) => {
+      expect(step).toBeCloseTo(stepAt(3)[i]!, 4);
+    });
+    expect(() => water.setTime(Number.NaN)).toThrow(RangeError);
+  });
+
+  // WHY: once in 85 minutes the count of lives starts again. Patches with
+  // another luck then would all change at once.
+  it('draws the same luck for the last life and the one before the first', () => {
+    const { fragmentShader } = compile(new OpenWaterSurface({ near: NEAR }));
+    const luck = /fract\(born \* vec2\(([\d.e-]+), ([\d.e-]+)\)\)/.exec(
+      fragmentShader
+    )!;
+    for (const share of [Number(luck[1]), Number(luck[2])]) {
+      const turns = share * 1024;
+      expect(turns).toBeCloseTo(Math.round(turns), 5);
+      // An odd number: all 1024 lives differ.
+      expect(Math.round(turns) % 2).toBe(1);
+    }
+  });
+});

@@ -11,15 +11,16 @@
 
 import { FountainSpray } from "gps-plus-slam-app-framework/visualization/fountain-spray";
 import {
-  WATER_SIZE_ATTRIBUTE,
-  WaterSurface,
-} from "gps-plus-slam-app-framework/visualization/atmosphere/water-surface-material";
+  OPEN_WATER_ATTRIBUTES,
+  OpenWaterSurface,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/open-water-surface";
 import * as THREE from "three";
 
-import type { PartShift } from "./held-city.js";
+import { partShift, type PartShift } from "./held-city.js";
 import { WATER_LIFT_M } from "./layer-order.js";
 import type { WaterLook } from "./url-state.js";
 import type { CityWater } from "./worker/city-water.js";
+import type { CityPlacement } from "./worker/protocol.js";
 
 /**
  * From where to where the exact water gives way to the paint, metres from the
@@ -41,25 +42,33 @@ export const WATER_MOVES_M = 450;
 /** The longest step of the clock: a pause does not make the waves jump. */
 const LONGEST_STEP_S = 0.1;
 
-/** How much of the painted water's colour the depth takes. */
-const PAINT_SHARE = 0.55;
+/**
+ * How far from its first place the pattern of the waves is still followed,
+ * metres. Farther on numbers lose their last digits, and nobody sees both
+ * places at once.
+ */
+const PATTERN_REACH_M = 20_000;
+
+/** The frame the water was built in, and its shift into the frame of now. */
+export interface PlacedWater {
+  readonly placement: CityPlacement;
+  readonly shift: PartShift;
+}
 
 /** A sphere of something that moves, in the frame of what was built. */
 type Moving = THREE.Sphere;
 
 export class OpenWaterView {
   readonly object = new THREE.Group();
-  private readonly water = new WaterSurface({
-    near: WATER_NEAR.surface,
-    sized: true,
-  });
-  private readonly depthTint = this.water.material.color.clone();
+  private readonly water = new OpenWaterSurface({ near: WATER_NEAR.surface });
   private readonly mesh = new THREE.Mesh(
     new THREE.BufferGeometry(),
     this.water.material,
   );
   private readonly spray = new FountainSpray(WATER_NEAR.jets);
   private built: CityWater | undefined;
+  /** The frame the pattern of the waves began in. */
+  private patternFrame: CityPlacement | undefined;
   private waters: readonly Moving[] = [];
   private jets: readonly Moving[] = [];
   private withModels = true;
@@ -93,13 +102,12 @@ export class OpenWaterView {
   }
 
   /**
-   * Draws `built`, moved by `shift` into the frame of now; undefined draws
-   * none. The same object again moves only. Without the models of the points
+   * Draws `built` where `placed` says; undefined draws none. The same object again moves only. Without the models of the points
    * the jets on them go too, and a basin round such a point has its own.
    */
   show(
     built: CityWater | undefined,
-    shift: PartShift | undefined,
+    placed: PlacedWater | undefined,
     withModels = true,
   ): void {
     const isNew = built !== this.built;
@@ -108,9 +116,22 @@ export class OpenWaterView {
       this.withModels = withModels;
       this.takeJets(built?.jets ?? []);
     }
-    if (shift === undefined) return;
+    if (placed === undefined) return;
+    const { placement, shift } = placed;
+    this.keepPattern(placement);
     this.mesh.position.set(shift.x, shift.up + WATER_LIFT_M, -shift.y);
     this.spray.object.position.set(shift.x, shift.up, -shift.y);
+  }
+
+  /** The waves stay where they are when the water comes in another frame. */
+  private keepPattern(placement: CityPlacement): void {
+    this.patternFrame ??= placement;
+    let from = partShift(placement, this.patternFrame);
+    if (Math.hypot(from.x, from.y) > PATTERN_REACH_M) {
+      this.patternFrame = placement;
+      from = partShift(placement, placement);
+    }
+    this.water.setPatternOrigin(from.x, -from.y);
   }
 
   private take(built: CityWater | undefined): void {
@@ -121,8 +142,12 @@ export class OpenWaterView {
       const attribute = (array: Float32Array, size: number) =>
         new THREE.BufferAttribute(array, size);
       geometry.setAttribute("position", attribute(surface.positions, 3));
-      geometry.setAttribute(WATER_SIZE_ATTRIBUTE, attribute(surface.waves, 1));
-      geometry.setAttribute("normal", attribute(upNormals(surface.waves), 3));
+      const names = OPEN_WATER_ATTRIBUTES;
+      geometry.setAttribute(names.waves, attribute(surface.waves, 1));
+      geometry.setAttribute(names.shoreM, attribute(surface.shoreM, 1));
+      geometry.setAttribute(names.surf, attribute(surface.surf, 1));
+      geometry.setAttribute(names.wake, attribute(surface.wake, 1));
+      geometry.setAttribute(names.flow, attribute(surface.flow, 2));
       geometry.setIndex(new THREE.BufferAttribute(surface.indices, 1));
     }
     this.mesh.geometry.dispose();
@@ -145,13 +170,6 @@ export class OpenWaterView {
       ({ x, y, z, heightM }) =>
         new THREE.Sphere(new THREE.Vector3(x, y + heightM / 2, z), heightM),
     );
-  }
-
-  /** The scheme's painted water, sRGB: the depth leans towards it. */
-  setPaint(rgb: number): void {
-    this.water.material.color
-      .copy(this.depthTint)
-      .lerp(new THREE.Color(rgb), PAINT_SHARE);
   }
 
   /**
@@ -179,7 +197,7 @@ export class OpenWaterView {
     if (this.look === "still" || !(step > 0)) return;
     const seconds = Math.min(step, LONGEST_STEP_S);
     this.time += seconds;
-    this.water.update(seconds);
+    this.water.setTime(this.time);
     this.spray.setTime(this.time);
   }
 
@@ -217,11 +235,4 @@ export class OpenWaterView {
     this.water.dispose();
     this.spray.dispose();
   }
-}
-
-/** The shader brings its own waves; three wants a normal to start from. */
-function upNormals({ length }: Float32Array): Float32Array {
-  const normals = new Float32Array(length * 3);
-  for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
-  return normals;
 }

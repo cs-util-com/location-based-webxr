@@ -33,7 +33,8 @@ repaint of the ground and the squares at the cells' edges.
   ([`city-water.ts`](city-water.ts.md)), so it is built twice in a load: with the
   first reply, and when nothing is owed any more. Its key holds the painted
   window, the files, the height grid's stamp and what water changed in each cell
-  (`GroundWater.stampOf`). Only for a request with `water` and a ground; for any
+  (`GroundWater.stampOf`), and the pillars that the parts draw in it: the wakes lie
+  behind what is drawn, so they come from the built parts and not from the map again. Only for a request with `water` and a ground; for any
   other the key is `"none"` and the page drops what it has. The paint of such a
   request has a shore (`city-options.ts`). A failed build is reported once as
   `waterFailed` and tried again by a refresh.

@@ -1,4 +1,5 @@
 import { FountainSpray } from "gps-plus-slam-app-framework/visualization/fountain-spray";
+import { OpenWaterSurface } from "gps-plus-slam-app-framework/visualization/atmosphere/open-water-surface";
 import { enuFrameAt, fountainJets } from "osm-h3";
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
@@ -13,6 +14,10 @@ function waterAt(x: number, z: number): CityWater {
     surface: {
       positions: Float32Array.from([x, 0, z, x + 9, 0, z, x, 0, z - 9]),
       waves: Float32Array.from([1, 1, 1]),
+      shoreM: Float32Array.from([0, 3, 24]),
+      surf: Float32Array.from([1, 1, 1]),
+      flow: new Float32Array(6),
+      wake: new Float32Array(3),
       indices: Uint32Array.from([0, 1, 2]),
       blocks: Float32Array.from([x, 0, z, 20]),
     },
@@ -28,8 +33,13 @@ function camera(): THREE.PerspectiveCamera {
   return eye;
 }
 
-const STILL = { x: 0, y: 0, up: 0 };
-const FRAME = enuFrameAt({ lat: 41.9, lng: 12.5 });
+const HERE = { lat: 41.9, lng: 12.5 };
+const FRAME = enuFrameAt(HERE);
+const placed = (x: number, y: number, up: number) => ({
+  placement: { frameOrigin: HERE },
+  shift: { x, y, up },
+});
+const STILL = placed(0, 0, 0);
 
 function view(look: "still" | "moving", built?: CityWater) {
   const parent = new THREE.Group();
@@ -130,11 +140,33 @@ describe("OpenWaterView", () => {
   // left behind lies beside its river.
   it("stands where the shift puts it, and is looked for there", () => {
     const { water } = view("moving", waterAt(0, 100));
-    water.show(waterAt(0, 100), { x: 0, y: 200, up: 3 });
+    water.show(waterAt(0, 100), placed(0, 200, 3));
     const object = water.object.children[0]!;
     expect(object.position.z).toBe(-200);
     expect(object.position.y).toBeGreaterThan(3);
     expect(water.wantsFrame(camera())).toBe(true);
+  });
+
+  // Why this test matters: when the user walks on, the water is built again in
+  // another frame. Waves that belong to the frame would all jump at once.
+  it("keeps the waves in their place when the frame moves", () => {
+    const { water } = view("moving", waterAt(0, -100));
+    const moved = { x: 700, y: -250 };
+    const origin = vi.spyOn(OpenWaterSurface.prototype, "setPatternOrigin");
+    try {
+      const frameOrigin = FRAME.toLatLng(moved);
+      const { shift } = STILL;
+      water.show(waterAt(0, -100), { placement: { frameOrigin }, shift });
+      const [x, z] = origin.mock.lastCall!;
+      expect(x).toBeCloseTo(moved.x, 0);
+      expect(z).toBeCloseTo(-moved.y, 0);
+      // A jump to another city begins anew: far numbers lose their digits.
+      const far = { placement: { frameOrigin: { lat: 12, lng: 77 } }, shift };
+      water.show(waterAt(0, -100), far);
+      expect(origin.mock.lastCall!.map(Math.abs)).toEqual([0, 0]);
+    } finally {
+      origin.mockRestore();
+    }
   });
 
   // Why this test matters: a buffer kept for every load of a walk fills the
@@ -196,7 +228,7 @@ describe("OpenWaterView", () => {
   };
 
   const VIEWS = [60, 160, 500, 900, 2000].flatMap((distanceM) =>
-    [5, 20, 45, 80].map((pitchDeg) => [distanceM, pitchDeg] as const),
+    [5, 20, 45, 80, 90].map((pitchDeg) => [distanceM, pitchDeg] as const),
   );
 
   // Why this test matters: pulled towards the camera, the water beat the 6 cm
@@ -210,8 +242,9 @@ describe("OpenWaterView", () => {
       const road = depthOf(groundLift("roads"), plain, eye);
       const ground = depthOf(0, GROUND_OFFSET, eye);
       expect(road, `the road at ${eye.join(" m, ")}`).toBeLessThan(surface);
+      // Two steps: each of the two is rounded on its own triangles.
       expect(surface, `the ground at ${eye.join(" m, ")}`).toBeLessThan(
-        ground - 2 ** -24,
+        ground - 2 * 2 ** -24,
       );
     }
   });

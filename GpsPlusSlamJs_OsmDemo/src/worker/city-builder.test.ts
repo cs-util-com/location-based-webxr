@@ -1010,6 +1010,10 @@ describe("the exact water", () => {
   const surface = {
     positions: new Float32Array(9),
     waves: new Float32Array(3),
+    shoreM: new Float32Array(3),
+    surf: new Float32Array(3),
+    flow: new Float32Array(6),
+    wake: new Float32Array(3),
     indices: Uint32Array.from([0, 1, 2]),
     blocks: new Float32Array(4),
   };
@@ -1057,6 +1061,39 @@ describe("the exact water", () => {
       expect(reply.openWater === undefined).toBe(owed > 0);
     }
     expect(fillWater).toHaveBeenCalledTimes(1);
+  });
+
+  // WHY: a wake lies behind a pillar that is drawn. The part's own list says
+  // where, and other pillars have to bring other water.
+  it("is told of the pillars that the parts draw in it", () => {
+    const pillar = {
+      x: 12,
+      y: -7,
+      along: { x: 1, y: 0 },
+      alongM: 1.2,
+      acrossM: 5,
+    };
+    const fillWater = vi.fn((_job: Parameters<typeof buildCityWater>[0]) => ({
+      surface,
+      jets: [],
+    }));
+    let waterPillars = [pillar];
+    const world = cityWorld({
+      fillWater,
+      build: (job) => ({ ...buildCityPart(job), waterPillars }),
+    });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const request = () => ({ ...world.request(), water: true });
+    const first = world.builder.forUpdate(request()).openWater!;
+    expect(fillWater.mock.lastCall![0].pillars).toEqual([pillar]);
+    waterPillars = [{ ...pillar, x: 40 }];
+    const again = world.builder.forUpdate({
+      ...request(),
+      drawn: { parts: {}, openWater: first.key },
+    }).openWater;
+    expect(again?.key).not.toBe(first.key);
+    expect(fillWater.mock.lastCall![0].pillars).toEqual(waterPillars);
   });
 
   // WHY: AR and a phone ask for none. What the page still draws has to go,
