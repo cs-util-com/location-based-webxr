@@ -19,7 +19,7 @@ import {
 import { isBelowSurface } from "../model/below-surface.js";
 import { minMaxOf } from "../utils/min-max.js";
 import { isBuilding, isBuildingPart } from "./building-heights.js";
-import type { EnuFrame, EnuPoint } from "./enu.js";
+import { enuFrameAt, type EnuFrame, type EnuPoint } from "./enu.js";
 import {
   enuPolygons,
   paintedPolygons,
@@ -391,21 +391,64 @@ function rowsOver(
   ];
 }
 
-/** The rows of one polygon of a cemetery, as far as `within` reaches. */
+/** What of `around` can reach into a box. */
+const nearTo = (box: EnuBox, around: Around): Around => ({
+  ways: around.ways.filter((way) => meet(way.box, box)),
+  areas: around.areas.filter(([ring]) => meet(boxOf(ring ?? [], 1), box)),
+  spots: around.spots.filter(({ p }) => meet(boxOf([p], 3), box)),
+});
+
+/**
+ * The rows of one cemetery, as far as the scene's box reaches.
+ *
+ * IN A FRAME OF ITS OWN, from its south-west corner: the scene's begins where
+ * the page was opened, and rows counted from there would stand elsewhere at
+ * every visit.
+ */
+function rowsOfCemetery(
+  feature: OsmFeature,
+  around: Around,
+  { frame: scene, box }: BuildGravesOptions,
+): Stone[] {
+  const polygons = enuPolygons(feature, scene).filter(([ring]) => ring?.length);
+  if (polygons.length === 0) return [];
+  const whole = boxOf(
+    polygons.flatMap(([ring]) => ring!),
+    0,
+  );
+  const own = enuFrameAt(scene.toLatLng({ x: whole.minX, y: whole.minY }));
+  const toOwn = (p: EnuPoint): EnuPoint => own.toEnu(scene.toLatLng(p));
+  const lineToOwn = (line: readonly EnuPoint[]): EnuPoint[] => line.map(toOwn);
+  const within = boxOf(
+    [toOwn({ x: box.minX, y: box.minY }), toOwn({ x: box.maxX, y: box.maxY })],
+    0,
+  );
+  const form = formOf(feature.tags);
+  const seed = stableHash(featureKey(feature));
+  return polygons
+    .filter(([ring]) => meet(boxOf(ring!, 0), box))
+    .flatMap((polygon) => {
+      const near = nearTo(boxOf(polygon[0]!, 1), around);
+      const nearOwn: Around = {
+        ways: near.ways.map((way) => ({ ...way, line: lineToOwn(way.line) })),
+        areas: near.areas.map((area) => area.map(lineToOwn)),
+        spots: near.spots.map(({ p, clearM }) => ({ p: toOwn(p), clearM })),
+      };
+      return stonesIn(polygon.map(lineToOwn), form, seed, nearOwn, within);
+    })
+    .map((stone) => ({ ...stone, ...scene.toEnu(own.toLatLng(stone)) }));
+}
+
+/** The rows of one polygon with what is `near` it, as far as `within` reaches. */
 function stonesIn(
   polygon: readonly (readonly EnuPoint[])[],
   form: StoneForm,
   seed: number,
-  around: Around,
+  near: Around,
   within: EnuBox,
 ): Stone[] {
   const outer = polygon[0] ?? [];
   const box = boxOf(outer, 1);
-  const near: Around = {
-    ways: around.ways.filter((way) => meet(way.box, box)),
-    areas: around.areas.filter(([ring]) => meet(boxOf(ring ?? [], 1), box)),
-    spots: around.spots.filter(({ p }) => meet(boxOf([p], 3), box)),
-  };
   const { free, byPath } = freeGround(polygon, box, near);
   const inside = near.ways.map(({ line }) =>
     line.filter((p) => valueAt(free, p) === FREE || valueAt(byPath, p) === 1),
@@ -451,18 +494,16 @@ export function buildGraves(
   options: BuildGravesOptions,
 ): Graves {
   const { frame, box } = options;
-  const cemeteries = features.filter(
-    (f) => f.type !== "node" && isCemetery(f.tags) && !isBelowSurface(f),
-  );
+  // IN THE ORDER OF THEIR KEYS: where two overlap the first one's stones stay,
+  // and the order of `features` follows how the map was loaded.
+  const cemeteries = features
+    .filter(
+      (f) => f.type !== "node" && isCemetery(f.tags) && !isBelowSurface(f),
+    )
+    .sort((a, b) => (featureKey(a) < featureKey(b) ? -1 : 1));
   if (cemeteries.length === 0) return packed([], options);
   const around = aroundOf(features, frame);
-  const rows = cemeteries.flatMap((feature) => {
-    const form = formOf(feature.tags);
-    const seed = stableHash(featureKey(feature));
-    return enuPolygons(feature, frame)
-      .filter(([ring = []]) => meet(boxOf(ring, 0), box))
-      .flatMap((polygon) => stonesIn(polygon, form, seed, around, box));
-  });
+  const rows = cemeteries.flatMap((f) => rowsOfCemetery(f, around, options));
   const stones = [
     ...(cemeteries.length > 1 ? oneInAPlace(rows) : rows),
     ...mappedGraves(features, frame),
@@ -473,13 +514,32 @@ export function buildGraves(
   );
 }
 
-/** ONE CEMETERY IN ANOTHER, or mapped twice: the first stone in a place stays. */
+/** Two stones nearer than this are in one place, metres. */
+const ONE_PLACE_M = 1.6;
+
+/**
+ * ONE CEMETERY IN ANOTHER, or mapped twice: the first stone in a place stays.
+ * By the distance of two stones, not by squares of ground, which would be
+ * counted from the scene's origin.
+ */
 function oneInAPlace(stones: readonly Stone[]): Stone[] {
-  const taken = new Set<string>();
-  return stones.filter(({ x, y }) => {
-    const place = `${Math.floor(x / 1.6)},${Math.floor(y / 1.6)}`;
-    if (taken.has(place)) return false;
-    taken.add(place);
+  const kept = new Map<string, Stone[]>();
+  const square = (v: number): number => Math.floor(v / ONE_PLACE_M);
+  const around = [-1, 0, 1];
+  return stones.filter((stone) => {
+    const [c, r] = [square(stone.x), square(stone.y)];
+    const taken = around.some((dc) =>
+      around.some((dr) =>
+        kept
+          .get(`${c + dc},${r + dr}`)
+          ?.some(
+            ({ x, y }) => Math.hypot(x - stone.x, y - stone.y) < ONE_PLACE_M,
+          ),
+      ),
+    );
+    if (taken) return false;
+    const key = `${c},${r}`;
+    kept.set(key, [...(kept.get(key) ?? []), stone]);
     return true;
   });
 }

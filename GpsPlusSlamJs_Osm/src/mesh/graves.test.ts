@@ -10,6 +10,7 @@ import {
   wayOf,
 } from "../test-utils/enu-features.js";
 import type { OsmFeature } from "../model/osm-feature.js";
+import { enuFrameAt } from "./enu.js";
 import {
   buildGraves,
   GRAVE_BLOCK_FIELDS,
@@ -111,6 +112,39 @@ describe("buildGraves", () => {
     expect(east).toHaveLength(all.stones.filter(({ x }) => x >= 0).length);
   });
 
+  // Why this test matters: the scene's origin is where the page was opened, and
+  // the map comes in another order there. Whoever opens it one street further
+  // on has to find each stone where it was, with its own look.
+  it("puts the same stones wherever the scene has its origin", () => {
+    const churchyard = rectOf(8, { amenity: "grave_yard" }, [70, 50], 35);
+    const features = [yard({}, 20), churchyard, path];
+    const from = (east: number, north: number, all: typeof features) => {
+      const frame = enuFrameAt(FRAME.toLatLng({ x: east, y: north }));
+      const box = { minX: -1500, minY: -1500, maxX: 1500, maxY: 1500 };
+      const { places, looks } = buildGraves(all, { frame, box });
+      const stones = Array.from({ length: places.length / 4 }, (_, i) => {
+        const [x, , z] = places.subarray(i * 4, i * 4 + 4);
+        const p = FRAME.toEnu(frame.toLatLng({ x: x!, y: -z! }));
+        return { ...p, look: looks.slice(i * 6, i * 6 + 6).join() };
+      });
+      return stones.sort((a, b) => a.look.localeCompare(b.look) || a.x - b.x);
+    };
+    const here = from(0, 0, features);
+    expect(here.length).toBeGreaterThan(400);
+    for (const [east, north] of [
+      [1000.7, 0],
+      [-611.3, 803.9],
+    ] as const) {
+      const there = from(east, north, features.toReversed());
+      expect(there.map(({ look }) => look)).toEqual(
+        here.map(({ look }) => look),
+      );
+      there.forEach(({ x, y }, i) => {
+        expect(Math.hypot(x - here[i]!.x, y - here[i]!.y)).toBeLessThan(0.02);
+      });
+    }
+  });
+
   // Why this test matters: not every culture has the same stones, and a war
   // cemetery is known by stones that are all alike.
   it("chooses the form by what the map names", () => {
@@ -147,10 +181,13 @@ describe("buildGraves", () => {
   it("puts one stone in a place where two cemeteries overlap", () => {
     const twice = { ...yard(), id: 8 };
     const { stones } = graves([yard(), twice, path]);
-    const places = stones.map(
-      ({ x, y }) => `${Math.floor(x / 1.6)},${Math.floor(y / 1.6)}`,
+    expect(stones.length).toBeGreaterThan(400);
+    const nearest = stones.map((a, i) =>
+      Math.min(
+        ...stones.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y)),
+      ),
     );
-    expect(new Set(places).size).toBe(places.length);
+    expect(Math.min(...nearest)).toBeGreaterThanOrEqual(1.6);
   });
 
   // Why this test matters: the page draws the blocks that are near from these

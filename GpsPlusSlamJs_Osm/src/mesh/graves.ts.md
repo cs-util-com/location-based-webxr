@@ -23,13 +23,15 @@ Rows of small gravestones in the mapped cemeteries, which hardly ever name a gra
   square pillar for `buddhist` and `shinto`), all alike in a war cemetery, else an
   upright stone.
 - Every stone comes from the cemetery's key and its place in the rows, so it is the
-  same at every visit and from every side.
-
+  same at every visit and from every side. The rows are counted from the cemetery's
+  own south-west corner, in a frame of its own, never from the scene's origin.
+- Where cemeteries overlap, the stones of the first key stay and others keep 1.6 m
+  from them, in whatever order the map was loaded.
 - The rows are worked out only where `box` is, however far the cemetery reaches.
 - A running track keeps only its band free, not the loop inside it (`paintedPolygons`).
 
 ## Tests
 
-`graves.test.ts`: clear ground, no cemetery, rows along paths, the same every time,
-forms, mapped graves, overlapping cemeteries, blocks, a
+`graves.test.ts`: clear ground, no cemetery, rows along paths, the same every time
+and from every origin, forms, mapped graves, overlapping cemeteries, blocks, a
 cemetery far larger than the box, a running track.
