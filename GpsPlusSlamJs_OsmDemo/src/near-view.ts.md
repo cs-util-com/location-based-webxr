@@ -30,6 +30,7 @@ A shader chunk that three.js renamed throws when the material is compiled.
   and the shadow read it, and without one they turn the detail black. The stones have no
   place in the ambient occlusion pass, which cannot run their shader.
 - Details carry `cosmetic` and cannot be picked. They receive shadows and cast none.
+- The page's layer switches do not reach the details: steps stay with the roads off.
 - Colours are raw bytes like those of the roads they lie on, and take their brightening.
 
 ## Tests

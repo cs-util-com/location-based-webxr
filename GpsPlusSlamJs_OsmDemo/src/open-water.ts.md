@@ -45,6 +45,7 @@ and the answer to whether any of it moves in this picture.
 - The clock steps by 0.1 s at most, so that waves go on where they stopped.
 - One material for the view's life: a program is linked once.
 - Nothing of it casts or receives shadows.
+- The page's layer switches do not reach it: a fountain's jet stays with its layer off.
 
 ## Example
 

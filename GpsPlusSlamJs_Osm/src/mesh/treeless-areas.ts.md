@@ -22,10 +22,12 @@ Internal to the library; reached through `ForestFeatureIndex.treeless()`.
   one in 520 m2, of which half are left out more than 14 m from the outline. Never on
   a path, a building, water, a sports ground, a playground or a square. An island in the
   water is a hole of it and gets trees; what lies underground keeps none away.
-- Areas that overlap plant one tree per place, the first area by key.
+- Areas that overlap plant one tree per place, the first area by key that
+  keeps the place.
 - An area without geometry (a relation can come without it) is passed over.
 
 ## Tests
 
-`treeless-areas.test.ts`: which areas count, density, clear ground, the edge, off by
-default, conifers, the same from every tile.
+`treeless-areas.test.ts`: which areas count, density, clear ground, islands, what lies
+underground, areas that overlap, the edge, off by default, conifers, the same from every
+tile, the loop of a running track.

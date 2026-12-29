@@ -45,5 +45,5 @@ Internal to the library: `buildCity` builds them with `roads: { pavements: true 
 ## Tests
 
 `pavements.test.ts`: the band on both sides and its width, town against country,
-the sidewalk tags, the footpath beside, mapped grass, motorways and bridges, the
-faces, the drape and the lift, the points on rises, and the city's option.
+the sidewalk tags, the footpath beside, a footpath with a mistyped width, mapped grass,
+the loop of a running track, motorways and bridges, the faces, the drape and the lift, the points on rises, and the city's option.

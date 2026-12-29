@@ -145,9 +145,10 @@ describe("the pillars of a bridge", () => {
           [-150, 0],
           [150, 0],
         ]);
+        // 2 m BESIDE a pillar's place, so that it has to step aside for it.
         const street = moved({ highway: "residential" }, [
-          [15, -80],
-          [15, 80],
+          [17, -80],
+          [17, 80],
         ]);
         // UNDER ONE EDGE of the deck only.
         const house = moved({ building: "yes" }, [
@@ -162,7 +163,7 @@ describe("the pillars of a bridge", () => {
         );
         expect(pillars).toHaveLength(10);
         for (const { x } of pillars) {
-          expect(Math.abs(x - dx - 15)).toBeGreaterThan(3);
+          expect(Math.abs(x - dx - 17)).toBeGreaterThan(3);
           expect(Math.abs(x - dx + 15)).toBeGreaterThan(5);
         }
       }),

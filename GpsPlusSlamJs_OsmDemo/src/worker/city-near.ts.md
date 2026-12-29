@@ -12,8 +12,8 @@ Builds the city's details near the camera over all its map cells, for `near-view
 
 ## Invariants & assumptions
 
-- All cells at once: one mesh is one draw. `city-builder.ts` builds it with the first
-  cell and again with the last one, and reports an error as `nearFailed`.
+- All cells at once: one mesh is one draw. `city-builder.ts` builds it once every
+  cell is there or given up, and reports an error as `nearFailed`.
 
 ## Tests
 
