@@ -34,7 +34,7 @@ Inside `mesh/` only.
    (`footing` "deck"): it would hang out under the deck.
 3. **A wall by its outline** (`wallArea`) is
    - a `city_wall` (or `historic=citywalls`), or a `wall` or `hedge` with
-     `area=yes` or a `building` tag, above ground;
+     `area=yes` or a `building` tag other than `no`, above ground;
    - long and thin: less than 0.2 of the circle with the same outline (14 times as
      long as wide), and at most 6 m wide on average;
    - without a pitched `roof:shape`.

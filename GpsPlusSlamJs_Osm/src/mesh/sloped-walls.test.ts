@@ -177,6 +177,13 @@ describe("a wall mapped by its outline", () => {
       STRIP,
       true,
     ],
+    // `building=no` says that it is none, so this is the line round a yard.
+    [
+      "a closed wall that is no building",
+      { barrier: "wall", building: "no" },
+      STRIP,
+      false,
+    ],
     ["a hedge as an area", { barrier: "hedge", area: "yes" }, STRIP, true],
     // The line round a narrow yard: filled, one could not walk in it.
     ["a closed wall", { barrier: "wall" }, STRIP, false],
@@ -213,6 +220,9 @@ describe("a wall mapped by its outline", () => {
       buildBarriers(features, { frame })[0]!.mesh.triangleCount;
     expect(triangles([wall])).toBe(2 * 5 + 3);
     expect(triangles([wall, gate])).toBeGreaterThan(20);
+    // Not a building either: one of those was never drawn with an opening.
+    const noBuilding = { ...wall, tags: { ...CITY_WALL, building: "no" } };
+    expect(triangles([noBuilding, gate])).toBe(triangles([wall, gate]));
   });
 
   it.each([

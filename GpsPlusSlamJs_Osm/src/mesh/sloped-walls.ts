@@ -16,6 +16,7 @@ import type { OsmFeature } from "../model/osm-feature.js";
 import { isAreaWay, toGeometry } from "../model/osm-geometry.js";
 import { barrierFootprints } from "./barrier-shape.js";
 import { barrierKind, isSolidBarrier } from "./barriers.js";
+import { isBuilding } from "./building-heights.js";
 import { ringToEnu, signedArea2, type EnuFrame, type EnuPoint } from "./enu.js";
 import type { MeshBuilder } from "./mesh-data.js";
 import { dropClosingPoint, triangulate } from "./triangulate.js";
@@ -182,7 +183,7 @@ function mayBeWallArea(feature: OsmFeature): boolean {
   const isArea =
     kind === "city_wall" ||
     ((kind === "wall" || kind === "hedge") &&
-      (tags["area"] === "yes" || tags["building"] !== undefined));
+      (tags["area"] === "yes" || isBuilding(feature)));
   return (
     isArea &&
     isSolidBarrier(feature) &&

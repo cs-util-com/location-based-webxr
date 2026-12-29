@@ -35,6 +35,7 @@ import {
   resolveBarrier,
 } from "./barriers.js";
 import { segmentsOf } from "./bridge-surfaces.js";
+import { isBuilding } from "./building-heights.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import type { VertexRange } from "./extrude.js";
 import { fountainBasin } from "./fountain-basin.js";
@@ -225,9 +226,9 @@ function filledWall(
   // A GATE opens the outline, which alone can show the opening. A building was
   // never drawn with one. THE POINTS, not how many: a gate can take as many
   // corners as its two sides add.
-  const isBuilding = feature.tags["building"] !== undefined;
+  const isHouse = isBuilding(feature);
   const isOpened =
-    !isBuilding &&
+    !isHouse &&
     JSON.stringify(lines) !==
       JSON.stringify(barrierCentrelines(feature, NO_GATES));
   if (isOpened) return undefined;
@@ -243,7 +244,7 @@ function filledWall(
     );
   }
   const mesh = builder.build(forcedEars);
-  if (!isBuilding || mesh.triangleCount === 0) return { mesh };
+  if (!isHouse || mesh.triangleCount === 0) return { mesh };
   return { mesh, place: { footprint: areas[0]![0]!, topM: topOfMesh(mesh) } };
 }
 
