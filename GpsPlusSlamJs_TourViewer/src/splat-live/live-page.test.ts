@@ -416,11 +416,21 @@ describe("exporting the splat alone", () => {
   it("closes at Escape, and at no other key", async () => {
     const p = await choosing();
     const press = (key: string) =>
-      document.dispatchEvent(new KeyboardEvent("keydown", { key }));
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true }),
+      );
+    // The view goes home at Escape: not while it closes something.
+    const beyond = vi.fn();
+    window.addEventListener("keydown", beyond);
     press("a");
     expect(p.control().main).toMatch(/^SPZ/);
+    expect(beyond).toHaveBeenCalledTimes(1);
     press("Escape");
     expect(p.control()).toEqual(OVER);
+    expect(beyond).toHaveBeenCalledTimes(1);
+    press("Escape");
+    expect(beyond).toHaveBeenCalledTimes(2);
+    window.removeEventListener("keydown", beyond);
   });
 
   // Why this test matters: the choice opens under the finger that asked for

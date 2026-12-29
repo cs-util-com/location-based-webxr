@@ -131,7 +131,9 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
 
   let start: PathPose | null = null;
   function home(): void {
-    if (start !== null) store.dispatch(V.movedFreely({ view: start }));
+    if (start === null) return;
+    store.dispatch(V.wayChosen({ way: "glide", pivotM: PHOTO_AT_M }));
+    store.dispatch(V.movedFreely({ view: start }));
   }
 
   function wake(): void {
@@ -153,6 +155,7 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
       drawn === null || place === null
         ? null
         : { view: drawn, half: stage.halfView(), place },
+    turnAtTap: true,
     onChange: wake,
   });
 

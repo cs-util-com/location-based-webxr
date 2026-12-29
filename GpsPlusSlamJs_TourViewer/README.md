@@ -364,7 +364,8 @@ looking at and saving a splat all work on a phone and on a computer.
 
 One 3D view from the first moment, linked from nothing: it opens on the
 recording's first photo, then shows the start splats, then the splat as it gets
-sharper, and one can look round in it all the time. It is one run of 15,000 steps
+sharper, and one can look round in it all the time; after a double tap on a thing one finger
+turns round it. It is one run of 15,000 steps
 that ends by itself. "Pause" holds it as long as one likes, then "Continue" goes on
 and "Good enough" ends it for good after 300 more steps. At the end there is "Save"
 (the trainer page's package, with a smaller splat file). A run that had to stop early still saves

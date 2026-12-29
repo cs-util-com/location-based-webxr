@@ -278,7 +278,11 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   });
   // The same way back for whoever has no pointer.
   const onKey = (e: KeyboardEvent): void => {
-    if (e.key === "Escape") store.dispatch(A.exportClosed());
+    if (e.key !== "Escape") return;
+    if (store.getState().export.status !== "choosing") return;
+    // The view would go home at it too.
+    e.stopPropagation();
+    store.dispatch(A.exportClosed());
   };
   document.addEventListener("keydown", onKey);
   // Whoever comes back must read that the page has to stay open.
