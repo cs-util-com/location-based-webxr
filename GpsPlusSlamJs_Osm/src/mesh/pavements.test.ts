@@ -136,9 +136,11 @@ describe("buildPavements", () => {
       [-100, 7],
       [100, 7],
     ]);
-    expect(
-      paved([street(), path, ...blocks], [30, 7.8], [30, 11.8], [30, 12.2]),
-    ).toEqual([true, true, false]);
+    // As a footpath without a width: 2 m, its far edge at 8 m.
+    expect(paved([street(), path, ...blocks], [30, 7.8], [30, 8.2])).toEqual([
+      true,
+      false,
+    ]);
   });
 
   // Why this test matters: a strip of grass between a street and its houses

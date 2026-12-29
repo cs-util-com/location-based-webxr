@@ -47,9 +47,6 @@ export const PAVEMENT_WIDTH_M = 3;
 /** A footpath farther from the carriageway than this is another path, metres. */
 const GAP_LIMIT_M = 7;
 
-/** No footpath beside a street is taken for wider, whatever is mapped, metres. */
-const WIDEST_PATH_M = 10;
-
 /** The streets that have a pavement in a town. */
 const STREETS: ReadonlySet<string> = new Set([
   "primary",
@@ -272,7 +269,7 @@ function indexed(
   const kept = new BoxIndex<Rings>(64);
   const addPath = (feature: OsmFeature & { type: "way" }): void => {
     const line = feature.geometry.map((p) => frame.toEnu(p));
-    const halfM = Math.min(roadWidthM(feature.tags), WIDEST_PATH_M) / 2;
+    const halfM = roadWidthM(feature.tags) / 2;
     for (let i = 1; i < line.length; i += 1) {
       const segment = [line[i - 1]!, line[i]!] as const;
       paths.add(segment, GAP_LIMIT_M + 12, { line: segment, halfM });

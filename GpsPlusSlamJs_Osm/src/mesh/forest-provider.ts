@@ -27,6 +27,7 @@ import type { Bbox } from "../spatial/clip.js";
 import {
   createForestFeatureIndex,
   type ForestFeatureIndex,
+  type TreelessNearby,
 } from "./forest-feature-index.js";
 import {
   buildForestTile,
@@ -86,6 +87,12 @@ export type ForestTileReply =
       readonly generationMs: number;
       /** The cache's bytes after this reply. */
       readonly cacheBytes: number;
+      /**
+       * It plants trees in a park or cemetery that reaches into a fetch cell
+       * not loaded yet, whose mapped trees can still take them away: ask
+       * again after new data.
+       */
+      readonly provisional: boolean;
     }
   | { readonly status: "not-ready"; readonly missingCells: readonly string[] }
   | { readonly status: "outside-window" };
@@ -181,12 +188,33 @@ export function createForestProvider(
       else generations.set(cell, generation);
     }
     const heights = world.heights();
-    const cacheKey = forestTileCacheKey(key, tileOptions, generations);
     // CHECKED BEFORE THE CACHE: a tile cached under an earlier window is
     // refused once the window moved off it, as a fresh build would be.
     if (window === undefined || forestTileOutsideWindow(key, window)) {
       return { status: "outside-window" };
     }
+    const treeless = treelessNear(key);
+    const provisional = treeless.some(({ cells: over }) =>
+      over.some((cell) => world.generationOf(cell) === undefined),
+    );
+    const ok = (
+      tile: ForestTile,
+      source: "built" | "cached" | "reheighted",
+      generationMs: number,
+    ): ForestTileReply => ({
+      status: "ok",
+      tile: { ...tile, words: tile.words.slice() },
+      source,
+      generationMs,
+      cacheBytes: held,
+      provisional,
+    });
+    const cacheKey = forestTileCacheKey(
+      key,
+      tileOptions,
+      generations,
+      treeless.map((area) => area.key),
+    );
     const hit = missingCells.length === 0 ? cache.get(cacheKey) : undefined;
     if (hit !== undefined) {
       cache.delete(cacheKey);
@@ -217,18 +245,13 @@ export function createForestProvider(
     return ok(result.tile, "built", now() - start);
   }
 
-  function ok(
-    tile: ForestTile,
-    source: "built" | "cached" | "reheighted",
-    generationMs: number,
-  ): ForestTileReply {
-    return {
-      status: "ok",
-      tile: { ...tile, words: tile.words.slice() },
-      source,
-      generationMs,
-      cacheBytes: held,
-    };
+  /** The areas without trees in which this provider plants some in a tile. */
+  function treelessNear(key: string): readonly TreelessNearby[] {
+    const { parkTrees, cemeteryTrees } = tileOptions;
+    if (parkTrees !== true && cemeteryTrees !== true) return [];
+    return featureIndex()
+      .treelessNear(key)
+      .filter(({ kind }) => (kind === "park" ? parkTrees : cemeteryTrees));
   }
 
   function store(cacheKey: string, entry: Entry, old: Entry | undefined): void {

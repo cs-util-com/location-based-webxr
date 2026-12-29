@@ -101,9 +101,13 @@ const CHOICES: readonly ShadowChoice[] = [
   "high",
 ];
 
+/** What a link without the key opens with: the device class's own tier. */
+const DEFAULT_SHADOWS: ShadowChoice = "auto";
+
 /**
  * `?cityShadows=`: a tier, `auto`, or `1` / `on` / `true` for `auto`;
- * absent, `off`; unknown, `off` with one warning (as `resolveLookChoice`).
+ * absent, `auto`; unknown, the same with one warning (as
+ * `resolveLookChoice`).
  */
 export function parseCityShadows(
   search: string,
@@ -111,15 +115,15 @@ export function parseCityShadows(
   warn: (message: string) => void = console.warn,
 ): ShadowChoice {
   const raw = new URLSearchParams(search).get("cityShadows");
-  if (raw === null) return "off";
+  if (raw === null) return DEFAULT_SHADOWS;
   const v = raw.trim().toLowerCase();
   if (v === "1" || v === "on" || v === "true") return "auto";
   const known = CHOICES.find((c) => c === v);
   if (known !== undefined) return known;
   warn(
-    `cityShadows=${raw} is not off, auto, low, phone or high; shadows stay off`,
+    `cityShadows=${raw} is not off, auto, low, phone or high; it opens ${DEFAULT_SHADOWS}`,
   );
-  return "off";
+  return DEFAULT_SHADOWS;
 }
 
 /**

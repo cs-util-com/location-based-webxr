@@ -129,6 +129,24 @@ describe("roadWidthM — the lanes-derived model", () => {
     );
   });
 
+  // Why this test matters: everything that asks how wide a road is asks here:
+  // its mesh, the trees and graves beside it, bridges, pavements and steps. A
+  // slip of the keyboard must not reach any of them, and a real square must.
+  it("takes a width no such road can have for none at all", () => {
+    const wide = (highway: string, width: string) =>
+      roadWidthM({ highway, width });
+    expect(wide("footway", "3000")).toBe(2);
+    expect(wide("cycleway", "31")).toBe(3);
+    expect(wide("residential", "650")).toBe(6);
+    expect(roadWidthM({ highway: "primary", width: "900", lanes: "4" })).toBe(
+      12,
+    );
+    expect(wide("steps", "65")).toBe(65);
+    expect(wide("pedestrian", "34")).toBe(34);
+    expect(wide("path", "20")).toBe(20);
+    expect(wide("tertiary", "27.4")).toBe(27.4);
+  });
+
   it("derives width from the LANES tag, which is the whole finding", () => {
     // A flat per-class table cannot tell a two-lane primary from a six-lane one,
     // and those are exactly the roads a user looks at and says "that's wrong".

@@ -5,6 +5,7 @@
  * @see fountain-jets.ts.md
  */
 
+import { isBelowSurface } from "../model/below-surface.js";
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { featureKey } from "../model/osm-feature.js";
 import { containsPoint } from "../spatial/point-in-ring.js";
@@ -24,6 +25,12 @@ export interface FountainJet {
   readonly baseM: number;
   /** How far it rises over that. */
   readonly heightM: number;
+  /**
+   * When to draw it. `with-models`: it rises from the model of a fountain mapped
+   * as a point. `without-models`: it stands in for that one, from the basin
+   * round the point, where a page hides the models.
+   */
+  readonly shown: "always" | "with-models" | "without-models";
 }
 
 export interface FountainJetOptions {
@@ -67,7 +74,7 @@ const lengthOf = (ring: readonly EnuPoint[]): number =>
     return sum + Math.hypot(q.x - p.x, q.y - p.y);
   }, 0);
 
-/** The jets of all fountains among `features`, each at most one. */
+/** The jets of all fountains among `features`, each at most one at a time. */
 export function fountainJets(
   features: Iterable<OsmFeature>,
   { frame, groundHeightM }: FountainJetOptions,
@@ -83,16 +90,17 @@ export function fountainJets(
       ...frame.toEnu(feature.position),
       baseM: groundHeightM(feature.position) + topM,
       heightM: MODEL_JET_M * scale,
+      shown: "with-models" as const,
     };
   });
   const basins = fountains.flatMap((feature) => {
-    if (!isFountainArea(feature)) return [];
+    if (!isFountainArea(feature) || isBelowSurface(feature)) return [];
     const { heightM } = resolveBarrier(feature.tags);
     return enuPolygons(feature, frame).flatMap((polygon) => {
       const ring = polygon[0]!;
       const middle = middleOf(ring);
       if (middle === undefined || !polygonHolds(polygon, middle)) return [];
-      if (points.some((point) => containsPoint(ring, point))) return [];
+      const isStandIn = points.some((point) => containsPoint(ring, point));
       const radiusM = (2 * polygonAreaM2(polygon)) / lengthOf(ring);
       return {
         ...middle,
@@ -100,6 +108,7 @@ export function fountainJets(
           groundHeightM(frame.toLatLng(p)),
         ),
         heightM: Math.min(HIGH_M, LOW_M + PER_RADIUS * radiusM),
+        shown: isStandIn ? ("without-models" as const) : ("always" as const),
       };
     });
   });
