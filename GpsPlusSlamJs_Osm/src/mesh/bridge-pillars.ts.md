@@ -27,11 +27,13 @@ No error modes. Without heights there are no bridges and so no pillars.
   deck of 60 m would be a comb.
 - **Never on** a road, a path or a track at least 2 m under the deck, in a house or
   on a lower bridge: it steps aside by up to 12 m along the bridge, the shortest
-  way first, or is left out. Asked at its four corners, the middles of its four sides
-  and its own middle, with 0.5 m left free of a way. In 22 map cells of 22 cities, on real heights, 44
-  of about 6,050 pillars stood in a house when only the middle and the two sides were
-  asked, and 1 does now. 32 went, about 190 stepped aside, mostly by 4 m, and 45 more
-  found a place, for a way beside a pillar had kept 0.6 m too much free.
+  way first, or is left out. Tested with its whole foot, exactly: 0.5 m stay free
+  between it and the edge of a way, and no wall of a house meets it. Places in the foot
+  that are asked one by one miss a street along a wide deck, a house's corner and a
+  narrow house. In 40 map cells of 40 cities, on real heights, none of 9,246 pillars
+  stands in a house or on a way. With the middle and two sides asked, 66 of 9,135 stood
+  in a house; with corners, front and back, 2 of 9,247 on a way; with nothing asked,
+  1,257 and 3,127 of 11,821. The time per cell is the same.
 - **The ways of one bridge share their rows.** A pillar moves to the nearest one
   that stands under a way within 40 m beside it. Where that is so close that they
   would touch, as under a roadway and its footpath, one is enough. The ways are
@@ -74,5 +76,6 @@ structure, ground that is not known, a street, a track and a lower bridge in the
 at all, two roadways in one row, and the order of the features. A property: every pillar
 lies on its deck, and a deck cut into any pieces has the pillars of the uncut one. Another: wherever the
 place lies, they step aside from a street and from a house under one edge. A house at their
-front or back only, and the corner of one in their side. A pier where
+front or back only, the corner of one in their side, and a narrow one or a street between
+the corners under a wide deck. A pier where
 the deck has two nodes on one spot keeps its pillar.

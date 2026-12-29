@@ -209,6 +209,45 @@ describe("the pillars of a bridge", () => {
     for (const { x } of pillars) expect(Math.abs(x + 15)).toBeGreaterThan(0.85);
   });
 
+  // Why this test matters: a pillar under a wide deck is as wide as a house. A
+  // street along the bridge passed between the places that were asked for, and
+  // a whole row of pillars stood on it.
+  it("stand on no street that passes under a wide deck beside its middle", () => {
+    const wide = bridge({ width: "30" });
+    const [across] = pillarsOf([wide]).map((pillar) => pillar.across);
+    expect(across).toBeCloseTo(15, 1);
+    for (const y of [-6, -3.75, -1, 2, 3.75, 5.5]) {
+      const street = way({ highway: "residential" }, [
+        [-148, y],
+        [148, y],
+      ]);
+      expect(pillarsOf([wide, street]), `the street at ${y}`).toEqual([]);
+    }
+    // OUTSIDE IT there is room: half the pillar, half the street, 0.5 m.
+    const beside = (y: number) =>
+      way({ highway: "residential" }, [
+        [-148, y],
+        [148, y],
+      ]);
+    expect(pillarsOf([wide, beside(11.1)])).toHaveLength(10);
+    expect(pillarsOf([wide, beside(10.9)])).toEqual([]);
+  });
+
+  // Why this test matters: a house 2 m wide under a wide deck stood between the
+  // corners and the middle of a pillar.
+  it("step aside from a narrow house under a wide deck", () => {
+    const shed = way({ building: "yes" }, [
+      [-17, 3],
+      [-13, 3],
+      [-13, 5],
+      [-17, 5],
+      [-17, 3],
+    ]);
+    const pillars = pillarsOf([bridge({ width: "30" }), shed]);
+    expect(pillars).toHaveLength(10);
+    for (const { x } of pillars) expect(Math.abs(x + 15)).toBeGreaterThan(2.6);
+  });
+
   it("are left out where a street or a house takes all the room", () => {
     const along = way({ highway: "primary" }, [
       [-148, 0],
