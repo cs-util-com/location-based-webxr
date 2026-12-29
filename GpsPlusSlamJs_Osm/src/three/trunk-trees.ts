@@ -18,9 +18,11 @@
  * the camera pans this runs about every frame.
  *
  * THE SAME MECHANICS AS THE STREET FURNITURE (`street-furniture.ts`): the
- * sort runs in `onBeforeRender` with the camera taken in the mesh's own
- * frame (a consumer may move the city under a parent), and `frustumCulled`
- * is off because `count` changes under three.
+ * sort takes the camera in the mesh's own frame (a consumer may move the
+ * city under a parent), and `frustumCulled` is off because `count` changes
+ * under three. It belongs before the render (`before-render.ts`): three has
+ * uploaded the buffers when it calls the mesh's `onBeforeRender`, so a sort
+ * that is left to that hook shows a frame late.
  *
  * @see trunk-trees.ts.md
  */
@@ -278,8 +280,7 @@ function lodMesh(
     treeLevel: level,
   };
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
-    camera.getWorldPosition(cameraWorld);
-    repackTreeLod(mesh, mesh.worldToLocal(cameraWorld));
+    repackTreeLodForCamera(mesh, camera);
   };
   return mesh;
 }
@@ -415,6 +416,16 @@ export function repackTreeLod(
   last.z = eye.z;
   sortForm(form, eye);
   return true;
+}
+
+/** `repackTreeLod` for the camera, taken in the mesh's own frame. */
+export function repackTreeLodForCamera(
+  mesh: THREE.InstancedMesh,
+  camera: THREE.Camera,
+): boolean {
+  if (!lodStates.has(mesh)) return false;
+  camera.getWorldPosition(cameraWorld);
+  return repackTreeLod(mesh, mesh.worldToLocal(cameraWorld));
 }
 
 /**

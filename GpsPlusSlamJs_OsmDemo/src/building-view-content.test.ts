@@ -155,6 +155,17 @@ describe("BuildingView routes AR content through the content root", () => {
   });
 });
 
+describe("trees and lamps in the first frame after a rebuild", () => {
+  // Why: a rebuild asks for one frame, and a view at rest draws no second.
+  // Without this call that frame shows no trunk trees until the camera
+  // moves. The sort itself is tested in the Osm package (`before-render`).
+  it("sorts them before every render of the scene", () => {
+    expect(SOURCE).toMatch(/\n    repackBeforeRender\(this\.scene\);\n/);
+    // The scene has one such hook: a second user would switch the sort off.
+    expect(SOURCE).not.toMatch(/scene\.onBeforeRender/);
+  });
+});
+
 describe("the clouds' shadows (`?cloudshadow`)", () => {
   // WHY: the rig is tested with a fake sky; these lines sit in a class that
   // needs a WebGL context. Without them AR would dim a room by a city's

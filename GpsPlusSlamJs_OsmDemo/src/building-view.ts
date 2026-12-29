@@ -60,6 +60,7 @@ import {
 import {
   FOREST_DETAIL_M,
   FOREST_NEAR_M,
+  repackBeforeRender,
   WOODS_GOVERNOR,
   type ForestCrownSet,
 } from "osm-h3/three";
@@ -1053,6 +1054,10 @@ export class BuildingView {
     );
     this.camera.position.set(140, 110, 140);
     this.camera.lookAt(0, 10, 0);
+    // Trees and lamps are sorted before each render of this scene, whoever
+    // asks for it (the globe draws it too): a later sort would show only in a
+    // next frame, and a view at rest draws none.
+    repackBeforeRender(this.scene);
     this.ao = createAmbientOcclusion({
       renderer: this.renderer,
       scene: this.scene,

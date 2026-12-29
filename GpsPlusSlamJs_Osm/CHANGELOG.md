@@ -18,6 +18,10 @@
 
 ### Added
 
+- **`repackBeforeRender(scene)`** and `repackInstancesFor(root, camera)`
+  (`three`): sort the trunk-form trees and the street furniture before three
+  uploads their buffers. Without it a rebuild shows in the second frame, and a
+  page that draws on demand can rest on a picture without trees or lamps.
 - **What is lit at night** (`mesh`): `streetGlow(tags)` says how strongly a road
   glows by its class, `buildStreetLights` gives points of light at the mapped
   lamps and at regular steps along lit roads without any, and
