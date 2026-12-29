@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { madeSkeleton } from "../../test-support/made-skeleton";
 import { LIMBS, POINTS } from "../../theater/skeleton";
-import type { Effects } from "./skeleton-slice";
+import type { Effects, Selected } from "./skeleton-slice";
 import { nameOf, panelOf } from "./skeleton-words";
 
 const effects = (swings: boolean, front: boolean): Effects =>
@@ -45,10 +45,24 @@ describe("the settings of a limb", () => {
     expect(panel?.choices).toEqual([]);
   });
 
+  it("ask what a hand holds at the hand and at the whole arm only", () => {
+    const asked = (selected: Selected) =>
+      panelOf(selected, madeSkeleton(), effects(true, true))!.choices.map(
+        (c) => c.setting,
+      );
+    const all = ["holds", "swings", "front"];
+    expect(asked({ is: "limb", name: "armL" })).toEqual(all);
+    // No more than two at a point: three cover the figure on a phone.
+    expect(asked({ is: "point", name: "handR" })).toEqual(["holds", "swings"]);
+    expect(asked({ is: "point", name: "tipR" })).toEqual(["holds"]);
+    expect(asked({ is: "point", name: "elbowR" })).toEqual(["swings", "front"]);
+    expect(asked({ is: "limb", name: "legL" })).toEqual(["swings", "front"]);
+  });
+
   it("say what is set", () => {
     const arm = { is: "limb", name: "armR" } as const;
     const panel = panelOf(arm, madeSkeleton(), effects(true, true))!;
-    const [walk] = panel.choices;
+    const walk = panel.choices.find((c) => c.setting === "swings");
     expect(walk?.options.map((o) => o.isChosen)).toEqual([true, false]);
   });
 });

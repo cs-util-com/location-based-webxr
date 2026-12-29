@@ -18,6 +18,12 @@ the globe is wanted or a link will want it for certain.
   once per page; its credit joins `credits` with the switch; with `savesData`,
   the browser's data saver, at half size), and the clouds' look before
   (`cloudsBefore`, `clouds3d=before`, to compare).
+- `surroundings` ([`city-surroundings.ts`](./city-surroundings.ts.md)), on a page
+  that tries them: its layer goes into the globe's haze, its patch onto every
+  tile after the hole's, and it gets the ground's gain and the matrix from the
+  globe's world each frame.
+- `nightBase` ([`night-base.ts`](./night-base.ts.md)), on a page that tries it: its
+  tone curve goes onto every tile, as onto the city.
 - `WorldGlobe`: `frame(distanceM, shown, level)` (`WorldLevel`: without heights,
   with the land, with the city), `loaded()` (the globe's coarsest pictures cover
   the view; the terrain under the place is there and at rest; it is drawn

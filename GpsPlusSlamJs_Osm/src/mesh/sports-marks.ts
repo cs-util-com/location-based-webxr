@@ -34,6 +34,12 @@ const PIECE_M = 4;
 /** A ground fills at least this much of its rectangle, or it is none. */
 const MIN_FILL = 0.88;
 
+/**
+ * Edges whose fill differs by less than this share fit equally well, and the
+ * first one counts: the last digits of a ring follow the scene's origin.
+ */
+const SAME_FILL = 1e-6;
+
 /** White, and the grey of posts and nets. */
 const POST_RGB: Rgb = 0xe8e8e4;
 const NET_RGB: Rgb = 0x3d4a4a;
@@ -77,7 +83,7 @@ export function fitRect(ring: readonly EnuPoint[]): FittedRect | undefined {
     }
     const [along, across] = [s1 - s0, t1 - t0];
     const fill = area / (along * across);
-    if (!(fill > (best?.fill ?? 0))) return;
+    if (!(fill > (best?.fill ?? 0) * (1 + SAME_FILL))) return;
     const [s, t] = [(s0 + s1) / 2, (t0 + t1) / 2];
     const centre = { x: u.x * s - u.y * t, y: u.y * s + u.x * t };
     best =

@@ -72,6 +72,7 @@ export function transferablesOf(
   const { mesh, graves } = near ?? {};
   return [
     ...partBuffers(parts),
+    ...parts.map((part) => part.streetLights?.buffer),
     ...(water === undefined
       ? []
       : [
@@ -114,4 +115,5 @@ const partBuffers = (parts: readonly CityPart[]) =>
       // so moved like the geometry; copying four of them would be the
       // time-of-day build's whole extra cost on this boundary.
       ...(chunk.lookColours ?? []).map((codes) => codes.buffer),
+      chunk.glow?.buffer,
     ]);

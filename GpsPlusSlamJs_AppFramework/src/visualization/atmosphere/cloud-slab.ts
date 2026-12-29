@@ -119,6 +119,19 @@ export const CLOUD_SLAB = {
    * tests).
    */
   defaultSteps: 8 satisfies CloudSlabSteps,
+  /**
+   * A flat ray gets more steps, one per this much ground (m), up to
+   * `flatStepsFactor` times as many: near the horizon 8 steps are kilometres
+   * apart and draw a far cloud's edge as flat tongues. From the street only the
+   * lowest 10 degrees of the sky take more than 8.
+   */
+  flatStepM: 300,
+  flatStepsFactor: 2,
+  /**
+   * Where in its step a node sits, the same in every pixel. Of 0.3 to 0.7 the
+   * nearest to the reference march over views from below, inside and above.
+   */
+  nodeShift: 0.3,
 } as const;
 
 /**
@@ -265,22 +278,45 @@ function assertUnitInterval(value: number, what: string): void {
 }
 
 /**
+ * How many steps a ray takes over `lengthM` in the slab, `horizontal` its
+ * direction's horizontal part: `steps`, and for a flat ray one per
+ * `CLOUD_SLAB.flatStepM` of ground, at most `flatStepsFactor` times `steps`. A
+ * real number, so nothing jumps where it grows. GLSL twin: `count`.
+ */
+export function cloudSlabStepCount(
+  steps: number,
+  lengthM: number,
+  horizontal: number
+): number {
+  const { flatStepM, flatStepsFactor } = CLOUD_SLAB;
+  return Math.min(
+    Math.max((lengthM * horizontal) / flatStepM, steps),
+    flatStepsFactor * steps
+  );
+}
+
+/**
  * The march's NODES over an interval of length `lengthM`, as offsets from its
  * entry: the entry, then one node `jitter` of the way through each of the
  * `steps` steps (in the spacing's measure), then the exit, so N + 2 nodes and N
  * + 1 segments that tile the interval exactly. The thickness is read at the
- * nodes and taken as linear between them. The shader jitters the nodes per
- * pixel: a fixed placement drew the far deck as terraced bands at level rays,
- * where one step spans kilometres of ground.
+ * nodes and taken as linear between them. A flat ray has more
+ * (`cloudSlabStepCount`): `count` steps, a real number, so that a node that
+ * joins comes in at the exit. The shader puts every node at
+ * `CLOUD_SLAB.nodeShift` of its step: a shift that differs from pixel to pixel
+ * drew the edges of far clouds as a comb. Another `jitter` here measures how
+ * much a result depends on the placement.
  *
- * @throws RangeError for a step count the shader is not built for, a
- *   negative or non-finite length, or a jitter or share outside [0, 1].
+ * @throws RangeError for a step count the shader is not built for, a count
+ *   outside `steps` to `flatStepsFactor` times it, a negative or non-finite
+ *   length, or a jitter or share outside [0, 1].
  */
 export function cloudSlabNodes(
   steps: number,
   lengthM: number,
-  jitter = 0.5,
-  uniformShare = 0
+  jitter: number = CLOUD_SLAB.nodeShift,
+  uniformShare = 0,
+  count = steps
 ): number[] {
   assertUnitInterval(jitter, 'slab step jitter');
   assertUnitInterval(uniformShare, 'slab uniform share');
@@ -289,14 +325,21 @@ export function cloudSlabNodes(
       `slab steps must be one of ${CLOUD_SLAB_STEPS.join(', ')}, got ${steps}`
     );
   }
+  if (!(count >= steps && count <= CLOUD_SLAB.flatStepsFactor * steps)) {
+    throw new RangeError(
+      `slab step count must be ${steps} to ${CLOUD_SLAB.flatStepsFactor * steps}, got ${count}`
+    );
+  }
   if (!(Number.isFinite(lengthM) && lengthM >= 0)) {
     throw new RangeError(
       `slab march length must be finite and ≥ 0, got ${lengthM}`
     );
   }
   const nodes = [0];
-  for (let i = 0; i < steps; i++) {
-    nodes.push(spacing((i + jitter) / steps, uniformShare) * lengthM);
+  // As many as the shader has, for every `jitter`.
+  for (let i = 0; i + CLOUD_SLAB.nodeShift < count; i++) {
+    const u = Math.min((i + jitter) / count, 1);
+    nodes.push(spacing(u, uniformShare) * lengthM);
   }
   nodes.push(lengthM);
   return nodes;
@@ -508,7 +551,7 @@ export interface CloudSlabMarchInput {
   readonly thresholdAt?: (xM: number, zM: number) => number;
   /** Radians per pixel (for the level of detail); 0 ignores the footprint. */
   readonly pixelAngle?: number;
-  /** Where in each step the noise is sampled, [0, 1]; 0.5 (the middle) by default. */
+  /** Where in each step the noise is sampled, [0, 1]; `CLOUD_SLAB.nodeShift`, the shader's, by default. */
   readonly jitter?: number;
   /** Omitted: only the opacity is marched. */
   readonly light?: CloudSlabLight;
@@ -528,7 +571,7 @@ export interface CloudSlabMarchResult {
   opacity: number;
   /** Premultiplied radiance (zero without `light`). */
   colour: [number, number, number];
-  /** Segments actually marched, at most steps + 1 (fewer after an early exit). */
+  /** Segments actually marched, at most the step count + 1 (fewer after an early exit). */
   stepsTaken: number;
 }
 
@@ -706,8 +749,9 @@ export function cloudSlabMarch(
   const { baseM, topM, heightScaleM } = CLOUD_SLAB;
   const lengthM = interval.outM - interval.inM;
   const share = cloudSlabUniformShare(camera[1]);
-  const nodes = cloudSlabNodes(steps, lengthM, input.jitter, share);
   const horizontal = Math.hypot(dir[0], dir[2]);
+  const count = cloudSlabStepCount(steps, lengthM, horizontal);
+  const nodes = cloudSlabNodes(steps, lengthM, input.jitter, share, count);
   const pixelAngle = input.pixelAngle ?? 0;
   const deck = topM - baseM;
   // A node's level of detail takes the segment that ends at it; the entry
@@ -728,7 +772,7 @@ export function cloudSlabMarch(
       : thresholdAt(camera[0] + dir[0] * t, camera[2] + dir[2] * t);
   const height = (t: number) => camera[1] + dir[1] * t - baseM;
   let ta = interval.inM;
-  let na = read(ta, spacing(1 / steps, share) * lengthM);
+  let na = read(ta, spacing(1 / count, share) * lengthM);
   let tha = nodeThreshold(ta);
   const radianceOf = light && segmentRadianceOf(light, dir, sample);
   let transmittance = 1;
@@ -842,7 +886,7 @@ void main() {
 /**
  * The slab's fragment: the view ray from the pixel (never from the mesh's
  * interpolated position: 24 km triangles with the eye 0.5 m away broke M1's
- * sheet), the analytic interval, the jittered nodes (quadratic below and
+ * sheet), the analytic interval, the nodes (quadratic below and
  * inside, uniform above), per segment the part under the linear top, its
  * exact optical depth and the light integrated over it, the LUT reads
  * hoisted out of the loop, the far and aerial weights on the contribution,
@@ -885,6 +929,7 @@ const float ATM_SLAB_T0 = ${glslFloat(cloudSlabThresholdThicknessM())};
 const float ATM_SLAB_SUN_DEPTH = ${glslFloat(CLOUD_SLAB.sunDepthScale)};
 const float ATM_SLAB_SUN_MU_FLOOR = ${glslFloat(CLOUD_SLAB.sunMuFloor)};
 const float ATM_SLAB_EARLY_EXIT = ${glslFloat(CLOUD_SLAB.earlyExitTransmittance)};
+const float ATM_SLAB_FLAT_STEP = ${glslFloat(CLOUD_SLAB.flatStepM)};
 const float ATM_SLAB_LEVEL_DIR_Y = ${glslFloat(CLOUD_SLAB.levelDirY)};
 const float ATM_SLAB_UNIFORM_BLEND = ${glslFloat(CLOUD_SLAB.uniformBlendM)};
 const float ATM_SLAB_LIGHT_SERIES = ${glslFloat(CLOUD_SLAB.lightSeriesX)};
@@ -967,11 +1012,10 @@ void main() {
   // Twin of cloudSlabUniformShare: quadratic from below and inside, uniform
   // from above, blended over ATM_SLAB_UNIFORM_BLEND above the top.
   float share = smoothstep(ATM_SLAB_TOP, ATM_SLAB_TOP + ATM_SLAB_UNIFORM_BLEND, y);
-  // A static per-pixel jitter of the NODES inside their steps (interleaved
-  // gradient noise): a fixed placement drew the far deck as terraced bands
-  // at level rays. The entry and the exit do not move, so the segments
-  // always tile the interval and a uniform column's opacity is exact.
-  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  // Twin of cloudSlabStepCount: more steps where the ray is flat. The nodes sit
+  // at the same share of their steps in every pixel: a shift that differs from
+  // pixel to pixel drew the edges of far clouds as a comb.
+  float count = clamp(lengthM * horizontal / ATM_SLAB_FLAT_STEP, float(ATM_SLAB_STEPS), ${glslFloat(CLOUD_SLAB.flatStepsFactor)} * float(ATM_SLAB_STEPS));
   // Hoisted: the same for every segment. atmCloudLit is affine in density.
   bool soft = atmSlabSoft > 0.5;
   vec3 under0 = vec3(0.0);
@@ -999,13 +1043,13 @@ void main() {
   float alpha = 0.0;
   float transmittance = 1.0;
   // Node 0 is the entry; its level takes a whole first step.
-  float first = 1.0 / float(ATM_SLAB_STEPS);
+  float first = 1.0 / count;
   float ta = tIn;
   float na = atmSlabNoiseAt(ta, mix(first * first, first, share) * lengthM, dir, horizontal);
   float tha = atmCloudThresholdAt(cameraPosition.xz + dir.xz * ta, atmCloudThreshold, atmCloudCover, atmCloudNoiseMode());
   // atm-slab-loop-begin
-  for (int i = 0; i <= ATM_SLAB_STEPS; i++) {
-    float u = i == ATM_SLAB_STEPS ? 1.0 : (float(i) + jitter) / float(ATM_SLAB_STEPS);
+  for (int i = 0; i <= ${CLOUD_SLAB.flatStepsFactor} * ATM_SLAB_STEPS; i++) {
+    float u = min((float(i) + ${glslFloat(CLOUD_SLAB.nodeShift)}) / count, 1.0);
     float tb = tIn + mix(u * u, u, share) * lengthM;
     float nb = atmSlabNoiseAt(tb, tb - ta, dir, horizontal);
     float thb = atmCloudThresholdAt(cameraPosition.xz + dir.xz * tb, atmCloudThreshold, atmCloudCover, atmCloudNoiseMode());
@@ -1057,6 +1101,7 @@ void main() {
       transmittance *= exp(-tau);
       if (transmittance < ATM_SLAB_EARLY_EXIT) break;
     }
+    if (u >= 1.0) break;
     ta = tb;
     na = nb;
     tha = thb;

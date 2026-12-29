@@ -69,7 +69,8 @@ radiusM }` from its state, the centre null on the camera, where its flat
   dome's horizon fade in the deck's own vertical): grazing rays cross
   thousands of km of deck in a few steps and drew a dashed white line
   along the horizon from 700 km.
-- Nodes uniform with the slab's per-pixel jitter; at each node the cover
+- Nodes uniform, in the middle of their steps in every pixel (a shift that
+  differs per pixel drew far edges as a comb); at each node the cover
   (the map at the point's geodetic latitude and longitude, B-spline at level
   0 handing over to the mips by the footprint, times the opacity, the
   volume's gain and the shell's fade-in) through the live field's threshold

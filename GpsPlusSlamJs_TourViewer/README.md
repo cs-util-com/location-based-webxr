@@ -372,17 +372,27 @@ is not kept. Only the first piece of a long walk is trained.
   sizes), `round=0` (splats may get so flat that they draw lines from the side),
   `far=0` (leave out what is beyond the depth readings' reach), `colour=full` (all colour terms in the first round), `early=0` (build
   the graphics programs only once a recording is chosen). `positions=recorded`
-  trains on the positions as recorded. With `trainer=phone` the trainer page's
+  trains on the positions as recorded, whatever is stored. With `trainer=phone` the trainer page's
   limits work too. The log names them.
   With `beside=ar`, a tap after the first step measures picture rate, tracking
   and training speed during five 90-second parts of an AR session and puts the results in the log.
-- **The photos' positions are corrected first** ("Lining up the photos", the same
-  calculation as on the trainer page), and training starts once that is done.
-  Where the result cannot be used it trains on the recorded positions, and the log
-  says why.
+- **The photos' positions are corrected first,** and training starts once that is
+  done. The page takes them from the first of these that has them for exactly these
+  photos, and the log names it:
+  - the recording's own `photo-positions/1.json`, which the Recorder can add;
+  - what this browser calculated before for the same recording (the 20 used last are
+    kept; the recording itself is never changed);
+  - the calculation ("Lining up the photos", the same as on the trainer page), which
+    takes minutes on a phone.
+
+  Where none can be used it trains on the recorded positions, and the log says why.
+  A saved splat trained on corrected positions carries them in the same file, with
+  the lens.
+
 - Training pauses while the view is moved: one graphics card does both.
 - The recording and the splat are not kept on the device: a reload loses what was
-  not saved. The last logs stay, for "Copy log".
+  not saved. The last logs stay, for "Copy log", and so do the calculated
+  positions of the photos.
 
 ## The splat viewer page (`/splat/view/`)
 
@@ -549,8 +559,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   person puts the points of a figure's rough skeleton where they belong, while
   copies of it walk, talk and turn beside it. What it rests on is made to last:
   `theater/skeleton.ts` has the points and their rules,
-  `theater/skeleton-guess.ts` makes the first one, `theater/kept-skeleton.ts`
-  keeps them, `theater/figure-skin.ts` lays one connected mesh over the picture,
+  `theater/skeleton-guess.ts` makes the first one, `theater/held-guess.ts` finds
+  what its hands hold, which stays stiff and moves with the hand,
+  `theater/kept-skeleton.ts` keeps them, `theater/figure-skin.ts` lays one connected mesh over the picture,
   `theater/figure-bend.ts` bends it, `theater/figure-poses.ts` is the table of
   movements, `theater/figure-player.ts` plays them as far as the figure bears
   it, and `theater/posed-figure.ts` draws it. The theater does not use them yet.

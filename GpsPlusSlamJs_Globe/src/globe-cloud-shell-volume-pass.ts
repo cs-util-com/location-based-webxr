@@ -99,8 +99,8 @@ const MAX_STEPS = CLOUD_SHELL_VOLUME.maxSteps;
 
 /**
  * The march. Twin of the slab's (`cloud-slab.ts` CLOUD_SLAB_FRAGMENT_GLSL)
- * on a sphere: the nodes uniform with a per-pixel jitter (the slab's
- * spacing from above), the column read at each node, per segment the part
+ * on a sphere: the nodes uniform, in the middle of their steps in every pixel
+ * (a shift per pixel drew far edges as a comb), the column read at each node, per segment the part
  * under the linear top (the secant step), its exact optical depth through
  * the height's slope along the ray, the sun's depth through the column
  * above both ends and the light integrated in closed form.
@@ -458,7 +458,6 @@ void main() {
   float hollow = 0.0;
   highp float sunScale = SHELL_SIGMA * SHELL_SUN_DEPTH / max( mu, SHELL_SUN_MU_FLOOR );
   float deck = ( uDeckTopKm - uDeckBaseKm ) * 1000.0;
-  float jitter = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
   float steps = float( uSteps );
   vec3 colour = vec3( 0.0 );
   float alpha = 0.0;
@@ -468,7 +467,7 @@ void main() {
   shellNode( o, dir, ta, lengthKm / steps, ra, ha, na, tha );
   for ( int i = 0; i <= SHELL_MAX_STEPS; i++ ) {
     if ( i > uSteps ) break;
-    float u = i == uSteps ? 1.0 : ( float( i ) + jitter ) / steps;
+    float u = i == uSteps ? 1.0 : ( float( i ) + 0.5 ) / steps;
     float tb = tIn + u * lengthKm;
     float rb; float hb; float nb; float thb;
     shellNode( o, dir, tb, tb - ta, rb, hb, nb, thb );

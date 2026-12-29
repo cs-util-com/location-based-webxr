@@ -16,6 +16,7 @@ import {
   CLOUD_SLAB_STEPS,
   cloudSlabInterval,
   cloudSlabNodes,
+  cloudSlabStepCount,
   type Vec3,
 } from './cloud-slab.js';
 import { CLOUD_SHEET } from './cloud-sheet.js';
@@ -64,7 +65,7 @@ describe('cloudSlabInterval, for any camera and direction', () => {
   });
 });
 
-describe('cloudSlabNodes, for any length, jitter and share', () => {
+describe('cloudSlabNodes, for any length, jitter, share and step count', () => {
   // WHY (the jitter invariant): whatever the jitter and the spacing, the entry
   // and the exit are nodes and the nodes never go backwards, so the segments
   // tile the interval and the march integrates all of it.
@@ -75,15 +76,21 @@ describe('cloudSlabNodes, for any length, jitter and share', () => {
         fc.double({ min: 0, max: CLOUD_SLAB.maxMarchM, noNaN: true }),
         fc.double({ min: 0, max: 1, noNaN: true }),
         fc.double({ min: 0, max: 1, noNaN: true }),
-        (n, L, jitter, share) => {
-          const nodes = cloudSlabNodes(n, L, jitter, share);
-          expect(nodes).toHaveLength(n + 2);
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        (n, L, jitter, share, horizontal) => {
+          const count = cloudSlabStepCount(n, L, horizontal);
+          const nodes = cloudSlabNodes(n, L, jitter, share, count);
+          // The shader's loop runs at most this often: a node more would be cut.
+          expect(nodes.length).toBeGreaterThanOrEqual(n + 2);
+          expect(nodes.length).toBeLessThanOrEqual(
+            CLOUD_SLAB.flatStepsFactor * n + 2
+          );
           expect(nodes[0]).toBe(0);
-          expect(nodes[n + 1]).toBe(L);
+          expect(nodes.at(-1)).toBe(L);
           for (let k = 1; k < nodes.length; k++) {
             expect(nodes[k]).toBeGreaterThanOrEqual(nodes[k - 1]!);
           }
-          expect(nodes[n]).toBeLessThanOrEqual(L * (1 + 1e-12));
+          expect(nodes.at(-2)).toBeLessThanOrEqual(L * (1 + 1e-12));
         }
       ),
       { numRuns: 500, seed: 20260926 }

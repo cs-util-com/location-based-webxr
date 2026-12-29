@@ -132,6 +132,20 @@ test("names, a point after zooming in, a copy beside, and a setting @pr", async 
   await page.locator('[data-point="elbowR"]').click();
   await page.getByRole("button", { name: "is held still" }).click();
   await expect.poll(swing).toBe(0);
+
+  // Something stiff in the other hand, and one end of it dragged.
+  await page.locator('[data-point="handL"]').click();
+  await page.getByRole("button", { name: "something stiff" }).click();
+  await expect(page.locator('[data-point="tipL"]')).toBeVisible();
+  const tip = /** @type {any} */ (await ask(page, (p) => p.pointAt("tipL")));
+  await drag(page, tip, { x: tip.x + 12, y: tip.y - 20 });
+  await page.mouse.up();
+  const held = () => ask(page, (p) => p.state().skeleton.held.L.tip);
+  const dragged = await held();
+  await expect(page.locator('[data-point="tipL"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   expect(errors).toEqual([]);
 
   // All of it is there again.
@@ -140,4 +154,9 @@ test("names, a point after zooming in, a copy beside, and a setting @pr", async 
   expect(
     await ask(page, (p) => p.state().moved.turning.turnDeg),
   ).toBeGreaterThan(180);
+  await page.locator("#figure").click();
+  await page.getByRole("button", { name: "Ada, arms apart" }).click();
+  await expect(page.locator("#figure")).toHaveText("Ada, arms apart");
+  await isReady(page);
+  expect(await held()).toEqual(dragged);
 });

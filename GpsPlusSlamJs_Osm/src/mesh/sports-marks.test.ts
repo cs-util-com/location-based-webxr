@@ -50,6 +50,53 @@ describe("fitRect", () => {
     const angle = (Math.atan2(rect.u.y, rect.u.x) * 180) / Math.PI;
     expect((angle + 360) % 180).toBeCloseTo(27, 3);
   });
+
+  // Why this test matters: a cemetery's rows follow this direction. Two edges
+  // of a rectangle fit equally well, and the last digits of its coordinates
+  // follow the scene's origin: decided by them, the rows would turn, and
+  // nearly every stone move, with the place where the page was opened.
+  it("takes the same edge wherever the ring lies", () => {
+    const changed: number[] = [];
+    for (let degrees = 1; degrees < 90; degrees += 1) {
+      const [c, s] = [degrees, degrees + 90].map((d) =>
+        Math.cos((d * Math.PI) / 180),
+      );
+      const directionAt = (east: number, north: number) =>
+        fitRect(
+          [
+            [0, 0],
+            [100, 0],
+            [100, 60],
+            [0, 60],
+          ].map(([x, y]) => ({
+            x: east + x! * c! + y! * s!,
+            y: north - x! * s! + y! * c!,
+          })),
+        )!.u;
+      const here = directionAt(0, 0);
+      const moved = [
+        [812.3, -455.7],
+        [-1300.1, 640.9],
+        [77.7, 2100.3],
+      ].map(([east, north]) => directionAt(east!, north!));
+      if (moved.some((u) => Math.hypot(u.x - here.x, u.y - here.y) > 1e-6)) {
+        changed.push(degrees);
+      }
+    }
+    expect(changed).toEqual([]);
+  });
+
+  // Why this test matters: the tolerance for equal edges must not keep an edge
+  // that fits worse only because it comes first.
+  it("still takes a later edge that fits a little better", () => {
+    const rect = fitRect([
+      { x: 0, y: 0 },
+      { x: 100, y: 0.1 },
+      { x: 100, y: 60 },
+      { x: 0, y: 60 },
+    ])!;
+    expect(Math.abs(rect.u.y)).toBeLessThan(1e-9);
+  });
 });
 
 describe("addSportsMarks", () => {

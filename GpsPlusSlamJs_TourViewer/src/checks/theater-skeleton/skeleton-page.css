@@ -92,7 +92,13 @@ main > svg {
   stroke: rgb(255 255 255 / 55%);
   stroke-width: 1;
 }
-.thread[hidden] {
+.band {
+  fill: var(--side);
+  stroke: var(--side);
+  stroke-linejoin: round;
+  opacity: 0.3;
+}
+:is(.band, .spot, .thread)[hidden] {
   display: none;
 }
 .thread[data-chosen="true"] {

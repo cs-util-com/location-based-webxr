@@ -1,7 +1,9 @@
 /**
- * Why these tests matter: a head that turns by a skeleton has to look like the
+ * Why these tests matter: a body that turns by a skeleton has to look like the
  * one in the theater, which people know. The two are written apart, so this is
- * what holds them together.
+ * what holds them together. The head is stiffer on purpose: in the theater it
+ * is cut off at the neck, here a hat and a beard hang on the same mesh and
+ * would be pulled out of shape. It still has to be seen turning, the same way.
  */
 import { describe, expect, it } from "vitest";
 import { drawn, oval, rect } from "../test-support/figure-pixels";
@@ -20,9 +22,9 @@ const pixels = drawn(120, H, [
 ]);
 const skin = createSkin(groundOf(pixels), madeSkeleton());
 
-describe("a head that turns", () => {
+describe("a figure that turns", () => {
   it.each([0.4, 0.9, -0.7, 3])(
-    "goes as far as in the theater, turned by %d",
+    "goes as in the theater, with a stiffer head, turned by %d",
     (turn) => {
       const outline = outlineOf(pixels);
       const warp = createFigureWarp({
@@ -52,14 +54,22 @@ describe("a head that turns", () => {
       const moment = { ...AT_REST, turn, headTurn: turn };
       bendFigure(skin, moment, own);
       expect(isAwayAt(moment)).toBe(isAway);
-      let seen = 0;
+      const body: number[] = [];
+      const heads: { own: number; theirs: number }[] = [];
       for (let i = 0; i < skin.count; i++) {
-        // Where one of the two has a softer neck they differ.
-        if (skin.head[i]! < 0.97) continue;
-        expect(Math.abs(own[2 * i]! - theirs[i]!)).toBeLessThan(0.012);
-        seen++;
+        const mine = own[2 * i]!;
+        if (skin.head[i]! < 0.03) body.push(Math.abs(mine - theirs[i]!));
+        // The middle of the face shows best where a head looks.
+        const isFace = skin.head[i] === 1 && Math.abs(skin.x[i]!) < 0.03;
+        if (isFace) heads.push({ own: mine, theirs: theirs[i]! });
       }
-      expect(seen).toBeGreaterThan(20);
+      expect(body.length).toBeGreaterThan(20);
+      expect(Math.max(...body)).toBeLessThan(0.012);
+      const mean = (of: "own" | "theirs"): number =>
+        heads.reduce((sum, one) => sum + one[of], 0) / heads.length;
+      const part = mean("own") / mean("theirs");
+      expect(part).toBeGreaterThan(0.5);
+      expect(part).toBeLessThan(1.1);
     },
   );
 });

@@ -1,7 +1,8 @@
 /**
  * The page's own `LineUp`: the real pose worker and the browser's photo
  * decoder. `splat-main.ts` loads this module only once a sharper version asks
- * for corrected positions, and with it everything behind it.
+ * for corrected positions, the live page only once a recording has no stored
+ * ones, and with it everything behind it.
  *
  * @see photo-poses-spawn.ts.md
  */

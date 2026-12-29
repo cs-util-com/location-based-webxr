@@ -635,6 +635,7 @@ const entryFiles = [
   'src/visualization/atmosphere/atmosphere-exposure.ts',
   'src/visualization/atmosphere/atmosphere-fallback.ts',
   'src/visualization/atmosphere/atmosphere-haze.ts',
+  'src/visualization/atmosphere/haze-ground-layer.ts',
   'src/visualization/atmosphere/sky-atmosphere.ts',
   // The sky's low-level building blocks (its model, CPU scattering twin,
   // GLSL and LUT passes) and the clouds, loaded by the globe lab by page

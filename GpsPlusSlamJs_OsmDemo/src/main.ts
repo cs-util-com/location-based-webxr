@@ -220,6 +220,17 @@ import { ROUTE_LIFT_M } from "./layer-order.js";
 import { latestOnly } from "./latest-only.js";
 import { fetchLandAhead } from "./world-land-ahead.js";
 import { createWorldTrial, type WorldTrial } from "./world-trial.js";
+import {
+  createNightBase,
+  nightBaseAtBoot,
+  type NightBase,
+} from "./night-base.js";
+import { createNightStreets, streetLightAtBoot } from "./night-streets.js";
+import {
+  createCitySurroundings,
+  surroundingsAtBoot,
+  type CitySurroundings,
+} from "./city-surroundings.js";
 import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
 import {
@@ -698,6 +709,19 @@ async function main(): Promise<void> {
   // written back. The governor runs only on a coarse pointer (a phone), which
   // also lowers the default pixel ratio cap.
   const woodsKnobs = readWoodsKnobs(window.location.search, coarsePointer);
+  // THE LAND AROUND THE CITY, two trials a link asks for (?cityhaze=,
+  // ?fartown=); without them nothing of it is built.
+  const aroundCity = surroundingsAtBoot(window.location.search);
+  const surroundings =
+    aroundCity === undefined ? undefined : createCitySurroundings(aroundCity);
+  // THE STREETS AT NIGHT, a trial too (?streetlight=<strength>).
+  const streetLight = streetLightAtBoot(window.location.search);
+  const nightLights =
+    streetLight === undefined ? undefined : createNightStreets(streetLight);
+  // A BASE LIGHT AT NIGHT, a trial too (?nightbase=<strength>).
+  const baseLight = nightBaseAtBoot(window.location.search);
+  const nightBase =
+    baseLight === undefined ? undefined : createNightBase(baseLight);
   const waterLook = waterLookAtBoot(window.location.search, {
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
       .matches,
@@ -726,6 +750,9 @@ async function main(): Promise<void> {
     stencil: worldShown,
     // The world view's haze takes the mean air along the line of sight.
     hazeAlongView: worldShown,
+    nightStreets: nightLights,
+    nightBase,
+    surroundings,
     onCameraMove: (view) => {
       reportCameraView(view);
       followForests(view);
@@ -1685,6 +1712,7 @@ async function main(): Promise<void> {
     }
   };
   const tagSoftening = tagSofteningAtBoot(window.location.search);
+  const nightStreets = () => nightLights !== undefined;
   /**
    * What a build of the city depends on, read when a request is posted: the
    * refresh and the loop that asks for the owed cells send the same, so two
@@ -1716,6 +1744,7 @@ async function main(): Promise<void> {
     detail: () => (arSession === undefined ? cityDetail : NO_CITY_DETAIL),
     // THE LINK'S SOFTENING of mapped colours (?tagsoft=), read once at boot.
     tagSoftening: () => tagSoftening,
+    nightStreets,
     // THE WORKER'S MEMORY travels only for the perf log (`perf=1`).
     reportMemory: () => woodsKnobs.perf,
   };
@@ -1871,6 +1900,7 @@ async function main(): Promise<void> {
           water: cityChoices.water(),
           detail: cityChoices.detail(),
           ...(tagSoftening === undefined ? {} : { tagSoftening }),
+          nightStreets: nightStreets(),
           reportMemory: cityChoices.reportMemory(),
         },
         { signal },
@@ -3656,8 +3686,10 @@ async function main(): Promise<void> {
       // same thing would differ one day, and silently, because each view
       // stays consistent with itself.
       const scale = scaleFor(snapshot);
+      const placed = placedCity(city, cityPlacementNow());
+      surroundings?.setCity(placed, enuFrameAt(anchors.origin));
       mesh = buildingView.render(
-        placedCity(city, cityPlacementNow()),
+        placed,
         city.ground?.tint,
         meshLayerSelection(layers),
         {
@@ -4382,6 +4414,8 @@ async function main(): Promise<void> {
         anchor: () => anchors.origin,
         sunMs: () => selectSun(store.getState()).instantMs,
         coarsePointer,
+        surroundings,
+        nightBase,
         liveClouds: liveCloudsAtBoot(window.location.search),
         cloudsBefore: cloudsBeforeAtBoot(window.location.search),
         savesData: savesData(navigator),
@@ -4465,6 +4499,8 @@ function openWorld(options: {
   readonly anchor: () => LatLng;
   readonly sunMs: () => number;
   readonly coarsePointer: boolean;
+  readonly surroundings: CitySurroundings | undefined;
+  readonly nightBase: NightBase | undefined;
   readonly liveClouds: boolean;
   readonly cloudsBefore: boolean;
   readonly savesData: boolean;

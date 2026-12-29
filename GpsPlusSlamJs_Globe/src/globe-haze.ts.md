@@ -10,10 +10,11 @@
   which the lab's import map points at the `/fw/` source and this package's
   `tsconfig.app.json` `paths` and vitest alias resolve to the same source.
 - Public API:
-  - `createGlobeHaze(scene, { visibilityKm, alongView? })` sets `scene.fog` once (a
+  - `createGlobeHaze(scene, { visibilityKm, alongView?, groundLayer? })` sets `scene.fog` once (a
     `THREE.Fog` at `FOG_OUT_OF_REACH_M`, 1e12 m, and twice that) and
     returns `GlobeHaze`; RangeError as `AtmosphereHaze` for a visibility out
-    of its range. `alongView` (off by default) compiles in the mean air
+    of its range. `groundLayer` (none by default) compiles in a low haze over the ground beyond
+    an edge (`AtmosphereHazeOptions.groundLayer`). `alongView` (off by default) compiles in the mean air
     density along the line of sight and the light scattered along it
     (`AtmosphereHazeOptions.alongView`),
     which an app's world view asks for through `globe-view-air.ts`:

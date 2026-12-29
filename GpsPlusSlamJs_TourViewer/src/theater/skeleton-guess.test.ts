@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { DRAWN_FIGURES } from "../checks/theater-skeleton/drawn-figures";
 import { cutTo, pixelsOfDrawn } from "../test-support/shape-pixels";
+import { mageSkeleton } from "../test-support/set-skeletons";
 import { planSheet } from "./library-sheet";
 import { isUnsure, type PointName } from "./skeleton";
 import { guessSkeleton } from "./skeleton-guess";
@@ -54,5 +55,15 @@ describe("the guessed skeleton", () => {
   it("lets an arm rest that lies on the body or holds something", () => {
     const { limbs } = guessed("guard").skeleton;
     expect([limbs.armR.swings, limbs.armL.swings]).toEqual([false, false]);
+  });
+
+  // The drawn mage stands for a figure whose skeleton was set by hand: what is
+  // measured on it says something only while the two fit.
+  it("is near the skeleton set by hand on the figure with a staff", () => {
+    const { points } = guessed("mage").skeleton;
+    const own = mageSkeleton().points;
+    for (const name of ["crown", "neck", "handR", "handL", "footL"] as const) {
+      expect(isNear(points[name], own[name], 0.02), name).toBe(true);
+    }
   });
 });

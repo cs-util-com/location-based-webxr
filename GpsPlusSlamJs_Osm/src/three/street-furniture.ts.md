@@ -15,12 +15,14 @@ scene prototype's `furnitureMeshes`.
   `THREE.InstancedMesh[]`, one per model present in first-seen order.
   `userData`: `sharedResources: true`, `cityLayer: "furniture"`,
   `furnitureModel`, `guessed` (`{ key, fields }` per item). Each starts
-  with `count` 0 and repacks in its `onBeforeRender`. `cutM: Infinity`
+  with `count` 0 and is repacked before a render (`before-render.ts`; its own
+  `onBeforeRender` does it too, a frame late, for a scene without that). `cutM: Infinity`
   draws all. RangeError for a cut or repack distance that is not positive.
 - `repackFurniture(mesh, eye)` → true when it repacked: packs the items
   within the cut of `eye` (the mesh's own ENU metres) to the front and sets
   `count`; false within the repack distance of the last packed eye, or for
-  a mesh this module did not make.
+  a mesh this module did not make. `repackFurnitureForCamera(mesh, camera)`
+  is the same for a camera.
 
 ## Invariants & assumptions
 
@@ -28,7 +30,7 @@ scene prototype's `furnitureMeshes`.
   (`worldToLocal`), so a parent that moves or turns the city (OsmDemo's
   content root) does not move the cut.
 - `frustumCulled = false`: `count` changes, so the bounding sphere is never
-  right, and `onBeforeRender` runs only for an object that was not culled.
+  right.
   An invisible mesh is not rendered, so it never repacks (OsmDemo hides the
   furniture in AR and so skips the repack there).
 - Models: the mast lamp is `postWithHead` (5 m post, 0.36 m head), the wall
@@ -46,7 +48,8 @@ scene prototype's `furnitureMeshes`.
 
 ```ts
 const meshes = streetFurnitureObjects(city.furniture, { cutM: 80 });
-scene.add(...meshes); // repacks itself before each render
+repackBeforeRender(scene); // once: repacks before each render
+scene.add(...meshes);
 ```
 
 ## Tests
@@ -56,5 +59,5 @@ until repacked; the guessed list; position, yaw and stretch in scene axes;
 benches and bins unstretched; refusals; the cut and the repack distance;
 `Infinity`; the eye in the mesh's own frame under a moved and turned parent
 (fails under sabotage when the world position is used); the idempotence and
-within-cut property; `cityObjects` drawing the city's furniture at a given
+within-cut property; `before-render.test.ts`: the first frame after a rebuild; `cityObjects` drawing the city's furniture at a given
 cut and never freeing it.

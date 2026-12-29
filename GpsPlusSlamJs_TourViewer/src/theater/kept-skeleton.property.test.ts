@@ -12,7 +12,9 @@ import {
   readSkeleton,
   skeletonText,
 } from "./kept-skeleton";
-import { LIMBS, POINTS } from "./skeleton";
+import { LIMBS, POINTS, stickOf, withHeld } from "./skeleton";
+
+const STAFF = stickOf([0.2, 0.1], [0.2, 0.9]);
 
 const memory = () => {
   const all = new Map<string, string>();
@@ -33,6 +35,20 @@ describe("a kept skeleton", () => {
     expect(keptSkeleton("king", storage)).toBeNull();
   });
 
+  // The skeletons that people have set by hand are of this kind.
+  it("opens from before anything could be held, and says so", () => {
+    const text = skeletonText(madeSkeleton());
+    expect(text).not.toContain("held");
+    expect(readSkeleton(text)).toEqual(madeSkeleton());
+    const bare = withHeld(madeSkeleton(), "R", null);
+    expect(readSkeleton(skeletonText(bare))?.held).toEqual({});
+  });
+
+  it("comes back with what the hands hold", () => {
+    const own = withHeld(madeSkeleton(), "L", STAFF);
+    expect(readSkeleton(skeletonText(own))).toEqual(own);
+  });
+
   it("is refused when any part of it is missing or wrong", () => {
     const wrong = fc.constantFrom(
       ...[undefined, null, "0.1", [0.1], [0.1, "x"], [0.1, 99], {}, 7],
@@ -44,10 +60,13 @@ describe("a kept skeleton", () => {
       ...LIMBS.map((name) => ["limbs", name]),
       ...LIMBS.map((name) => ["limbs", name, "swings"]),
       ...[["points"], ["limbs"], ["sure"]],
+      ...["end", "tip", "side"].map((part) => ["held", "L", part]),
     ];
     fc.assert(
       fc.property(fc.constantFrom(...paths), wrong, (path, value) => {
-        const text = JSON.parse(skeletonText(madeSkeleton())) as object;
+        const text = JSON.parse(
+          skeletonText(withHeld(madeSkeleton(), "L", STAFF)),
+        ) as object;
         let at = text as Record<string, unknown>;
         for (const key of path.slice(0, -1)) {
           at = at[key] as Record<string, unknown>;
@@ -57,6 +76,17 @@ describe("a kept skeleton", () => {
       }),
     );
   });
+
+  it.each([null, 7, [], { L: null }, { R: {} }])(
+    "is refused when what it holds is %j",
+    (held) => {
+      const text = JSON.stringify({
+        ...(JSON.parse(skeletonText(madeSkeleton())) as object),
+        held,
+      });
+      expect(readSkeleton(text)).toBeNull();
+    },
+  );
 
   it("is refused when it is any other text", () => {
     fc.assert(

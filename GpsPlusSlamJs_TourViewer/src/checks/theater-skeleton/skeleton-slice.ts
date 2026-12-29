@@ -10,13 +10,16 @@ import { MathUtils } from "three";
 import { STRENGTH } from "../../theater/figure-player";
 import type { PoseId } from "../../theater/figure-poses";
 import {
+  withHeld,
   withLimb,
   withPoint,
+  type Held,
   type LimbName,
   type LimbSettings,
-  type PointName,
+  type Side,
   type Skeleton,
   type Spot,
+  type SpotName,
 } from "../../theater/skeleton";
 import type { Size, View } from "./canvas-view";
 import {
@@ -36,7 +39,7 @@ interface ShownFigure {
 }
 
 export type Selected =
-  | { readonly is: "point"; readonly name: PointName }
+  | { readonly is: "point"; readonly name: SpotName }
   | { readonly is: "limb"; readonly name: LimbName }
   | { readonly is: "copy"; readonly id: PoseId };
 
@@ -135,7 +138,7 @@ const slice = createSlice({
       state,
       {
         payload: { name, to },
-      }: PayloadAction<{ readonly name: PointName; readonly to: Spot }>,
+      }: PayloadAction<{ readonly name: SpotName; readonly to: Spot }>,
     ) => {
       const { skeleton, figure } = state;
       if (skeleton === null || figure === null) return state;
@@ -161,6 +164,18 @@ const slice = createSlice({
       return state.skeleton === null
         ? state
         : step(state, withLimb(state.skeleton, limb, change));
+    },
+    /** What a hand holds; `null`: nothing. */
+    heldSet: (
+      given,
+      {
+        payload: { side, thing },
+      }: PayloadAction<{ readonly side: Side; readonly thing: Held | null }>,
+    ) => {
+      const state = settled(given);
+      return state.skeleton === null
+        ? state
+        : step(state, withHeld(state.skeleton, side, thing));
     },
     guessTaken: (given) => {
       const state = settled(given);

@@ -51,6 +51,8 @@ import {
   feedGlobeGround,
   type GroundBase,
 } from "./ground-base.js";
+import type { CitySurroundings } from "./city-surroundings.js";
+import type { NightBase } from "./night-base.js";
 import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { WORLD_GROUND } from "./world-ground.js";
 import {
@@ -140,6 +142,10 @@ export interface WorldGlobeOptions {
   readonly coarsePointer: boolean;
   /** The base colour on the city's side; it follows the camera already. */
   readonly groundBase: GroundBase;
+  /** The haze and the town around the city, where the page tries them. */
+  readonly surroundings?: CitySurroundings | undefined;
+  /** The base light at night, whose curve the land takes too, if any. */
+  readonly nightBase?: NightBase | undefined;
   /** Today's satellite clouds (`clouds=live`); without, none are fetched. */
   readonly liveClouds?: boolean;
   /** The clouds' look before, to compare (`clouds3d=before`). */
@@ -390,6 +396,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       // The mean air along the line of sight, as the city's haze takes it
       // under the globe's (`takeGlobeHaze`): the land stays blue from high.
       hazeAlongView: true,
+      hazeGroundLayer: options.surroundings?.globe,
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
         shadow: CLOUD_SHADOW,
@@ -411,11 +418,19 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
 
     // After every listener that gives a tile its material.
     const hole = createWorldHole();
+    const onTile = [
+      hole.onLoad,
+      options.surroundings?.onTile,
+      options.nightBase?.onTile,
+    ];
     for (const tiles of [terrain.tiles, globe.tiles]) {
-      tiles.addEventListener("load-model", hole.onLoad);
-      undo.push(() => {
-        tiles.removeEventListener("load-model", hole.onLoad);
-      });
+      for (const listener of onTile) {
+        if (listener === undefined) continue;
+        tiles.addEventListener("load-model", listener);
+        undo.push(() => {
+          tiles.removeEventListener("load-model", listener);
+        });
+      }
     }
     const skirt = createSkirt(parts.ground, groundBase);
     undo.push(() => {
@@ -462,6 +477,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       const { lat, lng } = anchor();
       groundBase.matchGlobe(globeLight({ lat, lng }));
       feedGlobeGround(base, groundBase, distanceM);
+      options.surroundings?.matchGlobe(groundBase, nearFromWorld);
       if (frameAt.origin.lat !== lat || frameAt.origin.lng !== lng) {
         frameAt = enuFrameAt({ lat, lng });
         placer.moveTo(frameAt);
@@ -613,7 +629,10 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         updateRelief();
       }
       camera.updateMatrixWorld();
-      mountedAir.step(globeAirFrame(atmosphere, relief, altitudeM));
+      mountedAir.step({
+        ...globeAirFrame(atmosphere, relief, altitudeM),
+        skyGlow: options.nightBase?.skyGlow(globeExposure),
+      });
     };
 
     /** The demo's scene without its own sky and air. */
