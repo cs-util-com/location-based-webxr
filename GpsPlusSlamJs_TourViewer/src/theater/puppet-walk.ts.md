@@ -39,4 +39,4 @@ const state = walk.step(handOf(phone, settings.aheadM), timeS, room, settings);
 
 - `puppet-walk.test.ts` - rule by rule, and in a mesh made of depth with errors.
 - `puppet-walk.property.test.ts` - never below a surface, never faster than its speed while the mesh changes, out of a mesh that appears, no jump of a slow hand, the same way at 30 and 60 frames a second.
-- `puppet-walk.sweep.test.ts` - the start values against three hands; `PUPPET_SWEEP=1` prints the table of `NOTES.md`.
+- `puppet-walk.sweep.test.ts` - the start values against three hands; `PUPPET_SWEEP=1` prints the table of `src/checks/theater-puppet/NOTES.md`.

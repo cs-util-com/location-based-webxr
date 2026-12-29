@@ -9,7 +9,7 @@ import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Euler, Quaternion, Vector3 } from "three";
 import { headingOf, type PlacedFigure } from "../../theater/figure-place";
 import type { FigureSize } from "../../theater/head-body-map";
-import type { Hand, PuppetState } from "./puppet-walk";
+import type { Hand, PuppetState } from "../../theater/puppet-walk";
 
 /** A full duck takes this part of the head's height. */
 const DUCK_PART = 0.4;

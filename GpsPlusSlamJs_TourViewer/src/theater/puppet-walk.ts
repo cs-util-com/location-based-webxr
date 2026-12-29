@@ -5,9 +5,9 @@
  * Sidecar: `puppet-walk.ts.md`.
  */
 
-import { wrapAngle } from "../../angle-easing";
-import { clamp01 } from "../../landing/clamp01";
-import { stringsOf, type PuppetSettings } from "./puppet-settings";
+import { wrapAngle } from "../angle-easing";
+import { clamp01 } from "../landing/clamp01";
+import { stringsOf, type PuppetSettings } from "./lead-settings";
 import { EMPTY_ROOM, type Point, type Room } from "./room-mesh";
 
 /** The hand that leads, in one frame. */

@@ -5,7 +5,7 @@
 import { Quaternion, Vector3 } from "three";
 import { expect, it } from "vitest";
 import { handOf, placedOf } from "./puppet-pose";
-import type { PuppetState } from "./puppet-walk";
+import type { PuppetState } from "../../theater/puppet-walk";
 
 const SIZE = { sizeM: 0.3, headM: 0.24 };
 const state: PuppetState = {
