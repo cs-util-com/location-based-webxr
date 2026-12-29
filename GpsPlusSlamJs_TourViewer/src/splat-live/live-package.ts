@@ -70,5 +70,9 @@ export const livePackage = (
   p: LivePackage,
   ply: Blob,
   logText: string,
+  positionsFile: string | null = null,
 ): Promise<Blob> =>
-  packSplats(liveManifest(p), new Map([[p.stretch.index + 1, ply]]), logText);
+  packSplats(liveManifest(p), new Map([[p.stretch.index + 1, ply]]), {
+    logText,
+    positionsFile,
+  });

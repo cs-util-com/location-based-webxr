@@ -1,7 +1,16 @@
 import { configureStore } from "@reduxjs/toolkit";
+import { readPhotoPositions } from "gps-plus-slam-app-framework/ar/photo-positions-file";
 import { describe, expect, it, vi } from "vitest";
 
-import { readSplatInputs } from "../splat-trainer/recording-reader.js";
+import { correctedJob } from "../splat-trainer/corrected-job.js";
+import { createKeptPositions } from "../splat-trainer/kept-positions.js";
+import type { LineUp } from "../splat-trainer/line-up.js";
+import { createPiecePositions } from "../splat-trainer/piece-positions.js";
+import {
+  readRecordingPositions,
+  readSplatInputs,
+} from "../splat-trainer/recording-reader.js";
+import { notLinedUp } from "../splat-trainer/trainer-adapter.js";
 import { TRAINER_DEFAULTS } from "../splat-trainer/trainer-defaults.js";
 import { windowPlanner } from "../splat-trainer/window-plan.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
@@ -120,6 +129,104 @@ describe("createLiveRun", () => {
     expect(b.shown.at(-1)).toBe(good);
     expect(b.terminate).toHaveBeenCalledOnce();
   });
+});
+
+/** The page's own way to the positions, over what `inZip` holds. */
+const placing = (stored: string | null, lineUp: LineUp) =>
+  createPiecePositions({
+    inRecording: () => Promise.resolve(stored),
+    kept: createKeptPositions(null),
+    lineUp: () => Promise.resolve(lineUp),
+    ...{ library: () => "1", now: () => 0 },
+  });
+const ROUND: FromLive = {
+  ...{ type: "round", ply: new Blob(["ply"]) },
+  result: {
+    ...{ round: 1, step: 3000, splats: 1, photosUsed: 5 },
+    ...{ heldOutDb: 21, atCameraDb: 22 },
+    speed: { rest: { steps: 1, s: 1 }, moving: { steps: 0, s: 0 } },
+  },
+};
+
+describe("the photos' positions", () => {
+  /** A calculation that finds every photo where it was recorded. */
+  const lineUp: LineUp = ({ job }, { onFraction }) => {
+    onFraction(0.5);
+    const photos = job.photos.map((p, index) => ({
+      ...{ index, ...p.pose, heldOut: !p.train, carried: false },
+    }));
+    const lens = { fx: 40, fy: 40, cx: 31.5, cy: 23.5, k: 0.02, k2: 0 };
+    const result = { photos, lens, photoSize: { width: 64, height: 48 } };
+    const made = correctedJob(job, result, result.photoSize);
+    if (made.kind === "unusable") throw new Error(made.why);
+    const said = { ...notLinedUp(photos.length, "").said, used: true };
+    return Promise.resolve({ corrected: made, result, said });
+  };
+
+  async function opened(place: LiveRunDeps["place"]) {
+    const stages: string[] = [];
+    const messages: ToLive[] = [];
+    const b = bed({
+      ...(place === undefined ? {} : { place }),
+      spawn: () => ({
+        postMessage: (m) => void messages.push(m),
+        ...{ terminate() {}, onmessage: null, onerror: null },
+      }),
+    });
+    b.store.subscribe(() => stages.push(b.store.getState().stage));
+    const { file } = await buildSyntheticRecording({ frames: 40 });
+    await b.run.open(file);
+    const open = messages.find((m) => m.type === "open");
+    return { ...b, stages, open };
+  }
+
+  // Why this test matters: a person who sees "Lining up the photos" waits for
+  // minutes; with stored positions there is nothing to wait for. The trainer
+  // must get the very same work.
+  it("stored in the recording, train the same job without the stage", async () => {
+    let file: string | null = null;
+    const calculating = placing(null, lineUp);
+    const first = await opened(async (...asked) => {
+      const made = await calculating(...asked);
+      if (made.kind === "corrected") file = made.file;
+      return made;
+    });
+    expect(first.stages).toContain("lining-up");
+    expect(first.open).toMatchObject({ bend: { k: 0.02, k2: 0 } });
+    const never = vi.fn(lineUp);
+    const second = await opened(placing(file, never));
+    expect(never).not.toHaveBeenCalled();
+    expect(second.stages).not.toContain("lining-up");
+    expect(second.lines).toContain("positions from the recording");
+    expect(second.open).toEqual(first.open);
+  });
+
+  // Why this test matters: whoever gets the zip gets the exact positions only
+  // when the splat was trained on them; the recorded ones are no result.
+  it("go into the package when they were trained on, and only then", async () => {
+    const packed = async (place: LiveRunDeps["place"]) => {
+      const b = await openedWithRound(place);
+      const zip = await b.run.pack();
+      return zip === null ? null : readRecordingPositions(zip, "");
+    };
+    const text = await packed(placing(null, lineUp));
+    expect(readPhotoPositions(text ?? "")).toMatchObject({
+      positions: { pieces: [{ photos: { length: 40 } }] },
+    });
+    expect(await packed(undefined)).toBeNull();
+    const failing: LineUp = () =>
+      Promise.resolve(notLinedUp(40, "too few points"));
+    expect(await packed(placing(null, failing))).toBeNull();
+  });
+
+  async function openedWithRound(place: LiveRunDeps["place"]) {
+    const b = bed(place === undefined ? {} : { place });
+    const { file } = await buildSyntheticRecording({ frames: 40 });
+    await b.run.open(file);
+    b.say({ type: "step", step: 3000, from: 0, until: 3000 });
+    b.say(ROUND);
+    return b;
+  }
 });
 
 async function inAr() {
