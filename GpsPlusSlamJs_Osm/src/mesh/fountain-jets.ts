@@ -5,6 +5,7 @@
  * @see fountain-jets.ts.md
  */
 
+import { isBelowSurface } from "../model/below-surface.js";
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { featureKey } from "../model/osm-feature.js";
 import { containsPoint } from "../spatial/point-in-ring.js";
@@ -86,7 +87,7 @@ export function fountainJets(
     };
   });
   const basins = fountains.flatMap((feature) => {
-    if (!isFountainArea(feature)) return [];
+    if (!isFountainArea(feature) || isBelowSurface(feature)) return [];
     const { heightM } = resolveBarrier(feature.tags);
     return enuPolygons(feature, frame).flatMap((polygon) => {
       const ring = polygon[0]!;

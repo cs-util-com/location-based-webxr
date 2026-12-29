@@ -97,6 +97,8 @@ describe("fountainJets", () => {
         square(4, { fountain: "splash_pad" }),
         node(0, 0, { fountain: "splash_pad" }),
         node(0, 0, { level: "-1" }),
+        square(4, { level: "-1" }),
+        square(4, { layer: "-2" }),
         node(0, 0, { amenity: "bench" }),
       ]),
     ).toEqual([]);
