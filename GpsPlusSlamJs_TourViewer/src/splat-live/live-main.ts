@@ -18,10 +18,7 @@ import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device
 
 import { deviceFacts } from "../checks/device-facts.js";
 import { pageStorage } from "../page-storage.js";
-import {
-  guardRun,
-  type RunGuard,
-} from "gps-plus-slam-app-framework/utils/run-guard";
+import { guardRun } from "gps-plus-slam-app-framework/utils/run-guard";
 import {
   type AdapterFacts,
   browserLine,
@@ -63,6 +60,7 @@ import { liveActions, liveReducer } from "./live-slice.js";
 import { plannedSteps } from "./run-plan.js";
 import { exactPositions, liveSwitches, switchesText } from "./live-switches.js";
 import { createLiveView } from "./live-view.js";
+import { keepScreenOn } from "./screen-on.js";
 import { spzOf } from "./spz-spawn.js";
 
 /** The most real pixels per CSS pixel: the viewer page's, less on a phone,
@@ -299,29 +297,19 @@ if (root !== null) {
     now: () => performance.now(),
   });
 
-  // The screen stays on until it is over: a dark phone stops the training, and
-  // may drop the page with a paused run.
-  let guard: RunGuard | null = null;
-  const watch = (): void => {
-    const { phase } = live.getState();
-    const works = phase !== "start" && phase !== "ended" && phase !== "failed";
-    if (works && guard === null) {
-      guard = guardRun({
+  const letScreenGo = keepScreenOn({
+    store: live,
+    log: (line) => log.line(line),
+    guard: (note) =>
+      guardRun({
         doc: document,
         wakeLock: "wakeLock" in navigator ? navigator.wakeLock : undefined,
         log: (line) => log.line(line),
-        note: (what) => {
-          if (what === "hidden" || what === "visible") {
-            log.line(`the page is ${what}`);
-          }
-        },
-      });
-    } else if (!works && guard !== null) {
-      guard.end();
-      guard = null;
-    }
-  };
-  const unwatch = store.subscribe(watch);
+        note,
+      }),
+  });
+  if (!("wakeLock" in navigator))
+    log.fact("this browser cannot keep the screen on");
 
   const onResize = (): void => repaint();
   window.addEventListener("resize", onResize);
@@ -332,8 +320,7 @@ if (root !== null) {
   // really going away is torn down.
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
-    unwatch();
-    guard?.end();
+    letScreenGo();
     run.dispose();
     page.dispose();
   });

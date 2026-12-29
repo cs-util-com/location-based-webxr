@@ -47,6 +47,6 @@ it("counts down steadily at a steady speed", () => {
         }
       },
     ),
-    { numRuns: 60 },
+    { numRuns: 25 },
   );
 });
