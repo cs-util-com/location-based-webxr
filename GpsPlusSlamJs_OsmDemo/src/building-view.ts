@@ -138,7 +138,11 @@ import {
   type FirstDrawCompile,
 } from "./first-draw-compile.js";
 import type { WorldDrawer } from "./world-trial.js";
-import type { CitySurroundings } from "./city-surroundings.js";
+import type {
+  CitySurroundings,
+  SurroundingsLight,
+} from "./city-surroundings.js";
+import { flatGroundLight } from "./ground-base.js";
 import type { NightBase } from "./night-base.js";
 import type { NightStreets } from "./night-streets.js";
 import { createQuestBeacons } from "./quest-beacon.js";
@@ -1950,9 +1954,29 @@ export class BuildingView {
     });
   }
 
-  /** Before every render: the haze and the sky light on buildings. */
-  private prepareFrame(): void {
-    this.surroundings?.follow({ heightM: this.camera.position.y });
+  /** The light the haze around the city stands in. */
+  private surroundingsLight(): SurroundingsLight {
+    const level = new THREE.Vector3();
+    flatGroundLight(this.scene, this.atmosphere.skyLight(), level);
+    const { color, intensity, position, target } = this.sun;
+    const { r, g, b } = color;
+    return {
+      level,
+      sun: new THREE.Vector3(r, g, b).multiplyScalar(intensity / Math.PI),
+      sunUp: position.clone().sub(target.position).normalize().y,
+    };
+  }
+
+  /**
+   * Before every render: the haze and the sky light on buildings. `atMs` is
+   * the time of a frame that is shown.
+   */
+  private prepareFrame(atMs?: number): void {
+    this.surroundings?.follow({
+      heightM: this.camera.position.y,
+      light: () => this.surroundingsLight(),
+      atMs,
+    });
     this.world?.prepareCity();
     this.nightBase?.setHeight(this.camera.position.y);
     this.nightBase?.applyTo(this.scene);
@@ -2276,7 +2300,7 @@ export class BuildingView {
     );
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
-    this.prepareFrame();
+    this.prepareFrame(atMs);
     // The shadow maps this frame renders (the rule sets `needsUpdate` only
     // for a sun step, a caster change, a re-centre or a zoom step).
     const target = this.controls.target;

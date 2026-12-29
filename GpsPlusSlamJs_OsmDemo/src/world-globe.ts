@@ -477,7 +477,21 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       const { lat, lng } = anchor();
       groundBase.matchGlobe(globeLight({ lat, lng }));
       feedGlobeGround(base, groundBase, distanceM);
-      options.surroundings?.matchGlobe(nearFromWorld);
+      options.surroundings?.matchGlobe({
+        nearFromWorld,
+        lift: groundBase.lift,
+        exposureRatio: demoExposure / globeExposure,
+        height: (x, z) => {
+          const place = frameAt.toLatLng({ x, y: -z });
+          const heightAt = terrain.plugin.sampleCartographicElevation(
+            place.lat * DEG,
+            place.lng * DEG,
+          );
+          return heightAt === null
+            ? undefined
+            : heightAt - (field?.datum ?? landM);
+        },
+      });
       if (frameAt.origin.lat !== lat || frameAt.origin.lng !== lng) {
         frameAt = enuFrameAt({ lat, lng });
         placer.moveTo(frameAt);

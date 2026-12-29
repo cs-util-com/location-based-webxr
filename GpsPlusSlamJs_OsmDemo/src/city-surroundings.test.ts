@@ -33,6 +33,13 @@ const city = (cells: readonly string[]) =>
     })),
   }) as unknown as PlacedCity;
 
+/** Noon's light. */
+const light = () => ({
+  level: new THREE.Vector3(0.4, 0.4, 0.4),
+  sun: new THREE.Vector3(0.35, 0.35, 0.35),
+  sunUp: 0.9,
+});
+
 describe("surroundingsAtBoot", () => {
   // WHY THIS TEST MATTERS. It is a trial: a page without the key must build
   // none of it, or every visitor pays for a look nobody has chosen.
@@ -42,6 +49,12 @@ describe("surroundingsAtBoot", () => {
     }
     expect(surroundingsAtBoot("?cityhaze=1")).toEqual({ haze: 1 });
     expect(surroundingsAtBoot("?cityhaze=99")).toEqual({ haze: 4 });
+    for (const haze of ["a", "b", "c", "d"]) {
+      expect(surroundingsAtBoot(`?cityhaze=${haze}`)).toEqual({ haze });
+    }
+    for (const search of ["?cityhaze=e", "?cityhaze=toString"]) {
+      expect(surroundingsAtBoot(search), search).toBeUndefined();
+    }
   });
 });
 
@@ -63,12 +76,12 @@ describe("createCitySurroundings", () => {
   it("draws nothing until a cell is there, then a haze by its strength", () => {
     const made = createCitySurroundings({ haze: 2 });
     const air = made.near.uniforms.atmLayerAir.value;
-    made.follow({ heightM: 100 });
+    made.follow({ heightM: 100, light });
     expect(air.x).toBe(0);
     made.setCity(city([CELL]), FRAME);
-    made.follow({ heightM: 100 });
+    made.follow({ heightM: 100, light });
     expect(air.x).toBeCloseTo(2 * CITY_HAZE.densityPerM);
-    made.follow({ heightM: 50_000 });
+    made.follow({ heightM: 50_000, light });
     expect(air.x).toBe(0);
     // The cell is about 2.4 km wide and the map goes on around it.
     const square = made.near.uniforms.atmLayerSquare.value;
@@ -80,7 +93,7 @@ describe("createCitySurroundings", () => {
     );
     expect(made.globe.uniforms.atmLayerSquare.value).toEqual(square);
     made.setCity(city([]), FRAME);
-    made.follow({ heightM: 100 });
+    made.follow({ heightM: 100, light });
     expect(air.x).toBe(0);
     made.dispose();
   });
@@ -93,7 +106,7 @@ describe("createCitySurroundings", () => {
     const air = made.near.uniforms.atmLayerAir.value;
     const parts = city([CELL]);
     const follow = () => {
-      made.follow({ heightM: 100 });
+      made.follow({ heightM: 100, light });
       return air.x;
     };
     made.setCity(parts, FRAME);
@@ -129,7 +142,7 @@ describe("createCitySurroundings", () => {
     const made = createCitySurroundings({ haze: 1 });
     const air = made.near.uniforms.atmLayerAir.value;
     const follow = () => {
-      made.follow({ heightM: 100 });
+      made.follow({ heightM: 100, light });
       return air.x;
     };
     const parts = city([CELL]);
@@ -154,7 +167,7 @@ describe("createCitySurroundings", () => {
   it("skips a part that is no map cell", () => {
     const made = createCitySurroundings({ haze: 1 });
     expect(() => made.setCity(city(["squares"]), FRAME)).not.toThrow();
-    made.follow({ heightM: 100 });
+    made.follow({ heightM: 100, light });
     expect(made.near.uniforms.atmLayerAir.value.x).toBe(0);
     made.dispose();
   });
@@ -182,5 +195,35 @@ describe("createCitySurroundings", () => {
     expect(shader.fragmentShader).toContain("surroundLand = globeLand");
     expect(shader.fragmentShader).not.toContain("groundBaseWater");
     made.dispose();
+  });
+
+  // WHY THIS TEST MATTERS. The haze's colour is the light on the ground. The
+  // globe's scene has an exposure of its own, and at a low sun the city's
+  // ground is lit up beside it: without both, one haze has two brightnesses
+  // and a line where the scenes meet. A number keeps the haze without a look.
+  it("lights a look alike in both scenes, and gives a number none", () => {
+    const made = createCitySurroundings({ haze: "a" });
+    const lightOf = (layer: typeof made.near) =>
+      layer.look?.uniforms["hazeLight"]?.value as THREE.Vector3;
+    made.setCity(city([CELL]), FRAME);
+    made.follow({ heightM: 100, light });
+    const plain = lightOf(made.near).clone();
+    expect(plain.x).toBeCloseTo(0.4);
+    const side = {
+      nearFromWorld: new THREE.Matrix4(),
+      lift: new THREE.Vector3(2, 3, 4),
+      exposureRatio: 0.5,
+      height: () => 0,
+    };
+    // Twice in one frame must not light it up twice.
+    made.matchGlobe(side);
+    made.matchGlobe(side);
+    expect(lightOf(made.near).z).toBeCloseTo(4 * plain.z);
+    expect(lightOf(made.globe).z).toBeCloseTo(2 * plain.z);
+    made.dispose();
+    const numbered = createCitySurroundings({ haze: 1 });
+    expect(numbered.near.look).toBeUndefined();
+    expect(numbered.globe.look).toBeUndefined();
+    numbered.dispose();
   });
 });

@@ -2,7 +2,8 @@
  * The land around the drawn city, a trial behind a link's key and off without
  * it: a low haze that begins where the loaded cells end (`cityhaze=`). It reads
  * a small map of that edge (`city-edge.ts`), on the demo's ground and on the
- * globe's tiles.
+ * globe's tiles. A number is the plain haze's strength, a letter one of the four
+ * looks (`haze-looks.ts`).
  *
  * @see city-surroundings.ts.md
  */
@@ -20,6 +21,8 @@ import * as THREE from "three";
 
 import { cityEdgeMap, EDGE_MAP_CELLS, type EdgePart } from "./city-edge.js";
 import { smoothstep } from "./easing.js";
+import { createHazeLand, type LandHeight } from "./haze-land.js";
+import { HAZE_LOOKS, hazeLight, type HazeLookKey } from "./haze-looks.js";
 import type { PlacedCity } from "./held-city.js";
 import { lngDelta } from "./lng-delta.js";
 
@@ -34,16 +37,18 @@ const MAX_HAZE = 4;
 /** It leaves as the camera rises between these heights, metres. */
 const LEAVES = Object.freeze({ fromM: 3000, toM: 12_000 });
 
-/** The strength of the trial, above 0. */
+/** The plain haze's strength, above 0, or a look. */
 export interface SurroundingsChoice {
-  readonly haze: number;
+  readonly haze: number | HazeLookKey;
 }
 
-/** `cityhaze=` (up to 4); undefined without it. */
+/** `cityhaze=` (up to 4, or `a` to `d`); undefined without it. */
 export function surroundingsAtBoot(
   search: string,
 ): SurroundingsChoice | undefined {
-  const haze = Number(new URLSearchParams(search).get("cityhaze") ?? 0);
+  const asked = new URLSearchParams(search).get("cityhaze") ?? "";
+  if (Object.hasOwn(HAZE_LOOKS, asked)) return { haze: asked as HazeLookKey };
+  const haze = Number(asked);
   return haze > 0 ? { haze: Math.min(MAX_HAZE, haze) } : undefined;
 }
 
@@ -72,6 +77,31 @@ float surroundLand = globeLand;`;
 interface SurroundingsFrame {
   /** The camera's height over the city's ground, metres. */
   readonly heightM: number;
+  /** The light of now, for a look: read only then. */
+  readonly light: () => SurroundingsLight;
+  /** The time, ms, for the fog's drift; undefined: it stands still. */
+  readonly atMs?: number | undefined;
+}
+
+/** The city's light, scene-linear, in the city's exposure. */
+export interface SurroundingsLight {
+  /** What a white level surface shines back. */
+  readonly level: THREE.Vector3;
+  /** What one that faces the sun gets from it alone. */
+  readonly sun: THREE.Vector3;
+  /** The part of the sun's direction that points up. */
+  readonly sunUp: number;
+}
+
+/** The globe's side, for one of its frames. */
+export interface SurroundingsGlobe {
+  readonly nearFromWorld: THREE.Matrix4;
+  /** What the city's ground is lit up by there (`GroundBase.lift`). */
+  readonly lift: THREE.Vector3;
+  /** The city's exposure over the globe's. */
+  readonly exposureRatio: number;
+  /** The drawn land's height over the city's y = 0. */
+  readonly height: LandHeight;
 }
 
 export interface CitySurroundings {
@@ -84,8 +114,8 @@ export interface CitySurroundings {
   /** No city is drawn any more: it is off until the next one. */
   clear(): void;
   follow(frame: SurroundingsFrame): void;
-  /** The globe's side for this frame: from its world to the demo's scene. */
-  matchGlobe(nearFromWorld: THREE.Matrix4): void;
+  /** Once a globe frame, after `follow`. */
+  matchGlobe(globe: SurroundingsGlobe): void;
   /** Patches the ground's lit material, for good; before the haze does. */
   paintGround(material: THREE.MeshStandardMaterial): void;
   /** A tile set's `load-model` listener, after those that give materials. */
@@ -93,9 +123,13 @@ export interface CitySurroundings {
   dispose(): void;
 }
 
-/** The trial at its strength; nothing is drawn until a cell is there. */
+/**
+ * The trial at its strength; nothing is drawn until a cell is there. `still`: no
+ * drift, for a visitor who asked for less motion.
+ */
 export function createCitySurroundings(
   choice: SurroundingsChoice,
+  { still = false }: { readonly still?: boolean } = {},
 ): CitySurroundings {
   const texels = new Uint16Array(EDGE_MAP_CELLS * EDGE_MAP_CELLS * 2);
   const map = new THREE.DataTexture(
@@ -107,8 +141,29 @@ export function createCitySurroundings(
   );
   map.minFilter = map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
-  const near = createHazeGroundLayer(map);
-  const globe = createHazeGroundLayer(map);
+  const look = typeof choice.haze === "number" ? undefined : choice.haze;
+  const air = look === undefined ? CITY_HAZE : HAZE_LOOKS[look].air;
+  const strength = typeof choice.haze === "number" ? choice.haze : 1;
+  const land = look === "b" || look === "c" ? createHazeLand() : undefined;
+  const time = { value: 0 };
+  const cityLight = new THREE.Vector3();
+  const nearLight = new THREE.Vector3();
+  const globeLight = new THREE.Vector3();
+  const layerIn = (light: THREE.Vector3) =>
+    createHazeGroundLayer(
+      map,
+      look && {
+        name: `city-${look}`,
+        glsl: HAZE_LOOKS[look].glsl,
+        uniforms: {
+          hazeLight: { value: light },
+          hazeTime: time,
+          ...land?.uniforms,
+        },
+      },
+    );
+  const near = layerIn(nearLight);
+  const globe = layerIn(globeLight);
   let drawn: readonly unknown[] = [];
   let hasCity = false;
   const patched = new WeakSet<THREE.Material>();
@@ -184,20 +239,29 @@ export function createCitySurroundings(
       drawn = [];
       hasCity = false;
     },
-    follow({ heightM }) {
+    follow({ heightM, light, atMs }) {
       const seen = hasCity ? surroundingsShareAt(heightM) : 0;
-      const densityPerM = CITY_HAZE.densityPerM * choice.haze * seen;
+      const densityPerM = air.densityPerM * strength * seen;
       for (const layer of [near, globe]) {
-        layer.setAir({ ...CITY_HAZE, densityPerM });
+        layer.setAir({ ...air, densityPerM });
       }
+      if (look === undefined || densityPerM === 0) return;
+      const { level, sun, sunUp } = light();
+      nearLight.copy(hazeLight(level, sun, sunUp, cityLight));
+      if (atMs !== undefined && !still) time.value = atMs / 1000;
     },
-    matchGlobe(nearFromWorld) {
+    matchGlobe({ nearFromWorld, lift, exposureRatio, height }) {
+      nearLight.copy(cityLight).multiply(lift);
+      globeLight.copy(nearLight).multiplyScalar(exposureRatio);
+      const { x, y } = near.uniforms.atmLayerSquare.value;
+      if (hasCity) land?.follow({ x, z: y }, height);
       globe.uniforms.atmLayerFrom.value.copy(nearFromWorld);
     },
     paintGround(material) {
       patch(material, near, GROUND_LAND, "ground");
     },
     onTile(event) {
+      land?.changed();
       const { scene } = event as { scene?: THREE.Object3D };
       scene?.traverse((o) => {
         const { material } = o as Partial<THREE.Mesh>;
@@ -210,6 +274,7 @@ export function createCitySurroundings(
     },
     dispose() {
       map.dispose();
+      land?.dispose();
     },
   };
 }

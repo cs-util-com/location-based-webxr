@@ -298,7 +298,7 @@ function noCut(): THREE.DataTexture {
 }
 
 /** The light a flat, unshadowed, matte ground gives back per unit colour. */
-function flatGroundLight(
+export function flatGroundLight(
   scene: THREE.Scene,
   sky: THREE.Color | undefined,
   into: THREE.Vector3,

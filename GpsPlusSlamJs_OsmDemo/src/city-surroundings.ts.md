@@ -12,13 +12,14 @@ the globe's tiles.
 ## Public API
 
 - `surroundingsAtBoot(search) -> { haze } | undefined`: `cityhaze=` as a strength
-  up to 4; undefined when it is not above 0, and then the page builds nothing of
-  this.
+  up to 4 (the plain haze, in the air's own colour) or as one of the looks `a` to
+  `d` (`haze-looks.ts`); undefined for anything else, and then the page builds
+  nothing of this.
 - `surroundingsShareAt(heightM) -> number`: 1 up to 3 km over the city, 0 from
   12 km on, where the satellite picture shows the real land.
 - `CITY_HAZE`: the haze at strength 1: a density of 1/600 per metre at the
   ground, thinner by e every 80 m up, whole from 300 m beyond the edge.
-- `createCitySurroundings(choice) -> CitySurroundings`:
+- `createCitySurroundings(choice, { still? }) -> CitySurroundings`:
   - `near`, `globe`: the haze's layer for the demo's scene and for the globe's,
     given to the two hazes when they are made.
   - `setCity(city, frame)`: the parts as they are drawn; the map is made again
@@ -29,10 +30,13 @@ the globe's tiles.
     with the next call.
   - `clear()`: no city is drawn any more (a failed refresh, every layer off):
     the haze is off until the next `setCity`.
-  - `follow({ heightM })`: once a frame, before the draw: the share by the
-    camera's height.
-  - `matchGlobe(nearFromWorld)`: once a globe frame: the matrix from the globe's
-    world into the demo's scene.
+  - `follow({ heightM, light, atMs })`: once a frame, before the draw: the share by
+    the camera's height, and for a look the light on the ground and the time of its
+    drift (`still` or no time: it stands).
+  - `matchGlobe({ nearFromWorld, lift, exposureRatio, height })`: once a globe
+    frame, after `follow`: the matrix from the globe's world into the demo's scene,
+    what makes a look equally bright in both scenes, and the drawn land's heights
+    for the looks that need them (`haze-land.ts`).
   - `paintGround(material)`: patches the ground's lit material for good, before
     the haze does. `onTile`: a tile set's `load-model` listener, after those that
     give the tiles their material.
@@ -40,9 +44,11 @@ the globe's tiles.
 
 ## Invariants and assumptions
 
-- **Nothing over water.** The patch gives the haze's shader its land
+- **The plain haze is not over water;** the looks take the water as they choose. The patch gives the haze's shader its land
   (`ATM_HAZE_LAND`): on the globe's tiles `globeLand` of their own material, on
   the demo's ground the painted map's water and the heights' (`GROUND_BASE`).
+- **The drift asks for no frame.** It moves on with the frames the page draws
+  anyway, and stands where the page stands.
 - **Without a loaded cell it is off,** so a page that loads is not in fog.
 
 ## Tests
@@ -50,5 +56,5 @@ the globe's tiles.
 `city-surroundings.test.ts`: the key; the share by height; off until a cell is
 there and on by the strength; off after a clear and back with the city; a cell on the
 antimeridian; a failed edge, tried again; one map for both scenes; a part that is no cell;
-the land macro on the ground and on a tile, once per tile. The shaders compile
+one light in both scenes; the land macro on the ground and on a tile, once per tile. The shaders compile
 only in a browser: open the page with `cityhaze=1`.
