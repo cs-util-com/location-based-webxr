@@ -4,9 +4,7 @@
  * coordinates move, puts a figure where nobody acted, in every later replay.
  */
 import { Group, Matrix4, Object3D, Quaternion, Vector3 } from "three";
-import {
-  originReset,
-} from "gps-plus-slam-app-framework/state/tracking-slice";
+import { originReset } from "gps-plus-slam-app-framework/state/tracking-slice";
 import { WEBXR_TO_NUE } from "gps-plus-slam-app-framework/ar/webxr-nue-basis";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { boxesOf } from "./made-room";
