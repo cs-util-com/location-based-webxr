@@ -201,9 +201,12 @@ async function keepsCard(
       await finishRelease(appDir, entry, deps);
       log.info(`Finished the interrupted release of ${key}`);
     } else if (exists === false) {
-      // What was kept beside the folder goes too. Only that: one look that did
-      // not find the folder must not delete one that is there.
-      await removeZipOnlyFile(appDir, refOf(entry));
+      // What was kept beside the folder goes too, but never on one look alone:
+      // for a folder that is there after all it is the only copy of what only
+      // the zip had. The folder itself is never deleted here.
+      if ((await openSessionFolder(appDir, refOf(entry))) === null) {
+        await removeZipOnlyFile(appDir, refOf(entry));
+      }
       await deps.list.remove(refOf(entry));
       await deps.handles.forget(sessionLockKey(refOf(entry)));
       log.info(`Dropped the entry of ${key}: its folder is gone`);

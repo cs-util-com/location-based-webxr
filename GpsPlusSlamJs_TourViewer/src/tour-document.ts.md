@@ -33,6 +33,10 @@ reducers' building blocks, so a page cannot apply them differently.
   station's rigid move leaves its items unchanged inside it, so only the
   frame is pending.
 - `deleted: string[]` - ids of written objects deleted and not yet written.
+- `writtenBefore: TourManifest[]` - what the saves before the last one wrote,
+  oldest first, for the draft's measure (`filesToOpen`); without the opened
+  tour. Emptied when a write in place arrives (`saveDelivered`), so saves in
+  place do not pile up.
 - `needsNoGps`, `details` (`TourDetailFields`) - the setting and the details
   as set; `detailsRecorded` and `stationsRecorded` say the draft's
   settings record carries the details, and the station poses (`StationPose`,
@@ -279,8 +283,16 @@ appliedDeletions, stationsAtStart, inPlaceAt? })`, `saveEnded({ generation, erro
     can write, or came back though deleted. The rule covers every write that
     lands: in place, a download and the phone's Finish
     (`tour-document-save-meanwhile.test.ts`).
-  - The draft is not told of such a deletion: see the known limit "a step made
-    while a save builds" in `tour-document-draft.ts.md`.
+  - Known gap: an item placed while the write ran, showing a file that the tour
+    listed and nothing used until then. The write left that file out, so the
+    document names one its tour lacks: the next save throws until the item is
+    deleted, or a closed tab loses it (`draft-dropped-file.test.ts`, pinned as
+    expected failures; it says what a repair needs).
+  - The draft hears of such a deletion by `followSave`
+    (`tour-document-draft.ts`).
+  - A station started while the write ran keeps its place among the written
+    ones.
+  - The `written` it replaces joins `writtenBefore`.
 - The page's save slot (the desktop page, `editor/edit-main.ts`):
   `saveClaimed({ by })` (it also takes a due `resave` on: a save claimed
   after a step writes the document as it stands then, or says why it could
@@ -747,14 +759,13 @@ hosted` for a Finish, `hosted` for the draft), `hostedLevelTexts(state)`
   stations.
 - `recordedFrames(state)`, `recordedOrder(state)` and
   `stationsGoneSinceOpen(state)` - what the draft's settings record keeps
-  when `framesRecorded`, measured against the tour as opened (a download
-  leaves it on disk) and as last written (an in-place save): the frames
-  either lacks or carries otherwise beyond their pose (`sameBeyondPose`),
-  never one alike in both - a restore over a file changed elsewhere then
+  when `framesRecorded`, measured against each of `filesToOpen`: the frames
+  one lacks or carries otherwise beyond their pose (`sameBeyondPose`),
+  never one alike in all - a restore over a file changed elsewhere then
   keeps that file's version of every station not edited here; the ids of
   `documentFrames` in order, only when a restore without them would
   order the stations otherwise (a reorder, a copy inserted mid-tour);
-  and the stations of either tour the next write no longer carries,
+  and the stations of any of them the next write no longer carries,
   except one a write dropped as an emptied automatic station (bare,
   holding items in every file that carries it, no delete of it pending):
   it follows its items, as it does while their deletes are unwritten, so
@@ -790,9 +801,12 @@ hosted` for a Finish, `hosted` for the draft), `hostedLevelTexts(state)`
   (`keepEntries`: the desktop's save snapshot and the phone's Finish), as
   `historyAssetIds` keeps assets, so an undo of a narration's removal
   across a save finds its timing.
-- `createdStationFrames(state)` - the frames of the stations this page
-  created (those the tour as opened lacks): what the draft's settings
-  record keeps whole (`tour-document-draft.ts`).
+- `filesToOpen(state)` - the tours a reload may read a draft against: the opened
+  one (a download leaves it on disk), `writtenBefore`, and `written` last.
+- `createdStationFrames(state)` - the frames of the stations one of
+  `filesToOpen` lacks: those this page created, and one a save dropped that an
+  undo brought back. What the draft's settings record keeps whole
+  (`tour-document-draft.ts`).
 - `changeCount(state)` - each pending entry, deletion, changed frame
   (moved, renamed, a radius, a description, an image), station added that
   no object's placement accounts for, EMPTY station deleted (one holding
@@ -838,7 +852,9 @@ placed, deleted, deletedStations, keptBare)`, `bareEmptyStations`,
   desktop session checks its pictures before dispatching); the save status
   types `TourSaveStatus` and `TourSaveHolder` (the desktop page's save slot).
 - `isDocumentEdit(action)` - the actions a draft follows (not `saved`, not
-  `opened`); `settleApplied` among them, as one edit.
+  `opened`); `settleApplied` among them, as one edit. An allowlist: every
+  action that waits for the draft's answer is in it but `assetOptimized`,
+  whose file the page's own files draft keeps (`draft-edit-gate.test.ts`).
 - `isCodeChange(action)` - the code actions that change what a draft's
   codes record holds (the book's texts or the hand; plan M3b). Not
   `codesForgotten`: a tour's close must not empty its draft's codes.

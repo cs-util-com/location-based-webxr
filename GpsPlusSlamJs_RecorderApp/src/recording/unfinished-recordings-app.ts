@@ -96,17 +96,19 @@ export async function countRecordingFiles(
 }
 
 /** Keep what only `zip`, the zip of `ref`, has. Rejects when it is not all
- *  kept: the zip must not be written to then. */
+ *  kept: the zip must not be written to then. With `inDoubt` a sign that the
+ *  zip is in doubt stays all the same. */
 export async function keepZipOnly(
   ref: SessionFolderRef,
-  zip: Blob
+  zip: Blob,
+  options?: { readonly inDoubt?: boolean }
 ): Promise<void> {
-  await keepZipOnlyEntries(await appDir(), ref, zip);
+  await keepZipOnlyEntries(await appDir(), ref, zip, options);
 }
 
-/** What was kept so of `ref`; empty when nothing was or it cannot be read: the
- *  completion goes on without it, and the release looks again. Never
- *  rejects. */
+/** What was kept so of `ref`; empty when nothing was, it cannot be read or the
+ *  storage did not answer: the completion goes on without it, and the release
+ *  looks again. Never rejects. */
 export async function recallZipOnly(
   ref: SessionFolderRef
 ): Promise<readonly ZipExportContributor[]> {
@@ -114,7 +116,7 @@ export async function recallZipOnly(
     const kept = await keptZipOnlyEntries(await appDir(), ref);
     return kept.kind === 'kept' ? kept.parts : [];
   } catch (err) {
-    log.warn('The browser storage cannot be opened:', err);
+    log.warn('What only the zip had cannot be looked for:', err);
     return [];
   }
 }

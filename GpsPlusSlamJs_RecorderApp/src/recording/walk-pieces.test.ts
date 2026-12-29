@@ -90,7 +90,43 @@ describe('readWalkPieces', () => {
     expect(await readWalkPieces(await walkZip(o), running())).toEqual({
       kind: 'none',
       why: expect.stringMatching(why) as string,
+      fault: null,
     });
+  });
+
+  // Why: a walk without pieces is common and no sign of damage. The zip is in
+  // doubt only when something in it was not read as it was written.
+  it.each<[string, boolean]>([
+    ['with pieces', true],
+    ['without depth', false],
+  ])('names no fault in a whole walk %s', async (_what, depth) => {
+    const read = await readWalkPieces(await walkZip({ depth }), running());
+    expect(read).toMatchObject({
+      kind: depth ? 'pieces' : 'none',
+      fault: null,
+    });
+  });
+
+  it.each<[string, (text: string) => number]>([
+    ['is no JSON any more', (text) => text.indexOf('{"type":"gpsData')],
+    // The type is then one that nobody knows, so nothing skips the action.
+    ['is another action now', (text) => text.indexOf('recordDepthSample')],
+  ])('names an action that %s', async (_what, at) => {
+    const o: WalkZipOptions = { photos: 1, picture: new Uint8Array(4) };
+    const bytes = new Uint8Array(await (await walkZip(o)).arrayBuffer());
+    const i = at(new TextDecoder('latin1').decode(bytes));
+    expect(i).toBeGreaterThan(0);
+    bytes[i] = (bytes[i] ?? 0) ^ 1;
+    const read = await readWalkPieces(new Blob([bytes]), running());
+    expect(read.fault).toMatch(/actions\/00000[12]\.json/);
+  });
+
+  it('names a photo that the zip does not have, with and without pieces', async () => {
+    for (const depth of [true, false]) {
+      const zip = await walkZip({ depth, missing: [3] });
+      const { fault } = await readWalkPieces(zip, running());
+      expect(fault).toContain(walkPhoto(3));
+    }
   });
 
   it('rejects for a file that is no zip, and on a stop', async () => {

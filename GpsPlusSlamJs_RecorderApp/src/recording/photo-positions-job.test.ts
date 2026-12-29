@@ -16,15 +16,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { photoPositionsReducer } from '../state/photo-positions-slice';
 import {
+  keepZipOnlyEntries,
+  keptZipOnlyEntries,
+} from '../storage/zip-only-entries';
+import {
   inChosenFile,
   WALK_PROJECTION,
   walkPhoto,
   walkZip,
   type WalkZipOptions,
 } from '../test-utils/walk-zip';
-import { unchangedFile } from './add-photo-positions';
+import { comparedWhole, unchangedFile } from './add-photo-positions';
+import type * as AddPositions from './add-photo-positions';
 import { isFileEntry } from './complete-zip';
-import { startPhotoPositionsJob } from './photo-positions-job';
+import {
+  startPhotoPositionsJob,
+  type PhotoPositionsRequest,
+} from './photo-positions-job';
 import type * as WalkPieces from './walk-pieces';
 
 const failing = vi.hoisted((): { photo: string | null; text: boolean } => ({
@@ -42,6 +50,10 @@ vi.mock(
     return { ...real, writePhotoPositions };
   }
 );
+vi.mock('./add-photo-positions', async (importOriginal) => {
+  const real = await importOriginal<typeof AddPositions>();
+  return { ...real, comparedWhole: vi.fn(real.comparedWhole) };
+});
 vi.mock('./walk-pieces', async (importOriginal) => {
   const real = await importOriginal<typeof WalkPieces>();
   const readPiecePhotos: typeof real.readPiecePhotos = (zip, files, signal) => {
@@ -149,7 +161,7 @@ async function setup(
     journal.push(`release ${size}`);
   });
   const onAdded = vi.fn();
-  const keepZipOnly = vi.fn(() => {
+  const keepZipOnly = vi.fn<PhotoPositionsRequest['keepZipOnly']>(() => {
     journal.push('kept what only the zip has');
     return Promise.resolve();
   });
@@ -241,6 +253,13 @@ function failReadsOf(photo: string): void {
   failing.photo = photo;
 }
 
+/** Resolves when the `n`th comparison of the job is over. */
+async function comparison(n: number): Promise<void> {
+  const { calls, results } = vi.mocked(comparedWhole).mock;
+  await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(n));
+  await results[n - 1]?.value;
+}
+
 async function storedPositions(zip: Blob) {
   const text = await withCappedZipEntries(zip, async (entries) => {
     const entry = entries
@@ -260,6 +279,7 @@ afterEach(() => {
   failing.photo = null;
   failing.text = false;
   vi.restoreAllMocks();
+  vi.mocked(comparedWhole).mockClear();
 });
 
 describe('the photo positions job', () => {
@@ -418,6 +438,10 @@ describe('the photo positions job', () => {
       const t = await setup({ depth: false });
       expect(await ending(t, t.start().settled)).toEqual(released(t));
       expect(t.workers).toHaveLength(0);
+      // Why: compared for this alone, a whole recording would be asked about
+      // each time a person goes on soon after Stop.
+      expect(comparedWhole).not.toHaveBeenCalled();
+      expect(t.keepZipOnly).not.toHaveBeenCalled();
     });
 
     it('when no worker starts', async () => {
@@ -437,17 +461,23 @@ describe('the photo positions job', () => {
     // comparison when the person goes on, and be asked about for nothing.
     it('when it is ended after a doubt that was compared meanwhile', async () => {
       const t = await setup();
-      const { open, reads } = holdComparison(t);
-      open();
       const job = t.start();
       (await t.nth(1)).refuse();
       await t.nth(2);
-      await vi.waitFor(() => expect(reads).toHaveBeenCalled());
-      // The zip is one part long, so its comparison is over with it.
-      await new Promise((done) => setTimeout(done, 20));
+      await comparison(1);
       job.end();
       expect(await ending(t, job.settled)).toEqual(released(t));
-      expect(reads).toHaveBeenCalledOnce();
+      expect(comparedWhole).toHaveBeenCalledOnce();
+    });
+
+    // Why: one look at the file that failed is no damage.
+    it('when the file could not be opened once, but every byte is right', async () => {
+      const t = await setup({});
+      vi.spyOn(t.zip.handle, 'getFile').mockRejectedValueOnce(
+        new Error('busy')
+      );
+      expect(await ending(t, t.start().settled)).toEqual(released(t));
+      expect(comparedWhole).toHaveBeenCalledOnce();
     });
 
     // Why: only its end is about leaving. A skip still wants the pieces.
@@ -639,7 +669,85 @@ describe('the photo positions job', () => {
       const job = t.start();
       (await t.nth(1)).refuse();
       expect(await ending(t, job.settled)).toEqual(KEPT);
-      expect(t.keepZipOnly).toHaveBeenCalledExactlyOnceWith(t.zip.blob);
+      expect(t.keepZipOnly).toHaveBeenCalledExactlyOnceWith(t.zip.blob, {
+        inDoubt: true,
+      });
+    });
+
+    // Why: a page can die, or a person go on, while later pieces are still
+    // calculated. Damage that only the page knows of is forgotten then, and the
+    // next start frees the only whole copy by names and sizes.
+    it('and notes the doubt before it compares, not after the last piece', async () => {
+      const t = await setup();
+      let noted = (): void => {};
+      t.keepZipOnly.mockReturnValue(
+        new Promise<void>((resolve) => {
+          noted = resolve;
+        })
+      );
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      await t.nth(2);
+      expect(t.keepZipOnly).toHaveBeenCalledExactlyOnceWith(t.zip.blob, {
+        inDoubt: true,
+      });
+      expect(comparedWhole).not.toHaveBeenCalled();
+      noted();
+      await comparison(1);
+      job.end();
+      await job.settled;
+      expect(t.keepZipOnly).toHaveBeenCalledOnce();
+    });
+
+    // Why: a full storage takes the first try. The sign has to be tried again
+    // for a zip in doubt, never as for one that is still whole, since a
+    // failure of that kind takes the sign away.
+    it('and tries the sign again when it could not be kept at first', async () => {
+      const t = await setup({});
+      t.keepZipOnly.mockRejectedValue(new Error('full'));
+      await damage(t, (_, text) => text.indexOf('photo 3'));
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+      const inDoubt = [t.zip.blob, { inDoubt: true }];
+      expect(t.keepZipOnly.mock.calls).toEqual([inDoubt, inDoubt]);
+    });
+
+    // Why: the comparison said what the file was then. A read that fails later
+    // is news about the file, and the old answer must not release the copy.
+    it('when a read fails after a comparison that found nothing', async () => {
+      const t = await setup();
+      failReadsOf(walkPhoto(149));
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      const second = await t.nth(2);
+      await comparison(1);
+      await damage(t, (_, text) => text.indexOf('photo 3'));
+      second.refuse();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+      expect(comparedWhole).toHaveBeenCalledTimes(2);
+    });
+
+    // Why: the same for the first look of all. Without a doubt the size and
+    // the time would release the copy a moment later.
+    it('when the file could not be opened once and a byte is wrong', async () => {
+      const t = await setup({});
+      await damage(t, (_, text) => text.indexOf('photo 3'));
+      vi.spyOn(t.zip.handle, 'getFile').mockRejectedValueOnce(
+        new Error('busy')
+      );
+      expect(await ending(t, t.start().settled)).toEqual(KEPT);
+    });
+
+    // Why: a damaged action beside good depth still gives pieces. A person who
+    // goes on before the write must not lose the copy for that.
+    it('when it is ended after a damaged action in a walk with pieces', async () => {
+      const t = await setup({ extra: [{ type: 'other/action' }] });
+      await damage(t, (_, text) => text.indexOf('other/action'));
+      const job = t.start();
+      await t.nth(1);
+      job.end();
+      expect(await ending(t, job.settled)).toEqual(KEPT);
     });
 
     it('when it is ended after somebody removed the file', async () => {
@@ -651,6 +759,43 @@ describe('the photo positions job', () => {
       expect(await ending(t, job.settled)).toEqual(KEPT);
     });
   });
+
+  // Why: the sign is for the next start, which knows nothing of this page. It
+  // has to be in the storage itself while a later piece is still calculated,
+  // also when there is no room for more than an empty file.
+  it.each([
+    ['kept', false],
+    ['unreadable', true],
+  ])(
+    'leaves what reads as %s to the next start when the page dies in a later piece',
+    async (kind, full) => {
+      const t = await setup();
+      const appDir = new MockOPFSDirectoryHandle('gps-plus-slam');
+      const make = { create: true };
+      const sessions = await appDir.getDirectoryHandle('sessions', make);
+      await sessions.getDirectoryHandle('walk', make);
+      const ref = { scenarioName: '', sessionName: 'walk' };
+      const open = sessions.getFileHandle.bind(sessions);
+      vi.spyOn(sessions, 'getFileHandle').mockImplementation(async (...of) => {
+        const file = await open(...of);
+        if (full) file.createWritable = () => Promise.reject(new Error('full'));
+        return file;
+      });
+      t.keepZipOnly.mockImplementation((zip, options) =>
+        keepZipOnlyEntries(appDir, ref, zip, options)
+      );
+      await damage(t, (_, text) => text.indexOf('photo 3'));
+      const job = t.start();
+      (await t.nth(1)).refuse();
+      await t.nth(2);
+      await comparison(1);
+      expect((await keptZipOnlyEntries(appDir, ref)).kind).toBe(kind);
+      job.end();
+      await job.settled;
+      expect((await keptZipOnlyEntries(appDir, ref)).kind).toBe(kind);
+      expect(t.release).not.toHaveBeenCalled();
+    }
+  );
 
   // Why: cutting a write short is the one thing that could harm the zip.
   it('is not ended once the write has begun', async () => {

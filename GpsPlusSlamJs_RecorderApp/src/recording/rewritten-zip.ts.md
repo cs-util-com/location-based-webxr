@@ -15,7 +15,7 @@ Says whether a zip that was written to a second time still holds a recording, by
 
 ## Invariants & assumptions
 
-- **Who asks:** `releaseUnfinished`, when something is kept beside the recording's folder. That is so exactly when the zip may have been written to a second time, or was found damaged by the page that recorded. For every other recording nothing is read here.
+- **Who asks:** `releaseUnfinished`, when something is kept beside the recording's folder. That is so exactly when the zip may have been written to a second time, or was in doubt for the page that recorded. For every other recording nothing is read here.
 - Eight files at a time, so the memory holds eight photos or actions, not the zip.
 - Stored files are read straight from the zip, at the place its directory names, with the mark and the name in front of them checked; packed ones go through zip.js. Its streams made the same comparison four to five times slower. The checksum in the directory is checked as well, since other programs go by it.
 - A wrong time or flag of an entry is not looked for: the recording does not rest on it.

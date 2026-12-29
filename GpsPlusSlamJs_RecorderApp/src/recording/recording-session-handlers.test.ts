@@ -1998,10 +1998,12 @@ describe('handleStopRecording', () => {
     // its completion look for.
     it('keeps what only the zip has for this recording', async () => {
       const sessionName = await stopWith(picked({ size: 9, lastModified: 77 }));
-      await startPhotoPositions.mock.calls[0]?.[0].keepZipOnly(zip);
+      const inDoubt = { inDoubt: true };
+      await startPhotoPositions.mock.calls[0]?.[0].keepZipOnly(zip, inDoubt);
       expect(mockKeepZipOnly).toHaveBeenCalledExactlyOnceWith(
         { scenarioName: expect.any(String), sessionName },
-        zip
+        zip,
+        inDoubt
       );
     });
 

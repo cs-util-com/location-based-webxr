@@ -31,6 +31,7 @@ import {
   addPhotoPositions,
   comparedWhole,
   unchangedFile,
+  type AddPositionsEnv,
   type AddPositionsOutcome,
   type WrittenZip,
 } from './add-photo-positions';
@@ -52,9 +53,10 @@ export interface PhotoPositionsRequest {
   /** The zip of `size` bytes is whole, so the browser copy may go. Called at
    *  most once, and never while the zip is in doubt. */
   readonly release: (size: number) => Promise<void>;
-  /** Keeps what the browser copy lacks of `zip` before the zip is written to.
-   *  Rejects when it is not all kept. */
-  readonly keepZipOnly: (zip: Blob) => Promise<void>;
+  /** Keeps what the browser copy lacks of `zip`: before the zip is written
+   *  to, and with `inDoubt` once it is in doubt, where a sign of that stays
+   *  even when it fails. Rejects when it is not all kept. */
+  readonly keepZipOnly: AddPositionsEnv['keepZipOnly'];
 }
 
 /** What the page gives every job. */
@@ -128,30 +130,61 @@ export function startPhotoPositionsJob(
    *  not as it should be; its size and time do not release the browser copy
    *  then. */
   let compared: Promise<AddPositionsOutcome> | null = null;
-
-  /**
-   * The zip on the disk is in doubt: reading it threw, or it gave no pieces or
-   * a piece nothing, which a damaged byte does too. It is compared at once,
-   * beside the calculation, so that a person who goes on later rarely meets
-   * it. One comparison answers for every doubt, since it reads every byte.
-   */
-  function doubt(why: string): void {
-    compared ??= comparedWhole(zip, why, left.signal);
-  }
+  /** Whether the last of those comparisons reads the zip already. */
+  let comparing = false;
 
   /** Whether what only the zip has is kept. Not twice: a second try that
    *  fails takes away what the first one kept. */
   let zipOnlyKept = false;
-  async function keepZipOnly(built: Blob): Promise<void> {
-    await request.keepZipOnly(built);
+  const keepZipOnly: AddPositionsEnv['keepZipOnly'] = async (...asked) => {
+    if (zipOnlyKept) return;
+    await request.keepZipOnly(...asked);
     zipOnlyKept = true;
+  };
+
+  /** Notes in the browser that the zip is in doubt. The next start would find
+   *  it complete by its names and sizes; that something is kept makes it
+   *  compare the bytes. Only this page still has the zip of Stop to keep it
+   *  from. Never rejects. */
+  async function noteDoubt(): Promise<void> {
+    try {
+      await keepZipOnly(zip.blob, { inDoubt: true });
+    } catch (err) {
+      log.error('What only the zip has is not kept:', err);
+    }
+  }
+
+  /** The comparison after `earlier`, whose damage it does not forget. */
+  async function compareAfter(
+    earlier: Promise<AddPositionsOutcome> | null,
+    why: string
+  ): Promise<AddPositionsOutcome> {
+    const last = await earlier;
+    if (last?.kind === 'doubtful') return last;
+    // First of all: a page can die as soon as the damage is found.
+    await noteDoubt();
+    comparing = true;
+    return comparedWhole(zip, why, left.signal);
+  }
+
+  /**
+   * The zip on the disk is in doubt: reading it went wrong (`fault`), or a
+   * piece gave nothing, which a damaged byte does too. It is compared at once,
+   * beside the calculation, so that a person who goes on later rarely meets
+   * it. One comparison answers for every doubt, since it reads every byte, but
+   * not for a fault that comes after it began.
+   */
+  function doubt(why: string, fault: boolean): void {
+    if (compared !== null && !(fault && comparing)) return;
+    comparing = false;
+    compared = compareAfter(compared, why);
   }
 
   /** Notes what reading the zip threw, unless a stop did it. */
   function noteFault(what: string, err: unknown): void {
     log.info(`${what}:`, err);
     if (stop.signal.aborted && err === stop.signal.reason) return;
-    doubt(`${what}: ${err instanceof Error ? err.message : String(err)}`);
+    doubt(`${what}: ${err instanceof Error ? err.message : String(err)}`, true);
   }
 
   async function calculateOne(
@@ -168,7 +201,7 @@ export function startPhotoPositionsJob(
     );
     if (!result.used) {
       log.info(`A piece keeps its recorded positions: ${result.why}`);
-      if (!stop.signal.aborted) doubt(result.why);
+      if (!stop.signal.aborted) doubt(result.why, false);
       return null;
     }
     return {
@@ -184,13 +217,15 @@ export function startPhotoPositionsJob(
   /** Every piece into `finished`, until the end or a stop. */
   async function calculate(finished: PhotoPositionsPiece[]): Promise<void> {
     const file = await unchangedFile(zip);
-    if (file === null) return;
+    if (file === null) {
+      // The next look can find it as it was, and would release the copy.
+      doubt('the file was not the one that was written', true);
+      return;
+    }
     const walk = await readWalkPieces(file, stop.signal);
+    if (walk.fault !== null) doubt(walk.fault, true);
     if (walk.kind === 'none') {
       log.info(`No positions to calculate: ${walk.why}`);
-      // An action that is no JSON any more is skipped by its reader, so a
-      // damaged walk can look like one without depth.
-      doubt(walk.why);
       return;
     }
     const { pieces, projection } = walk;
@@ -250,10 +285,7 @@ export function startPhotoPositionsJob(
       photoPositionsEnded({ sessionName, phase: whole ? 'kept' : 'failed' })
     );
     if (whole) await request.release(zip.size);
-    // The next start would find this zip complete by its names and sizes. That
-    // something is kept makes it compare the bytes; and only this page still
-    // has the zip of Stop to keep it from.
-    else if (!zipOnlyKept) await keepZipOnly(zip.blob);
+    else await noteDoubt();
   }
 
   async function run(): Promise<void> {

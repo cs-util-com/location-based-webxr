@@ -23,19 +23,25 @@ function pin(id: string): TourPin {
   };
 }
 
+/** A draft's files in memory. */
+function memoryStore(): { store: DraftFileStore; files: Map<string, string> } {
+  const files = new Map<string, string>();
+  const store = {
+    put: (key: string, data: unknown) => {
+      files.set(key, String(data));
+      return Promise.resolve(true);
+    },
+    remove: (key: string) => {
+      files.delete(key);
+      return Promise.resolve();
+    },
+  } as unknown as DraftFileStore;
+  return { store, files };
+}
+
 describe("draftObjectWrites", () => {
   it("writes and takes back a tombstone through the draft's own queue", async () => {
-    const files = new Map<string, string>();
-    const store = {
-      put: (key: string, data: unknown) => {
-        files.set(key, String(data));
-        return Promise.resolve(true);
-      },
-      remove: (key: string) => {
-        files.delete(key);
-        return Promise.resolve();
-      },
-    } as unknown as DraftFileStore;
+    const { store, files } = memoryStore();
     const queued: string[] = [];
     const writes = draftObjectWrites({
       writeObject: (object) => {
@@ -61,5 +67,21 @@ describe("draftObjectWrites", () => {
     await writes.saveObject(pin("b"));
     await writes.forgetObject("c");
     expect(queued).toEqual(["task a", "task a", "record b", "forget c"]);
+  });
+
+  // Why: an item that moved into a story stands in the settings alone. Its
+  // free copy may be marked as gone only once they are on the disk.
+  it("leaves a tombstone out, and says so, when the write it needs did not land", async () => {
+    const { store, files } = memoryStore();
+    const writes = draftObjectWrites({
+      writeObject: () => Promise.resolve(true),
+      write: (_id, task) => task(store),
+      forgetObject: () => Promise.resolve(),
+    });
+    const refused = Promise.resolve(false);
+    expect(await writes.saveDeletion("a", refused, refused)).toBe(false);
+    expect(files.has(deletedKey("a"))).toBe(false);
+    expect(await writes.saveDeletion("a", refused)).toBe(true);
+    expect(files.has(deletedKey("a"))).toBe(true);
   });
 });

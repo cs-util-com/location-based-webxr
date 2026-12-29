@@ -541,7 +541,7 @@ export function startPackaging(
         );
       },
       release,
-      keepZipOnly: (built) => keepZipOnly(ref, built),
+      keepZipOnly: (built, options) => keepZipOnly(ref, built, options),
     });
     runtime.photoPositions = job;
     // The job holds the zip of Stop in memory, which the summary no longer
@@ -593,7 +593,11 @@ export function startPackaging(
           ...proof,
           bytes: size,
           sizeReadBack: size,
-          // The job read all of it back when it wrote to it.
+          // The release need not look at the bytes. When the job wrote to
+          // the zip, or something about it was in doubt, the job compared all
+          // of it with what Stop wrote. Else (ended by New Recording or Share,
+          // too little room) the file only has the size and time Stop read
+          // back, which is what releases a recording without this job too.
           zip: 'compared',
         })
       );

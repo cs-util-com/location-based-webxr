@@ -49,6 +49,7 @@ import {
   DRAFT_BASE_MAX_KEYS,
   mergeBases,
   withBaseKey,
+  withoutOlderAway,
   WRITTEN_AWAY,
 } from "./authoring-draft.js";
 import { finishedManifest } from "./finish-rebuild.js";
@@ -544,6 +545,38 @@ describe("a newer edit elsewhere wins over the phone's draft (M6 E2p)", () => {
       draftObjectsNotYetHosted(draft, manifestOf([])).map((o) => o.id),
     ).toEqual(["p"]);
     expect(draftObjectsSuperseded(draft, manifestOf([]))).toEqual([]);
+  });
+
+  // Why: the mark "written away" hides a deletion elsewhere for as long as it
+  // stands. Dropped by a file older than the one without the object, it would
+  // throw this device's own work away; never dropped, a deleted object comes
+  // back.
+  it.each([
+    ["written after the file without it", ["v1", WRITTEN_AWAY, "v2"], [], true],
+    ["written before the file without it", ["v2", WRITTEN_AWAY], [], false],
+    ["seen before", ["v1", WRITTEN_AWAY, "v2"], ["v2"], false],
+    ["made elsewhere", ["v1", WRITTEN_AWAY], [], false],
+  ])(
+    "a hosted version %s decides whether the object counts as written away",
+    (_what, written, seenBefore, dropped) => {
+      const base: DraftBase = { seen: seenBefore, written };
+      const now = withoutOlderAway(base, "v2");
+      expect(now.written.includes(WRITTEN_AWAY)).toBe(!dropped);
+      expect(now === base).toBe(!dropped);
+    },
+  );
+
+  // Why: the order in the list is what tells the files apart. A second file
+  // without the object is the newest, and merging the page's own list with the
+  // stored one must neither lose that nor write a list that did not change.
+  it("keeps the written-away mark behind every version it was noted behind", () => {
+    const base: DraftBase = { seen: [], written: [WRITTEN_AWAY, "v2"] };
+    const again: DraftBase = { seen: [], written: ["v2", WRITTEN_AWAY] };
+    const noted = withBaseKey(undefined, "written", WRITTEN_AWAY);
+    expect(mergeBases(base, noted)).toEqual(again);
+    expect(mergeBases(base, again)).toEqual(again);
+    expect(mergeBases(again, base)).toBe(again);
+    expect(mergeBases(base, base)).toBe(base);
   });
 
   it("still offers an edit made on top of the hosted version it started from", () => {
