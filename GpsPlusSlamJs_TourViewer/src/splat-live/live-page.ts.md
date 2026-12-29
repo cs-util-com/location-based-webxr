@@ -24,7 +24,7 @@ progress and a card of words above it.
   double tap would end the run for good.
 - The main button takes no tap for as long after it became a file's (SPZ or PLY) or
   stopped being one: a file would leave, or a save start, by the second half of a tap.
-- A tap on the picture closes the export's choice.
+- A tap on the picture, or Escape, closes the export's choice.
 - `onExportFiles` makes the files and says their sizes, `onExport(kind)` hands one over; the
   page puts what they answer into the store.
 - "Back to start" is quiet in the top left corner, "Copy log" (the viewer's) in the top

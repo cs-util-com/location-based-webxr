@@ -411,6 +411,18 @@ describe("exporting the splat alone", () => {
     expect(p.words()).toMatch(/^Your splat is ready/);
   });
 
+  // Why this test matters: who works with a keyboard cannot tap the picture,
+  // and would have to export a file to get back to Save.
+  it("closes at Escape, and at no other key", async () => {
+    const p = await choosing();
+    const press = (key: string) =>
+      document.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    press("a");
+    expect(p.control().main).toMatch(/^SPZ/);
+    press("Escape");
+    expect(p.control()).toEqual(OVER);
+  });
+
   // Why this test matters: the choice opens under the finger that asked for
   // it, and Save comes back under the one that chose. The second half of a
   // double tap would send off a file nobody chose.

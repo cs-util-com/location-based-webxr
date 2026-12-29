@@ -37,4 +37,5 @@ programs.
 ## Tests
 
 `poses-file.test.ts`: a point lands on the trainer's pixel; use, lens and names.
+`poses-file.property.test.ts`: the same for any place, turn and lens.
 `live-run.test.ts`: the file in the zip.
