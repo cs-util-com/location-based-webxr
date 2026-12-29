@@ -33,7 +33,10 @@ points for the whole city.
 - **What is lit is the library's rule** (`osm-h3` `street-light.ts`): the class of
   the road decides, since most cities map few lamps.
 - The glow is multiplied by the road's own brightness, so lane paint still shows.
-- A light that would be smaller than about two pixels keeps that size and loses
+- **A light is 2.2 m wide in every picture:** its size in pixels follows from the
+  height of the viewport it is drawn into, read before each draw. Its least and
+  its largest size (1.6 and 40) are CSS pixels.
+- A light that would be smaller than that least size keeps it and loses
   brightness, so far lights do not flicker as the camera moves.
 - The points draw over the haze without taking any (`fog: false`: additive light
   has no colour to fade to) and fade by themselves, by e in 6 km.
@@ -42,5 +45,6 @@ points for the whole city.
 ## Tests
 
 `night-streets.test.ts`: the key; the share over dusk; one object for all parts,
-each moved with its part; hidden by day, without a city and while paused; the patch only on
+each moved with its part; hidden by day, without a city and while paused; sized by the
+picture it is drawn into; the patch only on
 roads with a glow, once, and its uniform by the sun.

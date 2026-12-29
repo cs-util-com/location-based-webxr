@@ -24,8 +24,16 @@ const DUSK = Object.freeze({ fromDeg: 0, toDeg: -5 });
 const WARM = Object.freeze([1, 0.6, 0.26] as const);
 /** The radiance of a main road at strength 1. */
 const ROAD_RADIANCE = 0.16;
-/** A light's drawn width and its radiance in the middle at strength 1. */
-const LIGHT = Object.freeze({ sizeM: 2.2, radiance: 1.6, leastPx: 1.6 });
+/**
+ * A light's drawn width, the least and the most it takes on the screen in CSS
+ * pixels, and its radiance in the middle at strength 1.
+ */
+const LIGHT = Object.freeze({
+  sizeM: 2.2,
+  leastPx: 1.6,
+  mostPx: 40,
+  radiance: 1.6,
+});
 
 /** `streetlight=` as a strength up to 4; undefined for none. */
 export function streetLightAtBoot(search: string): number | undefined {
@@ -88,16 +96,20 @@ function lightMaterial(on: { value: number }): THREE.ShaderMaterial {
     uniforms: {
       streetLight: on,
       colour: { value: new THREE.Vector3(...WARM) },
+      halfHeightPx: { value: 1 },
+      pixelRatio: { value: 1 },
     },
     vertexShader: `
 attribute float strength;
 uniform float streetLight;
+uniform float halfHeightPx;
+uniform float pixelRatio;
 varying float vLight;
 void main() {
   vec4 seen = modelViewMatrix * vec4( position, 1.0 );
   gl_Position = projectionMatrix * seen;
-  float wide = ${LIGHT.sizeM.toFixed(1)} * projectionMatrix[ 1 ][ 1 ] * 400.0 / max( 0.1, - seen.z );
-  gl_PointSize = clamp( wide, ${LIGHT.leastPx.toFixed(1)}, 40.0 );
+  float wide = ${LIGHT.sizeM.toFixed(1)} * projectionMatrix[ 1 ][ 1 ] * halfHeightPx / max( 0.1, - seen.z );
+  gl_PointSize = clamp( wide, ${LIGHT.leastPx.toFixed(1)} * pixelRatio, ${LIGHT.mostPx.toFixed(1)} * pixelRatio );
   float small = min( 1.0, wide / gl_PointSize );
   vLight = streetLight * strength * mix( small, 1.0, 0.35 ) * exp( seen.z / 6000.0 );
 }`,
@@ -118,6 +130,21 @@ void main() {
   });
 }
 
+/** Before each draw: the size of the picture the lights go into. */
+function followPicture(
+  lights: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>,
+): void {
+  const viewport = new THREE.Vector4();
+  lights.onBeforeRender = (renderer) => {
+    // The viewport of the target that is drawn into, in its own pixels.
+    renderer.getCurrentViewport(viewport);
+    const { uniforms } = lights.material;
+    uniforms["halfHeightPx"]!.value = viewport.w / 2;
+    uniforms["pixelRatio"]!.value = renderer.getPixelRatio();
+    lights.material.uniformsNeedUpdate = true;
+  };
+}
+
 /** The trial at a strength; dark until the sun is down and a city is there. */
 export function createNightStreets(strength: number): NightStreets {
   const glow = { value: 0 };
@@ -130,6 +157,7 @@ export function createNightStreets(strength: number): NightStreets {
   // The buffers move with the city; three would keep the first bounds.
   lights.frustumCulled = false;
   lights.raycast = () => undefined;
+  followPicture(lights);
   const patched = new WeakSet<THREE.Material>();
   let drawn: readonly unknown[] = [];
   let count = 0;

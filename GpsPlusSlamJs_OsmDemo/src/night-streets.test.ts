@@ -99,6 +99,44 @@ describe("createNightStreets", () => {
     made.dispose();
   });
 
+  // WHY THIS TEST MATTERS. A light's size in pixels follows from the height of
+  // the picture it is drawn into. Worked out for one fixed height, the lamps of
+  // a phone with 2,400 pixels are a third as wide as they should be, and its
+  // smallest ones, counted in device pixels, too fine to be seen.
+  it("sizes the lights by the picture they are drawn into, in CSS pixels", () => {
+    const made = createNightStreets(1);
+    const { lights } = made;
+    const { uniforms, vertexShader } = lights.material;
+    const drawnInto = (heightPx: number, ratio: number) => {
+      lights.material.uniformsNeedUpdate = false;
+      const renderer = {
+        getCurrentViewport: (into: THREE.Vector4) =>
+          into.set(0, 0, 500, heightPx),
+        getPixelRatio: () => ratio,
+      };
+      lights.onBeforeRender(
+        renderer as unknown as THREE.WebGLRenderer,
+        new THREE.Scene(),
+        new THREE.PerspectiveCamera(),
+        lights.geometry,
+        lights.material,
+        {} as THREE.Group,
+      );
+      return [
+        uniforms["halfHeightPx"]!.value as number,
+        uniforms["pixelRatio"]!.value as number,
+        lights.material.uniformsNeedUpdate,
+      ];
+    };
+    expect(drawnInto(800, 1)).toEqual([400, 1, true]);
+    expect(drawnInto(2400, 3)).toEqual([1200, 3, true]);
+    expect(vertexShader).toContain("* halfHeightPx /");
+    expect(vertexShader).toMatch(
+      /clamp\( wide, [\d.]+ \* pixelRatio, [\d.]+ \* pixelRatio \)/,
+    );
+    made.dispose();
+  });
+
   // WHY THIS TEST MATTERS. AR draws the same roads over the camera's picture:
   // lamps that glow there at night stand in a real street that has its own.
   it("goes dark while the view is paused, whatever the sun does", () => {
