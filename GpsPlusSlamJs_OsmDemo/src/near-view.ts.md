@@ -8,7 +8,7 @@ for the gravestones.
 ## Public API
 
 - `new NearView(parent)`
-  - `show(built, shift)`: draws a worker reply's details, moved by `shift` into the
+  - `show(built, shift, withRoads?)`: draws a worker reply's details, moved by `shift` into the
     frame of now. The same `built` again only moves it; undefined draws none.
   - `follow(camera, isWanted)`: once per frame, before the draw. `isWanted` is whether
     the ground is there to stand on.
@@ -30,10 +30,11 @@ A shader chunk that three.js renamed throws when the material is compiled.
   and the shadow read it, and without one they turn the detail black. The stones have no
   place in the ambient occlusion pass, which cannot run their shader.
 - Details carry `cosmetic` and cannot be picked. They receive shadows and cast none.
-- The page's layer switches do not reach the details: steps stay with the roads off.
+- With the roads switched off, the blocks that lie on roads (steps, lane lines) go too.
+  Sports lines, jetties and gravestones stay.
 - Colours are raw bytes like those of the roads they lie on, and take their brightening.
 
 ## Tests
 
-`near-view.test.ts`: close blocks, the room to spare, stones, the shift, no ground,
+`near-view.test.ts`: close blocks, the roads switched off, the room to spare, stones, the shift, no ground,
 freed buffers, picks and shader anchors.

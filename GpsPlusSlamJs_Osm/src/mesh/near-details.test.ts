@@ -21,25 +21,28 @@ describe("NearDetailBuilder", () => {
   // out, makes things vanish while one stands in front of them.
   it("sorts what it gets into blocks of ground that hold it", () => {
     const out = new NearDetailBuilder();
-    for (const [x, reach] of [
-      [0, 100],
-      [900, 100],
-      [2, 100],
-      [3, 300],
+    for (const [x, reach, onRoad] of [
+      [0, 100, false],
+      [900, 100, false],
+      [2, 100, false],
+      [3, 300, false],
+      // APART, though it is seen as far: a page can draw no roads.
+      [4, 100, true],
     ] as const) {
-      out.at({ x, y: 5 }, reach).face(square(x, 5, 2), 0x102030);
+      out.at({ x, y: 5 }, reach, onRoad).face(square(x, 5, 2), 0x102030);
     }
     const mesh = out.build();
     const blocks = Array.from(
       { length: mesh.blocks.length / NEAR_BLOCK_FIELDS },
-      (_, i) => [...mesh.blocks.subarray(i * NEAR_BLOCK_FIELDS).slice(0, 7)],
+      (_, i) => [...mesh.blocks.subarray(i * NEAR_BLOCK_FIELDS).slice(0, 8)],
     );
     expect(blocks.map(([, , , , ...rest]) => rest)).toEqual([
-      [100, 0, 12],
-      [100, 12, 6],
-      [300, 18, 6],
+      [100, 0, 0, 12],
+      [100, 0, 12, 6],
+      [300, 0, 18, 6],
+      [100, 1, 24, 6],
     ]);
-    for (const [x, y, z, radius, , start, count] of blocks) {
+    for (const [x, y, z, radius, , , start, count] of blocks) {
       for (const v of mesh.indices.subarray(start, start! + count!)) {
         const [px, py, pz] = mesh.positions.subarray(v * 3, v * 3 + 3);
         const away = Math.hypot(px! - x!, py! - y!, pz! - z!);
