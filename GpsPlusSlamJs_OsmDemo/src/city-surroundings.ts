@@ -23,6 +23,7 @@ import { cityEdgeMap, EDGE_MAP_CELLS, type EdgePart } from "./city-edge.js";
 import { smoothstep } from "./easing.js";
 import type { GroundBase } from "./ground-base.js";
 import type { PlacedCity } from "./held-city.js";
+import { lngDelta } from "./lng-delta.js";
 
 /** The haze at strength 1: a kilometre of it hides four fifths. */
 export const CITY_HAZE = Object.freeze({
@@ -243,12 +244,17 @@ export function createCitySurroundings(
       if (now.length === drawn.length && now.every((v, i) => v === drawn[i])) {
         return;
       }
-      drawn = now;
+      // Off, and not taken for drawn, should the edge below fail.
+      drawn = [];
+      hasCity = false;
+      const { lng: originLng } = frame.origin;
       const edge = cityEdgeMap(
         city.parts.map(({ part, shift }): EdgePart => ({
           outline: isValidCell(part.cell)
             ? cellToBoundary(part.cell).map(([lat, lng]) => {
-                const { x, y } = frame.toEnu({ lat, lng });
+                // A cell on the antimeridian has corners on both sides of it.
+                const near = originLng + lngDelta(lng, originLng);
+                const { x, y } = frame.toEnu({ lat, lng: near });
                 return { x, z: -y };
               })
             : [],
@@ -256,8 +262,9 @@ export function createCitySurroundings(
           shift: { x: shift.x, z: -shift.y },
         })),
       );
-      hasCity = edge !== undefined;
+      drawn = now;
       if (edge === undefined) return;
+      hasCity = true;
       for (const layer of [near, globe])
         layer.setSquare(edge.centre, edge.halfM);
       edge.data.forEach((value, i) => {

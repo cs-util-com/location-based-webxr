@@ -1,5 +1,5 @@
 import { enuFrameAt } from "osm-h3";
-import { cellToLatLng, latLngToCell } from "h3-js";
+import { cellToBoundary, cellToLatLng, latLngToCell } from "h3-js";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
@@ -106,6 +106,50 @@ describe("createCitySurroundings", () => {
     expect(follow()).toBe(0);
     made.setCity(parts, FRAME);
     expect(follow()).toBeGreaterThan(0);
+    made.dispose();
+  });
+
+  // WHY THIS TEST MATTERS. Beside longitude 180 a cell's corners have
+  // longitudes of both signs. Taken as they are, the cell is as wide as the
+  // Earth, and its map asks for more memory than any machine has.
+  it("draws a cell on the antimeridian as wide as any other", () => {
+    const at = { lat: -16.8, lng: 180 };
+    const cell = latLngToCell(at.lat, at.lng, 7);
+    const signs = cellToBoundary(cell).map(([, lng]) => Math.sign(lng));
+    expect(new Set(signs).size).toBe(2);
+    for (const lng of [180, -180, 179.99, -179.99]) {
+      const made = createCitySurroundings({ haze: 1, town: 0 });
+      made.setCity(city([cell]), enuFrameAt({ lat: at.lat, lng }));
+      const { x, y, z } = made.near.uniforms.atmLayerSquare.value;
+      expect(z, String(lng)).toBeLessThan(3500);
+      expect(Math.hypot(x, y), String(lng)).toBeLessThan(5000);
+      made.dispose();
+    }
+  });
+
+  // WHY: a city counted as drawn is not looked at again. After a failure the
+  // edge of the city before would stay for as long as this one stands.
+  it("tries a city again after its edge could not be made", () => {
+    const made = createCitySurroundings({ haze: 1, town: 0 });
+    const air = made.near.uniforms.atmLayerAir.value;
+    const follow = () => {
+      made.follow({ heightM: 100, neutral: 0 });
+      return air.x;
+    };
+    const parts = city([CELL]);
+    const broken = {
+      ...FRAME,
+      toEnu: () => {
+        throw new RangeError("no place");
+      },
+    };
+    expect(() => made.setCity(parts, broken)).toThrow(RangeError);
+    expect(follow()).toBe(0);
+    made.setCity(parts, FRAME);
+    expect(follow()).toBeGreaterThan(0);
+    // And a city that fails after one that stood does not wear its edge.
+    expect(() => made.setCity(city([CELL]), broken)).toThrow(RangeError);
+    expect(follow()).toBe(0);
     made.dispose();
   });
 

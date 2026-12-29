@@ -25,6 +25,9 @@ map of the edge (`city-edge.ts`).
   - `setCity(city, frame)`: the parts as they are drawn; the map is made again
     only when the parts or the frame changed. A part that is no map cell (the
     border squares) brings its houses and no outline.
+    Corners beyond longitude 180 are taken the shorter way round
+    (`lng-delta.ts`). A failure is thrown, leaves both off and is tried again
+    with the next call.
   - `clear()`: no city is drawn any more (a failed refresh, every layer off):
     both are off until the next `setCity`.
   - `follow({ heightM, neutral })`: once a frame, before the draw: the share by
@@ -57,7 +60,8 @@ map of the edge (`city-edge.ts`).
 ## Tests
 
 `city-surroundings.test.ts`: the keys; the share by height; off until a cell is
-there and on by the strength; off after a clear and back with the city; one map for both scenes; a part that is no cell;
+there and on by the strength; off after a clear and back with the city; a cell on the
+antimeridian; a failed edge, tried again; one map for both scenes; a part that is no cell;
 the land macro and the patch on the ground and on a tile, once per tile; the
 town's colour in the globe's light. The shaders compile only in a
 browser: open the page with `cityhaze=1&fartown=1`.
