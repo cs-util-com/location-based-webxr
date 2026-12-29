@@ -221,9 +221,8 @@ Read-only link keys, read once at boot and never written back:
   Without the key they have trunks. The woods have their own trees and do not follow it.
 - `cityhaze=<0.25 to 4>` (a trial) lays a low haze over the ground from where the
   loaded cells end, so that the edge of the houses does not show; 1 is the usual.
-  `fartown=<0 to 1>` (a trial) gives the land beyond that edge a town's colours in
-  a rough pattern of blocks, where the houses reach the edge. Neither lies over
-  water, and both leave between 3 and 12 km over the city. No draw call more.
+  It does not lie over water, and leaves between 3 and 12 km over the city. No draw
+  call more.
 - `streetlight=<0.5 to 4>` (a trial) lights the streets after sunset: the roads
   glow in a warm tone by their class, and points of light stand at the mapped
   lamps and every 35 m along a lit road that has none mapped. Not a light source:

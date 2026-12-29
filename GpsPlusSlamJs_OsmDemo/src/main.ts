@@ -709,8 +709,8 @@ async function main(): Promise<void> {
   // written back. The governor runs only on a coarse pointer (a phone), which
   // also lowers the default pixel ratio cap.
   const woodsKnobs = readWoodsKnobs(window.location.search, coarsePointer);
-  // THE LAND AROUND THE CITY, two trials a link asks for (?cityhaze=,
-  // ?fartown=); without them nothing of it is built.
+  // THE LAND AROUND THE CITY, a trial a link asks for (?cityhaze=);
+  // without it nothing of it is built.
   const aroundCity = surroundingsAtBoot(window.location.search);
   const surroundings =
     aroundCity === undefined ? undefined : createCitySurroundings(aroundCity);

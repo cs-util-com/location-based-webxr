@@ -382,7 +382,7 @@ export interface BuildingViewOptions {
    * (`AtmosphereRigOptions.hazeAlongView`). Absent: as before.
    */
   readonly hazeAlongView?: boolean | undefined;
-  /** The haze and the town around the city (`city-surroundings.ts`), if any. */
+  /** The haze around the city (`city-surroundings.ts`), if any. */
   readonly surroundings?: CitySurroundings | undefined;
   /** The streets' light at night (`night-streets.ts`), if any. */
   readonly nightStreets?: NightStreets | undefined;
@@ -796,7 +796,7 @@ export class BuildingView {
   private readonly skyDraw: FirstDrawCompile;
   /** The world around the city; see {@link setWorld}. */
   private world: WorldDrawer | undefined;
-  /** The haze and the town around the city, on a link that tries them. */
+  /** The haze around the city, on a link that tries them. */
   private readonly surroundings: CitySurroundings | undefined;
   /** The streets' light at night, on a link that tries it. */
   private readonly nightStreets: NightStreets | undefined;
@@ -1952,10 +1952,7 @@ export class BuildingView {
 
   /** Before every render: the haze and the sky light on buildings. */
   private prepareFrame(): void {
-    this.surroundings?.follow({
-      heightM: this.camera.position.y,
-      neutral: this.landUse.neutral(),
-    });
+    this.surroundings?.follow({ heightM: this.camera.position.y });
     this.world?.prepareCity();
     this.nightBase?.setHeight(this.camera.position.y);
     this.nightBase?.applyTo(this.scene);
