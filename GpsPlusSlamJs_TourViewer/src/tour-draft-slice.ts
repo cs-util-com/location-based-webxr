@@ -17,6 +17,7 @@
  */
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
+import type { LeftOutCount, LeftOutKind } from "./authoring-draft.js";
 import { tourDocumentActions } from "./tour-document.js";
 
 /**
@@ -54,6 +55,14 @@ export interface TourDraftState {
   readonly failed: DraftAnswerFailed | null;
   /** Edits waiting in the gate for the answer (the gate's count). */
   readonly editsWaiting: number;
+  /** What the draft keeps without offering it over this file, beside the
+   *  question: no answer of it is about these. */
+  readonly kept: readonly KeptChanges[];
+}
+
+/** Kept things of one kind, and how far their own deletion is. */
+export interface KeptChanges extends LeftOutCount {
+  readonly deleting: "no" | "runs" | "failed";
 }
 
 export const initialTourDraftState: TourDraftState = {
@@ -63,6 +72,7 @@ export const initialTourDraftState: TourDraftState = {
   deleting: false,
   failed: null,
   editsWaiting: 0,
+  kept: [],
 };
 
 interface Question {
@@ -93,6 +103,7 @@ function nextQuestion(
   state.text = null;
   state.deleting = false;
   state.failed = null;
+  state.kept = [];
 }
 
 const tourDraftSlice = createSlice({
@@ -179,6 +190,42 @@ const tourDraftSlice = createSlice({
       state.status = "none";
       state.text = null;
     },
+    /** What the draft keeps, counted anew: after the read, and once the
+     *  creator changed one of the items here. */
+    keptCounted(
+      state,
+      action: PayloadAction<{ readonly kept: readonly LeftOutCount[] }>,
+    ) {
+      const was = new Map(state.kept.map((k) => [k.kind, k.deleting]));
+      state.kept = action.payload.kept.map(({ kind, count }) => ({
+        kind,
+        count,
+        deleting: was.get(kind) ?? "no",
+      }));
+    },
+    /** The deletion of the kept things of one kind starts, and ends: landed,
+     *  they are gone; not, they are still there and it can be tried again. */
+    keptDeleteStarted(
+      state,
+      action: PayloadAction<Question & { readonly kind: LeftOutKind }>,
+    ) {
+      if (!current(state, action.payload)) return;
+      const kept = state.kept.find((k) => k.kind === action.payload.kind);
+      if (kept !== undefined) kept.deleting = "runs";
+    },
+    keptDeleteEnded(
+      state,
+      action: PayloadAction<
+        Question & { readonly kind: LeftOutKind; readonly landed: boolean }
+      >,
+    ) {
+      if (!current(state, action.payload)) return;
+      const { kind, landed } = action.payload;
+      const kept = state.kept.find((k) => k.kind === kind);
+      if (kept?.deleting !== "runs") return;
+      if (landed) state.kept = state.kept.filter((k) => k !== kept);
+      else kept.deleting = "failed";
+    },
     /** The gate's count of waiting edits. A first one asks a put-off
      *  draft again: the offer shows. */
     editsWaitingChanged(
@@ -237,6 +284,13 @@ export function selectDraftOffer(state: WithTourDraft): DraftOfferShown | null {
     deleting: draft.deleting,
     failed: draft.failed,
   };
+}
+
+/** What the draft keeps without offering it, by its kind. */
+export function selectKeptChanges(
+  state: WithTourDraft,
+): readonly KeptChanges[] {
+  return state.tourDraft.kept;
 }
 
 /** Whether an edit waits for a draft still being read (the page says

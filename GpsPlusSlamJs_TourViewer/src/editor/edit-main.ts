@@ -59,7 +59,12 @@ import {
   HELD_STATIONS,
 } from "./edit-entrances.js";
 import { askFirst, guardPageControls } from "./edit-lock.js";
-import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
+import { showKeptChanges } from "../kept-changes-view.js";
+import {
+  selectKeptChanges,
+  selectTourDraft,
+  tourDraftActions,
+} from "../tour-draft-slice.js";
 import {
   childMoveChange,
   manifestToWrite,
@@ -1028,6 +1033,9 @@ const draft = createEditorDraft({
     unreadDraftNote = DRAFT_PART_UNREAD;
     if (!ui().busy) sayUnreadDraft();
   },
+  leftOutCounted: (kept) => {
+    store.dispatch(tourDraftActions.keptCounted({ kept }));
+  },
   onWriting: (writing) => {
     if (document.body.dataset["draft"] === "off") return;
     document.body.dataset["draft"] = writing ? "writing" : "saved";
@@ -1051,6 +1059,29 @@ function sayUnreadDraft(): void {
   if (unreadDraftNote === null) return;
   fileToasts.push(toast(unreadDraftNote, undefined, null));
   unreadDraftNote = null;
+}
+
+/** What the draft keeps without offering it over this file, in one toast that
+ *  stays until the creator closes it or the last of it was deleted. */
+function showWhatIsKept(): void {
+  if (selectKeptChanges(store.getState()).length === 0) return;
+  const t = toast("", undefined, null);
+  const lines = document.createElement("div");
+  lines.className = "kept-changes";
+  t.firstElementChild?.replaceWith(lines);
+  const stop = showKeptChanges({
+    store,
+    container: lines,
+    buttonClass: "btn small",
+    remove: (kind) => draft.deleteKept(kind),
+  });
+  const ended = store.subscribe(() => {
+    if (t.isConnected && !lines.hidden) return;
+    t.remove();
+    stop();
+    ended();
+  });
+  fileToasts.push(t);
 }
 
 /** "2 codes, 3 notes" - and the stations when the story has any. */
@@ -3953,10 +3984,10 @@ async function openFile(
   fileToasts.push(
     ...showOpenedNotices(
       openedNoticeLines(outcome.dropped, outcome.manifest),
-      drafted.leftOut,
       toast,
     ),
   );
+  showWhatIsKept();
   // A tour opened afresh into the 3D view flies in; a draft to restore
   // goes straight to it.
   approachNext = drafted.offer === null;

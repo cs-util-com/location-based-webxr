@@ -500,6 +500,11 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   - An item kept because the file has another version of it is given up once
     the creator changes the same item here: the draft holds one change for each
     item, and this is the later one. The page says so beforehand.
+  - `deleteKept(kind)` deletes the kept items of one kind and nothing else, by
+    a rejection in the meta as "Delete it" does; whether that landed. The
+    creator starts it from the line that names them (`kept-changes-view.ts`,
+    in the step that also holds the offer). An item changed here meanwhile is
+    left out.
   - A Finish notes on the settings record that it is saved
     (`noteSettingsSaved`), as it notes the objects' versions: only such a record
     goes with a file that has it already.

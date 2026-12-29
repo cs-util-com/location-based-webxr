@@ -138,6 +138,23 @@ describe("an item made of a file that only a newer file of the tour holds", () =
     await comesBack(browser, newer, id);
   });
 
+  // Why: the line about it comes at every open of the older file. Its button
+  // ends that, and may take nothing else along.
+  it("goes for good when it is deleted over the older file, and alone", async () => {
+    const { browser, older, newer } = await madeOverTheNewer("audio");
+    const page = await openPhone(browser, { saved: newer });
+    await page.restore();
+    await page.edit("a", "The old gate");
+    page.close();
+    const over = await openPhone(browser, { saved: older });
+    expect(over.question().kept.map((k) => k.kind)).toContain("fileless");
+    expect(await over.deleteKept("fileless")).toBe(true);
+    over.close();
+    const next = await openPhone(browser, { saved: newer });
+    expect(next.offer()).not.toContain("placed");
+    expect(next.offer()).toContain("1 change");
+  });
+
   // Why: a sign placed in the same visit needs no file, and must not be held
   // back with the one that does.
   it("does not hold back what was placed beside it", async () => {

@@ -70,6 +70,7 @@ import { wireArEntry } from "./ar-entry.js";
 import { createAuthoringRecording } from "./authoring-recording.js";
 import { createArEditLoader } from "./ar-edit-loader.js";
 import { arSessionLive, wireCreatorSetup } from "./creator-setup.js";
+import { showKeptChanges } from "./kept-changes-view.js";
 import { createObjectListView } from "./object-list.js";
 import type { ScanOpen } from "./scan-open.js";
 import { meshCursorFromSearch, viewerModeFromSearch } from "./mode.js";
@@ -772,6 +773,12 @@ const setup = wireCreatorSetup({
     outcome: [objectList.note, element("setup-undo")],
     search: location.search,
   },
+});
+showKeptChanges({
+  store: ctx.store,
+  container: element("kept-changes"),
+  buttonClass: "btn btn--prose",
+  remove: setup.deleteKeptChanges,
 });
 hooks.renderAuthorReadout = setup.renderAuthorReadout;
 hooks.startAuthorPipeline = setup.startAuthorPipeline;

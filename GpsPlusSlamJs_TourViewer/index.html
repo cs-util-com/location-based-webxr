@@ -267,6 +267,8 @@
       #setup-controls,
       #object-list,
       #draft-offer,
+      .kept-changes,
+      .kept-changes-row,
       #recording-offer,
       #finish-block,
       #recording-block {
@@ -276,6 +278,7 @@
       }
       #setup-panel,
       #draft-offer,
+      .kept-changes,
       #finish-block,
       #recording-block {
         margin-top: var(--space-3);
@@ -7757,6 +7760,15 @@
              "declining" and "deleting" are different intentions and the
              milestone review was right that two buttons force them
              together. -->
+            <!-- What the saved draft keeps without offering it over this
+             file: a line for each reason, each with its own button, never
+             under one with the offer below. Drawn by kept-changes-view.ts. -->
+            <div
+              id="kept-changes"
+              class="kept-changes"
+              data-testid="kept-changes"
+              hidden
+            ></div>
             <div id="draft-offer" data-testid="draft-offer" hidden>
               <p
                 id="draft-offer-text"

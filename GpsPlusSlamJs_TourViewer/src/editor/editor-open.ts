@@ -298,17 +298,15 @@ export function openedNoticeLines(
 }
 
 /**
- * The opened tour's notices shown (`openedNoticeLines`, then the lines on
- * what the draft keeps without offering it): each a toast that stays until the creator
+ * The opened tour's notices shown (`openedNoticeLines`): each a toast that stays until the creator
  * closes it (`holdMs` null; an instruction, never a passing line), in
- * that order. Returns the toasts, which the page closes with the file.
+ * their order. Returns the toasts, which the page closes with the file.
  */
 export function showOpenedNotices<T>(
   lines: readonly string[],
-  leftOut: readonly string[],
   toast: (text: string, action: undefined, holdMs: null) => T,
 ): T[] {
-  return [...lines, ...leftOut].map((line) => toast(line, undefined, null));
+  return lines.map((line) => toast(line, undefined, null));
 }
 
 /** `words` as a sentence lists them: "a", "a and b", "a, b and c". */

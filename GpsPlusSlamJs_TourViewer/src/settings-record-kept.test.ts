@@ -62,7 +62,7 @@ describe("settingsApart", () => {
     expect(offered.frames?.map((f) => f.id)).toEqual(["st-a"]);
     expect(kept?.["frames"]).toEqual([AWAY]);
     expect(kept?.["stations"]).toContainEqual(placeOf(AWAY));
-    expect(stations).toBe(1);
+    expect(stations).toEqual(["st-x"]);
   });
 
   // Why: a station made here is missing in every file, and its items are

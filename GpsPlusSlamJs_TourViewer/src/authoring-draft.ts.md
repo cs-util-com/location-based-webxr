@@ -62,9 +62,11 @@ asked. Pure - the OPFS mechanics are the framework's
     browser saved or saw last; and the deletion of an item that the file has
     nowhere, unless a save wrote it (`WRITTEN_AWAY`).
   - Nothing without a manifest, which proves nothing about any item.
-- `leftOutLine(kind, count)` (`LEFT_OUT_KINDS`: `gone`, `changed`, and
-  `fileless`, an item whose file is missing) and `stationsLeftOutLine(count)` -
-  what a page says about them: why it does not show, and that it comes back.
+- `LeftOut` - the ids a page tells of, by `LEFT_OUT_KINDS`: `gone`, `changed`,
+  `fileless` (an item whose own file is missing) and `stations`.
+  `leftOutCounts` counts them, `withoutLeftOut` takes out an item changed here,
+  and `leftOutLine(kind, count)` says why they do not show, and that they come
+  back.
 - `draftObjectsNotYetHosted(draft, manifest) -> readonly TourObject[]` -
   the whole state machine in one function; see the invariants. Compares
   CONTENT (`objectContentKey`), not ids, through `hostedObjects`.

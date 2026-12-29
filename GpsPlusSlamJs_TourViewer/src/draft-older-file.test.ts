@@ -586,3 +586,92 @@ describe.each(PAGES)("the %s page, any changes and any opens", (_n, open) => {
     );
   }, 120_000);
 });
+
+// --- deleting what is kept ------------------------------------------------------
+
+describe.each(PAGES)("what the %s page keeps, deleted", (_n, open) => {
+  const counts = (page: DraftPage) =>
+    page.question().kept.map(({ kind, count }) => [kind, count]);
+
+  /** Four changes over the newer file: of an item the older one lacks, of one
+   *  it has, of a station it lacks, and one it offers. */
+  async function overTheOlder(browser: MemoryDraftStores) {
+    const newer = await saved(newerTour());
+    const first = await open(browser, { saved: newer });
+    await first.edit("x", "The well");
+    await first.edit("a", "The old gate");
+    await first.edit("b", "The bridge");
+    await first.act(
+      act.stationEdited({
+        stationId: "st-x",
+        edit: { title: "The source" },
+        what: "",
+      }),
+    );
+    first.close();
+    const page = await open(browser, { saved: await saved(olderTour()) });
+    return { page, newer };
+  }
+
+  // Why: a kept change is told at every open. Without a way to end that, only
+  // clearing the browser's storage helps, which takes all other work along. And
+  // a button that took other work with it would be the loss this suite is about.
+  it("deletes the one kind asked for, for good, and nothing else", async () => {
+    const browser = memoryDraftStores();
+    const { page, newer } = await overTheOlder(browser);
+    expect(counts(page)).toEqual([
+      ["gone", 1],
+      ["changed", 1],
+      ["stations", 1],
+    ]);
+    expect(page.offer()).toContain("1 change");
+    expect(await page.deleteKept("gone")).toBe(true);
+    page.close();
+    const again = await open(browser, { saved: await saved(olderTour()) });
+    expect(counts(again)).toEqual([
+      ["changed", 1],
+      ["stations", 1],
+    ]);
+    again.close();
+    const next = await open(browser, { saved: newer });
+    await next.restore();
+    const tour = next.written()!;
+    expect(["x", "a", "b"].map((id) => textOf(tour, id))).toEqual([
+      "pin x",
+      "The old gate",
+      "The bridge",
+    ]);
+    expect(stationOf(tour, "st-x")?.title).toBe("The source");
+  });
+
+  // Why: "deleted" said of a change that comes back later is worse than an
+  // error. The change stays whole and can be deleted again.
+  it("says so when the deletion did not land, and keeps the change", async () => {
+    const browser = memoryDraftStores();
+    const { page, newer } = await overTheOlder(browser);
+    browser.failMetaPuts = 1;
+    expect(await page.deleteKept("gone")).toBe(false);
+    page.close();
+    const next = await open(browser, { saved: newer });
+    await next.restore();
+    expect(textOf(next.written()!, "x")).toBe("The well");
+  });
+
+  // Why: an item changed here since is the creator's newest work. The button
+  // is about the older change, which that one took the place of.
+  it("does not delete a change made to the same item over this file", async () => {
+    const browser = memoryDraftStores();
+    const { page } = await overTheOlder(browser);
+    await page.restore();
+    await page.edit("a", "The new gate");
+    expect(counts(page)).toEqual([
+      ["gone", 1],
+      ["stations", 1],
+    ]);
+    expect(await page.deleteKept("changed")).toBe(true);
+    page.close();
+    const next = await open(browser, { saved: await saved(olderTour()) });
+    await next.restore();
+    expect(textOf(next.written()!, "a")).toBe("The new gate");
+  });
+});

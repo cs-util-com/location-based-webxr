@@ -46,7 +46,6 @@ import {
   draftLeftOut,
   leftOutLine,
   LEFT_OUT_KINDS,
-  stationsLeftOutLine,
   type AuthoringDraft,
   type DraftBase,
   DRAFT_BASE_MAX_KEYS,
@@ -791,17 +790,13 @@ describe("what a page says about changes it keeps without an offer", () => {
     "%s: says that it comes back, for one and more",
     (kind) => {
       expect(leftOutLine(kind, 1)).toMatch(
-        /^1 item .* comes back with the file/,
+        /^1 (item|station) .* comes back with the file/,
       );
       expect(leftOutLine(kind, 3)).toMatch(
-        /^3 items .* come back with the file/,
+        /^3 (item|station)s .* come back with the file/,
       );
     },
   );
-  it("says it of stations too", () => {
-    expect(stationsLeftOutLine(1)).toMatch(/^1 station .* comes back/);
-    expect(stationsLeftOutLine(2)).toMatch(/^2 stations .* come back/);
-  });
 });
 
 describe("the editor's uses of the shared rules", () => {

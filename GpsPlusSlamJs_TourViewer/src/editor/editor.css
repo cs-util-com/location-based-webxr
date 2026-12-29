@@ -888,6 +888,25 @@ body[data-start] #view-loading {
   pointer-events: auto;
 }
 
+/* What the saved draft keeps without offering it: a line for each reason, its
+   button beside it, under it where the room is narrow. */
+.toast .kept-changes {
+  display: grid;
+  gap: 10px;
+}
+
+.toast .kept-changes-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+}
+
+.toast .kept-changes-row p {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+
 .toast .btn {
   background: transparent;
   color: var(--accent);

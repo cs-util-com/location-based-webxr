@@ -71,8 +71,8 @@ export interface SettingsApart {
   readonly offered: TourSettingsRecord;
   /** What stays on the disk whatever the answer; null for nothing. */
   readonly kept: KeptSettings | null;
-  /** How many stations with changes of their own the file lacks. */
-  readonly stations: number;
+  /** The stations with changes of their own that the file lacks. */
+  readonly stations: readonly string[];
 }
 
 /**
@@ -174,7 +174,7 @@ export function settingsApart(
         : unsaved && !changes.noGps
           ? { ...parts, needsNoGps: record.needsNoGps }
           : parts,
-    stations: away.length,
+    stations: away.map((f) => f.id),
   };
 }
 

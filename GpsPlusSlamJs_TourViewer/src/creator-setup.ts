@@ -54,6 +54,7 @@ import { wireCreatorHandoff } from "./creator-handoff.js";
 import { wireCreatorDebugSave } from "./creator-debug-save.js";
 import type { TourHost } from "./tour-host.js";
 import { wireCreatorCodes, type CreatorCodes } from "./creator-codes.js";
+import type { LeftOutKind } from "./authoring-draft.js";
 import { wireCreatorDraft } from "./creator-draft.js";
 import { tourFileKeyOfFile } from "./tour-session.js";
 import {
@@ -328,6 +329,9 @@ export interface CreatorSetup {
   /** A tour opened and its manifest settled: load any draft for it, and
    *  either offer what is not already hosted or delete a spent one. */
   presentDraftForTour: (tourUrl: string) => void;
+  /** Delete the changes of one kind that the draft keeps without offering them
+   *  (`kept-changes-view.ts`); whether that landed. */
+  deleteKeptChanges: (kind: LeftOutKind) => Promise<boolean>;
   /** A tour refused as an older format: delete this device's draft for
    *  it (`CreatorDraft.forgetRefused`); true when there was one. */
   forgetRefusedDraft: (tourUrl: string) => Promise<boolean>;
@@ -1569,6 +1573,7 @@ export function wireCreatorSetup(deps: {
     },
     forgetRefusedDraft: (tourUrl) =>
       creator ? draft.forgetRefused(tourUrl) : Promise.resolve(false),
+    deleteKeptChanges: (kind) => draft.deleteKept(kind),
     presentDraftForTour: (tourUrl) => {
       if (!creator) return; // a visitor authors nothing
       // The manifest just settled: its objects join the previews and the

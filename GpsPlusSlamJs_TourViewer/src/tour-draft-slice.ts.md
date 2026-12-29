@@ -42,7 +42,17 @@ rules, whichever page asks it.
   - `editsWaitingChanged({ count })` - the edit gate's count of waiting
     edits (`draft-edit-gate.ts` dispatches it). A first waiting edit
     shows a put-off offer again.
+  - `keptCounted({ kept })` - what the draft keeps without offering it over this
+    file, `{ kind, count }` each (`authoring-draft.ts` `leftOutCounts`): after
+    the read, and once an item of it was changed here. How far a deletion of a
+    kind is stays.
+  - `keptDeleteStarted({ generation, kind })` / `keptDeleteEnded({ generation,
+kind, landed })` - the deletion of one kind runs; landed, it goes from the
+    list; not, it is `failed` and can be started again. Independent of the
+    question's own answers.
 - Selectors:
+  - `selectKeptChanges(state)` - `KeptChanges[]`: `{ kind, count, deleting }`,
+    `deleting` one of `no`, `runs` and `failed`.
   - `selectTourDraft(state)` - the slice.
   - `selectDraftUndecided(state)` - `offered` or `declined`: an edit then
     waits for the answer (the phone) or is refused (the desktop).
@@ -52,7 +62,7 @@ rules, whichever page asks it.
   - `selectEditWaitsForRead(state)` - an edit waits for a draft still
     being read (the page says `DRAFT_BEING_READ`).
 - `TourDraftState` - `{ status, generation, text, deleting,
-failed, editsWaiting }`; `TourDraftStatus` is `none`, `reading`, `offered`,
+failed, editsWaiting, kept }`; `TourDraftStatus` is `none`, `reading`, `offered`,
   `declined`, `restored` or `broken`.
 
 ## Invariants & assumptions

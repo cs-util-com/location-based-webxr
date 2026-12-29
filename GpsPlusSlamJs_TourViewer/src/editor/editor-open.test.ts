@@ -470,23 +470,22 @@ describe("openTourForEditing", () => {
     expect(droppedFolderTitlesLine([])).toBeNull();
   });
 
-  it("shows every opened notice, then the lines on what the draft keeps, as toasts that stay until closed", () => {
+  it("shows every opened notice, as toasts that stay until closed", () => {
     // Why: these lines are instructions (set it again, write it again), so
     // a toast that went after a few seconds would take them away before
     // they were read; and the page closes them with the file, so each
     // toast must come back to it.
     const shown: [string, undefined, null][] = [];
-    const toasts = showOpenedNotices(["one", "two"], ["draft"], (...args) => {
+    const toasts = showOpenedNotices(["one", "two"], (...args) => {
       shown.push(args);
       return `toast:${args[0]}`;
     });
     expect(shown).toEqual([
       ["one", undefined, null],
       ["two", undefined, null],
-      ["draft", undefined, null],
     ]);
-    expect(toasts).toEqual(["toast:one", "toast:two", "toast:draft"]);
-    expect(showOpenedNotices([], [], () => 1)).toEqual([]);
+    expect(toasts).toEqual(["toast:one", "toast:two"]);
+    expect(showOpenedNotices([], () => 1)).toEqual([]);
   });
 
   it("refuses a zip that carries no tour.json and no code", async () => {

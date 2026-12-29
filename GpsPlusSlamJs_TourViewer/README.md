@@ -192,6 +192,11 @@ that step.
    - **Replacing the hosted zip:** overwrite the file at the same link; the
      page shows the recipe for each provider.
 
+**Changes that were not saved** stay on the device and are offered when the tour
+is opened again, whichever file of it that is. An older file cannot show a
+change of something that came later: the page says so and keeps it for the file
+that can. A button beside that line deletes such changes, and only them.
+
 A "Storage" section below the steps explains the local copies the viewer keeps
 (up to five opened tours, revalidated automatically) and holds the clear-cache
 control.

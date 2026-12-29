@@ -230,3 +230,51 @@ describe("the draft question in the store", () => {
     expect(selectEditWaitsForRead({ tourDraft: found })).toBe(false);
   });
 });
+
+describe("the changes kept beside the question", () => {
+  const kept = (state: TourDraftState) => state.kept.map((k) => ({ ...k }));
+  const two = [
+    a.readStarted(),
+    a.keptCounted({
+      kept: [
+        { kind: "gone", count: 2 },
+        { kind: "changed", count: 1 },
+      ],
+    }),
+  ] as const;
+
+  // Why: the two deletions run on their own. A count that comes meanwhile (an
+  // item changed here) must not switch the button on again.
+  it("counts them, and keeps how far a deletion is over a new count", () => {
+    const s = run(
+      ...two,
+      a.keptDeleteStarted({ generation: 1, kind: "gone" }),
+      a.keptCounted({ kept: [{ kind: "gone", count: 1 }] }),
+    );
+    expect(kept(s)).toEqual([{ kind: "gone", count: 1, deleting: "runs" }]);
+  });
+
+  it("takes a kind away once its deletion landed, and says when it did not", () => {
+    const started = a.keptDeleteStarted({ generation: 1, kind: "gone" });
+    const end = (landed: boolean) =>
+      a.keptDeleteEnded({ generation: 1, kind: "gone", landed });
+    expect(kept(run(...two, started, end(true)))).toEqual([
+      { kind: "changed", count: 1, deleting: "no" },
+    ]);
+    expect(kept(run(...two, started, end(false)))[0]?.deleting).toBe("failed");
+    expect(kept(run(...two, end(true)))).toHaveLength(2);
+  });
+
+  // Why: the next tour's lines are its own.
+  it("ends with the question, whose late answers change nothing", () => {
+    expect(run(...two, a.questionEnded()).kept).toEqual([]);
+    const s = run(
+      ...two,
+      a.readStarted(),
+      a.keptCounted({ kept: [{ kind: "gone", count: 5 }] }),
+      a.keptDeleteStarted({ generation: 1, kind: "gone" }),
+      a.keptDeleteEnded({ generation: 1, kind: "gone", landed: true }),
+    );
+    expect(kept(s)).toEqual([{ kind: "gone", count: 5, deleting: "no" }]);
+  });
+});

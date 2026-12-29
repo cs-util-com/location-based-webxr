@@ -78,11 +78,14 @@ import {
   draftObjectsNotYetHosted,
   hostedObjects,
   manifestAsRead,
-  LEFT_OUT_KINDS,
+  type LeftOut,
+  type LeftOutCount,
+  leftOutCounts,
   leftOutLine,
   type LeftOutKind,
+  NOTHING_LEFT_OUT,
+  withoutLeftOut,
   restoreOfferText,
-  stationsLeftOutLine,
   withBaseKey,
   WRITTEN_AWAY,
   type DraftBase,
@@ -140,7 +143,6 @@ import {
 import {
   type KeptSettings,
   settingsApart,
-  type SettingsApart,
   settingsText,
 } from "../settings-record-kept.js";
 
@@ -435,6 +437,9 @@ export interface EditorDraftDeps {
   readonly noBackup: (reason: NoBackupReason) => void;
   /** Part of the opened tour's draft did not read. */
   readonly unreadDraft?: () => void;
+  /** What the draft keeps without offering it over the open file, counted: at
+   *  an open that keeps something, and when an item of it is changed here. */
+  readonly leftOutCounted?: (counts: readonly LeftOutCount[]) => void;
   /** Writes started (true) or all settled (false): the page's readiness
    *  mark. */
   readonly onWriting?: (writing: boolean) => void;
@@ -575,6 +580,9 @@ export interface EditorDraft
   /** "Delete it": the whole offer goes; false when the rejection did not
    *  land (the offer stands, whole). */
   discard(): Promise<boolean>;
+  /** Delete what is kept of one kind without an offer (`leftOutLine`), and
+   *  nothing else; whether that landed. */
+  deleteKept(kind: LeftOutKind): Promise<boolean>;
   /** Whether this tab backs the open tour's edits up. */
   backsUp(): boolean;
   /** The tour closed: the hold goes, after the queued writes. */
@@ -661,11 +669,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   const pendingPictures = new Map<string, Blob>();
   /** THE OLDER FILE: the items the draft keeps without offering them, by the
    *  reason (`draftLeftOut`); one changed here since leaves the list. */
-  const leftOut: Record<LeftOutKind, readonly string[]> = {
-    gone: [],
-    changed: [],
-    fileless: [],
-  };
+  let leftOut: LeftOut = NOTHING_LEFT_OUT;
   /** The ids whose records are kept so, the ones nobody is told of too. */
   const kept = new Set<string>();
   /** The files that only what is kept needs, as the list has them. */
@@ -1134,22 +1138,49 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /** The creator changed the kept item `id` here: its record is this visit's
    *  own work from now on. */
   function noLongerKept(id: string): void {
-    kept.delete(id);
-    for (const kind of LEFT_OUT_KINDS) {
-      leftOut[kind] = leftOut[kind].filter((i) => i !== id);
-    }
+    if (!kept.delete(id)) return;
+    leftOut = withoutLeftOut(leftOut, id);
+    deps.leftOutCounted?.(leftOutCounts(leftOut));
   }
 
-  /** What an open says about what it keeps; `stations`: those with changes of
-   *  their own that the file lacks. */
-  function leftOutLines(stations = 0): string[] {
-    return [
-      ...LEFT_OUT_KINDS.flatMap((kind) => {
-        const count = leftOut[kind].length;
-        return count === 0 ? [] : [leftOutLine(kind, count)];
-      }),
-      ...(stations === 0 ? [] : [stationsLeftOutLine(stations)]),
-    ];
+  /** The lines on what an open keeps, its counts told. */
+  function leftOutLines(): string[] {
+    const counts = leftOutCounts(leftOut);
+    if (counts.length > 0) deps.leftOutCounted?.(counts);
+    return counts.map(({ kind, count }) => leftOutLine(kind, count));
+  }
+
+  /**
+   * Delete the kept items of one kind in `s`, and nothing else; whether that
+   * landed. As "Delete it": the meta that names them is the commit point, and
+   * one changed here meanwhile claims its id back.
+   */
+  async function deleteKept(s: Space, kind: LeftOutKind): Promise<boolean> {
+    const mine = generation;
+    const ids = leftOut[kind];
+    const before = s.rejected;
+    s.rejected = [...new Set([...before, ...ids])];
+    if (!(await writeMeta(s))) {
+      s.rejected = s.rejected.filter(
+        (id) => before.includes(id) || !ids.includes(id),
+      );
+      return false;
+    }
+    if (mine === generation) {
+      for (const id of ids) kept.delete(id);
+      leftOut = { ...leftOut, [kind]: [] };
+    }
+    for (const id of ids) {
+      void inSpace(
+        s,
+        chain.run(objectChain(s, id), async () => {
+          if (!s.rejected.includes(id)) return;
+          const store = await s.store;
+          if (store !== undefined) await removeDraftObject(store, id);
+        }),
+      ).catch(() => undefined);
+    }
+    return true;
   }
 
   function removeIn(s: Space, id: string): void {
@@ -1269,7 +1300,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     settingsPending = null;
     settingsWanted = null;
     settingsUnsaved = false;
-    for (const kind of LEFT_OUT_KINDS) leftOut[kind] = [];
+    leftOut = NOTHING_LEFT_OUT;
     kept.clear();
     filesAside.clear();
     keptSettings = null;
@@ -1671,12 +1702,11 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       if (lost) deps.unreadDraft?.();
     };
     let storedSettings: EditorTourSettings | undefined;
-    let aside: SettingsApart | undefined;
     /** The record split into what may be offered and what is kept, and the
      *  files put aside that `records` or the kept part of it name. */
     const setAside = (records: readonly TourObject[]): void => {
       if (readSettings !== undefined) {
-        aside = settingsApart(
+        const aside = settingsApart(
           settingsRead,
           readSettings,
           manifest,
@@ -1684,6 +1714,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           new Set(records.map((o) => o.station)),
         );
         keptSettings = aside.kept;
+        leftOut = { ...leftOut, stations: aside.stations };
         storedSettings = heldAgainst(aside.offered, withHeld);
       }
       const names = new Set(records.flatMap((o) => tourBlockAssetIds(o)));
@@ -1777,7 +1808,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       return {
         offer:
           offer === null ? null : { ...offer, ...offerWords([], [], swaps) },
-        leftOut: leftOutLines(aside?.stations),
+        leftOut: leftOutLines(),
         backedUp: true,
       };
     }
@@ -1857,11 +1888,16 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     const deleted = draftDeletionsNotYetHosted(stored.draft, manifest);
     const offers = new Set([...waiting.map((o) => o.id), ...deleted]);
     const out = draftLeftOut(stored.draft, manifest);
-    Object.assign(leftOut, { gone: out.gone, changed: out.changed, fileless });
-    for (const id of [...Object.values(leftOut).flat(), ...out.quiet]) {
+    for (const id of [...out.gone, ...out.changed, ...fileless, ...out.quiet]) {
       if (!offers.has(id)) kept.add(id);
     }
     setAside(stored.draft.objects.filter((o) => kept.has(o.id)));
+    leftOut = {
+      ...leftOut,
+      gone: out.gone,
+      changed: out.changed,
+      fileless,
+    };
     offerSettings(waiting.length);
     dropAside(waiting);
     // Everything else the read saw is in the file already or unreadable: it
@@ -1899,7 +1935,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
                 swaps,
               ),
             },
-      leftOut: leftOutLines(aside?.stations),
+      leftOut: leftOutLines(),
       backedUp: true,
     };
   };
@@ -1986,6 +2022,13 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       if (s === null || was === null) return Promise.resolve(true);
       // One of the space's writes as a whole: its hold goes only after it.
       return inSpace(s, discardOffer(s, was));
+    },
+
+    deleteKept(kind) {
+      const s = space;
+      return s === null
+        ? Promise.resolve(false)
+        : inSpace(s, deleteKept(s, kind));
     },
 
     built(written) {

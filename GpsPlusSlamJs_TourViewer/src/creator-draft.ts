@@ -30,13 +30,15 @@ import {
   hostedObjects,
   manifestAsRead,
   mergeBases,
+  type LeftOut,
+  leftOutCounts,
   leftOutLine,
-  stationsLeftOutLine,
-  LEFT_OUT_KINDS,
-  restoredText,
   type LeftOutKind,
+  NOTHING_LEFT_OUT,
+  restoredText,
   restoreOfferText,
   withBaseKey,
+  withoutLeftOut,
   withoutOlderAway,
   WRITTEN_AWAY,
   type DraftBase,
@@ -189,6 +191,9 @@ export interface CreatorDraft {
   /** Remove object `id`'s draft files, after any write queued for it; not
    *  a version that did not read when the tour was opened. */
   forgetObject(id: string): Promise<void>;
+  /** Delete what the draft keeps of one kind without offering it over this
+   *  file (`leftOutLine`), and nothing else. Whether that landed. */
+  deleteKept(kind: LeftOutKind): Promise<boolean>;
   /** Keep files brought into the open tour, before an item names them.
    *  False, said once, when one did not land: it is written again before the
    *  next record that names it. Null when the tour closed meanwhile: nothing
@@ -302,7 +307,7 @@ interface DraftOpen {
   readonly kept: Set<string>;
   /** The kept items the page tells of, by the reason (`leftOutLine`). One
    *  changed here since is this open's own work and leaves the list. */
-  readonly leftOut: Record<LeftOutKind, readonly string[]>;
+  leftOut: LeftOut;
   /** The parts of the settings record that this open kept without offering
    *  them: every settings write carries them on. */
   keptSettings: KeptSettings | null;
@@ -326,7 +331,7 @@ const newOpen = (
   carried: [],
   unread: new Set([SETTINGS_REJECTED, CODES_REJECTED]),
   kept: new Set(),
-  leftOut: { gone: [], changed: [], fileless: [] },
+  leftOut: NOTHING_LEFT_OUT,
   keptSettings: null,
   written: new Set(),
 });
@@ -1013,10 +1018,49 @@ export function wireCreatorDraft(deps: {
   /** The creator changed the kept item `id` here: what is written for it from
    *  now on is this open's own work. */
   function noLongerKept(open: DraftOpen, id: string): void {
-    open.kept.delete(id);
-    for (const kind of LEFT_OUT_KINDS) {
-      open.leftOut[kind] = open.leftOut[kind].filter((i) => i !== id);
-    }
+    if (!open.kept.delete(id)) return;
+    open.leftOut = withoutLeftOut(open.leftOut, id);
+    tellLeftOut(open);
+  }
+
+  /** The store's count of what `open` keeps, while it is the open one. */
+  function tellLeftOut(open: DraftOpen): void {
+    if (open !== held) return;
+    ctx.store.dispatch(
+      tourDraftActions.keptCounted({ kept: leftOutCounts(open.leftOut) }),
+    );
+  }
+
+  /**
+   * Delete the kept items of one kind, and nothing else; whether that landed.
+   * As a rejection (`rejectDraft`): the meta that names them is the commit
+   * point, their files go after it. Which they are is asked in the task: one
+   * changed here since is this open's own work.
+   */
+  async function deleteKept(kind: LeftOutKind): Promise<boolean> {
+    const store = draftStore;
+    const tourUrl = draftTourUrl;
+    const open = held;
+    if (store === undefined || tourUrl === null) return false;
+    let gone: readonly string[] = [];
+    const landed = await recordMeta(
+      store,
+      tourUrl,
+      keepsDraftSize(open),
+      (rejected) => {
+        gone = open.leftOut[kind];
+        return [...new Set([...rejected, ...gone])];
+      },
+      () => {
+        for (const id of gone) {
+          open.kept.delete(id);
+          open.unread.delete(id);
+        }
+        open.leftOut = { ...open.leftOut, [kind]: [] };
+      },
+    );
+    if (landed) sweepRejected(store, tourUrl);
+    return landed;
   }
 
   /** Whether object `id` has a file this open did not read; once it has none,
@@ -1780,11 +1824,6 @@ export function wireCreatorDraft(deps: {
       // file join, which did.
       const allRead = open.unread.size === 0;
       for (const id of fileless) open.unread.add(id);
-      Object.assign(open.leftOut, {
-        gone: out.gone,
-        changed: out.changed,
-        fileless: [...fileless],
-      });
       const keptItems = new Set([
         ...out.gone,
         ...out.changed,
@@ -1847,21 +1886,24 @@ export function wireCreatorDraft(deps: {
       const files = missing.filter(
         ({ asset: { id } }) => needed.has(id) || !keptFiles.has(id),
       );
-      const lines = [
-        ...LEFT_OUT_KINDS.flatMap((kind) => {
-          const count = open.leftOut[kind].length;
-          return count === 0 ? [] : [leftOutLine(kind, count)];
-        }),
-        ...(apart === undefined || apart.stations === 0
-          ? []
-          : [stationsLeftOutLine(apart.stations)]),
-      ];
+      open.leftOut = {
+        gone: out.gone,
+        changed: out.changed,
+        fileless: [...fileless],
+        stations: apart?.stations ?? [],
+      };
+      tellLeftOut(open);
+      const lines = leftOutCounts(open.leftOut).map(({ kind, count }) =>
+        leftOutLine(kind, count),
+      );
       leftOutNote = lines.length === 0 ? null : lines.join(" ");
       if (leftOutNote !== null) {
         ctx.placementNote = [unreadNote, leftOutNote]
           .filter((line) => line !== null)
           .join(" ");
         deps.render();
+        // The lines stand in this step, with their buttons: as the offer.
+        deps.wizard.revealStep("measure");
       }
       const record =
         apart === undefined ? undefined : heldAgainst(apart.offered, tour);
@@ -2173,6 +2215,7 @@ export function wireCreatorDraft(deps: {
       return (await Promise.all(notes)).every(Boolean);
     },
     forgetObject,
+    deleteKept,
     follow,
     warnNoBackup: noteNoPersistence,
     persists: () =>

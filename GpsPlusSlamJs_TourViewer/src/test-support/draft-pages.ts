@@ -23,7 +23,11 @@ import {
 import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
-import { manifestAsRead, objectContentKey } from "../authoring-draft.js";
+import {
+  type LeftOutKind,
+  manifestAsRead,
+  objectContentKey,
+} from "../authoring-draft.js";
 import { DRAFT_EDIT_MAKE_AGAIN } from "../draft-edit-gate.js";
 import {
   createDraftOffer,
@@ -263,6 +267,8 @@ export interface DraftPage {
   restore(): Promise<void>;
   decline(): Promise<void>;
   discard(): Promise<void>;
+  /** The kept changes of one kind deleted, as their own button does. */
+  deleteKept(kind: LeftOutKind): Promise<boolean>;
   /** The page's last line to the creator (the phone's note, the
    *  desktop's last toast). */
   said(): string;
@@ -479,6 +485,10 @@ export const openDesktop = async (
     noBackup: () => {
       warned = true;
     },
+    // As `edit-main.ts` counts them into the store.
+    leftOutCounted: (kept) => {
+      store.dispatch(tourDraftActions.keptCounted({ kept }));
+    },
   });
   const opened = await draft.open(session.archive.url, manifest);
   if (options.openWritesLand === true) await flush(browser);
@@ -670,6 +680,11 @@ export const openDesktop = async (
     discard: async () => {
       await answering().deleteIt();
       await idle();
+    },
+    deleteKept: async (kind) => {
+      const landed = await draft.deleteKept(kind);
+      await idle();
+      return landed;
     },
     said: () => said,
     shape: () => shapeOf(store),
@@ -1078,6 +1093,11 @@ export const openPhone = async (
     restore: () => answer(dom.draftRestore),
     decline: () => answer(dom.draftDismiss),
     discard: () => answer(dom.draftDiscard),
+    deleteKept: async (kind) => {
+      const landed = await setup.deleteKeptChanges(kind);
+      await idle();
+      return landed;
+    },
     said: () => ctx.placementNote ?? "",
     shape: () => shapeOf(store),
     extras: () => extrasOf(store),

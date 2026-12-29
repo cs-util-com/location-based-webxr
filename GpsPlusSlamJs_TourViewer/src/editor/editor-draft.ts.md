@@ -11,7 +11,7 @@ editor's own namespace, one tab at a time.
 
 ## Public API
 
-- `createEditorDraft({ openStore, holdLock, noBackup, unreadDraft?, onWriting? }): EditorDraft`
+- `createEditorDraft({ openStore, holdLock, noBackup, unreadDraft?, leftOutCounted?, onWriting? }): EditorDraft`
   - `openStore(key)` - a draft namespace's store (`draft-store-root.ts`),
     undefined without persistence; `holdLock(key)` - this tab's hold on the
     draft key (`holdEditorDraftLock`); `noBackup(reason)` - said once per
@@ -248,6 +248,9 @@ editor's own namespace, one tab at a time.
     them.
   - A key move does not carry what is kept: it belongs to files that open the
     old namespace, which is then not emptied.
+  - `deleteKept(kind)` deletes the kept items of one kind and nothing else;
+    `leftOutCounted` (a dependency) hears how many there are of each, for the
+    lines on the page (`../kept-changes-view.ts`).
   - A build writes the settings record again when it holds it whole, marked as
     saved (`settings-record-kept.ts`).
 - **A photo note's record has no bytes**: they are

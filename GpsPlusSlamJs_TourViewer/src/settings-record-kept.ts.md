@@ -18,8 +18,8 @@ pictures and characters the record is about.
     that are kept because the file lacks them. The pages ask their usual rule
     (`settings-record-offer.ts`) about it.
   - `kept`: the parts to carry on, as they were stored; null for none.
-  - `stations`: how many stations with changes beyond their place are missing
-    in the file, for `stationsLeftOutLine`.
+  - `stations`: the stations with changes beyond their place that are missing
+    in the file, for `leftOutLine`.
 - `settingsText(record, kept, file, written) -> string | undefined` - what a page
   stores for its `record` (null: none of its own) beside `kept`; undefined for
   neither. The page's own entry wins over a kept one with the same id.

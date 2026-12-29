@@ -78,8 +78,7 @@ not be read. The editor left them out: ...`), and that the next save
   that applies, in the order the page shows them (`edit-main.ts`). The
   plain folders themselves take no line: the editor keeps them (`tour-document.ts`,
   `framesOf` and `withTourContent`) and the next save writes them back.
-- `showOpenedNotices(lines, leftOut, toast): T[]` - shows the lines,
-  then those on what the draft keeps without offering it, each as a toast that stays until closed
+- `showOpenedNotices(lines, toast): T[]` - shows the lines, each as a toast that stays until closed
   (`holdMs` null), in that order; returns the toasts for the page to close
   with the file.
 - `EditorOpen`, `NOT_A_TOUR`, `NOT_A_ZIP`.
