@@ -27,7 +27,7 @@ Makes of a stored take what is played: the decoded voice, and for a figure of a 
 - The voice comes from the figure's head and not from where the phone was: a small figure is acted from outside of it.
 - **A recording knows no figure.** Who plays it can be exchanged or made taller, and nothing is read or decoded again. The last size is kept, and the same object is given for it.
 - The figure stands where the take says it stood (`figure-place.ts`), whatever the rule for a new take is now.
-- **A figure that was led goes the way of its files** (`led-figure.ts`), whatever is corrected in the movement of the phone, which only gives its nod. Who is 1 m or taller is played from inside, also in such a take, and one of which no frame is left is carried from the start.
+- **A figure that was led goes the way of its files** (`led-figure.ts`), whatever is corrected in the movement of the phone. Who is 1 m or taller is played from inside, also in such a take, and one of which no frame is left is carried from the start.
 
 - **A correction changes only how the figure moves**, in the take and in the quiet moments it goes on with. Its place is still counted from the first pose of the recording, so that nothing shifts when it is switched.
 - The last correction is kept and given again for the same settings, for whoever draws makes the ways anew for another object. With nothing to correct it plays from the recording itself, to the last bit.

@@ -16,7 +16,8 @@ import {
 } from "../test-support/led-takes";
 import { openLast, theaterBed } from "../test-support/theater-bed";
 import { headingOf, placeFigure, type PlacedFigure } from "./figure-place";
-import { letDown, seenHead } from "./led-figure";
+import { createHeadBodyMap } from "./head-body-map";
+import { DUCK_LEAN, letDown, seenHead } from "./led-figure";
 import type { StoredTake } from "./take-files";
 import { loadTake, voicePlace } from "./take-media";
 
@@ -74,26 +75,13 @@ describe("a led take that is played", () => {
     },
   );
 
-  it("nods as the phone did", async () => {
-    const recording = ledRecording();
-    const media = (await loadTake(await storedOf(recording), mute)).playedBy(
-      SQUIRREL,
-    );
-    for (const t of [1, 3.5, 7]) {
-      const { head } = media.placedAt(t)!;
-      const looks = new Vector3(0, 0, -1).applyQuaternion(
-        new Quaternion(...head.rotation),
-      );
-      expect(Math.asin(looks.y)).toBeCloseTo(0.2 * Math.sin(t), 3);
-    }
-  });
-
-  it("looks its own way, also with the phone straight down or beyond", async () => {
-    // Why this test matters: a person leads a figure on the floor with a phone
-    // that looks straight down. Turned by the angles of that phone the head
-    // would stand upside down.
-    const recording = ledRecording();
-    for (const down of [1.2, 1.5, Math.PI / 2, 1.65]) {
+  // Why this test matters: a person leads a figure on the floor, and lets it
+  // duck, with a phone that looks steeply down. That is where it goes and no
+  // nod: with it the drawn head would turn over, and the figure with it.
+  it.each([0, 1, 1.4, Math.PI / 2, 1.65])(
+    "keeps its head up and looks its own way with the phone %f down",
+    async (down) => {
+      const recording = ledRecording();
       const poses = recording.track.poses.map((pose) => ({
         ...pose!,
         rotation: new Quaternion()
@@ -103,15 +91,22 @@ describe("a led take that is played", () => {
       const track = { times: recording.track.times, poses };
       const stored = { ...(await storedOf(recording)), track };
       const media = (await loadTake(stored, mute)).playedBy(SQUIRREL);
-      const { head } = media.placedAt(4.5)!;
-      const right = new Vector3(1, 0, 0).applyQuaternion(
-        new Quaternion(...head.rotation),
-      );
-      const { yaw } = recording.states[4.5 * 60]!;
-      expect(right.x).toBeCloseTo(Math.cos(yaw), 2);
-      expect(right.z).toBeCloseTo(-Math.sin(yaw), 2);
-    }
-  });
+      let deepest = 0;
+      recording.times.forEach((t, i) => {
+        const placed = media.placedAt(t)!;
+        const drawn = createHeadBodyMap(SQUIRREL)(seenHead(placed), 0);
+        const off = drawn.headYaw - recording.states[i]!.yaw;
+        expect(Math.abs(Math.sin(off / 2))).toBeLessThan(1e-3);
+        expect(Math.cos(off)).toBeGreaterThan(0);
+        expect(Math.abs(drawn.bodyRoll)).toBeLessThan(1e-6);
+        deepest = Math.min(deepest, drawn.headPitch);
+      });
+      // Only the duck lets it look down.
+      const most = Math.max(...recording.states.map((one) => one.squash));
+      expect(most).toBeGreaterThan(0.5);
+      expect(deepest).toBeCloseTo(-DUCK_LEAN * most, 2);
+    },
+  );
 
   it("is nobody's puppet when somebody of a metre or more plays it", async () => {
     const recording = ledRecording();

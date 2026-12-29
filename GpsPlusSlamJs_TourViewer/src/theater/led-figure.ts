@@ -1,6 +1,6 @@
 /**
- * A figure that was led, as it is seen: where its files say it was, with the
- * nod of the phone. Where they end too soon it is carried on, and what ends in
+ * A figure that was led, as it is seen: where its files say it was, looking
+ * the way it went. Where they end too soon it is carried on, and what ends in
  * the air comes down.
  *
  * Sidecar: `led-figure.ts.md`.
@@ -9,12 +9,7 @@
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Quaternion, Vector3 } from "three";
 import { smoothstep } from "../smoothstep";
-import {
-  headingOf,
-  mixPlaced,
-  placeFigure,
-  type PlacedFigure,
-} from "./figure-place";
+import { mixPlaced, placeFigure, type PlacedFigure } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
 import { interpolateLed, type LedTrack } from "./led-track";
 import { GRAVITY } from "./puppet-walk";
@@ -78,20 +73,18 @@ const TAKEN_S = 0.3;
 
 /**
  * The figure of a take that was led by `led`, which has a frame: at each
- * second, with the phone at `phone` then. `recorded` is where the phone was,
- * whatever is corrected in how it moved.
+ * second; where it is carried, with the phone at `phone` then. `recorded` is
+ * where the phone was, whatever is corrected in how it moved.
  */
 export function placeLed(
   { track, isShort }: StoredLed,
   size: FigureSize,
   recorded: (t: number) => Pose,
 ): (t: number, phone: Pose) => PlacedFigure {
-  const ledAt = (t: number, phone: Pose): PlacedFigure => {
+  const ledAt = (t: number): PlacedFigure => {
     const { feet, yaw, ...led } = interpolateLed(track, t)!;
-    // The nod and the tilt of the phone, for the figure looks its own way.
-    const q = new Quaternion()
-      .setFromAxisAngle(UP, yaw - headingOf(phone))
-      .multiply(new Quaternion(...phone.rotation));
+    // Without the nod of the phone: that points to where the figure goes.
+    const q = new Quaternion().setFromAxisAngle(UP, yaw);
     return {
       feet,
       head: {
@@ -111,7 +104,7 @@ export function placeLed(
   });
   return (t, phone) => {
     const s = t - endS;
-    if (s <= 0) return ledAt(t, phone);
+    if (s <= 0) return ledAt(t);
     const carried: PlacedFigure = {
       ...carry(phone),
       // Of the surface that it was carried off, too: a take that goes on from
@@ -119,7 +112,7 @@ export function placeLed(
       led: { groundY, squash: 0, doing: "standing" },
     };
     if (s >= TAKEN_S) return carried;
-    const falling = letDown(ledAt(endS, phone), s);
+    const falling = letDown(ledAt(endS), s);
     return mixPlaced(falling, carried, smoothstep(0, TAKEN_S, s));
   };
 }

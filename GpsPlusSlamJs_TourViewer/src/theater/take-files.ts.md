@@ -38,11 +38,11 @@ The files of one take: how they are written while it is recorded, and how they a
 
 ### The way of a figure that was led
 
-- A take whose start says `isLed` has `led-<n>.f32` (`led-track.ts`) beside its poses, written after those and before the voice of the same slice. `take.json` counts them as `ledChunks`. In any other take there is neither, and its files are to the last byte what they were before.
-- **Nothing waits for it.** A file of it that the disk refuses is passed over: movement, voice and end are written all the same. It is tried again behind all others, and only when that fails too `flush` rejects. One that cannot be encoded goes with the next slice.
+- A take whose start says `isLed` has `led-<n>.f32` (`led-track.ts`) beside its poses, written behind the voice of the same slice. `take.json` counts them as `ledChunks`. In any other take there is neither, and its files are to the last byte what they were before.
+- **No voice waits for it.** A file of it that the disk refuses is passed over: movement, voice and end are written all the same. It is tried again behind all others, also behind a slice that comes meanwhile, and only when that fails too `flush` rejects. One that cannot be encoded goes with the next slice.
 - A slice without a new frame of it gets no file, so its numbers can fall behind those of the poses. An empty file is what a failed write left, and the way ends there.
 - **Of a way with holes the longest good beginning is used**, and `led.isShort` says so: fewer files than `take.json` counts, or a way that ends more than 0.25 s before the movement of what is heard. That neither makes a take less than whole nor changes its length or its voice, also when the disk does not give the file just now.
-- After a crash the movement of a slice may be there without its way and its voice. Then nothing is missing: that second is not heard either.
+- After a crash the last slice of voice may be there without its way: up to a second at the end, and `led.isShort` says so.
 
 ### Reading
 

@@ -1,5 +1,5 @@
 /**
- * Why these tests matter: the way of a led figure is written between the
+ * Why these tests matter: the way of a led figure is written beside the
  * movement of the phone and the voice. Whatever happens to it, what a person
  * said must not be lost with it, and what is missing must be noticed.
  */
@@ -67,7 +67,7 @@ async function written(start: TakeStart = ledStart()): Promise<Folder> {
 const textOf = (blob: Blob | undefined): Promise<string> => blob!.text();
 
 describe("the files of a led take", () => {
-  it("are written with the way before the voice, and counted at the end", async () => {
+  it("are written with the way behind the voice, and counted at the end", async () => {
     const { order, folder, write } = diskOf();
     const writer = createTakeWriter(write, ledStart());
     await act(writer, 2);
@@ -75,8 +75,8 @@ describe("the files of a led take", () => {
     await writer.flush();
     expect(order).toEqual([
       START_FILE,
-      ...["pose-0.f32", "led-0.f32", "voice-0.webm"],
-      ...["pose-1.f32", "led-1.f32", "voice-1.webm"],
+      ...["pose-0.f32", "voice-0.webm", "led-0.f32"],
+      ...["pose-1.f32", "voice-1.webm", "led-1.f32"],
       END_FILE,
     ]);
     expect(order.every(isTakeFile)).toBe(true);
@@ -195,25 +195,23 @@ describe("a way that is not all there", () => {
     expect((await readMovement(read))!.led!.isShort).toBe(true);
   });
 
-  it("is told of a page that was gone, but not for the last moment", async () => {
+  it("is told of a page that was gone, also for the last moment", async () => {
     const { folder, write } = diskOf();
     await act(createTakeWriter(write, ledStart()), 4);
-    // Gone right after the movement of a slice whose voice never came.
-    folder.delete("voice-3.webm");
+    // Gone right after the voice of a slice.
     folder.delete("led-3.f32");
     const cutOff = (await readTake(from(folder)))!;
-    expect(cutOff).toMatchObject({ isWhole: false, voiceChunks: 3 });
-    expect(cutOff.led!.isShort).toBe(false);
+    expect(cutOff).toMatchObject({ isWhole: false, voiceChunks: 4 });
+    expect(cutOff.led!.isShort).toBe(true);
+    expect(cutOff.led!.track.times).toHaveLength(upTo(led, 3).times.length);
     // The end that it gets later says nothing else.
     const { start } = cutOff;
     const writer = createTakeWriter(write, start, cutOff);
     await writer.flush();
     expect(await readTake(from(folder))).toMatchObject({
       isWhole: true,
-      led: { isShort: false },
+      led: { isShort: true },
     });
-    folder.delete("led-1.f32");
-    expect((await readTake(from(folder)))!.led!.isShort).toBe(true);
   });
 });
 
@@ -232,9 +230,9 @@ describe("a way that cannot be written", () => {
     await expect(writer.flush()).rejects.toThrow("bad sector");
     expect(order).toEqual([
       START_FILE,
-      ...["pose-0.f32", "led-0.f32", "voice-0.webm"],
+      ...["pose-0.f32", "voice-0.webm", "led-0.f32"],
       ...["pose-1.f32", "voice-1.webm"],
-      ...["pose-2.f32", "led-2.f32", "voice-2.webm"],
+      ...["pose-2.f32", "voice-2.webm", "led-2.f32"],
       END_FILE,
     ]);
     const short = (await readTake(from(folder)))!;
@@ -257,8 +255,30 @@ describe("a way that cannot be written", () => {
     await expect(writer.flush()).rejects.toThrow();
     expect(writer.lacksOnlyWay).toBe(false);
     expect(writer.unwritten().map(({ name }) => name)).toEqual([
-      ...["led-0.f32", "voice-0.webm"],
+      ...["voice-0.webm", "led-0.f32"],
     ]);
+  });
+
+  // Why this test matters: the last second of voice comes after the end, just
+  // when a file of the way is tried again. It has to reach the disk by itself:
+  // the page may be gone before anybody keeps the take.
+  it("lets a slice that comes while it is tried again go first", async () => {
+    const { folder, write } = diskOf({ of: /^led-0/ });
+    let isTold = false;
+    const writer = createTakeWriter((name, data) => {
+      if (name === "led-0.f32" && folder.has(END_FILE) && !isTold) {
+        isTold = true;
+        slice(writer, 1);
+      }
+      return write(name, data);
+    }, ledStart());
+    slice(writer, 0);
+    writer.end(2, upTo(track, 2), upTo(led, 1));
+    await expect(writer.flush()).rejects.toThrow("bad sector");
+    expect(isTold).toBe(true);
+    expect(folder.has("voice-1.webm")).toBe(true);
+    expect(writer.lacksOnlyWay).toBe(true);
+    expect((await readTake(from(folder)))!.voiceChunks).toBe(2);
   });
 
   it("is not written behind a take that is being deleted", async () => {

@@ -3,8 +3,8 @@
  * whatever ended it, and how it is written while it is recorded. The voice
  * comes in slices of about a second; each is written with the movement that
  * goes with it, one file after the other, so that what is there up to any
- * moment is a whole beginning of the take. The way of a figure that is led goes
- * beside that, and nothing else ever waits for it.
+ * moment is a whole beginning of the take. The way of a figure that is led comes
+ * behind its slice, so that no voice waits for it.
  *
  * Sidecar: `take-files.ts.md`.
  */
@@ -433,8 +433,11 @@ export function createTakeWriter(
         try {
           await write(file.name, file.data);
         } catch (e) {
-          if (isRest || !LED_FILE.test(file.name)) throw e;
-          passed.push(file);
+          if (!LED_FILE.test(file.name)) throw e;
+          if (!isRest) passed.push(file);
+          // A slice that came meanwhile is written first.
+          else if (written < files.length) continue;
+          else throw e;
         }
         if (isRest) passed.shift();
         else written += 1;
@@ -463,7 +466,7 @@ export function createTakeWriter(
     posesTaken = track.times.length;
   }
 
-  /** Never throws: the voice comes after it. */
+  /** Never throws: the recorder has just handed over a second of voice. */
   function takeLed(led: LedTrack | undefined): void {
     if (!start.isLed || led === undefined) return;
     try {
@@ -500,10 +503,10 @@ export function createTakeWriter(
       if (voice.size === 0) return;
       // The movement first: a slice of voice that is there has its own.
       takePoses(track);
-      takeLed(led);
       const name = voiceFile(voiceChunks, start.mimeType);
       files.push({ name, data: voice });
       voiceChunks += 1;
+      takeLed(led);
       // A slice that comes after the end belongs to the take all the same.
       if (recordedS !== null) files.push(endFile(recordedS));
     },

@@ -170,13 +170,16 @@ function slicesAfter(steps: readonly string[], takeId: string): number {
   return ofTake.filter((s) => /^write .*voice-\d+/.test(s)).length;
 }
 
-/** Each second of voice that is there has the way of its figure, and nobody is
- *  told that some of it is missing. `null`: it was not led. */
+/** Each second of voice that is there has the way of its figure, but for the
+ *  last one of a take that was cut off, and then that is told. `null`: it was
+ *  not led. */
 function expectWay(stored: StoredTake | null, seconds: number | null): void {
   if (seconds === null) return expect(stored).not.toHaveProperty("led");
   const { track, isShort } = stored!.led!;
-  expect(isShort).toBe(false);
-  const least = upTo(WAY, seconds).times.length;
+  const framesOf = (s: number): number =>
+    s > 0 ? upTo(WAY, s).times.length : 0;
+  expect(isShort).toBe(track.times.length < framesOf(seconds));
+  const least = framesOf(seconds - (stored!.isWhole ? 0 : 1));
   expect(track.times.length).toBeGreaterThanOrEqual(least);
   track.times.forEach((t, i) => expect(t).toBeCloseTo(WAY.times[i]!, 5));
 }
