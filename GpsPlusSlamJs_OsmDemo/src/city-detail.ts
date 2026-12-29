@@ -6,6 +6,8 @@
  * @see city-detail.ts.md
  */
 
+import { groundTrialBuild } from "./ground-trial-keys.js";
+
 /**
  * The ground between a city's houses: `off` leaves it as the map's land use
  * paints it, `town` gives dense towns a paved ground of their own, `pavement`
@@ -34,6 +36,8 @@ export interface CityDetail {
   readonly laneLines: boolean;
   /** Trees scattered in parks that have none mapped. */
   readonly parkTrees: boolean;
+  /** The trials of the ground's surface (`ground-trial.ts`): what they need. */
+  readonly groundSurface?: { readonly parcels: boolean };
 }
 
 /** Nothing of it: AR, and a request that names none. */
@@ -65,7 +69,9 @@ export function cityDetailAtBoot(
     warn(`cityground "${raw}" ignored: it is off, town, pavement or both`);
   }
   const near = params.get("details") !== "off";
+  const surface = groundTrialBuild(search);
   return {
+    ...(surface === undefined ? {} : { groundSurface: surface }),
     cityGround: asked ?? DEFAULT_CITY_GROUND,
     near,
     graves: near && params.get("graves") !== "off",

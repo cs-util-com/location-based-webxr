@@ -24,6 +24,7 @@ import type { EnuFrame } from "osm-h3";
 import { OUTER_RING } from "./worker/outer-heights.js";
 import { EARTH_RADIUS_M, RIM_BAND_M } from "./worker/rim-blend.js";
 import { WORLD_GROUND, worldGroundAt } from "./world-ground.js";
+import { groundTrial } from "./ground-trial.js";
 
 /** The satellite picture under the city, placed in metres east and north. */
 interface PlacedCut {
@@ -130,6 +131,7 @@ export function createCutPlacer(
     const { south, west, north, east } = held.box;
     const from = frameNow.toEnu({ lat: south, lng: west });
     const to = frameNow.toEnu({ lat: north, lng: east });
+    groundTrial?.setPicture(held.texture, from, to);
     ground.setCut({
       texture: held.texture,
       east: from.x,

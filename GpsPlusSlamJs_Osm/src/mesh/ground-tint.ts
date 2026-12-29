@@ -49,6 +49,7 @@ import {
 } from "./field-parcels.js";
 import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
 import { coastOf, seaMask, type CoastPiece } from "./sea.js";
+import { groundSurfaceRaster } from "./ground-surface.js";
 
 /** The land-use classes the tint paints. */
 export const GROUND_CLASS_NAMES = [
@@ -696,6 +697,11 @@ export interface BuildGroundTintOptions extends GroundTintLook {
    */
   readonly shore?: boolean;
   /**
+   * Also paint `GroundTint.surface`: what lies under the class, for a page that
+   * draws rows, yards and worn edges; default false.
+   */
+  readonly surface?: boolean;
+  /**
    * The colours per look (`GroundTint.lookPalettes`); the caller passes
    * the options' own colours as entry 0. Absent: no look palettes. The
    * raster does not depend on the colours, so it is painted once whatever
@@ -738,6 +744,11 @@ export interface GroundTint {
    * which is the value above the base.
    */
   readonly classes: Uint8Array;
+  /**
+   * Four bytes a texel (`ground-surface.ts`): the class value, the direction
+   * of its rows, how worn it is, and a seed of its area.
+   */
+  readonly surface?: Uint8Array;
   /** Present and true when `classes` holds shore marks. */
   readonly hasShore?: true;
   /**
@@ -1011,8 +1022,22 @@ export function buildGroundTint(
       shares[cls] = (shares[cls] ?? 0) + n / classes.length;
     }
   });
+  const surface =
+    options.surface === true
+      ? {
+          surface: groundSurfaceRaster({
+            features,
+            frame: options.frame,
+            plan,
+            box,
+            classes,
+            areas: ordered,
+          }),
+        }
+      : {};
   if (options.shore === true) markShore(classes, plan);
   return {
+    ...surface,
     width: plan.width,
     height: plan.height,
     texelM: plan.texelM,

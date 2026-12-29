@@ -206,6 +206,8 @@ export interface CityOptions {
    * water over the paint (`BuildGroundTintOptions.shore`). Default false.
    */
   readonly shore?: boolean;
+  /** With `groundTint`: also what lies under each class (`ground-surface.ts`). */
+  readonly surface?: boolean;
   /**
    * Invent a roof, or a flat lid at an invented height, for every building
    * the map says nothing about (`buildBuildings`, `invented-roofs.ts`).
@@ -643,7 +645,7 @@ function cityLooks(
 /** The options of the paint itself, beside its colours. */
 type GroundPaintOptions = Pick<
   CityOptions,
-  "window" | "parcels" | "builtUpGround" | "denseTown" | "shore"
+  "window" | "parcels" | "builtUpGround" | "denseTown" | "shore" | "surface"
 >;
 
 /** The land use painted over the window in the colours of the scheme. */
@@ -665,6 +667,7 @@ function groundTintOf(
       ? {}
       : { denseTown: options.denseTown }),
     ...(options.shore === undefined ? {} : { shore: options.shore }),
+    ...(options.surface === undefined ? {} : { surface: options.surface }),
     ...tintLook(colours),
     ...(looks === undefined ? {} : { looks: looks.map(tintLook) }),
   });

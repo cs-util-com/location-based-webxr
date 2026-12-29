@@ -103,6 +103,7 @@ import {
   setGroundSlopeColours,
   slopeColourUniforms,
 } from "./ground-slope-shader.js";
+import { groundTrial } from "./ground-trial.js";
 import type { GroundSlopeColours } from "./ground-slope-colours.js";
 import { landUseTint, type LandUseTint } from "./land-use-tint.js";
 import { liftArSight, limitToArSight } from "./ar-sight.js";
@@ -1041,6 +1042,7 @@ export class BuildingView {
     // patch. Putting isoclines on it would also be answering two questions with
     // one surface.
     installLitGroundPatches(this.groundMaterial, this.groundUniforms);
+    groundTrial?.install(this.groundMaterial, this.groundUniforms.uPaintSunDir);
     options.surroundings?.paintGround(this.groundMaterial);
     // The link's paint knobs, read and clamped in `url-state.ts`, so the
     // range check here cannot throw for them.
@@ -1317,6 +1319,7 @@ export class BuildingView {
     // above the tallest building, a valley below its floor).
     this.cityShadows.groundChanged(groundReliefOf(field), reachM);
     this.ground.geometry = groundGeometryFor(field, this.ground.geometry);
+    groundTrial?.setTerrain(field, this.ground.geometry);
     // The ramp is normalised over the field's own range, so a new field is a new
     // range: leaving the old colours would show the PREVIOUS position's relief
     // over this position's ground, which is the half-swapped scene this demo has

@@ -265,6 +265,33 @@ const looksDeclarations = (hasShore: boolean): string[] => [
     : `float groundClassLand(ivec2 texel) { return groundClassAt(texel) == ${String(WATER_CLASS)} ? 0.0 : 1.0; }`,
 ];
 
+/**
+ * The raster of what lies under each class (`GroundTint.surface`). LINEAR for
+ * the worn share alone; the other bytes are read with texelFetch, which takes
+ * no filter.
+ */
+function groundSurfaceTexture(tint: GroundTint): THREE.DataTexture | null {
+  if (tint.surface === undefined) return null;
+  const texture = new THREE.DataTexture(tint.surface, tint.width, tint.height);
+  nearestData(texture);
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  return texture;
+}
+
+/** The palette of a fixed tint, one texel an entry, for a sharp class edge. */
+function fixedPaletteTexture(tint: GroundTint): THREE.DataTexture | null {
+  if (tint.surface === undefined) return null;
+  const palette = new Uint8Array(256 * 4).fill(255);
+  tint.palette.forEach((rgb, i) => {
+    palette.set([rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff], i * 4);
+  });
+  const texture = new THREE.DataTexture(palette, 256, 1);
+  nearestData(texture);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 /** Whether the shore is land here: 1 near the camera, 0 where it is water. */
 const SHORE_DECLARATIONS = [
   "uniform vec2 groundShore;",
@@ -325,6 +352,8 @@ interface TintUniforms {
   readonly groundTint: { value: THREE.Texture | null };
   readonly groundClasses: { value: THREE.Texture | null };
   readonly groundPalette: { value: THREE.Texture | null };
+  readonly groundSurfaceMap: { value: THREE.Texture | null };
+  readonly groundSurfaceTones: { value: THREE.Texture | null };
   readonly groundOrigin: { value: THREE.Vector2 };
   readonly groundSize: { value: THREE.Vector2 };
   readonly groundNeutral: { value: THREE.Vector3 };
@@ -353,6 +382,8 @@ function uniformsFor(material: THREE.Material): TintUniforms {
       groundTint: { value: null },
       groundClasses: { value: null },
       groundPalette: { value: null },
+      groundSurfaceMap: { value: null },
+      groundSurfaceTones: { value: null },
       groundOrigin: { value: new THREE.Vector2() },
       groundSize: { value: new THREE.Vector2() },
       groundNeutral: { value: new THREE.Vector3() },
@@ -378,6 +409,8 @@ function pointUniformsAt(
   uniforms.groundTint.value = textures.tint ?? null;
   uniforms.groundClasses.value = textures.classes ?? null;
   uniforms.groundPalette.value = textures.palette ?? null;
+  uniforms.groundSurfaceMap.value = groundSurfaceTexture(tint);
+  uniforms.groundSurfaceTones.value = fixedPaletteTexture(tint);
   uniforms.groundOrigin.value.set(tint.originX, tint.originY);
   uniforms.groundSize.value.set(
     tint.width * tint.texelM,
@@ -434,6 +467,8 @@ export function applyGroundTint(
       groundTint: uniforms.groundTint,
       groundClasses: uniforms.groundClasses,
       groundPalette: uniforms.groundPalette,
+      groundSurfaceMap: uniforms.groundSurfaceMap,
+      groundSurfaceTones: uniforms.groundSurfaceTones,
       groundOrigin: uniforms.groundOrigin,
       groundSize: uniforms.groundSize,
       groundNeutral: uniforms.groundNeutral,
@@ -467,6 +502,8 @@ export function applyGroundTint(
           "",
           "#define GROUND_TINT",
           "varying vec2 vGroundXZ;",
+          "uniform sampler2D groundSurfaceMap;",
+          "uniform sampler2D groundSurfaceTones;",
           ...(hasShore ? SHORE_DECLARATIONS : []),
           ...(looks === 0
             ? [
@@ -496,6 +533,9 @@ export function applyGroundTint(
               "float groundLand = groundSample.a;",
             ]
           : LOOKS_PAINT),
+        "#ifdef GROUND_SURFACE",
+        "groundPaint = groundSurface(groundPaint, groundLand, groundUv, groundEnu);",
+        "#endif",
         "vec2 groundEdge = min(groundEnu - groundOrigin, groundOrigin + groundSize - groundEnu);",
         "float groundInside = smoothstep(0.0, groundFade, min(groundEdge.x, groundEdge.y)) * groundOn;",
         "diffuseColor.rgb *= mix(groundNeutral, groundPaint, groundInside);",
@@ -555,6 +595,10 @@ export function applyGroundTint(
       uniforms.groundTint.value = null;
       uniforms.groundClasses.value = null;
       uniforms.groundPalette.value = null;
+      uniforms.groundSurfaceMap.value?.dispose();
+      uniforms.groundSurfaceMap.value = null;
+      uniforms.groundSurfaceTones.value?.dispose();
+      uniforms.groundSurfaceTones.value = null;
       material.onBeforeCompile = previous;
       material.customProgramCacheKey = previousKey;
       material.color.copy(previousColour);

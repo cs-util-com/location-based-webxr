@@ -83,7 +83,10 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     // FIELD PARCELS in the two old town looks only, whose fields are patches of
     // several tones. Every other look, the default's too, keeps the plain
     // class tint.
-    parcels: WARM_TOWNS.includes(scheme),
+    parcels:
+      WARM_TOWNS.includes(scheme) ||
+      choices.detail?.groundSurface?.parcels === true,
+    ...(choices.detail?.groundSurface === undefined ? {} : { surface: true }),
     // TOWN GROUND WHERE THE MAP NAMES NONE, in the painted and the old town
     // schemes only: their neutral is a meadow green, so a city block with no
     // land use mapped would stand on a lawn. Every other scheme's is a grey.

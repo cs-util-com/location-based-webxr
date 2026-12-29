@@ -34,6 +34,7 @@ import {
 } from "osm-h3/three";
 
 import type { GroundAppearance } from "./ground-mode.js";
+import { groundTrial } from "./ground-trial.js";
 
 export interface LandUseTint {
   /**
@@ -99,6 +100,7 @@ export function landUseTint(
   let groundRgb = material.color.getHex();
   let expectedRgb: number | undefined;
   let current: GroundTint | undefined;
+  let asked: GroundTint | undefined;
   let applied: AppliedGroundTint | undefined;
   let lookWeights: readonly number[] | undefined;
   let shore: GroundShoreRange | undefined;
@@ -132,11 +134,12 @@ export function landUseTint(
 
   return {
     setTint(tint) {
-      if (tint === current) return;
+      if (tint === asked) return;
+      asked = tint;
       drop();
-      current = tint;
-      if (tint === undefined) return;
-      applied = applyGroundTint(material, tint, {
+      current = tint === undefined ? tint : (groundTrial?.recolour(tint) ?? tint);
+      if (current === undefined) return;
+      applied = applyGroundTint(material, current, {
         enabled: wantedNow(),
         anisotropy: options.anisotropy ?? 1,
       });
@@ -163,7 +166,7 @@ export function landUseTint(
       else applyLooks();
     },
     expectGround(rgb) {
-      expectedRgb = checked(rgb);
+      expectedRgb = groundTrial?.neutral(checked(rgb)) ?? checked(rgb);
       sync();
     },
     setLookWeights(weights) {
