@@ -10,7 +10,7 @@ import { CLOUD_LAYER } from "gps-plus-slam-app-framework/visualization/atmospher
 
 import { cloudDip, cloudFill } from "./globe-cloud-fill.js";
 import { ZENITH_MU, ZENITH_TABLE } from "./globe-cloud-shell-light.js";
-import { sunThroughAir } from "./globe-sun-air.js";
+import { aloftShare, sunThroughAir } from "./globe-sun-air.js";
 import { GLOBE_SURFACE_TUNING } from "./globe-surface-material.js";
 import { skyLevel } from "./sky-level.js";
 
@@ -77,7 +77,7 @@ describe("the clouds' fill at a low sun", () => {
         fc.double({ min: 0, max: 0.2, noNaN: true }),
         (deg, ambient) => {
           const mu = sine(deg);
-          const { crown, foot } = cloud(mu, SCALE * cloudFill(mu, ambient));
+          const { crown, foot } = cloud(mu, SCALE * cloudFill(mu, ambient, 1));
           expect(crown).toBeGreaterThanOrEqual(land(mu, 0.3, ambient));
           const shaded = land(Math.min(mu, 0), 0.3, ambient);
           expect(foot).toBeGreaterThanOrEqual(shaded);
@@ -91,16 +91,32 @@ describe("the clouds' fill at a low sun", () => {
   // Why this test matters: the day's clouds were judged as they are.
   it("changes nothing from a 20 degree sun up, and fades with the night", () => {
     for (const deg of [20, 45, 90]) {
-      expect(cloudFill(sine(deg), 0.2)).toBe(0);
+      expect(cloudFill(sine(deg), 0.2, 1)).toBe(0);
       expect(cloudDip(sine(deg))).toBe(0);
     }
-    expect(cloudFill(sine(-6), 0)).toBe(0);
+    expect(cloudFill(sine(-6), 0, 1)).toBe(0);
     expect(cloudDip(sine(0))).toBeCloseTo(0.03);
   });
 
+  // Why this test matters: from the street the clouds stand before the bright
+  // evening sky. With the land's light on them a sunset's dark clouds were pale
+  // ones. Only a camera in the air, that sees them over the land, needs it.
+  it("leaves the clouds of a sunset dark for a camera on the street", () => {
+    for (const km of [0, 0.002, 1.5]) {
+      expect(cloudFill(0, 0.2, aloftShare(km))).toBe(0);
+    }
+    const whole = cloudFill(0, 0.2, 1);
+    expect(cloudFill(0, 0.2, aloftShare(8))).toBe(whole);
+    const between = cloudFill(0, 0.2, aloftShare(4));
+    expect(between).toBeGreaterThan(0.3 * whole);
+    expect(between).toBeLessThan(whole);
+  });
+
   it("refuses what is not a light", () => {
-    expect(() => cloudFill(0, -1)).toThrow(RangeError);
-    expect(() => cloudFill(0, Number.NaN)).toThrow(RangeError);
-    expect(() => cloudFill(Number.NaN, 0)).toThrow(RangeError);
+    expect(() => cloudFill(0, 0, 1.1)).toThrow(RangeError);
+    expect(() => cloudFill(0, 0, Number.NaN)).toThrow(RangeError);
+    expect(() => cloudFill(0, -1, 1)).toThrow(RangeError);
+    expect(() => cloudFill(0, Number.NaN, 1)).toThrow(RangeError);
+    expect(() => cloudFill(Number.NaN, 0, 1)).toThrow(RangeError);
   });
 });

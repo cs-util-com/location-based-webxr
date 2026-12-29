@@ -280,10 +280,11 @@ export interface GlobeCloudVolume {
   setSoftLight(soft: boolean): void;
   /**
    * The slab's light for a sun of sine `sunUp` over a ground that has
-   * `ambientShare` of the sun's radiance beside it (`globe-cloud-fill.ts`), as
-   * the spherical volume takes it. RangeError as `cloudFill`.
+   * `ambientShare` of the sun's radiance beside it, seen from `aloft`
+   * (`globe-cloud-fill.ts`), as the spherical volume takes it. RangeError as
+   * `cloudFill`.
    */
-  setGroundLight(sunUp: number, ambientShare: number): void;
+  setGroundLight(sunUp: number, ambientShare: number, aloft: number): void;
   /** `setNoise` as the older switch: hex on, or the tile. */
   setHex(on: boolean): void;
   /**
@@ -634,11 +635,11 @@ export function createGlobeCloudVolume(
       if (fineGain === atmosphere.cloudNoiseFineGain) return;
       atmosphere.configure({ cloudNoiseFineGain: fineGain });
     },
-    setGroundLight(sunUp, ambientShare) {
-      const fill = cloudFill(sunUp, ambientShare) * ATMOSPHERE_RADIANCE_SCALE;
-      atmosphere.setCloudLowSun(
-        fill > 0 ? { fill, dip: cloudDip(sunUp) } : null,
-      );
+    setGroundLight(sunUp, ambientShare, aloft) {
+      const fill =
+        cloudFill(sunUp, ambientShare, aloft) * ATMOSPHERE_RADIANCE_SCALE;
+      const dip = cloudDip(sunUp);
+      atmosphere.setCloudLowSun(dip > 0 ? { fill, dip } : null);
     },
     setSoftLight(soft) {
       atmosphere.setCloudSoftLight(soft);

@@ -5,6 +5,10 @@
  * marched clouds had the zenith alone and stood over the land as dark holes.
  * Here they get the same fill as the land, on their own white.
  *
+ * Only for a camera in the air. From the street the clouds stand before the
+ * bright evening sky, and there a dark cloud is right: with the fill it was a
+ * pale one, and the sunset was gone.
+ *
  * @see globe-cloud-fill.ts.md
  */
 import { glslFloat } from "gps-plus-slam-app-framework/utils/glsl-float";
@@ -26,19 +30,29 @@ const CLOUD_FILL = Object.freeze({
 /**
  * The least luminance of the sky's light on a cloud, over the sun's radiance,
  * for a sun of sine `sunUp` and a ground that has `ambientShare` of that
- * radiance beside the sun and its fill: 0 from a 20 degree sun up. The
+ * radiance beside the sun and its fill, seen from `aloft` (`aloftShare` of the
+ * camera's height): 0 from a 20 degree sun up, and from the street. The
  * shader's `globeCloudFill`.
  *
- * @throws RangeError for a sun height that is not finite or a share under 0.
+ * @throws RangeError for a sun height that is not finite, a ground's share
+ * under 0, or an `aloft` outside 0..1.
  */
-export function cloudFill(sunUp: number, ambientShare: number): number {
+export function cloudFill(
+  sunUp: number,
+  ambientShare: number,
+  aloft: number,
+): number {
   if (!(ambientShare >= 0 && Number.isFinite(ambientShare))) {
     throw new RangeError(
       `the ground's share must be finite and >= 0, got ${ambientShare}`,
     );
   }
+  if (!(aloft >= 0 && aloft <= 1)) {
+    throw new RangeError(`the camera's share must be in 0..1, got ${aloft}`);
+  }
   return (
-    (lowSunShare(sunUp) *
+    (aloft *
+      lowSunShare(sunUp) *
       CLOUD_FILL.albedo *
       (GLOBE_SURFACE_TUNING.skyShare * skyLevel(sunUp) + ambientShare)) /
     Math.PI
@@ -58,8 +72,8 @@ export function cloudDip(sunUp: number): number {
 export const GLOBE_CLOUD_FILL_GLSL = /* glsl */ `
 ${SKY_LEVEL_GLSL}
 ${SUN_AIR_GLSL}
-float globeCloudFill( float sunUp, float ambientShare ) {
-  return globeLowSunShare( sunUp ) * ${glslFloat(CLOUD_FILL.albedo / Math.PI)} * ( ${glslFloat(GLOBE_SURFACE_TUNING.skyShare)} * skyLevelOf( sunUp, ${glslFloat(SKY_FILL.floor)} ) + ambientShare );
+float globeCloudFill( float sunUp, float ambientShare, float aloft ) {
+  return aloft * globeLowSunShare( sunUp ) * ${glslFloat(CLOUD_FILL.albedo / Math.PI)} * ( ${glslFloat(GLOBE_SURFACE_TUNING.skyShare)} * skyLevelOf( sunUp, ${glslFloat(SKY_FILL.floor)} ) + ambientShare );
 }
 float globeCloudDip( float sunUp ) {
   return ${glslFloat(CLOUD_FILL.dip)} * globeLowSunShare( sunUp );

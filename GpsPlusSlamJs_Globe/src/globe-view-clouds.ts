@@ -44,6 +44,7 @@ import {
   createGlobeSceneDepth,
   type GlobeSceneDepth,
 } from "./globe-scene-depth.js";
+import { aloftShare } from "./globe-sun-air.js";
 import type { GlobeSurface } from "./globe-surface.js";
 import type { LatLng } from "./globe-target.js";
 
@@ -339,6 +340,8 @@ export function createGlobeViewClouds(
   const direction = new THREE.Vector3();
   /** The ground's light this step (`groundAmbient`). */
   let ambient = 0;
+  /** How far the camera is off the street this step (`aloftShare`). */
+  let aloft = 1;
   return {
     patch(tiles) {
       if (disposed) return;
@@ -366,6 +369,7 @@ export function createGlobeViewClouds(
         surfaceShadow: globe.surfaceUniforms.uCloudShadow.value,
       };
       ambient = options.groundAmbient?.() ?? 0;
+      aloft = aloftShare(Math.max(0, observerKm));
       clouds.updateVolumes(now, {
         observerKm,
         cameraAltM,
@@ -378,6 +382,7 @@ export function createGlobeViewClouds(
         ground: {
           sunEcef: globe.surfaceUniforms.uSunEcef.value,
           ambientShare: ambient / Math.max(globe.sunExposure.value, 1e-6),
+          aloft,
         },
       });
     },
@@ -402,6 +407,7 @@ export function createGlobeViewClouds(
         sunEcef: globe.surfaceUniforms.uSunEcef.value,
         sunIntensity: globe.sunExposure.value,
         groundAmbient: ambient,
+        aloft,
         sceneDepthWeight: weight,
         flatten: knobs.cloudShellFlat,
       });

@@ -18,9 +18,11 @@
     above.
   - `lowSunShare(sunUp)` - 1 at and below 8 degrees, 0 from 20 up, eased.
     RangeError as above.
+  - `aloftShare(altitudeKm)` - how far the camera is off the street: 0 up to
+    1.5 km, 1 from 8 km up, eased in the height's logarithm.
   - `lowSunAdaptationShare(sunUp, altitudeKm)` - the share of the calmer camera
-    (`GLOBE_SKY_HAND_OVER.exposureAdaptation`): `lowSunShare`, none up to
-    1.5 km and whole from 8 km up, so the street keeps its evening.
+    (`GLOBE_SKY_HAND_OVER.exposureAdaptation`): `lowSunShare` times
+    `aloftShare`, so the street keeps its evening.
   - `SUN_AIR`, `LOW_SUN` - the constants.
   - `SUN_AIR_GLSL` - the shader's twins `globeSunThroughAir`, `globeLowSunShare`.
 - Invariants & assumptions:

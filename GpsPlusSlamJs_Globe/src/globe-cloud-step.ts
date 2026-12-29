@@ -244,11 +244,13 @@ export interface GlobeCloudVolumesFrame {
   readonly deck: CloudDeck;
   /**
    * The sun (a unit vector in ECEF) and the light the ground has beside it, a
-   * share of the sun's radiance: the slab's light at a low sun.
+   * share of the sun's radiance, and how far the camera is off the street
+   * (`aloftShare`): the slab's light at a low sun.
    */
   readonly ground: {
     readonly sunEcef: THREE.Vector3;
     readonly ambientShare: number;
+    readonly aloft: number;
   };
 }
 
@@ -263,6 +265,8 @@ interface GlobeCloudRenderFrame {
   readonly sunIntensity: number;
   /** The ground's light beside the sun's (`groundAmbient`). */
   readonly groundAmbient: number;
+  /** How far the camera is off the street (`aloftShare`). */
+  readonly aloft: number;
   /** The space pass's weight, which the relief's depth ends the rays by. */
   readonly sceneDepthWeight: number;
   /** How much of the slab's flat deck the shell takes (`cloudShellFlat`). */
@@ -392,12 +396,12 @@ export function createGlobeCloudStep({
       // The slab has one sun, that over the frame's target.
       const lat = frame.target.lat * DEG;
       const lng = frame.target.lng * DEG;
-      const { sunEcef, ambientShare } = frame.ground;
+      const { sunEcef, ambientShare, aloft } = frame.ground;
       const sunUp =
         Math.cos(lat) *
           (sunEcef.x * Math.cos(lng) + sunEcef.y * Math.sin(lng)) +
         sunEcef.z * Math.sin(lat);
-      volume.setGroundLight(sunUp, ambientShare);
+      volume.setGroundLight(sunUp, ambientShare, aloft);
     }
     const { radiusM } = volume.update({
       altitudeKm: Math.max(0, frame.observerKm),
@@ -470,6 +474,7 @@ export function createGlobeCloudStep({
           sunEcef: frame.sunEcef,
           sunIntensity: frame.sunIntensity,
           groundAmbient: frame.groundAmbient,
+          aloft: frame.aloft,
           slabTexture: slabDrawn ? cloudVolume.texture : null,
           sceneDepthWeight: frame.sceneDepthWeight,
           disc: slabDisc(),

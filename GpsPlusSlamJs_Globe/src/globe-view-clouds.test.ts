@@ -71,8 +71,12 @@ function fakeParts() {
   }[] = [];
   const shellFrames: { altitudeKm: number; shadow: number; cover: number }[] =
     [];
-  const shellRenders: { sunIntensity: number; groundAmbient: number }[] = [];
-  const groundLights: [number, number][] = [];
+  const shellRenders: {
+    sunIntensity: number;
+    groundAmbient: number;
+    aloft: number;
+  }[] = [];
+  const groundLights: [number, number, number][] = [];
   const patched: unknown[] = [];
   const depthDrawn: unknown[] = [];
   const depthExtra: unknown[] = [];
@@ -94,8 +98,8 @@ function fakeParts() {
       setNoise() {},
       setFineGain() {},
       setSoftLight: (soft: boolean) => softTold.push(soft),
-      setGroundLight: (sunUp: number, ambientShare: number) =>
-        groundLights.push([sunUp, ambientShare]),
+      setGroundLight: (sunUp: number, ambientShare: number, aloft: number) =>
+        groundLights.push([sunUp, ambientShare, aloft]),
       update(frame: { radiusKm: number; altitudeKm: number; cover: number }) {
         slabFrames.push(frame);
         return { share: 1, radiusM: 80_000 };
@@ -118,7 +122,11 @@ function fakeParts() {
       },
       render(
         _camera: unknown,
-        options: { sunIntensity: number; groundAmbient: number },
+        options: {
+          sunIntensity: number;
+          groundAmbient: number;
+          aloft: number;
+        },
       ) {
         shellRenders.push(options);
         log.push("shell");
@@ -451,9 +459,15 @@ describe("createGlobeViewClouds", () => {
     );
     // three's sphere has its pole on y and longitude 0 on z.
     const sine = sun.dot(new THREE.Vector3(up.z, up.x, up.y));
-    const [sunUp, share] = fakes.groundLights.at(-1)!;
+    const [sunUp, share, aloft] = fakes.groundLights.at(-1)!;
     expect(sunUp).toBeCloseTo(sine, 9);
     expect(share).toBeCloseTo(0.9 / 5, 9);
+    // From the air both get it whole, from the street neither.
+    expect([aloft, fakes.shellRenders.at(-1)?.aloft]).toEqual([1, 1]);
+    clouds.step({ observerKm: 1, shareClouds: () => 1 });
+    clouds.render({ weight: 1 });
+    expect(fakes.groundLights.at(-1)![2]).toBe(0);
+    expect(fakes.shellRenders.at(-1)?.aloft).toBe(0);
   });
 
   // Why: the slab's shadow must reach the relief's tiles before the haze

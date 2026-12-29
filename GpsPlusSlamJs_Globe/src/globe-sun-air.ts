@@ -78,9 +78,18 @@ export function lowSunShare(sunUp: number): number {
 }
 
 /**
+ * How far the camera is off the street, by its height `altitudeKm`, eased in
+ * the height's logarithm: 0 up to 1.5 km, 1 from 8 km up.
+ */
+export function aloftShare(altitudeKm: number): number {
+  const { groundKm, airKm } = LOW_SUN;
+  const up = Math.log(Math.max(altitudeKm, 1e-3) / groundKm);
+  return smoothstep(up / Math.log(airKm / groundKm));
+}
+
+/**
  * The share of the calmer camera (`GLOBE_SKY_HAND_OVER.exposureAdaptation`)
- * for a sun of sine `sunUp` and a camera `altitudeKm` up, eased in the
- * height's logarithm.
+ * for a sun of sine `sunUp` and a camera `altitudeKm` up (`aloftShare`).
  *
  * @throws RangeError for a sun height that is not finite.
  */
@@ -88,9 +97,7 @@ export function lowSunAdaptationShare(
   sunUp: number,
   altitudeKm: number,
 ): number {
-  const { groundKm, airKm } = LOW_SUN;
-  const up = Math.log(Math.max(altitudeKm, 1e-3) / groundKm);
-  return lowSunShare(sunUp) * smoothstep(up / Math.log(airKm / groundKm));
+  return lowSunShare(sunUp) * aloftShare(altitudeKm);
 }
 
 /**

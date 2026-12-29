@@ -54,7 +54,7 @@ lowSun, shares, shadow }`. The shell draws only with the slab on
     high layer as ice; 0: the flat top's light and the high layer as a march, to
     compare) reaches both layers alike.
   - `render(camera, { relief, extra, worldFromEcef, sunEcef,
-sunIntensity, groundAmbient, sceneDepthWeight, flatten })`: the slab over the Earth
+sunIntensity, groundAmbient, aloft, sceneDepthWeight, flatten })`: the slab over the Earth
     (its own composite unless the shell mixes it), then the shell with
     the slab's texture when the slab drew, and the slab's disc. Nothing
     without the slab.

@@ -358,10 +358,12 @@ describe("createGlobeCloudVolume", () => {
   it("hands the ground's light at a low sun to the sky, and none by day", () => {
     const { volume, atmosphere } = setUp();
     const told = vi.spyOn(atmosphere, "setCloudLowSun");
-    volume.setGroundLight(0, 0.1);
-    volume.setGroundLight(0.5, 0.1);
+    volume.setGroundLight(0, 0.1, 1);
+    volume.setGroundLight(0, 0.1, 0);
+    volume.setGroundLight(0.5, 0.1, 1);
     expect(told.mock.calls).toEqual([
-      [{ fill: 1000 * cloudFill(0, 0.1), dip: cloudDip(0) }],
+      [{ fill: 1000 * cloudFill(0, 0.1, 1), dip: cloudDip(0) }],
+      [{ fill: 0, dip: cloudDip(0) }],
       [null],
     ]);
   });

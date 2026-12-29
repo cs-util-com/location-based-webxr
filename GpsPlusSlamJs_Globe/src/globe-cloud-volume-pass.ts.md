@@ -60,7 +60,7 @@ shellHeightM, view, maxAheadM, mixed })` → `{ share, radiusM }`
     (`atmosphere.configure({ cloudNoise })`, the shadow re-synced);
     idempotent; the state reports it as `noise` (and `hex`). `setHex(on)`
     (`cloudHex=1`) is `setNoise` with hex or the tile.
-  - `setGroundLight(sunUp, ambientShare)`: the slab's light at a low sun, by
+  - `setGroundLight(sunUp, ambientShare, aloft)`: the slab's light at a low sun, by
     the shell's rule (`globe-cloud-fill.ts`); none from 20 degrees up.
     RangeError as `cloudFill`.
   - `setSoftLight(soft)`: the slab's soft light or, with false, the flat top's

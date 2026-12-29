@@ -171,6 +171,7 @@ uniform vec3 uZenith[${ZENITH_MU.entries}];
 uniform float uSoft;
 // The ground's own light beside the sun's, over the sun's radiance.
 uniform float uGroundAmbient;
+uniform float uAloft;
 varying vec3 vDirection;
 
 const int SHELL_MAX_STEPS = ${MAX_STEPS};
@@ -450,7 +451,7 @@ void main() {
   }
   // The soft light, read anew where the ray enters a cloud.
   vec3 softSun = ATM_RADIANCE_SCALE * sunT * atmSoftSunShare( mu + globeCloudDip( mu ) );
-  vec3 softSky = atmSoftFill( zenith * SHELL_SKY_AMBIENT, ATM_RADIANCE_SCALE * globeCloudFill( mu, uGroundAmbient ) );
+  vec3 softSky = atmSoftFill( zenith * SHELL_SKY_AMBIENT, ATM_RADIANCE_SCALE * globeCloudFill( mu, uGroundAmbient, uAloft ) );
   float cell = uFieldWeights.x >= uFieldWeights.y ? uCells.x : uCells.y;
   int entries = 0;
   float side = 0.0;
@@ -711,6 +712,8 @@ interface CloudShellVolumeRenderOptions {
   sunIntensity: number;
   /** The ground's light beside the sun's, a radiance as the sun's (default 0). */
   groundAmbient?: number;
+  /** How far the camera is off the street (`aloftShare`; default 1). */
+  aloft?: number;
   /** The slab drawn this frame at its full share, or null (default). */
   slabTexture?: THREE.Texture | null;
   /** How much the relief's depth ends the rays (the space pass's; default 0). */
@@ -925,6 +928,7 @@ export function createGlobeCloudShellVolume(
     },
     uSoft: { value: 1 },
     uGroundAmbient: { value: 0 },
+    uAloft: { value: 1 },
     uIceStreaks: { value: null as THREE.Texture | null },
     uIceIn: { value: 0 },
     uShellWorldFromEcef: { value: frameMatrix },
@@ -1252,6 +1256,7 @@ export function createGlobeCloudShellVolume(
     );
     uniforms.uGroundAmbient.value =
       (options.groundAmbient ?? 0) / Math.max(options.sunIntensity, 1e-6);
+    uniforms.uAloft.value = options.aloft ?? 1;
     applyDisc(camera, slabTexture, disc, flatten);
   };
 

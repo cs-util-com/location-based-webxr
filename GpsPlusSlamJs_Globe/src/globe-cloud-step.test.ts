@@ -78,8 +78,8 @@ const fakeSlab = (
     setNoise: (mode: string) => log.push(["slab.setNoise", mode]),
     setFineGain: (g: number) => log.push(["slab.setFineGain", g]),
     setSoftLight: (soft: boolean) => log.push(["slab.setSoftLight", soft]),
-    setGroundLight: (sunUp: number, share: number) =>
-      log.push(["slab.setGroundLight", sunUp, share]),
+    setGroundLight: (sunUp: number, share: number, aloft: number) =>
+      log.push(["slab.setGroundLight", sunUp, share, aloft]),
     update: (frame: unknown) => {
       log.push(["slab.update", frame]);
       return { share: state.share, radiusM: state.radiusM };
@@ -154,7 +154,11 @@ const volumesFrame = (
   target: { lat: 45, lng: 7 },
   view: { position: [1, 2, 3], direction: [0, -1, 0] },
   deck: fakeDeck(log),
-  ground: { sunEcef: new THREE.Vector3(0, 0, 1), ambientShare: 0.1 },
+  ground: {
+    sunEcef: new THREE.Vector3(0, 0, 1),
+    ambientShare: 0.1,
+    aloft: 0.7,
+  },
   ...over,
 });
 
@@ -380,7 +384,7 @@ describe("createGlobeCloudStep: updateVolumes", () => {
       ["slab.setFineGain", 0.4],
       ["slab.setSoftLight", true],
       // The sun over the pole stands 45 degrees high at a latitude of 45.
-      ["slab.setGroundLight", expect.closeTo(Math.SQRT1_2, 9), 0.1],
+      ["slab.setGroundLight", expect.closeTo(Math.SQRT1_2, 9), 0.1, 0.7],
     ]);
     expect(log[6]?.[1]).toEqual({
       altitudeKm: 20,
@@ -505,6 +509,7 @@ describe("createGlobeCloudStep: render", () => {
     sunEcef: new THREE.Vector3(1, 0, 0),
     sunIntensity: 2,
     groundAmbient: 0.9,
+    aloft: 0.7,
     sceneDepthWeight: 0.75,
     flatten: 0.5,
   };
@@ -550,6 +555,7 @@ describe("createGlobeCloudStep: render", () => {
           sunEcef: renderFrame.sunEcef,
           sunIntensity: 2,
           groundAmbient: 0.9,
+          aloft: 0.7,
           slabTexture: texture,
           sceneDepthWeight: 0.75,
           disc: { centre: { x: 5, z: -7 }, deckY: 3000, radiusM: 9000 },
