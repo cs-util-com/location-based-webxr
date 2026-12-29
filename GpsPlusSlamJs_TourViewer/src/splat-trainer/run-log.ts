@@ -91,18 +91,6 @@ function storedLogs(raw: string | null): StoredLog[] {
   }
 }
 
-/** The one log of the format before each page had its own, `{ lines }`. Read
- *  when a page opens only, so its next run ends it, as it did then. */
-function olderLog(raw: string | null): string[][] {
-  try {
-    const value = JSON.parse(raw ?? "null") as { lines?: unknown } | null;
-    const lines = linesOf(value?.lines);
-    return lines.length === 0 ? [] : [lines];
-  } catch {
-    return [];
-  }
-}
-
 interface StoredLine {
   text: string;
   /** Stays when the log is cut. */
@@ -129,9 +117,7 @@ export function createRunLog(deps: {
   let kept: readonly string[] = [];
   try {
     const raw = storage?.getItem(key) ?? null;
-    kept = [...storedLogs(raw).map((l) => l.lines), ...olderLog(raw)].map((l) =>
-      l.join("\n"),
-    );
+    kept = storedLogs(raw).map((l) => l.lines.join("\n"));
   } catch {
     storage = null;
   }
