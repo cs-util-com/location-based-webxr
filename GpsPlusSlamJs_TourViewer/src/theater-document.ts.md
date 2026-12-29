@@ -30,7 +30,7 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
   - `deleted` - taken out, or dropped before another take was kept, or its keep was undone.
 - `parseTheaterScene(value, leftOut?) -> TheaterScene` - the scene in a value from outside. Throws an `Error` that says where it is wrong. So it does for a `fromS`, `pauses` or `clipId` that is broken: what comes after a rest that is left out would play at another second. A broken pin or base, `continuesId`, `leftAtS`, `joint`, `asActed`, `pulledAtS`, `name`, `importedFrom`, `typed` or line of the script is left out instead, and `leftOut(where)` hears of each. So is a figure that is broken or has the id of another: whoever is drawn as it becomes a stand-in. So is a setting that is neither a number nor a switch. So is one more than an hour from its take: no scene is so long, and the way to it would be looked at in ten million steps.
 - `cleanName(text) -> string | null` - text from a person or a file as a name: NFC, one line, single spaces, no control or direction characters, at most 40 letters. `null` when nothing is left. Only the first 1000 characters are looked at.
-- `cleanActorName(text) -> string | null` - the same for somebody who plays, with a space for each colon: in the text of a play the colon ends the name.
+- `cleanActorName(text) -> string | null` - the same for somebody who plays, with a space for each colon: in the text of a play the colon ends the name. A name in a stored play stays as it is.
 - `NEW_SCENE` - no takes; king, jester and squirrel.
 - `SAME_MOMENT_S` - 0.05: two pins of a take that are nearer in time are the same one.
 - `SHORTEST_TAKE_S` - 0.3 s: a figure that only blinks could not be tapped.
