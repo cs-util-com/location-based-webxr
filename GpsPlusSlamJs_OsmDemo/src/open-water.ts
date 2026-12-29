@@ -95,7 +95,7 @@ export class OpenWaterView {
   /**
    * Draws `built`, moved by `shift` into the frame of now; undefined draws
    * none. The same object again moves only. Without the models of the points
-   * the jets on them go too.
+   * the jets on them go too, and a basin round such a point has its own.
    */
   show(
     built: CityWater | undefined,
@@ -136,8 +136,9 @@ export class OpenWaterView {
   }
 
   private takeJets(all: CityWater["jets"]): void {
+    const hidden = this.withModels ? "without-models" : "with-models";
     const jets = all
-      .filter(({ onModel }) => this.withModels || !onModel)
+      .filter(({ shown }) => shown !== hidden)
       .map(({ x, y, baseM, heightM }) => ({ x, y: baseM, z: -y, heightM }));
     this.spray.setJets(jets);
     this.jets = jets.map(

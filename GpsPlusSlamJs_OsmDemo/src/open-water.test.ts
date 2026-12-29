@@ -1,5 +1,7 @@
+import { FountainSpray } from "gps-plus-slam-app-framework/visualization/fountain-spray";
+import { enuFrameAt, fountainJets } from "osm-h3";
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { GROUND_OFFSET, groundLift, WATER_LIFT_M } from "./layer-order.js";
 import { OpenWaterView, WATER_NEAR, WATER_MOVES_M } from "./open-water.js";
@@ -27,6 +29,7 @@ function camera(): THREE.PerspectiveCamera {
 }
 
 const STILL = { x: 0, y: 0, up: 0 };
+const FRAME = enuFrameAt({ lat: 41.9, lng: 12.5 });
 
 function view(look: "still" | "moving", built?: CityWater) {
   const parent = new THREE.Group();
@@ -50,7 +53,7 @@ describe("OpenWaterView", () => {
 
   // Why this test matters: a fountain in a dry city moves too.
   it("moves for a jet that is near and in view", () => {
-    const jet = { x: 0, y: 60, baseM: 1, heightM: 3, onModel: false };
+    const jet = { x: 0, y: 60, baseM: 1, heightM: 3, shown: "always" } as const;
     const dry = { ...waterAt(0, 100), jets: [jet] };
     expect(view("moving", dry).water.wantsFrame(camera())).toBe(true);
     const behind = { ...dry, jets: [{ ...jet, y: -60 }] };
@@ -60,16 +63,47 @@ describe("OpenWaterView", () => {
   // Why this test matters: with the points of interest switched off a fountain
   // lost its model and its jet rose from the bare ground.
   it("has no jet on a model that is not drawn, and keeps the basins'", () => {
-    const jet = { x: 0, y: 60, baseM: 1, heightM: 3, onModel: true };
-    const moves = (onModel: boolean, ...shown: boolean[]) => {
-      const built = { ...waterAt(0, 100), jets: [{ ...jet, onModel }] };
+    const jet = { x: 0, y: 60, baseM: 1, heightM: 3 };
+    const moves = (onModel: boolean, ...switched: boolean[]) => {
+      const shown = onModel ? "with-models" : "always";
+      const built = { ...waterAt(0, 100), jets: [{ ...jet, shown } as const] };
       const { water } = view("moving", built);
-      for (const withModels of shown) water.show(built, STILL, withModels);
+      for (const withModels of switched) water.show(built, STILL, withModels);
       return water.wantsFrame(camera());
     };
     expect(moves(true, false)).toBe(false);
     expect(moves(true, false, true)).toBe(true);
     expect(moves(false, false)).toBe(true);
+  });
+
+  // Why this test matters: many fountains are mapped as a basin with a point in
+  // it. The basin is drawn without the models too, and was left without a jet.
+  it("has one jet for a basin with a point in it, models shown or not", () => {
+    const at = (x: number, y: number) => FRAME.toLatLng({ x, y });
+    const tags = { amenity: "fountain" };
+    const ring = [at(-4, 56), at(4, 56), at(4, 64), at(-4, 64), at(-4, 56)];
+    const jets = fountainJets(
+      [
+        { type: "way", id: 1, tags, geometry: ring },
+        { type: "node", id: 2, tags, position: at(1, 61) },
+      ],
+      { frame: FRAME, groundHeightM: () => 0 },
+    );
+    const built = { ...waterAt(0, 100), jets };
+    const { water } = view("moving");
+    const drawn = vi.spyOn(FountainSpray.prototype, "setJets");
+    try {
+      for (const withModels of [false, true, false]) {
+        water.show(built, STILL, withModels);
+        const [now] = drawn.mock.lastCall!;
+        expect(now).toHaveLength(1);
+        // The point stands 1 m beside the basin's middle.
+        expect(now[0]!.x).toBeCloseTo(withModels ? 1 : 0, 3);
+        expect(water.wantsFrame(camera())).toBe(true);
+      }
+    } finally {
+      drawn.mockRestore();
+    }
   });
 
   // Why this test matters: `still` is the look for a phone and for people who

@@ -25,8 +25,12 @@ export interface FountainJet {
   readonly baseM: number;
   /** How far it rises over that. */
   readonly heightM: number;
-  /** Whether it rises from the model of a fountain mapped as a point. */
-  readonly onModel: boolean;
+  /**
+   * When to draw it. `with-models`: it rises from the model of a fountain mapped
+   * as a point. `without-models`: it stands in for that one, from the basin
+   * round the point, where a page hides the models.
+   */
+  readonly shown: "always" | "with-models" | "without-models";
 }
 
 export interface FountainJetOptions {
@@ -70,7 +74,7 @@ const lengthOf = (ring: readonly EnuPoint[]): number =>
     return sum + Math.hypot(q.x - p.x, q.y - p.y);
   }, 0);
 
-/** The jets of all fountains among `features`, each at most one. */
+/** The jets of all fountains among `features`, each at most one at a time. */
 export function fountainJets(
   features: Iterable<OsmFeature>,
   { frame, groundHeightM }: FountainJetOptions,
@@ -86,7 +90,7 @@ export function fountainJets(
       ...frame.toEnu(feature.position),
       baseM: groundHeightM(feature.position) + topM,
       heightM: MODEL_JET_M * scale,
-      onModel: true,
+      shown: "with-models" as const,
     };
   });
   const basins = fountains.flatMap((feature) => {
@@ -96,7 +100,7 @@ export function fountainJets(
       const ring = polygon[0]!;
       const middle = middleOf(ring);
       if (middle === undefined || !polygonHolds(polygon, middle)) return [];
-      if (points.some((point) => containsPoint(ring, point))) return [];
+      const isStandIn = points.some((point) => containsPoint(ring, point));
       const radiusM = (2 * polygonAreaM2(polygon)) / lengthOf(ring);
       return {
         ...middle,
@@ -104,7 +108,7 @@ export function fountainJets(
           groundHeightM(frame.toLatLng(p)),
         ),
         heightM: Math.min(HIGH_M, LOW_M + PER_RADIUS * radiusM),
-        onModel: false,
+        shown: isStandIn ? ("without-models" as const) : ("always" as const),
       };
     });
   });
