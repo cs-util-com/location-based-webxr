@@ -63,6 +63,17 @@ describe('OpenWaterSurface', () => {
     );
   });
 
+  // WHY: the wakes behind pillars are the only sign that a river streams. With the
+  // thin foam of open water they are lost in the shade of the bridge.
+  it('covers the water with the foam of a wake', () => {
+    const { fragmentShader } = compile(new OpenWaterSurface({ near: NEAR }));
+    const most = /lace \* ([\d.]+) \* wake \* wake \* wake/.exec(
+      fragmentShader
+    );
+    expect(Number(most?.[1])).toBeGreaterThan(0.9);
+    expect(Number(most?.[1])).toBeLessThanOrEqual(1);
+  });
+
   // WHY: a page with painted water below needs the surface only where it is
   // seen from close by; working out pixels that are not drawn costs a phone its
   // frame rate, and a surface that writes depth hides what is blended later.

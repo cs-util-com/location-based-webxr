@@ -20,17 +20,22 @@ export interface WaterPillar {
 }
 
 /** How far behind a pillar its wake is seen, metres. */
-export const WAKE_M = 70;
-/** A thin pillar has the wake of one this wide, or no triangle could show it. */
-const LEAST_HALF_M = 1.5;
+export const WAKE_M = 95;
+/**
+ * A thinner pillar has the wake of one twice this wide: one of its own width
+ * would be lost between the corners of the mesh, which are 5 m apart.
+ */
+const LEAST_HALF_M = 2.5;
+/** Pillars with less water than this between them, down the current, are a row. */
+const ROW_GAP_M = 15;
 /** Slower water has no wake, metres a second. */
 const LEAST_SPEED = 0.05;
 /**
  * The fastest the water runs in a wake, in river speeds: a little over what one
- * pillar's whirls make of it (1.4 to 1.55), so that only rows meet it.
+ * pillar's whirls make of it (1.4 to 1.55), so that only wakes that meet do.
  */
 const MOST_SPEED = 1.7;
-/** The squares pillars are looked up in, metres: more than a wake is long. */
+/** The squares pillars are looked up in, metres. */
 const SQUARE_M = 100;
 
 interface Source {
@@ -107,8 +112,8 @@ function wakeOf(
 
 /**
  * What is added to a river of (`dx`, `dy`) times `speed`, shortened until river
- * and addition together keep to {@link MOST_SPEED}: whirls of pillars one behind
- * the other lie on each other and would add up.
+ * and addition together keep to {@link MOST_SPEED}: whirls of pillars farther
+ * down the river lie on each other and would add up.
  */
 function limited(
   { dx, dy, speed }: Source,
@@ -122,32 +127,104 @@ function limited(
     : [east, north];
 }
 
+/** A pillar as the current meets it; undefined where the water stands. */
+function sourceOf(
+  { x, y, along, alongM, acrossM }: WaterPillar,
+  current: Current,
+): Source | undefined {
+  const [east, north] = current(x, y);
+  const speed = Math.hypot(east, north);
+  if (speed < LEAST_SPEED) return undefined;
+  const [dx, dy] = [east / speed, north / speed];
+  // THE BRIDGE MAY CROSS AT AN ANGLE: the box's reach along both ways.
+  const down = Math.abs(dx * along.x + dy * along.y);
+  const over = Math.abs(dy * along.x - dx * along.y);
+  return {
+    x,
+    y,
+    dx,
+    dy,
+    speed,
+    half: Math.max(LEAST_HALF_M, (over * alongM + down * acrossM) / 2),
+    long: (down * alongM + over * acrossM) / 2,
+  };
+}
+
+/** Whether two pillars stand one behind the other with little between them. */
+function isRow(one: Source, two: Source): boolean {
+  const [down, beside] = seenFrom(one, two.x, two.y);
+  return (
+    Math.abs(beside) < one.half + two.half &&
+    Math.abs(down) < one.long + two.long + ROW_GAP_M
+  );
+}
+
+/** A row as the one long pillar that holds all of it. */
+function joined(row: readonly Source[]): Source {
+  const first = row[0]!;
+  if (row.length === 1) return first;
+  const [east, north] = [
+    row.reduce((sum, { dx, speed }) => sum + dx * speed, 0) / row.length,
+    row.reduce((sum, { dy, speed }) => sum + dy * speed, 0) / row.length,
+  ];
+  const speed = Math.hypot(east, north);
+  const turned = { ...first, dx: east / speed, dy: north / speed, speed };
+  const seen = row.map((one) => ({
+    one,
+    at: seenFrom(turned, one.x, one.y),
+  }));
+  const least = (reach: "long" | "half", k: 0 | 1): number =>
+    Math.min(...seen.map(({ one, at }) => at[k] - one[reach]));
+  const most = (reach: "long" | "half", k: 0 | 1): number =>
+    Math.max(...seen.map(({ one, at }) => at[k] + one[reach]));
+  const [from, to] = [least("long", 0), most("long", 0)];
+  const [left, right] = [least("half", 1), most("half", 1)];
+  const [down, beside] = [(from + to) / 2, (left + right) / 2];
+  const { dx, dy } = turned;
+  return {
+    ...turned,
+    x: first.x + dx * down - dy * beside,
+    y: first.y + dy * down + dx * beside,
+    half: (right - left) / 2,
+    long: (to - from) / 2,
+  };
+}
+
+/** The pillars with every row among them made one. */
+function withRowsJoined(sources: readonly Source[]): Source[] {
+  const left = new Set(sources);
+  const rows: Source[] = [];
+  for (const source of left) {
+    left.delete(source);
+    // GROWS WHILE IT IS READ: whoever stands behind a member is one too.
+    const row = [source];
+    for (const member of row) {
+      for (const other of left) {
+        if (!isRow(member, other)) continue;
+        left.delete(other);
+        row.push(other);
+      }
+    }
+    rows.push(joined(row));
+  }
+  return rows;
+}
+
 /** The wakes of the pillars that stand in water that flows. */
 export function wakesOf(
   pillars: readonly WaterPillar[],
   current: Current,
 ): Wakes {
   const squares = new Map<number, Source[]>();
-  for (const { x, y, along, alongM, acrossM } of pillars) {
-    const [east, north] = current(x, y);
-    const speed = Math.hypot(east, north);
-    if (speed < LEAST_SPEED) continue;
-    const [dx, dy] = [east / speed, north / speed];
-    // THE BRIDGE MAY CROSS AT AN ANGLE: the box's reach along both ways.
-    const down = Math.abs(dx * along.x + dy * along.y);
-    const over = Math.abs(dy * along.x - dx * along.y);
-    const source: Source = {
-      x,
-      y,
-      dx,
-      dy,
-      speed,
-      half: Math.max(LEAST_HALF_M, (over * alongM + down * acrossM) / 2),
-      long: (down * alongM + over * acrossM) / 2,
-    };
+  const sources = withRowsJoined(
+    pillars.flatMap((pillar) => sourceOf(pillar, current) ?? []),
+  );
+  for (const source of sources) {
+    const { x, y } = source;
     const [col, row] = [Math.floor(x / SQUARE_M), Math.floor(y / SQUARE_M)];
-    for (let r = row - 1; r <= row + 1; r += 1) {
-      for (let c = col - 1; c <= col + 1; c += 1) {
+    const far = Math.ceil((WAKE_M + source.long) / SQUARE_M);
+    for (let r = row - far; r <= row + far; r += 1) {
+      for (let c = col - far; c <= col + far; c += 1) {
         const all = squares.get(keyOf(c, r));
         if (all === undefined) squares.set(keyOf(c, r), [source]);
         else all.push(source);

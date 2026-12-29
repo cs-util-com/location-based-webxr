@@ -81,6 +81,9 @@ const SURF = {
   most: 0.75,
 } as const;
 
+/** How much of the water the threads of foam in a wake cover, 0 to 1. */
+const WAKE_FOAM = 0.95;
+
 export interface OpenWaterOptions {
   /**
    * The surface is whole up to `fromM` from the camera and gone from `toM` on.
@@ -281,8 +284,11 @@ vec3 waterColour;
   float lace = clamp(1.08 - 8.3 * (abs(thread.x) + 0.5 * abs(thread.y)), 0.0, 1.0);
   lace = mix(lace, 0.22, gust);
   float steep = clamp(dot(wave, wave) * rough * rough * 8.5 - 0.5, 0.0, 1.0);
-  float foam = lace * clamp((0.3 + wind) * bank * bank * bank * bank * mix(0.35, 1.0, smoothstep(0.1, 0.55, vWaterBank.z)) + 0.6 * wake * wake * wake + 0.4 * steep, 0.0, 1.0);
-  foam = max(foam * 0.6, waterBankLine(waterAway * pixel * inversesqrt(V.y), wave));
+  float foam = lace * clamp((0.3 + wind) * bank * bank * bank * bank * mix(0.35, 1.0, smoothstep(0.1, 0.55, vWaterBank.z)) + 0.4 * steep, 0.0, 1.0) * 0.6;
+  // A WAKE IS WHAT SHOWS THAT A RIVER STREAMS: its foam covers the water, or it is
+  // lost in the shade of a bridge.
+  foam = max(foam, lace * ${f(WAKE_FOAM)} * wake * wake * wake);
+  foam = max(foam, waterBankLine(waterAway * pixel * inversesqrt(V.y), wave));
   waterColour = mix(waterColour, (sun * max(toSun.y, 0.1) + around) * 0.7, foam);
 
   // Long before it fades the water takes the colour of the paint below, lit as

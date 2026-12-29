@@ -46,14 +46,17 @@ describe("wakesOf", () => {
       acrossM: 1.2,
     }));
     const wakes = wakesOf(row, EAST);
-    const one = wakesOf([row[0]!], EAST);
+    const last = row.at(-1)!;
+    const one = wakesOf([last], EAST);
     let fastest = 0;
     for (let x = 0; x < 250; x += 0.5) {
       for (let y = 8; y < 32; y += 0.5) {
         const [east, north] = wakes.at(x, y).flow;
         fastest = Math.max(fastest, Math.hypot(1 + east, north));
-        // The foam lies by the wake: a row has at least that of its first.
-        expect(wakes.at(x, y).wake).toBeGreaterThanOrEqual(one.at(x, y).wake);
+        // The foam lies by the wake: behind a row there is at least that of its
+        // last pillar.
+        if (x < last.x + 1) continue;
+        expect(wakes.at(x, y).wake).toBeGreaterThan(one.at(x, y).wake - 1e-9);
       }
     }
     expect(fastest).toBeLessThan(1.71);
@@ -73,6 +76,75 @@ describe("wakesOf", () => {
     }
     expect(fastest).toBeGreaterThan(1.3);
     expect(fastest).toBeLessThan(1.65);
+  });
+
+  // Why this test matters: drawn pillars are 1.2 m thick. A wake as thin as that
+  // is lost between the corners of the mesh, and the water seems to stand still.
+  it("shows the wake of a thin pillar like that of a 4 m one", () => {
+    const thin = wakesOf([{ ...pillar, alongM: 1.2 }], EAST);
+    const thick = wakesOf([pillar], EAST);
+    for (const [x, y] of [
+      [22, 20],
+      [30, 22],
+      [55, 17],
+    ] as const) {
+      expect(thin.at(x, y)).toEqual(thick.at(x, y));
+    }
+  });
+
+  // Why this test matters: a bridge with several decks has a pillar under each,
+  // one behind the other. Drawn as six wakes they wash each other out; the river
+  // sees one obstacle.
+  it("reads a row of pillars as one long one", () => {
+    const row = [38, 10, 24].map((x) => ({ ...pillar, x, acrossM: 6 }));
+    const wakes = wakesOf(row, EAST);
+    const one = wakesOf([{ ...pillar, x: 24, acrossM: 34 }], EAST);
+    for (const [x, y] of [
+      [20, 20],
+      [43, 20],
+      [50, 23],
+      [90, 18],
+    ] as const) {
+      const [row, single] = [wakes.at(x, y), one.at(x, y)];
+      expect(row.wake).toBeCloseTo(single.wake, 9);
+      expect(row.flow[0]).toBeCloseTo(single.flow[0], 9);
+      expect(row.flow[1]).toBeCloseTo(single.flow[1], 9);
+    }
+  });
+
+  // Why this test matters: rows are looked up by square; the wake of a very long
+  // one lies far from its middle.
+  it("finds the wake behind a row of 200 m", () => {
+    const row = Array.from({ length: 11 }, (_, i) => ({
+      ...pillar,
+      x: 10 + i * 19,
+    }));
+    const wakes = wakesOf(row, EAST);
+    expect(wakes.at(10 + 190 + 9.5 + 6, 20).wake).toBeGreaterThan(0.8);
+    expect(wakes.isNear(10 + 190 + 9.5 + 6, 20)).toBe(true);
+  });
+
+  // Why this test matters: the pillars across the river, and those of the next
+  // bridge, stand in water of their own; one wake for all would be a weir.
+  it("keeps apart what stands side by side or far behind", () => {
+    for (const other of [
+      { ...pillar, y: 50 },
+      { ...pillar, x: 70 },
+    ]) {
+      const both = wakesOf([pillar, other], EAST);
+      const each = [pillar, other].map((one) => wakesOf([one], EAST));
+      for (const [x, y] of [
+        [25, 20],
+        [25, 50],
+        [85, 20],
+        [25, 35],
+      ] as const) {
+        expect(both.at(x, y).wake).toBeCloseTo(
+          Math.max(...each.map((wakes) => wakes.at(x, y).wake)),
+          9,
+        );
+      }
+    }
   });
 
   // Why this test matters: still water with a wake has a motor boat in it.

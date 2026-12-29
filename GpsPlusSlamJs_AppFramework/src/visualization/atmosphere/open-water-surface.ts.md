@@ -30,7 +30,9 @@ drawn near the camera over a painted ground.
 - The clock runs ahead or behind from place to place, by slow noise read at the
   vertices, so neighbours show different parts and no repeat is seen from far up.
 - A third read is ripples within 150 m and gusts beyond; it is at zero in between.
-- Foam: thin threads at banks, in wakes and on the steepest waves.
+- Foam: thin threads at banks, in wakes and on the steepest waves. In a wake they cover
+  nearly all of the water below them, elsewhere at most 60 %: wakes are what shows that a
+  river streams, and they lie in the shade of bridges.
 - **A light line along the bank**, by `surf`: about 20 cm wide, torn by the waves that
   arrive, coming and going by 30 cm in 10 s; at the sea a second, fainter one 2 m
   farther out. It fades out while a pixel grows from 5 to 17 cm, and is not held at a
@@ -78,6 +80,6 @@ water.setTime(seconds);
 ## Tests
 
 `open-water-surface.test.ts` - the attributes and uniforms, three's light sums gone,
-far pixels end first, the lean to the paint, no range, cloud shadows and haze, the drawn sky in the
+far pixels end first, the lean to the paint, the foam of wakes, no range, cloud shadows and haze, the drawn sky in the
 mirror, every chunk it needs, the
 clocks after a day and at the end of their count. How it looks is not tested.
