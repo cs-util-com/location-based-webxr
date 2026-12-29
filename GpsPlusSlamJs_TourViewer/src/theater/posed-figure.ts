@@ -103,7 +103,7 @@ export function geometryOf(
   limbs: Skeleton["limbs"],
   { uvOf }: Pick<FigureLook, "uvOf">,
 ): SkinGeometry {
-  const { count, x, y, below, index, bones, shares, held } = skin;
+  const { count, x, y, below, index, bones, shares, held, ties } = skin;
   const uv = new Float32Array(2 * count);
   for (let i = 0; i < count; i++) {
     uv.set(uvOf(x[i]!, 1 - y[i]! - below), 2 * i);
@@ -128,6 +128,9 @@ export function geometryOf(
       const layer = layers[BONE[`arm${side}`]]!;
       const own = (layer + Math.sign(layer) * LAYER.held) * LAYER.apart;
       for (let i = 0; i < count; i++) z[i]! += share[i]! * (own - z[i]!);
+    }
+    for (let t = 0; t < ties.length; t += 3) {
+      z[ties[t]!] = (z[ties[t + 1]!]! + z[ties[t + 2]!]!) / 2;
     }
     const triangles = Array.from({ length: index.length / 3 }, (_, t) => ({
       t,

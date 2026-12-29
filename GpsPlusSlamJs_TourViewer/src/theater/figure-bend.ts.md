@@ -18,6 +18,8 @@ Where every point of a figure's mesh is at one moment, and how far that strains 
 - Measured on a head with a tall hat and a long beard, over all movements and ten headings: the longest and shortest that a length in it becomes are 1.38 and 0.66 (1.84 and 0.27 with the numbers of `figure-warp.ts`). Slides from 0 to 0.34 were tried (under 0.06 nobody sees where the head looks, from 0.2 on the brim pulls again), ways aside from 0.015 to 0.045 (from 0.03 on the neck folds), ways down from 0.1 to 0.4 (at 0.4 the beard is pressed to a third).
 - What a hand holds has one stiff movement: the place of the hand and the turn of the lower arm, mirrored as a whole from behind. It is not squashed and nothing in it slides; the distances in it stay the same within 1e-4 of the height.
 - `narrow` of a `Moment` is how much of the narrowing of a turned body is shown. The player lowers it for a figure whose stiff things have no room for all of it.
+- A tied point of the mesh (`ties` of the skin) is put half way between its two ends, last of all.
+- `strainOf` looks at the triangles up to `firm`; those after it show only the soft edge.
 - From behind, the same mesh is seen mirrored.
 - One call takes about 0.07 ms for 1200 points on a desktop computer. `out` has to have room for two numbers a point.
 
