@@ -9,6 +9,7 @@ import {
   cityObjects,
   disposeCityObjects,
   geometryFrom,
+  ROAD_GLOW_ATTRIBUTE,
   roadObjects,
   treeObjects,
 } from "./city-objects.js";
@@ -225,6 +226,25 @@ describe("disposeCityObjects", () => {
 // below), flat, rough, a target of the noon brightening. The lift off the
 // ground is each app's (its own ground differs).
 describe("roadObjects", () => {
+  // WHY THIS TEST MATTERS. An app's night patch reads the glow per vertex.
+  // Not handed on, every road is dark; of the wrong length, the driver reads
+  // past its end or gives a road its neighbour's light.
+  it("hands a chunk's glow on for each vertex, and refuses another length", () => {
+    const chunk = city.buildings[0]!;
+    const vertices = chunk.mesh.positions.length / 3;
+    const glow = Uint8Array.from({ length: vertices }, (_, i) => i % 256);
+    const [lit, plain] = roadObjects([{ ...chunk, glow }, chunk]);
+    const attribute = lit!.geometry.getAttribute(ROAD_GLOW_ATTRIBUTE);
+    expect(attribute.array).toBe(glow);
+    expect([attribute.itemSize, attribute.normalized]).toEqual([1, true]);
+    expect(plain!.geometry.getAttribute(ROAD_GLOW_ATTRIBUTE)).toBeUndefined();
+    for (const length of [0, vertices - 1, vertices + 1]) {
+      expect(() =>
+        roadObjects([{ ...chunk, glow: new Uint8Array(length) }]),
+      ).toThrow(RangeError);
+    }
+  });
+
   const ROAD: OsmFeature = {
     type: "way",
     id: 30,

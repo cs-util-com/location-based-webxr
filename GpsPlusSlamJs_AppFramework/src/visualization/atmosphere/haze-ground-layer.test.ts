@@ -70,6 +70,50 @@ describe('hazeGroundLayerDepth', () => {
   });
 });
 
+describe('hazeGroundLayerDepth with bad input', () => {
+  const VIEW = { beyondM: 1500, wayM: 3000, up: 0, heightM: 0 };
+
+  // WHY THIS TEST MATTERS. A depth goes through exp(-depth): one that is no
+  // number blacks out what it is used for, a negative one lights it up, and
+  // neither says where it came from.
+  it('refuses an air or a view that is none', () => {
+    expect(hazeGroundLayerDepth(VIEW, AIR)).toBeGreaterThan(0);
+    for (const air of [
+      { densityPerM: -1 },
+      { densityPerM: NaN },
+      { heightM: 0 },
+      { heightM: -80 },
+      { softM: 0 },
+      { softM: Infinity },
+    ]) {
+      expect(
+        () => hazeGroundLayerDepth(VIEW, { ...AIR, ...air }),
+        JSON.stringify(air)
+      ).toThrow(RangeError);
+    }
+    for (const view of [
+      { beyondM: NaN },
+      { wayM: -1 },
+      { wayM: NaN },
+      { up: 1.1 },
+      { up: NaN },
+      { heightM: NaN },
+      { heightM: -Infinity },
+    ]) {
+      expect(
+        () => hazeGroundLayerDepth({ ...VIEW, ...view }, AIR),
+        JSON.stringify(view)
+      ).toThrow(RangeError);
+    }
+  });
+
+  it('takes a unit way that rounding made a little longer', () => {
+    // WHY: a normalised vector straight up can be a hair over 1.
+    const up = 1 + Number.EPSILON;
+    expect(hazeGroundLayerDepth({ ...VIEW, up }, AIR)).toBeGreaterThan(0);
+  });
+});
+
 describe('the haze with a ground layer', () => {
   const compile = (haze: AtmosphereHaze) => {
     const material = new THREE.MeshStandardMaterial();

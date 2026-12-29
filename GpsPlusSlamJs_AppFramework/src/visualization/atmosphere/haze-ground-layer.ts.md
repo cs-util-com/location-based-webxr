@@ -22,7 +22,9 @@ it takes more of the haze's colour in the same direction, so it meets the sky.
     layer's frame (x east, y up from the ground at the origin, z south), the
     identity at first.
 - `hazeGroundLayerDepth(view, air) -> number`: the optical depth before a
-  point, the twin of the GLSL `atmLayerDepth`.
+  point, the twin of the GLSL `atmLayerDepth`; 0 inside the edge. `RangeError`
+  for an air that `setAir` refuses, and for a view that is not finite, has a way
+  below 0 or an `up` outside -1 to 1.
 - `HAZE_GROUND_LAYER_GLSL`: the declarations, for the haze and for a material
   that reads the same map (`atmLayerBeyond(at)`).
 

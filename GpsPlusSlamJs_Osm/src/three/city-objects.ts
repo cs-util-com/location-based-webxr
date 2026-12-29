@@ -400,7 +400,8 @@ export const ROAD_GLOW_ATTRIBUTE = "aGlow";
  * (OsmDemo's lift ladder, the globe's relief), so it is left at 0.
  *
  * `options.looks` as `buildingObjects`', decoded on the raw row (road
- * colours are raw codes / 255, not linear).
+ * colours are raw codes / 255, not linear). RangeError for a chunk whose
+ * `glow` is not one value per vertex.
  */
 export function roadObjects(
   chunks: readonly MeshChunk[],
@@ -421,6 +422,12 @@ export function roadObjects(
     );
     withLooks(object, chunk, "raw", options);
     if (chunk.glow !== undefined) {
+      const vertices = chunk.mesh.positions.length / 3;
+      if (chunk.glow.length !== vertices) {
+        throw new RangeError(
+          `roadObjects: a glow needs one value per vertex, got ${chunk.glow.length} for ${vertices}`,
+        );
+      }
       object.geometry.setAttribute(
         ROAD_GLOW_ATTRIBUTE,
         new THREE.BufferAttribute(chunk.glow, 1, true),

@@ -585,3 +585,34 @@ describe("chunkMeshes - K looks from one merge", () => {
     ).toThrow(RangeError);
   });
 });
+
+describe("chunkMeshes with a glow", () => {
+  const triangle: MeshData = {
+    positions: new Float32Array(9),
+    normals: new Float32Array(9),
+    indices: new Uint32Array([0, 1, 2]),
+    triangleCount: 1,
+  };
+  const glowing = (glow: number) =>
+    chunkMeshes(
+      [triangle],
+      (m) => m,
+      () => ({ x: 0, y: 0 }),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => glow,
+    );
+
+  // WHY THIS TEST MATTERS. The glow is stored in a byte, which wraps round: a
+  // road at 1.1 would be nearly dark, one at -0.1 the brightest of all.
+  it("keeps 0 to 1 as a byte and refuses anything else", () => {
+    expect([...glowing(0)[0]!.glow!]).toEqual([0, 0, 0]);
+    expect([...glowing(1)[0]!.glow!]).toEqual([255, 255, 255]);
+    for (const glow of [-0.01, 1.01, NaN, Infinity]) {
+      expect(() => glowing(glow), String(glow)).toThrow(RangeError);
+    }
+  });
+});

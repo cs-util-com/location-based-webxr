@@ -45,16 +45,41 @@ export interface HazeGroundLayerView {
   readonly heightM: number;
 }
 
+/** RangeError unless finite, with a density from 0 and lengths above 0. */
+function checkAir({ densityPerM, heightM, softM }: HazeGroundLayerAir): void {
+  const finite = [densityPerM, heightM, softM].every(Number.isFinite);
+  if (finite && densityPerM >= 0 && heightM > 0 && softM > 0) return;
+  throw new RangeError(
+    `the ground haze needs a density from 0 and lengths above 0, got ${densityPerM}, ${heightM}, ${softM}`
+  );
+}
+
+/** What rounding may add to the up part of a unit way. */
+const UNIT_SLACK = 1e-6;
+
+/** RangeError unless finite, with a way from 0 and `up` of a unit way. */
+function checkView({ beyondM, wayM, up, heightM }: HazeGroundLayerView): void {
+  const finite = [beyondM, wayM, up, heightM].every(Number.isFinite);
+  if (finite && wayM >= 0 && Math.abs(up) <= 1 + UNIT_SLACK) return;
+  throw new RangeError(
+    `the ground haze needs a way from 0 whose part up is -1 to 1, got ${beyondM}, ${wayM}, ${up}, ${heightM}`
+  );
+}
+
 /**
  * The layer's optical depth before a point: its density summed over the part
  * of the way beyond the edge. The twin of the GLSL `atmLayerDepth`.
+ * RangeError for an air `setAir` refuses and for a view that is not finite,
+ * has a way below 0 or an `up` outside -1 to 1; inside the edge it is 0.
  */
 export function hazeGroundLayerDepth(
   view: HazeGroundLayerView,
   air: HazeGroundLayerAir
 ): number {
+  checkAir(air);
+  checkView(view);
   const { beyondM, wayM, up } = view;
-  if (!(beyondM > 0)) return 0;
+  if (beyondM <= 0) return 0;
   const flat = Math.sqrt(Math.max(0, 1 - up * up));
   const runM = Math.min(wayM, beyondM / Math.max(flat, LEAST_FLAT));
   const near = Math.max(0, view.heightM);
@@ -134,13 +159,9 @@ export function createHazeGroundLayer(map: THREE.Texture): HazeGroundLayer {
   };
   return {
     uniforms,
-    setAir({ densityPerM, heightM, softM }) {
-      const finite = [densityPerM, heightM, softM].every(Number.isFinite);
-      if (!finite || densityPerM < 0 || heightM <= 0 || softM <= 0) {
-        throw new RangeError(
-          `the ground haze needs a density from 0 and lengths above 0, got ${densityPerM}, ${heightM}, ${softM}`
-        );
-      }
+    setAir(air) {
+      checkAir(air);
+      const { densityPerM, heightM, softM } = air;
       uniforms.atmLayerAir.value.set(densityPerM, heightM, softM);
     },
     setSquare({ x, z }, halfM) {

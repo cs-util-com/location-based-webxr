@@ -174,19 +174,24 @@ export function chunkMeshes<T>(
    * contract); RangeError without it, or when items disagree on the count.
    */
   looksOf?: (item: T) => readonly LookPaint[],
-  /** The item's glow at night, 0 to 1 (`MeshChunk.glow`). */
+  /** The item's glow at night, 0 to 1 (`MeshChunk.glow`), else RangeError. */
   glowOf?: (item: T) => number,
 ): MeshChunk[] {
   if (looksOf !== undefined && colourOf === undefined) {
     throw new RangeError("chunkMeshes: looks need a colour function");
   }
+  const checkedGlow = (item: T): number => {
+    const glow = glowOf?.(item) ?? 0;
+    if (glow >= 0 && glow <= 1) return glow;
+    throw new RangeError(`chunkMeshes: a glow must be 0 to 1, got ${glow}`);
+  };
   const partOf = (item: T, mesh: MeshData): ChunkPart => ({
     mesh,
     colour: colourOf?.(item) ?? 0xffffff,
     roof: roofOf?.(item),
     rand: shellRandOf?.(item) ?? 0,
     looks: looksOf?.(item),
-    glow: glowOf?.(item) ?? 0,
+    glow: checkedGlow(item),
   });
   let lookCount: number | undefined;
   const grouped = new Map<string, ChunkPart[]>();
