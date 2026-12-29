@@ -168,21 +168,29 @@
     transition: none;
   }
 }
-/* Whoever goes through a wall sees nothing that would lead back. */
-#home {
+/* Whoever goes through a wall sees nothing that would lead back. The two words
+   in the corners lie on a strip of their own: the picture behind them can
+   be white or black. The strip is thinner than what takes the tap. */
+#home,
+#log {
   position: fixed;
   top: env(safe-area-inset-top);
-  left: env(safe-area-inset-left);
-  padding: 0 16px;
+  height: var(--tap);
+  padding: 0 10px;
+  border: 10px solid transparent;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--panel) 65%, transparent) padding-box;
+  color: var(--ink);
   font-size: 13px;
-  opacity: 0.65;
-  text-shadow:
-    0 0 6px var(--paper),
-    0 0 2px var(--paper);
-}
-#home:hover,
-#home:focus-visible {
+  line-height: 1;
   opacity: 1;
+  text-shadow: none;
+}
+#home {
+  left: env(safe-area-inset-left);
+}
+#log {
+  right: env(safe-area-inset-right);
 }
 #viewer-root:not([data-phase="view"]) #home {
   display: none;

@@ -13,6 +13,8 @@ None.
 - Sizes and colours are those of the prototype `public/prototypes/splat-long-run-a-quiet/`.
 - The control stands above the phone's own bar at the bottom; held sideways it is under
   the right thumb, with the words beside it.
+- "Back to start" and "Copy log" lie on a strip each, half see-through, so that they can be read over
+  a white and a black picture; the tap area is 44 px high, the strip 24.
 - Only the control takes taps: the card lets them through to the picture.
 
 `.ar-card` sits above the lower safe area in a transparent overlay. The results scroll independently on small screens.
