@@ -521,36 +521,28 @@ describe("followCityShadows", () => {
 });
 
 describe("parseCityShadows", () => {
-  // WHY THIS TEST MATTERS. A page opened without the key shows shadows on a
-  // computer and none on a phone, whose frame time with them is unmeasured:
-  // a default that leaked onto phones would cost every visitor there two map
-  // renders per sun step and a lookup per pixel.
-  it("without the key gives a computer shadows and a phone none", () => {
-    expect(parseCityShadows("", "desktop")).toBe("auto");
-    expect(parseCityShadows("", "phone")).toBe("off");
+  // WHY THIS TEST MATTERS. A page opened without the key shows the houses'
+  // shadows, and `auto` is what gives a phone its smaller maps: a fixed tier
+  // here would send a computer's maps to every phone.
+  it("without the key leaves the tier to the device", () => {
+    expect(parseCityShadows("")).toBe("auto");
   });
 
-  // `1` and `on` mean auto; a tier forces it, on either device class; a typo
-  // opens the device's default and says so once.
+  // `1` and `on` mean auto; a tier forces it; a typo opens the default and
+  // says so once.
   it("reads the link's choice", () => {
     const warnings: string[] = [];
-    const warn = (m: string): void => {
-      warnings.push(m);
-    };
-    for (const device of ["desktop", "phone"] as const) {
-      const read = (search: string) => parseCityShadows(search, device, warn);
-      for (const on of ["1", "on", "TRUE"]) {
-        expect(read(`?cityShadows=${on}`)).toBe("auto");
-      }
-      for (const tier of ["off", "auto", "low", "phone", "high"] as const) {
-        expect(read(`?cityShadows=${tier}`)).toBe(tier);
-      }
-      expect(warnings).toEqual([]);
-      expect(read("?cityShadows=ultra")).toBe(
-        device === "desktop" ? "auto" : "off",
-      );
-      expect(warnings).toHaveLength(1);
-      expect(warnings.pop()).toContain("ultra");
+    const read = (search: string) =>
+      parseCityShadows(search, (m) => warnings.push(m));
+    for (const on of ["1", "on", "TRUE"]) {
+      expect(read(`?cityShadows=${on}`)).toBe("auto");
     }
+    for (const tier of ["off", "auto", "low", "phone", "high"] as const) {
+      expect(read(`?cityShadows=${tier}`)).toBe(tier);
+    }
+    expect(warnings).toEqual([]);
+    expect(read("?cityShadows=ultra")).toBe("auto");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("ultra");
   });
 });

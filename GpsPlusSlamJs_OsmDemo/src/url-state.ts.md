@@ -93,10 +93,9 @@
   unless the link says exactly `ring=off`, so a plain link, `ring=1` and any
   other value draw the ring. With `dataSaver` (the browser's setting) a link
   without the key draws none; a link that names `ring` wins.
-- `waterLookAtBoot(search, { coarsePointer, reducedMotion }, warn?): WaterLook` -
+- `waterLookAtBoot(search, { reducedMotion }, warn?): WaterLook` -
   `water`: `paint` (in the ground alone), `still` or `moving` (an exact surface
-  near the camera). Without the key `moving`, on a phone (a coarse pointer)
-  `paint`. `moving` becomes `still` where the system wants less motion, also when
+  near the camera). Without the key `moving`. `moving` becomes `still` where the system wants less motion, also when
   the link asks for it. Anything else warns once and counts as no key.
 - `hazeRimAtBoot(search): number | undefined` - `hazerim`, where the haze over
   the ground's end is complete, metres from the ground's centre, 2400 to 5568;

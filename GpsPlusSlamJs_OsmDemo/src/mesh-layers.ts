@@ -198,7 +198,7 @@ export interface MeshLayerContext {
   readonly plateColour?: number;
   /**
    * How every mapped tree is drawn (`?treeform=`, a read-only boot knob in
-   * `woods-readout.ts`, by default by device). Absent means the library's
+   * `woods-readout.ts`, trunks without it). Absent means the library's
    * default, the crown-only form.
    */
   readonly treeForm?: TreeForm;

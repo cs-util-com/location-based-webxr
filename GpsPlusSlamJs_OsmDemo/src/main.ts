@@ -512,9 +512,7 @@ async function main(): Promise<void> {
     window.location.search,
     false,
   ).forestDensityPerHa;
-  const cityDetail = cityDetailAtBoot(window.location.search, {
-    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
-  });
+  const cityDetail = cityDetailAtBoot(window.location.search);
   if (worldShown) fetchGlobeAhead();
   const start = parseStartPosition(window.location.search);
   const loaded = await worker.call("init", {
@@ -575,8 +573,8 @@ async function main(): Promise<void> {
             dateBootInstant)
           : dateBootInstant;
 
-  // A coarse pointer is a phone: the building shadows' device class, the trees'
-  // form, the woods governor and the pixel ratio cap go by it.
+  // A coarse pointer is a phone: the building shadows' device class, the
+  // woods governor and the pixel ratio cap go by it.
   const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
   const shadowDevice = coarsePointer ? "phone" : "desktop";
 
@@ -595,8 +593,8 @@ async function main(): Promise<void> {
     ambientOcclusion:
       new URLSearchParams(window.location.search).get("ao") !== "off",
     // THE BUILDING SHADOWS (?cityShadows=1, a tier, auto or off); when absent
-    // on for a computer, off for a phone.
-    cityShadows: parseCityShadows(window.location.search, shadowDevice),
+    // the tier of the device class.
+    cityShadows: parseCityShadows(window.location.search),
     // THE LINK'S SCHEME; unknown names open the default with one warning.
     colourScheme: resolveLookChoice(
       new URLSearchParams(window.location.search).get("scheme"),
@@ -701,7 +699,6 @@ async function main(): Promise<void> {
   // also lowers the default pixel ratio cap.
   const woodsKnobs = readWoodsKnobs(window.location.search, coarsePointer);
   const waterLook = waterLookAtBoot(window.location.search, {
-    coarsePointer,
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
       .matches,
   });

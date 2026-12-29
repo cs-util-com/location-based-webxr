@@ -692,14 +692,13 @@ export type WaterLook = "paint" | "still" | "moving";
 const WATER_LOOKS: readonly WaterLook[] = ["paint", "still", "moving"];
 
 /**
- * The `water` key, else `moving` on a computer and `paint` on a phone, where
- * its cost is not measured. NOTHING MOVES, asked for or not, where the system
+ * The `water` key, else `moving`. NOTHING MOVES, asked for or not, where the system
  * wants less motion. An unknown value is ignored with one warning. Read-only
  * (see the header).
  */
 export function waterLookAtBoot(
   search: string,
-  device: { readonly coarsePointer: boolean; readonly reducedMotion: boolean },
+  device: { readonly reducedMotion: boolean },
   warn: (message: string) => void = console.warn,
 ): WaterLook {
   const raw = new URLSearchParams(search).get("water");
@@ -707,7 +706,7 @@ export function waterLookAtBoot(
   if (raw !== null && asked === undefined) {
     warn(`water "${raw}" ignored: it is paint, still or moving`);
   }
-  const look = asked ?? (device.coarsePointer ? "paint" : "moving");
+  const look = asked ?? "moving";
   return look === "moving" && device.reducedMotion ? "still" : look;
 }
 
