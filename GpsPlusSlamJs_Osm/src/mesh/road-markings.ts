@@ -14,10 +14,15 @@
 
 import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { featureKey, type OsmFeatureKey } from "../model/osm-feature.js";
-import { mappedWidthM } from "./mapped-width.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
-import { isRoad, roadMarkingLiftM, roadRank, roadWidthM } from "./roads.js";
+import {
+  isRoad,
+  mappedRoadWidthM,
+  roadMarkingLiftM,
+  roadRank,
+  roadWidthM,
+} from "./roads.js";
 
 /** The stripe geometry, metres (the O3 lab's values). */
 export const ZEBRA_PARAMS = Object.freeze({
@@ -101,7 +106,7 @@ export function zebraCrossings(
   const out: ZebraCrossing[] = [];
   const striped = new PointIndex();
   for (const crossing of crossingWays) {
-    const lengthM = mappedWidthM(crossing.tags, "path") ?? ZEBRA_PARAMS.lengthM;
+    const lengthM = mappedRoadWidthM(crossing.tags) ?? ZEBRA_PARAMS.lengthM;
     const stripes = stripesAlong(crossing.points, lengthM, pitchM);
     if (stripes.length === 0) continue;
     out.push({ feature: crossing.key, stripes });

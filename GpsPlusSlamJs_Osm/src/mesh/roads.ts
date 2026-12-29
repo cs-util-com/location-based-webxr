@@ -142,10 +142,21 @@ function parseLanes(raw: string | undefined): number | undefined {
 }
 
 /**
+ * The `width` of a road or path where a way of its class can be that wide
+ * (`mapped-width.ts`), metres; else undefined. ONE PLACE for which class can
+ * be how wide: what is painted on a way asks here too.
+ */
+export function mappedRoadWidthM(tags: OsmTags): number | undefined {
+  const highway = tags["highway"] ?? "";
+  if (WIDE_PATHS.has(highway)) return mappedWidthM(tags, "square");
+  return mappedWidthM(tags, PATH_WIDTH_M.has(highway) ? "path" : "carriageway");
+}
+
+/**
  * Drawn width of a road, metres. Never `NaN`, never zero.
  *
  * Precedence: the `width` tag where a way of the class can be that wide
- * (`mapped-width.ts`), then `lanes` × lane width, then the class's
+ * (`mappedRoadWidthM`), then `lanes` × lane width, then the class's
  * default lanes × lane width. A zero-width ribbon is invisible and a `NaN` one
  * removes the geometry entirely — both are the silent-absence failure this round
  * has met repeatedly, so the fallback chain has no hole in it.
@@ -153,14 +164,10 @@ function parseLanes(raw: string | undefined): number | undefined {
 export function roadWidthM(tags: OsmTags): number {
   const record = tags as Record<string, string>;
   const highway = record["highway"] ?? "";
-  const flat = PATH_WIDTH_M.get(highway);
-  const pathKind = WIDE_PATHS.has(highway) ? "square" : "path";
-  const tagged = mappedWidthM(
-    tags,
-    flat === undefined ? "carriageway" : pathKind,
-  );
+  const tagged = mappedRoadWidthM(tags);
   if (tagged !== undefined) return tagged;
 
+  const flat = PATH_WIDTH_M.get(highway);
   if (flat !== undefined) return flat;
 
   const lanes =

@@ -10,7 +10,7 @@ import {
   zebraCrossings,
   type ZebraStripe,
 } from "./road-markings.js";
-import { ROAD_RANK_STEP_M, roadMarkingLiftM } from "./roads.js";
+import { ROAD_RANK_STEP_M, roadMarkingLiftM, roadWidthM } from "./roads.js";
 
 /**
  * WHY THESE TESTS MATTER. Zebra stripes are drawn from what the map says
@@ -116,6 +116,26 @@ describe("stripes along a crossing way", () => {
       ]),
     ]);
     expect(slip!.lengthM).toBe(ZEBRA_PARAMS.lengthM);
+  });
+
+  // Why this test matters: a pedestrian street can be as wide as a square, and
+  // its paint has to be as wide as the street that is drawn under it.
+  it("paints a crossing as wide as its way is drawn, whatever its class", () => {
+    for (const highway of ["footway", "cycleway", "pedestrian"]) {
+      for (const width of ["20", "40", "99"]) {
+        const tags = { highway, crossing: "zebra", width };
+        const [stripe] = stripesOf([
+          way(tags, [
+            [0, 0],
+            [7, 0],
+          ]),
+        ]);
+        const isBelieved = highway === "pedestrian" || width === "20";
+        expect(stripe!.lengthM, `${highway} of ${width} m`).toBe(
+          isBelieved ? roadWidthM(tags) : ZEBRA_PARAMS.lengthM,
+        );
+      }
+    }
   });
 
   it("draws nothing on a crossing shorter than one pitch", () => {
