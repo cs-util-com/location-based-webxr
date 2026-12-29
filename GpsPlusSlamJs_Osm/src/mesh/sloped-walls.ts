@@ -135,24 +135,28 @@ export function addBand(
   heightsAt: WallHeightsAt,
   footing: WallFooting,
 ): void {
-  if (barrierFootprints([from, to], thicknessM).length === 0) return;
+  const [quad] = barrierFootprints([from, to], thicknessM);
+  if (quad === undefined) return;
   const bends = bendsOf(from, to, heightsAt);
-  bends.slice(1).forEach((b, i) => {
-    const a = bends[i]!;
-    // The quad's corners come as: a, b on the right side, b, a on the left.
-    const ends = [a, b, b, a];
-    for (const quad of barrierFootprints([a, b], thicknessM)) {
-      const corners = quad.map((p, k): Corner => ({ ...ends[k]!, ...p }));
-      addWalls(
-        builder,
-        corners,
-        footOf(sinkUnder([a, b], footing)),
-        topOf,
-        true,
-      );
-      addTop(builder, corners, [0, 1, 2, 0, 2, 3]);
-    }
-  });
+  // ONE BODY, not one per piece: their ends would show as lines across it. The
+  // quad starts at the right of `from` and ends at the left of it.
+  const [right, left] = [quad[0]!, quad[3]!].map((side) =>
+    bends.map((bend): Corner => ({
+      ...bend,
+      x: bend.x + side.x - from.x,
+      y: bend.y + side.y - from.y,
+    })),
+  ) as [Corner[], Corner[]];
+  const ring = [...right, ...left.reverse()];
+  addWalls(builder, ring, footOf(sinkUnder(bends, footing)), topOf, true);
+  const last = ring.length - 1;
+  addTop(
+    builder,
+    ring,
+    bends
+      .slice(1)
+      .flatMap((_, i) => [i, i + 1, last - i - 1, i, last - i - 1, last - i]),
+  );
 }
 
 /** Adds the upper side of a wall; `indices` are counter-clockwise. */

@@ -132,6 +132,22 @@ describe("the top of a wall", () => {
     expect(count(BEND)).toBeGreaterThan(10);
   });
 
+  it("has no faces inside where it bends", () => {
+    // WHY: the ends of its pieces, back to back, showed as dark lines across
+    // the wall. A wall along x may have faces that look along x only at its ends.
+    const line = way(CITY_WALL, [
+      [0, 0],
+      [200, 0],
+    ]);
+    const [volume] = buildBarriers([line], onGround(BEND));
+    const { positions: p, normals } = volume!.mesh;
+    const ends = new Set<number>();
+    for (let i = 0; i < p.length; i += 3) {
+      if (Math.abs(normals[i]!) > 0.5) ends.add(Math.round(p[i]!));
+    }
+    expect([...ends].sort((a, b) => a - b)).toEqual([0, 200]);
+  });
+
   it("is where the ground is known when an end of it is not", () => {
     // WHY: an unknown height read as 0 would draw a wall down from the hill.
     const line = way(CITY_WALL, [

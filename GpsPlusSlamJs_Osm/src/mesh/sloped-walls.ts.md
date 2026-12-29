@@ -44,6 +44,8 @@ Inside `mesh/` only.
 - **A closed `barrier=wall` is a line round a yard**, however narrow the yard.
 - `barrier=retaining_wall` keeps its two lines: its height comes from the ground
   behind each. `building=wall` without a `barrier` tag stays a building.
+- **A segment is one body**, however often it bends: end faces between its pieces
+  would show as dark lines across the wall.
 - The sides are vertical, the normals of the top point straight up.
 - An unknown height is that of the nearest known point before it on the segment,
   else after it, else 0.
@@ -58,9 +60,9 @@ Athens, Hamburg, Seoul and Rome.
   0, Seoul 19 to 0, Rome 8 to 1. In Prague those left are all retaining walls,
   which reach the ground behind them on purpose.
 - **0.3 m:** triangles of all barriers in Prague (75,872 when level) at 0.05,
-  0.15, 0.3 and 0.6 m: 110,096, 89,327, 80,778, 76,293. In Lisbon (60,285):
-  94,207, 76,948, 68,007, 62,674. The heights above are the same at each.
-- **6 m:** 12 m saves 5 to 8 % of the triangles, and misses a sharp bend of the
+  0.15, 0.3 and 0.6 m: 96,280, 83,583, 78,282, 75,505. In Lisbon
+  (60,285): 80,371, 69,972, 64,579, 61,362. The heights above are the same at each.
+- **6 m:** 12 m saves 1 to 2 % of the triangles, and misses a sharp bend of the
   ground by twice as much.
 - **0.2 of the circle:** 0.1, 0.15, 0.2, 0.3 and 0.5 find 12, 15, 16, 17 and 18
   walls in Prague, 7, 7, 8, 10 and 10 in Lisbon. At 0.15 a piece of a city wall on
@@ -87,5 +89,5 @@ addBand(
 
 `sloped-walls.test.ts`, through `buildBarriers` and `buildBuildings`: a long
 segment on a slope and over a bend, a wall by its outline (its top, closed above,
-drawn once), no more triangles on even ground, ground known on one side only, what
+drawn once), no more triangles on even ground, no faces inside, ground known on one side only, what
 is and is not a wall by its outline, and a gate in one.
