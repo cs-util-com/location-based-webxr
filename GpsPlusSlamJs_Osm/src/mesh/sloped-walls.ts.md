@@ -38,6 +38,8 @@ Inside `mesh/` only.
    - long and thin: less than 0.2 of the circle with the same outline (14 times as
      long as wide), and at most 6 m wide on average;
    - without a pitched `roof:shape`.
+4. **Its top follows the ground all over** ([`draped-area.ts`](draped-area.ts.md)): the
+   triangles join points across the wall and none runs along it over a bend.
 
 ## Invariants & assumptions
 
@@ -93,4 +95,6 @@ segment on a slope and over a bend, a wall by its outline (its top, closed above
 drawn once), its foot on a bridge, no more triangles on even ground, no faces inside, ground known on one side only, what
 is and is not a wall by its outline, and a gate in one, also at a corner and where
 the outline starts. `sloped-walls.property.test.ts`: no corner without a number,
-whatever is known of the ground.
+whatever is known of the ground, and at every point of the top of a wall with two arms,
+on ground with up to three folds, its height within 1.5 m (the worst of 20,000 was
+1.2 m).

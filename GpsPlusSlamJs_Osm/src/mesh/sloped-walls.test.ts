@@ -53,6 +53,27 @@ function overGround(mesh: MeshData, ground: Ground): [number, number] {
   }
   return [Math.min(...over), Math.max(...over)];
 }
+/** The height over the ground at points spread over every triangle on top. */
+function overWholeTop(mesh: MeshData, ground: Ground): number[] {
+  const { positions: p, normals, indices } = mesh;
+  const over: number[] = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => {
+      const v = 3 * indices[i + k]!;
+      return { x: p[v]!, y: -p[v + 2]!, up: p[v + 1]!, isTop: normals[v + 1]! };
+    }) as [Spot, Spot, Spot];
+    if (a.isTop < 0.5) continue;
+    for (let u = 0; u <= 20; u += 1) {
+      for (let v = 0; u + v <= 20; v += 1) {
+        const mix = (key: "x" | "y" | "up") =>
+          (a[key] * u + b[key] * v + c[key] * (20 - u - v)) / 20;
+        over.push(mix("up") - ground({ x: mix("x"), y: mix("y") }));
+      }
+    }
+  }
+  return over;
+}
+type Spot = EnuPoint & { up: number; isTop: number };
 /** The height of the top edge over the ground at `x`, between the corners. */
 function topAt(mesh: MeshData, x: number): number {
   const { positions: p, indices } = mesh;
@@ -117,6 +138,33 @@ describe("the top of a wall", () => {
     expect(area).toBeCloseTo(400, 0);
     // ONCE: not as a level building too.
     expect(buildBuildings([wall], onGround(HILL))).toEqual([]);
+  });
+
+  /** 2 m wide: 100 m along x, then 100 m along y. */
+  const BENT_STRIP = [
+    [0, 0],
+    [100, 0],
+    [100, 100],
+    [98, 100],
+    [98, 2],
+    [0, 2],
+    [0, 0],
+  ] as const;
+  it.each([
+    ["a straight strip", STRIP, BEND],
+    [
+      "a strip round a corner",
+      BENT_STRIP,
+      ({ x, y }: EnuPoint) => Math.max(0, x + y - 60) / 2,
+    ],
+  ] as const)("follows the ground over all of %s", (_, points, ground) => {
+    // WHY: its corners did, but a triangle from one end to the other crossed
+    // the bend of the ground: the top stood 35 m over it in place of 10.
+    const wall = way(CITY_WALL, points);
+    const [volume] = buildBarriers([wall], onGround(ground));
+    const over = overWholeTop(volume!.mesh, ground);
+    expect(Math.max(...over)).toBeLessThan(10.8);
+    expect(Math.min(...over)).toBeGreaterThan(9.2);
   });
 
   it("needs no more triangles on level or evenly rising ground", () => {

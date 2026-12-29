@@ -17,9 +17,10 @@ import { isAreaWay, toGeometry } from "../model/osm-geometry.js";
 import { barrierFootprints } from "./barrier-shape.js";
 import { barrierKind, isSolidBarrier } from "./barriers.js";
 import { isBuilding } from "./building-heights.js";
+import { drapeArea } from "./draped-area.js";
 import { ringToEnu, signedArea2, type EnuFrame, type EnuPoint } from "./enu.js";
 import type { MeshBuilder } from "./mesh-data.js";
-import { dropClosingPoint, triangulate } from "./triangulate.js";
+import { dropClosingPoint } from "./triangulate.js";
 import { addWalls } from "./walls.js";
 
 /** The ground under a point of a wall, and its top there, metres. */
@@ -60,7 +61,7 @@ const WALL_WIDTH_M = 6;
 
 type Corner = EnuPoint & WallHeights;
 
-/** `addWalls` and `triangulate` hand back the very corners they are given. */
+/** `addWalls` and `drapeArea` hand back the very corners they are given. */
 const topOf = (corner: EnuPoint): number => (corner as Corner).top;
 const footOf =
   (sinkM: number) =>
@@ -240,13 +241,12 @@ export function addWallArea(
   heightsAt: WallHeightsAt,
   footing: WallFooting,
 ): number {
-  const bent = rings.map((ring) =>
-    ring.flatMap((a, i) =>
-      bendsOf(a, ring[(i + 1) % ring.length]!, heightsAt).slice(0, -1),
-    ),
+  const sides = rings.map((ring) =>
+    ring.map((a, i) => bendsOf(a, ring[(i + 1) % ring.length]!, heightsAt)),
   );
-  const cap = triangulate(bent);
+  const cap = drapeArea(sides);
   if (cap.indices.length === 0) return cap.forcedEars;
+  const bent = sides.map((ring) => ring.flatMap((side) => side.slice(0, -1)));
   const footAt = footOf(sinkUnder(bent.flat(), footing));
   bent.forEach((ring, r) => {
     addWalls(builder, ring, footAt, topOf, r === 0);
