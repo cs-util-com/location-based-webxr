@@ -1,0 +1,359 @@
+:root {
+  --light: #ccff4a;
+  --ink: #0c1410;
+  --glass: rgb(12 20 16 / 0.84);
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #dfe4dc;
+  color: #fff;
+  font:
+    16px/1.35 system-ui,
+    sans-serif;
+}
+[hidden] {
+  display: none !important;
+}
+#overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#overlay button,
+#glass {
+  pointer-events: auto;
+}
+#glass {
+  position: absolute;
+  inset: 0;
+}
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+button:disabled {
+  opacity: 0.6;
+}
+.glassy {
+  background: var(--glass);
+  box-shadow: 0 4px 24px rgb(12 20 16 / 0.25);
+}
+
+/* The aim: open in the middle, light on dark and dark on light. */
+#aim {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  margin: -60px;
+  fill: none;
+  overflow: visible;
+}
+#aim .edge {
+  stroke: rgb(12 20 16 / 0.85);
+  stroke-width: 4;
+}
+#aim .line {
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+#ring {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+#ring.is-on {
+  opacity: 1;
+}
+.ring-edge {
+  stroke: rgb(12 20 16 / 0.7);
+  stroke-width: 9;
+}
+.ring-way {
+  stroke: rgb(255 255 255 / 0.35);
+  stroke-width: 3;
+}
+#ring-line {
+  stroke: var(--light);
+  stroke-width: 5;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  transform: rotate(-90deg);
+}
+#burst {
+  stroke: var(--light);
+  stroke-width: 6;
+  opacity: 0;
+}
+#burst.is-on {
+  animation: burst 0.5s ease-out;
+}
+@keyframes burst {
+  from {
+    opacity: 1;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+
+.hint {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  width: 64px;
+  margin: -32px;
+  font-weight: 650;
+  font-size: 15px;
+  text-shadow:
+    0 0 3px var(--ink),
+    0 0 6px var(--ink);
+}
+.hint svg {
+  width: 44px;
+  height: 44px;
+  fill: none;
+  stroke: var(--light);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: nudge 1.1s ease-in-out infinite;
+}
+.hint .e {
+  stroke: var(--ink);
+  stroke-width: 9;
+}
+.hint[data-kind='spot'] svg {
+  stroke: #fff;
+}
+@keyframes nudge {
+  50% {
+    scale: 1.18;
+  }
+}
+
+#help {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
+  margin: 0;
+  max-width: calc(100% - 88px);
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-size: 14px;
+}
+#leave {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top));
+  right: calc(8px + env(safe-area-inset-right));
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+#leave svg {
+  width: 24px;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#dock {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+#say,
+#go {
+  display: grid;
+  justify-items: center;
+  max-width: 100%;
+  text-align: center;
+}
+#say {
+  padding: 11px 24px 12px;
+  border-radius: 28px;
+}
+#say strong,
+#go strong {
+  font-size: 18px;
+  font-weight: 680;
+}
+#say span {
+  text-wrap: balance;
+  font-size: 15px;
+  color: #dbe5d8;
+  white-space: pre-line;
+}
+#say span:empty,
+#go span:empty {
+  display: none;
+}
+#go {
+  min-width: 232px;
+  min-height: 60px;
+  align-content: center;
+  padding: 8px 28px;
+  border-radius: 30px;
+  background: var(--light);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px rgb(12 20 16 / 0.35),
+    0 4px 28px rgb(12 20 16 / 0.35);
+}
+#go span {
+  font-size: 14px;
+  font-weight: 500;
+}
+#go:active,
+#begin:active {
+  background: #e4ff9c;
+}
+#quiet {
+  display: flex;
+  gap: 8px;
+  min-height: 48px;
+}
+#quiet button {
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 24px;
+  background: rgb(12 20 16 / 0.62);
+  font-weight: 550;
+}
+
+#start {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 24px 24px calc(28px + env(safe-area-inset-bottom));
+  text-align: center;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+  background: linear-gradient(
+    rgb(12 20 16 / 0.55),
+    rgb(12 20 16 / 0.9) 62%,
+    var(--ink)
+  );
+}
+#idea {
+  width: min(280px, 60vw);
+  margin-bottom: auto;
+  margin-top: auto;
+  fill: none;
+  stroke-width: 12;
+}
+#idea .cross {
+  stroke: #fff;
+  stroke-width: 3;
+}
+#idea .fields {
+  stroke: rgb(255 255 255 / 0.3);
+}
+#idea .fields path {
+  animation: light 6s infinite;
+}
+#idea .fields path:nth-child(2) {
+  animation-delay: 1s;
+}
+#idea .fields path:nth-child(3) {
+  animation-delay: 2s;
+}
+#idea .fields path:nth-child(4) {
+  animation-delay: 3s;
+}
+@keyframes light {
+  0%,
+  8% {
+    stroke: rgb(255 255 255 / 0.3);
+  }
+  14%,
+  48% {
+    stroke: var(--light);
+  }
+  60% {
+    stroke: rgb(255 255 255 / 0.3);
+  }
+}
+#start h1 {
+  margin: 0 0 6px;
+  font-size: 34px;
+  letter-spacing: -0.02em;
+}
+#start p {
+  text-wrap: balance;
+  margin: 0 0 26px;
+  max-width: 21em;
+  font-size: 18px;
+  color: #dbe5d8;
+}
+#begin {
+  width: 100%;
+  max-width: 340px;
+  min-height: 60px;
+  border-radius: 30px;
+  background: var(--light);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 680;
+}
+#copy {
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 0 20px;
+  color: #dbe5d8;
+}
+#overlay[data-mode='start'] > :not(#start),
+#overlay:not([data-mode='start']) > #start {
+  display: none;
+}
+
+/* Held sideways the right thumb has the controls, the picture the rest. */
+@media (orientation: landscape) and (max-height: 540px) {
+  #dock {
+    left: auto;
+    right: calc(12px + env(safe-area-inset-right));
+    width: min(330px, 39vw);
+  }
+  #go {
+    min-width: 200px;
+  }
+  #idea {
+    width: 150px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hint svg,
+  #idea .fields path {
+    animation: none;
+  }
+}

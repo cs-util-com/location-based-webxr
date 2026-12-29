@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Measure: hold still</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.185.1/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="overlay" data-mode="start">
+      <!-- In AR this takes the taps with their place on the screen. -->
+      <div id="glass" data-no-tap hidden></div>
+
+      <svg id="aim" viewBox="-60 -60 120 120" aria-hidden="true">
+        <g class="edge"><path d="M-17 0H-5M5 0H17M0-17V-5M0 5V17" /></g>
+        <g class="line"><path d="M-17 0H-5M5 0H17M0-17V-5M0 5V17" /></g>
+        <g id="ring">
+          <circle class="ring-edge" r="40" />
+          <circle class="ring-way" r="40" />
+          <circle id="ring-line" r="40" pathLength="1" />
+        </g>
+        <circle id="burst" r="24" />
+      </svg>
+
+      <div class="hint" hidden>
+        <svg viewBox="-14 -14 28 28">
+          <path class="e" d="M-5-9L5 0L-5 9" />
+          <path d="M-5-9L5 0L-5 9" /></svg
+        ><span></span>
+      </div>
+      <div class="hint" hidden>
+        <svg viewBox="-14 -14 28 28">
+          <path class="e" d="M-5-9L5 0L-5 9" />
+          <path d="M-5-9L5 0L-5 9" /></svg
+        ><span></span>
+      </div>
+
+      <p id="help" class="glassy">
+        Drag to look. Two fingers or W A S D to walk.
+      </p>
+      <button id="leave" class="glassy" type="button" aria-label="Leave">
+        <svg viewBox="-12 -12 24 24"><path d="M-6-6L6 6M6-6L-6 6" /></svg>
+      </button>
+
+      <div id="dock">
+        <div id="say" class="glassy" role="status">
+          <strong id="title"></strong>
+          <span id="sub"></span>
+        </div>
+        <button id="go" type="button">
+          <strong></strong>
+          <span></span>
+        </button>
+        <div id="quiet">
+          <button type="button"></button>
+          <button type="button"></button>
+        </div>
+      </div>
+
+      <section id="start">
+        <svg id="idea" viewBox="0 0 280 170" aria-hidden="true">
+          <g class="fields">
+            <path d="M62 78A84 54 0 0 0 82 112" />
+            <path d="M89 117A84 54 0 0 0 122 131" />
+            <path d="M131 132A84 54 0 0 0 167 129" />
+            <path d="M175 126A84 54 0 0 0 206 103" />
+          </g>
+          <path class="cross" d="M122 74H134M146 74H158M140 56V68M140 80V92" />
+        </svg>
+        <h1>Hold still</h1>
+        <p id="about">Measure by aiming at the same spot from a few places.</p>
+        <button id="begin" type="button">Try it in the room</button>
+        <button id="copy" type="button" hidden>Copy log</button>
+      </section>
+    </div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
