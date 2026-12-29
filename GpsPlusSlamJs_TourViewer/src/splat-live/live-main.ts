@@ -50,7 +50,7 @@ import { mountLivePage } from "./live-page.js";
 import { deviceRefusal } from "./live-refusals.js";
 import { createLiveRun, type LiveWorker } from "./live-run.js";
 import { liveActions, liveReducer } from "./live-slice.js";
-import { liveSwitches, switchesText } from "./live-switches.js";
+import { exactPositions, liveSwitches, switchesText } from "./live-switches.js";
 import { createLiveView } from "./live-view.js";
 
 /** The most real pixels per CSS pixel: the viewer page's, less on a phone,
@@ -79,7 +79,7 @@ if (root !== null) {
   });
   const profile = runProfile(choice, handheld);
   const settings = profile.settings.first;
-  const exact = choice.exactPositions === true;
+  const exact = exactPositions(search);
 
   const store = configureStore({
     reducer: combineReducers({ live: liveReducer, viewer: viewerReducer }),

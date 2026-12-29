@@ -27,6 +27,8 @@ describe("the words of the AR measurement", () => {
     }
   });
 
+  // Why this test matters: the results are read only after AR has closed, so the
+  // page must say whether they are whole.
   it("says how the measurement ended", () => {
     const done = { status: "done" } as const;
     expect(mainLine(state({}, done))).toBe("AR test complete");
@@ -38,4 +40,13 @@ describe("the words of the AR measurement", () => {
       /could not start/,
     );
   });
+});
+
+// Why this test matters: lining up takes minutes with nothing but a photo to
+// look at; without a word it looks stuck.
+it("says why one waits while the photos are lined up", () => {
+  const waits = state({ phase: "preparing", stage: "lining-up", pieces: 3 });
+  expect(mainLine(waits)).toMatch(/^Lining up the photos, \d+ %$/);
+  expect(sideLine(waits)).toMatch(/some minutes/);
+  expect(sideLine({ ...waits, stage: "photos" })).toMatch(/first part/);
 });
