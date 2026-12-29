@@ -54,6 +54,8 @@ export interface LiveRunDeps {
     file: Blob,
     onProgress: ReadProgress,
   ) => Promise<SplatInputsRead>;
+  /** The chosen file as one that is quick to read; never rejects. */
+  readonly takeIn: (file: Blob) => Promise<Blob>;
   readonly readPhotos: (
     file: Blob,
     entries: readonly string[],
@@ -336,12 +338,19 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     };
   }
 
-  async function open(file: Blob): Promise<void> {
+  async function open(chosen: Blob): Promise<void> {
     store.dispatch(A.opening());
     if (store.getState().phase !== "reading") return;
     openedAt = now();
     log.begin();
-    log.line(`recording of ${(file.size / 1e6).toFixed(0)} MB`);
+    log.line(`recording of ${(chosen.size / 1e6).toFixed(0)} MB`);
+    const file = await deps.takeIn(chosen);
+    if (stop.signal.aborted) return;
+    log.line(
+      file === chosen
+        ? "read where it lies"
+        : `taken into memory in ${sinceOpened()}`,
+    );
     const read = await deps.read(file, (done, total) =>
       store.dispatch(A.readOn(total > 0 ? done / total : 0)),
     );

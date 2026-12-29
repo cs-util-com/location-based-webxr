@@ -12,6 +12,7 @@ pack(), files(), pictureLost(), dispose() }`. `pack()` and `files()` are null be
 
 ## Invariants & assumptions
 
+- Takes the file into memory (`file-in-memory.ts`) and reads only that copy.
 - Reads the recording, takes the first piece, shows its first photo before the
   others are read, and hands the job to the worker.
 - What can be saved is the newest splat the picture showed, from the first renewal on,

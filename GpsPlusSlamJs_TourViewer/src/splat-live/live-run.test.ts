@@ -51,6 +51,7 @@ function bed(over: Partial<LiveRunDeps> = {}) {
     ...{ store, settings: TRAINER_DEFAULTS, switches: liveSwitches("") },
     ...{ spawn, now: () => 0, plan: windowPlanner() },
     probe: () => Promise.resolve({ kind: "ready" }),
+    takeIn: (file) => Promise.resolve(file),
     read: (file) => readSplatInputs(file),
     readPhotos: (_, entries) =>
       Promise.resolve(entries.map(() => new Blob(["jpg"]))),
@@ -81,6 +82,28 @@ describe("createLiveRun", () => {
     expect(b.sent).toEqual(["warm", "open"]);
     expect(b.spawn).toHaveBeenCalledOnce();
     expect(b.store.getState().shows).toBe("photo");
+  });
+
+  // Why this test matters: on a phone every small read of the picked file
+  // waits. One step that still read that file would bring the minutes back.
+  it("reads the recording only from its copy in memory", async () => {
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    const copy = new Blob([file]);
+    const read: Blob[] = [];
+    const b = bed({
+      takeIn: () => Promise.resolve(copy),
+      read: (from) => {
+        read.push(from);
+        return readSplatInputs(from);
+      },
+      readPhotos: (from, entries) => {
+        read.push(from);
+        return Promise.resolve(entries.map(() => new Blob(["jpg"])));
+      },
+    });
+    await b.run.open(file);
+    expect(read).toHaveLength(3);
+    expect(read.every((from) => from === copy)).toBe(true);
   });
 
   // Why this test matters: a device takes the picture's memory back when it

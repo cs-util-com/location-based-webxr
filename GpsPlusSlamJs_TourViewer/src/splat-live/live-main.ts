@@ -57,6 +57,7 @@ import { toEditorFrame } from "../splat-view/editor-frame.js";
 import type { RequestAr } from "./ar-course.js";
 import { mountLivePage } from "./live-page.js";
 import { deviceRefusal } from "./live-refusals.js";
+import { inMemory } from "./file-in-memory.js";
 import { createLiveRun, type LiveWorker, type SplatFiles } from "./live-run.js";
 import { liveActions, liveReducer } from "./live-slice.js";
 import { plannedSteps } from "./run-plan.js";
@@ -238,6 +239,7 @@ if (root !== null) {
       }) as unknown as LiveWorker,
     probe: () => probed,
     read: (file, onProgress) => readSplatInputs(file, { onProgress }),
+    takeIn: (file) => inMemory(file),
     readPhotos: readRecordingPhotos,
     plan: windowPlanner(settings),
     line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
