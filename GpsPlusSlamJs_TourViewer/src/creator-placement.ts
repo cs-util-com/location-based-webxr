@@ -614,8 +614,8 @@ export function wireCreatorPlacement(deps: {
   }
 
   /** Place `item` at the ring, `liftM` over it; null once the tour took it (or
-   *  holds it for the draft question), else why not, said. `noSurface` is said when nothing is
-   *  under the ring; `landed` runs once the tour has it, before it is
+   *  holds it for the draft question), else why not, said. `noSurface` is said
+   *  when nothing is under the ring; `landed` runs once the tour has it, before it is
    *  named. */
   function placeAtRing(
     item: UnplacedItem,
