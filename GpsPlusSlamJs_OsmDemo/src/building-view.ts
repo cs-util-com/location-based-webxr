@@ -2382,8 +2382,8 @@ export class BuildingView {
    * a metre between two, and a phone is spared the rest. Any other frame in between takes its place.
    * Between a started AR session and `suspend` (the short wait for the geoid
    * file) these frames still draw the hidden map, as any frame asked for in
-   * that gap does; the shadows are off by default, and the gap is too short
-   * to move AR's start for it.
+   * that gap does. Moving water in view is the usual case, at up to 30 frames
+   * a second; the gap is too short to move AR's start for it.
    */
   private keepMoving(afterMs: number): void {
     clearTimeout(this.restTimer);

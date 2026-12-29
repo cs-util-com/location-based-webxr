@@ -140,6 +140,9 @@
 
 ### Fixed
 
+- **`createTwoMapSunShadow` no longer turns a scene black at night**: a page
+  opened with the sun below the floor had shadow-casting lights without a
+  map, and WebGL refused every draw of a lit material.
 - **A broken camera position no longer opens the mesh window** at the start and
   after a `clear`: a depth feed kept the pose of every sample, so one without a
   finite position replaced a usable one that came while the refresh throttle was

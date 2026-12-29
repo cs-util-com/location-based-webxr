@@ -51,6 +51,11 @@ casterGeneration }`, what the app knows this frame. `city.centre[1]` is
 
 ## Invariants & assumptions
 
+- **A casting light always has a map.** WebGL refuses every draw of a lit
+  material while a shadow sampler has no depth texture, so below the floor,
+  where the rule renders nothing, a light without a map is given three's
+  default one (a few metres around the light, nothing in it). `renders` does
+  not count it, and the first sun above the floor still renders both maps.
 - **Preconditions**: no other shadow-casting directional light comes
   before the sun in the scene (the rewrite takes shadow 0 as the near
   map), and in the `off` tier the controller never writes the sun's cast
@@ -116,7 +121,7 @@ if (plan.again) requestRender();
 
 - `two-map-sun-shadow.test.ts` (real three, no renderer): one render per
   map for a sun step and none for the same state; split frames; orbit,
-  pan, zoom and caster cases; the floor and the horizon; the light order
+  pan, zoom and caster cases; the floor and the horizon; a start below the floor; the light order
   in every tier; bias 0; each shadow camera's projection matrix against
   its bounds; release (hands-off, intensity 0) and restore (re-aim and
   render at once); a tier switched while released; whole-city re-renders

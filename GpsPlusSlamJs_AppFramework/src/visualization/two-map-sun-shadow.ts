@@ -351,6 +351,19 @@ export function createTwoMapSunShadow(config: {
     return plan;
   };
 
+  /**
+   * A casting light without a map makes WebGL refuse every draw of a lit
+   * material (a shadow sampler with no depth texture), so a page opened at
+   * night was black. Until the first real render each light gets three's
+   * default map: a few metres around it, no city in it. Not a render of the
+   * rule, so it is not counted and the first shadow still renders.
+   */
+  const requestMissingMaps = (): void => {
+    for (const light of [sun, maps?.farLight]) {
+      if (light?.shadow.map === null) light.shadow.needsUpdate = true;
+    }
+  };
+
   const none: MapRenderPlan = { near: false, far: false, again: false };
 
   maps = makeMaps(config.tier);
@@ -375,6 +388,7 @@ export function createTwoMapSunShadow(config: {
     sun.shadow.intensity = strength;
     if (strength === 0) {
       placeAlongSun(input.sunDir, input.target);
+      requestMissingMaps();
       return none;
     }
     return updateMaps(input, maps);
