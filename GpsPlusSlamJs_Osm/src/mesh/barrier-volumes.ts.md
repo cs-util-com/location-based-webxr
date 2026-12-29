@@ -18,8 +18,9 @@ with that answer; this puts the wall on screen.
   - `options.groundHeightM?` — `(position: LatLng) => number`, sampled at both
     ends of every segment and every 6 m between. Defaults to flat zero.
   - Returns one `BarrierVolume` per feature that produced at least one quad:
-    `{ feature, heightM, mesh, water? }`; `water` marks a fountain's water surface
-    ([`fountain-basin.ts`](./fountain-basin.ts.md)).
+    `{ feature, heightM, mesh, water?, place? }`; `water` marks a fountain's water surface
+    ([`fountain-basin.ts`](./fountain-basin.ts.md)). `place` is the outline and the
+    top of a filled wall that is mapped as a building, for a marker on it.
 - `BarrierVolume`, `BuildBarriersOptions` — the types above.
 - `RETAINED_REACH_M` - see the retaining wall below.
 
@@ -65,6 +66,7 @@ cost itself and nothing else.
 - **A wall mapped by its outline is filled** (`wallArea`), also when it is tagged
   as a building, which `buildBuildings` then leaves out. One with a gate mapped in
   its outline and no `building` keeps the line round it, which shows the opening.
+  The points of the lines tell, not their number, which a gate can leave as it was.
 - **An unknown ground height is that of the nearest known point before it** on
   its segment, else after it, else 0. `NaN` vertices reach three.js, which draws
   nothing and reports no error.

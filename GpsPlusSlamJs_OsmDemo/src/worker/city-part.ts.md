@@ -37,6 +37,8 @@ bridgeWays?, streets? }) -> { geometry, groundTint? }`
   made from a building comes only from one this part draws.
 - A place mapped only as a building or area gets one marker, at its host's
   anchor, unless a point already marks it there.
+  - A long thin wall that is mapped as a building counts as one here, though the city
+    draws it as a barrier.
 
 ## Examples
 

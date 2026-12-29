@@ -65,6 +65,15 @@ export interface BarrierVolume {
   readonly mesh: MeshData;
   /** A fountain's water surfaces within `mesh`; absent for a wall. */
   readonly water?: readonly VertexRange[];
+  /**
+   * Where a wall that is mapped as a building stands, and its highest point,
+   * metres. The buildings leave such a wall out, and the map may name a place
+   * by it.
+   */
+  readonly place?: {
+    readonly footprint: readonly EnuPoint[];
+    readonly topM: number;
+  };
 }
 
 export interface BuildBarriersOptions {
@@ -106,7 +115,7 @@ function retainedHeight(
   const left = { x: (a.y - b.y) * scale, y: (b.x - a.x) * scale };
   const high = groundAt({ x: p.x + left.x, y: p.y + left.y });
   const low = groundAt({ x: p.x - left.x, y: p.y - left.y });
-  return high > low ? high : -Infinity;
+  return Number.isFinite(high) && high > low ? high : -Infinity;
 }
 
 /** A piece of a wall, and whether it may grow to the ground it holds up. */
@@ -164,8 +173,7 @@ function wallAlong(
   const builder = new MeshBuilder();
   const heightsOf =
     (stretch: Stretch) =>
-    (p: EnuPoint): WallHeights => {
-      const ground = groundAt(p);
+    (p: EnuPoint, ground = groundAt(p)): WallHeights => {
       const held = stretch[2]
         ? retainedHeight(stretch, p, groundAt)
         : -Infinity;
@@ -195,31 +203,45 @@ function wallAlong(
   return builder.build();
 }
 
+/** The highest corner of a mesh that has one. */
+function topOfMesh({ positions }: MeshData): number {
+  let top = -Infinity;
+  for (let i = 1; i < positions.length; i += 3) {
+    top = Math.max(top, positions[i]!);
+  }
+  return top;
+}
+
 /** A wall mapped by its outline, filled; nothing where its outline is. */
 function filledWall(
   feature: OsmFeature,
   lines: readonly (readonly LatLng[])[],
   { frame }: BuildBarriersOptions,
   groundAt: (point: EnuPoint) => number,
-): MeshData | undefined {
+): Pick<BarrierVolume, "mesh" | "place"> | undefined {
   const areas = wallArea(feature, frame);
   if (areas === undefined) return undefined;
   // A GATE opens the outline, which alone can show the opening. A building was
-  // never drawn with one.
+  // never drawn with one. THE POINTS, not how many: a gate can take as many
+  // corners as its two sides add.
+  const isBuilding = feature.tags["building"] !== undefined;
   const isOpened =
-    feature.tags["building"] === undefined &&
-    lines.flat().length !== barrierCentrelines(feature, NO_GATES).flat().length;
+    !isBuilding &&
+    JSON.stringify(lines) !==
+      JSON.stringify(barrierCentrelines(feature, NO_GATES));
   if (isOpened) return undefined;
   const { heightM } = resolveBarrier(feature.tags);
   const builder = new MeshBuilder();
   let forcedEars = 0;
   for (const rings of areas) {
-    forcedEars += addWallArea(builder, rings, (p) => {
-      const ground = groundAt(p);
-      return { ground, top: ground + heightM };
-    });
+    forcedEars += addWallArea(builder, rings, (p, ground = groundAt(p)) => ({
+      ground,
+      top: ground + heightM,
+    }));
   }
-  return builder.build(forcedEars);
+  const mesh = builder.build(forcedEars);
+  if (!isBuilding || mesh.triangleCount === 0) return { mesh };
+  return { mesh, place: { footprint: areas[0]![0]!, topM: topOfMesh(mesh) } };
 }
 
 /** The basin of a fountain area; none when its rings enclose nothing. */
@@ -259,21 +281,26 @@ function volumeOf(
   const retains =
     carried === undefined && isUntaggedRetainingWall(feature.tags);
   const groundOf = (p: EnuPoint) => groundAt(frame.toLatLng(p));
-  const mesh =
-    filledWall(feature, lines, options, groundOf) ??
-    wallAlong(
+  const drawn: Pick<BarrierVolume, "mesh" | "place"> = filledWall(
+    feature,
+    lines,
+    options,
+    groundOf,
+  ) ?? {
+    mesh: wallAlong(
       lines,
       frame,
       dimensions,
       groundOf,
       retains ? mouthsOf() : undefined,
       carried === undefined ? "terrain" : "deck",
-    );
+    ),
+  };
 
   // A barrier whose every segment was degenerate produces no volume rather
   // than an empty one: an empty mesh in the scene is still a draw call and a
   // disposal obligation, which is the rule `chunkMeshes` already follows.
-  if (mesh.triangleCount === 0) return [];
+  if (drawn.mesh.triangleCount === 0) return [];
 
   return [
     {
@@ -282,7 +309,7 @@ function volumeOf(
       // ONE MESH PER FEATURE, not per segment: the demo colours and chunks by
       // feature, and a hundred one-quad meshes would be a hundred entries
       // carrying the same key.
-      mesh,
+      ...drawn,
     },
   ];
 }

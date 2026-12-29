@@ -27,7 +27,8 @@ export interface WallHeights {
   readonly top: number;
 }
 
-export type WallHeightsAt = (point: EnuPoint) => WallHeights;
+/** `ground` stands in for the ground under the point, where that is unknown. */
+export type WallHeightsAt = (point: EnuPoint, ground?: number) => WallHeights;
 
 /** What a wall stands on: the terrain, or a bridge that carries it. */
 export type WallFooting = "terrain" | "deck";
@@ -112,7 +113,7 @@ function bendsOf(
   let last = sampled.find(({ heights }) => isKnown(heights))?.heights;
   const points = sampled.map(({ p, heights }): Corner => {
     if (isKnown(heights)) last = heights;
-    return { ...p, ...(last ?? { ground: 0, top: heightsAt(p).top }) };
+    return { ...p, ...(last ?? heightsAt(p, 0)) };
   });
   const bends = [points[0]!];
   let start = 0;

@@ -197,9 +197,12 @@ export function barrierKind(tags: OsmTags): BarrierKind | undefined {
  */
 export function resolveBarrier(tags: OsmTags): BarrierDimensions {
   const kind = barrierKind(tags);
-  const fallback = (kind === undefined
+  // THE WALL OF A CASTLE is as tall as that of a city, not as a garden's.
+  const size =
+    kind === "wall" && tags["wall"] === "castle_wall" ? "city_wall" : kind;
+  const fallback = (size === undefined
     ? undefined
-    : BARRIER_SIZES.get(kind)) ?? {
+    : BARRIER_SIZES.get(size)) ?? {
     heightM: DEFAULT_BARRIER_HEIGHT_M,
     thicknessM: DEFAULT_BARRIER_THICKNESS_M,
   };

@@ -21,7 +21,8 @@ Inside `mesh/` only.
 - `addWallArea(builder, rings, heightsAt) -> forcedEars` - one such polygon,
   closed above.
 - `WallFooting` - "terrain" or "deck", for a wall that a bridge carries.
-- `WallHeights`, `WallHeightsAt` - the ground and the top at a point, metres.
+- `WallHeights`, `WallHeightsAt` - the ground and the top at a point, metres. Its
+  second argument stands in for a ground that is not known.
 
 ## The rule
 
@@ -90,4 +91,6 @@ addBand(
 `sloped-walls.test.ts`, through `buildBarriers` and `buildBuildings`: a long
 segment on a slope and over a bend, a wall by its outline (its top, closed above,
 drawn once), no more triangles on even ground, no faces inside, ground known on one side only, what
-is and is not a wall by its outline, and a gate in one.
+is and is not a wall by its outline, and a gate in one, also at a corner and where
+the outline starts. `sloped-walls.property.test.ts`: no corner without a number,
+whatever is known of the ground.

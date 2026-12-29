@@ -214,4 +214,39 @@ describe("a wall mapped by its outline", () => {
     expect(triangles([wall])).toBe(2 * 5 + 3);
     expect(triangles([wall, gate])).toBeGreaterThan(20);
   });
+
+  it.each([
+    ["where the outline starts", 0, 0, STRIP],
+    // One corner within the opening: it takes two points and adds two.
+    [
+      "beside another corner",
+      100,
+      0,
+      [[0, 0], [99, 0], [100, 0], ...STRIP.slice(1)],
+    ],
+  ] as const)("stays open at a gate %s", (_, x, y, points) => {
+    // WHY: the outline has as many points as before then, and the wall was
+    // filled across a gate that the index of obstacles leaves open.
+    const gate = {
+      type: "node" as const,
+      id: 2,
+      tags: { barrier: "gate" },
+      position: frame.toLatLng({ x, y }),
+    };
+    const wall = way(CITY_WALL, points);
+    const triangles = (features: Parameters<typeof buildBarriers>[0]) =>
+      buildBarriers(features, { frame })[0]!.mesh.triangleCount;
+    expect(triangles([wall, gate])).toBeGreaterThan(triangles([wall]) + 10);
+  });
+
+  it("tells where it stands when the map has it as a building", () => {
+    // WHY: the buildings leave it out, and with it went the marker of the place.
+    const [asBuilding, plain] = [
+      { ...CITY_WALL, building: "yes" },
+      CITY_WALL,
+    ].map((tags) => buildBarriers([way(tags, STRIP)], onGround(HILL))[0]!);
+    expect(asBuilding!.place!.footprint).toHaveLength(4);
+    expect(asBuilding!.place!.topM).toBeCloseTo(110, 1);
+    expect(plain!.place).toBeUndefined();
+  });
 });
