@@ -25,6 +25,11 @@ export const WAKE_M = 70;
 const LEAST_HALF_M = 1.5;
 /** Slower water has no wake, metres a second. */
 const LEAST_SPEED = 0.05;
+/**
+ * The fastest the water runs in a wake, in river speeds: a little over what one
+ * pillar's whirls make of it (1.4 to 1.55), so that only rows meet it.
+ */
+const MOST_SPEED = 1.7;
 /** The squares pillars are looked up in, metres: more than a wake is long. */
 const SQUARE_M = 100;
 
@@ -100,6 +105,23 @@ function wakeOf(
   return [wake, slower, aside];
 }
 
+/**
+ * What is added to a river of (`dx`, `dy`) times `speed`, shortened until river
+ * and addition together keep to {@link MOST_SPEED}: whirls of pillars one behind
+ * the other lie on each other and would add up.
+ */
+function limited(
+  { dx, dy, speed }: Source,
+  east: number,
+  north: number,
+): readonly [number, number] {
+  const [x, y] = [dx * speed + east, dy * speed + north];
+  const kept = Math.min(1, (MOST_SPEED * speed) / Math.hypot(x, y));
+  return kept < 1
+    ? [x * kept - dx * speed, y * kept - dy * speed]
+    : [east, north];
+}
+
 /** The wakes of the pillars that stand in water that flows. */
 export function wakesOf(
   pillars: readonly WaterPillar[],
@@ -149,14 +171,15 @@ export function wakesOf(
       const sources = around(x, y);
       if (sources === undefined) return NONE;
       let [wake, east, north] = [0, 0, 0];
+      let strongest = sources[0]!;
       for (const source of sources) {
         const [down, beside] = seenFrom(source, x, y);
         const [one, slower, aside] = wakeOf(source, down, beside);
-        wake = Math.max(wake, one);
+        if (one > wake) [wake, strongest] = [one, source];
         east += source.dx * slower - source.dy * aside;
         north += source.dy * slower + source.dx * aside;
       }
-      return { wake, flow: [east, north] };
+      return { wake, flow: limited(strongest, east, north) };
     },
   };
 }

@@ -24,6 +24,8 @@ describe("wakesOf", () => {
     expect(wakes.at(10 + 9.5 + WAKE_M + 1, 20).wake).toBe(0);
   });
 
+  // Why this test matters: whirls to one side only would bend the river; to
+  // none, the wake is a straight smear.
   it("slows the water and turns it to both sides in turn", () => {
     const wakes = wakesOf([pillar], EAST);
     expect(wakes.at(10 + 9.5 + 40, 20).flow[0]).toBeLessThan(0);
@@ -33,6 +35,44 @@ describe("wakesOf", () => {
     );
     expect(Math.min(...sides)).toBeLessThan(-0.1);
     expect(Math.max(...sides)).toBeGreaterThan(0.1);
+  });
+
+  // Why this test matters: a bridge with several decks has up to six pillars one
+  // behind the other. Their whirls added up run at a mountain stream's speed.
+  it.each([5, 8, 12, 30])("does not add up in a row %i m apart", (step) => {
+    const row = Array.from({ length: 6 }, (_, i) => ({
+      ...pillar,
+      x: 10 + i * step,
+      acrossM: 1.2,
+    }));
+    const wakes = wakesOf(row, EAST);
+    const one = wakesOf([row[0]!], EAST);
+    let fastest = 0;
+    for (let x = 0; x < 250; x += 0.5) {
+      for (let y = 8; y < 32; y += 0.5) {
+        const [east, north] = wakes.at(x, y).flow;
+        fastest = Math.max(fastest, Math.hypot(1 + east, north));
+        // The foam lies by the wake: a row has at least that of its first.
+        expect(wakes.at(x, y).wake).toBeGreaterThanOrEqual(one.at(x, y).wake);
+      }
+    }
+    expect(fastest).toBeLessThan(1.71);
+    expect(fastest).toBeGreaterThan(1.2);
+  });
+
+  // Why this test matters: the limit is for rows; a single pillar's whirls are
+  // the look, and it has to be free to make them.
+  it.each([1.2, 4, 16])("leaves a single pillar of %f m alone", (wide) => {
+    const wakes = wakesOf([{ ...pillar, alongM: wide }], EAST);
+    let fastest = 0;
+    for (let x = 0; x < 110; x += 0.5) {
+      for (let y = 0; y < 40; y += 0.5) {
+        const [east, north] = wakes.at(x, y).flow;
+        fastest = Math.max(fastest, Math.hypot(1 + east, north));
+      }
+    }
+    expect(fastest).toBeGreaterThan(1.3);
+    expect(fastest).toBeLessThan(1.65);
   });
 
   // Why this test matters: still water with a wake has a motor boat in it.
