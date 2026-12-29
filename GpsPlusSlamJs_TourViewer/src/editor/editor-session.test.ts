@@ -1974,9 +1974,8 @@ describe("createEditorSession, undo and redo (W2)", () => {
   it("delete, save in place, undo: a resave is due, the draft offers the note, and the resave keeps it in the file", async () => {
     // Why: after an in-place save wrote a delete through, an undo brings
     // the note back only in memory and in the draft (offered at reload,
-    // since its record has no `seen` base and unknown-station objects are
-    // seated on restore), while the file on disk still lacks it. The undo
-    // says a resave is due so the page writes in place at once and the
+    // since the file lacks it, and seated again if its station is gone). The
+    // undo says a resave is due so the page writes in place at once and the
     // file holds the note again.
     const { session, manifest } = await opened([pin("a"), pin("b")]);
     const drafts = memoryDraftStores();
