@@ -15,6 +15,9 @@
 
 ### Added
 
+- **`TourManifest.saves`** (`ar/tour-manifest`): the ids of the saves that led
+  to a tour file, oldest first, at most 200. Optional; a tour without it reads
+  as before.
 - **`visualization/atmosphere/water-surface-material`** (deep import):
   `WaterSurface` can be drawn near the camera only and with waves by size: `near`
   fades the surface out over a range of distances, `sized` reads from the

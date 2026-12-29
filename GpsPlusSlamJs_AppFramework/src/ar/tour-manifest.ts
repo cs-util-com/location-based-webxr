@@ -50,6 +50,9 @@
  *   sense: a reader that does not know it ignores it, and a writer that
  *   does not know it drops it - which costs only the creator's draft its
  *   key on that tour's next open, never the tour.
+ * - `saves` (optional, no minor of its own) is additive the same way: a
+ *   writer that drops it costs a creator's draft an offer of work the file
+ *   already holds.
  * - `captureSpots` (the walk's camera captures, which earlier apps baked
  *   into the tour) is not part of the format: they are debug data, never
  *   tour content. A file that still carries the field opens without it,
@@ -288,7 +291,17 @@ export interface TourManifest extends TourDetails {
    * kept: `false` and absent both mean "location as usual".
    */
   needsNoGps?: true;
+  /**
+   * The ids of the saves that led to this file, oldest first: each save
+   * writes the list of the file it started from and one new id. A creator's
+   * draft asks it whether the file came after a save of its own. At most
+   * 200, the newest; absent for none.
+   */
+  saves?: readonly string[];
 }
+
+/** How many of its saves a tour names: the newest. */
+const TOUR_MAX_SAVES = 200;
 
 /** What a reader left out without failing the tour: a tour detail
  *  (`tour-details.ts`), a station's description or card image
@@ -550,6 +563,17 @@ function tourIdOf(value: unknown): string | undefined {
     : undefined;
 }
 
+/** The ids of the saves that led to the file (the one id rule), the newest
+ *  {@link TOUR_MAX_SAVES}; undefined for none. Like the tour's id they serve a
+ *  creator's draft only, so a bad one costs itself, never the tour. */
+function savesOf(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const ids = value
+    .filter((id) => tourIdOf(id) !== undefined)
+    .slice(-TOUR_MAX_SAVES) as string[];
+  return ids.length === 0 ? undefined : ids;
+}
+
 /** The title and the tour details, each present only when set. */
 function titleAndDetailsOf(
   data: Record<string, unknown>,
@@ -610,6 +634,7 @@ export function parseTourManifest(
   });
   const needsNoGps = needsNoGpsOf(data.needsNoGps, lenient);
   const tourId = tourIdOf(data.tourId);
+  const saves = savesOf(data.saves);
   return {
     version: TOUR_MANIFEST_VERSION,
     minor,
@@ -620,6 +645,7 @@ export function parseTourManifest(
     ...(characters.length === 0 ? {} : { characters }),
     stations,
     ...(needsNoGps === undefined ? {} : { needsNoGps }),
+    ...(saves === undefined ? {} : { saves }),
   };
 }
 
