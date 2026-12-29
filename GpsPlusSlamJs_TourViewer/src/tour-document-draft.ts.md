@@ -235,8 +235,6 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
     has it otherwise (an undo after a save);
   - an item that an undo of its station's move carries along has its record
     judged again, though a save took its entry off the list.
-- **Known limit: an older file.** A save that arrived clears what it wrote, so
-  the files before it get back only what was done since.
 - **Known limit: the moment of the landing.** What a landing changes in the
   draft takes a few file writes. A tab closed inside them restores the page's
   tour over the file from before. Over the new one, had the browser it by then, a step

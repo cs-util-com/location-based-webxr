@@ -221,9 +221,13 @@ add after a surprise.
   deletion or an edit made elsewhere from an older file of its own. Every rule
   for it had a next case, and an older file opened in between threw away
   changes that were saved nowhere else.
-- Rule: an open never deletes. It offers what the file does not carry, and the
-  creator decides; only a save, or a file that carries all of the draft, ends
-  it (`src/draft-tour-files.test.ts`).
+- Rule: an open offers what the file does not carry, and the creator decides.
+  What it may delete, the file itself says: it names the saves that led to it,
+  and a record a save has is marked with that save (`src/draft-saves.ts`).
+- Clearing at the save lost work whenever the saved file was not the next one
+  opened (a download that never arrived, a link not uploaded yet). Clearing by
+  content at the open offered old work over newer work. Neither can be told
+  from content alone (`src/draft-saves.test.ts`).
 
 ## The live host adds requests of its own to a page
 

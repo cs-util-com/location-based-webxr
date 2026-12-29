@@ -4346,7 +4346,7 @@ async function deliver(
 
 /**
  * What a save that arrived does, in place or as a download: what it carries
- * leaves the draft (`landed`), and the photos are read from it. The key of
+ * is marked in the draft (`landed`), and the photos are read from it. The key of
  * its bytes is worked out here, BEFORE they are written: once they are, the
  * draft follows it in the same step.
  */

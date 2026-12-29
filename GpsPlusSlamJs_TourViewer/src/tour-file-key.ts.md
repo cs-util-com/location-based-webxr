@@ -28,6 +28,8 @@ cold-review G3: "open a file" needs its own cache and draft key).
 - `newTourId()` - a new tour id: 128 random bits as 32 hex digits
   (`crypto.getRandomValues`), within the manifest's id rule. The tour
   document's open mints one for a tour without an id (`tour-document.ts`).
+- `newSaveId()` - a new save's id (`TourManifest.saves`): 48 random bits as 12
+  hex digits. It must differ only from the other saves of one tour.
 - `isTourFileKey(key)` - true for a key made here (all three forms).
 - macOS metadata (`__MACOSX/` or a `._` resource-fork file) is left out
   of the content key by `isMacOsMetadataName`, imported from the

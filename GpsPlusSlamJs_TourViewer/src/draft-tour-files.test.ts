@@ -147,15 +147,12 @@ describe.each([
     expect(textOn(again, "a")).toBe("pin a");
   });
 
-  // Why: what a saved file has is no unsaved work, in this file or an older
-  // one.
-  it("offers nothing of what was saved, over the older file either", async () => {
+  // Why: nothing is left to offer, in this file or another one.
+  it("is gone once a file that holds all of it was opened", async () => {
     const { browser, older, newer } = await savedTwice();
-    for (const saved of [newer, older]) {
-      const page = await open(browser, { saved });
-      expect(page.offer()).toBe("");
-      page.close();
-    }
+    (await open(browser, { saved: newer })).close();
+    const page = await open(browser, { saved: older });
+    expect(page.offer()).toBe("");
   });
 
   // Why: nobody can say what such a record holds, so no file proves that it
@@ -166,18 +163,17 @@ describe.each([
     await page.edit("b", "The well");
     page.space().set("object:x", "{");
     const saved = await savedBy(page);
-    await flush(browser);
-    expect([...page.space().keys()].sort()).toEqual(["meta", "object:x"]);
     page.close();
     const next = await open(browser, { saved });
+    await flush(browser);
     expect(next.offer()).toBe("");
-    expect(next.space().has("object:x")).toBe(true);
+    expect([...next.space().keys()].sort()).toEqual(["meta", "object:x"]);
   });
 });
 
-// Why: a save in place is the desktop's own proof. Left behind, what the file
-// had already carried would come up again over every older copy.
-it("the desktop's draft is gone once a save in place wrote the rest of it", async () => {
+// Why: what the file carried when it was opened has no mark of an older save.
+// Left behind, it would come up again over every older copy.
+it("the desktop's draft is gone once the file that a save in place wrote is opened", async () => {
   const browser = memoryDraftStores();
   const page = await openDesktop(browser, { saved: await opened() });
   await page.moveStation("st-b", MOVED);
@@ -187,9 +183,12 @@ it("the desktop's draft is gone once a save in place wrote the rest of it", asyn
   page.close();
   const next = await openDesktop(browser, { saved: newer });
   await next.restore();
-  await next.writtenOver(await next.save({ inPlace: true }));
+  const over = await next.save({ inPlace: true });
+  await next.writtenOver(over);
+  next.close();
+  const last = await openDesktop(browser, { saved: over });
   await flush(browser);
-  expect([...next.space().keys()]).toEqual(["meta"]);
+  expect([...last.space().keys()]).toEqual(["meta"]);
 });
 
 describe("an item made of a file that only a newer file of the tour holds", () => {

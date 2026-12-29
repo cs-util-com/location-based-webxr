@@ -1369,10 +1369,10 @@ export function wireCreatorSetup(deps: {
       renderAuthorReadout();
     },
     ...(deps.host === undefined ? {} : { host: deps.host }),
-    // What the file carries leaves the draft. A tour opened from a FILE is
+    // What the file carries is marked in the draft. A tour opened from a FILE is
     // known by its file's key, and the first
     // save that wrote the tour's own id gives the saved file another one:
-    // the rest of the draft follows the file the creator now has. A link's
+    // the draft follows the file the creator now has. A link's
     // tour keeps its link's key.
     onDelivered: (rebuilt) => {
       draft.saved(rebuilt.written);

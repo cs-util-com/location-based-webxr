@@ -87,7 +87,7 @@ actions and reads their selectors, and holds no state of its own.
   - `notHosted()` - what the draft keeps: every code whose saved text the
     HOSTED zip does not hold yet, a Finish's among them;
   - `inFile()` - the text the newest file holds for each code, by id: what a
-    delivered Finish clears from the draft;
+    delivered Finish marks in the draft;
   - `dropMeasurement(levelId)` - a code not in hand is measured again (a
     new print size, M4c-3): its measurement is dropped and its saved text
     falls back to the zip's;

@@ -7,9 +7,10 @@
  * offer the next open of the same tour makes.
  *
  * WHAT THE DRAFT HOLDS, AND WHEN IT CLEARS. Every
- * edit that no save has written. A save that arrived - in place or as a
- * download - clears what its file carries, and only "Delete it" clears
- * besides. An open clears nothing: it offers what its file does not carry,
+ * edit, until a file is opened that has it. A save that arrived - in place or
+ * as a download - marks what its file carries with its id (`draft-saves.ts`),
+ * an open of a file that names the save removes what is marked so, and only
+ * "Delete it" clears besides. An open offers what its file does not carry,
  * and another file of the tour still finds all of it. Of a download the page
  * knows only that the browser took it (Firefox and Safari always say so).
  * What the file holds in another version
@@ -20,14 +21,14 @@
  * (`tour-file-key.ts`), never the phone's namespace for the same file. It
  * moves only with a save that arrived, to the key of the bytes
  * written (computed in the save path); the switch is synchronous, so every
- * later write goes to the new namespace, and the old one is emptied behind
- * its own queued writes. The draft key is also the Web Lock's: only the
+ * later write goes to the new namespace, and the old one keeps what it holds
+ * for the opened file opened again. The draft key is also the Web Lock's: only the
  * tab holding it writes, and any other tab says it keeps no backup.
  *
  * THE SETTINGS. The tour-level settings the editor changes
  * - "needs no GPS" and the tour's
  * details (name, description, cover, contact) - are ONE record (`settings`) beside the
- * objects', by the same rules: kept while the newest file does not carry
+ * objects', by the same rules: kept while a file of this visit does not carry
  * it, offered by a later open whose file does not carry it, carried along by
  * a key move, and thrown away by "Delete it"
  * (no edit is taken before the answer). While a save is on its way they are
@@ -41,8 +42,8 @@
  * Files brought in (a voice, a picture, a model). Each is written as
  * `asset:<id>` with the list of them (`assets`) BEFORE the record naming
  * it, so a reload never offers a record whose file is lost; a record that
- * names a file held nowhere is not offered (said: `unreadDraft`). Kept
- * while the newest file does not list them, carried by a key move, gone
+ * names a file held nowhere is not offered (said: `unreadDraft`). Marked in
+ * the list once a save wrote them, carried by a key move until then, gone
  * with the offer on "Delete it" unless brought in again since the open.
  *
  * @see editor-draft.ts.md
@@ -65,7 +66,6 @@ import {
 } from "../authoring-draft.js";
 import type { DraftObjectWrites } from "../draft-actions.js";
 import {
-  META_KEY,
   readDraft,
   readsAsAsset,
   removeDraftDeletion,
@@ -76,6 +76,13 @@ import {
   readSettingsText,
   SETTINGS_REJECTED,
 } from "../draft-persistence.js";
+import {
+  dropSaved,
+  isSavedIn,
+  markDraftEntry,
+  markedIn,
+  type SaveMark,
+} from "../draft-saves.js";
 import { createKeyedChain } from "gps-plus-slam-app-framework/utils/keyed-chain";
 import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
 import type { EditorLock } from "./save-target.js";
@@ -112,7 +119,7 @@ import {
  *  draft's settings record holds (`TourSettingsRecord`). */
 export type EditorTourSettings = TourSettingsRecord;
 
-/** Two records alike (null is "no record"). */
+/** Two records alike but for their mark (null is "no record"). */
 function sameRecord(
   a: EditorTourSettings | null,
   b: EditorTourSettings | null,
@@ -266,7 +273,7 @@ const ASSETS_KEY = "assets";
  *  may share a path (a smaller file of the same format, or the original
  *  handed back for an asset of the file on disk): the bytes tell them
  *  apart, never the path. */
-interface DraftFile {
+interface DraftFile extends SaveMark {
   readonly asset: TourAsset;
   readonly blob: Blob;
   readonly original?: { readonly asset: TourAsset; readonly blob?: Blob };
@@ -300,13 +307,15 @@ function keysOf(file: DraftFile): string[] {
 /** `file` as the `assets` list names it: a plain record, or one with the
  *  record it replaced and whether its bytes are kept. */
 function listItem(file: DraftFile): unknown {
+  const { savedIn } = file;
+  const item = savedIn === undefined ? file.asset : { ...file.asset, savedIn };
   if (file.original === undefined) {
     return file.originalChosen === true
-      ? { ...file.asset, originalChosen: true }
-      : file.asset;
+      ? { ...item, originalChosen: true }
+      : item;
   }
   return {
-    ...file.asset,
+    ...item,
     original: file.original.asset,
     originalKept: file.original.blob !== undefined,
     ...(file.detail === undefined ? {} : { detail: file.detail }),
@@ -314,7 +323,7 @@ function listItem(file: DraftFile): unknown {
 }
 
 /** One entry of the `assets` list as read. */
-interface ListedFile {
+interface ListedFile extends SaveMark {
   readonly asset: TourAsset;
   readonly original?: TourAsset;
   readonly originalKept: boolean;
@@ -338,17 +347,26 @@ function assetListOf(text: string | undefined): ListedFile[] | null {
   const listed: ListedFile[] = [];
   for (const item of data as unknown[]) {
     if (!readsAsAsset(item)) return null;
-    const { original, originalKept, originalChosen, detail, ...asset } =
-      item as TourAsset & {
-        readonly original?: unknown;
-        readonly originalKept?: unknown;
-        readonly originalChosen?: unknown;
-        readonly detail?: unknown;
-      };
+    const {
+      original,
+      originalKept,
+      originalChosen,
+      detail,
+      savedIn,
+      ...asset
+    } = item as TourAsset & {
+      readonly savedIn?: unknown;
+      readonly original?: unknown;
+      readonly originalKept?: unknown;
+      readonly originalChosen?: unknown;
+      readonly detail?: unknown;
+    };
+    const mark = typeof savedIn === "string" ? { savedIn } : {};
     if (original === undefined && originalKept === undefined) {
       if (originalChosen !== undefined && originalChosen !== true) return null;
       listed.push({
         asset,
+        ...mark,
         originalKept: false,
         ...(originalChosen === true ? { originalChosen: true as const } : {}),
       });
@@ -365,6 +383,7 @@ function assetListOf(text: string | undefined): ListedFile[] | null {
     const kept = shelfDetailOf(detail);
     listed.push({
       asset,
+      ...mark,
       original,
       originalKept,
       ...(kept === undefined ? {} : { detail: kept }),
@@ -452,7 +471,7 @@ export interface EditorTourDraft
    *  measured against it too. */
   built(written: TourManifest): void;
   /** A save of `written` arrived, in place or as a download, whose bytes
-   *  have `fileKey`: what it carries clears, and the draft follows the key.
+   *  have `fileKey`: what it carries is marked, and the draft follows the key.
    *  `wrote`: the bytes it wrote for each asset (`EditorSave.wrote`); a smaller file
    *  is spent only by a write of its own bytes, a plain file also by its
    *  path when the write wrote none for it. */
@@ -571,7 +590,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   let opened: TourManifest | null = null;
   /** Per id, this page's latest change since the newest file: the object,
    *  or null for a deletion. With what an earlier visit left that the opened
-   *  file carries: a save clears it, and until then another file of
+   *  file carries: a save marks it, and until then another file of
    *  the tour may need it. */
   const pending = new Map<string, TourObject | null>();
   /** Per pending deletion that has one, the write it needs (`saveDeletion`):
@@ -588,7 +607,10 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /** The files this draft holds for the open tour, as last
    *  written: a key move carries them. */
   const files = new Map<string, DraftFile>();
-  /** Those among them that the opened file carries: not offered. */
+  /** The files a save of this visit wrote, marked with it: on the disk for the
+   *  files of the tour from before it. One held here again stands for it. */
+  const filesSaved = new Map<string, DraftFile>();
+  /** Those among `files` that the opened file carries: not offered. */
   const filesCarried = new Set<string>();
   /** The ids of the files brought in since the open: live work, kept on
    *  "Delete it". */
@@ -599,13 +621,16 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
    *  photo), as last written: a key move carries them with the record. */
   const pendingPictures = new Map<string, Blob>();
   /** The settings record this page keeps (THE SETTINGS), one an earlier
-   *  visit left that the opened file carries included; or null. */
-  let settingsPending: EditorTourSettings | null = null;
+   *  visit left that the opened file carries included; or null. One that a save
+   *  of this visit wrote is marked with it. */
+  let settingsPending: (EditorTourSettings & SaveMark) | null = null;
   /** The settings as last set here since the open, or null. Kept
    *  whether or not its record is, so a save can decide the keep again. */
   let settingsWanted: EditorTourSettings | null = null;
   /** The file of a save on its way. */
   let built: TourManifest | null = null;
+  /** A save of this visit arrived: `opened` is its file. */
+  let savedHere = false;
   /** Whether the last settings write issued did not land (the latest
    *  issued decides: `settingsWrites` counts them). */
   let settingsUnsaved = false;
@@ -621,13 +646,34 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     );
   }
 
+  /** `settings` as the record to keep: marked where the newest file has them
+   *  from a save of this visit, since the file from before it may not (one that
+   *  stands as it did keeps the mark it has); null
+   *  where no save was needed for that. */
+  function settingsToKeep(
+    settings: EditorTourSettings,
+  ): (EditorTourSettings & SaveMark) | null {
+    if (keepSettings(settings)) return settings;
+    if (!savedHere) return null;
+    const stands = sameRecord(settings, settingsPending);
+    return markedIn(
+      (stands && settingsPending) || settings,
+      opened?.saves ?? [],
+    );
+  }
+
   /** The keep decided again for the value last set here, after a save
    *  changed what it is measured against; whether the
    *  record must now be written (`settingsPending`) or removed (null). */
   function redecideSettings(): boolean {
     if (settingsWanted === null) return false;
-    const next = keepSettings(settingsWanted) ? settingsWanted : null;
-    if (sameRecord(next, settingsPending)) return false;
+    const next = settingsToKeep(settingsWanted);
+    if (
+      sameRecord(next, settingsPending) &&
+      next?.savedIn === settingsPending?.savedIn
+    ) {
+      return false;
+    }
     settingsPending = next;
     return true;
   }
@@ -705,14 +751,25 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     return JSON.stringify([s.key, "files"]);
   }
 
-  /** The list of `held` (default: `files`) as it stands now; null when it
+  /** The files as the disk keeps them: `held` (default: `files`), and those a
+   *  save wrote that are not held again. */
+  function filesKept(
+    held: readonly DraftFile[] = [...files.values()],
+  ): readonly DraftFile[] {
+    const again = new Set(held.map((f) => f.asset.id));
+    return [
+      ...held,
+      ...[...filesSaved.values()].filter((f) => !again.has(f.asset.id)),
+    ];
+  }
+
+  /** The list of `filesKept` as it stands now; null when it
    *  is empty. Taken
    *  when a write is queued, never when it runs: a later change's list
    *  may name bytes its own write has not put yet. */
-  function listText(
-    held: readonly DraftFile[] = [...files.values()],
-  ): string | null {
-    return held.length === 0 ? null : JSON.stringify(held.map(listItem));
+  function listText(held?: readonly DraftFile[]): string | null {
+    const kept = filesKept(held);
+    return kept.length === 0 ? null : JSON.stringify(kept.map(listItem));
   }
 
   /** A list taken by `listText` written into `store`. */
@@ -777,7 +834,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /** Every `asset:` entry the list does not name goes, and the list is
    *  written as the mirror holds it. */
   function tidyFiles(s: Space): void {
-    const named = new Set([...files.values()].flatMap(keysOf));
+    const named = new Set(filesKept().flatMap(keysOf));
     const list = listText();
     void inSpace(
       s,
@@ -792,18 +849,6 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         await writeList(store, list);
       }),
     ).catch(() => undefined);
-  }
-
-  /** The files `ids` taken out of the mirror and out of `s` with every
-   *  key they use. */
-  function dropFiles(s: Space, ids: readonly string[]): void {
-    if (ids.length === 0) return;
-    const keys = ids.flatMap((id) => {
-      const file = files.get(id);
-      return file === undefined ? [`${ASSET_PREFIX}${id}`] : keysOf(file);
-    });
-    for (const id of ids) files.delete(id);
-    dropKeys(s, listText(), keys);
   }
 
   /** `list` written into `s`, then `keys` removed: the list first, so a
@@ -1057,42 +1102,6 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       });
   }
 
-  /** The old namespace emptied behind its own queued writes, its meta
-   *  last. Run only once everything it held landed in the new one. */
-  async function empty(old: Space): Promise<void> {
-    await Promise.all(
-      [...old.ids].map((id) =>
-        inSpace(
-          old,
-          chain.run(objectChain(old, id), async () => {
-            const store = await old.store;
-            if (store !== undefined) await removeDraftObject(store, id);
-          }),
-        ),
-      ),
-    );
-    await settingsIn(old, null);
-    await inSpace(
-      old,
-      chain.run(filesChain(old), async () => {
-        const store = await old.store;
-        if (store === undefined) return;
-        for (const key of await store.keys()) {
-          if (key === ASSETS_KEY || key.startsWith(ASSET_PREFIX)) {
-            await store.remove(key);
-          }
-        }
-      }),
-    );
-    await inSpace(
-      old,
-      chain.run(metaChain(old), async () => {
-        const store = await old.store;
-        if (store !== undefined) await store.remove(META_KEY);
-      }),
-    );
-  }
-
   function close(): void {
     generation += 1;
     const s = space;
@@ -1103,6 +1112,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     needed.clear();
     pendingPictures.clear();
     files.clear();
+    filesSaved.clear();
+    savedHere = false;
     filesHere.clear();
     filesNotKept.clear();
     filesCarried.clear();
@@ -1217,8 +1228,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /**
    * The draft follows `fileKey` (`landed`): synchronously, so
    * every write from here on goes to the new namespace; what is pending,
-   * the settings kept and an offer not yet answered are carried, and the old
-   * namespace is emptied once everything landed in the new one.
+   * the settings kept and an offer not yet answered are carried. The old
+   * namespace stays as it is: every file of its key is from before the save, so
+   * it offers all of it.
    */
   function moveTo(s: Space, fileKey: string): void {
     const next = makeSpace(fileKey);
@@ -1281,19 +1293,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     for (const id of [...gone, ...(offer?.deleted ?? [])]) {
       bring(id, null, undefined, landing, needed.get(id));
     }
-    // The old namespace goes only once the new one holds everything:
-    // a tab closed right after "Saved to" - nothing
-    // asks, no change is pending - must not find both half written.
-    // When anything did not land the old one stays (reached only by the
-    // file as it was, or a copy of it).
-    const arrived = Promise.all(carried);
-    next.carried = arrived.catch(() => undefined);
+    next.carried = Promise.allSettled(carried);
     const before = letGo;
-    const moved = arrived
-      .then(async (oks) => {
-        if (oks.every(Boolean)) await empty(s);
-      })
-      .catch(() => undefined)
+    const moved = next.carried
       // A "Delete it" that began before the move still writes here, or in
       // the place before this one and comes here after it.
       .then(() => before)
@@ -1321,6 +1323,10 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     ...[, manifest, entryInFile]: Parameters<EditorDraft["open"]>
   ): Promise<EditorDraftOpened> => {
     const mine = generation;
+    // What a save has that led to this file is in it, or was changed since.
+    const saves = manifest.saves ?? [];
+    await dropSaved(store, saves);
+    if (mine !== generation) return none;
     // The settings record (THE SETTINGS), read whether or not a meta
     // landed: its namespace already names the tour. Offered while the
     // file does not carry it.
@@ -1353,7 +1359,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       originalKept,
       originalChosen,
       detail,
-    } of listed ?? []) {
+      savedIn,
+    } of (listed ?? []).filter((file) => !isSavedIn(file, saves))) {
+      const mark = savedIn === undefined ? {} : { savedIn };
       // A file the file on disk lists at its path is its own when the
       // entry there has its bytes (`entryInFile`: the same size and
       // CRC-32): the path alone does not say which bytes are there - a
@@ -1392,6 +1400,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           files.set(asset.id, {
             asset,
             blob,
+            ...mark,
             ...(originalChosen === true ? { originalChosen } : {}),
           });
         }
@@ -1420,6 +1429,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           asset,
           blob,
           original: was,
+          ...mark,
           ...(detail === undefined ? {} : { detail }),
         });
       else {
@@ -1746,6 +1756,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       );
       for (const id of spent) pending.delete(id);
       opened = read;
+      savedHere = true;
+      const saves = read.saves ?? [];
       // A file the written tour lists AT ITS PATH, with the bytes the save
       // wrote for it, is the file's own now, its original with it. Listed
       // at another path, or with other bytes (a save already running when
@@ -1755,29 +1767,36 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       // a draft that still waits for its answer: this write knew nothing
       // of it, and the draft holds the only copy.
       const listedAt = new Map(read.assets.map((a) => [a.id, a.path]));
-      const spentFiles = [...files.values()]
-        .filter((f) => {
-          if (offer !== null && !filesHere.has(f.asset.id)) return false;
-          if (listedAt.get(f.asset.id) !== f.asset.path) return false;
-          const bytes = wrote?.get(f.asset.id);
-          return bytes === undefined
-            ? f.original === undefined
-            : bytes === f.blob;
-        })
-        .map((f) => f.asset.id);
-      // The settings decided again against the newest file: spent
-      // when it carries them, kept when it does not;
+      const spentFiles = [...files.values()].filter((f) => {
+        if (offer !== null && !filesHere.has(f.asset.id)) return false;
+        if (listedAt.get(f.asset.id) !== f.asset.path) return false;
+        const bytes = wrote?.get(f.asset.id);
+        return bytes === undefined
+          ? f.original === undefined
+          : bytes === f.blob;
+      });
+      // The settings decided again against the newest file: marked
+      // when it carries them, plain when it does not;
       // a key move below carries what is kept. A record an earlier visit left
       // is decided the same way.
       settingsWanted ??= settingsPending;
       const settingsChanged = redecideSettings();
       if (editorDraftKey(fileKey) === s.key) {
-        for (const id of spent) removeIn(s, id);
+        for (const id of spent) {
+          void inQueue(s, id, (store) =>
+            markDraftEntry(store, id, saves).then(() => true),
+          );
+        }
         if (settingsChanged) void writeSettingsIn(s, settingsPending);
-        dropFiles(s, spentFiles);
+        for (const file of spentFiles) {
+          files.delete(file.asset.id);
+          filesSaved.set(file.asset.id, markedIn(file, saves));
+        }
+        if (spentFiles.length > 0) dropKeys(s, listText(), []);
         return;
       }
-      for (const id of spentFiles) files.delete(id);
+      for (const file of spentFiles) files.delete(file.asset.id);
+      filesSaved.clear();
       // The key moves (a tour of notes alone, or the first save that wrote
       // the tour's own id).
       moveTo(s, fileKey);
@@ -1875,7 +1894,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       filesHere.add(id);
       const s = space;
       if (s === null) return Promise.resolve(true);
-      const after = next === undefined ? [] : keysOf(next);
+      // What a save wrote stands again where nothing is held for the id.
+      const saved = filesSaved.get(id);
+      const after = [next, saved].flatMap((f) => (f ? keysOf(f) : []));
       const put =
         next !== undefined &&
         (next.original !== undefined || !before.includes(bytesKey(next)))
@@ -1890,9 +1911,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     holdsOriginal: (id) => files.get(id)?.original?.blob !== undefined,
     saveSettings(settings, after) {
       settingsWanted = settings;
-      // Kept while the newest file differs (THE SETTINGS); else the record
+      // Kept while a file of this visit differs (THE SETTINGS); else the record
       // goes.
-      settingsPending = keepSettings(settings) ? settings : null;
+      settingsPending = settingsToKeep(settings);
       const s = space;
       return s === null
         ? Promise.resolve(true)

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The desktop editor's draft: every edit that no save has written,
+The desktop editor's draft: every edit, until a file is opened that has it,
 kept in this browser so a closed tab, a crash or a file that no longer
 reads does not lose it, and offered back by the next open of the same
 tour. The phone's records and rules (`draft-persistence.ts`,
@@ -129,10 +129,11 @@ editor's own namespace, one tab at a time.
     reader parses it, `manifestAsRead`).
   - `writes().landed(written, fileKey, wrote?)` - a save arrived, in place or
     as a download: pending changes
-    the file now carries clear, with what an earlier visit left of them; the
+    the file now carries are marked with the save (`../draft-saves.ts`), with
+    what an earlier visit left of them; the
     settings' keep is decided again; when `fileKey` is another
-    key, the draft moves to it synchronously and the old namespace is
-    emptied. A save that was cancelled or failed is never told, so it clears
+    key, the draft moves to it synchronously and the old namespace stays as
+    it is. A save that was cancelled or failed is never told, so it marks
     nothing.
   - `backsUp()`, `idle()`.
   - `close()` - lets the hold go after the queued writes. An offer still
@@ -156,23 +157,26 @@ editor's own namespace, one tab at a time.
   settings record whose cover names no image of the file it is compared
   with (a deleted photo) has no opinion about the cover - the file's own
   stands (`heldAgainst`) - at the open's offer, and when a save
-  decides the keep. Otherwise the file written without the photo would never
-  clear the record, and every later open would offer "the tour's details
+  decides the keep. Otherwise the save of the file without the photo would never
+  mark the record, and every later open would offer "the tour's details
   (cover)", whose Restore restores nothing. A cover of a photo that the draft
   still has (placed while a save ran) does keep the record
   (`carriesSettings`).
 
-- **Scope: what no save has written**.
-  Only a save that arrived, in place or as a download, clears a record (and
-  only one whose
-  content it wrote: an edit made while the save ran stays), and "Delete it".
-  Of a download the page knows only that the browser took it.
-- **An open clears nothing.** What
+- **Scope: what the opened file does not come after.**
+  A save that arrived, in place or as a download, marks a record with its id
+  (only one whose
+  content it wrote: an edit made while the save ran is not marked). An open of
+  a file that names that save removes it (`dropSaved`, and the files' list by
+  its entries' marks); so does "Delete it".
+  Of a download the page knows only that the browser took it, so nothing goes
+  with the save itself.
+- **An open clears nothing else.** What
   the file lacks or holds in another version is offered, also when it was
   changed or deleted elsewhere since: the creator decides. The rest is not
   offered and stays on the disk, records and files, because another file of
   the tour may lack it (`pending`, `filesCarried`): the next save
-  that carries it clears it, and a key move brings it along. Settings of which
+  that carries it marks it, and a key move brings it along. Settings of which
   the opened file shows only a part (a station that does not read against it,
   a cover it has no photo for) are not judged by a save over that file, and
   stay as they are. What cannot be
@@ -210,11 +214,9 @@ editor's own namespace, one tab at a time.
   the page before the write): the first save of a tour without an
   id, since every later one carries the same id. The switch is synchronous: later writes go to
   the new namespace; pending changes and an unanswered (or put-off)
-  offer are written there. The old namespace is emptied
-  (behind its own queued writes, its meta last) ONLY once every carried
-  record and the new meta landed - a tab closed right
-  after "Saved to" finds both, or the old one alone; when anything did not
-  land the old one stays. A carried record never claims an id: one "Delete
+  offer are written there. The old namespace keeps what it holds: every file
+  of its key is from before the save, and is offered all of it. Known limit:
+  what is made after the move is offered by the saved files alone. A carried record never claims an id: one "Delete
   it" rejected since the move is skipped.
 - **One writer**: only the tab holding the draft key's Web Lock
   writes; any other tab writes nothing and says it keeps no backup, and how
@@ -286,8 +288,9 @@ editor's own namespace, one tab at a time.
   longer reads (its story names what the file no longer declares) is told
   too, and the record stays, as a file with that asset reads it again; it
   lasts until the next whole write of the record, which holds only what read;
-  a save that carries it clears it; a key move carries it (and an
-  unanswered offer's), and the old namespace's goes with it; "Delete it"
+  a save that carries it marks it - and so does a change back to what a save of
+  this visit wrote, since the file from before it lacks that; a key move
+  carries it (and an unanswered offer's); "Delete it"
   rejects an offered one in the meta's commit point and removes it after:
   a rejected record is never offered again, and a setting
   saved later claims it.
@@ -348,7 +351,7 @@ editor's own namespace, one tab at a time.
 - A file brought in is kept as `asset:<id>` (its bytes) beside `assets` (the list of their `TourAsset`s), in that order, before the record naming it (`saveAsset(asset, blob)`, whether both landed; a write that did not land is said as any other: `noBackup("storage")`).
 - `open` reads the list and the bytes, offering none the opened manifest lists (its own now; it stays for the other files of the tour). A list that does not read, or a file it names that is missing, is told (`unreadDraft`, once), and an offered record naming a file held nowhere is left out (`objectAssetsHeld`), except a long text whose voice is gone: it is offered with the opened file's narration (`withFiledNarration`), its words kept. `holdsFile(id)` is false for a file whose last write did not land in this open: a key move that carries the file counts as its write, and a close forgets it (the same bytes kept by another tour's draft are held there). The offer carries `files`; every `asset:` entry the list does not name is removed.
 - `open` copies each file's bytes into memory. The store hands out a snapshot of the entry (`handle.getFile()`), whose reads fail once the entry is removed; a landed save or a key move removes it while the session may still need the bytes (a preview, a save after an undo brings the file back). An entry that is there and does not read ends the draft for this visit (see the invariant on files that cannot be read). The restored photos' pictures are copied the same way (`readDraft`, `draft-persistence.ts`): a restore writes a copied photo's record and picture into the very entry its snapshot read from.
-- A landed save drops the files its manifest lists; a discard drops the draft's files this visit did not bring in again; a key move carries them, and its carried records and settings (a station's story may name a file) that name one the saved file does not list wait for the carried files (each still queued at the move, in its own chain): a tab closed mid-move never leaves the new key a record naming a file that both it and the saved file lack. The other records are written at once, so a tab closed while a large file is still being written does not keep them only in the old key.
+- A landed save marks the files its manifest lists, in the `assets` list (`savedIn`), and holds them apart from then on (`filesSaved`): the page counts them as the file's own, and the disk keeps them for the files from before the save. One held again under the id stands for it; taken back, the saved one stands again. A discard drops the draft's files this visit did not bring in again; a key move carries them, and its carried records and settings (a station's story may name a file) that name one the saved file does not list wait for the carried files (each still queued at the move, in its own chain): a tab closed mid-move never leaves the new key a record naming a file that both it and the saved file lack. The other records are written at once, so a tab closed while a large file is still being written does not keep them only in the old key.
 - Tests: `editor-draft.test.ts` ("the files a draft keeps").
 
 ## Examples
@@ -370,15 +373,15 @@ const editor = createEditorSession({ session, manifest, levels, draft });
 
 ## Tests
 
-What a save clears and an open leaves, both pages by one table:
-`../draft-saving-clears.test.ts`. `editor-draft.test.ts` (in-memory stores, one per namespace, and a lock
+What a save marks and which open clears it, both pages by one table:
+`../draft-saves.test.ts`. `editor-draft.test.ts` (in-memory stores, one per namespace, and a lock
 stand-in): the editor's own namespace; the offer's
 changes and deletions; a save that never arrived and an open of its file, each clearing
 nothing; an in-place
 save then an edit; a build never put in place; a record changed or deleted
-elsewhere since, offered; a landed write clearing what it wrote and keeping an edit
-made meanwhile; the key move (the later edit under the new key, the old
-namespace emptied); a key move carrying a during-save edit and an
+elsewhere since, offered; an open of the file a landed write made clearing what it
+wrote and keeping an edit made meanwhile; the key move (the later edit under the
+new key, the old file finding what it lacks); a key move carrying a during-save edit and an
 unanswered offer; "Delete it" sparing a live edit and a later edit of a
 rejected id; the pruned rejection list; the undo of a delete of an edited
 note; a note edited over an offered deletion offered as the edit, and one
@@ -398,8 +401,7 @@ done only once the record went, failing when its removal does not land,
 and leaving the offer standing so a key move still carries it); `restoredLine`'s
 words for notes, the setting, and both; the same tour
 reopened in the same tab; a moved photo note and the undo of a delete of
-one (no bytes); the old namespace kept until the carried records landed,
-and kept when they did not; "Delete it" right after a key move; a save that lands while "Delete it"
+one (no bytes); the old namespace kept when the carried records did not land; "Delete it" right after a key move; a save that lands while "Delete it"
 waits for its meta write, in place and into another file, when the write
 then fails (the draft is offered whole at the next open) and when it lands
 (nothing is offered, in the old file or the new one); a closed

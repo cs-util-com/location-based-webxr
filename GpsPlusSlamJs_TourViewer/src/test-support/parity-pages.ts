@@ -25,7 +25,7 @@ import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 
 import { objectContentKey } from "../authoring-draft.js";
 import { wireCreatorSetup, type CreatorSetupDom } from "../creator-setup.js";
-import { readDraft } from "../draft-persistence.js";
+import { deletedKey, objectKey, readDraft } from "../draft-persistence.js";
 import { createEditorDraft } from "../editor/editor-draft.js";
 import {
   createEditorSession,
@@ -192,15 +192,26 @@ export const PHONE_FINISH_REFUSED = "the phone's Finish did not start";
 /** No such operation on this page today: the row cannot be driven. */
 export class NoSuchOperation extends Error {}
 
+/** The draft's records that no save has: what a save has is still there for the
+ *  files from before it, and only the phone's key move brings it along. */
 async function readRecords(
   store: DraftFileStore,
   photoBytesRequired: boolean,
 ): Promise<{ objects: string[]; deleted: string[] }> {
+  const unsaved = async (key: string): Promise<boolean> =>
+    (await store.getText(key))?.includes('"savedIn"') !== true;
   const stored = await readDraft(store, { photoBytesRequired });
-  return {
-    objects: (stored?.draft.objects ?? []).map(objectContentKey).sort(),
-    deleted: [...(stored?.draft.deleted ?? [])].sort(),
-  };
+  const objects: string[] = [];
+  const deleted: string[] = [];
+  for (const object of stored?.draft.objects ?? []) {
+    if (await unsaved(objectKey(object.id))) {
+      objects.push(objectContentKey(object));
+    }
+  }
+  for (const id of stored?.draft.deleted ?? []) {
+    if (await unsaved(deletedKey(id))) deleted.push(id);
+  }
+  return { objects: objects.sort(), deleted: deleted.sort() };
 }
 
 // --- the desktop editor -----------------------------------------------------
@@ -606,15 +617,21 @@ export async function phonePage(
  *  lacks named by their order: the automatic-station rule mints a random
  *  id on each page, which says nothing about whether they agree. So is
  *  the tour's own id, which each page's open mints for a file without
- *  one: it must be there, and is named `minted`. */
+ *  one: it must be there, and is named `minted`. And each save's id, named
+ *  by its place in the list. */
 export function withStationsByOrder(written: TourManifest): unknown {
   const known = new Set(tourOf(OPENED).stations.map((s) => s.id));
   const names = new Map<string, string>();
+  let made = 0;
   expect(written.tourId).toMatch(/^[0-9a-f]{32}$/);
   if (written.tourId !== undefined) names.set(written.tourId, "minted");
+  expect(written.saves).not.toBeUndefined();
+  for (const [i, id] of (written.saves ?? []).entries()) {
+    names.set(id, `save-${String(i)}`);
+  }
   for (const station of written.stations) {
     if (!known.has(station.id)) {
-      names.set(station.id, `new-${String(names.size)}`);
+      names.set(station.id, `new-${String((made += 1))}`);
     }
   }
   return JSON.parse(serializeTourManifest(written), (_key, value: unknown) =>

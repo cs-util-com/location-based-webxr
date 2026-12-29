@@ -71,7 +71,7 @@ export function wireCreatorHandoff(deps: {
    *  or absent: none chosen, and the paragraph about every host stays. */
   host?: () => TourHost | null;
   /** A save delivered this file, of the tour still open: what it carries
-   *  leaves the draft, which follows the key it opens under. */
+   *  is marked in the draft, which follows the key it opens under. */
   onDelivered?: (
     rebuilt: Pick<NewestBytes, "blob" | "written"> & { filename: string },
   ) => void;

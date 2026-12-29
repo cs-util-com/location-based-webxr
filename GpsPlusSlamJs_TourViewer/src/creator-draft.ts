@@ -37,7 +37,6 @@ import {
   fileKey,
   draftRecordOf,
   metaRejectedIds,
-  CODES_KEY,
   NO_CODES,
   parseDraftObject,
   readDraft,
@@ -58,6 +57,13 @@ import {
   type DraftCodes,
   type DraftMeta,
 } from "./draft-persistence.js";
+import {
+  dropSaved,
+  holdsUnsavedFile,
+  mapCodes,
+  markDraftEntry,
+  markedIn,
+} from "./draft-saves.js";
 import type { CreatorCodes } from "./creator-codes.js";
 import {
   DRAFT_BEING_READ,
@@ -119,8 +125,9 @@ export interface CreatorDraft {
    *  then offer what is not hosted yet, or start one. */
   present(tourUrl: string): void;
   /** A save handed the creator a file holding `written`: every record it
-   *  carries leaves the draft. What was changed since the file was built
-   *  stays, and so does an AR visit, which is in no file. */
+   *  carries is marked with that save (`draft-saves.ts`). What was changed
+   *  since the file was built is not, and neither is an AR visit, which is in
+   *  no file. */
   saved(written: TourManifest): void;
   /** A tour closed: its offer, namespace, rejections and answers go. */
   reset(): void;
@@ -174,7 +181,7 @@ export interface CreatorDraft {
    * its save wrote the tour's own id. Every file of the namespace is copied
    * there and the meta re-stated under it; the writes go there from now
    * on. The old namespace keeps what it holds, for the opened file opened
-   * again, until a save carries it (`saved`). True once the
+   * again: no save wrote a file of that key. True once the
    * draft is under `tourUrl` (or none is open); false when a copy did not
    * land.
    */
@@ -278,24 +285,13 @@ function withStoredCodes(record: DraftCodes, stored: DraftCodes): DraftCodes {
   };
 }
 
-/** `codes` without those that go by `gone`. */
-function codesLeft(
-  { level, levels }: DraftCodes,
-  gone: (code: DraftCodes["levels"][number]) => boolean,
-): DraftCodes {
-  return {
-    level: level === null || gone(level) ? null : level,
-    levels: levels.filter((l) => !gone(l)),
-  };
-}
-
 /** `codes` without those `offered` names. */
 function withoutCodes(
   codes: DraftCodes,
   offered: DraftCodes["levels"],
 ): DraftCodes {
   const ids = new Set(offered.map((l) => l.id));
-  return codesLeft(codes, (l) => ids.has(l.id));
+  return mapCodes(codes, (l) => (ids.has(l.id) ? null : l));
 }
 
 const holdsCodes = (codes: DraftCodes): boolean =>
@@ -388,8 +384,6 @@ export function wireCreatorDraft(deps: {
   let draftStore: DraftFileStore | undefined;
   /** The creator-facing url of the open tour, for later draft writes. */
   let draftTourUrl: string | null = null;
-  /** The folder the open tour's draft moved out of (`follow`). */
-  let movedFrom: { store: DraftFileStore; tourUrl: string } | null = null;
   /**
    * ONE QUEUE PER DRAFT FOLDER: every read, write, claim, rejection and
    * sweep of a folder is one task here, so each sees the disk as the tasks
@@ -504,8 +498,7 @@ export function wireCreatorDraft(deps: {
    *  decides; one of an earlier open sets nothing (`presentEpoch`). */
   let settingsUnsaved = false;
   /** The files this page has the bytes of, by id: brought in here, or
-   *  restored. The draft may lack one: its write did not land, or a save
-   *  carried it. */
+   *  restored. The draft may lack one: its write did not land. */
   const filesHere = new Map<string, BroughtFile>();
   /** The open tour's draft took the page's earlier work. Until then that
    *  work waits in memory. */
@@ -602,7 +595,8 @@ export function wireCreatorDraft(deps: {
    *  nothing is written. They are kept as well, but for the older version of
    *  a code the draft moved with (`DraftOpen.carried`, as in `moveCodes`). A
    *  version whose read failed at the open is no such one: nobody was offered
-   *  it, so it is there again once the page no longer keeps that code. */
+   *  it, so it is there again once the page no longer keeps that code. A code
+   *  that stands on the disk as it is keeps its save's mark. */
   function writeCodes(
     store: DraftFileStore,
     tourUrl: string,
@@ -620,12 +614,24 @@ export function wireCreatorDraft(deps: {
     codes: DraftCodes,
     open: DraftOpen,
   ): Promise<boolean> {
-    if (open.unread.has(CODES_REJECTED)) {
-      const stored = withoutCodes(await readDraftCodes(store), open.carried);
+    const unread = open.unread.has(CODES_REJECTED);
+    const onDisk = await readDraftCodes(store).catch((err: unknown) => {
+      if (unread) throw err;
+      return NO_CODES;
+    });
+    if (unread) {
+      const stored = withoutCodes(onDisk, open.carried);
       open.codes = withStoredCodes(open.codes, stored);
       open.unread.delete(CODES_REJECTED);
     }
-    return writeDraftCodes(store, withStoredCodes(codes, open.codes));
+    return writeDraftCodes(
+      store,
+      mapCodes(
+        withStoredCodes(codes, open.codes),
+        (l) =>
+          onDisk.levels.find((d) => d.id === l.id && d.json === l.json) ?? l,
+      ),
+    );
   }
 
   /** This page's codes as they stand (`codesRecord`'s, read through the
@@ -742,8 +748,9 @@ export function wireCreatorDraft(deps: {
 
   /**
    * What goes before `object`'s record, within the record's task: each file
-   * it names that the draft lacks is written again - the tour file has one that
-   * a save carried, until somebody takes it out there. Whether the record may
+   * it names that the draft lacks is written again, and so is one that a save
+   * has - it goes with the save's own file, and somebody may have taken it out
+   * there. Whether the record may
    * follow: not while a file it needs is in neither the draft nor the tour
    * file last written, or the next open could only leave it out.
    */
@@ -763,9 +770,8 @@ export function wireCreatorDraft(deps: {
     const fresh = { tourUrl: draftTourUrl ?? "", sizeM: printedSizeM() };
     return async (store) => {
       let ok = true;
-      const keys = await store.keys().catch((): string[] => []);
       for (const file of named) {
-        if (keys.includes(fileKey(file.asset.id))) continue;
+        if (await holdsUnsavedFile(store, file.asset.id)) continue;
         const kept = await keepFile(store, file, fresh);
         if (!kept && needed.includes(file.asset.id)) ok = false;
       }
@@ -1050,38 +1056,40 @@ export function wireCreatorDraft(deps: {
   }
 
   function saved(written: TourManifest): void {
-    if (draftStore === undefined || draftTourUrl === null) return;
-    const open = held;
+    const store = draftStore;
+    if (store === undefined || draftTourUrl === null) return;
     // As a reader of the file sees it.
     const file = manifestAsRead(written);
+    const saves = file.saves ?? [];
     const inFile = deps.codes.inFile();
-    const carriesCode = (l: DraftCodes["levels"][number]): boolean =>
-      inFile.get(l.id) === l.json;
-    const now = { store: draftStore, tourUrl: draftTourUrl };
-    for (const { store, tourUrl } of movedFrom ? [now, movedFrom] : [now]) {
-      // In the queue: a write issued before is on the disk then, one issued
-      // since lands after. One that fails leaves a record that a later save
-      // clears.
-      void inFolder(tourUrl, async () => {
-        await clearCarried(store, file);
-        open.codes = codesLeft(open.codes, carriesCode);
-        const left = codesLeft(await readDraftCodes(store), carriesCode);
-        if (holdsCodes(left)) await writeDraftCodes(store, left);
-        else await store.remove(CODES_KEY);
-      }).catch(() => undefined);
-    }
+    // In the queue: a write issued before is on the disk then, one issued since
+    // lands after, unmarked.
+    void inFolder(draftTourUrl, async () => {
+      for (const id of await carriedBy(store, file)) {
+        await markDraftEntry(store, id, saves);
+      }
+      const codes = await readDraftCodes(store);
+      if (!holdsCodes(codes)) return;
+      await writeDraftCodes(
+        store,
+        mapCodes(codes, (l) =>
+          inFile.get(l.id) === l.json ? markedIn(l, saves) : l,
+        ),
+      );
+    }).catch(() => undefined);
   }
 
-  /** The items, deletions, files and settings in `store` that `file` carries
-   *  removed, by content. Judged by the records alone: no photo or file is
-   *  read for it. */
-  async function clearCarried(
+  /** The items, deletions, files and settings in `store` that `file` carries,
+   *  by content. Judged by the records alone: no photo or file is read for
+   *  it. */
+  async function carriedBy(
     store: DraftFileStore,
     file: TourManifest,
-  ): Promise<void> {
+  ): Promise<string[]> {
     const hosted = hostedObjects(file);
     const assets = new Set(file.assets.map((a) => a.id));
     const keys = await store.keys();
+    const carried: string[] = [];
     const left = new Set<string>();
     const carries = async (id: string): Promise<boolean> => {
       if (keys.includes(fileKey(id))) return assets.has(id);
@@ -1093,7 +1101,7 @@ export function wireCreatorDraft(deps: {
     };
     for (const id of new Set(keys.flatMap((key) => draftRecordOf(key) ?? []))) {
       if (WHOLE_RECORDS.includes(id) || keys.includes(visitKey(id))) continue;
-      if (await carries(id)) await removeDraftEntry(store, id);
+      if (await carries(id)) carried.push(id);
       else left.add(id);
     }
     let whole = true;
@@ -1104,12 +1112,12 @@ export function wireCreatorDraft(deps: {
         whole = false;
       },
     );
-    if (record === undefined || !whole) return;
+    if (record === undefined || !whole) return carried;
     // The setting is never the phone's (`present`).
     const own = { ...record, needsNoGps: file.needsNoGps === true };
-    if (carriesSettings(own, file, (id) => left.has(id))) {
-      await removeDraftEntry(store, SETTINGS_REJECTED);
-    }
+    return carriesSettings(own, file, (id) => left.has(id))
+      ? [...carried, SETTINGS_REJECTED]
+      : carried;
   }
 
   async function follow(tourUrl: string): Promise<boolean> {
@@ -1141,7 +1149,6 @@ export function wireCreatorDraft(deps: {
     // Synchronously: every write issued from here on lands in the new one.
     draftStore = to;
     draftTourUrl = tourUrl;
-    movedFrom = { store: from, tourUrl: fromUrl };
     const open = held;
     // Now, while the field is this tour's: by the end of the copy it may be
     // another one's.
@@ -1541,6 +1548,8 @@ export function wireCreatorDraft(deps: {
       // A file the opened tour lists is in its zip.
       const listed = new Set(tour.assets.map((a) => a.id));
       const { stored, storedSettings } = await inFolder(tourUrl, async () => {
+        // What a save has that led to this file is in it, or was changed since.
+        await dropSaved(store, tour.saves).catch(() => undefined);
         // First: one that does not read offers nothing, so both records
         // stay in `unread` and no write replaces them unseen.
         const draft = await readDraft(store);
@@ -1666,7 +1675,7 @@ export function wireCreatorDraft(deps: {
         work.every((part) => part.length === 0)
       ) {
         // The opened tour carries all of it. It stays all the same: another
-        // file of the tour may not, and only a save clears.
+        // file of the tour may not.
         return false;
       }
       // New placements, and changes of objects the hosted zip carries.
@@ -1824,7 +1833,6 @@ export function wireCreatorDraft(deps: {
       filesHere.clear();
       draftStore = undefined;
       draftTourUrl = null;
-      movedFrom = null;
       settingsUnsaved = false;
     },
     saveMeta: () =>

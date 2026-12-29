@@ -609,7 +609,8 @@ function commandsKeepTheTour(
     // is the opened tour. Compared without those; every asset the tour
     // itself names counts.
     const parse = moved ? freeByName : parseTourManifest;
-    const read = (json: Record<string, unknown>) =>
+    // Each save has an id of its own (`TourManifest.saves`).
+    const read = ({ saves: _saves, ...json }: Record<string, unknown>) =>
       withReferencedAssets(parse(json));
     expect(read(after)).toEqual(read(before));
     // The comparison above filters both sides, so it alone would pass a

@@ -6,7 +6,7 @@
     "src/creator-draft-claims.property.test.ts",
     "src/creator-draft-claims.test.ts",
     "src/creator-draft-follow.test.ts",
-    "src/draft-saving-clears.test.ts",
+    "src/draft-saves.test.ts",
     "src/fused-pose-wiring.test.ts",
     "src/ar-entry.test.ts",
     "src/creator-previews.test.ts",
@@ -145,11 +145,11 @@
       "to": "        false &&\n"
     },
     {
-      "name": "a save clears settings that its file shows only in part",
+      "name": "a save marks settings that its file shows only in part",
       "region": "draft",
       "file": "src/creator-draft.ts",
-      "from": "    if (record === undefined || !whole) return;\n",
-      "to": "    if (record === undefined) return;\n"
+      "from": "    if (record === undefined || !whole) return carried;\n",
+      "to": "    if (record === undefined) return carried;\n"
     },
     {
       "name": "move does not wait for the open's own work",

@@ -40,8 +40,8 @@ Split out of `creator-setup.ts`.
 - `onDelivered?(rebuilt)` - a save delivered
   `rebuilt` (its blob, the tour in it and its file name) for the tour still open; not called
   for a save that did not deliver or that settled after the tour closed.
-  `creator-setup.ts` clears what the file carries from the draft
-  (`creator-draft.ts` `saved`) and takes the rest to the file's key
+  `creator-setup.ts` marks what the file carries in the draft
+  (`creator-draft.ts` `saved`) and takes the draft to the file's key
   (`follow`).
 
 ## Invariants & assumptions

@@ -83,7 +83,17 @@ export function tourIdFileKey(tourId: string): string {
 /** A new tour id: 128 random bits as 32 hex digits - within the manifest's
  *  id rule, and as unlikely to repeat as a content key. */
 export function newTourId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return randomHex(16);
+}
+
+/** A new save's id (`TourManifest.saves`): 48 random bits as 12 hex digits. It
+ *  must differ only from the other saves of one tour. */
+export function newSaveId(): string {
+  return randomHex(6);
+}
+
+function randomHex(byteCount: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(byteCount));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 

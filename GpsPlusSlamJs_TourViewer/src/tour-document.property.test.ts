@@ -721,6 +721,9 @@ describe("tour document (properties)", () => {
       new File([zip], "t.zip", { type: "application/zip" }),
     );
     const noSave = opArb.filter((op) => op.kind !== "save");
+    /** A written tour without the id its own save added. */
+    const beforeSave = ({ saves = [], ...written }: TourManifest) =>
+      saves.length === 1 ? written : { ...written, saves: saves.slice(0, -1) };
     await fc.assert(
       fc.asyncProperty(
         fc.array(noSave, { maxLength: 12 }),
@@ -743,7 +746,9 @@ describe("tour document (properties)", () => {
             keepScan: false,
             previous: null,
           });
-          expect(difference(one!.written, manifestToWrite(state)!)).toBeNull();
+          expect(
+            difference(beforeSave(one!.written), manifestToWrite(state)!),
+          ).toBeNull();
           expect("captureSpots" in one!.written).toBe(false);
           // Changed expectation: walk-1 was dropped with the captures at
           // the open. The field is gone from the format, so the earlier
@@ -771,7 +776,9 @@ describe("tour document (properties)", () => {
             keepScan: false,
             previous: { blob: one!.blob },
           });
-          expect(difference(two!.written, manifestToWrite(state)!)).toBeNull();
+          expect(
+            difference(beforeSave(two!.written), manifestToWrite(state)!),
+          ).toBeNull();
           expect("captureSpots" in two!.written).toBe(false);
         },
       ),

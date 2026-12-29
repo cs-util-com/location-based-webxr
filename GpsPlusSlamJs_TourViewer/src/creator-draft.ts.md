@@ -19,7 +19,9 @@ Split out of `creator-setup.ts` unchanged.
     visit is recorded into it, and `notLive` keeps this page's visits out
     of any sweep.
 - `CreatorDraft`:
-  - **An open clears nothing.** `present` compares with
+  - **An open clears what a save has that led to its file** (`dropSaved`,
+    `draft-saves.ts`), before the draft is read, and nothing else. `present`
+    then compares with
     the tour AS OPENED, which the document keeps (`opened()`; a Finish
     later advances the document's written tour to what this page wrote) - no
     copy of its own.
@@ -28,31 +30,28 @@ Split out of `creator-setup.ts` unchanged.
     change made elsewhere since is not told apart; the creator can discard
     the offer. What the file carries is not offered and stays, because
     another file of the tour may lack it.
-  - `saved(written)` - **a save that handed its file over clears what the
+  - `saved(written)` - **a save that handed its file over marks what the
     file carries**: the Finish's own save and the button's
-    (`creator-setup.ts`, `onDelivered`). A cancelled or failed one clears
+    (`creator-setup.ts`, `onDelivered`). A cancelled or failed one marks
     nothing.
     - By content, against the file as a reader parses it (`manifestAsRead`):
       an item it holds as it is (`hostedObjects`), a deletion whose item it
       lacks, a file it lists, the settings it carries whole
       (`carriesSettings`), a code whose text it holds (`codes.inFile`). What
-      was changed after the file was built differs, and stays.
+      was changed after the file was built differs, and is not marked.
     - Judged by the records alone: no photo or file is read for it, so a
-      photo's record whose picture found no room goes too.
-    - An AR visit is in no file. It stays, and holds nothing else back.
-    - One task of the folder's queue. After a move it runs in the folder the
-      draft came from as well (`movedFrom`), so the opened file opened again
-      does not offer what a later save carries.
-    - What fails stays for the next save. Nothing is said: the work is in the
-      file.
-    - The meta rejects nothing for it: a tab closed in between leaves records
-      that the saved file carries, and these are not offered over it.
-    - Known limit: a save over an OLDER file of the tour clears by the same
-      rule. A deletion of an item that only a newer file has is then gone, and
-      so is a change back to what the older file says.
-    - Known limit: the browser says that it took a download, not that the file
-      arrived. Where it then fails or is deleted, the work is in this page
-      only.
+      photo's record whose picture found no room is marked too.
+    - An AR visit is in no file. It is never marked, and stays.
+    - One task of the folder's queue. The codes share one record, so each has
+      a mark of its own, and a later write of the record keeps it on a code
+      that stands as it did.
+    - What fails stays unmarked: offered over a file that changed it.
+    - Known limit: the settings are one record. Changed again after a Finish,
+      it is unmarked as a whole, and what the Finish had of it is offered over
+      a file that another device changed there.
+    - Known limit: a save over an OLDER file of the tour marks by the same
+      rule. A deletion of an item that only a newer file has is then gone once
+      that save's file is opened.
   - `writeObject(object, blob?)` - the awaited record write: the tour
     document's listener writes every change through it (`creator-setup.ts`
     hands `draftObjectWrites(draft)` to `ctx.tourDocument.follow`).
@@ -61,8 +60,8 @@ Split out of `creator-setup.ts` unchanged.
     - One that found no room is said (false). A file the draft lacks and this
       page has (`filesHere`: brought in or restored) is written before the
       next record that names it, in that record's task; also one that a save
-      carried, since the item it is then used for is in no file, and the file
-      may leave the tour elsewhere. While it finds no room and
+      has (`holdsUnsavedFile`), since the item it is then used for is in no
+      file, and the file may leave the tour elsewhere. While it finds no room and
       the last written file lacks it too, the record is not written, and that
       write reads as not landed.
     - A tour that closes meanwhile: null, and what was written is removed in
@@ -142,10 +141,10 @@ Split out of `creator-setup.ts` unchanged.
       tour closed after the switch: the copy is in the saved tour's folder.
       False when a listed file could not be read, a write did not land, or
       another tour opened or the draft went elsewhere before the switch.
-    - The old namespace keeps what it holds, which is what the delivered file
-      does not carry (`saved` runs first), until a later save of this visit
-      carries it. Cost: until then a photo's or a file's bytes made while the
-      Finish ran are stored twice; the browser's storage quota bounds it.
+    - The old namespace keeps what it holds: every file of its key is from
+      before the first save, and is offered all of it. Known limit: what is made
+      after the move is offered by the saved files alone. Cost: a photo's or a
+      file's bytes are stored twice; the browser's storage quota bounds it.
     - `creator-setup.ts` calls it from the hand-off's `onDelivered` with
       `tourFileKeyOfFile` of the delivered file, for a file-opened tour
       only, and on a false or failed move (still the same tour) says no
@@ -447,9 +446,10 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   brought it back deleted. Record first, then the
   tombstone, as an undo of a delete writes them: a crash between the two
   leaves the object deleted, never half restored.
-- **Only a save that handed its file over and "Delete it" clear a draft**
-  (`saved`, above). A creator who goes on at the computer with the saved file
-  otherwise meets the phone's older work as a change over it.
+- **Only an open of a file that came after a save, and "Delete it", clear a
+  draft** (`saved` and `present`, above). A creator who goes on at the computer
+  with the saved file otherwise meets the phone's older work as a change over
+  it; one who opens the tour as it was still finds that work.
 
 ## The settings record (tour editor plan §19 #1)
 
@@ -501,9 +501,10 @@ phone offers and restores the WHOLE record, by the desktop's rule
 - **No pose rides along**: no edit lands while the stored record is
   undecided, so every record this page writes is the document's own,
   whole.
-- **Removed** by a save whose file carries all of it (`carriesSettings`; not
+- **Marked** by a save whose file carries all of it (`carriesSettings`; not
   while a station in it did not read against that file, nor while its cover is
-  a photo that only the draft has), and by
+  a photo that only the draft has), and **removed** by an open of a file that
+  names the save, and by
   "Delete it", whose rejection names the record whether or not a file is
   there, unless this open never read it (`SETTINGS_REJECTED`, in the same
   meta write as the objects' ids; the
@@ -559,15 +560,15 @@ photo's bytes (`creator-document.ts.md`).
   opens. A restored draft brings its visits back into the log; a dismissed
   one does not. A visit's id is a stored id, so a discard sweeps it with
   the objects; this page's own visit ids are never swept (`notLive`).
-- **No save clears a visit**: no zip carries one, so it is offered ("N AR
+- **No save has a visit**: no zip carries one, so it is offered ("N AR
   visits for the summary map") at every open of the tour until the author
   discards it. A re-scan of a hosted code leaves nothing else, and it is the
-  summary's only evidence for that code. What a save carries beside it goes
+  summary's only evidence for that code. What a save has beside it goes
   all the same.
 
 ## Tests
 
-`draft-saving-clears.test.ts` (what a save clears and an open leaves, on both
+`draft-saves.test.ts` (what a save marks and which open clears it, on both
 pages, and a tour that goes from one device to the other),
 `draft-tour-files.test.ts` (items and their files: an older file opened, a
 lost poster, a full disk, a tour closed during the write) and

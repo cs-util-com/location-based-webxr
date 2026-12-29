@@ -10,11 +10,11 @@
  * Each such case needs its own kinds of steps in its own order, so the class
  * is searched here instead of listed.
  *
- * What is held, at every moment after a step has reached the disk: over the
- * file the creator has last - the opened one, then each one saved - a Restore
- * gives the tour the page showed last. For a tab closed inside the
- * writes of a landed save: with the file from before it, until the saved one
- * is handed over, exactly that tour too. On the phone every file the
+ * What is held, at every moment after a step has reached the disk: whichever
+ * file the creator opens next - the one opened before, or any one saved since -
+ * a Restore gives the tour the page showed last. For a tab closed inside the
+ * writes of a landed save: with the file opened before (the saved one is
+ * handed over later) exactly that tour too. On the phone every file the
  * creator brought in is there as well, used by an item or not.
  *
  * `DRAFT_SAVE_RUNS` raises the runs for a sweep, `DRAFT_SAVE_SEED` moves the
@@ -687,6 +687,7 @@ async function firstLoss(
     }
     return null;
   };
+  let first = true;
   /** The tour at the running save's start and after each step since. */
   let states: (TourManifest | null)[] = [];
   let saves = 0;
@@ -774,7 +775,7 @@ async function firstLoss(
       return { when: "in the saved file", gone: lacks, instead: [] };
     }
     if (!kind.inPlace) {
-      for (const [i, disk] of disks.slice(0, handedAt).entries()) {
+      for (const [i, disk] of disks.entries()) {
         const found = await lost(
           `after ${String(i)} write(s) of the landed save`,
           disk,
@@ -795,8 +796,12 @@ async function firstLoss(
         return { when, gone: [], instead };
       }
     }
-    // What this file carries has left the draft: the ones before it are older.
-    files = [[`the file of save ${String((saves += 1))}`, file]];
+    // Every download stays with the creator. The one that gave the tour its id
+    // moved the draft to another key: the opened file keeps what it had there,
+    // and follows no longer.
+    if (kind.inPlace || (first && !start.named)) files = [];
+    first = false;
+    files = [...files, [`the file of save ${String((saves += 1))}`, file]];
     return (
       (await lost("right after the save", browser.spaces)) ??
       (await take(later, "after it"))

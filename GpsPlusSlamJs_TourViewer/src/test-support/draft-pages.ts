@@ -449,7 +449,7 @@ export interface DesktopPage extends DraftPage {
    *  says to its session. */
   save(options?: { readonly inPlace?: boolean }): Promise<SavedFile>;
   /** `saved` was downloaded, or written over the opened file: what it carries
-   *  leaves the draft, which moves to its key. The page tells its draft the
+   *  is marked in the draft, which moves to its key. The page tells its draft the
    *  same of both. */
   downloaded(saved: SavedFile): Promise<void>;
   writtenOver(saved: SavedFile): Promise<void>;

@@ -2628,7 +2628,7 @@ test("a draft is offered again after Not now, holds AR back until it is answered
   await expect(page.getByTestId("draft-offer")).toBeHidden();
 });
 
-test("a crash does not lose the walk: what was placed after a Finish is offered again, and what the Finish saved is not @pr", async ({
+test("a crash does not lose the walk: a draft accumulates ACROSS finishes, and both batches land in the zip @pr", async ({
   page,
 }) => {
   // THE promise of crash-safe authoring, end to end through the composed page
@@ -2636,16 +2636,18 @@ test("a crash does not lose the walk: what was placed after a Finish is offered 
   // the reload here IS that. What was placed since the last Finish ("Batch
   // two") is offered, never applied unasked, and lands in the zip.
   //
-  // What the Finish saved ("Batch one") is in the file the creator got, and
-  // leaves the draft: kept, it would come up as a change over whatever another
-  // device makes of that file. So the hosted tour, opened again before that
-  // file is uploaded, gets the later batch alone.
-  const labelsOf = async (/** @type {number} */ index) => {
-    const { entries } = await readDownloadedZip(page, index);
-    return worldManifest(entries["tour.json"]).objects.flatMap((o) =>
-      o.kind === "shortText" ? [o.caption] : [],
-    );
-  };
+  // Finishing is not terminal. It merges the placed objects into the
+  // in-memory manifest, empties the list, and leaves that batch alive only
+  // inside the save handle's newest bytes (`ctx.saves`) - a Blob that dies
+  // with the page. So a draft
+  // reset by each finish would hold only what came AFTER the last download,
+  // while the finish itself rebuilds from the HOSTED zip, which never had
+  // the earlier batch. The creator would end up with two downloads, each
+  // missing the other's content, and nothing on screen saying so.
+  //
+  // The sequence below is the ordinary continuation of the flow: finish,
+  // download, keep working (the upload to the host is a separate manual
+  // step that has not happened yet), then crash.
   await page.goto("/?nocache=1");
   await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
   await page.getByTestId("open-button").click();
@@ -2668,7 +2670,6 @@ test("a crash does not lose the walk: what was placed after a Finish is offered 
     timeout: 30000,
   });
   await expect(page.getByTestId("finish-status")).toContainText(/saved as/i);
-  expect(await labelsOf(0)).toContain("Batch one");
 
   // Batch two, without ever uploading batch one to the host.
   await measureTheCode(page);
@@ -2689,7 +2690,8 @@ test("a crash does not lose the walk: what was placed after a Finish is offered 
     },
   );
   await expect(page.getByTestId("draft-offer")).toBeVisible({ timeout: 15000 });
-  await expect(page.getByTestId("draft-offer-text")).toContainText("1 thing");
+  // BOTH batches are still on offer - the hosted zip has neither.
+  await expect(page.getByTestId("draft-offer-text")).toContainText("2 things");
   await page.getByTestId("draft-restore").click();
   await expect(page.getByTestId("draft-offer")).toBeHidden();
 
@@ -2705,10 +2707,15 @@ test("a crash does not lose the walk: what was placed after a Finish is offered 
   // Index 0, not 1: the reload reset the page, and with it the fake's
   // record of downloads. The draft survived it because OPFS is not page
   // state - which is the whole point.
-  const labels = await labelsOf(0);
-  expect(labels).not.toContain("Batch one");
-  // ...and it is not doubled: the finish appends by id.
-  expect(labels.filter((l) => l === "Batch two")).toHaveLength(1);
+  const rebuilt = await readDownloadedZip(page, 0);
+  const manifest = worldManifest(rebuilt.entries["tour.json"]);
+  const labels = manifest.objects.flatMap((o) =>
+    o.kind === "shortText" ? [o.caption] : [],
+  );
+  expect(labels).toContain("Batch one");
+  expect(labels).toContain("Batch two");
+  // ...and neither is duplicated: the finish appends by id.
+  expect(labels.filter((l) => l === "Batch one")).toHaveLength(1);
 });
 
 test("a measurement alone survives a crash - the draft is not deleted for having no pins", async ({

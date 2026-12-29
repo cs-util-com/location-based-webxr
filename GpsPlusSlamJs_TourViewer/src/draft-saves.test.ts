@@ -1,19 +1,26 @@
 /**
- * The one rule both pages keep about a draft: a save that arrived clears what
- * its file carries, and opening a file clears nothing.
+ * The one rule both pages keep about a draft: a save marks what its file
+ * carries with its id, and what is marked goes once a file is opened that names
+ * the save (`TourManifest.saves`). Any other file is offered it.
  *
  * Why this suite matters: a creator goes back and forth between the phone and
- * the computer with one tour. Work that stayed in the draft after its save
- * comes up again as "1 change" over the file the other device wrote since, and
- * a Restore then takes that device's work back. And work that an open threw
- * away is gone, whatever the creator opens next.
+ * the computer with one tour. Saved work that is offered over the file the other
+ * device wrote since takes that device's work back with a Restore. And saved
+ * work that left the draft with its save is gone when the creator opens the
+ * file from before it: the download never arrived, or was not uploaded yet.
  */
 import type { TourManifest } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { describe, expect, it } from "vitest";
 
-import { writeDraftVisit } from "./draft-persistence.js";
+import {
+  writeDraftDeletion,
+  writeDraftObject,
+  writeDraftVisit,
+} from "./draft-persistence.js";
+import { dropSaved, markDraftEntry } from "./draft-saves.js";
 import {
   CAST,
+  type DesktopPage,
   type DraftPage,
   flush,
   itemFromFile,
@@ -22,10 +29,13 @@ import {
   openedTour,
   openPhone,
   PAGES,
+  pin,
+  type PhonePage,
   type SavedFile,
   tourFile,
 } from "./test-support/draft-pages.js";
 import {
+  memoryDraftStore,
   memoryDraftStores,
   type MemoryDraftStores,
 } from "./test-support/memory-draft-stores.js";
@@ -51,6 +61,15 @@ const textOf = (page: DraftPage, id: string): string | undefined => {
   )?.object;
   return object?.kind === "shortText" ? object.caption : undefined;
 };
+
+/** The tour as `page` shows it: its items by text, its stations and details. */
+const shown = (page: DraftPage) => ({
+  items: documentObjects(page.state())
+    .map(({ object }) => [object.id, textOf(page, object.id) ?? object.kind])
+    .sort(),
+  stations: page.shape().stations,
+  extras: page.extras(),
+});
 
 const details = (title?: string, cover?: string) =>
   act.detailsChanged({
@@ -82,54 +101,141 @@ describe.each(SAVING_KINDS)("%s: a save that arrived", (_name, kind) => {
     await page.act(details("Our walk", CAST.id));
   }
 
-  // Why: whatever stays is offered over a file that was changed elsewhere.
-  // Without an id in the file the save gives it one, and with it a new key.
+  // Why: whatever stays is offered over a file that was changed elsewhere, and
+  // whatever goes too early is gone when the download never arrived. Without an
+  // id in the file the save gives it one, and with it a new key.
   it.each([
     ["with an id", true],
     ["without an id yet", false],
-  ])("leaves nothing in the draft of a tour %s", async (_what, named) => {
+  ])(
+    "is offered whole over the file from before it, and leaves nothing once its own is opened: a tour %s",
+    async (_what, named) => {
+      const browser = memoryDraftStores();
+      const first = await opened(named);
+      const { page, save } = await kind.open(browser, first);
+      await work(page);
+      const was = shown(page);
+      const saved = await save();
+      await flush(browser);
+      page.close();
+      const { page: old } = await kind.open(browser, first);
+      await old.restore();
+      expect(shown(old)).toEqual(was);
+      // Not saved again: the draft holds what the save has, and no more.
+      old.close();
+      const { page: next } = await kind.open(browser, saved);
+      expect(next.offer()).toBe("");
+      expect(shown(next)).toEqual(was);
+    },
+  );
+
+  it("leaves no record once its own file is opened", async () => {
     const browser = memoryDraftStores();
-    const first = await opened(named);
+    const { page, save } = await kind.open(browser, await opened());
+    await work(page);
+    const saved = await save();
+    page.close();
+    const { page: next } = await kind.open(browser, saved);
+    await flush(browser);
+    expect(next.offer()).toBe("");
+    expect(records(browser)).toEqual([]);
+  });
+
+  // Why: the tab dies often in AR, and a finished file waits for its upload.
+  // The creator then opens the tour as it was: offered the later part alone, the
+  // next Finish made a file without the first part.
+  it("offers both what it wrote and what came after it, over the file from before it", async () => {
+    const browser = memoryDraftStores();
+    const first = await opened();
     const { page, save } = await kind.open(browser, first);
     await work(page);
     const saved = await save();
-    await flush(browser);
-    expect(records(browser)).toEqual([]);
+    await page.place(2);
+    await page.add("audio");
+    const was = shown(page);
     page.close();
-    for (const file of [saved, first]) {
-      const { page: next } = await kind.open(browser, file);
-      expect(next.offer()).toBe("");
-      next.close();
-    }
+    const copy = new Map(page.space());
+    const { page: next } = await kind.open(browser, saved);
+    // The later part alone.
+    expect(next.offer()).toMatch(/: 2 (things you placed|changes)\. /);
+    next.close();
+    for (const [key, data] of copy) next.space().set(key, data);
+    const { page: old } = await kind.open(browser, first);
+    await old.restore();
+    expect(shown(old)).toEqual(was);
   });
 
   // Why: a second save of one visit writes over what the first one wrote. A
-  // draft measured against the first one would keep the new name for good.
+  // draft that only the first one marked would offer the old name for good.
   it("leaves nothing after a second save of the same visit", async () => {
     const browser = memoryDraftStores();
     const { page, save } = await kind.open(browser, await opened());
     await page.act(details("One"));
+    await page.edit("a", "The well");
     await save();
     await page.act(details("Two"));
-    await save();
+    const saved = await save();
+    page.close();
+    const { page: next } = await kind.open(browser, saved);
     await flush(browser);
+    expect(next.offer()).toBe("");
     expect(records(browser)).toEqual([]);
   });
 
-  // Why: the first save gave the tour its id, and what was made meanwhile went
-  // to the new key and stayed under the old one. The next save has it.
-  it("leaves nothing under the key the tour had before its first save, after the next one", async () => {
+  // Why: the first file went to the other device, which goes on from it. What
+  // it has is not newer for having been saved here once more.
+  it("offers nothing that its first file had, over that one changed elsewhere", async () => {
     const browser = memoryDraftStores();
-    const first = await opened(false);
-    const { page, save } = await kind.open(browser, first);
+    const { page, save } = await kind.open(browser, await opened());
+    await page.act(details("One"));
     await page.edit("a", "The well");
-    const saving = save();
-    await page.act(
-      act.edited({ object: textEdit(page, "b", "The gate"), what: "" }),
-    );
-    await saving;
+    const saved = await save();
+    await page.edit("b", "The gate");
     await save();
+    page.close();
+    const other = await openDesktop(memoryDraftStores(), { saved });
+    await other.act(details("The other one"));
+    await other.edit("a", "The old well");
+    const { page: next } = await kind.open(browser, await other.save());
+    expect(next.offer()).toContain("1 change.");
+    await next.restore();
+    expect([textOf(next, "a"), textOf(next, "b")]).toEqual([
+      "The old well",
+      "The gate",
+    ]);
+  });
+
+  // Why: a step back to what the save wrote is no change of its file. The
+  // file from before it still lacks the name.
+  it("keeps a name that was changed after it and set back", async () => {
+    const browser = memoryDraftStores();
+    const first = await opened();
+    const { page, save } = await kind.open(browser, first);
+    await page.act(details("One"));
+    await save();
+    await page.act(details("Two"));
+    await page.act(details("One"));
+    page.close();
+    const { page: old } = await kind.open(browser, first);
+    expect(old.offer()).toContain("details (name)");
+  });
+
+  // Why: work restored from an old save is new work of this visit. Under the
+  // old save's mark it would come up again over the file that has it.
+  it("marks what was restored from a save whose file never arrived", async () => {
+    const browser = memoryDraftStores();
+    const first = await opened();
+    const lost = await kind.open(browser, first);
+    await work(lost.page);
+    await lost.save();
+    lost.page.close();
+    const { page, save } = await kind.open(browser, first);
+    await page.restore();
+    const saved = await save();
+    page.close();
+    const { page: next } = await kind.open(browser, saved);
     await flush(browser);
+    expect(next.offer()).toBe("");
     expect(records(browser)).toEqual([]);
   });
 
@@ -199,6 +305,17 @@ describe.each(SAVING_KINDS)("%s: a save that arrived", (_name, kind) => {
   });
 });
 
+/** A file of the tour, saved over by hand: a Finish, or the desktop's save over
+ *  its file. */
+async function savedBy(page: DraftPage): Promise<SavedFile> {
+  if (isPhone(page)) return page.finish();
+  const desktop = page as DesktopPage;
+  const saved = await desktop.save({ inPlace: true });
+  await desktop.writtenOver(saved);
+  return saved;
+}
+const isPhone = (page: DraftPage): page is PhonePage => "finish" in page;
+
 /** Item `id` as `page` has it, with another text. */
 function textEdit(page: DraftPage, id: string, caption: string) {
   const { object } = documentObjects(page.state()).find(
@@ -237,6 +354,22 @@ describe("a tour that goes from one device to the other", () => {
       expect(textOf(next, id)).toBe("The old well");
     },
   );
+
+  // Why: the station's code is measured on the phone alone, in a record that
+  // all codes share. One measured after the Finish wrote the first one again.
+  it("offers no code that was finished, after another one was measured", async () => {
+    const phone = memoryDraftStores();
+    const first = await openPhone(phone, { saved: await opened() });
+    await first.moveStation("st-a", MOVED);
+    const finished = await first.finish();
+    await first.moveStation("st-b", { ...MOVED, lat: MOVED.lat + 0.001 });
+    first.close();
+    expect(first.space().get("codes")).toContain("code-st-a");
+    const next = await openPhone(phone, { saved: finished });
+    expect(next.offer()).toContain("the code's measured position");
+    expect(next.space().get("codes")).toContain("code-st-b");
+    expect(next.space().get("codes")).not.toContain("code-st-a");
+  });
 
   it("offers nothing on the computer after its download was changed on the phone", async () => {
     const browser = memoryDraftStores();
@@ -285,6 +418,22 @@ describe.each(PAGES)(
     it("keeps a deletion", async () => {
       const offer = await overTheOlder((page, id) => page.remove(id));
       expect(offer).toContain("1 deletion");
+    });
+
+    // Why: a save over the older file writes a tour without the item too, and
+    // so its file carries the deletion, which the newer one does not.
+    it("keeps a deletion, also when the older file was saved then", async () => {
+      const { browser, older, newer, id } = await twoFiles();
+      const page = await open(browser, { saved: newer });
+      await page.remove(id);
+      page.close();
+      const between = await open(browser, { saved: older });
+      await between.edit("b", "The well");
+      await savedBy(between);
+      between.close();
+      expect((await open(browser, { saved: newer })).offer()).toContain(
+        "1 deletion",
+      );
     });
 
     // Why: the older file has no such photo, so the cover could not be shown
@@ -362,16 +511,78 @@ it("the desktop's save over an older file leaves a cover that the file has no ph
   expect(next.offer()).toContain("cover");
 });
 
+describe("dropSaved", () => {
+  const saves = ["s1", "s2"];
+
+  /** A draft whose deletion of `a` and change of `b` the save "s2" has. */
+  async function marked() {
+    const store = memoryDraftStore();
+    await writeDraftDeletion(store, "a");
+    await writeDraftObject(store, { ...pin("b"), station: "st-b" });
+    for (const id of ["a", "b"]) await markDraftEntry(store, id, saves);
+    return store;
+  }
+
+  it("takes what a named save has, and leaves it for a file that names none of them", async () => {
+    const store = await marked();
+    await dropSaved(store, ["s1", "s3"]);
+    await dropSaved(store, undefined);
+    expect([...store.files.keys()]).toEqual(["deleted:a", "object:b"]);
+    await dropSaved(store, ["s2"]);
+    expect(store.files.size).toBe(0);
+  });
+
+  // Why: the mark is the record's own field. A write that kept it would hand
+  // the new version to the old save, and the next open would throw it away.
+  it("leaves an item that was changed after its save", async () => {
+    const store = await marked();
+    await writeDraftObject(store, { ...pin("b", "new"), station: "st-b" });
+    await dropSaved(store, saves);
+    expect([...store.files.keys()]).toEqual(["object:b"]);
+  });
+
+  // Why: a save of an older branch may have the same text. The mark then names
+  // a save this file came after, and must not move to one it did not.
+  it("keeps the mark of a save that led to this one", async () => {
+    const store = await marked();
+    await markDraftEntry(store, "b", [...saves, "s3"]);
+    await dropSaved(store, ["s2"]);
+    expect([...store.files.keys()]).not.toContain("object:b");
+  });
+
+  // Why: a record the disk fails to read may hold work; the draft's own read
+  // says so, and an open that removed it first would have nothing to say.
+  it("leaves a record that cannot be read, and takes the others", async () => {
+    const browser = memoryDraftStores();
+    const store = await browser.open("k");
+    for (const [key, data] of (await marked()).files) {
+      await store.put(key, data);
+    }
+    browser.failReadsOf = /^object:b$/;
+    await dropSaved(store, saves);
+    expect([...browser.spaces.get("k")!.keys()]).toEqual(["object:b"]);
+  });
+});
+
 describe("the phone", () => {
-  // Why: no file arrived, so the draft is all there is.
-  it("clears nothing when the save was dismissed, and all of it with the button's save", async () => {
+  // Why: a file that never arrived says nothing about what another device
+  // changed. The button's save hands the same file over after all.
+  it.each([
+    ["marks nothing when the save was dismissed", false, /1 change/],
+    ["marks all of it with the button's save", true, /^$/],
+  ])("%s", async (_what, again, offers) => {
     const browser = memoryDraftStores();
     const page = await openPhone(browser, { saved: await opened() });
     await page.edit("a", "The well");
-    await page.finish(() => false);
-    expect(records(browser)).toEqual(["object:a"]);
-    await page.saveAgain();
-    expect(records(browser)).toEqual([]);
+    const finished = await page.finish(() => false);
+    if (again) await page.saveAgain();
+    page.close();
+    const computer = await openDesktop(memoryDraftStores(), {
+      saved: finished,
+    });
+    await computer.edit("a", "The old well");
+    const next = await openPhone(browser, { saved: await computer.save() });
+    expect(next.offer()).toMatch(offers);
   });
 
   // Why: a visit is in no file, so it stays for the summary. It once kept
@@ -390,30 +601,40 @@ describe("the phone", () => {
     });
     await page.edit("a", "The well");
     const saved = await page.finish();
-    expect(records(browser)).toEqual(["visit:page-1"]);
     page.close();
     const next = await openPhone(browser, { saved });
+    expect(records(browser)).toEqual(["visit:page-1"]);
     expect(next.offer()).toContain("1 AR visit");
     expect(next.offer()).not.toContain("change");
   });
 
-  // Why: a tab closed as the first Finish was handed over leaves its code in
-  // the draft, and every write of the codes says again what the draft held.
-  it("says no saved code again with the next one measured", async () => {
+  // Why: the file made of a finished sound is in the tour, until somebody takes
+  // it out there. An item made of it since would then have no sound at all.
+  it("keeps the file of a finished sound that a later item uses", async () => {
     const browser = memoryDraftStores();
     const page = await openPhone(browser, { saved: await opened() });
-    await page.moveStation("st-a", MOVED);
-    const left = new Map(page.space());
-    const saved = await page.finish();
+    const sound = await page.bring("audio");
+    await page.addFrom("audio", sound);
+    const finished = await page.finish();
+    const id = await page.addFrom("audio", sound);
     page.close();
-    for (const [key, data] of left) page.space().set(key, data);
-    const next = await openPhone(browser, { saved });
-    await next.edit("b", "The well");
-    await next.finish();
-    expect(records(browser)).toEqual([]);
-    await next.moveStation("st-b", { ...MOVED, lat: MOVED.lat + 0.001 });
-    expect(next.space().get("codes")).toContain("code-st-b");
-    expect(next.space().get("codes")).not.toContain("code-st-a");
+    const computer = await openDesktop(memoryDraftStores(), {
+      saved: finished,
+    });
+    const first = finished.tour.stations
+      .flatMap((s) => s.children)
+      .find((c) => c.kind === "audio")!;
+    await computer.remove(first.id);
+    // Its undo keeps the file in the first save.
+    const later = await openDesktop(memoryDraftStores(), {
+      saved: await computer.save(),
+    });
+    await later.edit("b", "The bridge");
+    const changed = await later.save();
+    expect(changed.tour.assets.map((a) => a.id)).not.toContain(sound.id);
+    const next = await openPhone(browser, { saved: changed });
+    await next.restore();
+    expect(documentObjects(next.state()).map((o) => o.object.id)).toContain(id);
   });
 
   // Why: the photo is in the tour, whole. The page said at every open that a
@@ -426,9 +647,8 @@ describe("the phone", () => {
     browser.failPutsOf = null;
     const left = new Map(page.space());
     const saved = await page.finish();
-    expect(records(browser)).toEqual([]);
     page.close();
-    // The tab was closed before the draft was cleared.
+    // The tab was closed before the draft was marked.
     for (const [key, data] of left) page.space().set(key, data);
     const next = await openPhone(browser, { saved });
     expect(next.said()).not.toContain(DRAFT_PART_UNREAD);

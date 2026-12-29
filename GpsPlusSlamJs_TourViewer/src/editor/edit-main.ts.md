@@ -580,7 +580,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   writes are bound to its tour (`draft.writes()`: a closed tour's late
   write is dropped); a build
   is told (`built`), and a save that arrived, in place or as a download,
-  clears what it wrote and moves the draft to the written bytes' key
+  marks what it wrote and moves the draft to the written bytes' key
   (`arrival`: `tourFileKeyOfFile`, worked out before the write, then
   `landed`) - all
   through the tour's own `draft.writes()`, taken when the save started, so

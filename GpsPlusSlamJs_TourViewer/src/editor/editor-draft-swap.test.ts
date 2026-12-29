@@ -195,20 +195,24 @@ describe("the draft of a smaller file", () => {
     third.close();
   });
 
-  // Why: the save that wrote the new file is the end of the original; it
-  // must go from the draft then, and "use the original" with it.
-  it("drops both once a save that wrote the new file landed", async () => {
+  // Why: the save that wrote the new file is the end of the original, and
+  // "use the original" goes with it. The bytes go once that file is opened.
+  it("drops both once the save that wrote the new file is opened", async () => {
     const stores = memoryDraftStores();
     const draft = await swapped(stores);
-    const written = { ...tourOf([PIN, ESSAY]), assets: [OPUS] };
+    const written = {
+      ...tourOf([PIN, ESSAY]),
+      assets: [OPUS],
+      saves: ["s1"],
+    };
     draft.writes().built(written);
     draft.writes().landed(written, K1, new Map([[ID, OGGS]]));
     await draft.idle();
-    const keys = [...(stores.spaces.get(SPACE)?.keys() ?? [])];
-    expect(keys.filter((k) => k.startsWith("asset"))).toEqual([]);
     expect(draft.holdsOriginal(ID)).toBe(false);
     draft.close();
     expect(await offeredAfterReload(stores, written)).toEqual([]);
+    const keys = [...(stores.spaces.get(SPACE)?.keys() ?? [])];
+    expect(keys.filter((k) => k.startsWith("asset"))).toEqual([]);
   });
 
   // Why: a save already running when the swap landed wrote the ORIGINAL.
@@ -322,7 +326,7 @@ describe("the draft of a smaller file", () => {
     const later = draftOf(fresh);
     await later.open(K1, tour);
     expect(await later.swapAsset(SMALL, BYTES)).toBe(true);
-    const written = { ...tourOf([PIN]), assets: [SMALL] };
+    const written = { ...tourOf([PIN]), assets: [SMALL], saves: ["s1"] };
     later.writes().built(written);
     later.writes().landed(written, K1, new Map([[ID, BYTES]]));
     await later.idle();

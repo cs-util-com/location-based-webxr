@@ -16,7 +16,7 @@
  * What is compared:
  * - the manifest the save wrote (`tour.json` as serialized), and
  * - the draft's records before the save, as a later open reads them
- *   (`readDraft`), and that the save leaves none: each
+ *   (`readDraft`): each
  *   object's content and each deletion's id - not the meta (the phone's
  *   printed size) nor the codes record, which are the phone's alone. A
  *   tour's level files are compared on their own (a save keeps them byte
@@ -667,9 +667,6 @@ async function outcome(
   const records = row.records ? await page.records() : null;
   const written = await page.save();
   await flush();
-  if (row.records) {
-    expect(await page.records()).toEqual({ objects: [], deleted: [] });
-  }
   return {
     written: withStationsByOrder(written),
     manifest: written,
@@ -957,10 +954,10 @@ describe("a draft of a file-opened tour across saves", () => {
     const next = await phonePage(finished, stores, false, written);
     expect(next.draftKey()).toBe(firstKey);
     expect(next.offer()).not.toBe("");
-    // The first Finish's file has the first edit, the second one's the next:
-    // the opened file has nothing left to offer.
+    // A saved file is not known to be put anywhere, so the opened file's
+    // draft keeps what it held: opened again, it still offers its edits.
     const before = await phonePage(file, stores, false);
-    expect(before.offer()).toBe("");
+    expect(before.offer()).not.toBe("");
   }, 60_000);
 
   it("a desktop draft of a file-opened tour follows its downloads the same way", async () => {

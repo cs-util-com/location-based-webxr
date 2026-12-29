@@ -58,15 +58,15 @@ F13): what restoring one adds, and what the creator is asked. Pure - the OPFS me
 - `manifestAsRead(manifest)` - the manifest as a reader of the written
   file parses it (serialize, then parse: a heading normalised into
   [0, 360)), or the manifest itself when the round trip fails; both pages'
-  drafts measure what a save clears against it.
+  drafts measure what a save marks against it.
 
 ## Invariants & assumptions
 
-- **A save that handed its file over clears what the file carries; opening a
-  file clears nothing.** Each page's draft does the clearing
-  (`creator-draft.ts` `saved`, `editor/editor-draft.ts` `landed`) by the
-  comparisons here. A save that built a file and handed over none clears
-  nothing: its bytes die with the page.
+- **A save that handed its file over marks what the file carries; opening a
+  file that names the save clears it** (`draft-saves.ts`). Each page's draft
+  finds what to mark (`creator-draft.ts` `saved`, `editor/editor-draft.ts`
+  `landed`) by the comparisons here. A save that built a file and handed over
+  none marks nothing: its bytes die with the page.
 - **Nothing the manifest already carries - with the same content - is ever
   restored.** `serializeTourManifest` rejects duplicate ids, so
   re-appending one does not corrupt `tour.json`: it makes every finish

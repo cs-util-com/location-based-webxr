@@ -51,10 +51,10 @@ The on-device draft (second testing session, F13) is `creator-draft.ts`
 since the code book plan's M2 split; its sidecar holds the rules that
 were here. What stays is the Finish's side:
 
-- **A delivered file clears its content from the draft, which follows it**:
-  the hand-off's `onDelivered` clears what the file carries (`draft.saved`),
+- **A delivered file marks its content in the draft, which follows it**:
+  the hand-off's `onDelivered` marks what the file carries (`draft.saved`),
   for every tour. For
-  a tour opened from a FILE it then takes the rest of the draft
+  a tour opened from a FILE it then takes the draft
   to the key the delivered file opens under (`tourFileKeyOfFile`,
   `draft.follow`) - a new key only after the first save of a tour without
   an id; a link's tour keeps its link's key. A move that did not land

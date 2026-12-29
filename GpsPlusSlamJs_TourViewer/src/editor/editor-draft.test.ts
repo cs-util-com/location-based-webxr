@@ -134,6 +134,12 @@ function tour(...objects: TourObject[]): TourManifest {
   return tourOf(objects);
 }
 
+/** `written` as the save "s1" writes it: the file names the save. */
+const savedAs = (written: TourManifest): TourManifest => ({
+  ...written,
+  saves: ["s1"],
+});
+
 /** Until the draft's writes have stopped. */
 function settled(): Promise<void> {
   return settle(() => [memoryDraftOps()]);
@@ -243,23 +249,25 @@ describe("createEditorDraft", () => {
     expect(offer?.objects.map(captionOf)).toEqual(["mine", "mine too"]);
   });
 
-  it("an in-place write that landed clears what it wrote and keeps an edit made while it ran", async () => {
+  it("an open of the file an in-place write landed clears what it wrote and keeps an edit made while it ran", async () => {
     const b = memoryDraftStores();
     const draft = draftIn(b);
     await draft.open(K1, tour(pin("a"), pin("b")));
     void draft.saveObject(pin("a", "saved"));
-    const written = tour(pin("a", "saved"), pin("b"));
+    const written = savedAs(tour(pin("a", "saved"), pin("b")));
     draft.writes().built(written);
     // Made while the save ran: not in the written file.
     void draft.saveObject(pin("b", "during"));
     draft.writes().landed(written, K1);
     await draft.idle();
+    draft.close();
+    await draftIn(b).open(K1, written);
     const files = b.spaces.get(editorDraftKey(K1));
     expect(files?.has(objectKey("a"))).toBe(false);
     expect(files?.has(objectKey("b"))).toBe(true);
   });
 
-  it("the key moves after an in-place write of a tour of notes alone: the later edit is offered under the new key, the old namespace is emptied", async () => {
+  it("the key moves after an in-place write of a tour of notes alone: the later edit is offered under the new key, and the file from before it finds what it lacks", async () => {
     // Why: a hand-built tour's key changes with every save;
     // a draft left under the old key is one no file opens as again.
     const b = memoryDraftStores();
@@ -273,15 +281,15 @@ describe("createEditorDraft", () => {
     void draft.saveObject(pin("a", "after"));
     await draft.idle();
     draft.close();
-    const old = b.spaces.get(editorDraftKey(K1));
-    expect(old?.size ?? 0).toBe(0);
-    expect(old?.has(META_KEY) ?? false).toBe(false);
+    const { offer } = await draftIn(b).open(K1, tour(pin("a"), pin("b")));
+    expect(offer?.objects.map(captionOf)).toEqual(["saved"]);
+    expect(offer?.deleted).toEqual(["b"]);
     const opened = await draftIn(b).open(K2, written);
     expect(opened.offer?.objects.map(captionOf)).toEqual(["after"]);
     expect(opened.offer?.deleted).toEqual([]);
   });
 
-  it("a download whose bytes have another key moves the draft there: the edit after it is offered under the new key, and the original offers nothing", async () => {
+  it("a download whose bytes have another key moves the draft there: the edit after it is offered under the new key, and the original offers what the download has", async () => {
     // Why: the first save of a tour without an id writes one, so the file
     // it makes - downloaded, not written in place - opens under the id's
     // key. The draft must follow it there, or an edit made after the
@@ -299,7 +307,10 @@ describe("createEditorDraft", () => {
     draft.close();
     const opened = await draftIn(b).open(K2, written);
     expect(opened.offer?.objects.map(captionOf)).toEqual(["after"]);
-    expect((await draftIn(b).open(K1, original)).offer).toBeNull();
+    // The download may never have arrived.
+    expect(
+      (await draftIn(b).open(K1, original)).offer?.objects.map(captionOf),
+    ).toEqual(["saved"]);
   });
 
   it("a key move carries an edit made while the save ran, and an offer not yet answered", async () => {
@@ -331,8 +342,7 @@ describe("createEditorDraft", () => {
   });
 
   it("a key move onto a file whose namespace holds an old deletion of the id carries the edit, never the deletion", async () => {
-    // Why: namespaces outlive their sessions (one is emptied only once a
-    // key move landed, and an unanswered draft stays), so the key a save
+    // Why: namespaces outlive their sessions, so the key a save
     // moves to can already hold a tombstone for an id it carries - a copy
     // of the same tour edited there earlier. The carried record must take
     // it away, as every live record does (`writeDraftLiveRecord`), or the
@@ -589,37 +599,6 @@ describe("createEditorDraft", () => {
     first.close();
     const { offer } = await draftIn(b).open(K1, opened);
     expect(offer?.objects.map((o) => o.id)).toEqual(["p", "q"]);
-  });
-
-  // Why: a key move's records were written on the NEW
-  // namespace's queue, which waits for its lock and store, while the OLD
-  // one was emptied on its own queue - so the old records usually went
-  // first, and a tab closed right after "Saved to" (nothing asks: no
-  // change is pending) lost an offered or mid-save record. The old
-  // namespace now goes only after every carried record and the new meta
-  // landed.
-  it("empties the old namespace only once the carried records have landed", async () => {
-    const b = memoryDraftStores();
-    const original = tour(pin("a"), pin("c"));
-    const earlier = draftIn(b);
-    await earlier.open(K1, original);
-    void earlier.saveObject(pin("c", "offered"));
-    await earlier.idle();
-    earlier.close();
-    const draft = draftIn(b);
-    await draft.open(K1, original);
-    void draft.saveObject(pin("a", "saved"));
-    const written = tour(pin("a", "saved"), pin("c"));
-    draft.writes().built(written);
-    b.holdOpenOf.add(editorDraftKey(K2));
-    draft.writes().landed(written, K2);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    // The new namespace has not opened yet: the old still holds the record.
-    expect(b.spaces.get(editorDraftKey(K1))?.has(objectKey("c"))).toBe(true);
-    b.releaseOpens();
-    await draft.idle();
-    expect(b.spaces.get(editorDraftKey(K1))?.has(objectKey("c"))).toBe(false);
-    expect(b.spaces.get(editorDraftKey(K2))?.has(objectKey("c"))).toBe(true);
   });
 
   it("keeps the old namespace when the carried records do not land", async () => {
@@ -1076,21 +1055,24 @@ describe("createEditorDraft, the tour's settings", () => {
     expect((await draftIn(b).open(K1, original)).offer).toBeNull();
   });
 
-  it("an in-place write that landed clears it, and a change after it is pending against the written file", async () => {
+  it("an open of the file an in-place write landed clears it, and a change after it is pending against the written file", async () => {
     const b = memoryDraftStores();
     const draft = draftIn(b);
     await draft.open(K1, tour(pin("a")));
     void draft.saveSettings({ needsNoGps: true });
-    const written = flagged(pin("a"));
+    const written = savedAs(flagged(pin("a")));
     draft.writes().built(written);
     draft.writes().landed(written, K1);
     await draft.idle();
+    draft.close();
+    const again = draftIn(b);
+    expect((await again.open(K1, written)).offer).toBeNull();
     expect(b.spaces.get(editorDraftKey(K1))?.has(SETTINGS)).toBe(false);
     // Off again after the landed save: pending against the file on disk
     // NOW (flagged), not against the file first opened.
-    void draft.saveSettings({ needsNoGps: false });
-    await draft.idle();
-    draft.close();
+    void again.saveSettings({ needsNoGps: false });
+    await again.idle();
+    again.close();
     expect((await draftIn(b).open(K1, written)).offer?.settings).toEqual({
       needsNoGps: false,
     });
@@ -1109,7 +1091,7 @@ describe("createEditorDraft, the tour's settings", () => {
     expect(b.spaces.get(editorDraftKey(K1))?.has(SETTINGS)).toBe(true);
   });
 
-  it("a key move carries the setting, and empties the old namespace", async () => {
+  it("a key move carries the setting", async () => {
     const b = memoryDraftStores();
     const draft = draftIn(b);
     await draft.open(K1, tour(pin("a")));
@@ -1121,7 +1103,6 @@ describe("createEditorDraft, the tour's settings", () => {
     draft.writes().landed(written, K2);
     await draft.idle();
     draft.close();
-    expect(b.spaces.get(editorDraftKey(K1))?.size ?? 0).toBe(0);
     expect((await draftIn(b).open(K2, written)).offer?.settings).toEqual({
       needsNoGps: true,
     });
@@ -1858,7 +1839,7 @@ describe("createEditorDraft, the stations the page created", () => {
     expect(offer?.settings?.createdStations).toEqual([frame("s-new", 48.5207)]);
   });
 
-  it("a file that carries the created station spends the record", async () => {
+  it("an open of the saved file that carries the created station spends the record", async () => {
     const b = memoryDraftStores();
     const first = draftIn(b);
     const opened = tour(pin("a"), pin("b"));
@@ -1874,9 +1855,12 @@ describe("createEditorDraft, the stations the page created", () => {
         ...opened.stations,
         { ...frame("s-new"), ...stationContent([]) },
       ],
+      saves: ["s1"],
     };
     first.writes().landed(carried, K1);
     await first.idle();
+    first.close();
+    await draftIn(b).open(K1, carried);
     expect(b.spaces.get(editorDraftKey(K1))?.has(SETTINGS)).toBe(false);
   });
 
@@ -2716,21 +2700,27 @@ describe("the files a draft keeps", () => {
     expect(draft.said).toEqual(["storage"]);
   });
 
-  it("drops a file once a save landed with it, and offers none the opened file lists", async () => {
+  it("drops a file once the save that landed with it is opened, and offers none the opened file lists", async () => {
     const b = memoryDraftStores();
     const draft = draftIn(b);
     await draft.open(K1, tour(pin("a")));
     await draft.saveAsset(STATUE, new Blob(["glTF-statue"]));
     await draft.saveObject(MODEL);
-    const written = tourOf([pin("a"), MODEL], { assets: [STATUE] });
+    const written = savedAs(tourOf([pin("a"), MODEL], { assets: [STATUE] }));
     draft.writes().built(written);
     draft.writes().landed(written, K1);
     await draft.idle();
-    expect(b.spaces.get(editorDraftKey(K1))?.has(ASSET)).toBe(false);
     draft.close();
+    // The file from before the save still finds it.
+    const old = draftIn(b);
+    const before = await old.open(K1, tour(pin("a")));
+    expect(before.offer?.files?.map((f) => f.asset)).toEqual([STATUE]);
+    old.close();
     const again = draftIn(b);
     const { offer } = await again.open(K1, written);
+    await again.idle();
     expect(offer?.files ?? []).toEqual([]);
+    expect(b.spaces.get(editorDraftKey(K1))?.has(ASSET)).toBe(false);
   });
 
   it("carries its files when a download moves the key", async () => {

@@ -30,6 +30,7 @@ import {
   TOWN_HALL,
   WRAPPED_PIN,
   captionOf,
+  deleteOfferedDraft,
   editText,
   expectCaption,
   GONE,
@@ -453,7 +454,9 @@ test("an edit after a download is offered by the downloaded file: the tour carri
   // rewrites - so the file a download made opened under another key and an
   // edit made after the download was not offered by it. The first save
   // writes the tour's own id; the file is keyed by it and the draft follows
-  // it there. The original offers nothing of what the download has.
+  // it there, while the original keeps what it offered: "the download arrived"
+  // only means that the browser started it, never that the copy was put in
+  // place.
   await noSavePicker(page);
   const buffer = await editorTour();
   await page.goto("/edit.html");
@@ -472,8 +475,7 @@ test("an edit after a download is offered by the downloaded file: the tour carri
   await copy.close();
   const original = await pageAfterClosed(context);
   await openFile(original, buffer, "editor-fixture.zip");
-  await backedUp(original);
-  await expect(original.locator("#draft-modal")).toBeHidden();
+  await expect(original.locator("#draft-modal")).toContainText("1 change");
 });
 
 test("a download of a tour that carries a walk leaves it out by default, and keeps it only when the switch is ticked", async ({
@@ -511,7 +513,9 @@ test("a download of a tour that carries a walk leaves it out by default, and kee
   await page.close();
   const next = await pageAfterClosed(context);
   await openFile(next, tour, "wrapped.zip");
-  // The lean download has the edit: the second open offers nothing.
+  // The lean download left the edit unsaved, so the second open offers it
+  // back, and an edit made before the answer waits for it: answered first.
+  await deleteOfferedDraft(next);
   await expect(fileItem(next, "keepWalk")).toHaveJSProperty("hidden", false);
   await fileCommand(next, "keepWalk");
   await expect(fileItem(next, "keepWalk")).toHaveAttribute(
@@ -530,13 +534,14 @@ test("a download of a tour that carries a walk leaves it out by default, and kee
   ).toHaveCount(0);
 });
 
-test("a lean download of a recording tour: neither the lean copy nor the original offers what it saved", async ({
+test("a lean download of a recording tour: the original still offers, the lean copy opens without an offer", async ({
   page,
   context,
 }) => {
   // Why: the copy without the walk has another key than the tour it came
   // from. Since the tour carries its own id, the draft follows the download
-  // to it, and what the copy holds has left the draft: neither file offers it.
+  // to it and the copy, which holds the edit, offers nothing - while the
+  // original keeps its draft, since a download clears nothing.
   await noSavePicker(page);
   const original = await wrappedTour({ pin: true });
   await page.goto("/edit.html");
@@ -561,8 +566,7 @@ test("a lean download of a recording tour: neither the lean copy nor the origina
   await leanPage.close();
   const originalPage = await pageAfterClosed(context);
   await openFile(originalPage, original, "wrapped.zip");
-  await backedUp(originalPage);
-  await expect(originalPage.locator("#draft-modal")).toBeHidden();
+  await expect(originalPage.locator("#draft-modal")).toContainText("1 change");
 });
 
 test("a tour of notes alone saved in place and reopened keeps the edit made after the save", async ({

@@ -8,12 +8,12 @@
  * memory reclaim, an accidental back gesture - and today that loses the
  * whole walk.
  *
- * WHEN IT GOES. A save that handed its file over clears what the file
- * carries: from then on the creator has that work in the file, and a copy
- * left here would come up as a change over whatever another device writes
- * next. A save that built a file and handed over none clears nothing: its
- * bytes die with the page. Opening a file clears nothing either, whatever
- * the file carries: the tour has other files, and one of them may lack it.
+ * WHEN IT GOES. Once a file is opened that came after a save which had it: a
+ * save that handed its file over marks what the file carries with its id, and
+ * every file names the saves that led to it (`draft-saves.ts`). A copy left
+ * here would come up as a change over whatever another device wrote since. No
+ * save clears anything by itself: the download may never arrive, and the tour
+ * as it was may be opened before the new file is uploaded.
  *
  * Everything here is pure: the OPFS mechanics live in the framework's
  * store, and this file is the part that can be wrong in ways a reader
@@ -359,7 +359,7 @@ export function restoredText(
  * some fields (a heading into [0, 360)), and a draft's records are parsed
  * ones. The manifest itself when the round trip fails - a record that then
  * does not match stays, and is only offered too often. Both pages' drafts
- * measure what a save clears against it.
+ * measure what a save marks against it.
  */
 export function manifestAsRead(manifest: TourManifest): TourManifest {
   try {

@@ -392,8 +392,9 @@ export function wireCreatorFinish(deps: {
             atMs: Date.now(),
           }),
         );
-        // The draft is not cleared here: the zip is built, and the creator
-        // does not have it yet. Its hand-over clears it (`onDelivered`).
+        // Nothing is marked as saved in the draft here: the zip is built, and
+        // the creator does not have it yet. Its hand-over marks it
+        // (`onDelivered`).
         void deps.draft.saveMeta();
         // The session ends so the creator lands on the page, where the
         // result and the save are - unless it already ended and another one

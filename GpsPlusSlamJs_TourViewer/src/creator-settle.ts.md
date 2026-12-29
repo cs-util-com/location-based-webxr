@@ -356,7 +356,7 @@ the book, not only the one in hand.
 - The id is `newVisitId(pageId, arSessionGeneration)` with a random page
   id, so it stays unique across reloads; a visit settled again (a failed
   Finish) replaces its entry.
-- Each entry is written to the draft as its own file, and no save clears it:
+- Each entry is written to the draft as its own file, and no save marks it:
   `creator-draft.ts` (its sidecar, "Visits in the
   draft").
 

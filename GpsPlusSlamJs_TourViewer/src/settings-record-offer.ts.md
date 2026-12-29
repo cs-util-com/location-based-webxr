@@ -25,7 +25,7 @@ pages keep their own words around it and their own stores.
   page created that `against` lacks: work only beside objects that name
   it.
 - `carriesSettings(settings, manifest, holds)` - whether a file carries all of a
-  record, so a save of it clears the record. A cover the file has no image for
+  record, so a save of it marks the record. A cover the file has no image for
   counts as missing when the draft still `holds` that photo or file.
 - `heldAgainst(settings, manifest)` - a recorded cover that names no image
   of `manifest` (a photo deleted since) replaced by the tour's own cover.
