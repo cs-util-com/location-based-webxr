@@ -456,16 +456,17 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
 The tour document's settings record (`tour-document-draft.ts`: the
 setting, the details once set, every station's pose once one moved, the
 whole frames of the stations this page created) is one file, `settings`
-(`SETTINGS_KEY`), in the tour's namespace - the desktop's name and shape
+(`SETTINGS_KEY`), in the tour's namespace: the record of the opened file, which
+names that file's newest save as its `base`. Those of the tour's other files wait
+aside (`draft-saves.ts`, "One settings record per file"). It has the desktop's name and shape
 (`editor/editor-draft.ts`), read by the same `parseSettingsRecord`, against
 the opened tour, whose assets and characters a stored frame may name. What
 did not read is told on the status line (`DRAFT_PART_UNREAD`), beside any
 other note of the open, as is a captured photo whose bytes did not read
 (`StoredDraft.unusable`; `creator-draft-follow.test.ts`, seen red:
 no word at all); a record with a station that did not read stays through a
-save, since a corrected file reads it again. The document's listener writes the
-record whole on each change, and beside it, in a field of its own, what the
-opened tour cannot show of the stored one (`unoffered-settings.ts`). The
+save, since a corrected file reads it again, until the next whole write. The
+document's listener writes it whole on each change. The
 phone offers and restores the WHOLE record, by the desktop's rule
 (`settings-record-offer.ts`, one module for both pages):
 
@@ -505,9 +506,8 @@ phone offers and restores the WHOLE record, by the desktop's rule
 - **Marked** by a save whose file carries all of it (`carriesSettings`; not
   while a station in it did not read against that file, nor while its cover is
   a photo that only the draft has), and **removed** by an open of a file that
-  names the save, and by "Delete it". What the opened tour could not show is not
-  in the save and not named by the offer: it stays through both, then alone in
-  the record. Where nothing waits, "Delete it" rejects the record: the rejection names it whether or not a file is
+  names the save, and by
+  "Delete it", whose rejection names the record whether or not a file is
   there, unless this open never read it (`SETTINGS_REJECTED`, in the same
   meta write as the objects' ids; the
   next open prunes the entry once no file is left): a tab closed before

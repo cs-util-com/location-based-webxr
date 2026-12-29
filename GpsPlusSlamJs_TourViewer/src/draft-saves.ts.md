@@ -17,8 +17,36 @@ and the desktop editor (`editor/editor-draft.ts`).
   that file, or was changed after it. A mark the list lacks means that the file
   is from before the save, or of another branch: the record is offered like
   unsaved work. So is an unmarked one.
-- Of a marked settings record its `waits` stay: what the file that was open could
-  not show is not in the save (`unoffered-settings.ts`).
+
+## One settings record per file
+
+- The settings record holds the tour's name, details and stations' changes
+  whole, and every file of a tour opens the same draft. An edit over an older
+  copy must not replace the unsaved settings of a newer one. So a record names
+  its `base`: the newest save of the file it was made over, absent when that
+  file named none.
+- **An open** puts one record in front, in `SETTINGS_KEY`: the one with the
+  newest base among those made over this file or over one it came from. A record
+  without a base (also one of an older version of the app) is older than all
+  others and belongs to every file: files name their saves only since they were
+  saved with an id.
+- Every other record stands aside, in `settings:<base>`. It is not offered,
+  merged or named, and comes in front at the open of its own file or a later one.
+- The pages read, write, mark and reject `SETTINGS_KEY` alone. An edit over the
+  opened file, or a Restore, replaces the record in front with one of this file.
+- A record that an earlier file left behind comes up once the newer one is saved
+  or deleted. It is work that nobody answered yet.
+- A brought file that any record names is kept, also when a save has it. "Delete
+  it" on the desktop leaves the files a record set aside names, but for those the
+  opened file has itself. On the phone no such record names a brought file: a
+  story takes an item only once the opened file has it.
+- Known limits:
+  - A record made over a file is offered only over that file and those that came
+    from it. Where that file is given up, its record waits unseen.
+  - Files that name no save share one record.
+  - A change typed again over a newer file and saved there does not end the
+    record of the older file. That one is offered once the other device changed
+    the same thing since.
 
 ## Public API
 
@@ -35,8 +63,13 @@ and the desktop editor (`editor/editor-draft.ts`).
   save has.
 - `mapCodes(codes, change)` - the codes of the one codes record, each changed or
   (null) left out.
-- `dropSaved(store, saves?)` - the open's part, before the draft is read. Rejects
-  when the folder cannot be listed.
+- `dropSaved(store, saves?)` - the open's part, before the draft is read: what
+  the named saves have goes, and the settings record of this file comes in front.
+  Gives the records' texts (`SettingsTexts`: `front` and `waiting`), or undefined
+  when a record could not be read or moved: the one in front may then be another
+  file's, and the page must neither offer nor replace it. Rejects when the folder
+  cannot be listed.
+- `namesId(texts, id)` - whether a record in such a text names an id.
 
 ## Where the mark stands
 
@@ -56,6 +89,12 @@ and the desktop editor (`editor/editor-draft.ts`).
   report.
 - **At most 2000 saves are named** (`ar/tour-manifest`). A record whose save has
   left the list is offered again where the file changed it since.
+
+- **A crash while the records change places loses none.** One is written to its
+  new place before it leaves the old one. Where both are left, the one in front
+  counts.
+- **A rejection is of the record in front.** When another one takes its place,
+  the rejected record goes first, then its entry in the meta.
 
 ## Example
 

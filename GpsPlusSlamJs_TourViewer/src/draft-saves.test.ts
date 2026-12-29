@@ -10,10 +10,15 @@
  * file from before it: the download never arrived, or was not uploaded yet.
  */
 import type { TourManifest } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 import { describe, expect, it } from "vitest";
 
 import {
+  metaRejectedIds,
+  readSettingsText,
+  SETTINGS_REJECTED,
   writeDraftDeletion,
+  writeDraftMeta,
   writeDraftObject,
   writeDraftVisit,
 } from "./draft-persistence.js";
@@ -40,7 +45,11 @@ import {
   type MemoryDraftStores,
 } from "./test-support/memory-draft-stores.js";
 import { SAVING_KINDS } from "./test-support/saving-pages.js";
-import { DRAFT_PART_UNREAD } from "./tour-document-draft.js";
+import {
+  DRAFT_PART_UNREAD,
+  parseSettingsRecord,
+  SETTINGS_KEY,
+} from "./tour-document-draft.js";
 import { documentObjects, tourDocumentActions } from "./tour-document.js";
 
 const act = tourDocumentActions;
@@ -576,10 +585,10 @@ describe.each(SAVING_KINDS)(
 
 /**
  * Why: the name, the details and every station's changes are one stored
- * record, written whole. The older file cannot show a station whose sound it
- * lacks, a cover whose photo it lacks, or a deletion of a station it never had;
- * an edit made there wrote the record without them, and the newer file offered
- * them no more: the creator's work was gone from the only place it was in.
+ * record, written whole. An edit made over the older file replaced the newer
+ * file's record, and the newer file offered its changes no more: the creator's
+ * work was gone from the only place it was in. Each file has a record of its
+ * own, so what was changed over the older one waits there.
  */
 describe.each(SAVING_KINDS)(
   "%s: the settings changed over an older file of the tour",
@@ -593,8 +602,8 @@ describe.each(SAVING_KINDS)(
         page: DraftPage,
         save: () => Promise<SavedFile>,
       ) => Promise<unknown>,
+      browser = memoryDraftStores(),
     ): Promise<DraftPage> {
-      const browser = memoryDraftStores();
       const { page } = await kind.open(browser, files.newer);
       await change(page);
       page.close();
@@ -605,6 +614,13 @@ describe.each(SAVING_KINDS)(
       return (await kind.open(browser, files.newer)).page;
     }
     const newName = (page: DraftPage) => page.act(details("Our walk"));
+    /** The older file still offers the name given there, and that alone. */
+    async function nameWaits(browser: MemoryDraftStores, older: SavedFile) {
+      const { page } = await kind.open(browser, older);
+      expect(page.offer()).toContain("details (name)");
+      expect(page.offer()).not.toContain("station");
+      page.close();
+    }
     const title = (page: DraftPage, id: string) =>
       page.written()?.stations.find((s) => s.id === id)?.title;
 
@@ -627,44 +643,54 @@ describe.each(SAVING_KINDS)(
     }
 
     it("keeps the change of a station whose sound the older file lacks", async () => {
+      const browser = memoryDraftStores();
+      const files = await withSound();
       const next = await thenNewer(
-        await withSound(),
+        files,
         (page) => page.act(renamed("st-a", "The gate")),
         newName,
+        browser,
       );
-      expect(next.offer()).toContain("details (name)");
       expect(next.offer()).toContain("the details of a station");
       await next.restore();
       expect(title(next, "st-a")).toBe("The gate");
-      expect(next.written()?.title).toBe("Our walk");
+      next.close();
+      await nameWaits(browser, files.older);
     });
 
     it("keeps a cover whose photo the older file lacks", async () => {
+      const browser = memoryDraftStores();
       const files = await withMore();
       const next = await thenNewer(
         files,
         (page) => page.act(details(undefined, files.photo)),
         newName,
+        browser,
       );
-      expect(next.offer()).toContain("details (name, cover)");
+      expect(next.offer()).toContain("details (cover)");
       await next.restore();
       expect(next.written()?.cover).toBe(files.photo);
+      next.close();
+      await nameWaits(browser, files.older);
     });
 
     it("keeps the deletion of a station the older file lacks", async () => {
+      const browser = memoryDraftStores();
       const files = await withMore();
       const next = await thenNewer(
         files,
         (page) =>
           page.act(act.stationDeleted({ stationId: files.station, what: "" })),
         newName,
+        browser,
       );
       expect(next.offer()).toContain("a station deleted");
-      expect(next.offer()).toContain("details (name)");
       await next.restore();
       expect(next.written()?.stations.map((s) => s.id)).not.toContain(
         files.station,
       );
+      next.close();
+      await nameWaits(browser, files.older);
     });
 
     it("keeps the new position and name of a station the older file lacks", async () => {
@@ -928,5 +954,117 @@ describe("the phone", () => {
     const next = await openPhone(browser, { saved });
     expect(next.said()).not.toContain(DRAFT_PART_UNREAD);
     expect(next.offer()).toBe("");
+  });
+});
+
+describe("the settings record of the opened file", () => {
+  /** A stored record made over the file whose newest save is `base`. */
+  const record = (title: string, base?: string, savedIn?: string) =>
+    JSON.stringify({ needsNoGps: false, details: { title }, base, savedIn });
+  /** A browser's draft with a record over each file of `names`, as opens leave
+   *  them: the last one in front. */
+  async function draftWith(names: readonly (string | undefined)[]) {
+    const browser = memoryDraftStores();
+    const store = await browser.open("k");
+    await writeDraftMeta(store, { tourUrl: "k", sizeM: 0.2 });
+    for (const base of names) {
+      await dropSaved(store, base === undefined ? [] : [base]);
+      await store.put(SETTINGS_KEY, record(`over ${base ?? "none"}`, base));
+    }
+    return { browser, store, files: browser.spaces.get("k")! };
+  }
+  /** The title offered to a file of `saves`; undefined for none. */
+  async function offered(store: DraftFileStore, saves: readonly string[]) {
+    expect(await dropSaved(store, saves)).toBeDefined();
+    return parseSettingsRecord(await readSettingsText(store))?.details?.title;
+  }
+
+  // Why: the file itself or one that came after it can show the change. An
+  // older one, or one of another branch, may lack what it is about.
+  it("is the newest one made over it or over a file it came from", async () => {
+    const { store } = await draftWith(["s2", "s1", "x2"]);
+    expect(await offered(store, ["s1", "s2", "s3"])).toBe("over s2");
+    expect(await offered(store, ["s1"])).toBe("over s1");
+    expect(await offered(store, ["s1", "x2"])).toBe("over x2");
+    expect(await offered(store, ["s0"])).toBeUndefined();
+    expect(await offered(store, ["s1", "s2"])).toBe("over s2");
+  });
+
+  // Why: files from before the save ids, and the records of an older version of
+  // the app, name none. Kept for such files alone, that work would be lost with
+  // the first save.
+  it("is one without a base where no newer one belongs to the file", async () => {
+    const { store } = await draftWith(["s2", undefined]);
+    expect(await offered(store, [])).toBe("over none");
+    expect(await offered(store, ["s1"])).toBe("over none");
+    expect(await offered(store, ["s1", "s2"])).toBe("over s2");
+  });
+
+  // Why: a save marks the record it has, also one that was set aside since. It
+  // came back over the later work of another device.
+  it("is not one that a named save has", async () => {
+    const { store } = await draftWith(["s2"]);
+    await store.put(SETTINGS_KEY, record("saved", "s2", "s3"));
+    expect(await offered(store, ["s1"])).toBeUndefined();
+    expect(await offered(store, ["s1", "s2", "s3"])).toBeUndefined();
+    expect(await store.keys()).toEqual(["meta"]);
+  });
+
+  // Why: "Delete it" was about the record of one file. The rejection stands in
+  // the meta until the record is gone, and would hide the other file's.
+  it("is offered though another file's was deleted", async () => {
+    const { store } = await draftWith(["s2", "s1"]);
+    await writeDraftMeta(store, {
+      tourUrl: "k",
+      sizeM: 0.2,
+      rejected: [SETTINGS_REJECTED, "a"],
+    });
+    expect(await offered(store, ["s1", "s2"])).toBe("over s2");
+    expect(await metaRejectedIds(store)).toEqual(["a"]);
+    expect(await offered(store, ["s1"])).toBeUndefined();
+  });
+
+  // Why: the records change places at an open, and a tab dies at any moment.
+  it("is there after a crash at any step, and so is every other", async () => {
+    let steps = 0;
+    for (; ; steps += 1) {
+      const { browser, store } = await draftWith(["s2", "s1"]);
+      browser.crashAfter = steps;
+      await dropSaved(store, ["s1", "s2"]);
+      const whole = browser.crashAfter !== 0;
+      browser.crashAfter = null;
+      expect(await offered(store, ["s1", "s2"]), `${steps}`).toBe("over s2");
+      expect(await offered(store, ["s1"]), `${steps}`).toBe("over s1");
+      expect(await offered(store, ["s1", "s2"]), `${steps}`).toBe("over s2");
+      if (whole) break;
+    }
+    expect(steps).toBeGreaterThan(3);
+  });
+
+  // Why: with a full disk the record in front may be another file's. A page that
+  // took it for its own would write over it.
+  it("is not named while a record could not be moved", async () => {
+    const { browser, store, files } = await draftWith(["s2", "s1"]);
+    const before = new Map(files);
+    browser.failPutsOf = /^settings/;
+    expect(await dropSaved(store, ["s1", "s2"])).toBeUndefined();
+    expect(new Map(files)).toEqual(before);
+  });
+
+  // Why: the save has the file, but another device may take it out of the tour,
+  // and the record is then the only thing that names it.
+  it("keeps a saved file that it names", async () => {
+    const { store } = await draftWith(["s2", "s1"]);
+    for (const id of ["named", "other"]) {
+      await store.put(`file:${id}`, JSON.stringify({ savedIn: "s1" }));
+    }
+    const text = JSON.stringify({
+      ...(JSON.parse(record("cover", "s1")) as object),
+      details: { cover: "named" },
+    });
+    await store.put(SETTINGS_KEY, text);
+    await dropSaved(store, ["s1", "s2"]);
+    expect(await store.keys()).toContain("file:named");
+    expect(await store.keys()).not.toContain("file:other");
   });
 });

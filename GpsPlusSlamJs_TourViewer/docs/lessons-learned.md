@@ -332,20 +332,19 @@ add after a surprise.
   file that has them. Random steps show it only when they open older files in
   between (`draft-tour-files.property.test.ts`).
 
-## What a file cannot show is kept apart from what it can
+## Work made over one file is not carried through another
 
-- The draft's settings are one record. What an older file could not show of it
-  went into every write, and a flag kept the whole record from being marked as
-  saved. One station deleted elsewhere was enough: saved work was offered for
-  ever, and a Restore put it over what the other device had done since.
-- Rule: two kinds of content with two ends get two fields, not one field with a
-  flag about it. And what waits needs an end of its own: here a file that names
-  the saves it was made over, and lacks the station all the same.
-- The first version of that split no longer offered a new order over a file that
-  lacked one of the stations. Every listed test was green; the random steps
-  around a save found it at 25 runs per case, not at the gate's 7.
+- The draft's settings were one record for all files of a tour. An edit over an
+  older file replaced what was changed over the newer one. The first repairs kept
+  what the older file could not show beside the edit, and joined the two again
+  later. Each needed a rule for one more case: what is new, what is saved, what
+  has ended.
+- Rule: where several files share one store, a record names the file it was made
+  over and waits for that file. Which file came later is known (`saves`), so
+  nothing has to be judged by what a file can show.
 - Rule: a change of what a draft offers or keeps is run once with more random
   steps (`DRAFT_SAVE_RUNS=25`, two values of `DRAFT_SAVE_SEED`) before it ships.
+  They found a lost order of stations that every listed test had missed.
 
 ## A click made by code looks like the end of a double tap's first tap
 

@@ -101,7 +101,8 @@ editor's own namespace, one tab at a time.
     file carries of it (none is this page's
     own: no edit is taken while the question is open, and a Restore writes
     here only once all of it came through), but for a record that names a file
-    held nowhere now; and its settings record
+    held nowhere now, and a file that only a settings record of another tour
+    file names; and its settings record
     (`SETTINGS_REJECTED`), rejected in the meta (the commit point), then the
     record and the ids' files removed; false when the meta write did not
     land - the meta is put back in every place that had taken it, before the
@@ -275,7 +276,8 @@ editor's own namespace, one tab at a time.
     changes it. The unread draft does not go along (this visit holds nothing
     of it), and the saved file offers nothing. A copy of the file as it was
     before the save still offers it.
-- **The settings record.** One file,
+- **The settings record.** One file for the opened tour file (those of the tour's
+  other files wait aside: `../draft-saves.ts`, "One settings record per file"),
   `settings`, in the editor's namespace (`SETTINGS_KEY` and its reader
   `parseSettingsRecord` are `tour-document-draft.ts`'s, shared with the
   phone's draft; not a prefix `readDraft` reads), in its own queue. The
@@ -286,10 +288,8 @@ editor's own namespace, one tab at a time.
   files' list, against the opened file and the files the draft holds: a
   new station's story may name a file brought in. A station in it that no
   longer reads (its story names what the file no longer declares) is told
-  too, and waits beside every write of the record, as a file with that asset
-  reads it again. So does whatever else the opened file cannot show
-  (`../unoffered-settings.ts`), and no save or "Delete it" over this file takes
-  it;
+  too, and the record stays, as a file with that asset reads it again; it
+  lasts until the next whole write of the record, which holds only what read;
   a save that carries it marks it - and so does a change back to what a save of
   this visit wrote, since the file from before it lacks that; a key move
   carries it (and an unanswered offer's); "Delete it"

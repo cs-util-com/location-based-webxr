@@ -46,6 +46,7 @@ import {
   removeDraftEntry,
   visitKey,
   draftEntryOf,
+  isSettingsEntry,
   SETTINGS_REJECTED,
   storedMeta,
   writeDraftCodes,
@@ -79,6 +80,7 @@ import {
   offerableObject,
   DRAFT_PART_UNREAD,
   parseSettingsRecord,
+  settingsRecordText,
   SETTINGS_KEY,
   type TourCodesRecord,
   type TourSettingsRecord,
@@ -96,14 +98,6 @@ import {
   settingsOf,
   settingsParts,
 } from "./settings-record-offer.js";
-import {
-  coverChosen,
-  offerDeleted,
-  openSettings,
-  type OpenedSettings,
-  settingsText,
-  withShown,
-} from "./unoffered-settings.js";
 import {
   selectDraftOffer,
   selectDraftUndecided,
@@ -270,15 +264,11 @@ interface DraftOpen {
    *  hold another one than `shownSizeM`. The first one again is then as much
    *  their word as any. */
   sizeStated: boolean;
-  /** The stored settings as this open read them: what the opened tour cannot
-   *  show of them waits beside every write of the record. */
-  settings: OpenedSettings;
 }
 
 const newOpen = (shownSizeM: number): DraftOpen => ({
   shownSizeM,
   sizeStated: false,
-  settings: {},
   codes: NO_CODES,
   carried: [],
   unread: new Set([SETTINGS_REJECTED, CODES_REJECTED]),
@@ -351,7 +341,7 @@ function looseFiles(
   return files.filter((f) => !used.has(f.asset.id)).length;
 }
 
-/** The entries that are one record for the whole draft. */
+/** The entries that this page writes as one record for the whole draft. */
 const WHOLE_RECORDS: readonly string[] = [SETTINGS_REJECTED, CODES_REJECTED];
 
 /** Said once this device keeps no copy of the work. */
@@ -575,25 +565,20 @@ export function wireCreatorDraft(deps: {
     writeVisit(store, tourUrl, entry);
   }
 
-  /** The settings record's write (null: no part of the page's own), and beside
-   *  it what the opened tour cannot show of the stored one (`settingsText`).
-   *  Every edit of the document waits while a draft is undecided, so a record
-   *  written is always decided work. One on disk that this open did not read
-   *  (`DraftOpen.unread`) is not replaced: a record holds the whole of the
-   *  settings, so the two cannot be merged, and the older one is offered at the
-   *  next open. The write then reads as not landed. */
+  /** The settings record's write. Every edit of the document waits while a
+   *  draft is undecided, so a record written is always decided work. One
+   *  on disk that this open did not read (`DraftOpen.unread`) is not
+   *  replaced: a record holds the whole of the settings, so the two cannot
+   *  be merged, and the older one is offered at the next open. The write
+   *  then reads as not landed. */
   function writeSettings(
     store: DraftFileStore,
     tourUrl: string,
-    record: TourSettingsRecord | null,
+    record: TourSettingsRecord,
     open: DraftOpen,
   ): Promise<boolean> {
-    if (record !== null) open.settings = coverChosen(open.settings, record);
-    const text = settingsText(
-      record && withShown(record, open.settings),
-      open.settings.waits,
-      ctx.tourDocument.state().written,
-    );
+    const base = openedTour()?.saves?.at(-1);
+    const text = settingsRecordText({ ...record, base });
     return writeEntry(store, tourUrl, SETTINGS_REJECTED, async (s) => {
       if (
         open.unread.has(SETTINGS_REJECTED) &&
@@ -601,7 +586,6 @@ export function wireCreatorDraft(deps: {
       ) {
         return false;
       }
-      if (text === undefined) return true;
       const wrote = await s.put(SETTINGS_KEY, text);
       if (wrote) open.unread.delete(SETTINGS_REJECTED);
       return wrote;
@@ -1081,11 +1065,10 @@ export function wireCreatorDraft(deps: {
     const file = manifestAsRead(written);
     const saves = file.saves ?? [];
     const inFile = deps.codes.inFile();
-    const open = held;
     // In the queue: a write issued before is on the disk then, one issued since
     // lands after, unmarked.
     void inFolder(draftTourUrl, async () => {
-      for (const id of await carriedBy(store, file, open)) {
+      for (const id of await carriedBy(store, file)) {
         await markDraftEntry(store, id, saves);
       }
       const codes = await readDraftCodes(store);
@@ -1105,7 +1088,6 @@ export function wireCreatorDraft(deps: {
   async function carriedBy(
     store: DraftFileStore,
     file: TourManifest,
-    open: DraftOpen,
   ): Promise<string[]> {
     const hosted = hostedObjects(file);
     const assets = new Set(file.assets.map((a) => a.id));
@@ -1121,30 +1103,25 @@ export function wireCreatorDraft(deps: {
       return object !== null && hosted.holds(object);
     };
     for (const id of new Set(keys.flatMap((key) => draftRecordOf(key) ?? []))) {
-      if (WHOLE_RECORDS.includes(id) || keys.includes(visitKey(id))) continue;
+      if (id === CODES_REJECTED || isSettingsEntry(id)) continue;
+      if (keys.includes(visitKey(id))) continue;
       if (await carries(id)) carried.push(id);
       else left.add(id);
     }
-    const text = await readSettingsText(store);
-    const { shown, waits, text: read } = open.settings;
-    // Not written since the open: what the opened tour could not show still
-    // stands in the page's own part, and is not in a file made of it.
-    const joined = waits !== undefined && text === read;
     let whole = true;
-    const record = joined
-      ? shown
-      : parseSettingsRecord(text, file, () => {
-          whole = false;
-        });
+    const record = parseSettingsRecord(
+      await readSettingsText(store),
+      file,
+      () => {
+        whole = false;
+      },
+    );
     if (record === undefined || !whole) return carried;
     // The setting is never the phone's (`present`).
     const own = { ...record, needsNoGps: file.needsNoGps === true };
-    if (!carriesSettings(own, file, (id) => left.has(id))) return carried;
-    if (joined) {
-      const apart = settingsText(record, waits, file);
-      if (apart !== undefined) await store.put(SETTINGS_KEY, apart);
-    }
-    return [...carried, SETTINGS_REJECTED];
+    return carriesSettings(own, file, (id) => left.has(id))
+      ? [...carried, SETTINGS_REJECTED]
+      : carried;
   }
 
   async function follow(tourUrl: string): Promise<boolean> {
@@ -1487,7 +1464,6 @@ export function wireCreatorDraft(deps: {
     // In progress (async-ui-feedback): the offer stays, its buttons off,
     // until the commit says how it went. Edits keep waiting meanwhile.
     const deleting = asked;
-    const open = held;
     ctx.store.dispatch(
       tourDraftActions.deleteStarted({ generation: deleting }),
     );
@@ -1501,17 +1477,12 @@ export function wireCreatorDraft(deps: {
     // put back. The settings record goes with the draft: every edit waited,
     // so nothing of this page's is in it. Named whether or not a record is
     // on disk; the next open prunes an entry once no file is left. One nobody
-    // was offered stays (`rejectDraft`), and so does what the opened tour could
-    // not show: the offer did not name it.
-    const left = offerDeleted(open.settings, openedTour());
+    // was offered stays (`rejectDraft`).
     void rejectDraft(
       store,
       tourUrl,
-      open,
-      [
-        ...notLive(waiting.storedIds),
-        ...(left.waits === undefined ? [SETTINGS_REJECTED] : []),
-      ],
+      held,
+      [...notLive(waiting.storedIds), SETTINGS_REJECTED],
       waiting,
     ).then((landed) => {
       // Still this question's answer: the tour may have closed since. A
@@ -1521,9 +1492,6 @@ export function wireCreatorDraft(deps: {
         tourDraftActions.deleteEnded({ generation: deleting, landed }),
       );
       if (landed) {
-        open.settings = left;
-        if (left.waits !== undefined)
-          void said(writeSettings(store, tourUrl, null, open));
         if (answers) decided();
         return;
       }
@@ -1583,10 +1551,9 @@ export function wireCreatorDraft(deps: {
       const tour = opened ?? createEmptyTourManifest();
       // A file the opened tour lists is in its zip.
       const listed = new Set(tour.assets.map((a) => a.id));
-      let text: string | undefined;
       const { stored, storedSettings } = await inFolder(tourUrl, async () => {
         // What a save has that led to this file is in it, or was changed since.
-        await dropSaved(store, tour.saves).catch(() => undefined);
+        const inFront = await dropSaved(store, tour.saves);
         // First: one that does not read offers nothing, so both records
         // stay in `unread` and no write replaces them unseen.
         const draft = await readDraft(store);
@@ -1611,13 +1578,13 @@ export function wireCreatorDraft(deps: {
             (id) => hosted.key(id) === undefined && !listed.has(id),
           ),
         );
-        let settings: OpenedSettings = {};
+        let settings: TourSettingsRecord | undefined;
         try {
-          text = await readSettingsText(store);
-          settings = openSettings(
-            text,
-            withFiles(tour, draft?.files ?? []) ?? tour,
-            true,
+          // The record in front may be another file's.
+          if (inFront === undefined) throw new Error("settings not in front");
+          settings = parseSettingsRecord(
+            await readSettingsText(store),
+            withFiles(opened, draft?.files ?? []) ?? undefined,
             (what) => lost.push(what),
           );
           open.unread.delete(SETTINGS_REJECTED);
@@ -1685,10 +1652,10 @@ export function wireCreatorDraft(deps: {
       // own stands (an older copy would undo a change made elsewhere).
       const file = settingsOf(tour);
       const record =
-        storedSettings.shown === undefined
+        storedSettings === undefined
           ? undefined
           : heldAgainst(
-              { ...storedSettings.shown, needsNoGps: file.needsNoGps },
+              { ...storedSettings, needsNoGps: file.needsNoGps },
               tour,
             );
       const waitingSettings =
@@ -1697,10 +1664,6 @@ export function wireCreatorDraft(deps: {
           (waiting.length > 0 && addsStations(record, file)))
           ? record
           : undefined;
-      open.settings =
-        waitingSettings === undefined
-          ? openSettings(text, withFiles(tour, stored.files) ?? tour, false)
-          : storedSettings;
       // What the hosted zip stores for each of the draft's codes (M4c-1):
       // the content, read one by one like the one level was.
       const hostedTexts = new Map<string, string | null>();

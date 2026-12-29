@@ -1,12 +1,12 @@
 /**
- * What an older copy of a tour cannot show of the draft's settings, on both
- * pages and every way they save.
+ * The draft's settings where a tour has several files, on both pages and every
+ * way they save.
  *
  * Why this suite matters: a creator works with several files of one tour on two
- * devices. What the open file cannot show has to wait for a file that can, or it
- * is lost. But it must hold nothing else back: while it kept the saved rest from
- * being marked, old work was offered over what the other device did since, and
- * a Restore took that away. And it has to end when its station is gone.
+ * devices. A change made over one file has to wait for that file, or one that
+ * came after it, or it is lost. But it must hold nothing else back: saved work
+ * that is offered over what the other device did since takes that away with a
+ * Restore. And nothing may be offered for ever.
  */
 import type { TourManifest } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { describe, expect, it } from "vitest";
@@ -19,6 +19,7 @@ import {
   MOVED,
   openDesktop,
   openedTour,
+  STATUE,
   type SavedFile,
   tourFile,
 } from "./test-support/draft-pages.js";
@@ -54,6 +55,7 @@ const latOf = (page: DraftPage, id: string) =>
   page.written()?.stations.find((s) => s.id === id)?.geo.lat;
 const stationIds = (page: DraftPage) =>
   page.written()?.stations.map((s) => s.id);
+/** The settings record of the open file. */
 const settingsOn = (page: DraftPage): string => {
   const text = page.space().get(SETTINGS_KEY);
   return typeof text === "string" ? text : "";
@@ -113,6 +115,99 @@ async function intoStory(page: DraftPage, stationId: string, id: string) {
   const to = { place: "story", story: "tale", index: 0 } as const;
   await page.act(act.childMoved({ id, to, what: "" }));
 }
+
+describe.each(SAVING_KINDS)("%s: a record per file", (_n, kind) => {
+  // Why: both copies changed the same station, and one record for the whole
+  // tour held only the later word. The newer copy's was gone.
+  it("offers each file the change made over it, the older one's after the save", async () => {
+    const browser = memoryDraftStores();
+    const { older, newer } = await withMore();
+    for (const [file, title] of [
+      [newer, "The gate"],
+      [older, "The hill"],
+    ] as const) {
+      const { page } = await kind.open(browser, file);
+      await page.act(renamed("st-a", title));
+      await flush(browser);
+      page.close();
+    }
+    const titleOf = (page: DraftPage) =>
+      page.written()?.stations.find((s) => s.id === "st-a")?.title;
+    const { page, save } = await kind.open(browser, newer);
+    await page.restore();
+    expect(titleOf(page)).toBe("The gate");
+    const saved = await save();
+    await flush(browser);
+    page.close();
+    // Nobody has answered the other one yet.
+    const { page: next } = await kind.open(browser, saved);
+    expect(next.offer()).toContain("the details of a station");
+    await next.discard();
+    await flush(browser);
+    next.close();
+    const { page: last } = await kind.open(browser, saved);
+    expect(last.offer()).toBe("");
+  });
+});
+
+describe("the desktop editor: the files that a waiting record names", () => {
+  // Why: "Delete it" over the older file takes the draft's files. The newer
+  // file's cover would then have no picture anywhere.
+  it("stay when the older file's offer is deleted", async () => {
+    const browser = memoryDraftStores();
+    const older = await opened({ saves: ["s0"] });
+    const newer = await elsewhere(older, (page) => page.place(2));
+    const page = await openDesktop(browser, { saved: newer });
+    await page.placePhoto("ph");
+    const picture = page.written()!.assets.find((a) => a.id !== CAST.id)!;
+    await page.act(covered(picture.id));
+    await flush(browser);
+    page.close();
+    const old = await openDesktop(browser, { saved: older });
+    expect(old.offer()).not.toContain("cover");
+    await old.discard();
+    await flush(browser);
+    old.close();
+    const last = await openDesktop(browser, { saved: newer });
+    await last.restore();
+    expect(last.written()?.cover).toBe(picture.id);
+  });
+
+  // Why: the older file has the model itself. Its smaller copy, kept for the
+  // newer file's story, would be offered again after every "Delete it".
+  it("are deleted where the older file has them itself", async () => {
+    const browser = memoryDraftStores();
+    const first = await opened({
+      saves: ["s0"],
+      assets: [...openedTour().assets, STATUE],
+    });
+    let id = "";
+    const older = await elsewhere(first, async (page) => {
+      id = await page.addFrom("model", STATUE);
+    });
+    const station = older.tour.stations.find((s) =>
+      s.children.some((c) => c.id === id),
+    )!.id;
+    const newer = await elsewhere(older, (page) =>
+      intoStory(page, station, id),
+    );
+    const page = await openDesktop(browser, { saved: newer });
+    await page.act(renamed(station, "The gate"));
+    expect(settingsOn(page)).toContain(STATUE.id);
+    page.close();
+    const old = await openDesktop(browser, { saved: older });
+    await old.shrinkStatue();
+    await flush(browser);
+    old.close();
+    const again = await openDesktop(browser, { saved: older });
+    expect(again.offer()).not.toBe("");
+    await again.discard();
+    await flush(browser);
+    again.close();
+    const last = await openDesktop(browser, { saved: older });
+    expect(last.offer()).toBe("");
+  });
+});
 
 describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
   /** `change` made over `file` and left unsaved. */
@@ -250,8 +345,9 @@ describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
     expect(again.offer()).not.toContain("(name)");
     again.close();
     const { page } = await kind.open(browser, newer);
+    // The name was changed over this file too, and no offer has named it yet.
     expect(page.offer()).toContain("a station deleted");
-    expect(page.offer()).not.toContain("(name)");
+    expect(page.offer()).toContain("(name)");
   });
 
   // Why: a story of the newer file is not in the station the draft holds, and
@@ -259,7 +355,6 @@ describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
   it("names the story that Restore removes", async () => {
     const { older, newer } = await withStory();
     const browser = memoryDraftStores();
-    await left(browser, newer, (page) => page.act(renamed("st-a", "The gate")));
     await left(browser, older, (page) => page.act(renamed("st-a", "The hill")));
     const { page } = await kind.open(browser, newer);
     expect(page.offer()).toContain("a story removed");
@@ -301,7 +396,7 @@ describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
   // the other device's work once that one takes its deletion back.
   it.each(CHANGES)(
     "ends the %s of a station that another device deleted",
-    async (_what, change) => {
+    async (what, change) => {
       const browser = memoryDraftStores();
       // Without an item: that one would be offered on its own.
       const first = await elsewhere(await opened(), async (page) => {
@@ -313,6 +408,13 @@ describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
       await other.act(deletion("st-b"));
       const without = await other.save();
       const { page } = await kind.open(browser, without);
+      // A station with a new name is the creator's work, so it is offered, and
+      // ends with the answer.
+      expect(page.offer().includes("a station added")).toBe(what === "name");
+      if (what === "name") {
+        await page.discard();
+        await flush(browser);
+      }
       // The phone offers the code it measured, and no more.
       expect(page.offer()).not.toContain("station");
       await restoreIf(page);
@@ -356,9 +458,9 @@ describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
     },
   );
 
-  // Why: an order is one word about all stations. The older file lacks one of
-  // them, and still has the two that changed places.
-  it("offers a new order of the stations the older file has", async () => {
+  // Why: the older file lacks one of the stations, so its creator would see
+  // only a part of the new order, and an answer there would end all of it.
+  it("keeps a new order for the file it was made over", async () => {
     const { older, newer, station } = await withMore();
     const browser = memoryDraftStores();
     await left(browser, newer, (page) => {
@@ -366,18 +468,21 @@ describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
       return page.act(act.stationsReordered({ order, what: "" }));
     });
     const { page: old } = await kind.open(browser, older);
-    expect(old.offer()).toContain("the order of the stations");
-    await old.restore();
-    expect(stationIds(old)).toEqual(["st-b", "st-a"]);
+    expect(old.offer()).not.toContain("order");
+    old.close();
+    const { page } = await kind.open(browser, newer);
+    expect(page.offer()).toContain("the order of the stations");
+    await page.restore();
+    expect(stationIds(page)).toEqual([station, "st-b", "st-a"]);
   });
 
-  // Why: the first cover is also what the page shows while another one waits.
-  // Chosen again it is a choice, and the one before it is over.
+  // Why: a cover chosen over the older file is no word about the newer one's,
+  // whose photo the older file does not even have.
   it.each([
     ["the first one again", CAST.id],
     ["none", undefined],
   ])(
-    "ends a waiting cover once another, then %s was chosen",
+    "keeps the newer file's cover when another, then %s was chosen over the older one",
     async (_w, to) => {
       const { older, newer, photo } = await withMore(
         to === undefined ? {} : { cover: to },
@@ -394,8 +499,8 @@ describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
       expect(settingsOn(old)).not.toContain(photo);
       old.close();
       const { page } = await kind.open(browser, newer);
-      await restoreIf(page);
-      expect(page.written()?.cover).toBe(to);
+      await page.restore();
+      expect(page.written()?.cover).toBe(photo);
     },
   );
 });

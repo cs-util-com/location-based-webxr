@@ -93,6 +93,11 @@ export const SETTINGS_KEY = "settings";
  * an object's id: kept in the list while the record's file is on disk.
  */
 export const SETTINGS_REJECTED = ":settings";
+/** Whether `id` is the entry of a settings record: that one, or one set aside
+ *  for another file of the tour (`draft-saves.ts`), named by its key too. */
+export function isSettingsEntry(id: string): boolean {
+  return id === SETTINGS_REJECTED || id.startsWith(`${SETTINGS_REJECTED}:`);
+}
 /** The codes record's entry in a meta's `rejected` list, by the settings
  *  record's rule (`SETTINGS_REJECTED`): "Delete it" names it, and
  *  `readDraftCodes` reads no codes the meta rejects. */
@@ -119,7 +124,7 @@ const ENTRY_PREFIXES = [
  *  entry covers (the meta). By the prefix that MATCHED, never by the first
  *  colon: a prefix without one would turn every delete into a no-op. */
 export function draftEntryOf(key: string): string | undefined {
-  if (key === SETTINGS_KEY) return SETTINGS_REJECTED;
+  if (isSettingsEntry(`:${key}`)) return `:${key}`;
   if (key === CODES_KEY) return CODES_REJECTED;
   const prefix = ENTRY_PREFIXES.find((p) => key.startsWith(p));
   return prefix === undefined ? undefined : key.slice(prefix.length);
@@ -214,7 +219,7 @@ export async function removeDraftEntry(
   store: DraftFileStore,
   id: string,
 ): Promise<void> {
-  if (id === SETTINGS_REJECTED) return store.remove(SETTINGS_KEY);
+  if (isSettingsEntry(id)) return store.remove(id.slice(1));
   if (id === CODES_REJECTED) return store.remove(CODES_KEY);
   return removeDraftObject(store, id);
 }
@@ -222,7 +227,7 @@ export async function removeDraftEntry(
 /** The files entry `id` may have, in the order
  *  `copyDraftEntry` writes them. */
 function entryFiles(id: string): string[] {
-  if (id === SETTINGS_REJECTED) return [SETTINGS_KEY];
+  if (isSettingsEntry(id)) return [id.slice(1)];
   if (id === CODES_REJECTED) return [CODES_KEY];
   return [
     photoKey(id),
@@ -423,18 +428,19 @@ export async function metaRejectedIds(
 }
 
 /**
- * The settings record's text, or undefined when there is none or the
- * meta rejects it (`SETTINGS_REJECTED`): a record "Delete it" threw away
+ * The settings record's text (`key`: one set aside), or undefined when there is
+ * none or the meta rejects it (`SETTINGS_REJECTED`): a record "Delete it" threw away
  * is inert whether or not its file is still on disk. A meta that does
  * not read rejects nothing (`rejectedIdsOf`'s rule). The meta is asked
  * after the record is read, so a rejection that lands meanwhile counts.
  */
 export async function readSettingsText(
   store: DraftFileStore,
+  key = SETTINGS_KEY,
 ): Promise<string | undefined> {
-  const text = await store.getText(SETTINGS_KEY);
+  const text = await store.getText(key);
   const rejected = await metaRejectedIds(store);
-  return rejected.includes(SETTINGS_REJECTED) ? undefined : text;
+  return rejected.includes(`:${key}`) ? undefined : text;
 }
 
 /** Validate one object by the manifest's own rules. Returns null for
@@ -800,7 +806,7 @@ export async function readDraft(
     rejectedOnDisk: [...rejected],
     visits,
     storedIds: [...entries].filter(
-      (id) => id !== SETTINGS_REJECTED && id !== CODES_REJECTED,
+      (id) => !isSettingsEntry(id) && id !== CODES_REJECTED,
     ),
     files,
     unusable: [...unusable],

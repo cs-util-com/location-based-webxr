@@ -135,7 +135,11 @@ are the framework's.
   so the commit point names it too. Not a valid object id (ids never hold
   a colon, `TOUR_ID_PATTERN`), so no object can share it. Pruned like an
   id: `rejectedIds` keeps it while the record's file is on disk.
-- `readSettingsText(store)` - the record's text, or undefined when there
+- `isSettingsEntry(id)` - whether an entry is a settings record: that one, or
+  one set aside for another file of the tour (`settings:<base>`,
+  `draft-saves.ts`), whose entry is its key behind a colon.
+- `readSettingsText(store, key?)` - the text of the record (`key`: of one set
+  aside), or undefined when there
   is none or the meta rejects it; both pages read the record through it.
   The record is read first and the meta after it (as in `readDraftCodes`),
   so a rejection that lands meanwhile counts. Rejects when a read fails.

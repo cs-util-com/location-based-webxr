@@ -383,12 +383,7 @@ export function restoreWithSettings(
   settings: TourSettingsRecord | undefined,
 ): { readonly work: TourRestore; readonly withObjects: TourDocumentState } {
   const moved = new Set(changedStations(settings?.stations, state.stations));
-  const held = new Set(state.stations.map((s) => s.id));
-  // A station the frames bring stands where its frame says; its pose goes with
-  // it, so the page's own record keeps the move for a file that has it.
-  const stations = (settings?.stations ?? []).filter(
-    (p) => moved.has(p.id) || !held.has(p.id),
-  );
+  const stations = (settings?.stations ?? []).filter((p) => moved.has(p.id));
   const created = settings?.createdStations ?? [];
   const handMade = settings?.handMadeStations ?? [];
   const stationsWork: Partial<TourRestore> = {
