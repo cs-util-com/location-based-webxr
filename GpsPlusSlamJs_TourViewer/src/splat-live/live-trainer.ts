@@ -188,6 +188,8 @@ export function createLiveTrainer(
       const gpu = await deps.createGpu();
       gpu.onLost = (info) =>
         fail(`the graphics card stopped (${info?.message ?? "no reason"}).`);
+      // One lost before that line has nobody left to tell it.
+      if (gpu.lost) gpu.onLost(undefined);
       let told = false;
       gpu.device.addEventListener("uncapturederror", ({ error }) => {
         // The kind says it where a browser's words do not.

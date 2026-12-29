@@ -77,6 +77,7 @@ function bed() {
   };
   let cardSays: (event: { readonly error: Error }) => void = () => {};
   const gpu: GpuContext = {
+    lost: false,
     device: {
       queue: { onSubmittedWorkDone: () => Promise.resolve() },
       addEventListener: (_, listener) => (cardSays = listener),
@@ -128,7 +129,7 @@ function bed() {
       photos: poses.map(() => new Blob()),
     } satisfies ToLive);
   const cardError = (error: Error): void => cardSays({ error });
-  return { said, did, setups, hear, until, open, fake, cardError };
+  return { said, did, setups, hear, until, open, fake, gpu, cardError };
 }
 
 describe("createLiveTrainer", () => {
@@ -247,6 +248,21 @@ describe("createLiveTrainer", () => {
     b.cardError(new GPUOutOfMemoryError("createBuffer failed"));
     expect(b.said.at(-1)).toMatchObject({ type: "failed" });
     expect(JSON.stringify(b.said.at(-1))).toMatch(/memory/i);
+  });
+
+  // Why this test matters: the card can be gone before anyone listens for it.
+  // Unheard, the page waits for a first step that never comes.
+  it("ends the run when the card was lost before it was handed over", async () => {
+    const b = bed();
+    b.gpu.lost = true;
+    b.hear({ type: "warm", setup: { switches: liveSwitches("") } });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(b.said.filter((m) => m.type === "failed")).toEqual([
+      {
+        type: "failed",
+        say: expect.stringMatching(/graphics card stopped/) as string,
+      },
+    ]);
   });
 
   // Why this test matters: a run that dies without a word leaves the person in
