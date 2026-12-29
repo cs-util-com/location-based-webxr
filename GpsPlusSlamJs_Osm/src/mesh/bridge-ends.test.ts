@@ -6,6 +6,7 @@ import {
   waysAtBridges,
   withBridgeDecks,
 } from "./bridge-decks.js";
+import { levelEnds, type BridgeLine } from "./bridge-ends.js";
 import { enuFrameAt } from "./enu.js";
 
 /**
@@ -104,6 +105,29 @@ describe("the ends of a bridge's ways", () => {
     const level = heightAtBank(both, road[1]!, 6.5);
     const apart = [...both, outline(-2, 2), outline(3.2, 10)];
     expect(level - heightAtBank(apart, road[1]!, 6.5)).toBeGreaterThan(0.3);
+  });
+
+  it("are level or not whichever of the two the map lists first", () => {
+    // WHY: two ways that meet the bank at an angle to each other were side by
+    // side seen from the one and one behind the other seen from the other.
+    const lineAt = (y: number, degrees: number): BridgeLine => {
+      const turn = (degrees * Math.PI) / 180;
+      const far = { x: 50 * Math.cos(turn), y: y + 50 * Math.sin(turn) };
+      return {
+        way: way({ ...ROAD, bridge: "yes" }, y, 0, 50),
+        line: [
+          { p: { x: 0, y }, joint: at(0, y) },
+          { p: far, joint: undefined },
+        ],
+      };
+    };
+    const [a, b] = [lineAt(0, -20), lineAt(5, -45)];
+    expect(levelEnds([a, b])).toEqual([]);
+    expect(levelEnds([b, a])).toEqual([]);
+    // Both within 30 degrees of square to the line between them.
+    const c = lineAt(5, -25);
+    expect(levelEnds([a, c])).toHaveLength(1);
+    expect(levelEnds([c, a])).toHaveLength(1);
   });
 
   it("raise a road alike, whichever cell of the map knows the tram", () => {

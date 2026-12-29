@@ -30,7 +30,7 @@ Two ends are level when all of these hold:
 - a road or path is at least one of the two;
 - both have the same `layer` (1 without the tag);
 - the gap between their edges is at most 3 m;
-- they lie beside each other (up to 30 degrees off square) and run the same way
+- they lie beside each other (up to 30 degrees off square, for both) and run the same way
   (up to 30 degrees apart);
 - they are not in two mapped outlines with open ground between them.
 
@@ -84,4 +84,6 @@ levelEnds([
 
 `bridge-ends.test.ts`, through `withBridgeDecks`: a tram in a carriageway with a
 pavement beside it, another layer, a wide gap, two tracks, two mapped outlines,
-and a cell of the map that has only the road behind the bridge.
+a cell of the map that has only the road behind the bridge, and two
+ways at an angle in both orders. `bridge-ends.property.test.ts`: the same pairs in
+any order of the ways, and no end that sinks when a way lies beside it.
