@@ -16,7 +16,10 @@ import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device
 
 import { deviceFacts } from "../checks/device-facts.js";
 import { pageStorage } from "../page-storage.js";
-import { guardRun, type RunGuard } from "../run-guard.js";
+import {
+  guardRun,
+  type RunGuard,
+} from "gps-plus-slam-app-framework/utils/run-guard";
 import {
   type AdapterFacts,
   browserLine,
