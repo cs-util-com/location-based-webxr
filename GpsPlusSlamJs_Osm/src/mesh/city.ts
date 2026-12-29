@@ -1025,7 +1025,7 @@ function cityRoads(
       looks === undefined
         ? undefined
         : (item) => looks.map((scheme) => ({ colour: item.colourIn(scheme) })),
-      context.glow ? (item) => item.glow : undefined,
+      glowIf(context.glow),
     ),
     roadCount: ribbons.length,
     zebraStripeCount: zebras.reduce((sum, z) => sum + z.stripeCount, 0),
@@ -1033,6 +1033,10 @@ function cityRoads(
     trackCount: tracks.filter(({ part }) => part === "rails").length,
   };
 }
+
+/** Reads an item's glow, or nothing where the chunks carry none. */
+const glowIf = (on: boolean) =>
+  on ? (item: { readonly glow: number }) => item.glow : undefined;
 
 /** The glow of the paint on a road: between a side street's and a main road's. */
 const MARKING_GLOW = 0.6;

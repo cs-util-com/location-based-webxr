@@ -344,6 +344,11 @@ export function mountGlobeViewAir(
     view.globe.cloudShell.setHeightM(GLOBE_VIEW_CLOUDS.cloudShellKm * 1000);
     shareClouds(1);
   };
+  /** The app's own light, added to the ground sky's (strength 0). */
+  const setSkyGlow = (glow: SkyGlow | undefined) => {
+    if (glow === undefined) return;
+    groundSky.atmosphere?.setHorizonVeil(glow.colour, glow.riseDeg, 0);
+  };
   return {
     afterSky() {
       if (live()) groundSky.render(view.camera);
@@ -356,10 +361,7 @@ export function mountGlobeViewAir(
         mieExtinctionForVisibility(frame.visibilityKm);
         groundSky.atmosphere?.configure({ visibilityKm: frame.visibilityKm });
       }
-      if (frame.skyGlow !== undefined) {
-        const { colour, riseDeg } = frame.skyGlow;
-        groundSky.atmosphere?.setHorizonVeil(colour, riseDeg, 0);
-      }
+      setSkyGlow(frame.skyGlow);
       params.hazeScale = frame.hazeShare ?? 1;
       stepAir();
       view.sea?.setSky(groundSky.atmosphere?.sharedUniforms ?? null);
