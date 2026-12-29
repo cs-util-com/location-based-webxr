@@ -44,7 +44,8 @@ const ground = {
 /**
  * How far an earlier cell's missing surroundings reach into its box. An
  * invented height or roof reads the buildings within `priorRadiusM`, centre to
- * centre; the rest is for the buildings' own size.
+ * centre; the rest is for the buildings' own size. (A house above 14 m without
+ * a mapped roof looks up to `wideRadiusM` far; none is generated here.)
  */
 const PRIOR_REACH_M = ROOFSCAPE_DEFAULTS.priorRadiusM + 50;
 
@@ -511,7 +512,9 @@ describe("a city built one cell at a time", () => {
           expect(depth(key)).toBeLessThan(0);
         }
         for (const key of comparison.otherRails) {
-          expect(depth(key)).toBeLessThan(STREET_ASIDE_M);
+          // A street right on the edge has its rails this deep, but for the
+          // rounding of the way to latitude and longitude and back.
+          expect(depth(key)).toBeLessThan(STREET_ASIDE_M + 1e-6);
         }
       }),
     );

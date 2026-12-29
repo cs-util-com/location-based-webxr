@@ -20,13 +20,19 @@ import {
 import { TOUR_ID_PATTERN } from "gps-plus-slam-app-framework/ar/tour-archive";
 import { tourBlockAssetIds } from "gps-plus-slam-app-framework/ar/tour-kinds";
 import { tourObjects } from "gps-plus-slam-app-framework/ar/tour-station-pose";
-import { objectContentKey } from "./authoring-draft.js";
+import {
+  hostedObjects,
+  type HostedObjects,
+  objectContentKey,
+} from "./authoring-draft.js";
 import type { DraftObjectWrites } from "./draft-actions.js";
 import type { EditEntry } from "./object-edits.js";
 import { DETAIL_FIELDS, type TourDetailFields } from "./tour-details-form.js";
 import {
   createdStationFrames,
   documentFrames,
+  documentObjects,
+  filesToOpen,
   framesOf,
   levelsNotHosted,
   objectAssetsHeld,
@@ -41,7 +47,11 @@ import {
 } from "./tour-document.js";
 import { sameJson } from "./same-json.js";
 import type { TourCharacter } from "gps-plus-slam-app-framework/ar/tour-characters";
-import { parseRecordedCharacters } from "./declared-characters.js";
+import {
+  parseRecordedCharacters,
+  restoredCharacters,
+  withCharacters,
+} from "./declared-characters.js";
 
 /** The tour-level settings a draft keeps: the setting, and the details
  *  once they were set or restored (`editor/editor-draft.ts` THE
@@ -139,7 +149,8 @@ function parseStations(value: unknown): StationPose[] | undefined | null {
  * under one id the first is kept. A frame that does not read is lost (the
  * objects naming it are seated by the station rule as they come back). A
  * frame naming an asset or a character reads only against `against`, which
- * declares them; without `against`, such a frame is lost. `onLost` hears
+ * declares them (the characters: the record's own, where it has them);
+ * without `against`, such a frame is lost. `onLost` hears
  * each frame lost, and a list that is none. */
 function parseFrames(
   value: unknown,
@@ -235,8 +246,8 @@ function parseDetails(value: unknown): TourDetailFields | undefined | null {
 /** A stored settings record (`SETTINGS_KEY`'s text); undefined for
  *  anything that does not read (a record that does not read costs
  *  itself, never the objects beside it). `against`: the tour it is read
- *  for (the one opened), whose assets and characters a recorded frame's
- *  story may name (`parseFrames`). A frame list or a
+ *  for (the one opened), whose assets a recorded frame's story may name, and
+ *  its characters where the record has none (`parseFrames`). A frame list or a
  *  deleted list that does not read costs only itself. `onLost` hears what
  *  did not read: the `record` once, or each `frame`; never when there is
  *  no record. A page tells the author (`DRAFT_PART_UNREAD`). */
@@ -250,6 +261,19 @@ export function parseSettingsRecord(
   const read = readSettingsRecord(text, against, lostFrame);
   if (read === undefined) onLost?.("record");
   return read;
+}
+
+/** `against` declaring the record's own `characters` instead of its own: a
+ *  frame may name one declared since. As a restore takes them
+ *  (`restoredCharacters`): one whose picture the tour lacks is left out, or the
+ *  format would refuse the tour and with it every frame. */
+function tourWith(
+  characters: readonly TourCharacter[],
+  against: TourManifest = createEmptyTourManifest(),
+): TourManifest {
+  const images = against.assets.filter((a) => a.kind === "image");
+  const held = new Set(images.map((a) => a.id));
+  return withCharacters(against, restoredCharacters(characters, held));
 }
 
 function readSettingsRecord(
@@ -266,12 +290,14 @@ function readSettingsRecord(
     const stations = parseStations(record["stations"]);
     if (typeof needsNoGps !== "boolean" || details === null) return undefined;
     if (stations === null) return undefined;
-    const created = parseFrames(record["createdStations"], against, lostFrame);
-    const frames = parseFrames(record["frames"], against, lostFrame);
+    const characters = parseRecordedCharacters(record["characters"]);
+    const tour =
+      characters === undefined ? against : tourWith(characters, against);
+    const created = parseFrames(record["createdStations"], tour, lostFrame);
+    const frames = parseFrames(record["frames"], tour, lostFrame);
     const order = parseIds(record["order"]);
     const deletedStations = parseIds(record["deletedStations"]);
     const handMade = parseIds(record["handMadeStations"]);
-    const characters = parseRecordedCharacters(record["characters"]);
     return {
       needsNoGps,
       ...(details === undefined ? {} : { details }),
@@ -371,10 +397,40 @@ function standing(state: TourDocumentState, id: string): Standing {
   return state.placed.find((p) => p.object.id === id) ?? null;
 }
 
-/** Whether the written file, and the opened file, hold an id. */
+/** Whether the files a reload may open hold an id, or an object as it is. */
 interface Holders {
+  /** The file last written holds an object of that id. */
   written(id: string): boolean;
-  opened(id: string): boolean;
+  /** One of the files does. */
+  some(id: string): boolean;
+  /** Every one holds `object` with this content, where it stands. */
+  every(object: TourObject): boolean;
+}
+
+/** Each file's objects, read once: a file that was written never changes. */
+const fileObjects = new WeakMap<TourManifest, HostedObjects>();
+function objectsIn(file: TourManifest): HostedObjects {
+  let read = fileObjects.get(file);
+  if (read === undefined) {
+    read = hostedObjects(file);
+    fileObjects.set(file, read);
+  }
+  return read;
+}
+
+/** `state`'s files, each read when first asked: most steps ask none. The
+ *  opened file counts while it is on disk: until a write in place arrived. */
+function holdersOf(state: TourDocumentState): Holders {
+  let read: readonly HostedObjects[] | undefined;
+  const files = (): readonly HostedObjects[] =>
+    (read ??= filesToOpen(state)
+      .filter((m) => state.save.inPlaceAssets === null || m !== state.opened)
+      .map(objectsIn));
+  return {
+    written: (id) => files().at(-1)?.key(id) !== undefined,
+    some: (id) => files().some((f) => f.key(id) !== undefined),
+    every: (object) => files().every((f) => f.holds(object)),
+  };
 }
 
 /**
@@ -487,9 +543,55 @@ export function withFiledNarration(
     : rest;
 }
 
+/** Where an id stands against every file a reload may open: as `standing`, but
+ *  an object that stands as the last written file has it, and not as another
+ *  one does, is an entry still. An undo across a save leaves one: a download is
+ *  not in place, so the older file opened again needs the record. */
+function standingOnDisk(
+  state: TourDocumentState,
+  holds: Holders,
+  id: string,
+): Standing {
+  const stands = standing(state, id);
+  if (stands !== null) return stands;
+  const object = documentObjects(state).find((o) => o.object.id === id)?.object;
+  return object === undefined || holds.every(object) ? null : { object };
+}
+
+/** The items a step moved, or changed the place of, without an entry of
+ *  their own: those of a station whose frame it changed. A save took their
+ *  entries off the list, their records are in the draft, and an undo of the
+ *  station's move moves them with it. */
+function carriedIds(
+  before: TourDocumentState,
+  after: TourDocumentState,
+): Set<string> {
+  const frames = new Map(before.stations.map((f) => [f.id, f]));
+  const changed = new Set(
+    after.stations
+      .filter((f) => frames.get(f.id) !== f && !sameJson(frames.get(f.id), f))
+      .map((f) => f.id),
+  );
+  if (changed.size === 0) return new Set();
+  return new Set(
+    documentObjects(after)
+      .map((o) => o.object)
+      .filter(
+        (o) =>
+          o.station !== undefined &&
+          changed.has(o.station) &&
+          standing(before, o.id) === null &&
+          standing(after, o.id) === null,
+      )
+      .map((o) => o.id),
+  );
+}
+
 /** One id's draft writes for a change from `was` to `now`, each issued
  *  now; `kept` gives an object as the draft can keep it
- *  (`draftableObject`), `after` is what they wait for. */
+ *  (`draftableObject`), `after` is what they wait for. `leftStory`: it stood in
+ *  a story before, so a deletion noted for its free place may have been left
+ *  out (`followSave`) and is noted again. */
 function followId(
   draft: TourDocumentDraft,
   id: string,
@@ -499,18 +601,21 @@ function followId(
   holds: Holders,
   kept: (object: TourObject) => TourObject | null,
   after: Promise<unknown> | undefined,
+  leftStory: boolean,
 ): Promise<unknown>[] {
   if (now === "deleted") {
-    return was === "deleted" ? [] : [draft.saveDeletion(id, after)];
+    return was === "deleted" && !leftStory
+      ? []
+      : [draft.saveDeletion(id, after)];
   }
   if (now === null) {
     if (was === null) return [];
-    // Gone, and the written file lacks it, while the opened file holds
-    // it: a delete a save wrote, taken again (a redo after the undo
-    // across that save). A reload opens a file that may still hold it (a
-    // download is not in place), so the draft keeps the delete - as its
-    // tombstone, not a forgotten record.
-    if (was !== "deleted" && !holds.written(id) && holds.opened(id)) {
+    // Gone, and the written file lacks it, while another file holds it: a
+    // delete a save wrote, taken again (a redo after the undo across that
+    // save). A reload opens a file that may still hold it (a download is not
+    // in place), so the draft keeps the delete - as its tombstone, not a
+    // forgotten record.
+    if (was !== "deleted" && !holds.written(id) && holds.some(id)) {
       return [draft.saveDeletion(id, after)];
     }
     const forgotten = draft.forgetObject(id, after);
@@ -539,18 +644,6 @@ function followId(
       ? [draft.forgetDeletion(id, after)]
       : []),
   ];
-}
-
-/** Whether `manifest` holds an object of an id, its ids read once, when
- *  first asked. */
-function holderOf(manifest: TourManifest | null): (id: string) => boolean {
-  let ids: ReadonlySet<string> | undefined;
-  return (id) => {
-    ids ??= new Set(
-      manifest === null ? [] : tourObjects(manifest).map((o) => o.id),
-    );
-    return ids.has(id);
-  };
 }
 
 /** Whether a step back shows a station that the document lacked: the draft's
@@ -593,18 +686,20 @@ export function followDocument(
   },
 ): void {
   if (before.generation !== after.generation) return;
+  const carried = carriedIds(before, after);
   const ids = [
     ...new Set([
       ...before.placed.map((p) => p.object.id),
       ...before.deleted,
       ...after.placed.map((p) => p.object.id),
       ...after.deleted,
+      ...carried,
     ]),
   ];
-  const holds: Holders = {
-    written: holderOf(before.written),
-    opened: holderOf(before.opened),
-  };
+  const holds = holdersOf(after);
+  const told = storyItemIds(before);
+  const telling = storyItemIds(after);
+  const leaves = (id: string): boolean => told.has(id) && !telling.has(id);
   const follow = (
     some: readonly string[],
     waitFor?: Promise<unknown>,
@@ -613,8 +708,10 @@ export function followDocument(
       followId(
         draft,
         id,
-        standing(before, id),
-        standing(after, id),
+        carried.has(id)
+          ? standingOnDisk(before, holds, id)
+          : standing(before, id),
+        standingOnDisk(after, holds, id),
         pictureOf,
         holds,
         (object) =>
@@ -624,11 +721,9 @@ export function followDocument(
             (asset) => draft.holdsFile?.(asset) ?? true,
           ),
         waitFor,
+        leaves(id),
       ),
     );
-  const told = storyItemIds(before);
-  const telling = storyItemIds(after);
-  const leaves = (id: string): boolean => told.has(id) && !telling.has(id);
   const left = follow(ids.filter(leaves));
   const rest = ids.filter((id) => !leaves(id));
   const now = settingsRecord(after);
@@ -653,6 +748,47 @@ export function followDocument(
   const codesWere = codesRecord(before, hands.before);
   const codesNow = codesRecord(after, hands.after);
   if (!sameJson(codesWere, codesNow)) void draft.saveCodes(codesNow);
+}
+
+/**
+ * The draft follows a save that landed (`before` and `after` the document's
+ * `saved`). The file it wrote is one more a reload may open, and what the draft
+ * holds was measured without it: a step made while the save built, or the
+ * steps it wrote, may stand in the older file and not in this one. So the
+ * settings record is written again when it reads otherwise against the new
+ * file, and each deletion the landing noted (an item that left while the file
+ * holding it was built) gets its tombstone. The entries the landing takes off
+ * the pending list are no forgotten work: their records stay.
+ *
+ * The settings come first: an item that moved into a story has its tombstone
+ * for the free one, never without the record that has it in the story. When
+ * that record did not land the tombstone is left out: the file's free item is
+ * then all there is of it. Once the settings land with a later step the item is
+ * in both places, which a restore puts right (`restored`), and its tombstone is
+ * written when it leaves the story.
+ */
+export function followSave(
+  draft: TourDocumentDraft,
+  before: TourDocumentState,
+  after: TourDocumentState,
+): void {
+  // A save of a tour opened before this one changed nothing.
+  if (before === after) return;
+  const now = settingsRecord(after);
+  const were = new Set(before.deleted);
+  const gone = after.deleted.filter((id) => !were.has(id));
+  const told = storyItemIds(after);
+  // Written for an item in a story also when it reads the same: the write that
+  // first had it there may still be on its way, and be refused.
+  const written =
+    !sameJson(settingsRecord(before), now) ||
+    draft.settingsUnsaved?.() === true ||
+    gone.some((id) => told.has(id))
+      ? draft.saveSettings(now)
+      : undefined;
+  for (const id of gone) {
+    void draft.saveDeletion(id, written, told.has(id) ? written : undefined);
+  }
 }
 
 /** After a restore of `offered`, their records of items the restored tour

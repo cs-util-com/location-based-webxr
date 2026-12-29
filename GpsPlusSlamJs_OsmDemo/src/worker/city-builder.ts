@@ -51,6 +51,7 @@ import type {
   CityPart,
   CityUpdate,
   DrawnCityKeys,
+  DrawnHeights,
 } from "./protocol.js";
 
 /** What a request says about the city it wants to see. */
@@ -84,6 +85,8 @@ export interface CitySources {
   resultOf(cell: string): OsmTileResult | undefined;
   /** Moves with every replacement of the height grid by different heights. */
   gridStamp(): number;
+  /** The water in that grid, which the held cells' own data levels. */
+  readonly water: GroundWater;
   /** How far measured heights reach from the ground's centre, metres. */
   groundReachM(): number;
   /** What coordinates and heights built now at this origin mean. */
@@ -95,6 +98,16 @@ export interface CitySources {
   readonly paint?: typeof buildCityGroundTint;
   /** Runs a step and keeps its time (`worker-times.ts`); absent times none. */
   readonly timed?: <T>(step: "cell" | "paint", run: () => T) => T;
+}
+
+/** What the builder needs of the ground's water (`ground-level.ts`). */
+export interface GroundWater {
+  /** Levels what the held cells have brought since the last call. */
+  relevel(): void;
+  /** Moves when water changes a height in or right beside this cell. */
+  stampOf(cell: string): number;
+  /** The heights for a page at this place; undefined when they are another's. */
+  heightsFor(position: LatLng): DrawnHeights | undefined;
 }
 
 export interface CityBuilder {
@@ -257,7 +270,9 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
           const isKnown = (key: string) => byKey.has(key);
           // ONLY WHAT THE CELL LACKS: it reads its own ways itself.
           const ways = beyond(atBridges, isKnown);
-          const streets = passing(atBridges, isKnown);
+          // ALSO UNDER THE BRIDGES OF OTHERS: a street there lifts a bridge,
+          // and with it the ways of this cell behind its end.
+          const streets = passing([...atBridges, ...ways], isKnown);
           const stamps = [...ways, ...streets].map(lineStamp).sort();
           return [cell, { ways, streets, stamps }];
         }),
@@ -269,6 +284,8 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
 
   const plan = (request: CityRequest): Plan => {
     const { position, frameOrigin, scheme, inventedRoofs, markings } = request;
+    // BEFORE ANY KEY: the cell that just came may hold a river.
+    sources.water.relevel();
     const area = buildArea(position, sources.groundReachM());
     const { clip } = area;
     const { visited, all } = cityCells(sources.held(), position, area);
@@ -304,6 +321,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     }
     const versions = order.map(versionOf);
     const byCell = bridgesOf(order, versions);
+    const waters = order.map((cell) => sources.water.stampOf(cell));
     return {
       request,
       order,
@@ -312,7 +330,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       area,
       bridges: byCell,
       ownKey,
-      wholeKey: JSON.stringify([versions, ...inputs]),
+      wholeKey: JSON.stringify([versions, waters, ...inputs]),
       keys: new Map(
         order.map((cell, i) => [
           cell,
@@ -321,6 +339,8 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
             versions.slice(0, i),
             // A BRIDGE SETTLES when its far bank arrives, whoever drew first.
             byCell.get(cell)!.stamps,
+            // ITS OWN WATER ONLY: that of a cell farther on builds nothing anew.
+            waters[i],
             ...inputs,
           ]),
         ]),
@@ -433,7 +453,16 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     owed,
     ...groundOf(planned),
     ...squaresOf(planned, owed),
+    ...heightsOf(planned),
   });
+
+  /** The heights under this city when the page has others. */
+  const heightsOf = ({ request }: Plan): Pick<CityUpdate, "heights"> => {
+    const heights = sources.water.heightsFor(request.position);
+    return heights === undefined || heights.version === request.drawn?.heights
+      ? {}
+      : { heights };
+  };
 
   /**
    * The ground the paint shows, and every held cell that reaches into it, also

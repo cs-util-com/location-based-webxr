@@ -7,8 +7,9 @@ road (zebra paint) or under it (a pedestrian square) can follow the road
 rather than the raw ground.
 
 A ribbon (`roads.ts`) samples the ground only at its own vertices and is a
-straight chord between them. On curved ground that chord parts from the
-ground under its middle, and paint or squares that sampled the ground at
+straight chord between them. It has points where the ground rises more than 4 cm
+over it, but over a dip the chord parts from the ground by metres.
+Before it had them, paint or squares that sampled the ground at
 their own points ended up metres under the road or over it. Measured on the
 corpus with a sine ground (wavelength 60-300 m, amplitude 2-20 m): paint up
 to 0.77 m under the road surface (Park Slope), squares up to 1.8 m over a

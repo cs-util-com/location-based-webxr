@@ -31,6 +31,9 @@ import {
   isSolidBarrier,
   resolveBarrier,
 } from "./barriers.js";
+import { buildBarriers } from "./barrier-volumes.js";
+import { enuFrameAt } from "./enu.js";
+import { buildObstacleIndex } from "../nav/obstacles.js";
 import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
 
 const way = (tags: Record<string, string>): OsmFeature => ({
@@ -39,6 +42,19 @@ const way = (tags: Record<string, string>): OsmFeature => ({
   geometry: [
     { lat: 50.9413, lng: 6.9583 },
     { lat: 50.9414, lng: 6.9584 },
+  ],
+  tags,
+});
+
+/** The same tags on a closed ring. */
+const closed = (tags: Record<string, string>): OsmFeature => ({
+  type: "way",
+  id: 3,
+  geometry: [
+    { lat: 50.9413, lng: 6.9583 },
+    { lat: 50.9414, lng: 6.9583 },
+    { lat: 50.9414, lng: 6.9584 },
+    { lat: 50.9413, lng: 6.9583 },
   ],
   tags,
 });
@@ -67,6 +83,53 @@ describe("isSolidBarrier", () => {
     for (const value of ["gate", "lift_gate", "entrance", "cycle_barrier"]) {
       expect(isSolidBarrier(way({ barrier: value })), value).toBe(false);
     }
+  });
+
+  it("takes the rim of a fountain area, at its own size", () => {
+    // WHY THIS TEST MATTERS: a fountain's height tag is its jet's and its width
+    // the basin's; read as a wall's they would raise a tower.
+    const tags = { amenity: "fountain", height: "12", width: "8" };
+    expect(isSolidBarrier(closed(tags))).toBe(true);
+    expect(resolveBarrier(tags)).toEqual({ heightM: 0.6, thicknessM: 0.4 });
+    expect(isSolidBarrier(closed({ ...tags, building: "yes" }))).toBe(false);
+    const node: OsmFeature = {
+      type: "node",
+      id: 2,
+      position: { lat: 50.9, lng: 6.9 },
+      tags,
+    };
+    expect(isSolidBarrier(node)).toBe(false);
+  });
+
+  it("leaves a fountain without a basin to the ground", () => {
+    // WHY THIS TEST MATTERS: people walk across a splash pad, and an unclosed
+    // way holds no water. A rim round either blocks open paving, and one that
+    // is indexed but cannot be drawn blocks it invisibly.
+    const splash = { amenity: "fountain", fountain: "splash_pad" };
+    expect(isSolidBarrier(closed(splash))).toBe(false);
+    expect(isSolidBarrier(way({ amenity: "fountain" }))).toBe(false);
+  });
+
+  it("rejects a wall below ground, for the drawing and the obstacles alike", () => {
+    // WHY THIS TEST MATTERS: excavated walls under a square are mapped with a
+    // negative level. Drawn at ground height they fence off open pavement, and
+    // the two consumers must agree, or an agent detours around thin air.
+    const buried: Record<string, string>[] = [
+      { historic: "citywalls", level: "-1" },
+      { barrier: "wall", layer: "-1" },
+      { barrier: "wall", location: "underground" },
+    ];
+    for (const tags of buried) {
+      const wall = way(tags);
+      expect(isSolidBarrier(wall), JSON.stringify(tags)).toBe(false);
+      expect(
+        buildBarriers([wall], { frame: enuFrameAt({ lat: 50.94, lng: 6.95 }) }),
+      ).toHaveLength(0);
+      expect(buildObstacleIndex([wall]).cells.size).toBe(0);
+    }
+    // An upper terrace and an unreadable level stay on the surface.
+    expect(isSolidBarrier(way({ barrier: "wall", level: "1" }))).toBe(true);
+    expect(isSolidBarrier(way({ barrier: "wall", level: "-1;0" }))).toBe(true);
   });
 
   it("rejects barriers below the step threshold", () => {

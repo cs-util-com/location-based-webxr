@@ -1,6 +1,10 @@
 # Road drape chord error inverts the class order on curved ground (follow-up)
 
-**Status: filed, NOT fixed (found while measuring the end-disc change).** On a
+**Status: partly better, NOT fixed (found while measuring the end-disc
+change).** Since then a street gets points where the ground rises more than 4 cm
+over its edges (`roads.ts.md`), so the error on a hill is centimetres, not
+decimetres. That is still more than the 5 mm class step, and over dips nothing
+changed. The numbers below are from before. On a
 curved hill the per-vertex drape of a road ribbon leaves the ground by
 decimetres between vertices, which is about a hundred times the 5 mm class
 step, so the class order (a carriageway over a footway) holds in only about

@@ -16,7 +16,6 @@ import { buildingObjects } from "/osm-lib/three/index.js";
 
 import {
   BUILDINGS,
-  PALETTES,
   fixtureUrl,
   parseParams,
   searchFor,
@@ -90,12 +89,7 @@ function buildChrome(state, capture) {
     BUILDINGS.map((b) => ({
       value: b.id,
       text: b.label,
-      href: searchFor(
-        b.id,
-        Object.keys(b.views)[0],
-        state.palette,
-        state.roofs,
-      ),
+      href: searchFor(b.id, Object.keys(b.views)[0], state.roofs),
     })),
     state.building.id,
   );
@@ -104,31 +98,19 @@ function buildChrome(state, capture) {
     Object.keys(state.building.views).map((view) => ({
       value: view,
       text: view,
-      href: searchFor(state.building.id, view, state.palette, state.roofs),
+      href: searchFor(state.building.id, view, state.roofs),
     })),
     state.view,
   );
-  // The toggle's two words: the seeded palette
-  // against the class colours it replaced, same building, same camera.
-  const colourNames = { seeded: "Palette", class: "Klassen" };
-  const colours = linkRow(
-    "Farben",
-    PALETTES.map((palette) => ({
-      value: palette,
-      text: colourNames[palette],
-      href: searchFor(state.building.id, state.view, palette, state.roofs),
-    })),
-    state.palette,
-  );
   // The library's invented roofs against the flat tops before them, same
-  // building, same camera; named in the owner's language, as the colours.
+  // building, same camera; in German, as the page's readers are.
   const roofNames = { true: "erfunden", false: "flach" };
   const roofs = linkRow(
     "Dächer",
     [true, false].map((on) => ({
       value: on,
       text: roofNames[on],
-      href: searchFor(state.building.id, state.view, state.palette, on),
+      href: searchFor(state.building.id, state.view, on),
     })),
     state.roofs,
   );
@@ -173,7 +155,6 @@ function buildChrome(state, capture) {
     title,
     buildings,
     views,
-    colours,
     roofs,
     bugs,
     source,
@@ -216,7 +197,6 @@ async function run(api) {
   const capture = new URLSearchParams(location.search).has("capture");
   api.building = state.building.id;
   api.view = state.view;
-  api.palette = state.palette;
   api.roofs = state.roofs;
   const chrome = buildChrome(state, capture);
 
@@ -227,7 +207,6 @@ async function run(api) {
   const city = buildCity(features, cityGround(frame, undefined), {
     window,
     withinM: WITHIN_M,
-    palette: state.palette,
     inventedRoofs: state.roofs,
   });
   const objects = buildingObjects(city.buildings);
@@ -248,7 +227,6 @@ export async function startBuildingGeometry() {
     error: null,
     building: null,
     view: null,
-    palette: null,
     roofs: null,
     triangles: 0,
   };

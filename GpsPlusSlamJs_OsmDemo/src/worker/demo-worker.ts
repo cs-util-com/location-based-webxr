@@ -48,6 +48,7 @@ import {
   isPedestrianPath,
   type LatLng,
   type OsmFeature,
+  type OsmTileResult,
   type RuleTable,
   type ForestTileOptions,
   WriteHold,
@@ -77,6 +78,7 @@ import { WorkerTimesLog } from "./worker-times.js";
 import { transferablesOf } from "./mesh-transfer.js";
 import { createForestGround } from "./forest-ground.js";
 import { createForestHold } from "./forest-hold.js";
+import { createGroundLevel, createGroundWater } from "./ground-level.js";
 import { createHeldTerrain } from "./held-terrain.js";
 import { createForestProvider } from "osm-h3";
 import { createObstacleIndexCache } from "./obstacle-index-cache.js";
@@ -165,7 +167,13 @@ let state: WorkerState | undefined;
  * moving the user). One owner, so the surface the buildings stand on and the
  * surface the ground plane draws cannot disagree.
  */
-const heldTerrain = createHeldTerrain();
+const heldTerrain = createHeldTerrain(
+  createGroundLevel({
+    held: heldCells,
+    resultOf: heldResultOf,
+    frameOrigin: heldFrameOrigin,
+  }),
+);
 
 /**
  * Releases a mesh build that is waiting for its own position's terrain (W3).
@@ -361,6 +369,16 @@ function heldCells(): readonly string[] {
     : drawnTiles(state.pipeline.loadedTiles(), state.ring);
 }
 
+/** A held cell's data. THE INDEX FIRST: a cell walked into is in both. */
+function heldResultOf(cell: string): OsmTileResult | undefined {
+  return state?.pipeline.tileResult(cell) ?? state?.ring?.resultOf(cell);
+}
+
+/** The origin of the frame the held grid lies in. */
+function heldFrameOrigin(): LatLng | undefined {
+  return state?.terrainLoads.frameOrigin;
+}
+
 /** How long the long steps took; sent when the page asks (`reportMemory`). */
 const workerTimes = new WorkerTimesLog(nowMs);
 
@@ -368,10 +386,13 @@ const workerTimes = new WorkerTimesLog(nowMs);
 const cityBuilder = createCityBuilder({
   updating: () => updatesInFlight > 0,
   held: heldCells,
-  // THE INDEX FIRST: a cell walked into is in both for a moment.
-  resultOf: (cell) =>
-    state?.pipeline.tileResult(cell) ?? state?.ring?.resultOf(cell),
+  resultOf: heldResultOf,
   gridStamp: () => heldTerrain.gridStamp,
+  water: createGroundWater({
+    terrain: heldTerrain,
+    frameOrigin: heldFrameOrigin,
+    centre: () => state?.terrainLoads.centre,
+  }),
   groundReachM,
   placement: placementAt,
   ground: meshOptions,

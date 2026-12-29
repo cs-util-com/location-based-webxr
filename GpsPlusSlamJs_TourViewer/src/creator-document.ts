@@ -52,6 +52,7 @@ import {
 import {
   draftableObject,
   followDocument,
+  followSave,
   type TourDocumentDraft,
 } from "./tour-document-draft.js";
 import { newObjectId } from "./content-placement.js";
@@ -962,22 +963,26 @@ export function createCreatorDocument(
       store.listenToDocument({
         // The edits, and every change of the codes the draft keeps (their
         // record follows them, plan M3b).
-        predicate: isAnyOf(isDocumentEdit, isCodeChange),
+        predicate: isAnyOf(
+          isDocumentEdit,
+          isCodeChange,
+          tourDocumentActions.saved,
+        ),
         effect: (action, api) => {
           // A held edit let through: its writes are its change's.
           const outer = collecting;
           collecting ??= heldWrites.get(action) ?? null;
+          const before = selectTourDocument(api.getOriginalState());
+          const after = selectTourDocument(api.getState());
           try {
-            followDocument(
-              tracked,
-              selectTourDocument(api.getOriginalState()),
-              selectTourDocument(api.getState()),
-              (id) => pictures.get(id),
-              {
-                before: handIn(api.getOriginalState()),
-                after: handIn(api.getState()),
-              },
-            );
+            if (tourDocumentActions.saved.match(action)) {
+              followSave(tracked, before, after);
+              return;
+            }
+            followDocument(tracked, before, after, (id) => pictures.get(id), {
+              before: handIn(api.getOriginalState()),
+              after: handIn(api.getState()),
+            });
           } finally {
             collecting = outer;
           }

@@ -707,8 +707,8 @@ describe("a bridge between two cells", () => {
     expect(heightAt(alone, edge - 10)).not.toBeCloseTo(joint!, 3);
   });
 
-  it("is open over a street of the other cell, whichever arrives first", () => {
-    // WHY: the bridge covered it for good when its own cell came first.
+  it("keeps room over a street of the other cell, whichever arrives first", () => {
+    // WHY: the bridge lay on it for good when its own cell came first.
     const make = featureMaker();
     const across = (y: number) =>
       [
@@ -729,10 +729,10 @@ describe("a bridge between two cells", () => {
     ]);
     const all = [...near, street];
     const known = { ...fileOf(own, all), features: near };
-    /** The own cell's triangles over the middle of the street. */
+    /** The top of the own cell's bridge over the middle of the street. */
     const over = (world: CityWorld): number => {
       const [x, y] = [edge + 50, 4.5];
-      let found = 0;
+      let top = -Infinity;
       for (const part of world.held().parts) {
         if (part.cell !== own) continue;
         for (const { mesh } of part.roads) {
@@ -747,21 +747,24 @@ describe("a bridge between two cells", () => {
               );
             });
             if (sides.every((s) => s > 0) || sides.every((s) => s < 0)) {
-              found += 1;
+              const corners = [0, 1, 2].map((k) => p[3 * indices[t + k]! + 1]!);
+              top = Math.max(top, ...corners);
             }
           }
         }
       }
-      return found;
+      return top;
     };
     const ownFirst = cityWorld();
     ownFirst.startUpdate();
     ownFirst.finishUpdate(known);
-    expect(over(ownFirst)).toBeGreaterThan(0);
+    const low = over(ownFirst);
+    expect(low).toBeGreaterThan(-Infinity);
     const [far] = nearestFirst(ownFirst.wanted(), at(edge + 100, 0));
     ownFirst.arrive(fileOf(far!, all));
     ownFirst.settle();
-    expect(over(ownFirst)).toBe(0);
+    const high = over(ownFirst);
+    expect(high).toBeGreaterThan(low + 1);
 
     const farFirst = cityWorld();
     farFirst.startUpdate();
@@ -769,7 +772,7 @@ describe("a bridge between two cells", () => {
     farFirst.arrive({ ...fileOf(far!, all), features: [street] });
     farFirst.finishUpdate(known);
     farFirst.settle();
-    expect(over(farFirst)).toBe(0);
+    expect(over(farFirst)).toBeCloseTo(high, 3);
   });
 
   it("has another key when the same ways run elsewhere or turn to stairs", () => {

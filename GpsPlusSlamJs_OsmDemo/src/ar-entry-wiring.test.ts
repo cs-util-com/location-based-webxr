@@ -136,7 +136,14 @@ describe("the quest marks are re-derived with the terrain field (DEC-M4)", () =>
     //
     // Asserted on the terrain-apply path specifically, because re-deriving in
     // the subscriber alone is exactly the state this fixes.
-    expect(CODE).toMatch(/apply:\s*\(\{[\s\S]{0,4000}?drawQuestBeacons\(\)/);
+    //
+    // THROUGH `takeGround`, the one place that puts a field in force: water that
+    // comes with a map cell levels the ground there too.
+    expect(CODE).toMatch(/apply:\s*\(\{[\s\S]{0,4000}?takeGround\(field,/);
+    expect(CODE).toMatch(
+      /const takeGround = \([\s\S]{0,1000}?drawQuestBeacons\(\);\n {2}\};/,
+    );
+    expect(CODE.match(/buildingView\.setTerrain\(/g)?.length ?? 0).toBe(1);
   });
 
   it("draws them from ONE function, so the two triggers cannot disagree", () => {

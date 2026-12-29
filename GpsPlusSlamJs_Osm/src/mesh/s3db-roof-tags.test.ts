@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { extrudeBuilding } from "./extrude.js";
 import { buildBuildings, type BuildingVolume } from "./buildings.js";
 import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 import { enuFrameAt } from "./enu.js";
@@ -612,5 +613,141 @@ describe("a ridged roof that would overhang its walls", () => {
     );
     const top = topPoints(volume.mesh);
     expect(extent(top.map((p) => p.east))).toBeGreaterThan(15);
+  });
+});
+
+describe("a skillion roof over its walls", () => {
+  /** Every edge of the mesh by its two places, less those met both ways. */
+  const openEdges = (rings: { x: number; y: number }[][]): string[] => {
+    const { positions, indices } = extrudeBuilding(rings, {
+      minHeightM: 0,
+      eaveHeightM: 4,
+      totalHeightM: 10,
+      roofShape: "skillion",
+      roofDirectionDeg: 100,
+      includeFloor: true,
+    });
+    const at = (i: number): string =>
+      [...positions.subarray(3 * i, 3 * i + 3)]
+        .map((v) => (Math.round(v * 1e3) / 1e3 + 0).toString())
+        .join(",");
+    const count = new Map<string, number>();
+    for (let t = 0; t < indices.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => at(indices[t + k]!)) as [
+        string,
+        string,
+        string,
+      ];
+      for (const [p, q] of [
+        [a, b],
+        [b, c],
+        [c, a],
+      ] as const) {
+        const back = `${q}|${p}`;
+        const open = count.get(back) ?? 0;
+        if (open > 0) count.set(back, open - 1);
+        else count.set(`${p}|${q}`, (count.get(`${p}|${q}`) ?? 0) + 1);
+      }
+    }
+    return [...count].filter(([, n]) => n > 0).map(([edge]) => edge);
+  };
+  const BLOCK = [
+    { x: 0, y: 0 },
+    { x: 20, y: 0 },
+    { x: 20, y: 12 },
+    { x: 0, y: 12 },
+  ];
+  const YARD = [
+    { x: 6, y: 4 },
+    { x: 14, y: 4 },
+    { x: 14, y: 8 },
+    { x: 6, y: 8 },
+  ];
+
+  it("closes the building up to the slope, round a courtyard too", () => {
+    // Why this test matters: the walls stopped at the eave on every side, so
+    // under the high end of the slope one looked straight into the house and
+    // the roof floated. A closed solid meets every edge once from each side.
+    expect(openEdges([BLOCK])).toEqual([]);
+    expect(openEdges([[...BLOCK].reverse()])).toEqual([]);
+    expect(openEdges([BLOCK, YARD])).toEqual([]);
+  });
+
+  it("paints those walls as wall, and the slope alone as roof", () => {
+    // Why this test matters: the roof's vertex range decides the colour. With
+    // the new walls inside it a white house gets red gable ends.
+    const { roofVertices, normals } = extrudeBuilding([BLOCK], {
+      minHeightM: 0,
+      eaveHeightM: 4,
+      totalHeightM: 10,
+      roofShape: "skillion",
+      roofDirectionDeg: 100,
+    });
+    for (let v = 0; v < normals.length / 3; v += 1) {
+      const isRoof = v >= roofVertices.start && v < roofVertices.end;
+      expect(normals[3 * v + 1]! > 0.1).toBe(isRoof);
+    }
+  });
+});
+
+describe("a dome without a mapped height", () => {
+  const at = enuFrameAt({ lat: 48, lng: 11 });
+  /** A round part `wide` metres across, 32 corners. */
+  const round = (
+    id: number,
+    wide: number,
+    tags: Record<string, string>,
+  ): OsmFeature => ({
+    type: "way",
+    id,
+    tags: { "building:part": "yes", ...tags },
+    geometry: Array.from({ length: 33 }, (_, i) => {
+      const angle = (2 * Math.PI * (i % 32)) / 32;
+      return at.toLatLng({
+        x: (wide / 2) * Math.cos(angle),
+        y: (wide / 2) * Math.sin(angle),
+      });
+    }),
+  });
+  /** The dome's rise and top, with a drum up to its base when it has one. */
+  const domeOf = (wide: number, tags: Record<string, string>) => {
+    const drum = tags["min_height"];
+    const volumes = buildBuildings(
+      [
+        round(1, wide, { "roof:shape": "dome", ...tags }),
+        ...(drum === undefined ? [] : [round(2, wide, { height: drum })]),
+      ],
+      { frame: at },
+    );
+    const { eaveHeightM, totalHeightM } = volumes.find(
+      (v) => v.feature === "way/1",
+    )!.heights;
+    return { rise: totalHeightM - eaveHeightM, top: totalHeightM };
+  };
+
+  it("is half as high as it is wide, under the same top", () => {
+    // Why this test matters: every dome got 5 m, so the 20 m wide dome of a
+    // baroque church was a flat lid on a tall tube, and the lantern of a
+    // guardhouse a cone.
+    const wide = domeOf(20, { height: "71" });
+    expect(wide.rise).toBeCloseTo(10, 0);
+    expect(wide.top).toBe(71);
+    expect(domeOf(4, { height: "32" }).rise).toBeCloseTo(2, 1);
+  });
+
+  it("takes at most half of a building that stands on the ground", () => {
+    // Why: a hall 40 m wide and 12 m high has a shallow glass dome; a half ball
+    // would leave it no walls.
+    expect(domeOf(40, { height: "12" }).rise).toBe(6);
+  });
+
+  it("may be all of a part that starts on a drum", () => {
+    // Why: a part from 46 to 54 m tagged as a dome is that dome, no more.
+    expect(domeOf(19, { height: "54", min_height: "46" }).rise).toBe(8);
+  });
+
+  it("keeps a mapped roof height, in metres or in levels", () => {
+    expect(domeOf(20, { height: "71", "roof:height": "3" }).rise).toBe(3);
+    expect(domeOf(20, { height: "71", "roof:levels": "1" }).rise).toBe(3);
   });
 });

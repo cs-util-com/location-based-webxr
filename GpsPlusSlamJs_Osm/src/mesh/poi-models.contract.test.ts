@@ -65,6 +65,24 @@ describe("the POI model contract", () => {
     expect(empty.map((model) => model.kind)).toEqual([]);
   });
 
+  it("stands a fountain on the ground at its real size, with room for a jet", () => {
+    // WHY THIS TEST MATTERS: the fountain used to be a 0.7 m toy on the shared
+    // marker post. Its top must be the upper water surface on the axis, since
+    // that is where moving water starts.
+    const { mesh, heightM, symbol } = POI_MODELS.get("amenity=fountain")!;
+    expect(symbol).toBeUndefined();
+    const reach = { x: 0, atTop: 0 };
+    for (let i = 0; i < mesh.positions.length; i += 3) {
+      const r = Math.hypot(mesh.positions[i]!, mesh.positions[i + 2]!);
+      reach.x = Math.max(reach.x, r);
+      if (mesh.positions[i + 1]! > heightM - 1e-4) {
+        reach.atTop = Math.max(reach.atTop, r);
+      }
+    }
+    expect(2 * reach.x).toBeCloseTo(2.4, 1);
+    expect(reach.atTop).toBeGreaterThan(0.4);
+  });
+
   it("gives every model a positive height", () => {
     // Derived from the mesh, so zero means the geometry is flat or absent rather
     // than that someone typed the wrong number.

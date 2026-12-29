@@ -33,7 +33,7 @@ import {
   type FurniturePlacement,
 } from "../mesh/street-furniture.js";
 import type { EnuPoint } from "../mesh/enu.js";
-import { geometryFrom } from "./city-objects.js";
+import { modelGeometry, modelMaterial } from "./model-geometry.js";
 
 /** Items further than this from the eye are not drawn, metres. */
 export const FURNITURE_CUT_M = 80;
@@ -117,18 +117,9 @@ function resourcesFor(model: FurnitureModel) {
   const cached = resources.get(model);
   if (cached !== undefined) return cached;
   const source = modelSource(model);
-  const colours = source.mesh.colours;
   const made = {
-    geometry: geometryFrom(source.mesh, colours),
-    // The colour is sRGB; three converts a material colour to its working
-    // space. Per-face paint (a bench's seat) multiplies it.
-    material: new THREE.MeshStandardMaterial({
-      color: source.colour,
-      ...(colours === undefined ? {} : { vertexColors: true }),
-      roughness: 0.75,
-      metalness: 0,
-      flatShading: true,
-    }),
+    geometry: modelGeometry(source.mesh, source.colour),
+    material: modelMaterial(),
     heightM: source.heightM,
   };
   resources.set(model, made);

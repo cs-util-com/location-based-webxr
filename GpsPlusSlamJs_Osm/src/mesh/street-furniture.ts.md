@@ -39,14 +39,17 @@ yawRad, heightM? (lamps and bollards only), guessed: ("height" | "yaw")[] }`.
 
 - Nodes only; a way or relation tagged as furniture is ignored (a bench or
   bollard row mapped as a line is not invented into points).
+- Nothing below ground (`isBelowSurface`: a platform's lamps and benches).
 - A tagged `height` (`parseLengthMetres`: metres, `m`, feet) wins when in
   (0, 30] m; otherwise the model default, listed in `guessed`.
 - Benches and bins carry no `heightM`: they draw their POI model at its own
   real-world size, so nothing about their height is guessed.
-- The seeded yaw is `stableRotationY(key)`, the helper the POI markers use,
-  so a bench drawn by either layer faces the same way.
+- A bench or bin without a `direction` faces by [`facing.ts`](facing.ts.md),
+  else by `stableRotationY(key)`: the order the POI markers use, so a bench
+  drawn by either layer faces the same way. Both count as `guessed: "yaw"`.
+  Lamps and bollards look the same from every side and keep the seeded yaw.
 - Cardinal `direction` values (`N`, `NE`) are refused today and take a
-  seeded yaw; the prototype did the same.
+  guessed yaw; the prototype did the same.
 - Nothing outside `window` (the fetched bbox). Deterministic per node and
   independent of input order (property test).
 - Never an obstacle: the navigation index reads ways and areas, not these

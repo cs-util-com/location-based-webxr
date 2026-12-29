@@ -27,6 +27,7 @@ const scheme: fc.Arbitrary<CityColourScheme> = fc
     honourColourTags: fc.boolean(),
     honourBarrierTags: fc.boolean(),
     flatTownRoofs: fc.array(rgb, { maxLength: 8 }),
+    houseColours: fc.boolean(),
     tagSoftening: fc.double({ min: 0, max: 1, noNaN: true }),
     roadsBySurface: fc.boolean(),
     ground: rgb,

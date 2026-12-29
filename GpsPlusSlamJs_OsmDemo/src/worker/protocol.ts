@@ -200,6 +200,14 @@ export interface DrawnCityKeys {
   readonly ground?: string;
   /** The `buildKey` of the drawn border squares; absent when there are none. */
   readonly squares?: string;
+  /** The `version` of the heights the ground has; absent before the first. */
+  readonly heights?: number;
+}
+
+/** The heights of the ground, with what tells them from others. */
+export interface DrawnHeights {
+  readonly version: number;
+  readonly field: HeightfieldData;
 }
 
 /** The land-use paint of the ground. */
@@ -240,6 +248,12 @@ export interface CityUpdate {
   readonly squares?: CityPart;
   /** Why they could not be built; the page keeps the ones it has. */
   readonly squaresFailed?: string;
+  /**
+   * The ground this city stands on, only when the page draws another: the map
+   * brings water after the terrain was sent, and the ground under it is
+   * levelled then (`ground-level.ts`).
+   */
+  readonly heights?: DrawnHeights;
 }
 
 /** The answer to one `cityPart` request. */
@@ -422,6 +436,8 @@ export interface TerrainResult {
    * `dem-provider.ts`).
    */
   readonly demSourceId: string;
+  /** Which heights these are (`DrawnCityKeys.heights`). */
+  readonly heightsVersion?: number;
   /**
    * Which source the field in this result came from, plus how the race has
    * been going — a snapshot of the provider's `stats`, taken when this result
