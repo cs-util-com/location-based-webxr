@@ -17,12 +17,13 @@ import {
   setText,
 } from "../../theater/page-elements";
 import { stageColoursOf } from "../../theater/stage-colours";
-import { madeRoom } from "./made-room";
+import { madeRoom } from "../../theater/made-room";
 import { openPuppetAr } from "./puppet-ar";
 import { openPuppetDesk, type PuppetDesk } from "./puppet-desk";
 import { createPathKeeper, type PuppetPath } from "./puppet-path";
 import { handOf } from "./puppet-pose";
-import { settingsIn, settingsLine, stringsOf } from "./puppet-settings";
+import { stringsOf } from "../../theater/lead-settings";
+import { settingsIn, settingsLine } from "./puppet-settings";
 import {
   pageActions,
   pageReducer,
@@ -35,13 +36,13 @@ import {
   TEXT,
 } from "./puppet-slice";
 import { createPuppetStage, type PuppetStage } from "./puppet-stage";
-import { createPuppetWalk, type PuppetState } from "./puppet-walk";
+import { createPuppetWalk, type PuppetState } from "../../theater/puppet-walk";
 import {
   createRoomMesh,
   EMPTY_ROOM,
   type Room,
   type Triangles,
-} from "./room-mesh";
+} from "../../theater/room-mesh";
 
 const FIGURE = "builtin:squirrel";
 /** A path of so many seconds is worth to be shown. */

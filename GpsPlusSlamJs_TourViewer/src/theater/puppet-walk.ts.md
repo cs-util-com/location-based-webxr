@@ -10,7 +10,7 @@ The way of the figure and what it does: `carried`, `standing`, `ducked`, `flying
   - `step(hand, timeS, room, settings) -> PuppetState | null` - once a frame. `hand` `null`: the phone is lost and the hand stays; `null` comes back only before the first hand.
   - `reset()` - begins anew at the next hand.
 - `PuppetState` - `feet`, `groundY` (the last known height below), `isKnown`, `doing`, `yaw`, `squash` (0 to 1), `strayM` (how far something keeps it from the hand).
-- `mixStates(a, b, k)`, `FASTEST_MPS`.
+- `mixStates(a, b, k)`, `FASTEST_MPS`, `GRAVITY` (with which it falls), `Doing` (the four words above).
 
 ## The rules
 
@@ -39,4 +39,4 @@ const state = walk.step(handOf(phone, settings.aheadM), timeS, room, settings);
 
 - `puppet-walk.test.ts` - rule by rule, and in a mesh made of depth with errors.
 - `puppet-walk.property.test.ts` - never below a surface, never faster than its speed while the mesh changes, out of a mesh that appears, no jump of a slow hand, the same way at 30 and 60 frames a second.
-- `puppet-walk.sweep.test.ts` - the start values against three hands; `PUPPET_SWEEP=1` prints the table of `NOTES.md`.
+- `puppet-walk.sweep.test.ts` - the start values against three hands; `PUPPET_SWEEP=1` prints the table of `src/checks/theater-puppet/NOTES.md`.

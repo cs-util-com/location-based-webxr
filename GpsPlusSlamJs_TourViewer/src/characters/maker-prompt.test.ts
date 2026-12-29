@@ -40,6 +40,12 @@ describe("maker-prompt", () => {
     expect(p).not.toContain("arms slightly away");
   });
 
+  // Why: in a step an arm goes past the body, so a rule for all eight drawings
+  // would contradict the pose that is asked for.
+  it("asks for free arms in the first five drawings only", () => {
+    expect(promptText("x")).toContain("Free arms, in drawings 1 to 5 -");
+  });
+
   // Why: legs without a gap are one piece and cannot step, a shield before the
   // arm hides where the arm is, and hair on an arm is pulled along by it.
   it("asks for free legs, a shield at the side and hair off the arms", () => {

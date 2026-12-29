@@ -6,8 +6,8 @@ How a figure moves in a rest that lasts another time than it was recorded. Stret
 
 ## Public API
 
-- `stretched(s, nowS, wasS) -> { takeS, still }` - what is seen `s` seconds into a rest that lasts `nowS` and was recorded with `wasS`.
-- `restAt(pauses, t, marks?) -> { takeS, still } | null` - the same for a second `t` of the recording, as `clip-time.ts` counts it; `null` outside of every rest. `marks` are seconds at which exactly that second has to be seen.
+- `stretched(s, nowS, wasS, standS?) -> { takeS, still }` - what is seen `s` seconds into a rest that lasts `nowS` and was recorded with `wasS`; it stands at `standS`, in the middle unless given.
+- `restAt(pauses, t, marks?, standOf?) -> { takeS, still } | null` - the same for a second `t` of the recording, as `clip-time.ts` counts it; `null` outside of every rest. `marks` are seconds at which exactly that second has to be seen.
 - `inRests(placedAt, { pauses?, fromS? }, marks?) -> (t) => { placed, still }` - a recording as it is seen in the rests of its clip and right behind them. `actor-path.ts` and `joint.ts` both use this one. `placed` is `null` where the recording has none.
 - `takeS` is the second of the recording whose movement is seen, `still` from 0 to 1 how much the figure stands about instead (`idle-motion.ts`).
 - None throws.
@@ -15,6 +15,10 @@ How a figure moves in a rest that lasts another time than it was recorded. Stret
 ## Invariants & assumptions
 
 - Up to twice its length a rest is stretched evenly. In a longer one the figure moves at half its speed at the least, comes to rest within at most 1 s, stands in the middle, and moves on to where the recording goes on.
+- **A led figure is never held within a flight.** Where it flies in the middle of a longer rest it stands at the nearest moment on the ground instead, before the jump or after it, looked for up to 3 s away.
+  - Where that moment lies in the rest, at least 0.1 s from its ends, the recording is stopped there.
+  - Else the rest is in the air, or nearly: while it comes to a stand the figure goes over to how it stood at that moment, and back. Without any such moment it stands on the surface below it.
+  - One that is carried is held where the hand held it, also one that is just falling off something.
 - **Of a shorter rest only the end is seen, at the speed at which it was acted:** `toS` less what is left of the rest. What the figure differs by from where it stood at `fromS` fades out as at a cut (`FadingCut` of `soft-cut.ts`): place, height, turn and tilt.
   - Once that is over it is what was recorded, to the last bit. It is over within the longest of 0.4 s, 1.5 times the rest (for a long way) and 1.2 s (for a large turn), counted from the start of the rest in seconds of the scene. So a longer rest soon behind it does not hold the figure half turned: it goes on fading there while the movement slows down. It goes on into the speech for at most half as long as the rest lasts, or until 1.2 s after the rest began, whichever is later. A pin in the rest starts it anew, so with one it may be up to 1.2 s behind the rest.
   - From one mark to the next each part is a shorter rest of its own, and all is over at the mark, also at one that comes soon behind the rest. There the figure is where it was recorded, to the last bit.
@@ -67,3 +71,4 @@ restAt([{ fromS: 3, toS: 4, lengthS: 12 }], 3.5); // { takeS: 3.5, still: 1 }
 
 - `rest-motion.test.ts` - examples, marks, the same as the prototype for any longer rest, no jump and no way back; a shorter rest: its end, no twitch, even while it is pulled, for any rests and marks exact at the marks and behind it, no jump, and nothing changed where no rest is shorter.
 - `actor-path.test.ts` - both as they are seen, with pins and with a take that goes on from the middle of such a rest.
+- `actor-path.led.test.ts` - rests around and within the flights of a led figure.

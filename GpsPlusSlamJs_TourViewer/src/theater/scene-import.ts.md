@@ -17,6 +17,7 @@ A scene out of a file that `exportScene` wrote: the way back of a copy, and the 
     - `"no scene"` - it is no zip, has no `play.json`, or that is one of another program.
     - `"nothing in it"` - a scene without a kept or an undecided take, without a name, a script and a scene file that was put aside, and with the cast of a new scene or nobody at all. The page offers no copy of such a scene, and its list would not show it.
     - `"missing"` with `what` (`"voice"`, `"movement"`, `"voice and movement"`), `actorName` (as `cleanName` gives it, empty for one without a name) and `takeId` - a kept take is not all there. The first one that is found.
+      The way of a figure that was led is not asked for: a take comes in without it or with a part of it, and whoever plays it is told. It does not stand in for the movement of the phone.
     - `"too large"` - more than the limits below.
     - `"too many actors"` - more than a phone could show, see the limits below.
     - `"damaged"` - cut off, changed on its way, a name twice, or a scene, a take or a clip that contradicts itself. A broken clip of the bin is left out instead.
@@ -44,7 +45,7 @@ A scene out of a file that `exportScene` wrote: the way back of a copy, and the 
   - 200 000 names in the file and 32 MiB for their list: `RECORDING_DIRECTORY_LIMITS`, what the framework allows a recording. A take has two files for each second and two more, so these are about 550 takes of three minutes.
   - 1 GiB for the file; all of it at most 20 times the size of the file (64 MiB for a small one) and never more than 2 GiB. These are the defaults of the framework's archive reader.
   - 1 MiB for the file with the play. It bounds a list of about ten thousand takes, which holds a desktop up for about a second.
-  - For a take 2 000 files, 8 MiB of movement and 16 MiB for each slice of its voice; 64 KiB for its beginning and its end. A larger log or scene file that was put aside is skipped.
+  - For a take 2 000 files, 8 MiB of movement (with the way of a led figure) and 16 MiB for each slice of its voice; 64 KiB for its beginning and its end. A larger log or scene file that was put aside is skipped.
   - A take of 16 and a half minutes would have the 2 000 files. The longest one that this page records has 362: it ends after three minutes (`LONGEST_TAKE_S`).
   - 48 actors, with those who were taken out and are still needed: each is a figure in the memory of the phone in AR. That is twice `MOST_ACTORS`, for the page does not count somebody who is out and of whom only a take waits, and no copy of its own may be refused.
   - 13 MiB and 1024 x 1024 dots a picture for each of 12 figures.

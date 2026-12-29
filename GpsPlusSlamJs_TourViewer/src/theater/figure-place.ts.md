@@ -9,8 +9,9 @@ Where a figure stands and where its head is, from where the phone was. A take ho
 - `startPoint(first, sizeM) -> [x, z]` - the point of the ground over which the figure stands when its take begins with the phone at `first`. The caller finds the surface below it (floor, bench, rim).
 - `headingOf(pose)` - which way a person who holds the phone like that faces, as a turn to the left of -z, radians; also with the phone held straight down.
 - `FigureStand` - `{ surfaceY, startPoint }`, where a figure stands during one take: the height of its surface and the point of the ground below it.
-- `placeFigure(first, { sizeM, headM }, stand) -> (phone) -> PlacedFigure` - `feet`, the point it stands on, and `head`, its pose above that point. `size`, where given, makes it larger about its feet; `head` stays that of its own size.
+- `placeFigure(first, { sizeM, headM }, stand) -> (phone) -> PlacedFigure` - `feet`, the point it stands on, and `head`, its pose above that point. `size`, where given, makes it larger about its feet; `head` stays that of its own size. `led` is there only for a figure that was led.
 - `mixPlaced(a, b, k) -> PlacedFigure` - from `a` (0) to `b` (1): on a straight line, turning the short way, its size in even steps.
+- `Led` - `{ groundY, squash, doing }`: the height of the surface below the feet, how far it is ducked, and what it does (`puppet-walk.ts`). `ledOf(figure)` - the same of any figure: one that is not led stands on what is at its feet.
 - `isCarried(sizeM)` - whether a figure of this size is held in front of the phone, on whatever surface is there, and not played from inside.
 - None throws. All poses are in one frame whose y axis points up, the stage's.
 
@@ -25,6 +26,8 @@ Where a figure stands and where its head is, from where the phone was. A take ho
 - A phone that is held sideways and looks straight down puts a small figure to the side of the person: nothing in its pose says where they stand.
 - The tilt at which the phone is held is not taken off: a phone that looks down makes a figure that looks down.
 - How large a figure is made does not change whether it is carried.
+- **The feet of a led figure are its real ones, also in the air**, and the surface below them is said beside them. So a jump stays as high as it was when the figure is made larger. Every other figure that rises keeps its feet on its surface, and its head says how high it is.
+- Two figures of which one is led are mixed as if both were. What it does cannot be between: that is the one of the second.
 - 0.4 m and 1 m are choices, not yet tried on a phone.
 
 ## Example

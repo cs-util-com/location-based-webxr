@@ -62,6 +62,7 @@ One scene while a page has it: its takes on their way to the disk, the takes a p
 - **Order of a purge**: first the files, then the entries in the scene (`takesPurged`, then `saveScene`). A page that ends in between leaves an entry without files. The other way round it would leave files without an entry, and the next page would offer a take that was purged.
 - Of the files `take-start.json` goes first: a folder that is only half deleted is no take.
 - **Length of a take**: the clock of the sound says it, unless that is no number, is negative or is more than one slice behind the track. A phone call stops that clock and not the phone's movement. Then it is logged (`clock broken`), and the take is as long as its track was when the clock was read.
+- **A take is kept without the way of its led figure when the disk refuses only that:** `save` resolves, the failed write was told, and `flush` tries again and rejects while it is missing.
   - One slice is about a second here. Limits from 0.5 to 5 s tell a stopped clock and an ordinary end apart: the two differ by a frame or so at an ordinary end.
   - A clock ahead of the track is fine: the phone can be lost for the end of a take.
 - A failed write does not end a take: it goes on in memory, and the next slice or `save` writes what is missing. The page hears of it through the store's `onTrouble`.

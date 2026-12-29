@@ -373,6 +373,14 @@ function changeWords(scene: TheaterScene, draft: NewTake): string {
   return `It goes on from ${clock(startS)}${replaces}.`;
 }
 
+/** That a figure is not seen as it was led; empty when it is. */
+function wayWords(s: PageRootState, { takeId, actorId }: NewTake): string {
+  const name = called(nameOf(s.theater.document.scene, actorId));
+  return s.page.shortWays.includes(takeId)
+    ? `Some of how ${name} was led is missing: from there on it is carried along.`
+    : "";
+}
+
 function reviewView(s: PageRootState): View {
   const { scene, draft } = s.theater.document;
   const name = nameOf(scene, draft!.actorId);
@@ -394,6 +402,7 @@ function reviewView(s: PageRootState): View {
     s.page.onFloor === takeId
       ? `No surface was seen below ${called(name)}, so it stands on the floor.`
       : "",
+    wayWords(s, draft!),
     linesWords(scene, draft!),
     changeWords(scene, draft!),
     "Step back to see it.",
@@ -417,11 +426,14 @@ function recoveringView(s: PageRootState): View {
       acts: [main("discard", "Discard"), ...bringBack(s)],
     };
   }
+  const parts = [
+    reason === null
+      ? `${calledFirst(name)}'s take of ${length} waits for your decision.`
+      : `${reason} ${calledFirst(name)}'s take is safe up to there: ${length}.`,
+    wayWords(s, draft!),
+  ];
   return {
-    text:
-      reason === null
-        ? `${calledFirst(name)}'s take of ${length} waits for your decision.`
-        : `${reason} ${calledFirst(name)}'s take is safe up to there: ${length}.`,
+    text: parts.filter(Boolean).join(" "),
     acts: [
       main("watch", "Watch it"),
       act("discard", "Discard"),
@@ -463,6 +475,7 @@ function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
   const rest = restWords(s, picked);
   const parts = [
     `${name}.`,
+    wayWords(s, picked),
     rest,
     isText ? "" : goesOn,
     `Tap ${called(nameOf(scene, picked.actorId))} to move it.`,

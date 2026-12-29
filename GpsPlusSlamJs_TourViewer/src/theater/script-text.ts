@@ -79,9 +79,10 @@ const LINE_END = /\r\n|[\n\r\u0085\u2028\u2029]/;
 const RULE = /^(?:[-*_=]\s*){3,}$/;
 const DATE = String.raw`\d{1,4}[./-]\d{1,2}[./-]\d{2,4}`;
 const TIME = String.raw`\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?: ?[ap]\.?m\b\.?)?`;
-/** When a message was written, as an export of a chat begins with it. */
+/** When a message was written, as an export of a chat begins with it; more
+ *  than one, or the second would be read as a piece of the name. */
 const STAMP = new RegExp(
-  String.raw`(?:\[(?:${DATE},? )?${TIME}\]|\[${TIME},? ${DATE}\]|${DATE},? ${TIME} [-\u2013\u2014]) ?`,
+  String.raw`(?:(?:\[(?:${DATE},? )?${TIME}\]|\[${TIME},? ${DATE}\]|${DATE},? ${TIME} [-\u2013\u2014]) ?)+`,
   "iy",
 );
 /** A time alone, which may as well be words. */
