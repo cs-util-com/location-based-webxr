@@ -8,6 +8,12 @@
   wall mapped by its outline. That one is filled and no longer among
   `buildBuildings`' volumes when it is tagged as a building too: a city wall up a
   hill was drawn as a level block 86 m tall.
+- **A castle wall is as large as a city wall** (`mesh`, `nav`): `barrier=wall` with
+  `wall=castle_wall` and no measures of its own is 6 m high and 1.2 m thick, drawn
+  and in the way of a walker. It was 2 m high and 0.4 m thick, as a garden wall.
+- **`City.knownBarriers`** (`mesh`): the barriers with those that `skip` leaves out,
+  like `knownVolumes`. A caller that builds cell by cell finds in it the walls that
+  another cell draws. **Breaking** for code that makes a `City` itself.
 - **The end of a bridge is level from side to side** (`mesh`): a tram no longer
   ends up to 1.3 m over the carriageway it lies in, which made the bridge's
   surface stand up there as a spike.
