@@ -70,7 +70,7 @@ export const GLOBE_SURFACE_TUNING = {
 export const GLOBE_CLOUD_DRIFT_DEG_PER_S = 0.375;
 
 /** Every tile's program is the same one: three shares it by this key. */
-export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v19";
+export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v20";
 
 /** The one uniforms object every tile's shader reads. */
 export interface GlobeSurfaceUniforms
@@ -414,6 +414,8 @@ diffuseColor.rgb = mix( diffuseColor.rgb, globeDay.rgb, uDayReady );
 globeWater = mix( globeWater, 1.0 - globeDay.a, uDayReady );
 #endif
 vec3 groundSheen = vec3( 1.0 );
+// 1 on land, 0 on water, whatever is drawn there: for a page's own patch.
+float globeLand = 1.0 - globeWater;
 if ( uGroundOn > 0.0 ) {
   float groundAway = smoothstep( uGroundReturn.x, uGroundReturn.y, length( globeN - uGroundAt ) * 6371000.0 );
   float groundClear = 1.0 - globeWater;
@@ -422,6 +424,7 @@ if ( uGroundOn > 0.0 ) {
 #endif
   diffuseColor.rgb = groundBaseColour( uGroundNear, uGroundSea, diffuseColor.rgb, groundClear, 1.0 - globeWater, mix( uGroundMix, 1.0, groundAway ), 1.0, uGroundPicture, uGroundGain ) / uGroundGain;
   groundSheen = mix( 1.0 / uGroundGain, vec3( 1.0 ), uGroundPicture );
+  globeLand = 1.0 - globeWater;
   // Painted water is as matte as the city's: waves and glint come with the picture.
   globeWater *= uGroundPicture;
 }

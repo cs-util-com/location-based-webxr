@@ -1426,6 +1426,41 @@ describe("the colour scheme", () => {
     expect(new Set(sent.slice(before))).toEqual(new Set([false]));
   });
 
+  it("sends whether the night's lights are wanted, and nothing without a getter", async () => {
+    // Why this test matters: the worker builds lamps and glow only when asked.
+    // Not sent, the centre's cell stays dark in a city of lit ones; sent
+    // unasked, every visitor pays for a look nobody has chosen.
+    const sentWith = async (nightStreets?: () => boolean) => {
+      const sent: (boolean | undefined)[] = [];
+      const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+      const refresh = createRefreshCycle({
+        store: demo.store,
+        actions: demo.actions,
+        anchors: createAnchorHolder(COLOGNE),
+        worker: {
+          call: (_kind, payload) => {
+            sent.push(payload.nightStreets);
+            return Promise.resolve({
+              snapshot: {
+                ...snapshot(payload.category),
+                radius: payload.radius,
+              },
+              ...builtCity(),
+              workerTimings: ZERO_WORKER_TIMINGS,
+            });
+          },
+        },
+        onCity: () => {},
+        ...(nightStreets === undefined ? {} : { nightStreets }),
+      });
+      await refresh();
+      return new Set(sent);
+    };
+    expect(await sentWith(() => true)).toEqual(new Set([true]));
+    expect(await sentWith(() => false)).toEqual(new Set([false]));
+    expect(await sentWith()).toEqual(new Set([undefined]));
+  });
+
   it("sends the details of the city that are wanted now", async () => {
     // Why this test matters: AR starts in the middle of a session and has no
     // ground for them; a value read once would lay pavements over the real one.

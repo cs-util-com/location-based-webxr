@@ -41,7 +41,13 @@ creator can read. Nothing decodes a photo here.
   recording it read is also opened here. Rejects, naming
   it, for an entry the zip lacks. The GPU trainer reads a stretch's photos
   with it.
+- `readRecordingPositions(recording, folder) -> Promise<string | null>` - the text
+  of `photo-positions/1.json` in the recording's own folder, null without one.
+  Untrusted: `stored-positions.ts` judges it. The entry's read is capped at
+  `PHOTO_POSITIONS_LIMITS.maxChars` bytes (the format is ASCII but for file
+  names), so a larger one rejects before it is all in memory.
 - `SplatInputs`
+  - `folder` - where the recording lies in the zip: empty, or with its slash.
   - `captures: WalkCapture[]` (the framework's) - one per photo the zip carries in the
     frame size, in
     capture-time order when every kept capture carries a time, else in

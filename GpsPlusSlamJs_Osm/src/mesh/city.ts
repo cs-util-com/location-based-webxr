@@ -59,6 +59,7 @@ import {
   type RailTrackPart,
 } from "./rail-tracks.js";
 import { buildRoadMarkings } from "./road-markings.js";
+import { streetGlow } from "./street-light.js";
 import { roadGroundIndex, type RoadGround } from "./road-surface.js";
 import {
   ROAD_RANK_STEP_M,
@@ -233,7 +234,10 @@ export interface CityOptions {
  * scheme's `markings` colour, over every road class) and the pedestrian areas
  * (`buildPedestrianAreas`, in their class colour, under every path); false
  * draws none of them. `tracks` (default true): also the railway tracks in use
- * (`buildRailTracks`), in the scheme's `trackBed` and `trackRail`.
+ * (`buildRailTracks`), in the scheme's `trackBed` and `trackRail`. `glow`
+ * (default false): also each vertex's glow at night by its road's class
+ * (`streetGlow`), as the chunks' `glow`; a pavement and a zebra have their
+ * road's.
  */
 export type CityRoadOptions = Pick<
   BuildRoadsOptions,
@@ -241,6 +245,7 @@ export type CityRoadOptions = Pick<
 > & {
   readonly markings?: boolean;
   readonly tracks?: boolean;
+  readonly glow?: boolean;
   /**
    * Also a paved band along the streets of a town (`buildPavements`), in the
    * scheme's `sidewalk` colour, under every road. Default false.
@@ -492,6 +497,8 @@ export function buildCity(
           window: options.window,
           markings: roadPartOn(options.roads, "markings"),
           tracks: roadPartOn(options.roads, "tracks"),
+          glow:
+            typeof options.roads === "object" && options.roads.glow === true,
           pavements: pavementsOn(options.roads),
           streets: options.streets ?? [],
         });
@@ -848,6 +855,7 @@ function cityRoads(
     readonly window: Bbox;
     readonly markings: boolean;
     readonly tracks: boolean;
+    readonly glow: boolean;
     readonly pavements: boolean;
     readonly streets: readonly OsmFeature[];
   },
@@ -970,32 +978,46 @@ function cityRoads(
       return {
         mesh: item.mesh,
         colourIn: (scheme: CityColourScheme) => roadColour(tags, scheme),
+        glow: streetGlow(tags),
       };
     }),
     // ONE COLOUR for the whole bridge, whichever way brings a piece.
     ...[...surfaces, ...walls].map((mesh) => ({
       mesh,
       colourIn: (scheme: CityColourScheme) => roadColour({}, scheme),
+      glow: 0,
     })),
     ...mouths.flatMap(({ frame, dark }) => [
       {
         mesh: frame,
         colourIn: (scheme: CityColourScheme) => roadColour({}, scheme),
+        glow: 0,
       },
-      { mesh: dark, colourIn: () => TUNNEL_DARK_RGB },
+      { mesh: dark, colourIn: () => TUNNEL_DARK_RGB, glow: 0 },
     ]),
-    ...pavements.map(({ mesh }) => ({
+    ...pavements.map(({ mesh, feature }) => ({
       mesh,
       colourIn: (scheme: CityColourScheme) => scheme.sidewalk,
+      // The street's lamps stand on it.
+      glow: streetGlow(tagsByKey.get(feature) ?? {}),
     })),
     ...zebras.map((zebra) => ({
       mesh: zebra.mesh,
       colourIn: (scheme: CityColourScheme) => scheme.markings,
+      // Its road's: paint that glows less would read as a gap in it, and on
+      // an unlit road it has no light to throw back. On two roads the darker's.
+      glow:
+        zebra.roads.length === 0
+          ? 0
+          : Math.min(
+              ...zebra.roads.map((key) => streetGlow(tagsByKey.get(key) ?? {})),
+            ),
     })),
     ...tracks.map(({ mesh, part }) => ({
       mesh,
       colourIn: (scheme: CityColourScheme) =>
         part === "bed" ? scheme.trackBed : scheme.trackRail,
+      glow: 0,
     })),
   ];
   return {
@@ -1010,6 +1032,7 @@ function cityRoads(
       looks === undefined
         ? undefined
         : (item) => looks.map((scheme) => ({ colour: item.colourIn(scheme) })),
+      glowIf(context.glow),
     ),
     roadCount: ribbons.length,
     zebraStripeCount: zebras.reduce((sum, z) => sum + z.stripeCount, 0),
@@ -1017,6 +1040,10 @@ function cityRoads(
     trackCount: tracks.filter(({ part }) => part === "rails").length,
   };
 }
+
+/** Reads an item's glow, or nothing where the chunks carry none. */
+const glowIf = (on: boolean) =>
+  on ? (item: { readonly glow: number }) => item.glow : undefined;
 
 /** The least a bridge's surface is over a street it covers, metres. */
 const HEADROOM_M = 2;

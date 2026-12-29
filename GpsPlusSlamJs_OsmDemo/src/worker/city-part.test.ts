@@ -6,7 +6,13 @@
  * the status line) was seen by nothing but a browser.
  */
 
-import { enuFrameAt, type OsmFeature } from "osm-h3";
+import {
+  enuFrameAt,
+  featureKey,
+  joinStreetLights,
+  STREET_LIGHT_STRIDE,
+  type OsmFeature,
+} from "osm-h3";
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
@@ -305,5 +311,72 @@ describe("the counters and the choices", () => {
     const park = square({ leisure: "park" }, 0, 0, 100);
     expect(build([park]).groundTint).toBeUndefined();
     expect(build([park], { groundTint: true }).groundTint).toBeDefined();
+  });
+
+  // WHY THIS TEST MATTERS. The night's lights are a trial: a page that did not
+  // ask must get neither their points nor a byte per road vertex.
+  it("brings what is lit at night only when asked, on the city's ground", () => {
+    const lamp = node({ highway: "street_lamp" }, 10, 10);
+    const street: OsmFeature = {
+      type: "way",
+      id: nextId++,
+      tags: { highway: "primary" },
+      geometry: [-50, 50].map((x) => frame.toLatLng({ x, y: -20 })),
+    };
+    const plain = build([lamp, street]).geometry;
+    expect(plain.streetLights).toBeUndefined();
+    expect(plain.roads.some((chunk) => chunk.glow !== undefined)).toBe(false);
+    const lit = build([lamp, street], { nightStreets: true }).geometry;
+    expect(lit.roads.every((chunk) => chunk.glow !== undefined)).toBe(true);
+    const [x, y, z] = lit.streetLights!;
+    expect(x).toBeCloseTo(10, 1);
+    expect(y).toBeGreaterThan(GROUND_M + 3);
+    expect(z).toBeCloseTo(-10, 1);
+    expect(lit.streetLights!.length).toBeGreaterThan(STREET_LIGHT_STRIDE);
+  });
+
+  // WHY THIS TEST MATTERS. The earlier of two cells draws what both have. Were
+  // the lights left out by the same rule, the row along a shared road would be
+  // the one of whichever cell the network brought first.
+  it("brings the same lights whichever of two cells comes first", () => {
+    const street = (y: number): OsmFeature => ({
+      type: "way",
+      id: nextId++,
+      tags: { highway: "residential" },
+      geometry: [-200, 200].map((x) => frame.toLatLng({ x, y })),
+    });
+    const shared = street(0);
+    // Close enough that its own row, the earlier one, keeps the shared row away.
+    const beside: OsmFeature = {
+      type: "way",
+      id: nextId++,
+      tags: { highway: "residential" },
+      geometry: [-190, 210].map((x) => frame.toLatLng({ x, y: 12 })),
+    };
+    const first = [beside, shared, street(60)];
+    const second = [
+      shared,
+      ...[-150, -100, -50].map((x) => node({ highway: "street_lamp" }, x, 4)),
+    ];
+    const drawn = (...cells: OsmFeature[][]) =>
+      joinStreetLights(
+        cells.map((features, i) => {
+          const earlier = new Set(cells.slice(0, i).flat().map(featureKey));
+          const { geometry } = buildCityPart({
+            features,
+            ground: { frame, groundHeightM: () => GROUND_M },
+            clip: boxOf(500),
+            choices: { ...choices, nightStreets: true },
+            skip: (key) => earlier.has(key),
+          });
+          return {
+            lights: geometry.streetLights!,
+            shift: { x: 0, y: 0, up: 0 },
+          };
+        }),
+      );
+    const one = drawn(first, second);
+    expect(one.length).toBeGreaterThan(10 * STREET_LIGHT_STRIDE);
+    expect(drawn(second, first)).toEqual(one);
   });
 });

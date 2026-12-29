@@ -422,6 +422,8 @@ export function startSkeletonPage(root: Document): void {
   function setHeld(side: Side, isHeld: boolean): void {
     const { skeleton } = getState();
     if (skeleton === null || ground === null) return;
+    // A finger may still hold a point that goes away with it.
+    fingers.letGo();
     const thing = isHeld
       ? (guessHeld(ground, skeleton)[side] ?? plainHeld(skeleton, side))
       : null;

@@ -259,3 +259,29 @@ describe("what BuildingView redraws on a held material", () => {
     }
   });
 });
+
+describe("BuildingView.dispose and the lights around the city", () => {
+  // WHY THIS TEST MATTERS. The lamps' buffers and the city edge's map belong
+  // to nobody else, so a thrown away view would keep them on the GPU. The
+  // globe's land reads that map: freed before the globe is gone, a last frame
+  // of it would upload the map again.
+  it("frees the lamps and the edge's map, after the last frame and the globe", () => {
+    const log: string[] = [];
+    // Whatever else the teardown touches takes every call.
+    const anything: unknown = new Proxy(() => undefined, {
+      get: () => anything,
+      apply: () => anything,
+    });
+    const known: Record<string | symbol, unknown> = {
+      cancelFrame: () => log.push("frame"),
+      world: { release: () => log.push("globe") },
+      nightStreets: { dispose: () => log.push("lamps") },
+      surroundings: { dispose: () => log.push("edge") },
+    };
+    const view = new Proxy(known, {
+      get: (target, name) => (name in target ? target[name] : anything),
+    });
+    BuildingView.prototype.dispose.call(view);
+    expect(log).toEqual(["frame", "globe", "lamps", "edge"]);
+  });
+});

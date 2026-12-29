@@ -11,7 +11,9 @@ colour that matched the sky at one time of day.
 
 ## Public API
 
-- `class AtmosphereRig`: `new AtmosphereRig({ renderer, scene, sun, cloudShadow?, hazeAlongView?, createSky? })`.
+- `class AtmosphereRig`: `new AtmosphereRig({ renderer, scene, sun, cloudShadow?, hazeAlongView?, hazeGroundLayer?, createSky? })`.
+  - `hazeGroundLayer` gives the haze its low layer around the city
+    (`city-surroundings.ts`); absent, the shader has none.
   - `hazeAlongView` builds the haze able to take the mean air density along
     the line of sight (`AtmosphereHazeOptions.alongView`), switched off:
     the city keeps its look in its own frames, and the world view switches

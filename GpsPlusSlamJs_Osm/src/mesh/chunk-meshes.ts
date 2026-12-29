@@ -93,6 +93,11 @@ export interface MeshChunk {
    * cost 3 B per vertex each, so four take what one Float32 colour takes.
    */
   readonly lookColours?: readonly Uint8Array[];
+  /**
+   * How strongly each vertex glows at night, 0 to 255, its item's. Present
+   * only when `glowOf` was supplied.
+   */
+  readonly glow?: Uint8Array;
 }
 
 /**
@@ -169,16 +174,24 @@ export function chunkMeshes<T>(
    * contract); RangeError without it, or when items disagree on the count.
    */
   looksOf?: (item: T) => readonly LookPaint[],
+  /** The item's glow at night, 0 to 1 (`MeshChunk.glow`), else RangeError. */
+  glowOf?: (item: T) => number,
 ): MeshChunk[] {
   if (looksOf !== undefined && colourOf === undefined) {
     throw new RangeError("chunkMeshes: looks need a colour function");
   }
+  const checkedGlow = (item: T): number => {
+    const glow = glowOf?.(item) ?? 0;
+    if (glow >= 0 && glow <= 1) return glow;
+    throw new RangeError(`chunkMeshes: a glow must be 0 to 1, got ${glow}`);
+  };
   const partOf = (item: T, mesh: MeshData): ChunkPart => ({
     mesh,
     colour: colourOf?.(item) ?? 0xffffff,
     roof: roofOf?.(item),
     rand: shellRandOf?.(item) ?? 0,
     looks: looksOf?.(item),
+    glow: checkedGlow(item),
   });
   let lookCount: number | undefined;
   const grouped = new Map<string, ChunkPart[]>();
@@ -202,10 +215,12 @@ export function chunkMeshes<T>(
       shellRandOf === undefined
         ? undefined
         : shellAttributes(parts, mesh.positions.length / 3);
-    if (colourOf === undefined) {
-      return shell === undefined ? { key, mesh } : { key, mesh, ...shell };
-    }
     const vertexCount = mesh.positions.length / 3;
+    const glow =
+      glowOf === undefined ? {} : { glow: glowsOf(parts, vertexCount) };
+    if (colourOf === undefined) {
+      return { key, mesh, ...shell, ...glow };
+    }
     const colors = fillColours(
       new Float32Array(vertexCount * 3),
       parts,
@@ -216,9 +231,7 @@ export function chunkMeshes<T>(
       lookCount === undefined
         ? {}
         : { lookColours: lookColoursOf(parts, lookCount, vertexCount) };
-    return shell === undefined
-      ? { key, mesh, colors, ...looks }
-      : { key, mesh, colors, ...shell, ...looks };
+    return { key, mesh, colors, ...shell, ...looks, ...glow };
   });
 }
 
@@ -237,6 +250,18 @@ function checkedLookCount(
     );
   }
   return looks.length;
+}
+
+/** Each part's glow on its vertices, in the merge's order. */
+function glowsOf(parts: readonly ChunkPart[], vertexCount: number): Uint8Array {
+  const out = new Uint8Array(vertexCount);
+  let at = 0;
+  for (const { mesh, glow } of parts) {
+    const count = mesh.positions.length / 3;
+    out.fill(Math.round(255 * glow), at, at + count);
+    at += count;
+  }
+  return out;
 }
 
 /** One sRGB byte buffer per look, filled from the same parts as `colors`. */
@@ -262,6 +287,7 @@ interface ChunkPart {
   readonly roof: RoofPaint | undefined;
   readonly rand: number;
   readonly looks: readonly LookPaint[] | undefined;
+  readonly glow: number;
 }
 
 /** A roof colour and the vertices of the item's mesh it applies to. */

@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 
+import { Vector3 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BuildingView } from "./building-view.js";
+import { DEFAULT_LIGHT_SETTINGS } from "./light-settings.js";
 
 type Parts = Parameters<BuildingView["render"]>[0]["parts"];
 
@@ -123,6 +125,44 @@ describe("BuildingView's sky before the first frame", () => {
     expect(order).toEqual(["light", "compiled"]);
   });
 
+  // Why: the lamps and the base light know the time of day from here alone.
+  // Without these calls the night stays dark, and no error says so.
+  it("tells the lamps and the base light where the sun is, at every step", () => {
+    const setSunHeight = vi.fn();
+    const setSun = vi.fn();
+    const sun = {
+      position: { set: vi.fn(), copy: vi.fn() },
+      target: { position: { set: vi.fn() }, updateMatrixWorld: vi.fn() },
+    };
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      {
+        cityShadows: { sunChanged: vi.fn() },
+        nightStreets: { setSunHeight },
+        nightBase: { setSun },
+        sunAngles: { elevationRad: -0.2, azimuthRad: 1 },
+        sunSteps: 0,
+        container: { dataset: {} },
+        sun,
+        groundUniforms: { uPaintSunDir: { value: new Vector3() } },
+        cityLook: { setSurfaceGain: vi.fn() },
+        lightSettings: DEFAULT_LIGHT_SETTINGS,
+      },
+    );
+    const step = (direction: Vector3) => {
+      (
+        BuildingView.prototype as unknown as {
+          finishSunStep(this: unknown, direction: Vector3): void;
+        }
+      ).finishSunStep.call(view, direction);
+    };
+    step(new Vector3(0.6, -0.2, 0.7));
+    Object.assign(view, { sunAngles: { elevationRad: 0.4, azimuthRad: 1 } });
+    step(new Vector3(0.6, 0.4, 0.7));
+    expect(setSunHeight.mock.calls).toEqual([[-0.2], [0.4]]);
+    expect(setSun.mock.calls).toEqual([[-0.2], [0.4]]);
+  });
+
   // Why: a lost context can make the one draw of the sky throw. Counted as
   // drawn, the scene would keep empty tables, a black sky and no light, for
   // good. And a sky that always throws must not stop the frames.
@@ -167,6 +207,27 @@ describe("BuildingView's sky before the first frame", () => {
     });
     BuildingView.prototype.suspend.call(view);
     expect(order).toEqual(["sky again", "drawn"]);
+  });
+
+  // Why: AR draws the city's own roads and houses over the camera's picture. At
+  // night the page's lamps and base light would glow in a real street.
+  it("switches the night's own lights off for an AR session and on after it", () => {
+    const { view } = viewWithSky(true);
+    const nightStreets = { setEnabled: vi.fn() };
+    const nightBase = { setEnabled: vi.fn() };
+    Object.assign(view, {
+      atmosphere: { redraw: vi.fn(), setCloudShadows: vi.fn() },
+      cityShadows: { suspend: vi.fn(), resume: vi.fn() },
+      container: { style: {} },
+      frameTask: undefined,
+      nightStreets,
+      nightBase,
+    });
+    BuildingView.prototype.suspend.call(view);
+    BuildingView.prototype.resume.call(view);
+    for (const { setEnabled } of [nightStreets, nightBase]) {
+      expect(setEnabled.mock.calls).toEqual([[false], [true]]);
+    }
   });
 
   // Why: an AR start calls `suspend` once and goes on with its own steps. A
@@ -389,6 +450,58 @@ describe("BuildingView's frames while the first draw compiles", () => {
     BuildingView.prototype.clearScene.call(view);
     expect(requestFrame).toHaveBeenCalledTimes(1);
     expect(render).not.toHaveBeenCalled();
+  });
+
+  // Why: the lamps, the haze and the far town belong to the city that was
+  // drawn. Kept after it is gone they glow over empty ground and veil a place
+  // from the edge of another.
+  it("takes the lamps and the surroundings away with a cleared city", () => {
+    const group = {};
+    const nightStreets = { setCity: vi.fn() };
+    const surroundings = { clear: vi.fn() };
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      {
+        cityLook: { draw: vi.fn() },
+        clearUnderground: vi.fn(),
+        requestFrame: vi.fn(),
+        group,
+        nightStreets,
+        surroundings,
+      },
+    );
+    BuildingView.prototype.clearScene.call(view);
+    expect(nightStreets.setCity.mock.calls).toEqual([[{ parts: [] }, group]]);
+    expect(surroundings.clear).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: the lamps stand along the roads. With the roads switched off they
+  // would mark streets nobody can see, and they must come back with them.
+  it("draws the lamps only while the roads are drawn", () => {
+    const setCity = vi.fn();
+    const group = {};
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      {
+        cityLook: { draw: () => ({ volumes: 0 }) },
+        landUse: { setTint: vi.fn() },
+        firstDraw: { arrived: vi.fn() },
+        loadMarks: {},
+        reapplyArShadowCasting: vi.fn(),
+        requestFrame: vi.fn(),
+        group,
+        nightStreets: { setCity },
+      },
+    );
+    const city = { parts: [{}] } as never;
+    const drawn = (layers?: { roads: boolean }) => {
+      setCity.mockClear();
+      BuildingView.prototype.render.call(view, city, undefined, layers);
+      return setCity.mock.calls;
+    };
+    expect(drawn({ roads: true })).toEqual([[city, group]]);
+    expect(drawn({ roads: false })).toEqual([[{ parts: [] }, group]]);
+    expect(drawn()).toEqual([[city, group]]);
   });
 
   // Why: the forests' meshes are made when they are given the eye. Without
