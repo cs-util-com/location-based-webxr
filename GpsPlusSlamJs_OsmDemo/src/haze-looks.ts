@@ -12,13 +12,15 @@ import type * as THREE from "three";
 import { smoothstep } from "./easing.js";
 
 /** A drop in the air has no level surface: what a flat sun gives it at least. */
-const LEAST_SUN = 0.16;
+const LEAST_SUN = 0.26;
 /** Over this part of up a rising sun's light on the haze comes in. */
 const SUN_RISES = 0.05;
+/** A low sun's tone on it, whole at the horizon and gone at `up`. */
+const WARM = Object.freeze({ red: 1.2, green: 0.98, blue: 0.7, up: 0.35 });
 
 /**
  * The light on the haze: what a white level surface shines back (`level`), and
- * a little more from a flat sun (`sun`, its light on a surface that faces it;
+ * a little more, in a warmer tone, from a flat sun (`sun`, its light on a surface that faces it;
  * `sunUp` the part of its direction that points up). Unlike the air's own
  * colour it goes down with the light on the ground, so the haze cannot glow
  * over a land in dusk.
@@ -31,7 +33,13 @@ export function hazeLight(
 ): THREE.Vector3 {
   const risen = smoothstep(Math.min(1, Math.max(0, sunUp / SUN_RISES)));
   const more = Math.max(0, LEAST_SUN - Math.max(0, sunUp)) * risen;
-  return into.copy(level).addScaledVector(sun, more);
+  const low = 1 - smoothstep(Math.min(1, Math.max(0, sunUp / WARM.up)));
+  const tone = (full: number) => 1 + (full - 1) * low * risen;
+  into.copy(level).addScaledVector(sun, more);
+  into.x *= tone(WARM.red);
+  into.y *= tone(WARM.green);
+  into.z *= tone(WARM.blue);
+  return into;
 }
 
 /** Below this many scale heights the mean density is that of one height. */
@@ -198,7 +206,7 @@ vec3 atmLayerLook(vec3 surface, vec3 eye, vec3 dir, float way, float land) {
   vec3 hue = min(surface / own, vec3(2.5));
   float tone = 0.66 * pow(min(own / white, 1.0) / 0.25, 0.22);
   vec3 pale = hazeLight * vec3(0.95, 1.0, 1.06) * mix(vec3(1.0), hue, 0.55) * min(tone, 0.74);
-  float share = atmLayerAir.x * (0.45 * smoothstep(0.0, atmLayerAir.z, v.beyond) + 0.45 * smoothstep(0.0, 6000.0, v.beyond));
+  float share = atmLayerAir.x * (0.35 * smoothstep(0.0, atmLayerAir.z, v.beyond) + 0.55 * smoothstep(0.0, 6000.0, v.beyond));
   return mix(surface, pale, min(share, 0.95));
 }`;
 
@@ -217,7 +225,7 @@ export const HAZE_LOOKS = Object.freeze({
   a: { glsl: CLEAN, air: { densityPerM: 1 / 300, heightM: 23, softM: 500 } },
   b: { glsl: BY_PLACE, air: { densityPerM: 1 / 200, heightM: 22, softM: 600 } },
   c: { glsl: HOLLOWS, air: { densityPerM: 1 / 60, heightM: 42, softM: 500 } },
-  d: { glsl: WATERCOLOUR, air: { densityPerM: 1, heightM: 1, softM: 900 } },
+  d: { glsl: WATERCOLOUR, air: { densityPerM: 1, heightM: 1, softM: 1800 } },
 }) satisfies Readonly<Record<string, HazeLook>>;
 
 export type HazeLookKey = keyof typeof HAZE_LOOKS;

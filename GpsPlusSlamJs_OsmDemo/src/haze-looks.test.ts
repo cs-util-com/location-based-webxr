@@ -20,17 +20,18 @@ describe("hazeLight", () => {
   // edge; it lies on the ground, so it may only be as bright as the ground's
   // own light makes it, plus the little a flat sun gives to upright drops.
   it("follows the light on the ground down to sunset, and gets warmer", () => {
-    for (const deg of [60, 30, 10]) {
+    for (const deg of [60, 30, 20]) {
       const { level, light } = at(deg);
       expect(luma(light) / luma(level), String(deg)).toBeLessThan(1.25);
       expect(luma(light) / luma(level), String(deg)).toBeGreaterThan(0.99);
     }
-    for (const deg of [5, 2, 0.5, 0]) {
+    for (const deg of [10, 5, 2, 0.5, 0]) {
       const { level, light } = at(deg);
-      expect(luma(light) / luma(level), String(deg)).toBeLessThan(2);
+      expect(luma(light) / luma(level), String(deg)).toBeLessThan(2.5);
     }
     const warmth = (v: THREE.Vector3) => v.x / v.z;
-    expect(warmth(at(3).light)).toBeGreaterThan(warmth(at(3).level));
+    // Warm to the eye too: the looks' bluish white must not turn it grey.
+    expect(warmth(at(5).light)).toBeGreaterThan(1.6 * warmth(at(5).level));
     // No sun, no light of its own.
     const night = at(-6);
     expect(night.light.toArray()).toEqual(night.level.toArray());

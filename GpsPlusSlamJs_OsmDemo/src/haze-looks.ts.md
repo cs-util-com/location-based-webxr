@@ -23,7 +23,7 @@ GLSL function in the haze's own shader (`HazeGroundLayerLook` of the framework's
   height of a bank; for `d` the density is a share and the height unused.
 - `hazeLight(level, sun, sunUp, into) -> into`: the light on the haze, scene-linear:
   what a white level surface shines back and, with the sun low, a part of its
-  light on a surface that faces it.
+  light on a surface that faces it, in a warmer tone.
 - `hazeLookDepth(view, air) -> number`: the optical depth of the low haze, the twin
   of the GLSL `hazeDepth`. Nothing is validated: the caller is this app.
 
