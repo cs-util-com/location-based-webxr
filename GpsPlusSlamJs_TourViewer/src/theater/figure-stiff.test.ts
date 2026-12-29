@@ -107,6 +107,18 @@ it("stands on an arm that reaches the ground and holds nothing", () => {
   expect(soles.some(({ corners }) => x[corners[0]]! > 0.2)).toBe(true);
 });
 
+// A sword in one hand says nothing about the other one, which it leans on.
+it("stands on its free hand while the other one holds something", () => {
+  const { held: _, ...skeleton } = mageSkeleton();
+  const [hx, hy] = skeleton.points.handR;
+  const sword = stickOf([hx, hy], [hx, hy - 0.2]);
+  const { soles, x } = createSkin(
+    groundOf(drawn("mage").pixels),
+    withHeld(skeleton, "R", sword),
+  );
+  expect(soles.some(({ corners }) => x[corners[0]]! > 0.2)).toBe(true);
+});
+
 // The thing pulls softly at the shoe beside it, and that shoe still stands: if
 // only the other one counted, the figure would sink when that one is lifted.
 it("stands on a foot that the tip of a held thing is beside", () => {

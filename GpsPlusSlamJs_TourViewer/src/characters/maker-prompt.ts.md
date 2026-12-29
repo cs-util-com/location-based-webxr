@@ -9,6 +9,7 @@
 ## Invariants
 
 - The layout part asks for what the cut expects: two rows of four poses in a 3:2 picture as large as the image AI can make it, the feet of a row on one line, space between the rows, no ground shadow, no text.
+- It asks for a gap between each arm, with what it holds, and the rest of the figure. The picture is one piece that is bent: a bag that an arm touches is pulled along, and the arm can hardly be raised.
 - It asks for real transparency with soft hair and for no outline: the figure stands before a camera picture. It names no white background as a way out, since an image AI takes the easier one; the page still cuts a picture with a plain background.
 - The style is that of an oil painting unless the description names another.
 
