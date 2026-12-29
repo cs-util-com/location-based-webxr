@@ -443,6 +443,7 @@ export function renderSessionExport(view: SessionExportView): void {
   }
   if (footnote) footnote.textContent = view.footnote;
   btnNewRecording.toggleAttribute('disabled', view.newRecordingDisabled);
+  btnNewRecording.textContent = view.newRecordingLabel;
   if (view.qrAnchors !== null) renderQrAnchors(view.qrAnchors);
 }
 

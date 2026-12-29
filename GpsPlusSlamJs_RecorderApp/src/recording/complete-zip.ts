@@ -12,7 +12,8 @@
  *   session's own; anything else is refused unchanged.
  * - NEVER WORSE THAN BEFORE. Entries of the old zip the rebuild does not
  *   produce (`sparse/`, `qr/`, `diagnostics/`: the session log lived only
- *   in the recording page's memory) are carried over, and the write is
+ *   in the recording page's memory) are carried over, or taken from what
+ *   the browser kept of that zip (`zipOnly`), and the write is
  *   streamed into the file's writable and aborted on any failure, so the
  *   file keeps its old content until a complete zip replaces it.
  * - PROOF BEFORE ANY DELETE. The outcome `written` carries the bytes
@@ -61,6 +62,7 @@ import {
   withCappedZipEntries,
 } from 'gps-plus-slam-app-framework/storage/zip-reader';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
+import { sameArrays } from '../storage/same-bytes';
 import { countFolderFiles } from '../storage/session-folders';
 
 const log = createLogger('CompleteZip');
@@ -98,7 +100,7 @@ export type CompleteOutcome =
       readonly filesInZip: number;
       readonly verified: boolean;
       /** An old zip's entries (`qr/`, `sparse/`, `diagnostics/`) were
-       *  carried into the file; false when it was written from the browser
+       *  carried into the file, or what was kept of them; false when it was written from the browser
        *  copy alone, so an old zip beside it still holds what it lacks. */
       readonly carriedOver: boolean;
     }
@@ -129,6 +131,10 @@ export interface CompleteZipRequest {
   readonly suggestedName: string;
   /** The zip's extra sections, as the recording's own sync wrote them. */
   readonly contributors: readonly ZipExportContributor[];
+  /** What only the recording's zip had, kept in the browser before that zip
+   *  was written to again (`storage/zip-only-entries.ts`). Written like the
+   *  contributors, and instead of one for the same folder. */
+  readonly zipOnly?: readonly ZipExportContributor[];
   /** Runs before the zip is built (the rebuilt `session.json` of a killed
    *  recording, the empty files of killed writes dropped). */
   readonly prepare?: () => Promise<void>;
@@ -141,7 +147,7 @@ function messageOf(err: unknown): string {
 }
 
 /** A zip entry's path without a leading `./`. */
-function entryPath(entry: Entry): string {
+export function entryPath(entry: Entry): string {
   return entry.filename.startsWith('./')
     ? entry.filename.slice(2)
     : entry.filename;
@@ -182,14 +188,6 @@ export async function readZipFirstAction(
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.byteLength !== b.byteLength) return false;
-  for (let i = 0; i < a.byteLength; i += 1) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-}
-
 /**
  * Compare a zip's first action against a session's own first action:
  * `'unknown'` when the session has none, `'same'` when byte-equal, else `'other'`.
@@ -200,7 +198,7 @@ export function matchFirstAction(
 ): 'same' | 'other' | 'unknown' {
   if (sessionFirst === null) return 'unknown';
   if (zipFirst === null) return 'other';
-  return sameBytes(zipFirst, sessionFirst) ? 'same' : 'other';
+  return sameArrays(zipFirst, sessionFirst) ? 'same' : 'other';
 }
 
 /**
@@ -446,14 +444,17 @@ async function collectRebuildEntries(
  *  (`refPoints/` included) write from the newest data in the browser, which
  *  may hold observations the zip's last sync missed; when such an entry
  *  changed size the append falls back to the rebuild, which costs space but
- *  keeps the newer data. */
+ *  keeps the newer data. A model from `zipOnly` is never skipped: it is the
+ *  zip's own, and the one in the zip may be damaged since. */
 function filterContributorsForExistingZip(
-  contributors: readonly ZipExportContributor[],
+  { contributors, zipOnly = [] }: CompleteZipRequest,
   existingPaths: Iterable<string>
 ): readonly ZipExportContributor[] {
   for (const path of existingPaths) {
     if (path.startsWith('sparse/')) {
-      return contributors.filter((c) => c.subdir !== 'sparse');
+      return contributors.filter(
+        (c) => c.subdir !== 'sparse' || zipOnly.includes(c)
+      );
     }
   }
   return contributors;
@@ -509,7 +510,7 @@ async function tryAppendZip(
     return null;
   }
   const contributors = filterContributorsForExistingZip(
-    request.contributors,
+    request,
     dir.entries.keys()
   );
   const rebuildEntries = await collectRebuildEntries(
@@ -572,7 +573,7 @@ async function writeZip(
     (entries) => {
       const files = entries.filter(isFileEntry);
       const contributors = filterContributorsForExistingZip(
-        request.contributors,
+        request,
         files.map(entryPath)
       );
       return streamSessionZipToFile(request.sessionHandle, handle, {
@@ -681,8 +682,18 @@ async function appendOrRebuild(
  */
 export async function completeZip(
   target: CompleteTarget,
-  request: CompleteZipRequest
+  asked: CompleteZipRequest
 ): Promise<CompleteOutcome> {
+  const zipOnly = asked.zipOnly ?? [];
+  const request: CompleteZipRequest = {
+    ...asked,
+    contributors: [
+      ...asked.contributors.filter(
+        ({ subdir }) => !zipOnly.some((kept) => kept.subdir === subdir)
+      ),
+      ...zipOnly,
+    ],
+  };
   const resolved = await resolveTarget(target, request);
   if (resolved.kind !== 'handle') return resolved;
   const { handle } = resolved;
@@ -714,7 +725,7 @@ export async function completeZip(
       sizeReadBack: back.size,
       filesInZip,
       verified: bytes > 0 && back.size === bytes && back.entries === fileCount,
-      carriedOver: old !== null,
+      carriedOver: old !== null || zipOnly.length > 0,
     };
   } catch (err) {
     log.error(`Completing the zip into ${handle.name} failed:`, err);

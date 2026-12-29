@@ -58,6 +58,19 @@ describe('selectWalkCaptures', () => {
     ]);
   });
 
+  // Why: the file can come from anywhere, and the callers show the refusal's
+  // sentence; a throw would end the page's work without a word.
+  it.each([null, undefined, 7, 'walk'])(
+    'refuses in words an action that is no object: %s',
+    (broken) => {
+      const actions = [capture(0), broken] as unknown as RecordedAction[];
+      expect(selectWalkCaptures(actions, '', zipOf(1))).toEqual({
+        kind: 'refused',
+        reason: 'The recording holds an action that cannot be read.',
+      });
+    }
+  );
+
   // Why: a photo that never reached the zip cannot be read later, and one
   // captured again is in the zip with its last write only.
   it('skips what the zip lacks and keeps the last capture of a file', () => {

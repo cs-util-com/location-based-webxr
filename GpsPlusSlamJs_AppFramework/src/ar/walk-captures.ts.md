@@ -28,6 +28,7 @@ list alone, so every app takes it from here.
 
 ## Refusals
 
+- An action that is no object.
 - No capture at all, or none whose photo the zip carries.
 - A capture whose photo the zip carries with a pose that is not finite
   numbers. One whose photo is missing is skipped before its pose is looked at.

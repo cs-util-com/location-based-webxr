@@ -8,6 +8,7 @@ import {
 import {
   holdoutIndices,
   jumpSegments,
+  pieceFrames,
   planWindows,
   type WalkFrame,
 } from './walk-windows.js';
@@ -263,5 +264,19 @@ describe('planWindows of a dense walk', () => {
         w.core.filter((i) => plan.holdouts.includes(i))
       );
     }
+  });
+});
+
+describe('pieceFrames', () => {
+  // Why: the calculation answers by place in this list, so two apps that
+  // listed a piece differently would mix up its positions.
+  it('lists trained and held-out photos in walk order, each once', () => {
+    expect(pieceFrames({ train: [5, 2, 3], holdouts: [4, 1, 3] })).toEqual([
+      { frame: 1, train: false },
+      { frame: 2, train: true },
+      { frame: 3, train: true },
+      { frame: 4, train: false },
+      { frame: 5, train: true },
+    ]);
   });
 });

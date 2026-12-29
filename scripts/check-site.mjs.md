@@ -75,7 +75,7 @@ Playwright's Chromium.
 - `scripts/check-site.test.mjs`: statuses, redirects, no answer, the sitemap,
   the files of a build and how they are asked for, what counts as a problem of a
   page, the retries, the refused addresses.
-- `scripts/check-site.property.test.mjs`: `siteOrigin`, `withRetries` and
-  `pageProblems` for any input.
+- `scripts/check-site.property.test.mjs`: `siteOrigin`, `withRetries`,
+  `checkFiles` and `pageProblems` for any input.
 
 The browser part runs only against a real site.

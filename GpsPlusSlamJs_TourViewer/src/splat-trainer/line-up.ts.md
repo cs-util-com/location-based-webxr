@@ -10,13 +10,9 @@ the recorded positions and a reason for the log.
 ## Public API
 
 - `createLineUp({ spawn, photoSize, maxPixels? }) -> LineUp`
-  - `spawn`: starts the pose worker (`photo-poses-spawn.ts` in the page).
-  - `photoSize(photo)`: the size of a photo as a file; the solved lens counts in its
-    pixels. Asked of the first photo only: the pose worker refuses photos of
-    different sizes.
-  - `maxPixels`: the most pixels of all photos together. `HANDHELD_PIXELS` on a phone
-    (250 million, not measured there): the pose worker holds a byte for each until it
-    ends.
+  - The framework's `PieceCalculationDeps` (`ar/photo-poses-piece`), which
+    makes the job, holds the cap on the pixels and the time limit, and measures
+    how far it is.
 - `LineUp` - `({ job, photos, projection }, { signal, onFraction }) ->
 Promise<{ corrected?, said }>`. **Never rejects.**
   - `corrected`: `{ job, bend }` for the training worker (`TrainMessage.corrected`);
@@ -24,8 +20,6 @@ Promise<{ corrected?, said }>`. **Never rejects.**
   - `said`: whether and why not, the photos, the worker's report and the lens, for the
     log (`LinedUpNote` without the time).
   - `onFraction` hears how far it is, 0 to 1, never less than before.
-
-The time limit is the framework's (`photoPosesLimitMs`).
 
 ## When the recorded positions stay
 
@@ -44,7 +38,6 @@ The time limit is the framework's (`photoPosesLimitMs`).
   training's never add up. A stop ends it at once; the answer is then thrown away by
   the caller.
 - Photos are numbered by their place in the job: the worker needs their order only.
-- The parts of the bar (`PART_SPAN`) are guesses at each part's share of the time.
 - This module brings in the library's main entry, so it is imported at run time only,
   and only once a sharper version asks for it. `gpu-trainer.ts` knows its types alone.
 

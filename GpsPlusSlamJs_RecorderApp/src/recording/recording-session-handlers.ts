@@ -80,6 +80,7 @@ import {
   stopReset,
   zipDelivered,
 } from '../state/session-export-slice';
+import { selectSavingPositions } from '../state/photo-positions-slice';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
@@ -88,6 +89,7 @@ import { buildZipContributors } from './zip-contributors';
 import {
   performStop,
   startPackaging,
+  type StopRecordingDeps,
   stopAbsCompassHudUpdates,
   stopLiveFeeds,
 } from './stop-recording';
@@ -105,6 +107,10 @@ const log = createLogger('RecordingSession');
  *  config, so it is module-level; the timer *handle* it drives is per-instance
  *  state owned by the factory closure (see `createRecordingSessionHandlers`). */
 const ABS_COMPASS_HUD_INTERVAL_MS = 200;
+
+/** How long a new recording waits for the last one's browser copy to go. It
+ *  takes a moment; a storage that hangs must not keep the person. */
+const POSITIONS_END_MS = 3000;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -173,6 +179,8 @@ export interface RecordingSessionDeps {
     dispatchNote: (note: DiagnosticNote) => void,
     onSwitchApplied: (applyMs: number) => void
   ) => { finish(): void } | null;
+  /** See `StopRecordingDeps`; absent when it is switched off. */
+  startPhotoPositions?: StopRecordingDeps['startPhotoPositions'];
 }
 
 export interface RecordingSessionHandlers {
@@ -226,6 +234,17 @@ export interface RecordingSessionHandlers {
    */
   refreshMap(): void;
 
+  /** End the calculation of the photo positions; the finished pieces are
+   *  added to the zip. */
+  skipPhotoPositions(): void;
+  /**
+   * End it and write nothing, because the person goes on. A write that has
+   * begun goes on. Resolves once the browser copy of the recording is dealt
+   * with, or after {@link POSITIONS_END_MS}: the setup screen asks about every
+   * recording the browser still holds, and this one is safe in its zip.
+   */
+  endPhotoPositions(): Promise<void>;
+
   /** Clean up recording-session state for soft reset (new recording). */
   cleanupForNewRecording(): void;
   /** Full reset of all state. */
@@ -258,6 +277,7 @@ export function createRecordingSessionHandlers(
     syncManager: null,
     latestQrAnchorOutcomes: [],
     keptZip: null,
+    photoPositions: null,
     unsubscribeStore: null,
     imageQualityClient: null,
     absCompassHudTimer: null,
@@ -802,6 +822,10 @@ export function createRecordingSessionHandlers(
       return;
     }
     if (state.packaging !== 'ready') return;
+    // The zip on the disk is being written, and Share says so itself.
+    if (selectSavingPositions(deps.getStore().getState())) return;
+    // Before the share and without an await, which needs the tap.
+    runtime.photoPositions?.end();
     const kept = keptZipFor(state.sessionName);
     if (!kept) return;
     // A zip that left the page lifts the leave warning; the recording
@@ -811,6 +835,20 @@ export function createRecordingSessionHandlers(
       deps.getStore().dispatch(zipDelivered(kept.sessionName));
       recordingDelivered();
     }
+  }
+
+  async function endPhotoPositions(): Promise<void> {
+    const job = runtime.photoPositions;
+    if (job === null) return;
+    job.end();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      job.settled,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, POSITIONS_END_MS);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 
   // --- Lifecycle ---
@@ -849,6 +887,8 @@ export function createRecordingSessionHandlers(
       runtime.syncManager.stop();
       runtime.syncManager = null;
     }
+    runtime.photoPositions?.end();
+    runtime.photoPositions = null;
     runtime.keptZip = null;
     disableBeforeUnloadWarning();
     // Never carry a previous recording's verdicts into this one's summary:
@@ -885,6 +925,8 @@ export function createRecordingSessionHandlers(
     recordCaptureSuccess: () => runtime.captureFailureTracker?.recordSuccess(),
     recordCaptureFailure: () => runtime.captureFailureTracker?.recordFailure(),
     refreshMap: () => runtime.unsubscribeStore?.refreshMap(),
+    skipPhotoPositions: () => runtime.photoPositions?.skip(),
+    endPhotoPositions,
     cleanupForNewRecording,
     reset,
   };

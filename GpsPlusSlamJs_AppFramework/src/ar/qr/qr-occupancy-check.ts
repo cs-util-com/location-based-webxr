@@ -19,6 +19,7 @@
 
 import type { Vector3 } from 'gps-plus-slam-js';
 import type { GridCell } from '../bresenham3d.js';
+import { distance } from '../../utils/spacing.js';
 
 /**
  * The slice of `OccupancyGrid` this check needs. Declared structurally so the
@@ -67,10 +68,6 @@ const DEFAULTS = {
   rayCorridorCells: 1,
   occlusionMarginCells: 2,
 } as const;
-
-function distance(a: Vector3, b: Vector3): number {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-}
 
 /**
  * Classify a solved QR center against the occupancy grid.

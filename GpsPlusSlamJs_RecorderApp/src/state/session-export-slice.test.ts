@@ -9,6 +9,7 @@ import {
   stopReset,
   stopStepReached,
   zipDelivered,
+  zipExtended,
   type SessionExportState,
 } from './session-export-slice';
 
@@ -232,6 +233,28 @@ describe('sessionExport slice: packaging', () => {
       sessionExportReducer(ready, zipDelivered(undefined as unknown as string))
         .delivered
     ).toBe(false);
+  });
+
+  // Why: the summary shows the size and the files of the zip on the phone, also
+  // after the photo positions were added; a late answer for another recording
+  // must not change them.
+  it('takes the new size of the ready zip of its own session only', () => {
+    const ready = sessionExportReducer(
+      packaging(),
+      packagingSucceeded({ zipSizeBytes: 1, zipFileCount: 1, qrAnchors: [] })
+    );
+    const more = { sessionName: 'rec-1', zipSizeBytes: 9, zipFileCount: 2 };
+    expect(sessionExportReducer(ready, zipExtended(more))).toEqual({
+      ...ready,
+      zipSizeBytes: 9,
+      zipFileCount: 2,
+    });
+    for (const [state, payload] of [
+      [ready, { ...more, sessionName: 'rec-0' }],
+      [ready, { ...more, zipSizeBytes: NaN }],
+      [packaging(), more],
+    ] as const)
+      expect(sessionExportReducer(state, zipExtended(payload))).toEqual(state);
   });
 
   // Why: views read the slice through this selector; a store without the

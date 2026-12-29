@@ -39,6 +39,10 @@ along, windows }`. `along[i]` is frame `i`'s distance along its
     window is scored where it trained, not at the far end of a
     neighbour;
   - `tooFewHoldouts`, `tooFewFrames` - the shortfalls a caller shows.
+- `pieceFrames(window) -> { frame, train }[]` - the photos of a window as every
+  app calculates and trains them: those it trains on and those held out, in walk
+  order, each once. `frame` is the index in the walk's captures. A frame in both
+  lists counts as trained on.
 
 ## Invariants & assumptions
 
@@ -76,6 +80,9 @@ along, windows }`. `along[i]` is frame `i`'s distance along its
 - Defensive: settings are validated (RangeError); frames are trusted to
   carry finite positions (`selectWalkCaptures` refuses any other).
 
+- **No import that runs, but `utils/spacing.ts`:** the Tour Viewer's training
+  worker loads this module, and the library must not come along.
+
 ## Examples
 
 ```ts
@@ -91,7 +98,10 @@ for (const w of plan.windows) train(w.train, w.holdouts);
   shortfall, the distance along the walk, a window with nothing to train
   dropped, no window across a jump, settings rejected; a dense walk thinned
   (as many stretches as a sparse one, evenly spread, hold-outs untouched,
-  nothing changed for a walk that is not dense).
+  nothing changed for a walk that is not dense); the order and the parts of a
+  piece's photos.
+- The Tour Viewer's `splat-trainer.worker.test.ts` holds that the training worker
+  loads nothing of the library.
 - `walk-windows.property.test.ts` - over random walks (turns, jumps,
   untimed frames) and settings over the swept ranges: every frame of a
   segment with something to train in exactly one core, and every window

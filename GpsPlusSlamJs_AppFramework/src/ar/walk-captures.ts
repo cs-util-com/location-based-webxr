@@ -9,7 +9,7 @@
 
 import type { Quaternion, Vector3 } from 'gps-plus-slam-js';
 
-import { isFiniteTuple } from '../utils/json-guards.js';
+import { isFiniteTuple, isRecord } from '../utils/json-guards.js';
 
 /** The recorder's photo action. */
 export const CAPTURE_ACTION = 'gpsData/add2dImage';
@@ -68,7 +68,8 @@ class Refusal extends Error {}
  * The captures of `actions` to plan the walk with. `folder` is where the
  * recording lies in the zip (empty, or with its trailing slash) and `present`
  * holds the zip's entry names. Refuses, never throws, a recording without a
- * usable photo, one with a broken pose, and one whose photos share no size.
+ * usable photo, one with a broken pose or an action that is no object, and one
+ * whose photos share no size.
  */
 export function selectWalkCaptures(
   actions: readonly RecordedAction[],
@@ -180,6 +181,9 @@ function capturesOf(
   const byEntry = new Map<string, SizedCapture>();
   let skipped = 0;
   for (const action of actions) {
+    if (!isRecord(action)) {
+      throw new Refusal('The recording holds an action that cannot be read.');
+    }
     if (action.type !== CAPTURE_ACTION) continue;
     const imageFile = captureFileOf(action);
     const entry = imageFile === null ? null : `${folder}${imageFile}`;

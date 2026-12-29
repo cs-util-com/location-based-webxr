@@ -7,10 +7,15 @@
  */
 
 import { resetSessionHandles } from 'gps-plus-slam-app-framework/storage/opfs-storage';
+import type { ZipExportContributor } from 'gps-plus-slam-app-framework/storage/zip-export';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { pendingExportStore } from '../storage/pending-exports';
 import { pickedZipHandles } from '../storage/picked-zip-handles';
 import { getCurrentSessionRef } from '../storage/scenario-storage';
+import {
+  keepZipOnlyEntries,
+  keptZipOnlyEntries,
+} from '../storage/zip-only-entries';
 import {
   APP_DIR,
   countFolderFiles,
@@ -87,6 +92,32 @@ export async function countRecordingFiles(
   } catch (err) {
     log.warn('Could not count the recording files:', err);
     return null;
+  }
+}
+
+/** Keep what only `zip`, the zip of `ref`, has. Rejects when it is not all
+ *  kept: the zip must not be written to then. With `inDoubt` a sign that the
+ *  zip is in doubt stays all the same. */
+export async function keepZipOnly(
+  ref: SessionFolderRef,
+  zip: Blob,
+  options?: { readonly inDoubt?: boolean }
+): Promise<void> {
+  await keepZipOnlyEntries(await appDir(), ref, zip, options);
+}
+
+/** What was kept so of `ref`; empty when nothing was, it cannot be read or the
+ *  storage did not answer: the completion goes on without it, and the release
+ *  looks again. Never rejects. */
+export async function recallZipOnly(
+  ref: SessionFolderRef
+): Promise<readonly ZipExportContributor[]> {
+  try {
+    const kept = await keptZipOnlyEntries(await appDir(), ref);
+    return kept.kind === 'kept' ? kept.parts : [];
+  } catch (err) {
+    log.warn('What only the zip had cannot be looked for:', err);
+    return [];
   }
 }
 
