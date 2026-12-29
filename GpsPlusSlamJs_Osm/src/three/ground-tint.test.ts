@@ -421,6 +421,23 @@ describe("a tint with a shore", () => {
     expect(() => handle.setShore({ fromM: 5, toM: 5 })).toThrow(RangeError);
   });
 
+  // WHY: a patch that lets far water mirror the sky must leave the shore alone
+  // where it is drawn as land, and all of it where the paint is the only water.
+  it("says where its water lies beyond the surface over it", () => {
+    for (const of of [shored(), shored({ lookPalettes: [palette] })]) {
+      const { fragmentShader } = applied(of).program;
+      const at = fragmentShader.indexOf("float groundFarWater = ");
+      expect(fragmentShader).toContain("#define GROUND_FAR_WATER");
+      expect(at).toBeGreaterThan(fragmentShader.indexOf("float groundInside"));
+      expect(fragmentShader.slice(at)).toMatch(
+        /^float groundFarWater = groundShore\.x < groundShore\.y \? .*\(1\.0 - groundShoreNear\(\)\).* : 0\.0;/,
+      );
+    }
+    expect(applied(tint()).program.fragmentShader).not.toContain(
+      "GROUND_FAR_WATER",
+    );
+  });
+
   // WHY: the ground without marks must keep the very program it had.
   it("leaves the shader of a tint without a shore alone", () => {
     const { material, program } = applied(tint());

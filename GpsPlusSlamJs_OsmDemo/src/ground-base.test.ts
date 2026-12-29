@@ -120,6 +120,19 @@ describe("the patch on three's own shader", () => {
     },
   );
 
+  // Why this matters: beyond the waves the painted water is dark under a low
+  // bright sky, a strip before the horizon. It mirrors the sky there, where the
+  // tint says so, and only the city's own ground does.
+  it("lets the haze mirror the sky in the far painted water", () => {
+    const { lit, ramp } = setup();
+    expect(lit.userData["atmosphereHazeSky"]).toBe(true);
+    expect(ramp.userData["atmosphereHazeSky"]).toBeUndefined();
+    const { fragmentShader } = compiled(lit, "standard");
+    expect(fragmentShader).toContain(
+      "#ifdef GROUND_FAR_WATER\n#define ATM_HAZE_WATER groundFarWater",
+    );
+  });
+
   // Why this matters: a three.js update that renames a chunk would otherwise
   // leave the ground in the city's own colours beside the globe, with no
   // error. Each of the three materials the patch goes on must say which

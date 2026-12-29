@@ -402,7 +402,9 @@ function pointUniformsAt(
  *
  * A later patch can weigh the paint anew after `<color_fragment>`: the
  * define `GROUND_TINT` says it is there, `groundPaint` holds its linear
- * colour and `groundLand` is 1 on land and 0 on water.
+ * colour and `groundLand` is 1 on land and 0 on water. With a shore that is set
+ * the define `GROUND_FAR_WATER` says that `groundFarWater` is there: 1 on the
+ * water beyond the shore's range, 0 near the camera and on land.
  */
 export function applyGroundTint(
   material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial,
@@ -498,6 +500,12 @@ export function applyGroundTint(
           : LOOKS_PAINT),
         "vec2 groundEdge = min(groundEnu - groundOrigin, groundOrigin + groundSize - groundEnu);",
         "float groundInside = smoothstep(0.0, groundFade, min(groundEdge.x, groundEdge.y)) * groundOn;",
+        ...(hasShore
+          ? [
+              "#define GROUND_FAR_WATER",
+              "float groundFarWater = groundShore.x < groundShore.y ? (1.0 - groundLand) * groundInside * (1.0 - groundShoreNear()) : 0.0;",
+            ]
+          : []),
         "diffuseColor.rgb *= mix(groundNeutral, groundPaint, groundInside);",
       ].join("\n"),
       inFragment,

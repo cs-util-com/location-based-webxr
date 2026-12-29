@@ -572,6 +572,22 @@ vec3 atmHazeDrawnSky(vec3 dir) {
 }
 #endif`;
 
+/**
+ * The same sky in painted water that names itself with `ATM_HAZE_WATER` (0 to
+ * 1), under the haze. As much of it as waves too far away to be drawn mirror:
+ * they tilt the water, so seen flat it is half a mirror and shows the sky some
+ * 8 degrees up.
+ */
+const MIRROR_IN_PAINT = /* glsl */ `#if defined(USE_FOG) && defined(ATM_HAZE_WATER)
+if (atmHazeMode > 0.5 && ATM_HAZE_WATER > 0.0) {
+  vec3 atmMirrorDir = normalize((vec4(vAtmViewPosition, 0.0) * viewMatrix).xyz);
+  float atmMirrorUp = sqrt(atmMirrorDir.y * atmMirrorDir.y + 0.02);
+  float atmMirrorShare = 0.02 + 0.98 * pow(1.0 - min(atmMirrorUp, 1.0), 5.0);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, atmHazeDrawnSky(normalize(vec3(atmMirrorDir.x, atmMirrorUp, atmMirrorDir.z))), atmMirrorShare * ATM_HAZE_WATER);
+}
+#endif
+`;
+
 /** The haze's last line: what is kept of the surface under the haze. */
 const HAZE_MIX = '  gl_FragColor.rgb = gl_FragColor.rgb * atmHazeKeep';
 
@@ -1067,10 +1083,11 @@ export class AtmosphereHaze {
       ? { pars: FRAGMENT_PARS_ALONG_VIEW, haze: FRAGMENT_HAZE_ALONG_VIEW }
       : { pars: FRAGMENT_PARS, haze: FRAGMENT_HAZE };
     const pars = mirrors ? `${option.pars}${DRAWN_SKY}` : option.pars;
-    if (this.groundLayer === undefined) return { pars, haze: option.haze };
+    const own = mirrors ? `${MIRROR_IN_PAINT}${option.haze}` : option.haze;
+    if (this.groundLayer === undefined) return { pars, haze: own };
     return {
       pars: `${pars}${HAZE_GROUND_LAYER_GLSL}`,
-      haze: option.haze.replace(HAZE_MIX, `${KEEP_UNDER_LAYER}${HAZE_MIX}`),
+      haze: own.replace(HAZE_MIX, `${KEEP_UNDER_LAYER}${HAZE_MIX}`),
     };
   }
 

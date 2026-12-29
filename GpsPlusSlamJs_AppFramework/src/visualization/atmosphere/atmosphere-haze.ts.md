@@ -48,6 +48,9 @@ of three's fog chunks.
     reads the haze's uniforms, so it follows whoever lends the haze another sky
     for a frame. Only while `atmHazeMode > 0.5`: in `'fog'` mode the table is
     empty. Other materials keep their shader text.
+    Such a material can name painted water in itself with the macro
+    `ATM_HAZE_WATER`, an expression from 0 to 1: the haze then lays that sky over
+    it, half of it seen flat and 2 % from above, as far waves mirror it.
   - `sync({ sharedUniforms, visibilityKm })` — copy the current atmosphere's
     state (sun, scale, sky-view LUT, visibility; with `alongView` also the
     transmittance and the multi-scattering LUT) in, and derive the

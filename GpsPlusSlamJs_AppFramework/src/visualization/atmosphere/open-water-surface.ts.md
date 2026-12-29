@@ -59,8 +59,10 @@ drawn near the camera over a painted ground.
   origin says so with `setPatternOrigin`. Whole precision within 20 km.
 - **No edge at the hand-over:** from 0.4 times `fromM` on the water leans towards the
   paint's colour in the same light. Seen flat, the fade alone is a few pixels high,
-  and there the lean is even on the screen instead of in metres: at sunset the water
-  mirrors a bright sky and the paint is dark.
+  and there the lean is even on the screen instead of in metres. With the haze the water
+  keeps its mirror as it leans, so the paint below has to mirror the sky as well: its
+  material names its water to the haze (`ATM_HAZE_WATER`), or at sunset bright waves end
+  at dark paint.
 - The surface is horizontal (world +y up) and seen from above. The wind has one
   fixed direction and strength.
 - Vertices at most about 35 m apart: wind and clocks are straight between them.

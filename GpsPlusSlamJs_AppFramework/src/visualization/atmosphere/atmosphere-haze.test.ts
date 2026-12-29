@@ -1573,6 +1573,23 @@ describe('the drawn sky for a material that mirrors it', () => {
     expect(at).toBeGreaterThan(asked.indexOf('vec3 atmHorizonClampedDir('));
   });
 
+  // Why this test matters: painted water far out is dark under a low, bright sky,
+  // while the waves in front of it mirror that sky. Under the haze, or the haze
+  // itself would be mirrored over.
+  it('is mirrored by the painted water of a material that names it', () => {
+    const plain = new THREE.MeshStandardMaterial();
+    const mirror = new THREE.MeshStandardMaterial();
+    mirror.userData['atmosphereHazeSky'] = true;
+    const h = haze();
+    h.apply(plain);
+    h.apply(mirror);
+    const { fragmentShader } = hazeGlsl(mirror);
+    const at = fragmentShader.indexOf('defined(ATM_HAZE_WATER)');
+    expect(at).toBeGreaterThan(fragmentShader.indexOf('vec3 atmHazeDrawnSky'));
+    expect(at).toBeLessThan(fragmentShader.indexOf('vec3 atmHazeKeep'));
+    expect(hazeGlsl(plain).fragmentShader).not.toContain('ATM_HAZE_WATER');
+  });
+
   // Why this test matters: a program shared by both would lack the function,
   // or carry it where nobody reads it, by the order of the first draws.
   it('has a program of its own', () => {

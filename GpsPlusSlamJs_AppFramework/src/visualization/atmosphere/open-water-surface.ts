@@ -298,7 +298,12 @@ vec3 waterColour;
   float leanFrom = ${f(LEAN_FROM)} * uWaterNear.x;
   float leanOnScreen = (waterAway - leanFrom) * uWaterNear.y / (waterAway * (uWaterNear.y - leanFrom));
   float lean = mix(smoothstep(0.0, 1.0, leanOnScreen), smoothstep(leanFrom, uWaterNear.y, waterAway), smoothstep(0.2, 0.45, V.y));
-  waterColour = mix(waterColour, uWaterPaint * lit, lean);
+  // THE PAINT MIRRORS THE SKY TOO, where the haze lays it over (ATM_HAZE_WATER).
+  vec3 paint = uWaterPaint * lit;
+  #ifdef ATM_HAZE_DRAWN_SKY
+  if (atmHazeMode > 0.5) paint = mix(paint, sky, mirror);
+  #endif
+  waterColour = mix(waterColour, paint, lean);
 }`;
 
 const RESULT = /* glsl */ `

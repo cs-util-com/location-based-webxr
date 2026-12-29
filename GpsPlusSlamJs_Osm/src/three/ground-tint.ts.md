@@ -62,7 +62,9 @@ the neutral ground over the last `GROUND_TINT_FADE_M` (40 m) of the window.
   `0 <= fromM < toM`. Such a tint compiles its own program (`-shore` on the
   key); one without marks keeps its own to the letter. In the RGBA texture a
   shore texel has the land's colour with the water's alpha 0, so the choice
-  needs no second texture.
+  needs no second texture. For a later patch such a program has the define
+  `GROUND_FAR_WATER` and the value `groundFarWater`: 1 on the water beyond `toM`, 0 up to
+  `fromM`, on land and while no shore is set.
 
 ## Tests
 

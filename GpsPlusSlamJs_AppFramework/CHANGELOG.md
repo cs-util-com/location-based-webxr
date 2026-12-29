@@ -28,7 +28,8 @@
   Foam lies at banks, behind pillars and on steep waves. It stands in the scene's own
   light, cloud shadows and haze and fades out over a range of distances. It mirrors
   the sky that is drawn: `AtmosphereHaze` gives that to a material with
-  `userData.atmosphereHazeSky`. The geometry says how long the waves are, where the
+  `userData.atmosphereHazeSky`, and lays it over the painted water that such a
+  material names with the macro `ATM_HAZE_WATER`. The geometry says how long the waves are, where the
   bank is and how the water flows.
 - **`visualization/fountain-spray`** (deep import): the jets of all fountains in
   one draw.
