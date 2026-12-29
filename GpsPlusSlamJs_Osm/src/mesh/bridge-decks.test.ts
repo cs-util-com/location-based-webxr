@@ -895,10 +895,12 @@ describe("any bridge that leads to ordinary ways", () => {
               [to.x, to.y],
             ]);
           });
+          // AWAY FROM THE CURVE'S INSIDE, where the decks run: a way that passes
+          // under one lifts it (`bridge-clearance.ts`), and none may here.
           const onLand = nodes.map(({ x, y }) =>
             way(tags, [
               [x, y],
-              [x - 10, y],
+              [x, y - 10],
             ]),
           );
           const ground = (p: LatLng): number => {
@@ -907,7 +909,7 @@ describe("any bridge that leads to ordinary ways", () => {
               (a, b) =>
                 Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y),
             );
-            return Math.abs(near!.x - x) < 1 ? near!.ground : near!.behind;
+            return Math.abs(near!.y - y) < 1 ? near!.ground : near!.behind;
           };
           const all = [...onLand, ...pieces];
           const on = withBridgeDecks({ frame, groundHeightM: ground }, all);

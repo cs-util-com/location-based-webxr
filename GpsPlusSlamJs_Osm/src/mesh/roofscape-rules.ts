@@ -7,7 +7,9 @@
  *
  * TAGS ALWAYS WIN. Every rule here applies only to a building the map says
  * nothing about; any roof, height-of-roof, floating or part tag keeps the
- * library's own building exactly as before (`keepReason`).
+ * library's own building exactly as before (`keepReason`). Floors in the roof
+ * without a shape are no answer but half of one: they set the roof's height
+ * (`roofFloorsRiseM`), the neighbourhood its shape.
  *
  * NEVER A PLACE NAME. A flat-roofed district is recognised from the tags
  * around a building (`neighbourhoodPriors`), so the rule is the same in a town
@@ -31,8 +33,13 @@ import { mixedUnit } from "./stable-jitter.js";
 
 /** The parameters of the invented roofscape, each named where it is used. */
 export interface RoofscapeParams {
-  /** A building whose tags state a height above this keeps its flat top. */
+  /** Above this stated height a roof is invented only on evidence, see below. */
   readonly heightLimitM: number;
+  /**
+   * Up to this stated height a building above `heightLimitM` takes a roof
+   * where most mapped roofs nearby are pitched; above it, never.
+   */
+  readonly tallLimitM: number;
   /** Corners nearer than this to the line past them are dropped. */
   readonly simplifyToleranceM: number;
   /** Share of the houses with gable ends; the rest are hipped. */
@@ -57,6 +64,8 @@ export interface RoofscapeParams {
   readonly overhangM: number;
   /** How far around a building its neighbourhood reaches, centre to centre. */
   readonly priorRadiusM: number;
+  /** How far to look for mapped roofs when `priorRadiusM` holds too few. */
+  readonly wideRadiusM: number;
   /** Tagged roofs, or outlines, a neighbourhood needs before it counts. */
   readonly priorMinEvidence: number;
   /** Share of the tagged roofs nearby that must be flat to invent none. */
@@ -75,6 +84,7 @@ export interface RoofscapeParams {
  */
 export const ROOFSCAPE_DEFAULTS: RoofscapeParams = Object.freeze({
   heightLimitM: 14,
+  tallLimitM: 30,
   simplifyToleranceM: 0.05,
   gableShare: 0.72,
   gableMinM: 3,
@@ -88,6 +98,7 @@ export const ROOFSCAPE_DEFAULTS: RoofscapeParams = Object.freeze({
   sharedMinShare: 0.5,
   overhangM: 0.32,
   priorRadiusM: 200,
+  wideRadiusM: 600,
   priorMinEvidence: 5,
   flatShareMin: 0.5,
   tallM: 9,
@@ -232,12 +243,28 @@ export function keepReason(
     : undefined;
 }
 
+/**
+ * How high the roof of a building is that has floors in its roof and names no
+ * shape, metres: its `roof:height`, else its floors; undefined for any other.
+ * Such a roof is not a lid (95 % of those that also name a shape are sloped),
+ * so the building gets a sloped one at any height and size.
+ */
+export function roofFloorsRiseM(tags: OsmTags): number | undefined {
+  if (tags["roof:shape"] !== undefined) return undefined;
+  const floors = Number(tags["roof:levels"]);
+  if (!Number.isFinite(floors) || floors <= 0) return undefined;
+  const mapped = parseLengthMetres(tags["roof:height"]);
+  if (tags["roof:height"] === undefined) return floors * DEFAULT_LEVEL_HEIGHT_M;
+  return mapped !== undefined && mapped > 0 ? mapped : undefined;
+}
+
 /** The keep reasons the building's own roof, base and class tags give. */
 function taggedKeepReason(tags: OsmTags): KeepReason | undefined {
   const roofTagged =
-    tags["roof:shape"] !== undefined ||
-    tags["roof:height"] !== undefined ||
-    tags["roof:levels"] !== undefined;
+    roofFloorsRiseM(tags) === undefined &&
+    (tags["roof:shape"] !== undefined ||
+      tags["roof:height"] !== undefined ||
+      tags["roof:levels"] !== undefined);
   if (roofTagged) return "tagged roof";
   if ((parseLengthMetres(tags["min_height"]) ?? 0) > 0) return "floating";
   if (Number(tags["building:min_level"]) > 0) return "floating";
@@ -317,8 +344,8 @@ export function refusedHeightM(
 
 /**
  * Why a building that could take an invented roof gets a flat lid instead,
- * or undefined when it gets the roof. A church or chapel keeps its roof in any
- * neighbourhood and at any size.
+ * or undefined when it gets the roof. A church or chapel, and a building with
+ * floors in its roof, keeps it in any neighbourhood and at any size.
  */
 export function inventedRoofRefusal(
   tags: OsmTags,
@@ -326,18 +353,22 @@ export function inventedRoofRefusal(
   prior: NeighbourhoodPrior | undefined,
   params: RoofscapeParams,
 ): string | undefined {
-  if (isSacred(tags)) return undefined;
+  if (isSacred(tags) || roofFloorsRiseM(tags) !== undefined) return undefined;
   if (FLAT_CLASSES.has(tags["building"] ?? "")) return "flat by class";
   if (areaM2 > params.largeFootprintM2) return "large footprint";
   if (prior !== undefined && !prior.pitched) return prior.why;
   return undefined;
 }
 
-interface PriorPoint {
-  readonly key: string;
+/** A place in a frame, with true metres per frame metre there. */
+export interface RoofPoint {
   readonly at: EnuPoint;
   readonly xScale: number;
   readonly yScale: number;
+}
+
+interface PriorPoint extends RoofPoint {
+  readonly key: string;
   roof: string | undefined;
   readonly outline: boolean;
   readonly height: number | undefined;
@@ -376,6 +407,14 @@ function collapsePartVotes(
 export interface NeighbourhoodPriors {
   /** The prior of `key`, `undefined` for a key that no entry has. */
   get(key: string): NeighbourhoodPrior | undefined;
+  /**
+   * Whether most mapped roofs around `key` are pitched, on evidence alone:
+   * within `priorRadiusM`, or, with too few there, within `wideRadiusM`
+   * without the buildings that state a height below `tallM` (sheds and cottages
+   * say nothing about a block of five floors). Roofs of halls, towers and
+   * lean-tos (`NOT_A_HOUSE_ROOF`) do not count. False without evidence.
+   */
+  roofsArePitched(key: string): boolean;
 }
 
 /** Every entry's vote, a building's parts voting as one through it. */
@@ -418,7 +457,95 @@ export function neighbourhoodPriors(
 ): NeighbourhoodPriors {
   const points = priorPointsOf(entries);
 
-  const reach = params.priorRadiusM + PRIOR_EDGE_SLACK_M;
+  const near = pointsWithin(points, params.priorRadiusM);
+  const countAround = (self: PriorPoint): NeighbourhoodPrior => {
+    const tally = emptyTally();
+    for (const other of near(self)) countNeighbour(tally, other, params);
+    return priorOf(tally, params);
+  };
+
+  const byKey = new Map(points.map((p) => [p.key, p]));
+  const counted = new Map<string, NeighbourhoodPrior>();
+  const get = (key: string): NeighbourhoodPrior | undefined => {
+    const known = counted.get(key);
+    if (known !== undefined) return known;
+    const self = byKey.get(key);
+    if (self === undefined) return undefined;
+    const prior = countAround(self);
+    counted.set(key, prior);
+    return prior;
+  };
+  // Gridded only when a tall building asks, and mapped roofs only: a small
+  // share of the points, where 600 m around each would be most of a city.
+  let circles: ((self: PriorPoint) => PriorPoint[])[] | undefined;
+  return {
+    get,
+    roofsArePitched(key) {
+      const self = byKey.get(key);
+      if (self === undefined) return false;
+      circles ??= houseRoofCircles(entries, params);
+      for (const within of circles) {
+        const roofs = within(self);
+        if (roofs.length < params.priorMinEvidence) continue;
+        const flat = roofs.filter((p) => p.roof === "flat").length;
+        return flat / roofs.length < params.flatShareMin;
+      }
+      return false;
+    },
+  };
+}
+
+/** The mapped roofs `roofsArePitched` reads: the near circle, then the wide. */
+function houseRoofCircles(
+  entries: readonly PriorEntry[],
+  params: RoofscapeParams,
+): ((self: PriorPoint) => PriorPoint[])[] {
+  const roofs = priorPointsOf(withoutVotes(entries, NOT_A_HOUSE_ROOF)).filter(
+    (p) => p.roof !== undefined,
+  );
+  return [
+    pointsWithin(roofs, params.priorRadiusM),
+    pointsWithin(
+      roofs.filter((p) => p.height === undefined || p.height >= params.tallM),
+      params.wideRadiusM,
+    ),
+  ];
+}
+
+/** Roofs of halls, towers and lean-tos: no sign that houses here have ridges. */
+const NOT_A_HOUSE_ROOF: ReadonlySet<string> = new Set([
+  "skillion",
+  "round",
+  "dome",
+  "onion",
+]);
+
+/** Whether a mapped `roof:shape` is the sloped roof of a house. */
+export const isHouseRoof = (shape: string | undefined): boolean =>
+  shape !== undefined && shape !== "flat" && !NOT_A_HOUSE_ROOF.has(shape);
+
+/** The entries, those with a roof of `shapes` as if none was mapped. */
+function withoutVotes(
+  entries: readonly PriorEntry[],
+  shapes: ReadonlySet<string>,
+): PriorEntry[] {
+  return entries.map((entry) => {
+    const { "roof:shape": shape, ...tags } = entry.tags;
+    return shape !== undefined && shapes.has(shape)
+      ? { ...entry, tags }
+      : entry;
+  });
+}
+
+/**
+ * A search for the `points` within `radiusM` (and the slack) of one of them,
+ * measured on the ground, through a grid of cells.
+ */
+export function pointsWithin<P extends RoofPoint>(
+  points: readonly P[],
+  radiusM: number,
+): (self: RoofPoint) => P[] {
+  const reach = radiusM + PRIOR_EDGE_SLACK_M;
   // Cells wide enough that the 3 x 3 block around a point holds every point
   // within reach ON THE GROUND, however a frame stretches it.
   let stretch = 1;
@@ -426,7 +553,7 @@ export function neighbourhoodPriors(
     stretch = Math.max(stretch, 1 / p.xScale, 1 / p.yScale);
   }
   const cellOf = (v: number) => Math.floor(v / (reach * stretch));
-  const grid = new Map<string, PriorPoint[]>();
+  const grid = new Map<string, P[]>();
   for (const p of points) {
     if (!Number.isFinite(p.at.x) || !Number.isFinite(p.at.y)) continue;
     const cell = `${cellOf(p.at.x)},${cellOf(p.at.y)}`;
@@ -434,48 +561,20 @@ export function neighbourhoodPriors(
     if (list === undefined) grid.set(cell, [p]);
     else list.push(p);
   }
-  const candidates = (at: EnuPoint): PriorPoint[] => {
-    const cx = cellOf(at.x);
-    const cy = cellOf(at.y);
-    const out: PriorPoint[] = [];
+  return (self) => {
+    const cx = cellOf(self.at.x);
+    const cy = cellOf(self.at.y);
+    const out: P[] = [];
     for (let gx = cx - 1; gx <= cx + 1; gx++) {
       for (let gy = cy - 1; gy <= cy + 1; gy++) {
-        out.push(...(grid.get(`${gx},${gy}`) ?? []));
+        for (const other of grid.get(`${gx},${gy}`) ?? []) {
+          const dx = (other.at.x - self.at.x) * self.xScale;
+          const dy = (other.at.y - self.at.y) * self.yScale;
+          if (dx * dx + dy * dy <= reach * reach) out.push(other);
+        }
       }
     }
     return out;
-  };
-
-  const countAround = (self: PriorPoint): NeighbourhoodPrior => {
-    const tally: PriorTally = {
-      roofs: 0,
-      flat: 0,
-      outlines: 0,
-      tall: 0,
-      heights: [],
-    };
-    for (const other of candidates(self.at)) {
-      const dx = (other.at.x - self.at.x) * self.xScale;
-      const dy = (other.at.y - self.at.y) * self.yScale;
-      if (dx * dx + dy * dy <= reach * reach) {
-        countNeighbour(tally, other, params);
-      }
-    }
-    return priorOf(tally, params);
-  };
-
-  const byKey = new Map(points.map((p) => [p.key, p]));
-  const counted = new Map<string, NeighbourhoodPrior>();
-  return {
-    get(key) {
-      const known = counted.get(key);
-      if (known !== undefined) return known;
-      const self = byKey.get(key);
-      if (self === undefined) return undefined;
-      const prior = countAround(self);
-      counted.set(key, prior);
-      return prior;
-    },
   };
 }
 
@@ -487,6 +586,14 @@ interface PriorTally {
   tall: number;
   readonly heights: number[];
 }
+
+const emptyTally = (): PriorTally => ({
+  roofs: 0,
+  flat: 0,
+  outlines: 0,
+  tall: 0,
+  heights: [],
+});
 
 /** Counts one neighbour within the radius (the building itself included). */
 function countNeighbour(
@@ -722,6 +829,8 @@ export interface TownRoofParams {
   readonly tallShareMin: number;
 }
 
+const NO_TOWN_VOTE: ReadonlySet<string> = new Set(["skillion"]);
+
 /** The sidecar holds the cities these were measured on. */
 const TOWN_ROOF_DEFAULTS: TownRoofParams = Object.freeze({
   minEvidence: 10,
@@ -746,12 +855,7 @@ export function townRoofsReadFlat(
   entries: readonly PriorEntry[],
   params: TownRoofParams = TOWN_ROOF_DEFAULTS,
 ): boolean {
-  const votes = entries.map((entry) => {
-    if (entry.tags["roof:shape"] !== "skillion") return entry;
-    const { "roof:shape": _slanted, ...tags } = entry.tags;
-    return { ...entry, tags };
-  });
-  const points = priorPointsOf(votes);
+  const points = priorPointsOf(withoutVotes(entries, NO_TOWN_VOTE));
   const roofs = points.filter((p) => p.roof !== undefined);
   const outlines = points.filter((p) => p.outline);
   const heights = [...buildingHeights(outlines, entries).values()];

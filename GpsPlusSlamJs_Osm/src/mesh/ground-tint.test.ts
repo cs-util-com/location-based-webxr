@@ -400,6 +400,93 @@ describe("buildGroundTint with looks", () => {
   });
 });
 
+describe("buildGroundTint at the sea", () => {
+  const at = (tint: GroundTint, x: number, y: number) => {
+    const col = Math.floor((x - tint.originX) / tint.texelM);
+    const row = Math.floor((y - tint.originY) / tint.texelM);
+    const value = tint.classes[row * tint.width + col] as number;
+    return value === 0 ? undefined : GROUND_CLASS_NAMES[value - 1];
+  };
+  /** A coast from west to east along y = 0: the sea in the south. */
+  const shore: OsmFeature = {
+    type: "way",
+    id: 90,
+    tags: { natural: "coastline" },
+    geometry: [-300, 300].map((x) => enuFrameAt(centre).toLatLng({ x, y: 0 })),
+  };
+
+  // Why this test matters: the map has no area for the open sea, so it was
+  // green land up to the quay.
+  it("paints the sea beside the coast as water, and no land", () => {
+    const tint = buildGroundTint([shore], options);
+    expect(at(tint, 0, -50)).toBe("water");
+    expect(at(tint, 0, 50)).toBeUndefined();
+    expect(tint.shares.water).toBeCloseTo(0.5, 1);
+  });
+
+  // Why this test matters: where the map names the ground, it knows better: a
+  // pier stands over the sea and a beach reaches below the coast line, while a
+  // town's district often runs out into the harbour.
+  it("keeps a pier and a beach over the sea, and no district", () => {
+    const tint = buildGroundTint(
+      [
+        wayBox(1, { man_made: "pier" }, [-90, -90, -60, 10]),
+        wayBox(2, { natural: "beach" }, [-30, -30, 0, 10]),
+        wayBox(3, { landuse: "industrial" }, [30, -90, 90, 60]),
+        shore,
+      ],
+      options,
+    );
+    expect(at(tint, -75, -50)).toBe("square");
+    expect(at(tint, -15, -20)).toBe("sand");
+    expect(at(tint, 60, -50)).toBe("water");
+    expect(at(tint, 60, 30)).toBe("industrial");
+  });
+
+  // Why this test matters: a river in a tunnel was painted over the street it
+  // runs under, a deep car park over the park on its roof.
+  it("paints nothing that lies below the ground", () => {
+    const tint = buildGroundTint(
+      [
+        wayBox(1, { natural: "water", tunnel: "yes" }, [-90, 10, -50, 90]),
+        wayBox(2, { amenity: "parking", layer: "-2" }, [-40, 10, 0, 90]),
+        wayBox(3, { natural: "water", layer: "-1" }, [10, 10, 90, 90]),
+      ],
+      options,
+    );
+    expect(at(tint, -70, 50)).toBeUndefined();
+    expect(at(tint, -20, 50)).toBeUndefined();
+    expect(at(tint, 50, 50)).toBe("water");
+  });
+
+  // Why this test matters: `layer` is a drawing order. A quay under a bridge and a
+  // lawn beside a ramp carry `-1` under the open sky, and lost their paint for it.
+  it("paints an open area with a negative layer, and no car park below", () => {
+    const paintOf = (tags: Record<string, string>) =>
+      at(buildGroundTint([wayBox(1, tags, [-90, -90, 90, 90])], options), 0, 0);
+    const square = { highway: "pedestrian", area: "yes", layer: "-1" };
+    const deck = { amenity: "parking" };
+    expect(paintOf(square)).toBe("square");
+    expect(paintOf({ landuse: "grass", layer: "-1" })).toBe("grass");
+    // BAYS ALONG A STREET are as open as a lot.
+    for (const parking of ["surface", "street_side", "lane"]) {
+      expect(paintOf({ ...deck, parking, layer: "-1" }), parking).toBe(
+        "parking",
+      );
+    }
+    for (const below of [
+      { ...square, level: "-1" },
+      { ...square, tunnel: "yes" },
+      { ...square, location: "underground" },
+      // MOST CAR PARKS WITH A LAYER are garages, and some say so without one.
+      { ...deck, layer: "-1" },
+      { ...deck, parking: "underground" },
+    ]) {
+      expect(paintOf(below), JSON.stringify(below)).toBeUndefined();
+    }
+  });
+});
+
 describe("buildGroundTint with parcels", () => {
   const FIELD = GROUND_CLASS_NAMES.indexOf("farmland") + 1;
   const MEADOW = GROUND_CLASS_NAMES.indexOf("meadow") + 1;

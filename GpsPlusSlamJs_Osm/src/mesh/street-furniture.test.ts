@@ -101,6 +101,20 @@ describe("compassYawRad", () => {
 });
 
 describe("buildStreetFurniture", () => {
+  // WHY THIS TEST MATTERS: a platform's lamps and bollards are mapped with a
+  // negative level; at ground height they stand on the square above it.
+  it("places nothing that is below ground", () => {
+    const below = [
+      node({ highway: "street_lamp", level: "-2" }),
+      node({ barrier: "bollard", layer: "-1" }),
+      node({ amenity: "bench", location: "underground" }),
+    ];
+    expect(build(below)).toEqual([]);
+    expect(build([node({ highway: "street_lamp", level: "0" })])).toHaveLength(
+      1,
+    );
+  });
+
   // Only nodes are furniture: a way tagged as a bench (a long bench mapped as
   // a line) or a bollard row is not invented into point objects here.
   it("takes nodes only, never ways or relations", () => {

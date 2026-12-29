@@ -193,11 +193,8 @@ function parseRoofDirection(raw: string | undefined): number | undefined {
  * every untagged building would lower its walls by 5 m, which is a far more
  * common case than the one being fixed.
  *
- * KNOWN SIMPLIFICATION: OSM2World gives a dome `outline diameter / 2`. That needs
- * the footprint, which this function does not have and should not take just for
- * this — a dome therefore gets the 5 m ridge too, which is too flat for a large
- * dome and no longer a zero-height cap. Recorded rather than hidden; it is a
- * smaller error than the one being removed.
+ * A DOME gets the 5 m here too, for want of a footprint; `buildBuildings` has one
+ * and makes it half as high as it is wide under the same top (`withDomeRise`).
  */
 function resolveRoofHeightM(
   tags: OsmTags,

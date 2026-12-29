@@ -1,3 +1,4 @@
+import { TUNNEL_DARK_RGB } from "./tunnel-mouths.js";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,24 +9,29 @@ import {
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import { CORPUS_SITES } from "../places/sites.js";
 import { loadSite } from "../test-utils/load-fixtures.js";
-import { buildCity, buildCityGroundTint, cityGround } from "./city.js";
+import {
+  buildCity,
+  buildCityGroundTint,
+  cityGround,
+  type CityOptions,
+} from "./city.js";
 import { enuFrameAt } from "./enu.js";
 import { barrierColour } from "./barrier-colours.js";
 import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
 import {
   FLAT_ROOF_TONES,
   PITCHED_ROOF_TONES,
+  WALL_TONES,
   allPaletteColours,
   seededBuildingColours,
 } from "./building-palette.js";
 import {
   DEFAULT_ROAD_COLOURS,
-  buildingColour,
-  parseOsmColour,
   roadColour,
-  roofColour,
+  parseOsmColour,
 } from "./feature-colours.js";
-import { roadWidthM } from "./roads.js";
+import { roadGroundIndex } from "./road-surface.js";
+import { buildRoads, roadWidthM } from "./roads.js";
 import { srgbToLinear } from "./srgb.js";
 
 /**
@@ -136,19 +142,17 @@ describe("buildCity", () => {
       buildCity([outline("#0044cc"), tower()], { frame }, { window: W }),
     );
     // Exactly the parent's colour (its type counts too, not only its tag).
-    expect(underRed).toEqual(
-      linearUnpacked(buildingColour(outline("#cc2200").tags)),
-    );
+    expect(underRed).toEqual(linearUnpacked(0xcc2200));
     expect(underRed).not.toEqual(underBlue);
   });
 
   // WHY: a barrier drawn among the
   // buildings takes its own muted kind colour, not a building's grey; before,
-  // every wall, hedge and fence went through `buildingColour`.
+  // every wall, hedge and fence was drawn as a building.
   it("colours a barrier by its kind, in linear light like the buildings", () => {
     const city = buildCity([WALL], { frame }, { window: W });
     expect(colours(city)).toEqual(linearUnpacked(barrierColour(WALL.tags)));
-    expect(barrierColour(WALL.tags)).not.toBe(buildingColour(WALL.tags));
+    expect(WALL_TONES).not.toContain(barrierColour(WALL.tags));
   });
 
   // WHY: the roof
@@ -665,6 +669,59 @@ describe("buildCity with roads", () => {
       expect(highest(across)).toBeCloseTo(0.08, 2);
     });
 
+    // WHY: a pillar nobody draws is no pillar. It rides in the road chunks, in
+    // the colour of the bridge, and goes with the bridge when another cell
+    // draws that.
+    it("stands a high bridge on pillars, and leaves out a skipped one's", () => {
+      const span = { ...road, tags: { ...road.tags, bridge: "yes" } };
+      const lowest = (skip?: () => boolean): number =>
+        Math.min(
+          ...nearCrossing(
+            buildCity(
+              [span],
+              { frame, groundHeightM: (p) => 0.3 * parabola(1)(p) },
+              { window: W, roads: true, ...(skip && { skip }) },
+            ),
+          ).map((v) => v.up),
+        );
+      // The deck is at 7.5 m, the valley at 0.
+      expect(lowest()).toBeLessThan(1);
+      expect(lowest(() => true)).toBe(Infinity);
+    });
+
+    // WHY: a street that ends on bare ground looks forgotten. The mouth goes
+    // with its tunnel when another cell draws that.
+    it("marks where a street goes under, and leaves out a skipped one", () => {
+      const tunnel: OsmFeature = {
+        type: "way",
+        id: 46,
+        tags: { highway: "residential", tunnel: "yes", layer: "-1" },
+        geometry: [enu(50, 0), enu(100, 0)],
+      };
+      const darkIn = (options: Pick<CityOptions, "skip" | "streets"> = {}) =>
+        buildCity(
+          [road, tunnel],
+          { frame, groundHeightM: () => 0 },
+          { window: W, roads: true, ...options },
+        ).roads.flatMap(({ colors }) => {
+          const dark = unpacked(TUNNEL_DARK_RGB).join(",");
+          const c = [...(colors ?? [])];
+          return c.filter(
+            (_, i) => i % 3 === 0 && c.slice(i, i + 3).join(",") === dark,
+          );
+        }).length;
+      expect(darkIn()).toBe(4);
+      expect(darkIn({ skip: (key) => key === "way/46" })).toBe(0);
+      // A STREET ONLY ANOTHER CELL HAS runs over the ramp: none lies on it.
+      const over: OsmFeature = {
+        type: "way",
+        id: 47,
+        tags: { highway: "residential" },
+        geometry: [enu(55, -30), enu(55, 30)],
+      };
+      expect(darkIn({ streets: [over] })).toBe(0);
+    });
+
     // WHY: near its banks each way of a bridge goes back to its own height, and
     // a tram's rails would sink into the road they share the bridge with.
     it("lays a tram on the road of its bridge", () => {
@@ -715,13 +772,25 @@ describe("buildCity with roads", () => {
         { window: W, roads: true },
       );
       expect(city.pedestrianAreaCount).toBe(1);
-      const half = roadWidthM(road.tags) / 2;
-      const underRoad = nearCrossing(city).filter(
-        (v) => Math.abs(v.north) < half,
-      );
-      expect(underRoad.length).toBeGreaterThan(0);
-      // The road lies at -25 m plus its lift (at least 2 steps, rank 2).
-      for (const v of underRoad) expect(v.up).toBeLessThan(-25 + 2 * 0.005);
+      const ribbons = buildRoads([road], {
+        frame,
+        groundHeightM: parabola(-1),
+      });
+      const roadAt = roadGroundIndex(ribbons).lowestAt;
+      const under = nearCrossing(
+        city,
+        unpacked(roadColour(square.tags, DEFAULT_ROAD_COLOURS)),
+      ).flatMap(({ x, up, north }) => {
+        const roadM = roadAt({ x, y: north });
+        return roadM === undefined
+          ? []
+          : [{ up, roadM, groundM: -x * x * 0.01 }];
+      });
+      // Some of it lies where the ground is over the road, or the ground alone
+      // would do.
+      expect(under.some((v) => v.groundM > v.roadM + 0.005)).toBe(true);
+      const lift = ribbons[0]!.liftM;
+      for (const v of under) expect(v.up).toBeLessThan(v.roadM + lift);
     });
   });
 
@@ -765,7 +834,7 @@ describe("buildCity with roads", () => {
  * an untagged building takes warm seeded tones from its own key, the same on
  * every reload, and the class colours stay reachable only behind
  * `palette: "class"`. Each failure here is silent on screen: a city of one
- * tone, a striped cathedral, the class greys back, a roof painted as a wall.
+ * tone, a striped cathedral, a roof painted as a wall.
  */
 describe("buildCity's seeded palette", () => {
   const house = (id: number, tags: Record<string, string>): OsmFeature => ({
@@ -850,16 +919,12 @@ describe("buildCity's seeded palette", () => {
     ).toEqual(new Set([key(expected.wall), key(expected.roof)]));
   });
 
-  it("ignores building:material, and keeps the class colours behind palette: class", () => {
+  it("ignores building:material", () => {
     const plain = { building: "house" };
     const brick = { building: "house", "building:material": "brick" };
     expect(
       triples(buildCity([house(9, brick)], { frame }, { window: W })),
     ).toEqual(triples(buildCity([house(9, plain)], { frame }, { window: W })));
-    const classic = triples(
-      buildCity([house(9, brick)], { frame }, { window: W, palette: "class" }),
-    );
-    expect(classic).toEqual(new Set([key(buildingColour(brick))]));
   });
 
   /**
@@ -936,12 +1001,6 @@ describe("buildCity's seeded palette", () => {
       ).toHaveLength(2);
       expect(walls(city)).toEqual(new Set([key(0x222222)]));
     });
-  });
-
-  it("refuses a palette it does not know", () => {
-    expect(() =>
-      buildCity([], { frame }, { window: W, palette: "loud" as "class" }),
-    ).toThrow(RangeError);
   });
 });
 
@@ -1091,7 +1150,8 @@ describe("Heidelberg under the seeded palette", () => {
         volume.parentFeature === undefined
           ? undefined
           : tagsByKey.get(volume.parentFeature);
-      if (roofColour(tags, outlineTags) !== undefined) {
+      const colourTags = [tags, outlineTags].map((t) => t?.["roof:colour"]);
+      if (colourTags.some((c) => parseOsmColour(c) !== undefined)) {
         tagged += 1;
         continue;
       }
@@ -1169,7 +1229,9 @@ describe("Heidelberg under the seeded palette", () => {
       expect(r !== undefined && r.end > r.start).toBe(true);
       // A `roof:colour` is no keep reason (only shape, height and levels
       // are), so a colour-tagged roof can be invented: it keeps its colour.
-      const tagged = roofColour(tagsByKey.get(volume.feature) ?? {}, undefined);
+      const tagged = parseOsmColour(
+        tagsByKey.get(volume.feature)?.["roof:colour"],
+      );
       const drawn = [...(coloursAt.get(highestRoofVertex(volume)) ?? [])];
       const want =
         tagged === undefined
@@ -1214,15 +1276,23 @@ describe("Heidelberg under the seeded palette", () => {
         allowed.add(linearUnpacked(barrierColour(f.tags)).join(","));
       }
     }
+    // The town's one fountain mapped as an area shows its water.
+    const water = linearUnpacked(
+      DEFAULT_CITY_COLOUR_SCHEME.landUse.get("water")!,
+    ).join(",");
+    allowed.add(water);
     const stray: string[] = [];
+    const seen = new Set<string>();
     for (const chunk of city.buildings) {
       const c = chunk.colors ?? [];
       for (let i = 0; i < c.length; i += 3) {
         const k = `${c[i]},${c[i + 1]},${c[i + 2]}`;
         if (!allowed.has(k)) stray.push(k);
+        seen.add(k);
       }
     }
     expect(new Set(stray)).toEqual(new Set());
+    expect(seen.has(water)).toBe(true);
   });
 });
 
@@ -1485,9 +1555,7 @@ describe("buildCity with skip", () => {
       { frame },
       { window: W, skip: skipping("way/1") },
     );
-    expect(colours(city)).toEqual(
-      linearUnpacked(buildingColour(outline("#cc2200").tags)),
-    );
+    expect(colours(city)).toEqual(linearUnpacked(0xcc2200));
   });
 
   it("paints a crossing on the surface of a road that is skipped", () => {

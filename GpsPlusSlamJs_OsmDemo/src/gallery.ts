@@ -29,7 +29,8 @@
 
 import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
-import { POI_MODELS, type MeshData } from "osm-h3";
+import { POI_MODELS } from "osm-h3";
+import { modelGeometry, modelMaterial } from "osm-h3/three";
 
 /** A human, for scale. The one reference that makes every model readable. */
 const HUMAN_HEIGHT_M = 1.8;
@@ -124,26 +125,6 @@ export function galleryPositions(
  */
 export function rowLabel(kind: string): string {
   return kind;
-}
-
-/**
- * Takes a `MeshData` rather than a `PoiModel`, because a variant is not one.
- *
- * Carries the per-face colours through when the mesh has them, so a variant
- * that paints its parts reads here the way it will in the demo.
- */
-function geometryFor(mesh: MeshData): THREE.BufferGeometry {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new THREE.BufferAttribute(mesh.positions, 3),
-  );
-  geometry.setAttribute("normal", new THREE.BufferAttribute(mesh.normals, 3));
-  if (mesh.colours !== undefined) {
-    geometry.setAttribute("color", new THREE.BufferAttribute(mesh.colours, 3));
-  }
-  geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
-  return geometry;
 }
 
 /**
@@ -267,13 +248,8 @@ export function buildGallery(container: HTMLElement): () => void {
       group.add(pad);
 
       const mesh = new THREE.Mesh(
-        geometryFor(entry.mesh),
-        new THREE.MeshStandardMaterial({
-          color: entry.colour,
-          roughness: 0.65,
-          metalness: 0.05,
-          ...(entry.mesh.colours === undefined ? {} : { vertexColors: true }),
-        }),
+        modelGeometry(entry.mesh, entry.colour),
+        modelMaterial(),
       );
       group.add(mesh);
 
@@ -311,13 +287,8 @@ export function buildGallery(container: HTMLElement): () => void {
       group.add(building);
 
       const mesh = new THREE.Mesh(
-        geometryFor(symbol),
-        new THREE.MeshStandardMaterial({
-          color: entry.colour,
-          roughness: 0.65,
-          metalness: 0.05,
-          ...(symbol.colours === undefined ? {} : { vertexColors: true }),
-        }),
+        modelGeometry(symbol, entry.colour),
+        modelMaterial(),
       );
       // FLOATING ABOVE THE ROOF, not resting on it, because roofs are pitched
       // and stage 1 will lift by a clearance rather than by a contact point.

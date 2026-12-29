@@ -8,9 +8,15 @@ so a mesh can never be recorded under heights it does not stand on.
 
 ## Public API
 
-- `createHeldTerrain(): HeldTerrain`
+- `createHeldTerrain(level?): HeldTerrain`; `level` makes the grid the builders
+  sample from the raw one ([`ground-level.ts`](./ground-level.ts.md)), the same
+  object for the same water. Without it both are one.
   - `grid`: the grid every builder samples; `undefined` draws flat ground.
-  - `gridStamp`: the stamp of the heights in `grid`, part of every city part's
+  - `raw`: the same grid as it was sampled.
+  - `version`: moves with every other height in `grid`; the page names the one
+    it draws.
+  - `relevel()`: more of the map is held: `grid` is made from `raw` again.
+  - `gridStamp`: the stamp of the heights in `raw`, part of every city part's
     build key ([`city-builder.ts`](./city-builder.ts.md)).
   - `heightsChanged()`: the DEM store may hold new heights; `grid` is as it was.
   - `hold(grid)`: a grid sampled from the store as it is now replaces the held
@@ -21,6 +27,10 @@ so a mesh can never be recorded under heights it does not stand on.
     ([`terrain-arrival.ts`](./terrain-arrival.ts.md) decides).
 
 ## Invariants & assumptions
+
+- **The stamp is the raw grid's.** Levelled water changes `grid` and `version`
+  alone: each map cell has a stamp for its own water, so that a river in one
+  cell does not build the others again.
 
 - **Two stamps, because the store and the grid move at different times.** The
   DEM race's better heights reach the store as soon as they arrive; the grid is

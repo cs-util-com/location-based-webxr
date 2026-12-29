@@ -39,6 +39,7 @@ import {
   TERRAIN_EXTENT_M,
   TERRAIN_SPACING_M,
   heightfieldFrom,
+  type HeightfieldData,
 } from "../elevation/heightfield.js";
 import {
   createTerrainField,
@@ -56,6 +57,7 @@ import {
 } from "../elevation/terrarium.js";
 import { cityGround, type CityGround } from "../mesh/city.js";
 import { NOMINAL_METRES_PER_DEG_LNG_EQUATOR } from "../mesh/enu.js";
+import { createLevelWater, levelledByAmong } from "../mesh/level-water.js";
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { loadTiles } from "../source/area-loader.js";
 import { sleep as abortableSleep } from "../source/backoff.js";
@@ -522,12 +524,12 @@ function cityHeights(
   });
   const state = {
     missing: Infinity,
-    ground: undefined as CityGround | undefined,
+    grid: undefined as HeightfieldData | undefined,
     groundM: 0,
   };
   /** Loads what is missing; true once the heights are whole. */
   const load = async (): Promise<boolean> => {
-    if (state.ground !== undefined) return true;
+    if (state.grid !== undefined) return true;
     await field.ensureAround(
       plan.window.fetchCentre,
       plan.window.fetchRadiusM,
@@ -548,9 +550,10 @@ function cityHeights(
       (heights.hasData ? heights.missing : heights.total) +
       field.meanFilledCount;
     if (state.missing > 0) return false;
-    const heightfield = heightfieldFrom(heights);
-    state.ground = cityGround(plan.window.frame, heightfield);
-    state.groundM = heightfield.heightAt(plan.window.frame.toEnu(plan.target));
+    state.grid = heights;
+    state.groundM = heightfieldFrom(heights).heightAt(
+      plan.window.frame.toEnu(plan.target),
+    );
     return true;
   };
   return { state, load };
@@ -659,20 +662,34 @@ export function loadCityData(
     signal,
   );
 
+  const levelWater = createLevelWater();
+  /** The city's ground, level under the water its tiles brought so far. */
+  const groundOf = (
+    grid: HeightfieldData,
+    features: readonly OsmFeature[],
+  ): CityGround => {
+    const { frame } = plan.window;
+    const water = levelledByAmong(features);
+    const level = levelWater(grid, frame, water, tiles.results.keys());
+    return cityGround(frame, heightfieldFrom(level));
+  };
+
   let delivered = -1;
   /** Delivers when the heights are whole and something new arrived. */
   const deliver = (stage: CityData["stage"]): void => {
-    const { ground, groundM } = heights.state;
+    const { grid, groundM } = heights.state;
     const size = tiles.results.size;
-    if (outcome !== undefined || ground === undefined) return;
+    if (outcome !== undefined || grid === undefined) return;
     // size === 0 is also windowOf's guard: with no tile loaded the window
     // would be +-Infinity, which buildCity's woods refuse (pinned by a test).
     if (size === 0 || size === delivered) return;
     delivered = size;
+    const { features: byKey } = mergeTiles([...tiles.results.values()]);
+    const features = [...byKey.values()];
     options.onData({
       stage,
-      features: [...mergeTiles([...tiles.results.values()]).features.values()],
-      ground,
+      features,
+      ground: groundOf(grid, features),
       groundM,
       window: windowOf([...tiles.results.keys()]),
       tiles: { loaded: size, missing: [...tiles.missing] },
@@ -726,8 +743,7 @@ export function loadCityData(
     // abort itself already reported.
     const sleep = options.sleep ?? abortableSleep;
     for (const pause of options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS) {
-      if (tiles.missing.size === 0 && heights.state.ground !== undefined)
-        return;
+      if (tiles.missing.size === 0 && heights.state.grid !== undefined) return;
       await sleep(pause, signal);
       if (signal.aborted) return;
       for (const tile of [...tiles.missing]) await tiles.load(tile);

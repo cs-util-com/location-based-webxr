@@ -53,6 +53,38 @@ function parseVerticalTag(raw: string | undefined): number | undefined {
 }
 
 /**
+ * An area of water, by its tags. NOT a `waterway=river` line, which has no
+ * surface, and not a building that holds water.
+ */
+function isWaterArea(tags: OsmFeature["tags"]): boolean {
+  const { building, natural, water, waterway } = tags;
+  return (
+    (building === undefined || building === "no") &&
+    (natural === "water" ||
+      water !== undefined ||
+      waterway === "riverbank" ||
+      waterway === "dock")
+  );
+}
+
+const isSet = (value: string | undefined): boolean =>
+  value !== undefined && value !== "no";
+
+/**
+ * Whether water lies under something. ITS `layer` DOES NOT SAY SO: that is a
+ * drawing order, and rivers carry `-1` only because bridges cross them.
+ */
+function isCoveredWater(tags: OsmFeature["tags"]): boolean {
+  const level = parseVerticalTag(tags["level"]);
+  return (
+    isSet(tags["tunnel"]) ||
+    isSet(tags["covered"]) ||
+    tags["location"] === "underground" ||
+    (level !== undefined && level < 0)
+  );
+}
+
+/**
  * True when the feature is not on the walking surface, and so should contribute
  * nothing to a cell's score.
  *
@@ -68,6 +100,7 @@ function parseVerticalTag(raw: string | undefined): number | undefined {
  */
 export function isBelowSurface(feature: OsmFeature): boolean {
   const tags = feature.tags;
+  if (isWaterArea(tags)) return isCoveredWater(tags);
 
   // UNPARSEABLE MEANS SURFACE. Today everything scores as surface, so keeping
   // that behaviour on malformed data changes nothing; guessing "below" would

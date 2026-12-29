@@ -44,6 +44,7 @@ const TABLE = parseRuleTable(
     "historic_ruins,historic,ruins,3,3",
     "building_house,building,house,0,0",
     "landuse_grass,landuse,grass,9,10",
+    "natural_water,natural,water,0,0",
   ].join("\n"),
   { source: "test", fetchedAt: 0 },
 );
@@ -513,6 +514,18 @@ describe("features below the surface do not veto the ground above", () => {
         "walkable",
       ),
     ).toBe(0);
+  });
+
+  it("keeps the veto of open water with a negative layer", () => {
+    // WHY THIS TEST MATTERS: a river tagged `layer=-1` under its bridges was
+    // rated like the ground beside it, and places were put into the water.
+    const water = { natural: "water", layer: "-1" };
+    const land = at(1, { landuse: "grass" });
+    expect(scoreAt([land, at(2, water)], "walkable")).toBe(0);
+    // Covered, it lies under the ground one walks on and says nothing of it.
+    expect(
+      scoreAt([land, at(2, { ...water, covered: "yes" })], "walkable"),
+    ).toBe(scoreAt([land], "walkable"));
   });
 
   it("does not delete a building passage, which is walkable surface", () => {

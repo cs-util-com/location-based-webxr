@@ -783,8 +783,9 @@ export const BLUE_HOUR: ColourScheme = {
 /**
  * Painted land cover: today's city on the library's painted city palette
  * (`PAINTED_CITY_PALETTE`, whose tones are tuned there). Only
- * the ground-facing colours change (the base, the land use and the plates);
- * buildings, roofs, roads and trees stay today's. Exempt from today's
+ * the ground-facing colours change (the base, the land use and the plates), and
+ * mapped building colours are read as house colours; the rest of the buildings,
+ * roads and trees stay today's. Exempt from today's
  * land-use chroma cap: this look's land cover is meant to be read as colour.
  * Exempt as well from the roads-against-ground pair of the lightness rule:
  * today's grey roads and the olive base sit about 3 L* apart, so the roads
@@ -797,6 +798,7 @@ export const PAINTED: ColourScheme = {
   city: {
     ...D,
     ...PAINTED_CITY_PALETTE,
+    houseColours: true,
   },
   // The plates read as lighter patches on the base: the village tone.
   ground: { slope: SLOPE, plates: PAINTED_TONES.village },
