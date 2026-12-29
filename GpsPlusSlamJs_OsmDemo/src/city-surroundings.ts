@@ -94,7 +94,7 @@ export interface SurroundingsLight {
 }
 
 /** The globe's side, for one of its frames. */
-export interface SurroundingsGlobe {
+interface SurroundingsGlobe {
   readonly nearFromWorld: THREE.Matrix4;
   /** What the city's ground is lit up by there (`GroundBase.lift`). */
   readonly lift: THREE.Vector3;
@@ -144,7 +144,7 @@ export function createCitySurroundings(
   const look = typeof choice.haze === "number" ? undefined : choice.haze;
   const air = look === undefined ? CITY_HAZE : HAZE_LOOKS[look].air;
   const strength = typeof choice.haze === "number" ? choice.haze : 1;
-  const land = look === "b" || look === "c" ? createHazeLand() : undefined;
+  const hazeLand = look === "b" || look === "c" ? createHazeLand() : undefined;
   const time = { value: 0 };
   const cityLight = new THREE.Vector3();
   const nearLight = new THREE.Vector3();
@@ -158,7 +158,7 @@ export function createCitySurroundings(
         uniforms: {
           hazeLight: { value: light },
           hazeTime: time,
-          ...land?.uniforms,
+          ...hazeLand?.uniforms,
         },
       },
     );
@@ -254,14 +254,14 @@ export function createCitySurroundings(
       nearLight.copy(cityLight).multiply(lift);
       globeLight.copy(nearLight).multiplyScalar(exposureRatio);
       const { x, y } = near.uniforms.atmLayerSquare.value;
-      if (hasCity) land?.follow({ x, z: y }, height);
+      if (hasCity) hazeLand?.follow({ x, z: y }, height);
       globe.uniforms.atmLayerFrom.value.copy(nearFromWorld);
     },
     paintGround(material) {
       patch(material, near, GROUND_LAND, "ground");
     },
     onTile(event) {
-      land?.changed();
+      hazeLand?.changed();
       const { scene } = event as { scene?: THREE.Object3D };
       scene?.traverse((o) => {
         const { material } = o as Partial<THREE.Mesh>;
@@ -274,7 +274,7 @@ export function createCitySurroundings(
     },
     dispose() {
       map.dispose();
-      land?.dispose();
+      hazeLand?.dispose();
     },
   };
 }
