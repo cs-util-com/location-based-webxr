@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { recordingFoldersOf } from "../tour-read-set.js";
 import { withZipBlobDirectory, zipBlobEntryNames } from "../zip-blob.js";
 import { readSplatPackage } from "../splat-view/read-splat-package.js";
+import { lookOf, reasonsOf } from "../splat-viewer/viewer-words.js";
 import {
   readRecordingPositions,
   readSplatInputs,
@@ -33,10 +34,9 @@ const PACKAGE: LivePackage = {
   } as SplatInputs["census"],
   line: [[{ atM: 0, position: [0, 0, 0], look: [0, 0, -1] }]],
   stretch: { id: "w0", index: 0, fromM: 0, toM: 12.34, frames: 40 },
-  kept: {
-    ...{ round: 2, step: 8000, splats: 1, heldOutDb: 21.5 },
-    ...{ atCameraDb: 26, photosUsed: 35 },
-    speed: { rest: { steps: 0, s: 0 }, moving: { steps: 0, s: 0 } },
+  result: {
+    ...{ step: 8000, splats: 1, heldOutDb: 21.5, atCameraDb: 26 },
+    ...{ photosUsed: 35, speed: { steps: 0, s: 0, restedS: 0 } },
   },
   positions: "corrected",
   settings: { goodHeldOutDb: 20, weakHeldOutDb: 16 },
@@ -63,14 +63,14 @@ describe("the saved package", () => {
 
   // Why this test matters: the page's only lasting result is this file, and
   // the viewer that opens it knows nothing of this page.
-  it("opens in the viewer's reader, with the log and the kept round's numbers", async () => {
+  it("opens in the viewer's reader, with the log and the run's numbers", async () => {
     const zip = await livePackage(PACKAGE, made().ply, "what happened");
     const read = await readSplatPackage(zip);
     if (read.kind !== "read") throw new Error(read.refusal.sentence);
     expect(read.manifest.stretches).toMatchObject([
       {
         ...{ number: 1, verdict: "good", marked: false, heldOutDb: 21.5 },
-        ...{ version: "sharper", positions: "corrected" },
+        positions: "corrected",
       },
     ]);
     const stretch = await read.readStretch(1);
@@ -79,6 +79,22 @@ describe("the saved package", () => {
       (await dir.read("run-log.txt")).text(),
     );
     expect(log).toBe("what happened");
+  });
+
+  // Why this test matters: a run that stopped half way leaves a splat nobody
+  // checked. The file must open, and must not pass for a good one.
+  it("opens without a score, and says that it has none", async () => {
+    const zip = await livePackage({ ...PACKAGE, result: null }, made().ply, "");
+    const read = await readSplatPackage(zip);
+    if (read.kind !== "read") throw new Error(read.refusal.sentence);
+    const [stretch] = read.manifest.stretches;
+    if (stretch === undefined) throw new Error("no stretch");
+    expect(stretch).toMatchObject({
+      ...{ verdict: null, marked: true, heldOutDb: null, atCameraDb: null },
+    });
+    expect(lookOf(stretch, true)).toBe("weak");
+    expect(reasonsOf(stretch)).toMatch(/before it was checked/);
+    expect(await read.readStretch(1)).toMatchObject({ kind: "read" });
   });
 
   // Why this test matters: invisible splats are about half of a trained model

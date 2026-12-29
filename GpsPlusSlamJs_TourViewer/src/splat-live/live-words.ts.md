@@ -6,14 +6,17 @@ What the live page says, from its state alone.
 
 ## Public API
 
-- `mainLine(state)` - the one short text; `sideLine(state)` - a second one or "".
+- `wordsOf(state) -> { head, line }` - the card over the picture.
+- `readingLine(state)` - the start page's line while the recording is read.
 
 ## Invariants & assumptions
 
-- Pure. Why training stopped comes before anything about AR. A long recording is said to be trained in its first part only, except
-  while the photos are lined up: then the second line says why one waits.
+- Pure. While it works by itself the card says that the page must stay open.
+- An early stop is told with its reason; "can still be saved" only where that is true.
+- What became of a save comes before everything else once the run is over.
+- A long recording is said to be trained in its first part only, while the photos are
+  prepared.
 
 ## Tests
 
-`live-slice.test.ts`, and `live-words.test.ts` for the AR measurement and
-the wait while the photos are lined up.
+`live-words.test.ts`.
