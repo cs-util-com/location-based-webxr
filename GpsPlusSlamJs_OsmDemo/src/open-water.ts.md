@@ -20,6 +20,8 @@ and the answer to whether any of it moves in this picture.
   - `advance(atMs)`, `seconds` - the clock of waves and jets.
   - `wantsFrame(camera)` - whether moving water or a jet is near and in the
     picture. Asked after the draw; false in the `still` look.
+  - `setPaint(rgb)` - the scheme's painted water, sRGB: far off the surface leans
+    towards it, so that no edge shows at the hand-over.
   - `dispose()`.
 - `WATER_NEAR` - three ranges in metres from the camera: the paint's `shore`
   (500 to 800), the `surface` (800 to 1300), the `jets` (250 to 400).

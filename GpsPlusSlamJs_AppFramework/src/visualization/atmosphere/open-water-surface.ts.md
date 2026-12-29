@@ -14,6 +14,7 @@ drawn near the camera over a painted ground.
     finite.
   - `setPatternOrigin(x, z)` - where the geometry's origin lies in the pattern,
     metres.
+  - `setPaint(rgb)` - the colour of the painted water below, sRGB `0xrrggbb`.
   - `uniforms`, `dispose()`.
 - `OPEN_WATER_ATTRIBUTES` - the names of what the geometry says per vertex: `waves`
   (the waves' length as a share of the open sea's), `shoreM` (metres to the bank),
@@ -50,6 +51,8 @@ drawn near the camera over a painted ground.
   1/1024, so nothing jumps there.
 - **The pattern belongs to the place, not to the geometry's frame:** whoever moves the
   origin says so with `setPatternOrigin`. Whole precision within 20 km.
+- **No edge at the hand-over:** from 0.4 times `fromM` on the water leans towards the
+  paint's colour in the same light. Seen flat, the fade alone is a few pixels high.
 - The surface is horizontal (world +y up) and seen from above. The wind has one
   fixed direction and strength.
 - Vertices at most about 35 m apart: wind and clocks are straight between them.

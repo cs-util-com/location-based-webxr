@@ -629,11 +629,11 @@ export class BuildingView {
     root: this.group,
     setGroundColours: (ground, slope, water) => {
       this.setGroundColours(ground, slope);
-      this.waterColour = water;
+      this.setWaterColour(water);
     },
     expectGround: (ground, water) => {
       this.landUse.expectGround(ground);
-      this.waterColour = water;
+      this.setWaterColour(water);
       this.requestFrame();
     },
     setLandUseLookWeights: (weights) => this.landUse.setLookWeights(weights),
@@ -917,6 +917,7 @@ export class BuildingView {
     this.container.dataset["water"] = waterLook;
     if (waterLook !== "paint") {
       this.openWater = new OpenWaterView(this.content.root, waterLook);
+      this.openWater.setPaint(this.waterColour);
     }
     // THE AMBIENT LIGHT IS GONE (M3). It was lowered from 0.55 to 0.25 because
     // flat light washes out the only cue that distinguishes one ground facet
@@ -2595,6 +2596,12 @@ export class BuildingView {
 
   /** Set by `resize`, taken by the next draw. */
   private sizeDue = false;
+
+  /** The scheme's water, for the globe's land and the exact water. */
+  private setWaterColour(rgb: number): void {
+    this.waterColour = rgb;
+    this.openWater?.setPaint(rgb);
+  }
 
   /** Before a draw: takes the container's size if it changed. */
   private fitDueSize(): void {

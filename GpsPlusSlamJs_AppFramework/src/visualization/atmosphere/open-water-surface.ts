@@ -55,6 +55,12 @@ const LIVES = 1024;
 /** `waterWaves` of a river, at which the noise has its own size. */
 const RIVER_WAVES = 0.45;
 
+/**
+ * From this share of `near.fromM` on the water leans towards the paint's
+ * colour, all of it at `near.toM`.
+ */
+const LEAN_FROM = 0.4;
+
 /** What moves with the time, in turns of a picture a second. */
 const DRIFT = {
   gust: [0.0011, 0.0004],
@@ -128,6 +134,7 @@ uniform highp vec2 uWaterGust;
 uniform highp vec2 uWaterRipple;
 uniform highp vec2 uWaterFar;
 uniform vec2 uWaterNear;
+uniform vec3 uWaterPaint;
 varying highp vec2 vWaterAt;
 varying highp vec2 vWaterLives;
 varying vec2 vWaterFlow;
@@ -154,20 +161,21 @@ vec2 waterPatch(highp vec2 at, highp float lives, float tile, vec2 lean, out flo
 // The light line along a bank: thin, broken, of varying width, slowly coming and
 // going. Gone before a pixel (metres) is as wide as it: from far up it would be
 // a drawn outline.
-float waterBankLine(float pixel, vec2 thread, float lace) {
+float waterBankLine(float pixel, vec2 wave) {
   float shore = vWaterBank.y;
   float strength = vWaterBank.z * (1.0 - smoothstep(${f(SURF.fadeM[0])}, ${f(SURF.fadeM[1])}, pixel));
   if (shore > 5.0 || strength < 0.01) return 0.0;
   // Whole numbers: the clocks of wind and lives start again at their period.
   vec2 drift = textureLod(uWaterPlaces, vWaterAt * vec2(0.0137, 0.0119) - 3.0 * uWaterGust, 0.0).rg - 0.5;
   float breath = sin(PI * vWaterLives.x);
-  // The waves that arrive bend it and tear it.
-  float line = shore + drift.g * ${f(SURF.bendM)} + 2.2 * thread.x - ${f(SURF.reachM)} - ${f(SURF.breathM)} * breath;
-  float soft = 0.08 + 1.5 * pixel;
+  // The waves that arrive bend it and tear it. NOT THE RIPPLES: they run a metre a
+  // second, and the line would flicker.
+  float line = shore + drift.g * ${f(SURF.bendM)} + 1.8 * wave.x - ${f(SURF.reachM)} - ${f(SURF.breathM)} * breath;
+  float soft = 0.16 + 1.5 * pixel;
   float wide = max(0.0, ${f(SURF.halfM)} + 0.4 * drift.r);
-  float torn = smoothstep(-0.16, 0.1, drift.r + 0.9 * thread.y);
+  float torn = smoothstep(-0.16, 0.1, drift.r + 0.8 * wave.y);
   float edge = torn * (1.0 - smoothstep(0.0, soft, abs(line) - wide));
-  float wet = (0.08 + 0.5 * lace) * (1.0 - smoothstep(-0.2, 0.0, line));
+  float wet = 0.15 * torn * (1.0 - smoothstep(-0.2, 0.0, line));
   // Only the sea sends a second line after the first.
   float second = torn * (1.0 - smoothstep(0.0, soft, abs(line - 2.0) - 0.5 * wide));
   return strength * ${f(SURF.most)} * max(max(edge, wet), 0.45 * second * smoothstep(0.7, 1.0, vWaterBank.z));
@@ -265,8 +273,12 @@ vec3 waterColour;
   lace = mix(lace, 0.22, gust);
   float steep = clamp(dot(wave, wave) * rough * rough * 8.5 - 0.5, 0.0, 1.0);
   float foam = lace * clamp((0.3 + wind) * bank * bank * bank * bank * mix(0.35, 1.0, smoothstep(0.1, 0.55, vWaterBank.z)) + 0.6 * wake * wake * wake + 0.4 * steep, 0.0, 1.0);
-  foam = max(foam * 0.6, waterBankLine(waterAway * pixel * inversesqrt(V.y), thread, lace));
+  foam = max(foam * 0.6, waterBankLine(waterAway * pixel * inversesqrt(V.y), wave));
   waterColour = mix(waterColour, (sun * max(toSun.y, 0.1) + around) * 0.7, foam);
+
+  // Long before it fades the water takes the colour of the paint below, lit as
+  // that is: seen flat, the fade alone is a few pixels high and shows as an edge.
+  waterColour = mix(waterColour, uWaterPaint * lit, smoothstep(${f(LEAN_FROM)} * uWaterNear.x, uWaterNear.y, waterAway));
 }`;
 
 const RESULT = /* glsl */ `
@@ -323,6 +335,7 @@ export class OpenWaterSurface {
     uWaterFar: { value: new THREE.Vector2() },
     uWaterFrom: { value: new THREE.Vector2() },
     uWaterNear: { value: new THREE.Vector2() },
+    uWaterPaint: { value: new THREE.Color(0.1, 0.3, 0.35) },
   };
 
   constructor({ near: { fromM, toM } }: OpenWaterOptions) {
@@ -387,6 +400,11 @@ export class OpenWaterSurface {
    */
   setPatternOrigin(x: number, z: number): void {
     this.uniforms.uWaterFrom.value.set(x, z);
+  }
+
+  /** The colour of the painted water below, sRGB `0xrrggbb`. */
+  setPaint(rgb: number): void {
+    this.uniforms.uWaterPaint.value.set(rgb);
   }
 
   dispose(): void {

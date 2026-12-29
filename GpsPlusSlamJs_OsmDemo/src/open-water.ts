@@ -172,6 +172,11 @@ export class OpenWaterView {
     );
   }
 
+  /** The scheme's painted water, sRGB: far off the surface leans towards it. */
+  setPaint(rgb: number): void {
+    this.water.setPaint(rgb);
+  }
+
   /**
    * Once per frame, before it is drawn: `isWanted` is whether the painted
    * ground is there to lie on. From too far away nothing is drawn at all.
