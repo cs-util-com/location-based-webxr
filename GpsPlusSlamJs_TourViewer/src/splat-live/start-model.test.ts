@@ -52,4 +52,27 @@ describe("startModel", () => {
     ];
     expect(row(some, some.discs - 1)).toEqual(row(all, all.discs - 1));
   });
+
+  // Why this test matters: without discs the shell is at the end of the list
+  // too. Cut there, a small limit takes the whole background away.
+  it("thins the library's own start evenly, the shell with it", () => {
+    const all = startModel(jobOf(1e6), images, { discs: false });
+    const [eye] = jobOf(1).trainPositions;
+    const farOf = (m: typeof all): number => {
+      let far = 0;
+      for (let i = 0; i < m.n; i++) {
+        const away = [0, 1, 2].map(
+          (k) => (m.data[i * ROW + k] ?? 0) - (eye?.[k] ?? 0),
+        );
+        // The shell stands 40 m away, the room's walls much nearer.
+        if (Math.hypot(...away) > 25) far++;
+      }
+      return far / m.n;
+    };
+    expect(farOf(all)).toBeGreaterThan(0);
+    const some = startModel(jobOf(10_000), images, { discs: false });
+    expect(some.n).toBe(10_000);
+    expect(some.data).toHaveLength(10_000 * ROW);
+    expect(farOf(some)).toBeGreaterThan(farOf(all) / 2);
+  });
 });
