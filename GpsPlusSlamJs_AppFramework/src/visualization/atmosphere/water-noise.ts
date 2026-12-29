@@ -6,23 +6,14 @@
  * @see water-noise.ts.md
  */
 
+import { mulberry32 } from '../../utils/mulberry32.js';
+
 /** Pixels along one side of both pictures. */
 export const WATER_NOISE_SIZE = 256;
 const SIZE = WATER_NOISE_SIZE;
 
 /** The largest slope a pixel holds, in standard deviations. */
 const RANGE = 3.6;
-
-/** Repeatable random numbers from 0 to 1. */
-function randomFrom(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 interface Octave {
   /** Cells along each side: whole numbers, so that the picture closes. */
@@ -106,7 +97,7 @@ const WAVES: readonly Octave[] = [
 export function waterSlopePixels(): Uint8Array<ArrayBuffer> {
   const pixels = new Uint8Array(SIZE * SIZE * 4);
   for (let field = 0; field < 2; field++) {
-    const random = randomFrom(71 + field * 1009);
+    const random = mulberry32(71 + field * 1009);
     const height = new Float32Array(SIZE * SIZE);
     for (const octave of WAVES) addOctave(height, octave, random);
     const at = (i: number, j: number): number =>
@@ -134,7 +125,7 @@ export function waterSlopePixels(): Uint8Array<ArrayBuffer> {
 export function waterPlacePixels(): Uint8Array<ArrayBuffer> {
   const pixels = new Uint8Array(SIZE * SIZE * 4).fill(255);
   for (let channel = 0; channel < 2; channel++) {
-    const random = randomFrom(5 + channel * 77);
+    const random = mulberry32(5 + channel * 77);
     const noise = new Float32Array(SIZE * SIZE);
     const fine = channel === 0 ? 0.6 : 0.3;
     addOctave(noise, { cells: [11, 11], amount: 1, crests: 0 }, random);
