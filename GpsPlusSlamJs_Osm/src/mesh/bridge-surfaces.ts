@@ -47,13 +47,21 @@ const DENIED_M = 0.25;
 export const ALONG = Math.cos(Math.PI / 6);
 
 /** Lies beside a point, not ahead of it: the cosine of 60 degrees. */
-const AHEAD = 0.5;
+export const AHEAD = 0.5;
 
 /** How far under its ways the surface lies, so that it never covers one. */
 export const SURFACE_DROP_M = 0.1;
 
 /** The drawn width of a rail track's part of the deck, metres. */
 export const TRACK_WIDTH_M = 3;
+
+/** Half the drawn width of a road or track, metres. */
+export const halfWidthM = (way: OsmFeature): number =>
+  (isRoad(way) ? roadWidthM(way.tags) : TRACK_WIDTH_M) / 2;
+
+/** A bridge way's layer. WITHOUT THE TAG a bridge is one level up. */
+export const levelOf = ({ tags }: OsmFeature): number =>
+  Number.parseInt(tags["layer"] ?? "1", 10) || 0;
 
 /** A point of a deck's middle line. */
 export interface DeckPoint {
@@ -187,8 +195,14 @@ export function directionAt({ points }: Deck, i: number): EnuPoint {
 export const heightOn = ({ segment: [a, b], t }: OnSegment): number =>
   a.height + (b.height - a.height) * t;
 
+/** The outlines `p` lies in. */
+export const outlinesAt = (
+  p: EnuPoint,
+  outlines: readonly Outline[],
+): Outline[] => outlines.filter((outline) => isIn(outline, p));
+
 /** Whether `p`, in the outlines `own`, and `q` belong to two bridges. */
-function isOfOther(
+export function isOfOther(
   p: EnuPoint,
   own: readonly Outline[],
   q: EnuPoint,
@@ -245,7 +259,7 @@ function beside(
   outlines: readonly Outline[],
 ): Neighbour[] {
   const { p, height } = deck.points[i]!;
-  const own = outlines.filter((outline) => isIn(outline, p));
+  const own = outlinesAt(p, outlines);
   const u = directionAt(deck, i);
   const found: Neighbour[] = [];
   for (const other of decks) {
@@ -323,9 +337,8 @@ export function levelDecks(
 ): Deck[] {
   const decks = ways.map(({ way, points, isRamp = false }) =>
     deckOf(inPieces(points), {
-      half: (isRoad(way) ? roadWidthM(way.tags) : TRACK_WIDTH_M) / 2,
-      // WITHOUT THE TAG a bridge is one level up.
-      layer: Number.parseInt(way.tags["layer"] ?? "1", 10) || 0,
+      half: halfWidthM(way),
+      layer: levelOf(way),
       isRamp,
     }),
   );

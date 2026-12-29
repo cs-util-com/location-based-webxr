@@ -24,10 +24,12 @@ import {
   stableRotationY,
   withBridgeDecks,
   type AreaPlate,
+  type BarrierVolume,
   type BuildingVolume,
   type CityGround,
   type CityOptions,
   type GroundTint,
+  type HostCandidate,
   type OsmFeature,
   type PoiMarker,
 } from "osm-h3";
@@ -125,7 +127,16 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
         (plate) => meshCentroidEnu(plate.mesh),
       ),
       plateCount: plates.length,
-      poi: cityMarkers(all, ground, city.knownVolumes, knownPlates, skip),
+      poi: cityMarkers(
+        all,
+        ground,
+        [
+          ...city.knownVolumes.map(hostOfVolume),
+          ...city.knownBarriers.flatMap(hostOfWall),
+        ],
+        knownPlates,
+        skip,
+      ),
       roads: city.roads,
       roadCount: city.roadCount,
       volumes: volumes.length,
@@ -142,6 +153,17 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
   };
 }
 
+const hostOfVolume = (volume: BuildingVolume): HostCandidate => ({
+  layer: "buildings",
+  feature: volume.feature,
+  footprint: volume.footprint,
+  topM: volume.topHeightM,
+});
+
+/** A wall that is mapped as a building; it is drawn with the buildings. */
+const hostOfWall = ({ feature, place }: BarrierVolume): HostCandidate[] =>
+  place === undefined ? [] : [{ layer: "buildings", feature, ...place }];
+
 /**
  * The markers, each with the buildings and areas it stands in, then one for
  * every place that exists only as geometry.
@@ -156,7 +178,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
 function cityMarkers(
   all: readonly OsmFeature[],
   ground: CityGround,
-  volumes: readonly BuildingVolume[],
+  buildings: readonly HostCandidate[],
   plates: readonly AreaPlate[],
   skip: Skip = () => false,
 ): PoiMarker[] {
@@ -166,12 +188,7 @@ function cityMarkers(
   // BUILDINGS FIRST: the first enabled host wins, and a building is the more
   // specific claim about a marker on an area inside it.
   const hosts = [
-    ...volumes.map((volume) => ({
-      layer: "buildings" as const,
-      feature: volume.feature,
-      footprint: volume.footprint,
-      topM: volume.topHeightM,
-    })),
+    ...buildings,
     ...plates.map((plate) => ({
       layer: "plates" as const,
       feature: plate.feature,

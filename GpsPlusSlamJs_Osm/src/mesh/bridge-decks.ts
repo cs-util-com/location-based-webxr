@@ -29,12 +29,14 @@ import {
 } from "../spatial/clip.js";
 import type { PlanarPoint } from "../spatial/point-in-ring.js";
 import { clearancesOf } from "./bridge-clearance.js";
+import { levelEnds } from "./bridge-ends.js";
 import {
   heightOnRamp,
   isPath,
   nearTo,
   nodeKey,
   rampsAt,
+  slopeOf,
   wallsOf,
   waysByNode,
   waysToward,
@@ -463,6 +465,16 @@ function deckLines(
       travelled.filter((way) => isOnLand(way) && !carries(way) && !isPath(way)),
       { frame, groundHeightM },
     ),
+    // NOT A FUNICULAR: nothing would bring it down behind a raised end.
+    levelEnds(
+      lines
+        .filter(({ way }) => slopeOf(way) !== undefined)
+        .map(({ way, line }) => ({
+          way,
+          line: line.map((node) => ({ p: node.p, joint: joints.get(node) })),
+        })),
+      outlines,
+    ),
   );
   for (const { way, line } of lines) {
     line.forEach((node, i) => {
@@ -590,14 +602,15 @@ export function bridgeWaysBeyond(
       if (!isKnown(key)) beyond.push(feature);
       if (isBridgePart(feature)) queue.push(feature);
     };
-    // ALSO THOSE BESIDE IT, whose surface joins it (`bridge-surfaces.ts`).
-    const near = queue.map(boxed);
     // AND THOSE THAT RAISE A WAY OF THE CELL behind their ends, from here on.
     const own = onLand.filter((way) => {
       const key = featureKey(way);
       return known.has(key) || isKnown(key);
     });
     waysToward(nodesAt(own), byNode).filter(carries).forEach(add);
+    // ALSO THOSE BESIDE THESE, whose surface joins theirs
+    // (`bridge-surfaces.ts`) and whose ends hold theirs (`bridge-ends.ts`).
+    const near = queue.map(boxed);
     for (const { feature, box } of bridges) {
       if (near.some((one) => bboxesIntersect(one.box, box))) add(feature);
     }

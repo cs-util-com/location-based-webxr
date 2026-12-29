@@ -265,6 +265,8 @@ export interface City {
   readonly knownVolumes: readonly BuildingVolume[];
   /** The barriers, drawn with the buildings. */
   readonly barriers: readonly BarrierVolume[];
+  /** `barriers` and those `skip` left out; see `knownVolumes`. */
+  readonly knownBarriers: readonly BarrierVolume[];
   /**
    * Volumes and barriers merged per chunk, with a colour per vertex and the
    * shell attributes (`featureRand`, `height01`).
@@ -372,9 +374,10 @@ export function buildCity(
   });
   const knownVolumes = withinWindow(built, inside);
   const volumes = withoutSkipped(knownVolumes, options.skip);
-  const barriers = buildBarriers(all, ground).filter(
-    (b) => !skipped(b.feature) && inside(meshCentroidEnu(b.mesh)),
+  const knownBarriers = buildBarriers(all, ground).filter((b) =>
+    inside(meshCentroidEnu(b.mesh)),
   );
+  const barriers = withoutSkipped(knownBarriers, options.skip);
   const treeLooks = treeLookOptions(looks);
   const trees = buildTrees(all, {
     ...ground,
@@ -509,6 +512,7 @@ export function buildCity(
     volumes,
     knownVolumes,
     barriers,
+    knownBarriers,
     buildings,
     trees,
     furniture,
@@ -548,10 +552,10 @@ function withGroundTint<T extends object>(
 }
 
 /** The volumes to draw: all of them, the same array, when nothing is skipped. */
-function withoutSkipped(
-  volumes: readonly BuildingVolume[],
+function withoutSkipped<T extends { readonly feature: OsmFeatureKey }>(
+  volumes: readonly T[],
   skip: CityOptions["skip"],
-): readonly BuildingVolume[] {
+): readonly T[] {
   if (skip === undefined) return volumes;
   return volumes.filter((volume) => !skip(volume.feature));
 }

@@ -17,25 +17,34 @@ import { dropClosingPoint } from "./triangulate.js";
 /** A wall end lower than this has no height: rounding, not a wall. */
 const MIN_WALL_M = 1e-6;
 
+/** One height for a whole ring, or one per corner. */
+export type CornerHeight = number | ((corner: EnuPoint) => number);
+
+const heightAt = (height: CornerHeight): ((corner: EnuPoint) => number) =>
+  typeof height === "number" ? () => height : height;
+
 /**
  * Adds the quad strip for one ring between `bottomM` and `topM`.
  *
  * `outward` is true for an outer ring and false for a hole, whose walls face
- * into the courtyard. `topM` may be a height per corner: the wall's top then
- * runs straight between its two, and it is a triangle where one end stands at
- * `bottomM`. Nothing is added where the top is not above `bottomM` or for a ring
+ * into the courtyard. Either height may be one per corner: the wall's edge then
+ * runs straight between its two, and it is a triangle where one end has no
+ * height. Nothing is added where the top is not above `bottomM` or for a ring
  * of fewer than three corners; a repeated corner (a zero-length wall) is
  * skipped.
  */
 export function addWalls(
   builder: MeshBuilder,
   ring: readonly EnuPoint[],
-  bottomM: number,
-  topM: number | ((corner: EnuPoint) => number),
+  bottomM: CornerHeight,
+  topM: CornerHeight,
   outward: boolean,
 ): void {
-  if (typeof topM === "number" && topM <= bottomM) return;
-  const topAt = typeof topM === "number" ? () => topM : topM;
+  if (typeof topM === "number" && typeof bottomM === "number") {
+    if (topM <= bottomM) return;
+  }
+  const topAt = heightAt(topM);
+  const bottomAt = heightAt(bottomM);
 
   const points = dropClosingPoint(ring);
   if (points.length < 3) return;
@@ -53,15 +62,17 @@ export function addWalls(
     if (length === 0) return; // repeated node: a zero-area wall
     const topA = topAt(a);
     const topB = topAt(b);
-    const aStands = topA - bottomM > MIN_WALL_M;
-    const bStands = topB - bottomM > MIN_WALL_M;
+    const bottomA = bottomAt(a);
+    const bottomB = bottomAt(b);
+    const aStands = topA - bottomA > MIN_WALL_M;
+    const bStands = topB - bottomB > MIN_WALL_M;
     if (!aStands && !bStands) return;
     // Outward normal of a CCW ring is (dy, -dx) normalised, with Y up in 3D.
     const nx = dy / length;
     const nz = -dx / length;
 
-    const i0 = builder.vertex(a.x, bottomM, a.y, nx, 0, nz);
-    const i1 = builder.vertex(b.x, bottomM, b.y, nx, 0, nz);
+    const i0 = builder.vertex(a.x, bottomA, a.y, nx, 0, nz);
+    const i1 = builder.vertex(b.x, bottomB, b.y, nx, 0, nz);
     const i2 = builder.vertex(b.x, topB, b.y, nx, 0, nz);
     const i3 = builder.vertex(a.x, topA, a.y, nx, 0, nz);
     // REVERSED, for the same reason `addCap` reverses: everything in this file
