@@ -62,7 +62,7 @@ export interface RunCarry {
   readonly lastRefine: number;
 }
 /** A splat this page trained, and the step it was then at. */
-export interface ResumeFrom extends RunCarry {
+interface ResumeFrom extends RunCarry {
   readonly ply: Blob;
   readonly step: number;
 }
