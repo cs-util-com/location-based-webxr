@@ -122,6 +122,25 @@ describe('OpenWaterSurface', () => {
     );
   });
 
+  // WHY: seen flat the last kilometre is a few pixels high. A lean that is even in
+  // metres is an edge there, bright water against the dark paint at sunset.
+  it('leans to the paint evenly on the screen where it is seen flat', () => {
+    const { fragmentShader } = compile(new OpenWaterSurface({ near: NEAR }));
+    const source = /float leanOnScreen = (.+);/.exec(fragmentShader)![1]!;
+    const lean = (away: number, from: number, to: number): number =>
+      Function(...['waterAway', 'leanFrom', 'uWaterNear'], `return ${source}`)(
+        away,
+        from,
+        { y: to }
+      ) as number;
+    expect(lean(320, 320, 1300)).toBe(0);
+    expect(lean(1300, 320, 1300)).toBeCloseTo(1, 12);
+    // Half of the way on the screen, which goes by the reciprocal of the metres.
+    expect(lean(2 / (1 / 320 + 1 / 1300), 320, 1300)).toBeCloseTo(0.5, 12);
+    // A range from 0 on is allowed.
+    expect(lean(500, 0, 1300)).toBe(1);
+  });
+
   // WHY: a chunk that a three update renames has to stop the compile by name.
   it.each([
     ['vertexShader', 'common'],

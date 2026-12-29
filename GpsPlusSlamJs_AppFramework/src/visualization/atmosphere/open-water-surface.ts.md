@@ -56,7 +56,9 @@ drawn near the camera over a painted ground.
 - **The pattern belongs to the place, not to the geometry's frame:** whoever moves the
   origin says so with `setPatternOrigin`. Whole precision within 20 km.
 - **No edge at the hand-over:** from 0.4 times `fromM` on the water leans towards the
-  paint's colour in the same light. Seen flat, the fade alone is a few pixels high.
+  paint's colour in the same light. Seen flat, the fade alone is a few pixels high,
+  and there the lean is even on the screen instead of in metres: at sunset the water
+  mirrors a bright sky and the paint is dark.
 - The surface is horizontal (world +y up) and seen from above. The wind has one
   fixed direction and strength.
 - Vertices at most about 35 m apart: wind and clocks are straight between them.
@@ -76,6 +78,6 @@ water.setTime(seconds);
 ## Tests
 
 `open-water-surface.test.ts` - the attributes and uniforms, three's light sums gone,
-far pixels end first, no range, cloud shadows and haze, the drawn sky in the
+far pixels end first, the lean to the paint, no range, cloud shadows and haze, the drawn sky in the
 mirror, every chunk it needs, the
 clocks after a day and at the end of their count. How it looks is not tested.
