@@ -354,6 +354,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
 
   /** Puts the run of an earlier visit into the picture; false without one. */
   async function comeBack(from: RunKeeper): Promise<boolean> {
+    store.dispatch(A.earlierRun("looking"));
     const found = await from.look();
     const atStart = () =>
       !stop.signal.aborted && store.getState().phase === "start";
@@ -367,6 +368,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         store.dispatch(A.earlierRun(found.kind));
         return false;
       default:
+        store.dispatch(A.earlierRun("none"));
         return false;
     }
     store.dispatch(A.earlierRun("opening"));

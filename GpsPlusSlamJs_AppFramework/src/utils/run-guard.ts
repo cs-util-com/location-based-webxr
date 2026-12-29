@@ -65,6 +65,28 @@ export function guardRun(env: RunGuardEnv): RunGuard {
     if (!ended) again = setTimeout(() => void hold(), ASK_AGAIN_MS);
   };
 
+  const take = (l: WakeLockLike): void => {
+    const before = lock;
+    lock = l;
+    if (before) releaseQuietly(before);
+    env.note?.('held');
+    // The browser releases it when the page is hidden, and may do so at any
+    // other moment, such as on a low battery.
+    l.addEventListener('release', () => {
+      if (lock === l) {
+        lock = null;
+        env.note?.('released');
+        askAgain();
+      }
+    });
+  };
+
+  const refused = (why: string): void => {
+    if (why !== refusal) env.log(`screen wake lock refused: ${why}`);
+    refusal = why;
+    askAgain();
+  };
+
   const hold = async (): Promise<void> => {
     clearTimeout(again);
     if (
@@ -81,25 +103,9 @@ export function guardRun(env: RunGuardEnv): RunGuard {
         releaseQuietly(l);
         return;
       }
-      const before = lock;
-      lock = l;
-      if (before) releaseQuietly(before);
-      env.note?.('held');
-      // The browser releases it when the page is hidden, and may do so at any
-      // other moment, such as on a low battery.
-      l.addEventListener('release', () => {
-        if (lock === l) {
-          lock = null;
-          env.note?.('released');
-          askAgain();
-        }
-      });
+      take(l);
     } catch (e) {
-      if (ended || own !== newest) return;
-      const why = errorText(e);
-      if (why !== refusal) env.log(`screen wake lock refused: ${why}`);
-      refusal = why;
-      askAgain();
+      if (!ended && own === newest) refused(errorText(e));
     }
   };
 

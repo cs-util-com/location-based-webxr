@@ -63,7 +63,7 @@ export interface RunKeeper {
   /** What an earlier visit left. A run that is found stays taken by this tab. */
   look(): Promise<Look>;
   /** A new run trains from now on. The one found stays on the disk until this
-   *  one's first splat is there. */
+   *  one's first splat is there; one that was not found here is not replaced. */
   begin(start: RunStart): void;
   /** The run that was found goes on; resolves once that is noted, or cannot
    *  be. */
@@ -86,6 +86,7 @@ const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
 const WHY: Readonly<Record<Exclude<KeepOutcome, "kept">, string>> = {
   "storage-failed": "the browser's storage is full or refuses",
   "not-allowed": "another version of this page keeps a run here",
+  "another-run": "another run that was not saved lies here",
 };
 
 export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
@@ -95,6 +96,10 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
   /** The run's start until it is on the disk, then where it lies. */
   let start: RunStart | null = null;
   let stored: StoredStart | null = null;
+  /** The start of the run this tab was shown or stored: only that one may be
+   *  replaced.
+   *  Another tab can have left one since, that nobody here has seen. */
+  let seen: string | null = null;
   let newest: KeptSplat | null = null;
   /** The one of them that is on the disk. */
   let onDisk: KeptSplat | null = null;
@@ -186,9 +191,16 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
     const store = await ready();
     if (store === null || stored === null) return;
     const from = now();
-    const outcome = await writeSplat(store, stored, splat, deps.logText());
+    const outcome = await writeSplat(
+      store,
+      stored,
+      splat,
+      deps.logText(),
+      seen,
+    );
     if (outcome !== "kept") return lost(WHY[outcome]);
     onDisk = splat;
+    seen = stored.start;
     told = null;
     log(
       `stored the splat of step ${String(splat.step)}, ${megabytes(splat.ply.size)} in ${took(from)}`,
@@ -220,8 +232,10 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
         if (found === "late") return { kind: "unreadable" };
         if (found.kind === "found") {
           ({ stored } = found.run);
+          seen = stored.start;
           newest = onDisk = found.run.splat;
         }
+        if (found.kind === "damaged") seen = found.start;
         if (found.kind !== "held" || i === LOOKS) return found;
         await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
       }

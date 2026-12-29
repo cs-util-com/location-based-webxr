@@ -47,6 +47,7 @@ it("counts down steadily at a steady speed", () => {
         }
       },
     ),
+    // 60 took most of the 5 s a test may take on a busy machine.
     { numRuns: 25 },
   );
 });

@@ -43,7 +43,7 @@ describe("the words of the run", () => {
       "The card gave up. Reload the page to try again.",
     );
     expect(wordsOf(state({ ...failed, kept })).line).toMatch(
-      /^The card gave up\. .*still be saved/,
+      /^The card gave up\. .*save it/,
     );
   });
 
@@ -108,7 +108,7 @@ describe("the words of a run that came back", () => {
     const once = wordsOf(state({ ...back, stopped: 1 }));
     expect(once).toEqual({
       head: "Your splat is still here",
-      line: "Go on where it stopped, or keep it like this.",
+      line: "Go on where it stopped, or keep it like this. Another recording takes its place.",
     });
     expect(wordsOf(state({ ...back, stopped: 2 })).line).toMatch(/twice/);
     expect(wordsOf(state({ ...back, stopped: 4 })).line).toMatch(/4 times/);
@@ -121,7 +121,7 @@ describe("the words of a run that came back", () => {
     const over = state({ phase: "ended", back: "over", kept });
     expect(wordsOf(over)).toEqual({
       head: "Your splat is still here",
-      line: "It was never saved. Save it to keep it.",
+      line: "It was never saved. Save it to keep it. Another recording takes its place.",
     });
   });
 
@@ -135,6 +135,15 @@ describe("the words of a run that came back", () => {
     expect(line(false)).not.toMatch(/crash/);
   });
 
+  // Why this test matters: a save ends the way back into the training, so
+  // whoever could still go on must hear of it before.
+  it("say after a failure that it can go on, only where it is stored", () => {
+    const line = (unkept: boolean) =>
+      wordsOf(state({ phase: "failed", failure: "Gone.", kept, unkept })).line;
+    expect(line(false)).toMatch(/reload the page to go on/);
+    expect(line(true)).not.toMatch(/reload/);
+  });
+
   // Why this test matters: "none" and "could not be read" are not the same to
   // somebody who left a splat here.
   it("say on the start page what became of an earlier splat", () => {
@@ -144,7 +153,8 @@ describe("the words of a run that came back", () => {
     expect(line("opening")).toMatch(/earlier visit/);
     expect(line("unreadable")).toMatch(/could not be read.*Reload/);
     expect(line("newer")).toMatch(/newer version.*Reload/);
-    expect(line("not-shown")).toMatch(/could not be shown.*Reload/);
+    expect(line("not-shown")).toMatch(/could not be shown.*Reload.*place/);
+    expect(line("left")).toMatch(/still here.*Reload.*place/);
     expect(line("damaged")).toMatch(/damaged/);
   });
 });

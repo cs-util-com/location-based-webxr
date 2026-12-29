@@ -46,10 +46,14 @@ export interface FoundRun {
  *  `unreadable`: the disk did not say. `damaged`: it was read, and is no run. */
 export type Found =
   | { readonly kind: "found"; readonly run: FoundRun }
-  | { readonly kind: "none" | "newer" | "unreadable" | "damaged" };
+  /** `start`: the run its record names, where the record could be read. */
+  | { readonly kind: "damaged"; readonly start: string | null }
+  | { readonly kind: "none" | "newer" | "unreadable" };
 
-/** `not-allowed`: what lies there must not be replaced. */
-export type KeepOutcome = "kept" | "storage-failed" | "not-allowed";
+/** `not-allowed`: another version's record lies there. `another-run`: a run
+ *  the caller has not said it may replace. */
+export type KeepOutcome =
+  "kept" | "storage-failed" | "not-allowed" | "another-run";
 
 /** The record. One without a byte in it is none: a crash made its file and
  *  never filled it, so no run was ever named there. */
@@ -62,8 +66,14 @@ async function recordOf(
   return typeof file === "object" && file.size === 0 ? { kind: "none" } : found;
 }
 
-/** The outcome when the disk must not be written over, else null. */
-function refusalOf(found: OnDisk<RunRecord>): KeepOutcome | null {
+/** The outcome when the disk must not be written over, else null. `known` are
+ *  the starts of the runs that may be. */
+function refusalOf(
+  found: OnDisk<RunRecord>,
+  known: readonly (string | null)[],
+): KeepOutcome | null {
+  if (found.kind === "ok" && !known.includes(found.record.start))
+    return "another-run";
   if (found.kind === "unreadable") return "storage-failed";
   return found.kind === "newer" || found.kind === "older"
     ? "not-allowed"
@@ -89,8 +99,10 @@ export async function sweep(store: CheckedDraftFileStore): Promise<void> {
 export async function findRun(store: CheckedDraftFileStore): Promise<Found> {
   const found = await recordOf(store);
   if (found.kind === "older") return { kind: "newer" };
+  if (found.kind === "damaged") return { kind: "damaged", start: null };
   if (found.kind !== "ok") return found;
   const { record } = found;
+  const damaged = { kind: "damaged", start: record.start } as const;
   const start = await store.read(record.start);
   const splat = await store.read(record.splat);
   if (start === "failed" || splat === "failed") return { kind: "unreadable" };
@@ -99,11 +111,11 @@ export async function findRun(store: CheckedDraftFileStore): Promise<Found> {
     splat === "absent" ||
     start.size !== record.startBytes ||
     splat.size !== record.splatBytes;
-  if (torn) return { kind: "damaged" };
+  if (torn) return damaged;
   try {
     const begun = await readStart(start, record.textBytes);
     const { step, carry, over, result, tries, log } = record;
-    if (begun === null || carry.lastRefine > step) return { kind: "damaged" };
+    if (begun === null || carry.lastRefine > step) return damaged;
     const ply = new Blob([await splat.arrayBuffer()]);
     const run: FoundRun = {
       ...{ start: begun, splat: { ply, step, carry, over, result } },
@@ -142,14 +154,15 @@ async function afterFailedRecord(
 }
 
 /** Stores `splat` as the newest one of the run begun with `start`, in place of
- *  whatever run lies there. */
+ *  that run's older one, a damaged record or the run begun with `replaces`. */
 export async function writeSplat(
   store: CheckedDraftFileStore,
   { start, startBytes, textBytes }: StoredStart,
   { ply, step, carry, over, result }: KeptSplat,
   log: string,
+  replaces: string | null = null,
 ): Promise<KeepOutcome> {
-  const refusal = refusalOf(await recordOf(store));
+  const refusal = refusalOf(await recordOf(store), [start, replaces]);
   if (refusal !== null) return refusal;
   const record: RunRecord = {
     ...{ version: RUN_VERSION, start, startBytes, textBytes },

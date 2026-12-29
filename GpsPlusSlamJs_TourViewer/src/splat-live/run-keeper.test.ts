@@ -395,6 +395,36 @@ describe("two tabs", () => {
     expect(await foundIn(bed)).toBe("first.zip splat 1000 null 1");
   }, 10_000);
 
+  // Why this test matters: the run of a tab that crashed is what this is for. A
+  // tab that was open beside it, and never showed that run, gets the lock then.
+  it.each([true, false])(
+    "do not replace a run the other one never saw (looked while held: %s)",
+    async (held) => {
+      const bed = keptBed(LIVE_DIR);
+      const second = keeperIn(bed.tab());
+      const before = held ? null : await second.look();
+      const first = bed.tab();
+      const working = keeperIn(first);
+      working.begin(runStart("first.zip"));
+      working.splat(runSplat(500));
+      await idle();
+      const looked = before ?? (await second.look());
+      expect(looked.kind).toBe(held ? "held" : "none");
+      second.begin(runStart("second.zip"));
+      second.splat(runSplat(500));
+      await idle();
+      first.die();
+      second.splat(runSplat(1000), "now");
+      await idle();
+      expect(new Set(second.kept)).toEqual(new Set([false]));
+      expect(second.lines.join()).toMatch(/another run/);
+      await second.saved();
+      expect(await foundIn(bed)).toBe("first.zip splat 500 null 1");
+      expect(await bed.keys()).toHaveLength(3);
+    },
+    10_000,
+  );
+
   // Why this test matters: a page that reloads can meet its own old lock. Given
   // up at once, the splat would seem to be gone.
   it("wait a moment for a lock that is just let go", async () => {

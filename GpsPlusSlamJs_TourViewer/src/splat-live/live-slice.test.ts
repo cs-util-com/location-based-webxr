@@ -194,11 +194,23 @@ describe("a run that came back", () => {
       }),
     );
     expect(chosen.getState()).toEqual(was);
-    // And none can be chosen while it is on its way into the picture.
-    const coming = configureStore({ reducer: liveReducer });
-    coming.dispatch(A.earlierRun("opening"));
-    coming.dispatch(A.opening());
-    expect(coming.getState().phase).toBe("start");
+    // And none can be chosen while it is looked for, or on its way into the
+    // picture: it would take the place of a splat nobody has seen.
+    for (const way of ["looking", "opening"] as const) {
+      const coming = configureStore({ reducer: liveReducer });
+      coming.dispatch(A.earlierRun(way));
+      coming.dispatch(A.opening());
+      expect(coming.getState().phase).toBe("start");
+    }
+  });
+
+  // Why this test matters: past the end of its plan the trainer makes no step
+  // and only says that it ended. Unheard, the page would prepare for ever.
+  it("can end without a step", () => {
+    const s = came();
+    s.dispatch(A.wentOn());
+    s.dispatch(A.ended(result));
+    expect(s.phase()).toBe("ended");
   });
 
   // Why this test matters: "Go on" and "Continue" are two things: only the
@@ -261,13 +273,14 @@ describe("a run that came back", () => {
   });
 
   // Why this test matters: whoever wants another recording must not have to go
-  // on with, or save, the old one first; nothing of the old may stay behind.
+  // on with, or save, the old one first; nothing of the old may stay behind
+  // but the word that it is still stored, for when the other one is refused.
   it("gives way to another recording", () => {
     for (const s of [came(), came({ over: "enough" })]) {
       s.dispatch(A.opening());
       const fresh = configureStore({ reducer: liveReducer });
       fresh.dispatch(A.opening());
-      expect(s.getState()).toEqual(fresh.getState());
+      expect(s.getState()).toEqual({ ...fresh.getState(), earlier: "left" });
     }
     const own = training();
     own.dispatch(A.ended(result));

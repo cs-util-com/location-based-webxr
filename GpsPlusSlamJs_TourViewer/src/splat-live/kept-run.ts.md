@@ -12,10 +12,11 @@ The caller holds the run's lock and lets one call end before the next
 - `findRun(store) -> Found` - `found` with the start, the splat (in memory), the log and
   `stopped`, how often it stopped in a row with this splat as its newest; or `none`,
   `newer` (of another version of the page), `unreadable` (the disk did not say) or
-  `damaged` (it was read, and is no run).
+  `damaged` (it was read, and is no run; `start` names the one its record speaks of).
 - `writeStart(store, start) -> StoredStart | null` - a file that no record names yet.
-- `writeSplat(store, start, splat, log) -> KeepOutcome` - the newest splat of the run, in
-  place of whatever run lies there.
+- `writeSplat(store, start, splat, log, replaces?) -> KeepOutcome` - the newest splat of the
+  run, in place of its older one, of a damaged record or of the run begun with `replaces`;
+  `another-run` when any other lies there.
 - `noteRun(store, start, change)` - changes the record only; `removeRun(store, start)` -
   deletes this run and no other, false when it may still be there; `sweep(store)` -
   deletes what the record does not name.

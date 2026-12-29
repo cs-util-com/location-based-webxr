@@ -24,6 +24,8 @@ Example: `store.dispatch(liveActions.paused())`.
   leads through the preparation again; Good enough ends it at once; another recording
   clears it. A run that was over comes back as `ended` with `back: "over"`.
 - A refused graphics card does not take a run that came back away.
+- No recording can be chosen while `earlier` is `looking` or `opening`: it would replace a
+  splat nobody has seen. After another recording was opened it is `left`.
 - `earlier` is what the start page tells of an earlier splat, `stopped` how often the run
   stopped in a row, `unkept` that nothing of it can be stored just now.
 - Steps that come in after a tap still count; a late one of the plan is ignored in the

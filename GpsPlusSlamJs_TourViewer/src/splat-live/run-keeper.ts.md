@@ -32,7 +32,8 @@ Example: `keeper.begin(start); keeper.splat(newest);`
   that finds nothing lets it go. A reload can meet its own old lock, so `look` asks five
   times within two seconds.
 - **Another recording's run replaces the one that lies there with its first splat,** not
-  before.
+  before; and only when this tab was shown that run (`look`). One that another tab left
+  since is not replaced: this run is then not stored, and the page says so.
 - **A silent storage:** `look` and `goOn` are waited for at most 5 s. A write that takes
   over a minute is told of, and the ones after it still wait for it.
 - The store asks for persistent storage with its first file and does not wait for the

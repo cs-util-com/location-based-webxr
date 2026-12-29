@@ -25,14 +25,17 @@ const LONG =
   "This is a long recording: only its first part becomes a splat here.";
 
 const RISK =
-  "This browser keeps no copy of it, so a crash would lose the splat.";
+  "The newest splat could not be stored in this browser, so a crash would lose it.";
 const HERE = "Your splat is still here";
+
+const REPLACES = "Another recording takes its place.";
 
 const EARLIER: Readonly<Record<LiveState["earlier"], string>> = {
   none: "",
+  looking: "",
   opening: "Getting back the splat of your earlier visit",
-  "not-shown":
-    "There is a splat of an earlier visit here, but it could not be shown just now. Reload the page to try again.",
+  "not-shown": `There is a splat of an earlier visit here, but it could not be shown just now. Reload the page to try again. ${REPLACES}`,
+  left: `The splat of your earlier visit is still here. Reload the page to see it. ${REPLACES}`,
   newer:
     "A newer version of this page left a splat here. Reload the page to see it.",
   unreadable:
@@ -90,7 +93,7 @@ export function wordsOf(s: LiveState): Words {
         ofExport(s) ??
         afterSave(s) ??
         (s.back === "over"
-          ? words(HERE, "It was never saved. Save it to keep it.")
+          ? words(HERE, `It was never saved. Save it to keep it. ${REPLACES}`)
           : null) ??
         words(
           "Your splat is ready",
@@ -108,7 +111,9 @@ export function wordsOf(s: LiveState): Words {
           "It had to stop early",
           s.kept === null
             ? `${why} Reload the page to try again.`
-            : `${why} Your splat is fine and can still be saved.`,
+            : s.unkept
+              ? `${why} Your splat is fine and can still be saved.`
+              : `${why} Your splat is fine: save it, or reload the page to go on from here.`,
         )
       );
     }
@@ -118,10 +123,11 @@ export function wordsOf(s: LiveState): Words {
 /** What a run that came back can do, and that going on may not help. */
 function afterReturn(s: LiveState): string {
   if (!canTrain(s))
-    return "This browser cannot go on with it right now, but you can keep it like this.";
-  if (s.stopped < 2) return "Go on where it stopped, or keep it like this.";
+    return `This browser cannot go on with it right now, but you can keep it like this. ${REPLACES}`;
+  if (s.stopped < 2)
+    return `Go on where it stopped, or keep it like this. ${REPLACES}`;
   const often = s.stopped === 2 ? "twice" : `${String(s.stopped)} times`;
-  return `It stopped ${often} at this point. Keep it like this, or try once more.`;
+  return `It stopped ${often} at this point. Keep it like this, or try once more. ${REPLACES}`;
 }
 
 /** What the export asks for or came to, once it was opened. */

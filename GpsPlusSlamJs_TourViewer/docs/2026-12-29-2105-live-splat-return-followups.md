@@ -15,14 +15,14 @@ The live splat page keeps its run in the browser and goes on with it after a cra
   was measured of going on from a file was measured with this; a change needs a run on a
   graphics card.
 - **Lost at going on:** the running averages and the splats too faint to be seen. The
-  loss in sharpness was measured only for a plan that had ended and was made longer.
+  loss in sharpness was measured only for a plan that had ended and was made longer. The
+  trainer has a switch against it (`opts.lrWarmup` in `splat-js/trainer.js`) that going on
+  does not set; a value needs a comparison on a graphics card, early and late in the plan.
 - **On a phone:** how long 60 MB take to be written, whether the picture stutters meanwhile,
   and whether a write that begins as the page is hidden still ends.
 - **A save without a save dialog.** Such a browser does not say whether a download arrived,
   and what was stored is deleted once it was handed over. Keeping it until the next run's
   first splat would be safer, but the page would then offer a splat that was saved.
-- **The privacy page** says of the splat pages that the splat stays in the browser until it
-  is saved. That the photos it is made of now stay there as long is not said yet.
 
 ## What is stored
 

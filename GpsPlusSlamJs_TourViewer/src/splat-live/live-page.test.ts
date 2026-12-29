@@ -573,6 +573,11 @@ describe("a run that came back", () => {
   // to see of it; the start page alone would look as if it was gone.
   it("is announced on the start page, which takes no recording meanwhile", () => {
     const p = mounted();
+    const choose = p.el("choose");
+    p.store.dispatch(A.earlierRun("looking"));
+    expect(choose.disabled).toBe(true);
+    p.store.dispatch(A.earlierRun("none"));
+    expect(choose.disabled).toBe(false);
     p.store.dispatch(A.earlierRun("opening"));
     expect(p.el("reading").textContent).toMatch(/earlier visit/);
     expect(p.shows("choose")).toBe(false);

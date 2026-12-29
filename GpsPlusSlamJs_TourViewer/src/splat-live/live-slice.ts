@@ -81,9 +81,17 @@ export interface LiveState {
     | "ended"
     | "failed";
   /** What an earlier visit left, as the start page tells it: nothing it knows
-   *  of, a splat on its way into the picture, or why there is none. */
+   *  of, a look that still runs, a splat on its way into the picture, or why
+   *  there is none. `left`: it was there, and another recording was opened. */
   readonly earlier:
-    "none" | "opening" | "not-shown" | "newer" | "unreadable" | "damaged";
+    | "none"
+    | "looking"
+    | "opening"
+    | "left"
+    | "not-shown"
+    | "newer"
+    | "unreadable"
+    | "damaged";
   /** This run came back: it had stopped on its way, or was over and never
    *  saved. */
   readonly back: "stopped" | "over" | null;
@@ -251,14 +259,15 @@ const liveSlice = createSlice({
     /** A recording was chosen. */
     opening(s) {
       const again = s.refusal === null || s.refusal.again;
-      if (!again || s.earlier === "opening") return;
+      // Until it is known whether a splat was left here, nothing may take its
+      // place unseen.
+      if (!again || s.earlier === "looking" || s.earlier === "opening") return;
       if (canReplace(s)) {
         const { gpu, ar } = s;
-        Object.assign(s, { ...initialLiveState, gpu, ar });
+        Object.assign(s, { ...initialLiveState, gpu, ar, earlier: "left" });
       }
       if (s.phase !== "start") return;
       s.phase = "reading";
-      s.earlier = "none";
       s.refusal = null;
       s.read = 0;
     },
@@ -342,6 +351,8 @@ const liveSlice = createSlice({
     ended(s, a: PayloadAction<RunResult>) {
       if (
         s.phase !== "training" &&
+        // One that came back past the end of its plan makes no step.
+        s.phase !== "preparing" &&
         // It ended by itself just as the person paused it.
         s.phase !== "paused" &&
         s.phase !== "finishing"

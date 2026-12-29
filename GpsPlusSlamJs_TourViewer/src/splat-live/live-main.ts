@@ -190,14 +190,21 @@ if (root !== null) {
     onSave: async () => {
       const zip = await run.pack();
       if (zip === null) throw new Error("nothing to save");
+      let failed = false;
       const done = await downloadBlob(
         zip,
         packageFileName(run.name()),
         ZIP_FILE_TYPE,
+        () => {
+          failed = true;
+        },
       );
       if (done) {
         log.line(`saved ${(zip.size / 1e6).toFixed(1)} MB`);
-        run.saved();
+        // Then it went to the downloads, where it can fail unseen: what is
+        // stored stays.
+        if (failed) log.line("the chosen file could not be written");
+        else run.saved();
       }
       return done;
     },

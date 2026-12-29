@@ -240,7 +240,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
         }),
       );
     }
-    els.choose.disabled = s.ar.status === "checking";
+    els.choose.disabled = s.ar.status === "checking" || s.earlier === "looking";
     els.choose.hidden =
       s.phase !== "start" ||
       s.earlier === "opening" ||

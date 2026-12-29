@@ -245,6 +245,19 @@ describe("a run after the page died", () => {
     expect(other.run.name()).toBe("other.zip");
   });
 
+  // Why this test matters: right after a crash people open the recording again
+  // at once. Chosen before the look has ended, it would replace their splat
+  // without a word.
+  it("takes no recording until it knows what was left", async () => {
+    const { bed } = await died();
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    const back = visit(bed);
+    await back.run.open(new File([file], "other.zip"));
+    await idle();
+    expect(back.read).not.toHaveBeenCalled();
+    expect(back.phase()).toBe("returned");
+  });
+
   // Why this test matters: the browser may refuse the card after it crashed.
   // The splat in the picture must then still be there to be saved.
   it("can still be saved when the card is gone as it goes on", async () => {
