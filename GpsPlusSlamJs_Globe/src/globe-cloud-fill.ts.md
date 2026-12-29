@@ -17,7 +17,9 @@
     with the chunks of `sky-level.ts` and `globe-sun-air.ts` they use.
 - Invariants & assumptions:
   - In shade, a cloud's crown and its underside at rest are at least as bright
-    as open land of albedo 0.3. A deep hollow's underside may be darker.
+    as open land of albedo 0.3 while the sun is up. After sunset the fill's
+    white falls to a quarter (0.15) at 4 degrees down: the land is near black
+    then, and the clouds were by far the brightest thing in the view. A deep hollow's underside may be darker.
   - From the street (up to 1.5 km) the fill is 0 and whole from 8 km up: before
     the bright evening sky a dark cloud is right, and with the fill a sunset had
     pale ones.
@@ -26,4 +28,4 @@
 - Example: `cloudFill(0, 0, 1)` is about 0.019 (the sky's share 0.2 x the floor
   0.5 x the clouds' 0.6 / pi).
 - Tests: `globe-cloud-fill.test.ts` (against the land at any low sun, with the
-  fault without it; the street; the day; the refusals).
+  fault without it; the dusk; the street; the day; the refusals).

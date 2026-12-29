@@ -69,7 +69,8 @@ describe("the clouds' fill at a low sun", () => {
   // clouds were lit by the real zenith, about thirty times less. They stood
   // over bright land as dark blue holes. At any low sun, with or without the
   // app's own light on the land, a cloud in shade is at least as bright as
-  // open land (0.3) in shade, its underside too.
+  // open land (0.3) in shade while the sun is up, its underside too, and as
+  // dark land (0.075) once it is down.
   it("keeps every side of a cloud as bright as the land under it", () => {
     fc.assert(
       fc.property(
@@ -78,8 +79,9 @@ describe("the clouds' fill at a low sun", () => {
         (deg, ambient) => {
           const mu = sine(deg);
           const { crown, foot } = cloud(mu, SCALE * cloudFill(mu, ambient, 1));
-          expect(crown).toBeGreaterThanOrEqual(land(mu, 0.3, ambient));
-          const shaded = land(Math.min(mu, 0), 0.3, ambient);
+          const albedo = mu >= 0 ? 0.3 : 0.075;
+          expect(crown).toBeGreaterThanOrEqual(land(mu, albedo, ambient));
+          const shaded = land(Math.min(mu, 0), albedo, ambient);
           expect(foot).toBeGreaterThanOrEqual(shaded);
         },
       ),
@@ -96,6 +98,20 @@ describe("the clouds' fill at a low sun", () => {
     }
     expect(cloudFill(sine(-6), 0, 1)).toBe(0);
     expect(cloudDip(sine(0))).toBeCloseTo(0.03);
+  });
+
+  // Why this test matters: after sunset the land is near black. Lit as open
+  // land, the clouds were by far the brightest thing in the view.
+  it("dims the clouds faster than the land once the sun is down", () => {
+    const overLand = (deg: number) =>
+      cloudFill(sine(deg), 0.2, 1) / land(sine(deg), 0.3, 0.2);
+    let last = overLand(0);
+    for (let deg = -0.5; deg >= -4; deg -= 0.5) {
+      expect(overLand(deg)).toBeLessThan(last);
+      last = overLand(deg);
+    }
+    expect(last).toBeCloseTo(overLand(0) / 4, 6);
+    expect(overLand(-5)).toBeCloseTo(last, 6);
   });
 
   // Why this test matters: from the street the clouds stand before the bright

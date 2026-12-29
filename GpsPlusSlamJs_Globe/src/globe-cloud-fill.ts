@@ -13,6 +13,7 @@
  */
 import { glslFloat } from "gps-plus-slam-app-framework/utils/glsl-float";
 
+import { smoothstep } from "./globe-ease.js";
 import { lowSunShare, SUN_AIR_GLSL } from "./globe-sun-air.js";
 import { GLOBE_SURFACE_TUNING } from "./globe-surface-material.js";
 import { SKY_FILL, SKY_LEVEL_GLSL, skyLevel } from "./sky-level.js";
@@ -23,9 +24,25 @@ const CLOUD_FILL = Object.freeze({
    * underside at rest keeps 0.58 of it (`cloudSoftLit`), as much as that land.
    */
   albedo: 0.6,
+  /**
+   * What the fill's white falls to once the sun is this far down (degrees).
+   * After sunset most land is near black, and a cloud lit as open land was by
+   * far the brightest thing in the view.
+   */
+  duskAlbedo: 0.15,
+  duskDeg: -4,
   /** A deck 3 km up sees the sun this much longer (the sine of its dip). */
   dip: 0.03,
 });
+
+const DUSK_SINE = Math.sin((CLOUD_FILL.duskDeg * Math.PI) / 180);
+
+/** The clouds' white in the fill at a sun of sine `sunUp`. */
+function fillWhite(sunUp: number): number {
+  const { albedo, duskAlbedo } = CLOUD_FILL;
+  const day = smoothstep((sunUp - DUSK_SINE) / -DUSK_SINE);
+  return duskAlbedo + (albedo - duskAlbedo) * day;
+}
 
 /**
  * The least luminance of the sky's light on a cloud, over the sun's radiance,
@@ -53,7 +70,7 @@ export function cloudFill(
   return (
     (aloft *
       lowSunShare(sunUp) *
-      CLOUD_FILL.albedo *
+      fillWhite(sunUp) *
       (GLOBE_SURFACE_TUNING.skyShare * skyLevel(sunUp) + ambientShare)) /
     Math.PI
   );
@@ -73,7 +90,7 @@ export const GLOBE_CLOUD_FILL_GLSL = /* glsl */ `
 ${SKY_LEVEL_GLSL}
 ${SUN_AIR_GLSL}
 float globeCloudFill( float sunUp, float ambientShare, float aloft ) {
-  return aloft * globeLowSunShare( sunUp ) * ${glslFloat(CLOUD_FILL.albedo / Math.PI)} * ( ${glslFloat(GLOBE_SURFACE_TUNING.skyShare)} * skyLevelOf( sunUp, ${glslFloat(SKY_FILL.floor)} ) + ambientShare );
+  return aloft * globeLowSunShare( sunUp ) * mix( ${glslFloat(CLOUD_FILL.duskAlbedo / Math.PI)}, ${glslFloat(CLOUD_FILL.albedo / Math.PI)}, smoothstep( ${glslFloat(DUSK_SINE)}, 0.0, sunUp ) ) * ( ${glslFloat(GLOBE_SURFACE_TUNING.skyShare)} * skyLevelOf( sunUp, ${glslFloat(SKY_FILL.floor)} ) + ambientShare );
 }
 float globeCloudDip( float sunUp ) {
   return ${glslFloat(CLOUD_FILL.dip)} * globeLowSunShare( sunUp );
