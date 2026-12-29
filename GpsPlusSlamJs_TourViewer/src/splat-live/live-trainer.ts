@@ -331,6 +331,13 @@ export function createLiveTrainer(
       });
       const heldOutDb = await meanDb(heldOut);
       const atCameraDb = await meanDb(evenlySpaced(trained, SCORED_PHOTOS));
+      // A card that dropped the work counts no error, an endlessly good score.
+      const scored = (db: number | null): db is number =>
+        db !== null && Number.isFinite(db);
+      if (!scored(atCameraDb) || (heldOut.length > 0 && !scored(heldOutDb))) {
+        fail("the graphics card gave no result that can be scored.");
+        return;
+      }
       const { ply, splats } = splatFile(await trainer.readGaussians(), {
         ...frame,
         dilate: trainer.dilate,
@@ -341,9 +348,7 @@ export function createLiveTrainer(
         ply,
         result: {
           ...{ round, step: trainer.iter, splats, speed },
-          heldOutDb:
-            heldOutDb !== null && Number.isFinite(heldOutDb) ? heldOutDb : null,
-          atCameraDb: atCameraDb ?? 0,
+          ...{ heldOutDb, atCameraDb },
           photosUsed: trained.length,
         },
       });

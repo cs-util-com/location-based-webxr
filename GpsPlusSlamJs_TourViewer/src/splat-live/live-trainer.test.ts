@@ -121,13 +121,21 @@ function bed() {
       await new Promise<void>((resolve) => (heard = resolve));
     }
   };
-  const open = (search = "", steps = 1200, depth = true): void =>
+  const open = (
+    search = "",
+    steps = 1200,
+    depth = true,
+    trainAll = false,
+  ): void => {
+    const plain = job(steps, depth);
+    const photos = plain.photos.map((p) => ({ ...p, train: true }));
     hear({
       type: "open",
       setup: { switches: liveSwitches(search), maxSplats: 250_000 },
-      job: job(steps, depth),
+      job: trainAll ? { ...plain, photos } : plain,
       photos: poses.map(() => new Blob()),
     } satisfies ToLive);
+  };
   const cardError = (error: Error): void => cardSays({ error });
   return { said, did, setups, hear, until, open, fake, gpu, cardError };
 }
@@ -263,6 +271,38 @@ describe("createLiveTrainer", () => {
         say: expect.stringMatching(/graphics card stopped/) as string,
       },
     ]);
+  });
+
+  // Why this test matters: a card that drops the work counts no error at all,
+  // which reads as an endlessly good score. Of a first round nothing better is
+  // there to compare with, so an untrained splat was called ready and saved.
+  it("fails instead of ending a round without a real score", async () => {
+    for (const broken of [
+      { held: Infinity, trained: Infinity },
+      { held: NaN, trained: 25 },
+      { held: 20, trained: Infinity },
+    ]) {
+      const b = bed();
+      b.fake.evalCamPsnr = (i) =>
+        Promise.resolve(i === 5 ? broken.held : broken.trained);
+      b.open();
+      await b.until("failed");
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(b.said.some((m) => m.type === "round")).toBe(false);
+      expect(b.said.at(-1)).toMatchObject({
+        say: expect.stringMatching(/graphics card/) as string,
+      });
+    }
+  });
+
+  // Why this test matters: a short walk may hold no photo out, and that is no
+  // failure of the card.
+  it("ends a round without a held-out score where no photo is held out", async () => {
+    const b = bed();
+    b.open("", 1200, true, true);
+    expect(await b.until("round")).toMatchObject({
+      result: { heldOutDb: null, atCameraDb: 24.5 },
+    });
   });
 
   // Why this test matters: a run that dies without a word leaves the person in

@@ -36,6 +36,9 @@ The live page's trainer as its worker runs it.
   which adds none in a first round of 3,000 steps.
 - The page answers each `splat` with `shown`; training waits for it.
 - When the card says that memory ran out, the run ends: its steps would train nothing.
+- **A round without a real score is `failed`, never `round`,** the first one too: no
+  finite score at the photos trained on, or none at the held-out photos where there
+  are some. That is what a card that dropped the work gives.
 - A card that is already lost when it is handed over ends the run as well.
 - There is no time limit: the person sees how far it is. After `failed` the page
   ends the worker.
