@@ -1315,7 +1315,6 @@ describe("the station edits across a reload", () => {
       },
     });
     const again = await reloaded.open(K, manifest);
-    expect(again.superseded).toBeNull();
     expect(unread).toBe(1);
     expect(again.offer?.objects.map((o) => o.id) ?? []).not.toContain(copyId);
     await session.close();

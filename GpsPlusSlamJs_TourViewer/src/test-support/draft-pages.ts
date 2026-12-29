@@ -420,10 +420,11 @@ export interface PhonePage extends DraftPage {
   /** `again`: the file the last call brought, chosen a second time. */
   bring(kind: FileAddKind, again?: boolean): Promise<TourAsset>;
   /** The Finish button tapped; the file, once everything after its hand-over
-   *  is done. `handed` hears the hand-over itself. */
-  finish(handed?: () => void): Promise<SavedFile>;
-  /** "Yes" to the question whether the last Finish's file was uploaded. */
-  sayUploaded(): Promise<void>;
+   *  is done. `handed` hears the hand-over itself; false: the creator
+   *  dismissed it, and no file arrived. */
+  finish(handed?: () => boolean | void): Promise<SavedFile>;
+  /** The button that saves the finished file once more. */
+  saveAgain(): Promise<void>;
   /** A new item at the ring, made from a file the tour has, as the list
    *  behind "Add" places one; its id. */
   addFrom(
@@ -435,7 +436,7 @@ export interface PhonePage extends DraftPage {
   openNext(saved: SavedFile): Promise<void>;
 }
 
-/** What only the desktop does: a save by download, which the draft follows. */
+/** What only the desktop does. */
 export interface DesktopPage extends DraftPage {
   /** A smaller file for the statue: the draft holds its bytes. */
   shrinkStatue(): Promise<void>;
@@ -447,10 +448,10 @@ export interface DesktopPage extends DraftPage {
    *  `inPlace`: it goes over the opened file (`writtenOver` then), as the page
    *  says to its session. */
   save(options?: { readonly inPlace?: boolean }): Promise<SavedFile>;
-  /** `saved` was downloaded: the draft moves to its key. */
+  /** `saved` was downloaded, or written over the opened file: what it carries
+   *  is marked in the draft, which moves to its key. The page tells its draft the
+   *  same of both. */
   downloaded(saved: SavedFile): Promise<void>;
-  /** `saved` was written over the opened file: what it carries leaves the
-   *  draft. */
   writtenOver(saved: SavedFile): Promise<void>;
 }
 
@@ -569,6 +570,10 @@ export const openDesktop = async (
     editor.place(photo(id, read.asset, lat));
     await idle();
   };
+  const arrived = async (saved: SavedFile): Promise<void> => {
+    const fileKey = await tourFileKeyOfFile(saved.file);
+    writes.landed(saved.tour, fileKey, saved.wrote);
+  };
   // The open's own writes (its meta, rewritten with the pruned rejections)
   // land before the creator acts, as on the phone.
   await idle();
@@ -639,16 +644,8 @@ export const openDesktop = async (
         wrote: save.wrote,
       };
     },
-    downloaded: async (saved) => {
-      writes.moved(await tourFileKeyOfFile(saved.file));
-    },
-    writtenOver: async (saved) => {
-      writes.landed(
-        saved.tour,
-        await tourFileKeyOfFile(saved.file),
-        saved.wrote,
-      );
-    },
+    downloaded: arrived,
+    writtenOver: arrived,
     moveStation: (stationId, geo) => {
       editor.moveStation(stationId, geo);
       return idle();
@@ -700,10 +697,6 @@ const PHONE_DOM_KEYS = [
   "replaceHelpGeneric",
   "replaceHelpDrive",
   "replaceDriveCopy",
-  "uploadAsk",
-  "uploadAskText",
-  "uploadYes",
-  "uploadNo",
   "sizeInput",
   "printPanel",
   "status",
@@ -795,7 +788,7 @@ export const openPhone = async (
   // object list offers the delete's Undo, as on the page.
   let arStatus = "idle";
   /** Called with the file a Finish hands over. */
-  let handedOver: (file: File) => void = () => undefined;
+  let handedOver: (file: File) => boolean | void = () => undefined;
   let spot = 0;
   ctx.reticle = {
     isVisible: () => true,
@@ -832,8 +825,8 @@ export const openPhone = async (
       // The Finish's own draft writes land before the browser has the file.
       downloadZip: async (blob: Blob) => {
         await flush(browser, store);
-        handedOver(new File([blob], "saved.zip", { type: "application/zip" }));
-        return true;
+        const file = new File([blob], "saved.zip", { type: "application/zip" });
+        return handedOver(file) !== false;
       },
       getScene: () => null,
       schedule: (fn: () => void, ms: number) => {
@@ -1045,8 +1038,9 @@ export const openPhone = async (
     finish: async (handed = () => undefined) => {
       const file = await new Promise<File>((resolve, reject) => {
         handedOver = (made) => {
-          handed();
+          const arrived = handed();
           resolve(made);
+          return arrived;
         };
         dom.finishButton.click();
         if (!finishRunning(ctx.tourDocument.state())) {
@@ -1058,9 +1052,13 @@ export const openPhone = async (
       if (written === undefined) throw new Error("the Finish wrote no file");
       return { file, tour: manifestAsRead(written) };
     },
-    sayUploaded: async () => {
-      if (dom.uploadAsk.hidden) throw new Error("the phone did not ask");
-      dom.uploadYes.click();
+    saveAgain: async () => {
+      await new Promise<void>((resolve) => {
+        handedOver = () => {
+          resolve();
+        };
+        dom.downloadButton.click();
+      });
       await idle();
     },
     act: async (action) => {

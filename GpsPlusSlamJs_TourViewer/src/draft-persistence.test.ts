@@ -27,7 +27,6 @@ import {
   CODES_REJECTED,
   copyDraftEntry,
   deletedKey,
-  discardOlderFormatDraft,
   draftEntryOf,
   draftRecordOf,
   metaRejectedIds,
@@ -36,7 +35,6 @@ import {
   SETTINGS_KEY,
   SETTINGS_REJECTED,
   storedMeta,
-  isOlderVersionDraft,
   META_KEY,
   objectKey,
   visitKey,
@@ -47,10 +45,6 @@ import {
   readDraft,
   removeDraftEntry,
   removeDraftObject,
-  addDraftBaseKey,
-  parseDraftBase,
-  writeDraftBase,
-  writeDraftEdit,
   writeDraftDeletion,
   writeDraftLiveRecord,
   writeDraftCodes,
@@ -60,14 +54,10 @@ import {
   fileBytesKey,
   writeDraftFile,
 } from "./draft-persistence.js";
-import "./test-support/tour-of.js";
 import { createCreatorDocument } from "./creator-document.js";
-import { draftObjectsSuperseded } from "./authoring-draft.js";
-import { tourOf } from "./test-support/tour-of.js";
 import { manifestToWrite } from "./tour-document.js";
 import { createTourViewerStore } from "./tour-viewer-session.js";
 import type { VisitLogEntry } from "./visit-log.js";
-import { objectContentKey } from "./authoring-draft.js";
 import { captionOf, withCaption } from "./test-support/tour-of.js";
 import { memoryDraftStore } from "./test-support/memory-draft-stores.js";
 
@@ -240,7 +230,6 @@ describe("writeDraftObject", () => {
       getBlob: () => Promise.resolve(undefined),
       keys: () => Promise.resolve([]),
       remove: () => Promise.resolve(),
-      clear: () => Promise.resolve(),
     };
     expect(await writeDraftObject(failing, photo("p"), new Blob(["x"]))).toBe(
       false,
@@ -279,7 +268,7 @@ describe("the meta's own validation", () => {
     ]) {
       const store = memoryDraftStore();
       store.files.set("meta", JSON.stringify(META));
-      store.files.set(CODES_KEY, JSON.stringify({ level }));
+      store.files.set(CODES_KEY, JSON.stringify({ level, levels: [] }));
       await writeDraftObject(store, pin("a"));
       const read = await readDraft(store);
       expect(read, JSON.stringify(level)).toBeDefined();
@@ -302,27 +291,6 @@ describe("the meta's own validation", () => {
     const withoutLevel = memoryDraftStore();
     await writeDraftMeta(withoutLevel, META);
     expect((await readDraft(withoutLevel))?.draft.level).toBeNull();
-  });
-});
-
-describe("the codes an older meta carried are not read (debug-captures plan M3b, D5)", () => {
-  // Why: the codes have a record of their own (`CODES_KEY`), and the
-  // phone's old meta fields are not read - no tours exist yet, so there
-  // is no old draft to carry over (D5). Reading them as a fallback was a
-  // second source of codes: after a claim of a rejected id rewrote the
-  // meta, an old draft's codes were lost anyway. A meta with code fields
-  // still reads for what the meta holds today, its size.
-  const BEFORE_M3B =
-    '{"tourUrl":"https://h/t.zip","sizeM":0.2,"level":{"id":"a1b2c3d4e5f6","json":"{\\"version\\":1}"},"levels":[{"id":"a1b2c3d4e5f6","json":"{\\"version\\":1}"}]}';
-
-  it("reads its size, and no codes", async () => {
-    const store = memoryDraftStore();
-    await store.put("meta", BEFORE_M3B);
-    await writeDraftObject(store, pin("a"));
-    const read = await readDraft(store);
-    expect(read?.draft.sizeM).toBe(0.2);
-    expect(read?.draft.level).toBeNull();
-    expect(read?.draft.levels).toEqual([]);
   });
 });
 
@@ -462,7 +430,7 @@ describe("a rejection recorded in the meta is the commit point", () => {
     // for the life of the tour. The ids that still have files are both the
     // prune (everything else drops out) and the sweep list - those are the
     // deletes that did not finish, and nothing else would ever reclaim
-    // them now that `clear` has no caller.
+    // them.
     const store = memoryDraftStore();
     await writeDraftMeta(store, {
       ...META,
@@ -515,33 +483,6 @@ describe("a rejection recorded in the meta is the commit point", () => {
 
     const read = await readDraft(store);
     expect(read?.draft.objects.map((o) => o.id)).toEqual(["kept"]);
-  });
-});
-
-describe("a meta from before the automatic code spots (code book plan M6)", () => {
-  // Why: until M6 the meta carried the move prompt's answers. A creator's
-  // draft from then must still restore; the answers are simply not read.
-  it("reads a meta that still carries the move prompt's answers", async () => {
-    const store = memoryDraftStore();
-    await store.put(
-      "meta",
-      JSON.stringify({
-        ...META,
-        moveAnswers: [
-          {
-            levelId: "lvl",
-            northM: 40,
-            eastM: -3,
-            answer: "second-copy",
-            savedKey: "0badf00d",
-          },
-        ],
-      }),
-    );
-    await writeDraftObject(store, pin("a"));
-    const read = await readDraft(store);
-    expect(read?.draft.objects.map((o) => o.id)).toEqual(["a"]);
-    expect(read).not.toHaveProperty("moveAnswers");
   });
 });
 
@@ -708,12 +649,9 @@ describe("an AR visit's log is its own file (authoring plan 2026-09-28-0953 M3b)
 });
 
 describe("object records of an earlier format", () => {
-  // Why this matters: an object record is the framework's `format: 4`
-  // record (a block, a picture's asset entry, the geo pose). A record an
-  // earlier app wrote (a `kind: "pin"` object with a `label`, or a photo
-  // with its image path) belongs to a tour of an earlier format, which the
-  // app now refuses, deleting its draft with it. Until then such a record
-  // must read as nothing, never as a half-read object the Finish would
+  // Why this matters: a record an earlier app wrote (a `kind: "pin"` object
+  // with a `label`, or a photo with its image path) is unreadable like any
+  // other. It must read as nothing, never as a half-read object the Finish would
   // write wrongly.
   it("reads a record an earlier app wrote as nothing, and the draft's own records as the objects they were", async () => {
     const store = memoryDraftStore();
@@ -789,188 +727,6 @@ describe("object records of an earlier format", () => {
   });
 });
 
-describe("isOlderVersionDraft: a meta this version wrote", () => {
-  // Why this matters: a refused older copy of a tour shares its draft with
-  // the current copy (the same tour id). A draft this version worked on -
-  // restored, a code measured, an object deleted - without placing a new
-  // object holds only the older version's records, and read as an older
-  // version's draft: the refusal of the older copy deleted the current
-  // copy's work. The meta this version writes says which version wrote it.
-  it("is false once this version wrote the meta, whatever its object records", async () => {
-    const store = memoryDraftStore();
-    store.files.set(
-      objectKey("old"),
-      JSON.stringify({ id: "old", kind: "pin", label: "The old gate" }),
-    );
-    store.files.set(META_KEY, JSON.stringify(META));
-    expect(await isOlderVersionDraft(store), "an older version's meta").toBe(
-      true,
-    );
-    await writeDraftMeta(store, META);
-    expect(await isOlderVersionDraft(store)).toBe(false);
-    // The meta still reads as the draft's: the stamp is no field of it.
-    expect((await readDraft(store))?.draft.tourUrl).toBe(META.tourUrl);
-  });
-});
-
-describe("discardOlderFormatDraft", () => {
-  // Why this matters: no reader for an older format exists, and a refusal
-  // never reaches two kinds of older draft: the sample's (its rebuilt file
-  // is never refused) and one holding only frames. Kept, such a draft would
-  // restore half: its object records read, its frames are dropped.
-  it("empties a draft whose meta is below this format, frames-only among them", async () => {
-    for (const format of [3, 4]) {
-      const store = memoryDraftStore();
-      store.files.set(META_KEY, JSON.stringify({ ...META, format }));
-      store.files.set("settings.json", "{}");
-      expect(await discardOlderFormatDraft(store)).toBe(true);
-      expect([...store.files.keys()]).toEqual([]);
-    }
-  });
-
-  it("keeps a draft of this format, an unstamped one, one with no meta and one whose meta does not read", async () => {
-    const stamped = memoryDraftStore();
-    await writeDraftMeta(stamped, META);
-    expect(await discardOlderFormatDraft(stamped)).toBe(false);
-    expect(stamped.files.has(META_KEY)).toBe(true);
-    const metaless = memoryDraftStore();
-    metaless.files.set(objectKey("a"), "{}");
-    expect(await discardOlderFormatDraft(metaless)).toBe(false);
-    expect(metaless.files.size).toBe(1);
-    const unreadable = memoryDraftStore();
-    unreadable.files.set(META_KEY, "not json");
-    expect(await discardOlderFormatDraft(unreadable)).toBe(false);
-    expect(unreadable.files.size).toBe(1);
-  });
-
-  it("says no when the store fails", async () => {
-    const store = memoryDraftStore();
-    store.files.set(META_KEY, JSON.stringify(META));
-    store.clear = () => Promise.reject(new Error("quota"));
-    expect(await discardOlderFormatDraft(store)).toBe(false);
-  });
-});
-
-describe("the bases of a draft's objects (M6 E2p)", () => {
-  // Why: a base says which hosted version the phone's record started from
-  // (or reached), so a newer edit elsewhere wins over it; it must survive
-  // a reload, go with its object, and be absent - not empty - in a draft
-  // from before E2p, which then behaves as before.
-  it("round-trips a base beside its object, and drops it with the object", async () => {
-    const store = memoryDraftStore();
-    await writeDraftMeta(store, META);
-    await writeDraftObject(store, pin("a"));
-    expect(await addDraftBaseKey(store, "a", "seen", "the-hosted-key")).toBe(
-      true,
-    );
-    expect(await addDraftBaseKey(store, "a", "written", "a-finish-key")).toBe(
-      true,
-    );
-    const read = await readDraft(store);
-    expect(read?.draft.bases?.get("a")).toEqual({
-      seen: ["the-hosted-key"],
-      written: ["a-finish-key"],
-    });
-    await removeDraftObject(store, "a");
-    expect([...store.files.keys()].some((k) => k.endsWith(":a"))).toBe(false);
-  });
-
-  it("has no bases at all in a draft from before E2p", async () => {
-    const store = memoryDraftStore();
-    await writeDraftMeta(store, META);
-    await writeDraftObject(store, pin("a"));
-    expect((await readDraft(store))?.draft.bases).toBeUndefined();
-  });
-});
-
-describe("writeDraftEdit (M6 E2p)", () => {
-  // Why: every write of an object adds the version the page opened as
-  // seen; the list only grows, so two edits in one load or across loads
-  // can never forget a version this device knew (re-review #1, #2).
-  it("adds the given seen version, keeps the earlier ones, and adds none on undefined", async () => {
-    const store = memoryDraftStore();
-    await writeDraftMeta(store, META);
-    const hosted = pin("a");
-    const later = { ...hosted, caption: "a later version" };
-    await writeDraftEdit(
-      store,
-      withCaption(hosted, "one"),
-      undefined,
-      objectContentKey(hosted),
-    );
-    await writeDraftEdit(
-      store,
-      withCaption(hosted, "two"),
-      undefined,
-      objectContentKey(later),
-    );
-    await writeDraftEdit(
-      store,
-      withCaption(hosted, "three"),
-      undefined,
-      undefined,
-    );
-    const read = await readDraft(store);
-    expect(read?.draft.bases?.get("a")?.seen).toEqual([
-      objectContentKey(hosted),
-      objectContentKey(later),
-    ]);
-    expect(read?.draft.objects[0]).toMatchObject({ caption: "three" });
-    await writeDraftEdit(store, pin("new"), undefined, undefined);
-    expect((await readDraft(store))?.draft.bases?.has("new")).toBe(false);
-  });
-
-  // Why (review #6): the result is the record's write. A base that did not
-  // land must not report the edit itself as lost.
-  it("reports the record's write, not the base's", async () => {
-    const inner = memoryDraftStore();
-    const store: DraftFileStore = {
-      ...inner,
-      put: (key, data) =>
-        key.startsWith("base:") ? Promise.resolve(false) : inner.put(key, data),
-    };
-    await writeDraftMeta(store, META);
-    expect(await writeDraftEdit(store, pin("a"), undefined, "k")).toBe(true);
-  });
-
-  // Why: the browser's store swallows a refused removal. An older base left
-  // beside the new record calls it replaced at the next open, so the edit is
-  // not offered: "saved" would then be a lie.
-  it.each([
-    ["cannot be read", true],
-    ["cannot be updated", false],
-  ])(
-    "does not say the edit is saved beside an older base that %s and does not go",
-    async (_what, unread) => {
-      const inner = memoryDraftStore();
-      const hosted = pin("a");
-      await writeDraftMeta(inner, META);
-      await addDraftBaseKey(inner, "a", "seen", "an older version");
-      const stuck: DraftFileStore = {
-        ...(unread ? readsFail(inner, "base:a") : inner),
-        put: (key, data) =>
-          key.startsWith("base:")
-            ? Promise.resolve(false)
-            : inner.put(key, data),
-        remove: (key) =>
-          key.startsWith("base:") ? Promise.resolve() : inner.remove(key),
-      };
-      const said = await writeDraftEdit(
-        stuck,
-        withCaption(hosted, "edited"),
-        undefined,
-        objectContentKey(hosted),
-      );
-      const { draft } = (await readDraft(inner))!;
-      expect(
-        draftObjectsSuperseded(draft, tourOf([hosted])).map((o) => o.id),
-        "the next open leaves it out",
-      ).toEqual(["a"]);
-      expect(said).toBe(false);
-    },
-  );
-});
-
 describe("writeDraftLiveRecord", () => {
   // Why: a tombstone outranks a record at the read, so a live record of an
   // id an older draft deleted must take that tombstone away - or the next
@@ -981,9 +737,7 @@ describe("writeDraftLiveRecord", () => {
     const store = memoryDraftStore();
     await writeDraftMeta(store, META);
     await writeDraftDeletion(store, "a");
-    expect(
-      await writeDraftLiveRecord(store, pin("a"), undefined, undefined),
-    ).toBe(true);
+    expect(await writeDraftLiveRecord(store, pin("a"))).toBe(true);
     expect(store.files.has(deletedKey("a"))).toBe(false);
     const read = await readDraft(store);
     expect(read?.draft.deleted).toEqual([]);
@@ -999,36 +753,8 @@ describe("writeDraftLiveRecord", () => {
     };
     await writeDraftMeta(store, META);
     await writeDraftDeletion(store, "a");
-    expect(
-      await writeDraftLiveRecord(store, pin("a"), undefined, undefined),
-    ).toBe(false);
+    expect(await writeDraftLiveRecord(store, pin("a"))).toBe(false);
     expect(inner.files.has(deletedKey("a"))).toBe(true);
-  });
-});
-
-describe("addDraftBaseKey (M6 E2p, third review #2)", () => {
-  // Why: an older base left beside a newer record can call this device's
-  // own work "replaced" and remove it; a base that could not be updated is
-  // removed instead, and no base is never superseded.
-  it("removes the base when its update does not land", async () => {
-    const inner = memoryDraftStore();
-    await writeDraftMeta(inner, META);
-    await addDraftBaseKey(inner, "a", "seen", "v0");
-    const store: DraftFileStore = {
-      ...inner,
-      put: (key, data) =>
-        key.startsWith("base:") ? Promise.resolve(false) : inner.put(key, data),
-    };
-    expect(await addDraftBaseKey(store, "a", "seen", "v1")).toBe(false);
-    expect(inner.files.has("base:a")).toBe(false);
-  });
-
-  it("removes a base it cannot read, instead of failing the edit it belongs to", async () => {
-    const store = memoryDraftStore();
-    await addDraftBaseKey(store, "a", "seen", "v0");
-    const failing = readsFail(store, "base:a");
-    expect(await addDraftBaseKey(failing, "a", "seen", "v1")).toBe(false);
-    expect(store.files.has("base:a")).toBe(false);
   });
 });
 
@@ -1079,27 +805,17 @@ describe("a draft file that cannot be read", () => {
 describe("copyDraftEntry", () => {
   // Why: the folder an entry is copied into may hold the creator's other
   // version of it. A read that fails, a full disk and a tab closed between
-  // any two changes must leave one of the two, never neither and never a
-  // mixture: an old base beside the copied record could call it replaced.
+  // any two changes must leave one of the two, never neither.
   const FILLS: Record<
     string,
     (s: DraftFileStore, whose: string) => Promise<unknown>
   > = {
     nothing: () => Promise.resolve(),
-    "a pin": (s, whose) =>
-      writeDraftEdit(s, withCaption(pin("x"), whose), undefined, whose),
+    "a pin": (s, whose) => writeDraftObject(s, withCaption(pin("x"), whose)),
+    // One capture's bytes: the same in every version of its record.
     "a photo": (s, whose) =>
-      writeDraftEdit(
-        s,
-        withCaption(photo("x"), whose),
-        // One capture's bytes: the same in every version of its record.
-        new Blob(["bytes"]),
-        whose,
-      ),
-    "a deletion": async (s, whose) => {
-      await writeDraftDeletion(s, "x");
-      await addDraftBaseKey(s, "x", "seen", whose);
-    },
+      writeDraftObject(s, withCaption(photo("x"), whose), new Blob(["bytes"])),
+    "a deletion": (s) => writeDraftDeletion(s, "x"),
   };
   const { nothing: _nothing, ...SOURCES } = FILLS;
 
@@ -1110,15 +826,14 @@ describe("copyDraftEntry", () => {
     return store;
   }
 
-  /** The entry as the next open reads it, and the version its base names. */
+  /** The entry as the next open reads it. */
   async function read(store: DraftFileStore) {
     const { draft, photos } = (await readDraft(store))!;
-    const version = [
+    return [
       ...draft.objects.map(captionOf),
       ...draft.deleted.map((id) => `deleted ${id}`),
       ...(await Promise.all([...photos.values()].map((b) => b.text()))),
     ].join();
-    return { version, base: draft.bases?.get("x")?.seen.join() };
   }
 
   /** `store` whose changes stop taking effect after the first `count`. */
@@ -1141,18 +856,9 @@ describe("copyDraftEntry", () => {
       await read(await holding(kind, "own")),
       await read(await holding(kind, "copied")),
     ];
-    expect(await versions("a pin")).toEqual([
-      { version: "own", base: "own" },
-      { version: "copied", base: "copied" },
-    ]);
-    expect(await versions("a photo")).toEqual([
-      { version: "own,bytes", base: "own" },
-      { version: "copied,bytes", base: "copied" },
-    ]);
-    expect(await versions("a deletion")).toEqual([
-      { version: "deleted x", base: "own" },
-      { version: "deleted x", base: "copied" },
-    ]);
+    expect(await versions("a pin")).toEqual(["own", "copied"]);
+    expect(await versions("a photo")).toEqual(["own,bytes", "copied,bytes"]);
+    expect(await versions("a deletion")).toEqual(["deleted x", "deleted x"]);
   });
 
   describe.each(Object.keys(SOURCES))("of %s", (source) => {
@@ -1172,15 +878,9 @@ describe("copyDraftEntry", () => {
           const ending = endsAfter(to, changes);
           const landed = await copyDraftEntry(from, ending, "x", files);
           const after = await read(to);
-          expect(
-            [
-              { ...own },
-              { ...own, base: undefined },
-              copied,
-              { ...copied, base: undefined },
-            ],
-            `ended after ${changes} changes`,
-          ).toContainEqual(after);
+          expect([own, copied], `ended after ${changes} changes`).toContain(
+            after,
+          );
           ended = !ending.ended();
           last = [landed, after];
         }
@@ -1192,7 +892,7 @@ describe("copyDraftEntry", () => {
       const from = await holding(source, "copied");
       const files = await from.keys();
       for (const key of files) {
-        if (draftEntryOf(key) !== "x" || key.startsWith("base:")) continue;
+        if (draftEntryOf(key) !== "x") continue;
         const to = await holding("a photo", "own");
         const own = await read(to);
         expect(await copyDraftEntry(readsFail(from, key), to, "x", files)).toBe(
@@ -1204,8 +904,8 @@ describe("copyDraftEntry", () => {
   });
 
   // Why: the browser's store swallows a refused removal. A deletion left beside
-  // the copied record hides it, and an old base could call it replaced: a
-  // move that says it landed then costs the creator that work.
+  // the copied record hides it: a move that says it landed then costs the
+  // creator that work.
   describe.each(Object.keys(SOURCES))("of %s, a removal refused", (source) => {
     it.each(["a pin", "a photo", "a deletion"])(
       "never says it landed beside what is left of %s",
@@ -1213,11 +913,9 @@ describe("copyDraftEntry", () => {
         const from = await holding(source, "copied");
         const files = await from.keys();
         const copied = await read(from);
-        const refusals: boolean[] = [];
         for (const stuck of await (await holding(target, "own")).keys()) {
           if (draftEntryOf(stuck) !== "x") continue;
           const to = await holding(target, "own");
-          const own = await read(to);
           const refusing = {
             ...to,
             remove: (key: string) =>
@@ -1226,10 +924,7 @@ describe("copyDraftEntry", () => {
           const landed = await copyDraftEntry(from, refusing, "x", files);
           const after = await read(to);
           expect(landed ? after : copied, stuck).toEqual(copied);
-          expect(stuck.startsWith("base:") ? after : own, stuck).toEqual(own);
-          refusals.push(landed);
         }
-        expect(refusals, "the base at least").toContain(false);
       },
     );
   });
@@ -1241,7 +936,6 @@ describe("copyDraftEntry", () => {
       ...readsFail(to, deletedKey("x")),
       remove: () => Promise.resolve(),
     };
-    await to.remove("base:x");
     expect(await copyDraftEntry(from, refusing, "x", await from.keys())).toBe(
       false,
     );
@@ -1268,7 +962,6 @@ describe("draftEntryOf and removeDraftEntry", () => {
   it("removes exactly the files a rejection of that entry covers", async () => {
     const keys = [
       ...[objectKey, photoKey, deletedKey, visitKey].map((k) => k("a:b")),
-      "base:a:b",
       objectKey("other"),
       SETTINGS_KEY,
       CODES_KEY,
@@ -1291,38 +984,11 @@ describe("draftEntryOf and removeDraftEntry", () => {
   });
 
   // Why this matters: a move replaces the other draft's version of every
-  // entry named here. Bytes or a base left without a record are no version.
+  // entry named here. Bytes left without a record are no version.
   it("names an entry by its records only", () => {
     const records = ["object:x", "deleted:x", "visit:x"];
     expect(records.map(draftRecordOf)).toEqual(["x", "x", "x"]);
-    expect(["photo:x", "base:x"].map(draftRecordOf)).toEqual([
-      undefined,
-      undefined,
-    ]);
-  });
-});
-
-describe("parseDraftBase (M6 E2p)", () => {
-  // Why: a base that does not read must behave as NO base - never
-  // superseded - so a damaged file can only offer too much, never drop
-  // the creator's work.
-  it("reads a base and refuses everything else", () => {
-    expect(parseDraftBase('{"seen":["k"],"written":[]}')).toEqual({
-      seen: ["k"],
-      written: [],
-    });
-    for (const bad of [
-      undefined,
-      "",
-      "not json",
-      "null",
-      '"k"',
-      '{"seen":"k","written":[]}',
-      '{"seen":[1],"written":[]}',
-      '{"seen":[],"written":[]}',
-    ]) {
-      expect(parseDraftBase(bad)).toBeUndefined();
-    }
+    expect(draftRecordOf("photo:x")).toBeUndefined();
   });
 });
 
@@ -1339,25 +1005,6 @@ describe("readDraft for the desktop editor (M6 E2c review #1)", () => {
     const kept = await readDraft(store, { photoBytesRequired: false });
     expect(kept?.draft.objects.map((o) => o.id)).toEqual(["p"]);
     expect(kept?.photos.has("p")).toBe(false);
-  });
-});
-
-describe("writeDraftBase (M6 E2c)", () => {
-  // Why: the desktop editor's draft moves its records to a new namespace
-  // when an in-place save changes the tour's key; a record moved without
-  // its known versions would read every later file version as "made
-  // elsewhere" - or, worse, lose its seen list and stop being protected.
-  it("writes a whole base that reads back beside its record", async () => {
-    const store = memoryDraftStore();
-    await writeDraftMeta(store, META);
-    await writeDraftEdit(store, pin("a"), undefined, undefined);
-    expect(
-      await writeDraftBase(store, "a", { seen: ["v0"], written: ["v1"] }),
-    ).toBe(true);
-    expect((await readDraft(store))?.draft.bases?.get("a")).toEqual({
-      seen: ["v0"],
-      written: ["v1"],
-    });
   });
 });
 
@@ -1388,7 +1035,7 @@ describe("a file brought into the tour", () => {
     });
     expect(await back?.blob.text()).toBe("ding");
     expect(back?.blob.type).toBe("audio/mpeg");
-    expect(read?.bytesUnread).toBe(0);
+    expect(read?.unusable).toEqual([]);
     expect(read?.storedIds).toEqual(["bells"]);
   });
 
@@ -1410,7 +1057,7 @@ describe("a file brought into the tour", () => {
       await writeDraftObject(s, pin("a"));
     });
     expect(read?.files).toEqual([]);
-    expect(read?.bytesUnread).toBe(1);
+    expect(read?.unusable).toEqual(["bells"]);
     expect(read?.draft.objects).toHaveLength(1);
   });
 
@@ -1420,7 +1067,7 @@ describe("a file brought into the tour", () => {
       await s.remove(fileBytesKey("bells"));
     });
     expect(read?.files).toEqual([]);
-    expect(read?.bytesUnread).toBe(1);
+    expect(read?.unusable).toEqual(["bells"]);
     const full: DraftFileStore = {
       ...store,
       put: (key, data) =>

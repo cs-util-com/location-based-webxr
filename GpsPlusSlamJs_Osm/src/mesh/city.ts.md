@@ -18,7 +18,7 @@ the same ground.
   the field's `heightAt` at a position's ENU metres, or flat (no sampler)
   without a field. One derivation, so every layer stands on one surface.
 - `buildCity(features, ground, { window }) → City` - `{ volumes,
-knownVolumes, barriers, buildings, trees, furniture, roads, roadCount,
+knownVolumes, barriers, knownBarriers, buildings, trees, furniture, roads, roadCount,
 fallbackBuildings }`. `fallbackBuildings` counts the
   buildings not drawn as built (a roof drawn as a lid because its mesh did not
   close, a house drawn plain because planning its roof hit a defect, or an
@@ -71,7 +71,8 @@ fallbackBuildings }`. `fallbackBuildings` counts the
     drawn, since the cell that holds the outline may not hold the part. A
     crossing goes by its own way or node, not by the road it lies on.
   - `knownVolumes` are all volumes within `withinM`, skipped ones included;
-    without `skip` the same array as `volumes`.
+    without `skip` the same array as `volumes`. `knownBarriers` are the same
+    for `barriers`: a wall can be mapped as a building.
   - The ground tint ignores it: it covers the whole `window`. A map built cell
     by cell paints it apart, with `buildCityGroundTint` below.
   - It saves little time, since everything is still planned and built; what it
@@ -238,7 +239,7 @@ building; the shell phase stable and in [0, 1); empty in, empty out;
 `skip`: a skipped key in no buffer, count or list, the same city when nothing
 is skipped, a part of a skipped outline drawn and coloured as its building, a
 crossing on the surface of a skipped road, the tower tone from a skipped
-volume, `knownVolumes` within `withinM`;
+volume, `knownVolumes` and `knownBarriers` within `withinM`;
 `cityGround` flat without a field and reading the field at the position's ENU
 metres; `withinM` dropping what lies outside, keeping all without it, keeping a
 building's parts together (`s3db-parts.test.ts`), and

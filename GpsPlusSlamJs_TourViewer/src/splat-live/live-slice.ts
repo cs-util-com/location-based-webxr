@@ -1,8 +1,8 @@
 /**
  * The live splat page's state and rules: what the page does now, how far the
- * round is, which round's splat is kept, and what became of a save. A round
- * that scores worse on the held-out photos than the kept one is not kept. The
- * recording, the splats themselves, the worker and the picture live outside.
+ * run is, whether it is held or ending, which splat can be saved, and what
+ * became of a save. The recording, the splats themselves, the worker and the
+ * picture live outside.
  *
  * @see live-slice.ts.md
  */
@@ -11,7 +11,8 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import type { ArResult } from "./ar-numbers.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
-import type { LiveStage, RoundResult } from "./live-trainer.js";
+import type { LiveStage, RunResult } from "./live-trainer.js";
+import { FINISH_STEPS } from "./run-plan.js";
 
 /** What the page shows large, in place of the view. */
 export interface Refusal {
@@ -46,9 +47,17 @@ export interface LiveState {
     readonly since: number;
     readonly results: readonly ArResult[];
   };
-  /** `rest`: a round is over and waits for the person. */
+  /** `paused`: held until "Continue"; `finishing`: the last steps after "Good
+   *  enough"; `ended`: over for good, with a score. */
   readonly phase:
-    "start" | "reading" | "preparing" | "training" | "rest" | "failed";
+    | "start"
+    | "reading"
+    | "preparing"
+    | "training"
+    | "paused"
+    | "finishing"
+    | "ended"
+    | "failed";
   readonly gpu: "probing" | GpuProbe["kind"];
   readonly refusal: Refusal | null;
   /** 0 to 1 of the recording's text entries. */
@@ -56,18 +65,26 @@ export interface LiveState {
   readonly stage: LiveStage | "lining-up";
   /** 0 to 1 of the stage. */
   readonly stageDone: number;
-  readonly round: number;
   readonly step: number;
+  /** Where the plan, or the finish, began and where it ends. */
   readonly from: number;
   readonly until: number;
+  /** Whole minutes until the first look or the end; null: not known. */
+  readonly minutes: number | null;
+  /** The person moves the view, so the training rests. */
+  readonly turning: boolean;
+  /** The person ended the run with "Good enough". */
+  readonly enough: boolean;
   /** What the picture holds: nothing, the first photo, or a splat. */
   readonly shows: "nothing" | "photo" | "splat";
   /** Pieces the recording's walk has; only the first is trained. */
   readonly pieces: number;
-  /** The best round so far, whose splat is shown and saved. */
-  readonly kept: RoundResult | null;
-  /** The last round was worse than the kept one. */
-  readonly lastWasWorse: boolean;
+  /** The splat that can be saved: the newest one the picture showed, without
+   *  a result, and at the end the scored one. */
+  readonly kept: {
+    readonly step: number;
+    readonly result: RunResult | null;
+  } | null;
   /** Why it stopped for good. */
   readonly failure: string | null;
   readonly save: "idle" | "saving" | "saved" | "failed";
@@ -81,28 +98,17 @@ const initialLiveState: LiveState = {
   read: 0,
   stage: "photos",
   stageDone: 0,
-  round: 0,
   step: 0,
   from: 0,
   until: 0,
+  minutes: null,
+  turning: false,
+  enough: false,
   shows: "nothing",
   pieces: 0,
   kept: null,
-  lastWasWorse: false,
   failure: null,
   save: "idle",
-};
-
-/** Whether `next` replaces `kept`: not when it scored worse, nor when it has no
- *  score where `kept` has one, which is what a failing card gives. */
-const isBetter = (
-  next: Pick<RoundResult, "heldOutDb" | "atCameraDb">,
-  kept: Pick<RoundResult, "heldOutDb"> | null,
-): boolean => {
-  if (kept === null) return true;
-  // Without held-out photos the others tell at least that it came to nothing.
-  if (kept.heldOutDb === null) return Number.isFinite(next.atCameraDb);
-  return next.heldOutDb !== null && next.heldOutDb >= kept.heldOutDb;
 };
 
 const share = (x: number): number =>
@@ -123,8 +129,7 @@ const liveSlice = createSlice({
       if (
         // After an error too: a refused camera can be allowed and tried again.
         (s.ar.status === "ready" || s.ar.status === "error") &&
-        s.step > 0 &&
-        (s.phase === "training" || s.phase === "rest")
+        s.phase === "training"
       )
         s.ar.status = "starting";
     },
@@ -195,41 +200,69 @@ const liveSlice = createSlice({
       a: PayloadAction<{ stage: LiveState["stage"]; done: number }>,
     ) {
       if (s.phase !== "preparing") return;
+      if (s.stage !== a.payload.stage) s.minutes = null;
       s.stage = a.payload.stage;
       s.stageDone = share(a.payload.done);
     },
     photoShown(s) {
       if (s.shows === "nothing") s.shows = "photo";
     },
-    splatShown(s) {
+    /** The splat of `step` is in the picture; the start splats have step 0. */
+    splatShown(s, a: PayloadAction<number>) {
       s.shows = "splat";
+      if (a.payload <= (s.kept?.step ?? 0)) return;
+      s.kept = { step: a.payload, result: null };
+      if (s.save !== "saving") s.save = "idle";
+    },
+    turned(s, a: PayloadAction<boolean>) {
+      s.turning = a.payload;
+    },
+    minutesLeft(s, a: PayloadAction<number | null>) {
+      s.minutes = a.payload;
     },
     stepped(
       s,
       a: PayloadAction<{ step: number; from: number; until: number }>,
     ) {
-      if (s.phase !== "preparing" && s.phase !== "training") return;
-      if (s.phase === "preparing") s.round = 1;
-      s.phase = "training";
-      ({ step: s.step, from: s.from, until: s.until } = a.payload);
+      const { step, from, until } = a.payload;
+      if (s.phase === "preparing") {
+        s.phase = "training";
+        s.minutes = null;
+      }
+      const trains = s.phase === "training" || s.phase === "paused";
+      // A late word of the plan, whose steps begin at 0, is none of the finish.
+      if (!trains && (s.phase !== "finishing" || from === 0)) return;
+      ({ step: s.step, from: s.from, until: s.until } = { step, from, until });
     },
-    roundEnded(s, a: PayloadAction<RoundResult>) {
-      if (s.phase !== "training") return;
-      s.phase = "rest";
-      const better = isBetter(a.payload, s.kept);
-      s.lastWasWorse = !better;
-      if (!better) return;
-      s.kept = a.payload;
-      s.save = "idle";
+    /** "Pause". Not while AR measures: that sets the pace itself. */
+    paused(s) {
+      if (s.phase !== "training" || busyAr(s)) return;
+      s.phase = "paused";
     },
-    /** "Continue": the same trainer goes on. */
     continued(s) {
-      if (s.phase !== "rest") return;
-      s.phase = "training";
-      s.round += 1;
-      s.from = s.until = s.step;
-      s.lastWasWorse = false;
-      if (s.save !== "saving") s.save = "idle";
+      if (s.phase === "paused") s.phase = "training";
+    },
+    /** "Good enough": only once it is paused, and for good. */
+    goodEnough(s) {
+      if (s.phase !== "paused") return;
+      s.phase = "finishing";
+      s.enough = true;
+      s.minutes = null;
+      s.from = s.step;
+      s.until = s.step + FINISH_STEPS;
+    },
+    /** The run is over, by itself or after the finish. */
+    ended(s, a: PayloadAction<RunResult>) {
+      if (
+        s.phase !== "training" &&
+        // It ended by itself just as the person paused it.
+        s.phase !== "paused" &&
+        s.phase !== "finishing"
+      )
+        return;
+      s.phase = "ended";
+      s.kept = { step: a.payload.step, result: a.payload };
+      s.save = "idle";
     },
     /** The run is over for good; what was kept can still be saved. */
     failed(s, a: PayloadAction<string>) {
@@ -237,7 +270,7 @@ const liveSlice = createSlice({
       s.failure = a.payload;
     },
     saveChanged(s, a: PayloadAction<LiveState["save"]>) {
-      if (s.kept !== null) s.save = a.payload;
+      if (canSave(s)) s.save = a.payload;
     },
   },
 });
@@ -253,10 +286,34 @@ function refuse(
 export const liveActions = liveSlice.actions;
 export const liveReducer = liveSlice.reducer;
 
-/** 0 to 1 of what the thin line shows. */
+/** Whether AR starts or runs. */
+export const busyAr = (s: Pick<LiveState, "ar">): boolean =>
+  s.ar.status === "starting" || s.ar.status === "running";
+
+/** Whether there is something to save, and the run is over. */
+export const canSave = (s: Pick<LiveState, "kept" | "phase">): boolean =>
+  s.kept !== null && (s.phase === "ended" || s.phase === "failed");
+
+/** The part of the ring that is full when the training begins. */
+const PREPARED = 0.2;
+/** Where each stage begins and ends in the preparation. */
+const STAGES: Readonly<Record<LiveState["stage"], readonly [number, number]>> =
+  {
+    "lining-up": [0, 0.7],
+    photos: [0.7, 0.9],
+    start: [0.9, 0.95],
+    card: [0.95, 1],
+  };
+
+/** 0 to 1 of the ring: the whole run, and the finish by itself. */
 export function progressOf(s: LiveState): number {
-  if (s.phase === "reading") return s.read;
-  if (s.phase === "preparing") return s.stageDone;
-  if (s.phase !== "training") return 1;
-  return s.until > s.from ? share((s.step - s.from) / (s.until - s.from)) : 0;
+  if (s.phase === "ended") return 1;
+  if (s.phase === "finishing")
+    return s.until > s.from ? share((s.step - s.from) / (s.until - s.from)) : 1;
+  if (s.step > 0) return PREPARED + (1 - PREPARED) * share(s.step / s.until);
+  if (s.phase !== "preparing") return 0;
+  // The recording is still being read: the photos' own stage begins later.
+  if (s.stage === "photos" && s.stageDone === 0) return 0;
+  const [from, to] = STAGES[s.stage];
+  return PREPARED * (from + (to - from) * s.stageDone);
 }

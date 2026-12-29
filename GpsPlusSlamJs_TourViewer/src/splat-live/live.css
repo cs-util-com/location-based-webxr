@@ -1,82 +1,199 @@
 /* The live splat page (live-page.ts), on top of the splat viewer's look. */
 
-/* A picture taller than the panel stays free above it. */
+/* One round control under the thumb, a card of words above it. "Pause" widens
+   the control into a capsule with two ways on. */
 #live {
+  --ink-dim: #c3c6d1;
+  --edge: rgb(255 255 255 / 22%);
+
   position: fixed;
   left: 50%;
-  bottom: calc(14px + env(safe-area-inset-bottom));
-  display: grid;
-  gap: 6px;
-  width: min(420px, calc(100% - 2 * var(--side)));
-  padding: 14px 18px 16px;
+  bottom: calc(22px + env(safe-area-inset-bottom));
   translate: -50% 0;
-  border-radius: 18px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: calc(100% - 2 * var(--side));
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+@media (prefers-color-scheme: light) {
+  #live {
+    --ink-dim: #4d4d56;
+    --edge: rgb(0 0 0 / 20%);
+  }
+}
+.live-say {
+  max-width: 330px;
+  padding: 10px 18px;
+  border-radius: 20px;
   background: var(--panel);
   text-align: center;
   text-wrap: balance;
+  transition: opacity 600ms;
 }
-#live p:empty {
-  display: none;
+.live-say.away {
+  opacity: 0;
 }
-#live[data-phase="failed"] .live-line,
-#live[data-phase="rest"] .live-line {
-  display: none;
-}
-.live-line {
-  overflow: hidden;
-  height: 3px;
-  margin-bottom: 4px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--ink) 18%, transparent);
-}
-.live-line span {
+.live-say span {
   display: block;
-  height: 100%;
-  background: var(--accent);
-  transform: scaleX(0);
-  transform-origin: left;
+  color: var(--ink-dim);
+  font-size: 14px;
 }
-#live p[role="status"] {
+.live-knob {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 104px;
+  height: 104px;
+  border-radius: 52px;
+  background: var(--panel);
+  box-shadow: 0 4px 22px rgb(0 0 0 / 35%);
+  overflow: hidden;
+  pointer-events: auto;
+  transition: width 320ms cubic-bezier(0.3, 1.3, 0.6, 1);
+}
+.live-knob.open {
+  width: 300px;
+}
+.live-knob svg:not(.live-ring) {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.live-main,
+.live-wait {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1px;
+  width: 104px;
+  height: 104px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  white-space: pre-line;
   font-variant-numeric: tabular-nums;
 }
-/* Whoever goes through a wall sees nothing that would lead back. */
-#home {
+.live-main span {
+  max-width: 72px;
+}
+.live-main:focus-visible,
+.live-second:focus-visible {
+  outline-offset: -4px;
+}
+.live-main::before {
+  content: "";
+  position: absolute;
+  inset: 13px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background 250ms;
+}
+.live-main.strong {
+  color: #000;
+}
+.live-main.strong::before {
+  background: var(--accent);
+}
+.live-main > * {
+  position: relative;
+}
+.live-main:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.live-ring {
+  position: absolute;
+  right: 0;
+  width: 104px;
+  height: 104px;
+  rotate: -90deg;
+  fill: none;
+  stroke-width: 6;
+  pointer-events: none;
+}
+.live-ring circle:first-child {
+  stroke: var(--edge);
+}
+.live-ring circle:last-child {
+  stroke: var(--accent);
+}
+.live-second {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  flex: 1;
+  height: 104px;
+  padding-left: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.live-second small {
+  color: var(--ink-dim);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@media (height <= 500px) {
+  /* Held sideways: under the right thumb, the words beside it. */
+  #live {
+    left: auto;
+    right: var(--side);
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    translate: none;
+    width: auto;
+    max-width: calc(100% - 2 * var(--side));
+    grid-auto-flow: column;
+    align-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-say,
+  .live-knob,
+  .live-main::before {
+    transition: none;
+  }
+}
+/* Whoever goes through a wall sees nothing that would lead back. The two words
+   in the corners lie on a strip of their own: the picture behind them can
+   be white or black. The strip is thinner than what takes the tap. */
+#home,
+#log {
   position: fixed;
   top: env(safe-area-inset-top);
-  left: env(safe-area-inset-left);
-  padding: 0 16px;
+  height: var(--tap);
+  padding: 0 10px;
+  border: 10px solid transparent;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--panel) 65%, transparent) padding-box;
+  color: var(--ink);
   font-size: 13px;
-  opacity: 0.65;
-  text-shadow:
-    0 0 6px var(--paper),
-    0 0 2px var(--paper);
-}
-#home:hover,
-#home:focus-visible {
+  line-height: 1;
   opacity: 1;
+  text-shadow: none;
+}
+#home {
+  left: env(safe-area-inset-left);
+}
+#log {
+  right: env(safe-area-inset-right);
 }
 #viewer-root:not([data-phase="view"]) #home {
   display: none;
-}
-.live-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 8px;
-}
-.live-actions .main {
-  flex: 2;
-}
-.live-save {
-  flex: 1;
-  min-height: 56px;
-  padding: 0 20px;
-  border: 1px solid var(--edge);
-  border-radius: 999px;
-  font-weight: 700;
-}
-.live-save:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 #open [data-ref="body"] {
   display: grid;
@@ -105,11 +222,10 @@
 .ar-results {
   display: grid;
   gap: 8px;
+  margin-top: 8px;
+  pointer-events: auto;
   overflow-y: auto;
   max-height: 50dvh;
   text-align: left;
   font-size: 14px;
-}
-#live:has(.ar-results:not([hidden])) .live-line {
-  display: none;
 }

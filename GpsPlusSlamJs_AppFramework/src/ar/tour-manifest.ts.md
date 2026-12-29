@@ -151,6 +151,16 @@ TourLectern | TourReadingSign | TourPicture | TourModel` - a free block without 
   reader, never failed, at every minor** (it keys a draft only); the
   writer refuses one.
 
+## The saves that led to a file
+
+- `saves?: readonly string[]`: one id per save, oldest first. A save writes
+  the list of the file it started from and one new id, so a creator's draft
+  can ask whether a file came after a save of its own (the Tour Viewer
+  marks its draft's records with them).
+- **At most 2000, the newest**, by reader and writer. What is no id
+  (`TOUR_ID_PATTERN`) is left out, and no list reads as none: neither ever
+  fails the tour. No minor of its own.
+
 ## Tour details
 
 - `description?`, `cover?`, `contact?` (`TourDetails`, checked by

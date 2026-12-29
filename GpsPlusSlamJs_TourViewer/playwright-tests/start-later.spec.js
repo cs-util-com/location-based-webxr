@@ -83,7 +83,6 @@ test("saves the starter tour, opens it here, and Done leads to making the code @
   );
   await expect(page.getByTestId("make-code")).toBeVisible();
   await expect(page.locator("#replace-help")).toBeHidden();
-  await expect(page.locator("#upload-ask")).toBeHidden();
 
   await page.getByTestId("make-code-start").click();
   await expect(page.getByTestId("step-link")).toHaveAttribute("open", "");

@@ -27,6 +27,7 @@ import {
   documentCodes,
   hostedLevels,
   hostedLevelTexts,
+  levelsInFile,
   levelsNotHosted,
   levelsToWrite,
   selectTourDocument,
@@ -124,6 +125,9 @@ export interface CreatorCodes {
    *  the HOSTED zip does not hold yet, a Finish's among them (its zip
    *  reaches the world only with the upload). */
   notHosted(): LevelText[];
+  /** The text the newest file holds for each code (the last Finish's, else
+   *  the hosted one), by id. */
+  inFile(): ReadonlyMap<string, string>;
   /** A restored draft's codes, saved and taken as references; a code
    *  changed live in this page keeps its live text. */
   restoreLevels(levels: readonly LevelText[]): void;
@@ -271,6 +275,7 @@ export function wireCreatorCodes(deps: {
         .values(),
     toWrite: () => levelsToWrite(doc()),
     notHosted: () => levelsNotHosted(doc()),
+    inFile: () => levelsInFile(doc()),
     visitCodes: (visit) => {
       const measured = book().flatMap((c) =>
         c.measurement?.visit === visit && c.saved !== null

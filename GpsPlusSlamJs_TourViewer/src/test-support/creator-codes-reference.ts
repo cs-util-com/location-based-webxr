@@ -18,6 +18,7 @@
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import {
   afterFinish,
+  codesInFile,
   codesNotHosted,
   codesToWrite,
   liveText,
@@ -181,6 +182,7 @@ export function wireReferenceCodes(deps: {
     storedSightings: () => storedCodeSightings.values(),
     toWrite: () => codesToWrite(withHostedTexts()),
     notHosted: () => codesNotHosted(withHostedTexts()),
+    inFile: () => codesInFile(withHostedTexts()),
     visitCodes: (visit) => {
       const measured = [...book.values()].flatMap((c) =>
         c.measurement?.visit === visit && c.saved !== null

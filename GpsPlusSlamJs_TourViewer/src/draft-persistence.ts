@@ -22,7 +22,6 @@
 
 import {
   parseTourObject,
-  TOUR_OBJECT_RECORD_FORMAT,
   tourObjectRecord,
   type TourObject,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
@@ -31,13 +30,7 @@ import { tourMediaTypeOf } from "gps-plus-slam-app-framework/ar/tour-media";
 import { isWritableQrLevelId } from "gps-plus-slam-app-framework/ar/qr/qr-level-archive";
 import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 
-import {
-  mergeBases,
-  withBaseKey,
-  withoutOlderAway,
-  type AuthoringDraft,
-  type DraftBase,
-} from "./authoring-draft.js";
+import type { AuthoringDraft } from "./authoring-draft.js";
 import {
   parseVisitLogEntry,
   serializeVisitLogEntry,
@@ -108,7 +101,6 @@ const OBJECT_PREFIX = "object:";
 const PHOTO_PREFIX = "photo:";
 const DELETED_PREFIX = "deleted:";
 const VISIT_PREFIX = "visit:";
-const BASE_PREFIX = "base:";
 /** A file brought into the tour here (`BroughtFile`): its record, and its
  *  bytes. */
 const FILE_PREFIX = "file:";
@@ -120,7 +112,6 @@ const ENTRY_PREFIXES = [
   PHOTO_PREFIX,
   DELETED_PREFIX,
   VISIT_PREFIX,
-  BASE_PREFIX,
 ];
 
 /** The entry of a meta's `rejected` list that covers the file `key`: an
@@ -136,19 +127,13 @@ export function draftEntryOf(key: string): string | undefined {
 
 /** `draftEntryOf`, for a file that is a version of its entry by itself: a
  *  photo's or a brought file's bytes without their record (a write that
- *  failed half way) and a base are none. */
+ *  failed half way) are none. */
 export function draftRecordOf(key: string): string | undefined {
-  return [PHOTO_PREFIX, FILE_BYTES_PREFIX, BASE_PREFIX].some((prefix) =>
+  return [PHOTO_PREFIX, FILE_BYTES_PREFIX].some((prefix) =>
     key.startsWith(prefix),
   )
     ? undefined
     : draftEntryOf(key);
-}
-
-/** An object's base (M6 E2p): its known versions (`DraftBase`) as JSON.
- *  Its own file, so a draft from before E2p reads unchanged. */
-function baseKey(id: string): string {
-  return `${BASE_PREFIX}${id}`;
 }
 
 /** A placed object's file key. */
@@ -219,7 +204,6 @@ export async function removeDraftObject(
   await store.remove(photoKey(id));
   await store.remove(deletedKey(id));
   await store.remove(visitKey(id));
-  await store.remove(baseKey(id));
   await store.remove(fileKey(id));
   await store.remove(fileBytesKey(id));
 }
@@ -235,7 +219,7 @@ export async function removeDraftEntry(
   return removeDraftObject(store, id);
 }
 
-/** The files entry `id` may have, without its base, in the order
+/** The files entry `id` may have, in the order
  *  `copyDraftEntry` writes them. */
 function entryFiles(id: string): string[] {
   if (id === SETTINGS_REJECTED) return [SETTINGS_KEY];
@@ -276,18 +260,13 @@ async function removeAndCheck(
  * there until the copied one is: a read that fails, a full disk and a tab
  * closed at any point leave one of the two, whole.
  *   1. everything is read; what does not read leaves `to` alone;
- *   2. `to`'s own base goes: beside the copied record it could call that
- *      one replaced, and no base is never superseded. One that does not go
- *      leaves `to` alone too;
- *   3. the files are written, a photo's bytes before the record that needs
+ *   2. the files are written, a photo's bytes before the record that needs
  *      them (one id is one capture, so they fit `to`'s record too) and a
  *      tombstone before the record it outranks;
- *   4. what else `to` had for the entry goes. Not a photo's bytes under a
+ *   3. what else `to` had for the entry goes. Not a photo's bytes under a
  *      copied record: `from` may lack its own, and an unused file costs only
  *      its space. A file that does not go may outrank the copied one (a
- *      tombstone does), so the copy then has not landed;
- *   5. the copied base is written. One that does not land is as good as none,
- *      so it does not count.
+ *      tombstone does), so the copy then has not landed.
  */
 export async function copyDraftEntry(
   from: DraftFileStore,
@@ -305,7 +284,6 @@ export async function copyDraftEntry(
     if (data === undefined) return false;
     files.push([key, data]);
   }
-  if (!(await removeAndCheck(to, [baseKey(id)]))) return false;
   for (const [key, data] of files) {
     if (!(await to.put(key, data))) return false;
   }
@@ -313,57 +291,11 @@ export async function copyDraftEntry(
   if (copied.has(objectKey(id))) copied.add(photoKey(id));
   if (copied.has(fileKey(id))) copied.add(fileBytesKey(id));
   const others = entryFiles(id).filter((key) => !copied.has(key));
-  const alone = await removeAndCheck(to, others);
-  if (listed.includes(baseKey(id))) {
-    const base = await from.getText(baseKey(id)).catch(() => undefined);
-    if (base !== undefined) await to.put(baseKey(id), base);
-  }
-  return alone;
-}
-
-/** Remove `id`'s base alone; whether it is gone. For a record nobody has a
- *  base for: an older one beside it could call it replaced, and a record
- *  without one is never superseded. */
-export function removeDraftBase(
-  store: DraftFileStore,
-  id: string,
-): Promise<boolean> {
-  return removeAndCheck(store, [baseKey(id)]);
+  return removeAndCheck(to, others);
 }
 
 /**
- * Record a placement or an edit, and - when `seen` is given - that this
- * device saw that version of the object hosted: the tour as the
- * page opened it. `known`: every other version the page knows of (what it
- * built, what an earlier visit noted). They are added too, since a note of
- * one that failed took the base away, and a base without it calls this edit
- * replaced. The result is the record's write: a base that did not
- * land is removed, and a record without one is never called replaced. One that
- * does not go either makes it false: an older base beside the new record
- * calls it replaced, and the next open leaves the edit out. Both writes
- * run at once; callers queue an id's writes, so the base's read and write
- * are not raced.
- */
-export async function writeDraftEdit(
-  store: DraftFileStore,
-  object: TourObject,
-  blob: Blob | undefined,
-  seen: string | undefined,
-  known?: DraftBase,
-): Promise<boolean> {
-  const versions =
-    seen === undefined ? known : withBaseKey(known, "seen", seen);
-  const [wrote, based] = await Promise.all([
-    writeDraftObject(store, object, blob),
-    versions === undefined
-      ? Promise.resolve(true)
-      : addDraftBaseKeys(store, object.id, versions),
-  ]);
-  return wrote && (based || removeDraftBase(store, object.id));
-}
-
-/**
- * A LIVE record of `object` (`writeDraftEdit`), then - once it landed - its
+ * A LIVE record of `object` (`writeDraftObject`), then - once it landed - its
  * id's tombstone removed. The object exists on the page, so a tombstone an
  * older draft left for the id is stale, and `readDraft` lets a tombstone
  * outrank a record: the next read would offer to delete what was just
@@ -376,112 +308,11 @@ export async function writeDraftEdit(
 export async function writeDraftLiveRecord(
   store: DraftFileStore,
   object: TourObject,
-  blob: Blob | undefined,
-  seen: string | undefined,
-  known?: DraftBase,
+  blob?: Blob,
 ): Promise<boolean> {
-  const wrote = await writeDraftEdit(store, object, blob, seen, known);
+  const wrote = await writeDraftObject(store, object, blob);
   if (wrote) await removeDraftDeletion(store, object.id);
   return wrote;
-}
-
-/** Parse a stored base; `undefined` for anything else, which then
- *  behaves as no base (never superseded - the safe direction). */
-export function parseDraftBase(
-  text: string | undefined,
-): DraftBase | undefined {
-  if (text === undefined || text === "") return undefined;
-  try {
-    const value: unknown = JSON.parse(text);
-    if (value === null || typeof value !== "object") return undefined;
-    const { seen, written } = value as Record<string, unknown>;
-    const strings = (v: unknown): v is string[] =>
-      Array.isArray(v) && v.every((k) => typeof k === "string");
-    if (!strings(seen) || !strings(written)) return undefined;
-    return seen.length + written.length === 0 ? undefined : { seen, written };
-  } catch {
-    return undefined;
-  }
-}
-
-/** Write an object's whole base (M6 E2c): the desktop editor's draft
- *  moving a record to a new namespace with the versions it knows. */
-export async function writeDraftBase(
-  store: DraftFileStore,
-  id: string,
-  base: DraftBase,
-): Promise<boolean> {
-  return store.put(baseKey(id), JSON.stringify(base));
-}
-
-/** Add one key to an object's base, as `addDraftBaseKeys`. */
-export function addDraftBaseKey(
-  store: DraftFileStore,
-  id: string,
-  list: keyof DraftBase,
-  key: string,
-): Promise<boolean> {
-  return addDraftBaseKeys(store, id, withBaseKey(undefined, list, key));
-}
-
-/** Note that this device wrote version `key` of `id` into a tour file;
- *  whether the record beside it is safe from it: the base has the version, or
- *  there is no base. An older one that stayed would call the record replaced
- *  once that file is the hosted one. */
-export async function noteDraftBuilt(
-  store: DraftFileStore,
-  id: string,
-  key: string,
-): Promise<boolean> {
-  return (
-    (await addDraftBaseKey(store, id, "written", key)) ||
-    removeDraftBase(store, id)
-  );
-}
-
-/** Note that version `key` of `id` was seen hosted, in a file that may be
- *  newer than this device's own one without the object (`withoutOlderAway`);
- *  written as `addDraftBaseKey` writes. */
-export function noteDraftHosted(
-  store: DraftFileStore,
-  id: string,
-  key: string,
-  newer = false,
-): Promise<boolean> {
-  return changeDraftBase(store, id, (base) =>
-    withBaseKey(base && withoutOlderAway(base, key, newer), "seen", key),
-  );
-}
-
-/** Add `keys` to an object's base (`changeDraftBase`). */
-function addDraftBaseKeys(
-  store: DraftFileStore,
-  id: string,
-  keys: DraftBase,
-): Promise<boolean> {
-  return changeDraftBase(store, id, (base) => mergeBases(base, keys));
-}
-
-/** Change an object's base, read and written in place, in one write; an
- *  unchanged one writes nothing, and a base that cannot be read or written is
- *  removed. */
-async function changeDraftBase(
-  store: DraftFileStore,
-  id: string,
-  change: (base: DraftBase | undefined) => DraftBase | undefined,
-): Promise<boolean> {
-  try {
-    const before = parseDraftBase(await store.getText(baseKey(id)));
-    const after = change(before);
-    if (after === before) return true;
-    if (await store.put(baseKey(id), JSON.stringify(after))) return true;
-  } catch {
-    // Its other keys are unknown: gone with it, below.
-  }
-  // An older base left beside a newer record could call this device's own
-  // work "replaced"; no base is never superseded.
-  await store.remove(baseKey(id));
-  return false;
 }
 
 /**
@@ -607,8 +438,7 @@ export async function readSettingsText(
 }
 
 /** Validate one object by the manifest's own rules. Returns null for
- *  anything the finish would later refuse - a truncated file, a record
- *  written by an older version of this app. */
+ *  anything the finish would later refuse. */
 export function parseDraftObject(text: string): TourObject | null {
   try {
     return parseTourObject(JSON.parse(text));
@@ -617,116 +447,12 @@ export function parseDraftObject(text: string): TourObject | null {
   }
 }
 
-/**
- * Whether the draft in `store` was PROVED to be written by an older version
- * of this app - the only draft the refusal of an older-format tour may
- * delete. A refused older copy and the current copy of the same tour carry
- * the same tour id, so they share a draft key, and the draft under it may
- * be the current copy's unsaved work.
- *
- * A meta this version wrote carries `format` (`writeDraftMeta`): such a
- * draft is this version's, whatever its object records - work on a draft
- * that placed no new object (a restore, a measured code, a deletion)
- * leaves only the older version's records in it. Those writes do not all
- * write the meta themselves (a deletion writes a tombstone only), so the
- * phone's draft stamps it once per open (`creator-draft.ts` `present`),
- * before any such work can reach the draft. Without that stamp the
- * proof is the object records: each one this version writes carries
- * `format` (`TOUR_OBJECT_RECORD_FORMAT`, `tourObjectRecord`); the field
- * came with format 4.0, so an older version's record carries none. Proved
- * older: no stamped meta, at least one object record, and every one reads
- * as a JSON object whose `format` is absent or lower. Anything else is NOT
- * decidable and reads false - a record of this format or a newer one, a
- * draft with no object records (a meta, visits or deletions alone), a
- * record that does not read (truncated, or unreadable). Such a draft is
- * never deleted by a refusal; it stays until its own tour opens.
- */
-export async function isOlderVersionDraft(
-  store: DraftFileStore,
-): Promise<boolean> {
-  if (!isOlderFormat(parsedFormat(await store.getText(META_KEY)))) {
-    return false;
-  }
-  const records = (await store.keys()).filter((key) =>
-    key.startsWith(OBJECT_PREFIX),
-  );
-  if (records.length === 0) return false;
-  for (const key of records) {
-    const format = parsedFormat(await store.getText(key));
-    if (format === UNREADABLE || !isOlderFormat(format)) return false;
-  }
-  return true;
-}
-
-/**
- * Empty a draft whose meta an older format wrote, as its tour opens; whether
- * it did. No reader for an older format exists, and a refusal reaches
- * neither the sample's draft (its rebuilt file is never refused) nor one
- * holding only frames (`isOlderVersionDraft` proves neither), so such a
- * draft would restore half a tour: its object records read, its frames do
- * not. Unlike a refusal the meta alone decides: the open is of a file this
- * version reads, so the draft's work cannot be restored into it. Only a
- * stamped format decides: an unstamped meta names no format, and its frames
- * are dropped on read as any older frame is. No meta, or one that does not
- * read, keeps the draft (`readDraft` reads nothing without a meta). A store
- * that fails keeps it too.
- */
-export async function discardOlderFormatDraft(
-  store: DraftFileStore,
-): Promise<boolean> {
-  try {
-    const format = parsedFormat(await store.getText(META_KEY));
-    if (typeof format !== "number" || format >= TOUR_OBJECT_RECORD_FORMAT) {
-      return false;
-    }
-    await store.clear(META_KEY);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** A file that does not read as a JSON object (`parsedFormat`). */
-const UNREADABLE = Symbol("unreadable");
-
-/** The `format` field of a stored JSON object; `UNREADABLE` for a file
- *  that is missing or is no JSON object. */
-function parsedFormat(text: string | undefined): unknown {
-  if (text === undefined) return UNREADABLE;
-  try {
-    const value: unknown = JSON.parse(text);
-    if (typeof value !== "object" || value === null || Array.isArray(value)) {
-      return UNREADABLE;
-    }
-    return (value as Record<string, unknown>)["format"];
-  } catch {
-    return UNREADABLE;
-  }
-}
-
-/** Whether a `format` field (or a file that does not read) says an older
- *  version wrote it: absent, unreadable, or a number below this one's. */
-function isOlderFormat(format: unknown): boolean {
-  return (
-    format === undefined ||
-    format === UNREADABLE ||
-    (typeof format === "number" && format < TOUR_OBJECT_RECORD_FORMAT)
-  );
-}
-
-/**
- * Record the tour, the printed size and the rejections, stamped with this
- * version's format (`isOlderVersionDraft`: a draft this version wrote the
- * meta of is never an older version's).
- */
+/** Record the tour, the printed size and the rejections. */
 export async function writeDraftMeta(
   store: DraftFileStore,
   meta: DraftMeta,
 ): Promise<boolean> {
-  return store.put(
-    META_KEY,
-    JSON.stringify({ ...meta, format: TOUR_OBJECT_RECORD_FORMAT }),
-  );
+  return store.put(META_KEY, JSON.stringify(meta));
 }
 
 /** Record the draft's codes, whole. */
@@ -740,8 +466,7 @@ export async function writeDraftCodes(
 /**
  * The codes in the codes file's value: each field checked on its own, so a
  * level that does not read costs the measurement and an entry of `levels`
- * that does not read costs itself. A value without `levels` keeps its one
- * `level` as the list.
+ * that does not read costs itself.
  */
 function codesOf(value: unknown): DraftCodes {
   if (typeof value !== "object" || value === null) return NO_CODES;
@@ -751,16 +476,12 @@ function codesOf(value: unknown): DraftCodes {
     ? (record["levels"] as unknown[]).filter(
         (l): l is DraftLevel => l !== null && isLevel(l),
       )
-    : level === null
-      ? []
-      : [level];
+    : [];
   return { level, levels };
 }
 
 /**
- * Read the draft's codes: the codes file only. The code fields an older
- * meta carried are not read (debug-captures plan M3b, D5: no old drafts
- * to carry over). None when the file is missing or does not read, or
+ * Read the draft's codes. None when the file is missing or does not read, or
  * the meta rejects it (`CODES_REJECTED`; asked last, as in
  * `readSettingsText`).
  */
@@ -860,9 +581,9 @@ async function readFiles(
   keys: readonly string[],
   rejected: ReadonlySet<string>,
   failed: (id: string) => () => undefined,
-): Promise<{ files: BroughtFile[]; unread: number }> {
+  unusable: Set<string>,
+): Promise<BroughtFile[]> {
   const files: BroughtFile[] = [];
-  let unread = 0;
   for (const key of keys) {
     if (!key.startsWith(FILE_PREFIX)) continue;
     const id = key.slice(FILE_PREFIX.length);
@@ -873,13 +594,12 @@ async function readFiles(
     const stored = await store.getBlob(fileBytesKey(id)).catch(didNotRead);
     const bytes = await stored?.arrayBuffer().catch(didNotRead);
     if (record === null || stored === undefined || bytes === undefined) {
-      unread += 1;
+      unusable.add(id);
       continue;
     }
     files.push({ ...record, blob: new Blob([bytes], { type: stored.type }) });
   }
-  files.sort((a, b) => a.asset.id.localeCompare(b.asset.id));
-  return { files, unread };
+  return files.sort((a, b) => a.asset.id.localeCompare(b.asset.id));
 }
 
 /** Record one AR visit's log (one file per visit; a visit settled again
@@ -902,8 +622,8 @@ export interface StoredDraft {
    * Two jobs in one list, both of which need exactly this set:
    * - **the prune** - it is what the next meta write stores, so an id
    *   whose files are gone drops out and the list stays bounded;
-   * - **the sweep** - those are deletes that did not finish, and since
-   *   `clear` lost its last caller nothing else would ever reclaim them.
+   * - **the sweep** - those are deletes that did not finish, which nothing
+   *   else would ever reclaim.
    */
   rejectedIds: readonly string[];
   /**
@@ -916,25 +636,15 @@ export interface StoredDraft {
   /**
    * The AR visits' logs (M3b), oldest first: what the summary after Finish
    * needs from visits of an earlier page load. Not part of `draft`: a visit
-   * is never written into the zip - but it is offered with the draft and
-   * keeps it from counting as spent (`draftIsSpent`),
-   * so only a discard drops it. A visit id the meta
+   * is never written into the zip - but it is offered with the draft, and
+   * only a discard drops it. A visit id the meta
    * rejects is skipped like an object's, and its file is among
-   * `storedIds`, so a discard or a spent draft sweeps it with the rest.
+   * `storedIds`, so a discard sweeps it with the rest.
    */
   visits: readonly VisitLogEntry[];
   /**
    * EVERY object id this read saw on disk, including the ones it refused
    * and the ones the meta rejects.
-   *
-   * `draft.objects` is what could be PARSED: a record written by an older
-   * version, or a photo record whose bytes are missing, is skipped - and
-   * both leave their files behind. `clear` used to sweep those, and with
-   * its last caller gone nothing reclaims them, so they would survive for
-   * the life of the origin in a namespace keyed by tour url. The
-   * half-written photo is not hypothetical: `writeDraftObject` returns
-   * false when the photo write hits a quota wall, and the record it
-   * already wrote stays.
    *
    * Captured at READ time, exactly like `draft.objects`, so nothing this
    * session writes afterwards can be in the list.
@@ -943,15 +653,16 @@ export interface StoredDraft {
   /** The files brought in here, with their bytes. */
   files: readonly BroughtFile[];
   /**
-   * How many photo records (`photoBytesRequired`, the phone's rule) and
-   * brought files the read dropped because their bytes did not read: part of
-   * the draft that did not read, which the caller tells the creator.
+   * The ids of what is there and cannot be offered: a record that does not
+   * parse, a photo record without its bytes (`photoBytesRequired`, the
+   * phone's rule), a brought file without its record or bytes. The caller
+   * tells the creator, and an open leaves their files alone.
    */
-  bytesUnread: number;
+  unusable: readonly string[];
   /**
    * The entries (`draftEntryOf`) with a file the store failed to read (none
    * for one that is missing or does not parse): each costs itself, but it
-   * may hold work, so the draft is not known to be spent and what is named
+   * may hold work, so what is named
    * here must not be written over as if it had been offered.
    */
   unread: readonly string[];
@@ -1007,7 +718,7 @@ export async function readDraft(
   const rejected = new Set(rejectedIdsOf(meta.rejected));
   const objects: TourObject[] = [];
   const photos = new Map<string, Blob>();
-  let photosUnread = 0;
+  const unusable = new Set<string>();
   // One snapshot, every prefix: a photo file whose record never landed has
   // no `object:` key at all, so listing only those would miss it.
   const entries = new Set(keys.flatMap((key) => draftEntryOf(key) ?? []));
@@ -1035,7 +746,10 @@ export async function readDraft(
     const object = parseDraftObject(text);
     // A corrupt record costs itself and nothing else - the reason each one
     // has its own file.
-    if (object === null) continue;
+    if (object === null) {
+      unusable.add(key.slice(OBJECT_PREFIX.length));
+      continue;
+    }
     objects.push(object);
     // A captured photo's bytes are its picture's own file; a picture
     // naming an asset of the tour has none here.
@@ -1058,7 +772,7 @@ export async function readDraft(
     if (blob === undefined && options.photoBytesRequired === false) continue;
     if (blob === undefined) {
       objects.pop();
-      photosUnread += 1;
+      unusable.add(object.id);
       continue;
     }
     photos.set(object.id, blob);
@@ -1070,20 +784,8 @@ export async function readDraft(
       (a.createdAtIso ?? "").localeCompare(b.createdAtIso ?? "") ||
       a.id.localeCompare(b.id),
   );
-  // The bases (M6 E2p), unless rejected; none at all in an older draft.
-  const bases = new Map<string, DraftBase>();
-  for (const key of keys) {
-    if (!key.startsWith(BASE_PREFIX)) continue;
-    const id = key.slice(BASE_PREFIX.length);
-    if (rejected.has(id)) continue;
-    // One that cannot be read is no base: never superseded.
-    const base = parseDraftBase(
-      await store.getText(key).catch(() => undefined),
-    );
-    if (base !== undefined) bases.set(id, base);
-  }
   const visits = await readVisits(store, keys, rejected, failed);
-  const brought = await readFiles(store, keys, rejected, failed);
+  const files = await readFiles(store, keys, rejected, failed, unusable);
   return {
     draft: {
       tourUrl: meta.tourUrl,
@@ -1092,7 +794,6 @@ export async function readDraft(
       levels: codes.levels,
       objects,
       deleted: deleted.sort(),
-      ...(bases.size === 0 ? {} : { bases }),
     },
     photos,
     rejectedIds: [...rejected].filter((id) => entries.has(id)),
@@ -1101,8 +802,8 @@ export async function readDraft(
     storedIds: [...entries].filter(
       (id) => id !== SETTINGS_REJECTED && id !== CODES_REJECTED,
     ),
-    files: brought.files,
-    bytesUnread: photosUnread + brought.unread,
+    files,
+    unusable: [...unusable],
     unread: [...unread],
   };
 }

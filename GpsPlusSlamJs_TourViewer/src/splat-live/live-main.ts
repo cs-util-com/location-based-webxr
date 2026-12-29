@@ -55,6 +55,7 @@ import { mountLivePage } from "./live-page.js";
 import { deviceRefusal } from "./live-refusals.js";
 import { createLiveRun, type LiveWorker } from "./live-run.js";
 import { liveActions, liveReducer } from "./live-slice.js";
+import { plannedSteps } from "./run-plan.js";
 import { exactPositions, liveSwitches, switchesText } from "./live-switches.js";
 import { createLiveView } from "./live-view.js";
 
@@ -94,7 +95,11 @@ if (root !== null) {
     coarsePointer: window.matchMedia("(pointer: coarse)").matches,
   });
   const profile = runProfile(choice, handheld);
-  const settings = profile.settings.first;
+  const steps = plannedSteps(search, choice.phone?.steps);
+  const settings = {
+    ...profile.settings.first,
+    ...{ minIterations: steps, maxIterations: steps },
+  };
   const exact = exactPositions(search);
 
   const store = configureStore({
@@ -132,7 +137,7 @@ if (root !== null) {
   );
   log.fact(switchesText(switches, exact));
   log.fact(
-    `limits: ${String(settings.minIterations)} steps in the first round, ${String(settings.maxSplats ?? "the library's")} splats, ${String(settings.targetMemoryBytes / 1e6)} MB of photos, ${String(settings.maxFrames)} photos, ${String(settings.windowM)} m`,
+    `limits: ${String(steps)} steps planned, ${String(settings.maxSplats ?? "the library's")} splats, ${String(settings.targetMemoryBytes / 1e6)} MB of photos, ${String(settings.maxFrames)} photos, ${String(settings.windowM)} m`,
   );
   log.fact(
     windowLine(readBrowserDevice(null, null), {
@@ -169,7 +174,9 @@ if (root !== null) {
       name = file.name;
       void run.open(file);
     },
-    onContinue: () => run.continueRun(),
+    onPause: () => run.pause(),
+    onContinue: () => run.goOn(),
+    onEnough: () => run.goodEnough(),
     onAr: () => {
       if (requestAr) void run.startAr(requestAr);
     },
@@ -262,12 +269,12 @@ if (root !== null) {
     now: () => performance.now(),
   });
 
-  // The screen stays on while it works: a dark phone stops the training.
+  // The screen stays on until it is over: a dark phone stops the training, and
+  // may drop the page with a paused run.
   let guard: RunGuard | null = null;
   const watch = (): void => {
     const { phase } = live.getState();
-    const works =
-      phase === "reading" || phase === "preparing" || phase === "training";
+    const works = phase !== "start" && phase !== "ended" && phase !== "failed";
     if (works && guard === null) {
       guard = guardRun({
         doc: document,

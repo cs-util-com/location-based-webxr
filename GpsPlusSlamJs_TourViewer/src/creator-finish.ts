@@ -86,9 +86,9 @@ export function wireCreatorFinish(deps: {
     | "showSummary"
     | "unsettle"
   >;
-  handoff: Pick<CreatorHandoff, "save" | "offer" | "finishStarted">;
+  handoff: Pick<CreatorHandoff, "save" | "offer">;
   previews: Pick<CreatorPreviews, "keepFinishedPhoto" | "sync">;
-  draft: Pick<CreatorDraft, "saveMeta" | "finished">;
+  draft: Pick<CreatorDraft, "saveMeta">;
   /** The Done step's "Save the debug data" (`creator-debug-save.ts`): told
    *  of each Finish's file and the bytes it read. */
   debugSave?: Pick<CreatorDebugSave, "finished">;
@@ -268,9 +268,6 @@ export function wireCreatorFinish(deps: {
     // A tap now would save the previous Finish's zip just before this one
     // saves the new one under the same name (F4 milestone review #5).
     dom.downloadButton.disabled = true;
-    // A question about the previous Finish's file is put away: its yes must
-    // not be read as this Finish's (F19 review #2).
-    deps.handoff.finishStarted();
     // The AR button reads the finish ("Saving…"): a finish started from the
     // panel's retry left it saying "Close AR" (M3 review #3).
     deps.renderArEntry?.();
@@ -334,7 +331,6 @@ export function wireCreatorFinish(deps: {
         // for the next Finish; the shared rule is the
         // document's (`saved`, `pendingAfterRebuild`).
         const before = tour.entries();
-        const deletedBefore = tour.deleted();
         dispatchThunk(ctx.store, saves.land(finished, snap));
         tour.saveLanded(written);
         madeZip = saves.newest();
@@ -384,17 +380,6 @@ export function wireCreatorFinish(deps: {
             deps.previews.keepFinishedPhoto(p.object.id, p.blob);
           }
         }
-        // Their versions in this file are this device's own: a creator who
-        // uploads it from this tab must not see a later edit called "replaced
-        // by a newer one" - nor one made while the file was built, which is
-        // still an entry here. A deletion too: an undo brings the object back
-        // to a file that lacks it. (The deletions' tombstones stay in the
-        // draft until the hosted zip lacks them too - the same proof the
-        // objects wait for.)
-        deps.draft.finished(
-          [...before.map((p) => p.object.id), ...deletedBefore],
-          written,
-        );
         deps.previews.sync();
         deps.codes.finished(levels);
         // The result screen said them; the next Finish reports its own.
@@ -407,10 +392,9 @@ export function wireCreatorFinish(deps: {
             atMs: Date.now(),
           }),
         );
-        // NOT cleared here, and not on the download tap either: the zip is
-        // only in the creator's hands, not yet in the file the world sees.
-        // It is cleared when a re-opened tour turns out to carry these ids
-        // (see presentDraftForTour) - the one signal that is proof.
+        // Nothing is marked as saved in the draft here: the zip is built, and
+        // the creator does not have it yet. Its hand-over marks it
+        // (`onDelivered`).
         void deps.draft.saveMeta();
         // The session ends so the creator lands on the page, where the
         // result and the save are - unless it already ended and another one

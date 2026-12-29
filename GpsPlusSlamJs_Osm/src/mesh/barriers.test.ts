@@ -281,6 +281,8 @@ describe("resolveBarrier", () => {
       [{ barrier: "hedge" }, 2, 0.8],
       [{ barrier: "wall" }, 2, 0.4],
       [{ barrier: "city_wall" }, 6, 1.2],
+      [{ barrier: "wall", wall: "castle_wall" }, 6, 1.2],
+      [{ barrier: "wall", wall: "brick" }, 2, 0.4],
       [{ historic: "citywalls" }, 6, 1.2],
       [{ barrier: "retaining_wall" }, 1, 0.4],
       [{ barrier: "fence" }, 1.2, 0.12],

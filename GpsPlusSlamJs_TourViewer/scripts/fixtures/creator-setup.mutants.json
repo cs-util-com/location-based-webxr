@@ -6,6 +6,7 @@
     "src/creator-draft-claims.property.test.ts",
     "src/creator-draft-claims.test.ts",
     "src/creator-draft-follow.test.ts",
+    "src/draft-saves.test.ts",
     "src/fused-pose-wiring.test.ts",
     "src/ar-entry.test.ts",
     "src/creator-previews.test.ts",
@@ -144,11 +145,11 @@
       "to": "        false &&\n"
     },
     {
-      "name": "draft with an unread file counts as spent",
+      "name": "a save marks settings that its file shows only in part",
       "region": "draft",
       "file": "src/creator-draft.ts",
-      "from": "        if (open.unread.size > 0) return false;\n",
-      "to": ""
+      "from": "    if (record === undefined || !whole) return carried;\n",
+      "to": "    if (record === undefined) return carried;\n"
     },
     {
       "name": "move does not wait for the open's own work",

@@ -20,27 +20,32 @@ import { toHundredth } from "../splat-trainer/splat-math.js";
 import type { WindowMetrics } from "../splat-trainer/trainer-adapter.js";
 import type { TrainerSettings } from "../splat-trainer/trainer-defaults.js";
 import type { StretchSummary } from "../splat-trainer/window-plan.js";
-import type { RoundResult } from "./live-trainer.js";
+import type { RunResult } from "./live-trainer.js";
 
 export interface LivePackage {
   readonly census: SplatInputs["census"];
   readonly line: WalkedLine;
   readonly stretch: StretchSummary;
-  readonly kept: RoundResult;
+  /** Null where the run stopped before its splat was scored. */
+  readonly result: RunResult | null;
   readonly positions: NonNullable<WindowMetrics["positions"]>;
   readonly settings: Pick<TrainerSettings, "goodHeldOutDb" | "weakHeldOutDb">;
 }
 
+const NO_SCORE = { heldOutDb: null, atCameraDb: null };
+
 function liveManifest(p: LivePackage): PackageManifest {
-  const { heldOutDb, atCameraDb, photosUsed, round } = p.kept;
-  const { verdict, reasons } = judgeGpuRun(
-    {
-      outcome: "finished",
-      metrics: { heldOutDb, atCameraDb, photosUsed },
-      ...{ trainingS: 0, ply: null },
-    },
-    p.settings,
-  );
+  const { heldOutDb, atCameraDb } = p.result ?? NO_SCORE;
+  const { verdict, reasons } =
+    p.result === null
+      ? { verdict: null, reasons: ["training stopped before it was checked"] }
+      : judgeGpuRun(
+          {
+            ...{ outcome: "finished", metrics: p.result },
+            ...{ trainingS: 0, ply: null },
+          },
+          p.settings,
+        );
   const number = p.stretch.index + 1;
   return {
     ...{ format: PACKAGE_FORMAT, version: PACKAGE_VERSION, trainer: "gpu" },
@@ -59,7 +64,6 @@ function liveManifest(p: LivePackage): PackageManifest {
         reasons,
         ...{ atCameraDb, heldOutDb },
         splat: stretchPath(number),
-        version: round === 1 ? "first" : "sharper",
         positions: p.positions,
       },
     ],
