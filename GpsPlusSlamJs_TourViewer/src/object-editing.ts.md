@@ -150,7 +150,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   without one, though the Finish still writes it.
 - **One flow writes every pose edit in AR** (`editPoseOf`, `writeEdit`,
   `undoEdit`): the list's "Move to the ring" is one caller, whose target
-  is the ring. The sentences are the kind's (`pose-edit-words.ts`).
+  is the ring. The ring lies on the ground, so an item that stands in the
+  ground (`groundM`) comes to stand as deep under it. The sentences are the kind's (`pose-edit-words.ts`).
 - **A finger's edit is refused, not held, while the draft question is
   open.** It was made against what is drawn now, and the question is out of
   sight in AR. The ring's Move waits for it, as before.

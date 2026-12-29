@@ -10,6 +10,13 @@ import { groundDistanceM, type ArView } from "./ar-view.js";
 
 const metres = (m: number): string => `${m.toFixed(m < 10 ? 2 : 1)} m`;
 
+/** A height over the ground, or how deep in it. */
+function height(liftM: number): string {
+  const cm = Math.round(-liftM * 100);
+  if (cm <= 0) return metres(Math.max(0, liftM));
+  return `${cm < 100 ? `${cm} cm` : metres(-liftM)} in the ground`;
+}
+
 /** The value that changes, in words as short as they get. */
 export function valueText(
   kind: ArEditKind,
@@ -23,7 +30,7 @@ export function valueText(
     case "size":
       return metres(now.sizeM);
     case "lift":
-      return metres(now.liftM);
+      return height(now.liftM);
     case "turn": {
       const by = now.headingDeg - from.headingDeg;
       return `${Math.round(by - 360 * Math.round(by / 360))}°`;
@@ -53,7 +60,10 @@ export const GESTURE_HINTS: readonly (readonly [ArEditKind, string])[] = [
   ["move", "Drag with one finger to move it."],
   ["turn", "Twist two fingers to turn it."],
   ["size", "Pinch to change its size."],
-  ["lift", "Slide two fingers up or down to change its height."],
+  [
+    "lift",
+    "Slide two fingers up or down to change its height, also into the ground.",
+  ],
 ];
 
 /** The hint for the first gesture this item has and nobody used yet; ""

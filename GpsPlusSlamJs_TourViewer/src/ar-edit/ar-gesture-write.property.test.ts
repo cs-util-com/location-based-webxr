@@ -36,7 +36,10 @@ import type { ArGestureWriteHost } from "../ar-gesture-host.js";
 import { throughAlignment } from "../visit-anchoring.js";
 import type { VisitPlacement } from "../visit-settle.js";
 import { editedPose, type ArEdit, type ArItemPose } from "./ar-gesture.js";
-import { createArGestureWriter } from "./ar-gesture-write.js";
+import {
+  createArGestureWriter,
+  type GestureGround,
+} from "./ar-gesture-write.js";
 import { arItemOf, overGround } from "./ar-item.js";
 
 /** A tour of one item, written by the rules the page writes by. `plain`:
@@ -85,8 +88,8 @@ function page(r: Room, b: Before, plain = false) {
     },
   });
   return {
-    write: (edit: ArEdit, groundY: number) => write("it", edit, groundY),
-    pose: (groundY: number) => overGround(item()!, groundY),
+    write: (edit: ArEdit, on: GestureGround) => write("it", edit, on),
+    pose: (on: GestureGround) => overGround(item()!, on),
     item,
     writes: () => writes,
     now: () => ({ object, placement }),
@@ -102,9 +105,18 @@ const EDIT = fc.record({
   x: signed(30),
   z: signed(30),
   headingDeg: fc.double({ min: 0, max: 359.99, noNaN: true }),
-  liftM: fc.double({ min: 0, max: 8, noNaN: true }),
+  liftM: fc.double({ min: -3, max: 8, noNaN: true }),
   share: fc.double({ min: 0, max: 1, noNaN: true }),
 });
+/** A ground, and how the drawing stands at its item's pose. */
+const GROUND: fc.Arbitrary<Required<Omit<GestureGround, "risesM">>> = fc.record(
+  {
+    groundY: signed(2),
+    edgeM: fc.constantFrom(0, -0.4, 0.1),
+    scale: fc.constantFrom(1, 2.5),
+  },
+);
+const FLOOR = { groundY: 0, edgeM: 0 };
 function editFrom(
   e: typeof EDIT extends fc.Arbitrary<infer T> ? T : never,
   bounds: { min: number; max: number },
@@ -145,20 +157,20 @@ describe("a gesture's edit, written and read back", () => {
         room,
         HELD,
         EDIT,
-        signed(2),
+        GROUND,
         fc.boolean(),
-        (r, b, e, groundY, plain) => {
+        (r, b, e, on, plain) => {
           const p = page(r, b, plain);
           const item = p.item()!;
-          const start = p.pose(groundY);
+          const start = p.pose(on);
           const edit = editFrom(e, item.sizeBounds);
           const need = CAN[edit.kind];
-          const wrote = p.write(edit, groundY);
+          const wrote = p.write(edit, on);
           const can = need === null || item[need];
           expect(can || (wrote === "unchanged" && p.writes() === 0)).toBe(true);
           fc.pre(can && wrote !== "unchanged");
           expect(wrote).toBe("written");
-          const now = p.pose(groundY);
+          const now = p.pose(on);
           const wanted = editedPose(start, edit);
           const byCompass = b.placed !== "room" && b.placed !== "turned";
           const throughAnother = b.placed === "geo" || (plain && r.corrected);
@@ -187,13 +199,40 @@ describe("a gesture's edit, written and read back", () => {
     );
   });
 
+  // Why: the visitor has no scanned mesh. What the record says of the ground is
+  // all there is to cut the item by, and it must be the ground the creator saw.
+  it("tells the ground of an item that is pushed into it, and none else, through the visit's end", () => {
+    fc.assert(
+      fc.property(room, room, HELD, EDIT, GROUND, (r, end, b, e, on) => {
+        const p = page(r, b);
+        const down = p.write({ kind: "lift", liftM: e.liftM }, on);
+        fc.pre(down === "written");
+        const { groundM, foot } = p.item()!;
+        expect(groundM === null).toBe(e.liftM >= 0);
+        if (groundM === null) return;
+        expect(foot.y + groundM * on.scale).toBeCloseTo(on.groundY, 3);
+        // A move or a turn takes the depth along, up a slope as well.
+        const { x, z } = p.pose(on);
+        p.write({ kind: "move", x: x + 2, z }, { ...on, risesM: 0.4 });
+        p.write({ kind: "turn", headingDeg: e.headingDeg }, on);
+        const moved = p.item()!;
+        expect(moved.groundM).toBe(groundM);
+        expect(moved.foot.y).toBeCloseTo(foot.y + 0.4, 3);
+        const { object, placement } = p.now();
+        const settled = settledAfter(end, object, placement!);
+        expect(settled.groundM).toBe(groundM);
+      }),
+      RUNS,
+    );
+  });
+
   it("is what the visit's end settles, through whatever alignment it ends with", () => {
     fc.assert(
       fc.property(room, room, HELD, EDIT, (r, end, b, e) => {
         const p = page(r, b);
         const edit = editFrom(e, p.item()!.sizeBounds);
-        fc.pre(p.write(edit, 0) === "written");
-        const left = p.pose(0);
+        fc.pre(p.write(edit, FLOOR) === "written");
+        const left = p.pose(FLOOR);
         const { object, placement } = p.now();
         // An item without a placement of this visit keeps its geo: the
         // settle has nothing of it to rebuild.
@@ -262,7 +301,7 @@ describe("a gesture's edit, written and read back", () => {
         },
         commands: { scene: () => outcome },
       });
-      expect(write("it", { kind: "size", sizeM: 2 }, 0)).toBe(outcome);
+      expect(write("it", { kind: "size", sizeM: 2 }, FLOOR)).toBe(outcome);
     },
   );
 
@@ -270,9 +309,9 @@ describe("a gesture's edit, written and read back", () => {
   // of the tour, a log entry and an Undo for it would hide the last real one.
   it("is nothing where it changes nothing, all the way round included", () => {
     fc.assert(
-      fc.property(room, HELD, signed(2), (r, b, groundY) => {
+      fc.property(room, HELD, GROUND, (r, b, on) => {
         const p = page(r, b);
-        const { x, z, liftM, headingDeg, sizeM } = p.pose(groundY);
+        const { x, z, liftM, headingDeg, sizeM } = p.pose(on);
         for (const edit of [
           { kind: "move", x, z },
           { kind: "turn", headingDeg },
@@ -280,7 +319,7 @@ describe("a gesture's edit, written and read back", () => {
           { kind: "lift", liftM },
           { kind: "size", sizeM },
         ] satisfies ArEdit[]) {
-          expect(p.write(edit, groundY)).toBe("unchanged");
+          expect(p.write(edit, on)).toBe("unchanged");
         }
         expect(p.writes()).toBe(0);
       }),

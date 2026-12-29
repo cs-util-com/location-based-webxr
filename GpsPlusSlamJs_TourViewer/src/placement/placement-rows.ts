@@ -103,6 +103,10 @@ export interface ViewPlacement {
   /** Its height is its own; false for a station, whose height is the
    *  ground's. */
   readonly lifts: boolean;
+  /** What shows lies or stands on the ground wherever the pose is (a sound's
+   *  circle, a hint's ring, a ground arrow, a cut-out video), so it is not
+   *  pushed into it. Absent: it can be. */
+  readonly onGround?: true;
   /** With a viewpoint, what shows stands where the viewpoint says and not
    *  at the pose: moving the pose shows nothing. Absent: the drawing
    *  follows its pose. */
@@ -120,6 +124,9 @@ const POSELESS: ViewPlacement = { posed: false, turns: false, lifts: false };
 const TURNING: ViewPlacement = { posed: true, turns: true, lifts: true };
 /** Stands at its pose; what shows of it faces the camera or the viewer. */
 const FACING: ViewPlacement = { posed: true, turns: false, lifts: true };
+
+/** Lies on the ground, facing whoever looks. */
+const ON_GROUND: ViewPlacement = { ...FACING, onGround: true };
 
 /** A placed model's dots: its largest side (the format's bounds). */
 const MODEL: ViewPlacement = {
@@ -175,9 +182,10 @@ export const BLOCK_PLACEMENT = {
   shortText: {
     pin: TURNING,
     sign: TURNING,
-    edgeHint: FACING,
+    edgeHint: ON_GROUND,
     ground: {
       ...TURNING,
+      onGround: true,
       bends: true,
       extent: {
         kind: "scale",
@@ -211,14 +219,14 @@ export const BLOCK_PLACEMENT = {
   // only where the visitor stands, typed in the inspector.
   video: {
     screen: VIDEO_WIDE,
-    cutout: VIDEO_WIDE,
+    cutout: { ...VIDEO_WIDE, onGround: true },
     porthole: VIDEO_WIDE,
     window: VIDEO_WIDE,
     standHere: VIDEO_WIDE,
     card: POSELESS,
   },
   // A sound's reach has no dots: it is set in the inspector.
-  audio: { spot: FACING, zone: FACING, card: POSELESS },
+  audio: { spot: ON_GROUND, zone: ON_GROUND, card: POSELESS },
   model: {
     placed: MODEL,
     ghost: MODEL,

@@ -531,6 +531,16 @@ describe("createEditorSession", () => {
         viewpoint: vp,
       }).kind,
     ).toBe("placed");
+    // Why: a height changed here leaves the ground where it is, or the
+    // visitor's page cuts the item in the air. Undone, the depth is back.
+    const sunk = { ...picture("c"), id: "sunk", groundM: 0.5 };
+    expect(editor.place(sunk).kind).toBe("placed");
+    const raised = { ...sunk.geo, alt: sunk.geo.alt + 0.2 };
+    expect(editor.pose("sunk", raised).kind).toBe("moved");
+    expect(picture("sunk").groundM).toBeCloseTo(0.3, 6);
+    expect(editor.undo().kind).toBe("undone");
+    expect(picture("sunk").groundM).toBe(0.5);
+    editor.undo();
     editor.editPictureViewpoint("c", vp);
     const put = { position: [4, 2, -3], rotation: [0, 0, 0, 1] } as const;
     const geo = itemGeoPose(

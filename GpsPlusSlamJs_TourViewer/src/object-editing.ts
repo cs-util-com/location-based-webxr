@@ -710,7 +710,10 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       );
       return;
     }
-    editPoseOf(found, { to: at }, "ring");
+    // The ring lies on the ground: an item that stands in it does so there.
+    const [north, up, east] = at.position;
+    const y = up - (found.object.groundM ?? 0);
+    editPoseOf(found, { to: { position: [north, y, east] } }, "ring");
   }
 
   /**

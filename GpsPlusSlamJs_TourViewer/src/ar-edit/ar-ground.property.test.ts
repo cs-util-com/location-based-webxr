@@ -21,7 +21,11 @@ import {
 import { describe, expect, it } from "vitest";
 
 import type { SurfaceAt } from "../ar-gesture-host.js";
-import { AR_GROUND, groundBelow } from "./ar-ground.js";
+import {
+  AR_GROUND,
+  groundAround,
+  groundBelow as groundUnderItem,
+} from "./ar-ground.js";
 import { phoneView, type PhoneStand } from "./ar-test-view.js";
 import { groundUnder, projectToScreen, type ArView } from "./ar-view.js";
 
@@ -68,6 +72,18 @@ function scanned(view: ArView, things: readonly Object3D[]) {
   };
   return { at, count };
 }
+
+/** The height alone; `last` was seen, not guessed. */
+const groundBelow = ({
+  last,
+  ...input
+}: Omit<Parameters<typeof groundUnderItem>[0], "last"> & {
+  readonly last: number | null;
+}): number =>
+  groundUnderItem({
+    ...input,
+    last: last === null ? null : { y: last, guessed: false },
+  }).y;
 
 const ground = (
   stand: PhoneStand,
@@ -453,5 +469,71 @@ describe("the search's own numbers", () => {
       }
     }
     expect(missed).toEqual([]);
+  });
+});
+
+// Why: an item whose pose is its middle stands on the floor with its lower edge.
+// Counted from the pose, it could be let down to its middle before the ground
+// held it.
+describe("the ground under an item that reaches below its pose", () => {
+  const STANDING = { eyeM: 1.6, pitchDeg: 25 };
+  const under = (
+    y: number,
+    things: readonly Object3D[],
+    last: { y: number; guessed: boolean } | null = null,
+  ) => {
+    const view = phoneView(STANDING);
+    return groundUnderItem({
+      ...{ view, foot: { x: 0, y, z: -3 }, edgeM: -0.4, last },
+      ...{ surfaceAt: scanned(view, things).at, maxLiftM: MAX_LIFT_M },
+    });
+  };
+
+  it("is its lower edge where that stands on the mesh or nothing shows any", () => {
+    const { y } = under(0.4 - 0.05, [floor()]);
+    expect(y).toBeCloseTo(-0.05, 9);
+    expect(under(0.4, [])).toEqual({ y: 0, guessed: false });
+  });
+
+  it("is the mesh where the item hangs over it, or is well in it", () => {
+    expect(under(1.2, [floor()]).y).toBeCloseTo(0, 2);
+    expect(under(0.1, [floor()]).y).toBeCloseTo(0, 2);
+  });
+
+  // Why: a plane made up for the finger is no ground to push an item into. The
+  // visitor would see it cut in the air.
+  it("is told as a guess where it is only a plane under the eye, and stays one", () => {
+    expect(under(1.5, [])).toEqual({ y: 1.6 - 0.9, guessed: true });
+    expect(under(1.5, [], { y: 0.7, guessed: true }).guessed).toBe(true);
+    expect(under(1.5, [], { y: 0.1, guessed: false }).guessed).toBe(false);
+    expect(under(1.5, [floor()]).guessed).toBe(false);
+  });
+});
+
+// Why: an item that stands in the ground goes along with it. Left at its height
+// it would be cut in the air down a slope and vanish up one.
+describe("the ground where an item is moved to that stands in it", () => {
+  const around = (y: number, things: readonly Object3D[], awayM = 3) => {
+    const view = phoneView({ eyeM: 1.6, pitchDeg: 25 });
+    return groundAround({
+      ...{ view, spot: { x: 0, y, z: -awayM }, maxLiftM: MAX_LIFT_M },
+      surfaceAt: scanned(view, things).at,
+    });
+  };
+
+  it("is found higher and lower than where it came from", () => {
+    fc.assert(
+      fc.property(between(-1.5, 1), between(1.8, 4), (y, awayM) => {
+        const found = around(y, [floor()], awayM);
+        expect(found).not.toBeNull();
+        expect(Math.abs(found!)).toBeLessThan(0.03);
+      }),
+    );
+  });
+
+  it("is a kerb's top, and none where the mesh ends or something hides it", () => {
+    expect(around(0, [floor(), box(0, -3, 2, 0.15, 1)])).toBeCloseTo(0.15, 2);
+    expect(around(0, [])).toBeNull();
+    expect(around(0, [floor(), box(0, -2, 2, 1.55, 0.3)])).toBeNull();
   });
 });
