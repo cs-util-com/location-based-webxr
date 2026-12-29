@@ -285,6 +285,10 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
   /** The item is shown where the tour has it, and cut there. */
   function putBack(): void {
     held.release();
+    cutAsStored();
+  }
+
+  function cutAsStored(): void {
     if (pushed !== null) {
       cutAtGround(pushed, hand?.item.groundM ?? null, "faint");
     }
@@ -309,7 +313,10 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     const stored = storedPose(now);
     const to = { ...pose, liftM: pose.liftM + higherM };
     held.show(root, stage.group, standsAt(now, stored), standsAt(now, to));
-    if (pose.liftM === stored.liftM) return;
+    if (pose.liftM === stored.liftM) {
+      cutAsStored();
+      return;
+    }
     const { edgeM, scale } = now.shape;
     pushed = itemIn(root);
     cutAtGround(

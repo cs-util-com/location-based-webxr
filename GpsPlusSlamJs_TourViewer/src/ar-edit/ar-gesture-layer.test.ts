@@ -696,6 +696,18 @@ describe("an item pushed into the ground", () => {
     expect(page.stands.get("free-model")!.at[1]).toBeCloseTo(0.7, 6);
   });
 
+  // Why: a finger that thinks better of it comes back to where it began. An
+  // item left cut there stands on the ground without its lower part.
+  it("is whole again when the finger comes back to where it began", () => {
+    const page = setUp();
+    const root = body(page, "free-model", 1, 0);
+    page.take("free-model");
+    push(page, CATCH + 80, false);
+    expect(cutOf(root)).toBeGreaterThan(0.1);
+    page.move(...pair(160, 0, 30));
+    expect(cutOf(root)).toBeNull();
+  });
+
   it("is drawn where the tour has it when the page refuses, and cut there", () => {
     const page = setUp();
     page.page.refused = true;
