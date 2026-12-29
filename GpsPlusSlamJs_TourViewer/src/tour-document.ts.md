@@ -476,7 +476,8 @@ geo?, after?, what })` - a copy inserted after the original (after
   - `itemsGrounded({ items: [{ id, alt }], what })` - several items' new
     altitudes ("put on the ground", the page measures the ground) as one
     step; an unknown id refuses the whole step. They stand on the
-    ground then: one that was pushed into it loses its `groundM`.
+    ground then: one that was pushed into it loses its `groundM`, also
+    where its altitude is the given one already.
   - `folderMoved({ stationId, folderId, pose, what })` - a plain
     folder's new pose in its holder (its station or the folder around
     it), as one step: its items move rigidly with it and keep their

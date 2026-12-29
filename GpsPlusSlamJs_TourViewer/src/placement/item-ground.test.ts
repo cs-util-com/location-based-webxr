@@ -9,6 +9,7 @@ import type { TourStation } from "gps-plus-slam-app-framework/ar/tour-manifest";
 
 import {
   itemScale,
+  onItsGround,
   posedInGround,
   resizedInGround,
   withGround,
@@ -42,6 +43,21 @@ describe("an item in the ground", () => {
     // Half a metre of the world is 25 cm of an item drawn twice as large.
     const large = posedInGround(item, { ...GEO, alt: 400.5 }, 2);
     expect(large.groundM).toBeCloseTo(0.05, 9);
+  });
+
+  // Why: what lies on the ground is cut away whole by a ground over its pose.
+  it("comes out onto the ground for a view that lies on it", () => {
+    const item = { id: "a", geo: GEO, groundM: 0.3 };
+    expect(onItsGround(item, 2)).toEqual({
+      id: "a",
+      geo: { ...GEO, alt: 400.6 },
+    });
+    // One whose pose is over the ground keeps its height.
+    expect(onItsGround({ ...item, groundM: -0.4 }, 2)).toEqual({
+      ...{ id: "a", geo: GEO },
+    });
+    const whole = { id: "a", geo: GEO };
+    expect(onItsGround(whole, 2)).toBe(whole);
   });
 
   // Why: a height from GPS is metres off, and is put right on the desktop,

@@ -28,7 +28,11 @@ import { tourStationStoryBlocks } from "gps-plus-slam-app-framework/ar/tour-stor
 
 import { kindWithArticle } from "../kinds/edit-kinds.js";
 import { objectOwnText, objectTitle } from "../object-describe.js";
-import { resizedInGround } from "../placement/item-ground.js";
+import {
+  itemScale,
+  onItsGround,
+  resizedInGround,
+} from "../placement/item-ground.js";
 import { posedEntryOf } from "../placement/placeables.js";
 import {
   blockPlacement,
@@ -278,7 +282,8 @@ function storyTextWrite(
 
 /** The view of the free block `id`. A picture or a video switched to a
  *  view seen from a viewpoint gets its first one, standing in front of it,
- *  so the view shows at once. */
+ *  so the view shows at once. An item in the ground switched to a view that
+ *  lies on it comes out onto it (`onItsGround`). */
 export function blockViewWrite(
   state: TourDocumentState | null,
   id: string,
@@ -299,7 +304,15 @@ export function blockViewWrite(
   return {
     kind: "item",
     before,
-    after: { ...before, view, ...minted } as typeof before,
+    after: {
+      ...(blockPlacement(before.kind, view)?.onGround === true
+        ? onItsGround(
+            before,
+            itemScale(manifestToWrite(state)?.stations ?? [], before),
+          )
+        : before),
+      ...{ view, ...minted },
+    } as typeof before,
     what: `the view of ${objectName(before)}`,
   };
 }

@@ -697,6 +697,24 @@ describe("an item pushed into the ground", () => {
     expect(page.stands.get("free-model")!.at[1]).toBeCloseTo(0.7, 6);
   });
 
+  // Why: the scan ends somewhere. The ground seen where an item stood says
+  // nothing about where a finger put it, and an item cut by it is cut wrong.
+  it("is not pushed into the ground of where it stood before", () => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
+    page.take("free-model");
+    page.page.surfaceAt = () => null;
+    const stand = page.stands.get("free-model")!;
+    const before = [...stand.at];
+    page.drag([[206, 600]], [[206, 480]]);
+    expect(
+      Math.hypot(stand.at[0] - before[0]!, stand.at[2] - before[2]!),
+    ).toBeGreaterThan(0.1);
+    page.frame();
+    push(page, 420);
+    expect(stand.groundM ?? null).toBeNull();
+  });
+
   // Why: low things are where that is easiest got wrong: a bench, a step, a
   // picture low on a wall. The hint may not promise it there either.
   it("is not pushed into its own lower edge without a mesh, and is not told to", () => {

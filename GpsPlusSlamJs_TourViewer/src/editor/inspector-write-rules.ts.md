@@ -40,7 +40,8 @@ open any more, and is refused with `NOT_IN_TOUR`, as an unknown item is.
   `TOUR_FREE_BLOCK_VIEWS`. A picture or a video without a viewpoint gets
   its first one when the view is seen from one (`mintViewpoint`), standing
   in front of the item's pose. A model is refused: its view is
-  `modelWrite`'s.
+  `modelWrite`'s. An item in the ground comes out onto it for a view that
+  lies on it (`onItsGround`).
 - `pictureTagWrite(state, id, shown)` - a hidden tag is written as
   `showTag: false`, a shown one as the field's absence.
 - `modelWrite(state, id, edit, explicitView)` - one `ModelEdit`.

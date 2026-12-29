@@ -9,6 +9,7 @@ Keeps where the ground meets an item (the record's `groundM`: how high over the 
 - `withGround(item, groundM)`: the item with that ground; `null`: it stands in none, and the field is absent.
 - `posedInGround(item, geo, scale)`: the item at a new pose, given by a hand that sees no ground (the desktop editor's). Raised where it stands, it comes out of the ground. Lowered, or moved elsewhere, it takes its depth along. `scale`: how many of the world's metres one of the item's own is (`itemScale`).
 - `resizedInGround(item, by)`: the item drawn `by` times as large by such a hand. Made smaller, no less of it shows than before: a ground over its pose comes down with its size.
+- `onItsGround(item, scale)`: the item out of the ground, for a view that lies on it: a cut there would hide all of it. A pose under the ground is raised onto it, one over it stays.
 - `itemScale(stations, item)`: how much larger than its own size the folders of an item draw it; 1 where it is in none of `stations`.
 
 ## Invariants & assumptions

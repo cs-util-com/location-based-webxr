@@ -4280,7 +4280,7 @@ function itemsGround(
   for (const { id, alt } of payload.items) {
     const object = objects.get(id);
     if (object === undefined || !Number.isFinite(alt)) return before;
-    if (object.geo.alt === alt) continue;
+    if (object.geo.alt === alt && object.groundM === undefined) continue;
     const geo = { ...object.geo, alt };
     const grounded = withGround({ ...object, geo }, null);
     if (!objectFits(before, grounded)) return before;

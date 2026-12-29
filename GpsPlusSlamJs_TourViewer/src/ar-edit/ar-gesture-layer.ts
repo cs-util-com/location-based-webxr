@@ -71,6 +71,16 @@ const GROUND_EVERY_S = 0.5;
  *  this meanwhile (m): what is under it may be another surface. */
 const SAME_SPOT_M = 0.05;
 
+/** A place on the level. */
+interface Spot {
+  readonly x: number;
+  readonly z: number;
+}
+
+/** Whether `a` and `b` are near enough to have the same ground. */
+const sameSpot = (a: Spot, b: Spot): boolean =>
+  Math.hypot(a.x - b.x, a.z - b.z) <= SAME_SPOT_M;
+
 /** The gestures' axes (x east, y up, z south) in the odometry's (x north,
  *  y up, z east). */
 const AXES = new Matrix4().makeRotationY(-Math.PI / 2);
@@ -355,6 +365,10 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     if (outcome === "written") {
       leave();
       now.moved = true;
+      if (edit.kind === "move" && !sameSpot(now.item.foot, edit)) {
+        // What was seen where it stood says nothing about where it stands.
+        now.ground = { ...now.ground, guessed: true };
+      }
       now.item = wanted()?.item ?? now.item;
       store.dispatch(creatorSelectionActions.gestureUsed({ kind: edit.kind }));
       return;
@@ -503,7 +517,7 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     if (now.search === null && clockS < now.groundDueS) return;
     const { foot } = now.item;
     const begun = now.search?.foot ?? foot;
-    if (Math.hypot(foot.x - begun.x, foot.z - begun.z) > SAME_SPOT_M) {
+    if (!sameSpot(foot, begun)) {
       now.search = null;
     }
     now.search ??= {

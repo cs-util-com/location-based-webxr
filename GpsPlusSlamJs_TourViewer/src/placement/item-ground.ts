@@ -62,6 +62,19 @@ export function posedInGround<T extends InGround>(
 }
 
 /**
+ * `item` in none of the ground it was pushed into, for a view that lies on the
+ * ground: a cut there would hide all of it. A pose under the ground is raised
+ * onto it (`scale`: the world's metres in one of the item's own); one over it
+ * keeps its height, as any other item's does.
+ */
+export function onItsGround<T extends InGround>(item: T, scale: number): T {
+  const { geo, groundM } = item;
+  if (groundM === undefined) return item;
+  const alt = geo.alt + Math.max(0, groundM) * scale;
+  return withGround({ ...item, geo: { ...geo, alt } }, null);
+}
+
+/**
  * `item`, drawn `by` times as large by a hand that sees no ground: made
  * smaller, no less of it shows over the ground than before. It shrinks towards
  * its pose, so a ground over that would else come to lie over all of it.

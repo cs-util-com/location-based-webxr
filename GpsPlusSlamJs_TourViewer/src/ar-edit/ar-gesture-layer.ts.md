@@ -23,7 +23,7 @@ The layer wires the modules of this folder to the page: `ar-gesture.ts` does the
 - What the item does not have (`arItemOf`: `turns`, `sizes`, `lifts`) has no control, no hint and no effect: a twist on an item that cannot turn leaves it still.
 - The ground is looked for when the item is taken, after each edit and every half second between gestures, never while a finger is down. The half-second look of a resting item asks the mesh once per frame; a finger that comes down ends it unfinished, and an item that moved more than 5 cm meanwhile starts it again.
 - **An item in the ground** (`groundM` in its record):
-  - It can be pushed in as far as a tenth of its height, and 5 cm, stay over the ground; it is made no smaller than that leaves. What lies on the ground anyway (`onGround` in the placement rows) and what stands where no mesh showed the ground is not pushed in, nor does the hint offer it.
+  - It can be pushed in as far as a tenth of its height, and 5 cm, stay over the ground; it is made no smaller than that leaves. What lies on the ground anyway (`onGround` in the placement rows) and what stands where no mesh showed the ground is not pushed in, nor does the hint offer it. A ground seen where the item stood before a move does not count as seen where it stands now.
   - Its ground is the record's, whatever the mesh shows: touched again, it keeps its depth.
   - Moved, it goes along with the ground where the finger let go (`groundAround`), in the same step. Where the mesh does not show it, it keeps its height.
   - Its drawing is cut where the finger has it (`../ground-cut.ts`), and where the tour has it once the gesture is dropped.

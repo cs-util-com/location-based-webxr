@@ -3376,7 +3376,11 @@ export function createEditorSession(input: {
       const state = mine();
       if (state === null) return notInTour;
       if (items.some(({ id }) => find(id) === undefined)) return notInTour;
-      if (items.every(({ id, alt }) => find(id)?.object.geo.alt === alt)) {
+      const stands = ({ id, alt }: { id: string; alt: number }) => {
+        const object = find(id)?.object;
+        return object?.geo.alt === alt && object.groundM === undefined;
+      };
+      if (items.every(stands)) {
         return { kind: "unchanged" };
       }
       return took(() =>

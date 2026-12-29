@@ -949,6 +949,28 @@ describe("the editor session's station edits", () => {
   });
 });
 
+// Why: a picture pushed into the ground until its pose stood at the ground's
+// height would else answer "nothing to do" and stay cut for every visitor.
+it("puts an item pushed into the ground on it, though its height stays", async () => {
+  const { session, manifest } = await opened();
+  const stations = structuredClone(manifest.stations) as unknown as {
+    children: { id: string; groundM?: number }[];
+  }[];
+  const child = stations.flatMap((s) => s.children).find((c) => c.id === "a");
+  child!.groundM = 0.2;
+  const sunk = { ...manifest, stations } as unknown as TourManifest;
+  const { alt } = tourObjects(sunk).find((o) => o.id === "a")!.geo;
+  const editor = createEditorSession({
+    session,
+    manifest: sunk,
+    levels: new Map(),
+  });
+  const ground = () => editor.groundItems([{ id: "a", alt }]);
+  expect(ground()).toEqual({ kind: "grounded" });
+  expect(ground()).toEqual({ kind: "unchanged" });
+  await session.close();
+});
+
 describe("the station edits across a reload", () => {
   it("renamed, added, copied, deleted and reordered stations come back from the draft as the save had them", async () => {
     const { session, manifest } = await opened();

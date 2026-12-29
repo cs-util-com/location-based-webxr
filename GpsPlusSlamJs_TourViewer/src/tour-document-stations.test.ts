@@ -815,7 +815,8 @@ describe("objectDuplicated", () => {
 describe("itemsGrounded", () => {
   // Why: the item stands on the ground then. One that kept the ground it was
   // pushed into would be cut on every visitor's page, and whole on this one.
-  it.each([0.2, -5])(
+  // Its pose may be at the ground's height already.
+  it.each([0.2, 0, -5])(
     "puts an item %s m higher that stood in it on the ground",
     (byM) => {
       const before = open();
