@@ -242,6 +242,13 @@ export interface DraftPage {
   /** A file for an item of `kind` brought in, which nothing uses yet; no two
    *  calls bring the same one. */
   bring(kind: FileAddKind): Promise<TourAsset>;
+  /** A new item made from a file the tour has, as the page's list places one;
+   *  its id. */
+  addFrom(
+    kind: FileAddKind,
+    asset: TourAsset,
+    poster?: TourAsset,
+  ): Promise<string>;
   /** A new photo `id` with its picture (the phone: a captured photo; the
    *  desktop: a picture file brought in, then placed). */
   placePhoto(id: string): Promise<void>;
@@ -425,13 +432,6 @@ export interface PhonePage extends DraftPage {
   finish(handed?: () => boolean | void): Promise<SavedFile>;
   /** The button that saves the finished file once more. */
   saveAgain(): Promise<void>;
-  /** A new item at the ring, made from a file the tour has, as the list
-   *  behind "Add" places one; its id. */
-  addFrom(
-    kind: FileAddKind,
-    asset: TourAsset,
-    poster?: TourAsset,
-  ): Promise<string>;
   /** Another tour opened on this page, the one before it closed. */
   openNext(saved: SavedFile): Promise<void>;
 }
@@ -609,6 +609,14 @@ export const openDesktop = async (
       return id;
     },
     bring,
+    addFrom: async (kind, asset, poster) => {
+      madeFrom += 1;
+      const id = `from${String(madeFrom)}`;
+      const item = unplacedItem(kind, id, asset, poster);
+      editor.place({ ...item, geo: pin(id, "", NORTH).geo });
+      await idle();
+      return id;
+    },
     placePhoto: (id) => placePicture(id),
     bringPicture: async (at) => {
       const id = `picture${String(at)}`;
