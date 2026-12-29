@@ -218,6 +218,18 @@ describe("the figure that the person is about to be", () => {
     expect(king().showPicture).toHaveBeenLastCalledWith(true);
   });
 
+  it("is seen while it is led, however near, with its mark on the ground", () => {
+    // Why this test matters: a phone that looks down for a duck is right over
+    // the figure. Whoever leads it would lose sight of it just then.
+    const show = createStageShow(make, COLOURS);
+    const { head } = shown().placed;
+    const led = { groundY: 0.45, squash: 1, doing: "ducked" } as const;
+    const placed = { feet: [1, 0.8, 2] as [number, number, number], head, led };
+    show.frame([shown({ isYou: true, placed })], 0.02, new Vector3(1, 1, 2.1));
+    expect(king().showPicture).toHaveBeenLastCalledWith(true);
+    expect(mark(show).position.y).toBeCloseTo(0.46);
+  });
+
   it("has the mark, and the stage its ring, in the colours that are given", () => {
     const { object } = createStageShow(make, COLOURS);
     const rings = object.children.map(

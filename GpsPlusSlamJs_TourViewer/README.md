@@ -542,7 +542,11 @@ Every module has a sidecar `.md` next to it. In `src/`:
   A take can keep the way of a small figure that was led like a puppet
   (`theater/puppet-walk.ts`, in the mesh of `theater/room-mesh.ts`) beside that
   of the phone: `theater/led-track.ts` has its files, `theater/led-figure.ts`
-  plays it. No page leads a figure while it records yet.
+  plays it. Whoever records a figure below 1 m on the theater page leads it with
+  the phone while they speak (`theater/figure-lead.ts`), and sees it walk, duck
+  and jump onto the furniture. The phone's depth gives the mesh of the room
+  (`theater/room-depth.ts`); without it the figure stands on what the hit test
+  sees below the hand, or on the floor (`theater/room-around.ts`).
   A play can have figures of its own (`theater/own-figure.ts`): each has a
   height, a crown and a neck in the `play.json`, and its picture in the folder
   of the scene, which never changes. `theater/add-actor.ts` adds one from a

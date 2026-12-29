@@ -1034,8 +1034,38 @@ describe("while a take is made", () => {
       { type: "record", headS: 0 },
     ];
     expect(takingView(pageOf(steps), 2, 0).count?.words).toBe(
-      "You are the Squirrel. The Squirrel will stand in front of your phone.",
+      "You are the Squirrel. The Squirrel will stand in front of your phone. Lead it with your phone: press down to duck, swing up to jump.",
     );
+  });
+
+  it("sends the person to where a led figure stood when it goes on", () => {
+    // Why this test matters: its way is joined to the one of its last take.
+    // Begun elsewhere, all of it plays beside where it was led.
+    const steps: FlowEvent[] = [
+      ...IN_AR,
+      { type: "select", takeId: "q" },
+      { type: "continue", headS: 4 },
+      { type: "mic opened" },
+      { type: "record", headS: 4 },
+    ];
+    const s = pageOf(steps, [takeOf("q", { actorId: "squirrel" })]);
+    expect(takingView(s, 2, 0).count?.words).toBe(
+      "You are the Squirrel. The Squirrel goes on from where it stood, so begin there. Lead it with your phone: press down to duck, swing up to jump.",
+    );
+  });
+
+  it("says nothing of leading where nobody is led", () => {
+    // Why this test matters: a person who presses down a figure that is
+    // carried stiffly waits for a duck that never comes.
+    const steps: FlowEvent[] = [
+      ...IN_AR,
+      { type: "choose", actorId: "squirrel", headS: 0 },
+      { type: "mic opened" },
+      { type: "record", headS: 0 },
+    ];
+    const s = pageOf(steps);
+    const carried = { ...s, page: { ...s.page, isLeading: false } };
+    expect(takingView(carried, 2, 0).count?.words).not.toMatch(/Lead it/);
   });
 
   // Why this test matters: where somebody has to stand goes by how large the

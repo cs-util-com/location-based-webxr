@@ -16,6 +16,7 @@ import {
   decodeLedTrack,
   encodeLedTrack,
   interpolateLed,
+  ledFrameOf,
   recordLed,
 } from "./led-track";
 import type { PuppetState } from "./puppet-walk";
@@ -77,7 +78,7 @@ describe("a way that is recorded", () => {
     // there for whoever reads it.
     const recorder = recordLed();
     const add = (ms: number, over: Partial<PuppetState>) =>
-      recorder.add(ms, { state: { ...STATE, ...over }, room: EMPTY_ROOM });
+      recorder.add(ms, ledFrameOf({ ...STATE, ...over }, EMPTY_ROOM));
     recorder.add(0, null);
     add(100, {});
     add(200, { feet: [NaN, 0, 0] });

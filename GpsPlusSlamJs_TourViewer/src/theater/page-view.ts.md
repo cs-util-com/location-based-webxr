@@ -7,7 +7,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
 ## Public API
 
 - `dockView(state, headS, isPlaying = false) -> { text, isBad, acts }` - the dock in AR.
-- `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made. With the text of the play only the count is there.
+- `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made. With the text of the play only the count is there. The count of a figure that is led says how that is done.
 - `textView(state, ranS, hears)` - the page of the script (`script-page.ts`) while a take is counted down or made with it, else `null`.
 - `matchOf(state)` - the recording that is laid beside the lines it could be (`script-ready.ts`), while a person looks at it before a take; else `null`.
 - `stripModel(state) -> StripModel` - what `timeline-strip.ts` draws.
@@ -40,7 +40,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
 - There is at most one main button. The takes themselves are never listed as buttons: they are blocks on the strip.
 - **A picked take can be gone on from** while the play head is inside it or at its end; that is the main button then. Elsewhere it is shown but cannot be tapped, "Retake" is the main button, and the words say to move the line into the take. The buttons and their labels do not follow the line, only the words do: a button made anew under a finger loses the tap.
   - Before the new take is recorded the words say that the old one stays as it is until the new one is kept. Before Keep they say what goes: the rest of the take before it, an earlier try, later takes.
-  - In the count they say that the figure goes on from where it stands, not from where the person is.
+  - In the count they say that the figure goes on from where it stands, not from where the person is; of a led one that the person should begin there.
 - **A take that is shorter than its recording** by more than 0.05 s offers "Bring back the rest" once the recording was read, and says how many other takes that would replace.
 - **A kept take can be missing.** After a crash while files were being deleted, or on a full disk, the scene may name a take whose files are gone (`read()` gives `null`). It is marked on the strip, said so when it is picked, offered to be recorded again, and the rest of the scene plays.
 - A take without a sound is not offered to be kept, and a dropped one is not offered to be brought back, but as one of several: there asking again leads past it. The same holds for one whose files are gone, once that is known.

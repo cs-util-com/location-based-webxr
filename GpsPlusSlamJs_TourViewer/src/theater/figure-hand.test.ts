@@ -101,9 +101,9 @@ function dragTo(actorId: string, x: number): void {
   fingers.up();
 }
 
-async function openPage(): Promise<void> {
+async function openPage(search = ""): Promise<void> {
   phone = theaterPhone(bed.page());
-  director = createTheaterDirector(phone.device, "");
+  director = createTheaterDirector(phone.device, search);
   const room = document.createElement("div");
   document.body.replaceChildren(room);
   director.room.listen(room);
@@ -347,6 +347,11 @@ describe("a figure that is touched", () => {
   });
 
   it("gives way to the next one who stands there, and to all in turn", async () => {
+    // One that is led hangs from the hand of a phone that is held so high, and
+    // does not stand in the others.
+    phone.leaveAr();
+    phone.page.die();
+    await openPage("?lead=0");
     for (const actorId of ["king", "jester", "squirrel"]) {
       await perform(actorId);
     }

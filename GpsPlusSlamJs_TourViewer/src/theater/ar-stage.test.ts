@@ -7,6 +7,8 @@ import { Group, Matrix4, Object3D, Quaternion, Vector3 } from "three";
 import { originReset } from "gps-plus-slam-app-framework/state/tracking-slice";
 import { WEBXR_TO_NUE } from "gps-plus-slam-app-framework/ar/webxr-nue-basis";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { boxesOf } from "./made-room";
+import type { Triangles } from "./room-mesh";
 
 interface Ar {
   world: unknown;
@@ -28,12 +30,26 @@ vi.mock("./surface-below", () => ({ createSurfaceBelow: () => below }));
 const camera = vi.hoisted(() =>
   vi.fn<() => { eye: Vector3; on: Matrix4 } | null>(),
 );
+const depth = vi.hoisted(() => ({
+  onCaptured: vi.fn(),
+  read: vi.fn<(isRead: boolean) => void>(),
+  triangles: vi.fn<() => Triangles | null>(),
+  clear: vi.fn(),
+  release: vi.fn(),
+}));
+vi.mock(import("./room-depth"), async (original) => ({
+  ...(await original()),
+  createRoomDepth: () => depth,
+}));
+const granted = vi.hoisted(() => ({
+  features: ["hit-test"] as string[] | undefined,
+}));
 vi.mock("./room-camera", () => ({ roomCameraOf: camera }));
 vi.mock("gps-plus-slam-app-framework/ar", () => ({
   initAR: ar.initAR,
   getArWorldGroup: () => ar.world,
   getRenderer: () => ({
-    xr: { getSession: () => ({ enabledFeatures: ["hit-test"] }) },
+    xr: { getSession: () => ({ enabledFeatures: granted.features }) },
   }),
   registerXrFrameUpdate: (update: (context: object) => void) => {
     ar.update = update;
@@ -48,7 +64,8 @@ const overlay = { clientWidth: 832, clientHeight: 750 } as HTMLElement;
 const onFrame = vi.fn();
 const onEnded = vi.fn();
 const onReset = vi.fn();
-const open = () => openArStage(overlay, { onFrame, onEnded, onReset });
+const open = (asksDepth?: boolean) =>
+  openArStage(overlay, { onFrame, onEnded, onReset }, asksDepth);
 
 /** What the page handed to the framework. */
 interface Callbacks {
@@ -87,6 +104,9 @@ beforeEach(() => {
   ar.world = new Group();
   ar.initAR.mockResolvedValue(undefined);
   below.heightAt.mockReturnValue(null);
+  depth.triangles.mockReturnValue(null);
+  depth.read.mockReturnValue(undefined);
+  granted.features = ["hit-test"];
   ar.reticle.isVisible.mockReturnValue(true);
   ar.reticle.getWorldPosition.mockImplementation((out: Vector3) =>
     out.copy(HIT).applyMatrix4(WEBXR_TO_NUE),
@@ -417,6 +437,104 @@ describe("when the phone's coordinates move", () => {
     await open();
     callbacks().tracking.store.dispatch(originReset(null));
     expect(onReset).not.toHaveBeenCalled();
+  });
+});
+
+describe("the mesh of the room", () => {
+  /** A chair 0.45 m high, a metre behind the middle of the stage as the person
+   *  sees it, in the phone's own coordinates: they stand to its right. */
+  const CHAIR = boxesOf([{ from: [0.8, -0.1, -3.2], to: [1.2, 0.35, -2.8] }]);
+  async function placed() {
+    granted.features = ["hit-test", "depth-sensing"];
+    const stage = await open(true);
+    frame(new Vector3(4, 1.5, -3), Math.PI / 2);
+    stage.place();
+    return stage;
+  }
+
+  it("is asked for as AR starts, and read only when somebody needs it", async () => {
+    // Why this test matters: the browser gives depth only to a session that
+    // asked at its start, and it costs warmth in every frame that reads it.
+    const stage = await placed();
+    const [, flags, , given] = ar.initAR.mock.calls[0]!;
+    expect(flags).toMatchObject({ enableDepthSensingFeature: true });
+    expect(given).toMatchObject({ depth: { onCaptured: depth.onCaptured } });
+    expect(depth.read).not.toHaveBeenCalled();
+    stage.readRoom(true);
+    stage.readRoom(false);
+    expect(depth.read.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("is given from the stage, with the second it was built", async () => {
+    // Why this test matters: a mesh that is off by the turn of the stage puts
+    // the chair where the person sees a free floor.
+    const stage = await placed();
+    expect(stage.room()).toBeNull();
+    depth.triangles.mockReturnValue(CHAIR);
+    frame(new Vector3(4, 1.5, -3), Math.PI / 2, { elapsed: 61 });
+    frame(new Vector3(4, 1.5, -3), Math.PI / 2, { elapsed: 62 });
+    const { room, builtS } = stage.room()!;
+    expect(builtS).toBe(61);
+    expect(room.topAt(0, -1, 2)).toBeCloseTo(0.45, 5);
+    expect(room.topAt(0, 1, 2)).toBeNull();
+    // Read once, however often it is asked for.
+    expect(stage.room()!.room).toBe(room);
+    stage.unplace();
+    expect(stage.room()).toBeNull();
+  });
+
+  it("is forgotten when the phone found its place anew", async () => {
+    // Why this test matters: the figure stands on it while somebody speaks. A
+    // chair that stays in the old coordinates is a wall in the free room.
+    const stage = await placed();
+    depth.triangles.mockReturnValue(CHAIR);
+    frame(new Vector3(4, 1.5, -3), Math.PI / 2);
+    expect(stage.room()).not.toBeNull();
+    depth.clear.mockImplementation(() => depth.triangles.mockReturnValue(null));
+    below.heightAt.mockClear();
+    callbacks().tracking.store.dispatch(
+      originReset({ position: [1, 0.3, 2], orientation: [0, 0.6, 0, 0.8] }),
+    );
+    // The height below the hand was one of the old coordinates.
+    expect(below.heightAt).toHaveBeenCalledWith(null);
+    frame(new Vector3(0, 1.5, 0));
+    expect(stage.room()).toBeNull();
+  });
+
+  // Why this test matters: a phone without depth has always had this page.
+  it.each([
+    ["refused", ["hit-test"], true, 0],
+    ["not told of by an old browser", undefined, true, 1],
+    ["not asked for", ["hit-test", "depth-sensing"], false, 0],
+  ])("is none, and AR is there, when depth is %s", async (_, has, asks, n) => {
+    granted.features = has;
+    const stage = await open(asks);
+    frame(new Vector3(4, 1.5, -3));
+    expect(stage.place()).toBe(true);
+    stage.readRoom(true);
+    expect(depth.read).toHaveBeenCalledTimes(n);
+    expect(stage.room()).toBeNull();
+  });
+
+  it("is given up when it cannot be built, without a word to the frame", async () => {
+    // Why this test matters: a throw in a frame of AR would keep the recording
+    // from its count for good.
+    const stage = await placed();
+    depth.read.mockImplementation(() => {
+      throw new Error("no worker");
+    });
+    stage.readRoom(true);
+    stage.readRoom(true);
+    expect(depth.read).toHaveBeenCalledTimes(1);
+  });
+
+  it("is let go of when AR ends", async () => {
+    // Why this test matters: a worker that stays with each start of AR fills
+    // the phone's memory.
+    await placed();
+    callbacks().onSessionEnd({ requestedByApp: true });
+    expect(depth.release).toHaveBeenCalledOnce();
+    expect(onEnded).toHaveBeenCalledExactlyOnceWith("page");
   });
 });
 
