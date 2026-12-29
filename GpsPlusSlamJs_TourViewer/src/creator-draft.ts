@@ -413,7 +413,7 @@ export function wireCreatorDraft(deps: {
      *  offer shows, and not just the ones that parsed. Rejecting a draft
      *  deletes what was there: objects the hosted zip already carries
      *  (filtered out of the offer but still files), and records `readDraft`
-     *  refused, which `rejectDraft` leaves alone. */
+     *  refused. */
     storedIds: readonly string[];
     photos: ReadonlyMap<string, Blob>;
     /** The measured level and the size it was measured at - the other
