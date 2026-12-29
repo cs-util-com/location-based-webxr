@@ -484,6 +484,10 @@ describe("there and back", () => {
         "two times before a name",
         "[12.03.24, 10:30] [12.03.24, 10:30] Ada: Yes.",
       ],
+      [
+        "two times before a sign and a name",
+        "[12.03.24, 10:30] [12.03.24, 10:30] ,Ada： Yes.",
+      ],
       ["two names that nobody has", "[12.03.24, 10:30] Mum, Dad: Yes."],
       [
         "more rows of one line",

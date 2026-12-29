@@ -539,6 +539,10 @@ Every module has a sidecar `.md` next to it. In `src/`:
   Below it the strip shows who speaks when (`theater/sound-shape.ts`), to jump
   there and to mute others (`theater/mutes.ts`). A scene with takes is put down
   by its ghosts (`theater/stage-aim.ts`).
+  A take can keep the way of a small figure that was led like a puppet
+  (`theater/puppet-walk.ts`, in the mesh of `theater/room-mesh.ts`) beside that
+  of the phone: `theater/led-track.ts` has its files, `theater/led-figure.ts`
+  plays it. No page leads a figure while it records yet.
   A play can have figures of its own (`theater/own-figure.ts`): each has a
   height, a crown and a neck in the `play.json`, and its picture in the folder
   of the scene, which never changes. `theater/add-actor.ts` adds one from a

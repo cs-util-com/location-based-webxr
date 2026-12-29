@@ -21,6 +21,7 @@ import { createFigureGrid } from "./figure-grid";
 import { createFigureWarp } from "./figure-warp";
 import { headCutOf } from "./head-cut";
 import { createHeadBodyMap, type FigureSize } from "./head-body-map";
+import { seenHead } from "./led-figure";
 import type { FigureSheet } from "./sheet-paint";
 import type { Talk } from "./talk-motion";
 import type { Mouth } from "./voice-loudness";
@@ -179,13 +180,14 @@ export function createTheaterFigure(
       jump: () => void (map = createHeadBodyMap(size)),
       /** Turns and bends it for a figure that is `placed`. */
       bend(
-        { feet, head }: PlacedFigure,
+        placed: PlacedFigure,
         dt: number,
         mouth: Mouth,
         viewer: THREE.Vector3,
         talk?: Talk,
       ): void {
-        const channels = map(head, dt);
+        const { feet } = placed;
+        const channels = map(seenHead(placed), dt);
         const toViewer = Math.atan2(viewer.x - feet[0], viewer.z - feet[2]);
         picture.rotation.y = toViewer;
         picture.position.y = channels.lift;
@@ -235,10 +237,16 @@ export function createTheaterFigure(
     on.scale.setScalar(placed.size ?? 1);
   };
 
+  /** How far its feet are above the surface below it, before it is made
+   *  larger. */
+  const heightOf = ({ feet, led, size: times = 1 }: PlacedFigure): number =>
+    led ? Math.max(0, feet[1] - led.groundY) / times : 0;
+
   return {
     object,
     update(placed, dt, mouth, viewer, talk) {
       standOn(object, placed);
+      shadow.position.y = SHADOW.liftM - heightOf(placed);
       own.bend(placed, dt, mouth, viewer, talk);
     },
     jump: own.jump,

@@ -88,11 +88,13 @@ interface PlayerOptions {
   /** The same without the voice. */
   readonly readMovement: (takeId: string) => Promise<StoredMovement | null>;
   readonly log: Pick<TheaterLog, "add">;
-  /** `recordedS` is how long its recording is, once that is known. */
+  /** `recordedS` is how long its recording is, once that is known;
+   *  `isWayShort`, only of a take that was led: some of the way on which its figure was led is missing. */
   readonly onStatus: (
     takeId: string,
     status: TakeStatus,
     recordedS?: number,
+    isWayShort?: boolean,
   ) => void;
   /** The second of the recording that is made, asked for while somebody acts
    *  with the text. */
@@ -258,7 +260,9 @@ export function createScenePlayer({
       if (status !== "reading") letGo(takeId);
       const media = shelf.get(takeId);
       if (media === null) onStatus(takeId, status);
-      else onStatus(takeId, status, media.recordedS);
+      else if (media.isWayShort === undefined) {
+        onStatus(takeId, status, media.recordedS);
+      } else onStatus(takeId, status, media.recordedS, media.isWayShort);
     },
   });
   /** The movement of takes whose voice is not read yet: for the ghosts, and

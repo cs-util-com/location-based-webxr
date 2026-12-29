@@ -401,6 +401,13 @@ export function correctTake(
       feet,
       head: { position, rotation: [q.x, q.y, q.z, q.w] },
       size,
+      ...(figure.led && {
+        led: {
+          ...figure.led,
+          // The surface goes where the figure on it is put.
+          groundY: figure.led.groundY + feet[1] - figure.feet[1],
+        },
+      }),
     };
   };
   return Object.assign(corrected, { heldAt, standAt });

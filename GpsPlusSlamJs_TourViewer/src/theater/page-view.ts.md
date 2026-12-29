@@ -47,6 +47,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
 - A take that was cut off says why and that it is safe up to there. Any other says that it waits for a decision: it was found later, or taken from the bin and left when AR ended. A reason that did not end it is said alone.
 - No take is called safe that has no sound or whose files cannot be read: it says that, and can only be discarded.
 - A take during which the microphone was silent, as in a call, says so before it is kept. It can be kept.
+- A take of which some of how its figure was led is missing says so in one sentence: while it waits, when it was found, and when it is picked. It can be kept.
 - The last 5 s of the longest take are counted down. A phone that finds no place for 2 s after the count is told to move; until then it may be the others that take up to a second to be heard.
 
 - **A figure at hand has the dock to itself**: its words (`pin-view.ts`), "Done", "Voice", undo and redo. "Voice" is the only way to the sheet of the character. While the sheet is open the dock is empty. The strip below it is a `desk` (`timeline-strip.ts`) with only those who have a take, and without pins.

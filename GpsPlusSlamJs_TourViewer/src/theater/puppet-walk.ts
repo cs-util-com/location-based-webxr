@@ -5,9 +5,9 @@
  * Sidecar: `puppet-walk.ts.md`.
  */
 
-import { wrapAngle } from "../../angle-easing";
-import { clamp01 } from "../../landing/clamp01";
-import { stringsOf, type PuppetSettings } from "./puppet-settings";
+import { wrapAngle } from "../angle-easing";
+import { clamp01 } from "../landing/clamp01";
+import { stringsOf, type PuppetSettings } from "./lead-settings";
 import { EMPTY_ROOM, type Point, type Room } from "./room-mesh";
 
 /** The hand that leads, in one frame. */
@@ -17,7 +17,7 @@ export interface Hand {
   readonly yaw: number;
 }
 
-type Doing = "carried" | "standing" | "ducked" | "flying";
+export type Doing = "carried" | "standing" | "ducked" | "flying";
 
 export interface PuppetState {
   readonly feet: Point;
@@ -73,7 +73,7 @@ export const FASTEST_MPS = 4;
 /** The fastest it gets onto something. */
 const CLIMB_MPS = 2;
 /** A bit less than on earth: a small figure would fall too fast to be seen. */
-const GRAVITY = 8;
+export const GRAVITY = 8;
 
 const JUMP = {
   /** So long after a duck a swing still counts, seconds. */

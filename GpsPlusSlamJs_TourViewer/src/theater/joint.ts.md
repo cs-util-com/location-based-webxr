@@ -17,7 +17,7 @@ Joins a take to the one it goes on from. The two were acted at different places 
 ## Invariants & assumptions
 
 - Place and direction on the ground are taken from the figure of the older take at the cut and from the first one of the new take. Nods, tilts and the height of the head are not: they are what the actor does.
-- The height comes from the surfaces of the two takes, not from the feet at the cut: a small figure may be carried off its table just then.
+- The height comes from the surfaces of the two takes, not from the feet at the cut: a small figure may be carried off its table just then. For one that is carried it is the surface at second 0. **For one that was led it is the one below it at the cut** (`Led.groundY`): it may have jumped onto a chair since, or be in the air.
 - The joint leads to where the older take was **recorded**. What its pins and the base of the actor do to it comes on top while it plays (`actor-path.ts`), so a pin set later moves both.
 - When the older one is cut in such a rest, or right behind a shorter one while the figure still goes over, the joint leads to where it is seen then.
 - It is stored with the take, so it holds after the older one was deleted for good. A take without one (the older recording could not be read as it began) is joined as soon as both can be read.
@@ -33,3 +33,4 @@ const placedAt = recordingOf({ startS: 12, media, older });
 ## Tests
 
 - `joint.test.ts` - any two places and directions, a chain of three, a table and the floor, an older take that is gone, a phone without a place.
+- `actor-path.led.test.ts` - a led take that is gone on from, at any moment.

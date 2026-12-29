@@ -493,10 +493,15 @@ export function createTheaterDirector(
       },
       readMovement: (takeId) => keeper.scene().readMovement(takeId),
       log,
-      onStatus(takeId, status, recordedS) {
+      onStatus(takeId, status, recordedS, isWayShort) {
         const length = recordedS === undefined ? {} : { recordedS };
         const speeches = player?.speeches()[takeId] ?? null;
-        dispatch(pageActions.takeRead({ takeId, status, speeches, ...length }));
+        dispatch(
+          pageActions.takeRead({
+            ...{ takeId, status, speeches, ...length },
+            ...(isWayShort !== undefined && { isWayShort }),
+          }),
+        );
       },
       ranS: () => maker.ranS(),
       openWorkshop: device.openWorkshop,

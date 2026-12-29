@@ -20,6 +20,7 @@ import {
 import { clipSecond, endSecond } from "./clip-time";
 import { COPY_FILE, lastCopyIn, type LastCopy } from "./last-copy";
 import { FIGURE_FILE, figureFile, type OwnFigure } from "./own-figure";
+import type { LedTrack } from "./led-track";
 import type { PoseTrack } from "./pose-track";
 import { playText, type PlayFacts } from "./play-file";
 import type { SceneFiles } from "./scene-files";
@@ -46,9 +47,10 @@ import { errorFields, trackFacts, type TheaterLog } from "./theater-log";
 interface LiveTake {
   readonly takeId: string;
   /** The recorder starts now, and the figure stands there. */
-  acted(now: Pick<TakeStart, "stand" | "clocks" | "joint">): void;
-  /** One slice of the recorder and the track so far. */
-  add(voice: Blob, track: PoseTrack): void;
+  acted(now: Pick<TakeStart, "stand" | "clocks" | "joint" | "isLed">): void;
+  /** One slice of the recorder and the track so far, with the way of a figure
+   *  that is led. */
+  add(voice: Blob, track: PoseTrack, led?: LedTrack): void;
   /** Ends it, once the recorder has given its last slice, and gives its
    *  length in seconds. Where `recordedS` is none, or the clock it was read from
    *  stood still, that is `trackS`: how far the track had come when `recordedS`
@@ -58,6 +60,7 @@ interface LiveTake {
     clocks: Clocks,
     track: PoseTrack,
     trackS?: number | null,
+    led?: LedTrack,
   ): number;
   /** Nobody acts it after all: deletes it. Resolves also when the disk leaves
    *  its folder. Rejects once it has a slice of voice. */
@@ -115,7 +118,10 @@ export interface OpenScene extends Pick<PlayFacts, "playId"> {
   /** Resolves when the start is on the disk: only then may the recorder
    *  start. Rejects when it cannot be written. */
   begin(start: TakeStart): Promise<LiveTake>;
-  /** Resolves when all of the take is on the disk. Asking again is fine. */
+  /** Resolves when all of the take is on the disk, also when only the way of a
+   *  figure that was led could not be written: that is told where it fails,
+   *  tried again by `flush`, and no reason to refuse a take. Asking again is
+   *  fine. */
   save(takeId: string): Promise<void>;
   /** The take as it can be played, also while it is not on the disk yet;
    *  `null` when there is none. */
@@ -241,6 +247,7 @@ export function offerOf(
     // All of it, from its first second on.
     lengthS: take.recordedS,
     againId: isKnown ? againId : null,
+    ...(take.start.isLed && { isLed: true }),
     ...linksIn(take.start, takeId),
   };
   const left = waiting
@@ -357,9 +364,9 @@ function liveTake(
       writer.restart(now);
       write();
     },
-    add(voice, track) {
+    add(voice, track, led) {
       if (isCancelled) return;
-      writer.add(voice, track);
+      writer.add(voice, track, led);
       write();
     },
     async cancel() {
@@ -369,10 +376,10 @@ function liveTake(
       log.add("take cancelled", { takeId });
       await remove();
     },
-    end(recordedS, clocks, track, trackS = track.times.at(-1) ?? null) {
+    end(recordedS, clocks, track, trackS = track.times.at(-1) ?? null, led) {
       if (length !== null) return length;
       length = usableLength(recordedS, trackS);
-      writer.end(length, track);
+      writer.end(length, track, led);
       write();
       log.add("take stopped", {
         takeId,
@@ -620,7 +627,9 @@ export async function openScene(
     async save(takeId) {
       const writer = await writerOf(takeId);
       if (writer?.hasEnded === false) throw new Error("the take still runs");
-      await writer?.flush();
+      await writer?.flush().catch((e: unknown) => {
+        if (!writer.lacksOnlyWay) throw e;
+      });
     },
     read,
     readMovement: (takeId) => readMovement(fileOf(takeId)),

@@ -24,7 +24,7 @@ import { createOccluderMeshWorker } from "gps-plus-slam-app-framework/visualizat
 import type { Object3D } from "three";
 import { trackingStore } from "../../theater/ar-stage";
 import { knownPose } from "../../theater/pose-track";
-import type { Triangles } from "./room-mesh";
+import type { Triangles } from "../../theater/room-mesh";
 
 export interface PuppetArHandlers {
   /** `null`: the phone does not know its place. */
