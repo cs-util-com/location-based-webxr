@@ -65,6 +65,7 @@ interface Bed {
   /** The card holds this many photos. */
   readonly holds?: number;
   readonly kept?: Partial<PiecePositionsDeps["kept"]>;
+  readonly lineUp?: PiecePositionsDeps["lineUp"];
 }
 
 async function bed(over: Bed = {}) {
@@ -105,6 +106,7 @@ async function bed(over: Bed = {}) {
       ...over.kept,
     },
     lineUp: () =>
+      over.lineUp?.() ??
       Promise.resolve(
         createLineUp({
           spawn: calculated,
@@ -334,5 +336,14 @@ describe("a calculation that gives nothing", () => {
       expect.stringMatching(/^positions as recorded: .*blank.*84\.0 s/),
     ]);
     expect(b.texts.size).toBe(0);
+  });
+
+  // Why this test matters: the calculation's code is fetched only now, and a
+  // phone that has gone offline must still get its splat.
+  it("leaves the recorded positions when its code cannot be fetched", async () => {
+    const lineUp = () => Promise.reject(new Error("no network"));
+    const b = await bed({ lineUp });
+    expect(await b.run()).toEqual({ kind: "recorded" });
+    expect(b.lines).toEqual([expect.stringMatching(/recorded: no network/)]);
   });
 });

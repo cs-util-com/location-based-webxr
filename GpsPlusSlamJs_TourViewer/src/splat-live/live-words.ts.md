@@ -10,8 +10,10 @@ What the live page says, from its state alone.
 
 ## Invariants & assumptions
 
-- Pure. A long recording is said to be trained in its first part only.
+- Pure. A long recording is said to be trained in its first part only, except
+  while the photos are lined up: then the second line says why one waits.
 
 ## Tests
 
-`live-slice.test.ts`, and `live-words.test.ts` for the AR measurement.
+`live-slice.test.ts`, and `live-words.test.ts` for the AR measurement and
+the wait while the photos are lined up.
