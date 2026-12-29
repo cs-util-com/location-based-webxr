@@ -60,6 +60,9 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   file's shape (a frame is a station with its story blocks, a step's
   `action` the file's own key), which `parseSettingsRecord` reads as the
   format reads a station.
+- `storedFrames(text, list)` - the `frames` or `createdStations` of a record
+  that reads, as its text has them: also those that did not read against the
+  opened tour. Only entries with an id a station may carry.
 - `DRAFT_PART_UNREAD` - the line both pages show when part of a draft did
   not read.
 - `parseSettingsRecord(text, against?, onLost?)` - a stored record, or undefined

@@ -179,6 +179,18 @@ function idOf(entry: unknown): string | undefined {
   return typeof id === "string" && TOUR_ID_PATTERN.test(id) ? id : undefined;
 }
 
+/** The frames of a stored record that reads (`parseSettingsRecord`), as its
+ *  text has them: also those the opened tour could not show. */
+export function storedFrames(
+  text: string,
+  list: "frames" | "createdStations",
+): StationFrame[] {
+  const value = (JSON.parse(text) as Record<string, unknown>)[list];
+  return Array.isArray(value)
+    ? (value as StationFrame[]).filter((entry) => idOf(entry) !== undefined)
+    : [];
+}
+
 /** One frame, read as the only station of the tour it is read `against`,
  *  so whatever its story names there resolves (the whole tour, never a
  *  picked list of its fields: a field left off that list loses every frame

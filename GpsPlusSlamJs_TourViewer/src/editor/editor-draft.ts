@@ -114,6 +114,11 @@ import {
   settingsOf,
   settingsParts,
 } from "../settings-record-offer.js";
+import {
+  unofferedSettings,
+  withUnoffered,
+  type UnofferedSettings,
+} from "../unoffered-settings.js";
 
 /** The tour-level settings the editor changes: what the
  *  draft's settings record holds (`TourSettingsRecord`). */
@@ -627,6 +632,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /** The settings as last set here since the open, or null. Kept
    *  whether or not its record is, so a save can decide the keep again. */
   let settingsWanted: EditorTourSettings | null = null;
+  /** What the opened file cannot show of the stored settings: every write of
+   *  the record keeps it. */
+  let unoffered: UnofferedSettings | undefined;
   /** The file of a save on its way. */
   let built: TourManifest | null = null;
   /** A save of this visit arrived: `opened` is its file. */
@@ -637,12 +645,16 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   let settingsWrites = 0;
 
   /** Whether `settings` must be kept: the newest file does not carry them, or
-   *  one on its way does not (THE SETTINGS). */
+   *  one on its way does not (THE SETTINGS), or the opened file could not show
+   *  all of them. */
   function keepSettings(settings: EditorTourSettings): boolean {
     const holds = (id: string): boolean =>
       files.has(id) || (pending.get(id) ?? null) !== null;
-    return [opened, built].some(
-      (file) => file !== null && !carriesSettings(settings, file, holds),
+    return (
+      unoffered?.unseen === true ||
+      [opened, built].some(
+        (file) => file !== null && !carriesSettings(settings, file, holds),
+      )
     );
   }
 
@@ -1119,6 +1131,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     filesCarried.clear();
     settingsPending = null;
     settingsWanted = null;
+    unoffered = undefined;
     settingsUnsaved = false;
     built = null;
     if (s === null) return;
@@ -1197,6 +1210,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       offer = null;
       for (const id of ids) pending.delete(id);
       settingsPending = null;
+      if (settings.length > 0) unoffered = undefined;
       list = left();
       for (const id of goneIds) files.delete(id);
     }
@@ -1479,6 +1493,12 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     /** The offer decided. Nothing goes but bytes that no list names; what is
      *  not offered waits for a save, or for another file of the tour. */
     const settle = (): void => {
+      unoffered = unofferedSettings(
+        settingsText,
+        readSettings,
+        settings,
+        withHeld,
+      );
       // Settings of which this file shows only a part are not for a save over
       // it to judge: the record stays as it is.
       if (settings === undefined && !lost && storedSettings === readSettings) {
@@ -1909,7 +1929,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       );
     },
     holdsOriginal: (id) => files.get(id)?.original?.blob !== undefined,
-    saveSettings(settings, after) {
+    saveSettings(shown, after) {
+      const settings = withUnoffered(shown, unoffered);
       settingsWanted = settings;
       // Kept while a file of this visit differs (THE SETTINGS); else the record
       // goes.

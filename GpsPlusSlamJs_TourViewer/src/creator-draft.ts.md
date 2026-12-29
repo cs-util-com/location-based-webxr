@@ -463,8 +463,9 @@ did not read is told on the status line (`DRAFT_PART_UNREAD`), beside any
 other note of the open, as is a captured photo whose bytes did not read
 (`StoredDraft.unusable`; `creator-draft-follow.test.ts`, seen red:
 no word at all); a record with a station that did not read stays through a
-save, since a corrected file reads it again, until the next whole write. The
-document's listener writes it whole on each change. The
+save, since a corrected file reads it again. The document's listener writes the
+record whole on each change, with what the opened tour cannot show of the
+stored one (`unoffered-settings.ts`). The
 phone offers and restores the WHOLE record, by the desktop's rule
 (`settings-record-offer.ts`, one module for both pages):
 
@@ -503,7 +504,8 @@ phone offers and restores the WHOLE record, by the desktop's rule
   whole.
 - **Marked** by a save whose file carries all of it (`carriesSettings`; not
   while a station in it did not read against that file, nor while its cover is
-  a photo that only the draft has), and **removed** by an open of a file that
+  a photo that only the draft has, nor when the opened tour could not show all
+  of it), and **removed** by an open of a file that
   names the save, and by
   "Delete it", whose rejection names the record whether or not a file is
   there, unless this open never read it (`SETTINGS_REJECTED`, in the same

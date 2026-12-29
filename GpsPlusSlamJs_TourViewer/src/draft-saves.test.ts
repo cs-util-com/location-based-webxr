@@ -447,37 +447,37 @@ describe.each(PAGES)(
   },
 );
 
+/** A file whose station `st-a` has a sound in a story. */
+async function storyFile(older: SavedFile): Promise<SavedFile> {
+  const made = await openDesktop(memoryDraftStores(), { saved: older });
+  const asset = await made.bring("audio");
+  const station = made.written()!.stations.find((s) => s.id === "st-a")!;
+  const item = itemFromFile("audio", asset, "x", station);
+  await made.act(
+    act.placed({ object: { ...item, station: "st-a" }, what: "" }),
+  );
+  // A story takes an item whose file is saved.
+  const told = await openDesktop(memoryDraftStores(), {
+    saved: await made.save(),
+  });
+  await told.act(
+    act.storyAdded({ stationId: "st-a", id: "tale", title: "T", what: "" }),
+  );
+  const to = { place: "story", story: "tale", index: 0 } as const;
+  await told.act(act.childMoved({ id: "x", to, what: "" }));
+  return told.save();
+}
+
 describe.each(SAVING_KINDS)(
   "%s: over an older file of the tour",
   (_n, kind) => {
-    /** A file whose station `st-a` has a sound in a story. */
-    async function withStory(older: SavedFile): Promise<SavedFile> {
-      const made = await openDesktop(memoryDraftStores(), { saved: older });
-      const asset = await made.bring("audio");
-      const station = made.written()!.stations.find((s) => s.id === "st-a")!;
-      const item = itemFromFile("audio", asset, "x", station);
-      await made.act(
-        act.placed({ object: { ...item, station: "st-a" }, what: "" }),
-      );
-      // A story takes an item whose file is saved.
-      const told = await openDesktop(memoryDraftStores(), {
-        saved: await made.save(),
-      });
-      await told.act(
-        act.storyAdded({ stationId: "st-a", id: "tale", title: "T", what: "" }),
-      );
-      const to = { place: "story", story: "tale", index: 0 } as const;
-      await told.act(act.childMoved({ id: "x", to, what: "" }));
-      return told.save();
-    }
-
     // Why: the older file lacks the sound, so the station did not read there,
     // and the rest of the record is what that file says. A save over it took the
     // record with the new name.
     it("a save leaves a station that the older file could not show", async () => {
       const browser = memoryDraftStores();
       const older = await opened();
-      const newer = await withStory(older);
+      const newer = await storyFile(older);
       const { page } = await kind.open(browser, newer);
       await page.act(renamed("st-a", "The gate"));
       page.close();
@@ -488,6 +488,227 @@ describe.each(SAVING_KINDS)(
       const { page: next } = await kind.open(browser, newer);
       expect(next.offer()).toContain("the details of a station");
     });
+  },
+);
+
+/**
+ * Why: the name, the details and every station's changes are one stored
+ * record, written whole. The older file cannot show a station whose sound it
+ * lacks, a cover whose photo it lacks, or a deletion of a station it never had;
+ * an edit made there wrote the record without them, and the newer file offered
+ * them no more: the creator's work was gone from the only place it was in.
+ */
+describe.each(SAVING_KINDS)(
+  "%s: the settings changed over an older file of the tour",
+  (_n, kind) => {
+    /** `change` made over the newer file, `between` over the older one, then
+     *  the newer one opened again. */
+    async function thenNewer(
+      files: { readonly older: SavedFile; readonly newer: SavedFile },
+      change: (page: DraftPage) => Promise<void>,
+      between: (
+        page: DraftPage,
+        save: () => Promise<SavedFile>,
+      ) => Promise<unknown>,
+    ): Promise<DraftPage> {
+      const browser = memoryDraftStores();
+      const { page } = await kind.open(browser, files.newer);
+      await change(page);
+      page.close();
+      const old = await kind.open(browser, files.older);
+      await between(old.page, old.save);
+      await flush(browser);
+      old.page.close();
+      return (await kind.open(browser, files.newer)).page;
+    }
+    const newName = (page: DraftPage) => page.act(details("Our walk"));
+    const title = (page: DraftPage, id: string) =>
+      page.written()?.stations.find((s) => s.id === id)?.title;
+
+    /** A newer file with a sound in a story of `st-a`. */
+    async function withSound() {
+      const older = await opened();
+      return { older, newer: await storyFile(older) };
+    }
+    /** A newer file with a photo and a station more. */
+    async function withMore() {
+      const older = await opened();
+      const made = await openDesktop(memoryDraftStores(), { saved: older });
+      await made.place(2);
+      await made.placePhoto("ph");
+      const newer = await made.save();
+      const known = new Set(older.tour.stations.map((s) => s.id));
+      const station = newer.tour.stations.find((s) => !known.has(s.id))!.id;
+      const photo = newer.tour.assets.find((a) => a.id !== CAST.id)!.id;
+      return { older, newer, station, photo };
+    }
+
+    it("keeps the change of a station whose sound the older file lacks", async () => {
+      const next = await thenNewer(
+        await withSound(),
+        (page) => page.act(renamed("st-a", "The gate")),
+        newName,
+      );
+      expect(next.offer()).toContain("details (name)");
+      expect(next.offer()).toContain("the details of a station");
+      await next.restore();
+      expect(title(next, "st-a")).toBe("The gate");
+      expect(next.written()?.title).toBe("Our walk");
+    });
+
+    it("keeps a cover whose photo the older file lacks", async () => {
+      const files = await withMore();
+      const next = await thenNewer(
+        files,
+        (page) => page.act(details(undefined, files.photo)),
+        newName,
+      );
+      expect(next.offer()).toContain("details (name, cover)");
+      await next.restore();
+      expect(next.written()?.cover).toBe(files.photo);
+    });
+
+    it("keeps the deletion of a station the older file lacks", async () => {
+      const files = await withMore();
+      const next = await thenNewer(
+        files,
+        (page) =>
+          page.act(act.stationDeleted({ stationId: files.station, what: "" })),
+        newName,
+      );
+      expect(next.offer()).toContain("a station deleted");
+      expect(next.offer()).toContain("details (name)");
+      await next.restore();
+      expect(next.written()?.stations.map((s) => s.id)).not.toContain(
+        files.station,
+      );
+    });
+
+    it("keeps the new position and name of a station the older file lacks", async () => {
+      const files = await withMore();
+      const next = await thenNewer(
+        files,
+        async (page) => {
+          await page.moveStation(files.station, MOVED);
+          await page.act(renamed(files.station, "The hill"));
+        },
+        async (page) => {
+          if (page.offer() !== "") await page.restore();
+          await newName(page);
+        },
+      );
+      expect(next.offer()).toContain("the position of a station");
+      expect(next.offer()).toContain("the details of a station");
+      await next.restore();
+      expect(title(next, files.station)).toBe("The hill");
+    });
+
+    // Why: the two stations both files have stand as they did, so the older file
+    // shows no new order.
+    it("keeps the new place of a station the older file lacks", async () => {
+      const files = await withMore();
+      const next = await thenNewer(
+        files,
+        (page) => {
+          const ids = files.newer.tour.stations.map((s) => s.id);
+          const order = [...new Set([files.station, ...ids])];
+          return page.act(act.stationsReordered({ order, what: "" }));
+        },
+        newName,
+      );
+      expect(next.offer()).toContain("the order of the stations");
+    });
+
+    // Why: the save's own file has the station as little as the one it was made
+    // from. An open of it would remove a record that is marked as saved there.
+    it("keeps the deletion also when the file saved over the older one was opened", async () => {
+      const files = await withMore();
+      const browser = memoryDraftStores();
+      const { page } = await kind.open(browser, files.newer);
+      await page.act(
+        act.stationDeleted({ stationId: files.station, what: "" }),
+      );
+      page.close();
+      const old = await kind.open(browser, files.older);
+      await newName(old.page);
+      const saved = await old.save();
+      old.page.close();
+      const again = await kind.open(browser, saved);
+      expect(again.page.offer()).toBe("");
+      again.page.close();
+      const { page: next } = await kind.open(browser, files.newer);
+      expect(next.offer()).toContain("a station deleted");
+    });
+
+    // Why: work that was offered and answered is the creator's to undo. Kept
+    // for another file, it would come back at every open.
+    it.each([
+      ["restored and taken out again", true],
+      ["deleted with the offer", false],
+    ])("brings nothing back that was %s", async (_what, restored) => {
+      const files = await withMore();
+      const browser = memoryDraftStores();
+      const { page } = await kind.open(browser, files.older);
+      await page.act(
+        act.stationAdded({ at: MOVED, stationId: "st-new", what: "" }),
+      );
+      await page.act(renamed("st-new", "The hill"));
+      await page.act(renamed("st-b", "The gate"));
+      page.close();
+      const { page: again } = await kind.open(browser, files.older);
+      if (restored) {
+        await again.restore();
+        await again.act(act.stationDeleted({ stationId: "st-new", what: "" }));
+        const title = files.older.tour.stations.find((s) => s.id === "st-b")!;
+        await again.act(renamed("st-b", title.title ?? ""));
+      } else await again.discard();
+      await newName(again);
+      again.close();
+      const { page: last } = await kind.open(browser, files.older);
+      expect(last.offer()).toContain("details (name)");
+      expect(last.offer()).not.toContain("station");
+    });
+
+    // Why: a station's change says nothing about the name, and what an open
+    // did not say is taken from the stored record: here one that was deleted.
+    it("brings no name back that was deleted with the offer", async () => {
+      const browser = memoryDraftStores();
+      const older = await opened();
+      const { page } = await kind.open(browser, older);
+      await newName(page);
+      page.close();
+      const { page: again } = await kind.open(browser, older);
+      await again.discard();
+      await again.act(renamed("st-b", "The gate"));
+      again.close();
+      const { page: last } = await kind.open(browser, older);
+      expect(last.offer()).toContain("the details of a station");
+      expect(last.offer()).not.toContain("(name)");
+    });
+
+    // Why: the older file's save has no such station either, which is no
+    // answer to its deletion.
+    it.each([
+      ["an item", (page: DraftPage) => page.edit("b", "The well")],
+      ["the name", newName],
+    ])(
+      "offers that deletion also when %s was changed and saved there",
+      async (_what, change) => {
+        const files = await withMore();
+        const next = await thenNewer(
+          files,
+          (page) =>
+            page.act(
+              act.stationDeleted({ stationId: files.station, what: "" }),
+            ),
+          async (page, save) => {
+            await change(page);
+            await save();
+          },
+        );
+        expect(next.offer()).toContain("a station deleted");
+      },
+    );
   },
 );
 

@@ -286,8 +286,9 @@ editor's own namespace, one tab at a time.
   files' list, against the opened file and the files the draft holds: a
   new station's story may name a file brought in. A station in it that no
   longer reads (its story names what the file no longer declares) is told
-  too, and the record stays, as a file with that asset reads it again; it
-  lasts until the next whole write of the record, which holds only what read;
+  too, and the record stays, as a file with that asset reads it again; every
+  write of the record keeps it, with whatever else the opened file cannot show
+  (`../unoffered-settings.ts`), and is then never marked in this visit;
   a save that carries it marks it - and so does a change back to what a save of
   this visit wrote, since the file from before it lacks that; a key move
   carries it (and an unanswered offer's); "Delete it"
