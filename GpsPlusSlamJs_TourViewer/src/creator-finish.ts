@@ -206,6 +206,9 @@ export function wireCreatorFinish(deps: {
       tour: session,
       generation,
       fileOf: (id) => ctx.tourDocument.pictureOf(id),
+      fileNameOf: (id) => ctx.tourDocument.broughtFile(id)?.name,
+      // The phone makes a file smaller before it is in the tour.
+      shrinking: () => false,
       // The phone reads no picture in the background: each is kept as it
       // is taken.
       picturesRead: () => Promise.resolve(),
@@ -307,11 +310,9 @@ export function wireCreatorFinish(deps: {
         // The Finish's rules, shared with the desktop editor (M6 E0,
         // `finish-rebuild.ts`): the edits applied, the files written and
         // removed, a listed tour's series continued, from the newest bytes.
-        const finished = await saves.rebuild(
-          snap,
-          dom.keepScanInput.checked,
-          undefined,
-          {
+        const finished = await dispatchThunk(
+          ctx.store,
+          saves.rebuild(snap, dom.keepScanInput.checked, undefined, {
             levels,
             shouldContinue: () => ctx.session === current,
             onProgress: (done, total) => {
@@ -319,7 +320,7 @@ export function wireCreatorFinish(deps: {
               tour.finishProgressed({ kind: "rebuilding", done, total });
               deps.render();
             },
-          },
+          }),
         );
         if (ctx.session !== current) return;
         const { blob, written, scanLeftOut } = finished;

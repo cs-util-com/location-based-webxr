@@ -293,12 +293,15 @@ describe("createTourSaves: what the phone's Finish reads of the handle", () => {
     const level = { id: "lvl", json: '{"level":"lvl"}' };
     const progress: number[] = [];
     const snap = dispatchThunk(store, saves.snapshot());
-    const built = await saves.rebuild(snap, false, undefined, {
-      levels: [level],
-      onProgress: (done) => {
-        progress.push(done);
-      },
-    });
+    const built = await dispatchThunk(
+      store,
+      saves.rebuild(snap, false, undefined, {
+        levels: [level],
+        onProgress: (done) => {
+          progress.push(done);
+        },
+      }),
+    );
     const bytes = readStoredEntryBytes(
       new Uint8Array(await built.blob.arrayBuffer()),
       qrLevelEntryName("lvl"),
@@ -306,7 +309,10 @@ describe("createTourSaves: what the phone's Finish reads of the handle", () => {
     expect(new TextDecoder().decode(bytes)).toBe(level.json);
     expect(progress.length).toBeGreaterThan(0);
     await expect(
-      saves.rebuild(snap, false, undefined, { shouldContinue: () => false }),
+      dispatchThunk(
+        store,
+        saves.rebuild(snap, false, undefined, { shouldContinue: () => false }),
+      ),
     ).rejects.toThrow("the save was stopped");
     await session.close();
   });

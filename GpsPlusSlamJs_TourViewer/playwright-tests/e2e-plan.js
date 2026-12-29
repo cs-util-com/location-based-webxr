@@ -34,6 +34,7 @@ export const PROJECTS = /** @type {const} */ (["dom", "webgl"]);
  */
 export const SPECS = {
   "anchor-test-tour.spec.js": { project: "dom", area: "viewer", lane: 1 },
+  "ar-add.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "ar-finger-edit.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "ar-gestures.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "ar-layout.spec.js": { project: "dom", area: "viewer", lane: 2 },
@@ -301,24 +302,36 @@ const SHARED_IN_VIEWER_FOLDERS = new Set([
 ]);
 
 /**
- * What the sheet that edits an item in AR (`src/ar-edit/`) brings along of
+ * What the late part of the AR page (`src/ar-edit/`) brings along of
  * the editor's inspector and of what that needs, by folder under
  * `src/editor/`. The repo-config test names a missing one and one that is
  * no longer reached.
  */
 const IN_THE_AR_SHEET = {
-  "asset-shelf": ["shelf-panel-model.ts", "video-size.ts"],
+  "asset-shelf": [
+    "optimizer-protocol.ts",
+    "optimizer-settings.ts",
+    "picture-step.ts",
+    "shelf-panel-model.ts",
+    "video-size.ts",
+  ],
+  "model-convert": ["import-formats.ts"],
   "": [
     "block-fields.ts",
     "editor-model.ts",
     "file-drop.ts",
+    "file-picker.ts",
     "folder-commands.ts",
     "inspector-write-rules.ts",
     "look-only.ts",
     "model-edits.ts",
+    "new-file-item.ts",
+    "new-pin.ts",
+    "picture-metadata.ts",
     "picture-viewpoint.ts",
     "story-step-edits.ts",
     "story-steps.ts",
+    "tour-files.ts",
     "tour-origin.ts",
     "video-poster.ts",
   ],

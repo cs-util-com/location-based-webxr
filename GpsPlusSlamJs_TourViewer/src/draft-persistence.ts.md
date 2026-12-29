@@ -162,6 +162,17 @@ are the framework's.
     something colon-free would have turned every delete into a no-op and
     leaked silently - no test could have caught it, because they all build
     their keys with `objectKey`/`photoKey` on both sides.
+- **A file brought into the tour** (`BroughtFile`) is two files of the
+  namespace: `file:<asset id>` (its asset, name and poster, as JSON) and
+  `file-bytes:<asset id>`. Their entry is the asset's id, so a rejection, a
+  sweep and a copy into another namespace treat them as an object's.
+  - `writeDraftFile(store, file)` writes the bytes before the record: a
+    crash in between leaves bytes nobody names, never a record without them.
+  - A record that does not read as an asset the format takes
+    (`readsAsAsset`, shared with the desktop's draft), one of another id, or
+    one without bytes costs itself.
+  - They are kept as long as the draft: an older copy of the tour opened
+    later still needs them for the items made of them.
 - `StoredDraft.rejectedIds` - the ids the meta rejects that STILL have
   files. Two jobs, both needing exactly this set:
   - **the prune** - it is what the next meta write stores, so an id whose
@@ -215,8 +226,9 @@ are the framework's.
   photo record without its bytes - they are in the file it opened; the
   phone's default drops one) -
   `{ draft, photos, rejectedIds, rejectedOnDisk, visits, storedIds,
-photosUnread, unread }` (`photosUnread`: the photo records the phone rule
-  dropped for bytes that did not read, so the caller tells the creator;
+files, bytesUnread, unread }` (`files`: the files brought in here, with
+  their bytes copied into memory; `bytesUnread`: the photo records the phone
+  rule and the brought files dropped for bytes that did not read, so the caller tells the creator;
   `unread`: the entries (`draftEntryOf`) with a file the store FAILED to
   read, each costing only itself. A missing file or one that does not parse
   is not named. Such a file may hold work, so the caller must not take the

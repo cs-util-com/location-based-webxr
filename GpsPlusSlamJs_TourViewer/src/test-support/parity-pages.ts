@@ -359,7 +359,7 @@ const PHONE_DOM_KEYS = [
   "finishButton",
   "finishStatus",
   "downloadButton",
-  "pinButton",
+  "addButton",
   "pinLabel",
   "pinSave",
   "pinCancel",

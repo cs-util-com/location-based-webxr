@@ -345,9 +345,12 @@ interface WalkMove {
    *  page's second click may come after an autosave). */
   current(): boolean;
   /** Make the walk-free tour the session's newest bytes, as a landed save
-   *  does; throws when another save landed since the move was built.
-   *  `inPlace`: the tour was written over the opened file (D33). */
-  commit(inPlace?: boolean): void;
+   *  does; throws when another save landed since the move was built, or an
+   *  item came to use a file the tour leaves out. `inPlace`: the tour was
+   *  written over the opened file - such a file is then brought in again,
+   *  since a refusal could no longer read it. `backedUp` false: the draft
+   *  could not keep one of those, so it is in this tab alone until a save. */
+  commit(inPlace?: boolean): { readonly backedUp: Promise<boolean> };
 }
 
 /** Said for a placement of an id the tour already carries. */
@@ -2166,9 +2169,21 @@ export function createEditorSession(input: {
       }
       return held ? answerFirst : swapRefused;
     }
+    const overtaken = files.get(id) !== wasBlob;
     files.set(id, file.blob);
     store.dispatch(final.action);
-    return { kind: "swapped", backedUp };
+    if (!overtaken) return { kind: "swapped", backedUp };
+    // Other bytes of this file were brought in while the draft kept these (a
+    // moved tour written over the opened file), and the draft took them last.
+    return {
+      kind: "swapped",
+      backedUp: await draft.swapAsset(
+        final.asset,
+        file.blob,
+        file.originalChosen === true,
+        file.detail,
+      ),
+    };
   }
 
   /** The shelf's file `assetId` with its uses as they stand, or why it
@@ -2255,13 +2270,21 @@ export function createEditorSession(input: {
       ...input.fileReaders,
     });
     if (read.kind === "refused") return read;
-    if (mine() === null) return notInTour;
-    const brought = [
-      read,
-      ...(read.poster === undefined ? [] : [read.poster]),
-    ].filter((f) => f.isNew);
+    const found = [read, ...(read.poster === undefined ? [] : [read.poster])];
+    const brought: typeof found = [];
     let backedUp = true;
-    for (const { asset, blob } of brought) {
+    for (;;) {
+      if (mine() === null) return notInTour;
+      // One the tour held when it was read is new once a save landing meanwhile
+      // left it out, as a file nothing used: asked again after each wait.
+      const next = found.find(
+        (f) =>
+          !brought.includes(f) &&
+          (f.isNew || assetOf(f.asset.id) === undefined),
+      );
+      if (next === undefined) break;
+      brought.push(next);
+      const { asset, blob } = next;
       files.set(asset.id, blob);
       if (asset === read.asset) fileNames.set(asset.id, fileName);
       // Before the asset is listed, so before any record naming it.
@@ -2269,7 +2292,6 @@ export function createEditorSession(input: {
         backedUp = false;
       }
     }
-    if (mine() === null) return notInTour;
     if (brought.length > 0) {
       store.dispatch(
         tourDocumentActions.assetsAdded({
@@ -4006,7 +4028,10 @@ export function createEditorSession(input: {
           const snap = dispatchThunk(store, saves.snapshot());
           await saves.picturesRead();
           const copy = saveOf({
-            ...(await saves.rebuild(snap, options.keepScan)),
+            ...(await dispatchThunk(
+              store,
+              saves.rebuild(snap, options.keepScan),
+            )),
             wrote: snap.wrote,
           });
           return { ...copy, filename: copyFileName(copy.filename) };
@@ -4167,23 +4192,75 @@ export function createEditorSession(input: {
       return { kind: "refused", reason: bundle.reason };
     }
     // From the same bytes, read once.
-    const finished = await saves.rebuild(
-      snap,
-      false,
-      base === null ? source : undefined,
+    const finished = await dispatchThunk(
+      store,
+      saves.rebuild(snap, false, base === null ? source : undefined),
     );
+    // The files this tour leaves out are in the opened file alone, which the
+    // page is about to write over: after that nothing can read them there.
+    const leaves = new Map<string, { asset: TourAsset; blob: Blob }>();
+    if (base === null) {
+      const has = new Set(finished.written.assets.map((a) => a.id));
+      for (const asset of written().assets) {
+        if (has.has(asset.id)) continue;
+        try {
+          const blob = await session.loadEntry(`${wrap}${asset.path}`);
+          // Copied: an entry may be a slice of the opened file.
+          const held = new Blob([await blob.arrayBuffer()], {
+            type: blob.type,
+          });
+          leaves.set(asset.id, { asset, blob: held });
+        } catch {
+          // Unreadable: an item that comes to use it refuses the commit.
+        }
+      }
+    }
     return {
       kind: "ready",
       walk: { blob: bundle.blob, filename: bundle.filename },
       save: saveOf({ ...finished, wrote: snap.wrote }),
-      current: () => saves.newest() === base,
+      // An item placed since the file was built may use a file it left out.
+      current: () =>
+        saves.newest() === base &&
+        saves.leftOut(own(), finished.written).length === 0,
       commit(inPlace) {
         if (saves.newest() !== base) {
           throw new Error(
             "another save landed while the walk was moved out - move it again",
           );
         }
+        const used = saves.leftOut(own(), finished.written);
+        // One brought in here (a smaller file for it) has its bytes already.
+        const brought = new Set(own().addedAssets.map((asset) => asset.id));
+        const gone = used.filter((id) => !brought.has(id));
+        const late = gone.flatMap((id) => leaves.get(id) ?? []);
+        // A download left the opened file as it was, and a session that saved
+        // before holds its bytes: the next save has the file from there.
+        if (
+          used.length > 0 &&
+          (inPlace !== true || late.length < gone.length)
+        ) {
+          throw new Error(
+            "the tour changed while the walk was moved out - move it again",
+          );
+        }
         dispatchThunk(store, saves.land(finished, snap, inPlace));
+        // The opened file is this tour now: what an item came to use since is
+        // brought in again, for the draft and the next save.
+        const kept = late.map(({ asset, blob }) => {
+          files.set(asset.id, blob);
+          return draft?.saveAsset(asset, blob) ?? Promise.resolve(true);
+        });
+        if (late.length > 0) {
+          store.dispatch(
+            tourDocumentActions.assetsAdded({
+              assets: late.map((f) => f.asset),
+            }),
+          );
+        }
+        return {
+          backedUp: Promise.all(kept).then((all) => all.every(Boolean)),
+        };
       },
     };
   }

@@ -126,9 +126,7 @@ test("a deleted photo leaves the zip with its jpg, and a deleted hosted pin leav
     /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
   });
   await page.getByTestId("setup-photo").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
+  await expect(page.getByTestId("setup-status")).toContainText(/1 item placed/);
   await finishAndDownload(page, 0);
   const first = await downloadedZip(page, 0);
   const photo = first.manifest.objects.find((o) => o.kind === "picture");

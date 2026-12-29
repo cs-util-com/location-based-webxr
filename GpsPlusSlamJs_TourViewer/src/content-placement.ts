@@ -57,7 +57,6 @@ import type {
   TourBlock,
   TourObject,
   TourPicture,
-  TourPin,
   TourStation,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { TOUR_PICTURE_VIEWPOINT_VIEWS } from "gps-plus-slam-app-framework/ar/tour-kinds";
@@ -109,39 +108,23 @@ export function rotationFromHeading(
 }
 
 /**
- * A pin (a short text in the `pin` view, `label` its caption and
- * `description`, when not empty, its description) from the reticle's
- * GPS-world NUE position.
+ * The geo pose of an item standing at a spot in the GPS world, facing as no
+ * turn does.
  *
  * @returns null when the zero is missing (no GPS fix yet) or the pose
  *   cannot be minted - the caller refuses the placement with a reason.
  */
-export function mintPin(input: {
-  id: string;
-  label: string;
-  description?: string;
-  worldNuePosition: { x: number; y: number; z: number };
-  zero: LatLong | null;
-  nowIso: string;
-}): TourPin | null {
-  if (input.zero === null) return null;
+export function standingGeo(
+  worldNuePosition: { x: number; y: number; z: number },
+  zero: LatLong | null,
+): QrGeoPose | null {
+  if (zero === null) return null;
   try {
-    const geo = mintQrGeoPose({
-      worldNuePosition: input.worldNuePosition,
+    return mintQrGeoPose({
+      worldNuePosition,
       worldNueRotation: [...NO_ROTATION],
-      zero: input.zero,
+      zero,
     });
-    return {
-      id: input.id,
-      kind: "shortText",
-      view: "pin",
-      geo,
-      createdAtIso: input.nowIso,
-      caption: input.label,
-      ...(input.description === undefined || input.description === ""
-        ? {}
-        : { description: input.description }),
-    };
   } catch {
     return null;
   }

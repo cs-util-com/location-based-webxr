@@ -28,7 +28,8 @@ import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { createSlamAppStore } from "gps-plus-slam-app-framework/state";
 import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 
-import { mintPhoto, mintPin } from "./content-placement.js";
+import { mintPhoto } from "./content-placement.js";
+import { mintPin } from "./test-support/mint-pin.js";
 import { planCodePosition } from "./code-position-settle.js";
 import { moveWithCode } from "./move-with-code.js";
 import {

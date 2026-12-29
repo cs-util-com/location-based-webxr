@@ -40,6 +40,26 @@ Split out of `creator-setup.ts` unchanged.
     seen version: the tour document's listener writes every change through
     it (`creator-setup.ts` hands `draftObjectWrites(draft)` to
     `ctx.tourDocument.follow`).
+  - `saveFiles(files)` - files brought into the tour, kept before an item
+    names them, as one task of the folder.
+    - One that found no room is said (false). It is written again before the
+      next record that names it, in that record's task; while it finds none and
+      the last written file lacks it too, the record is not written, and that
+      write reads as not landed.
+    - A tour that closes meanwhile: null, and what was written is removed in
+      the same task, so not even the same tour opened again reads it. A file
+      the draft held before stays, and so does each one when the folder
+      cannot be listed.
+    - At the next open the files the tour's zip lacks are part of the
+      offer: those an offered item uses go with it, a poster goes with its
+      video or with an item that shows it, and any other counts as "a file you
+      chose". A draft holding one is not spent, a Finish that left it out
+      included.
+    - An item made of a file that neither the opened tour nor the draft holds
+      is not offered (`offerableObject`): the opened file is an older one, and
+      a newer one brings the item back. Its record stays, through a "Delete it"
+      too, as one that did not read does, and the page says that a part was
+      left out.
   - `saveSettings(record)` - writes the document's settings record (the
     tour's setting, details and moved stations; `SETTINGS_KEY`, the
     desktop's file name and shape, `tour-document-draft.ts`) whole; true
@@ -243,7 +263,9 @@ Split out of `creator-setup.ts` unchanged.
     often surfaces after the tap that caused it said its outcome, and a
     Restore's "make it again" for an edit it dropped must stay readable
     (`draft-shared-behaviour.test.ts` "a placement dropped by Restore
-    whose settings write is refused: the drop is still said").
+    whose settings write is refused: the drop is still said"). For an item
+    made of a file it is said each time (`warnNoBackup(true)`): the first
+    warning came with the file, maybe long before.
     `persists()` is true only once the open tour's draft took
     the page's earlier work (`present` queued it into that open's store,
     or ran to its end), no such note was said and no write or move is on
@@ -509,7 +531,7 @@ whole frames of the stations this page created) is one file, `settings`
 the opened tour, whose assets and characters a stored frame may name. What
 did not read is told on the status line (`DRAFT_PART_UNREAD`), beside any
 other note of the open, as is a captured photo whose bytes did not read
-(`StoredDraft.photosUnread`; `creator-draft-follow.test.ts`, seen red:
+(`StoredDraft.bytesUnread`; `creator-draft-follow.test.ts`, seen red:
 no word at all); a record with a station that did not read is kept
 though spent, since a corrected file reads it again, until the next whole
 write. The
@@ -616,6 +638,11 @@ photo's bytes (`creator-document.ts.md`).
   reload of the tour until a discard.
 
 ## Tests
+
+`draft-tour-files.test.ts` (items and their files: an older file opened, a
+lost poster, a full disk, a tour closed during the write) and
+`draft-tour-files.property.test.ts` (the files of a tour opened in any order,
+items made of their files in between).
 
 The codes record (plan M3b), through `wireCreatorSetup`: the
 characterization tests of the waiting draft's codes and the spent rule,

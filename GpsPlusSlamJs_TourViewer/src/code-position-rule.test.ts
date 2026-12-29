@@ -274,28 +274,28 @@ describe("codePositionSentence - the result screen's line (U3)", () => {
   // Why (field test 3, D-F6a): the owner saw the code kept and the pins
   // turned; a direction corrected without a long walk must say why, or it
   // reads as the rule changing its mind.
-  it("names a corrected direction, the disagreement and that nearby pins and photos moved with it", () => {
+  it("names a corrected direction, the disagreement and that nearby items moved with it", () => {
     expect(
       codePositionSentence([outcome({ kind: "replace", turnedDeg: 108.3 })]),
     ).toBe(
-      "The code's saved direction was corrected: this visit's GPS disagreed with it by about 108 degrees, far more than this walk's GPS can be off. Pins and photos within 40 m moved with it.",
+      "The code's saved direction was corrected: this visit's GPS disagreed with it by about 108 degrees, far more than this walk's GPS can be off. Items within 40 m moved with it.",
     );
   });
 
-  it("names an improvement, and that nearby pins and photos moved with it", () => {
+  it("names an improvement, and that nearby items moved with it", () => {
     expect(
       codePositionSentence([
         outcome({ kind: "replace" }),
         outcome({ kind: "keep", reason: "stored-good" }),
       ]),
     ).toBe(
-      "The code's saved position was improved by this walk; pins and photos within 40 m moved with it.",
+      "The code's saved position was improved by this walk; items within 40 m moved with it.",
     );
   });
 
-  it("names a saved move, and that pins and photos stayed", () => {
+  it("names a saved move, and that items stayed", () => {
     expect(codePositionSentence([outcome({ kind: "move" })])).toBe(
-      "The code's saved position moved to the poster's new spot; pins and photos kept their places.",
+      "The code's saved position moved to the poster's new spot; items kept their places.",
     );
   });
 
@@ -319,7 +319,7 @@ describe("codePositionSentence - the result screen's line (U3)", () => {
         outcome({ kind: "move" }),
       ]),
     ).toBe(
-      "The code's saved position moved to the poster's new spot; pins and photos kept their places.",
+      "The code's saved position moved to the poster's new spot; items kept their places.",
     );
   });
 

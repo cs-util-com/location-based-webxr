@@ -12,7 +12,8 @@ import { Matrix4, Quaternion, Vector3 } from "three";
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { MIN_ALIGNMENT_SAMPLES } from "gps-plus-slam-app-framework/ar/qr/qr-mint-level";
 
-import { mintPin, objectPoseNue } from "./content-placement.js";
+import { objectPoseNue } from "./content-placement.js";
+import { mintPin } from "./test-support/mint-pin.js";
 import { wireCreatorCodes } from "./creator-codes.js";
 import { wireCreatorSettle } from "./creator-settle.js";
 import {

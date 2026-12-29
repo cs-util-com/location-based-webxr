@@ -71,7 +71,7 @@ function creatorWork(ctx: ReturnType<typeof createTourViewerSession>) {
     {},
     "a pin",
   );
-  ctx.placementNote = "1 object placed";
+  ctx.placementNote = "1 item placed";
   ctx.printSizeCheck = { reset } as never;
   return { reset };
 }
@@ -253,7 +253,7 @@ describe("the teardown clears tour-scoped state only when a tour closes", () => 
     // The creator's step (the code in hand, the book) is not reset.
     expect(resetFinishStep).not.toHaveBeenCalled();
     expect(ctx.tourDocument.entries()).toHaveLength(1);
-    expect(ctx.placementNote).toBe("1 object placed");
+    expect(ctx.placementNote).toBe("1 item placed");
     expect(reset).not.toHaveBeenCalled();
   });
 

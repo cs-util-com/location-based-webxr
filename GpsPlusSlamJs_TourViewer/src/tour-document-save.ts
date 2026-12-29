@@ -203,16 +203,23 @@ export interface TourSaves {
   /** Settles once the pictures being read are read: a rebuild waits for
    *  it, since it replaces the bytes they may be read from. */
   picturesRead(): Promise<void>;
-  /** The file rebuilt from the newest bytes - or from `whole`, the opened
-   *  file as the caller already read it, so it is not read twice. Throws
-   *  what the rebuild throws. `options`: the phone's levels, progress
-   *  and stop check (none: no level, no progress, never stopped). */
+  /** Thunk: the file rebuilt from the newest bytes - or from `whole`, the
+   *  opened file as the caller already read it, so it is not read twice.
+   *  A file it leaves out as unused, which the document came to use while it
+   *  was built, is kept: it is then built again from the same bytes
+   *  (`leftOut`). Throws what the rebuild throws. `options`: the phone's
+   *  levels, progress and stop check (none: no level, no progress, never
+   *  stopped). */
   rebuild(
     snap: TourSaveSnapshot,
     keepScan: boolean,
     whole?: Blob,
     options?: TourRebuildOptions,
-  ): Promise<FinishedTour>;
+  ): TourDocumentThunk<Promise<FinishedTour>>;
+  /** The files of the tour's newest bytes that `written` leaves out and the
+   *  document uses, or an undo of it would: landing it would leave the
+   *  document naming files that no save has. */
+  leftOut(state: TourDocumentState, written: TourManifest): readonly string[];
   /** `finished` becomes the newest bytes and the document's written file
    *  (`saved`; nowhere for a tour opened since); `inPlace`: it goes over
    *  the opened file. */
@@ -381,6 +388,19 @@ export function createTourSaves(input: {
     return null;
   }
 
+  /** The open tour with its bytes read before: `whole`. */
+  function readAlready(
+    whole: Blob,
+  ): Parameters<typeof rebuildFinishedTour>[0]["tour"] {
+    return {
+      entries: tour.entries,
+      manifestWrap: tour.manifestWrap,
+      integrity: tour.integrity,
+      budget: tour.budget,
+      readWholeArchive: () => Promise.resolve(whole),
+    };
+  }
+
   const saves: TourSaves = {
     generation,
     fileName: finishedFileName(tour),
@@ -398,7 +418,9 @@ export function createTourSaves(input: {
             }
             const snap = snapshotOf(state);
             await saves.picturesRead();
-            const finished = await saves.rebuild(snap, options.keepScan);
+            const finished = await dispatch(
+              saves.rebuild(snap, options.keepScan),
+            );
             dispatch(saves.land(finished, snap, options.inPlace === true));
             return { ...finished, wrote: snap.wrote };
           }),
@@ -464,40 +486,54 @@ export function createTourSaves(input: {
     async picturesRead() {
       await input.picturesRead();
     },
-    async rebuild(snap, keepScan, whole, options = {}) {
-      const oversized = oversizedFile(snap);
-      if (oversized !== null) throw new Error(oversized);
-      const finished = await rebuildFinishedTour({
-        tour:
-          whole === undefined
-            ? tour
-            : {
-                entries: tour.entries,
-                manifestWrap: tour.manifestWrap,
-                integrity: tour.integrity,
-                budget: tour.budget,
-                readWholeArchive: () => Promise.resolve(whole),
-              },
-        manifest: snap.manifest,
-        placed: snap.placed,
-        deleted: snap.deleted,
-        keepAssets: snap.keepAssets,
-        keepStoryAssets: snap.keepStoryAssets,
-        keepEntries: snap.keepEntries,
-        files: snap.files,
-        replaced: snap.replaced,
-        levels: options.levels ?? [],
-        keepScan,
-        previous: newest,
-        ...(options.onProgress === undefined
-          ? {}
-          : { onProgress: options.onProgress }),
-        ...(options.shouldContinue === undefined
-          ? {}
-          : { shouldContinue: options.shouldContinue }),
-      });
-      if (finished === null) throw new Error("the save was stopped");
-      return finished;
+    leftOut(state, written) {
+      if (state.generation !== generation) return [];
+      const has = new Set(written.assets.map((a) => a.id));
+      const inFile = new Set((state.written?.assets ?? []).map((a) => a.id));
+      // The save's own rule for what is used, over the document as it stands.
+      return (writtenOrNull(state)?.assets ?? [])
+        .map((a) => a.id)
+        .filter((id) => inFile.has(id) && !has.has(id));
+    },
+    rebuild(snap, keepScan, whole, options = {}) {
+      return async (_dispatch, getState) => {
+        const oversized = oversizedFile(snap);
+        if (oversized !== null) throw new Error(oversized);
+        /** The files kept for steps made since the snapshot. */
+        const late = new Set<string>();
+        let source = whole;
+        for (;;) {
+          const finished = await rebuildFinishedTour({
+            tour: source === undefined ? tour : readAlready(source),
+            manifest: snap.manifest,
+            placed: snap.placed,
+            deleted: snap.deleted,
+            keepAssets: new Set([...snap.keepAssets, ...late]),
+            // A deleted photo's own picture, which a story shows since, is
+            // kept only here.
+            keepStoryAssets: new Set([...snap.keepStoryAssets, ...late]),
+            keepEntries: snap.keepEntries,
+            files: snap.files,
+            replaced: snap.replaced,
+            levels: options.levels ?? [],
+            keepScan,
+            previous: newest,
+            ...(options.onProgress === undefined
+              ? {}
+              : { onProgress: options.onProgress }),
+            ...(options.shouldContinue === undefined
+              ? {}
+              : { shouldContinue: options.shouldContinue }),
+          });
+          if (finished === null) throw new Error("the save was stopped");
+          const missing = saves
+            .leftOut(getState().tourDocument, finished.written)
+            .filter((id) => !late.has(id));
+          if (missing.length === 0) return finished;
+          for (const id of missing) late.add(id);
+          source = finished.source;
+        }
+      };
     },
     land(finished, snap, inPlace = false) {
       return (dispatch) => {

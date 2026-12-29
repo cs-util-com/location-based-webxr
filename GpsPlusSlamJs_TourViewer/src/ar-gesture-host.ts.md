@@ -14,6 +14,7 @@ They have a file of their own because of the bundle: `ar-edit/` imports the desk
 - `ArSheet`: the sheet as the page drives it: `follow()` after each change of the store, and `holdsText()`, whether it keeps a text that was refused.
 - `ArGestureLayerHost`: what `ar-edit/ar-gesture-layer.ts` needs of the page: all of `ArGestureWriteHost`, the outcome calls of `ArSheetHost`, the session's `camera` and odometry node (`worldGroup`), what draws an item (`rootOf`), a pick under a screen point, a selection, and the page's address.
 - `ArGestureLayer`: the fingers' layer as the page drives it: `follow()`, `frame(dtS)`, `end()`.
+- (The list behind "Add" has its types in `ar-add-host.ts`.)
 - `ArEditPart`: what `ar-edit/index.ts` exports, which is what `ar-edit-loader.ts` loads.
 
 ## Example

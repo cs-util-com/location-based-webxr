@@ -97,7 +97,8 @@ import {
   isDocumentEdit,
   tourDocumentActions,
 } from "./tour-document.js";
-import { mintPin, objectPoseNue } from "./content-placement.js";
+import { objectPoseNue } from "./content-placement.js";
+import { mintPin } from "./test-support/mint-pin.js";
 import {
   deletedKey,
   CODES_KEY,
@@ -285,7 +286,7 @@ const DOM_KEYS = [
   "finishButton",
   "finishStatus",
   "downloadButton",
-  "pinButton",
+  "addButton",
   "pinLabel",
   "pinSave",
   "pinCancel",
@@ -838,6 +839,11 @@ function openTourWithNothingRead(): never {
     readWholeArchive: () => Promise.reject(new Error("not read here")),
   } as never;
 }
+
+/** The list behind "Add", of which these tests need nothing. */
+const noAdd: ArEditPart["createArAddList"] = () => ({
+  follow: () => undefined,
+});
 
 describe(
   "symptom A: a note placed in AR stays put while GPS re-solves",
@@ -2621,7 +2627,7 @@ describe("the creator's scan card", { timeout: SLOW_MS }, () => {
     // The readout no longer carries the sentence.
     expect(a.dom.status.textContent).not.toMatch(/First, point the camera/);
     // Placing is not blocked while the card shows.
-    expect(a.dom.pinButton.disabled).toBe(false);
+    expect(a.dom.addButton.disabled).toBe(false);
 
     a.seeTheCode();
     await flush();
@@ -3289,10 +3295,10 @@ describe(
       a.pick.fn = () => "h2";
       a.setup.selectInView(null);
       expect(list.lastModel!.rows.map((r) => r.id)).toEqual(["h2"]);
-      expect(a.dom.pinButton.hidden).toBe(true);
+      expect(a.dom.addButton.hidden).toBe(true);
       list.listHandlers!.deselect();
       expect(list.lastModel!.rows).toEqual([]);
-      expect(a.dom.pinButton.hidden).toBe(false);
+      expect(a.dom.addButton.hidden).toBe(false);
     });
 
     it("marks the selected object in the scene, and takes the mark away with the selection (polish round M3, B2)", async () => {
@@ -4889,7 +4895,10 @@ describe(
         if (!what.includes("written after")) await slow.release();
         const offered = 'Undo: delete "Gate"';
         // In its visit it is offered: the item then settles with the rest.
-        expect(a.dom.undoLabel.textContent).toBe(lands ? "Undo" : offered);
+        // One that waits has not happened: the last step is the placing.
+        expect(a.dom.undoLabel.textContent).toBe(
+          lands ? 'Undo: placing the pin "Gate"' : offered,
+        );
         a.endVisit();
         if (lands) a.ctx.store.draftGate.release();
         await flush();
@@ -7168,8 +7177,7 @@ describe(
       a.setup.renderAuthorReadout();
       expect(a.dom.undoButton.disabled).toBe(false);
       await a.placePin("after", [1, 0, 1]);
-      expect(a.dom.undoButton.disabled).toBe(true);
-      expect(a.dom.undoLabel.textContent).toBe("Undo");
+      expect(a.dom.undoLabel.textContent).toBe('Undo: placing the pin "after"');
     });
 
     // Why: a visit that only measured a new code re-mints it through the
@@ -8723,7 +8731,7 @@ describe(
       const a = authoring();
       expect(a.codes.inHand()).toBeNull();
       a.setup.renderAuthorReadout();
-      expect(a.dom.pinButton.disabled).toBe(false);
+      expect(a.dom.addButton.disabled).toBe(false);
       await a.placePin("Gate", [2, 0, -1]);
       a.tapPhoto({ position: [0, 1.4, 0], rotation: [0, 0, 0, 1] });
       await flush();
@@ -10230,7 +10238,7 @@ describe(
         await a.mint();
         a.ctx.store.draftGate.hold(() => undefined);
         await a.placePin("Gate", [2, 0, -1]);
-        a.dom.pinButton.click();
+        a.setup.adds.startText("pin");
         a.dom.pinLabel.value = "Mill";
         a.ctx.store.draftGate.release();
         await flush();
@@ -10300,6 +10308,7 @@ describe(
       const page = { holds: false };
       let shown = false;
       const part: ArEditPart = {
+        createArAddList: noAdd,
         createArSheet: (host) => ({
           holdsText: () => page.holds,
           follow: () => {
@@ -10383,11 +10392,11 @@ describe(
       a.setup.tickStations();
       expect(edit).toMatchObject({ textContent: "Opening…", disabled: true });
       // Its code can take long on a weak signal: placing goes on meanwhile.
-      expect(a.dom.pinButton.hidden).toBe(false);
+      expect(a.dom.addButton.hidden).toBe(false);
       expect(a.dom.photoButton.hidden).toBe(false);
       await flush();
       expect(sheetOf(a)).toBe("open");
-      expect(a.dom.pinButton.hidden).toBe(true);
+      expect(a.dom.addButton.hidden).toBe(true);
       const station = a.ctx.tourDocument.state().stations[0]!.id;
       expect(a.ctx.store.getState().creatorSelection.selected).toBe(
         `station:${station}`,
@@ -10395,7 +10404,7 @@ describe(
       a.ctx.store.dispatch(creatorSelectionActions.sheetClosed());
       a.setup.tickStations();
       expect(edit).toMatchObject({ disabled: false });
-      expect(a.dom.pinButton.hidden).toBe(false);
+      expect(a.dom.addButton.hidden).toBe(false);
     });
 
     it("does not open over a pin's form that was opened meanwhile", async () => {
@@ -10408,7 +10417,7 @@ describe(
       a.setup.tickStations();
       a.stationLine.edit.click();
       expect(sheetOf(a)).toBe("opening");
-      a.dom.pinButton.click();
+      a.setup.adds.startText("pin");
       expect(sheetOf(a)).toBe("closed");
       await flush();
       expect(sheetOf(a)).toBe("closed");
@@ -10540,6 +10549,7 @@ describe(
       const a = authoring({
         store: slow.store,
         arEditPart: Promise.resolve({
+          createArAddList: noAdd,
           createArSheet: (given) => {
             host = given;
             return { holdsText: () => false, follow: () => undefined };
@@ -10663,6 +10673,7 @@ describe(
       const a = authoring({
         oneStore: true,
         arEditPart: Promise.resolve({
+          createArAddList: noAdd,
           createArSheet: () => ({
             holdsText: () => false,
             follow: () => undefined,

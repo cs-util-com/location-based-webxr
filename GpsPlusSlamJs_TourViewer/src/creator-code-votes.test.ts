@@ -229,7 +229,7 @@ const DOM_KEYS = [
   "finishButton",
   "finishStatus",
   "downloadButton",
-  "pinButton",
+  "addButton",
   "pinLabel",
   "pinSave",
   "pinCancel",
@@ -692,23 +692,23 @@ describe(
       const c = await indoorCreator(storedCode(truth, origin));
       // No fix and no code: nothing lines the session up.
       c.setup.renderAuthorReadout();
-      expect(c.dom.pinButton.disabled).toBe(true);
+      expect(c.dom.addButton.disabled).toBe(true);
       // Seen too briefly for a stable pose: no vote, still closed.
       await c.look(origin, 4);
       expect(c.votes()).toBe(0);
-      expect(c.dom.pinButton.disabled).toBe(true);
+      expect(c.dom.addButton.disabled).toBe(true);
       // Held until stable: the code's votes land and the placement opens.
       await c.look(origin, 12, TEXT, 2_000);
       expect(c.votes()).toBeGreaterThan(0);
       expect(c.ctx.viewerVotedLocks).toBeGreaterThan(0);
-      expect(c.dom.pinButton.disabled).toBe(false);
+      expect(c.dom.addButton.disabled).toBe(false);
     });
 
     it("votes with a code only this device's code book stores (a draft never uploaded)", async () => {
       const c = await indoorCreator(storedCode(truth, origin), "draft");
       await c.look(origin);
       expect(c.votes()).toBeGreaterThan(0);
-      expect(c.dom.pinButton.disabled).toBe(false);
+      expect(c.dom.addButton.disabled).toBe(false);
       await c.placePin("Draft", [1, 0, -3]);
       c.endVisit();
       await pageSettled();
@@ -723,7 +723,7 @@ describe(
       await c.look(origin);
       expect(c.votes()).toBe(0);
       // One fix is not an alignment: the placement waits for three.
-      expect(c.dom.pinButton.disabled).toBe(true);
+      expect(c.dom.addButton.disabled).toBe(true);
     });
 
     it("counts none of the votes as GPS fixes: no fix, no accuracy, and no new code is minted", async () => {
@@ -928,13 +928,13 @@ describe(
       await c.look(origin);
       expect(c.votes()).toBe(0);
       // Placement waits too: nothing lines the visit up yet.
-      expect(c.dom.pinButton.disabled).toBe(true);
+      expect(c.dom.addButton.disabled).toBe(true);
       expect(c.dom.status.textContent).toMatch(/waiting for GPS alignment/);
       // No fix came: the code lines the visit up.
       c.graceEnds();
       await c.look(origin, 12, TEXT, 10_000);
       expect(c.votes()).toBeGreaterThan(0);
-      expect(c.dom.pinButton.disabled).toBe(false);
+      expect(c.dom.addButton.disabled).toBe(false);
     });
 
     it.each([1, 3, 9])(

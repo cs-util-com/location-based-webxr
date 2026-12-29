@@ -207,10 +207,10 @@ function positionLine(outcomes: readonly CodePositionOutcome[]): string {
     (o) => o.decision.kind === "replace" && o.decision.turnedDeg !== undefined,
   );
   if (turned?.decision.kind === "replace") {
-    return `The code's saved direction was corrected: this visit's GPS disagreed with it by about ${String(Math.round(turned.decision.turnedDeg ?? 0))} degrees, far more than this walk's GPS can be off. Pins and photos within 40 m moved with it.`;
+    return `The code's saved direction was corrected: this visit's GPS disagreed with it by about ${String(Math.round(turned.decision.turnedDeg ?? 0))} degrees, far more than this walk's GPS can be off. Items within 40 m moved with it.`;
   }
   if (replaced.length > 0) {
-    return "The code's saved position was improved by this walk; pins and photos within 40 m moved with it.";
+    return "The code's saved position was improved by this walk; items within 40 m moved with it.";
   }
   // Of a move and its undo, the later one is where the code now is.
   const lastChange = changed.at(-1);
@@ -218,7 +218,7 @@ function positionLine(outcomes: readonly CodePositionOutcome[]): string {
     return "The code was seen back at its earlier spot: its saved position went back there, and the print at the other spot counts as a second copy.";
   }
   if (lastChange !== undefined) {
-    return "The code's saved position moved to the poster's new spot; pins and photos kept their places.";
+    return "The code's saved position moved to the poster's new spot; items kept their places.";
   }
   const latest = outcomes.at(-1);
   if (latest === undefined) return "";

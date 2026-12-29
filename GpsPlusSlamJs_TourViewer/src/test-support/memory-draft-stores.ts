@@ -14,6 +14,7 @@
  *   `releaseOpens()`: the order changes land in.
  * - `failRemoveOf` makes a removal of those keys throw (a store breaking
  *   its never-throws contract: the one way a removal can be seen to fail).
+ * - `failKeys`: the folder cannot be listed.
  * - `unreadable` keys read back as missing; a read of a key `failReadsOf`
  *   matches rejects, as the OPFS store's does for a file that is there and
  *   cannot be read; `beforePut` runs before each write lands, so a test may
@@ -75,6 +76,8 @@ export interface MemoryDraftStores {
   readonly releaseOpens: () => void;
   /** A removal of these keys throws. */
   readonly failRemoveOf: Set<string>;
+  /** The list of a namespace's keys rejects. */
+  failKeys: boolean;
   /** These keys read back as missing. */
   readonly unreadable: Set<string>;
   /** A read of a key this matches rejects. */
@@ -248,6 +251,9 @@ function storeOver(
     },
     keys: () => {
       counted(browser);
+      if (browser.failKeys) {
+        return Promise.reject(new Error("the folder cannot be listed"));
+      }
       return Promise.resolve([...files.keys()]);
     },
     clear: () => {
@@ -290,6 +296,7 @@ export function memoryDraftStores(): MemoryDraftStores {
       for (const land of heldOpens.splice(0)) land();
     },
     failRemoveOf: new Set(),
+    failKeys: false,
     unreadable: new Set(),
     failReadsOf: null,
     beforePut: null,

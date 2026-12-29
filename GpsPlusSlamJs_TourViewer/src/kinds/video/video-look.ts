@@ -405,12 +405,22 @@ function groundShadow(
   return shadow;
 }
 
+/** The screen's bar under the picture and the frame around both, at the
+ *  reference width (m). */
+const SCREEN_BAR_M = Math.max(0.17, LOOK_REFERENCE_WIDTH_M * 0.13);
+const SCREEN_FRAME_M = Math.max(0.035, LOOK_REFERENCE_WIDTH_M * 0.028);
+
+/** How far the screen reaches under its picture, for each metre of the
+ *  picture's width. */
+export const SCREEN_FOOT =
+  (SCREEN_BAR_M + SCREEN_FRAME_M) / LOOK_REFERENCE_WIDTH_M;
+
 /** The screen: the prototype's `buildScreen` at its reference width. */
 function screenLook(owned: Owned, o: LookOptions, ground: number) {
   const w = LOOK_REFERENCE_WIDTH_M;
   const h = w * o.aspect;
-  const bar = Math.max(0.17, w * 0.13);
-  const pad = Math.max(0.035, w * 0.028);
+  const bar = SCREEN_BAR_M;
+  const pad = SCREEN_FRAME_M;
   const root = new Group();
   const front = new Group();
   front.position.z = 0.12;

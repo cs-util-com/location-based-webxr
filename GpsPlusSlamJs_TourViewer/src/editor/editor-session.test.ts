@@ -7,6 +7,9 @@
  * bytes (a deleted photo's file stays gone, a placed one's stays). Real
  * zips, read back with the viewer's opener.
  */
+import { mkdtempSync, openAsBlob, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   packFilesAsZip,
@@ -20,6 +23,7 @@ import {
   parseTourManifest,
   serializeTourManifest,
   type TourManifest,
+  type TourAsset,
   type TourObject,
   type TourPicture,
   type TourPin,
@@ -2222,6 +2226,13 @@ function withSpots(manifest: TourManifest, spots: boolean): string {
     : json;
 }
 
+/** A model for `walkTour`'s `unused`. */
+const BUST: TourAsset = {
+  id: "bust",
+  path: "content/bust.glb",
+  kind: "model",
+};
+
 /** The walk's entries and their bytes, as the phone records them. */
 const WALK_ENTRIES: Readonly<Record<string, string>> = {
   "session.json": '{"version":1}',
@@ -2232,15 +2243,24 @@ const WALK_ENTRIES: Readonly<Record<string, string>> = {
 /** A tour with a pin and the walk, a second frame
  *  (`images/frame-000002.jpg`) among it; `withCaptures`: the file
  *  carries capture spots for that frame, as an earlier one written while
- *  the frames were baked into the tour did. */
-async function walkTour(withCaptures = true): Promise<{
+ *  the frames were baked into the tour did. `unused`: files it lists and
+ *  nothing uses. */
+async function walkTour(
+  withCaptures = true,
+  unused: readonly TourAsset[] = [],
+): Promise<{
   session: TourSession;
   manifest: TourManifest;
   bytes: Uint8Array;
 }> {
-  const manifest: TourManifest = tourOf([pin("a")]);
+  const tour = tourOf([pin("a")]);
+  const manifest: TourManifest = {
+    ...tour,
+    assets: [...tour.assets, ...unused],
+  };
   const zip = await packFilesAsZip([
     { path: "tour.json", data: withSpots(manifest, withCaptures) },
+    ...unused.map(({ path }) => ({ path, data: "a file nothing uses" })),
     { path: "images/frame-000002.jpg", data: "the baked photo" },
     ...Object.entries(WALK_ENTRIES).map(([path, data]) => ({ path, data })),
   ]);
@@ -2414,6 +2434,196 @@ describe("moving the walk out (W2, D19)", () => {
     // (Was walkNames; the named frame is the walk too now.)
     expect((await editor.walkEntries()).sort()).toEqual(recording);
     await session.close();
+  });
+
+  it("does not commit a move whose tour left out a file an item uses since", async () => {
+    // Why: the move's tour is built, and waits for the creator's second click.
+    // An item placed meanwhile with a file nothing used before names one that
+    // tour lacks, so every save after the move threw. The page says "move it
+    // again".
+    const { session, manifest } = await walkTour(true, [BUST]);
+    const editor = createEditorSession({
+      session,
+      manifest,
+      levels: new Map(),
+    });
+    const move = await editor.moveWalkOut();
+    if (move.kind !== "ready") throw new Error(move.reason);
+    expect(move.current()).toBe(true);
+    const { caption: _none, ...at } = pin("m");
+    editor.place({
+      ...at,
+      kind: "model",
+      view: "placed",
+      asset: BUST.id,
+      sizeM: 1,
+    } as unknown as TourObject);
+    expect(move.current()).toBe(false);
+    expect(() => {
+      move.commit();
+    }).toThrow(/changed while the walk was moved out/);
+    const saved = await editor.save({ keepScan: true });
+    expect(await namesIn(saved.blob)).toContain(BUST.path);
+    await session.close();
+  });
+
+  /** A tour moved out of its debug data and written over the opened file,
+   *  while an item comes to use a file the moved tour leaves out: the draft
+   *  and the next save must both hold that file as `expected`. A real file, so
+   *  the overwriting is the system's. */
+  async function placedDuringTheMove(
+    expected: string,
+    steps: {
+      /** The session's draft, made slow or failing. */
+      draft?: (writes: EditorSessionDraft) => EditorSessionDraft;
+      beforeMove?: (editor: EditorSession) => unknown;
+      beforeCommit?: (editor: EditorSession) => unknown;
+      afterCommit?: (backedUp: Promise<boolean>) => unknown;
+    } = {},
+  ): Promise<void> {
+    const dir = mkdtempSync(path.join(tmpdir(), "moved-tour-"));
+    const onDisk = path.join(dir, "tour.zip");
+    try {
+      const made = await walkTour(true, [BUST]);
+      await made.session.close();
+      writeFileSync(onDisk, made.bytes);
+      const session = await openTourFile(
+        new File([await openAsBlob(onDisk)], "tour.zip", {
+          type: "application/zip",
+        }),
+      );
+      const drafts = memoryDraftStores();
+      const draftOf = () =>
+        createEditorDraft({
+          openStore: drafts.open,
+          holdLock: freeLocks,
+          noBackup: () => undefined,
+        });
+      const draft = draftOf();
+      await draft.open(K, made.manifest);
+      const writes = draft.writes();
+      const editor = createEditorSession({
+        session,
+        manifest: made.manifest,
+        levels: new Map(),
+        draft: steps.draft?.(writes) ?? writes,
+      });
+      await steps.beforeMove?.(editor);
+      const move = await editor.moveWalkOut();
+      if (move.kind !== "ready") throw new Error(move.reason);
+      expect(move.current()).toBe(true);
+      // The page writes the tour, and the item arrives before it is done.
+      writes.built(move.save.written);
+      const { caption: _none, ...at } = pin("m");
+      editor.place({
+        ...at,
+        kind: "model",
+        view: "placed",
+        asset: BUST.id,
+        sizeM: 1,
+      } as unknown as TourObject);
+      writeFileSync(onDisk, new Uint8Array(await move.save.blob.arrayBuffer()));
+      writes.landed(move.save.written, K, move.save.wrote);
+      await steps.beforeCommit?.(editor);
+      const { backedUp } = move.commit(true);
+      await steps.afterCommit?.(backedUp);
+
+      // A tab closed here: the draft has the item and its file.
+      await draft.idle();
+      draft.close();
+      const lost = draftOf();
+      const { offer } = await lost.open(K, move.save.written);
+      expect(offer?.objects.map((o) => o.id)).toEqual(["m"]);
+      const files = offer?.files ?? [];
+      expect(files.map((f) => f.asset.id)).toEqual([BUST.id]);
+      expect(await files[0]?.blob.text()).toBe(expected);
+      lost.close();
+
+      // The page goes on: the next save has both, and no debug data.
+      const saved = await editor.save({ keepScan: true, inPlace: true });
+      const names = await namesIn(saved.blob);
+      expect(names).toContain(BUST.path);
+      expect(names.filter((n) => recording.includes(n))).toEqual([]);
+      const zip = new Uint8Array(await saved.blob.arrayBuffer());
+      expect(
+        new TextDecoder().decode(readStoredEntryBytes(zip, BUST.path)),
+      ).toBe(expected);
+      await session.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("keeps an item placed while the moved tour is written over the opened file", async () => {
+    // Why: once the opened file is overwritten its old bytes cannot be read
+    // again, and the file the item uses was in them alone. A commit refused
+    // then left a session whose every later save failed, and a closed tab lost
+    // the item.
+    await placedDuringTheMove("a file nothing uses", {
+      afterCommit: async (backedUp) => expect(await backedUp).toBe(true),
+    });
+  });
+
+  it("keeps the smaller file made before the move, for an item placed during it", async () => {
+    // Why: the opened file's own bytes are the older ones then. Brought in
+    // again they would replace the smaller file, in the save and in the draft.
+    await placedDuringTheMove("small", {
+      beforeMove: async (editor) =>
+        expect(
+          await editor.swapAsset(BUST.id, {
+            blob: new Blob(["small"]),
+            path: BUST.path,
+          }),
+        ).toEqual({ kind: "swapped", backedUp: true }),
+    });
+  });
+
+  it("keeps the smaller file whose draft write was still running when the moved tour landed", async () => {
+    // Why: the tour does not list the smaller file yet, so the older bytes are
+    // brought in and reach the draft last; a restore then offered them over
+    // the smaller file.
+    let end = () => undefined as void;
+    const ended = new Promise<void>((resolve) => (end = resolve));
+    let swap: Promise<unknown> = Promise.resolve();
+    await placedDuringTheMove("small", {
+      draft: (writes) => ({
+        ...writes,
+        swapAsset: async (...args) => {
+          const kept = await writes.swapAsset(...args);
+          await ended;
+          return kept;
+        },
+      }),
+      beforeCommit: (editor) => {
+        swap = editor.swapAsset(BUST.id, {
+          blob: new Blob(["small"]),
+          path: BUST.path,
+        });
+      },
+      afterCommit: async () => {
+        end();
+        expect(await swap).toEqual({ kind: "swapped", backedUp: true });
+      },
+    });
+  });
+
+  it("says when the draft could not keep the file an item came to use during the move", async () => {
+    // Why: the opened file is overwritten, so until the next save the file is
+    // in this tab alone; the page must be able to say so.
+    let said: boolean | undefined;
+    await placedDuringTheMove("a file nothing uses", {
+      draft: (writes) => ({
+        ...writes,
+        saveAsset: async (...args) => {
+          await writes.saveAsset(...args);
+          return false;
+        },
+      }),
+      afterCommit: async (backedUp) => {
+        said = await backedUp;
+      },
+    });
+    expect(said).toBe(false);
   });
 
   it("names the tour the debug data came from, in the bundle's identity and its note", async () => {

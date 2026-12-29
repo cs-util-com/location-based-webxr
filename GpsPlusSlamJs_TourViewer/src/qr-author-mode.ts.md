@@ -46,7 +46,7 @@ and the mint itself — raw-WebXR stable pose → GPS-world NUE →
 - `CREATOR_SCAN_CARD` and `creatorScanCardShown({ sessionLive, levels,
 codeSeen, dismissed })` - the AR visit's first hint, on the creator's
   variant of the scan card: title "First, point the camera at this tour's
-  printed code", line "Pins and photos placed before it is seen are less
+  printed code", line "Items placed before it is seen are less
   exact." It names the PRINTED code: "the code you scanned to open this
   tour" was false for a tour opened from a file or a link. Shown only in a
   live session of a tour with at least one measured code (`isLockableLevel`

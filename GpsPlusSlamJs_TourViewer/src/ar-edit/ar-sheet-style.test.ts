@@ -20,7 +20,7 @@ const SHARED = [
   "../editor/editor-shell/inspector.css",
   "../editor/long-text/long-text-editor.css",
 ];
-const OWN = css("./ar-sheet.css");
+const OWN = `${css("./ar-sheet.css")}\n${css("./ar-add-list.css")}`;
 
 /** The selectors of `text`, one per rule. */
 function selectors(text: string): string[] {
@@ -69,6 +69,8 @@ describe("the AR sheet's styles", () => {
     expect(loose).toEqual([
       "@container ar-sheet (height < 270px)",
       "@container ar-sheet (height < 170px)",
+      "@media (width < 640px) and (height < 760px)",
+      "@media (height < 500px) and (width >= 640px)",
     ]);
   });
 

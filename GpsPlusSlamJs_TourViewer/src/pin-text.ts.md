@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A pin's text as both creator pages take it - the phone's "Place a pin"
+A pin's text as both creator pages take it - the phone's form for a short text
 field and object edit, and the desktop editor's new pin and inspector: at
 most 40 characters, counted the way the tour file counts them, with a
 counter beside the field.

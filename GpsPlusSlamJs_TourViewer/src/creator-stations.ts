@@ -17,7 +17,7 @@
  *   stands in, so it stays while they aim past its edge (PR #642 review).
  *   Leaving the radius closes it: the next element placed outside every
  *   station's radius starts a new one there, inside one joins the
- *   nearest. "Place a pin" with no station open therefore creates a
+ *   nearest. A pin placed with no station open therefore creates a
  *   station holding it.
  * - **No Finish adds or renumbers a station**: every station exists in
  *   the document from its first element on (the walk's debug camera
