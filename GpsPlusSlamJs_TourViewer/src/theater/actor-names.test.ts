@@ -3,7 +3,7 @@
  * alone, in every button and sentence of the page.
  */
 import { describe, expect, it } from "vitest";
-import { cleanName } from "../theater-document";
+import { cleanActorName, cleanName } from "../theater-document";
 import { freeName, namedLike } from "./actor-names";
 
 describe("the names of those who play", () => {
@@ -36,6 +36,14 @@ describe("the names of those who play", () => {
     const free = freeName(`${long}bcd`, [`${long}bcd`]);
     expect(free).toBe(`${long} 2`);
     expect(cleanName(free)).toBe(free);
+  });
+
+  // Why this test matters: in the text of a play the colon ends a name, so the
+  // words of "K: K" would be said by "K".
+  it("have no colon", () => {
+    expect(cleanActorName("K: K")).toBe("K K");
+    expect(cleanActorName("K\uff1a \ufe55K\ufe13")).toBe("K K");
+    expect(cleanActorName(" : ")).toBeNull();
   });
 
   it("have one space before the number", () => {
