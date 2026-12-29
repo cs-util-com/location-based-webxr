@@ -96,3 +96,10 @@
   bound the gap between the flights by itself; an allowance that counts the
   flights still failed on legal inputs. Sweep evenly spread numbers too:
   `fc.double` favours tiny ones and hid those inputs.
+- **An exposure that follows the light needs a sun that the air dims.** Level
+  ground loses at a low sun what the exposure gains, so it looks right with a
+  white sun; slopes that face the sun turn white. Check a light at a low sun on
+  slopes, with the sun just set, and before the relief has loaded: the globe's
+  own tiles then have no sky fill, and a page matched to them stood out.
+- **Two builds can only be compared with the clouds held still.** Their drift
+  follows the wall clock: one build differed from itself by up to 194 of 255.
