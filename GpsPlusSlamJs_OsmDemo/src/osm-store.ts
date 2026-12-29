@@ -164,7 +164,10 @@ export interface CreateDemoStoreOptions {
   readonly category: string;
   /** The AO switch at boot, from the link (`?ao=off`); on when absent. */
   readonly ambientOcclusion?: boolean;
-  /** The building shadows at boot, from the link (`?cityShadows=`) or by device; off when absent. */
+  /**
+   * The building shadows at boot, from the link (`?cityShadows=`; a link
+   * without it gives `auto`); off only when this option is omitted.
+   */
   readonly cityShadows?: ShadowChoice;
   /** The scheme at boot, from the link (`?scheme=`); the default when absent. */
   readonly colourScheme?: LookChoice;

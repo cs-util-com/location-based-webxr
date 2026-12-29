@@ -84,9 +84,9 @@ let schemePinAdded = false;
  * them. A spec that does passes `forests=on` (any value but `off` is on) or
  * turns the switch on.
  *
- * THE BUILDING SHADOWS ARE OFF BY DEFAULT IN THE SUITE: a computer draws them,
- * but the bounds on brightness and colour were measured without them. The
- * specs about them name a tier.
+ * THE BUILDING SHADOWS ARE OFF BY DEFAULT IN THE SUITE: every device draws them
+ * by default, but the bounds on brightness and colour were measured without
+ * them. The specs about them name a tier.
  *
  * @param {string} url
  * @returns {string}
