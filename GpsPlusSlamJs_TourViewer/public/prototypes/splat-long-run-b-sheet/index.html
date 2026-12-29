@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <title>A long splat run: sheet at the bottom</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../splat-long-run-shared/base.css" />
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.min.js" } }
+    </script>
+    <style>
+      #sheet {
+        position: fixed;
+        left: 50%;
+        bottom: 0;
+        translate: -50% 0;
+        width: min(480px, 100%);
+        padding: 0 20px calc(16px + var(--low));
+        border-radius: 22px 22px 0 0;
+        background: var(--panel);
+        box-shadow: 0 -4px 24px rgb(0 0 0 / 28%);
+        touch-action: none;
+      }
+      #grip {
+        display: block;
+        width: 100%;
+        height: 44px;
+        margin-bottom: -14px;
+        touch-action: none;
+      }
+      #grip::before {
+        content: "";
+        display: block;
+        width: 44px;
+        height: 5px;
+        margin: -18px auto 0;
+        border-radius: 3px;
+        background: var(--ink-dim);
+      }
+      h1 {
+        font-size: 20px;
+        line-height: 1.25;
+      }
+      #line {
+        min-height: 20px;
+        text-wrap: balance;
+        margin-top: 2px;
+      }
+      #track {
+        position: relative;
+        height: 6px;
+        margin: 16px 6px 0;
+        border-radius: 3px;
+        background: var(--edge);
+      }
+      #track b {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: 3px;
+        background: var(--accent);
+      }
+      #track i {
+        position: absolute;
+        top: 50%;
+        width: 16px;
+        height: 16px;
+        margin: -8px 0 0 -8px;
+        border-radius: 50%;
+        border: 3px solid var(--ink-dim);
+        background: var(--sheet, #202534);
+      }
+      #track i.passed {
+        border-color: var(--accent);
+        background: var(--accent);
+      }
+      @media (prefers-color-scheme: light) {
+        #track i {
+          --sheet: #faf9f6;
+        }
+      }
+      #stages {
+        position: relative;
+        display: flex;
+        justify-content: space-between;
+        margin-top: 10px;
+        font-size: 13px;
+        color: var(--ink-dim);
+      }
+      #stages :nth-child(2) {
+        position: absolute;
+        left: 18%;
+      }
+      #stages .now {
+        color: var(--ink);
+        font-weight: 700;
+      }
+      #left {
+        margin-top: 10px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      #actions {
+        display: grid;
+        gap: 2px;
+        margin-top: 12px;
+      }
+      #main {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: 58px;
+        border-radius: 29px;
+        background: var(--accent);
+        color: #000;
+        font-size: 18px;
+        font-weight: 700;
+      }
+      /* Working by itself is the normal case: Pause does not call for a tap. */
+      #main.calm {
+        background: none;
+        color: var(--ink);
+        box-shadow: inset 0 0 0 2px var(--edge);
+      }
+      #main:disabled {
+        opacity: 0.6;
+      }
+      #enough {
+        min-height: 48px;
+        font-weight: 700;
+      }
+      #enough span {
+        color: var(--ink-dim);
+        font-weight: 500;
+      }
+      #sheet.small :is(h1, #line, #stages, #actions) {
+        display: none;
+      }
+      #sheet.small #left {
+        margin-top: 8px;
+        text-align: center;
+      }
+      #sheet.small #track {
+        margin-top: 2px;
+      }
+      @media (height <= 500px) {
+        /* Held sideways it stands at the right, so the picture keeps its height. */
+        #sheet {
+          left: auto;
+          right: env(safe-area-inset-right);
+          translate: none;
+          width: 340px;
+          border-radius: 22px 0 0;
+        }
+        #enough {
+          min-height: 44px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="view" aria-hidden="true"></div>
+    <main id="sheet">
+      <button id="grip" type="button" aria-label="Make the sheet smaller" aria-expanded="true"></button>
+      <div role="status">
+        <h1 id="head"></h1>
+        <p id="line" class="dim"></p>
+      </div>
+      <div id="time">
+        <div id="track" aria-hidden="true"><b></b><i style="left: 0"></i><i style="left: 20%"></i><i style="left: 100%"></i></div>
+        <div id="stages"><span>Photos</span><span>Rough splat</span><span>Sharp splat</span></div>
+      </div>
+      <p id="left"></p>
+      <div id="actions">
+        <button id="main" type="button"></button>
+        <button id="enough" type="button">Good enough <span>(ends it here)</span></button>
+      </div>
+    </main>
+    <script type="module">
+      import { doneOf, firstLookOf, icon, leftOf, mainOf, wordsOf } from "../splat-long-run-shared/run.js";
+      import { setHtml, setText, start } from "../splat-long-run-shared/start.js";
+
+      const el = Object.fromEntries([...document.querySelectorAll("[id]")].map((e) => [e.id, e]));
+      const [bar, ...dots] = el.track.children;
+      let act = null;
+      let enough = null;
+      let small = false;
+      let phase = "";
+      el.main.addEventListener("click", () => act?.());
+      el.enough.addEventListener("click", () => enough?.());
+
+      // Pull it down or up, or tap the grip.
+      let from = null;
+      let pulled = false;
+      el.sheet.addEventListener("pointerdown", (e) => {
+        from = e.clientY;
+        pulled = false;
+      });
+      addEventListener("pointermove", (e) => {
+        if (from === null || Math.abs(e.clientY - from) < 24) return;
+        small = e.clientY > from;
+        pulled = true;
+        from = null;
+      });
+      for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => (from = null));
+      el.grip.addEventListener("click", () => {
+        if (!pulled) small = !small;
+        pulled = false;
+      });
+
+      start({
+        // The middle of the picture stays above the sheet.
+        inset: () =>
+          innerHeight <= 500 ? [el.sheet.offsetWidth, 0] : [0, el.sheet.offsetHeight],
+        draw(s, run) {
+          const now = `${s.phase}${s.end}`;
+          // A sheet that was put away comes back when there is something to decide.
+          if (phase !== now && s.phase !== "sharpening") small = false;
+          phase = now;
+          const [head, line] = wordsOf(s);
+          const main = mainOf(s, run);
+          const over = s.phase === "over";
+          setText(el.head, head);
+          setText(el.line, line);
+          setText(el.left, over ? "" : s.phase === "lining" ? firstLookOf(s) : leftOf(s));
+          el.left.hidden = over && !small;
+          if (over && small) setText(el.left, head);
+          el.time.hidden = over && !small;
+          el.sheet.classList.toggle("small", small);
+          el.grip.setAttribute("aria-expanded", String(!small));
+          el.grip.setAttribute("aria-label", small ? "Make the sheet larger" : "Make the sheet smaller");
+          act = main?.act;
+          enough = run.enough;
+          el.main.hidden = main === null;
+          if (main) {
+            setHtml(el.main, `${icon(main.icon)}<span>${main.label}</span>`);
+            el.main.disabled = main.busy === true;
+            el.main.classList.toggle("calm", s.phase === "sharpening");
+          }
+          el.enough.hidden = s.phase !== "paused" && s.phase !== "returned";
+          el.actions.hidden = main === null;
+          // Two actions need the height, and the line is known by then.
+          el.stages.hidden = !el.enough.hidden;
+          const part = over && s.end !== "failed" ? 1 : doneOf(s);
+          bar.style.width = `${(part * 100).toFixed(2)}%`;
+          [0, 0.2, 1].forEach((at, i) => dots[i].classList.toggle("passed", part >= at));
+          [...el.stages.children].forEach((e, i) => e.classList.toggle("now", i === (part < 0.2 ? 0 : part < 1 ? 1 : 2)));
+        },
+      });
+    </script>
+  </body>
+</html>

@@ -27,4 +27,4 @@ The training loop of one round.
 
 ## Tests
 
-`round-loop.test.ts`.
+`round-loop.test.ts`, `round-loop.property.test.ts` (`renewSpacing`).

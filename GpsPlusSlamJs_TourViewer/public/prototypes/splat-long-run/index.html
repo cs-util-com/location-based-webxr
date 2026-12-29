@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>One long splat run: three prototypes</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --card: light-dark(#fff, #262b3a);
+        --edge: light-dark(#d9d5ca, #41475a);
+        --dim: light-dark(#55555e, #b4b7c4);
+      }
+      body {
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 24px 16px 40px;
+        background: light-dark(#f2f1ed, #1c202c);
+        color: light-dark(#1b1b20, #fff);
+        font: 16px/1.5 Corbel, "Noto Sans", "Segoe UI", Roboto, system-ui, sans-serif;
+      }
+      h1 {
+        font-size: 26px;
+        line-height: 1.2;
+        text-wrap: balance;
+      }
+      p {
+        color: var(--dim);
+      }
+      ul {
+        display: grid;
+        gap: 12px;
+        padding: 0;
+        list-style: none;
+      }
+      a {
+        display: block;
+        padding: 16px 18px;
+        border: 1px solid var(--edge);
+        border-radius: 16px;
+        background: var(--card);
+        color: inherit;
+        text-decoration: none;
+      }
+      a:hover,
+      a:focus-visible {
+        border-color: #f2971f;
+      }
+      strong,
+      span {
+        display: block;
+      }
+      strong {
+        font-size: 18px;
+      }
+      span {
+        color: var(--dim);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>One long splat run: Pause, Continue, Good enough</h1>
+      <p>
+        A recorded walk becomes a splat on the phone. That takes about 25 minutes; here it runs in 90 seconds. Nothing is
+        computed, and the garden is made up.
+      </p>
+      <ul>
+        <li>
+          <a href="../splat-long-run-a-quiet/index.html"
+            ><strong>a: Quiet picture</strong
+            ><span>The splat fills the screen. One round control shows the time left and opens into the two choices.</span></a
+          >
+        </li>
+        <li>
+          <a href="../splat-long-run-b-sheet/index.html"
+            ><strong>b: Sheet at the bottom</strong
+            ><span>A low sheet says what happens now, on a line from photos to sharp splat. Pull it down for more picture.</span></a
+          >
+        </li>
+        <li>
+          <a href="../splat-long-run-c-picture/index.html"
+            ><strong>c: The picture tells it</strong
+            ><span>A light wanders over what just got sharper, and a frame closes round the picture. Tap the picture to pause.</span></a
+          >
+        </li>
+      </ul>
+      <p>
+        The yellow "Prototype" button on each page jumps to every state and turns day into evening. A link can do it too:
+        <code>?at=paused&amp;scene=evening</code>.
+      </p>
+    </main>
+  </body>
+</html>
