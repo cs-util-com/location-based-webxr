@@ -198,7 +198,7 @@ Split out of `creator-setup.ts` unchanged.
     the creator can decline. A yes given for a file that was NOT uploaded
     makes the phone's own new objects read as "deleted elsewhere" at the
     next open of the old file, and they are not offered there: the question's
-    words say to answer yes only once the file is replaced. And (third review #3, #4) a
+    words say to answer yes only once the file is replaced. And a
     Finish that completes before the draft namespace opens records no
     written versions, and its objects are not in the live set that guards
     the open's removals: the window is the OPFS open right after the

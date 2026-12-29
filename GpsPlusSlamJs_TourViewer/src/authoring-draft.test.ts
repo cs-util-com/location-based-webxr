@@ -804,7 +804,7 @@ describe("what a page says about changes it keeps without an offer", () => {
   });
 });
 
-describe("the editor's uses of the shared rules (M6 E2c)", () => {
+describe("the editor's uses of the shared rules", () => {
   // Why (E2p third review #5, lifted for the editor): the written
   // versions are keyed as a READER of the written file sees them - the
   // parser normalises a heading into [0, 360) - or a base never matches

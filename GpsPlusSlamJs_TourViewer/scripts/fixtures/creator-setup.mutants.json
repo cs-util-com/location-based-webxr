@@ -147,7 +147,7 @@
       "name": "draft with an unread file counts as spent",
       "region": "draft",
       "file": "src/creator-draft.ts",
-      "from": "        if (open.unread.size > 0) return false;\n",
+      "from": "        if (!allRead) return false;\n",
       "to": ""
     },
     {
