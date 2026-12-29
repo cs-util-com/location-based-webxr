@@ -16,14 +16,15 @@ the globe is wanted or a link will want it for certain.
   relief's memory), the ground's base colour (`groundBase`) and today's
   satellite clouds (`liveClouds`, `clouds=live`: the globe fetches the picture
   once per page; its credit joins `credits` with the switch; with `savesData`,
-  the browser's data saver, at half size).
+  the browser's data saver, at half size), and the clouds' look before
+  (`cloudsBefore`, `clouds3d=before`, to compare).
 - `WorldGlobe`: `frame(distanceM, shown, level)` (`WorldLevel`: without heights,
   with the land, with the city), `loaded()` (the globe's coarsest pictures cover
   the view; the terrain under the place is there and at rest; it is drawn
   whole), `ready(level)` (what the level shows is there, and the ground sky's
   tables are rebuilt), `redrawTables()` (the atmosphere's one-shot tables are
   drawn again, after compile-only frames took their draw: through the globe's
-  air (`GlobeViewAir.redrawTables`), so the space pass and the ground sky redraw
+  air (`GlobeViewAir.redrawTables`), so the space pass, the ground sky and the clouds redraw
   theirs and the city's sky, whose tables these frames never touched, is left
   alone), `setCoarse(coarse)` (the relief asks for a few coarse tiles only, or
   for its full detail as created), `farthestM()` (the whole Earth fits),

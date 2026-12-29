@@ -18,7 +18,9 @@ pages keep their own words around it and their own stores.
   what a record is compared with.
 - `changesSettings(wanted, against)` - whether `wanted` changes the
   setting, a detail, a station's pose, a station beyond its pose (its
-  fields, an added or a deleted station, the order) or the characters.
+  fields, an added or a deleted station, the order) or the characters. An added
+  station counts with content of its own, or when the creator added it by hand
+  (`handMadeStations`), untitled and empty too.
 - `addsStations(wanted, against)` - whether `wanted` holds a station the
   page created that `against` lacks: work only beside objects that name
   it.

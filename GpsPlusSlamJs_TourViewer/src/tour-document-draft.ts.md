@@ -12,7 +12,7 @@ after the reducer, never from `store.subscribe`.
 - `TourSettingsRecord` - `{ needsNoGps, details?, stations?,
 createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   (`stations`: `StationPose[]`, each station's `{ id, geo }`;
-  `createdStations`: the whole frames of the stations this page created,
+  `createdStations`: the whole frames of the stations a file lacks,
   `createdStationFrames` of `tour-document.ts`, absent when none;
   `handMadeStations`: the ids of the document's `handMade` stations it
   carries, absent when none, so an untitled station added by hand and
@@ -81,6 +81,10 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   photo comes back with it. `deletedStations` and `order` keep the
   well-formed ids, once each.
   A record without the newer fields reads as before.
+  - The characters a frame may name are the record's own where it has them, not
+    those of `against`: one declared since the open stands in the record alone.
+    They are taken as a restore takes them (`restoredCharacters`): one whose
+    picture the tour lacks is left out and costs the frames naming him only.
 - `changedStations(wanted, against)` - the ids of `wanted`'s stations
   whose pose differs from `against`'s (by data, whatever its key order:
   `same-json.ts`); none without an opinion, none for a station `against`
@@ -102,6 +106,20 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   `saveCodes` and `hands`, the code in hand before and after). Writes
   nothing when `before` and `after` belong to different opens
   (`generation`).
+- `followSave(draft, before, after)` - the draft follows a save that landed (the
+  states around `saved`): the settings record when it reads otherwise against
+  the new file, when its last write did not land, or when a tombstone below
+  needs it (the write that first had the item in the story may still be on its
+  way); then a tombstone for each
+  deletion the landing noted (an item that left while the file holding it was
+  built), waiting for the settings. The tombstone of an item that stands in a
+  story needs that settings write to have landed (`needs`): without the record
+  that has it in the story, the free item of the file is all there is of it.
+  Once a later step writes the settings the item is in both places, which a
+  Restore puts right. Nothing for a save of another open. A write
+  that does not land is said as any other; the save counts all the same. Both
+  pages call it from the listener that runs `followDocument`, so its writes are
+  issued before the draft moves to the saved file.
 - `forgetStoryCopies(draft, offered, restored)` - after a Restore of the
   records `offered`: those of items the restored document holds in a story
   are forgotten. A tab closed inside a move into or out of a story leaves the
@@ -113,12 +131,15 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
 ## Invariants & assumptions
 
 - **The gestures' own writes, from the state** (`draft-actions.ts`):
-  - now deleted, was not: `saveDeletion` (a tombstone removes the record);
+  - now deleted, was not: `saveDeletion` (a tombstone removes the record).
+    Also when it was deleted already and leaves a story in this step: the
+    tombstone of its free place may have been left out (`followSave`), and the
+    file's free item would come back;
   - now nothing: the record goes (`forgetObject`), and after a deletion the
     tombstone too (`forgetDeletion`). That note is back as the file has it,
     but its record is not always gone: a disk that refused the deletion keeps
     the one an earlier station's move wrote. The exception: when the written file lacks the id
-    and the OPENED file holds it, that is a delete a save wrote, taken
+    and an older file holds it, that is a delete a save wrote, taken
     again (a redo after the undo across that save), and the draft keeps it
     as a tombstone (`saveDeletion`), since a reload may open a file that
     still holds the object (a download is not in place);
@@ -171,7 +192,8 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   written again by the next change of any kind (`settingsUnsaved`), which
   closes the gap. When the tab closes before that, or that write is refused
   too:
-  - an item moved into a story comes back in neither place;
+  - an item moved into a story comes back in neither place. Not one that a
+    save wrote free meanwhile: its tombstone needs the settings (`followSave`);
   - an item moved out of a story comes back in the story, and with the text it
     had there even if it was edited since: nothing on the disk says which copy
     is newer.
@@ -193,27 +215,34 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   - an item that came back with its station (an undo) without what the undo
     gave back, its text too;
   - an item deleted just before the move is back in the tour.
-- **Known limit: a step made while a save builds.** The draft compares with
-  the file known when the step is made, and a landed save writes nothing to
-  it. The page is right and so is the next save, but a tab closed before that
-  save can restore the state of the file just written:
-  - a new item deleted while the save builds comes back: no file had it, so
-    its record is forgotten and no deletion noted. Pinned as expected failures
-    for the desktop editor; the phone page writes its draft by the same
-    function;
-  - a new item moved into a story while the save builds and deleted there at
-    any time before the next save comes back too, free (by reading);
-  - a new station or story deleted while the save builds comes back, unless
-    another step follows the landing (by reading);
-  - an item moved into a story of the file, saved, and taken out again and
-    edited while that save builds comes back in the story **without the new
-    text**: the station equals the opened file again, so the settings leave
-    it out. The same way an item taken out, saved and put back at its old
-    place while that save builds comes back free. Both only when no other step
-    follows the landing (by reading).
+- **Each file's objects are read once** (`objectsIn`, a `WeakMap` by manifest):
+  a written manifest is never changed, and reading all of them at each step
+  made a step slower with every download.
+- **Every file a reload may open counts** (`filesToOpen` of
+  `tour-document.ts`): the opened one, which a download leaves on disk, and each
+  file written since, the last at the end; once a write in place arrived, the
+  last alone for the items. What the draft holds must give the page's tour over
+  any of them:
+  - a landed save is followed (`followSave`), since a step made while it built
+    was measured without its file. An item, a story or a station deleted
+    meanwhile, or an item taken out of a story or put back, would otherwise come
+    back as the file has it;
+  - an object back as the last file has it keeps its record while another file
+    has it otherwise (an undo after a save);
+  - an item that an undo of its station's move carries along has its record
+    judged again, though a save took its entry off the list.
+- **Known limit: the draft follows one key.** The first download of a tour
+  without an id gives it one, and the draft moves to that key. The opened file
+  keeps what it had there and hears of no later step.
+- **Known limit: the moment of the landing.** What a landing changes in the
+  draft takes a few file writes. A tab closed inside them restores the page's
+  tour over every older file. Over the new one, had the browser it by then, a step
+  made while it built can be missing. The page issues these writes before it hands
+  the file over, but does not wait for them.
 - Fire and forget: the draft queues per id and says its own failures once.
-- A landed save is not followed (`isDocumentEdit`): it takes entries off
-  the pending list, which would read as forgotten records.
+- A landed save is no edit (`isDocumentEdit`): it takes entries off the pending
+  list, which `followDocument` would read as forgotten records. A page hands it
+  to `followSave`, which leaves those records alone.
 
 ## Examples
 
@@ -261,7 +290,17 @@ const stop = store.listenToDocument({
   the same steps while a save builds, while the draft moves to the saved file,
   and in an offer that was put off, with a small and a large item: nothing
   lost, and the newest text there before the large file is copied. The rows of
-  the last two limits above are pinned as expected failures.
+  the limit of that move are pinned as expected failures.
+- `draft-while-saving.property.test.ts` - both pages, the desktop saving by
+  download and in place: steps of twenty kinds before, while and after one or two
+  saves, the tab closed after every step, and before every write of a landed save.
+  Whichever of the page's files is opened next, a Restore gives the tour the page
+  showed last, and nothing is offered when that file has it already. Named
+  sequences that were lost once, random ones, and a full disk while a save
+  lands, also with an item moved into a story while that save was built (seen
+  red: in neither place). Pins alone: no picture, model, narration or character.
+- `tour-document-draft-reads.test.ts` - after five downloads, eight steps read
+  each file once (seen red: at each step again).
 - `tour-document-stations-draft.test.ts` - the stations through the
   record and a restore: renamed, added, deleted,
   reordered, an item copied; only the edited frames recorded, an order

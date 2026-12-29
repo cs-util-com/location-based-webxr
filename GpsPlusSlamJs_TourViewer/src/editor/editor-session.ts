@@ -8,6 +8,7 @@
  * @see editor-session.ts.md
  */
 
+import { isAnyOf } from "@reduxjs/toolkit";
 import {
   isStory,
   isTourBlockChild,
@@ -121,7 +122,11 @@ import {
   characterDeclareRefusal,
   characterImageIds,
 } from "../declared-characters.js";
-import { followDocument, forgetStoryCopies } from "../tour-document-draft.js";
+import {
+  followDocument,
+  followSave,
+  forgetStoryCopies,
+} from "../tour-document-draft.js";
 import { restoreWithSettings } from "../settings-record-offer.js";
 import { blockFileKind, withBlockFile } from "../block-file.js";
 import { sameJson } from "../same-json.js";
@@ -1567,20 +1572,20 @@ export function createEditorSession(input: {
     // The draft follows the document (`tour-document-draft.ts`), after
     // each reducer - never from `store.subscribe`.
     store.listenToDocument({
-      predicate: isDocumentEdit,
-      effect: (_action, api) => {
+      predicate: isAnyOf(isDocumentEdit, tourDocumentActions.saved),
+      effect: (action, api) => {
         const after = selectTourDocument(api.getState());
         if (after.generation !== generation) {
           api.unsubscribe();
           return;
         }
         if (restoringFrom !== null) return;
-        followDocument(
-          draft,
-          selectTourDocument(api.getOriginalState()),
-          after,
-          (id) => files.get(id),
-        );
+        const before = selectTourDocument(api.getOriginalState());
+        if (tourDocumentActions.saved.match(action)) {
+          followSave(draft, before, after);
+        } else {
+          followDocument(draft, before, after, (id) => files.get(id));
+        }
       },
     });
   }

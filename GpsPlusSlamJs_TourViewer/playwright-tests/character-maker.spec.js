@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 import { drawSheet, drawTwoRows } from "./character-sheet.js";
+import { onEveryScreen } from "./every-screen.js";
 
 /**
  * Why this test matters: the character maker (`characters.html`) is the
@@ -696,7 +697,7 @@ test.describe("character maker", () => {
     await page.locator("#nextBtn").click();
     await expect.poll(() => counter(page, "__writesHeld")).toBeGreaterThan(0);
     await page.evaluate(() => {
-      /** @type {any} */ (window).__cutDelay = 5000;
+      /** @type {any} */ (window).__cutDelay = 2000;
     });
     await bringPicture(page, drawSheet);
     await page.evaluate(() => /** @type {any} */ (window).__releaseWrites());
@@ -809,14 +810,21 @@ test.describe("character maker", () => {
     await expect(page.locator("#stage")).not.toHaveClass(/recutting/);
   });
 
-  for (const vp of VIEWPORTS) {
-    test(`keeps the prototype's arrangement on a ${vp.name}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: vp.width, height: vp.height });
-      await toStep4(page);
-      await bringPicture(page, drawSheet);
-      await expect(page.locator('[data-panel="4"]')).toBeVisible();
+  // Why: the arrangement chosen in the prototype, on every screen, step by
+  // step: the check of the cut, the save step and the library.
+  // Why: the save step and the library view are the two the creator
+  // meets every time; a style change that stacked the picture over the
+  // name, or let the buttons drift off the column, would pass a check
+  // for presence alone. The numbers are the prototype's, measured side
+  // by side at these viewports.
+  test("keeps the prototype's arrangement, save step and library view on every screen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await toStep4(page);
+    await bringPicture(page, drawSheet);
+    await expect(page.locator('[data-panel="4"]')).toBeVisible();
+    await onEveryScreen(page, VIEWPORTS, async (vp) => {
       const talk = await page.locator("#pvTalk").boundingBox();
       const beckon = await page.locator("#pvBeckon").boundingBox();
       const rail = await page.locator("#rail").boundingBox();
@@ -845,26 +853,15 @@ test.describe("character maker", () => {
       }
     });
 
-    // Why: the save step and the library view are the two the creator
-    // meets every time; a style change that stacked the picture over the
-    // name, or let the buttons drift off the column, would pass a check
-    // for presence alone. The numbers are the prototype's, measured side
-    // by side at these viewports.
-    test(`keeps the prototype's save step and library view on a ${vp.name}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: vp.width, height: vp.height });
-      await toStep4(page);
-      await bringPicture(page, drawSheet);
-      await expect(page.locator('[data-panel="4"]')).toBeVisible();
-      await page.locator("#nextBtn").click();
-      await page.locator("#charName").fill("Ranger Rita");
-      /** @param {string} selector */
-      const box = async (selector) => {
-        const b = await page.locator(selector).first().boundingBox();
-        if (b === null) throw new Error(`${selector} is not laid out`);
-        return b;
-      };
+    await page.locator("#nextBtn").click();
+    await page.locator("#charName").fill("Ranger Rita");
+    /** @param {string} selector */
+    const box = async (selector) => {
+      const b = await page.locator(selector).first().boundingBox();
+      if (b === null) throw new Error(`${selector} is not laid out`);
+      return b;
+    };
+    await onEveryScreen(page, VIEWPORTS, async () => {
       const head = await box('[data-panel="5"] h2');
       const grid = await box(".save-grid");
       const pic = await box("#pvSave");
@@ -882,13 +879,15 @@ test.describe("character maker", () => {
       ).toBeLessThan(2);
       expect(facts.y).toBeGreaterThan(name.y + name.height);
       expect(Math.abs(facts.x - name.x)).toBeLessThan(2);
+    });
 
-      await page.locator("#nextBtn").click();
-      await expect(page.locator("#savedBox")).toBeVisible();
-      await page.locator("#toHome").click();
-      await expect(
-        page.locator("#libList li", { hasText: "Ranger Rita" }),
-      ).toBeVisible();
+    await page.locator("#nextBtn").click();
+    await expect(page.locator("#savedBox")).toBeVisible();
+    await page.locator("#toHome").click();
+    await expect(
+      page.locator("#libList li", { hasText: "Ranger Rita" }),
+    ).toBeVisible();
+    await onEveryScreen(page, VIEWPORTS, async () => {
       const lead = await box("#homeLead");
       const make = await box("#makeBtn");
       const imp = await box("#importBtn");
@@ -910,7 +909,7 @@ test.describe("character maker", () => {
       expect(Math.abs(row.width - list.width)).toBeLessThan(2);
       expect(Math.abs(row.x - lead.x)).toBeLessThan(2);
     });
-  }
+  });
 
   // Why: the library's two buttons are one line in the prototype, and a
   // wider system font (Linux's, measured in CI) put "Import character..."

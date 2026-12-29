@@ -85,6 +85,8 @@ export interface TrainerPageDeps {
   readonly write: (handle: FileSystemFileHandle, blob: Blob) => Promise<void>;
   /** Saves without a picked handle; false when the person cancelled. */
   readonly download: (blob: Blob, name: string) => Promise<boolean>;
+  /** The current run alone, read just before packing. */
+  readonly logText?: () => string;
   /** Hears each step of a save as it happens. */
   readonly onSave?: (note: SaveNote) => void;
   /**
@@ -527,7 +529,7 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       deps.onSave?.({ kind: "cancelled" });
     };
     try {
-      const blob = await buildPackage(state, sides);
+      const blob = await buildPackage(state, sides, deps.logText?.());
       deps.onSave?.({ kind: "packed", bytes: blob.size });
       const picked = await pick;
       if (picked.kind === "cancelled") return cancelled();

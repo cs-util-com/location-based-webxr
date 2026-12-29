@@ -8,7 +8,11 @@
  * @see splat-package-format.ts.md
  */
 
-import type { Verdict } from "../splat-trainer/trainer-adapter.js";
+import type {
+  Verdict,
+  VersionName,
+  WindowMetrics,
+} from "../splat-trainer/trainer-adapter.js";
 
 export const PACKAGE_MANIFEST = "splat-package.json";
 export const PACKAGE_FORMAT = "splat-package";
@@ -38,6 +42,9 @@ export type WalkedLine = readonly (readonly LinePoint[])[];
 
 /** One stretch of the walk, as the manifest lists it. */
 export interface PackageStretch {
+  /** Training details of the PLY, when known. */
+  readonly version?: VersionName;
+  readonly positions?: NonNullable<WindowMetrics["positions"]>;
   /** The stretch's number as people count it, from 1. */
   readonly number: number;
   /** Where along the walk it starts and ends, metres. */

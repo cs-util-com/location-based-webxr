@@ -103,6 +103,18 @@ holds.
 `assets/PROVENANCE.md`. `src/globe-sources.ts` is the one registry the globe loads
 from, so every source carries its credit.
 
+### The clouds by height
+
+- **From orbit** the cloud map is one flat layer (`globe-cloud-look.ts`). At a low
+  sun it brightens from 3,000 km down, to meet the volume below it.
+- **From 1,050 km** a ray-marched shell takes over, whole at 800 km, and from
+  40 km a slab near the ground, alone in its disc from 15 km. Both take the
+  framework's soft light, so the hand-over keeps brightness and colour.
+- **High ice clouds** about 9 km up are streaks on one sheet
+  (`globe-cloud-ice.ts`), from 1,050 km down to the ground.
+- `clouds3d=before` in a link (the globe lab: `cloudSoft=0`) draws the look
+  before the soft light and the ice, to compare.
+
 ### Today's clouds
 
 One source is not committed: today's clouds (`src/globe-live-clouds.ts`), only with

@@ -111,6 +111,10 @@ it only in `cloudMode: 'slab'`.
   `CLOUD_LAYER.aerialKm`) as before). For a page that mixes the slab with
   another drawer of the same clouds, so both fade alike. `cloudSlabMarch`'s
   `aerial` option is its twin. RangeError outside 0..1.
+- `setCloudSlabSoftLight(slab, soft)`: the slab's light, the uniform
+  `atmSlabSoft`: the soft one (1, the default; `cloud-soft-light.ts.md`), or
+  with `false` the flat top's, to compare. No new program. `cloudSlabMarch`'s
+  `light.soft` is its twin, off when omitted.
 - `setCloudSlabReach(slab, reach | null)` (R1): the uniform `atmSlabReach`
   (the far fade's start and end, and the march cap, which grows with the
   end so it never ends the clouds first) and the mesh scaled out
@@ -216,8 +220,12 @@ src/visualization/atmosphere/cloud-slab.test.ts` in the framework.
 - **2.5D, not 3D:** a 2D noise field times a vertical profile. Flat bases,
   tops rising with the noise, a flat deck at the top at high cover (5.7 %
   of cloud columns at cover 0.5, 33 % at 0.9, measured).
-- **The light is the sheet's model with depth**, with no branch on the view
-  direction. Toward the sun the forward lobe makes undersides brighter than
+- **The light is soft by default** (`cloud-soft-light.ts`): the clouds toward
+  the sun shade a cloud, read where the ray enters it, at most 4 columns twice a
+  ray. The flat top's light below is what `setCloudSlabSoftLight(slab, false)`
+  draws.
+- **The flat top's light is the sheet's model with depth**, with no branch on the
+  view direction. Toward the sun the forward lobe makes undersides brighter than
   tops (measured 0.81 against 0.51 at noon), so "tops are brighter" holds
   AWAY from the sun only.
 - **The CPU twin cannot reproduce GL mips**, which are
@@ -255,6 +263,9 @@ m.opacity; // the column's opacity straight up
   draw order and far weight; the scene depth (the interval ended at the
   scene, none behind a nearer ridge, its refusals; the GLSL block behind its
   define; the setter's define, texture, depth test and program rebuilds).
+- `cloud-slab.test.ts` also: the soft light in the march (bright at a low sun, of
+  one order with the flat top's at noon, the opacity untouched, shaded by a
+  higher neighbour, its number of reads), its uniform and its GLSL.
 - `cloud-slab.test.ts` also: the forward glow in the march (nothing when
   off; E·phase·τe^(-τ)·weight toward the sun through a thin column, from
   the column's own depth; far weaker away from the sun; nothing through a

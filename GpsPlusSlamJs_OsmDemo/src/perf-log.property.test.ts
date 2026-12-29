@@ -278,6 +278,7 @@ describe("perf log properties", () => {
             "cityShadows",
             "cityground",
             "clouds",
+            "clouds3d",
             "cloudshadow",
             "damping",
             "details",
