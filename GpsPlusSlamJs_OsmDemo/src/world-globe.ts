@@ -481,6 +481,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         nearFromWorld,
         lift: groundBase.lift,
         exposureRatio: demoExposure / globeExposure,
+        // Until then the globe there is a smooth ball far below the hills.
+        landDrawn: relief.share(),
         height: (x, z) => {
           const place = frameAt.toLatLng({ x, y: -z });
           const heightAt = terrain.plugin.sampleCartographicElevation(

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 
-import { HAZE_LOOKS, hazeLight, hazeLookDepth } from "./haze-looks.js";
+import {
+  HAZE_LOOKS,
+  hazeLight,
+  hazeLookDepth,
+  hazeOver,
+} from "./haze-looks.js";
 
 const luma = ({ x, y, z }: THREE.Vector3) =>
   0.2126 * x + 0.7152 * y + 0.0722 * z;
@@ -35,6 +40,39 @@ describe("hazeLight", () => {
     // No sun, no light of its own.
     const night = at(-6);
     expect(night.light.toArray()).toEqual(night.level.toArray());
+  });
+});
+
+describe("the haze's colour by day", () => {
+  // WHY THIS TEST MATTERS. Fog is white by day whatever the light's own tone:
+  // drops scatter every colour alike and the eye takes daylight for white. With
+  // the sun's cream or a sky the page could not read, the banks glowed yellow.
+  it("is white from 21 degrees of sun on, in a warm light too, as bright as before", () => {
+    const sun = new THREE.Vector3(0.4, 0.34, 0.24);
+    for (const deg of [21, 30, 45, 65, 90]) {
+      const up = Math.sin((deg * Math.PI) / 180);
+      const level = sun.clone().multiplyScalar(up);
+      const light = hazeLight(level, sun, up, new THREE.Vector3());
+      expect(light.x / light.z, String(deg)).toBeLessThan(1.1);
+      expect(luma(light), String(deg)).toBeCloseTo(luma(level), 5);
+    }
+  });
+
+  // WHY: half a bank over a yellow green meadow is cream when the two colours
+  // are only mixed. The drops between take the ground's hue away sooner than
+  // its brightness.
+  it("takes a meadow's hue sooner than its brightness", () => {
+    const meadow = new THREE.Vector3(0.2, 0.3, 0.03);
+    const fog = new THREE.Vector3(0.6, 0.6, 0.6);
+    const yellow = (v: THREE.Vector3) => Math.min(v.x, v.y) / v.z;
+    const plain = meadow.clone().lerp(fog, 0.5);
+    const seen = hazeOver(meadow, fog, 0.5);
+    expect(yellow(plain)).toBeGreaterThan(1.25);
+    expect(yellow(seen)).toBeLessThan(1.12);
+    expect(luma(seen)).toBeCloseTo(luma(plain), 5);
+    // Nothing in the way changes nothing, and a whole bank is all fog.
+    expect(hazeOver(meadow, fog, 1).distanceTo(meadow)).toBeLessThan(1e-9);
+    expect(hazeOver(meadow, fog, 0).distanceTo(fog)).toBeLessThan(1e-9);
   });
 });
 

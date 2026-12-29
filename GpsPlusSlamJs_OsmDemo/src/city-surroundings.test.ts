@@ -214,6 +214,7 @@ describe("createCitySurroundings", () => {
       lift: new THREE.Vector3(2, 3, 4),
       exposureRatio: 0.5,
       height: () => 0,
+      landDrawn: 1,
     };
     // Twice in one frame must not light it up twice.
     made.matchGlobe(side);
@@ -225,6 +226,42 @@ describe("createCitySurroundings", () => {
     expect(numbered.near.look).toBeUndefined();
     expect(numbered.globe.look).toBeUndefined();
     numbered.dispose();
+  });
+
+  // WHY THIS TEST MATTERS. Until the far relief is drawn the globe there is a
+  // smooth ball far below the hills. Haze over it stood as a flat grey wall
+  // with a straight edge, so it comes with the relief, in the same frame.
+  it("comes in with the far relief on the globe, and not before", () => {
+    for (const haze of [1, "a"] as const) {
+      const made = createCitySurroundings({ haze });
+      made.setCity(city([CELL]), FRAME);
+      const frame = (landDrawn: number) => {
+        made.follow({ heightM: 100, light });
+        made.matchGlobe({
+          nearFromWorld: new THREE.Matrix4(),
+          lift: new THREE.Vector3(1, 1, 1),
+          exposureRatio: 1,
+          height: () => 0,
+          landDrawn,
+        });
+        const { near, globe } = made;
+        const [x, other] = [near, globe].map(
+          ({ uniforms }) => uniforms.atmLayerAir.value.x,
+        );
+        expect(other).toBe(x);
+        return x!;
+      };
+      expect(frame(0)).toBe(0);
+      const half = frame(0.5);
+      const whole = frame(1);
+      expect(half).toBeCloseTo(whole / 2);
+      expect(whole).toBeGreaterThan(0);
+      // And in the next frame before the globe's side has spoken again.
+      frame(0);
+      made.follow({ heightM: 100, light });
+      expect(made.near.uniforms.atmLayerAir.value.x).toBe(0);
+      made.dispose();
+    }
   });
 
   // WHY: a visitor who asked for less motion must not get drifting fog.

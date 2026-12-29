@@ -7,7 +7,7 @@
  * @see haze-looks.ts.md
  */
 import type { HazeGroundLayerAir } from "gps-plus-slam-app-framework/visualization/atmosphere/haze-ground-layer";
-import type * as THREE from "three";
+import * as THREE from "three";
 
 import { smoothstep } from "./easing.js";
 
@@ -18,12 +18,21 @@ const SUN_RISES = 0.05;
 /** A low sun's tone on it, whole at the horizon and gone at `up`. */
 const WARM = Object.freeze({ red: 1.2, green: 0.98, blue: 0.7, up: 0.35 });
 
+/** The eye's weights for the three colours, as `hazeLuma` in GLSL. */
+const LUMA: Readonly<THREE.Vector3Like> = Object.freeze({
+  x: 0.2126,
+  y: 0.7152,
+  z: 0.0722,
+});
+const grey = new THREE.Vector3();
+
 /**
  * The light on the haze: what a white level surface shines back (`level`), and
  * a little more, in a warmer tone, from a flat sun (`sun`, its light on a surface that faces it;
  * `sunUp` the part of its direction that points up). Unlike the air's own
  * colour it goes down with the light on the ground, so the haze cannot glow
- * over a land in dusk.
+ * over a land in dusk. By day it has the ground's brightness and no hue: drops
+ * scatter all colours alike, and the eye takes daylight for white.
  */
 export function hazeLight(
   level: THREE.Vector3,
@@ -36,10 +45,26 @@ export function hazeLight(
   const low = 1 - smoothstep(Math.min(1, Math.max(0, sunUp / WARM.up)));
   const tone = (full: number) => 1 + (full - 1) * low * risen;
   into.copy(level).addScaledVector(sun, more);
+  into.lerp(grey.setScalar(into.dot(LUMA)), 1 - low);
   into.x *= tone(WARM.red);
   into.y *= tone(WARM.green);
   into.z *= tone(WARM.blue);
   return into;
+}
+
+/**
+ * A surface behind a haze that lets `keep` of it through: the haze takes its
+ * hue away sooner than its brightness, or half a bank over a yellow green
+ * meadow is cream. The twin of the GLSL `hazeOver`.
+ */
+export function hazeOver(
+  surface: Readonly<THREE.Vector3>,
+  haze: Readonly<THREE.Vector3>,
+  keep: number,
+): THREE.Vector3 {
+  const share = surface.dot(LUMA) / Math.max(haze.dot(LUMA), 1e-6);
+  const plain = haze.clone().multiplyScalar(share);
+  return haze.clone().lerp(plain.lerp(surface, keep * keep), keep);
 }
 
 /** Below this many scale heights the mean density is that of one height. */
@@ -102,6 +127,11 @@ vec3 hazeLandAt(vec2 at, float height) {
   return mix(vec3(height, height - 60.0, height), land, hazeLandSquare.w * smoothstep(0.0, 0.08, min(rim.x, rim.y)));
 }
 float hazeLuma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+/** The haze takes the surface's hue away sooner than its brightness. */
+vec3 hazeOver(vec3 surface, vec3 haze, float keep) {
+  vec3 plain = haze * hazeLuma(surface) / max(hazeLuma(haze), 1e-6);
+  return mix(haze, mix(plain, surface, keep * keep), keep);
+}
 `;
 
 /** Clean air: one light, slightly blue white, low over all land. */
@@ -189,7 +219,7 @@ vec3 atmLayerLook(vec3 surface, vec3 eye, vec3 dir, float way, float land) {
   float soft = smoothstep(0.0, atmLayerAir.z, v.beyond);
   float keep = exp(-atmLayerAir.x * depth * soft);
   vec3 tint = mix(vec3(0.70, 0.80, 0.92), vec3(0.98, 1.02, 1.06), bright / max(depth, 1e-3));
-  return mix(hazeLight * tint, surface, keep);
+  return hazeOver(surface, hazeLight * tint, keep);
 }`;
 
 /**

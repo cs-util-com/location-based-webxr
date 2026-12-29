@@ -33,10 +33,11 @@ the globe's tiles.
   - `follow({ heightM, light })`: once a frame, before the draw: the share by
     the camera's height, and for a look the light on the ground.
   - `drift(atMs)`: the time of a shown frame, for the fog; nothing with `still`.
-  - `matchGlobe({ nearFromWorld, lift, exposureRatio, height })`: once a globe
+  - `matchGlobe({ nearFromWorld, lift, exposureRatio, height, landDrawn })`: once a globe
     frame, after `follow`: the matrix from the globe's world into the demo's scene,
     what makes a look equally bright in both scenes, and the drawn land's heights
-    for the looks that need them (`haze-land.ts`).
+    for the looks that need them (`haze-land.ts`). `landDrawn` is the drawn share of
+    the far relief: the haze comes in with it.
   - `paintGround(material)`: patches the ground's lit material for good, before
     the haze does. `onTile`: a tile set's `load-model` listener, after those that
     give the tiles their material.
@@ -49,6 +50,9 @@ the globe's tiles.
   the demo's ground the painted map's water and the heights' (`GROUND_BASE`).
 - **The drift asks for no frame.** It moves on with the frames the page draws
   anyway, and stands where the page stands.
+- **It waits for the far relief.** Before that the globe is a smooth ball far below
+  the hills, and haze over it stands as a flat grey wall. Without a globe there is
+  nothing to wait for.
 - **Without a loaded cell it is off,** so a page that loads is not in fog.
 
 ## Tests
@@ -56,5 +60,5 @@ the globe's tiles.
 `city-surroundings.test.ts`: the key; the share by height; off until a cell is
 there and on by the strength; off after a clear and back with the city; a cell on the
 antimeridian; a failed edge, tried again; one map for both scenes; a part that is no cell;
-one light in both scenes; the drift, and none with `still`; the land macro on the ground and on a tile, once per tile. The shaders compile
+one light in both scenes; in with the far relief; the drift, and none with `still`; the land macro on the ground and on a tile, once per tile. The shaders compile
 only in a browser: open the page with `cityhaze=1`.

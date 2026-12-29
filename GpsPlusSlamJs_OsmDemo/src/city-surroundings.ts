@@ -100,6 +100,8 @@ interface SurroundingsGlobe {
   readonly exposureRatio: number;
   /** The drawn land's height over the city's y = 0. */
   readonly height: LandHeight;
+  /** How much of the far relief is drawn, 0 to 1. */
+  readonly landDrawn: number;
 }
 
 export interface CitySurroundings {
@@ -166,6 +168,14 @@ export function createCitySurroundings(
   const globe = layerIn(globeLight);
   let drawn: readonly unknown[] = [];
   let hasCity = false;
+  /** 1 without a globe: then no land is waited for. */
+  let landDrawn = 1;
+  let densityPerM = 0;
+  const setAir = () => {
+    for (const layer of [near, globe]) {
+      layer.setAir({ ...air, densityPerM: densityPerM * landDrawn });
+    }
+  };
   const patched = new WeakSet<THREE.Material>();
 
   const patch = (
@@ -241,10 +251,8 @@ export function createCitySurroundings(
     },
     follow({ heightM, light }) {
       const seen = hasCity ? surroundingsShareAt(heightM) : 0;
-      const densityPerM = air.densityPerM * strength * seen;
-      for (const layer of [near, globe]) {
-        layer.setAir({ ...air, densityPerM });
-      }
+      densityPerM = air.densityPerM * strength * seen;
+      setAir();
       if (look === undefined || densityPerM === 0) return;
       const { level, sun, sunUp } = light();
       nearLight.copy(hazeLight(level, sun, sunUp, cityLight));
@@ -252,7 +260,10 @@ export function createCitySurroundings(
     drift(atMs) {
       if (!still) time.value = atMs / 1000;
     },
-    matchGlobe({ nearFromWorld, lift, exposureRatio, height }) {
+    matchGlobe(side) {
+      const { nearFromWorld, lift, exposureRatio, height } = side;
+      landDrawn = side.landDrawn;
+      setAir();
       nearLight.copy(cityLight).multiply(lift);
       globeLight.copy(nearLight).multiplyScalar(exposureRatio);
       const { x, y } = near.uniforms.atmLayerSquare.value;
