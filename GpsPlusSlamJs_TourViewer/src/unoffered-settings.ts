@@ -217,8 +217,9 @@ export function openSettings(
     [record.frames, record.createdStations].flatMap((list) => idsOf(list)),
   );
   // Stations a Restore adds: from then on the page's own part names them.
+  const changes = settingsChanges(record, file).frames;
   const added = new Set([
-    ...settingsChanges(record, file).frames.added,
+    ...changes.added,
     ...(offersCreated ? idsOf(record.createdStations) : []),
   ]);
   const away = (id: string): boolean => !inFile.has(id) && !added.has(id);
@@ -245,12 +246,15 @@ export function openSettings(
     cover: held.details?.cover === cover ? far.cover : cover,
     since: sinceOf(own ?? record, hidden),
   });
+  // An offer has the characters as the page recorded them, whole, and an order
+  // of its own that moves stations of this file.
+  const wholes: List[] = ["characters"];
+  if (own?.order !== undefined && changes.reordered) wholes.push("order");
   const shown = {
     ...held,
-    // An offer names the characters as the page recorded them, whole.
     ...(cut(
       record,
-      (id, list, entry) => list === "characters" || shows(id, list, entry),
+      (id, list, entry) => wholes.includes(list) || shows(id, list, entry),
     ) as TourSettingsRecord),
   };
   // No own part, and nothing that waited shows here.

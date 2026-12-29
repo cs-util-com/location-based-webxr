@@ -28,7 +28,8 @@ not keep the rest of the record from being marked as saved.
   - a station's frame that does not read against the file (a story with a sound
     it lacks), as it was stored;
   - the untitled frame, the position or the deletion of a station the file does
-    not have, and an order that names one;
+    not have, and an order that names one (it is offered as well where it moves
+    stations the file has, unless it only waited before);
   - a station the page created, while nothing that is offered needs it;
   - a cover without a picture there;
   - a character whose picture is not there. An offer names the recorded

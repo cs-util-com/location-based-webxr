@@ -356,6 +356,21 @@ describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
     },
   );
 
+  // Why: an order is one word about all stations. The older file lacks one of
+  // them, and still has the two that changed places.
+  it("offers a new order of the stations the older file has", async () => {
+    const { older, newer, station } = await withMore();
+    const browser = memoryDraftStores();
+    await left(browser, newer, (page) => {
+      const order = [station, "st-b", "st-a"];
+      return page.act(act.stationsReordered({ order, what: "" }));
+    });
+    const { page: old } = await kind.open(browser, older);
+    expect(old.offer()).toContain("the order of the stations");
+    await old.restore();
+    expect(stationIds(old)).toEqual(["st-b", "st-a"]);
+  });
+
   // Why: the first cover is also what the page shows while another one waits.
   // Chosen again it is a choice, and the one before it is over.
   it.each([

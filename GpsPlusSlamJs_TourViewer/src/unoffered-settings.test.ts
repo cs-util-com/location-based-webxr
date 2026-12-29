@@ -133,7 +133,7 @@ describe("a write of the settings over a file that cannot show all of them", () 
       frames: [frame("far")],
       stations: [{ id: "far", geo: MOVED }],
       deletedStations: ["farther"],
-      order: ["far", other, near],
+      order: ["far", near, other],
     };
     for (const [since, ends] of [
       [["s1"], true],
@@ -145,10 +145,23 @@ describe("a write of the settings over a file that cannot show all of them", () 
       const waiting = open({ waits: { ...changes, since } });
       for (const { shown, waits } of [own, waiting]) {
         expect(waits === undefined, String(since)).toBe(ends);
-        expect(shown?.order ?? []).toEqual(ends ? [other, near] : []);
+        expect(shown?.order ?? []).toEqual(ends ? [near, other] : []);
         expect(JSON.stringify(shown ?? "")).not.toContain("far");
       }
     }
+  });
+
+  // Why: the page's own order is offered where it moves the stations that are
+  // there. One that only waited is no word about them: another device may have
+  // moved them since.
+  it("shows an order with a missing station only as the page's own", () => {
+    const order = ["far", other, near];
+    const own = open({ ...plain, frames: [], order });
+    expect(own.shown?.order).toEqual(order);
+    expect(own.waits?.order).toEqual(order);
+    const waiting = open({ ...plain, waits: { order } });
+    expect(waiting.shown?.order ?? []).toEqual([]);
+    expect(waiting.waits?.order).toEqual(order);
   });
 
   // Why: a story may hold what the creator recorded: it is offered, not
