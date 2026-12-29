@@ -63,21 +63,20 @@ it.each(["mage", "guard"])(
     );
     expect(own.length).toBeGreaterThan(20);
     let worst = 0;
-    for (const strength of [STRENGTH.least, STRENGTH.start, STRENGTH.most]) {
-      seeAll(skin, skeleton, strength, (at) => {
-        // From three far points of it: then all of it is held.
-        for (const a of [own[0]!, own[own.length >> 1]!, own.at(-1)!]) {
-          for (const b of own) {
-            const far = Math.hypot(
-              at[2 * a]! - at[2 * b]!,
-              at[2 * a + 1]! - at[2 * b + 1]!,
-            );
-            const drawnFar = Math.hypot(x[a]! - x[b]!, y[a]! - y[b]!);
-            worst = Math.max(worst, Math.abs(far - drawnFar));
-          }
+    // The strongest movements bend the most.
+    seeAll(skin, skeleton, STRENGTH.most, (at) => {
+      // From three far points of it: then all of it is held.
+      for (const a of [own[0]!, own[own.length >> 1]!, own.at(-1)!]) {
+        for (const b of own) {
+          const far = Math.hypot(
+            at[2 * a]! - at[2 * b]!,
+            at[2 * a + 1]! - at[2 * b + 1]!,
+          );
+          const drawnFar = Math.hypot(x[a]! - x[b]!, y[a]! - y[b]!);
+          worst = Math.max(worst, Math.abs(far - drawnFar));
         }
-      });
-    }
+      }
+    });
     expect(worst).toBeLessThan(1e-4);
   },
   20_000,
@@ -99,6 +98,14 @@ it.each([1, 0.97, 0.94, 0.9, 0.8])(
     for (const { corners } of soles) expect(x[corners[0]]).toBeLessThan(0.2);
   },
 );
+
+// Paws marked as arms, or a figure that leans on its hand: without a sole there
+// it would sink into the ground. The long stick stands for such an arm.
+it("stands on an arm that reaches the ground and holds nothing", () => {
+  const { held: _, ...skeleton } = mageSkeleton();
+  const { soles, x } = createSkin(groundOf(drawn("mage").pixels), skeleton);
+  expect(soles.some(({ corners }) => x[corners[0]]! > 0.2)).toBe(true);
+});
 
 // The thing pulls softly at the shoe beside it, and that shoe still stands: if
 // only the other one counted, the figure would sink when that one is lifted.

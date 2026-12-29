@@ -33,15 +33,31 @@ function has(shape: Shape, x: number, y: number): boolean {
   return isIn || near(line / 2, true);
 }
 
+/** `has`, asked only where the shape can be: most of a picture is far from
+ *  most of its shapes. */
+function within(shape: Shape): (x: number, y: number) => boolean {
+  const isOval = shape.is === "oval";
+  const spots = isOval ? [shape.at] : shape.points;
+  const wide = shape.is === "limb" ? shape.wide : 0;
+  const ink = (wide + shape.line) / 2;
+  const [rx, ry] = isOval ? [shape.rx + ink, shape.ry + ink] : [ink, ink];
+  const xs = spots.map(([x]) => x);
+  const ys = spots.map(([, y]) => y);
+  const [left, right] = [Math.min(...xs) - rx, Math.max(...xs) + rx];
+  const [top, bottom] = [Math.min(...ys) - ry, Math.max(...ys) + ry];
+  return (x, y) =>
+    x >= left && x <= right && y >= top && y <= bottom && has(shape, x, y);
+}
+
 /** The outline of a drawn figure in its whole picture. */
-export const pixelsOfDrawn = ({ shapes }: DrawnFigure): Pixels =>
-  drawn(
+export function pixelsOfDrawn({ shapes }: DrawnFigure): Pixels {
+  const near = shapes.map(within);
+  return drawn(
     DRAWN_SIZE.w,
     DRAWN_SIZE.h,
-    shapes.map(
-      (shape) => (x: number, y: number) => has(shape, x + 0.5, y + 0.5),
-    ),
+    near.map((isIn) => (x: number, y: number) => isIn(x + 0.5, y + 0.5)),
   );
+}
 
 /** `picture` without the air around it, as a figure of the page is cut. */
 export function cutTo(
