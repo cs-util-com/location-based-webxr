@@ -8,7 +8,8 @@ Positions only; `visualization/fountain-spray` of the app framework draws them.
 ## Public API
 
 - `fountainJets(features, { frame, groundHeightM }): FountainJet[]` - `x`, `y`
-  (ENU metres), `baseM` (the water it rises from), `heightM` (over that).
+  (ENU metres), `baseM` (the water it rises from), `heightM` (over that), `onModel` (it
+  stands on the model of a point, so it goes when that is not drawn).
   Never throws; a fountain without a usable shape has no jet.
 
 ## Invariants & assumptions

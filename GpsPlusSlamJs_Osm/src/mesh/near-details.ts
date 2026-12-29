@@ -29,8 +29,9 @@ export interface NearDetailMesh {
   readonly indices: Uint32Array;
   /**
    * {@link NEAR_BLOCK_FIELDS} numbers per block: the middle of a sphere that
-   * holds it as in `positions`, the radius, how far its things are seen, and
-   * where in `indices` it starts and how many it has.
+   * holds it as in `positions`, the radius, how far its things are seen, 1 for
+   * things on a road or path and 0 for others, and where in `indices` it starts
+   * and how many it has.
    */
   readonly blocks: Float32Array;
 }
@@ -39,7 +40,7 @@ export interface NearDetailMesh {
 export const REACH_UNIT_M = 4;
 
 /** The numbers per block in `NearDetailMesh.blocks`. */
-export const NEAR_BLOCK_FIELDS = 7;
+export const NEAR_BLOCK_FIELDS = 8;
 
 /** The side of a block, metres: small beside how far a thing is seen. */
 const BLOCK_M = 48;
@@ -47,6 +48,7 @@ const BLOCK_M = 48;
 /** What was added at one place and is seen equally far. */
 interface Block {
   readonly reachM: number;
+  readonly onRoad: boolean;
   readonly indices: number[];
   min: [number, number, number];
   max: [number, number, number];
@@ -70,14 +72,18 @@ export class NearDetailBuilder {
   private readonly blocks = new Map<string, Block>();
   private block: Block | undefined;
 
-  /** What follows stands at `p` and is seen from up to `reachM` away. */
-  at(p: EnuPoint, reachM: number): this {
+  /**
+   * What follows stands at `p` and is seen from up to `reachM` away. `onRoad`:
+   * it lies on a road or path, and goes when those are not drawn.
+   */
+  at(p: EnuPoint, reachM: number, onRoad = false): this {
     const cell = (v: number): number => Math.floor(v / BLOCK_M);
-    const key = `${reachM},${cell(p.x)},${cell(p.y)}`;
+    const key = `${reachM},${onRoad},${cell(p.x)},${cell(p.y)}`;
     this.block = this.blocks.get(key);
     if (this.block === undefined) {
       this.block = {
         reachM,
+        onRoad,
         indices: [],
         min: [Infinity, Infinity, Infinity],
         max: [-Infinity, -Infinity, -Infinity],
@@ -162,12 +168,19 @@ export class NearDetailBuilder {
     const blocks = new Float32Array(filled.length * NEAR_BLOCK_FIELDS);
     let start = 0;
     filled.forEach((block, i) => {
-      const { min, max, reachM } = block;
+      const { min, max, reachM, onRoad } = block;
       const middle = min.map((v, k) => (v + max[k]!) / 2);
       const radius = Math.hypot(...min.map((v, k) => (max[k]! - v) / 2));
       indices.set(block.indices, start);
       blocks.set(
-        [...middle, radius, reachM, start, block.indices.length],
+        [
+          ...middle,
+          radius,
+          reachM,
+          Number(onRoad),
+          start,
+          block.indices.length,
+        ],
         i * NEAR_BLOCK_FIELDS,
       );
       start += block.indices.length;

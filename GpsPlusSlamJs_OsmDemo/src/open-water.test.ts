@@ -50,11 +50,26 @@ describe("OpenWaterView", () => {
 
   // Why this test matters: a fountain in a dry city moves too.
   it("moves for a jet that is near and in view", () => {
-    const jet = { x: 0, y: 60, baseM: 1, heightM: 3 };
+    const jet = { x: 0, y: 60, baseM: 1, heightM: 3, onModel: false };
     const dry = { ...waterAt(0, 100), jets: [jet] };
     expect(view("moving", dry).water.wantsFrame(camera())).toBe(true);
     const behind = { ...dry, jets: [{ ...jet, y: -60 }] };
     expect(view("moving", behind).water.wantsFrame(camera())).toBe(false);
+  });
+
+  // Why this test matters: with the points of interest switched off a fountain
+  // lost its model and its jet rose from the bare ground.
+  it("has no jet on a model that is not drawn, and keeps the basins'", () => {
+    const jet = { x: 0, y: 60, baseM: 1, heightM: 3, onModel: true };
+    const moves = (onModel: boolean, ...shown: boolean[]) => {
+      const built = { ...waterAt(0, 100), jets: [{ ...jet, onModel }] };
+      const { water } = view("moving", built);
+      for (const withModels of shown) water.show(built, STILL, withModels);
+      return water.wantsFrame(camera());
+    };
+    expect(moves(true, false)).toBe(false);
+    expect(moves(true, false, true)).toBe(true);
+    expect(moves(false, false)).toBe(true);
   });
 
   // Why this test matters: `still` is the look for a phone and for people who

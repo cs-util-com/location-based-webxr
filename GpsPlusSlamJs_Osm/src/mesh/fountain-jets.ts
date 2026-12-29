@@ -25,6 +25,8 @@ export interface FountainJet {
   readonly baseM: number;
   /** How far it rises over that. */
   readonly heightM: number;
+  /** Whether it rises from the model of a fountain mapped as a point. */
+  readonly onModel: boolean;
 }
 
 export interface FountainJetOptions {
@@ -84,6 +86,7 @@ export function fountainJets(
       ...frame.toEnu(feature.position),
       baseM: groundHeightM(feature.position) + topM,
       heightM: MODEL_JET_M * scale,
+      onModel: true,
     };
   });
   const basins = fountains.flatMap((feature) => {
@@ -101,6 +104,7 @@ export function fountainJets(
           groundHeightM(frame.toLatLng(p)),
         ),
         heightM: Math.min(HIGH_M, LOW_M + PER_RADIUS * radiusM),
+        onModel: false,
       };
     });
   });

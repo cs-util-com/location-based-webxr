@@ -10,7 +10,7 @@ and the answer to whether any of it moves in this picture.
 
 - `new OpenWaterView(parent, look)` - `look` is `still` or `moving`; for `paint`
   the view makes none.
-  - `show(built, shift)` - draws a worker reply's water, moved by `shift` into the
+  - `show(built, shift, withModels?)` - draws a worker reply's water, moved by `shift` into the
     frame of now. The same `built` again only moves it; undefined draws none.
   - `follow(camera, isWanted)` - once per frame, before the draw. `isWanted` is
     whether the painted ground is there to lie on. The surface is hidden when all
@@ -45,7 +45,8 @@ and the answer to whether any of it moves in this picture.
 - The clock steps by 0.1 s at most, so that waves go on where they stopped.
 - One material for the view's life: a program is linked once.
 - Nothing of it casts or receives shadows.
-- The page's layer switches do not reach it: a fountain's jet stays with its layer off.
+- With the points of interest switched off, the jets on their models go too; those of
+  mapped basins stay.
 
 ## Example
 
@@ -61,6 +62,6 @@ if (water.wantsFrame(camera)) requestFrameLater();
 
 ## Tests
 
-`open-water.test.ts` - near and in view or not, jets, the still look, the clock
+`open-water.test.ts` - near and in view or not, jets, those on a hidden model, the still look, the clock
 after a pause, the shift, freed buffers and the kept material, the order of the
 ranges, the order of ground, water and road by depth. `building-view-content.test.ts` - the lines of the view that ask.

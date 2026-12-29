@@ -65,6 +65,9 @@ describe("fountainJets", () => {
     expect(jet!.baseM).toBeGreaterThan(20.9);
     expect(jet!.baseM).toBeLessThan(21.6);
     expect(jet!.heightM).toBeLessThan(1);
+    // A page that hides the models has to know which jets go with them.
+    expect(jet!.onModel).toBe(true);
+    expect(jets([square(4)])[0]!.onModel).toBe(false);
   });
 
   // Why this test matters: many fountains are mapped as an area with a point

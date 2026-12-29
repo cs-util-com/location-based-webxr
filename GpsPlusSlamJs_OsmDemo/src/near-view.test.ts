@@ -6,7 +6,7 @@ import { GRAVES_REACH_M, NearView } from "./near-view.js";
 
 const STILL = { x: 0, y: 0, up: 0 };
 
-/** One triangle at each place, each a block seen from 100 m. */
+/** One triangle at each place, each a block seen from 100 m, off the roads. */
 function linesAt(...places: readonly number[]): CityDetails["mesh"] {
   return {
     positions: Float32Array.from(
@@ -17,7 +17,7 @@ function linesAt(...places: readonly number[]): CityDetails["mesh"] {
       places.flatMap((_, i) => [0, 1, 2].map((k) => i * 3 + k)),
     ),
     blocks: Float32Array.from(
-      places.flatMap((z, i) => [0, 0, z, 1, 100, i * 3, 3]),
+      places.flatMap((z, i) => [0, 0, z, 1, 100, 0, i * 3, 3]),
     ),
   };
 }
@@ -66,6 +66,21 @@ describe("NearView", () => {
     near.follow(eyeAt(-900), true);
     expect(near.drawn.triangles).toBe(0);
     expect(lines(near).visible).toBe(false);
+  });
+
+  // Why this test matters: with the roads switched off their steps and lane
+  // lines hung over the bare ground. Whoever stands still sees it at once.
+  it("takes what lies on roads away with them, and brings it back", () => {
+    const mesh = linesAt(0, -5);
+    mesh.blocks[8 + 5] = 1;
+    const built = { mesh };
+    const near = view(built);
+    const drawnWith = (roads: boolean) => {
+      near.show(built, STILL, roads);
+      near.follow(eyeAt(0), true);
+      return near.drawn.triangles;
+    };
+    expect([true, false, true].map(drawnWith)).toEqual([2, 1, 2]);
   });
 
   // Why this test matters: the blocks are chosen again every few metres, not
