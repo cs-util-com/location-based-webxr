@@ -17,6 +17,10 @@ import * as THREE from "three";
 import { repackFurnitureForCamera } from "./street-furniture.js";
 import { repackTreeLodForCamera } from "./trunk-trees.js";
 
+function isInstanced(object: THREE.Object3D): object is THREE.InstancedMesh {
+  return object instanceof THREE.InstancedMesh;
+}
+
 /**
  * Repacks the visible trunk-form trees and street furniture under `root` for
  * `camera`, whose world matrices and `root`'s must be up to date. Returns how
@@ -28,7 +32,7 @@ export function repackInstancesFor(
 ): number {
   let repacked = 0;
   root.traverseVisible((object) => {
-    if (!(object instanceof THREE.InstancedMesh)) return;
+    if (!isInstanced(object)) return;
     if (
       repackTreeLodForCamera(object, camera) ||
       repackFurnitureForCamera(object, camera)
