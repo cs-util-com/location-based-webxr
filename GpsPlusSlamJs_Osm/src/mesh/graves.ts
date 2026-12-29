@@ -17,6 +17,7 @@ import {
   type OsmTags,
 } from "../model/osm-feature.js";
 import { isBelowSurface } from "../model/below-surface.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 import { minMaxOf } from "../utils/min-max.js";
 import { isBuilding, isBuildingPart } from "./building-heights.js";
 import { enuFrameAt, type EnuFrame, type EnuPoint } from "./enu.js";
@@ -242,7 +243,9 @@ function aroundOf(features: readonly OsmFeature[], frame: EnuFrame): Around {
     if (feature.type === "way" && isRoad(feature)) {
       const line = feature.geometry.map((p) => frame.toEnu(p));
       const halfM = roadWidthM(tags) / 2;
-      ways.push({ line, halfM, box: boxOf(line, BY_PATH_M) });
+      // AS FAR AS IT REACHES: a limit nearer than that would add or drop a
+      // whole road for a hair's breadth, and the scene's metre has one.
+      ways.push({ line, halfM, box: boxOf(line, halfM + BY_PATH_M) });
       continue;
     }
     if (!isTaken(feature)) continue;
@@ -516,7 +519,7 @@ export function buildGraves(
   const around = aroundOf(features, frame);
   const rows = cemeteries.flatMap((f) => rowsOfCemetery(f, around, options));
   const stones = [
-    ...(cemeteries.length > 1 ? oneInAPlace(rows) : rows),
+    ...(cemeteries.length > 1 ? oneInAPlace(rows, frame) : rows),
     ...mappedGraves(features, frame),
   ];
   return packed(
@@ -530,21 +533,30 @@ const ONE_PLACE_M = 1.6;
 
 /**
  * ONE CEMETERY IN ANOTHER, or mapped twice: the first stone in a place stays.
- * By the distance of two stones, not by squares of ground, which would be
- * counted from the scene's origin.
+ * By the distance of two stones on the ground: squares would be counted from
+ * the scene's origin, and the length of the scene's metre depends on it too.
  */
-function oneInAPlace(stones: readonly Stone[]): Stone[] {
+function oneInAPlace(stones: readonly Stone[], frame: EnuFrame): Stone[] {
   const kept = new Map<string, Stone[]>();
-  const square = (v: number): number => Math.floor(v / ONE_PLACE_M);
+  const scene = metresPerDegreeAt(frame.origin.lat);
+  // A LITTLE LARGER, for the squares are in the scene's metres.
+  const square = (v: number): number => Math.floor(v / (1.1 * ONE_PLACE_M));
   const around = [-1, 0, 1];
   return stones.filter((stone) => {
     const [c, r] = [square(stone.x), square(stone.y)];
+    const ground = metresPerDegreeAt(frame.toLatLng(stone).lat);
+    const [east, north] = [
+      ground.east / scene.east,
+      ground.north / scene.north,
+    ];
     const taken = around.some((dc) =>
       around.some((dr) =>
         kept
           .get(`${c + dc},${r + dr}`)
           ?.some(
-            ({ x, y }) => Math.hypot(x - stone.x, y - stone.y) < ONE_PLACE_M,
+            ({ x, y }) =>
+              Math.hypot((x - stone.x) * east, (y - stone.y) * north) <
+              ONE_PLACE_M,
           ),
       ),
     );
