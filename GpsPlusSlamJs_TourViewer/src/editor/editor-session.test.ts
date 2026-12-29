@@ -7,6 +7,9 @@
  * bytes (a deleted photo's file stays gone, a placed one's stays). Real
  * zips, read back with the viewer's opener.
  */
+import { mkdtempSync, openAsBlob, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   packFilesAsZip,
@@ -2462,6 +2465,81 @@ describe("moving the walk out (W2, D19)", () => {
     const saved = await editor.save({ keepScan: true });
     expect(await namesIn(saved.blob)).toContain(BUST.path);
     await session.close();
+  });
+
+  it("keeps an item placed while the moved tour is written over the opened file", async () => {
+    // Why: once the opened file is overwritten its old bytes cannot be read
+    // again, and the file the item uses was in them alone. A commit refused
+    // then left a session whose every later save failed, and a closed tab lost
+    // the item. A real file, so the overwriting is the system's.
+    const dir = mkdtempSync(path.join(tmpdir(), "moved-tour-"));
+    const onDisk = path.join(dir, "tour.zip");
+    try {
+      const made = await walkTour(true, [BUST]);
+      await made.session.close();
+      writeFileSync(onDisk, made.bytes);
+      const session = await openTourFile(
+        new File([await openAsBlob(onDisk)], "tour.zip", {
+          type: "application/zip",
+        }),
+      );
+      const drafts = memoryDraftStores();
+      const draftOf = () =>
+        createEditorDraft({
+          openStore: drafts.open,
+          holdLock: freeLocks,
+          noBackup: () => undefined,
+        });
+      const draft = draftOf();
+      await draft.open(K, made.manifest);
+      const writes = draft.writes();
+      const editor = createEditorSession({
+        session,
+        manifest: made.manifest,
+        levels: new Map(),
+        draft: writes,
+      });
+      const move = await editor.moveWalkOut();
+      if (move.kind !== "ready") throw new Error(move.reason);
+      expect(move.current()).toBe(true);
+      // The page writes the tour, and the item arrives before it is done.
+      writes.built(move.save.written);
+      const { caption: _none, ...at } = pin("m");
+      editor.place({
+        ...at,
+        kind: "model",
+        view: "placed",
+        asset: BUST.id,
+        sizeM: 1,
+      } as unknown as TourObject);
+      writeFileSync(onDisk, new Uint8Array(await move.save.blob.arrayBuffer()));
+      writes.landed(move.save.written, K, move.save.wrote);
+      move.commit(true);
+
+      // A tab closed here: the draft has the item and its file.
+      await draft.idle();
+      draft.close();
+      const lost = draftOf();
+      const { offer } = await lost.open(K, move.save.written);
+      expect(offer?.objects.map((o) => o.id)).toEqual(["m"]);
+      const files = offer?.files ?? [];
+      expect(files.map((f) => f.asset.id)).toEqual([BUST.id]);
+      expect(await files[0]?.blob.text()).toBe("a file nothing uses");
+      lost.close();
+
+      // The page goes on: the next save has both, and no debug data.
+      const saved = await editor.save({ keepScan: true, inPlace: true });
+      const names = await namesIn(saved.blob);
+      expect(names).toContain(BUST.path);
+      expect(names.filter((n) => recording.includes(n))).toEqual([]);
+      const zip = new Uint8Array(await saved.blob.arrayBuffer());
+      expect(
+        new TextDecoder().decode(readStoredEntryBytes(zip, BUST.path)),
+      ).toBe("a file nothing uses");
+      await session.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("names the tour the debug data came from, in the bundle's identity and its note", async () => {
