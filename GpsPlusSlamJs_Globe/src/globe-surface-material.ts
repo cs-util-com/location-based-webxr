@@ -70,7 +70,7 @@ export const GLOBE_SURFACE_TUNING = {
 export const GLOBE_CLOUD_DRIFT_DEG_PER_S = 0.375;
 
 /** Every tile's program is the same one: three shares it by this key. */
-export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v19";
+export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v20";
 
 /** The one uniforms object every tile's shader reads. */
 export interface GlobeSurfaceUniforms
