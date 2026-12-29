@@ -25,4 +25,5 @@ Dashed lines between the lanes of larger roads, and stop lines at traffic lights
 
 ## Tests
 
-`lane-lines.test.ts`: certain lanes, free stretches, dashes, junctions, stop lines.
+`lane-lines.test.ts`: certain lanes, free stretches, dashes, junctions, stop lines,
+the mark that they lie on a road.

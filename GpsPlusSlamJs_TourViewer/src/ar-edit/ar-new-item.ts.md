@@ -22,4 +22,4 @@ host.place(arLongText(tour.manifest()?.stations ?? []));
 
 ## Tests
 
-`ar-add-list.test.ts` presses each row and reads what is placed; `ar-bring-file.test.ts` reads a picture's height over the ground.
+`ar-new-item.test.ts`: a video's height with and without a poster, none for a sound and a model, and no item has a place. `ar-add-list.test.ts` presses each row and reads what is placed; `ar-bring-file.test.ts` reads a picture's height over the ground.

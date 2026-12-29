@@ -41,6 +41,8 @@ road is skipped rather than given a guessed direction.
   (`footway=crossing` or any `crossing` tag) and zebra-tagged. A car road
   tagged zebra is NEVER striped along its length (a deviation from O3, which
   would paint the whole street): the tag belongs to its crossing.
+- **A stripe is as long as the way's `width`** where a way of its class can be that wide
+  (`mappedRoadWidthM`: 100 m for a pedestrian street, 30 m for other paths), else 3 m.
 - **Lone nodes:** a zebra node within `snapM` of a striped way's vertex is the
   same crossing and is skipped. Otherwise the first car road in input order
   with a vertex there carries it; the stripes run across that road, as long as
@@ -78,7 +80,7 @@ const stripes = marks.reduce((n, m) => n + m.stripeCount, 0);
 ## Tests
 
 - `road-markings.test.ts` - the zebra predicate, ways and nodes, the
-  way-and-node dedup, the car-road guard, the `width` tag, ground draping and
+  way-and-node dedup, the car-road guard, the `width` tag by class, ground draping and
   lift, face winding, the option refusals. (Written before the module, but the
   red run was not observed.)
 - `road-markings.property.test.ts` - stripes on their straight crossing, a

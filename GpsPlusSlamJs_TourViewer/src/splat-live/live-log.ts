@@ -6,15 +6,16 @@
  * @see live-log.ts.md
  */
 
+import { nearestRankPercentile } from "gps-plus-slam-app-framework/utils/percentile";
 import type { RoundResult } from "./live-trainer.js";
 
-/** The value `part` of the way through `values` in order; null without any. */
-function percentile(values: readonly number[], part: number): number | null {
-  const sorted = [...values].sort((a, b) => a - b);
-  return (
-    sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * part))] ??
-    null
-  );
+/** The value `part` of the way through `values` in order, by nearest rank;
+ *  null without any. */
+export function percentile(
+  values: readonly number[],
+  part: number,
+): number | null {
+  return values.length === 0 ? null : nearestRankPercentile(values, part);
 }
 
 const ms = (n: number | null): string =>

@@ -561,18 +561,21 @@ type GroundAt = (place: {
 }) => number | null;
 
 /** `items` with the ground under each, where each stands in the world
- *  (through its folders); null while the ground under any of them has
+ *  (through its folders), and whether it `stands` on it: one pushed into
+ *  the ground does not, wherever its pose is; null while the ground under any of them has
  *  not loaded. */
 function groundedItems(
   items: readonly PosedBlock[],
   groundAt: GroundAt,
-): { id: string; alt: number; off: number }[] | null {
-  const out: { id: string; alt: number; off: number }[] = [];
+): { id: string; alt: number; stands: boolean }[] | null {
+  const out: { id: string; alt: number; stands: boolean }[] = [];
   for (const { block, place } of items) {
     const { geo } = place;
     const ground = groundAt({ lat: geo.lat, lon: geo.lon });
     if (ground === null || !Number.isFinite(ground)) return null;
-    out.push({ id: block.id, alt: ground, off: geo.alt - ground });
+    const stands =
+      Math.abs(geo.alt - ground) <= ON_GROUND_M && block.groundM === undefined;
+    out.push({ id: block.id, alt: ground, stands });
   }
   return out;
 }
@@ -582,7 +585,8 @@ function groundedItems(
  * anchor, or the selected item) or "Put items on the ground"
  * (`ground-items`: the selected station's items) writes, by the ground
  * `groundAt` has loaded: each at the ground's height under its own place,
- * those already within `ON_GROUND_M` of it left out. Null while the
+ * those already standing on it (within `ON_GROUND_M`, pushed into none)
+ * left out. Null while the
  * ground under any of them has not loaded (the shell waits); none for a
  * selection the tour lacks, or with nothing off the ground.
  */
@@ -600,7 +604,7 @@ export function groundEdit(input: {
     if (which === "ground-items") {
       const items = groundedItems(posedEntries(station), groundAt);
       if (items === null) return null;
-      const off = items.filter((i) => Math.abs(i.off) > ON_GROUND_M);
+      const off = items.filter((i) => !i.stands);
       return off.length === 0
         ? NO_GROUND
         : {
@@ -626,7 +630,7 @@ export function groundEdit(input: {
     if (item === null) continue;
     const [grounded] = groundedItems([item], groundAt) ?? [];
     if (grounded === undefined) return null;
-    return Math.abs(grounded.off) <= ON_GROUND_M
+    return grounded.stands
       ? NO_GROUND
       : {
           kind: "ground-items",

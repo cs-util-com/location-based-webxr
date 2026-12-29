@@ -1,3 +1,4 @@
+import { latLngToCell } from "h3-js";
 import { describe, expect, it, vi } from "vitest";
 import { enuFrameAt } from "../mesh/enu.js";
 import {
@@ -52,13 +53,15 @@ interface World {
   window: typeof WIDE | undefined;
   missing: Set<string>;
   features: readonly OsmFeature[];
+  featuresVersion: number;
 }
 
 function providerFor(world: World): ForestProvider {
   return createForestProvider({
+    tileOptions: { cemeteryTrees: true },
     world: {
       busy: () => false,
-      featuresVersion: () => 1,
+      featuresVersion: () => world.featuresVersion,
       features: () => world.features,
       generationOf: (cell) => (world.missing.has(cell) ? undefined : 1),
       heights: () => ({
@@ -94,6 +97,7 @@ function setup(world: Partial<World> = {}, nearM = 300) {
     window: WIDE,
     missing: new Set(),
     features: [WOOD],
+    featuresVersion: 1,
     ...world,
   };
   let provider = providerFor(w);
@@ -140,6 +144,7 @@ function setup(world: Partial<World> = {}, nearM = 300) {
     onSettled,
     onState,
     clearCache: () => (provider = providerFor(w)),
+    ring: forestTilesAround(BASE, FAR_M),
   };
 }
 
@@ -268,6 +273,150 @@ describe("forest layer: AR and terrain", () => {
     t.layer.setFrame(enuFrameAt(at(5000, 0)));
     expect(t.drawer.frames).toBe(1);
     expect(t.requestRender).toHaveBeenCalled();
+  });
+});
+
+describe("forest layer: an area that turns out to have trees", () => {
+  /** A cemetery over the base tile that reaches into the next map cell. */
+  const own = forestTileFetchCells(KEY);
+  const reach = 2500;
+  const yard: OsmFeature = {
+    type: "way",
+    id: 5,
+    tags: { landuse: "cemetery" },
+    geometry: [
+      at(-150, -150),
+      at(reach, -150),
+      at(reach, 150),
+      at(-150, 150),
+      at(-150, -150),
+    ],
+  };
+  const next = latLngToCell(at(reach, 0).lat, at(reach, 0).lng, 7);
+  const count = (t: ReturnType<typeof setup>) =>
+    t.drawer.held.get(KEY)!.words.length;
+
+  // WHY: a cemetery without mapped trees gets a few invented ones. When the
+  // next map cell brings its mapped trees, a tile that is already drawn has
+  // to lose the invented ones, or they stand between the mapped trees until
+  // the page is loaded again. Only the tiles that can change are asked: all
+  // of them would be a few hundred questions at every arrival.
+  it("takes the invented trees off a drawn tile, and asks no other", async () => {
+    const t = setup({ features: [yard], missing: new Set([next]) });
+    expect(own).not.toContain(next);
+    t.layer.setTarget(BASE);
+    await settle(t.layer);
+    expect(count(t)).toBeGreaterThan(0);
+    const all = t.asked.length;
+
+    // Data that does not reach the cemetery: its tiles are asked, no other.
+    t.asked.length = 0;
+    t.layer.dataChanged();
+    await settle(t.layer);
+    expect(t.asked).toContain(KEY);
+    expect(t.asked.length).toBeLessThan(all);
+    expect(count(t)).toBeGreaterThan(0);
+
+    const trees = Array.from({ length: 200 }, (_, i): OsmFeature => ({
+      type: "node",
+      id: 100 + i,
+      tags: { natural: "tree" },
+      position: at(2000 + i, 0),
+    }));
+    t.world.features = [yard, ...trees];
+    t.world.featuresVersion = 2;
+    t.world.missing.clear();
+    t.layer.dataChanged();
+    // The old trees stay until the answer is there: no empty moment.
+    expect(count(t)).toBeGreaterThan(0);
+    await settle(t.layer);
+    expect(count(t)).toBe(0);
+
+    // Every cell of the cemetery is there now: nothing is asked any more.
+    t.asked.length = 0;
+    t.layer.dataChanged();
+    await settle(t.layer);
+    expect(t.asked).toEqual([]);
+  });
+
+  /** From now on the client answers at once but delivers on `deliver`. */
+  function delay(t: ReturnType<typeof setup>) {
+    const ask = t.client.forestTile.getMockImplementation()!;
+    let deliver = (): void => undefined;
+    const gate = new Promise<void>((done) => (deliver = done));
+    const made: Promise<unknown>[] = [];
+    t.client.forestTile.mockImplementation((...args) => {
+      const reply = ask(...args);
+      made.push(reply.catch(() => undefined));
+      return gate.then(() => reply);
+    });
+    return {
+      /** Every answer asked for so far is made, none of them delivered. */
+      made: () => Promise.all(made),
+      deliver() {
+        t.client.forestTile.mockImplementation(ask);
+        deliver();
+      },
+    };
+  }
+
+  // WHY: a reply can be on its way while the map changes once more. It was
+  // taken for the newest answer, and the invented trees stayed for good.
+  it("asks again when a reply was made before the newest data", async () => {
+    const t = setup({ features: [yard], missing: new Set([next]) });
+    t.layer.setTarget(BASE);
+    await settle(t.layer);
+    const late = delay(t);
+    t.layer.dataChanged();
+    await late.made();
+    t.world.features = [
+      yard,
+      ...Array.from({ length: 200 }, (_, i): OsmFeature => ({
+        type: "node",
+        id: 100 + i,
+        tags: { natural: "tree" },
+        position: at(2000 + i, 0),
+      })),
+    ];
+    t.world.featuresVersion = 2;
+    t.world.missing.clear();
+    t.layer.dataChanged();
+    late.deliver();
+    await settle(t.layer);
+    expect(count(t)).toBe(0);
+  });
+
+  // WHY: the same with a tile that could not be drawn yet: the map cell it
+  // waits for is there, and nothing would ask for it again.
+  it("asks again for a tile refused before the newest data", async () => {
+    for (const refused of [{ missing: new Set(own) }, { window: undefined }]) {
+      const t = setup(refused);
+      const late = delay(t);
+      t.layer.setTarget(BASE);
+      await late.made();
+      t.world.missing = new Set();
+      t.world.window = WIDE;
+      t.layer.dataChanged();
+      late.deliver();
+      await settle(t.layer);
+      expect(t.drawer.held.has(KEY)).toBe(true);
+    }
+  });
+
+  // WHY: new data is a reason to try a failed tile again, also when the news of
+  // the failure comes after it. Once more, not for ever.
+  it("tries a tile again that failed before the newest data", async () => {
+    const t = setup();
+    t.client.forestTile.mockImplementation(() =>
+      Promise.reject(new Error("out of memory")),
+    );
+    const late = delay(t);
+    t.layer.setTarget(BASE);
+    await late.made();
+    t.layer.dataChanged();
+    late.deliver();
+    await settle(t.layer);
+    expect(t.client.forestTile).toHaveBeenCalledTimes(2 * t.ring.length);
   });
 });
 

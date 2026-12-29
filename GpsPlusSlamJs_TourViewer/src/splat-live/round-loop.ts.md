@@ -23,6 +23,8 @@ The training loop of one round.
 - `tend` runs between two batches: the one place that may add, move or remove
   splats.
 
+`stillness.pace(0)` holds independently of view movement. Invalid shares outside the finite range 0 to 1 are ignored. Fractional shares drain previous work, time a single batch through completion and wait for its duration times `(1 - share) / share` using `deps.wait` or a timer. Full speed is the default two-batch pipeline. The share approximates batch load and excludes scoring and renewal costs.
+
 ## Tests
 
 `round-loop.test.ts`.

@@ -93,10 +93,9 @@
   unless the link says exactly `ring=off`, so a plain link, `ring=1` and any
   other value draw the ring. With `dataSaver` (the browser's setting) a link
   without the key draws none; a link that names `ring` wins.
-- `waterLookAtBoot(search, { coarsePointer, reducedMotion }, warn?): WaterLook` -
+- `waterLookAtBoot(search, { reducedMotion }, warn?): WaterLook` -
   `water`: `paint` (in the ground alone), `still` or `moving` (an exact surface
-  near the camera). Without the key `moving`, on a phone (a coarse pointer)
-  `paint`. `moving` becomes `still` where the system wants less motion, also when
+  near the camera). Without the key `moving`. `moving` becomes `still` where the system wants less motion, also when
   the link asks for it. Anything else warns once and counts as no key.
 - `hazeRimAtBoot(search): number | undefined` - `hazerim`, where the haze over
   the ground's end is complete, metres from the ground's centre, 2400 to 5568;
@@ -281,7 +280,7 @@ ambient occlusion off in the city's own frames; the globe's have none), `woodsau
 forests), `forests=off` (the forests switch off at boot, `forestsAtBoot`),
 `forestdensity=`, `forestnear=`, `forestfar=` and `forestreach=` (the forests' trees a
 hectare, near ring, far edge from the eye and planted radius, `woods-readout.ts` `readWoodsKnobs`), `trees=plain` and `treedetail=` (the plain crowns in place of the default detail crown set, and the detail set's radius, `readWoodsKnobs`), `cityhaze=` and `fartown=` (the land around the city, `city-surroundings.ts`),
-`streetlight=` (the streets at night, `night-streets.ts`), `nightbase=` (the base light at night, `night-base.ts`), `treeform=trunk` and `treeform=crown` (the mapped trees with or without trunks; without the key a computer draws them, a phone does not) and `perf=1` (the
+`streetlight=` (the streets at night, `night-streets.ts`), `nightbase=` (the base light at night, `night-base.ts`), `treeform=trunk` and `treeform=crown` (the mapped trees with or without trunks; without the key they have trunks) and `perf=1` (the
 frame readout over the 3D pane, `woods-readout.ts`) and `tiles=off` (the static
 tile host off, `staticTilesEnabled` below) and `damping=off` (the 3D camera
 stops where a drag ends instead of easing on, `cameraDampingEnabled`; a test

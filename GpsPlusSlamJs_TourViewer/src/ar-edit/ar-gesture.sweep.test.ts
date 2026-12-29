@@ -213,6 +213,42 @@ function sweepTable(): string {
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * How far past the ground a finger goes that only wants to let the item down
+ * onto it: the item stops, the person sees it and stops as well. The finger
+ * comes at 40-350 px/s, slower ones more often, is told of the stop after
+ * 150-350 ms and needs 80 ms more to rest.
+ */
+function overshootsPx(): number[] {
+  const random = mulberry32(11);
+  const between = (a: number, b: number) => a + (b - a) * random();
+  return Array.from({ length: 20_000 }, () => {
+    const speed = 40 * (350 / 40) ** random();
+    return (speed * (between(150, 350) + 40)) / 1000;
+  });
+}
+
+// Why: the catch is what tells "onto the ground" from "into it". Too short, an
+// item let down is buried by chance; too long, the finger runs out of screen.
+it("catches four of five fingers that meant the ground, and leaves room below", () => {
+  const overshoots = overshootsPx();
+  const buried = (catchPx: number) =>
+    overshoots.filter((px) => px > catchPx).length / overshoots.length;
+  const table = [16, 24, 32, 48, 64, 96].map((v) => [v, buried(v)] as const);
+  if (OUT !== undefined) {
+    writeFileSync(
+      `${OUT}.catch`,
+      table
+        .map(([v, share]) => `catch ${v} px: buried ${pc(share)}`)
+        .join("\n"),
+    );
+  }
+  expect(buried(D.catchPx)).toBeLessThan(0.21);
+  expect(buried(32)).toBeGreaterThan(0.4);
+  // From a handle in the middle of a 915 px screen, 2.5 m away: 40 cm deep.
+  expect(D.catchPx + 40 / 0.33).toBeLessThan(915 / 3);
+});
+
 describe("the thresholds, over simulated fingers with 2 px of tremor", () => {
   const wrongAt = (lock: Partial<GestureParams["lock"]>) =>
     measure(withLock(lock), 2).wrong;

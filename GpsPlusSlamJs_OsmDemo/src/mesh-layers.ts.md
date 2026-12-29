@@ -199,8 +199,7 @@ buildings counter; the status line shows it beside the guessed heights.
 
 ## The tree form
 
-`MeshLayerContext.treeForm` (`?treeform=`, else trunks on a computer and
-crowns alone on a phone, read by `main.ts` through `woods-readout.ts`) reaches the `trees` row as the library's `TreeObjectOptions.form`; absent
+`MeshLayerContext.treeForm` (`?treeform=`, else trunks, read by `main.ts` through `woods-readout.ts`) reaches the `trees` row as the library's `TreeObjectOptions.form`; absent
 draws the library's crown-only default. The forests have their own geometry and do
 not take it. Tested in `mesh-layers.test.ts` ("the tree form").
 

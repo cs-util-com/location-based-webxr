@@ -214,13 +214,11 @@ Read-only link keys, read once at boot and never written back:
   are drawn; the buildings, roads and trees in that band stand on the
   same heights. The ground 300 m or more inside the rim is unchanged.
 - `cityShadows=off|auto|low|phone|high` picks the houses' shadows. Without the
-  key a computer draws them (`auto`: two maps of 2048 texels, one following the
-  view, one over the whole city) and a phone does not, since its frame time with
-  them is unmeasured. The maps are drawn again only when the sun steps, the
+  key it is `auto`: two maps, one following the view, one over the whole city,
+  of 2048 texels on a computer and 1024 on a phone. `low` has one map. The maps are drawn again only when the sun steps, the
   houses change or the view moves on, never per frame.
 - `treeform=trunk|crown` draws the mapped street trees with or without trunks.
-  Without the key a computer draws the trunks and a phone the crowns alone. The
-  woods have their own trees and do not follow it.
+  Without the key they have trunks. The woods have their own trees and do not follow it.
 - `cityhaze=<0.25 to 4>` (a trial) lays a low haze over the ground from where the
   loaded cells end, so that the edge of the houses does not show; 1 is the usual.
   `fartown=<0 to 1>` (a trial) gives the land beyond that edge a town's colours in
@@ -245,16 +243,15 @@ Read-only link keys, read once at boot and never written back:
   clouds that thin out above 2.6 km over the sea.
 - `cityground=off|town|pavement|both` sets the ground of dense towns: as the
   mapped land use paints it, paved, with a pavement along the streets, or both
-  (the default; on a phone `town`, until the pavements are measured there).
+  (the default).
 - `details=off` draws nothing near the camera only: no lines on sports grounds, no
-  steps, jetties or gravestones. `graves=on|off` is for the stones alone (off on a
-  phone). `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
+  steps, jetties or gravestones. `graves=off` leaves out the stones alone. `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
 - `water=paint|still|moving` sets how water is drawn. `paint`: as a colour in the
   ground, with 2 to 4 m a texel. `still` and `moving`: up to about 1 km from the
   camera rivers, lakes, ponds, the sea and the basins of fountains get an exact
   edge, waves by their size, and the sky and the sun in them, and fountains a
-  jet; with `moving` all that moves within 450 m. Without the key a computer
-  shows `moving`, a phone `paint` until the cost is measured there. Where the
+  jet; with `moving` all that moves within 450 m. Without the key it is
+  `moving`. Where the
   system asks for less motion nothing moves, whatever the link says. In AR water
   is not drawn.
 - `weather=live` puts the hour's weather on the city's sky: the cloud cover,

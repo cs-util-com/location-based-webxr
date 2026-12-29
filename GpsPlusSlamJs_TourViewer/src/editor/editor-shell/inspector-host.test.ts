@@ -1041,3 +1041,31 @@ describe("what the host loads", () => {
     expect(named.filter((file) => LEFT_OUT.test(file))).toEqual([]);
   });
 });
+
+// Why: a typed height and "Put on the ground" are written by one call. Taken
+// for the other, a typed height shows visitors what is under the ground.
+it("says that a height was typed by hand", () => {
+  const { store, select, edits, shell } = setUp("desktop");
+  const pin: Parameters<typeof stationContent>[0][number] = {
+    ...{ id: "p1", kind: "shortText", view: "pin", caption: "Fountain" },
+    createdAtIso: "2026-10-25T10:00:00Z",
+    pose: { position: [4, 1.5, -2], rotation: [0, 0, 0, 1] },
+  };
+  store.dispatch(
+    tourDocumentActions.opened({
+      manifest: {
+        ...createEmptyTourManifest(),
+        stations: [{ ...station("c", 0.0008), ...stationContent([pin]) }],
+      },
+    }),
+  );
+  select("p1");
+  document
+    .querySelector<HTMLElement>('#shell-inspector [data-act="position"]')
+    ?.click();
+  press("Enter", typeInto("height", "2"));
+  expect(edits.groundItems.mock.calls).toEqual([
+    [[{ id: "p1", alt: expect.any(Number) as number, byHand: true }]],
+  ]);
+  shell.hide();
+});

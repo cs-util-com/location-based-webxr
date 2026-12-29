@@ -39,6 +39,9 @@ its printed code (no level): only a walk gives the guide its heading
 beside its pin, a captured photo (its own image asset), a picture of the
 tour's knight image and a placed model of the arch: every kind of free
 block a tour stands in the world (`blocks-tour.spec.js`).
+`/ranges-ok/in-the-ground-tour.zip` is the same tour with an item of every
+kind and look that stands in the world, pushed into the ground
+(`ar-in-the-ground.spec.js`).
 `/ranges-ok/long-text-tour.zip` and `/ranges-ok/long-text-tour-b.zip` are
 the stations tour (minor 4) whose gate also holds a long text its creator
 stands as a reading sign; the second is another tour, its own title and

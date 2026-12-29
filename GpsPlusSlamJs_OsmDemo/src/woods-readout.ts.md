@@ -8,7 +8,7 @@ The woods governor's link knobs and its `?perf=1` frame readout for OsmDemo: the
 
 - `readWoodsKnobs(search, coarsePointer)` returns `{ auto, treeForm, perf, forestDensityPerHa, forestNearM, forestFarM, forestReachM, forestCrowns, forestDetailM }`:
   - `auto`: a coarse pointer (a phone) and not `woodsauto=off`.
-  - `treeForm`: the form `treeform=trunk` or `treeform=crown` names, otherwise `"trunk"` on a computer and `"crown"` on a coarse pointer, where the trunks' frame time is unmeasured (an unknown value opens that default).
+  - `treeForm`: the form `treeform=trunk` or `treeform=crown` names, otherwise `"trunk"` (also for an unknown value).
   - `perf`: `perf=1`.
   - `forestDensityPerHa`: `forestdensity` in (0, 2000], otherwise undefined (the tile generator's default).
   - `forestNearM`: `forestnear` from 50 to 2500 m (the smallest `forestreach`), otherwise `FOREST_NEAR_M` (1440 m).

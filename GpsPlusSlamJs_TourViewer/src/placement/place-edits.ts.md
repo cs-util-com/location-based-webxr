@@ -12,8 +12,9 @@ comes back with the words the page says.
 - `PlaceEdit`:
   - `{ kind: "pose", ref, geo }` - the placeable's whole pose in the
     world;
-  - `{ kind: "extent", ref, value }` - its dots' value (a station's found
-    radius, a model's size).
+  - `{ kind: "extent", ref, value, groundStays? }` - its dots' value (a
+    station's found radius, a model's size). `groundStays`: the hand that
+    sizes it sees the ground it stands in, which then does not move.
 - `applyPlaceEdit(editor, edit, joinStation?)` -> `{ kind: "applied" }`
   or `{ kind: "refused", reason }`. The session call is chosen by the
   HOLDER the ref names, never by a block's kind:

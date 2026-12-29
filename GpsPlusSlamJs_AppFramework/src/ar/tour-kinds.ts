@@ -293,6 +293,11 @@ interface TourBlockEnvelope<K extends string, V extends string> {
   readonly pose: TourLocalPose;
   /** When it was made, for the editor's ordering. */
   readonly createdAtIso?: string;
+  /** How high over its pose (m, in the block's own metres) the ground meets
+   *  an item that was pushed into it: what is lower is hidden. Absent: the
+   *  item stands on the ground or over it, and nothing of it is hidden. Below
+   *  0 for one whose pose is its middle, sunk by less than half. */
+  readonly groundM?: number;
 }
 
 export interface TourShortTextBlock

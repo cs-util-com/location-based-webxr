@@ -15,6 +15,8 @@ None.
 - The settings are the trainer page's first version for this device.
 - A phone draws at most 1.25 pixels per CSS pixel: the trainer needs the card too.
 
+Only `?beside=ar` loads the session adapter. Its support probe runs before file selection and the main button requests AR directly on a tap.
+
 ## Tests
 
 Browser run.

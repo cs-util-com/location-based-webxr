@@ -30,7 +30,7 @@
  * @see tour-blocks.ts.md
  */
 
-import { isRecord } from '../utils/json-guards.js';
+import { isFiniteNumber, isRecord } from '../utils/json-guards.js';
 import type { TourAsset } from './tour-assets.js';
 import {
   problem,
@@ -190,6 +190,23 @@ function createdAtOf(value: unknown, at: string, fail: Fail) {
   return { createdAtIso: value };
 }
 
+/** The farthest from its pose the ground can meet an item (m): the largest
+ *  model's side. */
+const MAX_GROUND_M = 500;
+
+/** Where the ground meets an item that stands in it; absent: nowhere. */
+function groundOf(v: TourBlockFields, ctx: TourBlockReadContext) {
+  const { groundM } = v;
+  if (groundM === undefined) return {};
+  if (!isFiniteNumber(groundM) || Math.abs(groundM) > MAX_GROUND_M) {
+    return problem(
+      ctx,
+      `"${ctx.at}.groundM" must be a number from -${String(MAX_GROUND_M)} to ${String(MAX_GROUND_M)}`
+    );
+  }
+  return { groundM };
+}
+
 /** One block's id, checked at every minor. */
 function blockIdOf(value: TourBlockFields, at: string, fail: Fail): string {
   return requireTourId(value.id, `${at}.id`, fail);
@@ -213,6 +230,7 @@ function readBlock(
     view: view ?? 'card',
     pose,
     ...created,
+    ...groundOf(v, ctx),
     ...fields,
   } as unknown as TourBlock;
   return { block, knownView: view !== null };

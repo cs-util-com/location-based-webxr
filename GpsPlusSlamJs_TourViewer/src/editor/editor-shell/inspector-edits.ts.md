@@ -89,7 +89,8 @@ null`:
     world off the ground (`posedEntries`: those in its folders and its
     free characters too), each at the ground under where it stands, in one
     `ground-items` edit.
-  - Those within `ON_GROUND_M` (0.05 m) of the ground are left out; with
+  - Those within `ON_GROUND_M` (0.05 m) of the ground are left out, unless
+    they were pushed into it (`groundM`); with
     nothing left: none.
   - Null while the ground under any of them has not loaded: the shell
     waits (`ground-wait.ts`).

@@ -261,7 +261,7 @@ function brushOf(
     const corners = [at(s0, t0), at(s1, t0), at(s1, t1), at(s0, t1)];
     const [first] = corners;
     if (first === undefined || corners.includes(undefined)) return false;
-    out.at(first, LINES_REACH_M).face(corners as Point3[], line);
+    out.at(first, LINES_REACH_M, true).face(corners as Point3[], line);
     return true;
   };
 }

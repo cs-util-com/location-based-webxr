@@ -344,3 +344,50 @@ describe("who holds what", () => {
     );
   });
 });
+
+// Why: the ground's catch is a way that the finger goes and the item does not.
+// Were it counted by the steps in which a finger is told, a slow hand would
+// find the item elsewhere than a quick one, and going back would not undo.
+describe("an item at the ground, over any way of a finger", () => {
+  const starts = uniformIn(-0.85, 0.8);
+  const ways = fc.array(uniformIn(-300, 380), { minLength: 1, maxLength: 12 });
+  const lifted = (
+    startM: number,
+    ys: readonly number[],
+    more: { readonly pushesUnseen?: boolean; readonly z?: number } = {},
+  ) => {
+    const p = gesturePlayer({
+      view: VIEW,
+      pose: { ...POSE, z: more.z ?? POSE.z, liftM: startM },
+      params: DEFAULT_GESTURE_PARAMS,
+    });
+    p.more = { pushesUnseen: more.pushesUnseen ?? false };
+    p.minLiftM = -0.9;
+    p.down(1, 200, 500, { part: "lift", grip: { x: POSE.x, z: POSE.z } });
+    p.move([1, 213, 500]);
+    for (const dy of ys) p.move([1, 213, 500 + dy]);
+    return p.shown().liftM;
+  };
+
+  it("stands by where the finger is, not by the way it took", () => {
+    fc.assert(
+      fc.property(starts, ways, (startM, ys) => {
+        expect(lifted(startM, ys)).toBeCloseTo(lifted(startM, [ys.at(-1)!]), 6);
+        expect(lifted(startM, [...ys, 0])).toBeCloseTo(startM, 6);
+      }),
+    );
+  });
+
+  it("goes down with the finger, never up, and never too deep", () => {
+    fc.assert(
+      fc.property(starts, ways, (startM, ys) => {
+        const down = [...ys]
+          .sort((a, b) => a - b)
+          .map((y) => lifted(startM, [y]));
+        expect(Math.min(...down)).toBeGreaterThanOrEqual(-0.9);
+        const risen = down.map((liftM, i) => liftM - (down[i - 1] ?? liftM));
+        expect(Math.max(...risen)).toBeLessThanOrEqual(1e-9);
+      }),
+    );
+  });
+});

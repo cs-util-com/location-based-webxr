@@ -14,4 +14,4 @@ What the live page says, from its state alone.
 
 ## Tests
 
-`live-slice.test.ts`.
+`live-slice.test.ts`, and `live-words.test.ts` for the AR measurement.

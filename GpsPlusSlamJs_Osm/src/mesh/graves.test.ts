@@ -10,6 +10,7 @@ import {
   wayOf,
 } from "../test-utils/enu-features.js";
 import type { OsmFeature } from "../model/osm-feature.js";
+import { enuFrameAt } from "./enu.js";
 import {
   buildGraves,
   GRAVE_BLOCK_FIELDS,
@@ -51,6 +52,23 @@ const isWithin = (
   halfY: number,
 ): boolean => Math.abs(x) <= halfX && Math.abs(y) <= halfY;
 
+/** The stones of a scene that begins elsewhere, in metres from `FRAME`. */
+function stonesFrom(
+  east: number,
+  north: number,
+  features: readonly OsmFeature[],
+) {
+  const frame = enuFrameAt(FRAME.toLatLng({ x: east, y: north }));
+  const box = { minX: -1500, minY: -1500, maxX: 1500, maxY: 1500 };
+  const { places, looks } = buildGraves(features, { frame, box });
+  const stones = Array.from({ length: places.length / 4 }, (_, i) => {
+    const [x, , z] = places.subarray(i * 4, i * 4 + 4);
+    const p = FRAME.toEnu(frame.toLatLng({ x: x!, y: -z! }));
+    return { ...p, look: looks.slice(i * 6, i * 6 + 6).join() };
+  });
+  return stones.sort((a, b) => a.look.localeCompare(b.look) || a.x - b.x);
+}
+
 describe("buildGraves", () => {
   // Why this test matters: a stone on the path, in the wall or in the chapel
   // is the first thing one sees, and it would look careless in this place.
@@ -71,6 +89,16 @@ describe("buildGraves", () => {
     const wet = graves([yard(), pond]).stones;
     expect(wet.some((stone) => isWithin(stone, 20, 12))).toBe(false);
     expect(wet.length).toBeGreaterThan(300);
+  });
+
+  // Why this test matters: a path whose width is a slip of the keyboard kept
+  // every stone of the cemetery away.
+  it("does not believe a path as wide as the cemetery", () => {
+    const slip = wayOf(2, { highway: "footway", width: "3000" }, [
+      [-60, 0],
+      [60, 0],
+    ]);
+    expect(graves([yard(), slip]).built).toEqual(graves([yard(), path]).built);
   });
 
   // Why this test matters: no cemetery, no stone; a grave under the ground or
@@ -111,6 +139,56 @@ describe("buildGraves", () => {
     expect(east).toHaveLength(all.stones.filter(({ x }) => x >= 0).length);
   });
 
+  // Why this test matters: the scene's origin is where the page was opened, and
+  // the map comes in another order there. Whoever opens it one street further
+  // on has to find each stone where it was, with its own look.
+  it("puts the same stones wherever the scene has its origin", () => {
+    const churchyard = rectOf(8, { amenity: "grave_yard" }, [70, 50], 35);
+    const features = [yard({}, 20), churchyard, path];
+    const here = stonesFrom(0, 0, features);
+    expect(here.length).toBeGreaterThan(400);
+    for (const [east, north] of [
+      [1000.7, 0],
+      [-611.3, 803.9],
+    ] as const) {
+      const there = stonesFrom(east, north, [...features].reverse());
+      expect(there.map(({ look }) => look)).toEqual(
+        here.map(({ look }) => look),
+      );
+      there.forEach(({ x, y }, i) => {
+        expect(Math.hypot(x - here[i]!.x, y - here[i]!.y)).toBeLessThan(0.02);
+      });
+    }
+  });
+
+  // Why this test matters: a metre of the scene is a little longer or shorter
+  // with its origin. A stone just at a limit came or went with that.
+  it("decides at a limit by metres that do not depend on the origin", () => {
+    const looks = (north: number, features: readonly OsmFeature[]) =>
+      stonesFrom(0, north, features).map(({ look }) => look);
+    // Two stones of these lie 1.60008 m apart, measured from here.
+    const overlapping = [
+      rectOf(1, { landuse: "cemetery" }, [120, 80], 80.125),
+      rectOf(2, { landuse: "cemetery" }, [117, 78], 8.125),
+    ];
+    // A wide road whose middle runs 10 m beside the cemetery, on the limit
+    // from which it was not looked at.
+    const beside = [
+      yard(),
+      wayOf(2, { highway: "primary", lanes: "4" }, [
+        [-60, 50],
+        [60, 50],
+      ]),
+    ];
+    for (const features of [overlapping, beside]) {
+      const here = looks(0, features);
+      expect(here.length).toBeGreaterThan(400);
+      for (const north of [-1200, 1200]) {
+        expect(looks(north, features)).toEqual(here);
+      }
+    }
+  });
+
   // Why this test matters: not every culture has the same stones, and a war
   // cemetery is known by stones that are all alike.
   it("chooses the form by what the map names", () => {
@@ -147,10 +225,13 @@ describe("buildGraves", () => {
   it("puts one stone in a place where two cemeteries overlap", () => {
     const twice = { ...yard(), id: 8 };
     const { stones } = graves([yard(), twice, path]);
-    const places = stones.map(
-      ({ x, y }) => `${Math.floor(x / 1.6)},${Math.floor(y / 1.6)}`,
+    expect(stones.length).toBeGreaterThan(400);
+    const nearest = stones.map((a, i) =>
+      Math.min(
+        ...stones.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y)),
+      ),
     );
-    expect(new Set(places).size).toBe(places.length);
+    expect(Math.min(...nearest)).toBeGreaterThanOrEqual(1.6);
   });
 
   // Why this test matters: the page draws the blocks that are near from these

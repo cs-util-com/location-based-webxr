@@ -101,35 +101,29 @@ const CHOICES: readonly ShadowChoice[] = [
   "high",
 ];
 
-/**
- * What a link without the key opens with: shadows on a computer, none on a
- * phone, where their frame time is unmeasured.
- */
-const DEFAULT_SHADOWS: Readonly<Record<ShadowDeviceClass, ShadowChoice>> =
-  Object.freeze({ desktop: "auto", phone: "off" });
+/** What a link without the key opens with: the device class's own tier. */
+const DEFAULT_SHADOWS: ShadowChoice = "auto";
 
 /**
  * `?cityShadows=`: a tier, `auto`, or `1` / `on` / `true` for `auto`;
- * absent, the device class's default; unknown, the same with one warning
- * (as `resolveLookChoice`).
+ * absent, `auto`; unknown, the same with one warning (as
+ * `resolveLookChoice`).
  */
 export function parseCityShadows(
   search: string,
-  deviceClass: ShadowDeviceClass,
   // eslint-disable-next-line no-console -- the one report of a mistyped link
   warn: (message: string) => void = console.warn,
 ): ShadowChoice {
   const raw = new URLSearchParams(search).get("cityShadows");
-  const byDefault = DEFAULT_SHADOWS[deviceClass];
-  if (raw === null) return byDefault;
+  if (raw === null) return DEFAULT_SHADOWS;
   const v = raw.trim().toLowerCase();
   if (v === "1" || v === "on" || v === "true") return "auto";
   const known = CHOICES.find((c) => c === v);
   if (known !== undefined) return known;
   warn(
-    `cityShadows=${raw} is not off, auto, low, phone or high; it opens ${byDefault}`,
+    `cityShadows=${raw} is not off, auto, low, phone or high; it opens ${DEFAULT_SHADOWS}`,
   );
-  return byDefault;
+  return DEFAULT_SHADOWS;
 }
 
 /**

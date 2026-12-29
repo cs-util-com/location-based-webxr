@@ -34,20 +34,18 @@ describe("readWoodsKnobs", () => {
     expect(readWoodsKnobs("?woodsauto=on", true).auto).toBe(true);
   });
 
-  // WHY THIS TEST MATTERS. A street tree has a bare trunk, so a computer draws
-  // it; a phone keeps the crowns alone, a third of the near triangles and one
-  // draw instead of four, until its frame time with trunks is measured. The
-  // link picks either form on either device, and any other value opens the
-  // default, as an old or mistyped link should.
-  it("draws trunks on a computer and crowns alone on a phone, unless the link names the form", () => {
-    const form = (search: string, coarse: boolean) =>
-      readWoodsKnobs(search, coarse).treeForm;
-    expect(form("", false)).toBe("trunk");
-    expect(form("", true)).toBe("crown");
-    expect(form("?treeform=trunk", true)).toBe("trunk");
-    expect(form("?treeform=crown", false)).toBe("crown");
-    expect(form("?treeform=palm", false)).toBe("trunk");
-    expect(form("?treeform=palm", true)).toBe("crown");
+  // WHY THIS TEST MATTERS. A street tree has a bare trunk, on every device; a
+  // slow one can go back to the crowns alone, a third of the near triangles
+  // and one draw instead of four. Any other value opens the default, as an old
+  // or mistyped link should.
+  it("draws trunks unless the link asks for crowns alone", () => {
+    for (const coarse of [false, true]) {
+      const form = (search: string) => readWoodsKnobs(search, coarse).treeForm;
+      expect(form("")).toBe("trunk");
+      expect(form("?treeform=trunk")).toBe("trunk");
+      expect(form("?treeform=crown")).toBe("crown");
+      expect(form("?treeform=palm")).toBe("trunk");
+    }
   });
 
   it("shows the readout only for perf=1", () => {

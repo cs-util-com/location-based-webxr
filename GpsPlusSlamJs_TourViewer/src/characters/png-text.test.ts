@@ -1,8 +1,8 @@
+import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
 import { describe, expect, it } from "vitest";
 
 import {
   asciiJson,
-  crc32,
   isJpeg,
   isPng,
   pngHeader,

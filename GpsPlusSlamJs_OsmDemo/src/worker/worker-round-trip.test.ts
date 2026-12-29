@@ -332,6 +332,7 @@ describe("a forest tile across the worker boundary", () => {
       tile: { key: "16/1/2", words },
       source: "built",
       generationMs: 1,
+      provisional: false,
       cacheBytes: 32,
     };
     const transfer = transferablesOf("forestTile", reply);

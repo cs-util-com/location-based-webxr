@@ -14,10 +14,15 @@
 
 import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { featureKey, type OsmFeatureKey } from "../model/osm-feature.js";
-import { parseLengthMetres } from "./building-heights.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
-import { isRoad, roadMarkingLiftM, roadRank, roadWidthM } from "./roads.js";
+import {
+  isRoad,
+  mappedRoadWidthM,
+  roadMarkingLiftM,
+  roadRank,
+  roadWidthM,
+} from "./roads.js";
 
 /** The stripe geometry, metres (the O3 lab's values). */
 export const ZEBRA_PARAMS = Object.freeze({
@@ -107,9 +112,7 @@ export function zebraCrossings(
   }
   const striped = new PointIndex();
   for (const crossing of crossingWays) {
-    const lengthM =
-      positive(parseLengthMetres(crossing.tags["width"])) ??
-      ZEBRA_PARAMS.lengthM;
+    const lengthM = mappedRoadWidthM(crossing.tags) ?? ZEBRA_PARAMS.lengthM;
     const stripes = stripesAlong(crossing.points, lengthM, pitchM);
     if (stripes.length === 0) continue;
     const roads = crossing.points.flatMap(
@@ -208,10 +211,6 @@ function streetWayOf(
   }
   if (points.length < 2) return undefined;
   return { key: featureKey(feature), tags: feature.tags, points };
-}
-
-function positive(value: number | undefined): number | undefined {
-  return value !== undefined && value > 0 ? value : undefined;
 }
 
 function validPitch(pitchM: number | undefined): number {

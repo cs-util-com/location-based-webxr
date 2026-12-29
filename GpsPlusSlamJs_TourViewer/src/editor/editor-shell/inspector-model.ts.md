@@ -52,7 +52,7 @@ origin?, groundAt? })` ->
     `activateRadiusM`, `outside` (how many of its items stand outside
     the found circle: `tour-problems.ts`'s `outsideItems`, the rule the
     bottom panel's Problems tab lists by), `offGround` (how many items stand more than
-    `ON_GROUND_M` off the ground; null while the ground under any has not
+    `ON_GROUND_M` off the ground, or in it; null while the ground under any has not
     loaded), `groundOffM` (the anchor's height over the ground as shown:
     in tenths of a metre, 0 within `ON_GROUND_M`; null while unknown),
     `position` (`InspectorPosition`), or null when the
@@ -119,7 +119,8 @@ view, advance, facingDeg }`), `advance { mode, afterS }` and `placed`
     station's top: the 3D view's way to select a folder), and `groundOffM` (the height
     over the ground of where it stands in the world, through its
     folders, `posedEntryOf` of `../../placement/placeables.ts`; rounded as
-    the station's; null while unknown or with no place), and for a picture
+    the station's; null while unknown or with no place), `inGround` (present
+    on one pushed into the ground, wherever its pose is), and for a picture
     only `picture` (`InspectorPicture`: its view, its viewpoint's facts
     or null (`../picture-viewpoint.ts`), whether its tag shows,
     its image's tour path or null), which its panel draws;

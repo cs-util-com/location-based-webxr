@@ -12,7 +12,7 @@
  * @see picture-metadata.ts.md
  */
 
-import { crc32 } from "../characters/png-text.js";
+import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
 
 /** The strip's answer: the stored bytes, or why the file was refused. */
 export type PictureStrip =

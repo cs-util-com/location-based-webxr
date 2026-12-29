@@ -11,7 +11,9 @@ visit's settle rebuilds that geo from are always two views of one pose.
 
 - `ArPoseChange` - `{ to: { position } }` (a move, odometry-NUE),
   `{ turnDeg }` (about up, clockwise seen from above, as a heading counts)
-  or `{ liftM }`.
+  or `{ liftM, groundM? }`. `groundM`: how high over its new pose the ground
+  stands that the item is in from now on, null or absent for none. A move and a turn keep the
+  item's own.
 - `writeArPose(input): ArPoseWrite | null` - pure. `input` is what the
   settle knows now (`SettleAlignmentInput`, `visit-settle.ts`), the `object`,
   its `placement` (of any visit, or none), `drawnThrough` (the code's frame

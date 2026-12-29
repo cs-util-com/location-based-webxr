@@ -122,6 +122,14 @@ import {
   blockPlacement,
   writesBlockNumber,
 } from "./placement/placement-rows.js";
+import {
+  itemScale,
+  keepsHeight,
+  posedInGround,
+  resizedInGround,
+  withGround,
+  type HeightEdit,
+} from "./placement/item-ground.js";
 import { finishedManifest, pendingAfterRebuild } from "./finish-rebuild.js";
 import { stationHolding, type StationPoint } from "./station-assign.js";
 import {
@@ -4262,11 +4270,13 @@ function objectDuplicate(
   return putObject(before, copy, payload.what);
 }
 
-/** Items set to the given altitudes (`itemsGrounded`), as one step. */
+/** Items set to the given altitudes (`itemsGrounded`), as one step. They stand
+ *  on the ground then, so none keeps one it was pushed into; one whose height
+ *  was typed keeps or leaves it as in any move by hand (`posedInGround`). */
 function itemsGround(
   before: TourDocumentState,
   payload: {
-    items: readonly { readonly id: string; readonly alt: number }[];
+    items: readonly HeightEdit[];
     what: string;
   },
 ): TourDocumentState {
@@ -4274,14 +4284,20 @@ function itemsGround(
   const objects = new Map(
     documentObjects(before).map((o) => [o.object.id, o.object]),
   );
+  const stations = () => manifestToWrite(before)?.stations ?? [];
   let placed = before.placed;
-  for (const { id, alt } of payload.items) {
+  for (const item of payload.items) {
+    const { id, alt } = item;
     const object = objects.get(id);
     if (object === undefined || !Number.isFinite(alt)) return before;
-    if (object.geo.alt === alt) continue;
-    const grounded = { ...object, geo: { ...object.geo, alt } };
-    if (!objectFits(before, grounded)) return before;
-    placed = upsertPlaced(placed, { object: grounded });
+    if (keepsHeight(object, item)) continue;
+    const geo = { ...object.geo, alt };
+    const at =
+      item.byHand === true
+        ? posedInGround(object, geo, itemScale(stations(), object))
+        : withGround({ ...object, geo }, null);
+    if (!objectFits(before, at)) return before;
+    placed = upsertPlaced(placed, { object: at });
   }
   if (placed === before.placed) return before;
   return edited(before, { placed }, payload.what);
@@ -5450,12 +5466,15 @@ function numberSet(
     spec === undefined ||
     !writesBlockNumber(spec) ||
     spec.field !== field ||
-    !(value >= spec.min && value <= spec.max) ||
-    (object as unknown as Record<string, unknown>)[field] === value
+    !(value >= spec.min && value <= spec.max)
   ) {
     return before;
   }
-  return putObject(before, { ...object, [field]: value }, payload.what);
+  const was = (object as unknown as Record<string, unknown>)[field];
+  if (was === value) return before;
+  const by = typeof was === "number" ? value / was : 1;
+  const sized = resizedInGround({ ...object, [field]: value }, by);
+  return putObject(before, sized, payload.what);
 }
 
 /** What a settle hands the document (`settleApplied`). */
@@ -5986,7 +6005,7 @@ const tourDocumentSlice = createSlice({
     itemsGrounded(
       state,
       action: PayloadAction<{
-        items: readonly { readonly id: string; readonly alt: number }[];
+        items: readonly HeightEdit[];
         what: string;
       }>,
     ) {

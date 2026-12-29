@@ -76,6 +76,18 @@ describe("a place", () => {
     expect(placeOf([])).toBeNull();
   });
 
+  // Why: with the garden behind the window counted in, one shoots through the
+  // living room.
+  it("is not made larger by a background far behind it", () => {
+    const sky = Array.from({ length: WALL.length / 5 }, (_, i): Vector3 => {
+      const turn = i * 2.4;
+      return [40 * Math.cos(turn), i % 9, 40 * Math.sin(turn)];
+    });
+    const { farM } = placeOf([...WALL, ...sky])!;
+    expect(farM / room.farM).toBeGreaterThan(0.8);
+    expect(farM / room.farM).toBeLessThan(1.2);
+  });
+
   // Why: a file may hold nothing but haze, and somebody must be able to move
   // in that too.
   it("is as large as its boxes when no splat is solid", () => {

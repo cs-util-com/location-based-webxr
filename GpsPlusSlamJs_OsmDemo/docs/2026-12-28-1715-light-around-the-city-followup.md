@@ -1,8 +1,10 @@
 # Shadows, trunks and the three trials around the city: what is open
 
 - **Frame time on a phone** with `cityShadows`, `treeform=trunk`, `cityhaze`,
-  `fartown`, `streetlight` and `nightbase`: unmeasured. The first two are off there until it
-  is known, and the trials are off everywhere.
+  `fartown`, `streetlight` and `nightbase`: unmeasured. The first two are on by
+  default on every device, a phone with the smaller shadow maps;
+  `cityShadows=off` and `treeform=crown` switch them off. The trials are off
+  everywhere without their keys.
 - **Trees cast no shadow** ([`city-shadows.ts`](../src/city-shadows.ts.md)): they
   only receive the houses'. Their cost in the shadow maps is unmeasured.
 - **Trunks on far trees:** each far tree has 26 triangles instead of 20, in every

@@ -64,4 +64,32 @@ describe("the saved package", () => {
   it("leaves out splats nobody can see and those far from every camera", () => {
     expect(made().splats).toBe(1);
   });
+
+  // Why this test matters: without the far background the view has holes where
+  // the depth readings end, and each splat must keep its own colour terms when
+  // one before it is dropped.
+  it("keeps the far background when asked, each splat with its own colour", async () => {
+    const data = Float32Array.from([row(1, -20), row(0, 2), row(50, 2)].flat());
+    const sh = Float32Array.from({ length: 27 }, (_, i) => Math.floor(i / 9));
+    const file = splatFile(
+      { data, n: 3, sh, shK: 3 },
+      { ...frame, keepM: null },
+    );
+    expect(file.splats).toBe(2);
+    const bytes = await file.ply.arrayBuffer();
+    const head = new TextDecoder("latin1").decode(bytes);
+    const from = head.indexOf("end_header\n") + "end_header\n".length;
+    const names = head
+      .slice(0, from)
+      .split("\n")
+      .filter((l) => l.startsWith("property"))
+      .map((l) => l.split(" ")[2]);
+    const values = new Float32Array(bytes.slice(from));
+    const colours = [0, 1].map((i) =>
+      names.flatMap((name, k) =>
+        name?.startsWith("f_rest") ? [values[i * names.length + k]] : [],
+      ),
+    );
+    expect(colours).toEqual([Array(9).fill(1), Array(9).fill(2)]);
+  });
 });
