@@ -22,6 +22,9 @@ Example: `store.dispatch(liveActions.paused())`.
   finish.
 - `kept` is what can be saved: it never becomes an older splat, start splats (step 0) are
   none, and it has a `result` only at the end. A failure keeps it.
+- `export` is apart from `save`: exporting never counts as saved. While it prepares,
+  offers or writes no save starts, and the other way round; a save, a newer splat and the
+  end of the run close it. A kind can be chosen only while it is offered and there.
 - The time left is computed outside (`time-left.ts`); only its number is here.
 - Splats, worker and picture are outside the store (`live-run.ts`).
 

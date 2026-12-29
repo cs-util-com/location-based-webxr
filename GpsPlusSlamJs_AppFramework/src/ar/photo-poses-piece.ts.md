@@ -32,7 +32,8 @@ the ones another app calculated for the same piece.
 - The worker has ended before the promise resolves, so its memory is free for what
   follows.
 - The time limit is `photoPosesLimitMs` of the number of photos.
-- The parts of the bar (`PART_SPAN`) are guesses at each part's share of the time.
+- The parts of the bar (`PART_SPAN`) are each part's share of the time, measured on one
+  walk of 200 photos on a laptop. On another walk or device they are a guess.
 - The calculation is not imported here, only in the worker entry
   (`photo-poses-worker.ts`).
 

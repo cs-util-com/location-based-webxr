@@ -29,6 +29,7 @@ Made-up hands in the made room. Whether it feels right only a phone can say.
 
 ## For the theater
 
-- **Store the way of the figure, not of the phone.** Played again it does not depend on the mesh of that day. It cannot be led anew with other values then, and the head's own nodding is not in it.
-- A take needs what the figure does beside its feet and turn: the squash, and the height of the ground for its shadow.
-- Later cuts and joints have to know a jump: a cut within a flight leaves it in the air.
+- **The theater stores the way of the figure, not of the phone** (`src/theater/led-track.ts`). Played again it does not depend on the mesh of that day. It cannot be led anew with other values then; the head's own nodding comes from the phone.
+- Beside feet and turn it keeps the squash, the height of the ground for the shadow, and what the figure does.
+- Cuts, joints and longer rests know a jump: what ends within one comes down.
+- Nothing leads a figure while the theater records yet: `take-maker.ts` has the option for it (`lead`).

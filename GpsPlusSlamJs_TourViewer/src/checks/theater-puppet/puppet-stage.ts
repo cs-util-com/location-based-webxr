@@ -10,8 +10,8 @@ import type { Character } from "../../theater/characters";
 import type { StageColours } from "../../theater/stage-colours";
 import { createTheaterFigure } from "../../theater/theater-figure";
 import { placedOf } from "./puppet-pose";
-import type { PuppetState } from "./puppet-walk";
-import type { Point, Room, Triangles } from "./room-mesh";
+import type { PuppetState } from "../../theater/puppet-walk";
+import type { Point, Room, Triangles } from "../../theater/room-mesh";
 
 export interface PuppetStage {
   /** Everything it draws, in the coordinates of the room, y upwards. */

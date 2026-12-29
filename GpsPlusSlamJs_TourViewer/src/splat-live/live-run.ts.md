@@ -7,7 +7,8 @@ One run, from the chosen file to its end.
 ## Public API
 
 - `createLiveRun(deps) -> { open(file), pause(), goOn(), goodEnough(), startAr(request),
-pack(), pictureLost(), dispose() }`. `pack()` is null before the first renewal.
+pack(), files(), pictureLost(), dispose() }`. `pack()` and `files()` are null before the
+  first renewal.
 
 ## Invariants & assumptions
 
@@ -22,9 +23,14 @@ pack(), pictureLost(), dispose() }`. `pack()` is null before the first renewal.
   rests; while the photos are lined up, over all time. None with `beside=ar`, whose run
   has no end of its own.
 - With `place` (`piece-positions.ts`) it trains on corrected positions: those of the
-  recording, those kept in the browser, or calculated before the first round. Only
+  recording, those kept in the browser, or calculated before the training starts. Only
   the calculation shows its stage. Where all fail the recorded ones are used, and the
   log says why. Without `place` nothing stored is looked at.
+- `files()` gives the splat alone for an editor (`forEditor`, `../splat-view/editor-frame.ts`),
+  as PLY and as SPZ (`toSpz`); the splat in the zip is not turned. **A save never fails
+  because of the SPZ:** where none can be made, `spz` is null, `pack()` takes the PLY, and
+  the log says why. Each of the two SPZs is made once per splat.
+- `pack()` always adds `poses.json`, the cameras of the photos the worker got.
 - `pack()` adds the positions as `photo-positions/1.json` when the splat was trained
   on corrected ones.
 - A failure, a lost picture among them, ends the worker, and so does the end of the run:
@@ -38,6 +44,6 @@ the session.
 
 `live-run.test.ts`: a lost picture, before and while there is a recording, what is saved
 after a failure and at the end, the three taps, the time left, the course from the file
-to the worker, stored positions giving the same job without the stage, what goes into
+to the worker, the SPZ and its fallback, the poses, stored positions giving the same job without the stage, what goes into
 the package, and the AR course. The rules it uses are tested in `live-slice`,
 `live-trainer` and `live-package`; the whole in the browser run.

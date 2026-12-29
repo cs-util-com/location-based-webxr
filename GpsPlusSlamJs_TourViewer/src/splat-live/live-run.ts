@@ -25,6 +25,7 @@ import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { createCourse, type RequestAr } from "./ar-course.js";
 import { createRunNumbers } from "./live-log.js";
 import { livePackage } from "./live-package.js";
+import { posesFile } from "./poses-file.js";
 import { recordingRefusal } from "./live-refusals.js";
 import { busyAr, liveActions as A, type LiveState } from "./live-slice.js";
 import type { LiveSwitches } from "./live-switches.js";
@@ -73,7 +74,18 @@ export interface LiveRunDeps {
     line(text: string, keep?: boolean): void;
     text(): string;
   };
+  /** The splat as an SPZ; rejects where none can be made. */
+  readonly toSpz: (ply: Blob) => Promise<Blob>;
+  /** The splat as editors expect it; rejects for what is no splat. */
+  readonly forEditor: (ply: Blob) => Promise<Blob>;
   readonly now: () => number;
+}
+
+/** A splat alone, as files. */
+export interface SplatFiles {
+  readonly ply: Blob;
+  /** Null where none could be made; the log says why. */
+  readonly spz: Blob | null;
 }
 
 export interface LiveRun {
@@ -84,8 +96,11 @@ export interface LiveRun {
   /** A few steps more, then the end; only while it is paused. */
   goodEnough(): void;
   startAr(request: RequestAr): Promise<void>;
-  /** The package of the splat that can be saved, or null without one. */
+  /** The package of the splat that can be saved, or null without one. It
+   *  holds the PLY where no SPZ could be made. */
   pack(): Promise<Blob> | null;
+  /** The splat that can be saved as files for an editor, or null without one. */
+  files(): Promise<SplatFiles> | null;
   /** The view's memory was taken back: the training ends too. */
   pictureLost(): void;
   dispose(): void;
@@ -93,6 +108,7 @@ export interface LiveRun {
 
 const errorText = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
+const megabytes = (file: Blob): string => `${(file.size / 1e6).toFixed(1)} MB`;
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 
 export function createLiveRun(deps: LiveRunDeps): LiveRun {
@@ -158,7 +174,36 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     readonly positions: "recorded" | "corrected";
     /** The positions as a file for the package. */
     readonly file: string | null;
+    /** The photos' poses as a file for it. */
+    readonly poses: string;
   } | null = null;
+
+  /** The SPZs made, for a second save or export of the same splat. */
+  const small = new WeakMap<Blob, Blob>();
+  async function filesOf(ply: Blob): Promise<SplatFiles> {
+    const made = small.get(ply);
+    if (made !== undefined) return { ply, spz: made };
+    const from = now();
+    try {
+      const spz = await deps.toSpz(ply);
+      small.set(ply, spz);
+      log.line(
+        `SPZ of ${megabytes(spz)} made of a PLY of ${megabytes(ply)} in ${seconds(now() - from)}`,
+      );
+      return { ply, spz };
+    } catch (err) {
+      log.line(`no SPZ, the PLY is used: ${errorText(err)}`);
+      return { ply, spz: null };
+    }
+  }
+
+  /** The splat turned for editors last, kept for a second export. */
+  let turned: { readonly of: Blob; readonly ply: Blob } | null = null;
+  async function editorFiles(ply: Blob): Promise<SplatFiles> {
+    if (turned?.of !== ply)
+      turned = { of: ply, ply: await deps.forEditor(ply) };
+    return filesOf(turned.ply);
+  }
 
   /** Ends the run; what the picture shows can still be saved. */
   const fail = (say: string, pictureGone = false): void => {
@@ -364,7 +409,11 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       });
       // A run that failed meanwhile must not start a new worker.
       if (stop.signal.aborted || store.getState().phase === "failed") return;
-      source = { inputs, stretch, positions, file: positionsFile };
+      const poses = posesFile({
+        ...{ photos: message.job.photos, folder: inputs.folder, positions },
+        ...("bend" in message ? { bend: message.bend } : {}),
+      });
+      source = { inputs, stretch, positions, file: positionsFile, poses };
       theWorker().postMessage({ type: "open", setup, ...message });
     } catch (err) {
       fail(`The recording could not be opened (${errorText(err)}).`);
@@ -398,16 +447,24 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     pack() {
       const splat = store.getState().kept;
       if (kept === null || splat === null || source === null) return null;
-      const { inputs, stretch, positions, file } = source;
-      return livePackage(
-        {
-          ...{ census: inputs.census, line: deps.line(inputs.captures) },
-          ...{ stretch, result: splat.result, positions, settings },
-        },
-        kept,
-        ...([log.text(), file] as const),
+      const { inputs, stretch, positions, file, poses } = source;
+      return filesOf(kept).then(({ ply, spz }) =>
+        livePackage(
+          {
+            ...{ census: inputs.census, line: deps.line(inputs.captures) },
+            ...{ stretch, result: splat.result, positions, settings },
+          },
+          {
+            ...{ splat: spz ?? ply, kind: spz === null ? "ply" : "spz" },
+            ...{ logText: log.text(), poses, positionsFile: file },
+          },
+        ),
       );
     },
+    files: () =>
+      kept === null || store.getState().kept === null
+        ? null
+        : editorFiles(kept),
     pictureLost: () => fail("The device took the picture's memory back.", true),
     dispose() {
       stop.abort();

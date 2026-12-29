@@ -11,6 +11,7 @@ import {
   type NewTake,
   type TheaterScene,
 } from "../theater-document";
+import { ledRecording, ledStart, upTo } from "../test-support/led-takes";
 import {
   bytesOf,
   openLast,
@@ -22,6 +23,7 @@ import {
   withTake,
   type TheaterPage,
 } from "../test-support/theater-bed";
+import type { StoredTake } from "./take-files";
 
 /** What becomes of a take: nobody decides, it is thrown away with its files,
  *  or it comes into the scene and stays, or is taken out, or is purged. Or it
@@ -30,6 +32,8 @@ type Fate = "waits" | "thrown away" | "kept" | "deleted" | "purged" | "spoilt";
 
 interface Act {
   readonly slices: number;
+  /** The figure is led: each slice has its way as well. */
+  readonly isLed: boolean;
   readonly fate: Fate;
 }
 
@@ -53,10 +57,19 @@ const EVERY_FATE: readonly Fate[] = [
   "spoilt",
   "waits",
 ];
-const twoSlices = (fate: Fate): Act => ({ slices: 2, fate });
+const twoSlices =
+  (isLed: boolean) =>
+  (fate: Fate): Act => ({
+    ...{ slices: 2, fate, isLed },
+  });
+/** The way of the squirrel, a slice for each second. */
+const WAY = ledRecording(30).led;
+const wayOf = ({ isLed }: Pick<Act, "isLed">, slices: number) =>
+  isLed ? upTo(WAY, slices) : undefined;
 
 const act: fc.Arbitrary<Act> = fc.record({
   slices: fc.integer({ min: 1, max: 3 }),
+  isLed: fc.boolean(),
   fate: fc.constantFrom(...EVERY_FATE),
 });
 
@@ -84,16 +97,25 @@ async function playedBy(
   try {
     let store = await openLast(page);
     let scene: TheaterScene = store.scene;
-    for (const [i, { slices, fate }] of acts.entries()) {
-      const start = startOf({ startS: i * 10 });
+    for (const [i, one] of acts.entries()) {
+      const { slices, fate, isLed } = one;
+      const from = { startS: i * 10 };
+      const start = isLed ? ledStart(from) : startOf(from);
       const live = await store.begin(start);
       const { takeId } = live;
       const { actorId, startS, againId } = start;
-      const take = { takeId, actorId, startS, lengthS: slices, againId };
+      const take = {
+        ...{ takeId, actorId, startS, lengthS: slices, againId },
+        ...(isLed && { isLed: true as const }),
+      };
       told.takes.push(take);
-      told.acts.set(takeId, { slices, fate });
-      for (let n = 0; n < slices; n++) live.add(sliceOf(n), trackOf(n + 1));
-      live.end(slices, { voiceS: null, poseMs: null }, trackOf(slices));
+      told.acts.set(takeId, one);
+      for (let n = 0; n < slices; n++) {
+        live.add(sliceOf(n), trackOf(n + 1), wayOf(one, n + 1));
+      }
+      const clocks = { voiceS: null, poseMs: null };
+      const way = wayOf(one, slices);
+      live.end(slices, clocks, trackOf(slices), undefined, way);
       await store.save(takeId);
       const purge = async (): Promise<void> => {
         const document = { ...reduce(undefined, { type: "" }), scene };
@@ -148,6 +170,20 @@ function slicesAfter(steps: readonly string[], takeId: string): number {
   return ofTake.filter((s) => /^write .*voice-\d+/.test(s)).length;
 }
 
+/** Each second of voice that is there has the way of its figure, but for the
+ *  last one of a take that was cut off, and then that is told. `null`: it was
+ *  not led. */
+function expectWay(stored: StoredTake | null, seconds: number | null): void {
+  if (seconds === null) return expect(stored).not.toHaveProperty("led");
+  const { track, isShort } = stored!.led!;
+  const framesOf = (s: number): number =>
+    s > 0 ? upTo(WAY, s).times.length : 0;
+  expect(isShort).toBe(track.times.length < framesOf(seconds));
+  const least = framesOf(seconds - (stored!.isWhole ? 0 : 1));
+  expect(track.times.length).toBeGreaterThanOrEqual(least);
+  track.times.forEach((t, i) => expect(t).toBeCloseTo(WAY.times[i]!, 5));
+}
+
 /** What the next page has to find of an evening that was cut off. */
 async function expectNothingLost(
   { disk }: Pick<ReturnType<typeof theaterBed>, "disk">,
@@ -173,8 +209,9 @@ async function expectNothingLost(
   expect(["", ...told.spoilt]).toEqual(expect.arrayContaining(texts));
   for (const [takeId, status] of named) {
     if (status !== "kept") continue;
-    const { slices } = told.acts.get(takeId)!;
+    const { slices, isLed } = told.acts.get(takeId)!;
     const stored = await next.read(takeId);
+    expectWay(stored, isLed ? slices : null);
     expect(stored).toMatchObject({ isWhole: true, track: trackOf(slices) });
     expect(await bytesOf(stored!.voice)).toEqual(voiceOf(slices));
   }
@@ -187,6 +224,7 @@ async function expectNothingLost(
   expect(next.found).toEqual(offered);
   for (const { takeId, lengthS } of next.found) {
     const stored = await next.read(takeId);
+    expectWay(stored, told.acts.get(takeId)!.isLed ? lengthS : null);
     expect(await bytesOf(stored!.voice)).toEqual(voiceOf(lengthS));
     // The movement is written first, so there can be more of it.
     const { times } = stored!.track;
@@ -217,9 +255,49 @@ describe("a page that is gone at any moment", () => {
         },
       ),
       // First an evening in which each of them happens.
-      { numRuns: 12, examples: [[EVERY_FATE.map(twoSlices)]] },
+      {
+        numRuns: 12,
+        examples: [true, false].map((isLed) => [
+          EVERY_FATE.map(twoSlices(isLed)),
+        ]),
+      },
     );
   }, 60_000);
+
+  // Why this test matters: a disk can refuse one file and take the next. The
+  // way of a figure must not keep back what was said, at whatever step.
+  it("keeps the voice of a led take whose way the disk refuses", async () => {
+    const act: Act = { slices: 3, fate: "waits", isLed: true };
+    for (const n of [0, 1, 2]) {
+      const bed = theaterBed();
+      const page = bed.page();
+      const scene = await openLast(page);
+      const live = await scene.begin(ledStart());
+      page.failOf = new RegExp(`write .*led-${n}`);
+      for (let i = 0; i < 3; i++) {
+        live.add(sliceOf(i), trackOf(i + 1), wayOf(act, i + 1));
+        await over();
+      }
+      const none = { voiceS: null, poseMs: null };
+      live.end(3, none, trackOf(3), undefined, wayOf(act, 3));
+      // It can be kept, and the person was told.
+      await scene.save(live.takeId);
+      expect(page.troubles).toEqual(["the disk is full"]);
+      await expect(scene.flush()).rejects.toThrow("the disk is full");
+      // Here all of it can still be seen.
+      expect((await scene.read(live.takeId))!.led!.isShort).toBe(false);
+      page.die();
+
+      const next = await openLast(bed.page());
+      const stored = (await next.read(live.takeId))!;
+      expect(stored).toMatchObject({ isWhole: true, recordedS: 3 });
+      expect(await bytesOf(stored.voice)).toEqual(voiceOf(3));
+      expect(stored.track).toEqual(trackOf(3));
+      const { track, isShort } = stored.led!;
+      expect(isShort).toBe(true);
+      expect(track.times).toHaveLength(n === 0 ? 0 : upTo(WAY, n).times.length);
+    }
+  });
 
   // Why this test matters: the second page can be gone as well, while it
   // closes what the first one left.

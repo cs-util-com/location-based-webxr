@@ -6,9 +6,9 @@
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { leadThrough, wayThrough } from "../../test-support/puppet-hands";
+import { leadThrough, wayThrough } from "../test-support/puppet-hands";
 import { boxesOf, madeRoom } from "./made-room";
-import { DEFAULT_SETTINGS } from "./puppet-settings";
+import { DEFAULT_SETTINGS } from "./lead-settings";
 import { FASTEST_MPS } from "./puppet-walk";
 import { createRoomMesh, EMPTY_ROOM, type Point, type Room } from "./room-mesh";
 

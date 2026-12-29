@@ -369,6 +369,26 @@ describe("the dock", () => {
     expect(labels(muted)).toEqual(["Keep", "Retake"]);
   });
 
+  it("says in one sentence that some of how a figure was led is missing", () => {
+    // Why this test matters: the figure is seen all the same, and moves as it
+    // never did. Nobody could tell why.
+    const lost =
+      "Some of how the King was led is missing: from there on it is carried along.";
+    const read = (isWayShort: boolean) =>
+      pageActions.takeRead({ takeId: "new", status: "ready", isWayShort });
+    const textOf = (...more: Parameters<typeof pageOf>) =>
+      dockView(pageOf(...more), 0).text;
+    expect(textOf([...RECORDED, read(false)])).not.toContain("led");
+    expect(textOf([...RECORDED, read(true)])).toContain(lost);
+    expect(textOf([...RECORDED, read(true), read(false)])).not.toContain("led");
+    const s = pageOf([...RECORDED, read(true)]);
+    expect(labels(s)).toEqual(["Keep", "Retake"]);
+    // Also of one that is in the scene.
+    const select: FlowEvent = { type: "select", takeId: "new" };
+    const picked = textOf([...IN_AR, select, read(true)], [takeOf("new")]);
+    expect(picked).toContain(lost);
+  });
+
   it("tells once that the browser may clear the recordings", () => {
     const kept = [
       ...RECORDED,

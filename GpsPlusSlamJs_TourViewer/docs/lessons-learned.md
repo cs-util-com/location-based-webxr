@@ -355,3 +355,8 @@ add after a surprise.
   was off again before the second tap came.
 - Rule: a guard on taps reads `detail` 1 and above. 0 is the keyboard or the
   page itself.
+
+## A state that is right for its own page can be wrong once it is stored
+
+- The walk of a led figure (`src/theater/puppet-walk.ts`) says the last ground it stood on. In a flight that is where the jump began, and in its very first frame it is none. On its own page nobody noticed. Stored, it put the shadow of a figure over a chair onto the floor, and joined a take that goes on from another one 20 cm too low.
+- Rule: before a value of a running page goes into a file, ask what it says in the first frame, in the air and over a hole, and test the stored value there and not only the one on the screen.

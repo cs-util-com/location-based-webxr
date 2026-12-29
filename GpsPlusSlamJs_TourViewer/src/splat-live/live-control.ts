@@ -5,10 +5,16 @@
  * @see live-control.ts.md
  */
 
-import { canSave, type LiveState } from "./live-slice.js";
+import { formatFileSize } from "gps-plus-slam-app-framework/utils/format-file-size";
 
-export type ControlAction = "pause" | "continue" | "enough" | "save" | "ar";
-export type ControlIcon = "pause" | "play" | "save" | "check" | "camera";
+import type { SplatFileKind } from "../splat-view/splat-package-format.js";
+import { canSave, type LiveExport, type LiveState } from "./live-slice.js";
+
+/** `spz` and `ply` hand over that file of the splat. */
+export type ControlAction =
+  "pause" | "continue" | "enough" | "save" | "ar" | "export" | SplatFileKind;
+export type ControlIcon =
+  "pause" | "play" | "save" | "check" | "camera" | "file";
 
 export interface Control {
   /** The main button, or null where the ring only waits. */
@@ -17,6 +23,8 @@ export interface Control {
     readonly icon: ControlIcon;
     /** Under the icon; "" for the icon alone. */
     readonly text: string;
+    /** Smaller, under the text. */
+    readonly note: string;
     /** For a screen reader. */
     readonly label: string;
     /** Filled: what the page waits for. */
@@ -41,7 +49,7 @@ const main = (
   text: string,
   over: Partial<NonNullable<Control["main"]>> = {},
 ): Control["main"] => ({
-  ...{ does, icon, text, label: text, strong: true, busy: false },
+  ...{ does, icon, text, note: "", label: text, strong: true, busy: false },
   ...over,
 });
 const only = (m: Control["main"]): Control => ({
@@ -75,13 +83,52 @@ export function controlOf(s: LiveState): Control | null {
     case "ended":
     case "failed":
       if (!canSave(s)) return null;
-      if (s.save === "saving")
-        return only(main("save", "save", "Saving", { busy: true }));
-      if (s.save === "saved")
-        // The browser does not say whether the file really arrived.
-        return only(main("save", "check", "Save again", { strong: false }));
-      return only(main("save", "save", "Save"));
+      return whenOver(s);
   }
+}
+
+/** The run is over, with something to save. */
+function whenOver(s: LiveState): Control {
+  const { export: file } = s;
+  if (s.save === "saving")
+    return only(main("save", "save", "Saving", { busy: true }));
+  if (file.status === "preparing")
+    return only(main("export", "file", "One moment", { busy: true }));
+  if (file.status === "writing")
+    return only(main(file.kind, "file", "Exporting", { busy: true }));
+  if (file.status === "choosing") return choice(file);
+  return {
+    // The browser does not say whether the file really arrived.
+    ...only(
+      s.save === "saved"
+        ? main("save", "check", "Save again", { strong: false })
+        : main("save", "save", "Save"),
+    ),
+    second: {
+      ...{ does: "export", icon: "file" },
+      ...{ text: "Export splat", note: "for an editor" },
+    },
+  };
+}
+
+/** The kinds of file. Without the small one the full one is the main one. */
+function choice({
+  sizes,
+}: Extract<LiveExport, { status: "choosing" }>): Control {
+  const ply = formatFileSize(sizes.ply);
+  const file = (kind: SplatFileKind, note: string, size: string) =>
+    main(kind, "file", kind.toUpperCase(), {
+      ...{ note: `${note}\n${size}` },
+      label: `${kind.toUpperCase()}, ${note}, ${size}`,
+    });
+  if (sizes.spz === null) return only(file("ply", "full", ply));
+  return {
+    ...only(file("spz", "small", formatFileSize(sizes.spz))),
+    second: {
+      ...{ does: "ply", icon: "file", text: `PLY, ${ply}` },
+      note: "full, for editing",
+    },
+  };
 }
 
 function training(s: LiveState): Control {

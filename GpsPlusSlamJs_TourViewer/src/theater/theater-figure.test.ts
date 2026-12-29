@@ -281,6 +281,55 @@ describe("the figure of a take", () => {
   });
 });
 
+describe("a figure that is led", () => {
+  const viewer = new Vector3(0, 1.5, -3);
+  const head: Pose = { position: [0, HEAD_M, 0], rotation: [0, 0, 0, 1] };
+  const shadowY = (figure: TheaterFigure): number => {
+    const shadow = figure.object.children.find((o) => o.name !== "picture")!;
+    figure.object.updateMatrixWorld(true);
+    return shadow.getWorldPosition(new Vector3()).y;
+  };
+  const inAir = { groundY: 0.45, squash: 0, doing: "flying" as const };
+
+  // Why this test matters: lifted off its shadow by its head, as others are,
+  // it would fly the higher the larger it is made.
+  it.each([1, 0.4, 2.5])(
+    "has its feet where they are and its shadow on the ground, %d times as large",
+    (size) => {
+      const figure = king();
+      const placed = { feet: [1, 0.8, 2] as Pose["position"], head, size };
+      figure.update({ ...placed, led: inAir }, 0, "idle", viewer);
+      expect(figure.object.position.toArray()).toEqual([1, 0.8, 2]);
+      expect(pictureOf(figure).position.y).toBe(0);
+      expect(shadowY(figure)).toBeCloseTo(0.45 + 0.006 * size, 9);
+      // One that climbs has it at its feet, and so has one that is not led.
+      const climbs = { ...inAir, groundY: 0.9 };
+      figure.update({ ...placed, led: climbs }, 0, "idle", viewer);
+      expect(shadowY(figure)).toBeCloseTo(0.8 + 0.006 * size, 9);
+      figure.update(placed, 0, "idle", viewer);
+      expect(shadowY(figure)).toBeCloseTo(0.8 + 0.006 * size, 9);
+    },
+  );
+
+  it("is lower in a duck, and so is the pale one", () => {
+    const placed = { feet: [0, 0, 0] as Pose["position"], head };
+    const duck = { groundY: 0, squash: 1, doing: "ducked" as const };
+    const figure = king();
+    figure.update(placed, 0, "idle", viewer);
+    const { high } = boundsOf(figure);
+    figure.jump();
+    figure.update({ ...placed, led: duck }, 0, "idle", viewer);
+    const ducked = boundsOf(figure).high;
+    expect(ducked).toBeLessThan(0.75 * high);
+    const pale = figure.ghost();
+    pale.stand({ ...placed, led: duck }, viewer);
+    expect(boundsOf(pale as unknown as TheaterFigure).high).toBeCloseTo(
+      ducked,
+      6,
+    );
+  });
+});
+
 /** One picture and no other, as a single photo gives. */
 function drawing(): TheaterFigure {
   const { pictures, layout } = paintKingSheet();

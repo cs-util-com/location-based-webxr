@@ -10,14 +10,16 @@ package is: the README's "Splat packages".
 ## Public API
 
 - `PACKAGE_MANIFEST` (`splat-package.json`), `PACKAGE_FORMAT`
-  (`splat-package`), `PACKAGE_VERSION` (the version written, 1),
+  (`splat-package`), `PACKAGE_VERSIONS` (the version written, by the kind of
+  splat file), `NEWEST_PACKAGE_VERSION` (the newest read),
   `PACKAGE_VERDICTS` (`good`, `weak`, `poor`; a verdict the
   trainer does not know fails the type check).
 - `PackageManifest`, `PackageStretch` are the manifest's types. A stretch
-  may give the PLY's `version` (`first` or `sharper`) and `positions`
+  may give the splat's `version` (`first` or `sharper`) and `positions`
   (`recorded` or `corrected`). Unknown values are ignored independently.
   The zip may also hold the current run's UTF-8 `run-log.txt`.
-- `stretchPath(number) -> string` - `stretches/01.ply` for stretch 1.
+- `stretchPath(number, kind = "ply") -> string` - `stretches/01.ply` for stretch 1,
+  or `.spz`; `SplatFileKind` is the two kinds.
 - `WalkedLine`, `isWalkedLine(value)` - the walked line: unbroken pieces, a
   new one after each tracking jump, each of at least one point
   `{ atM, position, look }`. True when that shape holds, every number is
@@ -39,6 +41,10 @@ package is: the README's "Splat packages".
 
 ## The versions
 
+- **2** is 1 whose splats may be SPZs. A package of PLYs is still written as 1. A page
+  from before it says of a 2 "This splat file was saved by a newer version of the splat
+  trainer than this page can read."; had the SPZ come under 1, it would say that the file
+  is damaged.
 - **1** has the walked line (`line`).
 - **0** was the same without it.
 
@@ -46,7 +52,7 @@ package is: the README's "Splat packages".
 
 - The types describe a file this app wrote. A file a person picked is
   `unknown` until `read-splat-package.ts` has checked it.
-- A change of a field's meaning or shape needs a new `PACKAGE_VERSION`.
+- A change of a field's meaning or shape needs a new version.
   Raising it also decides, in the reader's `packageOf`, how older files read;
   `PackageManifest["version"]` lists the versions that are read.
 - **The line tells where somebody walked,** and which way they looked: a

@@ -37,4 +37,4 @@ bendFigure(skin, play("walking", 0.4, 0).moment, out);
 
 ## Tests
 
-`figure-player.property.test.ts`: eight figures, two strengths, every movement, one of them with a spear and with two things in its hands, points put elsewhere at random, and a deep nod with the neck point near the chin.
+`figure-player.property.test.ts`: eight figures, two strengths, every movement, one of them with a spear and with two things in its hands, points put elsewhere at random, a deep nod with the neck point near the chin, and a walk with a shield beside the head.

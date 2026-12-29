@@ -11,6 +11,7 @@ import type { StageFrame } from "./ar-stage";
 import type { Joint } from "../theater-document";
 import { isCarried, startPoint, type FigureStand } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
+import { recordLed, type LedNow, type LedRecorder } from "./led-track";
 import type { OpenMic } from "./mic-recorder";
 import type { OpenScene } from "./open-scene";
 import { recordTrack, type TrackRecorder } from "./pose-track";
@@ -68,6 +69,10 @@ interface MakerOptions {
   /** How a take that begins now with the phone at `pose` is joined to that
    *  one; `null` when it goes on from nothing, or that cannot be seen. */
   readonly jointAt: (pose: Pose, stand: FigureStand) => Joint | null;
+  /** Leads the figure of a small one like a puppet, asked in every frame from
+   *  the count on: how it is now, `null` before it is anywhere. Without this,
+   *  and from where it fails on, a small figure is carried. */
+  readonly lead?: (timeMs: number, pose: Pose | null) => LedNow | null;
   /** The height of the surface below a small figure whose take would begin
    *  now; `null`: none is seen. */
   readonly surfaceY: () => number | null;
@@ -171,6 +176,10 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
   let count: Count | null = null;
   /** Runs from the end of the count on. */
   let track: TrackRecorder | null = null;
+  /** Of the take that runs, when its figure is led. */
+  let led: LedRecorder | null = null;
+  /** The figure of this take cannot be led any more. */
+  let isLeadLost = false;
   let live: TakeRecording | null = null;
   /** Only while the text is acted. */
   let meter: VoiceMeter | null = null;
@@ -192,7 +201,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     if (count === null) return false;
     ends += 1;
     letGo(count.take);
-    count = track = null;
+    count = track = led = null;
     step(event);
     closeMic();
     return true;
@@ -232,7 +241,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
   ): void {
     const take = live!;
     ends += 1;
-    live = track = press = null;
+    live = track = led = press = null;
     clearInterval(timer);
     meter?.read(take.elapsedS());
     const recordedS = take.end(at);
@@ -341,15 +350,35 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
 
   /** Counts from three, while the others play up to the take's start. */
   function startCount(take: ReadyTake): void {
+    isLeadLost = false;
     const waitS = o.runUp(o.session().headS, COUNT_S);
     const endsMs = performance.now() + (waitS ?? COUNT_S) * 1000;
     count = { take, endsMs, isAlong: waitS !== null, isMissed: false };
   }
 
+  /** The figure as it is led in this frame; `null` when it is not. Nothing
+   *  that goes wrong in here may end the take. */
+  function leadOn(timeMs: number, pose: Pose | null): LedNow | null {
+    if (o.lead === undefined || isLeadLost) return null;
+    if (count === null && led === null) return null;
+    if (!isCarried(o.sizeOf(o.session().actorId ?? "").sizeM)) return null;
+    try {
+      return o.lead(timeMs, pose);
+    } catch (e) {
+      isLeadLost = true;
+      log.add("error", errorFields("lead a figure", e));
+      return null;
+    }
+  }
+
   /** Looks at the count in a frame with the phone at `pose`. The take begins
    *  at the second it is meant for, or it is counted again: its voice is
    *  never stored beside that second. */
-  function countOn(timeMs: number, pose: Pose | null): void {
+  function countOn(
+    timeMs: number,
+    pose: Pose | null,
+    now: LedNow | null,
+  ): void {
     if (count === null) return;
     const { take, endsMs, isAlong, isMissed } = count;
     const overS = (performance.now() - endsMs) / 1000;
@@ -358,7 +387,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       return;
     }
     if (!isAlong) {
-      if (overS >= 0 && pose !== null) begin(take, timeMs, pose);
+      if (overS >= 0 && pose !== null) begin(take, timeMs, pose, now);
       return;
     }
     const heardS = o.heardS();
@@ -369,12 +398,17 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       if (pose === null) count = { ...count, isMissed: true };
       else startCount(take);
     } else if (offsetS !== null && offsetS >= 0 && pose !== null) {
-      begin(take, timeMs, pose);
+      begin(take, timeMs, pose, now);
     }
   }
 
   /** The count is over and the phone is at `pose`. */
-  function begin(ready: ReadyTake, timeMs: number, pose: Pose): void {
+  function begin(
+    ready: ReadyTake,
+    timeMs: number,
+    pose: Pose,
+    now: LedNow | null,
+  ): void {
     const { actorId, headS } = o.session();
     const { sizeM } = o.sizeOf(actorId!);
     const isSmall = isCarried(sizeM);
@@ -384,13 +418,21 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       startPoint: startPoint(pose, sizeM),
     };
     track = recordTrack(timeMs, pose);
+    if (now !== null) {
+      led = recordLed();
+      led.add(timeMs, now);
+    }
     try {
       const joint = o.jointAt(pose, stand);
       const joined = joint === null ? {} : { joint };
-      const take = ready.begin({ track, stand, ...joined });
+      const way = led === null ? {} : ({ isLed: true } as const);
+      const take = ready.begin({
+        ...{ track, stand, ...joined },
+        ...(led && { led }),
+      });
       const { takeId } = take;
       logStart(takeId, headS);
-      if (!step({ type: "countdown end", takeId, ...joined })) {
+      if (!step({ type: "countdown end", takeId, ...joined, ...way })) {
         throw new Error("the take was refused");
       }
       count = null;
@@ -480,8 +522,10 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       }
     },
     frame({ timeMs, pose }) {
+      const now = leadOn(timeMs, pose);
       track?.add(timeMs, pose);
-      countOn(timeMs, pose);
+      led?.add(timeMs, now);
+      countOn(timeMs, pose, now);
       tick();
       lookAtText();
     },
@@ -508,7 +552,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       if (live !== null) return endTake("ar ended");
       callOff();
       if (count !== null) letGo(count.take);
-      count = track = null;
+      count = track = led = null;
       step({ type: "ar ended", recordedS: 0 });
       closeMic();
     },

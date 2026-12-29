@@ -17,7 +17,9 @@ Example: `controlOf(state)?.main?.does === "pause"` while it trains.
 - At most one main action. Lining up: none, "first look" with its minutes. Training:
   Pause with the minutes left. Paused: Continue, and Good enough beside it.
   Finishing: none. Over: Save, then Saving, then Save again, because the browser does
-  not say whether the file arrived. Nothing to save: no control.
+  not say whether the file arrived; "Export splat" beside it.
+- The export opened: a moment's wait, then SPZ (main) and PLY with their real sizes, or
+  the PLY alone where no SPZ could be made, then Exporting, then Save again as before. Nothing to save: no control.
 - With `beside=ar`, until the test has run: Start AR, and Pause beside it.
 - No minutes are shown before there are any.
 

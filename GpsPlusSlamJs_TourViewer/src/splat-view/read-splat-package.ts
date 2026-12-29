@@ -3,8 +3,9 @@
  * one a person picked, so everything in it is untrusted: the zip is read
  * under the framework's archive caps, the manifest is checked field by
  * field, and every refusal has a kind and one plain sentence. The manifest
- * comes back at once, each stretch's PLY only when it is asked for, so a
- * page never holds them all.
+ * comes back at once, each stretch's splat only when it is asked for, so a
+ * page never holds them all. A splat is a PLY, read here, or an SPZ, which
+ * the renderer's own reader takes apart.
  *
  * @see read-splat-package.ts.md
  */
@@ -18,12 +19,14 @@ import {
 import { type PlyView, readPly } from "../splat-trainer/ply-crop.js";
 import { withZipBlobDirectory } from "../zip-blob.js";
 import { type SplatBounds, splatBounds } from "./splat-bounds.js";
+import type { DecodedSplat, DecodeSplat } from "./splat-layer.js";
 import {
   isWalkedLine,
   PACKAGE_FORMAT,
   PACKAGE_MANIFEST,
   PACKAGE_VERDICTS,
-  PACKAGE_VERSION,
+  PACKAGE_VERSIONS,
+  NEWEST_PACKAGE_VERSION,
   type PackageManifest,
   type PackageStretch,
   stretchPath,
@@ -48,6 +51,7 @@ type StretchRefusalKind =
   | "stretch-unreadable"
   | "too-large"
   | "no-memory"
+  | "no-reader"
   | "unreadable";
 
 interface SplatRefusal<Kind extends string = string> {
@@ -60,13 +64,19 @@ interface SplatRefusal<Kind extends string = string> {
 
 /** The most places of solid splats a stretch hands out. */
 const MOST_SOLID = 60_000;
+/** More splats than this in an SPZ are not believed: its few bytes may claim
+ *  any number, and the reader makes room for them all. A PLY's own size keeps
+ *  it to about as many. */
+const MOST_SPLATS = 5_000_000;
 /** Less opaque than this is haze, not a thing. */
 const SOLID = 0.31;
 
 /** A stretch's splat, ready to draw. */
 export interface StretchSplat {
-  /** The PLY, as the package holds it. */
+  /** The splat's file, as the package holds it. */
   readonly bytes: ArrayBuffer;
+  /** What the renderer read in it already; absent for a PLY. */
+  readonly decoded?: DecodedSplat["splats"];
   readonly splats: number;
   readonly bounds: SplatBounds;
   /** Where solid splats are, a sample of at most {@link MOST_SOLID}: what a
@@ -165,14 +175,20 @@ const isDecibels = (v: unknown): v is number | null =>
 const isVerdict = (v: unknown): v is PackageStretch["verdict"] =>
   v === null || PACKAGE_VERDICTS.some((verdict) => verdict === v);
 
-function stretchOf(value: unknown, at: string): PackageStretch {
+function stretchOf(
+  value: unknown,
+  at: string,
+  version: PackageManifest["version"],
+): PackageStretch {
   const s = fieldsOf(value, at);
   const fromM = checked(s.fromM, isMetres, `${at}.fromM`);
   const pastStart = (v: unknown): v is number => isMetres(v) && v >= fromM;
   const number = checked(s.number, isFromOne, `${at}.number`);
   // The stretch's own file or none: any other would show another place.
   const isOwnFile = (v: unknown): v is string | null =>
-    v === null || v === stretchPath(number);
+    v === null ||
+    v === stretchPath(number) ||
+    (version >= PACKAGE_VERSIONS.spz && v === stretchPath(number, "spz"));
   return {
     number,
     fromM,
@@ -205,10 +221,13 @@ function walkOf(value: unknown): PackageManifest["walk"] {
   };
 }
 
-function stretchesOf(value: unknown): PackageStretch[] {
+function stretchesOf(
+  value: unknown,
+  version: PackageManifest["version"],
+): PackageStretch[] {
   if (!Array.isArray(value)) throw new FieldError("stretches");
   const stretches = value.map((s, i) =>
-    stretchOf(s, `stretches[${String(i)}]`),
+    stretchOf(s, `stretches[${String(i)}]`, version),
   );
   const seen = new Set<number>();
   stretches.forEach(({ number }, i) => {
@@ -243,7 +262,7 @@ type Package = Pick<
 
 /** Whether this page reads files of `version`. */
 const isKnown = (version: number): version is PackageManifest["version"] =>
-  version <= PACKAGE_VERSION;
+  version <= NEWEST_PACKAGE_VERSION;
 
 /** The manifest, every field checked. Throws a {@link FieldError}, or a
  *  {@link PackageRefused} for a file that is whole but not for a viewer. */
@@ -277,7 +296,7 @@ function packageOf(value: unknown): Package {
       : { note: checked(m.note, isString, "note") }),
     walk: walkOf(m.walk),
     line,
-    stretches: stretchesOf(m.stretches),
+    stretches: stretchesOf(m.stretches, version),
   };
   return { manifest, lineDamaged };
 }
@@ -364,7 +383,10 @@ const holdsSplats = (view: PlyView): boolean => {
   return SPLAT_FIELDS.every((name) => lines.includes(`property float ${name}`));
 };
 
-const solidOf = ({ count, positions, opacities }: PlyView): Vector3[] => {
+/** Where a splat's splats are, whatever its file was. */
+type Places = Pick<PlyView, "count" | "positions" | "opacities">;
+
+const solidOf = ({ count, positions, opacities }: Places): Vector3[] => {
   const step = Math.max(1, Math.ceil(count / MOST_SOLID));
   return positions.filter(
     (p, i) =>
@@ -385,6 +407,34 @@ export function splatOf(ply: ArrayBuffer): StretchSplat & {
   return { kind: "read", ...splat, solid: solidOf(view) };
 }
 
+/** The splats an SPZ says it holds. Throws for a file that is none. */
+function spzCount(spz: ArrayBuffer): number {
+  const head = new DataView(spz);
+  // "NGSP" and the version that is written; the older ones are packed whole.
+  if (head.getUint32(0, true) !== 0x5053474e || head.getUint32(4, true) !== 4) {
+    throw new Error("This is not an SPZ of version 4.");
+  }
+  const count = head.getUint32(8, true);
+  if (count > MOST_SPLATS) throw new Error("The SPZ claims too many splats.");
+  return count;
+}
+
+async function spzSplatOf(
+  spz: ArrayBuffer,
+  decode: DecodeSplat,
+): Promise<StretchRead> {
+  const count = spzCount(spz);
+  const { splats, positions, opacities } = await decode(spz);
+  const bounds = splatBounds(positions);
+  if (bounds === null || positions.length !== count) {
+    throw new Error("The SPZ does not hold the splats it lists.");
+  }
+  return {
+    ...{ kind: "read", bytes: spz, decoded: splats, splats: count, bounds },
+    solid: solidOf({ count, positions, opacities }),
+  };
+}
+
 type StretchFault = [kind: StretchRefusalKind, what: string];
 const NO_SPLAT: StretchFault = [
   "stretch-missing",
@@ -393,6 +443,10 @@ const NO_SPLAT: StretchFault = [
 const NO_MEMORY: StretchFault = [
   "no-memory",
   "cannot be opened: there is not enough memory for it.",
+];
+const NO_READER: StretchFault = [
+  "no-reader",
+  "cannot be opened: what reads it did not start.",
 ];
 const NOT_READABLE: StretchFault = [
   "stretch-unreadable",
@@ -407,9 +461,16 @@ const refusedStretch = (
   refusal: { kind, sentence: `Stretch ${String(number)} ${what}` },
 });
 
+/** Fetches what reads an SPZ. Rejects where it does not start. */
+export type SpzDecoder = () => Promise<DecodeSplat>;
+/** The renderer's: a page that shows splats needs it in any case. */
+const ofTheRenderer: SpzDecoder = async () =>
+  (await import("./splat-layer.js")).splatDecoder();
+
 async function readStretchOf(
   file: Blob,
   { number, splat }: PackageStretch,
+  spzDecoder: SpzDecoder,
 ): Promise<StretchRead> {
   const refused = (...fault: StretchFault): StretchRead =>
     refusedStretch(number, ...fault);
@@ -433,7 +494,11 @@ async function readStretchOf(
       if (bytes === null) {
         return refused(...NO_MEMORY);
       }
-      return splatOf(bytes);
+      if (splat !== stretchPath(number, "spz")) return splatOf(bytes);
+      const decode = await spzDecoder().catch(() => null);
+      return decode === null
+        ? refused(...NO_READER)
+        : spzSplatOf(bytes, decode);
     });
   } catch (error) {
     if (error instanceof DOMException) {
@@ -446,7 +511,10 @@ async function readStretchOf(
 }
 
 /** Opens `file`. Never rejects: what is wrong with it is the refusal. */
-export async function readSplatPackage(file: Blob): Promise<SplatPackageRead> {
+export async function readSplatPackage(
+  file: Blob,
+  spzDecoder: SpzDecoder = ofTheRenderer,
+): Promise<SplatPackageRead> {
   let found: Package;
   try {
     found = await openManifest(file);
@@ -458,7 +526,9 @@ export async function readSplatPackage(file: Blob): Promise<SplatPackageRead> {
         refusal === NOT_A_ZIP && (await startsAsZip(file)) ? CUT_OFF : refusal,
     };
   }
-  return openedPackage(found, (stretch) => readStretchOf(file, stretch));
+  return openedPackage(found, (stretch) =>
+    readStretchOf(file, stretch, spzDecoder),
+  );
 }
 
 /** Whether the file begins with a zip's first entry. */

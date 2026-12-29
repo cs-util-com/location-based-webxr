@@ -8,7 +8,7 @@
 
 import { Quaternion, Vector3 } from "three";
 import { wrapAngle } from "../angle-easing";
-import { headingOf, type PlacedFigure } from "./figure-place";
+import { headingOf, ledOf, type PlacedFigure } from "./figure-place";
 import { mouthOf } from "./voice-loudness";
 
 /** What is left out of a recording, in its seconds: `fromS` is the last
@@ -88,6 +88,9 @@ interface Difference {
   /** What is left then, about the head's own axes: an axis as long as the
    *  angle. */
   readonly tilt: readonly number[];
+  /** Of the surface below it, metres, and of its squash: 0 for a figure that
+   *  is not led, whose surface is at its feet. */
+  readonly led: readonly [groundY: number, squash: number];
 }
 
 /** An axis as long as its angle, the short way. */
@@ -115,6 +118,15 @@ const placesOf = ({ feet, head }: PlacedFigure): number[] => [
   ...head.position,
 ];
 
+function ledDifference(
+  from: PlacedFigure,
+  to: PlacedFigure,
+): Difference["led"] {
+  if (!from.led && !to.led) return [0, 0];
+  const [was, is] = [ledOf(from), ledOf(to)];
+  return [was.groundY - is.groundY, was.squash - is.squash];
+}
+
 /** What has to be added to `to` so that it is where `from` is. */
 function differenceOf(from: PlacedFigure, to: PlacedFigure): Difference {
   const there = placesOf(to);
@@ -128,13 +140,14 @@ function differenceOf(from: PlacedFigure, to: PlacedFigure): Difference {
     tilt: axisOf(
       turned.invert().multiply(new Quaternion(...from.head.rotation)),
     ),
+    led: ledDifference(from, to),
   };
 }
 
 /** `to` with `difference` added. */
 function withDifference(
   to: PlacedFigure,
-  { place, yaw, tilt }: Difference,
+  { place, yaw, tilt, led }: Difference,
 ): PlacedFigure {
   const [x, y, z, headX, headY, headZ] = placesOf(to).map(
     (v, i) => v + place[i]!,
@@ -147,6 +160,13 @@ function withDifference(
     ...to,
     feet: [x, y, z],
     head: { position: [headX, headY, headZ], rotation: [q.x, q.y, q.z, q.w] },
+    ...(to.led && {
+      led: {
+        ...to.led,
+        groundY: to.led.groundY + led[0],
+        squash: Math.min(1, Math.max(0, to.led.squash + led[1])),
+      },
+    }),
   };
 }
 
@@ -253,7 +273,7 @@ function crossingOf(
         i === 0 ? v - shift[0] : i === 2 ? v - shift[1] : v,
       ),
     },
-    speed: { place, yaw: yawRate, tilt },
+    speed: { place, yaw: yawRate, tilt, led: [0, 0] },
     wayS: Math.min(mostS, Math.max(blendS, wayTime)),
     turnS: turnTime(yaw),
   };
@@ -304,6 +324,10 @@ export function softCuts(
       place,
       yaw: faded(first.yaw, speed.yaw, turnS, s),
       tilt: first.tilt.map((v, i) => faded(v, speed.tilt[i]!, turnS, s)),
+      led: [
+        faded(first.led[0], speed.led[0], wayS, s),
+        faded(first.led[1], speed.led[1], wayS, s),
+      ],
     });
   }
 

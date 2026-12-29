@@ -8,6 +8,7 @@
  */
 
 import type {
+  ExtSplats,
   SparkRenderer,
   SplatMesh,
   SplatMeshOptions,
@@ -23,6 +24,17 @@ export type Spark = Pick<
   typeof SparkModule,
   "SparkRenderer" | "SplatMesh" | "SplatFileType"
 >;
+
+/** What Spark read in a splat file. */
+export interface DecodedSplat {
+  /** Ready to draw: handed to the layer as a stretch's `decoded`. */
+  readonly splats: ExtSplats;
+  readonly positions: readonly Readonly<[number, number, number]>[];
+  /** 0 to 1. */
+  readonly opacities: readonly number[];
+}
+/** Rejects for a file that Spark cannot read. */
+export type DecodeSplat = (spz: ArrayBuffer) => Promise<DecodedSplat>;
 
 export interface SplatLayerOptions {
   /** The renderer that will draw the scene the group is in. */
@@ -112,6 +124,34 @@ const around = (a: SplatBounds, b: SplatBounds): SplatBounds => ({
   ],
 });
 
+/** Spark compiles its own module unasked and tells nobody when that is
+ *  refused: every load then waits for ever. This one rejects. */
+const compiles = (): Promise<unknown> => WebAssembly.compile(EMPTY_WASM);
+
+/** Spark's reader of SPZ files. Rejects where Spark cannot be had. */
+export async function splatDecoder(
+  loadSpark: () => Promise<
+    Pick<typeof SparkModule, "ExtSplats" | "SplatFileType">
+  > = () => import("@sparkjsdev/spark"),
+): Promise<DecodeSplat> {
+  await compiles();
+  const { ExtSplats, SplatFileType } = await loadSpark();
+  return async (spz) => {
+    const splats = new ExtSplats({
+      ...{ fileBytes: spz, fileType: SplatFileType.SPZ },
+    });
+    await splats.initialized;
+    const positions: [number, number, number][] = [];
+    const opacities: number[] = [];
+    for (let i = 0; i < splats.numSplats; i++) {
+      const { center, opacity } = splats.getSplat(i);
+      positions.push([center.x, center.y, center.z]);
+      opacities.push(opacity);
+    }
+    return { splats, positions, opacities };
+  };
+}
+
 export function createSplatLayer({
   renderer,
   onChange,
@@ -168,9 +208,7 @@ export function createSplatLayer({
   };
 
   const startSpark = async (): Promise<Spark> => {
-    // Spark compiles its own module unasked and tells nobody when that is
-    // refused: every load then waits for ever. This one rejects.
-    await WebAssembly.compile(EMPTY_WASM);
+    await compiles();
     const loaded = await loadSpark();
     if (!disposed) {
       spark = new loaded.SparkRenderer({
@@ -192,7 +230,7 @@ export function createSplatLayer({
 
   const load = async (
     entry: Entry,
-    bytes: ArrayBuffer,
+    { bytes, decoded }: Pick<StretchSplat, "bytes" | "decoded">,
   ): Promise<StretchLoad> => {
     if (entry.removed) return { kind: "removed" };
     let mesh: SplatMesh | null = null;
@@ -200,12 +238,15 @@ export function createSplatLayer({
       library ??= startSpark();
       const { SplatMesh, SplatFileType } = await library;
       if (!entry.removed) {
-        const options: SplatMeshOptions = {
-          fileBytes: bytes,
-          fileType: SplatFileType.PLY,
-          // Full 32-bit positions; see the sidecar.
-          extSplats: true,
-        };
+        const options: SplatMeshOptions =
+          decoded === undefined
+            ? {
+                fileBytes: bytes,
+                fileType: SplatFileType.PLY,
+                // Full 32-bit positions; see the sidecar.
+                extSplats: true,
+              }
+            : { extSplats: decoded };
         mesh = new SplatMesh(options);
         await mesh.initialized;
         // The mesh keeps its options, and with them the whole PLY.
@@ -246,7 +287,7 @@ export function createSplatLayer({
 
   return {
     group,
-    add: async (number, { bytes, bounds }) => {
+    add: async (number, stretch) => {
       if (disposed) return { kind: "removed" };
       if (entries.has(number)) {
         throw new RangeError(`Stretch ${String(number)} is there already`);
@@ -257,7 +298,7 @@ export function createSplatLayer({
       });
       const entry: Entry = {
         number,
-        bounds,
+        bounds: stretch.bounds,
         shown: true,
         opacity: 1,
         removed: false,
@@ -266,7 +307,7 @@ export function createSplatLayer({
         settleDrawn,
       };
       entries.set(number, entry);
-      const loading = queue.then(() => load(entry, bytes));
+      const loading = queue.then(() => load(entry, stretch));
       queue = loading;
       return loading;
     },
