@@ -152,6 +152,33 @@ describe("the markers", () => {
     expect(Math.abs(host!.x - 10)).toBeLessThan(5);
   });
 
+  it("marks a wall that is mapped as a building, on its top", () => {
+    // WHY: a long thin wall is drawn as a barrier, which follows its hill, and
+    // no longer as a building. The old town wall lost its marker with that.
+    const wall: OsmFeature = {
+      type: "way",
+      id: nextId++,
+      tags: {
+        barrier: "city_wall",
+        height: "10",
+        building: "yes",
+        amenity: "cafe",
+      },
+      geometry: [
+        [0, 0],
+        [200, 0],
+        [200, 2],
+        [0, 2],
+        [0, 0],
+      ].map(([x, y]) => frame.toLatLng({ x: x!, y: y! })),
+    };
+    const { geometry } = build([wall]);
+    expect(geometry.volumes).toBe(0);
+    expect(geometry.poi).toMatchObject([
+      { feature: key(wall), groundHeightM: GROUND_M + 10 },
+    ]);
+  });
+
   it("marks a place once when the map has it as a point and a building", () => {
     const outline = square(
       { building: "yes", height: "12", amenity: "cafe" },
@@ -242,6 +269,31 @@ describe("what an earlier cell draws", () => {
     const part = without(all, [house, lot]);
     expect(part.poi).toEqual(build(all).geometry.poi);
     expect(part).toMatchObject({ volumes: 0, plateCount: 0 });
+  });
+
+  it("still carries the markers in a wall that is mapped as a building", () => {
+    // WHY: a long wall crosses from one cell into the next. A cafe in it that
+    // only the later cell has stood on the ground inside the wall on screen.
+    const wall: OsmFeature = {
+      type: "way",
+      id: nextId++,
+      tags: { barrier: "city_wall", building: "yes", amenity: "cafe" },
+      geometry: [
+        [0, 0],
+        [200, 0],
+        [200, 2],
+        [0, 2],
+        [0, 0],
+      ].map(([x, y]) => frame.toLatLng({ x: x!, y: y! })),
+    };
+    const cafe = node({ amenity: "cafe" }, 100, 1);
+    const part = without([wall, cafe], [wall]);
+    expect(part.poi[0]!.hosts).toMatchObject([{ feature: key(wall) }]);
+    expect(part.poi).toEqual(build([wall, cafe]).geometry.poi);
+    expect(part.barriers).toBe(0);
+    // The wall's own marker comes with the wall, from the other cell.
+    expect(build([wall]).geometry.poi).toHaveLength(1);
+    expect(without([wall], [wall]).poi).toEqual([]);
   });
 
   it("gets no marker of its own, and its point marks the place for both", () => {

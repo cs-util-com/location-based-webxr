@@ -16,7 +16,7 @@ Layout - follow it exactly:
 - Eight full-body drawings of the SAME character in two rows of four. Each drawing sits in the middle of its own equal cell, with clear empty space between neighbours and between the two rows. Nothing touches or overlaps a neighbour, nothing is cut off.
 - Same face, proportions, clothes, colours, held items and size in all eight. The feet of each row stand on one invisible line.
 - Top row, seen from the front, from left to right:
-  1. IDLE - standing relaxed, facing the viewer, arms slightly away from the body, mouth closed, calm face.
+  1. IDLE - standing relaxed, facing the viewer, legs slightly apart, both arms held well out to the sides (about 40 degrees away from the body), mouth closed, calm face.
   2. TALKING A - exactly like drawing 1, only the mouth half open.
   3. TALKING B - exactly like drawing 1, only the mouth wide open, as if saying "ah".
   4. POINTING - same stance as drawing 1, one arm stretched out towards the viewer's RIGHT with an open hand; mouth closed.
@@ -26,6 +26,15 @@ Layout - follow it exactly:
   7. RAISED - seen from the front, the held item (or one arm, if nothing is held) raised above the head, the elbow bent, the item slanted so that it stays inside its cell.
   8. HURT - seen from the front, leaning back as if hit, a pained face, both feet on the ground.
 - No motion lines and no effects.
+
+Free arms, in drawings 1 to 5 - each arm is moved by itself later, so nothing may be stuck to it:
+- A clear gap of empty, transparent background separates each arm from the body, all the way from the armpit to the fingertips. The gap is at least as wide as a hand.
+- No hand, sleeve or held item touches or covers the body, the belt, a bag, a pouch, a sheath, a cloak or a leg, not even slightly. Bags and cloaks stay close to the body. Where one is in the way, lift the arm higher instead.
+- A held item stands free beside the body, on the outer side of the hand. A long one, such as a staff or a spear, touches neither the clothes nor a foot.
+- Hands are not folded, not on the hips and not in pockets, and no item is held with both hands.
+- Empty background shows between the legs, from the feet up to the thighs. A robe or coat ends above the ankles and does not lie on the ground.
+- A shield is held out to the side and covers neither the body nor the head.
+- Long hair, a beard, horns and shoulder armour touch no arm and no held item.
 
 Background and edges:
 - Isolated on a transparent background, a PNG with an alpha channel. Everything outside the character is fully transparent.
