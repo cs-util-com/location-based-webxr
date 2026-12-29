@@ -2355,21 +2355,24 @@ export class BuildingView {
   renderNear(
     built: CityDetails | undefined,
     shift: PartShift | undefined,
+    withRoads: boolean,
   ): void {
-    this.near.show(built, shift);
+    this.near.show(built, shift, withRoads);
     this.requestFrame();
   }
 
   /**
    * Draws the exact water and the jets of the city, moved by `shift` into the
    * frame of now; undefined draws none. Nothing with painted water alone.
+   * `withModels`: whether the fountains mapped as points are drawn.
    */
   renderWater(
     built: CityWater | undefined,
     shift: PartShift | undefined,
+    withModels: boolean,
   ): void {
     if (this.openWater === undefined) return;
-    this.openWater.show(built, shift);
+    this.openWater.show(built, shift, withModels);
     this.requestFrame();
   }
 

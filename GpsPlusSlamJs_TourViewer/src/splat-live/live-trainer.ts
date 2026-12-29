@@ -304,7 +304,11 @@ export function createLiveTrainer(
     };
     const meanDb = async (which: readonly number[]): Promise<number | null> => {
       let sum = 0;
-      for (const i of which) sum += await trainer.evalCamPsnr(i);
+      for (const i of which) {
+        // Scoring is work for the card too: at share 0 it waits.
+        if (stillness.share === 0) await stillness.still();
+        sum += await trainer.evalCamPsnr(i);
+      }
       return which.length === 0 ? null : sum / which.length;
     };
     let until = job.maxIters;

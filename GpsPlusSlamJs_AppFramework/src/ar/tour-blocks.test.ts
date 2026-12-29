@@ -506,6 +506,21 @@ describe('media references and sizes', () => {
     );
   });
 
+  // Why: the drawing cuts an item where this says, on every page. A value a
+  // reader lets through wrong hides an item whole, and one it loses leaves an
+  // item that was pushed into the ground lying on top of it.
+  it('keeps where the ground meets an item that stands in it, and refuses what is no height', () => {
+    for (const groundM of [0.2, -0.175, 500, -500]) {
+      expect(one('shortText', { groundM })).toMatchObject({ groundM });
+    }
+    expect(one('shortText', {})).not.toHaveProperty('groundM');
+    for (const groundM of [Number.NaN, 501, -501, '0.2', null]) {
+      expect(() => one('shortText', { groundM })).toThrow(
+        /"\S*groundM" must be/
+      );
+    }
+  });
+
   it('every block carries a local pose', () => {
     expect(() => one('longText', { pose: undefined })).toThrow(/pose/);
   });

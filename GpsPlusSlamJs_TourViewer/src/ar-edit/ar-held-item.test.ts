@@ -15,7 +15,13 @@ import {
 } from "three";
 import { describe, expect, it, vi } from "vitest";
 
-import { createHeldItem, shapeOf, type StandsAt } from "./ar-held-item.js";
+import { drawInherited } from "../placement/place-scale.js";
+import {
+  createHeldItem,
+  itemIn,
+  shapeOf,
+  type StandsAt,
+} from "./ar-held-item.js";
 
 const RAD = Math.PI / 180;
 /** The odometry's node, somewhere and turned, as an aligned visit has it. */
@@ -175,7 +181,29 @@ describe("how far an item reaches", () => {
   });
 
   it("is a guess from its size while nothing is drawn", () => {
-    expect(shapeOf(new Group(), 3)).toEqual({ halfWidthM: 1.5, heightM: 3 });
-    expect(shapeOf(null, 3)).toEqual({ halfWidthM: 1.5, heightM: 3 });
+    const guess = { halfWidthM: 1.5, heightM: 3, edgeM: 0, scale: 1 };
+    expect(shapeOf(new Group(), 3)).toEqual(guess);
+    expect(shapeOf(null, 3)).toEqual(guess);
+  });
+
+  // Why: the ground is where the drawing's lower edge meets it, and a shadow
+  // painted on the ground is no part of what stands there.
+  it("knows how far under its pose the drawing begins, without its shadow", () => {
+    const root = new Group();
+    root.position.set(3, 1, 2);
+    const item = new Group();
+    item.position.set(4, 2, 1);
+    item.userData["objectId"] = "it";
+    drawInherited(item, 2);
+    const shadow = new Mesh(new BoxGeometry(5, 0.001, 1), box.material);
+    shadow.position.y = -1.9;
+    item.add(new Mesh(new BoxGeometry(2, 3, 0.1), box.material), shadow);
+    root.add(item);
+    expect(itemIn(root)).toBe(item);
+    const { halfWidthM, heightM, edgeM, scale } = shapeOf(root, 9);
+    expect(halfWidthM).toBeCloseTo(5, 5);
+    expect(heightM).toBeCloseTo(6, 5);
+    expect(edgeM).toBeCloseTo(-3, 5);
+    expect(scale).toBe(2);
   });
 });

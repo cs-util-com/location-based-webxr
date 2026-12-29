@@ -102,6 +102,18 @@ describe("createSceneStage", () => {
     expect(inheritedScaleOf(root)).toBe(2);
   });
 
+  it("cuts one that stands in the ground, and no other", async () => {
+    const h = harness();
+    const cut = () => h.scene.getObjectByName("ground-cut");
+    await h.stage.showCharacter("gate", new Blob(["png"]), undefined, ANN);
+    expect(cut()).toBeUndefined();
+    await h.stage.showCharacter("gate", new Blob(["png"]), undefined, {
+      ...ANN,
+      groundM: 0.4,
+    });
+    expect(cut()).toMatchObject({ groundM: 0.4 });
+  });
+
   // Why: the AR world group can exist before its alignment binding does;
   // a figure must still stand (on the scene, at its spot) rather than vanish.
   it("stands on the scene when its anchor parent has no binding yet", async () => {

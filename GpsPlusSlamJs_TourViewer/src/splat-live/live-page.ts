@@ -177,18 +177,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       s.phase === "failed";
     els.copy.hidden = !done;
     els.results.hidden = !done;
-    if (status === "error")
-      setText(
-        els.side,
-        "AR could not start. Try again, or copy the log for details.",
-      );
     if (!done) return;
     els.log.hidden = true;
-    setText(
-      els.main,
-      s.failure ?? (s.ar.early ? "AR test ended early" : "AR test complete"),
-    );
-    setText(els.side, "");
     if (els.results.childElementCount === results.length) return;
     els.results.replaceChildren(
       ...results.map((r, i) => {

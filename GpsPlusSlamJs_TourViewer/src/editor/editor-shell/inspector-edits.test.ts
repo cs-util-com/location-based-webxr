@@ -467,6 +467,28 @@ describe("groundEdit", () => {
     ).toBeNull();
   });
 
+  // Why: pushed in until its pose stood at the ground's height, an item is
+  // not on the ground: left out here, it stays cut for every visitor.
+  it("puts an item that is in the ground on it, wherever its pose is", () => {
+    const stations = structuredClone(STATIONS) as unknown as {
+      children: object[];
+    }[];
+    Object.assign(stations[0]!.children[1]!, { groundM: 0.2 });
+    for (const [selected, which] of [
+      ["model-1", "ground"],
+      ["station:a", "ground-items"],
+    ] as const) {
+      expect(
+        groundEdit({
+          ...{ selected, which, groundAt: flat(520) },
+          stations: stations as unknown as TourStation[],
+        }),
+      ).toMatchObject({
+        items: expect.arrayContaining([{ id: "model-1", alt: 520 }]) as unknown,
+      });
+    }
+  });
+
   it("puts a station's anchor on the ground, its turn kept", () => {
     expect(ground("station:a", "ground", flat(518))).toEqual({
       kind: "scene",

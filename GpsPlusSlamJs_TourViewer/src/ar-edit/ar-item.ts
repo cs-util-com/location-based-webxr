@@ -41,6 +41,11 @@ export interface ArItem {
   readonly sizes: boolean;
   /** It has the height handle. */
   readonly lifts: boolean;
+  /** It can be pushed into the ground. */
+  readonly sinks: boolean;
+  /** How high over its foot the ground stands that it was pushed into, in its
+   *  own metres; null for one that was not. */
+  readonly groundM: number | null;
 }
 
 /**
@@ -68,16 +73,30 @@ export function arItemOf(input: DrawnItemInput): ArItem | null {
     turns: turnsWithPose(object),
     sizes,
     lifts: row.lifts,
+    sinks: row.lifts && row.onGround !== true,
+    groundM: object.groundM ?? null,
   };
 }
 
-/** The item's pose over a level ground at `groundY`, for the gestures. */
-export function overGround(item: ArItem, groundY: number): ArItemPose {
+/** The level ground at hand, and where the item's drawing begins. */
+export interface GroundAtHand {
+  readonly groundY: number;
+  /** How high over its foot the item's lower edge is: below 0 for one whose
+   *  pose is its middle. */
+  readonly edgeM: number;
+}
+
+/** The item's pose over the ground at hand, for the gestures: its height is
+ *  its lower edge's. */
+export function overGround(
+  item: ArItem,
+  { groundY, edgeM }: GroundAtHand,
+): ArItemPose {
   const { foot, headingDeg, sizeM } = item;
   return {
     x: foot.x,
     z: foot.z,
-    liftM: foot.y - groundY,
+    liftM: foot.y + edgeM - groundY,
     headingDeg,
     sizeM,
   };

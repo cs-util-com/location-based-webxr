@@ -12,7 +12,7 @@
  * bitstreams; GIF images): a strip must leave them byte-identical. It is
  * written apart from the strip on purpose, so the two do not share a bug.
  */
-import { crc32 } from "../characters/png-text.js";
+import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
 
 /** The text every metadata block of these files holds. */
 const SECRET = "SECRET-PLACE";

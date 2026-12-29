@@ -22,6 +22,8 @@ feature set; a pick is one box test per feature.
 
 - `treeless()`: the parks and cemeteries without trees (`treeless-areas.ts`), worked out
   on the first call and kept.
+- `treelessNear(key)`: those of them whose box touches the tile's grown box, each with the
+  fetch cells its box overlaps: a tree in any of them can still make it an area with trees.
 
 ## Invariants & assumptions
 

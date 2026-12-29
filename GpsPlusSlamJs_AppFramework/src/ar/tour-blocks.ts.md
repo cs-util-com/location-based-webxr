@@ -108,7 +108,10 @@ model | character`.
 - Every block: `id` (`[A-Za-z0-9_-]{1,64}`, unique among the tour's
   children; asset ids are a namespace of their own, so a block may share an
   asset's id), `kind`, `view`, `pose` (`parseTourLocalPose`), optional
-  `createdAtIso` (ISO-8601).
+  `createdAtIso` (ISO-8601), optional `groundM` (-500 to 500 m): how high over
+  its pose the ground meets an item that was pushed into it, and below which it
+  is hidden. Absent: nothing of it is hidden. It has no minor of its own: a
+  reader that does not know it draws the item whole.
 - `shortText`: `caption`, optional `description`.
 - `longText`: `title`, `body` (the text's source), and an optional
   `narration` `{ audio, timing?, voiceCredit?, synthetic,

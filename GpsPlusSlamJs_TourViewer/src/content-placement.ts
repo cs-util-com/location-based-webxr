@@ -69,6 +69,7 @@ import type { LatLong, Matrix4 } from "gps-plus-slam-app-framework/core";
 import { Euler, Group, Quaternion, type Object3D, type Texture } from "three";
 
 import { placeCapturedImagePlanes } from "./image-planes.js";
+import { cutAtGround, type UnderGround } from "./ground-cut.js";
 import { drawInherited } from "./placement/place-scale.js";
 import {
   mountWorldPart,
@@ -233,6 +234,12 @@ export interface TourObjectRendererDeps {
    * creator's rigid previews pass the world-group-local odometry pose.
    */
   poseOf?: (object: TourObject) => ObjectPoseNue;
+  /**
+   * What is seen of an item that was pushed into the ground (its `groundM`)
+   * where it is under it. Absent: all of it, as anywhere else (the desktop
+   * editor).
+   */
+  readonly underGround?: UnderGround;
   makeLabel(text: string): { object: Object3D; dispose(): void };
   loadPhotoTexture(entryName: string): Promise<Texture | null>;
   /**
@@ -298,6 +305,7 @@ export function renderTourObjects(
     objects.map((object) => ({
       drawn: drawnObject(object, deps.worldPart !== undefined),
       pose: poseOf?.(object) ?? objectPoseNue(object.geo, deps.zero),
+      groundM: object.groundM,
     })),
     deps,
   );
@@ -385,6 +393,7 @@ export async function renderStationBlocks(
         rotationNue: block.pose.rotation,
       },
       scale: scales?.get(block.id) ?? 1,
+      groundM: block.groundM,
     })),
     { ...deps, scene: frame },
   );
@@ -556,6 +565,24 @@ function drawnBlock(
   return drawn.as === "door" ? { id: block.id, as: "world", block } : drawn;
 }
 
+/** Cuts what `group` drew of the items that stand in the ground. */
+function cutInGround(
+  group: Object3D,
+  items: readonly {
+    readonly drawn: Drawn;
+    readonly groundM?: number | undefined;
+  }[],
+  under: UnderGround | undefined,
+): void {
+  if (under === undefined) return;
+  const grounds = new Map(items.map((i) => [i.drawn.id, i.groundM]));
+  for (const object of group.children) {
+    const id: unknown = object.userData["objectId"];
+    const groundM = typeof id === "string" ? grounds.get(id) : undefined;
+    if (groundM !== undefined) cutAtGround(object, groundM, under);
+  }
+}
+
 /** The one renderer: pins as labels, pictures as planes, reading stands
  *  by `makeLectern`, reading signs by `makeReadingSign` and any other
  *  block's part (a placed model's among them, `kinds/model/world.ts`) by
@@ -567,6 +594,8 @@ async function renderContent(
     readonly drawn: Drawn;
     readonly pose: ObjectPoseNue;
     readonly scale?: number;
+    /** Where the ground meets it, over its pose; absent: nowhere. */
+    readonly groundM?: number | undefined;
   }[],
   deps: Omit<TourObjectRendererDeps, "poseOf"> & {
     alive?: () => boolean;
@@ -739,6 +768,7 @@ async function renderContent(
     }
     throw error;
   }
+  cutInGround(group, objects, deps.underGround);
   deps.scene.add(group);
   const rendered: RenderedTourObjects = {
     // Live: a part `dropFailed` takes away leaves the count.

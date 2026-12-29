@@ -238,8 +238,8 @@ tones are fixed counts, so every look's palette indexes the same raster.
 - **A track mapped as its line is a band**, also where the line closes: only
   `area=yes` says that the ring is an outline, and filling the loop puts the
   lawn inside it under the track. Its width is `width`, else `lanes` times
-  1.22 m, else 6 m, and at least one texel. A `width` over 60 m is a slip of the
-  keyboard and is passed over.
+  1.22 m, else 6 m, and at least one texel. A `width` over 60 m is passed
+  over (`mapped-width.ts`).
 
 ## Dense towns
 

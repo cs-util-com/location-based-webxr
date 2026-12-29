@@ -682,7 +682,7 @@ export function createInspectorHost(deps: InspectorHostDeps): InspectorHost {
       case "height":
         return edits.groundItems === undefined
           ? notHere()
-          : edits.groundItems([{ id: edit.id, alt: edit.alt }]);
+          : edits.groundItems([{ id: edit.id, alt: edit.alt, byHand: true }]);
       case "viewpoint":
         return edits.pictureViewpoint === undefined
           ? notHere()

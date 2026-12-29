@@ -363,6 +363,19 @@ function onGround(m: number | null): boolean {
   return m !== null && Math.abs(m) <= ON_GROUND_M;
 }
 
+/** What "Put on the ground" says and whether it is off, for the thing drawn
+ *  as `model`: one pushed into the ground is not on it, wherever its pose is. */
+function groundWords(model: {
+  readonly groundOffM: number | null;
+  readonly inGround?: true;
+}): { readonly disabled: boolean; readonly note: string } {
+  const { groundOffM: m, inGround } = model;
+  const text = offText(m);
+  return inGround === true
+    ? { disabled: false, note: text === "" ? "in the ground" : text }
+    : { disabled: onGround(m), note: text };
+}
+
 /** How far off the ground, in words ("1.5 m up", "0.4 m down"). */
 function offText(m: number | null): string {
   if (m === null || onGround(m)) return "";
@@ -379,8 +392,8 @@ function groundInPlace(body: HTMLElement, model: InspectorModel): void {
     button.dataset["locked"] !== "true" &&
     "groundOffM" in model
   ) {
-    const m = model.groundOffM;
-    actionInPlace(button, onGround(m), offText(m));
+    const { disabled, note } = groundWords(model);
+    actionInPlace(button, disabled, note);
   }
   const items = body.querySelector<HTMLButtonElement>(
     '[data-act="ground-items"]',
@@ -1218,8 +1231,7 @@ function itemParts(
     actions([
       action("split", "split", "Move to a new station"),
       action("ground", "ground", "Put on the ground", {
-        disabled: onGround(model.groundOffM),
-        note: offText(model.groundOffM),
+        ...groundWords(model),
         busy: state.busy,
       }),
       itemDelete(model),

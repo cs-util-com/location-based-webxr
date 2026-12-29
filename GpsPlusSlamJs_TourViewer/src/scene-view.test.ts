@@ -519,6 +519,7 @@ describe("createSceneView", () => {
           image: "knight",
           caption: "Welcome, traveller.",
           voice: "voice",
+          groundM: 0.2,
         }),
       ]),
     );
@@ -532,7 +533,8 @@ describe("createSceneView", () => {
       "gate",
       expect.any(Blob),
       expect.any(Function),
-      expect.objectContaining({ view: "speak", name: "Sir Kay" }),
+      // Pushed into the ground, he is cut there as outside a story.
+      expect.objectContaining({ view: "speak", name: "Sir Kay", groundM: 0.2 }),
     );
     expect(h.audio.play).toHaveBeenCalledTimes(1);
     expect(h.dom.status.textContent).toBe("");

@@ -9,9 +9,10 @@ An item of the tour as the AR gestures see it: the pose it is drawn at in the nu
 - `arItemOf(input)` -> `ArItem | null`. `input` is a `DrawnItemInput` (`../visit-drawn-pose.ts`): the visit with its alignment and zero, the item, its AR placement and `drawnThrough`.
   - `foot`: where it stands (x east, y up, z south, in odometry), `headingDeg`: degrees clockwise from the odometry's north.
   - `sizeM`, `sizeBounds`: the value its dots change (a model's largest side, a picture's width, a ground text's reading distance).
-  - `turns`, `sizes`, `lifts`: whether it has the knob, the dots and the height handle.
+  - `turns`, `sizes`, `lifts`: whether it has the knob, the dots and the height handle. `sinks`: whether it can be pushed into the ground.
+  - `groundM`: how high over its foot the ground stands that it was pushed into; null for none.
   - null: the gestures have nothing to hold. A view the world does not show, a picture lined up from its viewpoint (a new pose of either shows nothing), or an item at its geo without an alignment or a zero.
-- `overGround(item, groundY)` -> `ArItemPose`: the same over a level ground.
+- `overGround(item, { groundY, edgeM })` -> `ArItemPose`: the same over a level ground. Its height is that of its lower edge, `edgeM` over its foot.
 
 ## Invariants and assumptions
 
@@ -27,7 +28,10 @@ An item of the tour as the AR gestures see it: the pose it is drawn at in the nu
 const drawn = setup.gestures.drawn(id);
 const item = drawn === null ? null : arItemOf(drawn);
 if (item !== null)
-  selected = { pose: overGround(item, groundY), sizeBounds: item.sizeBounds };
+  selected = {
+    pose: overGround(item, { groundY, edgeM: 0 }),
+    sizeBounds: item.sizeBounds,
+  };
 ```
 
 ## Tests

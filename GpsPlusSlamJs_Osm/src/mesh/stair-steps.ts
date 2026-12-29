@@ -16,7 +16,6 @@ import type { Rgb } from "./feature-colours.js";
 import {
   isInBox,
   shade,
-  WIDEST_DETAIL_M,
   type NearDetailBuilder,
   type Point3,
 } from "./near-details.js";
@@ -119,7 +118,6 @@ export function addStairSteps(
   for (const feature of features) {
     if (!isFlight(feature)) continue;
     const widthM = roadWidthM(feature.tags);
-    if (widthM > WIDEST_DETAIL_M) continue;
     const points = dedupe(feature.geometry.map((p) => frame.toEnu(p)));
     // INSIDE THE EDGE by a hair: a point on it can fall outside the ribbon.
     const half = widthM / 2 - 0.02;
@@ -185,7 +183,7 @@ function addFlight(
     const [bl, br] = climbs ? to : ([from[1], from[0]] as const);
     const left = Math.max(fl.h, bl.h) + TREAD_LIFT_M;
     const right = Math.max(fr.h, br.h) + TREAD_LIFT_M;
-    out.at(fl, STEPS_REACH_M);
+    out.at(fl, STEPS_REACH_M, true);
     const tread = [
       raised(fr, right),
       raised(br, right),
@@ -234,7 +232,7 @@ function addStripes(
     const [a, b] = [across(from), across(from + STRIPE_M)];
     if (a === undefined || b === undefined) continue;
     const up = (p: Point3): Point3 => raised(p, p.h + STRIPE_LIFT_M);
-    out.at(a[0], STRIPES_REACH_M);
+    out.at(a[0], STRIPES_REACH_M, true);
     out.face([up(a[1]), up(b[1]), up(b[0]), up(a[0])], dark);
   }
 }

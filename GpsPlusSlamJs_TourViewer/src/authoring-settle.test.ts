@@ -5475,13 +5475,13 @@ describe(
     // must say so and leave the item where it was, or the creator walks off
     // believing in a pose that nobody keeps.
     describe("a finger's edit of an item", () => {
-      const GROUND_Y = -0.4;
+      const GROUND = { groundY: -0.4, edgeM: 0 };
       type Authoring = Awaited<ReturnType<typeof withHostedTour>>;
       const entryOf = (a: Authoring, id: string) =>
         a.ctx.tourDocument.objects().find((o) => o.object.id === id)!;
       const note = (a: Authoring) => a.dom.objectList.lastModel?.note;
       const poseOf = (a: Authoring, id: string) =>
-        overGround(itemIn(a, id), GROUND_Y);
+        overGround(itemIn(a, id), GROUND);
 
       /** The page's own wiring of the edit commands. */
       const commandsOf = (a: Authoring, reports: string[]) =>
@@ -5512,7 +5512,7 @@ describe(
         const write = createArGestureWriter({ host: gestures, commands });
         return {
           reports,
-          write: (id: string, edit: ArEdit) => write(id, edit, GROUND_Y),
+          write: (id: string, edit: ArEdit) => write(id, edit, GROUND),
         };
       }
 
@@ -5596,6 +5596,48 @@ describe(
           expectHeldWhereDrawn(a, "Gate");
         },
       );
+
+      // Why: how deep an item stands is told by one number of its record. The
+      // ring, an Undo and the visit's end each write that record anew.
+      it("keeps how deep an item stands in the ground: moved to the ring, taken back, settled", async () => {
+        const a = await withPhoto({ placed: true });
+        const { write } = writerOf(a);
+        const depth = () => entryOf(a, "photo").object.groundM;
+        const lift = (liftM: number) => write("photo", { kind: "lift", liftM });
+        expect(lift(-0.3)).toBe("written");
+        expect(depth()).toBeCloseTo(0.3, 9);
+        a.setReticle([4, 1, 2]);
+        a.dom.objectList.listHandlers!.move("photo");
+        await flush();
+        expect(depth()).toBeCloseTo(0.3, 9);
+        // The ring lies on the ground, so its foot is that far under it.
+        expect(itemIn(a, "photo").foot.y).toBeCloseTo(1 - 0.3, 6);
+        // Drawn three times as large by its folder it is three times as deep.
+        const tour = a.ctx.tourDocument.manifest()!;
+        const manifest = vi
+          .spyOn(a.ctx.tourDocument, "manifest")
+          .mockReturnValue({
+            ...tour,
+            stations: tour.stations.map((s) => ({
+              ...s,
+              children: [
+                { id: "f", kind: "folder", scale: 3, children: s.children },
+              ],
+            })) as unknown as typeof tour.stations,
+          });
+        a.dom.objectList.listHandlers!.move("photo");
+        manifest.mockRestore();
+        await flush();
+        expect(itemIn(a, "photo").foot.y).toBeCloseTo(1 - 0.9, 6);
+        expect(depth()).toBeCloseTo(0.3, 9);
+        expect(lift(0)).toBe("written");
+        expect(depth()).toBeUndefined();
+        expect(a.ctx.tourDocument.undo().kind).toBe("undone");
+        expect(depth()).toBeCloseTo(0.3, 9);
+        a.endVisit();
+        await flush();
+        expect(depth()).toBeCloseTo(0.3, 9);
+      });
 
       // Why: from the turn on the item faces the room, as the creator set
       // it, but its place is still the stored one, which only a better

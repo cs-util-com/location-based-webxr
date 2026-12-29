@@ -28,6 +28,7 @@ import {
   STORY_STATION,
 } from "../test-support/inspector-tour.js";
 import { stationIdOf } from "../test-support/tour-of.js";
+import { tourDocumentActions } from "../tour-document.js";
 import type { TourDocumentDraft } from "../tour-document-draft.js";
 import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
 import {
@@ -132,6 +133,34 @@ const WRITES: Readonly<
     }),
 };
 const NAMES = Object.keys(WRITES) as (keyof ArEditCommands)[];
+
+// Why: a size typed on the sheet is given without a look at the ground: the
+// item could shrink until all of it is under it, unseen by every visitor. The
+// fingers see the ground, which must not move from where it is.
+it.each([
+  [undefined, 0.2],
+  [true, 0.4],
+] as const)(
+  "makes an item in the ground smaller (the ground stays: %s)",
+  (groundStays, groundM) => {
+    const { store, commands, object } = harness();
+    const item = object("free-picture");
+    store.dispatch(
+      tourDocumentActions.edited({
+        object: {
+          ...item,
+          widthM: 2,
+          groundM: 0.4,
+        } as unknown as TourObject,
+        what: "sink",
+      }),
+    );
+    const ref = { kind: "block", id: "free-picture" } as const;
+    const stays = groundStays === undefined ? {} : { groundStays };
+    commands.scene({ kind: "extent", ref, value: 1, ...stays });
+    expect(object("free-picture")).toMatchObject({ widthM: 1, groundM });
+  },
+);
 
 describe("a written edit", () => {
   // Why: one undo must take back the whole edit, a replay applies each

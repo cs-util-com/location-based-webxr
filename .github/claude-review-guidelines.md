@@ -34,6 +34,17 @@ wait rule.
   scenario switch, recording stop) with no in-progress state and no final
   confirmation or error surface.
 
+## Only report what use can reach
+
+This limits runtime faults, not violations of `AGENTS.md`. Name who does what to get to
+the fault: the steps of a person using the product, a developer calling a published
+package entry as documented, or input that a real device, file, link or service delivers.
+Say how often you expect it.
+A state for which you cannot name such steps is not a finding; leave it out, and do not
+suggest a guard, branch or test for it. A fault that loses a user's data, crashes the
+page or opens a security hole is reported when any real sequence leads there, however
+long. Report code that only serves a state nobody reaches: its fix is deletion.
+
 ## Do NOT comment on these
 
 All of the following are already enforced by the root `pnpm test` cascade and CI.

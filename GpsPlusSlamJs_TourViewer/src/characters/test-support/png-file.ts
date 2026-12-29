@@ -1,6 +1,6 @@
 /** Test-only: PNG files made of their chunks, without a picture. */
 
-import { crc32 } from "../png-text.js";
+import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
 
 /** One chunk with its checksum. */
 export function chunk(type: string, data: Uint8Array): Uint8Array {

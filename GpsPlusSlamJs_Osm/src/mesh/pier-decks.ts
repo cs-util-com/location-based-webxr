@@ -9,14 +9,13 @@
 import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { featureKey } from "../model/osm-feature.js";
 import { isBelowSurface } from "../model/below-surface.js";
-import { parseLengthMetres } from "./building-heights.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import type { Rgb } from "./feature-colours.js";
 import { enuPolygons, polygonAreaM2, type EnuBox } from "./ground-tint.js";
+import { mappedWidthM } from "./mapped-width.js";
 import {
   isInBox,
   shade,
-  WIDEST_DETAIL_M,
   type NearDetailBuilder,
   type Point3,
 } from "./near-details.js";
@@ -97,15 +96,13 @@ const deckOverM = (tags: OsmTags): number =>
 
 /** How wide a pier mapped as a line is, metres. */
 const lineWidthM = (tags: OsmTags): number =>
-  parseLengthMetres(tags["width"]) || LINE_WIDTH_M;
+  mappedWidthM(tags, "jetty") ?? LINE_WIDTH_M;
 
 /** What a pier is drawn from: its areas that are no quay, or else its line. */
 function shapeOf(feature: OsmFeature, frame: EnuFrame) {
   const polygons = enuPolygons(feature, frame).filter(isDeckSized);
   const line =
-    polygons.length === 0 &&
-    feature.type === "way" &&
-    lineWidthM(feature.tags) <= WIDEST_DETAIL_M
+    polygons.length === 0 && feature.type === "way"
       ? openLine(feature.geometry.map((p) => frame.toEnu(p)))
       : undefined;
   return {

@@ -124,34 +124,51 @@ function* meshBelow(input: {
   return found;
 }
 
+/** The ground under an item. */
+export interface Ground {
+  readonly y: number;
+  /** No mesh showed it, now or before: it is the item's own lower edge or a
+   *  plane well under the eye. */
+  readonly guessed: boolean;
+}
+
 /** What the ground is looked for with. */
 interface GroundQuestion {
   /** Null without a mesh. */
   readonly surfaceAt: SurfaceAt | null;
-  readonly last: number | null;
+  readonly last: Ground | null;
   readonly maxLiftM: number;
+  /** How high over its foot the item's lower edge is (`GroundAtHand`);
+   *  absent: at it. */
+  readonly edgeM?: number;
   readonly params?: GroundParams;
+}
+
+/** What `search` finds when it is asked to its end at once. */
+function atOnce<T>(search: Generator<undefined, T>): T {
+  for (;;) {
+    const { done, value } = search.next();
+    if (done === true) return value;
+  }
 }
 
 /**
  * The height of the ground for an item that stands at `foot`: the mesh's
  * under it; without one there `last`, the ground this item had before; else
- * its foot, or a plane `leastUnderEyeM` under the eye where the foot is higher.
- * The foot itself where the ground found so is over it, or farther below it
- * than `maxLiftM`.
+ * its lower edge, or a plane `leastUnderEyeM` under the eye where that edge
+ * is higher. The edge itself where the ground found so is over it, or farther
+ * below it than `maxLiftM`.
  */
 export function groundBelow(
   input: GroundQuestion & { readonly view: ArView; readonly foot: WorldPoint },
-): number {
-  const search = searchGround({
-    ...input,
-    view: () => input.view,
-    foot: () => input.foot,
-  });
-  for (;;) {
-    const { done, value } = search.next();
-    if (done === true) return value;
-  }
+): Ground {
+  return atOnce(
+    searchGround({
+      ...input,
+      view: () => input.view,
+      foot: () => input.foot,
+    }),
+  );
 }
 
 /**
@@ -165,14 +182,47 @@ export function* searchGround(
     readonly view: () => ArView;
     readonly foot: () => WorldPoint;
   },
-): Generator<undefined, number> {
+): Generator<undefined, Ground> {
   const { view, surfaceAt, last, maxLiftM, params = AR_GROUND } = input;
   const from = input.foot();
+  const { edgeM = 0 } = input;
+  // `maxLiftM` counts from the lower edge.
+  const deep = { maxLiftM: maxLiftM - edgeM };
   const mesh =
     surfaceAt === null
       ? null
-      : yield* meshBelow({ view, foot: from, surfaceAt, maxLiftM, params });
-  const foot = input.foot();
-  const y = mesh ?? last ?? view().eye.y - params.leastUnderEyeM;
-  return y <= foot.y && foot.y - y <= maxLiftM ? y : foot.y;
+      : yield* meshBelow({ view, foot: from, surfaceAt, ...deep, params });
+  const edge = input.foot().y + edgeM;
+  const y = mesh ?? last?.y ?? view().eye.y - params.leastUnderEyeM;
+  const guessed = mesh === null && (last?.guessed ?? true);
+  // Out of reach: the item is in the air, whatever was seen far below.
+  if (edge - y > maxLiftM) return { y: edge, guessed: true };
+  return { y: Math.min(y, edge), guessed };
+}
+
+/** Steps up from a point under the ground until one is over it (m). */
+const RISES_M = [0, 0.3, 0.8, 1.6];
+
+/**
+ * The ground at `spot`, for an item that stood in it elsewhere at the height
+ * `spot.y`: up a slope or a kerb it is over that, down one below. Null where
+ * the mesh does not show it.
+ */
+export function groundAround(input: {
+  readonly view: ArView;
+  readonly spot: WorldPoint;
+  readonly surfaceAt: SurfaceAt;
+  readonly maxLiftM: number;
+}): number | null {
+  const { view, spot, surfaceAt, maxLiftM } = input;
+  const params = AR_GROUND;
+  for (const riseM of RISES_M) {
+    const foot = { ...spot, y: spot.y + riseM };
+    if (probeAt(view, foot, surfaceAt, params).is === "under") continue;
+    const ask = { view: () => view, foot, surfaceAt, maxLiftM, params };
+    const found = atOnce(meshBelow(ask));
+    // A point off the screen counts as over the ground, and finds none.
+    if (found !== null) return found;
+  }
+  return null;
 }
