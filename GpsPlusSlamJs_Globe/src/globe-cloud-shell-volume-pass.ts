@@ -308,8 +308,7 @@ void shellColumn( vec3 p, float footprint, out float raw, out float height, out 
     threshold = cover > 0.0 ? shellThreshold( cover ) : 2.0;
   }
   noise = shellNoise( chart, footprint );
-  float edge = globeCloudFarEdge( footprint / ( ATM_LIVE_CELL[0] * uCells.x ), shellLowSun );
-  raw = ( SHELL_T0 + SHELL_HEIGHT_SCALE * uNoiseShare * edge * ( noise - threshold ) ) * uThickness;
+  raw = ( SHELL_T0 + SHELL_HEIGHT_SCALE * uNoiseShare * ( noise - threshold ) ) * uThickness;
 }
 
 // The same at t along a ray, the footprint the pixel's there or the ground a

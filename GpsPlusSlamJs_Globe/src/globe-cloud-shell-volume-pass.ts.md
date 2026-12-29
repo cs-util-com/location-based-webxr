@@ -231,7 +231,6 @@ With `soft: false` the high layer is a march of flat, translucent columns: its o
 - The sky's light on a cloud holds the floor the land has
   (`globe-cloud-fill.ts`; `groundAmbient` is the app's own light on the land),
   and the sun lights the deck a little longer than the ground.
-- Far clouds are read by the pixel's size on the deck and with softer edges
-  (`globe-cloud-far.ts`).
+- Far clouds are read by the pixel's size on the deck (`globe-cloud-far.ts`).
 - Both by the sun over each ray's clouds: none from 20 degrees up, none in the
   look before (`soft` false). They cost arithmetic only, no texture read.

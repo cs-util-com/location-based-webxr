@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   CLOUD_FAR,
-  cloudFarEdge,
   cloudGrazing,
   cloudLimbSlope,
   GLOBE_CLOUD_FAR_GLSL,
@@ -26,15 +25,6 @@ describe("the clouds far away at a low sun", () => {
     expect(cloudGrazing(0, 1)).toBe(cloudGrazing(CLOUD_FAR.leastSlope, 1));
   });
 
-  // Why this test matters: from high up an edge ended within one pixel and the
-  // clouds looked cut out. Near by the clouds keep their shape.
-  it("softens an edge as the pixels grow against the clouds", () => {
-    expect(cloudFarEdge(0, 1)).toBe(1);
-    expect(cloudFarEdge(0.001, 1)).toBeGreaterThan(0.98);
-    expect(cloudFarEdge(0.25, 1)).toBeCloseTo(0.25);
-    expect(cloudFarEdge(0.5, 1)).toBeLessThan(cloudFarEdge(0.25, 1));
-  });
-
   // Why this test matters: seen from 7.5 km up, the flattest ray that still
   // meets the ground crosses the deck (3 km) at a slope of 0.031. The day's
   // fade ends below that, so the last rows stood whole and lit on the horizon.
@@ -49,7 +39,6 @@ describe("the clouds far away at a low sun", () => {
   it("changes nothing by day", () => {
     for (const x of [0, 0.02, 0.3, 1]) {
       expect(cloudGrazing(x, 0)).toBe(1);
-      expect(cloudFarEdge(x, 0)).toBe(1);
     }
   });
 
@@ -57,10 +46,7 @@ describe("the clouds far away at a low sun", () => {
     for (const bad of [-0.1, 1.1, Number.NaN]) {
       expect(() => cloudGrazing(bad, 1)).toThrow(RangeError);
       expect(() => cloudGrazing(0.5, bad)).toThrow(RangeError);
-      expect(() => cloudFarEdge(0.5, bad)).toThrow(RangeError);
     }
-    expect(() => cloudFarEdge(-1, 1)).toThrow(RangeError);
     expect(GLOBE_CLOUD_FAR_GLSL).toContain("max( slope, 0.0200000000 )");
-    expect(GLOBE_CLOUD_FAR_GLSL).toContain("12.0000000 * share * pixelShare");
   });
 });
