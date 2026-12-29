@@ -259,49 +259,46 @@ describe("a rest of a led take that is made longer", () => {
     return { take, untilS: fromS + lengthS };
   };
 
-  it("holds it at the nearest moment on the ground, never within a flight", async () => {
-    for (const heights of HEIGHTS) {
-      for (const frames of FRAMES) {
-        const recording = ledRecording(frames, heights);
-        const media = await mediaOf(recording);
-        for (const [a, b] of flightsOf(recording)) {
-          const mid = (a + b) / 2;
-          for (const [before, after] of [
-            [0.9, 0.9],
-            [0.6, 1.2],
-            // Hardly any ground, or none, in the rest itself.
-            [mid - a + 0.05, b - mid + 0.05],
-            [0.1, 0.1],
-          ] as const) {
-            const [fromS, toS] = [mid - before, mid + after];
-            for (const times of [5, 12]) {
-              const { take, untilS } = rested(media, fromS, toS, times);
-              const path = pathOf([take]);
-              const at = (s: number) => path.at(s)!.placed;
-              // Most of the time it stands: the longest stretch without a way.
-              const held: PlacedFigure[] = [];
-              for (let s = fromS; s < untilS; s += 0.02) {
-                const [now, next] = [at(s), at(s + 0.02)];
-                const isStill = Math.abs(next.feet[1] - now.feet[1]) < 1e-7;
-                if (isStill) held.push(now);
-              }
-              expect(held.length * 0.02).toBeGreaterThan(
-                (untilS - fromS) * 0.1,
-              );
-              for (const one of held) {
-                expect(heightOf(one)).toBeLessThan(2e-3);
-              }
-              expectNoJump(at, fromS - 0.1, untilS + 0.1, `rest at ${fromS}`);
-              // Nothing outside of the rest is changed.
-              expect(distance(at(untilS), media.placedAt(toS)!)).toBeLessThan(
-                1e-6,
-              );
+  it.each(CASES)(
+    "holds it at the nearest moment on the ground, never within a flight, for %o at %s frames",
+    async (heights, frames) => {
+      const recording = ledRecording(frames, heights);
+      const media = await mediaOf(recording);
+      for (const [a, b] of flightsOf(recording)) {
+        const mid = (a + b) / 2;
+        for (const [before, after] of [
+          [0.9, 0.9],
+          [0.6, 1.2],
+          // Hardly any ground, or none, in the rest itself.
+          [mid - a + 0.05, b - mid + 0.05],
+          [0.1, 0.1],
+        ] as const) {
+          const [fromS, toS] = [mid - before, mid + after];
+          for (const times of [5, 12]) {
+            const { take, untilS } = rested(media, fromS, toS, times);
+            const path = pathOf([take]);
+            const at = (s: number) => path.at(s)!.placed;
+            // Most of the time it stands: the longest stretch without a way.
+            const held: PlacedFigure[] = [];
+            for (let s = fromS; s < untilS; s += 0.02) {
+              const [now, next] = [at(s), at(s + 0.02)];
+              const isStill = Math.abs(next.feet[1] - now.feet[1]) < 1e-7;
+              if (isStill) held.push(now);
             }
+            expect(held.length * 0.02).toBeGreaterThan((untilS - fromS) * 0.1);
+            for (const one of held) {
+              expect(heightOf(one)).toBeLessThan(2e-3);
+            }
+            expectNoJump(at, fromS - 0.1, untilS + 0.1, `rest at ${fromS}`);
+            // Nothing outside of the rest is changed.
+            expect(distance(at(untilS), media.placedAt(toS)!)).toBeLessThan(
+              1e-6,
+            );
           }
         }
       }
-    }
-  });
+    },
+  );
 
   it("holds the moment before a jump when that is nearer", async () => {
     const recording = ledRecording();

@@ -89,7 +89,7 @@ interface PlayerOptions {
   readonly readMovement: (takeId: string) => Promise<StoredMovement | null>;
   readonly log: Pick<TheaterLog, "add">;
   /** `recordedS` is how long its recording is, once that is known;
-   *  `isWayShort`: some of the way on which its figure was led is missing. */
+   *  `isWayShort`, only of a take that was led: some of the way on which its figure was led is missing. */
   readonly onStatus: (
     takeId: string,
     status: TakeStatus,
@@ -260,7 +260,9 @@ export function createScenePlayer({
       if (status !== "reading") letGo(takeId);
       const media = shelf.get(takeId);
       if (media === null) onStatus(takeId, status);
-      else onStatus(takeId, status, media.recordedS, media.isWayShort);
+      else if (media.isWayShort === undefined) {
+        onStatus(takeId, status, media.recordedS);
+      } else onStatus(takeId, status, media.recordedS, media.isWayShort);
     },
   });
   /** The movement of takes whose voice is not read yet: for the ghosts, and

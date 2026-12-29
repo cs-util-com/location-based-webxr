@@ -55,8 +55,8 @@ export interface Recording extends Voice {
   /** The phone knew its place in it. */
   readonly isPlaced: boolean;
   /** Some of the way on which its figure was led is missing: from there on
-   *  the figure is carried. */
-  readonly isWayShort: boolean;
+   *  the figure is carried. Not there for a take that was not led. */
+  readonly isWayShort?: boolean;
   /** As a figure of this size plays it. What was asked for last is kept: the
    *  same object for the same size. */
   readonly playedBy: (size: FigureSize) => RecordedTake;
@@ -169,7 +169,7 @@ export async function loadTake(
     ...spoken,
     speeches: buffer === null ? null : speechBlocks(measured, recordedS),
     isPlaced: first !== null,
-    isWayShort: led?.isShort === true,
+    ...(led && { isWayShort: led.isShort }),
     playedBy: lastOf(isSameSize, playedBy),
   };
 }

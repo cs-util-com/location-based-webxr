@@ -9,7 +9,7 @@ Makes of a stored take what is played: the decoded voice, and for a figure of a 
 - `loadTake(stored, decode) -> Promise<Recording>` - never rejects: a voice that cannot be decoded gives `buffer: null` and leaves the figure.
   - `gain` - so that all voices are equally loud.
   - `isPlaced` - whether the phone ever knew its place.
-  - `isWayShort` - some of the way is missing on which its figure was led: from there on it is carried.
+  - `isWayShort` - some of the way is missing on which its figure was led: from there on it is carried. Only for a take that was led.
   - `recordedS` - how long the recording is; the scene may hold less of it.
   - `loudnessAt(t)` - how loud the recorded voice is, 0 to 1 (`voice-loudness.ts`); `null` where it cannot be decoded.
   - `speeches` - what is said in it (`speech-blocks.ts`); empty where nobody speaks, `null` where it cannot be decoded.
