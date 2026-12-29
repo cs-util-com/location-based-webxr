@@ -50,6 +50,7 @@ import {
   type GroundTint,
   type GroundTintLook,
 } from "./ground-tint.js";
+import { buildPavements, pavementLiftM } from "./pavements.js";
 import { buildPedestrianAreas } from "./pedestrian-areas.js";
 import {
   buildRailTracks,
@@ -195,6 +196,16 @@ export interface CityOptions {
    */
   readonly builtUpGround?: boolean;
   /**
+   * With `groundTint`: paint the ground between the closed blocks of a city as
+   * `town` (`BuildGroundTintOptions.denseTown`). Default false.
+   */
+  readonly denseTown?: boolean;
+  /**
+   * With `groundTint`: mark the water's shore for a page that draws the exact
+   * water over the paint (`BuildGroundTintOptions.shore`). Default false.
+   */
+  readonly shore?: boolean;
+  /**
    * Invent a roof, or a flat lid at an invented height, for every building
    * the map says nothing about (`buildBuildings`, `invented-roofs.ts`).
    * Default true (on); false draws every building from its tags alone, as
@@ -227,7 +238,15 @@ export interface CityOptions {
 export type CityRoadOptions = Pick<
   BuildRoadsOptions,
   "mitreLimit" | "rankStepM"
-> & { readonly markings?: boolean; readonly tracks?: boolean };
+> & {
+  readonly markings?: boolean;
+  readonly tracks?: boolean;
+  /**
+   * Also a paved band along the streets of a town (`buildPavements`), in the
+   * scheme's `sidewalk` colour, under every road. Default false.
+   */
+  readonly pavements?: boolean;
+};
 
 /** What `buildCity` returns. */
 export interface City {
@@ -473,6 +492,7 @@ export function buildCity(
           window: options.window,
           markings: roadPartOn(options.roads, "markings"),
           tracks: roadPartOn(options.roads, "tracks"),
+          pavements: pavementsOn(options.roads),
           streets: options.streets ?? [],
         });
   const furniture = cityFurniture(all, ground, options, inside).filter(
@@ -612,7 +632,7 @@ function cityLooks(
 /** The options of the paint itself, beside its colours. */
 type GroundPaintOptions = Pick<
   CityOptions,
-  "window" | "parcels" | "builtUpGround"
+  "window" | "parcels" | "builtUpGround" | "denseTown" | "shore"
 >;
 
 /** The land use painted over the window in the colours of the scheme. */
@@ -630,6 +650,10 @@ function groundTintOf(
     ...(options.builtUpGround === undefined
       ? {}
       : { builtUpGround: options.builtUpGround }),
+    ...(options.denseTown === undefined
+      ? {}
+      : { denseTown: options.denseTown }),
+    ...(options.shore === undefined ? {} : { shore: options.shore }),
     ...tintLook(colours),
     ...(looks === undefined ? {} : { looks: looks.map(tintLook) }),
   });
@@ -770,6 +794,10 @@ function roadPartOn(
   return !(typeof roads === "object" && roads?.[part] === false);
 }
 
+/** Whether the road options ask for the pavements, which are off by default. */
+const pavementsOn = (roads: CityOptions["roads"]): boolean =>
+  typeof roads === "object" && roads?.pavements === true;
+
 /** The ground of the tracks that are on no bridge, to be asked under one. */
 const tracksOnLand = (
   tracks: readonly RailTrackPart[],
@@ -820,6 +848,7 @@ function cityRoads(
     readonly window: Bbox;
     readonly markings: boolean;
     readonly tracks: boolean;
+    readonly pavements: boolean;
     readonly streets: readonly OsmFeature[];
   },
 ): CityRoads {
@@ -924,6 +953,16 @@ function cityRoads(
       )
     : [];
   const tracks = kept(allTracks);
+  const pavements = context.pavements
+    ? kept(
+        buildPavements(all, {
+          ...ground,
+          window: context.window,
+          isCarried: (f) => ground.heightFor?.(f) !== undefined,
+          liftM: pavementLiftM(rankStepM),
+        }),
+      )
+    : [];
   // One colour per item and look; look 0 is `colours`.
   const painted = [
     ...[...ribbons, ...areas].map((item) => {
@@ -945,6 +984,10 @@ function cityRoads(
       },
       { mesh: dark, colourIn: () => TUNNEL_DARK_RGB },
     ]),
+    ...pavements.map(({ mesh }) => ({
+      mesh,
+      colourIn: (scheme: CityColourScheme) => scheme.sidewalk,
+    })),
     ...zebras.map((zebra) => ({
       mesh: zebra.mesh,
       colourIn: (scheme: CityColourScheme) => scheme.markings,

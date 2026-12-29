@@ -283,3 +283,27 @@ describe("landUseTint", () => {
     expect(material.customProgramCacheKey()).not.toContain("ground-tint");
   });
 });
+
+describe("the shore under the exact water", () => {
+  const shored = (): GroundTint => ({ ...tintOf(), hasShore: true });
+  const shoreOf = (material: THREE.Material): number[] => {
+    const { value } = compiled(material).uniforms["groundShore"]!;
+    return (value as THREE.Vector2).toArray();
+  };
+
+  // WHY: the paint is replaced while the user walks. A new one that forgot the
+  // range would show its blurred edge beside the exact water again.
+  it("is kept for every later paint, and given back", () => {
+    const material = groundMaterial();
+    const landUse = landUseTint(material);
+    const near = { fromM: 500, toM: 800 };
+    landUse.setShore(near);
+    landUse.setTint(shored());
+    expect(shoreOf(material)).toEqual([500, 800]);
+    landUse.setTint(shored());
+    expect(shoreOf(material)).toEqual([500, 800]);
+    landUse.setShore(undefined);
+    const [from, to] = shoreOf(material);
+    expect(from).toBeGreaterThan(to!);
+  });
+});

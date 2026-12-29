@@ -59,6 +59,13 @@ control.setAppearance("ramp"); // hidden
 - `land-use-tint.property.test.ts` - any sequence of the four inputs keeps
   both invariants above.
 
+## The shore: `setShore()`
+
+`setShore({ fromM, toM } | undefined)` - where the water's shore is drawn as
+land, because the exact water lies over it (`open-water.ts`). Kept and handed to
+every later tint; a tint without a shore ignores it. Tested by "is kept for every
+later paint, and given back".
+
 ## The time-of-day blend: `setLookWeights()`
 
 `setLookWeights(weights | undefined)` hands the weights to a tint baked in

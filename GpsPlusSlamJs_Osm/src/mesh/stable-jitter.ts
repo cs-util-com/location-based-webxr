@@ -64,7 +64,12 @@ export function unit(key: string, salt: string): number {
  * roof ladder's test footprints were found against them.
  */
 export function mixedUnit(key: string, salt: string): number {
-  let h = stableHash(`${key}#${salt}`);
+  return mixedBits(stableHash(`${key}#${salt}`));
+}
+
+/** A value in `[0, 1)` in which every bit of a 32-bit number has a part. */
+export function mixedBits(bits: number): number {
+  let h = bits;
   h ^= h >>> 16;
   h = Math.imul(h, 0x85ebca6b) >>> 0;
   h ^= h >>> 13;

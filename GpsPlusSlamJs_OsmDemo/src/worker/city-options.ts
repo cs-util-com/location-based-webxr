@@ -9,6 +9,7 @@
 
 import type { CityOptions } from "osm-h3";
 
+import { NO_CITY_DETAIL, type CityDetail } from "../city-detail.js";
 import { lookBuildOf, type LookChoice } from "../look-choice.js";
 
 /** The looks made of warm town colours: patchwork fields, green neutral. */
@@ -26,6 +27,10 @@ export interface DemoCityChoices {
   readonly inventedRoofs: boolean;
   /** Whether to paint zebras and draw the mapped pedestrian areas. */
   readonly markings: boolean;
+  /** Whether the page draws the exact water over the paint near the camera. */
+  readonly water?: boolean;
+  /** The ground of towns and what is drawn near the camera; absent is none. */
+  readonly detail?: CityDetail;
   /**
    * How far mapped colours are pulled into the look, 0 to 1, in place of the
    * scheme's own value. A scheme that softens none ignores it.
@@ -48,6 +53,7 @@ function coloursFor({
 /** The `buildCity` options of a full pass with these choices. */
 export function demoCityOptions(choices: DemoCityChoices): CityOptions {
   const { window, scheme, groundTint, inventedRoofs, markings } = choices;
+  const { cityGround } = choices.detail ?? NO_CITY_DETAIL;
   return {
     window,
     // LAMPS AND BOLLARDS ONLY: the POI
@@ -56,7 +62,13 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     furniture: ["lamp", "bollard"],
     // ZEBRAS AND PEDESTRIAN AREAS ride in the road chunks: the layer
     // list's switch is a build choice, like the roofs.
-    roads: { markings },
+    // PAVEMENTS too, but never in AR, where the real one is in the picture.
+    roads: {
+      markings,
+      ...(cityGround === "pavement" || cityGround === "both"
+        ? { pavements: true }
+        : {}),
+    },
     // THE LAND-USE TINT: rasterised over the same window, so it ends where
     // the city's data ends. Built on every desktop full pass whatever the
     // layer switch says: the switch is a uniform on the page, and a rebuild
@@ -73,6 +85,12 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     // schemes only: their neutral is a meadow green, so a city block with no
     // land use mapped would stand on a lawn. Every other scheme's is a grey.
     builtUpGround: scheme === "painted" || WARM_TOWNS.includes(scheme),
+    // PAVED GROUND IN DENSE TOWNS, whatever district the map names there.
+    ...(cityGround === "town" || cityGround === "both"
+      ? { denseTown: true }
+      : {}),
+    // THE PAINT GIVES THE SHORE UP to the exact water where that is drawn.
+    ...(choices.water === true ? { shore: true } : {}),
     // THE SCHEME'S COLOURS, passed even for the default: the library's
     // identity test holds that the explicit default builds byte-identical
     // buffers to none at all.

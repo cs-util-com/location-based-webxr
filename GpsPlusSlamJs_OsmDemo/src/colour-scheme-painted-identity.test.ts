@@ -61,7 +61,7 @@ describe("the painted scheme's buffers", () => {
     expect(tagSoftening).toBe(0);
     expect(honourBarrierTags).toBe(true);
     expect(digest(JSON.stringify(canonical({ ...painted, city })))).toBe(
-      "37a3ff65d87203f0",
+      "d072120e4da62cb9",
     );
   });
 
@@ -74,7 +74,7 @@ describe("the painted scheme's buffers", () => {
       looks: [painted.city],
     });
     const bytes = new Uint8Array(new Uint32Array(tint.palette).buffer);
-    expect(digest(bytes)).toBe("a855019fd907c52f");
+    expect(digest(bytes)).toBe("479d05e9d69580c5");
     expect(tint.lookPalettes?.[0]).toEqual(tint.palette);
   });
 });

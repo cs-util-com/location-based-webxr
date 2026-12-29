@@ -17,15 +17,22 @@
  * @see forest-feature-index.ts.md
  */
 
-import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import type {
+  LatLng,
+  OsmFeature,
+  OsmFeatureKey,
+} from "../model/osm-feature.js";
 import { bboxesIntersect, type Bbox } from "../spatial/clip.js";
 import { forestTileReachBounds } from "./forest-tiles.js";
+import { treelessAreas, type TreelessArea } from "./treeless-areas.js";
 
 export interface ForestFeatureIndex {
   /** Features held (those with at least one finite position). */
   readonly size: number;
   /** The features whose box touches tile `key`'s grown box, in input order. */
   near(key: string): OsmFeature[];
+  /** The parks and cemeteries without trees; worked out when first asked. */
+  treeless(): ReadonlyMap<OsmFeatureKey, TreelessArea>;
 }
 
 /** An index over `features`; it keeps them, so build a new one when they change. */
@@ -37,8 +44,11 @@ export function createForestFeatureIndex(
     const box = featureBox(feature);
     if (box !== undefined) held.push({ feature, box });
   }
+  let treeless: ReadonlyMap<OsmFeatureKey, TreelessArea> | undefined;
   return {
     size: held.length,
+    treeless: () =>
+      (treeless ??= treelessAreas(held.map(({ feature }) => feature))),
     near(key) {
       const reach = forestTileReachBounds(key);
       const out: OsmFeature[] = [];

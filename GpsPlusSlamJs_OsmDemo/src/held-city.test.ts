@@ -413,3 +413,61 @@ describe("placedCity", () => {
     expect(fallbackBuildingsOf(two)).toBe(3);
   });
 });
+
+describe("the exact water", () => {
+  const water = (key: string) => ({ key, frameOrigin: { lat: 50, lng: 7 } });
+  const reply = { cells: [], owed: 0 };
+
+  // WHY: a reply without water says "as before". Dropped then, the river goes
+  // back to pixels with every cell; not named in the next request, it is built
+  // and sent again with every cell.
+  it("stays until another comes, and is named in the next request", () => {
+    const drawn = applyCityUpdate(EMPTY_CITY, {
+      ...reply,
+      openWater: water("a"),
+    });
+    const later = applyCityUpdate(drawn, reply);
+    expect(later.openWater).toBe(drawn.openWater);
+    expect(drawnKeys(later).openWater).toBe("a");
+    expect(sameDrawing(drawn, later)).toBe(true);
+    const next = applyCityUpdate(later, { ...reply, openWater: water("b") });
+    expect(sameDrawing(later, next)).toBe(false);
+  });
+
+  // WHY: painted water looks whole, so only the note tells that some is missing.
+  it("is noted as missing until it comes", () => {
+    const failed = applyCityUpdate(EMPTY_CITY, {
+      ...reply,
+      waterFailed: "no shore",
+    });
+    expect(cityTroubleNote(failed)).toContain("the water is only painted");
+    expect(cityTroubleNote(applyCityUpdate(failed, reply))).not.toBe("");
+    const came = applyCityUpdate(failed, { ...reply, openWater: water("a") });
+    expect(cityTroubleNote(came)).toBe("");
+  });
+});
+
+describe("the details near the camera", () => {
+  const near = (key: string) => ({ key, frameOrigin: { lat: 50, lng: 7 } });
+  const reply = { cells: [], owed: 0 };
+
+  // WHY: as for the water: a reply that does not name them says "as before".
+  it("stay until others come, and are named in the next request", () => {
+    const drawn = applyCityUpdate(EMPTY_CITY, { ...reply, near: near("a") });
+    const later = applyCityUpdate(drawn, reply);
+    expect(drawnKeys(later).near).toBe("a");
+    expect(sameDrawing(drawn, later)).toBe(true);
+    const next = applyCityUpdate(later, { ...reply, near: near("b") });
+    expect(sameDrawing(later, next)).toBe(false);
+  });
+
+  it("are noted as missing until they come", () => {
+    const failed = applyCityUpdate(EMPTY_CITY, {
+      ...reply,
+      nearFailed: "no step",
+    });
+    expect(cityTroubleNote(failed)).toContain("details near the camera");
+    const came = applyCityUpdate(failed, { ...reply, near: near("a") });
+    expect(cityTroubleNote(came)).toBe("");
+  });
+});

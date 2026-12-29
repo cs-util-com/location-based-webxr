@@ -1,0 +1,35 @@
+# `city-detail.ts`
+
+## Purpose
+
+The choices of what the city shows beyond the map's plain areas and lines: the
+ground of its towns, and the small things drawn near the camera only.
+
+## Public API
+
+- `CityDetail` - the choices of one page. `cityGround`:
+  - `off`: the ground as the mapped land use paints it;
+  - `town`: dense towns get a paved ground of their own (`denseTown` of the
+    library's ground tint);
+  - `pavement`: a pavement along their streets (`roads.pavements` of the city);
+  - `both`, the default. On a phone it is `town`: the pavements add 130,000 to 250,000
+    triangles in a dense city, which nobody has measured there.
+  - `near`: whatever is seen near by only; off with `details=off`.
+  - `graves`: gravestones, `graves=on|off`; off on a phone without it.
+  - `laneLines` (`lanelines=1`) and `parkTrees` (`parktrees=1`): trials, off without.
+- `cityDetailAtBoot(search, { coarsePointer }, warn?) -> CityDetail` - from the link.
+  An unknown `cityground` is ignored with one warning.
+- `DEFAULT_CITY_GROUND`, `NO_CITY_DETAIL` (all off: AR, and a request without).
+
+## Invariants & assumptions
+
+- Boot keys: read once, never written back, no control in the page. They are no
+  state that changes, so they are not in the store.
+- Sent with every build (`refresh-cycle.ts`, `main.ts`) and part of the build
+  keys (`worker/city-builder.ts`).
+- AR draws no ground, so it always sends `NO_CITY_DETAIL`.
+
+## Tests
+
+`city-detail.test.ts`: the link's values, the defaults of a computer and a phone, the warning.
+`worker/city-options.test.ts`: what each look asks of the library.

@@ -891,8 +891,8 @@ export async function recordToasts(page) {
  * One message between the page and the demo worker, in the order the page saw
  * it. Out: the request's id and kind, and an update's scored radius. In: the
  * reply's id with the request's kind, or a notice's name; a reply that brings
- * the city has the cell it built, the number of cells still owed and the size
- * of a new ground paint, a forest tile's reply its key and status.
+ * the city has the cell it built, the number of cells still owed, whether it
+ * brings details near the camera and the size of a new ground paint, a forest tile's reply its key and status.
  *
  * @typedef {{
  *   dir: "in" | "out",
@@ -903,6 +903,7 @@ export async function recordToasts(page) {
  *   notice?: string,
  *   part?: string,
  *   owed?: number,
+ *   details?: boolean,
  *   tint?: { widthM: number, heightM: number },
  *   key?: string,
  *   status?: string,
@@ -951,6 +952,7 @@ export async function recordWorkerTraffic(page) {
             Object.assign(entry, {
               part: city.part?.cell,
               owed: city.owed,
+              details: city.near?.built !== undefined,
               ...(tint && {
                 tint: {
                   widthM: tint.width * tint.texelM,

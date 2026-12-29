@@ -55,6 +55,7 @@ import {
 } from "osm-h3";
 
 import { planRouteWithIndex } from "../agent-route.js";
+import { NO_CITY_DETAIL } from "../city-detail.js";
 import {
   createDemProvider,
   createOuterDemProvider,
@@ -393,6 +394,10 @@ const cityBuilder = createCityBuilder({
     frameOrigin: heldFrameOrigin,
     centre: () => state?.terrainLoads.centre,
   }),
+  // WITH THE DATA SAVER ON most neighbours are never asked for.
+  complete: () =>
+    state?.skipNeighbours === true || state?.ring?.status().settled !== false,
+  heightGrid: () => heldTerrain.grid,
   groundReachM,
   placement: placementAt,
   ground: meshOptions,
@@ -423,6 +428,8 @@ function cityRequestOf(
     inventedRoofs,
     markings,
     groundTint: payload.groundTint ?? true,
+    water: payload.water ?? false,
+    detail: payload.detail ?? NO_CITY_DETAIL,
     tagSoftening: payload.tagSoftening,
     drawn,
   };
@@ -537,6 +544,8 @@ async function handle<K extends WorkerCallKind>(
       const {
         staticTiles,
         forestDensityPerHa,
+        parkTrees = false,
+        cemeteryTrees = false,
         ring: ringKey,
         besideGlobe,
         skipNeighbours,
@@ -545,10 +554,14 @@ async function handle<K extends WorkerCallKind>(
       // THE NEIGHBOUR RING, unless the link says `ring=off` or the data saver
       // is on: the page holds that default and sends an explicit true.
       const ring = ringKey === true ? createRingCells() : undefined;
-      // The `forestdensity` sweep: a new provider, before any tile is asked.
-      if (forestDensityPerHa !== undefined) {
-        forests = makeForests({ woodDensityPerHa: forestDensityPerHa });
-      }
+      // THE LINK'S TREES: a new provider, before any tile is asked.
+      forests = makeForests({
+        ...(forestDensityPerHa === undefined
+          ? {}
+          : { woodDensityPerHa: forestDensityPerHa }),
+        parkTrees,
+        cemeteryTrees,
+      });
       let earlyDownload = false;
       const source = createOsmTileSource(store, {
         staticTiles: staticTiles === true,
