@@ -29,4 +29,4 @@ Steps on every mapped flight of stairs near the camera, a few stripes farther ou
 
 `stair-steps.test.ts`: the count, the walk along a line, treads on the path up, down,
 over a crest and on a side slope, closed risers, flat ground, stripes,
-an impossible width.
+an impossible width, the mark that they lie on a path.
