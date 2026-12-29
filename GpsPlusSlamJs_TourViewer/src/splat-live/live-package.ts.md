@@ -2,13 +2,16 @@
 
 ## Purpose
 
-The zip the live page saves: the trainer page's package with one stretch and the
-run's log.
+The zip the live page saves: the trainer page's package with one stretch, the photos'
+poses and the run's log.
 
 ## Public API
 
-- `livePackage(p, ply, logText, positionsFile = null) ->
-Promise<Blob>`; `p` is `LivePackage`.
+- `livePackage(p, { splat, kind, logText, poses, positionsFile }) -> Promise<Blob>`; `p` is
+  `LivePackage`.
+  - `splat`, `kind`: the file and what it is. An SPZ makes the package version 2, a PLY
+    version 1, which older pages open too.
+  - `poses`: the text for `poses.json` (`poses-file.ts.md`).
   - `positionsFile`: the text for `photo-positions/1.json`, where the splat was
     trained on corrected positions: every photo's exact position and the lens, so
     that whoever gets the file has them. Null writes no such entry.
@@ -24,9 +27,9 @@ Promise<Blob>`; `p` is `LivePackage`.
 - No name of the recording goes in; the positions name its photos
   (`images/frame-000001.jpg`) as its captures do.
 - The entry does not make the file a recording: that takes actions. Viewers that do
-  not know it ignore it, and the manifest and its version are as before.
+  not know it ignore it.
 
 ## Tests
 
-`live-package.test.ts`: opened by the viewer's own reader, with and without
+`live-package.test.ts`: with an SPZ and with a PLY, opened by the viewer's own reader, with and without
 positions, with and without a score; refused as a recording.

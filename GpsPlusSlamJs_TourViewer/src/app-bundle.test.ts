@@ -12,9 +12,8 @@
  * serves the texts and fails the build for a package without one; these
  * hold that THIS app's build runs it over its pages. They say nothing about
  * its workers: Vite hands the page build a finished worker without its module
- * names, and every package a worker bundles here is in a page's chunks too,
- * so a worker the plugin missed would not show. The plugin's own tests cover
- * a package only a worker bundles.
+ * names. One package is in no page's chunks (the SPZ writer), so its licence
+ * tells that the workers are covered too.
  *
  * The 3D view's code loads only when it is asked for.
  *
@@ -98,6 +97,14 @@ describe("the third-party licences the app ships", () => {
     expect(
       [...bundled].filter((p) => !licences.has(`${slug(p)}-LICENSE.txt`)),
     ).toEqual([]);
+  });
+
+  // Why: this package is in a worker alone, whose module names the page's build
+  // never sees; its WebAssembly holds two more libraries.
+  it("serves the licences of what only a worker bundles", () => {
+    expect(bundled.has("@adobe/spz")).toBe(false);
+    for (const name of ["adobe-spz", "zstd", "zlib"])
+      expect(licences.has(`${name}-LICENSE.txt`), name).toBe(true);
   });
 
   // Why: the app's NOTICE lies beside its source and reaches the site only

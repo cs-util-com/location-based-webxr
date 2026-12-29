@@ -16,8 +16,17 @@ import type {
 
 export const PACKAGE_MANIFEST = "splat-package.json";
 export const PACKAGE_FORMAT = "splat-package";
-/** The version written. 0 was the same without the walked line. */
-export const PACKAGE_VERSION = 1;
+/** The kinds of file a splat can have in the zip, by their endings. */
+export type SplatFileKind = "ply" | "spz";
+/** The version written, by the kind of its splats. 0 was 1 without the walked
+ *  line. A page that knows no SPZ says of a 2 that it is too new for it; of a
+ *  1 with an SPZ in it, it would say that it is damaged. */
+export const PACKAGE_VERSIONS = {
+  ply: 1,
+  spz: 2,
+} as const satisfies Record<SplatFileKind, number>;
+/** The newest one read. */
+export const NEWEST_PACKAGE_VERSION = PACKAGE_VERSIONS.spz;
 
 /** The verdicts a stretch can carry, best first. */
 export const PACKAGE_VERDICTS = [
@@ -42,7 +51,7 @@ export type WalkedLine = readonly (readonly LinePoint[])[];
 
 /** One stretch of the walk, as the manifest lists it. */
 export interface PackageStretch {
-  /** Training details of the PLY, when known. */
+  /** Training details of the splat, when known. */
   readonly version?: VersionName;
   readonly positions?: NonNullable<WindowMetrics["positions"]>;
   /** The stretch's number as people count it, from 1. */
@@ -59,14 +68,14 @@ export interface PackageStretch {
   readonly reasons: readonly string[];
   readonly atCameraDb: number | null;
   readonly heldOutDb: number | null;
-  /** The stretch's PLY in the zip, or null when it has none. */
+  /** The stretch's splat file in the zip, or null when it has none. */
   readonly splat: string | null;
 }
 
 export interface PackageManifest {
   readonly format: typeof PACKAGE_FORMAT;
   /** Of the file, not of the page that reads it. */
-  readonly version: 0 | typeof PACKAGE_VERSION;
+  readonly version: 0 | (typeof PACKAGE_VERSIONS)[SplatFileKind];
   readonly trainer: "practice" | "gpu";
   /** True for a practice file, which holds no splat. */
   readonly placeholder: boolean;
@@ -84,8 +93,10 @@ export interface PackageManifest {
 }
 
 /** Where the package keeps the splat of stretch `number`. */
-export const stretchPath = (number: number): string =>
-  `stretches/${String(number).padStart(2, "0")}.ply`;
+export const stretchPath = (
+  number: number,
+  kind: SplatFileKind = "ply",
+): string => `stretches/${String(number).padStart(2, "0")}.${kind}`;
 
 /**
  * The listed stretch that a point of the line at `atM` belongs to, or

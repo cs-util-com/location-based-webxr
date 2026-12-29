@@ -74,16 +74,17 @@ export interface PieceCalculationHooks {
   readonly onFraction: (fraction: number) => void;
 }
 
-/** Where each part of the calculation begins and ends on its bar. A guess at
- *  its part of the time: the search for points takes most of it. */
+/** Where each part of the calculation begins and ends on its bar: its share of
+ *  the time, measured on one walk of 200 photos. A bar that runs ahead of the
+ *  time makes every estimate of the time left grow while one waits. */
 const PART_SPAN: Readonly<
   Record<PhotoPosesProgress['part'], readonly [number, number]>
 > = {
-  reading: [0, 0.1],
-  points: [0.1, 0.65],
-  matching: [0.65, 0.8],
-  solving: [0.8, 0.95],
-  placing: [0.95, 1],
+  reading: [0, 0.02],
+  points: [0.02, 0.28],
+  matching: [0.28, 0.75],
+  solving: [0.75, 0.9],
+  placing: [0.9, 1],
 };
 
 function fractionOf({ part, done, total }: PhotoPosesProgress): number {

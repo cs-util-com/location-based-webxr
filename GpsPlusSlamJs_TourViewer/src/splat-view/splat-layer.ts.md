@@ -16,6 +16,11 @@ The only module that names Spark.
   the splats in a worker after a frame, then asks for another.
 - `loadSpark` - tests only.
 
+`splatDecoder() -> Promise<DecodeSplat>` - Spark's reader of SPZ files, for
+`read-splat-package.ts`: gives the splats ready to draw (a stretch's `decoded`), and
+where and how solid each is. Rejects where WebAssembly is refused or Spark does not
+arrive; the reader itself for a file it cannot read.
+
 `SplatLayer`:
 
 - `group` - add it to the scene. Its frame is the package's: metres, y up.
@@ -164,7 +169,8 @@ if (stretch.kind === "read") {
 
 ## Tests
 
-- `splat-layer.test.ts` with a stand-in for Spark: the fetch at the first
+- `read-spz-package.test.ts`: the decoder, with the real Spark.
+- `splat-layer.test.ts` with a stand-in for Spark: a stretch that was read already, the fetch at the first
   stretch and again after a failed one, the order and when a turn asks for a
   new one, one load at a time, hiding and
   removing while loading, fading, stats, drawn and settled, a stretch that fails, a browser

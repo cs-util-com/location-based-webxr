@@ -73,7 +73,7 @@ Some packages hold other authors' code that their licence file does not
 mention. No build can see that, so `EMBEDDED` names it **by hand**, with the
 texts the package lacks in `third-party-licenses/` at the repository root:
 
-- zip.js: SJCL and zlib; `@sentry/browser-utils`: web-vitals; zxing-wasm:
+- zip.js: SJCL and zlib; `@adobe/spz`: Zstandard and zlib; `@sentry/browser-utils`: web-vitals; zxing-wasm:
   zxing-cpp; `qrcode`: QRCode for JavaScript;
 - Rapier and Spark: the Rust crates their WebAssembly names.
 

@@ -18,8 +18,9 @@ import {
 import {
   PACKAGE_FORMAT,
   PACKAGE_MANIFEST,
-  PACKAGE_VERSION,
+  PACKAGE_VERSIONS,
   type PackageManifest,
+  type SplatFileKind,
   stretchPath,
 } from "../splat-view/splat-package-format.js";
 import type { SplatParts } from "../splat-view/read-splat-package.js";
@@ -33,15 +34,25 @@ import {
   type WindowState,
 } from "./trainer-page-slice.js";
 
-/** `<recording name>-splat.zip`, from a name a person chose: kept to safe characters. */
-export function packageFileName(recordingName: string): string {
+/** The recording's name, which a person chose, kept to safe characters. */
+function safeName(recordingName: string): string {
   const base = recordingName
     .replace(/\.zip$/i, "")
     .replace(/[^\p{L}\p{N}._-]+/gu, "-")
     .replace(/^[-.]+|[-.]+$/g, "")
     .slice(0, 80);
-  return `${base === "" ? "recording" : base}-splat.zip`;
+  return base === "" ? "recording" : base;
 }
+
+/** `<recording name>-splat.zip`. */
+export const packageFileName = (recordingName: string): string =>
+  `${safeName(recordingName)}-splat.zip`;
+
+/** `<recording name>.ply` or `.spz`: the splat alone. */
+export const splatFileName = (
+  recordingName: string,
+  kind: SplatFileKind,
+): string => `${safeName(recordingName)}.${kind}`;
 
 /** The trained splats beside the state, by stretch id: the first versions'
  *  and, apart from them, the sharper ones'. */
@@ -87,7 +98,7 @@ function packageManifest(
   const placeholder = state.trainer === "practice";
   return {
     format: PACKAGE_FORMAT,
-    version: PACKAGE_VERSION,
+    version: PACKAGE_VERSIONS.ply,
     trainer: state.trainer,
     placeholder,
     ...(placeholder
@@ -164,17 +175,23 @@ export function partsToLookAt(
   };
 }
 
-/** The package's zip: the manifest, the run's log and the photos' corrected
- *  positions where there are any, and `splats` by their stretches' numbers. */
+/** The package's zip: the manifest, the run's log, the photos' corrected
+ *  positions and poses where there are any, and `splats` by their stretches'
+ *  numbers, each under the path that the manifest gives it. */
 export function packSplats(
   manifest: PackageManifest,
   splats: ReadonlyMap<number, Blob>,
   {
     logText = "",
     positionsFile = null,
+    poses = null,
   }: {
     readonly logText?: string | undefined;
     readonly positionsFile?: string | null;
+    readonly poses?: {
+      readonly path: string;
+      readonly data: string;
+    } | null;
   } = {},
 ): Promise<Blob> {
   const entries: ZipEntryInput[] = [
@@ -189,8 +206,10 @@ export function packSplats(
   if (positionsFile !== null) {
     entries.push({ path: PHOTO_POSITIONS_ENTRY, data: positionsFile });
   }
-  for (const [number, ply] of splats) {
-    entries.push({ path: stretchPath(number), data: ply });
+  if (poses !== null) entries.push(poses);
+  for (const { number, splat: path } of manifest.stretches) {
+    const data = splats.get(number);
+    if (path !== null && data !== undefined) entries.push({ path, data });
   }
   return packFilesAsZip(entries);
 }

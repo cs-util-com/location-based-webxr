@@ -622,6 +622,7 @@ export const PROJECTS = [
         "./src/editor3d/globe-city-worker.ts",
         "./src/editor/asset-shelf/asset-optimizer.worker.ts",
         "./src/splat-live/live-trainer.worker.ts",
+        "./src/splat-live/spz.worker.ts",
         "./src/editor/model-convert/model-import.worker.ts",
         "./src/characters/character-cut.worker.ts",
         "./src/splat-trainer/photo-poses.worker.ts",

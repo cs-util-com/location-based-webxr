@@ -64,6 +64,7 @@ export function wordsOf(s: LiveState): Words {
         : words("Finishing", "A few last steps. Keep this page open.");
     case "ended":
       return (
+        ofExport(s) ??
         afterSave(s) ??
         words(
           "Your splat is ready",
@@ -75,6 +76,7 @@ export function wordsOf(s: LiveState): Words {
     case "failed": {
       const why = s.failure ?? "Training stopped.";
       return (
+        ofExport(s) ??
         afterSave(s) ??
         words(
           "It had to stop early",
@@ -84,6 +86,34 @@ export function wordsOf(s: LiveState): Words {
         )
       );
     }
+  }
+}
+
+/** What the export asks for or came to, once it was opened. */
+function ofExport(s: LiveState): Words | null {
+  switch (s.export.status) {
+    case "closed":
+      return null;
+    case "preparing":
+      return words("Getting the files ready", "One moment.");
+    case "choosing":
+      return words(
+        "Export splat",
+        s.export.sizes.spz === null
+          ? "The small file could not be made, so there is only the full one. Tap the picture to go back."
+          : "One file, to open in a splat editor. Tap the picture to go back.",
+      );
+    case "writing":
+      return words("Exporting", "One moment.");
+    case "done":
+      return words(
+        "Exported",
+        s.save === "saved"
+          ? "The file is in your downloads, or on its way."
+          : "The file is in your downloads, or on its way. Save keeps the whole walk for the viewer.",
+      );
+    case "failed":
+      return words("Exporting did not work", "Try again.");
   }
 }
 

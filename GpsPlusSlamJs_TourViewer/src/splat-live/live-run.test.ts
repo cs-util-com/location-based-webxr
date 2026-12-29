@@ -14,7 +14,10 @@ import { notLinedUp } from "../splat-trainer/trainer-adapter.js";
 import { TRAINER_DEFAULTS } from "../splat-trainer/trainer-defaults.js";
 import { windowPlanner } from "../splat-trainer/window-plan.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
-import { stretchPath } from "../splat-view/splat-package-format.js";
+import {
+  type SplatFileKind,
+  stretchPath,
+} from "../splat-view/splat-package-format.js";
 import { withZipBlobDirectory } from "../zip-blob.js";
 import {
   createLiveRun,
@@ -61,6 +64,8 @@ function bed(over: Partial<LiveRunDeps> = {}) {
       },
     }),
     log: { begin() {}, line: (t) => lines.push(t), text: () => "" },
+    toSpz: async (ply) => new Blob([`spz of ${await ply.text()}`]),
+    forEditor: async (ply) => new Blob([`turned ${await ply.text()}`]),
     ...over,
   });
   return { shares, store, lines, sent, terminate, spawn, run, shown, say };
@@ -124,7 +129,7 @@ describe("createLiveRun", () => {
     }
     b.say({ type: "failed", say: "The graphics card stopped." });
     expect(b.terminate).toHaveBeenCalledOnce();
-    expect(await savedSplat(b.run)).toBe("splat 1000");
+    expect(await savedSplat(b.run)).toBe("spz of splat 1000");
     expect(b.store.getState().kept).toEqual({ step: 1000, result: null });
   });
 
@@ -139,10 +144,10 @@ describe("createLiveRun", () => {
     await settled();
     b.say(ENDED);
     await settled();
-    expect(await savedSplat(b.run)).toBe("ply");
     expect(b.shown).toHaveLength(2);
     expect(b.terminate).toHaveBeenCalledOnce();
     expect(b.lines.at(-1)).toMatch(/held out 21\.00 dB/);
+    expect(await savedSplat(b.run)).toBe("spz of ply");
   });
 
   // Why this test matters: a tap that does not fit must not reach the worker,
@@ -218,13 +223,87 @@ describe("createLiveRun", () => {
 /** Lets what was shown or saved come to its end. */
 const settled = () => new Promise((resolve) => setTimeout(resolve));
 /** The splat's entry of what Save writes. */
-async function savedSplat(run: ReturnType<typeof createLiveRun>) {
+async function savedSplat(
+  run: ReturnType<typeof createLiveRun>,
+  kind: SplatFileKind = "spz",
+) {
   const zip = await run.pack();
   if (zip === null) throw new Error("nothing to save");
   return withZipBlobDirectory(zip, async (dir) =>
-    (await dir.read(stretchPath(1))).text(),
+    (await dir.read(stretchPath(1, kind))).text(),
   );
 }
+
+describe("the files of the splat", () => {
+  async function ended(toSpz?: LiveRunDeps["toSpz"]) {
+    const b = bed(toSpz === undefined ? {} : { toSpz });
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    await b.run.open(file);
+    b.say({ type: "step", step: 8000, from: 0, until: 8000 });
+    b.say(ENDED);
+    await settled();
+    return b;
+  }
+
+  // Why this test matters: half an hour of training is in this one save. It
+  // must not fail for a file format, and the log must tell why the file is
+  // eight times as large.
+  it("saves the PLY where no SPZ can be made, and logs why", async () => {
+    const b = await ended(() => Promise.reject(new Error("no worker")));
+    expect(await savedSplat(b.run, "ply")).toBe("ply");
+    expect(b.lines.at(-1)).toBe("no SPZ, the PLY is used: no worker");
+    expect(await b.run.files()).toMatchObject({ spz: null });
+  });
+
+  // Why this test matters: an editor turns what it opens, so its files are
+  // turned the other way first. The splat in the zip must not be: the viewer,
+  // the walked line and the poses are in the recording's frame.
+  it("turns the exported files, and not the splat in the zip", async () => {
+    const b = await ended();
+    const files = await b.run.files();
+    expect(await files?.ply.text()).toBe("turned ply");
+    expect(await files?.spz?.text()).toBe("spz of turned ply");
+    expect(await savedSplat(b.run)).toBe("spz of ply");
+  });
+
+  // Why this test matters: an SPZ takes a phone seconds, and a second look at
+  // the export or a second save is one tap.
+  it("makes each SPZ of a splat once", async () => {
+    const toSpz = vi.fn(() => Promise.resolve(new Blob(["small"])));
+    const b = await ended(toSpz);
+    await b.run.files();
+    await savedSplat(b.run);
+    await b.run.files();
+    await savedSplat(b.run);
+    expect(toSpz).toHaveBeenCalledTimes(2);
+  });
+
+  // Why this test matters: before the first renewal there is only the start.
+  it("are none before there is a splat to save", () => {
+    expect(bed().run.files()).toBeNull();
+  });
+
+  // Why this test matters: the poses are those the trainer had, of every photo
+  // it used; the names must be the recording's own, to find the photos by.
+  it("come with the poses of all photos in the zip", async () => {
+    const zip = await (await ended()).run.pack();
+    if (zip === null) throw new Error("nothing to save");
+    const text = await withZipBlobDirectory(zip, async (dir) =>
+      (await dir.read("poses.json")).text(),
+    );
+    const { photos } = JSON.parse(text) as {
+      photos: { name: string; use: string; position: string }[];
+    };
+    expect(photos).toHaveLength(6);
+    expect(new Set(photos.map((p) => p.use))).toEqual(
+      new Set(["trained", "held-out"]),
+    );
+    for (const p of photos) {
+      expect(p.name).toMatch(/^images\//);
+      expect(p.position).toBe("recorded");
+    }
+  });
+});
 
 /** The page's own way to the positions, over what `inZip` holds. */
 const placing = (stored: string | null, lineUp: LineUp) =>
@@ -399,7 +478,7 @@ it("shows and keeps the newest splat after a failure in AR, once the camera is g
   expect(b.close).toHaveBeenCalledOnce();
   await b.finished;
   expect(b.shown).toHaveLength(before + 1);
-  expect(await savedSplat(b.run)).toBe("later");
+  expect(await savedSplat(b.run)).toBe("spz of later");
   expect(b.store.getState().ar.status).toBe("done");
 });
 

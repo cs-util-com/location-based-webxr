@@ -345,7 +345,7 @@ describe("refusing a file whole", () => {
   // before the rest: the person needs "update", not "damaged".
   it("refuses a newer version as newer, whatever else it holds", async () => {
     expect(
-      (await refusalOf(await zipOf({ format: "splat-package", version: 2 })))
+      (await refusalOf(await zipOf({ format: "splat-package", version: 3 })))
         .kind,
     ).toBe("newer-version");
   });

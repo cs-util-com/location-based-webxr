@@ -1,7 +1,7 @@
 /**
  * The live splat page's state and rules: what the page does now, how far the
  * run is, whether it is held or ending, which splat can be saved, and what
- * became of a save. The recording, the splats themselves, the worker and the
+ * became of a save and of an export. The recording, the splats themselves, the worker and the
  * picture live outside.
  *
  * @see live-slice.ts.md
@@ -9,6 +9,7 @@
 
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
+import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import type { ArResult } from "./ar-numbers.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
 import type { LiveStage, RunResult } from "./live-trainer.js";
@@ -30,6 +31,23 @@ export const AR_PARTS = [
   { share: 0, label: "AR alone again" },
 ] as const;
 export const PART_SECONDS = 90;
+
+/** What each file of the splat alone would take, bytes; null for an SPZ that
+ *  could not be made. */
+export interface FileSizes {
+  readonly spz: number | null;
+  readonly ply: number;
+}
+/** The splat as one file. `choosing`: the control offers its kinds. */
+export type LiveExport =
+  | { readonly status: "closed" | "preparing" | "done" | "failed" }
+  | { readonly status: "choosing"; readonly sizes: FileSizes }
+  | {
+      readonly status: "writing";
+      readonly sizes: FileSizes;
+      readonly kind: SplatFileKind;
+    };
+
 export interface LiveState {
   readonly ar: {
     readonly status:
@@ -88,6 +106,7 @@ export interface LiveState {
   /** Why it stopped for good. */
   readonly failure: string | null;
   readonly save: "idle" | "saving" | "saved" | "failed";
+  readonly export: LiveExport;
 }
 
 const initialLiveState: LiveState = {
@@ -109,6 +128,7 @@ const initialLiveState: LiveState = {
   kept: null,
   failure: null,
   save: "idle",
+  export: { status: "closed" },
 };
 
 const share = (x: number): number =>
@@ -213,6 +233,8 @@ const liveSlice = createSlice({
       if (a.payload <= (s.kept?.step ?? 0)) return;
       s.kept = { step: a.payload, result: null };
       if (s.save !== "saving") s.save = "idle";
+      // What it offered is the older one; one on its way still arrives.
+      if (s.export.status !== "writing") s.export = { status: "closed" };
     },
     turned(s, a: PayloadAction<boolean>) {
       s.turning = a.payload;
@@ -263,6 +285,7 @@ const liveSlice = createSlice({
       s.phase = "ended";
       s.kept = { step: a.payload.step, result: a.payload };
       s.save = "idle";
+      s.export = { status: "closed" };
     },
     /** The run is over for good; what was kept can still be saved. */
     failed(s, a: PayloadAction<string>) {
@@ -270,7 +293,40 @@ const liveSlice = createSlice({
       s.failure = a.payload;
     },
     saveChanged(s, a: PayloadAction<LiveState["save"]>) {
-      if (canSave(s)) s.save = a.payload;
+      if (!canSave(s)) return;
+      if (a.payload === "saving") {
+        if (busyExport(s)) return;
+        s.export = { status: "closed" };
+      }
+      s.save = a.payload;
+    },
+    /** "Export splat": its files are made, for their sizes. */
+    exportOpened(s) {
+      if (!canSave(s) || s.save === "saving" || busyExport(s)) return;
+      s.export = { status: "preparing" };
+    },
+    exportOffered(s, a: PayloadAction<FileSizes>) {
+      if (s.export.status === "preparing")
+        s.export = { status: "choosing", sizes: a.payload };
+    },
+    /** A tap beside the choice. */
+    exportClosed(s) {
+      if (s.export.status === "choosing") s.export = { status: "closed" };
+    },
+    exportChosen(s, a: PayloadAction<SplatFileKind>) {
+      if (s.export.status !== "choosing") return;
+      const { sizes } = s.export;
+      if (sizes[a.payload] === null) return;
+      s.export = { status: "writing", sizes, kind: a.payload };
+    },
+    /** `dismissed`: the person closed the browser's dialog, and may choose
+     *  again. */
+    exportEnded(s, a: PayloadAction<"done" | "dismissed" | "failed">) {
+      const { export: was } = s;
+      if (was.status !== "writing" && was.status !== "preparing") return;
+      if (a.payload !== "dismissed") s.export = { status: a.payload };
+      else if (was.status === "writing")
+        s.export = { status: "choosing", sizes: was.sizes };
     },
   },
 });
@@ -293,6 +349,10 @@ export const busyAr = (s: Pick<LiveState, "ar">): boolean =>
 /** Whether there is something to save, and the run is over. */
 export const canSave = (s: Pick<LiveState, "kept" | "phase">): boolean =>
   s.kept !== null && (s.phase === "ended" || s.phase === "failed");
+
+/** Whether the export has the control: a save must not start beside it. */
+const busyExport = (s: Pick<LiveState, "export">): boolean =>
+  ["preparing", "choosing", "writing"].includes(s.export.status);
 
 /** The part of the ring that is full when the training begins. */
 const PREPARED = 0.2;
