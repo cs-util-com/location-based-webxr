@@ -426,8 +426,7 @@ export function* measureLimits(
   const narrow = narrowOf(skin, out);
   const script = scriptOf(skin, limbs, strength, { ranges, narrow });
   const seesOverlap = overlapsIn(skin);
-  const [aside, bearable] =
-    skin.held.length > 0 ? [ASIDE_HELD, NARROW.least] : [ASIDE, NARROW.bare];
+  const aside = skin.held.length > 0 ? ASIDE_HELD : ASIDE;
   const overlaps = byLimb(() => false);
   const follow: Partial<Record<PoseId, readonly Follow[]>> = {};
 
