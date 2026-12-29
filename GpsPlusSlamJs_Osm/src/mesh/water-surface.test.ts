@@ -5,6 +5,7 @@ import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { enuFrameAt, type EnuPoint } from "./enu.js";
 import {
   buildWaterSurface,
+  SHORE_REACH_M,
   WATER_WAVES,
   type WaterSurfaceMesh,
 } from "./water-surface.js";
@@ -310,6 +311,102 @@ describe("buildWaterSurface", () => {
     expect(wavesOf([square(-150, 150)])).toEqual(
       new Set([f32(WATER_WAVES.river)]),
     );
+  });
+
+  // Why this test matters: foam lies where the bank is. Too small a distance in
+  // the middle of a river draws foam across it, too large a one none at all.
+  it("says how far the bank is, at the corners and between them", () => {
+    const [ax, ay, bx, by] = [-100, -57, 100, 38];
+    const length = Math.hypot(bx - ax, by - ay);
+    const [nx, ny] = [(ay - by) / length, (bx - ax) / length];
+    const river = (widthM: number) =>
+      way(
+        [
+          [ax, ay],
+          [bx, by],
+          [bx + nx * widthM, by + ny * widthM],
+          [ax + nx * widthM, ay + ny * widthM],
+        ],
+        { natural: "water" },
+      );
+    for (const widthM of [3, 7, 60]) {
+      const mesh = build([river(widthM)]);
+      const mapped = triangles(mesh);
+      let deepest = 0;
+      mapped.forEach((corners, t) => {
+        const shore = [0, 1, 2].map(
+          (k) => mesh.shoreM[mesh.indices[t * 3 + k]!]!,
+        );
+        const at = [
+          ...corners,
+          ...[0, 1, 2].map((k) => {
+            const [p, q] = [corners[k]!, corners[(k + 1) % 3]!];
+            return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+          }),
+        ];
+        const said = [
+          ...shore,
+          ...[0, 1, 2].map((k) => (shore[k]! + shore[(k + 1) % 3]!) / 2),
+        ];
+        at.forEach(({ x, y }, i) => {
+          // Away from the river's two ends.
+          const along = (x - ax) * ny - (y - ay) * nx;
+          if (along < 15 || along > length - 15) return;
+          const across = (x - ax) * nx + (y - ay) * ny;
+          const real = Math.min(across, widthM - across);
+          deepest = Math.max(deepest, said[i]!);
+          // Foam is at most 2 m wide: only nearer than that a middle has to be right.
+          const [low, high] =
+            i < 3
+              ? [Math.min(real, SHORE_REACH_M) - 1e-3, real + 1e-3]
+              : [real > 2 ? Math.min(1, widthM / 8) : -1, Infinity];
+          expect(said[i]).toBeGreaterThan(low);
+          expect(said[i]).toBeLessThan(high);
+        });
+      });
+      expect(deepest).toBeGreaterThan(
+        Math.min(SHORE_REACH_M, widthM / 2) - 0.05,
+      );
+    }
+  });
+
+  // Why this test matters: a river is mapped in pieces. Where two of them meet
+  // is no bank, and a line of foam there would cross the whole river.
+  it("sees no bank between two pieces of the same river", () => {
+    const west = way(
+      [
+        [-70, -21],
+        [3, -20],
+        [-2, 25],
+        [-70, 24],
+      ],
+      { natural: "water" },
+    );
+    const east = way(
+      [
+        [3, -20],
+        [70, -21],
+        [70, 24],
+        [-2, 25],
+      ],
+      { natural: "water" },
+    );
+    const mesh = build([west, east]);
+    let seen = 0;
+    mesh.shoreM.forEach((shore, i) => {
+      const [x, z] = [mesh.positions[i * 3]!, mesh.positions[i * 3 + 2]!];
+      if (Math.abs(x) > 8 || Math.abs(z) > 7) return;
+      seen += 1;
+      expect(shore).toBe(SHORE_REACH_M);
+    });
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  // Why this test matters: every corner of a basin is at its rim, so distances
+  // would say that all of its water is bank.
+  it("draws no bank in a basin", () => {
+    const mesh = build([square(-6, 6, { amenity: "fountain" })]);
+    expect(new Set(mesh.shoreM)).toEqual(new Set([SHORE_REACH_M]));
   });
 
   // Why this test matters: the page looks at the blocks alone to decide

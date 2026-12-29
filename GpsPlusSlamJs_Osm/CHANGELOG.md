@@ -81,7 +81,8 @@
   streets, as wide as the gap to the mapped footpath. Both are off by default.
 - **The open water as an exact mesh** (`mesh`): `buildWaterSurface` joins rivers,
   lakes, ponds, the sea beside a coast and the water in fountains' basins to one
-  surface on the levelled ground, and `fountainJets` says where jets rise. With
+  surface on the levelled ground, with the size of the water and the distance to
+  its bank at every vertex, and `fountainJets` says where jets rise. With
   `BuildGroundTintOptions.shore` the ground paint marks the water's edge, and
   `AppliedGroundTint.setShore` (`three`) draws it as land near the camera, under
   the exact edge.

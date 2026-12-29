@@ -11,6 +11,7 @@ function waterAt(x: number, z: number): CityWater {
     surface: {
       positions: Float32Array.from([x, 0, z, x + 9, 0, z, x, 0, z - 9]),
       waves: Float32Array.from([1, 1, 1]),
+      shoreM: Float32Array.from([0, 3, 12]),
       indices: Uint32Array.from([0, 1, 2]),
       blocks: Float32Array.from([x, 0, z, 20]),
     },

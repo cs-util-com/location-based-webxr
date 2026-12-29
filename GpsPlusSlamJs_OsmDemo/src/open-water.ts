@@ -11,9 +11,10 @@
 
 import { FountainSpray } from "gps-plus-slam-app-framework/visualization/fountain-spray";
 import {
+  OpenWaterSurface,
+  WATER_SHORE_ATTRIBUTE,
   WATER_SIZE_ATTRIBUTE,
-  WaterSurface,
-} from "gps-plus-slam-app-framework/visualization/atmosphere/water-surface-material";
+} from "gps-plus-slam-app-framework/visualization/atmosphere/open-water-surface";
 import * as THREE from "three";
 
 import type { PartShift } from "./held-city.js";
@@ -49,9 +50,9 @@ type Moving = THREE.Sphere;
 
 export class OpenWaterView {
   readonly object = new THREE.Group();
-  private readonly water = new WaterSurface({
+  private readonly water = new OpenWaterSurface({
     near: WATER_NEAR.surface,
-    sized: true,
+    banks: true,
   });
   private readonly depthTint = this.water.material.color.clone();
   private readonly mesh = new THREE.Mesh(
@@ -111,6 +112,10 @@ export class OpenWaterView {
         new THREE.BufferAttribute(array, size);
       geometry.setAttribute("position", attribute(surface.positions, 3));
       geometry.setAttribute(WATER_SIZE_ATTRIBUTE, attribute(surface.waves, 1));
+      geometry.setAttribute(
+        WATER_SHORE_ATTRIBUTE,
+        attribute(surface.shoreM, 1),
+      );
       geometry.setAttribute("normal", attribute(upNormals(surface.waves), 3));
       geometry.setIndex(new THREE.BufferAttribute(surface.indices, 1));
     }

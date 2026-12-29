@@ -1009,6 +1009,7 @@ describe("the exact water", () => {
   const surface = {
     positions: new Float32Array(9),
     waves: new Float32Array(3),
+    shoreM: new Float32Array(3),
     indices: Uint32Array.from([0, 1, 2]),
     blocks: new Float32Array(4),
   };

@@ -74,9 +74,13 @@ export function transferablesOf(
     ...partBuffers(parts),
     ...(water === undefined
       ? []
-      : [water.positions, water.waves, water.indices, water.blocks].map(
-          ({ buffer }) => buffer,
-        )),
+      : [
+          water.positions,
+          water.waves,
+          water.shoreM,
+          water.indices,
+          water.blocks,
+        ].map(({ buffer }) => buffer)),
     ...(mesh === undefined
       ? []
       : [mesh.positions, mesh.paint, mesh.indices, mesh.blocks].map(

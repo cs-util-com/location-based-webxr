@@ -72,6 +72,31 @@ float ${prefix}Noise(vec2 x) {
 }
 
 /**
+ * Two independent noises for the price of one: `vec2 <prefix>Noise2(vec2 x)`, each in [-1, 1], from the
+ * high and the low 16 bits of the same four corner hashes. For a noise that
+ * bends or scales something; 65536 steps are too coarse for a height.
+ */
+export function hashNoise2Glsl(prefix: string): string {
+  checkPrefix(prefix);
+  return `vec2 ${prefix}Hash2(uvec2 c) {
+  uint h = c.x ^ c.y;
+  h ^= h >> 15u; h *= 0x2c1b3c6du; h ^= h >> 12u; h *= 0x297a2d39u; h ^= h >> 15u;
+  return vec2(float(h >> 16u), float(h & 0xffffu)) * (2.0 / 65535.0) - 1.0;
+}
+vec2 ${prefix}Noise2(vec2 x) {
+  vec2 i = floor(x);
+  vec2 f = x - i;
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  uvec2 c = uvec2(ivec2(i) + ivec2(65536)) * uvec2(0x8da6b343u, 0xd8163841u);
+  uvec2 e = c + uvec2(0x8da6b343u, 0xd8163841u);
+  return mix(
+    mix(${prefix}Hash2(c), ${prefix}Hash2(uvec2(e.x, c.y)), u.x),
+    mix(${prefix}Hash2(uvec2(c.x, e.y)), ${prefix}Hash2(e), u.x),
+    u.y);
+}`;
+}
+
+/**
  * The periodic noise as GLSL, after {@link hashNoiseGlsl} of the same
  * prefix: `float <prefix>NoisePeriodic(vec2 x, float period)`, the noise
  * with every cell index wrapped into [0, period). `period` must be a
@@ -104,8 +129,8 @@ export function hashNoiseFadeGlsl(prefix: string): string {
 }`;
 }
 
-/** The GLSL hash of an integer cell, in [-1, 1] (twin of `<prefix>Hash`). */
-export function hashNoiseHash(ix: number, iy: number): number {
+/** The 32 bits of an integer cell that both GLSL hashes are made from. */
+function hashNoiseBits(ix: number, iy: number): number {
   const cx = (ix + 65536) >>> 0;
   const cy = (iy + 65536) >>> 0;
   let h = (Math.imul(cx, 0x8da6b343) ^ Math.imul(cy, 0xd8163841)) >>> 0;
@@ -113,8 +138,31 @@ export function hashNoiseHash(ix: number, iy: number): number {
   h = Math.imul(h, 0x2c1b3c6d) >>> 0;
   h = (h ^ (h >>> 12)) >>> 0;
   h = Math.imul(h, 0x297a2d39) >>> 0;
-  h = (h ^ (h >>> 15)) >>> 0;
-  return h * (2 / 4294967295) - 1;
+  return (h ^ (h >>> 15)) >>> 0;
+}
+
+/** The GLSL hash of an integer cell, in [-1, 1] (twin of `<prefix>Hash`). */
+export function hashNoiseHash(ix: number, iy: number): number {
+  return hashNoiseBits(ix, iy) * (2 / 4294967295) - 1;
+}
+
+/** The two noises at a point (twin of `<prefix>Noise2`). */
+export function hashNoise2(x: number, y: number): [number, number] {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const corners = [
+    hashNoiseBits(ix, iy),
+    hashNoiseBits(ix + 1, iy),
+    hashNoiseBits(ix, iy + 1),
+    hashNoiseBits(ix + 1, iy + 1),
+  ];
+  const mixed = (part: (bits: number) => number): number => {
+    const [a, b, c, d] = corners.map(
+      (bits) => part(bits) * (2 / 65535) - 1
+    ) as [number, number, number, number];
+    return interpolate(x - ix, y - iy, a, b, c, d);
+  };
+  return [mixed((bits) => bits >>> 16), mixed((bits) => bits & 0xffff)];
 }
 
 /** Bilinear mix of four corner values with the smoothstep weight. */

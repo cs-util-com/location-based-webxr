@@ -12,6 +12,8 @@ import { describe, expect, it } from 'vitest';
 import {
   HASH_NOISE_FADE,
   hashNoiseFadeGlsl,
+  hashNoise2,
+  hashNoise2Glsl,
   hashNoiseGlsl,
   hashNoiseHash,
   hashNoisePeriodic,
@@ -69,6 +71,50 @@ describe('hashNoiseHash', () => {
       }
     }
     expect(values.size).toBe(1600);
+  });
+});
+
+describe('hashNoise2', () => {
+  // WHY THIS TEST MATTERS: the open water bends its waves by both values. If
+  // the split of the hash or the corner order differs from the shader's, the
+  // tests of the waves look at another water than the one drawn.
+  it('is the high and the low half of the hash at a lattice point', () => {
+    for (const [ix, iy] of [
+      [3, 5],
+      [-7, 12],
+      [900, -4000],
+    ] as const) {
+      const bits = Math.round(((oracleHash(ix, iy) + 1) * 4294967295) / 2);
+      const [high, low] = hashNoise2(ix, iy);
+      expect(high).toBeCloseTo(((bits >>> 16) * 2) / 65535 - 1, 9);
+      expect(low).toBeCloseTo(((bits & 0xffff) * 2) / 65535 - 1, 9);
+    }
+    const [a] = hashNoise2(3, 5);
+    const [b] = hashNoise2(4, 5);
+    expect(hashNoise2(3.5, 5)[0]).toBeCloseTo((a + b) / 2, 12);
+  });
+
+  // WHY THIS TEST MATTERS: two values that go together bend all waves alike,
+  // and the crests stay parallel.
+  it('gives two values that have nothing to do with each other', () => {
+    let [both, first, second] = [0, 0, 0];
+    for (let i = 0; i < 4000; i += 1) {
+      const [p, q] = hashNoise2(i * 1.37, i * 0.71);
+      both += p * q;
+      first += p * p;
+      second += q * q;
+    }
+    expect(Math.abs(both) / Math.sqrt(first * second)).toBeLessThan(0.06);
+  });
+
+  // WHY THIS TEST MATTERS: a constant mistyped in the shader still draws noise.
+  it('hashes with the same constants in the shader', () => {
+    const glsl = hashNoise2Glsl('bend');
+    for (const constant of hashNoiseGlsl('bend').match(/0x[0-9a-f]+u/g) ?? []) {
+      expect(glsl).toContain(constant);
+    }
+    expect(glsl).toContain('vec2 bendNoise2(vec2 x)');
+    expect(() => hashNoise2Glsl('gl_x')).toThrow(RangeError);
   });
 });
 

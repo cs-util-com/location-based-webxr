@@ -5,7 +5,8 @@
 The framework's one integer-hash value noise: the GLSL chunk (no texture),
 the CPU twins of its hash and of its periodic form, and the per-octave
 anti-aliasing fade. The water polish (`atmosphere/water-polish.ts`) and the painted ground
-(`ground-paint.ts`) compile it; their CPU checks use the twin. One copy, so a
+(`ground-paint.ts`) compile it, and the open water
+(`atmosphere/open-water-waves.ts`) its form with two values; their CPU checks use the twin. One copy, so a
 fix reaches every shader and every check compares against what the GPU
 draws.
 
@@ -15,6 +16,10 @@ draws.
   `float <prefix>Noise(vec2 x)`, both in [-1, 1]. Needs GLSL ES 3.00
   (`uint`). Under the prefix `waterPolish` it is the water polish's chunk,
   held as a literal by `atmosphere/water-polish.noise-text.test.ts`.
+- `hashNoise2Glsl(prefix)`: GLSL `vec2 <prefix>Noise2(vec2 x)`, two independent
+  noises in [-1, 1] from the high and low 16 bits of the same four hashes; it
+  stands alone, without the chunk above. Twin: `hashNoise2(x, y)`. For bending
+  or scaling: its 65536 steps are too coarse for a height.
 - `hashNoisePeriodicGlsl(prefix)`: GLSL
   `float <prefix>NoisePeriodic(vec2 x, float period)`, after the chunk
   above: the noise with every cell index wrapped into [0, period).
@@ -65,7 +70,8 @@ const v = hashNoisePeriodic(x / 4, y / 4, 8192 / 4); // CPU twin
 ## Tests
 
 - `hash-noise.test.ts`: the hash against a BigInt oracle, its range and
-  spread; the periodic noise at lattice points and midpoints, its period
+  spread; the two noises at lattice points, their independence and their GLSL;
+  the periodic noise at lattice points and midpoints, its period
   and its wrap of negative cells; the fade's
   ends, monotony and defaults (equal to the clouds'); the GLSL names and
   literals; bad prefixes, periods and ratios refused.

@@ -15,9 +15,11 @@ page that shows it from close by.
   - `box` in ENU metres: water is drawn in every square of the grid that
     touches it. `RangeError` for an empty or infinite one.
   - `positions` (east, up, minus north), `waves` (a value of `WATER_WAVES` per
-    vertex), `indices` (facing up) and `blocks`: spheres of four numbers that
+    vertex), `shoreM` (how far the nearest bank is, metres, at most
+    `SHORE_REACH_M`), `indices` (facing up) and `blocks`: spheres of four numbers that
     hold all the water, for asking whether any is near and in view.
   - Empty buffers where there is no water. Broken areas are left out.
+- `SHORE_REACH_M`: 12.
 - `WATER_WAVES`: `sea` 1, `river` 0.45, `pond` 0.16.
 
 ## Invariants & assumptions
@@ -42,6 +44,12 @@ page that shows it from close by.
   its radius): under 18 m `pond`, under 160 m `river`, else `sea`. In three steps
   only, because a river is mapped in pieces and the waves break off between two
   pieces with different values.
+- **`shoreM` is exact at the vertices and straight between them.** An edge that
+  runs from bank to bank (across a canal, over a corner) gets a vertex in its
+  middle, or the whole edge would seem to be bank. Where two pieces of one river
+  meet (closer than 5 cm) is no bank; a pier's side is one. The water of a basin
+  has none, since each of its vertices is at the rim. A bank that runs exactly
+  along a line of equal y is not seen: mapped banks do not.
 - Level squares are joined to rectangles inside a block of 8 by 8 squares. Every
   post on a rectangle's rim is a corner, or pixels stay open beside smaller ones.
 
@@ -53,6 +61,9 @@ Whole map cells, on a server CPU with the build warm:
 - Rio de Janeiro 2.3 km2 with 905 coast points: under 15,000 triangles, 40 ms.
 - Cologne, Porto, Bern, Rome: 8,000 to 15,000 triangles, 50 to 60 ms.
 - Munich, Nairobi: under 4,000 triangles, under 50 ms.
+
+Measured before the banks' distances. These add 2 to 7 % triangles and 40 to 75 ms
+where a river with many banks is in view (London, Lucerne; 35 ms without).
 
 ## Example
 
@@ -69,5 +80,6 @@ const { positions, waves, indices, blocks } = buildWaterSurface(features, {
 
 - `water-surface.test.ts` - the exact area, an island, overlaps, a pier, covered
   water, the coast, the ground's triangles, merging without open seams, the
-  waves, the blocks, no heights, a basin on a slope.
+  waves, the banks' distances (rivers of 3, 7 and 60 m, two pieces, a basin), the
+  blocks, no heights, a basin on a slope.
 - `water-surface.property.test.ts` - the area of any star-shaped pond.

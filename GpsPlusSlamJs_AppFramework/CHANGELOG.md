@@ -13,11 +13,12 @@
 
 ### Added
 
-- **`visualization/atmosphere/water-surface-material`** (deep import):
-  `WaterSurface` can be drawn near the camera only and with waves by size: `near`
-  fades the surface out over a range of distances, `sized` reads from the
-  geometry how large the waves are, so that one mesh can hold a harbour and a
-  pond.
+- **`visualization/atmosphere/open-water-surface`** (deep import):
+  `OpenWaterSurface`, the open water of a map in one mesh, from a pond to the sea.
+  Its waves show no repeating pattern from any distance; wind makes calm and
+  rough patches; foam lies on steep waves and, with `banks`, along the banks.
+  `near` fades the surface out over a range of distances. The geometry says how
+  large the waves are (`waterSize`) and how far the bank is (`shoreM`).
 - **`visualization/fountain-spray`** (deep import): the jets of all fountains in
   one draw.
 - **`visualization/atmosphere/cloud-soft-light`** (deep import): the light of the

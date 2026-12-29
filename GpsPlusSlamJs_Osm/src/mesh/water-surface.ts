@@ -44,6 +44,14 @@ export const WATER_WAVES = Object.freeze({ sea: 1, river: 0.45, pond: 0.16 });
 const RIVER_WIDTH_M = 18;
 const SEA_WIDTH_M = 160;
 
+/** From this far on the bank's distance is no longer told, metres. */
+export const SHORE_REACH_M = 12;
+
+/** Nearer to its bank than this an edge between two corners is looked at. */
+const NEAR_BANK_M = 2;
+/** Pieces of water this close together are one, metres. */
+const SEAM_M = 0.05;
+
 /** How far a fountain's water stands over the plate of its basin, metres. */
 const OVER_BASIN_M = 0.02;
 
@@ -59,6 +67,11 @@ export interface WaterSurfaceMesh {
   readonly positions: Float32Array;
   /** How long the waves are at each vertex: a value of {@link WATER_WAVES}. */
   readonly waves: Float32Array;
+  /**
+   * How far the nearest bank is from each vertex, metres, at most
+   * {@link SHORE_REACH_M}: exact at the vertices, straight between them.
+   */
+  readonly shoreM: Float32Array;
   readonly indices: Uint32Array;
   /**
    * Spheres that hold all of the water, four numbers each: the middle as in
@@ -208,12 +221,77 @@ function postsInside(
   });
 }
 
+/** The banks, in squares of the reach: a point asks its own and those beside. */
+class Banks {
+  private readonly squares = new Map<number, Edge[]>();
+
+  private static square(value: number): number {
+    return Math.floor(value / SHORE_REACH_M);
+  }
+
+  private static key(col: number, row: number): number {
+    return row * 65_536 + col;
+  }
+
+  add(edge: Edge): void {
+    const [a, b] = edge;
+    // A stretch is no longer than a square of the grid: its box is small.
+    const [west, east] = [Math.min(a.x, b.x), Math.max(a.x, b.x)].map((x) =>
+      Banks.square(x),
+    );
+    const [south, north] = [Math.min(a.y, b.y), Math.max(a.y, b.y)].map((y) =>
+      Banks.square(y),
+    );
+    for (let row = south!; row <= north!; row += 1) {
+      for (let col = west!; col <= east!; col += 1) {
+        const key = Banks.key(col, row);
+        const edges = this.squares.get(key);
+        if (edges === undefined) this.squares.set(key, [edge]);
+        else edges.push(edge);
+      }
+    }
+  }
+
+  distanceM({ x, y }: EnuPoint): number {
+    let nearest = SHORE_REACH_M;
+    const [col, row] = [Banks.square(x), Banks.square(y)];
+    for (let dRow = -1; dRow <= 1; dRow += 1) {
+      for (let dCol = -1; dCol <= 1; dCol += 1) {
+        const edges = this.squares.get(Banks.key(col + dCol, row + dRow));
+        if (edges === undefined) continue;
+        for (const [a, b] of edges) {
+          const ux = b.x - a.x;
+          const uy = b.y - a.y;
+          const along = ((x - a.x) * ux + (y - a.y) * uy) / (ux * ux + uy * uy);
+          const t = Math.min(1, Math.max(0, along));
+          const [dx, dy] = [a.x + t * ux - x, a.y + t * uy - y];
+          nearest = Math.min(nearest, Math.sqrt(dx * dx + dy * dy));
+        }
+      }
+    }
+    return nearest;
+  }
+}
+
 /** Collects the triangles, and the block each of them lies in. */
 class Surface {
   private readonly positions: number[] = [];
   private readonly waves: number[] = [];
   private readonly indices: number[] = [];
   private readonly boxes = new Map<number, number[]>();
+  private readonly banks = new Banks();
+  /** The first vertex of water that has no banks. */
+  private bankless: number | undefined;
+
+  /** A stretch of bank. */
+  bank(edge: Edge): void {
+    this.banks.add(edge);
+  }
+
+  /** What follows stands in a basin. */
+  endOfBanks(): void {
+    this.bankless = this.waves.length;
+  }
 
   /** A vertex of block `block`; returns its index. */
   vertex(x: number, y: number, up: number, waves: number, block: number) {
@@ -234,7 +312,62 @@ class Surface {
     this.indices.push(a, b, c);
   }
 
+  /**
+   * The distance of every vertex to the bank. AN EDGE FROM BANK TO BANK gets a
+   * corner in its middle, or the bank would seem to be all along it. Both of its
+   * triangles do the same, so no seam opens.
+   */
+  private measureBanks(): number[] {
+    const { positions, waves, indices } = this;
+    const at = (i: number): EnuPoint => ({
+      x: positions[i * 3]!,
+      y: -positions[i * 3 + 2]!,
+    });
+    const shoreM = waves.map((_, i) =>
+      i < (this.bankless ?? Infinity)
+        ? this.banks.distanceM(at(i))
+        : SHORE_REACH_M,
+    );
+    const middleOf = (a: number, b: number): number | undefined => {
+      if (shoreM[a]! > NEAR_BANK_M || shoreM[b]! > NEAR_BANK_M)
+        return undefined;
+      const [p, q] = [at(a), at(b)];
+      const far = this.banks.distanceM({
+        x: (p.x + q.x) / 2,
+        y: (p.y + q.y) / 2,
+      });
+      if (far - (shoreM[a]! + shoreM[b]!) / 2 < NEAR_BANK_M / 4)
+        return undefined;
+      for (let k = 0; k < 3; k += 1) {
+        positions.push((positions[a * 3 + k]! + positions[b * 3 + k]!) / 2);
+      }
+      waves.push(waves[a]!);
+      return shoreM.push(far) - 1;
+    };
+    const triangles = indices.length;
+    for (let i = 0; i < triangles; i += 3) {
+      const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!] as const;
+      const [a, b, c] = corners;
+      const split = [middleOf(a, b), middleOf(b, c), middleOf(c, a)];
+      const rim = corners.flatMap((corner, k) => {
+        const middle = split[k];
+        return middle === undefined ? [corner] : [corner, middle];
+      });
+      if (rim.length === 3) continue;
+      // From a new corner, so that no triangle is flat.
+      const from = rim.findIndex((corner) => split.includes(corner));
+      const around = [...rim.slice(from), ...rim.slice(0, from)];
+      for (let k = 1; k + 1 < around.length; k += 1) {
+        const triangle = [around[0]!, around[k]!, around[k + 1]!];
+        if (k === 1) triangle.forEach((corner, n) => (indices[i + n] = corner));
+        else indices.push(...triangle);
+      }
+    }
+    return shoreM;
+  }
+
   mesh(): WaterSurfaceMesh {
+    const shoreM = this.measureBanks();
     const blocks = [...this.boxes.values()].flatMap((box) => {
       const middle = [0, 1, 2].map((i) => (box[i]! + box[i + 3]!) / 2);
       const radius = Math.hypot(...middle.map((at, i) => box[i + 3]! - at));
@@ -243,6 +376,7 @@ class Surface {
     return {
       positions: Float32Array.from(this.positions),
       waves: Float32Array.from(this.waves),
+      shoreM: Float32Array.from(shoreM),
       indices: Uint32Array.from(this.indices),
       blocks: Float32Array.from(blocks),
     };
@@ -272,6 +406,7 @@ export function buildWaterSurface(
   const lattice = latticeOf(grid, box);
   if (lattice === undefined) return surface.mesh();
   addOpenWater(surface, lattice, features, frame);
+  surface.endOfBanks();
   addBasins(surface, features, frame, grid, box);
   return surface.mesh();
 }
@@ -663,6 +798,8 @@ function addCutSquare(
     let left = westSide;
     let waves = wavesIn(now);
     let isEast = false;
+    /** Where water begins or ends, from the west: in turns. */
+    const banks: { readonly x: number; readonly line: Edge }[] = [];
     const upTo = (line: Edge, next: number, nextIsEast: boolean): void => {
       if (waves > 0) {
         spans.push({ left, right: line, low, high, waves, isEast });
@@ -674,7 +811,21 @@ function addCutSquare(
       if (!isEast && x > turnX) upTo(diagonal, waves, true);
       step(body, isSea);
       const next = wavesIn(now);
-      if (next !== waves) upTo(line, next, isEast);
+      if (next === waves) continue;
+      if (next === 0 || waves === 0) {
+        // TWO PIECES OF ONE RIVER share a line, and between them is no bank.
+        const isSeam =
+          waves === 0 && x - (banks.at(-1)?.x ?? -Infinity) < SEAM_M;
+        if (isSeam) banks.pop();
+        else banks.push({ x, line });
+      }
+      upTo(line, next, isEast);
+    }
+    for (const { line } of banks) {
+      surface.bank([
+        { x: xOn(line, low), y: low },
+        { x: xOn(line, high), y: high },
+      ]);
     }
     if (!isEast) upTo(diagonal, waves, true);
     upTo(eastSide, 0, true);
