@@ -10,6 +10,7 @@ import {
   meshCentroidEnu,
   type RoofPaint,
 } from "./chunk-meshes.js";
+import { WALL_FRONT_BYTES } from "./wall-fronts.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
 import { box, composed } from "./poi-primitives.js";
 
@@ -615,5 +616,47 @@ describe("chunkMeshes with a glow", () => {
     for (const glow of [-0.01, 1.01, NaN, Infinity]) {
       expect(() => glowing(glow), String(glow)).toThrow(RangeError);
     }
+  });
+});
+
+describe("chunkMeshes with wall fronts", () => {
+  // WHY: the fronts belong to vertices. One item without windows in the middle
+  // of a chunk must leave its own vertices empty, not shift the next item's.
+  it("puts each item's fronts at its own vertices", () => {
+    const items = [cube(0, 0), cube(5, 0), cube(10, 0)];
+    const size = (m: MeshData): number =>
+      (m.positions.length / 3) * WALL_FRONT_BYTES;
+    const fronts = [
+      new Uint8Array(size(items[0]!)).fill(1),
+      undefined,
+      new Uint8Array(size(items[2]!)).fill(3),
+    ];
+    const chunked = (
+      frontsOf: (m: MeshData) => Uint8Array | undefined,
+    ): Uint8Array | undefined => {
+      const chunks = chunkMeshes(
+        items,
+        (m) => m,
+        (m) => meshCentroidEnu(m),
+        ...([
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+        ] as const),
+        frontsOf,
+      );
+      expect(chunks).toHaveLength(1);
+      return chunks[0]?.wallFronts;
+    };
+    const all = chunked((m) => fronts[items.indexOf(m)]);
+    const one = size(items[0]!);
+    expect(
+      [0, one - 1, one, 2 * one - 1, 2 * one, 3 * one - 1].map((i) => all?.[i]),
+    ).toEqual([1, 1, 0, 0, 3, 3]);
+    expect(all).toHaveLength(3 * one);
+    expect(chunked(() => undefined)).toBeUndefined();
   });
 });

@@ -25,7 +25,8 @@ what the demo asks of the library is worth pinning.
   - `inventedRoofs` as given;
   - `nightStreets` asks for each road vertex's glow at night (`roads.glow`).
   - `tagSoftening` replaces the scheme's own strength in `colours`, only in a
-    scheme that softens mapped colours at all, so it never reaches another.
+    scheme that softens mapped colours at all, so it never reaches another;
+  - `wallFronts`: true only when `windows` is.
 - No error modes of its own: an unknown scheme is refused by the worker
   before it gets here, and `buildCity` validates the rest.
 

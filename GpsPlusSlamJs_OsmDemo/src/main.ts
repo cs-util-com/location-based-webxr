@@ -92,6 +92,7 @@ import {
 } from "./light-settings.js";
 import { chooseSunDriver, clockInstant, timelapseSpan } from "./sun-driver.js";
 import { createSunFollow } from "./sun-follow.js";
+import { lightWindows, windowsAtBoot } from "./city-windows.js";
 import { describeDrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { fallbackBuildingsNote } from "./fallback-note.js";
 import { readWoodsKnobs } from "./woods-readout.js";
@@ -1055,6 +1056,15 @@ async function main(): Promise<void> {
     showLight: paintRenderDistance,
   });
   // THE LINK'S DRIVER; a hand on the time controls stops it (`moveSun`).
+  // THE WINDOWS OF THE LINK (?windows=, ?windowfade=) and their lights, which
+  // follow the sun of the store like everything else that is lit by it.
+  const cityWindows = windowsAtBoot(window.location.search);
+  if (cityWindows !== undefined) {
+    const light = (): void =>
+      lightWindows(cityWindows, selectSun(store.getState()));
+    light();
+    store.subscribe(light);
+  }
   sunFollow.start(sunDriver);
   const moveSun = (next: number) => sunFollow.moveSun(next);
   showSunControl();
@@ -1745,6 +1755,9 @@ async function main(): Promise<void> {
     // THE LINK'S SOFTENING of mapped colours (?tagsoft=), read once at boot.
     tagSoftening: () => tagSoftening,
     nightStreets,
+    // THE WINDOWS (?windows=), not in AR: its buildings wear another material.
+    windows: () =>
+      cityWindows !== undefined && arSession === undefined ? true : undefined,
     // THE WORKER'S MEMORY travels only for the perf log (`perf=1`).
     reportMemory: () => woodsKnobs.perf,
   };
@@ -1901,6 +1914,7 @@ async function main(): Promise<void> {
           detail: cityChoices.detail(),
           ...(tagSoftening === undefined ? {} : { tagSoftening }),
           nightStreets: nightStreets(),
+          ...(cityChoices.windows() === true ? { windows: true } : {}),
           reportMemory: cityChoices.reportMemory(),
         },
         { signal },
@@ -3698,6 +3712,7 @@ async function main(): Promise<void> {
             return (r << 16) | (g << 8) | b;
           },
           treeForm: woodsKnobs.treeForm,
+          ...(cityWindows === undefined ? {} : { windows: cityWindows }),
         },
       );
     } else if (!wantsMeshLayers) {

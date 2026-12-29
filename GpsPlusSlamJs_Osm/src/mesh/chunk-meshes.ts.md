@@ -98,6 +98,11 @@ input untouched and passing a chunk without colours through.
 `s3db-parts.test.ts` checks the rule end to end through `buildCity`: onion,
 gable ends, a floating flat part's floor, dome.
 
+## Wall fronts
+
+- **`chunkMeshes(..., frontsOf)`**, the ninth parameter: `(item) => Uint8Array | undefined`, an item's packed fronts (`wall-fronts.ts`). A chunk with at least one gets `wallFronts`, 12 bytes per vertex in merge order, zero for every item without. Without the parameter the key is absent.
+- Tests: `chunk-meshes.test.ts` ("with wall fronts").
+
 ## Looks: K colour buffers from one merge
 
 - **`chunkMeshes(..., looksOf)`**, the eighth parameter: `(item) => readonly LookPaint[]`, one `LookPaint { colour, roof? }` per look. With it every chunk also carries `lookColours`: one `Uint8Array` of `vertices * 3` per look, painted exactly as `colors` is (wall over the item's vertices, the look's roof over its roof ranges) but as the colour's sRGB BYTES. The geometry is merged once; only the fills repeat.

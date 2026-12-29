@@ -314,6 +314,10 @@ use.
   height from levels, a podium and tower of one outline sharing the tower
   list).
 
+## Windows
+
+- **`CityOptions.wallFronts`** (default false): also works out where the windows of every building are, as `MeshChunk.wallFronts` (`wall-fronts.ts`), for a renderer that draws them. A building left out by `skip` still hides its neighbour's wall. Barriers get none.
+
 ## Looks: several schemes in one build
 
 - **`CityOptions.looks`**: up to `MAX_CITY_LOOKS` (4) colour schemes baked in one build. The geometry (buildings, roads, trees, the tint raster) is built once; per look only the colour picks repeat (`seededBuildingColours`, `barrierColour`, `roadColour`, the markings colour, the tree palettes, the land-use palette).
