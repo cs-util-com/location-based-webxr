@@ -189,8 +189,8 @@ export interface GlobeViewAir {
    *  where the device draws no ground sky. */
   hazeSource(): HazeSource | null;
   /**
-   * Asks the globe's own two skies (the space pass and the ground sky)
-   * to draw their one-shot tables again, as after a context restore: for
+   * Asks the globe's own two skies (the space pass and the ground sky) and
+   * its clouds to draw their one-shot tables again, as after a context restore: for
    * a caller whose compile-only frames took their draw. No other sky on
    * the canvas hears it.
    */
@@ -378,6 +378,7 @@ export function mountGlobeViewAir(
     redrawTables() {
       spacePass.redrawTables();
       groundSky.atmosphere?.redrawTables();
+      clouds?.redrawTables();
     },
     dispose() {
       if (disposed) return;

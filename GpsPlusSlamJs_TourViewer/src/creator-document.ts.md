@@ -123,7 +123,8 @@ what)` dispatches them with the settle's codes as one
   (`save.finishWaits`, Done waiting for a measurement). The slot, its
   progress and the wait survive `open` and `close`.
 - `follow(draft)` - the draft follows the document: `followDocument`
-  (`tour-document-draft.ts`) from a listener after each edit, and after
+  (`tour-document-draft.ts`) from a listener after each edit, `followSave` after
+  a landed save, and `followDocument` after
   each change of the codes the draft keeps (`isCodeChange`, plan M3b:
   never a tour's close, which empties the book and would wipe the closed
   tour's codes), with the hand read from the store's `creatorCodes` when

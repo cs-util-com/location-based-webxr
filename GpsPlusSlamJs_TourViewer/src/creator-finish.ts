@@ -333,6 +333,7 @@ export function wireCreatorFinish(deps: {
         // for the next Finish; the shared rule is the
         // document's (`saved`, `pendingAfterRebuild`).
         const before = tour.entries();
+        const deletedBefore = tour.deleted();
         dispatchThunk(ctx.store, saves.land(finished, snap));
         tour.saveLanded(written);
         madeZip = saves.newest();
@@ -382,13 +383,15 @@ export function wireCreatorFinish(deps: {
             deps.previews.keepFinishedPhoto(p.object.id, p.blob);
           }
         }
-        // Their versions in this file are this device's own (M6 E2p): a
-        // creator who uploads it from this tab must not see a later edit
-        // called "replaced by a newer one". (The deletions' tombstones stay
-        // in the draft until the hosted zip lacks them too - the same proof
-        // the objects wait for.)
+        // Their versions in this file are this device's own: a creator who
+        // uploads it from this tab must not see a later edit called "replaced
+        // by a newer one" - nor one made while the file was built, which is
+        // still an entry here. A deletion too: an undo brings the object back
+        // to a file that lacks it. (The deletions' tombstones stay in the
+        // draft until the hosted zip lacks them too - the same proof the
+        // objects wait for.)
         deps.draft.finished(
-          finishedEntries.map((p) => p.object.id),
+          [...before.map((p) => p.object.id), ...deletedBefore],
           written,
         );
         deps.previews.sync();

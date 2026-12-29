@@ -144,6 +144,12 @@ if (result.status === "ok") {
 }
 ```
 
+## Trees in areas without any
+
+`parkTrees` and `cemeteryTrees` (both default false) scatter a few trees over the areas
+of `ForestTileInput.treeless` (`treeless-areas.ts.md`). They are packed as `wood`. The
+cache key names both options; without them every tile is what it was, byte for byte.
+
 ## Tests
 
 - `forest-tiles.test.ts`: keys, bounds, wrap and RangeErrors (leading zeros

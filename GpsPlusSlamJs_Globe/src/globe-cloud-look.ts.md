@@ -19,8 +19,9 @@
 - Public API:
   - `GLOBE_CLOUD_LOOK`: the values above, frozen, under the lab's hash
     names.
-  - `createCloudLookUniforms()`: the four uniforms (`uCloudSunShade`,
-    `uCloudSunKm`, `uCloudHaze`, `uSeaBlue`) at `GLOBE_CLOUD_LOOK`, new
+  - `createCloudLookUniforms()`: the uniforms (`uCloudSunShade`,
+    `uCloudSunKm`, `uCloudHaze`, `uSeaBlue` at `GLOBE_CLOUD_LOOK`, and
+    `uCloudLowSun` at 0), new
     objects on each call. The surface's uniforms object spreads them in;
     the shell shares them. They stay uniforms, not constants in the shader,
     so the lab can try another value by link with no recompile
@@ -28,8 +29,28 @@
     `#cloudHaze=`, `#seaBlue=`).
   - `cloudSunSide`, `cloudSunTint`, `sunwardPoint`, `cloudHazeCut`,
     `CLOUD_SUN_SHADE`: the formulas, for the tests.
+  - `CLOUD_LOW_SUN`, `cloudLowSunLift(sunUp)`, `cloudLowSunAlpha(alpha, lift)`,
+    `cloudLowSunShare(altitudeKm, volumeFromKm)`: the low sun's lift, below.
+    `cloudLowSunShare` throws a RangeError for a height that is not finite or a
+    start that is not positive.
   - `GLOBE_CLOUD_LOOK_GLSL`: the GLSL twins, for a program's global scope,
     after `GLOBE_CLOUD_FILTER_GLSL`. The program must declare `uClouds`.
+- The low sun's lift (`uCloudLowSun`, 0 none to 1):
+  - Why: the map's clouds are lit as a flat surface, so their light falls with
+    the sun's height. The volume that takes them over is lit softly and stays
+    bright, so at a sun 9 degrees up the clouds lit up between 1,050 and 800 km,
+    to more than twice the picture's mean light.
+  - What: the clouds' white times the soft light over the flat one, through a fit
+    of the clear air above 3 km (within 10 % of the framework's model for a sun
+    from 3 to 15 degrees), so the colour meets too. 1 for a high sun (from about
+    30 degrees) and at night: the day side from orbit is unchanged.
+  - Where: from 3,000 km down, whole at the height the volume starts
+    (`globe-cloud-step.ts`); above, the picture is the map's own.
+  - On the cloud shell a thin cloud's alpha rises with the lift
+    (`cloudLowSunAlpha`): the shell is blended after the tone mapping, where
+    bright thin cloud counts for less than in the ground's paint.
+  - `meanLight` 0.6 and `shellAlpha` 1.2 were chosen by the mean light of the
+    picture along the descent, at two places.
 - Invariants & assumptions:
   - With `cloudSunShade` 0 the tint is white and the two extra reads are
     skipped; with `cloudHaze` 0 the coverage passes as it is; with
@@ -69,7 +90,8 @@
   globe.surfaceUniforms.uCloudSunShade.value = 6;
   ```
 
-- Tests: `globe-cloud-look.test.ts` (the starting values, the even map, the
+- Tests: `globe-cloud-look.test.ts` (the low sun's lift against the framework's
+  light and air, its bounds, its way in; the starting values, the even map, the
   sign, the bounds, the distance on the ground, the haze cut, the constants
   in the GLSL); the terms in their programs and the shell sharing the
   surface's look uniforms in `globe-surface-material.test.ts` and

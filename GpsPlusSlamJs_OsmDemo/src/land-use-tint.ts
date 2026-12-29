@@ -27,7 +27,11 @@
 
 import type * as THREE from "three";
 import type { GroundTint } from "osm-h3";
-import { applyGroundTint, type AppliedGroundTint } from "osm-h3/three";
+import {
+  applyGroundTint,
+  type AppliedGroundTint,
+  type GroundShoreRange,
+} from "osm-h3/three";
 
 import type { GroundAppearance } from "./ground-mode.js";
 
@@ -66,6 +70,11 @@ export interface LandUseTint {
    * none is applied or it is in looks.
    */
   neutral(): number;
+  /**
+   * Where the water's shore is drawn as land, because the exact water lies
+   * over it; undefined for nowhere. Kept for every later tint.
+   */
+  setShore(range: GroundShoreRange | undefined): void;
   /** Whether the tint is drawn now. */
   showing(): boolean;
   /** Frees the applied tint and leaves the material with the ground colour. */
@@ -92,6 +101,7 @@ export function landUseTint(
   let current: GroundTint | undefined;
   let applied: AppliedGroundTint | undefined;
   let lookWeights: readonly number[] | undefined;
+  let shore: GroundShoreRange | undefined;
 
   const wantedNow = (): boolean => wanted && appearance !== "ramp";
   // A tint baked in looks fades to a neutral that moves with the blend, so
@@ -130,7 +140,13 @@ export function landUseTint(
         enabled: wantedNow(),
         anisotropy: options.anisotropy ?? 1,
       });
+      applied.setShore(shore);
       applyLooks();
+    },
+    setShore(range) {
+      if (range === shore) return;
+      shore = range;
+      applied?.setShore(range);
     },
     setWanted(next) {
       wanted = next;

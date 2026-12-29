@@ -18,6 +18,23 @@ import { triangulate } from "./triangulate.js";
 /** How far the water stands below the top of the rim, metres. */
 export const FOUNTAIN_FREEBOARD_M = 0.15;
 
+/**
+ * Where the top of the rim along `ring` lies. ON THE HIGHEST GROUND of the
+ * ring, or the uphill side would lie buried.
+ */
+const rimTopM = (
+  ring: readonly EnuPoint[],
+  heightM: number,
+  groundAt: (point: EnuPoint) => number,
+): number => Math.max(...ring.map(groundAt)) + heightM;
+
+/** The level of the water in the basin along `ring`, metres. */
+export const basinWaterLevelM = (
+  ring: readonly EnuPoint[],
+  heightM: number,
+  groundAt: (point: EnuPoint) => number,
+): number => rimTopM(ring, heightM, groundAt) - FOUNTAIN_FREEBOARD_M;
+
 export interface FountainBasin {
   readonly mesh: MeshData;
   /** The vertices of the water surfaces, for the water's own colour. */
@@ -41,14 +58,15 @@ export function fountainBasin(
     start += mesh.positions.length / 3;
   };
   for (const ring of rings) {
-    const grounds = ring.map(groundAt);
-    // The highest ground of the ring, or the uphill side would lie buried.
-    const topM = Math.max(...grounds) + heightM;
-    const surface = waterSurface(ring, topM - FOUNTAIN_FREEBOARD_M);
+    const topM = rimTopM(ring, heightM, groundAt);
+    const surface = waterSurface(
+      ring,
+      basinWaterLevelM(ring, heightM, groundAt),
+    );
     if (surface === undefined) continue;
     water.push({ start, end: start + surface.positions.length / 3 });
     add(surface);
-    const footM = Math.min(...grounds);
+    const footM = Math.min(...ring.map(groundAt));
     for (const quad of barrierFootprints(ring, thicknessM)) {
       add(
         extrudeBuilding([quad], {

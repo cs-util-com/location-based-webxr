@@ -27,7 +27,8 @@
       clouds through the B-spline (`globe-cloud-filter.ts`, with the
       surface's `uCloudCubic`), v4 since the far clouds' look
       (`globe-cloud-look.ts`: the tint toward the sun and the haze cut), v5
-      since that one look without the screen-space shading.
+      since that one look without the screen-space shading, v6 since the low
+      sun's lift.
     - `heightM()`, `dispose()` (geometry and material).
   - RangeError for radii that are not three positive finite numbers.
 - Invariants & assumptions:
@@ -37,6 +38,9 @@
     the surface's uniform objects (drift, opacity, look, grade, sun), so the
     two always agree. The anchors are inserted by `afterChunk`, which
     throws on a missing or repeated chunk.
+  - At a low sun a thin cloud's alpha rises with the lift of its white
+    (`globeCloudLowSunAlpha`, `globe-cloud-look.ts`), only while the surface's
+    `uCloudLowSun` asks for it.
   - It does not match the painted look from orbit by itself: each draw is
     tone-mapped and then blended in display space, so the shell read 25-35
     levels (summed channels) darker than the paint, and neither a colour

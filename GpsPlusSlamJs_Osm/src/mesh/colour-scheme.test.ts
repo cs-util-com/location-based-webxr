@@ -75,7 +75,7 @@ describe("DEFAULT_CITY_COLOUR_SCHEME", () => {
   it("is today's ground and land use", () => {
     expect(DEFAULT_CITY_COLOUR_SCHEME.ground).toBe(0x6b7280);
     expect(DEFAULT_CITY_COLOUR_SCHEME.landUse.get("park")).toBe(0x7a866c);
-    expect(DEFAULT_CITY_COLOUR_SCHEME.landUse.size).toBe(25);
+    expect(DEFAULT_CITY_COLOUR_SCHEME.landUse.size).toBe(27);
     expect(DEFAULT_CITY_COLOUR_SCHEME.roadsBySurface).toBe(true);
     expect(DEFAULT_CITY_COLOUR_SCHEME.honourColourTags).toBe(true);
   });
@@ -444,6 +444,9 @@ describe("the painted city palette", () => {
       orchard: 0x97b45a,
       pitch: 0x86b35a,
       water: 0x4f8088,
+      town: 0xd6cfca,
+      clay: 0xb8735a,
+      court: 0x7d9a94,
     });
     expect(PAINTED_CITY_PALETTE.ground).toBe(0xa9b56a);
     expect([...PAINTED_CITY_PALETTE.landUse.entries()]).toEqual([
@@ -468,10 +471,12 @@ describe("the painted city palette", () => {
       ["sport", 0x86b35a],
       ["water", 0x4f8088],
       ["pitch", 0x86b35a],
-      ["court", 0xb8afa0],
+      ["court", 0x7d9a94],
       ["playground", 0x86b35a],
       ["parking", 0xb8afa0],
       ["square", 0xb8afa0],
+      ["town", 0xd6cfca],
+      ["clay", 0xb8735a],
     ]);
     expect(PAINTED_CITY_PALETTE.fieldTones).toEqual([
       0xc9b45a, 0xd6c470, 0xa8b64e, 0x8fae4a, 0xbba36a, 0x9a7d54, 0x7fa449,

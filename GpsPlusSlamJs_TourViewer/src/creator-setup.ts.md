@@ -94,13 +94,14 @@ were here. What stays is the Finish's side:
     `draft-store-root.ts`'s `openDraftStore(navigator, key)`. The object
     list's four draft writes are `draft-actions.ts`'s `draftObjectWrites`
     over the creator draft (M6 E2c).
-  - `CreatorSetupDom { panel; controls; finishBlock; replaceHelp; replaceHelpGeneric; replaceHelpDrive; sizeInput; printPanel; status; finishButton; keepScanRow; keepScanInput; finishStatus; downloadButton; pinButton; pinLabel; pinLabelCount?; pinDescription?; pinDescriptionCount?; pinSave; pinCancel; photoButton; newStationButton?; undoButton?; undoLabel?; draftOffer; draftOfferText; draftRestore; draftDismiss; draftDiscard; sizeOffer; sizeOfferText; sizeOfferUse; sizeOfferKeep; objectList; stationChip?; }`
+  - `CreatorSetupDom { panel; controls; finishBlock; replaceHelp; replaceHelpGeneric; replaceHelpDrive; sizeInput; printPanel; status; finishButton; keepScanRow; keepScanInput; finishStatus; downloadButton; pinButton; pinLabel; pinLabelCount?; pinDescription?; pinDescriptionCount?; pinSave; pinCancel; photoButton; newStationButton?; undoButton?; undoLabel?; draftOffer; draftOfferText; draftRestore; draftDismiss; draftDiscard; sizeOffer; sizeOfferText; sizeOfferUse; sizeOfferKeep; objectList; stationLine?; }`
     - `objectList` (authoring plan 2026-09-28-0953 §3.4, M4) - the
       `object-list.ts` view (`bind`, `render`); `main.ts` builds it over
       `#object-list` inside the panel.
-    - `stationChip` (optional; tour editor plan 2026-10-17-1816, W3 "AR
-      authoring") - the open station's line, `#creator-station` just
-      above the chips; absent (node tests), a detached stand-in.
+    - `stationLine` (optional) - the open station's line,
+      `#creator-station` just above the chips, with its words and its button
+      (`creator-stations.ts`); a tap selects that station and opens the sheet
+      about it. Absent (node tests), a detached stand-in.
     - `newStationButton` (optional) -
       "New station here", `#setup-new-station` after "Take a photo";
       handled by `creator-placement.ts`; absent (node tests), no chip.
@@ -112,9 +113,12 @@ were here. What stays is the Finish's side:
       withdrawn when a failed Finish forgets that settle, and its undo
       says the next Finish saves it once a Finish wrote the change);
       absent (node tests), a detached stand-in.
-  - `arEdit` (optional) - the sheet that edits the selected item in AR
-    (`creator-ar-edit.ts`): the loader of its code, the overlay it stands in
-    (`#ar-root`), and the outcome's line and Undo it holds while open.
+  - `arEdit` (optional) - what edits the selection in AR
+    (`creator-ar-edit.ts`): the sheet of an item or a station, and the
+    fingers' layer over an item. The loader of their code, the overlay they
+    stand in (`#ar-root`), the outcome's line and Undo the sheet holds while
+    open, and the page's address (`search`), which may set the gestures'
+    numbers.
     The code is loaded ahead when a creator's tour opened on a device with
     AR, at each visit's start and with each item tapped. Absent (node tests), "Edit"
     opens nothing.
@@ -138,7 +142,7 @@ were here. What stays is the Finish's side:
     refused as an older format: the draft's `forgetRefused`; a visitor's
     page resolves false), `beginAuthorVisit`,
     `endAuthorVisit` (the item's sheet closed first, so that what is being
-    typed in it is settled and saved too; the settle, then the end of every
+    typed in it is settled and saved too, and the fingers let go, unwritten; the settle, then the end of every
     module's visit, also when the settle throws; it also ends the stations' line and ring,
     and disarms "New station here": the chip is the session's),
     `tickStations` (every camera frame in a creator's session: the
@@ -147,7 +151,9 @@ were here. What stays is the Finish's side:
     station's line and ring through `creator-stations.ts` (judged where
     the reticle points while it is visible, else at the creator), which reads the
     working copy through the Finish's own writer and keeps no state of its
-    own; a visitor's page does nothing), `finishNow` (polish round M3, Q-Done: the creator's
+    own; a visitor's page does nothing),
+    `tickGestures(dtS)` (every frame of a creator's session: the fingers on
+    the selected item), `finishNow` (the creator's
     Done in AR starts a Finish through `CreatorFinish.start`, or, while a
     code is being measured, keeps the session, LEADS the status with "the
     tour saves as soon as it is measured" (first, so AR's two-line clamp
@@ -163,8 +169,10 @@ were here. What stays is the Finish's side:
     seam names among the rendered previews for the tap's target ray, or
     the screen centre when it is null; or clears the selection on a miss;
     polish round M3: the selected object wears a ring in the scene,
-    `selection-mark.ts`, re-applied on every readout render, and the place
-    buttons step aside while it is selected),
+    `selection-mark.ts`, re-applied on every readout render, but not while
+    the fingers' layer draws its own, and the place buttons step aside while
+    it is selected; while a finger holds the item the panel's
+    `data-held` fades its controls),
     `gestures` (`CreatorGestures`: what the fingers' edits in AR read and
     write. `drawn(id)`, `refuses` and `editPose` are the host of
     `ar-edit/ar-gesture-write.ts`, by the types of `ar-gesture-host.ts`; `changed`, `pictureKept` and

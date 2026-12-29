@@ -15,8 +15,10 @@ import { createCreatorDocument } from "./creator-document.js";
 import {
   creatorSelectionActions,
   selectCreatorBusy,
+  selectCreatorFingers,
   selectCreatorSelected,
   selectCreatorSheet,
+  selectCreatorStationSheet,
 } from "./creator-selection-slice.js";
 import { createTourViewerStore } from "./tour-viewer-session.js";
 import { tourOf } from "./test-support/tour-of.js";
@@ -151,6 +153,80 @@ describe("the creator's selection in the store", () => {
   });
 });
 
+describe("the sheet about a station", () => {
+  const { selected, sheetOpening, sheetOpened, sheetClosed, radiusPreviewed } =
+    creatorSelectionActions;
+  function opened() {
+    const { store, doc } = storeWith(["a"]);
+    const id = doc.state().stations[0]!.id;
+    store.dispatch(selected({ id: `station:${id}` }));
+    store.dispatch(sheetOpening());
+    store.dispatch(sheetOpened());
+    return {
+      store,
+      id,
+      sheet: () => selectCreatorStationSheet(store.getState()),
+    };
+  }
+
+  it("is told apart from an item's, on its way and open", () => {
+    // Why this test matters: the station's line and its ring follow it, and
+    // must not follow the sheet about an item.
+    const { store, id, sheet } = opened();
+    expect(sheet()).toEqual({ id, sheet: "open", radiusM: null });
+    store.dispatch(sheetClosed());
+    store.dispatch(selected({ id: `station:${id}` }));
+    expect(sheet()).toBeNull();
+    store.dispatch(sheetOpening());
+    expect(sheet()?.sheet).toBe("opening");
+    store.dispatch(selected({ id: "a" }));
+    store.dispatch(sheetOpening());
+    store.dispatch(sheetOpened());
+    expect(sheet()).toBeNull();
+  });
+
+  it("lets the station go when it closes or its code did not come", () => {
+    // Why this test matters: a station has no card with an X. Left selected
+    // it would keep the place buttons away, with nothing on the screen to
+    // bring them back.
+    const { store, id } = opened();
+    store.dispatch(sheetClosed());
+    expect(selectCreatorSelected(store.getState())).toBeNull();
+    store.dispatch(selected({ id: `station:${id}` }));
+    store.dispatch(sheetOpening());
+    store.dispatch(sheetClosed());
+    expect(selectCreatorSelected(store.getState())).toBeNull();
+  });
+
+  it("holds the radius being tried for its own station, until it is given up", () => {
+    // Why this test matters: a tried radius that outlived its drag would
+    // show the creator a ring the tour does not have.
+    const { store, id, sheet } = opened();
+    const tried = (stationId: string, radiusM: number | null) =>
+      store.dispatch(radiusPreviewed({ stationId, radiusM }));
+    tried("another", 60);
+    expect(sheet()?.radiusM).toBeNull();
+    tried(id, 40);
+    expect(sheet()?.radiusM).toBe(40);
+    tried(id, null);
+    expect(sheet()?.radiusM).toBeNull();
+    for (const leave of [
+      () => store.dispatch(sheetClosed()),
+      () => store.dispatch(selected({ id: "a" })),
+      () => store.dispatch(selected({ id: null })),
+    ]) {
+      store.dispatch(selected({ id: `station:${id}` }));
+      store.dispatch(sheetOpening());
+      store.dispatch(sheetOpened());
+      tried(id, 40);
+      leave();
+      expect(store.getState().creatorSelection.triedRadiusM).toBeNull();
+    }
+    tried(id, 40);
+    expect(store.getState().creatorSelection.triedRadiusM).toBeNull();
+  });
+});
+
 describe("what is busy", () => {
   // Why: two actions of one item can overlap (an edit made while the one
   // before is still being backed up). Its card shows the newest, and is
@@ -189,6 +265,51 @@ describe("what is busy", () => {
     expect(selectCreatorBusy(store.getState()).get("a")).toBe("Saving…");
     store.dispatch(busyCleared());
     expect(selectCreatorBusy(store.getState()).size).toBe(0);
+  });
+});
+
+describe("the fingers on the selected item", () => {
+  const fingers = (store: ReturnType<typeof storeWith>["store"]) =>
+    selectCreatorFingers(store.getState());
+  const ready = () => {
+    const { store } = storeWith(["a", "b"]);
+    store.dispatch(creatorSelectionActions.selected({ id: "a" }));
+    store.dispatch(creatorSelectionActions.fingersReady({ ready: true }));
+    return store;
+  };
+
+  // Why: the card fades and the ring on the item goes by these two. One that
+  // stayed on after the item was let go would leave a faded card nobody can
+  // press.
+  it.each([
+    ["the item is let go", creatorSelectionActions.selected({ id: null })],
+    ["another item is taken", creatorSelectionActions.selected({ id: "b" })],
+    ["the sheet is asked for", creatorSelectionActions.sheetOpening()],
+    ["the layer goes", creatorSelectionActions.fingersReady({ ready: false })],
+  ])("hold nothing any more once %s", (_, action) => {
+    const store = ready();
+    store.dispatch(creatorSelectionActions.itemHeld({ held: true }));
+    expect(fingers(store)).toMatchObject({ ready: true, held: true });
+    store.dispatch(action);
+    expect(fingers(store)).toMatchObject({ ready: false, held: false });
+  });
+
+  it("hold no item while they have none", () => {
+    const { store } = storeWith(["a"]);
+    store.dispatch(creatorSelectionActions.fingersReady({ ready: true }));
+    store.dispatch(creatorSelectionActions.itemHeld({ held: true }));
+    expect(fingers(store)).toMatchObject({ ready: false, held: false });
+  });
+
+  // Why: a hint that comes back with every item is a line of text over the
+  // camera for the whole visit.
+  it("keep which gestures were used, once each, over the selection", () => {
+    const store = ready();
+    for (const kind of ["move", "size", "move"] as const) {
+      store.dispatch(creatorSelectionActions.gestureUsed({ kind }));
+    }
+    store.dispatch(creatorSelectionActions.selected({ id: "b" }));
+    expect(fingers(store).used).toEqual(["move", "size"]);
   });
 });
 

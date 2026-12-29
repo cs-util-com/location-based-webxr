@@ -41,7 +41,9 @@
  * layer off (all read in `main.ts`), `forests=off` with the forests switched
  * off (`forestsAtBoot`), `tagsoft=<0..1>` with that softening of the mapped
  * colours (`tagSofteningAtBoot`), `ring=off` without the neighbour ring
- * (`ringAtBoot`). `hazerim=<metres>` keeps the haze over the ground's end
+ * (`ringAtBoot`), `water=paint|still|moving` with that water
+ * (`waterLookAtBoot`), `cityground` with that ground of towns
+ * (`city-detail.ts`). `hazerim=<metres>` keeps the haze over the ground's end
  * at that distance (see {@link hazeRimAtBoot}). `weather=live`
  * puts the hour's weather from Open-Meteo on the city's sky
  * ({@link liveWeatherAtBoot}). `ao=off` boots with the ambient
@@ -682,6 +684,34 @@ export function liveWeatherAtBoot(search: string): boolean {
 }
 
 /**
+ * How water is drawn: as paint in the ground alone, or near the camera as an
+ * exact surface, standing still or moving.
+ */
+export type WaterLook = "paint" | "still" | "moving";
+
+const WATER_LOOKS: readonly WaterLook[] = ["paint", "still", "moving"];
+
+/**
+ * The `water` key, else `moving` on a computer and `paint` on a phone, where
+ * its cost is not measured. NOTHING MOVES, asked for or not, where the system
+ * wants less motion. An unknown value is ignored with one warning. Read-only
+ * (see the header).
+ */
+export function waterLookAtBoot(
+  search: string,
+  device: { readonly coarsePointer: boolean; readonly reducedMotion: boolean },
+  warn: (message: string) => void = console.warn,
+): WaterLook {
+  const raw = new URLSearchParams(search).get("water");
+  const asked = WATER_LOOKS.find((look) => look === raw);
+  if (raw !== null && asked === undefined) {
+    warn(`water "${raw}" ignored: it is paint, still or moving`);
+  }
+  const look = asked ?? (device.coarsePointer ? "paint" : "moving");
+  return look === "moving" && device.reducedMotion ? "still" : look;
+}
+
+/**
  * The ground mode the page boots in: the `ground` key when it names a mode
  * (`groundModeNamed`, which also knows the retired names), else the default.
  * A key that names no mode calls `warn` once and boots the default, so a
@@ -887,6 +917,15 @@ export function cloudShadowAtBoot(search: string): CloudShadowLook | undefined {
  */
 export function liveCloudsAtBoot(search: string): boolean {
   return new URLSearchParams(search).get("clouds") === "live";
+}
+
+/**
+ * `clouds3d=before`: the globe's volume clouds in the look before the soft
+ * light and the streaks of ice, to compare the two. Only that value; read
+ * once by `main.ts`, never written.
+ */
+export function cloudsBeforeAtBoot(search: string): boolean {
+  return new URLSearchParams(search).get("clouds3d") === "before";
 }
 
 /** The lengths of the run out to the whole Earth, in seconds. */

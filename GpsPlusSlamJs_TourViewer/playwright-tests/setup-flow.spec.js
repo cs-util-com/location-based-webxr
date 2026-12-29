@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 
 import { installTourViewerArFakes } from "./ar-fakes.js";
+import { onEveryScreen } from "./every-screen.js";
 
 /**
  * The six-step setup flow (polish round M2): where the tour lives, the
@@ -339,7 +340,7 @@ const stickerBoundsAt = (vp, content) => ({
 // presence: a card that shows everything passes a presence test with the
 // map over a button or a corner cutting a link. The two narrow phones are
 // where the sticker once lay over the last step dots.
-for (const viewport of [
+const CARD_SCREENS = [
   { width: 320, height: 640 },
   { width: 360, height: 640 },
   { width: 390, height: 844 },
@@ -350,23 +351,22 @@ for (const viewport of [
   { width: 1024, height: 768 },
   { width: 1280, height: 800 },
   { width: 1440, height: 900 },
-]) {
-  test.describe(`the setup card at ${String(viewport.width)}x${String(viewport.height)}`, () => {
-    test.use({ viewport, storageState: { cookies: [], origins: [] } });
+];
 
-    test("keeps the sticker's size, the spacing scale, and every part readable and inside", async ({
-      page,
-    }) => {
-      await page.goto("/?nocache=1");
-      await expect(page.getByTestId("start-answers")).toBeVisible();
-      for (const answer of [null, "new", "link", "later"]) {
-        if (answer !== null) {
-          await page.getByTestId(`start-answer-${answer}`).click();
-          await expect(page.getByTestId("step-link")).toHaveAttribute(
-            "open",
-            "",
-          );
-        }
+test.describe("the setup card", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("keeps the sticker's size, the spacing scale, and every part readable and inside", async ({
+    page,
+  }) => {
+    await page.goto("/?nocache=1");
+    await expect(page.getByTestId("start-answers")).toBeVisible();
+    for (const answer of [null, "new", "link", "later"]) {
+      if (answer !== null) {
+        await page.getByTestId(`start-answer-${answer}`).click();
+        await expect(page.getByTestId("step-link")).toHaveAttribute("open", "");
+      }
+      await onEveryScreen(page, CARD_SCREENS, async (viewport) => {
         const m = await page.evaluate(measureCard);
         const at = `${answer ?? "question"}: `;
         const bounds = stickerBoundsAt(viewport, m.contentBox);
@@ -407,14 +407,15 @@ for (const viewport of [
             if (m.answers.every((b) => b.lines === 1))
               expect(a.width - widest, at).toBeLessThanOrEqual(48);
           }
-        } else {
-          await page.getByTestId("start-back").click();
-          await expect(page.getByTestId("start-answers")).toBeVisible();
         }
+      });
+      if (answer !== null) {
+        await page.getByTestId("start-back").click();
+        await expect(page.getByTestId("start-answers")).toBeVisible();
       }
-    });
+    }
   });
-}
+});
 
 // Why: the answers' width depends on the font, and a machine with wider
 // glyphs once had the two-column answers too wide for the room beside the
@@ -743,21 +744,21 @@ async function openPrintStep(page) {
 // every field, group and paragraph must reach the card's content edge, on
 // every step. And the settings were two disclosures, one above the
 // download and one under Back and Next: one, above Back and Next.
-for (const viewport of [
+const BELOW_SCREENS = [
   { width: 390, height: 844 },
   { width: 844, height: 390 },
   { width: 763, height: 900 },
   { width: 1280, height: 800 },
-]) {
-  test.describe(`below the sticker at ${String(viewport.width)}x${String(viewport.height)}`, () => {
-    test.use({ viewport });
+];
 
-    test("every step's fields and lines take the card's full width, and one settings disclosure sits above Back and Next", async ({
-      page,
-    }) => {
-      // With a cache store, so the cache's settings are there too.
-      await page.goto("/");
-      await openPrintStep(page);
+test.describe("below the sticker", () => {
+  test("every step's fields and lines take the card's full width, and one settings disclosure sits above Back and Next", async ({
+    page,
+  }) => {
+    // With a cache store, so the cache's settings are there too.
+    await page.goto("/");
+    await openPrintStep(page);
+    await onEveryScreen(page, BELOW_SCREENS, async (viewport) => {
       const print = await page.evaluate(measureBelowSticker);
       expect(print.narrow, "print").toEqual([]);
       // The print step has fields below the sticker on every viewport but
@@ -790,9 +791,12 @@ for (const viewport of [
           step === "done" ? { ...settings, gapToNav: null } : settings,
         ]);
       }
+      // Back to the first of them, for the next screen.
+      await page.getByTestId("station-print").click();
+      await expect(page.getByTestId("print-panel")).toHaveAttribute("open", "");
     });
   });
-}
+});
 
 test.describe("the print step's fields (a foldable's inner screen)", () => {
   test.use({ viewport: { width: 763, height: 900 } });

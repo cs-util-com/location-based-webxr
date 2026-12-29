@@ -15,6 +15,9 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
   - `ground` - the neutral ground (the tint's unclassified texels and blend
     target, and the ground material with the tint off).
   - `walls`, `pitchedRoofs`, `flatRoofs` - the seeded tone lists.
+  - `houseColours` - read mapped colours as house colours, words as house tones
+    and loud numbers calmed (`house-colours.ts`); the default takes them as
+    written.
   - `honourBarrierTags`, `flatTownRoofs`, `tagSoftening` - whether barriers
     keep colour tags too, the roofs of a flat-roofed or tall town, and how far a tagged building colour is softened (defaults: true, empty, 0).
   - `towerWalls`, `towerFromM`, `honourMaterialTags`, `materialWalls`,
@@ -68,11 +71,11 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
   keeps today's buildings, roads and trees.
 - `PAINTED_TONES` - the palette's named tones (`base`, `meadow`, `field`,
   `paleField`, `village`, `built`, `scrub`, `forest`, `orchard`, `pitch`,
-  `water`), frozen. A land-use class takes: homes and farmyards `village`;
+  `water`, `town`, `clay`, `court`), frozen. A land-use class takes: homes and farmyards `village`;
   farmland `field`; meadow, grass, park and cemetery `meadow`; orchard and
   allotments `orchard`; wood `forest`; scrub and wetland `scrub`; sand
-  `paleField`; sport, pitch and playground `pitch`; water `water`; every
-  other class (zoning, hard surfaces) `built`. `village` is also what a
+  `paleField`; sport, pitch and playground `pitch`; water, town, clay and court
+  their own; every other class (zoning, hard surfaces) `built`. `village` is also what a
   consumer can use for plates on the painted ground.
 - `MAX_WALL_JITTER_L` (module-local) - 20, the largest `wallJitterL`.
 - `FOREST_MAX_TONES` - 16, the longest forest tone list (the renderer's

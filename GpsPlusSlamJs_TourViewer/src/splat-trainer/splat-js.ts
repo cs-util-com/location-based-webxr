@@ -20,7 +20,8 @@
  * `src/session.js`); the words of its lines about a lost device and a
  * stopped training loop, that its first line after `trainer` exists comes
  * before the photos go to the card, and what `lowMem` frees and leaves
- * (`window-run.ts`, from `src/session.js`); when it grows splats
+ * (`window-run.ts`, from `src/session.js`); the form of its loaded photos
+ * and that it leaves a pixel below 0 out (`camera-lens.ts`); when it grows splats
  * (`trainer-defaults.ts.md`); and that `src/gpu/context.js` still
  * requests the adapter's storage binding and buffer limits for its device
  * (up to 4 GiB), since the photo budget is computed from the adapter's.
@@ -86,7 +87,8 @@ export interface SplatSessionLike {
   /** The test cameras (held out of training), once seeded. */
   readonly testCams?: readonly number[];
   /** The loaded photos. `gray` is a copy only the search for unknown
-   *  cameras reads. */
+   *  cameras reads. `camera-lens.ts` also writes to `rgb` and checks its
+   *  form when it does. */
   readonly frames?: readonly { gray: unknown }[];
 }
 

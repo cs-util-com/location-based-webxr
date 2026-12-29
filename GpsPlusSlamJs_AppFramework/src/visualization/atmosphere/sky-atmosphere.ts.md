@@ -34,6 +34,8 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
 - `setCloudAerial(strength | null)`: the slab's aerial strength
   (`setCloudSlabAerial`), kept across modes like the reach, validated before it
   is kept.
+- `setCloudSoftLight(soft)`: the slab's soft light (on by default) or, with
+  false, the flat top's (`setCloudSlabSoftLight`), kept across modes.
 - `setCloudReach(reach | null)`: how far out the slab draws
   (`setCloudSlabReach`), kept across modes and handed to a slab made later like
   the disc; validated before it is kept; null the default.

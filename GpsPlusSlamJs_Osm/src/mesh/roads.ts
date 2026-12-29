@@ -46,6 +46,12 @@ import { isBelowSurface } from "../model/below-surface.js";
 import { inShortPieces, type EnuFrame, type EnuPoint } from "./enu.js";
 import { groundFor, type GroundHeights, type HeightAt } from "./ground-for.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
+import {
+  MAX_RISE_M,
+  PROBE_M,
+  splitOnRises,
+  type Triangle,
+} from "./on-rises.js";
 
 /**
  * Default lane count per `highway` class.
@@ -401,13 +407,22 @@ export function buildRoads(
       feature: key,
       widthM,
       liftM,
-      mesh: ribbonMesh(mitreStrip(points, widthM / 2, mitreLimit), {
-        points,
-        half: widthM / 2,
-        liftM,
-        frame: options.frame,
-        sample,
-      }),
+      mesh: ribbonMesh(
+        onRises(
+          mitreStrip(points, widthM / 2, mitreLimit, (from, to) =>
+            pointsOnRises(from, to, options.frame, sample),
+          ),
+          options.frame,
+          sample,
+        ),
+        {
+          points,
+          half: widthM / 2,
+          liftM,
+          frame: options.frame,
+          sample,
+        },
+      ),
     });
   }
   return ribbons;
@@ -462,10 +477,7 @@ export function dedupe(points: readonly EnuPoint[]): EnuPoint[] {
 }
 
 /** One corner of the strip, in ENU metres; shared corners are one object. */
-interface Corner {
-  readonly x: number;
-  readonly y: number;
-}
+type Corner = EnuPoint;
 
 /** A cross-section of the strip at a point: its two edge corners. */
 interface Section {
@@ -475,9 +487,96 @@ interface Section {
 
 /** One way's strip: counter-clockwise ENU triangles and the disc points. */
 interface Strip {
-  readonly triangles: readonly (readonly [Corner, Corner, Corner])[];
+  readonly triangles: readonly Triangle[];
   readonly discs: readonly number[];
 }
+
+/** A point of an edge, and how far along the edge it is, 0 to 1. */
+interface EdgePoint {
+  readonly t: number;
+  readonly corner: Corner;
+}
+
+/**
+ * The points an edge of the strip needs between its two corners so that the
+ * ground does not come through it: at the highest rise over the straight line,
+ * then the same for the two halves. Dips are bridged and get no point.
+ */
+function pointsOnRises(
+  from: Corner,
+  to: Corner,
+  frame: EnuFrame,
+  sample: HeightAt | undefined,
+): EdgePoint[] {
+  const count = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / PROBE_M);
+  if (sample === undefined || count < 2) return [];
+  const cornerAt = (k: number): Corner => ({
+    x: from.x + ((to.x - from.x) * k) / count,
+    y: from.y + ((to.y - from.y) * k) / count,
+  });
+  const heights: number[] = [];
+  for (let k = 0; k <= count; k += 1) {
+    const height = sample(frame.toLatLng(cornerAt(k)));
+    heights.push(Number.isFinite(height) ? height : 0);
+  }
+  const out: EdgePoint[] = [];
+  const split = (a: number, b: number): void => {
+    const [start, end] = [heights[a]!, heights[b]!];
+    let highest = a;
+    let mostM = MAX_RISE_M;
+    for (let k = a + 1; k < b; k += 1) {
+      const lineM = start + ((end - start) * (k - a)) / (b - a);
+      const riseM = heights[k]! - lineM;
+      if (riseM > mostM) [highest, mostM] = [k, riseM];
+    }
+    if (highest === a) return;
+    split(a, highest);
+    out.push({ t: highest / count, corner: cornerAt(highest) });
+    split(highest, b);
+  };
+  split(0, count);
+  return out;
+}
+
+/** The strip between two sections, with the extra points of each edge. */
+function segmentTriangles(
+  s: Section,
+  e: Section,
+  extra: (from: Corner, to: Corner) => EdgePoint[],
+): Triangle[] {
+  const edge = (from: Corner, to: Corner): EdgePoint[] => [
+    { t: 0, corner: from },
+    ...extra(from, to),
+    { t: 1, corner: to },
+  ];
+  const left = edge(s.left, e.left);
+  const right = edge(s.right, e.right);
+  const triangles: Triangle[] = [];
+  let [l, r] = [0, 0];
+  while (l + 1 < left.length || r + 1 < right.length) {
+    const nextLeft = left[l + 1];
+    const nextRight = right[r + 1];
+    const at = [right[r]!.corner, left[l]!.corner] as const;
+    if (nextLeft && (!nextRight || nextLeft.t <= nextRight.t)) {
+      triangles.push([at[0], nextLeft.corner, at[1]]);
+      l += 1;
+    } else {
+      triangles.push([at[0], nextRight!.corner, at[1]]);
+      r += 1;
+    }
+  }
+  return triangles;
+}
+
+/** The strip with the points it needs between its two edges too. */
+const onRises = (
+  strip: Strip,
+  frame: EnuFrame,
+  sample: HeightAt | undefined,
+): Strip =>
+  sample === undefined
+    ? strip
+    : { ...strip, triangles: splitOnRises(strip.triangles, frame, sample) };
 
 /**
  * One way's continuous strip with mitre joins. `points` are ENU metres
@@ -494,6 +593,7 @@ function mitreStrip(
   points: readonly EnuPoint[],
   half: number,
   mitreLimit: number,
+  extra: (from: Corner, to: Corner) => EdgePoint[],
 ): Strip {
   const n = points.length;
   const dirs: { x: number; y: number; len: number }[] = [];
@@ -517,7 +617,7 @@ function mitreStrip(
 
   const starts: Section[] = [plain(0, dir(0))];
   const ends: Section[] = [];
-  const triangles: (readonly [Corner, Corner, Corner])[] = [];
+  const triangles: Triangle[] = [];
   const discs = [0];
   for (let k = 1; k + 1 < n; k += 1) {
     const dIn = dir(k - 1);
@@ -567,9 +667,9 @@ function mitreStrip(
   ends[n - 2] = plain(n - 1, dir(n - 2));
   discs.push(n - 1);
   for (let i = 0; i + 1 < n; i += 1) {
-    const s = starts[i] as Section;
-    const e = ends[i] as Section;
-    triangles.push([s.right, e.right, e.left], [s.right, e.left, s.left]);
+    triangles.push(
+      ...segmentTriangles(starts[i] as Section, ends[i] as Section, extra),
+    );
   }
   return { triangles, discs };
 }

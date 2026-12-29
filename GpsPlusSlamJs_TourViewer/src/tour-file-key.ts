@@ -20,7 +20,9 @@
  * files the tour kit itself writes - `tour.json`, the `qr/<id>.json` level
  * files and the `content/` media - so the recording a tour is built on
  * names it, and a Finish (or the next one) keeps the creator's draft
- * attached. Names are taken relative to a folder every entry shares, so a
+ * attached. The photo positions calculated after a recording
+ * (`photo-positions/`) are left out for the same reason: they are added to
+ * the zip later. Names are taken relative to a folder every entry shares, so a
  * re-zip that adds or drops a wrapping folder keeps the key too; the
  * metadata a macOS re-zip adds (`__MACOSX/`, `._` files) is left out
  * first, so a Finder re-zip of the folder keeps it as well. A
@@ -41,6 +43,7 @@
  * save that writes the id moves the draft to the id's key once.
  */
 
+import { PHOTO_POSITIONS_DIR } from "gps-plus-slam-app-framework/storage/file-system-utils";
 import { isMacOsMetadataName } from "gps-plus-slam-app-framework/storage/zip-reader";
 import { sha256Hex } from "gps-plus-slam-app-framework/utils/sha256-hex";
 
@@ -60,6 +63,10 @@ const TOUR_FILE_KEY_PREFIX = "local-file:";
  *  the signed list with its signature, which a Finish drops (K1). */
 const AUTHORED_ENTRY =
   /^(?:tour\.json|manifest\.json|manifest\.sig\.json|qr\/[^/]+\.json|content\/[^/]+)$/;
+
+/** Photo positions calculated after the recording. They are added to a zip
+ *  that was perhaps opened before, and change none of its content. */
+const ADDED_LATER_ENTRY = new RegExp(`^${PHOTO_POSITIONS_DIR}/`);
 
 /** The key of a file-opened tour that carries `manifest.json`: its series
  *  id (tour kit plan K1, the K0 review's R7 follow-up). */
@@ -113,8 +120,8 @@ function sharedFolder(names: readonly string[]): string {
 /**
  * `local-file:<32 hex digits>` - the first 128 bits of the SHA-256 of the
  * sorted entry list: one line per file, `name NUL size NUL CRC-32`, names
- * relative to a shared wrapping folder, the tour kit's own files left out
- * whenever anything else remains. macOS metadata entries are left out
+ * relative to a shared wrapping folder, the tour kit's own files and the
+ * photo positions left out whenever anything else remains. macOS metadata entries are left out
  * before the shared folder is found. Directory entries are left out (re-zipping
  * a folder may or may not add them), and a name listed twice counts once,
  * as its last occurrence (what readers and the rebuild resolve). Rejects
@@ -132,7 +139,9 @@ export async function tourFileKey(
     files.map((e) => [e.filename.slice(folder.length), e] as const),
   );
   const all = [...byName];
-  const base = all.filter(([name]) => !AUTHORED_ENTRY.test(name));
+  const base = all.filter(
+    ([name]) => !AUTHORED_ENTRY.test(name) && !ADDED_LATER_ENTRY.test(name),
+  );
   const lines = (base.length > 0 ? base : all)
     .map(
       ([name, e]) =>

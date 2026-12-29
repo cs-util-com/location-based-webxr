@@ -138,4 +138,22 @@ describe("buildCity with glowing roads", () => {
       });
     }
   });
+
+  // WHY THIS TEST MATTERS. The lamps of a street stand on its pavement: a dark
+  // band beside a glowing road would look like a ditch.
+  it("lets a pavement glow like its street", () => {
+    const street = { highway: "residential", sidewalk: "both" };
+    const { roads } = buildCity(
+      [way(1, street, [0, 0], [100, 0])],
+      { frame },
+      { window: WINDOW, roads: { glow: true, pavements: true } },
+    );
+    const band = roads.flatMap(({ mesh, glow }) =>
+      [...glow!].filter((_, i) => Math.abs(mesh.positions[i * 3 + 2]!) > 3.5),
+    );
+    expect(band.length).toBeGreaterThan(0);
+    // The glow is a byte per vertex.
+    for (const value of band)
+      expect(value / 255).toBeCloseTo(streetGlow(street), 2);
+  });
 });

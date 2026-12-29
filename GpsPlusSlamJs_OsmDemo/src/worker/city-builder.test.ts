@@ -8,6 +8,7 @@ import {
   type GroundTint,
   type MeshChunk,
   type OsmFeature,
+  type WaterSurfaceMesh,
 } from "osm-h3";
 
 import { fetchedWindow, tileBounds } from "../fetch-extent.js";
@@ -15,6 +16,9 @@ import { drawnKeys, wholeCityPart, type HeldCity } from "../held-city.js";
 import { buildCentre, clipBoxAround } from "./build-window.js";
 import { demoCityOptions } from "./city-options.js";
 import { buildCityPart } from "./city-part.js";
+import type { CityDetails } from "osm-h3";
+import { NO_CITY_DETAIL, type CityDetail } from "../city-detail.js";
+import type { buildCityWater } from "./city-water.js";
 import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
 import {
   cityWorld,
@@ -707,8 +711,8 @@ describe("a bridge between two cells", () => {
     expect(heightAt(alone, edge - 10)).not.toBeCloseTo(joint!, 3);
   });
 
-  it("is open over a street of the other cell, whichever arrives first", () => {
-    // WHY: the bridge covered it for good when its own cell came first.
+  it("keeps room over a street of the other cell, whichever arrives first", () => {
+    // WHY: the bridge lay on it for good when its own cell came first.
     const make = featureMaker();
     const across = (y: number) =>
       [
@@ -729,10 +733,10 @@ describe("a bridge between two cells", () => {
     ]);
     const all = [...near, street];
     const known = { ...fileOf(own, all), features: near };
-    /** The own cell's triangles over the middle of the street. */
+    /** The top of the own cell's bridge over the middle of the street. */
     const over = (world: CityWorld): number => {
       const [x, y] = [edge + 50, 4.5];
-      let found = 0;
+      let top = -Infinity;
       for (const part of world.held().parts) {
         if (part.cell !== own) continue;
         for (const { mesh } of part.roads) {
@@ -747,21 +751,24 @@ describe("a bridge between two cells", () => {
               );
             });
             if (sides.every((s) => s > 0) || sides.every((s) => s < 0)) {
-              found += 1;
+              const corners = [0, 1, 2].map((k) => p[3 * indices[t + k]! + 1]!);
+              top = Math.max(top, ...corners);
             }
           }
         }
       }
-      return found;
+      return top;
     };
     const ownFirst = cityWorld();
     ownFirst.startUpdate();
     ownFirst.finishUpdate(known);
-    expect(over(ownFirst)).toBeGreaterThan(0);
+    const low = over(ownFirst);
+    expect(low).toBeGreaterThan(-Infinity);
     const [far] = nearestFirst(ownFirst.wanted(), at(edge + 100, 0));
     ownFirst.arrive(fileOf(far!, all));
     ownFirst.settle();
-    expect(over(ownFirst)).toBe(0);
+    const high = over(ownFirst);
+    expect(high).toBeGreaterThan(low + 1);
 
     const farFirst = cityWorld();
     farFirst.startUpdate();
@@ -769,7 +776,7 @@ describe("a bridge between two cells", () => {
     farFirst.arrive({ ...fileOf(far!, all), features: [street] });
     farFirst.finishUpdate(known);
     farFirst.settle();
-    expect(over(farFirst)).toBe(0);
+    expect(over(farFirst)).toBeCloseTo(high, 3);
   });
 
   it("has another key when the same ways run elsewhere or turn to stairs", () => {
@@ -995,6 +1002,259 @@ describe("the squares at a cell's edge", () => {
     expect(build).toHaveBeenCalledTimes(tries);
     world.startUpdate();
     expect(world.finishUpdate().squaresFailed).toBeDefined();
+  });
+});
+
+describe("the exact water", () => {
+  const surface = {
+    positions: new Float32Array(9),
+    waves: new Float32Array(3),
+    indices: Uint32Array.from([0, 1, 2]),
+    blocks: new Float32Array(4),
+  };
+  const wet = (water = true) => {
+    const fillWater = vi.fn((job: Parameters<typeof buildCityWater>[0]) => ({
+      surface,
+      jets: [],
+      features: job.features.length,
+    }));
+    const world = cityWorld({ fillWater });
+    return {
+      fillWater,
+      world,
+      request: () => ({ ...world.request(), water }),
+    };
+  };
+
+  // WHY: it is one mesh over all cells. Built with each of the seven it would
+  // cost seven times, built at the end alone the river stays pixels for as
+  // long as the load takes.
+  it("comes with the first cell and again with the last one", () => {
+    const { world, fillWater, request } = wet();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const first = world.builder.forUpdate(request());
+    expect(first.openWater?.built?.surface).toBe(surface);
+    expect(first.openWater?.referenceHeightM).toBe(0);
+    const drawn = { ...request().drawn!, openWater: first.openWater!.key };
+    expect(
+      world.builder.forUpdate({ ...request(), drawn }).openWater,
+    ).toBeUndefined();
+    fillWater.mockClear();
+    for (const cell of world.wanted()) {
+      world.arrive(fileOf(cell, smallCity()));
+    }
+    const parts: Record<string, string> = { ...drawn.parts };
+    let owed = 1;
+    while (owed > 0) {
+      const reply = world.builder.forNextCell({
+        ...request(),
+        drawn: { ...drawn, parts },
+      })!;
+      if (reply.part) parts[reply.part.cell] = reply.part.buildKey;
+      owed = reply.owed;
+      expect(reply.openWater === undefined).toBe(owed > 0);
+    }
+    expect(fillWater).toHaveBeenCalledTimes(1);
+  });
+
+  // WHY: AR and a phone ask for none. What the page still draws has to go,
+  // and nothing may be built.
+  it("goes when the page wants none, and is not mentioned otherwise", () => {
+    const { world, fillWater, request } = wet(false);
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    expect(world.builder.forUpdate(request()).openWater).toBeUndefined();
+    const drawn = { ...request().drawn!, openWater: "a river" };
+    const gone = world.builder.forUpdate({ ...request(), drawn }).openWater;
+    expect(gone?.built).toBeUndefined();
+    expect(gone?.key).toBeDefined();
+    expect(fillWater).not.toHaveBeenCalled();
+  });
+
+  // WHY: the shore of the paint is given up to the surface. The paint of a
+  // page without one has to be the whole water.
+  it("asks for the paint that goes with it", () => {
+    const paint = vi.fn(() => {
+      throw new Error("not needed");
+    });
+    const world = cityWorld({ paint });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    paint.mockClear();
+    const shoreOf = (water: boolean): unknown => {
+      world.builder.forUpdate({ ...world.request(), water });
+      const [, , options] = paint.mock.calls.at(-1) as unknown as [
+        unknown,
+        unknown,
+        { shore?: boolean },
+      ];
+      return options.shore;
+    };
+    expect(shoreOf(true)).toBe(true);
+    expect(shoreOf(false)).toBeUndefined();
+  });
+
+  // WHY: a map error in one lake must not take the city, and must not be
+  // tried again on every reply.
+  it("fails alone, is named once, and is tried again by a refresh", () => {
+    const fillWater = vi.fn(() => {
+      throw new Error("no shore");
+    });
+    const world = cityWorld({ fillWater });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const request = { ...world.request(), water: true };
+    const reply = world.builder.forUpdate(request);
+    expect(reply.waterFailed).toBe("building the water failed: no shore");
+    expect(world.builder.forNextCell(request)?.waterFailed).toBeUndefined();
+    expect(world.builder.forUpdate(request).waterFailed).toBeDefined();
+  });
+});
+
+describe("the details near the camera", () => {
+  const detail = { ...NO_CITY_DETAIL, near: true };
+  const seen = (more: Partial<CityDetail> = {}) => {
+    const buildNear = vi.fn(() => ({ mesh: {} }) as CityDetails);
+    const world = cityWorld({ buildNear });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const ask = (over: Partial<CityDetail> = more, drawn?: string) =>
+      world.builder.forUpdate({
+        ...world.request(),
+        detail: { ...detail, ...over },
+        drawn: {
+          ...world.request().drawn!,
+          ...(drawn === undefined ? {} : { near: drawn }),
+        },
+      }).near;
+    return { buildNear, ask, world };
+  };
+
+  // WHY: they are one mesh over all cells, kept until something they are made
+  // of changes. Another switch in the link is another build.
+  it("come once, and again when a choice changes", () => {
+    const { ask, buildNear } = seen();
+    const first = ask()!;
+    expect(first.built).toBeDefined();
+    expect(ask({}, first.key)).toBeUndefined();
+    expect(ask({ graves: true }, first.key)?.built).toBeDefined();
+    expect(ask({ laneLines: true }, first.key)?.built).toBeDefined();
+    expect(buildNear).toHaveBeenCalledTimes(3);
+  });
+
+  // WHY: they are small things, and built with the first cell they kept the city
+  // back for half a second. Nor may they come while a neighbour is on its way,
+  // for its arrival builds them again.
+  it("wait until every neighbour is there or given up", () => {
+    const buildNear = vi.fn(() => ({ mesh: {} }) as CityDetails);
+    let isComplete = false;
+    const world = cityWorld({ buildNear, complete: () => isComplete });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const ask = (near = true, drawn?: string) =>
+      world.builder.forUpdate({
+        ...world.request(),
+        detail: { ...detail, near },
+        drawn: {
+          ...world.request().drawn!,
+          ...(drawn === undefined ? {} : { near: drawn }),
+        },
+      }).near;
+    expect(ask()).toBeUndefined();
+    expect(ask(true, "those of before")).toBeUndefined();
+    expect(buildNear).not.toHaveBeenCalled();
+    // What is not wanted goes at once.
+    expect(ask(false, "those of before")?.built).toBeUndefined();
+    expect(ask(false, "those of before")).toBeDefined();
+    isComplete = true;
+    expect(ask()?.built).toBeDefined();
+    expect(buildNear).toHaveBeenCalledTimes(1);
+    // A cell that is there but not built yet is waited for as well.
+    world.arrive(fileOf(world.wanted()[0]!, smallCity()));
+    world.arrive(fileOf(world.wanted()[0]!, smallCity()));
+    expect(ask()).toBeUndefined();
+  });
+
+  // WHY: AR asks for none, and what the page still draws has to go.
+  it("go when the page wants none", () => {
+    const { ask, buildNear } = seen({ near: false });
+    expect(ask()).toBeUndefined();
+    const gone = ask({ near: false }, "steps");
+    expect(gone?.built).toBeUndefined();
+    expect(gone?.key).toBeDefined();
+    expect(buildNear).not.toHaveBeenCalled();
+  });
+
+  // WHY: one broken flight of stairs must not take the city or the water.
+  it("fail alone", () => {
+    const world = cityWorld({
+      buildNear: () => {
+        throw new Error("no step");
+      },
+    });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const request = { ...world.request(), detail };
+    const reply = world.builder.forUpdate(request);
+    expect(reply.nearFailed).toBe("building the details failed: no step");
+    expect(reply.part).toBeDefined();
+    expect(world.builder.forNextCell(request)?.nearFailed).toBeUndefined();
+  });
+
+  // WHY: the pavement lies in each cell's roads, the town's ground in the
+  // paint: a key without the choice would keep the old picture for ever.
+  it("ask for the paint and the cells of the ground they name", () => {
+    const { world } = seen();
+    const keys = (cityGround: CityDetail["cityGround"]) => {
+      const reply = world.builder.forUpdate({
+        ...world.request(),
+        detail: { ...detail, cityGround },
+      });
+      return [reply.ground?.key, reply.part?.buildKey];
+    };
+    const [off, both] = [keys("off"), keys("both")];
+    expect(off.every((key) => key !== undefined)).toBe(true);
+    expect(both[0]).not.toBe(off[0]);
+    expect(both[1]).not.toBe(off[1]);
+  });
+});
+
+describe("what lies on the ground of all cells", () => {
+  // WHY: better heights come late, and so does the water of a neighbour that
+  // levels the ground. Without both in the key the water and the steps stay on
+  // the ground of before, under the new one or over it.
+  it("is built again on other heights and on ground the water levels", () => {
+    let stamp = 0;
+    const surface = { indices: new Uint32Array(3) } as WaterSurfaceMesh;
+    const world = cityWorld({
+      fillWater: () => ({ surface, jets: [] }),
+      buildNear: () => ({ mesh: {} }) as CityDetails,
+      water: {
+        relevel: () => undefined,
+        stampOf: () => stamp,
+        heightsFor: () => undefined,
+      },
+    });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const keys = () => {
+      const { openWater, near } = world.builder.forUpdate({
+        ...world.request(),
+        water: true,
+        detail: { ...NO_CITY_DETAIL, near: true },
+      });
+      return [openWater!.key, near!.key];
+    };
+    const first = keys();
+    expect(keys()).toEqual(first);
+    world.raiseGround(2);
+    const raised = keys();
+    stamp = 1;
+    const levelled = keys();
+    for (const i of [0, 1]) {
+      expect(new Set([first[i], raised[i], levelled[i]]).size).toBe(3);
+    }
   });
 });
 

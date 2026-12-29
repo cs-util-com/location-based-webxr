@@ -27,9 +27,13 @@ describe("WorkerTimesLog", () => {
     log.time("paint", work(40, undefined));
     log.time("cell", work(120, "b"));
     log.time("paint", work(55, undefined));
+    log.time("water", work(70, undefined));
+    log.time("near", work(90, undefined));
     expect(log.latest()).toEqual({
       cells: { built: 2, ms: [300, 120] },
       paintMs: 55,
+      waterMs: 70,
+      nearMs: 90,
       cellWrites: { stored: 0, failed: 0, ms: 0 },
     });
   });

@@ -10,10 +10,14 @@ stopped it and what came out.
 
 ## Public API
 
-- `createRunRecorder({ log, now, settings, battery, guard, hasWakeLock })`:
+- `createRunRecorder({ log, now, date, search, settings, battery, guard, hasWakeLock })`:
   - `reader(read)` - a reader that begins a new log and writes the zip's
     size, the time it took, the photos and depth readings, or why the
-    recording was refused.
+    recording was refused. Each read starts with the local date and time
+    from `date()`, including the UTC offset, then the trainer switches from
+    `search` or `none`. Only trainer, positions and phone settings are logged.
+    Values are decoded before `withoutNames`. A file or address hides the
+    whole value, and free text is redacted.
   - `planner(plan)` - a planner that writes how many stretches there are and
     how many photos the thinning left out, or why planning failed (the error
     goes on to the caller).
@@ -45,6 +49,11 @@ stopped it and what came out.
    sharpness at the held-out photos and at the camera, that memory
    ran out when something said so, and the reason when it failed or the
    graphics card was lost.
+
+Where a sharper version corrects the photos' positions, one line says whether they
+were used and, if not, why; WebAssembly yes or no; the seconds of each part; the photos
+linked, carried along and left out of the check; how far neighbours moved; and the
+lens. One more line says so when the training worker had to let go of them.
 
 Between them stands the first error the graphics card reported on its own
 (out of memory, a refused command), when there was one. The stretch goes on.
@@ -88,7 +97,7 @@ lines begin with "stretch N sharper".
 
 ## Tests
 
-`run-recorder.test.ts`: the settings of both profiles; names taken out and
+`run-recorder.test.ts` checks run dates, switch redaction, the settings of both profiles; names taken out and
 words kept; the recording's lines, read, refused and thrown, without its
 name; the cause in brackets kept and the folders left out; a planner that
 throws; a whole stretch line by line; the stage and last step at every

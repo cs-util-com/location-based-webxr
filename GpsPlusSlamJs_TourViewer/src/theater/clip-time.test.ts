@@ -48,11 +48,13 @@ describe("a clip without pulled rests", () => {
     assert(
       property(seconds(0, 3600), seconds(-3600, 7200), (startS, t) => {
         for (const clip of [{ startS }, { startS, fromS: 0, pauses: [] }]) {
-          expect(Object.is(takeSecond(clip, t), t - startS)).toBe(true);
+          // Second 0 is the same second with a minus before it: `+ 0`.
+          expect(takeSecond(clip, t) + 0).toBe(t - startS + 0);
           expect(sceneSecond(clip, t)).toBe(startS + t);
           expect(clipSecond(clip, t)).toBe(t);
         }
       }),
+      { examples: [[0, -0]] },
     );
   });
 

@@ -83,6 +83,10 @@
         "src/ar/targets/nearby-targets.ts",
         "src/ar/targets/nearby-position.ts",
         "src/ar/targets/tracker-capture-gate.ts",
+        "src/ar/photo-poses-worker.ts",
+        "src/ar/photo-positions-file.ts",
+        "src/ar/walk-captures.ts",
+        "src/ar/walk-window-settings.ts",
         "config/eslint.config.mjs"
       ],
       "project": ["src/**/*.ts"],
@@ -96,6 +100,7 @@
         "config/eslint.config.mjs",
         "src/timing/alignment-timing-main.ts",
         "src/anchors-check/anchors-check-main.ts",
+        "src/zip-write-check/zip-check-main.ts",
         "src/experimental-burst-lab/burst-lab-main.ts"
       ],
       "project": ["src/**/*.ts"],
@@ -235,6 +240,7 @@
         "src/checks/splat-scene/splat-scene.ts",
         "src/checks/splat-view/splat-view-check.ts",
         "src/checks/theater-puppet/puppet-page.ts",
+        "src/checks/theater-skeleton/skeleton-page.ts",
         "config/stylelint.config.mjs",
         "playwright-tests/**/*.{js,ts}",
         "config/eslint.config.mjs"
@@ -247,6 +253,7 @@
         "/src/checks/splat-scene/splat-scene-render.ts",
         "/src/checks/splat-scene/splat-scene-zip.ts",
         "/src/splat-trainer/recording-reader.ts",
+        "/src/tour-document.ts",
         "/src/splat-trainer/window-plan.ts",
         "/src/splat-trainer/gpu-trainer.ts",
         "/src/splat-trainer/trainer-worker-spawn.ts",

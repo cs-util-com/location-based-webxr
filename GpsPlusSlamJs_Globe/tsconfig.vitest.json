@@ -27,6 +27,7 @@
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/cloud-shadow.ts",
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/cloud-sheet.ts",
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/cloud-slab.ts",
+    "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/cloud-soft-light.ts",
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/cloud-sun.ts",
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/horizon-veil.ts",
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/map-look.ts",

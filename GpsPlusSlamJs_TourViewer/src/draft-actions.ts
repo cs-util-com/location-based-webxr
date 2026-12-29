@@ -26,10 +26,14 @@ export interface DraftObjectWrites {
     blob?: Blob,
     after?: Promise<unknown>,
   ) => Promise<boolean>;
-  /** A deletion's tombstone (it removes the record too). */
+  /** A deletion's tombstone (it removes the record too). `needs`: a write
+   *  issued before it that must have landed; else the tombstone is left out,
+   *  which reads as not landed. It takes its place among the id's writes now,
+   *  whatever `needs` says later. */
   readonly saveDeletion: (
     id: string,
     after?: Promise<unknown>,
+    needs?: Promise<boolean>,
   ) => Promise<boolean>;
   /** Take a deletion back (an Undo). */
   readonly forgetDeletion: (
@@ -58,8 +62,12 @@ export function draftObjectWrites(draft: {
 }): DraftObjectWrites {
   return {
     saveObject: (object, blob) => draft.writeObject(object, blob),
-    saveDeletion: (id) =>
-      draft.write(id, (store) => writeDraftDeletion(store, id)),
+    saveDeletion: (id, _after, needs) =>
+      draft.write(
+        id,
+        async (store) =>
+          (await needs) !== false && (await writeDraftDeletion(store, id)),
+      ),
     forgetDeletion: (id) =>
       draft.write(id, (store) => removeDraftDeletion(store, id)),
     forgetObject: (id) => draft.forgetObject(id),

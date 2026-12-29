@@ -68,6 +68,8 @@ export interface CityColourScheme
    * `colour` tag in. False paints over them.
    */
   readonly honourColourTags: boolean;
+  /** Read the mapped colours as house colours (the default: false). */
+  readonly houseColours: boolean;
   /** False keeps barriers out of `honourColourTags` (the default: true). */
   readonly honourBarrierTags: boolean;
   /** Car roads take a `surface` colour before their class colour. */
@@ -171,6 +173,9 @@ export const PAINTED_TONES = Object.freeze({
   orchard: 0x97b45a,
   pitch: 0x86b35a,
   water: 0x4f8088,
+  town: 0xd6cfca,
+  clay: 0xb8735a,
+  court: 0x7d9a94,
 } as const);
 
 /**
@@ -197,6 +202,9 @@ const PAINTED_KIND_OF: Readonly<Partial<Record<GroundClass, Rgb>>> = {
   pitch: PAINTED_TONES.pitch,
   playground: PAINTED_TONES.pitch,
   water: PAINTED_TONES.water,
+  town: PAINTED_TONES.town,
+  clay: PAINTED_TONES.clay,
+  court: PAINTED_TONES.court,
 };
 
 /**
@@ -231,6 +239,7 @@ const MAX_WALL_JITTER_L = 20;
 
 const BOOLEAN_FIELDS = [
   "honourColourTags",
+  "houseColours",
   "honourBarrierTags",
   "roadsBySurface",
   "honourMaterialTags",

@@ -11,6 +11,7 @@ The height of the ground an AR gesture works on: what an item's height is counte
   - `surfaceAt(ndc)`: the scanned mesh under a screen point (`CreatorSetup.gestures.surfaceAt`), or null without a mesh. A hit is a point with `up`, how far its surface faces upwards.
   - `last`: the ground this item had before, null for one just selected.
   - `maxLiftM`: `GestureParams.maxLiftM`.
+- `searchGround({ view, foot, surfaceAt, last, maxLiftM })` -> the same height, from a generator that asks the mesh at most once per `next`. `view` and `foot` are functions: a phone in a hand moves between the frames the search is spread over. Each question is asked from where the phone is then; the last rule holds the ground against where the item stands at the end.
 - `AR_GROUND`: the search's numbers.
 
 ## The rule
@@ -52,7 +53,7 @@ Swept over 192 places (eye at 1.2 and 1.8 m, items 1.8 to 4.5 m away and up to 1
 - `nearM` 0.15: every value from 0.03 to 0.4 finds the ground; from 0.25 on, noise can cost all 16 questions.
 - `firstStepM` 0.3: every value from 0.1 to 0.8 does; a small one asks more often (up to 14 times).
 - `leastUp` 0.5 (60 degrees): 0.2 to 0.7 do. At 0.9, 15 grounds are lost to the noise's own slopes.
-- `mostPicks` 16: the most any of these needed with the chosen values was 12. Each question is a raycast over the whole mesh, 0.2 to 2 ms on a desktop; not measured on a phone.
+- `mostPicks` 16: the most any of these needed with the chosen values was 12. Each question is a raycast over the whole mesh, 0.2 to 2 ms on a desktop; not measured on a phone. On a dense mesh (about 100 000 triangles) all 16 in one frame took 70 ms on a server, so a resting item's look asks one per frame (`searchGround`).
 - `leastUnderEyeM` 0.9: measured for eyes 0.4 to 1.8 m over the floor, items 1.5 to 30 m away and from the floor up to the eye.
   - What a pixel is worth at worst, for an item 0.9 m or less below the eye: 0.4 cm at 1.5 m, 1.4 cm at 3 m, 4 cm at 5 m, 15 cm at 10 m, 33 cm at 15 m, 58 cm at 20 m, 1.3 m at 30 m. **So a drag is fine up to about 10 m** and coarse beyond it. For 15 cm at 20 m the plane would have to lie 3.6 m below the eye, far under any floor.
   - The verdict turns at 0.9: at 0.8 a pixel passes 15 cm at 10 m.

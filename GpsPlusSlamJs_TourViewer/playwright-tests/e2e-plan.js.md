@@ -102,6 +102,27 @@ cannot reach.
   spec run, measured lane 3's job (`tour-webgl-3`) at about 21 min from
   its start to its end, setup included (its test time was not read); the
   same job took 16 to 26 min in the day's other full runs.
+- **Page-test lanes rebalanced 2026-12-28** from the per-spec seconds of
+  the uploaded reports of a green CI full run (one worker): lane 1 took
+  17.7 min of test time and lane 2 took 24.7 min, at its suite limit of
+  25 min; one retried test in the next run went over it and three tests did
+  not run. `theater-acting` (139 s), `view-switch` (38 s) and `streaming`
+  (35 s) moved from lane 2 to lane 1, so about 21.2 min each by those
+  seconds. Both lanes now have under 4 min of room: the next page tests need
+  cuts elsewhere, the longest specs being `ar-mode` (385 s), `editor`
+  (201 s) and `visitor-walk-layout` (147 s).
+
+- **Page tests cut and rebalanced 2026-12-28.** Both lanes measured side by
+  side on one machine, one worker each: 22.5 and 21.1 min of test time
+  before, 13.1 and 12.5 min after. What made them long was the same visit
+  made again for each size or each assertion, and polls that sent one camera
+  frame per look. So: a layout check turns one visit to each size
+  ([`every-screen.js`](every-screen.js.md)), a wait for a code keeps the
+  frames coming ([`camera-frames.js`](camera-frames.js.md)), and a check that
+  needs a state another test has reached joins that test. `character-maker`,
+  `editor-entry` and `streaming` moved from lane 1 to lane 2. The longest
+  specs are now `editor` (205 s), `ar-mode` (170 s) and `editor-files`
+  (111 s).
 
 ## Measurement (2026-11-01)
 

@@ -2,16 +2,18 @@
 
 ## Purpose
 
-Editing the selected item in AR, as the creator's page (`creator-setup.ts`)
-drives it. "Edit" on the item's card loads the late code
+Editing the selected item or station in AR, as the creator's page (`creator-setup.ts`)
+drives it. "Edit" on the item's card, or on the line that
+names a station, loads the late code
 (`ar-edit-loader.ts`), makes the sheet (`ar-edit/ar-sheet.ts`) and opens it.
 
 ## Public API
 
-- `wireCreatorArEdit({ loader, host })` - `host` is the sheet's
-  (`ArSheetHost`, `ar-gesture-host.ts`). Returns a `CreatorArEdit`:
+- `wireCreatorArEdit({ loader, host, fingers })` - `host` is the sheet's
+  (`ArSheetHost`, `ar-gesture-host.ts`), `fingers` the finger layer's
+  (`ArGestureLayerHost`). Returns a `CreatorArEdit`:
   - `open()` - "Edit" was tapped. The store says `opening` until the code is
-    there, which the card shows as "Opening…". On a failure it goes back to
+    there, which the card, or the station's line, shows as "Opening…". On a failure it goes back to
     `closed` and `host.say` gets the reason: `SHEET_NOT_LOADED` without a
     connection (the next "Edit" tries again), `SHEET_BROKEN` when the code
     broke off on its way or the sheet could not be made. Does nothing
@@ -24,6 +26,11 @@ drives it. "Edit" on the item's card loads the late code
   - `follow()` - the page's store changed.
   - `close()` - closes the sheet. What is still being typed is written by
     the time it returns.
+  - `frame(dtS)` - one frame of a creator's session. The first one with an
+    item selected loads the fingers' layer (`ar-edit/ar-gesture-layer.ts`);
+    from then on it drives it.
+  - `endVisit()` - closes the sheet and lets the fingers go. A gesture that
+    is on is not written.
   - `holdsText()` - whether a typed text that was refused is kept in its
     field, the sheet open or closed.
 - `SHEET_NOT_LOADED`, `SHEET_BROKEN` - what a failure says. The second asks
@@ -35,7 +42,9 @@ drives it. "Edit" on the item's card loads the late code
   is kept here.
 - A sheet given up while its code loads (the item let go, a Finish) stays
   closed, and its failure is not said.
-- One sheet for the page's life, so it still has a refused text when it is
+- The layer is asked for once per selection. That it did not load is not
+  said: nobody pressed anything, and the card's own buttons still work.
+- One sheet and one layer for the page's life, so it still has a refused text when it is
   opened again.
 - **Whoever reads the tour for good closes the sheet first**: a Done, and a
   visit's end before its settle. `creator-setup.ts` does both.

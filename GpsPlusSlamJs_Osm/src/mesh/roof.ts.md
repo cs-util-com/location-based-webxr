@@ -57,7 +57,8 @@ Roof geometry above the eaves, in order of quality per effort.
   sloping along the footprint's longest axis. Its vertices carry the sloped
   **plane's own normal**, not `(0, 1, 0)`; with the flat normal it shades exactly
   like a flat roof and the slope shows only in silhouette, so the tag looks like
-  it did nothing.
+  it did nothing. The walls between the eaves and the slope come with it, round
+  courtyards too, and are painted as wall; a `wall=no` part drops them.
 - **`gabled`, `hipped`, `gambrel` and `round` take one of two builders.**
   - **A rectangle gets the box roof** over its oriented minimum bounding
     rectangle: one ring, an area within 2 % of the rectangle's, and an

@@ -7,7 +7,12 @@
  */
 
 import type { ForestTileReply } from "osm-h3";
-import type { CityUpdate, WorkerCallKind, WorkerCalls } from "./protocol.js";
+import type {
+  CityPart,
+  CityUpdate,
+  WorkerCallKind,
+  WorkerCalls,
+} from "./protocol.js";
 
 /** The city news in a reply of either kind that carries some. */
 function cityOf(kind: WorkerCallKind, value: unknown): CityUpdate | undefined {
@@ -62,14 +67,34 @@ export function transferablesOf(
   // flatMap rather than six fields - and it must stay complete: a buffer left
   // out is silently COPIED instead of moved, which is invisible except as the
   // thing this list exists to avoid.
-  const chunks = parts.flatMap((part) => [
-    ...part.buildings,
-    ...part.plates,
-    ...part.roads,
-  ]);
+  const water = city?.openWater?.built?.surface;
+  const near = city?.near?.built;
+  const { mesh, graves } = near ?? {};
   return [
+    ...partBuffers(parts),
     ...parts.map((part) => part.streetLights?.buffer),
-    ...chunks.flatMap((chunk) => [
+    ...(water === undefined
+      ? []
+      : [water.positions, water.waves, water.indices, water.blocks].map(
+          ({ buffer }) => buffer,
+        )),
+    ...(mesh === undefined
+      ? []
+      : [mesh.positions, mesh.paint, mesh.indices, mesh.blocks].map(
+          ({ buffer }) => buffer,
+        )),
+    ...(graves === undefined
+      ? []
+      : [graves.places, graves.looks, graves.blocks].map(
+          ({ buffer }) => buffer,
+        )),
+  ].filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
+}
+
+const partBuffers = (parts: readonly CityPart[]) =>
+  parts
+    .flatMap((part) => [...part.buildings, ...part.plates, ...part.roads])
+    .flatMap((chunk) => [
       chunk.mesh.positions.buffer,
       chunk.mesh.normals.buffer,
       chunk.mesh.indices.buffer,
@@ -87,6 +112,4 @@ export function transferablesOf(
       // time-of-day build's whole extra cost on this boundary.
       ...(chunk.lookColours ?? []).map((codes) => codes.buffer),
       chunk.glow?.buffer,
-    ]),
-  ].filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
-}
+    ]);

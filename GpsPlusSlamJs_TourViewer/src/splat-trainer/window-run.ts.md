@@ -14,7 +14,9 @@ testable with a fake library.
 
 - `RunInput` - `{ photos: { name, blob }[], cameras, seeds, evalFrames,
 maxIters, deadlineMs, prepareCapMs, keepM, trainPositions,
-etaMinIterations, photoBudgetBytes?, maxSplats?, lowMem? }`.
+etaMinIterations, photoBudgetBytes?, maxSplats?, lowMem?, onLoaded? }`; `onLoaded(session)` is
+  called once the photos are loaded, before their cameras are set, and ends the
+  run as failed when it throws.
 - `durationWords(ms)` - a duration in words ("5 min", "40 s"), also
   used by the worker's load cap.
 - `RunProgress` - `{ stage, fraction, secondsLeft | null, previewEveryS |

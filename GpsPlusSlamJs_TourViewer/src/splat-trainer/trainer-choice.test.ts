@@ -54,6 +54,22 @@ describe("trainerChoiceFrom", () => {
     );
   });
 
+  // Why: it is on trial; an address that only looks like it must not make
+  // people wait for something they did not ask for.
+  it("asks for corrected positions only for exactly positions=exact", () => {
+    for (const q of ["", "?trainer=phone", "?trainer=practice"]) {
+      const and = q === "" ? "?" : `${q}&`;
+      expect(trainerChoiceFrom(q)).not.toHaveProperty("exactPositions");
+      expect(trainerChoiceFrom(`${and}positions=exact`).exactPositions).toBe(
+        true,
+      );
+      for (const bad of ["", "EXACT", "recorded", "1", "exact%20"])
+        expect(trainerChoiceFrom(`${and}positions=${bad}`)).not.toHaveProperty(
+          "exactPositions",
+        );
+    }
+  });
+
   it("falls back on values it does not know, never NaN", () => {
     const c = trainerChoiceFrom("?trainer=practice&pace=fast&gpu=quantum");
     expect(c.pace).toBe(1);

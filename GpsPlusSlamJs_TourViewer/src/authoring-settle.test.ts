@@ -74,7 +74,11 @@ import { blockViewWrite } from "./editor/inspector-write-rules.js";
 import { worldPartOf } from "./play-kinds.js";
 import { writeSideM } from "./printed-side.js";
 import { SELECTION_MARK_NAME } from "./selection-mark.js";
-import type { ArEditPart, ArSheetHost } from "./ar-gesture-host.js";
+import type {
+  ArEditPart,
+  ArGestureLayerHost,
+  ArSheetHost,
+} from "./ar-gesture-host.js";
 import { wireCreatorSetup, type CreatorSetupDom } from "./creator-setup.js";
 import {
   creatorSelectionActions,
@@ -446,6 +450,8 @@ function authoring(
   >;
   /** The creator's variant of the scan card. */
   const scanCard = { root: el(), title: el(), line: el(), close: el() };
+  /** The line that names the station the creator stands in. */
+  const stationLine = { line: el(), words: el(), edit: el() };
   const real = createTourViewerStore();
   const ctx = createTourViewerSession(
     ...(options.oneStore === true ? [real] : []),
@@ -500,6 +506,9 @@ function authoring(
   } as unknown as TourViewerStore;
 
   const scene = new Group();
+  /** Runs at every read of the scene; a test throws here for a scene that
+   *  cannot be drawn. */
+  const drawing: { fails: () => void } = { fails: () => undefined };
   const world = new Group();
   world.matrixAutoUpdate = false;
   scene.add(world);
@@ -549,7 +558,10 @@ function authoring(
     }),
     solveQrPose: () => null,
     getIntrinsics: () => null,
-    getScene: () => scene,
+    getScene: () => {
+      drawing.fails();
+      return scene;
+    },
     getArPose: () => null,
     getViewerCamera: () => null,
     // The print-size check measures nothing here.
@@ -600,7 +612,7 @@ function authoring(
       openStep: () => undefined,
       revealStep: () => undefined,
     } as never,
-    dom: { ...dom, scanCard } as unknown as CreatorSetupDom,
+    dom: { ...dom, scanCard, stationLine } as unknown as CreatorSetupDom,
     // A pin's preview is the world door's head on a stem, whose caption
     // node cannot draw: here a node named by its caption, kept with the
     // labels, so each render of a pin stays countable by its text.
@@ -635,6 +647,7 @@ function authoring(
             },
             root: el() as unknown as HTMLElement,
             outcome: [],
+            search: "",
           },
         }),
   });
@@ -764,7 +777,9 @@ function authoring(
      *  not go through). */
     seams: seams as {
       downloadZip: (blob: Blob, name: string) => Promise<boolean>;
+      getArPose: () => unknown;
     },
+    stationLine,
     setup,
     codes: setup.codes,
     dispatched,
@@ -786,6 +801,7 @@ function authoring(
     endVisit,
     beginVisit,
     settledLogs,
+    drawing,
     labels,
     scene,
     pick,
@@ -5136,17 +5152,13 @@ describe(
                 });
               const { size } = a.ctx.placedPreviews;
               expect(size, "drawn").toBe(2);
-              const preview = a.ctx.placedPreviews.get("h1")!;
               let thrown = 0;
               if (fails) {
-                a.ctx.placedPreviews.set("h1", {
-                  ...preview,
-                  dispose: () => {
-                    if (thrown > 0) return;
-                    thrown += 1;
-                    throw new Error("the scene is gone");
-                  },
-                });
+                a.drawing.fails = () => {
+                  if (thrown > 0) return;
+                  thrown += 1;
+                  throw new Error("the scene is gone");
+                };
               }
               draftGate.release();
               await flush();
@@ -5210,15 +5222,11 @@ describe(
               await flush();
               expect(a.ctx.placedPreviews.size, "drawn").toBe(3);
               let thrown = 0;
-              for (const [id, preview] of [...a.ctx.placedPreviews]) {
-                if (!broken) break;
-                a.ctx.placedPreviews.set(id, {
-                  ...preview,
-                  dispose: () => {
-                    thrown += 1;
-                    throw new Error("the scene is gone");
-                  },
-                });
+              if (broken) {
+                a.drawing.fails = () => {
+                  thrown += 1;
+                  throw new Error("the scene is gone");
+                };
               }
               const spy = vi
                 .spyOn(console, "error")
@@ -5274,9 +5282,6 @@ describe(
               await slow.release();
               a.setAlignment(yawAlignment(7, [2, 400, -1]));
               const { draftGate } = a.ctx.store;
-              // A change that waits draws nothing of its own at the tap, so
-              // there another item is due.
-              const drawn = waits ? "h2" : "h1";
               if (waits) {
                 a.ctx.tourDocument.edit(
                   hostedPin("h2", "Mill 2", 40, 30),
@@ -5285,23 +5290,21 @@ describe(
                 draftGate.hold(() => undefined);
               }
               a.setReticle([9, 0, 4]);
-              const preview = a.ctx.placedPreviews.get(drawn)!;
-              let thrown = 0;
-              a.ctx.placedPreviews.set(drawn, {
-                ...preview,
-                dispose: () => {
-                  thrown += 1;
-                  if (broken) throw new Error("the scene is gone");
-                },
-              });
+              let draws = 0;
+              a.drawing.fails = () => {
+                draws += 1;
+                if (broken) throw new Error("the scene is gone");
+              };
               const spy = vi
                 .spyOn(console, "error")
                 .mockImplementation(() => undefined);
               a.dom.objectList.listHandlers![action]("h1", "Later");
               spy.mockRestore();
-              expect(thrown, "drawn again at the tap").toBe(1);
+              expect(draws, "the drawings are looked through at the tap").toBe(
+                1,
+              );
+              a.drawing.fails = () => undefined;
               if (waits) {
-                a.ctx.placedPreviews.set(drawn, preview);
                 a.setAlignment(yawAlignment(20, [15, 401, -8]));
                 a.endVisit();
                 draftGate.release();
@@ -10282,6 +10285,12 @@ describe(
     // would save it without that text, and a text a rule refused would be
     // gone with the session and nobody told.
 
+    const noFingers: ArEditPart["createArGestureLayer"] = () => ({
+      follow: () => undefined,
+      frame: () => undefined,
+      end: () => undefined,
+    });
+
     /** A creator with a placed pin, its sheet open; `onClose` runs once
      *  when the store says it is closed, as the real one writes then. */
     async function withOpenSheet(
@@ -10301,6 +10310,7 @@ describe(
             if (closes) onClose(host);
           },
         }),
+        createArGestureLayer: noFingers,
       };
       const a = authoring({
         oneStore: true,
@@ -10332,7 +10342,7 @@ describe(
     // about earlier work was open, and it names the way back to it: another
     // item may be selected by then, or none.
     const TYPED =
-      "A text you typed is not saved. It is still in its field: in AR, tap the item, then Edit.";
+      "A text you typed is not saved. It is still in its field: in AR, tap Edit on that item or station.";
 
     it("says Opening on the card until the sheet is there", async () => {
       const { a } = await withOpenSheet(() => undefined);
@@ -10347,6 +10357,62 @@ describe(
       });
       await flush();
       expect(a.dom.objectList.lastModel?.rows[0]?.main?.label).toBe("Edit");
+    });
+
+    it("opens for the station its line names, and lets it go when it closes", async () => {
+      // Why this test matters: the line is a station's one way into the
+      // sheet. A move question left open under it would be answered for an
+      // item nobody sees, and a station still selected afterwards would keep
+      // the place buttons away.
+      const { a, id } = await withOpenSheet(() => undefined);
+      a.ctx.store.dispatch(creatorSelectionActions.sheetClosed());
+      await a.placePin("Tower", [100, 0, 0]);
+      a.setReticle([102, 0, 2]);
+      const list = a.dom.objectList;
+      list.listHandlers!.move(id);
+      expect(list.lastModel?.question).not.toBeNull();
+      a.setReticle([2, 0, -1]);
+      const { edit } = a.stationLine;
+      a.seams.getArPose = () => ({ position: { x: 0, y: 0, z: 0 } });
+      a.setup.tickStations();
+      expect(edit.hidden).toBe(false);
+      expect(edit.textContent).toMatch(/^In Station 1/);
+      edit.click();
+      expect(list.lastModel?.question).toBeNull();
+      expect(note(a)).toBe('"Gate" was not moved.');
+      a.setup.tickStations();
+      expect(edit).toMatchObject({ textContent: "Opening…", disabled: true });
+      // Its code can take long on a weak signal: placing goes on meanwhile.
+      expect(a.dom.pinButton.hidden).toBe(false);
+      expect(a.dom.photoButton.hidden).toBe(false);
+      await flush();
+      expect(sheetOf(a)).toBe("open");
+      expect(a.dom.pinButton.hidden).toBe(true);
+      const station = a.ctx.tourDocument.state().stations[0]!.id;
+      expect(a.ctx.store.getState().creatorSelection.selected).toBe(
+        `station:${station}`,
+      );
+      a.ctx.store.dispatch(creatorSelectionActions.sheetClosed());
+      a.setup.tickStations();
+      expect(edit).toMatchObject({ disabled: false });
+      expect(a.dom.pinButton.hidden).toBe(false);
+    });
+
+    it("does not open over a pin's form that was opened meanwhile", async () => {
+      // Why this test matters: the station's sheet can come many seconds
+      // after its tap. By then the creator types a pin, and the sheet would
+      // take the form away in mid word.
+      const { a } = await withOpenSheet(() => undefined);
+      a.ctx.store.dispatch(creatorSelectionActions.selected({ id: null }));
+      a.seams.getArPose = () => ({ position: { x: 0, y: 0, z: 0 } });
+      a.setup.tickStations();
+      a.stationLine.edit.click();
+      expect(sheetOf(a)).toBe("opening");
+      a.dom.pinButton.click();
+      expect(sheetOf(a)).toBe("closed");
+      await flush();
+      expect(sheetOf(a)).toBe("closed");
+      expect(a.dom.pinLabel.hidden).toBe(false);
     });
 
     // Why: Edit is tapped outdoors, often without a connection, and works
@@ -10478,6 +10544,7 @@ describe(
             host = given;
             return { holdsText: () => false, follow: () => undefined };
           },
+          createArGestureLayer: noFingers,
         }),
       });
       await openFinishableTour(a);
@@ -10576,6 +10643,107 @@ describe(
       // The draft has everything else.
       page.holds = false;
       expect(a.setup.leaveNeedsConfirm()).toBe(false);
+    });
+  },
+);
+
+describe(
+  "the fingers on the selected item, as the page wires them",
+  { timeout: SLOW_MS },
+  () => {
+    // Why these tests matter: the layer is tested on a played page. What the
+    // real one hands it decides whether a finger moves the item that is
+    // drawn there, and whether a visit's end still writes.
+
+    /** A creator in AR with two placed pins, the first selected, and the
+     *  layer's page as it was handed over. */
+    async function withFingers() {
+      let fingers: ArGestureLayerHost | null = null;
+      const calls: string[] = [];
+      const a = authoring({
+        oneStore: true,
+        arEditPart: Promise.resolve({
+          createArSheet: () => ({
+            holdsText: () => false,
+            follow: () => undefined,
+          }),
+          createArGestureLayer: (host) => {
+            fingers = host;
+            return {
+              follow: () => undefined,
+              frame: (dtS) => {
+                calls.push(`frame ${dtS}`);
+              },
+              end: () => {
+                const { placement } = host.drawn(gate) ?? {};
+                calls.push(`end, placed here: ${placement !== undefined}`);
+              },
+            };
+          },
+        }),
+      });
+      await openFinishableTour(a);
+      await a.mint();
+      await a.placePin("Gate", [2, 0, -1]);
+      await a.placePin("Mill", [6, 0, -1]);
+      await flush();
+      const [gate = "", mill = ""] = a.ctx.tourDocument
+        .entries()
+        .map((e) => e.object.id);
+      a.pick.fn = () => gate;
+      a.setup.selectInView(null);
+      a.setup.tickGestures(0.01);
+      await flush();
+      return { a, gate, mill, calls, fingers: fingers! };
+    }
+    type Set = Awaited<ReturnType<typeof withFingers>>;
+    const selection = ({ a }: Set) =>
+      a.ctx.store.getState().creatorSelection.selected;
+    const ringOn = ({ a }: Set, id: string) =>
+      (a.ctx.placedPreviews.get(id)?.root.children ?? []).some(
+        (c) => c.name === SELECTION_MARK_NAME,
+      );
+
+    it("hands it the item that is drawn, and takes its taps", async () => {
+      const set = await withFingers();
+      const { a, gate, mill, fingers, calls } = set;
+      a.setup.tickGestures(0.02);
+      expect(calls).toEqual(["frame 0.02"]);
+      expect(fingers.rootOf(gate)).toBe(a.ctx.placedPreviews.get(gate)!.root);
+      const taps: unknown[] = [];
+      a.pick.fn = (targets, tap) => {
+        taps.push(tap);
+        return targets.has(mill) ? mill : null;
+      };
+      expect(fingers.pick({ x: 0.5, y: -0.25 })).toBe(mill);
+      expect(taps).toEqual([{ ndc: { x: 0.5, y: -0.25 } }]);
+      fingers.select(mill);
+      expect(selection(set)).toBe(mill);
+      fingers.select(null);
+      expect(selection(set)).toBeNull();
+    });
+
+    // Why: two rings around one item, and a card over the place the item is
+    // carried to.
+    it("steps aside for it: no ring of its own, and the card fades", async () => {
+      const set = await withFingers();
+      const { a, gate } = set;
+      expect(ringOn(set, gate)).toBe(true);
+      const { fingersReady, itemHeld } = creatorSelectionActions;
+      a.ctx.store.dispatch(fingersReady({ ready: true }));
+      expect(ringOn(set, gate)).toBe(false);
+      a.ctx.store.dispatch(itemHeld({ held: true }));
+      expect(a.dom.panel.dataset["held"]).toBe("true");
+      a.ctx.store.dispatch(itemHeld({ held: false }));
+      expect(a.dom.panel.dataset["held"]).toBe("false");
+      a.ctx.store.dispatch(fingersReady({ ready: false }));
+      expect(ringOn(set, gate)).toBe(true);
+    });
+
+    it("lets go before the visit settles", async () => {
+      const { a, calls } = await withFingers();
+      a.endVisit();
+      expect(calls).toEqual(["end, placed here: true"]);
     });
   },
 );

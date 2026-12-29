@@ -146,6 +146,10 @@ whether invented roofs are wanted, read at POST time".
 same way; tested by "sends whether zebras and pedestrian areas are wanted,
 read at POST time".
 
+`water?: () => boolean` (the exact water near the camera) likewise; tested by
+"sends whether the exact water is wanted". `detail?: () => CityDetail`
+(`city-detail.ts`) likewise.
+
 ## The neighbour ring and the worker's memory
 
 - A refresh comes before the next cell of the city

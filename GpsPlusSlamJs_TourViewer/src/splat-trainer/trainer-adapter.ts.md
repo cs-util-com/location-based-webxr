@@ -16,7 +16,10 @@ scripted practice trainer (`fake-trainer.ts`), behind the same interface.
 inputs, recording: Blob }` (the recording file, for its photos); `attempt`
   counts every try, `timeScale` doubles when the person asks for one, and
   `lessMemory` marks the second try after a failure.
-- `TrainStage` - `loading | preparing | training | checking`: loading the
+- `LINE_UP_SHARE` - the part of a run's bar the stage `lining-up` takes, where a run
+  has it: 0.2, a guess. `LinedUpNote` and `notLinedUp(photos, why, report?)`: what is
+  told of it.
+- `TrainStage` - `loading | lining-up | preparing | training | checking`: loading the
   trainer, preparing the graphics card (photos and seeds uploaded, before
   the first step), training, and checking the result (scoring, export).
 - `TrainProgress` - `{ stage, fraction, secondsLeft | null, previewEveryS
@@ -25,13 +28,17 @@ inputs, recording: Blob }` (the recording file, for its photos); `attempt`
   `onProgress(progress)`, `onPreview(picture)`, and optionally
   `onNote(note)`.
 - `RunNote` - something the run did, for its log, sent as it happens:
-  `photos-read`, `fewer-photos` (the card cannot hold all of them), `library`, `seeds` (with their count), `prepared` (with the
+  `photos-read`, `fewer-photos` (the card cannot hold all of them), `lined-up` (whether a sharper version trains on corrected
+  positions, why not, and the numbers behind it), `positions-dropped`
+  (the photos could not be freed from the lens, so the recorded positions are used), `library`, `seeds` (with their count), `prepared` (with the
   size the photos train at and the number of splats, each null when
   unknown), `steps` at each report, `trained` when the training ended for any
   reason, `gpu-error` with the first error the graphics card reported on its
   own, and `gpu-lost` with the library's words. The practice trainer sends none.
 - `TrainOutcome` - `finished | deadline | gpu-lost | failed | cancelled`.
-- `WindowMetrics` - `{ atCameraDb, heldOutDb | null, photosUsed }`.
+- `WindowMetrics` includes `atCameraDb`, nullable `heldOutDb`, `photosUsed`
+  and optional `positions` (`recorded` or `corrected`) for this result.
+  `line-up.test.ts` covers correction and fallback.
 - `WindowTrainResult` - `{ outcome, metrics | null, trainingS, ply: Blob
 | null, detail?, retryHelps?, memoryRanOut? }`: `detail` says why a `failed` run
   failed; `retryHelps: false` that a second try cannot fix it (a library

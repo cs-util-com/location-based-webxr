@@ -8,8 +8,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   BUILT_UP_CELL_M,
+  BUILT_UP_MIN_SHARE,
   coveredShares,
-  paintBuiltUpGround,
+  builtShares,
+  paintBuiltGround,
 } from "./built-up-ground.js";
 
 const TOWN = 7;
@@ -80,7 +82,7 @@ describe("coveredShares (properties)", () => {
   });
 });
 
-describe("paintBuiltUpGround (properties)", () => {
+describe("paintBuiltGround (properties)", () => {
   // Why this test matters: mapped land use always wins over the rule, and a
   // further building can only make ground more built up. (The interpolation
   // between cells is pinned by the town's edge in the example tests.)
@@ -109,7 +111,11 @@ describe("paintBuiltUpGround (properties)", () => {
           };
           const paint = (covered: Uint8Array): Uint8Array => {
             const out = classes.slice();
-            paintBuiltUpGround(out, plan, covered, size, TOWN);
+            paintBuiltGround(out, plan, builtShares(covered, size), {
+              value: TOWN,
+              minShare: BUILT_UP_MIN_SHARE,
+              over: Uint8Array.of(1),
+            });
             return out;
           };
           const few = paint(cells.covered);

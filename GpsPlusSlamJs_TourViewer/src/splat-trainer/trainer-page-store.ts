@@ -68,6 +68,8 @@ export interface TrainerPageDeps {
   /** A phone, tablet or headset (`trainer-device.ts`): its graphics are
    *  always built in, so nobody is warned of that or asked to accept it. */
   readonly handheld?: boolean;
+  /** The adapter lines up the photos before a sharper version. */
+  readonly linesUp?: boolean;
   /** Reads a recording, reporting entries read of the total. */
   readonly read: (
     file: Blob,
@@ -83,6 +85,8 @@ export interface TrainerPageDeps {
   readonly write: (handle: FileSystemFileHandle, blob: Blob) => Promise<void>;
   /** Saves without a picked handle; false when the person cancelled. */
   readonly download: (blob: Blob, name: string) => Promise<boolean>;
+  /** The current run alone, read just before packing. */
+  readonly logText?: () => string;
   /** Hears each step of a save as it happens. */
   readonly onSave?: (note: SaveNote) => void;
   /**
@@ -183,7 +187,10 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
   const listener = createListenerMiddleware<TrainerPageState>();
   const store = configureStore({
     reducer: trainerPageReducer,
-    preloadedState: initialTrainerPageState(deps.adapter.kind),
+    preloadedState: initialTrainerPageState(
+      deps.adapter.kind,
+      deps.linesUp === true,
+    ),
     middleware: (getDefault) => getDefault().prepend(listener.middleware),
   });
   const sides: TrainerSideTables = {
@@ -522,7 +529,7 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       deps.onSave?.({ kind: "cancelled" });
     };
     try {
-      const blob = await buildPackage(state, sides);
+      const blob = await buildPackage(state, sides, deps.logText?.());
       deps.onSave?.({ kind: "packed", bytes: blob.size });
       const picked = await pick;
       if (picked.kind === "cancelled") return cancelled();

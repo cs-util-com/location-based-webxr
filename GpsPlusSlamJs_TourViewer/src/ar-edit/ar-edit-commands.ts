@@ -29,7 +29,6 @@ import {
   pinTextWrite,
   stationWrite,
   type InspectorWrite,
-  type ItemWrite,
 } from "../editor/inspector-write-rules.js";
 import { FINISH_RUNS_WAIT, refusedByFinish } from "../finish-status.js";
 import {
@@ -40,7 +39,7 @@ import {
   type WrittenOutcome,
 } from "../object-editing.js";
 import { objectEdited, stationEdited } from "../tour-authoring-actions.js";
-import type { StationEdit } from "../tour-document.js";
+import type { StationEdit, StationFrame } from "../tour-document.js";
 import type { TourViewerSession } from "../tour-viewer-session.js";
 
 /** The edits of the inspector that AR offers. */
@@ -82,8 +81,8 @@ export interface ArEditCommandsDeps {
   /** Whether the draft can read back a record of this item
    *  (`ObjectEditing.pictureKept`: a captured photo needs its picture). */
   readonly pictureKept: (id: string) => Promise<boolean>;
-  /** An item's edit was just written: the page's one Undo offers to take
-   *  it back (`creator-undo.ts`). Absent: no edit here has an Undo. */
+  /** An edit was just written: the page's one Undo offers to take it
+   *  back (`creator-undo.ts`). Absent: no edit here has an Undo. */
   readonly offerUndo?: (offer: UndoOffer) => void;
 }
 
@@ -103,9 +102,41 @@ function posesStoryEntry(edit: StationEdit): boolean {
   );
 }
 
+/** The edit that puts back what `edit` changed of `frame`, an absent text
+ *  as null; null when it changes more than the station's own texts and
+ *  radius. */
+function stationEditBack(
+  frame: StationFrame,
+  edit: StationEdit,
+): StationEdit | null {
+  const own = {
+    title: frame.title ?? null,
+    description: frame.description ?? null,
+    foundRadiusM: frame.foundRadiusM,
+  } satisfies StationEdit;
+  const names = Object.keys(edit);
+  if (!names.every((name) => name in own)) return null;
+  return Object.fromEntries(
+    Object.entries(own).filter(([name]) => names.includes(name)),
+  );
+}
+
+/** What the recording is told with each edit: where and when it was made. */
+interface EditedAt {
+  readonly arVisitIndex: number;
+  readonly atMs: number;
+  readonly surface: "ar";
+}
+type EditLog = Parameters<ArEditCommandsDeps["log"]>[0];
+
 export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
   const { ctx, report } = deps;
   const tour = ctx.tourDocument;
+  const now = (): EditedAt => ({
+    arVisitIndex: ctx.arSessionGeneration,
+    atMs: Date.now(),
+    surface: "ar",
+  });
 
   /** One edit: refused while a Finish runs or the draft question is open,
    *  else what `rule` makes of it, written and said. */
@@ -133,15 +164,18 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
         readable: () => deps.pictureKept(after.id),
         there: () => tour.objects().some((o) => o.object.id === after.id),
       });
-      if (tour.isLastStep(taken)) {
-        deps.offerUndo?.({
-          target: what,
-          run: (written) => undoEdit(made, written),
-        });
-      }
+      offer(what, taken, (at) => {
+        const back = tour
+          .objects()
+          .find((o) => o.object.id === after.id)?.object;
+        return back === undefined
+          ? null
+          : objectEdited({ before: after, after: back, ...at });
+      });
       return "written";
     }
     const { stationId, edit } = made;
+    const frame = tour.state().stations.find((s) => s.id === stationId);
     const taken = tour.editStation(stationId, edit, what);
     // The rule took it and the document did not: it would have left the
     // station with nothing of its own, which is no step there either.
@@ -151,13 +185,34 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
       readable: () => Promise.resolve(true),
       there: () => tour.state().stations.some((s) => s.id === stationId),
     });
+    const back = frame === undefined ? null : stationEditBack(frame, edit);
+    if (back !== null) {
+      offer(what, taken, (at) =>
+        stationEdited({ stationId, edit: back, ...at }),
+      );
+    }
     return "written";
   }
 
-  /** The Undo of an item's edit: the document's undo, logged as the edit
-   *  back to what stood before. `written`: the saved zip has the edit. */
+  /** Offer the edit just `taken` to the page's one Undo. `back`: the action
+   *  that logs the way back, asked once it is undone. */
+  function offer(
+    what: string,
+    taken: DocumentChange,
+    back: (at: EditedAt) => EditLog | null,
+  ): void {
+    if (!tour.isLastStep(taken)) return;
+    deps.offerUndo?.({
+      target: what,
+      run: (written) => undoEdit(what, back, written),
+    });
+  }
+
+  /** The Undo of an edit: the document's undo, logged as the edit back to
+   *  what stood before. `written`: the saved zip has the edit. */
   function undoEdit(
-    { after: edited, what }: ItemWrite,
+    what: string,
+    back: (at: EditedAt) => EditLog | null,
     written: boolean,
   ): Promise<boolean> | null {
     const refuse = (text: string): null => {
@@ -178,10 +233,13 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     report({ kind: "saving", text: `Undoing ${what}…` });
     const { generation, revision } = tour.state();
     const ended = deps.written(undone.backedUp, (ok) => {
-      const now = tour.state();
+      const stands = tour.state();
       // After another change the last word is that change's, but for a
       // backup that failed.
-      if (now.generation !== generation || (ok && now.revision !== revision)) {
+      if (
+        stands.generation !== generation ||
+        (ok && stands.revision !== revision)
+      ) {
         return NOTHING_TO_SAY;
       }
       const done = `Undone: ${what}`;
@@ -190,18 +248,8 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
         ? { text: `${done}.${next}`, failed: false }
         : { text: `${done}, but ${NOT_BACKED_UP}${next}`, failed: true };
     });
-    const back = tour.objects().find((o) => o.object.id === edited.id)?.object;
-    if (back !== undefined) {
-      deps.log(
-        objectEdited({
-          before: edited,
-          after: back,
-          arVisitIndex: ctx.arSessionGeneration,
-          atMs: Date.now(),
-          surface: "ar",
-        }),
-      );
-    }
+    const action = back(now());
+    if (action !== null) deps.log(action);
     deps.changed();
     return ended;
   }
@@ -211,11 +259,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     what: string,
     taken: DocumentChange,
     item: {
-      readonly log: (at: {
-        readonly arVisitIndex: number;
-        readonly atMs: number;
-        readonly surface: "ar";
-      }) => Parameters<ArEditCommandsDeps["log"]>[0];
+      readonly log: (at: EditedAt) => EditLog;
       readonly readable: () => Promise<boolean>;
       /** Whether the tour still has what was edited. */
       readonly there: () => boolean;
@@ -235,13 +279,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
           : { text: `Changed ${what}, but ${NOT_BACKED_UP}`, failed: true };
       },
     );
-    deps.log(
-      item.log({
-        arVisitIndex: ctx.arSessionGeneration,
-        atMs: Date.now(),
-        surface: "ar",
-      }),
-    );
+    deps.log(item.log(now()));
     deps.changed();
   }
 

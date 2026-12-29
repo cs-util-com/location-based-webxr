@@ -258,6 +258,206 @@ describe("creator-previews: a photo's bytes", () => {
   });
 });
 
+describe("creator-previews: an item drawn anew", () => {
+  const model = (sizeM: number, id = "m"): TourObject => ({
+    id,
+    kind: "model",
+    view: "placed",
+    asset: "arch",
+    sizeM,
+    createdAtIso: "2026-10-06T00:00:00.000Z",
+    geo: { lat: 47.5001, lon: 8.7001, alt: 401, rotation: [0, 0, 0, 1] },
+  });
+
+  /** A tour of one model whose parts are ready only when told. */
+  function editedModel() {
+    const files: { arrive: () => void; fail: () => void }[] = [];
+    const parts: { disposed: boolean; frames: number }[] = [];
+    let throws = false;
+    const stand = () => ({
+      object: new Object3D(),
+      dispose: () => undefined,
+    });
+    const objects = [hosted(model(2))];
+    const h = harness(objects, {
+      camera: new PerspectiveCamera(),
+      drawings: {
+        worldPart: () => {
+          if (throws) throw new Error("no canvas");
+          const seen = { disposed: false, frames: 0 };
+          parts.push(seen);
+          const part: WorldPart = {
+            object: new Object3D(),
+            ready: new Promise<void>((resolve, reject) => {
+              files.push({
+                arrive: resolve,
+                fail: () => {
+                  reject(new Error("offline"));
+                },
+              });
+            }),
+            update: () => {
+              seen.frames += 1;
+            },
+            dispose() {
+              seen.disposed = true;
+              unmountWorldPart(part);
+            },
+          };
+          return part;
+        },
+        makeLectern: stand,
+        makeReadingSign: stand,
+      },
+    });
+    const settled = async (): Promise<void> => {
+      await h.settled();
+      await h.settled();
+    };
+    return {
+      ...h,
+      files,
+      parts,
+      settled,
+      /** The model drawn and loaded, then given another size. */
+      async edited(): Promise<Object3D> {
+        h.previews.sync();
+        await settled();
+        files[0]!.arrive();
+        await settled();
+        const { root } = h.ctx.placedPreviews.get("m")!;
+        objects[0] = hosted(model(3));
+        h.previews.sync();
+        await settled();
+        return root;
+      },
+      resize(sizeM: number) {
+        objects[0] = hosted(model(sizeM));
+        h.previews.sync();
+      },
+      remove() {
+        objects.splice(0);
+        h.previews.sync();
+      },
+      failNext() {
+        throws = true;
+      },
+    };
+  }
+
+  // Why: every edit draws the item anew, and a model's file takes a moment
+  // to be read. Taking the old drawing away first makes the item vanish
+  // under the finger that just let it go.
+  it("keeps the old drawing, alive, until the new one has loaded", async () => {
+    const h = editedModel();
+    const before = await h.edited();
+    expect(h.parts).toHaveLength(2);
+    expect(h.ctx.placedPreviews.get("m")?.root).toBe(before);
+    expect(h.parts[0]!.disposed).toBe(false);
+    h.previews.tick(1);
+    expect(h.parts[0]!.frames).toBe(1);
+
+    h.files[1]!.arrive();
+    await h.settled();
+    const after = h.ctx.placedPreviews.get("m")!.root;
+    expect(after).not.toBe(before);
+    expect(after.visible).toBe(true);
+    expect(h.parts.map((p) => p.disposed)).toEqual([true, false]);
+    h.previews.tick(2);
+    expect(h.parts.map((p) => p.frames)).toEqual([1, 1]);
+  });
+
+  // Why: two drawings of one item at once is a double image.
+  it("does not show the new drawing beside the old one", async () => {
+    const h = editedModel();
+    const before = await h.edited();
+    const roots: Object3D[] = [];
+    h.scene.traverse((o) => {
+      if (o.userData["objectId"] === "m") roots.push(o);
+    });
+    const visible = roots.filter((o) => {
+      for (let n: Object3D | null = o; n !== null; n = n.parent) {
+        if (!n.visible) return false;
+      }
+      return true;
+    });
+    expect(visible).toHaveLength(1);
+    expect(before.children).toContain(visible[0]);
+  });
+
+  // Why: a drawing that still loads belongs to nobody yet; each way out
+  // must free it, or it stays in the scene for good.
+  it.each([
+    ["a second edit", (h: ReturnType<typeof editedModel>) => h.resize(4)],
+    ["a delete", (h: ReturnType<typeof editedModel>) => h.remove()],
+    [
+      "the visit's end",
+      (h: ReturnType<typeof editedModel>) => h.previews.endVisit(),
+    ],
+    [
+      "the tour's close",
+      (h: ReturnType<typeof editedModel>) => h.previews.reset(),
+    ],
+  ])("frees a drawing that still loads at %s", async (_name, out) => {
+    const h = editedModel();
+    await h.edited();
+    out(h);
+    expect(h.parts[1]!.disposed).toBe(true);
+    h.files[1]!.arrive();
+    await h.settled();
+    expect(h.parts[1]!.disposed).toBe(true);
+  });
+
+  // Why: two edits and their Undo can ask for one drawing twice before the
+  // first is made. Both are then wanted, and the one that is not kept would
+  // stay in the scene, hidden, for good.
+  it("frees the first of two drawings asked for alike", async () => {
+    const h = editedModel();
+    await h.edited();
+    h.resize(4);
+    h.resize(5);
+    h.resize(4);
+    await h.settled();
+    for (const file of h.files) file.arrive();
+    await h.settled();
+    expect(h.parts.filter((p) => !p.disposed)).toHaveLength(1);
+    h.previews.reset();
+    expect(h.parts.filter((p) => !p.disposed)).toEqual([]);
+  });
+
+  // Why: a deleted item must be gone at once, not when a file arrives.
+  it("takes the old drawing away with a delete at once", async () => {
+    const h = editedModel();
+    await h.edited();
+    h.remove();
+    expect(h.parts[0]!.disposed).toBe(true);
+    expect(h.ctx.placedPreviews.size).toBe(0);
+  });
+
+  // Why: the old drawing would claim the item is there as it was, while the
+  // note says it is not shown.
+  it.each(["its file fails", "it cannot be drawn"])(
+    "does not keep the old drawing when %s",
+    async (how) => {
+      const h = editedModel();
+      if (how === "its file fails") {
+        await h.edited();
+        h.files[1]!.fail();
+      } else {
+        h.previews.sync();
+        await h.settled();
+        h.files[0]!.arrive();
+        await h.settled();
+        h.failNext();
+        h.resize(3);
+      }
+      await h.settled();
+      expect(h.parts[0]!.disposed).toBe(true);
+      expect(h.notShown).toHaveLength(1);
+    },
+  );
+});
+
 describe("creator-previews: every kind through the world door", () => {
   const geo = {
     lat: 47.5001,

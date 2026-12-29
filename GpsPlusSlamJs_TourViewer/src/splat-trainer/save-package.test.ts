@@ -7,6 +7,7 @@
  * So a made-up recording goes the whole way here, through a stand-in for
  * Splat.js that draws a splat where each camera is.
  */
+import { BlobReader, TextWriter, ZipReader } from "@zip.js/zip.js";
 import type { Vector3 } from "gps-plus-slam-app-framework/core";
 import { describe, expect, it, vi } from "vitest";
 
@@ -127,11 +128,12 @@ const adapter: TrainerAdapter = {
 };
 
 /** Reads, trains and saves a walk of these places, one photo a second. */
-async function saved(places: readonly Vector3[]) {
+async function saved(places: readonly Vector3[], log?: string) {
   const { file } = await buildSyntheticRecording({
     frames: places.length,
     eyeAt: (i) => places[i] ?? [0, 0, 0],
   });
+  let currentLog = log ?? "";
   const download = vi.fn((_file: Blob) => Promise.resolve(true));
   const { store, sides, probe, chooseRecording, save } = createTrainerPageStore(
     {
@@ -142,6 +144,14 @@ async function saved(places: readonly Vector3[]) {
       line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
       write: () => Promise.reject(new Error("no file was picked")),
       download,
+      ...(log === undefined
+        ? {}
+        : {
+            logText: () => currentLog,
+            onSave: (note) => {
+              currentLog += "\n" + note.kind;
+            },
+          }),
     },
   );
   const reached = (phase: string) =>
@@ -158,6 +168,26 @@ async function saved(places: readonly Vector3[]) {
   if (pkg.kind === "refused") throw new Error(pkg.refusal.sentence);
   return { pkg, blob, state: store.getState(), plans: sides.plans.get("r1") };
 }
+
+// A file needs the live log up to packing, even if later save events change it.
+it("saves the UTF-8 log at packing time and omits it without a log", async () => {
+  const logOf = async (text?: string) => {
+    const { blob } = await saved([[0, 1.5, 0]], text);
+    const reader = new ZipReader(new BlobReader(blob));
+    try {
+      const entry = (await reader.getEntries()).find(
+        (e) => e.filename === "run-log.txt",
+      );
+      return entry && !entry.directory
+        ? await entry.getData(new TextWriter())
+        : null;
+    } finally {
+      await reader.close();
+    }
+  };
+  expect(await logOf()).toBeNull();
+  expect(await logOf("0:00 20 °C")).toBe("0:00 20 °C\nstarted");
+});
 
 const apart = (a: readonly number[], b: readonly number[]): number =>
   Math.hypot(...a.map((v, i) => v - (b[i] ?? NaN)));

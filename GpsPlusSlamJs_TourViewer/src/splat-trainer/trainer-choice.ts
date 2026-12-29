@@ -7,15 +7,17 @@
  * it `steps`, `splats`, `photomb`, `metres` and `photos` set those. With the
  * practice trainer, `gpu=integrated`, `gpu=no-webgpu` or `gpu=no-adapter`
  * makes its probe report that, and `pace=<n>` runs it n times faster. Unknown
- * values fall back to the defaults, never to NaN.
+ * values fall back to the defaults, never to NaN. With any trainer,
+ * `positions=exact` corrects the photos' positions before a sharper version.
  *
  * @see trainer-choice.ts.md
  */
 
+import { PIECE_M } from "gps-plus-slam-app-framework/ar/walk-window-settings";
+
 import { parsePace } from "./fake-trainer.js";
 import type { GpuProbe } from "./trainer-adapter.js";
 import {
-  PIECE_M,
   PHONE_VALUES,
   phoneSettings,
   type PhoneValues,
@@ -41,6 +43,9 @@ export interface TrainerChoice {
   /** Every first try of the practice run comes out not good enough
    *  (`poor=1`). */
   readonly poor: boolean;
+  /** A sharper version first corrects where its photos were taken, only for
+   *  exactly `positions=exact`; absent otherwise. */
+  readonly exactPositions?: true;
   /** The phone's values, with `trainer` `phone` only. */
   readonly phone?: PhoneValues;
 }
@@ -88,6 +93,9 @@ export function trainerChoiceFrom(search: string): TrainerChoice {
     memory: positiveIntegerOrNull(q.get("memory")),
     sharperMemory: positiveIntegerOrNull(q.get("sharpermemory")),
     poor: q.get("poor") === "1",
+    ...(q.get("positions") === "exact"
+      ? { exactPositions: true as const }
+      : {}),
     ...(asked === "phone"
       ? {
           phone: {

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 import { drawSheet, drawTwoRows } from "./character-sheet.js";
+import { onEveryScreen } from "./every-screen.js";
 
 /**
  * Why this test matters: the character maker (`characters.html`) is the
@@ -116,6 +117,43 @@ function holdWrites() {
     await gate;
     return real.apply(this, args);
   };
+}
+/**
+ * What the picture of a character file shows: its size, which of its 512 x
+ * 1024 cells hold a figure, row by row, and the chunks of the file. The
+ * packed pixels go with it, to compare two files by.
+ * @param {import("@playwright/test").Page} page @param {Buffer} file
+ */
+async function lookAt(page, file) {
+  const types = [];
+  const packed = [];
+  for (let at = 8; at < file.length;) {
+    const length = file.readUInt32BE(at);
+    const type = file.toString("latin1", at + 4, at + 8);
+    if (type === "IDAT") packed.push(file.subarray(at + 8, at + 8 + length));
+    if (types.at(-1) !== type) types.push(type);
+    at += 12 + length;
+  }
+  const shown = await page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const picture = await createImageBitmap(new Blob([bytes]));
+    const { width, height } = picture;
+    const c = new OffscreenCanvas(width, height);
+    const x = /** @type {OffscreenCanvasRenderingContext2D} */ (
+      c.getContext("2d")
+    );
+    x.drawImage(picture, 0, 0);
+    const figures = [];
+    for (let top = 0; top < height; top += 1024) {
+      for (let left = 0; left < width; left += 512) {
+        const { data } = x.getImageData(left, top, 512, 1024);
+        const solid = data.filter((v, i) => i % 4 === 3 && v > 200).length;
+        figures.push(solid > 5000);
+      }
+    }
+    return { size: [width, height], figures };
+  }, file.toString("base64"));
+  return { ...shown, types, packed: Buffer.concat(packed) };
 }
 const counter = (page, name) =>
   page.evaluate((n) => /** @type {any} */ (window)[n], name);
@@ -234,20 +272,34 @@ test.describe("character maker", () => {
     await expect(page.locator("#savedBox")).toBeVisible();
     await page.locator("#toHome").click();
     const row = page.locator("#libList li", { hasText: "Two Rows" });
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      row.locator('[data-act="file"]').click(),
+    const saveAsFile = async () => {
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        row.locator('[data-act="file"]').click(),
+      ]);
+      return readFile(await download.path());
+    };
+    const file = await saveAsFile();
+    // Whoever opens the file as a picture sees both rows.
+    const seen = await lookAt(page, file);
+    expect(seen.size).toEqual([2048, 2048]);
+    expect(seen.figures).toEqual([
+      ...[true, true, true, true],
+      ...[true, false, true, true],
     ]);
-    const file = await download.path();
+    expect(seen.types).toEqual(["IHDR", "IDAT", "tEXt", "IEND"]);
     await row.locator('[data-act="delete"]').click();
     await row.locator("[data-ok]").click();
     await expect(row).toHaveCount(0);
     await page.locator("#impFile").setInputFiles({
       name: "two-rows.png",
       mimeType: "image/png",
-      buffer: await readFile(file),
+      buffer: file,
     });
     await expect(row).toBeVisible();
+    // A soft edge is rounded once and not again each time it is handed on.
+    const again = await lookAt(page, await saveAsFile());
+    expect(again.packed.equals(seen.packed)).toBe(true);
     const stored = await page.evaluate(async () => {
       const root = await navigator.storage.getDirectory();
       const all = await root.getDirectoryHandle("characters");
@@ -289,6 +341,26 @@ test.describe("character maker", () => {
       ...[true, true, true, true],
       ...[true, false, true, true],
     ]);
+    // A lower row that is gone from the device is not passed over in silence.
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const all = await root.getDirectoryHandle("characters");
+      for await (const id of /** @type {any} */ (all).keys()) {
+        await (await all.getDirectoryHandle(id)).removeEntry("bottom.png");
+      }
+    });
+    const upper = await lookAt(page, await saveAsFile());
+    expect(upper.size).toEqual([2048, 1024]);
+    await expect(
+      page.getByText("Only the upper four poses of Two Rows are in the file"),
+    ).toBeVisible();
+    // Brought as a new drawing, the finished file is sent to the import.
+    await page.locator("#picFile").setInputFiles({
+      name: "two-rows.png",
+      mimeType: "image/png",
+      buffer: file,
+    });
+    await expect(page.locator("#cutErr")).toContainText("Import character");
   });
 
   // Why: the hint is all that tells an author of a staff that would change
@@ -625,7 +697,7 @@ test.describe("character maker", () => {
     await page.locator("#nextBtn").click();
     await expect.poll(() => counter(page, "__writesHeld")).toBeGreaterThan(0);
     await page.evaluate(() => {
-      /** @type {any} */ (window).__cutDelay = 5000;
+      /** @type {any} */ (window).__cutDelay = 2000;
     });
     await bringPicture(page, drawSheet);
     await page.evaluate(() => /** @type {any} */ (window).__releaseWrites());
@@ -738,14 +810,21 @@ test.describe("character maker", () => {
     await expect(page.locator("#stage")).not.toHaveClass(/recutting/);
   });
 
-  for (const vp of VIEWPORTS) {
-    test(`keeps the prototype's arrangement on a ${vp.name}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: vp.width, height: vp.height });
-      await toStep4(page);
-      await bringPicture(page, drawSheet);
-      await expect(page.locator('[data-panel="4"]')).toBeVisible();
+  // Why: the arrangement chosen in the prototype, on every screen, step by
+  // step: the check of the cut, the save step and the library.
+  // Why: the save step and the library view are the two the creator
+  // meets every time; a style change that stacked the picture over the
+  // name, or let the buttons drift off the column, would pass a check
+  // for presence alone. The numbers are the prototype's, measured side
+  // by side at these viewports.
+  test("keeps the prototype's arrangement, save step and library view on every screen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await toStep4(page);
+    await bringPicture(page, drawSheet);
+    await expect(page.locator('[data-panel="4"]')).toBeVisible();
+    await onEveryScreen(page, VIEWPORTS, async (vp) => {
       const talk = await page.locator("#pvTalk").boundingBox();
       const beckon = await page.locator("#pvBeckon").boundingBox();
       const rail = await page.locator("#rail").boundingBox();
@@ -774,26 +853,15 @@ test.describe("character maker", () => {
       }
     });
 
-    // Why: the save step and the library view are the two the creator
-    // meets every time; a style change that stacked the picture over the
-    // name, or let the buttons drift off the column, would pass a check
-    // for presence alone. The numbers are the prototype's, measured side
-    // by side at these viewports.
-    test(`keeps the prototype's save step and library view on a ${vp.name}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: vp.width, height: vp.height });
-      await toStep4(page);
-      await bringPicture(page, drawSheet);
-      await expect(page.locator('[data-panel="4"]')).toBeVisible();
-      await page.locator("#nextBtn").click();
-      await page.locator("#charName").fill("Ranger Rita");
-      /** @param {string} selector */
-      const box = async (selector) => {
-        const b = await page.locator(selector).first().boundingBox();
-        if (b === null) throw new Error(`${selector} is not laid out`);
-        return b;
-      };
+    await page.locator("#nextBtn").click();
+    await page.locator("#charName").fill("Ranger Rita");
+    /** @param {string} selector */
+    const box = async (selector) => {
+      const b = await page.locator(selector).first().boundingBox();
+      if (b === null) throw new Error(`${selector} is not laid out`);
+      return b;
+    };
+    await onEveryScreen(page, VIEWPORTS, async () => {
       const head = await box('[data-panel="5"] h2');
       const grid = await box(".save-grid");
       const pic = await box("#pvSave");
@@ -811,13 +879,15 @@ test.describe("character maker", () => {
       ).toBeLessThan(2);
       expect(facts.y).toBeGreaterThan(name.y + name.height);
       expect(Math.abs(facts.x - name.x)).toBeLessThan(2);
+    });
 
-      await page.locator("#nextBtn").click();
-      await expect(page.locator("#savedBox")).toBeVisible();
-      await page.locator("#toHome").click();
-      await expect(
-        page.locator("#libList li", { hasText: "Ranger Rita" }),
-      ).toBeVisible();
+    await page.locator("#nextBtn").click();
+    await expect(page.locator("#savedBox")).toBeVisible();
+    await page.locator("#toHome").click();
+    await expect(
+      page.locator("#libList li", { hasText: "Ranger Rita" }),
+    ).toBeVisible();
+    await onEveryScreen(page, VIEWPORTS, async () => {
       const lead = await box("#homeLead");
       const make = await box("#makeBtn");
       const imp = await box("#importBtn");
@@ -839,7 +909,7 @@ test.describe("character maker", () => {
       expect(Math.abs(row.width - list.width)).toBeLessThan(2);
       expect(Math.abs(row.x - lead.x)).toBeLessThan(2);
     });
-  }
+  });
 
   // Why: the library's two buttons are one line in the prototype, and a
   // wider system font (Linux's, measured in CI) put "Import character..."

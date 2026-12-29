@@ -125,12 +125,10 @@ export function mountSplatViewer(
   /* ----- the log ----- */
 
   async function copyLog(button: HTMLButtonElement): Promise<void> {
-    const now = env.log.hasRun() ? [env.log.text()] : [];
-    const before = env.log.kept.map((l) => `Another visit or tab:\n${l}`);
     const clipboard = win.navigator.clipboard as Clipboard | undefined;
     await copyWithFeedback(
       button,
-      [...now, ...before].join("\n\n"),
+      env.log.copyText() ?? "",
       clipboard === undefined ? undefined : (t) => clipboard.writeText(t),
       { busy: "Copying", done: "Log copied", failed: "Could not copy" },
     );
@@ -333,7 +331,7 @@ export function mountSplatViewer(
     // While a walk is in view its frames show the store, in step with the
     // camera.
     if (phaseOf(s) !== "view") hud.render(s, STILL);
-    hud.offerLog(env.log.hasRun() || env.log.previous !== null);
+    hud.offerLog(env.log.copyText() !== null);
   };
   const unsubscribe = store.subscribe(render);
   render();

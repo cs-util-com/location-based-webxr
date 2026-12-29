@@ -1,0 +1,623 @@
+// @vitest-environment jsdom
+/**
+ * Why these tests matter: the layer covers the whole scene, so a gesture it
+ * reads wrong writes into a tour that exists only on this phone, and a layer
+ * that stays where it should not be swallows every tap. They run the real
+ * layer with the real maths and writer over a real tour document; the page
+ * around it is played.
+ */
+import * as THREE from "three";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ArGestureLayerHost } from "../ar-gesture-host.js";
+import {
+  creatorSelectionActions,
+  selectCreatorFingers,
+} from "../creator-selection-slice.js";
+import type { UndoOffer } from "../creator-undo.js";
+import type { PoseEditOutcome } from "../object-editing.js";
+import { inspectorTour } from "../test-support/inspector-tour.js";
+import {
+  createTourViewerSession,
+  createTourViewerStore,
+} from "../tour-viewer-session.js";
+import type { DrawnItemInput } from "../visit-drawn-pose.js";
+import { createArGestureLayer } from "./ar-gesture-layer.js";
+import { GESTURE_HINTS } from "./ar-gesture-words.js";
+
+// jsdom has no 2D canvas, so what is painted on one is stubbed.
+vi.mock("../editor3d/editor3d-gizmo.js", async (original) => {
+  const texture = new THREE.Texture();
+  return {
+    ...(await original<object>()),
+    drawGizmoPictures: () => ({
+      ...{ dot: texture, knob: texture, move: texture },
+      ...{ bend: texture, point: texture },
+    }),
+  };
+});
+vi.mock("./ar-height-handle.js", async (original) => ({
+  ...(await original<object>()),
+  drawHandlePicture: () => new THREE.Texture(),
+}));
+
+type At = readonly [x: number, y: number];
+type Nue = [number, number, number];
+const RAD = Math.PI / 180;
+const HINT = Object.fromEntries(GESTURE_HINTS);
+
+/** A phone at eye height over the odometry's origin, looking north and a
+ *  little down; the odometry itself is somewhere in the world and turned. */
+function setUp(search = "") {
+  document.head.replaceChildren();
+  document.body.innerHTML = `<section id="ar-root"></section>`;
+  const root = document.getElementById("ar-root") as HTMLElement;
+  const store = createTourViewerStore();
+  const ctx = createTourViewerSession(store);
+  ctx.tourDocument.open(inspectorTour());
+  ctx.arSessionGeneration = 1;
+
+  const group = new THREE.Group();
+  group.position.set(12, 2, -7);
+  group.rotation.y = 0.9;
+  group.updateMatrixWorld();
+  const camera = new THREE.PerspectiveCamera(62, 412 / 915, 0.05, 200);
+  camera.rotation.order = "YXZ";
+  camera.position.set(0, 1.6, 0);
+  camera.rotation.set(-20 * RAD, -90 * RAD, 0);
+  group.add(camera);
+  camera.updateMatrixWorld();
+
+  /** Where each item stands (north, up, east) and faces. */
+  const stands = new Map<string, { at: Nue; headingDeg: number }>();
+  const roots = new Map<string, THREE.Object3D>();
+  for (const [n, kind] of ["model", "picture", "longText"].entries()) {
+    const id = `free-${kind}`;
+    stands.set(id, { at: [4, 0, n - 1], headingDeg: 0 });
+    const drawing = new THREE.Group();
+    drawing.position.set(4, 0, n - 1);
+    group.add(drawing);
+    roots.set(id, drawing);
+  }
+  const page = {
+    session: true,
+    outcome: "written" as PoseEditOutcome,
+    refused: false,
+    picked: null as string | null,
+    surfaceAt: (() => null) as ArGestureLayerHost["surfaceAt"],
+  };
+  const object = (id: string) =>
+    ctx.tourDocument.objects().find((o) => o.object.id === id)?.object;
+  const drawn = (id: string): DrawnItemInput | null => {
+    const item = object(id);
+    const stand = stands.get(id);
+    if (!page.session || item === undefined || stand === undefined) return null;
+    const half = (-stand.headingDeg * RAD) / 2;
+    return {
+      visit: 1,
+      ...{ alignment: null, zero: null },
+      object: item,
+      placement: {
+        visit: 1,
+        local: {
+          position: stand.at,
+          rotation: [0, Math.sin(half), 0, Math.cos(half)],
+        },
+      },
+    } as unknown as DrawnItemInput;
+  };
+  const editPose = vi.fn<ArGestureLayerHost["editPose"]>((id, change) => {
+    if (page.outcome !== "written") return page.outcome;
+    const stand = stands.get(id)!;
+    if ("to" in change) stand.at = [...change.to.position] as Nue;
+    else if ("turnDeg" in change) stand.headingDeg += change.turnDeg;
+    else stand.at[1] += change.liftM;
+    return "written";
+  });
+  const offers: UndoOffer[] = [];
+  const log = vi.fn<ArGestureLayerHost["log"]>();
+  const say = vi.fn<(text: string) => void>();
+  const select = vi.fn((id: string | null) => {
+    store.dispatch(creatorSelectionActions.selected({ id }));
+  });
+  const pick = vi.fn(() => page.picked);
+  const layer = createArGestureLayer({
+    ...{ ctx, root, say, log, select, pick, search, drawn, editPose },
+    sayWritten: (writes) => writes,
+    changed: () => undefined,
+    pictureKept: () => Promise.resolve(true),
+    offerUndo: (offer) => {
+      offers.push(offer);
+    },
+    refuses: () => page.refused,
+    surfaceAt: (ndc) => page.surfaceAt(ndc),
+    camera: () => (page.session ? camera : null),
+    worldGroup: () => (page.session ? group : null),
+    rootOf: (id) => roots.get(id) ?? null,
+  });
+  store.subscribe(() => {
+    layer.follow();
+  });
+  const el = root.querySelector<HTMLElement>(".ar-gestures")!;
+  Object.defineProperties(el, {
+    clientWidth: { value: 412 },
+    clientHeight: { value: 915 },
+  });
+  const fire = (type: string, id: number, [x, y]: At, timeMs: number) => {
+    const event = new MouseEvent(type, {
+      ...{ bubbles: true, clientX: x, clientY: y },
+    });
+    Object.defineProperty(event, "pointerId", { value: id });
+    Object.defineProperty(event, "isPrimary", { value: id === 0 });
+    Object.defineProperty(event, "timeStamp", { value: timeMs });
+    el.dispatchEvent(event);
+  };
+  let timeMs = 0;
+  const frame = () => {
+    timeMs += 16;
+    layer.frame(0.016);
+  };
+  const down = (...at: At[]) => {
+    at.forEach((p, id) => fire("pointerdown", id, p, timeMs));
+  };
+  /** The fingers move, and no frame comes. */
+  const slide = (...at: At[]) => {
+    at.forEach((p, id) => fire("pointermove", id, p, timeMs));
+  };
+  const move = (...at: At[]) => {
+    slide(...at);
+    frame();
+  };
+  /** The fingers go up, and no frame comes. */
+  const lift = (...at: At[]) => {
+    at.forEach((p, id) => fire("pointerup", id, p, timeMs));
+  };
+  const up = (...at: At[]) => {
+    lift(...at);
+    frame();
+  };
+  return {
+    ...{ store, ctx, page, layer, el, root, group, stands, roots, object },
+    ...{
+      editPose,
+      offers,
+      log,
+      say,
+      select,
+      frame,
+      down,
+      move,
+      slide,
+      lift,
+      up,
+    },
+    fingers: () => selectCreatorFingers(store.getState()),
+    text: (name: string) =>
+      el.querySelector<HTMLElement>(`.ar-gestures-${name}`)!.textContent,
+    /** Selects an item and lets the layer take it. */
+    take: (id: string) => {
+      store.dispatch(creatorSelectionActions.selected({ id }));
+      frame();
+      frame();
+    },
+    /** Two fingers turned about each other by `deg`, on their arc. */
+    twist: (deg: number, lift = true) => {
+      down(...pair(160));
+      for (let i = 1; i <= 10; i++) move(...pair(160, (deg * i) / 10));
+      if (lift) up(...pair(160, deg));
+    },
+    /** Fingers from one set of points to another in ten steps, then up. */
+    drag: (from: readonly At[], to: readonly At[], lift = true) => {
+      down(...from);
+      for (let i = 1; i <= 10; i++) {
+        move(
+          ...from.map(([x, y], n): At => {
+            const [toX, toY] = to[n]!;
+            return [x + ((toX - x) * i) / 10, y + ((toY - y) * i) / 10];
+          }),
+        );
+      }
+      if (lift) up(...to);
+    },
+  };
+}
+type Page = ReturnType<typeof setUp>;
+
+/** Where the item's drawing is, in the odometry (north, up, east). */
+function seen(page: Page, id: string): THREE.Vector3 {
+  const root = page.roots.get(id)!;
+  root.updateWorldMatrix(true, false);
+  return page.group.worldToLocal(
+    new THREE.Vector3().setFromMatrixPosition(root.matrixWorld),
+  );
+}
+const timed = (page: Page) =>
+  page.log.mock.calls
+    .map(([action]) => action)
+    .filter((a) => a.type === "tourAuthoring/gestureTimed");
+
+/** Two fingers around the screen's middle, `gap` apart, turned by `deg`. */
+const pair = (gap: number, deg = 0, dy = 0): [At, At] => {
+  const [c, s] = [Math.cos(deg * RAD), Math.sin(deg * RAD)];
+  const half = gap / 2;
+  return [
+    [206 - half * c, 780 - half * s + dy],
+    [206 + half * c, 780 + half * s + dy],
+  ];
+};
+
+beforeEach(() => {
+  document.body.replaceChildren();
+});
+
+describe("where the layer is", () => {
+  it("is over the scene while an item is selected and its sheet is closed", () => {
+    const page = setUp();
+    page.frame();
+    expect(page.el.hidden).toBe(true);
+    page.take("free-model");
+    expect(page.el.hidden).toBe(false);
+    expect(page.fingers().ready).toBe(true);
+    page.store.dispatch(creatorSelectionActions.sheetOpening());
+    expect(page.el.hidden).toBe(true);
+    page.store.dispatch(creatorSelectionActions.sheetOpened());
+    page.frame();
+    expect(page.el.hidden).toBe(true);
+    page.store.dispatch(creatorSelectionActions.sheetClosed());
+    page.frame();
+    expect(page.el.hidden).toBe(false);
+  });
+
+  // Why: a station has a line and a ring of its own, and an item the visit
+  // cannot place has nothing to hold. A layer over either swallows the taps.
+  it("is not there for a station, nor without a session", () => {
+    const page = setUp();
+    page.take("station:gate");
+    expect(page.el.hidden).toBe(true);
+    page.page.session = false;
+    page.take("free-model");
+    expect(page.el.hidden).toBe(true);
+    expect(page.fingers().ready).toBe(false);
+  });
+
+  // Why: the browser sends a tap on the overlay to the session too, and the
+  // scene would pick a second time through the page's own listener.
+  it("keeps its taps from the session", () => {
+    const page = setUp();
+    page.take("free-model");
+    const event = new Event("beforexrselect", {
+      ...{ bubbles: true, cancelable: true },
+    });
+    page.el.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+});
+
+describe("a finger", () => {
+  it("moves the item: shown under it at once, written once, when it lifts", () => {
+    const page = setUp();
+    page.take("free-model");
+    page.drag([[206, 600]], [[206, 480]], false);
+    expect(page.editPose).not.toHaveBeenCalled();
+    expect(page.fingers().held).toBe(true);
+    const shown = seen(page, "free-model");
+    expect(shown.x).toBeGreaterThan(4.5);
+    expect(page.text("value")).toMatch(/^\d+\.\d\d m$/);
+    page.up([206, 480]);
+    expect(page.editPose).toHaveBeenCalledTimes(1);
+    const [id, change, kind] = page.editPose.mock.calls[0]!;
+    expect([id, kind]).toEqual(["free-model", "move"]);
+    // It is written where it was shown, and stays shown there.
+    const { position } = (change as { to: { position: Nue } }).to;
+    position.forEach((v, i) => expect(v).toBeCloseTo(shown.getComponent(i), 5));
+    expect(seen(page, "free-model").distanceTo(shown)).toBeLessThan(1e-6);
+    expect(page.fingers()).toMatchObject({ held: false, used: ["move"] });
+    expect(page.text("value")).toBe("");
+  });
+
+  it("taps: another item is taken, empty ground lets go", () => {
+    const page = setUp();
+    page.take("free-model");
+    page.page.picked = "free-picture";
+    page.down([100, 300]);
+    page.up([100, 300]);
+    expect(page.select.mock.calls).toEqual([["free-picture"]]);
+    page.page.picked = null;
+    page.frame();
+    page.down([100, 300]);
+    page.up([100, 300]);
+    expect(page.select.mock.calls).toEqual([["free-picture"], [null]]);
+    expect(page.el.hidden).toBe(true);
+    expect(page.editPose).not.toHaveBeenCalled();
+  });
+});
+
+describe("two fingers", () => {
+  it("turn the item by half their twist", () => {
+    const page = setUp();
+    page.take("free-picture");
+    page.twist(60);
+    expect(page.editPose.mock.calls.map(([, , kind]) => kind)).toEqual([
+      "turn",
+    ]);
+    // The first degrees decide that it is a twist.
+    expect(page.stands.get("free-picture")!.headingDeg).toBeGreaterThan(20);
+    expect(page.stands.get("free-picture")!.headingDeg).toBeLessThan(35);
+  });
+
+  it("size it, as one step with its Undo", () => {
+    const page = setUp();
+    page.take("free-picture");
+    page.drag(pair(100), pair(200));
+    const width = () =>
+      (page.object("free-picture") as { widthM: number }).widthM;
+    expect(width()).toBeGreaterThan(1.7);
+    expect(page.offers).toHaveLength(1);
+    void page.offers[0]!.run(false);
+    expect(width()).toBe(1);
+  });
+
+  it("lift it, with its place and size untouched", () => {
+    const page = setUp();
+    page.take("free-model");
+    page.drag(pair(160), pair(160, 0, -150));
+    const { at, headingDeg } = page.stands.get("free-model")!;
+    expect(at[1]).toBeGreaterThan(0.3);
+    expect([at[0], at[2], headingDeg]).toEqual([4, -1, 0]);
+    expect(page.editPose).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: a reading sign always faces the reader. Turning in the hand and back on
+  // letting go would say that it can be turned.
+  it("leave an item that cannot turn as it is", () => {
+    const page = setUp();
+    page.take("free-longText");
+    const before = seen(page, "free-longText");
+    page.twist(60, false);
+    expect(page.fingers().held).toBe(false);
+    expect(page.text("value")).toBe("");
+    expect(page.roots.get("free-longText")!.matrixAutoUpdate).toBe(true);
+    expect(seen(page, "free-longText").distanceTo(before)).toBeLessThan(1e-9);
+    page.up(...pair(160, 60));
+    expect(page.editPose).not.toHaveBeenCalled();
+    expect(page.say).not.toHaveBeenCalled();
+  });
+});
+
+describe("a gesture that is not written", () => {
+  // Why: after a refusal the screen must show the tour, not the wish.
+  it("leaves the item where it stands when it is refused", () => {
+    const page = setUp();
+    page.page.refused = true;
+    page.take("free-model");
+    page.drag([[206, 600]], [[206, 480]]);
+    expect(seen(page, "free-model").toArray()).toEqual([
+      expect.closeTo(4, 6),
+      expect.closeTo(0, 6),
+      expect.closeTo(-1, 6),
+    ]);
+    expect(page.fingers()).toMatchObject({ held: false, used: [] });
+  });
+
+  // Why: the page draws the item anew at the place it asks about, and that
+  // takes as long as its file does. Shown at its old place until then, it
+  // would jump back under the question and forth again.
+  it("leaves the item where the finger put it while the page asks about it", () => {
+    const page = setUp();
+    page.page.outcome = "asking";
+    page.take("free-model");
+    page.drag([[206, 600]], [[206, 480]], false);
+    const put = seen(page, "free-model");
+    expect(put.x).toBeGreaterThan(4.5);
+    page.up([206, 480]);
+    page.frame();
+    expect(page.editPose).toHaveBeenCalledTimes(1);
+    expect(seen(page, "free-model").distanceTo(put)).toBeLessThan(1e-6);
+    expect(page.fingers()).toMatchObject({ held: false, used: [] });
+  });
+
+  // Why: a finger lifted after the end would write into a visit that is
+  // over, or into the item that was selected before.
+  it.each([
+    [
+      "the selection changes",
+      (p: Page) => {
+        p.store.dispatch(
+          creatorSelectionActions.selected({ id: "free-picture" }),
+        );
+      },
+    ],
+    [
+      "the session ends",
+      (p: Page) => {
+        p.layer.end();
+      },
+    ],
+    [
+      "the sheet is asked for",
+      (p: Page) => {
+        p.store.dispatch(creatorSelectionActions.sheetOpening());
+      },
+    ],
+  ])("is dropped when %s", (_, happen) => {
+    const page = setUp();
+    page.take("free-model");
+    page.drag([[206, 600]], [[206, 480]], false);
+    happen(page);
+    expect(page.el.hidden).toBe(true);
+    expect(page.fingers()).toMatchObject({ ready: false, held: false });
+    page.up([206, 480]);
+    page.frame();
+    expect(page.editPose).not.toHaveBeenCalled();
+    expect(seen(page, "free-model").x).toBeCloseTo(4, 6);
+  });
+});
+
+/** A level mesh, `heightAt` an easting, as the phone's rays meet it. */
+function floorOf(
+  page: Page,
+  heightAt: (east: number) => number,
+): NonNullable<ArGestureLayerHost["surfaceAt"]> {
+  const camera = page.group.children.find(
+    (c) => c instanceof THREE.PerspectiveCamera,
+  ) as THREE.PerspectiveCamera;
+  return ({ x, y }) => {
+    const eye = camera.position;
+    const far = page.group.worldToLocal(
+      new THREE.Vector3(x, y, 0.5).unproject(camera),
+    );
+    // The higher surface is met first.
+    for (const height of [0.5, 0]) {
+      const t = (eye.y - height) / (eye.y - far.y);
+      const north = eye.x + (far.x - eye.x) * t;
+      const east = eye.z + (far.z - eye.z) * t;
+      if (t > 0 && heightAt(east) === height) {
+        return { x: east, y: height, z: -north, up: 1 };
+      }
+    }
+    return null;
+  };
+}
+
+describe("the ground", () => {
+  // Why: the item would leap under the finger if the mesh found a floor in
+  // the middle of a drag.
+  it("is looked for between gestures and kept during one", () => {
+    const page = setUp();
+    page.take("free-model");
+    const asked = vi.fn(() => null);
+    page.page.surfaceAt = asked;
+    page.down([206, 600]);
+    for (let i = 0; i < 100; i++) page.move([206, 600 - i]);
+    expect(asked).not.toHaveBeenCalled();
+    page.up([206, 500]);
+    page.frame();
+    expect(asked).toHaveBeenCalled();
+  });
+
+  // Why: an Undo, or the visit finding its place better, moves the item while
+  // the ground is looked for. A table's height under an item that stands
+  // beside the table now would be the plane the next finger drags it on.
+  it("is looked for from the start again where the item was moved meanwhile", () => {
+    const page = setUp();
+    const stand = page.stands.get("free-model")!;
+    stand.at[1] = 1;
+    page.take("free-model");
+    page.frame();
+    // A table 0.5 m high under the item, the floor beside it.
+    let answers = 0;
+    page.page.surfaceAt = floorOf(page, (east) => (east < -0.5 ? 0.5 : 0));
+    const inner = page.page.surfaceAt;
+    page.page.surfaceAt = (ndc) => {
+      answers += 1;
+      return inner(ndc);
+    };
+    while (answers === 0) page.frame();
+    stand.at = [4, 1, 0.6];
+    for (let i = 0; i < 16; i++) page.frame();
+    page.drag(pair(160), pair(160, 0, 700));
+    expect(stand.at[1]).toBeCloseTo(0, 2);
+  });
+
+  // Why: one question is a raycast over the whole scanned mesh. All of a
+  // look's in one frame would hold the picture up twice a second for as long
+  // as an item is only selected.
+  it("costs a resting item one question to the mesh per frame, and is still found", () => {
+    const page = setUp();
+    page.stands.get("free-model")!.at[1] = 1;
+    page.take("free-model");
+    page.frame();
+    const asked: number[] = [];
+    let answers = 0;
+    const floor = floorOf(page, () => 0);
+    page.page.surfaceAt = (ndc) => {
+      answers += 1;
+      return floor(ndc);
+    };
+    for (let i = 0; i < 120; i++) {
+      answers = 0;
+      page.frame();
+      asked.push(answers);
+    }
+    expect(Math.max(...asked)).toBe(1);
+    // A look every half second, each of more than one question.
+    expect(asked.reduce((sum, n) => sum + n, 0)).toBeGreaterThan(4);
+    // Lowered by far more than it hangs over the floor, it stops there.
+    page.drag(pair(160), pair(160, 0, 700));
+    expect(page.stands.get("free-model")!.at[1]).toBeCloseTo(0, 2);
+  });
+});
+
+describe("what the creator is told", () => {
+  it("is one hint per gesture, until it was used once", () => {
+    const page = setUp();
+    page.take("free-picture");
+    expect(page.text("hint")).toBe(HINT["move"]);
+    page.drag([[206, 600]], [[206, 480]], false);
+    expect(page.text("hint")).toBe("");
+    page.up([206, 480]);
+    expect(page.text("hint")).toBe(HINT["turn"]);
+    page.twist(60);
+    expect(page.text("hint")).toBe(HINT["size"]);
+    // A reading sign has no size to change.
+    page.take("free-longText");
+    expect(page.text("hint")).toBe(HINT["lift"]);
+  });
+});
+
+describe("the frame times", () => {
+  it("of a gesture go into the recording once, with its end", () => {
+    const page = setUp();
+    page.take("free-model");
+    page.drag([[206, 600]], [[206, 480]], false);
+    expect(timed(page)).toEqual([]);
+    page.up([206, 480]);
+    page.frame();
+    const [only, ...more] = timed(page);
+    expect(more).toEqual([]);
+    expect(only!.payload).toMatchObject({
+      ...{ kind: "move", medianMs: 16, p95Ms: 16, longestMs: 16 },
+      arVisitIndex: 1,
+    });
+    expect((only!.payload as { frames: number }).frames).toBeGreaterThan(5);
+  });
+
+  // Why: a phone can be slower than the fingers. Two gestures in one entry
+  // read as one long one.
+  it("of two gestures are two entries, also when no frame came between them", () => {
+    const page = setUp();
+    page.take("free-model");
+    page.drag([[206, 600]], [[206, 480]], false);
+    page.lift([206, 480]);
+    page.down([206, 600]);
+    page.slide([206, 560]);
+    page.slide([206, 520]);
+    page.frame();
+    expect(page.fingers().held).toBe(true);
+    page.up([206, 520]);
+    page.frame();
+    expect(timed(page)).toHaveLength(2);
+  });
+});
+
+describe("the address", () => {
+  it("sets the gestures as it does on the page that tries them", () => {
+    const page = setUp("?pan=none");
+    page.take("free-model");
+    page.drag(pair(160), pair(160, 0, -150));
+    expect(page.editPose).not.toHaveBeenCalled();
+  });
+});
+
+describe("the controls", () => {
+  it("stand in the session's scene, and go with it", () => {
+    const page = setUp();
+    const mine = () => page.group.getObjectByName("ar-gestures");
+    page.take("free-model");
+    expect(mine()?.visible).toBe(true);
+    page.store.dispatch(creatorSelectionActions.selected({ id: null }));
+    expect(mine()?.visible).toBe(false);
+    page.layer.end();
+    expect(mine()).toBeUndefined();
+  });
+});

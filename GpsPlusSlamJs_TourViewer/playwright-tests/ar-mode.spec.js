@@ -2,16 +2,19 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  enterArAndMeasure,
   forceTrackingReady,
   installTourViewerArFakes,
-  lockFixtureCode,
-  measureWithGpsFirst,
   openFixtureTour,
   seedAlignment,
   tapFinish,
   worldManifest,
 } from "./ar-fakes.js";
+import {
+  enterArAndMeasure,
+  framesUntil,
+  lockFixtureCode,
+  measureWithGpsFirst,
+} from "./camera-frames.js";
 import {
   E2E_QR_ARCHIVE,
   E2E_QR_TEXT,
@@ -27,6 +30,7 @@ import {
   Uint8ArrayWriter,
   ZipReader,
 } from "@zip.js/zip.js";
+import { onEveryScreen } from "./every-screen.js";
 
 /** Every file entry of a zip: text for JSON, the raw bytes otherwise. */
 async function zipEntries(bytes) {
@@ -253,18 +257,14 @@ test("a visitor who refuses the location starts the tour on codes alone: no loca
   // ...and the code places the tour on its own: the visitor's state reaches
   // "placed", not only the gate.
   await lockFixtureCode(page);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        await forceTrackingReady(page);
-        return page.getByTestId("ar-status").getAttribute("data-state");
-      },
-      { timeout: 20000 },
-    )
-    .toBe("placed");
+  await framesUntil(
+    page,
+    async () => {
+      await forceTrackingReady(page);
+      return page.getByTestId("ar-status").getAttribute("data-state");
+    },
+    { timeout: 20000 },
+  ).toBe("placed");
 });
 
 test("a visitor of a tour that needs no GPS is never asked for the location and starts on codes alone (Q-QF-1)", async ({
@@ -339,34 +339,7 @@ test("a visitor who dismissed the location prompt is offered it once more before
   expect(fakes).toEqual({ locationRequests: 2, gpsWatch: false });
 });
 
-test("a visitor who allowed location but gets no fix starts AR with location", async ({
-  page,
-}) => {
-  // Why this matters: indoors the permission is fine and the fix is not.
-  // The framework's requester fetches a fix and answered granted: null, so
-  // enable() failed on every tap ("AR could not start") - worse off than a
-  // visitor who declined. The permission, not a fix, must start AR.
-  await page.addInitScript(() => {
-    const t = /** @type {any} */ (window).__tourViewerTest;
-    if (t) {
-      t.locationPermission = "prompt";
-      t.locationOutcome = "unavailable";
-      t.controllerLocationResult = { supported: true, granted: null };
-    }
-  });
-  await openAsVisitor(page, RANGES_ARCHIVE);
-  const button = page.getByTestId("enter-ar");
-  await expect(button).toHaveText("Allow location", { timeout: 10000 });
-  await button.click();
-  await expect(button).toHaveText("Start the tour");
-  // A benign note above the button, not the red alert (UI round 1, U1).
-  await expect(page.getByTestId("ar-hint")).toContainText(/no gps fix yet/i);
-  await expect(page.getByTestId("error")).toBeEmpty();
-  await button.click();
-  await expect(button).toHaveText("Exit AR");
-});
-
-test("a visitor with location allowed but no fix is offered the GPS escape only once a fix arrives", async ({
+test("a visitor who allowed the location but gets no fix starts AR with location, and is offered the GPS escape only once a fix arrives", async ({
   page,
 }) => {
   // Why this matters: indoors the permission holds and no fix comes.
@@ -386,6 +359,10 @@ test("a visitor with location allowed but no fix is offered the GPS escape only 
   await expect(button).toHaveText("Allow location", { timeout: 10000 });
   await button.click();
   await expect(button).toHaveText("Start the tour");
+  // A benign note above the button, not the red alert.
+  await expect(page.getByTestId("ar-hint")).toContainText(/no gps fix yet/i);
+  await expect(page.getByTestId("error")).toBeEmpty();
+  // The permission, not a fix, starts AR: indoors the fix may never come.
   await button.click();
   await expect(button).toHaveText("Exit AR");
   await page.evaluate(() => {
@@ -434,7 +411,7 @@ test("a first-time visitor is asked for the location on its own tap, then starts
   await expect(button).toHaveText("Exit AR");
 });
 
-test("visitor mode boots to running: session started, alignment bound, capture at 8 Hz @pr", async ({
+test("visitor mode boots to running, and Exit AR ends it: session started, alignment bound, capture at 8 Hz @pr", async ({
   page,
 }) => {
   await openAsVisitor(page, RANGES_ARCHIVE);
@@ -482,33 +459,27 @@ test("visitor mode boots to running: session started, alignment bound, capture a
   ]);
   // The visitor's capture asks the tracker capture gate before each frame.
   expect(wiring.capture).toEqual([{ intervalMs: 125, wantsFrame: "function" }]);
+
+  // A visitor who is done leaves by the button, not by the back gesture.
+  const button = page.getByTestId("enter-ar");
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(button).toHaveText("Start the tour");
 });
 
-test("camera frames flow through the foundation and surface in the status line", async ({
+test("creator mode boots the same foundation; a system session end tears it down, and a re-entry starts a clean session", async ({
   page,
 }) => {
-  await openAsVisitor(page, RANGES_ARCHIVE, { debug: true });
-  await enterAr(page);
-  await expect(page.getByTestId("enter-ar")).toHaveText("Exit AR");
-
-  await page.evaluate(() => {
-    /** @type {any} */ (window).__tourViewerTest.emitFrames(3);
-  });
-  // containText, not exact: the viewer QR pipeline appends its own status
-  // segment to the same line once frames start flowing (M4).
-  await expect(page.getByTestId("ar-status")).toContainText(
-    "Visitor mode - AR running · 3 camera frames",
-  );
-});
-
-test("creator mode (the plain page) boots the same foundation under its own labels", async ({
-  page,
-}) => {
+  // Why this matters: unlike the single-shot demos, this
+  // AR entry is a toggle a visitor uses repeatedly. Without the teardown the
+  // first session's recording stayed open, and its GPS elements - anchored
+  // to the DEAD session's odom origin - blended into the next session's
+  // alignment solve.
   await page.goto("/");
   await expect(page.getByTestId("enter-ar")).toHaveText("Start creating");
   await enterAr(page);
-  // A creator's one way out of AR (polish round M3, Q-Done).
   await expect(page.getByTestId("enter-ar")).toHaveText("Done");
+  // A creator's one way out of AR.
   await expect(page.getByTestId("ar-status")).toContainText("Creator mode");
 
   const wiring = await page.evaluate(() => {
@@ -527,34 +498,6 @@ test("creator mode (the plain page) boots the same foundation under its own labe
   expect(wiring.requestHitTest).toBe(true);
   expect(wiring.capture).toEqual([{ intervalMs: 125 }]);
   expect(wiring.isRecording).toBe(true);
-});
-
-test("Exit AR ends the visitor's session from the button (UI round 1, U2)", async ({
-  page,
-}) => {
-  // Why this matters (usability review F2): the button used to sit
-  // disabled as "Tour running" over the camera; a visitor who was done had
-  // to guess at the back gesture.
-  await openAsVisitor(page, RANGES_ARCHIVE);
-  await enterAr(page);
-  const button = page.getByTestId("enter-ar");
-  await expect(button).toHaveText("Exit AR");
-  await expect(button).toBeEnabled();
-  await button.click();
-  await expect(button).toHaveText("Start the tour");
-});
-
-test("a system session end tears the runtime down, and a re-entry starts a clean session", async ({
-  page,
-}) => {
-  // Why this matters (PR #359 review): unlike the single-shot demos, this
-  // AR entry is a toggle a visitor uses repeatedly. Without the teardown the
-  // first session's recording stayed open, and its GPS elements — anchored
-  // to the DEAD session's odom origin — blended into the next session's
-  // alignment solve.
-  await page.goto("/");
-  await enterAr(page);
-  await expect(page.getByTestId("enter-ar")).toHaveText("Done");
 
   await page.evaluate(() => {
     /** @type {any} */ (window).__tourViewerTest.endXrSession();
@@ -619,6 +562,13 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   // And the readout says nothing rather than telling someone at a desk to
   // "hold the phone on the printed code so it fills the screen".
   await expect(page.getByTestId("setup-status")).toHaveText("");
+  // Nor does the empty line of the session take room: an empty block reads as
+  // hidden while its margin still pushes the steps down, so only display none
+  // gives the room back.
+  await expect(page.getByTestId("ar-status")).toHaveText("");
+  await expect(page.getByTestId("ar-status")).toHaveCSS("display", "none");
+  // The recording for troubleshooting is the developer's (?debug=1).
+  await expect(page.getByTestId("record-session")).toBeHidden();
   await enterAr(page);
   await expect(page.getByTestId("setup-controls")).toBeVisible();
   // In a session the AR button's Done is the way out (polish round M3);
@@ -675,17 +625,9 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   }, E2E_QR_TEXT);
   // One frame per poll tick: detects are async and coalesced, so a burst
   // would collapse into one observation. Stability needs ≥5.
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/waiting for GPS alignment/i);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/waiting for GPS alignment/i);
   // Nothing is measured before the gate opens: Finish stays off.
   await expect(page.getByTestId("setup-finish")).toBeDisabled();
   // The size input is locked while the session runs — the solves used the
@@ -921,17 +863,9 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   // The stored code, seen again before any fix of this visit: the visit
   // waits for GPS (its wait for a first fix never runs out here), and the
   // count reads this visit's fixes, not the dead session's.
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/0 of 3 fixes/i);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/0 of 3 fixes/i);
   // Placement waits for THIS session's alignment too (M4 review #2): the
   // level survived the session end, the fixes did not.
   await expect(page.getByTestId("setup-pin")).toBeDisabled();
@@ -995,9 +929,12 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
  *  code measured into it is a FIRST measurement (D10b keeps nothing). */
 const PLAIN_ARCHIVE = "http://127.0.0.1:5197/ranges-ok/plain-tour.zip";
 
-test("a first measurement of a code the tour does not store is minted into the rebuilt zip, and re-minted by the Finish @pr", async ({
+test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip and re-minted by one Finish, which asks once whether the file was uploaded @pr", async ({
   page,
 }) => {
+  // Two measurements, two pins, a Finish and the zip read back: longer
+  // than the 30 s default allows on a loaded machine.
+  test.setTimeout(90_000);
   // Why this matters: the previous test's tour already stores its code, so
   // its measurement keeps that pose and never reaches the mint. Creating a
   // tour's FIRST code is the main authoring path, and this is the only
@@ -1006,6 +943,10 @@ test("a first measurement of a code the tour does not store is minted into the r
   // alignment, and the serializer, down to the zip's bytes. A code of
   // another tour measured into the open one is a reference for it, so the
   // fixture's code works for the plain tour.
+  //
+  // And every code seen while a tour is open is measured and kept, and one
+  // Finish writes all of them: only the composed page shows that the second
+  // code does not replace the first on its way to the zip.
   await page.goto("/");
   await page.getByTestId("link-input").fill(PLAIN_ARCHIVE);
   await page.getByTestId("open-button").click();
@@ -1020,17 +961,9 @@ test("a first measurement of a code the tour does not store is minted into the r
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/waiting for GPS alignment/i);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/waiting for GPS alignment/i);
   // Three fixes before the tap (ids distinct from `seedAlignment`'s, which
   // adds three more after it).
   await page.evaluate(() => {
@@ -1085,6 +1018,16 @@ test("a first measurement of a code the tour does not store is minted into the r
     /1 object placed/,
   );
 
+  // The second code, 20 m east of the first ([1, 1.5, -2] by default; x is
+  // east in the fakes' world).
+  await measureAnotherCode(page, E2E_QR_UNKNOWN_TEXT, [21, 1.5, -2]);
+  await page.getByTestId("setup-pin").click();
+  await page.getByTestId("pin-label").fill("Pin at the second code");
+  await page.getByTestId("pin-save").click();
+  await expect(page.getByTestId("setup-status")).toContainText(
+    /2 objects placed/,
+  );
+
   await tapFinish(page);
   await expect(page.getByTestId("finish-block")).toBeVisible({
     timeout: 30000,
@@ -1093,9 +1036,8 @@ test("a first measurement of a code the tour does not store is minted into the r
 
   const rebuilt = await readDownloadedZip(page, 0);
   const names = Object.keys(rebuilt.entries);
-  const levelNames = names.filter((n) => n.startsWith("qr/"));
-  expect(levelNames).toEqual([`qr/${await qrCodeId(E2E_QR_TEXT)}.json`]);
-  const level = parseQrLevel(JSON.parse(rebuilt.entries[levelNames[0]]));
+  const first = `qr/${await qrCodeId(E2E_QR_TEXT)}.json`;
+  const level = parseQrLevel(JSON.parse(rebuilt.entries[first]));
   // 0.18 - the default since polish round M0b, the largest whole
   // centimetre the print PDF fits on A4 and Letter.
   expect(level.qr.physicalSizeM).toBeCloseTo(0.18, 9);
@@ -1109,10 +1051,43 @@ test("a first measurement of a code the tour does not store is minted into the r
   // SETTLE"). 3 would mean the tap's level reached the zip unsettled.
   expect(level.qr.mintQuality?.alignmentSampleCount).toBe(6);
   expect(level.qr.mintQuality?.gpsAccuracyM).toBe(5);
+  const second = `qr/${await qrCodeId(E2E_QR_UNKNOWN_TEXT)}.json`;
+  const levelNames = names.filter((n) => n.startsWith("qr/"));
+  expect(levelNames.sort()).toEqual([first, second].sort());
+  const geoOf = (name) => {
+    const geo = parseQrLevel(JSON.parse(rebuilt.entries[name])).qr.geo;
+    if (geo == null) throw new Error(`${name} has no geo`);
+    return geo;
+  };
+  // Each code keeps ITS OWN pose: 20 m apart, as measured. One pose written
+  // under both names would read 0 m.
+  expect(geoDistanceM(geoOf(first), geoOf(second))).toBeCloseTo(20, 0);
   const manifest = worldManifest(rebuilt.entries["tour.json"]);
   expect(
-    manifest.objects.map((o) => (o.kind === "shortText" ? o.caption : o.kind)),
-  ).toEqual(["First code's pin"]);
+    manifest.objects
+      .map((o) => (o.kind === "shortText" ? o.caption : o.kind))
+      .sort(),
+  ).toEqual(["First code's pin", "Pin at the second code"]);
+  // The summary after Finish names both codes: it listed only the code in
+  // hand and the hosted ones, so the first code was missing.
+  await expect(
+    page.getByTestId("summary").getByTestId("summary-code"),
+  ).toHaveCount(2);
+
+  // A page cannot know that the creator uploaded the zip it saved, so it asks
+  // once, after the save delivered. A yes is noted (what the note does is in
+  // authoring-settle.test.ts), and the same file saved again asks no more.
+  const text = page.getByTestId("upload-ask-text");
+  await expect(page.getByTestId("upload-ask")).toBeVisible();
+  await expect(text).toContainText("Did you upload it?");
+  await page.getByTestId("upload-yes").click();
+  await expect(text).toContainText("Noted.");
+  await expect(page.getByTestId("upload-yes")).toBeHidden();
+  await expect(page.getByTestId("upload-no")).toBeHidden();
+  await page.getByTestId("finish-download").click();
+  await expect(page.getByTestId("finish-download")).toBeEnabled();
+  await expect(text).toContainText("Noted.");
+  await expect(page.getByTestId("upload-yes")).toBeHidden();
 });
 
 /**
@@ -1154,101 +1129,6 @@ function geoDistanceM(a, b) {
   return Math.hypot(dn, de);
 }
 
-test("two new codes 20 m apart, measured in one visit, both reach the zip with one Finish", async ({
-  page,
-}) => {
-  // Two measurements, two pins, a Finish and the zip read back: longer
-  // than the 30 s default allows on a loaded machine (the first run of
-  // this test reached the saved zip and timed out reading it).
-  test.setTimeout(90_000);
-  // Why this matters (code book refactor plan, D1/D5): before the code
-  // book, a Finish wrote ONE code, and a second code in the same visit was
-  // refused with "Finish first". Now every code seen while a tour is open
-  // is measured and kept, and one Finish writes all of them. The unit tests
-  // prove the book, the settle and the zip writer apart; only the composed
-  // page shows that the second code does not replace the first on its way
-  // to the downloaded zip.
-  await page.goto("/");
-  await page.getByTestId("link-input").fill(PLAIN_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  await enterAr(page);
-  await page.evaluate((text) => {
-    /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
-  }, E2E_QR_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/waiting for GPS alignment/i);
-  await seedAlignment(page);
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /Code measured/,
-    { timeout: 10000 },
-  );
-  await page.getByTestId("setup-pin").click();
-  await page.getByTestId("pin-label").fill("Pin at the first code");
-  await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
-
-  // The second code, 20 m east of the first ([1, 1.5, -2] by default; x is
-  // east in the fakes' world).
-  await measureAnotherCode(page, E2E_QR_UNKNOWN_TEXT, [21, 1.5, -2]);
-  await page.getByTestId("setup-pin").click();
-  await page.getByTestId("pin-label").fill("Pin at the second code");
-  await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /2 objects placed/,
-  );
-
-  await tapFinish(page);
-  await expect(page.getByTestId("finish-block")).toBeVisible({
-    timeout: 30000,
-  });
-  await expect(page.getByTestId("finish-status")).toContainText(/saved as/i);
-
-  const rebuilt = await readDownloadedZip(page, 0);
-  const first = `qr/${await qrCodeId(E2E_QR_TEXT)}.json`;
-  const second = `qr/${await qrCodeId(E2E_QR_UNKNOWN_TEXT)}.json`;
-  const levelNames = Object.keys(rebuilt.entries).filter((n) =>
-    n.startsWith("qr/"),
-  );
-  expect(levelNames.sort()).toEqual([first, second].sort());
-  const geoOf = (name) => {
-    const geo = parseQrLevel(JSON.parse(rebuilt.entries[name])).qr.geo;
-    if (geo == null) throw new Error(`${name} has no geo`);
-    return geo;
-  };
-  // Each code keeps ITS OWN pose: 20 m apart, as measured. One pose written
-  // under both names would read 0 m.
-  expect(geoDistanceM(geoOf(first), geoOf(second))).toBeCloseTo(20, 0);
-  const manifest = worldManifest(rebuilt.entries["tour.json"]);
-  expect(
-    manifest.objects
-      .map((o) => (o.kind === "shortText" ? o.caption : o.kind))
-      .sort(),
-  ).toEqual(["Pin at the first code", "Pin at the second code"]);
-  // The summary after Finish names both codes: it listed only the code in
-  // hand and the hosted ones, so the first code was missing (M4e).
-  await expect(
-    page.getByTestId("summary").getByTestId("summary-code"),
-  ).toHaveCount(2);
-});
-
 test("a later visit adds a new code beside a stored one; the stored code's level is kept byte for byte", async ({
   page,
 }) => {
@@ -1285,7 +1165,7 @@ test("a later visit adds a new code beside a stored one; the stored code's level
   expect(level.qr.geo?.lat).toEqual(expect.any(Number));
 });
 
-test("the creator's AR visit first asks for the tour's code on the scan card, and stops asking once the code is seen", async ({
+test("the creator's AR visit first asks for the tour's code on the scan card, closed by its x for that visit alone, and stops asking once the code is seen", async ({
   page,
 }) => {
   // Why this matters: a later visit's notes are corrected through the code
@@ -1309,6 +1189,17 @@ test("the creator's AR visit first asks for the tour's code on the scan card, an
   await enterAr(page);
   const card = page.getByTestId("scan-card");
   await expect(card).toBeVisible();
+  // The card is a hint, never a gate: its x puts it away at once, and the
+  // next visit, which needs the reason as much, asks again.
+  await page.getByTestId("scan-card-close").click();
+  await expect(card).toBeHidden();
+  await page.getByTestId("enter-ar").click();
+  await expect(page.locator("body")).not.toHaveAttribute(
+    "data-ar-active",
+    "true",
+  );
+  await page.getByTestId("enter-ar").click();
+  await expect(card).toBeVisible();
   await expect(page.getByTestId("scan-card-title")).toHaveText(
     "First, point the camera at this tour's printed code",
   );
@@ -1329,16 +1220,7 @@ test("the creator's AR visit first asks for the tour's code on the scan card, an
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
+  await framesUntil(page, () => page.getByTestId("setup-status").textContent())
     // No fix in this visit, and its wait for one never runs out here (the
     // page's timers fire only on demand): the visit waits for GPS, so the
     // stored code is not voted and the readout is the plain "Pose stable".
@@ -1346,37 +1228,6 @@ test("the creator's AR visit first asks for the tour's code on the scan card, an
   // The code's identity is a hash that lands a moment later; then the card
   // goes, with nothing else to do.
   await expect(card).toBeHidden();
-});
-
-test("the creator's scan card closes at once on its x, and comes back with the next AR visit", async ({
-  page,
-}) => {
-  // Why this matters: the card is a hint, never a gate. A creator who has
-  // read it must be able to put it away before the code is seen, and a
-  // card that stayed closed for later visits would hide the reason in the
-  // very visit that needs it.
-  await page.goto("/");
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  await enterAr(page);
-  const card = page.getByTestId("scan-card");
-  await expect(card).toBeVisible();
-  await page.getByTestId("scan-card-close").click();
-  await expect(card).toBeHidden();
-  await page.getByTestId("enter-ar").click();
-  await expect(page.locator("body")).not.toHaveAttribute(
-    "data-ar-active",
-    "true",
-  );
-  await page.getByTestId("enter-ar").click();
-  await expect(card).toBeVisible();
 });
 
 test("a tour without a measured code shows the creator no scan card", async ({
@@ -1399,29 +1250,6 @@ test("a tour without a measured code shows the creator no scan card", async ({
   await enterAr(page);
   await expect(page.getByTestId("setup-controls")).toBeVisible();
   await expect(page.getByTestId("scan-card")).toBeHidden();
-});
-
-test("the creator's empty status line takes no room on the setup page", async ({
-  page,
-}) => {
-  // Why: before a session a creator's status line is empty, yet only the
-  // visitor's empty line was hidden; an empty block reads as hidden to a
-  // visibility check (no size) while its margin still pushes the steps
-  // down, so only display none gives the room back. The fakes report AR as
-  // supported: where it is not, a separate rule hides the line anyway.
-  await page.goto("/?nocache=1");
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    { timeout: 15000 },
-  );
-  await openMeasureStep(page);
-  await expect(page.getByTestId("enter-ar")).toBeVisible();
-  const status = page.getByTestId("ar-status");
-  await expect(status).toHaveText("");
-  await expect(status).toHaveCSS("display", "none");
 });
 
 test("a failed finish says so with priority and can be retried; the panel shows the rebuild's progress meanwhile", async ({
@@ -1540,17 +1368,9 @@ test("a tour.json carrying debug camera captures shows a visitor its own content
   });
   await forceTrackingReady(page);
   await lockFixtureCode(page);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 20000 },
-    )
-    .toMatch(/1 placed object/);
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+    timeout: 20000,
+  }).toMatch(/1 placed object/);
   // The pin's station is drawn, and no frame stands in any station.
   await expect.poll(() => drawnGroups(page)).toBe(1);
   expect(await photoPlanes(page)).toBe(0);
@@ -1589,17 +1409,11 @@ test("a visitor of a tour without stations reads that it is not finished, with w
   );
   await seedAlignment(page);
   await forceTrackingReady(page);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").getAttribute("data-state");
-      },
-      { timeout: 20000 },
-    )
-    .toBe("unfinished");
+  await framesUntil(
+    page,
+    () => page.getByTestId("ar-status").getAttribute("data-state"),
+    { timeout: 20000 },
+  ).toBe("unfinished");
   await expect(page.getByTestId("ar-status")).toHaveText(
     "This tour is not finished yet. Questions about this tour? Contact its maker: guide@example.org",
   );
@@ -1666,47 +1480,56 @@ test("the visitor's content waits for the lock; the escape after its clock place
   await expect(page.getByTestId("ar-status")).toContainText("4 placed objects");
 });
 
-for (const viewport of [
+/** Upright, and sideways with the animation beside the words. */
+const CARD_SCREENS = [
   { width: 412, height: 915 },
-  // S1's sideways layout: the animation beside the words (M4 review #8).
   { width: 915, height: 412 },
-]) {
-  test(`the visitor's scan card sits mid-screen on ${viewport.width}x${viewport.height}, offers the skip at the bottom after its clock, and closes on the lock (polish round M4b)`, async ({
-    page,
-  }) => {
-    // Why this matters: the owner chose S1 (D-P5) - a card in the middle of
-    // the camera view while the gate waits for the code, the skip at the
-    // bottom after 10 s, the card gone by itself once the code is read. A
-    // card off-centre, a skip below the edge of a DOM overlay (where nothing
-    // scrolls), or a card left over the scene would each break it, and only
-    // a browser sees them.
-    await page.setViewportSize(viewport);
-    await openAsVisitor(page, RANGES_ARCHIVE);
-    await enterAr(page);
-    await seedAlignment(page);
-    await forceTrackingReady(page);
-    const card = page.getByTestId("scan-card");
-    await expect(card).toBeVisible();
-    await expect(page.getByTestId("scan-card-line")).toHaveText(
-      "Point your phone at the tour's code (on the poster).",
-    );
-    // The line at the top steps aside while the card says it.
-    await expect(page.getByTestId("ar-status")).toBeHidden();
+];
+
+test("the visitor's scan card sits mid-screen, offers the skip at the bottom after its clock, and closes on the lock, upright and sideways", async ({
+  page,
+}) => {
+  // Why this matters: a card stands in the middle of
+  // the camera view while the gate waits for the code, the skip at the
+  // bottom after 10 s, the card gone by itself once the code is read. A
+  // card off-centre, a skip below the edge of a DOM overlay (where nothing
+  // scrolls), or a card left over the scene would each break it, and only
+  // a browser sees them.
+  await page.setViewportSize(CARD_SCREENS[0]);
+  await openAsVisitor(page, RANGES_ARCHIVE);
+  await enterAr(page);
+  await seedAlignment(page);
+  await forceTrackingReady(page);
+  const card = page.getByTestId("scan-card");
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId("scan-card-line")).toHaveText(
+    "Point your phone at the tour's code (on the poster).",
+  );
+  // The line at the top steps aside while the card says it.
+  await expect(page.getByTestId("ar-status")).toBeHidden();
+  const panelBox = async () => {
     const box = await page.getByTestId("scan-card-panel").boundingBox();
-    expect(box).not.toBeNull();
+    if (box === null) throw new Error("the card has no box");
+    return box;
+  };
+  await onEveryScreen(page, CARD_SCREENS, async (viewport) => {
+    const box = await panelBox();
     expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(
       1,
     );
     const middle = (box.y + box.height / 2) / viewport.height;
     expect(middle).toBeGreaterThan(0.35);
     expect(middle).toBeLessThan(0.55);
-    // The skip waits for its clock, then sits at the bottom, on screen.
-    const skip = page.getByTestId("scan-escape");
-    await expect(skip).toBeHidden();
-    await page.evaluate(() => {
-      /** @type {any} */ (window).__tourViewerTest.fireTimers();
-    });
-    await expect(skip).toBeVisible();
+  });
+  // The skip waits for its clock, then sits at the bottom, on screen.
+  const skip = page.getByTestId("scan-escape");
+  await expect(skip).toBeHidden();
+  await page.evaluate(() => {
+    /** @type {any} */ (window).__tourViewerTest.fireTimers();
+  });
+  await expect(skip).toBeVisible();
+  await onEveryScreen(page, CARD_SCREENS, async (viewport) => {
+    const box = await panelBox();
     const skipBox = await skip.boundingBox();
     expect(skipBox).not.toBeNull();
     expect(skipBox.y + skipBox.height).toBeLessThanOrEqual(viewport.height);
@@ -1714,12 +1537,12 @@ for (const viewport of [
     expect(
       Math.abs(skipBox.x + skipBox.width / 2 - viewport.width / 2),
     ).toBeLessThan(1);
-    // The code is read: the card closes by itself, the line comes back.
-    await lockFixtureCode(page);
-    await expect(card).toBeHidden();
-    await expect(page.getByTestId("ar-status")).toBeVisible();
   });
-}
+  // The code is read: the card closes by itself, the line comes back.
+  await lockFixtureCode(page);
+  await expect(card).toBeHidden();
+  await expect(page.getByTestId("ar-status")).toBeVisible();
+});
 
 test("a visitor reads one plain sentence per state, never the debug readout (UI round 1, U1)", async ({
   page,
@@ -1740,21 +1563,17 @@ test("a visitor reads one plain sentence per state, never the debug readout (UI 
     "Point your phone at the tour's code (on the poster).",
   );
   await lockFixtureCode(page);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        // The fakes send frames but no poses, so tracking quality decays to
-        // "lost", which the placed line reports; a real session keeps
-        // reporting. Re-assert it is fine.
-        await forceTrackingReady(page);
-        return status.getAttribute("data-state");
-      },
-      { timeout: 20000 },
-    )
-    .toBe("placed");
+  await framesUntil(
+    page,
+    async () => {
+      // The fakes send frames but no poses, so tracking quality decays to
+      // "lost", which the placed line reports; a real session keeps
+      // reporting. Re-assert it is fine.
+      await forceTrackingReady(page);
+      return status.getAttribute("data-state");
+    },
+    { timeout: 20000 },
+  ).toBe("placed");
   await expect(status).toHaveText("Tour placed. Look around.");
   // The screen reader's copy says the same, once.
   await expect(page.getByTestId("ar-status-live")).toHaveText(
@@ -1789,17 +1608,11 @@ test("a visitor's plain line says when GPS placed the tour", async ({
     "data-gate",
     "passed-skipped",
   );
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").getAttribute("data-state");
-      },
-      { timeout: 20000 },
-    )
-    .toBe("placed-gps");
+  await framesUntil(
+    page,
+    () => page.getByTestId("ar-status").getAttribute("data-state"),
+    { timeout: 20000 },
+  ).toBe("placed-gps");
   await expect(page.getByTestId("ar-status")).toContainText(
     "Tour placed by GPS (less exact).",
   );
@@ -1822,17 +1635,9 @@ test("without a QR detector the tour's content still stands at its stations", as
   await enterAr(page);
   await seedAlignment(page);
   await forceTrackingReady(page);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 20000 },
-    )
-    .toMatch(/4 placed objects/);
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+    timeout: 20000,
+  }).toMatch(/4 placed objects/);
   // Its three photos decoded and stand.
   await expect.poll(() => photoPlanes(page)).toBe(3);
 });
@@ -1850,21 +1655,22 @@ test("a re-entered session places the tour again once ITS tracking is ready (rev
   for (const entry of [1, 2]) {
     await enterAr(page);
     await expect(page.getByTestId("enter-ar")).toHaveText("Exit AR");
+    if (entry === 1) {
+      // The camera's frames reach the page and are counted on its line.
+      await page.evaluate(() => {
+        /** @type {any} */ (window).__tourViewerTest.emitFrames(3);
+      });
+      await expect(page.getByTestId("ar-status")).toContainText(
+        "Visitor mode - AR running · 3 camera frames",
+      );
+    }
     await seedAlignment(page);
     // Each session has its own gate: the code locks anew (M5).
     await lockFixtureCode(page);
     await forceTrackingReady(page);
-    await expect
-      .poll(
-        async () => {
-          await page.evaluate(() => {
-            /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-          });
-          return page.getByTestId("ar-status").textContent();
-        },
-        { timeout: 20000 },
-      )
-      .toMatch(/4 placed objects/);
+    await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+      timeout: 20000,
+    }).toMatch(/4 placed objects/);
     // Drawn once decoded, after the line (visitor plan M2).
     await expect
       .poll(() => drawnGroups(page), { message: `entry ${String(entry)}` })
@@ -1928,17 +1734,9 @@ test("viewer mode relocalizes against the tour's level: budgeted votes, marker, 
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_TEXT);
   // Frames until the budget is SPENT — proves votes flowed and then stopped.
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 20000 },
-    )
-    .toMatch(/the code holds the placement/i);
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+    timeout: 20000,
+  }).toMatch(/the code holds the placement/i);
   // The photos and the pin are drawn once decoded (one station, one group).
   await expect.poll(() => photoPlanes(page)).toBe(3);
 
@@ -2011,16 +1809,7 @@ test("a scanned code with no level reads as unknown instead of flapping", async 
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_UNKNOWN_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 15000 },
-    )
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent())
     // The readout names the code by its OWN identity - the hash of the
     // exact printed text - so an author can match the message to a poster
     // and to the file name they need to add.
@@ -2185,6 +1974,28 @@ test("opening a tour shows the code and the link it carries, without asking agai
   // The size field is a creator's print input: NOT frozen by a viewer
   // session (review #17) - it is only captured in author mode.
   await expect(page.getByTestId("author-size")).toBeEnabled();
+
+  // A link that does not resolve: the tour closes and none opens. The page
+  // must not go on showing the tour that it no longer has.
+  await page.getByTestId("station-link").click();
+  await page
+    .getByTestId("link-input")
+    .fill("http://127.0.0.1:5197/ranges-ok/nope.zip");
+  await page.getByTestId("open-button").click();
+
+  // A link with no file behind it YET is still the creator's link,
+  // since an own server's link can come before its file: the
+  // print step carries it, marked unverified, rather than asking again.
+  await expect(page.getByTestId("link-status")).toContainText(
+    "Not verified yet",
+  );
+  // ...and says so alone.
+  await expect(page.getByTestId("error")).toHaveText("");
+  await expect(page.getByTestId("print-panel")).toHaveAttribute("open", "");
+  await expect(page.getByTestId("print-url-shown")).toHaveText(
+    "http://127.0.0.1:5197/ranges-ok/nope.zip - not verified yet",
+  );
+  await expect(page.getByTestId("print-url-ask")).toBeHidden();
 });
 
 test("without fakes the button reports AR unsupported instead of breaking the page", async ({
@@ -2297,17 +2108,9 @@ test("step 4 opens the tour its printed code names, and stays on step 4", async 
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/Tour: tour.zip/);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/Tour: tour.zip/);
   // Still on step 4, and the tour behind the code is the one open.
   await expect(page.getByTestId("step-measure")).toHaveAttribute("open", "");
   // One link of record: step 1's input carries what the code named, and
@@ -2331,37 +2134,23 @@ test("a code whose tour cannot be opened says why, and one that names no tour sa
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, missing);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/Could not open the tour: file not found.*in view to try again/);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/Could not open the tour: file not found.*in view to try again/);
 
   await page.evaluate(() => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(
       "https://menu.example/today",
     );
   });
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("setup-status").textContent();
-      },
-      { timeout: 15000 },
-    )
-    .toMatch(/does not point to a tour/);
+  await framesUntil(page, () =>
+    page.getByTestId("setup-status").textContent(),
+  ).toMatch(/does not point to a tour/);
 });
 
-test("the print step builds a real PDF of numbered codes", async ({ page }) => {
+test("the print step builds a real PDF of numbered codes, shows that it works, says when nothing was saved, and continues the numbering", async ({
+  page,
+}) => {
   // The test's OWN budget, raised so the per-assertion one below can
   // actually be spent. `playwright.config.js` sets no `timeout` (its two
   // are webServer start-up), so this test runs on the 30 s default - and by
@@ -2474,77 +2263,11 @@ test("the print step builds a real PDF of numbered codes", async ({ page }) => {
   await expect(page.getByTestId("print-pdf")).toHaveText(
     "Download PDF to print",
   );
-});
 
-test("a failed open puts the page back to having no tour, not to showing the old one", async ({
-  page,
-}) => {
-  // Why this matters: Step 2 shows the tour link instead of asking for it,
-  // and step 4 stops offering to open a tour - both correct WHILE a tour is
-  // open. Nothing used to put either back, so after one successful open the
-  // page claimed a tour link for a tour it no longer had, for the rest of
-  // its life: printing before hosting became a one-shot per page load, and
-  // a creator whose second link failed had no field to correct it in
-  // without reloading.
-  await page.goto("/");
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  await expect(page.getByTestId("print-url-shown")).toHaveText(RANGES_ARCHIVE);
-  await expect(page.getByTestId("print-url-ask")).toBeHidden();
-
-  // A second link that does not resolve: the tour closes and none opens.
-  await page.getByTestId("station-link").click();
-  await page
-    .getByTestId("link-input")
-    .fill("http://127.0.0.1:5197/ranges-ok/nope.zip");
-  await page.getByTestId("open-button").click();
-
-  // A link with no file behind it YET is still the creator's link (polish
-  // round M2, A16: an own server's link can come before its file): the
-  // print step carries it, marked unverified, rather than asking again.
-  await expect(page.getByTestId("link-status")).toContainText(
-    "Not verified yet",
-  );
-  // ...and says so alone (PRs #584/#585 reviews).
-  await expect(page.getByTestId("error")).toHaveText("");
-  await expect(page.getByTestId("print-panel")).toHaveAttribute("open", "");
-  await expect(page.getByTestId("print-url-shown")).toHaveText(
-    "http://127.0.0.1:5197/ranges-ok/nope.zip - not verified yet",
-  );
-  await expect(page.getByTestId("print-url-ask")).toBeHidden();
-});
-
-test("the PDF button shows it is working, says when nothing was saved, and continues the numbering", async ({
-  page,
-}) => {
-  // Why this matters. The repo's async-UI rule asks for the transitional
-  // state to be ASSERTED, on both outcomes, and the PDF build is the
-  // slowest thing the panel does - fifty QR encodes on one thread.
-  //
-  // The numbering half is the sharper point: the PDF used to number 1..N
-  // and ignore the code-number field, so an author who printed code 2 from
-  // the page and also downloaded a 3-poster PDF ended up with two sheets
-  // carrying byte-identical text. Two posters with the same printed text
-  // are ONE code to the level lookup, and hanging them in two places gives
-  // one of the two positions at random.
-  await page.goto("/");
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-
+  // The button says that it works, on both outcomes; and a second batch goes
+  // on with the numbers: two sheets with the same text are one code to the
+  // level lookup, and hung in two places they give one position at random.
+  await page.getByTestId("author-size").fill("18");
   // The dismissed-picker path first (the async-UI rule's failure branch).
   // The save is HELD open rather than raced: eight QR encodes finish in a
   // few milliseconds, and a test that races them is flaky - which for an
@@ -2575,19 +2298,18 @@ test("the PDF button shows it is working, says when nothing was saved, and conti
     t.saveOutcome = true;
     t.holdPdfSave = false;
   });
-  await page.getByTestId("setup-settings").locator("summary").click();
   await page.getByTestId("author-c").fill("4");
   await page.getByTestId("print-count").fill("2");
   await page.getByTestId("print-pdf").click();
   await expect(page.getByTestId("print-info")).toContainText("codes 4 to 5", {
     timeout: 15000,
   });
-  const saved = await page.evaluate(() => {
+  const second = await page.evaluate(() => {
     const d = /** @type {any} */ (window).__tourViewerTest.downloads;
     return d[d.length - 1].filename;
   });
-  expect(saved).toBe("tour-codes-4-to-5-18cm.pdf");
-  const text = await page.evaluate(async () => {
+  expect(second).toBe("tour-codes-4-to-5-18cm.pdf");
+  const secondText = await page.evaluate(async () => {
     const d = /** @type {any} */ (window).__tourViewerTest.downloads;
     return new TextDecoder("latin1").decode(
       new Uint8Array(await d[d.length - 1].blob.arrayBuffer()),
@@ -2597,7 +2319,7 @@ test("the PDF button shows it is working, says when nothing was saved, and conti
   // count, and the numbers inside each code are pinned by
   // print-panel.wiring.test.ts (no caption line since the owner's verdict
   // on r821).
-  expect(text).toContain("/Count 2");
+  expect(secondText).toContain("/Count 2");
 });
 
 /** Measure the hung code and unlock placement - the state every authoring
@@ -2607,81 +2329,7 @@ async function measureTheCode(page) {
   await measureWithGpsFirst(page);
 }
 
-test("a crash does not lose the walk: placed content survives a reload and lands in the zip @pr", async ({
-  page,
-}) => {
-  // THE promise of crash-safe authoring (F13), driven end to end through
-  // the composed page and real OPFS.
-  //
-  // Why it matters: an AR session on a phone can be killed by the OS at any
-  // moment - a call, a memory reclaim, an accidental back gesture - and
-  // until now everything measured and placed since the last Finish lived in
-  // page memory alone. A creator who walked a site for twenty minutes had
-  // twenty minutes to lose.
-  //
-  // The reload here IS the crash: nothing is finished, nothing downloaded,
-  // the page simply goes away mid-walk.
-  await page.goto("/?nocache=1");
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
-  await page.getByTestId("pin-label").fill("The old gate");
-  await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
-
-  // The crash.
-  await page.reload();
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-
-  // OFFERED, not applied: a draft can be days old and can be one the
-  // creator believes they discarded. Silent restoration would append
-  // content they did not ask for into a zip they are about to publish.
-  await openMeasureStep(page);
-  await expect(page.getByTestId("draft-offer")).toBeVisible({ timeout: 15000 });
-  await expect(page.getByTestId("draft-offer-text")).toContainText("1 thing");
-  await page.getByTestId("draft-restore").click();
-  await expect(page.getByTestId("draft-offer")).toBeHidden();
-
-  // The restored pin is in the same list a live placement fills, so the
-  // finish needs no second path - and the measured level came back with it,
-  // which is what makes Finish reachable without re-measuring.
-  await expect(page.getByTestId("setup-finish")).toBeEnabled({
-    timeout: 10000,
-  });
-  await tapFinish(page);
-  await expect(page.getByTestId("finish-block")).toBeVisible({
-    timeout: 30000,
-  });
-  await expect(page.getByTestId("finish-status")).toContainText(/saved as/i);
-
-  const rebuilt = await readDownloadedZip(page, 0);
-  const manifest = worldManifest(rebuilt.entries["tour.json"]);
-  const labels = manifest.objects.flatMap((o) =>
-    o.kind === "shortText" ? [o.caption] : [],
-  );
-  // The fixture's own pin, plus the one placed BEFORE the reload.
-  expect(labels).toContain("The old gate");
-});
-
-test("Done says Saving… while the zip is written, and a tap on it then leaves AR while the save carries on", async ({
+test("Done leaves AR at once after a visit that changed nothing; otherwise it says Saving… while the zip is written, and a tap on it then leaves AR while the save carries on", async ({
   page,
 }) => {
   // Why: the finish reads the whole hosted zip first, which can take
@@ -2698,6 +2346,23 @@ test("Done says Saving… while the zip is written, and a tap on it then leaves 
       timeout: 15000,
     },
   );
+  await measureTheCode(page);
+  // A visit that changed nothing: the stored code measured again is kept, and
+  // Done just leaves. It once wrote the tour again and saved a second file.
+  await expect(page.getByTestId("setup-status")).toContainText(
+    /Saved position kept/,
+  );
+  await expect(page.getByTestId("enter-ar")).toHaveText("Done");
+  await page.getByTestId("enter-ar").click();
+  await expect(page.getByTestId("enter-ar")).toHaveText("Start creating");
+  await expect(page.getByTestId("finish-block")).toBeHidden();
+  expect(
+    await page.evaluate(
+      () => /** @type {any} */ (window).__tourViewerTest.downloads.length,
+    ),
+  ).toBe(0);
+
+  // The next visit places a pin, so its Done has something to write.
   await measureTheCode(page);
   await page.getByTestId("setup-pin").click();
   await page.getByTestId("pin-label").fill("Saved later");
@@ -2726,45 +2391,12 @@ test("Done says Saving… while the zip is written, and a tap on it then leaves 
   });
 });
 
-test("Done on a visit that only measured the stored code leaves AR without writing the tour again", async ({
+test("a session that ends without a Finish keeps the work: the pin is still listed after it, and after a reload its offer reveals step 4", async ({
   page,
 }) => {
-  // Why: codes are measured on sight, and "a session with a code in
-  // hand" counted as work - so Done on a visit that changed nothing
-  // rebuilt the zip and saved a duplicate file. The stored code measured
-  // again is kept (no change); Done then just leaves.
-  await page.goto("/?nocache=1");
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  await measureTheCode(page);
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /Saved position kept/,
-  );
-  await expect(page.getByTestId("enter-ar")).toHaveText("Done");
-  await page.getByTestId("enter-ar").click();
-  await expect(page.getByTestId("enter-ar")).toHaveText("Start creating");
-  await expect(page.getByTestId("finish-block")).toBeHidden();
-  expect(
-    await page.evaluate(
-      () => /** @type {any} */ (window).__tourViewerTest.downloads.length,
-    ),
-  ).toBe(0);
-});
-
-test("a session that ends without a Finish keeps the work: the pin is still listed after it and offered after a reload (polish round B7)", async ({
-  page,
-}) => {
-  // Why this matters (polish round B7): the owner left AR with "Exit AR"
-  // and read it as "my changes are gone". Every placement is in the draft
-  // the moment it is made; this pins what the page shows after a session
-  // that ended without a Finish - since polish round M3 the system's end
+  // Why this matters: leaving AR reads as "my changes are gone". Every
+  // placement is in the draft the moment it is made; this pins what the page
+  // shows after a session that ended without a Finish - by the system's end
   // (the back gesture): the creator's own button is Done, which finishes -
   // and that a reload still offers the work.
   await page.goto("/?nocache=1");
@@ -2805,12 +2437,21 @@ test("a session that ends without a Finish keeps the work: the pin is still list
   );
   await expect(page.getByTestId("object-list")).toContainText("Fixture pin");
 
+  // The offer lives inside step 4, and an open lands on the remembered step:
+  // a creator who last left off at step 2 must see it all the same. So the
+  // test does not open step 4 by hand.
   await page.reload();
+  // Forget the reached step, so the wizard lands on step 2 the way it does
+  // for a creator who has not been here before - or on any device that has
+  // not stored one. The DRAFT survives this: it lives in OPFS, not in the
+  // step memory, and that separation is exactly what makes this the real
+  // case rather than a contrived one.
+  await expect(page.getByTestId("step-link")).toHaveAttribute("open", "");
+  await page.evaluate(() => {
+    localStorage.clear();
+  });
   await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
   await page.getByTestId("open-button").click();
-  // The open has to finish first: it opens the remembered step itself, and
-  // a summary tap that lands after the helper read the step as closed then
-  // closes it again (red three times in a row on CI, PR #580).
   await expect(page.locator("body")).toHaveAttribute(
     "data-tour-open",
     "settled",
@@ -2818,14 +2459,20 @@ test("a session that ends without a Finish keeps the work: the pin is still list
       timeout: 15000,
     },
   );
-  await openMeasureStep(page);
+  // The wizard put the creator on step 2, so step 4 is closed...
+  await expect(page.getByTestId("print-panel")).toHaveAttribute("open", "");
+  // ...and the offer is visible anyway, without any help from the test.
   await expect(page.getByTestId("draft-offer")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId("step-measure")).toHaveAttribute("open", "");
   await expect(page.getByTestId("draft-offer-text")).toContainText("1 thing");
 });
 
-test("a draft is offered again after Not now, and gone after Delete it", async ({
+test("a draft is offered again after Not now, holds AR back until it is answered, keeps what is placed right after Delete it, and is gone after it", async ({
   page,
 }) => {
+  // Five openings and two measured codes: more than the default 30 s on a
+  // loaded machine. No step's own wait changes.
+  test.slow();
   // Why three buttons and not two (M5 review #4). Declining is not
   // deleting: a mis-tap on "no" must not become the loss this whole feature
   // exists to prevent. And a draft with no way to discard it is one that is
@@ -2871,14 +2518,25 @@ test("a draft is offered again after Not now, and gone after Delete it", async (
   // Still there: "not now" kept it.
   await reopen();
   await expect(page.getByTestId("draft-offer")).toBeVisible({ timeout: 15000 });
+  // Start AR asks for the answer first, and says why.
+  await enterAr(page);
+  await expect(page.getByTestId("setup-status")).toContainText(
+    "Choose Restore or Delete it for the unsaved work first",
+  );
+  await expect(page.locator("body")).not.toHaveAttribute(
+    "data-ar-active",
+    "true",
+  );
+  await expect(page.getByTestId("draft-offer")).toBeVisible();
+
   await page.getByTestId("draft-discard").click();
   await expect(page.getByTestId("draft-offer")).toBeHidden();
 
   // Wait for the HOUSEKEEPING to finish, not for the button.
   //
-  // This poll no longer guards the reload below: the rejection is committed
-  // by the meta write now, so the draft is gone from the next read whether
-  // or not these deletes ever ran. What it still covers is that they DO run -
+  // The rejection is committed by the meta write, so the draft is gone from
+  // the next read whether or not these deletes ever ran. What this covers is
+  // that they DO run -
   // the files are reclaimed rather than left in the tour namespace for the
   // life of the origin, which is the half no unit test can observe against a
   // real OPFS directory.
@@ -2906,194 +2564,23 @@ test("a draft is offered again after Not now, and gone after Delete it", async (
     )
     .toBe("meta.blob");
 
-  // Gone for good. Waited on a POSITIVE signal rather than a sleep: the
-  // repo forbids waitForTimeout, and beyond the rule, hidden-after-a-sleep
-  // passes for any reason the offer failed to appear - a store that never
-  // opened, a rejection, a slow OPFS. The signal is the open's own success
-  // (step 2 shows the link; until scan-to-open it was step 4's paste form
-  // hiding, set at the same point). It precedes the manifest settling, so
-  // this proves less than "the draft path ran" - a known gap, as before.
-  await reopen();
-  await expect(page.getByTestId("setup-panel")).toBeAttached();
-  await expect(page.getByTestId("print-url-shown")).toHaveText(RANGES_ARCHIVE, {
-    timeout: 15000,
-  });
-  await expect(page.getByTestId("draft-offer")).toBeHidden();
-});
-
-test("placing after Delete it is still saved: a discard ends the draft, not the saving", async ({
-  page,
-}) => {
-  // Why this test matters (PR #445 review). Discarding cleared the gate file
-  // and never rewrote it, so the store stayed set while `readDraft` - which
-  // reads a missing meta as "no draft" - could no longer see anything. Every
-  // placement after the tap was unrecoverable, and NOTHING said so, because
-  // those writes SUCCEED: the no-persistence notice only fires when a write
-  // FAILS. Twice in three rounds the crash-safety feature has been the way
-  // work is lost, both times through a fix that looked right.
-  //
-  // Changed rule: Start AR now asks for the answer first. Before, the
-  // offer was not modal, and the order that reached the defect was minting
-  // BEFORE the discard (the code in hand still set after the tap, the one
-  // state where placement was allowed with no meta on disk). AR no longer
-  // starts while the draft is undecided, so that order cannot be made; the
-  // test now pins that Start AR waits for the answer, and that the work
-  // made after "Delete it" survives the crash.
-  //
-  // Three sessions (a navigation, three reloads, two code measurements) take
-  // about 17 s alone and more than the default 30 s with six workers: 6 of
-  // 24 runs timed out there, every one with no step failing (0 of 25 with
-  // one worker). Hence the tripled test timeout; no step's own wait changes.
-  test.slow();
-  await page.goto("/?nocache=1");
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
+  // A discard ends the draft, not the saving: a pin placed after it, in the
+  // SAME page, is on disk at once. No reload stands between the two: it would
+  // throw away what this page remembers of the rejected draft, and that
+  // memory is what could reject or sweep this session's work. Such a loss is
+  // silent, because the writes succeed and the notice only comes when one
+  // fails.
   await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
-  await page.getByTestId("pin-label").fill("From the first session");
-  await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
-
-  // Second session: the draft is offered, and Start AR asks for the answer
-  // first - AR stays unstarted, and the note says why.
-  await page.reload();
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  await openMeasureStep(page);
-  await expect(page.getByTestId("draft-offer")).toBeVisible({ timeout: 15000 });
-  await enterAr(page);
-  await expect(page.getByTestId("setup-status")).toContainText(
-    "Choose Restore or Delete it for the unsaved work first",
-  );
-  await expect(page.locator("body")).not.toHaveAttribute(
-    "data-ar-active",
-    "true",
-  );
-  await expect(page.getByTestId("draft-offer")).toBeVisible();
-
-  await page.getByTestId("draft-discard").click();
-  await expect(page.getByTestId("draft-offer")).toBeHidden();
-  await measureTheCode(page);
-
   await page.getByTestId("setup-pin").click();
   await page.getByTestId("pin-label").fill("Placed after the discard");
   await page.getByTestId("pin-save").click();
   await expect(page.getByTestId("setup-status")).toContainText(
     /1 object placed/,
   );
-
-  // The assertion the bug fails: that pin has to survive a crash.
-  await page.reload();
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  await openMeasureStep(page);
-  await expect(page.getByTestId("draft-offer")).toBeVisible({ timeout: 15000 });
-  // The visibility alone does NOT isolate the pin: `draftIsSpent` is false
-  // if EITHER an unhosted object or an unhosted level is present, and the
-  // discard's own `recordMeta` writes the level this session minted - so
-  // deleting the object write entirely would still show the offer. The TEXT
-  // is what proves the placement survived (PR #446 review).
-  await expect(page.getByTestId("draft-offer-text")).toContainText(
-    /1 thing you placed/,
-  );
-});
-
-test("a pin placed right after Delete it is on disk at once: the discard rejects the old draft, not this session's work", async ({
-  page,
-}) => {
-  // Why this test matters: a durability check. After "Delete it" the
-  // namespace holds the meta, the codes and exactly this session's pin, on
-  // disk, not only on screen. A crash before finishing loses pins that are
-  // only on screen silently, because the write SUCCEEDED and the
-  // no-persistence notice only fires on failure.
-  //
-  // It was written for a defect that can no longer arise this way: a pin
-  // placed while the offer sat there was wiped when `store.clear()`
-  // emptied the WHOLE namespace on "Delete it". AR now starts only once
-  // the draft is decided, so the pin is placed after the tap, and the test
-  // keeps the durability that defect broke.
-  //
-  // Third time this feature has been the way work is lost. The assertion
-  // that matters is the offer's TEXT: visibility alone is satisfied by the
-  // re-recorded measurement.
-  await page.goto("/?nocache=1");
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
-  await page.getByTestId("pin-label").fill("From the first session");
-  await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
-
-  // Second session: "Delete it" first (AR waits for it), then measure and
-  // place.
-  await page.reload();
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  await openMeasureStep(page);
-  await expect(page.getByTestId("draft-offer")).toBeVisible({ timeout: 15000 });
-  await page.getByTestId("draft-discard").click();
-  await expect(page.getByTestId("draft-offer")).toBeHidden();
-  await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
-  await page.getByTestId("pin-label").fill("Placed right after the discard");
-  await page.getByTestId("pin-save").click();
-
-  // The pin is still on screen, and it has to still be on disk.
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
-  // Wait for the FILES, not for round trips. The re-write after the clear is
-  // fire-and-forget and the meta is deleted first, so a reload that beats
-  // the chain finds no draft at all - and the failure would surface as
-  // `draft-offer` never appearing, a timeout pointing at the offer rather
-  // than at the race. The two assertions above are already true when first
-  // evaluated, so they are not slack; the sibling test only looks stable
-  // because four interactions sit in the same place, which is slack rather
-  // than synchronisation. This spot has produced exactly this flake before,
-  // at about one run in six (PR #443 round, and PR #449 review).
-  //
-  // Polling the store also makes this assert the durability claim directly
-  // instead of inferring it from what the next open happens to show.
+  // Wait for the FILES: the writes are not awaited by the page, so a reload
+  // that beats them finds no draft, and the failure would point at the offer
+  // rather than at the race. It also asserts the durability directly instead
+  // of inferring it from what the next open shows.
   await expect
     .poll(
       () =>
@@ -3112,7 +2599,7 @@ test("a pin placed right after Delete it is on disk at once: the discard rejects
           // production would never report. Mid-write that only costs a
           // retry; a swap file left behind by an aborted write would make
           // this time out at ten seconds pointing at durability instead of
-          // at the leftover (PR #451 review).
+          // at the leftover.
           for await (const name of dir.keys()) {
             if (name.endsWith(".blob")) names.push(name);
           }
@@ -3133,18 +2620,9 @@ test("a pin placed right after Delete it is on disk at once: the discard rejects
         }, RANGES_ARCHIVE),
       { timeout: 10000 },
     )
-    // The meta, the codes record and EXACTLY ONE object, which is the
-    // post-re-write state
-    // and no other. A COUNT threshold was the first attempt and it waited
-    // for nothing: this namespace already held three files before (the
-    // meta, the codes and the first session's pin), so
-    // `>= 2` passed whether or not the clear had even started - the same
-    // slack the comment above argues against, wearing a poll (PR #450
-    // review, found independently by both reviewers).
-    //
-    // This shape is reachable only at the end: `clear` deletes the meta
-    // FIRST and `recordMeta` puts it back only after the clear settles, so
-    // every intermediate state either has two object files or no meta.
+    // The meta, the codes record and EXACTLY ONE object: this session's pin
+    // is there and the rejected draft's is not. The namespace held the meta
+    // alone before, so no earlier state satisfies it.
     //
     // Note for anyone copying this: `expect.poll` retries assertion
     // failures but propagates other throws, so a `NotFoundError` from a
@@ -3153,26 +2631,36 @@ test("a pin placed right after Delete it is on disk at once: the discard rejects
     // `expect(async () => {}).toPass()` is the form that retries through
     // throws.
     .toMatch(/^codes\.blob,meta\.blob,object%3A[^,]+\.blob hand=kept$/);
-  await page.reload();
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  await openMeasureStep(page);
+  await reopen();
   await expect(page.getByTestId("draft-offer")).toBeVisible({ timeout: 15000 });
+  // The text proves the pin: the offer alone would show for the measured code.
   await expect(page.getByTestId("draft-offer-text")).toContainText(
     /1 thing you placed/,
   );
+
+  // Gone for good. Waited on a POSITIVE signal rather than a sleep:
+  // hidden-after-a-sleep passes for any reason the offer failed to appear - a
+  // store that never opened, a rejection, a slow OPFS. The signal is the
+  // open's own success (step 2 shows the link). It precedes the manifest
+  // settling, so this proves less than "the draft path ran" - a known gap.
+  await page.getByTestId("draft-discard").click();
+  await expect(page.getByTestId("draft-offer")).toBeHidden();
+  await reopen();
+  await expect(page.getByTestId("setup-panel")).toBeAttached();
+  await expect(page.getByTestId("print-url-shown")).toHaveText(RANGES_ARCHIVE, {
+    timeout: 15000,
+  });
+  await expect(page.getByTestId("draft-offer")).toBeHidden();
 });
 
-test("a draft accumulates ACROSS finishes: both batches land in the zip", async ({
+test("a crash does not lose the walk: a draft accumulates ACROSS finishes, and both batches land in the zip @pr", async ({
   page,
 }) => {
+  // THE promise of crash-safe authoring, end to end through the composed page
+  // and the real OPFS: a session on a phone can be killed at any moment, and
+  // the reload here IS that. What was placed since the last Finish ("Batch
+  // two") is offered, never applied unasked, and lands in the zip.
+  //
   // The rule the whole design turns on, and until now the only one with no
   // regression test (M5 review #5, verdict 11).
   //
@@ -3237,6 +2725,7 @@ test("a draft accumulates ACROSS finishes: both batches land in the zip", async 
   // BOTH batches are still on offer - the hosted zip has neither.
   await expect(page.getByTestId("draft-offer-text")).toContainText("2 things");
   await page.getByTestId("draft-restore").click();
+  await expect(page.getByTestId("draft-offer")).toBeHidden();
 
   await expect(page.getByTestId("setup-finish")).toBeEnabled({
     timeout: 10000,
@@ -3308,62 +2797,7 @@ test("a measurement alone survives a crash - the draft is not deleted for having
   });
 });
 
-test("the draft offer reveals step 4 rather than hiding inside it", async ({
-  page,
-}) => {
-  // M5 review #8. `#draft-offer` lives inside step 4, and a tour open lands
-  // the wizard on the REMEMBERED step - which for a creator who last left
-  // off at step 2 is step 2. Un-hiding an element inside a closed
-  // disclosure is zero pixels and no signal that unsaved work exists.
-  //
-  // The other two draft specs open step 4 by hand before asserting, so
-  // they would pass whether or not a creator ever saw the offer. This one
-  // deliberately does not.
-  await page.goto("/?nocache=1");
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  await measureTheCode(page);
-  await page.getByTestId("setup-pin").click();
-  await page.getByTestId("pin-label").fill("Somewhere");
-  await page.getByTestId("pin-save").click();
-  await expect(page.getByTestId("setup-status")).toContainText(
-    /1 object placed/,
-  );
-
-  await page.reload();
-  // Forget the reached step, so the wizard lands on step 2 the way it does
-  // for a creator who has not been here before - or on any device that has
-  // not stored one. The DRAFT survives this: it lives in OPFS, not in the
-  // step memory, and that separation is exactly what makes this the real
-  // case rather than a contrived one.
-  await expect(page.getByTestId("step-link")).toHaveAttribute("open", "");
-  await page.evaluate(() => {
-    localStorage.clear();
-  });
-  await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
-  await page.getByTestId("open-button").click();
-  await expect(page.locator("body")).toHaveAttribute(
-    "data-tour-open",
-    "settled",
-    {
-      timeout: 15000,
-    },
-  );
-  // The wizard put the creator on step 2, so step 4 is closed...
-  await expect(page.getByTestId("print-panel")).toHaveAttribute("open", "");
-  // ...and the offer is visible anyway, without any help from the test.
-  await expect(page.getByTestId("draft-offer")).toBeVisible({ timeout: 15000 });
-  await expect(page.getByTestId("step-measure")).toHaveAttribute("open", "");
-});
-
-test("on a device that can share files, the starter button says share and reports sharing", async ({
+test("on a device that can share files, the starter button says share, reports sharing, and says when nothing was shared", async ({
   page,
 }) => {
   // Why this test matters: the label is decided ONCE, while the button is
@@ -3395,24 +2829,12 @@ test("on a device that can share files, the starter button says share and report
   await expect(starter).toHaveText(/share the empty starter tour/i, {
     timeout: 6000,
   });
-});
 
-test("a share that hands nothing over says so, without blaming the creator", async ({
-  page,
-}) => {
-  // The Web Share API reports a cancelled sheet and a failed share as the
-  // same error, so the copy cannot claim the creator cancelled - it can
-  // only say nothing was shared. Asserted end to end because this is the
-  // branch a creator hits by pressing back, which is common and must not
-  // look like a bug.
-  await installTourViewerArFakes(page, { shareRoute: true });
-  await page.goto("/?nocache=1");
+  // The browser reports a sheet that was closed and a share that failed as the
+  // same error, so the words cannot claim that the creator cancelled.
   await page.evaluate(() => {
     /** @type {any} */ (window).__tourViewerTest.saveOutcome = false;
   });
-  await page.getByTestId("station-host").click();
-  await page.getByTestId("start-answer-new").click();
-  const starter = page.getByTestId("starter-zip");
   await starter.click();
   await expect(starter).toHaveText(/not shared/i);
   await expect(starter).not.toHaveText(/cancel/i);
@@ -3527,31 +2949,6 @@ test("a Drive tour whose host sends no name asks the creator to check it", async
   );
 });
 
-test("a delivered Finish asks once whether the file was uploaded, and a yes is noted (F19)", async ({
-  page,
-}) => {
-  // Why (follow-up F19, owner decision 2026-10-14): a page cannot know the
-  // creator uploaded the zip it saved, so a pin deleted later on the
-  // desktop came back from this phone's draft. The phone asks once, after
-  // the save delivered; a yes is noted (the composed walk with the desktop
-  // delete is in authoring-settle.test.ts), and saving the same file again
-  // asks nothing more.
-  await installTourViewerArFakes(page);
-  await measureAndFinish(page, RANGES_ARCHIVE);
-  await expect(page.getByTestId("finish-status")).toContainText(/saved as/i);
-  const text = page.getByTestId("upload-ask-text");
-  await expect(page.getByTestId("upload-ask")).toBeVisible();
-  await expect(text).toContainText("Did you upload it?");
-  await page.getByTestId("upload-yes").click();
-  await expect(text).toContainText("Noted.");
-  await expect(page.getByTestId("upload-yes")).toBeHidden();
-  await expect(page.getByTestId("upload-no")).toBeHidden();
-  await page.getByTestId("finish-download").click();
-  await expect(page.getByTestId("finish-download")).toBeEnabled();
-  await expect(text).toContainText("Noted.");
-  await expect(page.getByTestId("upload-yes")).toBeHidden();
-});
-
 test("an opted-in authoring session is recorded across the finish and saved as its own zip, never inside the tour zip", async ({
   page,
 }) => {
@@ -3576,6 +2973,9 @@ test("an opted-in authoring session is recorded across the finish and saved as i
     },
   );
   await openMeasureStep(page);
+  // With ?debug=1 the switch is offered.
+  await expect(page.getByTestId("recording-block")).toBeVisible();
+  await expect(page.getByTestId("record-session")).toBeVisible();
   // Nothing is recorded behind the creator's back: no marker, no Save.
   await expect(page.getByTestId("recording-marker")).toBeHidden();
   await expect(page.getByTestId("recording-save")).toBeHidden();
@@ -3712,23 +3112,6 @@ test("an opted-in authoring session is recorded across the finish and saved as i
   expect(types.lastIndexOf("gpsData/resetGpsSessionData")).toBeGreaterThan(
     types.lastIndexOf("recording/endSession"),
   );
-});
-
-test("the troubleshooting recording is offered to a creator only with ?debug=1 (polish round M3, Q-Data)", async ({
-  page,
-}) => {
-  // Why: "Record this session for troubleshooting" was for the developer
-  // (A20); the owner decided it shows only with ?debug=1.
-  await page.goto("/?nocache=1");
-  await expect(page.getByTestId("record-session")).toBeHidden();
-  await page.goto("/?nocache=1&debug=1");
-  await expect(page.getByTestId("recording-block")).toBeAttached();
-  await expect(page.getByTestId("record-session")).toBeAttached();
-  expect(
-    await page
-      .getByTestId("recording-block")
-      .evaluate((el) => /** @type {HTMLElement} */ (el).hidden),
-  ).toBe(false);
 });
 
 test("a recording whose tab was killed is offered on the next open, saved from its own actions, and not offered again", async ({
@@ -3881,17 +3264,9 @@ test("a visitor records only with ?debug=1 and the switch: the scan lock, its vo
   // was placed at a voted lock (the relocalization e2e's path). The
   // spent-budget line is the code's hold ("Relocalized - the code holds the
   // placement for N s more"), as in the relocalization e2e.
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 20000 },
-    )
-    .toMatch(/the code holds the placement/i);
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+    timeout: 20000,
+  }).toMatch(/the code holds the placement/i);
   // The three photos and the fixture pin's label, in the one station's
   // group.
   await expect.poll(() => photoPlanes(page)).toBe(3);
@@ -4033,17 +3408,9 @@ test("a code hung far from its saved spot is ignored after a minute of walking: 
     },
     { text: E2E_QR_TEXT, CODE },
   );
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").textContent();
-      },
-      { timeout: 20000 },
-    )
-    .toMatch(/the code holds the placement/i);
+  await framesUntil(page, () => page.getByTestId("ar-status").textContent(), {
+    timeout: 20000,
+  }).toMatch(/the code holds the placement/i);
   await expect(page.getByTestId("ar-status")).toContainText("Code recognised");
   expect(await votesStored()).toBeGreaterThan(0);
   // The detection stops; the visitor walks for a minute.

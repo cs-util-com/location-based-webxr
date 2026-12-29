@@ -1313,13 +1313,12 @@ test.describe("the POI model gallery", () => {
     const roofStates = Number(
       /(\d+) shown again as a symbol alone/.exec(status ?? "")?.[1],
     );
-    // TWENTY-FIVE, NOT TWENTY-SEVEN, and the difference is the point rather than
-    // an off-by-two. Stage 0c ported 27 winners, but two of them —
-    // `leisure=picnic_table` and `amenity=bench` — are family-L PROPS: real
-    // objects at real-world size, with no symbol and no column (DEC-S3,
-    // DEC-S14). Only the 25 family-S markers have a symbol that can float over
-    // a roof, so only they get a second slot.
-    expect(roofStates).toBe(25);
+    // FEWER THAN ALL PORTED MODELS, and that is the point:
+    // `leisure=picnic_table`, `amenity=bench` and `amenity=fountain` are real
+    // objects at real-world size, with no symbol and no column. Only the other
+    // 24 have a symbol that can float over a roof, so only they get a second
+    // slot.
+    expect(roofStates).toBe(24);
 
     // PIXELS, not "a canvas exists". A present canvas of the right size is
     // equally consistent with an empty scene, a camera inside the ground, or a

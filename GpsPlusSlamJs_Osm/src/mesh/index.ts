@@ -93,23 +93,16 @@ export { buildBuildings, solidBuildingFootprints } from "./buildings.js";
 export type { RoadColours, Rgb } from "./feature-colours.js";
 export {
   DEFAULT_ROAD_COLOURS,
-  DEFAULT_BUILDING_RGB,
   DEFAULT_ROAD_RGB,
   REFERENCE_GROUND_RGB,
-  allBuildingColours,
   allRoadColours,
-  buildingColour,
   channelDistance,
   luma,
   parseOsmColour,
   roadColour,
 } from "./feature-colours.js";
 
-export type {
-  BuildingColours,
-  BuildingPalette,
-  PaletteColours,
-} from "./building-palette.js";
+export type { BuildingColours, PaletteColours } from "./building-palette.js";
 export {
   DEFAULT_PALETTE_COLOURS,
   FLAT_ROOF_TONES,
@@ -316,11 +309,32 @@ export {
   DEFAULT_GROUND_RGB,
   DEFAULT_GROUND_TINT_TEXEL_M,
   groundClassOf,
+  groundTintBox,
   isPedestrianArea,
   DEFAULT_LAND_USE_RGB,
   GROUND_CLASS_NAMES,
   GROUND_TINT_PALETTE_LENGTH,
 } from "./ground-tint.js";
+export type { LevelWater } from "./level-water.js";
+export {
+  createLevelWater,
+  levelledByAmong,
+  openWaterAmong,
+} from "./level-water.js";
+export type { WaterSurfaceMesh, WaterSurfaceOptions } from "./water-surface.js";
+export { buildWaterSurface, WATER_WAVES } from "./water-surface.js";
+export type { CityDetails, CityDetailsOptions } from "./city-details.js";
+export { buildCityDetails } from "./city-details.js";
+export type { NearDetailMesh } from "./near-details.js";
+export { NEAR_BLOCK_FIELDS, REACH_UNIT_M } from "./near-details.js";
+export type { Graves } from "./graves.js";
+export {
+  GRAVE_BLOCK_FIELDS,
+  GRAVE_LOOK_FIELDS,
+  GRAVE_OUTLINES,
+} from "./graves.js";
+export type { FountainJet, FountainJetOptions } from "./fountain-jets.js";
+export { fountainJets } from "./fountain-jets.js";
 export {
   deriveFieldBoundary,
   deriveFieldTones,

@@ -19,7 +19,9 @@ union, and two runtime guards. No behaviour.
   the `cell`, the `buildKey`, the choices it was built with, and its
   `CityPlacement` (`frameOrigin`, `referenceHeightM`), so the page can move an
   old part into the present frame.
-- `DrawnCityKeys` - the builds the page draws, sent with every request.
+- `DrawnCityKeys` - the builds the page draws, sent with every request, and the
+  version of the heights its ground has. `DrawnHeights` is the answer when those
+  are not the ones the city stands on.
 - `CityUpdate` - what a reply changes: at most one `part` or one `failed`
   build, the `cells` of the city in order, how many are still `owed`, and the
   `ground` paint and the border `squares` when their key changed.
@@ -193,6 +195,23 @@ Asks for one more cell of the city, between two updates.
   painted; omitted means `true`. The page sends `false` while AR runs (AR draws
   no ground plane). It is in the paint's key only, so a change rebuilds no cell.
 
+## The details near the camera
+
+- `CityUpdate.near?` (`{ key, built?, ... }`, `city-near.ts`) - only when the page
+  draws another; without `built` the page drops what it has. `nearFailed?` says why it
+  could not be built. `DrawnCityKeys.near?` names the drawn one, `nearMs?` its time.
+
+## The exact water
+
+- Request: `update.request.detail?` (`../city-detail.ts`) - the ground of towns
+  and the things near the camera; omitted is none.
+- Request: `update.request.water?` - whether the page draws the exact water near
+  the camera; omitted means `false`.
+- `CityUpdate.openWater?: OpenWater` - `built` with the surface's buffers and the
+  fountains' jets, and the placement they mean. Only when its `key` is not the
+  `DrawnCityKeys.openWater` of the request; without `built` the page drops what
+  it has. `CityUpdate.waterFailed?` says why it could not be built.
+
 ## `markings`
 
 - Request: `update.request.markings?` - whether the build paints zebra
@@ -249,7 +268,7 @@ ringFeatures, meshBuild? }`: `heap` from `performance.memory` where the worker h
   `{ heapBefore?, heapAfter?, largestReplyBytes }` of the last city build
   ([`build-memory.ts`](build-memory.ts.md)).
 - `UpdateResult.stepTimes?: WorkerStepTimes` (and a `cityPart` reply's) is
-  `{ terrain?, cells: { built, ms }, paintMs?, cellWrites: { stored, failed,
+  `{ terrain?, cells: { built, ms }, paintMs?, waterMs?, cellWrites: { stored, failed,
 ms } }`, how long the last terrain load, each cell build, the last ground
   paint and all writes of downloaded map cells to the store took
   ([`worker-times.ts`](worker-times.ts.md)), under the same `reportMemory`.

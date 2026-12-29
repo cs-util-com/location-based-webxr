@@ -67,16 +67,17 @@ function probeAt(
  * The height at which the mesh crosses the vertical through `foot`, from
  * there down to `maxLiftM`; null where it is not seen to. The mesh is behind
  * every point over the ground and in front of every point under it, so the
- * search goes down until that changes, then closes in.
+ * search goes down until that changes, then closes in. Each `next` asks the
+ * mesh at most once.
  */
-function meshBelow(input: {
-  readonly view: ArView;
+function* meshBelow(input: {
+  readonly view: () => ArView;
   readonly foot: WorldPoint;
   readonly surfaceAt: SurfaceAt;
   readonly maxLiftM: number;
   readonly params: GroundParams;
-}): number | null {
-  const { view, foot, params } = input;
+}): Generator<undefined, number | null> {
+  const { foot, params } = input;
   const least = foot.y - input.maxLiftM;
   let over = Number.POSITIVE_INFINITY;
   let under = Number.NEGATIVE_INFINITY;
@@ -85,7 +86,9 @@ function meshBelow(input: {
   let y = foot.y;
   let found: number | null = null;
   for (let i = 0; i < params.mostPicks; i++) {
-    const { hit, is } = probeAt(view, { ...foot, y }, input.surfaceAt, params);
+    if (i > 0) yield;
+    const at = { ...foot, y };
+    const { hit, is } = probeAt(input.view(), at, input.surfaceAt, params);
     // A level surface that is seen is the likeliest height to try next.
     const seenY = hit !== null && hit.up >= params.leastUp ? hit.y : null;
     if (is === "on") {
@@ -121,6 +124,15 @@ function meshBelow(input: {
   return found;
 }
 
+/** What the ground is looked for with. */
+interface GroundQuestion {
+  /** Null without a mesh. */
+  readonly surfaceAt: SurfaceAt | null;
+  readonly last: number | null;
+  readonly maxLiftM: number;
+  readonly params?: GroundParams;
+}
+
 /**
  * The height of the ground for an item that stands at `foot`: the mesh's
  * under it; without one there `last`, the ground this item had before; else
@@ -128,20 +140,39 @@ function meshBelow(input: {
  * The foot itself where the ground found so is over it, or farther below it
  * than `maxLiftM`.
  */
-export function groundBelow(input: {
-  readonly view: ArView;
-  readonly foot: WorldPoint;
-  /** Null without a mesh. */
-  readonly surfaceAt: SurfaceAt | null;
-  readonly last: number | null;
-  readonly maxLiftM: number;
-  readonly params?: GroundParams;
-}): number {
-  const { foot, surfaceAt, last, maxLiftM, params = AR_GROUND } = input;
+export function groundBelow(
+  input: GroundQuestion & { readonly view: ArView; readonly foot: WorldPoint },
+): number {
+  const search = searchGround({
+    ...input,
+    view: () => input.view,
+    foot: () => input.foot,
+  });
+  for (;;) {
+    const { done, value } = search.next();
+    if (done === true) return value;
+  }
+}
+
+/**
+ * The same, one question to the mesh per `next`, for a search spread over
+ * several frames. The phone may move between them: each question is asked from
+ * where it is then, and the answer is held against where the item stands at
+ * the end.
+ */
+export function* searchGround(
+  input: GroundQuestion & {
+    readonly view: () => ArView;
+    readonly foot: () => WorldPoint;
+  },
+): Generator<undefined, number> {
+  const { view, surfaceAt, last, maxLiftM, params = AR_GROUND } = input;
+  const from = input.foot();
   const mesh =
     surfaceAt === null
       ? null
-      : meshBelow({ view: input.view, foot, surfaceAt, maxLiftM, params });
-  const y = mesh ?? last ?? input.view.eye.y - params.leastUnderEyeM;
+      : yield* meshBelow({ view, foot: from, surfaceAt, maxLiftM, params });
+  const foot = input.foot();
+  const y = mesh ?? last ?? view().eye.y - params.leastUnderEyeM;
   return y <= foot.y && foot.y - y <= maxLiftM ? y : foot.y;
 }

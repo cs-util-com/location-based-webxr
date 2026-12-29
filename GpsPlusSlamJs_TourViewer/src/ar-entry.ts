@@ -859,6 +859,12 @@ export function wireArEntry(deps: {
     if (qrPerf !== undefined) {
       seams.registerFrameUpdate((dt) => qrPerf.onXrFrame(dt));
     }
+    // The creator's finger goes with every frame.
+    if (authorMode) {
+      seams.registerFrameUpdate((dt) => {
+        hooks.tickGestures(dt);
+      });
+    }
     let dueMs = Number.NEGATIVE_INFINITY;
     seams.registerFrameUpdate((_dt, elapsedS) => {
       const nowMs = elapsedS * 1000;

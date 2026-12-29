@@ -126,7 +126,7 @@ export interface RoofMesh extends MeshData {
   /**
    * The vertices `[0, surfaceVertices)` are the roof's own surfaces (slopes,
    * caps, hips); the rest are vertical walls the roof brings with it (gables,
-   * the prism's sides), which a consumer colours as wall.
+   * the sides of a skillion and a prism), which a consumer colours as wall.
    */
   readonly surfaceVertices: number;
 }
@@ -177,7 +177,11 @@ function dispatchRoof(
 
   switch (options.shape) {
     case "skillion":
-      return exact(skillionRoof(rings, cap, options), "skillion");
+      return {
+        ...skillionRoof(rings, cap, options),
+        isApproximate: false,
+        method: "skillion",
+      };
     case "gabled":
     case "hipped":
     case "gambrel":
@@ -360,7 +364,8 @@ function revolvedRoof(
 }
 
 /**
- * A single sloped plane, high on one side.
+ * A single sloped plane, high on one side, and the walls from the eaves up to
+ * it, courtyards included: without them the high side is open.
  *
  * `roof:direction` says which way the slope FACES, "from high (ridge) to low
  * (eaves)". 256 of 266 skillions in the corpus carry it, and the mansard of
@@ -373,7 +378,7 @@ function skillionRoof(
   rings: readonly (readonly EnuPoint[])[],
   cap: TriangulationResult,
   options: RoofOptions,
-): MeshData {
+): MeshData & { surfaceVertices: number } {
   const outer = rings[0] ?? [];
   // `axis` points UPHILL: the height grows along it.
   const axis =
@@ -416,7 +421,11 @@ function skillionRoof(
     if (a === undefined || b === undefined || c === undefined) continue;
     builder.triangle(a, c, b);
   }
-  return builder.build(cap.forcedEars);
+  const surfaceVertices = builder.vertexCount;
+  rings.forEach((ring, r) => {
+    addWalls(builder, ring, options.eaveHeightM, heightAt, r === 0);
+  });
+  return { ...builder.build(cap.forcedEars), surfaceVertices };
 }
 
 /**

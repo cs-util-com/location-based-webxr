@@ -6,6 +6,7 @@ import {
   type OsmFeature,
 } from "osm-h3";
 
+import { NO_CITY_DETAIL } from "../city-detail.js";
 import { LOOK_CHOICES } from "../look-choice.js";
 import { demoCityOptions } from "./city-options.js";
 
@@ -97,6 +98,28 @@ describe("demoCityOptions", () => {
       (scheme) => demoCityOptions({ ...choices, scheme }).builtUpGround,
     );
     expect(asking).toEqual(["painted", "oldtown", "warmworld"]);
+  });
+
+  // Why this test matters: the four looks are compared by link; each must ask
+  // for its own part of the ground, and a page that names none (AR) for none,
+  // or a pavement would lie over the real one in the camera's picture.
+  it("asks for the ground of towns that the link names", () => {
+    const asked = (cityGround?: "off" | "town" | "pavement" | "both") => {
+      const { denseTown, roads } = demoCityOptions({
+        ...choices,
+        ...(cityGround === undefined
+          ? {}
+          : { detail: { ...NO_CITY_DETAIL, cityGround } }),
+      });
+      return [denseTown, roads];
+    };
+    const plain = { markings: true };
+    const paved = { markings: true, pavements: true };
+    expect(asked()).toEqual([undefined, plain]);
+    expect(asked("off")).toEqual([undefined, plain]);
+    expect(asked("town")).toEqual([true, plain]);
+    expect(asked("pavement")).toEqual([undefined, paved]);
+    expect(asked("both")).toEqual([true, paved]);
   });
 
   // Why this test matters: the link's strength exists to compare "softened"

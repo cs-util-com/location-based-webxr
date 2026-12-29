@@ -6,9 +6,9 @@ import {
   downloadedZip,
   finishAndDownload,
   installTourViewerArFakes,
-  measureWithGpsFirst,
   openFixtureTour,
 } from "./ar-fakes.js";
+import { FRAME_MS, measureWithGpsFirst } from "./camera-frames.js";
 import { E2E_QR_TEXT } from "./qr-fixture.mjs";
 
 /**
@@ -68,7 +68,7 @@ async function lookUntil(page, line) {
         }, TEST_KEY);
         return page.getByTestId("setup-status").textContent();
       },
-      { timeout: 20000 },
+      { timeout: 20000, intervals: [FRAME_MS] },
     )
     .toMatch(line);
 }

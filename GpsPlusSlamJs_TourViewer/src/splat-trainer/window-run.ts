@@ -64,6 +64,9 @@ export interface RunInput {
   readonly keepM: number;
   readonly trainPositions: readonly Vector3[];
   readonly etaMinIterations: number;
+  /** Called once the library has loaded the photos, before it is given their
+   *  cameras. A throw ends the run as failed. */
+  readonly onLoaded?: (session: SplatSessionLike) => void;
 }
 
 export interface RunProgress {
@@ -329,6 +332,7 @@ export async function runWindow<P = unknown>(
     await guard(
       s.load(input.photos.map((p) => ({ source: p.blob, name: p.name }))),
     );
+    input.onLoaded?.(s);
     s.useKnownCameras(mod.parseCameras({ cameras: input.cameras }), {
       points: [...input.seeds],
     });

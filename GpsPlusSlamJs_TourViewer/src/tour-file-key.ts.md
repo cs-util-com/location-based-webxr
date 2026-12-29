@@ -16,7 +16,8 @@ cold-review G3: "open a file" needs its own cache and draft key).
   entries and macOS metadata (`__MACOSX/`, `._` files) are skipped; names
   are relative to a folder EVERY entry shares;
   a name listed twice counts once (its last occurrence); the tour kit's
-  own files (`tour.json`, `qr/<id>.json`, `content/*`) are left out
+  own files (`tour.json`, `qr/<id>.json`, `content/*`) and the photo
+  positions calculated after a recording (`photo-positions/`) are left out
   whenever anything else remains. Rejects where WebCrypto is missing (an insecure
   origin); the open reports that like any failure.
 - `tourSeriesFileKey(seriesId)` - `local-file:series:<seriesId>`, the key
@@ -69,6 +70,10 @@ Consequences:
   Now the files a Finish writes or removes are left out, so the recording
   a tour is built on names it, and a re-zip into a wrapping folder keeps
   it too.
+- **Photo positions added later keep the key.** They can be written into a
+  recording's zip after it was opened once, and change no photo and no
+  action; the draft and the kept splats of the zip before must be found.
+  Only the folder of exactly that name (`PHOTO_POSITIONS_DIR`) is left out.
 - **A tour with `manifest.json` is keyed by its series id** (tour kit
   plan K1, the K0 review's R7 follow-up): `local-file:series:<seriesId>`
   (`tourSeriesFileKey`), read in `tour-session.ts` before the session is
@@ -131,7 +136,8 @@ the key, and a property that two lists differing only in size never share
 a key (over names the key reads: a lone macOS metadata file such as `._`
 is left out, so its size cannot reach the key, which a named test pins);
 stable across a Finish (a new `tour.json`, a level and photos) and
-a re-zip into a folder, a Finder re-zip (wrapping folder plus `__MACOSX/`
+a re-zip into a folder, photo positions added flat and inside a folder (a
+look-alike folder still counts), a Finder re-zip (wrapping folder plus `__MACOSX/`
 and `._` files) keeping the key, two recordings still apart, and the fallback for a
 tour of only the tour kit's files (K0 milestone review R7); the id key's
 shape apart from the other two, and a property that minted ids are

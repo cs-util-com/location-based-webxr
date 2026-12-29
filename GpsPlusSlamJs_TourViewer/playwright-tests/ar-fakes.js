@@ -18,7 +18,10 @@ import { E2E_QR_ARCHIVE, E2E_QR_TEXT } from "./qr-fixture.mjs";
 
 /**
  * @param {import('@playwright/test').Page} page
- * @param {{ shareRoute?: boolean, printSizeM?: number, saveOutcome?: boolean, pdfViewer?: boolean, viewer?: boolean }} [options]
+ * @param {{ shareRoute?: boolean, printSizeM?: number, saveOutcome?: boolean, pdfViewer?: boolean, viewer?: boolean, camera?: boolean }} [options]
+ *   `camera`: the seams hand the page a camera that projects, once
+ *   `lookFrom` set it down, and a render loop at the browser's own frames:
+ *   what the creator's fingers on an item in AR work with.
  *   `viewer`: the seams hand the world parts a viewer standing at the last
  *   fix's AR pose (`getViewerCamera`), so a narration circle sees the
  *   visitor inside it and opens its card. A position and a forward look,
@@ -44,8 +47,9 @@ export async function installTourViewerArFakes(page, options = {}) {
   const saveOutcome = options.saveOutcome ?? true;
   const pdfViewer = options.pdfViewer === true;
   const viewer = options.viewer === true;
+  const camera = options.camera === true;
   await page.addInitScript(
-    ({ shareRoute, printSizeM, saveOutcome, pdfViewer, viewer }) => {
+    ({ shareRoute, printSizeM, saveOutcome, pdfViewer, viewer, camera }) => {
       const test = {
         /** @type {{ hasCameraFrame: boolean, isolationOptions: unknown }[]} */
         initARCalls: [],
@@ -237,6 +241,112 @@ export async function installTourViewerArFakes(page, options = {}) {
         endXrSession() {
           test.sessionEndCallback?.({ requestedByApp: false });
         },
+        /** With `camera`: the camera `look` set down, or null. */
+        viewerCamera: /** @type {any} */ (null),
+        /**
+         * Stand at `eye` and look at `at` (GPS-world north, up, east),
+         * with an upright 60 degree lens over the whole window. The mesh
+         * shows level ground at the height `groundUp`.
+         * @param {number[]} eye
+         * @param {number[]} at
+         * @param {number} groundUp
+         */
+        look(eye, at, groundUp) {
+          const unit = (/** @type {number[]} */ v) =>
+            v.map((c) => c / Math.hypot(...v));
+          const back = unit(eye.map((c, i) => c - at[i]));
+          const right = unit([back[2], 0, -back[0]]);
+          const up = [
+            back[1] * right[2] - back[2] * right[1],
+            back[2] * right[0] - back[0] * right[2],
+            back[0] * right[1] - back[1] * right[0],
+          ];
+          const dot = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
+            a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+          const tall = Math.sqrt(3);
+          const wide = (tall * window.innerHeight) / window.innerWidth;
+          const [near, far] = [0.1, 200];
+          const matrix = (/** @type {number[]} */ elements) => ({
+            elements,
+            toArray: () => [...elements],
+          });
+          const elements = [
+            ...[...right, 0],
+            ...[...up, 0],
+            ...[...back, 0],
+            ...[...eye, 1],
+          ];
+          test.viewerCamera = {
+            matrixWorld: matrix(elements),
+            matrixWorldInverse: matrix([
+              ...[right[0], up[0], back[0], 0],
+              ...[right[1], up[1], back[1], 0],
+              ...[right[2], up[2], back[2], 0],
+              ...[-dot(right, eye), -dot(up, eye), -dot(back, eye), 1],
+            ]),
+            projectionMatrix: matrix([
+              ...[wide, 0, 0, 0],
+              ...[0, tall, 0, 0],
+              ...[0, 0, (far + near) / (near - far), -1],
+              ...[0, 0, (2 * far * near) / (near - far), 0],
+            ]),
+            updateMatrixWorld() {},
+            updateWorldMatrix() {},
+            getWorldPosition: (/** @type {any} */ out) => out.set(...eye),
+            getWorldDirection: (/** @type {any} */ out) =>
+              out.set(...back.map((c) => -c)),
+            getWorldQuaternion: (/** @type {any} */ out) =>
+              out.setFromRotationMatrix({ elements }),
+          };
+          test.meshPointAt = ({ x, y }) => {
+            const ray = back.map(
+              (c, i) => -c + (right[i] * x) / wide + (up[i] * y) / tall,
+            );
+            const far = (groundUp - eye[1]) / ray[1];
+            return far > 0
+              ? { position: eye.map((c, i) => c + ray[i] * far) }
+              : null;
+          };
+          /** Where a GPS-world point is drawn, in CSS px. */
+          test.screenOf = (/** @type {number[]} */ point) => {
+            const d = point.map((c, i) => c - eye[i]);
+            const ahead = -dot(back, d);
+            return {
+              x: (1 + (wide * dot(right, d)) / ahead) * (innerWidth / 2),
+              y: (1 - (tall * dot(up, d)) / ahead) * (innerHeight / 2),
+            };
+          };
+        },
+        screenOf: /** @type {any} */ (null),
+        /**
+         * How an item is drawn now, by its id: its place in the GPS world
+         * (north, up, east), its heading's direction there and its scale;
+         * null while it is not drawn.
+         * @param {string} id
+         */
+        drawnAt(id) {
+          /** @param {any} node @returns {any} */
+          const find = (node) =>
+            node.visible === false
+              ? null
+              : node.userData?.objectId === id
+                ? node
+                : ((node.children ?? [])
+                    .map(find)
+                    .find((/** @type {any} */ n) => n !== null) ?? null);
+          const node = [fakeScene, worldGroup]
+            .map(find)
+            .find((n) => n !== null);
+          if (!node) return null;
+          node.updateWorldMatrix(true, false);
+          const e = node.matrixWorld.elements;
+          const scale = Math.hypot(e[0], e[1], e[2]);
+          return {
+            at: [e[12], e[13], e[14]],
+            facing: [e[0] / scale, e[2] / scale],
+            scale,
+          };
+        },
         /** The AR pose a device GPS fix is paired with (the `getArPose`
          *  seam): `{ position: {x, y, z}, orientation: {x, y, z, w} }`,
          *  raw WebXR, or null (the handler then drops the fix). */
@@ -351,7 +461,12 @@ export async function installTourViewerArFakes(page, options = {}) {
         // A child's world pose reads the identity (`elements`), as it did
         // while the stubs parented nothing.
         matrixWorld: {
-          elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+          // With `camera` what hangs here is seen where it is drawn.
+          get elements() {
+            return camera
+              ? currentAlignment()
+              : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+          },
           toArray: () => currentAlignment(),
         },
         /** World to the group's frame: the rigid inverse of the alignment,
@@ -386,6 +501,17 @@ export async function installTourViewerArFakes(page, options = {}) {
         children: /** @type {any[]} */ ([]),
         ...parenting,
       };
+      if (camera) {
+        let last = performance.now();
+        const loop = (/** @type {number} */ now) => {
+          requestAnimationFrame(loop);
+          const dt = Math.max(0, now - last) / 1000;
+          last = now;
+          test.frameElapsedS += dt;
+          for (const fn of [...test.frameUpdates]) fn(dt, test.frameElapsedS);
+        };
+        requestAnimationFrame(loop);
+      }
       // The world group under the scene, as the real alignment group is.
       worldGroup.parent = fakeScene;
       test.fakeScene = fakeScene;
@@ -505,6 +631,7 @@ export async function installTourViewerArFakes(page, options = {}) {
                     },
             }
           : {}),
+        ...(camera ? { getViewerCamera: () => test.viewerCamera } : {}),
         getArPose: () => test.arPose,
         createQrDebugView: () => ({
           update: () => {
@@ -724,7 +851,39 @@ export async function installTourViewerArFakes(page, options = {}) {
         },
       };
     },
-    { shareRoute, printSizeM, saveOutcome, pdfViewer, viewer },
+    { shareRoute, printSizeM, saveOutcome, pdfViewer, viewer, camera },
+  );
+}
+
+/**
+ * With `camera`: stand `back` metres south of an item that is drawn, at eye
+ * height over the ground it stands on, and look at it. Returns how it is
+ * drawn.
+ *
+ * @param {import("@playwright/test").Page} page
+ * @param {string} id
+ * @param {{ back: number, eyeM?: number, groundUp?: number }} stand
+ */
+export async function lookAtItem(page, id, stand) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate((id) => {
+          const test = /** @type {any} */ (window).__tourViewerTest;
+          test.emitFrames(1);
+          return test.drawnAt(id) !== null;
+        }, id),
+      { timeout: 20000 },
+    )
+    .toBe(true);
+  return page.evaluate(
+    ({ id, back, eyeM = 1.8, groundUp = 400 }) => {
+      const test = /** @type {any} */ (window).__tourViewerTest;
+      const { at } = test.drawnAt(id);
+      test.look([at[0] - back, groundUp + eyeM, at[2]], at, groundUp);
+      return test.drawnAt(id);
+    },
+    { id, ...stand },
   );
 }
 

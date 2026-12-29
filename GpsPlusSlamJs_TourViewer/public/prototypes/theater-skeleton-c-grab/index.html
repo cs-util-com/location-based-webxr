@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater: a paper puppet you pull at</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <div id="floor"></div>
+    <div id="curtains"></div>
+    <canvas id="view"></canvas>
+    <main id="table">
+      <div id="pins"></div>
+      <div id="bubble" hidden></div>
+      <canvas id="glass" hidden></canvas>
+    </main>
+    <header>
+      <button id="who" type="button" aria-haspopup="dialog"></button>
+      <button id="guess" type="button" hidden>Back to the guess</button>
+      <button id="undo" type="button" aria-label="Undo" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4.5 10H14a5.5 5.5 0 0 1 0 11h-3" /></svg>
+      </button>
+    </header>
+    <p id="hint" role="status"></p>
+    <footer>
+      <button id="walk" type="button">Let it walk</button>
+      <button id="copy" type="button" hidden>Copy</button>
+    </footer>
+    <dialog id="picker" aria-label="Which figure?">
+      <h2>Which figure?</h2>
+      <div id="figures"></div>
+      <input id="file" type="file" accept="image/*" hidden />
+    </dialog>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

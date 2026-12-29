@@ -1,0 +1,79 @@
+/**
+ * Why these tests matter: what a person set by hand is only in this storage. A
+ * text that is half right must be refused whole: a skeleton without a knee
+ * stops the page at every visit.
+ */
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { madeSkeleton } from "../test-support/made-skeleton";
+import {
+  keepSkeleton,
+  keptSkeleton,
+  readSkeleton,
+  skeletonText,
+} from "./kept-skeleton";
+import { LIMBS, POINTS } from "./skeleton";
+
+const memory = () => {
+  const all = new Map<string, string>();
+  return {
+    getItem: (key: string) => all.get(key) ?? null,
+    setItem: (key: string, value: string) => void all.set(key, value),
+    removeItem: (key: string) => void all.delete(key),
+  };
+};
+
+describe("a kept skeleton", () => {
+  it("comes back as it was, for its own figure only, until it is forgotten", () => {
+    const storage = memory();
+    expect(keepSkeleton("king", madeSkeleton(), storage)).toBe(true);
+    expect(keptSkeleton("king", storage)).toEqual(madeSkeleton());
+    expect(keptSkeleton("jester", storage)).toBeNull();
+    keepSkeleton("king", null, storage);
+    expect(keptSkeleton("king", storage)).toBeNull();
+  });
+
+  it("is refused when any part of it is missing or wrong", () => {
+    const wrong = fc.constantFrom(
+      ...[undefined, null, "0.1", [0.1], [0.1, "x"], [0.1, 99], {}, 7],
+    );
+    const paths = [
+      ["version"],
+      ...POINTS.map((name) => ["points", name]),
+      ...POINTS.map((name) => ["sure", name]),
+      ...LIMBS.map((name) => ["limbs", name]),
+      ...LIMBS.map((name) => ["limbs", name, "swings"]),
+      ...[["points"], ["limbs"], ["sure"]],
+    ];
+    fc.assert(
+      fc.property(fc.constantFrom(...paths), wrong, (path, value) => {
+        const text = JSON.parse(skeletonText(madeSkeleton())) as object;
+        let at = text as Record<string, unknown>;
+        for (const key of path.slice(0, -1)) {
+          at = at[key] as Record<string, unknown>;
+        }
+        at[path.at(-1)!] = value;
+        expect(readSkeleton(JSON.stringify(text))).toBeNull();
+      }),
+    );
+  });
+
+  it("is refused when it is any other text", () => {
+    fc.assert(
+      fc.property(fc.oneof(fc.string(), fc.json()), (text) => {
+        expect(readSkeleton(text)).toBeNull();
+      }),
+    );
+  });
+
+  it("says so when the browser keeps nothing", () => {
+    const full = {
+      ...memory(),
+      setItem() {
+        throw new Error("full");
+      },
+    };
+    expect(keepSkeleton("king", madeSkeleton(), full)).toBe(false);
+    expect(keepSkeleton("king", madeSkeleton(), null)).toBe(false);
+  });
+});

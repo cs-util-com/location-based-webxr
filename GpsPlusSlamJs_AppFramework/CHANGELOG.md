@@ -17,6 +17,32 @@
   the ground beyond an edge that a map of distances gives, for a drawn city that
   ends; `AtmosphereHazeOptions.groundLayer` takes it. Without it the haze's
   shader is unchanged.
+- **`visualization/atmosphere/water-surface-material`** (deep import):
+  `WaterSurface` can be drawn near the camera only and with waves by size: `near`
+  fades the surface out over a range of distances, `sized` reads from the
+  geometry how large the waves are, so that one mesh can hold a harbour and a
+  pond.
+- **`visualization/fountain-spray`** (deep import): the jets of all fountains in
+  one draw.
+- **`visualization/atmosphere/cloud-soft-light`** (deep import): the light of the
+  marched clouds, scattered many times and shaded by the clouds toward the sun,
+  as TypeScript and as a GLSL chunk, for a page that marches its own clouds.
+- **`SkyAtmosphere.setCloudSoftLight(soft)`** and `setCloudSlabSoftLight`: the
+  cloud slab's soft light (the default) or, with false, the flat top's.
+- **`ar/photo-poses`** (deep import) and **`ar/photo-poses-worker`** (deep import):
+  `requestPhotoPoses` gives corrected camera poses and the lens for a stretch of
+  photos, or the recorded poses with the reason; `runPhotoPosesWorker` is the one
+  call in an app's module worker that does the calculation. The request
+  activates the license itself, so a page without a store can use it.
+- **`ar/walk-captures`**, **`ar/walk-windows`** and **`ar/walk-window-settings`**
+  (deep imports): which photos of a recording a walk is planned with, and the rule
+  and values that cut it into the pieces its photo positions are calculated in, so
+  that every app gets the same pieces. `photoPosesLimitMs` (`ar/photo-poses`) is the
+  time a piece may take. `utils/spacing` holds the helpers they share.
+- **`ar/photo-positions-file`** (deep import): `writePhotoPositions` and
+  `readPhotoPositions` for `photo-positions/1.json`, the file of a recording's zip
+  that keeps corrected photo positions and their lens. The reader takes a file from
+  anywhere and refuses in words, never by throwing.
 - **`storage/capped-response-body`** (deep import): `readResponseBodyCapped`, for an
   app that reads a public data service.
 - **`geo/approx-distance`**: `approxDistanceMetres` in a module of its own, for a
@@ -86,6 +112,12 @@
 
 ### Changed
 
+- **The cloud slab is lit softly** (`cloudMode: 'slab'`,
+  `visualization/atmosphere/cloud-slab`): at a low sun its clouds stay bright,
+  with a sunny and a shaded side, where they went dull grey; at noon little
+  changes. It reads at most 8 more columns of the noise a pixel, usually 4.
+  `setCloudSoftLight(false)` keeps the light before. Dome and sheet clouds are
+  unchanged.
 - **A haze with `alongView` takes its colour from the light along the line of
   sight** (`visualization/atmosphere/atmosphere-haze`), no longer from the sky
   at the camera's height, whose thin blue air turned land seen from 10 km up

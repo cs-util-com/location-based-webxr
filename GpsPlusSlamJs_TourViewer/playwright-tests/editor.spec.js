@@ -68,11 +68,22 @@ test.beforeEach(async ({ page }) => {
   await answerTiles(page);
 });
 
-test("opens a tour through the file chooser and counts every code and note, labels as text", async ({
+test("refuses a zip that is not a tour, opens one and counts every code and note, and keeps it over a cancelled or refused Open another, a drop beside the box and unsaved changes", async ({
   page,
 }) => {
   await page.goto("/edit.html");
   await expect(page.locator("#open-modal")).toBeVisible();
+  // A zip that is not a tour is refused in words, and the dialog stays.
+  await openThroughChooser(
+    page,
+    await zip([{ path: "session.json", data: "{}" }]),
+    "recording.zip",
+  );
+  await expect(page.locator("#open-error")).toHaveText(
+    /This file is not a tour/,
+  );
+  await expect(page.locator("#open-modal")).toBeVisible();
+  await expect(page.locator("#view3d-failed")).toBeHidden();
   await openThroughChooser(page, await editorTour(), "editor-fixture.zip");
   // A tour has no loose pins: the fixture's three notes each sit in a
   // station of their own, and the count says so.
@@ -84,12 +95,11 @@ test("opens a tour through the file chooser and counts every code and note, labe
   // The markup is text: kept as the pin's text, nothing ran.
   await expectCaption(page, TOWN_HALL, MARKUP);
   expect(await page.evaluate(() => "__xss" in window)).toBe(false);
-});
 
-test("refuses a zip that is not a tour in words, and stays on the open dialog", async ({
-  page,
-}) => {
-  await page.goto("/edit.html");
+  // Why: the old tour was closed before the new file was
+  // checked, and the dialog had no way back.
+  await openAnother(page);
+  await expect(page.locator("#open-cancel")).toBeVisible();
   await openThroughChooser(
     page,
     await zip([{ path: "session.json", data: "{}" }]),
@@ -98,8 +108,47 @@ test("refuses a zip that is not a tour in words, and stays on the open dialog", 
   await expect(page.locator("#open-error")).toHaveText(
     /This file is not a tour/,
   );
-  await expect(page.locator("#open-modal")).toBeVisible();
-  await expect(page.locator("#view3d-failed")).toBeHidden();
+  await page.locator("#open-cancel").click();
+  await expect(page.locator("#open-modal")).toBeHidden();
+  await expect(page.locator("#tour-name")).toHaveText("Editor fixture");
+  // The tour is still the one open.
+  await expect(page.locator("#view3d-failed")).toBeVisible();
+  await expectCaption(page, FOUNTAIN, "Fountain");
+
+  // Why: the browser's default for a drop is to open the
+  // file, which would drop the open tour.
+  const prevented = await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["x"], "other.zip"));
+    const over = new DragEvent("dragover", {
+      bubbles: true,
+      cancelable: true,
+      dataTransfer: data,
+    });
+    const dropped = new DragEvent("drop", {
+      bubbles: true,
+      cancelable: true,
+      dataTransfer: data,
+    });
+    const target = document.body;
+    target.dispatchEvent(over);
+    target.dispatchEvent(dropped);
+    return over.defaultPrevented && dropped.defaultPrevented;
+  });
+  expect(prevented).toBe(true);
+  await expect(page.locator("#tour-name")).toHaveText("Editor fixture");
+
+  await editText(page, TOWN_HALL, "Changed");
+  /** @type {string[]} */
+  const asked = [];
+  page.once("dialog", (dialog) => {
+    asked.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await openAnother(page);
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toMatch(/not saved/);
+  await expect(page.locator("#open-modal")).toBeHidden();
 });
 
 test("the sample tour opens with its story's stations", async ({ page }) => {
@@ -114,22 +163,6 @@ test("the sample tour opens with its story's stations", async ({ page }) => {
   );
   const manifest = await editorManifest(page);
   expect(manifest.stations).toHaveLength(3);
-});
-
-test("keeps no debug camera capture of a wrapped zip as a station or an object", async ({
-  page,
-}) => {
-  // Why: the frames a walk captured by itself are debug data, never the
-  // tour's: no object, and no station for the one only the capture kept.
-  // (This test also opened the walk's frame as a "Recorded photo" once, its
-  // path read under the tour's folder.)
-  await page.goto("/edit.html");
-  await openThroughChooser(page, await wrappedTour(), "wrapped.zip");
-  await expect(page.locator("#view3d-failed")).toBeVisible();
-  await expect(page.locator("#tour-name")).toHaveText("Wrapped fixture");
-  const manifest = await editorManifest(page);
-  expect(manifest.stations).toHaveLength(0);
-  expect(manifest.objects ?? []).toEqual([]);
 });
 
 test("shows a walk's camera captures as debug data, behind a switch, never as the tour's", async ({
@@ -163,7 +196,7 @@ test("shows a walk's camera captures as debug data, behind a switch, never as th
   await expect(page.locator("#save-status")).toHaveText("No changes");
 });
 
-test("says why a walk shows no debug data, and shows no switch for a tour without a walk", async ({
+test("says why a walk shows no debug data, keeps its captures out of the tour, shows a file dropped on the panel in its place, and shows no switch for a tour without a walk", async ({
   page,
 }) => {
   // Why (the async-UI rule): the debug layer's work ends in a final state
@@ -178,6 +211,34 @@ test("says why a walk shows no debug data, and shows no switch for a tour withou
     "No debug data shown: ",
   );
   await expect(page.locator("#debug-panel")).toHaveJSProperty("hidden", false);
+  // The frames a walk captured by itself are never the tour's: no object, and
+  // no station for the one that only the capture kept.
+  const manifest = await editorManifest(page);
+  expect(manifest.stations).toHaveLength(0);
+  expect(manifest.objects ?? []).toEqual([]);
+  // An added file wins over the walk the tour carries, here one that places
+  // nothing, and the line says which one is shown. A drop on the panel adds it
+  // as the button does.
+  const bundle = await debugBundleOf({
+    tour: "Wrapped fixture",
+    file: "wrapped.zip",
+  });
+  const dropped = await page.evaluateHandle((bytes) => {
+    const data = new DataTransfer();
+    data.items.add(
+      new File([new Uint8Array(bytes)], "wrapped-debug.zip", {
+        type: "application/zip",
+      }),
+    );
+    return data;
+  }, Array.from(bundle));
+  await page
+    .locator("#debug-panel")
+    .dispatchEvent("drop", { dataTransfer: dropped });
+  await expect(page.locator("#debug-status")).toHaveText(
+    "Scan wrapped-debug.zip: shown while you edit. It is not part of the tour visitors get, and it is not saved into the tour file. It is shown in place of the tour's own walk. Debug data: 2 camera captures shown.",
+  );
+  await expect(page.locator("#save-status")).toHaveText("No changes");
   page.once("dialog", (dialog) => {
     void dialog.accept();
   });
@@ -262,6 +323,32 @@ test("adds the debug data back beside a tour from its own button, and forgets it
     tour: "Editor fixture",
     file: "editor-fixture.zip",
   });
+  // A file without a recording first: File's item and the panel's button run
+  // the same add, so both come back idle after the refusal.
+  {
+    const chooser = page.waitForEvent("filechooser");
+    await fileCommand(page, "debugAdd");
+    await (
+      await chooser
+    ).setFiles({
+      name: "plain.zip",
+      mimeType: "application/zip",
+      buffer: await editorTour(),
+    });
+    await expect(
+      page.locator(".toast", {
+        hasText:
+          "Not added: This file carries no recording: it is neither debug data nor a Recorder zip.",
+      }),
+    ).toBeVisible();
+    for (const button of [
+      fileItem(page, "debugAdd"),
+      page.locator("#debug-add"),
+    ]) {
+      await expect(button).toBeEnabled();
+      await expect(button).toHaveText("Add debug data…");
+    }
+  }
   const chooser = page.waitForEvent("filechooser");
   await fileCommand(page, "debugAdd");
   await (
@@ -406,41 +493,6 @@ test("remembers a scan picked in the picker by tour id, shows it again after a r
   await expect(offer).toBeHidden();
 });
 
-test("File's Add debug data opens the same add as the panel's button", async ({
-  page,
-}) => {
-  // Why: File's item and the debug panel's button open the same file
-  // input and run the same add, so both say they are busy and both come
-  // back idle and enabled. The refusal is the cheapest add to wait for.
-  // With no 3D view: the globe's software rendering kept the page so busy
-  // on a CI runner that this add's refusal came after 5 s.
-  await page.goto("/edit.html");
-  await openThroughChooser(page, await editorTour(), "editor-fixture.zip");
-  await expect(page.locator("#tour-name")).toHaveText("Editor fixture");
-  const chooser = page.waitForEvent("filechooser");
-  await fileCommand(page, "debugAdd");
-  await (
-    await chooser
-  ).setFiles({
-    name: "plain.zip",
-    mimeType: "application/zip",
-    buffer: await editorTour(),
-  });
-  await expect(
-    page.locator(".toast", {
-      hasText:
-        "Not added: This file carries no recording: it is neither debug data nor a Recorder zip.",
-    }),
-  ).toBeVisible();
-  for (const button of [
-    fileItem(page, "debugAdd"),
-    page.locator("#debug-add"),
-  ]) {
-    await expect(button).toBeEnabled();
-    await expect(button).toHaveText("Add debug data…");
-  }
-});
-
 test("says whose added debug data is - another tour's, or a plain recording - refuses a file that is none, and never saves it", async ({
   page,
 }) => {
@@ -489,40 +541,6 @@ test("says whose added debug data is - another tour's, or a plain recording - re
   expect(saved.names.filter((n) => n.startsWith("images/"))).toEqual([]);
   expect(saved.names).not.toContain("session.json");
   expect(saved.names).not.toContain("debug-bundle.json");
-});
-
-test("shows debug data dropped on its panel in place of the tour's own walk, and says so", async ({
-  page,
-}) => {
-  // Why: the creator chose the added file, so it wins over the walk the
-  // tour carries - here a walk whose stream places nothing, so only the
-  // added file can draw - and the line says which one is shown. A drop on
-  // the panel adds it as the button does.
-  await page.goto("/edit.html");
-  await openThroughChooser(page, await wrappedTour(), "wrapped.zip");
-  await expect(page.locator("#debug-status")).toContainText(
-    "No debug data shown: ",
-  );
-  const bundle = await debugBundleOf({
-    tour: "Wrapped fixture",
-    file: "wrapped.zip",
-  });
-  const dropped = await page.evaluateHandle((bytes) => {
-    const data = new DataTransfer();
-    data.items.add(
-      new File([new Uint8Array(bytes)], "wrapped-debug.zip", {
-        type: "application/zip",
-      }),
-    );
-    return data;
-  }, Array.from(bundle));
-  await page
-    .locator("#debug-panel")
-    .dispatchEvent("drop", { dataTransfer: dropped });
-  await expect(page.locator("#debug-status")).toHaveText(
-    "Scan wrapped-debug.zip: shown while you edit. It is not part of the tour visitors get, and it is not saved into the tour file. It is shown in place of the tour's own walk. Debug data: 2 camera captures shown.",
-  );
-  await expect(page.locator("#save-status")).toHaveText("No changes");
 });
 
 /**
@@ -705,57 +723,7 @@ test("says the example is being fetched while it is, and why it failed when it d
   await expect(page.locator("#start-open")).toBeEnabled();
 });
 
-test("Open another tour can be cancelled, and a refused file keeps the open tour", async ({
-  page,
-}) => {
-  // Why (E1 review #4): the old tour was closed before the new file was
-  // checked, and the dialog had no way back.
-  await page.goto("/edit.html");
-  await openThroughChooser(page, await editorTour(), "editor-fixture.zip");
-  await expect(page.locator("#tour-name")).toHaveText("Editor fixture");
-  await openAnother(page);
-  await expect(page.locator("#open-cancel")).toBeVisible();
-  await openThroughChooser(
-    page,
-    await zip([{ path: "session.json", data: "{}" }]),
-    "recording.zip",
-  );
-  await expect(page.locator("#open-error")).toHaveText(
-    /This file is not a tour/,
-  );
-  await page.locator("#open-cancel").click();
-  await expect(page.locator("#open-modal")).toBeHidden();
-  await expect(page.locator("#tour-name")).toHaveText("Editor fixture");
-  // The tour is still the one open.
-  await expect(page.locator("#view3d-failed")).toBeVisible();
-  await expectCaption(page, FOUNTAIN, "Fountain");
-});
-
-test("edits a pin's text and saves a tour that carries it @pr", async ({
-  page,
-}) => {
-  // Why (M6 E2a): an edit on the desktop must reach the file the creator
-  // puts back - under the opened file's name, so Drive offers Replace.
-  await noSavePicker(page);
-  await page.goto("/edit.html");
-  await openThroughChooser(page, await editorTour(), "editor-fixture.zip");
-  await expect(page.locator("#tour-name")).toHaveText("Editor fixture");
-  await editText(page, TOWN_HALL, "The new text");
-  await expect(page.locator("#save-status")).toHaveText(
-    "1 change not saved - kept in this browser until you save",
-  );
-  const saved = await saveAndRead(page);
-  expect(saved.name).toBe("editor-fixture.zip");
-  const pinSaved = saved.manifest.objects.find(
-    (/** @type {{ id: string }} */ o) => o.id === "pin-markup",
-  );
-  expect(pinSaved.caption).toBe("The new text");
-  await expect(page.locator("#save-status")).toHaveText(
-    "Saved as editor-fixture.zip",
-  );
-});
-
-test("Save a copy writes the edits to a new file and leaves the tour's own unsaved", async ({
+test("Save a copy writes the edits to a new file and leaves the tour's own unsaved, and Save writes that one @pr", async ({
   page,
 }) => {
   // Why: a copy is a second file, not a save: the tour's own file must
@@ -788,7 +756,15 @@ test("Save a copy writes the edits to a new file and leaves the tour's own unsav
   );
   await expect(page.locator("#unsaved-mark")).toBeVisible();
   const saved = await saveAndRead(page);
+  // Under the opened file's name, so that a drive offers to replace it.
   expect(saved.name).toBe("editor-fixture.zip");
+  const pinSaved = saved.manifest.objects.find(
+    (/** @type {{ id: string }} */ o) => o.id === "pin-markup",
+  );
+  expect(pinSaved.caption).toBe("The copied text");
+  await expect(page.locator("#save-status")).toHaveText(
+    "Saved as editor-fixture.zip",
+  );
   await expect(page.locator("#unsaved-mark")).toBeHidden();
 });
 
@@ -811,25 +787,6 @@ test("deletes a note with Undo, and a saved delete takes the photo's file", asyn
   ).not.toContain("photo-ok");
   expect(saved.names).not.toContain("content/photo-ok.png");
   expect(saved.names).toContain("content/photo-big.png");
-});
-
-test("asks before Open another tour drops unsaved changes", async ({
-  page,
-}) => {
-  await page.goto("/edit.html");
-  await openThroughChooser(page, await editorTour(), "editor-fixture.zip");
-  await expect(page.locator("#tour-name")).toHaveText("Editor fixture");
-  await editText(page, TOWN_HALL, "Changed");
-  /** @type {string[]} */
-  const asked = [];
-  page.once("dialog", (dialog) => {
-    asked.push(dialog.message());
-    void dialog.dismiss();
-  });
-  await openAnother(page);
-  await expect.poll(() => asked.length).toBe(1);
-  expect(asked[0]).toMatch(/not saved/);
-  await expect(page.locator("#open-modal")).toBeHidden();
 });
 
 test("a dismissed save picker keeps the file, and Save again delivers it", async ({
@@ -875,35 +832,6 @@ test("a dismissed save picker keeps the file, and Save again delivers it", async
     // @ts-expect-error - set by the fake writable.
     await page.evaluate(() => window.__savedBytes),
   ).toBeGreaterThan(0);
-});
-
-test("a file dropped outside the drop box does not take the page away", async ({
-  page,
-}) => {
-  // Why (PR #609 review): the browser's default for a drop is to open the
-  // file, which would drop the open tour.
-  await page.goto("/edit.html");
-  await openThroughChooser(page, await editorTour(), "editor-fixture.zip");
-  const prevented = await page.evaluate(() => {
-    const data = new DataTransfer();
-    data.items.add(new File(["x"], "other.zip"));
-    const over = new DragEvent("dragover", {
-      bubbles: true,
-      cancelable: true,
-      dataTransfer: data,
-    });
-    const dropped = new DragEvent("drop", {
-      bubbles: true,
-      cancelable: true,
-      dataTransfer: data,
-    });
-    const target = document.body;
-    target.dispatchEvent(over);
-    target.dispatchEvent(dropped);
-    return over.defaultPrevented && dropped.defaultPrevented;
-  });
-  expect(prevented).toBe(true);
-  await expect(page.locator("#tour-name")).toHaveText("Editor fixture");
 });
 
 test("the save's result stays until it is closed", async ({ page }) => {
@@ -1110,18 +1038,20 @@ test("a copy leaves the tour's own save due: it says it saves a copy, keeps the 
   await expect(page.locator("#unsaved-mark")).toBeHidden();
 });
 
-test("saves in place to the file it opened, and keeps the walk recording @pr", async ({
+test("saves in place with the walk recording, and refuses to write over a file that changed meanwhile, and offers the download @pr", async ({
   page,
 }) => {
-  // Why: where the browser allows it, Save writes the opened file itself -
-  // and since that may be the creator's only copy of the walk, an in-place
-  // save never leaves the walk out.
+  // Why: another program's write must never be overwritten; the creator's
+  // changes stay, and a download saves them.
+  await noSavePicker(page);
   await page.goto("/edit.html");
   await offerOpfsFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
   await page.locator(".start-choice:has(#start-tour)").click();
   await page.locator("#choose-btn").click();
   await page.locator("#start-open").click();
   await expect(page.locator("#tour-name")).toHaveText("Wrapped fixture");
+  // Where the browser allows it, Save writes the opened file itself: maybe the
+  // only copy of the walk, so an in-place save never leaves the walk out.
   await expect(fileItem(page, "keepWalk")).toHaveJSProperty("hidden", true);
   await editText(page, WRAPPED_PIN, "Saved in place");
   await save(page);
@@ -1135,23 +1065,6 @@ test("saves in place to the file it opened, and keeps the walk recording @pr", a
   // data now (the format has no field for them), and the frame stays only
   // as part of the walk.
   expect(texts["mytour/tour.json"]).not.toContain("captureSpots");
-});
-
-test("refuses to write over a file that changed meanwhile, and offers the download @pr", async ({
-  page,
-}) => {
-  // Why: another program's write must never be overwritten; the creator's
-  // changes stay, and a download saves them.
-  await noSavePicker(page);
-  await page.goto("/edit.html");
-  await offerOpfsFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
-  await page.locator(".start-choice:has(#start-tour)").click();
-  await page.locator("#choose-btn").click();
-  await page.locator("#start-open").click();
-  await expect(page.locator("#tour-name")).toHaveText("Wrapped fixture");
-  await editText(page, WRAPPED_PIN, "Saved first");
-  await save(page);
-  await expect(page.locator("#save-status")).toHaveText("Saved to wrapped.zip");
   await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const w = await (await root.getFileHandle("wrapped.zip")).createWritable();
@@ -2591,13 +2504,46 @@ test("a changed needs-no-GPS setting survives a closed tab, and Restore brings i
  * removes the title rather than silently keeping it. A value the format
  * would drop is refused in the dialog, in words, and changes nothing.
  */
-test("the tour's name opens its details: applied, saved into tour.json, and an emptied name removes the title", async ({
+test("the tour's details: a contact the format refuses stays with the reason and Esc changes nothing; applied, they are saved into tour.json, and an emptied name removes the title", async ({
   page,
 }) => {
   await noSavePicker(page);
   await page.goto("/edit.html");
   await openThroughChooser(page, await editorTour(), "editor-fixture.zip");
   await expect(page).toHaveTitle("Editor fixture - Tour editor");
+  await page.locator("#tour-name").click();
+  const contact = page.locator("#details-contact");
+  await contact.fill("call me at the gate");
+  await page.locator("#details-apply").click();
+  await expect(page.locator("#details-modal")).toBeVisible();
+  await expect(page.locator("#details-error")).toHaveText(
+    "The contact must be an e-mail address or a web link starting with http:// or https://.",
+  );
+  await expect(contact).toHaveValue("call me at the gate");
+  // The focus stays in the dialog: Tab never reaches the
+  // top bar or the page behind it.
+  for (let i = 0; i < 14; i += 1) {
+    await page.keyboard.press("Tab");
+    expect(
+      await page.evaluate(
+        () =>
+          document.activeElement?.closest("#topbar, #view3d-failed") !== null &&
+          document.activeElement !== null,
+      ),
+    ).toBe(false);
+  }
+  await contact.focus();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#details-modal")).toBeHidden();
+  await expect(page.locator("#tour-name")).toBeFocused();
+  await expect(page.locator("#save-status")).toHaveText("No changes");
+  // Opened again, the error is gone and the tour's own values show.
+  await page.locator("#tour-name").click();
+  await expect(page.locator("#details-error")).toBeHidden();
+  await expect(contact).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#details-modal")).toBeHidden();
+
   await page.locator("#tour-name").click();
   const dialog = page.locator("#details-modal");
   await expect(dialog).toBeVisible();
@@ -2658,43 +2604,6 @@ test("the tour's name opens its details: applied, saved into tour.json, and an e
   const untitled = await saveAndRead(page);
   expect(untitled.manifest).not.toHaveProperty("title");
   expect(untitled.manifest).toMatchObject({ cover: "photo-ok" });
-});
-
-test("a contact the format refuses stays in the dialog with the reason; Esc closes it and changes nothing", async ({
-  page,
-}) => {
-  await page.goto("/edit.html");
-  await openThroughChooser(page, await editorTour(), "editor-fixture.zip");
-  await page.locator("#tour-name").click();
-  const contact = page.locator("#details-contact");
-  await contact.fill("call me at the gate");
-  await page.locator("#details-apply").click();
-  await expect(page.locator("#details-modal")).toBeVisible();
-  await expect(page.locator("#details-error")).toHaveText(
-    "The contact must be an e-mail address or a web link starting with http:// or https://.",
-  );
-  await expect(contact).toHaveValue("call me at the gate");
-  // The focus stays in the dialog (M4a review #12): Tab never reaches the
-  // top bar or the page behind it.
-  for (let i = 0; i < 14; i += 1) {
-    await page.keyboard.press("Tab");
-    expect(
-      await page.evaluate(
-        () =>
-          document.activeElement?.closest("#topbar, #view3d-failed") !== null &&
-          document.activeElement !== null,
-      ),
-    ).toBe(false);
-  }
-  await contact.focus();
-  await page.keyboard.press("Escape");
-  await expect(page.locator("#details-modal")).toBeHidden();
-  await expect(page.locator("#tour-name")).toBeFocused();
-  await expect(page.locator("#save-status")).toHaveText("No changes");
-  // Opened again, the error is gone and the tour's own values show.
-  await page.locator("#tour-name").click();
-  await expect(page.locator("#details-error")).toBeHidden();
-  await expect(contact).toHaveValue("");
 });
 
 test("the open dialog's fine print says what Save does in this browser", async ({

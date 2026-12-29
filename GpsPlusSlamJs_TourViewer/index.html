@@ -4325,6 +4325,15 @@
       }
       body[data-mode="creator"][data-ar-active="true"] #setup-panel > * {
         pointer-events: auto;
+        transition: opacity 150ms;
+      }
+      /* A finger holds the item: the controls fade and let it, and a second
+         one, through. */
+      body[data-mode="creator"][data-ar-active="true"]
+        #setup-panel[data-held="true"]
+        > * {
+        opacity: 0.15;
+        pointer-events: none;
       }
       body[data-mode="creator"][data-ar-active="true"] #setup-panel::before {
         content: "";
@@ -4384,6 +4393,29 @@
         font-size: 14px;
         line-height: 1.35;
         text-align: center;
+      }
+      /* While it names a station, the whole line is the button that edits
+         it: a finger's height, with "Edit" said at its end. */
+      body[data-mode="creator"][data-ar-active="true"]
+        #creator-station:has(> #creator-station-edit:not([hidden])) {
+        padding: 0;
+      }
+      #creator-station-edit {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 6px 14px;
+        border: 0;
+        border-radius: inherit;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      #creator-station-edit:not(:disabled)::after {
+        margin-left: 0.5em;
+        color: var(--accent);
+        font-weight: 700;
+        content: "Edit";
       }
       body[data-mode="creator"][data-ar-active="true"] #setup-pin,
       body[data-mode="creator"][data-ar-active="true"] #setup-photo,
@@ -7473,7 +7505,15 @@
                   data-testid="creator-station"
                   role="status"
                   hidden
-                ></p>
+                >
+                  <span id="creator-station-words"></span>
+                  <button
+                    type="button"
+                    id="creator-station-edit"
+                    data-testid="creator-station-edit"
+                    hidden
+                  ></button>
+                </p>
                 <div id="setup-controls" data-testid="setup-controls" hidden>
                   <!-- The persistent Undo: takes back
                    the tour's last step when it is a delete or a settle's

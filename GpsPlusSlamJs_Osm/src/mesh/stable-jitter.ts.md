@@ -10,6 +10,8 @@ render as a row of clones.
   error modes.
 - `unit(key: string, salt: string): number` — a value in `[0, 1)`. The salt lets
   one feature carry several uncorrelated variations.
+- `mixedBits(bits)`: the finaliser of `mixedUnit` alone, for a caller that has a number
+  and draws many values (`graves.ts`).
 - `mixedUnit(key: string, salt: string): number` - `unit` with MurmurHash3's
   fmix32 finaliser over the hash. The building palette uses it: plain FNV-1a
   with the salt last left a house's wall and roof picks correlated over

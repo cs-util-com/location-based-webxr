@@ -895,10 +895,12 @@ describe("any bridge that leads to ordinary ways", () => {
               [to.x, to.y],
             ]);
           });
+          // AWAY FROM THE CURVE'S INSIDE, where the decks run: a way that passes
+          // under one lifts it (`bridge-clearance.ts`), and none may here.
           const onLand = nodes.map(({ x, y }) =>
             way(tags, [
               [x, y],
-              [x - 10, y],
+              [x, y - 10],
             ]),
           );
           const ground = (p: LatLng): number => {
@@ -907,15 +909,18 @@ describe("any bridge that leads to ordinary ways", () => {
               (a, b) =>
                 Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y),
             );
-            return Math.abs(near!.x - x) < 1 ? near!.ground : near!.behind;
+            return Math.abs(near!.y - y) < 1 ? near!.ground : near!.behind;
           };
           const all = [...onLand, ...pieces];
           const on = withBridgeDecks({ frame, groundHeightM: ground }, all);
+          // Ramps only fall from ground that is there: none can pass its top.
+          const top = Math.max(...nodes.flatMap((n) => [n.ground, n.behind]));
           nodes.forEach(({ x, y, ground: own }, i) => {
             const height = (of: OsmFeature) =>
               (on.heightFor?.(of) ?? ground)(at(x, y));
             const deck = height(pieces[Math.max(0, i - 1)]!);
             expect(deck).toBeGreaterThanOrEqual(own - 1e-6);
+            expect(deck).toBeLessThanOrEqual(top + 1e-6);
             // The other end of the way behind it, ten metres off, holds it.
             expect(deck).toBeGreaterThan(nodes[i]!.behind - 10 * slope - 0.01);
             // Less than 5 cm is no ramp.

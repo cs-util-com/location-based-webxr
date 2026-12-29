@@ -54,6 +54,7 @@ import {
   orbitSecondsAtBoot,
   worldShownAtBoot,
   liveCloudsAtBoot,
+  cloudsBeforeAtBoot,
   zoomRunSecondsAtBoot,
   groundSwitchSecondsAtBoot,
   parseCameraAngles,
@@ -73,10 +74,12 @@ import {
   hazeRimAtBoot,
   liveWeatherAtBoot,
   ringAtBoot,
+  waterLookAtBoot,
   groundModeAtBoot,
   groundPaintKnobs,
   pixelRatioCap,
 } from "./url-state.js";
+import { cityDetailAtBoot, NO_CITY_DETAIL } from "./city-detail.js";
 import { createLightDialog } from "./light-dialog.js";
 import { followLiveWeather, selectWeatherLook } from "./live-weather.js";
 import { OPEN_METEO_CREDIT } from "./open-meteo.js";
@@ -187,7 +190,12 @@ import {
 import { attachSheetDrag } from "./sheet-drag.js";
 import { EMPTY_CELL_MESH } from "./cell-mesh.js";
 import { createCellMeshCycle } from "./cell-mesh-cycle.js";
-import { heightfieldFrom, TERRAIN_EXTENT_M, type Heightfield } from "osm-h3";
+import {
+  heightfieldFrom,
+  TERRAIN_EXTENT_M,
+  type Heightfield,
+  type HeightfieldData,
+} from "osm-h3";
 import { savesData } from "./data-saver.js";
 import { createCityArrival } from "./city-arrival.js";
 import { createTerrainCycle } from "./terrain-cycle.js";
@@ -301,6 +309,7 @@ import {
 import { createErrorNotices } from "./error-notices.js";
 import type { SunAngles } from "./sun-position.js";
 import type {
+  CityPlacement,
   CityUpdate,
   MeshBuildChoices,
   UpdateResult,
@@ -313,6 +322,7 @@ import {
   EMPTY_CITY,
   fallbackBuildingsOf,
   inFrame,
+  partShift,
   placedCity,
   sameDrawing,
   wholeCityPart,
@@ -513,12 +523,17 @@ async function main(): Promise<void> {
     window.location.search,
     false,
   ).forestDensityPerHa;
+  const cityDetail = cityDetailAtBoot(window.location.search, {
+    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
+  });
   if (worldShown) fetchGlobeAhead();
   const start = parseStartPosition(window.location.search);
   const loaded = await worker.call("init", {
     startAt: start,
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
+    parkTrees: cityDetail.parkTrees,
+    cemeteryTrees: cityDetail.graves,
     ...(ringOn ? { ring: true } : {}),
     ...(skipNeighbours ? { skipNeighbours } : {}),
     ...(worldShown ? { besideGlobe: true } : {}),
@@ -709,10 +724,16 @@ async function main(): Promise<void> {
   const baseLight = nightBaseAtBoot(window.location.search);
   const nightBase =
     baseLight === undefined ? undefined : createNightBase(baseLight);
+  const waterLook = waterLookAtBoot(window.location.search, {
+    coarsePointer,
+    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
+      .matches,
+  });
   const buildingView = new BuildingView({
     container: el("scene"),
     initialSun: sunAnglesAt(sunBootInstant, bootPlace),
     woodsAuto: woodsKnobs.auto,
+    waterLook,
     perfReadout: woodsKnobs.perf,
     forestNearM: woodsKnobs.forestNearM,
     forestDensityPerHa: woodsKnobs.forestDensityPerHa,
@@ -1710,13 +1731,20 @@ async function main(): Promise<void> {
       }),
     // THE BUILDS THE PAGE DRAWS, so the worker builds again what a reply
     // that never reached the page (an aborted pass) had brought.
-    drawn: () => drawnKeys(city),
+    drawn: () => ({
+      ...drawnKeys(city),
+      ...(heightsVersion === undefined ? {} : { heights: heightsVersion }),
+    }),
     // THE GROUND TINT ONLY WHERE A GROUND IS DRAWN: AR shows no ground plane,
     // so its passes skip the tint's rasterise, transfer and texture.
     groundTint: () => arSession === undefined,
     // AR draws the same buildings, so its roofs follow the choice too.
     inventedRoofs: () => selectInventedRoofs(store.getState()),
     markings: () => selectMarkings(store.getState()),
+    // THE EXACT WATER lies on the ground plane, which AR does not draw.
+    water: () => waterLook !== "paint" && arSession === undefined,
+    // SO DO THE DETAILS of the ground and of what stands near the camera.
+    detail: () => (arSession === undefined ? cityDetail : NO_CITY_DETAIL),
     // THE LINK'S SOFTENING of mapped colours (?tagsoft=), read once at boot.
     tagSoftening: () => tagSoftening,
     nightStreets,
@@ -1748,9 +1776,33 @@ async function main(): Promise<void> {
     roofsSwitch.meshDrawn(part.inventedRoofs);
     markingsSwitch.meshDrawn(part.markings);
   };
+  /**
+   * Puts the ground on these heights, and all that stands on it but the city:
+   * the caller draws that in the same turn, or one frame shows it floating.
+   */
+  const takeGround = (
+    field: HeightfieldData | undefined,
+    centreEnu: { readonly x: number; readonly y: number } | undefined,
+    version: number | undefined,
+  ): void => {
+    terrain = field && heightfieldFrom(field);
+    heightsVersion = version;
+    buildingView.setTerrain(terrain, centreEnu);
+    // The forests stand on the ground: each tile is re-heighted in turn.
+    forestLayer.terrainChanged();
+    // AND THE QUEST MARKS FOLLOW THE GROUND THEY MARK. Their height
+    // is measured from this field, so replacing it without re-deriving them
+    // is what left them ~100 m under the AR city. See `drawQuestBeacons`.
+    drawQuestBeacons();
+  };
   /** Takes a reply's city in, and tells everything that follows the city. */
   const takeCity = (update: CityUpdate): void => {
     city = applyCityUpdate(city, update);
+    const { heights } = update;
+    // The same ones can have come with the terrain's own reply meanwhile.
+    if (heights !== undefined && heights.version !== heightsVersion) {
+      takeGround(heights.field, heights.field.centreEnu, heights.version);
+    }
     // New features or a new window: the forest tiles that waited ask again,
     // also those of a cell whose buildings failed.
     if (update.part !== undefined || update.failed !== undefined) {
@@ -1848,6 +1900,8 @@ async function main(): Promise<void> {
           groundTint: cityChoices.groundTint(),
           inventedRoofs: cityChoices.inventedRoofs(),
           markings: cityChoices.markings(),
+          water: cityChoices.water(),
+          detail: cityChoices.detail(),
           ...(tagSoftening === undefined ? {} : { tagSoftening }),
           nightStreets: nightStreets(),
           reportMemory: cityChoices.reportMemory(),
@@ -1856,13 +1910,14 @@ async function main(): Promise<void> {
       ),
     onBuilt: (reply) => {
       const before = city;
+      const groundBefore = terrain;
       takeCity(reply.city);
       // ONLY LOGGED AND NAMED IN THE STATUS LINE. Nobody asked for this cell
       // just now, so it raises no message, and no switch turns back for it.
       if (reply.city.failed !== undefined) {
         reportFailedBuild(failedBuildError(reply.city.failed));
       }
-      if (!sameDrawing(before, city)) redrawCity();
+      if (!sameDrawing(before, city) || terrain !== groundBefore) redrawCity();
       takeReport(reply);
       writeStatus();
     },
@@ -3309,6 +3364,8 @@ async function main(): Promise<void> {
    * be tiles requested for ground that has not moved.
    */
   let terrain: Heightfield | undefined;
+  /** Which heights those are, for the worker (`DrawnCityKeys.heights`). */
+  let heightsVersion: number | undefined;
   let terrainNote = "";
   // Which DEM composition sampled `terrain` — the worker's own `sourceId`,
   // applied atomically with the field so the AR readout can never label a
@@ -3427,9 +3484,9 @@ async function main(): Promise<void> {
       centreEnu,
       demSourceId: loadedSourceId,
       demStats: loadedStats,
+      heightsVersion: loadedVersion,
       meshOutdated,
     }) => {
-      terrain = field === undefined ? undefined : heightfieldFrom(field);
       terrainNote = note;
       demSourceId = loadedSourceId;
       demStats = loadedStats;
@@ -3437,17 +3494,11 @@ async function main(): Promise<void> {
       // undefined while the window still has a place — and the ground plane has
       // to follow it either way, or a walk during an outage takes the user off
       // the edge of a finite plane.
-      buildingView.setTerrain(terrain, centreEnu);
+      takeGround(field, centreEnu, loadedVersion);
       // THE PARTS ALREADY DRAWN FOLLOW IN THE SAME TURN: their heights are
       // measured from the old ground's reference, and one frame on the new
       // ground would show the city floating or sunk by the difference.
       redrawCity();
-      // The forests stand on the ground: each tile is re-heighted in turn.
-      forestLayer.terrainChanged();
-      // AND THE QUEST MARKS FOLLOW THE GROUND THEY MARK (DEC-M4). Their height
-      // is measured from this field, so replacing it without re-deriving them
-      // is what left them ~100 m under the AR city. See `drawQuestBeacons`.
-      drawQuestBeacons();
       // The elevation credits go into the map footer's Credits view, and only
       // while terrain is in use; why that placement suffices is in
       // `attribution-view.ts.md`.
@@ -3613,6 +3664,12 @@ async function main(): Promise<void> {
     });
   }
 
+  /** What coordinates and heights mean in the scene of now. */
+  const cityPlacementNow = (): CityPlacement => ({
+    frameOrigin: anchors.origin,
+    ...(terrain === undefined ? {} : { referenceHeightM: terrain.datum }),
+  });
+
   /** The city's parts and paint, placed for the frame and ground of now. */
   function drawCity(snapshot: DemoSnapshot): void {
     const layers = selectLayers(store.getState());
@@ -3632,10 +3689,7 @@ async function main(): Promise<void> {
       // same thing would differ one day, and silently, because each view
       // stays consistent with itself.
       const scale = scaleFor(snapshot);
-      const placed = placedCity(city, {
-        frameOrigin: anchors.origin,
-        ...(terrain === undefined ? {} : { referenceHeightM: terrain.datum }),
-      });
+      const placed = placedCity(city, cityPlacementNow());
       surroundings?.setCity(placed, enuFrameAt(anchors.origin));
       mesh = buildingView.render(
         placed,
@@ -3653,6 +3707,20 @@ async function main(): Promise<void> {
       buildingView.clearScene();
       mesh = undefined;
     }
+
+    const { openWater, near: details } = city;
+    buildingView.renderWater(
+      openWater?.built,
+      openWater === undefined
+        ? undefined
+        : partShift(openWater, cityPlacementNow()),
+    );
+    buildingView.renderNear(
+      details?.built,
+      details === undefined
+        ? undefined
+        : partShift(details, cityPlacementNow()),
+    );
 
     // The below-surface outlines, in ENU, packed by the worker alongside every
     // other piece of scene geometry. Gated on the SAME switch the map reads, or
@@ -4350,6 +4418,7 @@ async function main(): Promise<void> {
         surroundings,
         nightBase,
         liveClouds: liveCloudsAtBoot(window.location.search),
+        cloudsBefore: cloudsBeforeAtBoot(window.location.search),
         savesData: savesData(navigator),
       });
   linkDistanceM = () => world?.linkDistanceM();
@@ -4434,6 +4503,7 @@ function openWorld(options: {
   readonly surroundings: CitySurroundings | undefined;
   readonly nightBase: NightBase | undefined;
   readonly liveClouds: boolean;
+  readonly cloudsBefore: boolean;
   readonly savesData: boolean;
 }): WorldTrial {
   const { runSeconds, standAtM, view, ...globe } = options;

@@ -77,6 +77,26 @@ describe("createRingFollowUp", () => {
     expect(h.asked()).toBe(1);
   });
 
+  it("asks once more when the last missing cell is given up", () => {
+    // Why this test matters: the details near the camera are built when no
+    // neighbour is on its way any more. With a failed one at the end nothing
+    // new arrives, and without the question they would never come.
+    const h = harness();
+    h.followUp.drawn(ringAt(5, 5), 0);
+    h.followUp.changed(ringAt(5, 5, 1));
+    expect(h.asked()).toBe(1);
+    h.followUp.drawn(ringAt(5, 5, 1), 0);
+    h.followUp.changed(ringAt(5, 5, 1));
+    expect(h.asked()).toBe(1);
+    // Also when it is given up while a refresh runs.
+    const later = harness();
+    later.followUp.drawn(ringAt(5, 5), 0);
+    later.setBusy(true);
+    later.followUp.changed(ringAt(5, 5, 1));
+    later.setBusy(false);
+    expect(later.asked()).toBe(1);
+  });
+
   it("asks nothing for a cell the running refresh knew after all", () => {
     // Why this test matters: a pass that starts after the cell arrived plans
     // the city with it, and its reply says whether the cell is still owed.

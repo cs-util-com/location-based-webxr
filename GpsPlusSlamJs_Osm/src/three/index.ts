@@ -41,6 +41,7 @@ export {
 export type {
   AppliedGroundTint,
   ApplyGroundTintOptions,
+  GroundShoreRange,
 } from "./ground-tint.js";
 export {
   applyGroundTint,

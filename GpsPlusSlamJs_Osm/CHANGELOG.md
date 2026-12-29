@@ -4,6 +4,11 @@
 
 ### Changed
 
+- **Sports grounds in the colour of their surface** (`mesh`): artificial grass is
+  green, running tracks and clay courts take the new red class `clay`, bare earth
+  is `sand`, and a track mapped as a line is a band and no longer fills its lawn.
+  **Breaking:** a colour scheme that is not spread from the default must name
+  `town` and `clay` in `landUse`, and every tint palette is two entries longer.
 - **`enuFrameAt` measures in the ellipsoid's own metres** (`mesh`): both scales
   are the WGS84 metres per degree at the origin, as in `gps-plus-slam-js` 1.32.0
   and later. Use the two together: with an earlier version of that library a
@@ -16,6 +21,51 @@
 - **`forestTileTransform` also returns `yScale`** (`mesh`), since the northern
   scale of a frame depends on its latitude too.
 
+- **Mapped building colours can be read as house colours** (`mesh`): a colour
+  scheme with `houseColours: true` paints `blue` as a dusty tile blue and `red` as
+  brick, knows about 25 more colour words, and calms loud numbers without turning
+  their hue. There a roof without a colour takes the tones of its `roof:material`,
+  and a piece of a building without a colour that of its building. The default scheme takes them as written, as before. **Breaking:** a
+  scheme that is not spread from the default must name the new field.
+- **Buildings are no longer coloured by their type** (`mesh`). **Breaking:**
+  `CityOptions.palette` is gone, with `buildingColour`, `allBuildingColours`,
+  `DEFAULT_BUILDING_RGB` and the type `BuildingPalette`. The seeded palette was the
+  default already.
+- **Houses of 14 to 30 m get a pitched roof where the town has them** (`mesh`):
+  with no roof mapped they all ended in a flat lid. Now the mapped roofs around
+  decide, within 200 m or, when there are too few, 600 m
+  (`RoofscapeParams.tallLimitM`, `wideRadiusM`). New York and Barcelona stay flat.
+- **A house with floors in its roof (`roof:levels`) and no `roof:shape` gets a sloped
+  roof** (`mesh`), whatever stands around it: it was drawn flat. Its floors set the
+  height of the roof.
+- **Invented roofs take the colour of the mapped roofs nearby** (`mesh`), for a scheme
+  with `houseColours`: clay, slate or grey, where at least 5 roofs name one.
+- **The ground is level under open water** (`city`): `loadCityData` delivers its
+  heights without the humps that bridges leave in rivers. A caller with its own
+  grid uses `createLevelWater` and `levelledByAmong` (`mesh`), and names the map cells
+  it has: the sea is levelled only inside them.
+- **The open sea is painted as water** (`mesh`): `buildGroundTint` reads the
+  coast line. Areas below the ground no longer paint it; a negative `layer` alone
+  puts no area there but a car park.
+- **Open water with a negative `layer` is at the surface** (`model`), unless a
+  tunnel, a cover or a cellar lies over it. Ratings of such water become 0.
+- **A fountain mapped as an area is a barrier** (`mesh`, `nav`): a stone rim of 0.6 m
+  with water in it, drawn and in the way of a walker, who went through it before. A
+  splash pad is none.
+- **A wall below the ground is no barrier** (`mesh`, `nav`): one with a negative
+  `level` or `layer`, or `location=underground`, is neither drawn nor in the way.
+- **A retaining wall without a height reaches the ground it holds up** (`mesh`), and
+  leaves the tunnels in it open.
+- **Benches, bins, boards and statues face something** (`mesh`) where the map gives no
+  `direction`: the nearest path within 10 m, or away from a building; a machine or a
+  board at a wall looks away from it. They were turned at random.
+- **Markers and street furniture below the ground are left out** (`mesh`).
+- **The fountain model stands on the ground at real size** (`three`), not on a pole.
+  **A placed model takes its colour from its vertices**, no longer from its material.
+- **A bridge keeps 4.5 m of air over a street or track** (`mesh`) and comes down
+  on both sides by the slope of its way. A caller that builds cell by cell hands
+  the streets of the other cells to `withBridgeDecks` too.
+
 ### Added
 
 - **`repackBeforeRender(scene)`** and `repackInstancesFor(root, camera)`
@@ -27,6 +77,32 @@
   lamps and at regular steps along lit roads without any, and
   `roads: { glow: true }` gives each road vertex its glow (`MeshChunk.glow`,
   drawn as the attribute `ROAD_GLOW_ATTRIBUTE` of `three`). Off by default.
+- **Details near the camera** (`mesh`): `buildCityDetails` returns one mesh with the
+  lines, goals and nets of football, tennis and basketball grounds, steps on mapped
+  stairs, wooden decks for jetties (also those mapped as a line) and, when asked, lane
+  and stop lines, sorted into blocks so that a page draws only what is close; and rows
+  of plain gravestones for one instanced draw.
+- **Trees for parks and cemeteries without any** (`mesh`): the forest tile options
+  `parkTrees` and `cemeteryTrees`, off by default.
+- **Paved ground in dense towns** (`mesh`): `BuildGroundTintOptions.denseTown` (and
+  `CityOptions.denseTown`) paints the ground between closed city blocks as the new
+  class `town`, and `roads: { pavements: true }` lays a paved band along city
+  streets, as wide as the gap to the mapped footpath. Both are off by default.
+- **The open water as an exact mesh** (`mesh`): `buildWaterSurface` joins rivers,
+  lakes, ponds, the sea beside a coast and the water in fountains' basins to one
+  surface on the levelled ground, and `fountainJets` says where jets rise. With
+  `BuildGroundTintOptions.shore` the ground paint marks the water's edge, and
+  `AppliedGroundTint.setShore` (`three`) draws it as land near the camera, under
+  the exact edge.
+- **Tunnels have mouths** (`mesh`): a gate with a dark opening where a road or
+  track goes into a slope or under a house, a dark ramp on flat ground where no
+  street or track lies over it.
+- **`modelGeometry` and `modelMaterial`** (`three`): the merged geometry of a model
+  with its colours in the vertices, and the one material that draws them all.
+- **High bridges stand on pillars** (`mesh`): invented ones about every 30 m, in
+  the chunks of the roads, never on a street, a track or in a house. In open water
+  only on mapped piers, under a beam bridge or a viaduct, or where the way over it is
+  at most 60 m.
 - **Railway tracks are drawn** (`mesh`): `buildCity` with roads also draws the
   tracks in use above the ground, a ballast bed with two rails, a tram's rails
   in the street, in the chunks of the roads. `roads: { tracks: false }` leaves
@@ -49,6 +125,18 @@
 
 ### Fixed
 
+- **The Eiffel Tower is no solid pyramid any more** (`mesh`): a building outline
+  gives way to its parts when it says `building:part=no`, or when they cover 70 %
+  of it and end at its height; until now only at 90 %. A `building:part` with
+  `wall=no` is drawn as a plate, without walls.
+- **A roof on posts is open** (`mesh`): `building=roof` and `building=carport` were
+  solid blocks down to the ground. They are a thin roof on slim posts now, unless
+  they say where they start.
+- **A dome without a mapped height is a half ball** (`mesh`), as high as half its
+  width, under the same top. It was 5 m high whatever its width: a flat lid on a wide
+  one.
+- **A skillion roof stands on walls** (`mesh`): the walls ended at the eaves on
+  every side, so the high side under the slope was open.
 - **A bridge runs straight from bank to bank** (`mesh`): its roads, walls,
   plate and lamps lay on the river under it. A bridge now starts at the
   ground where it leaves the land, or higher where the ways there prove the

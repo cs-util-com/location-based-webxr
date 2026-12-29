@@ -1,0 +1,29 @@
+# figure-skin.ts
+
+## Purpose
+
+One connected mesh over a figure's picture, and how much of each bone's movement every point of it takes.
+
+## Public API
+
+- `createSkin(ground, skeleton, seam = SEAM) -> FigureSkin`: places, triangles, up to four bones with their shares for each point, what slides in a turn, and `soles`, the lowest places of the figure.
+- `BONE`, `BONES`, `MOST_BONES`: the numbers of the bones. Nothing throws.
+
+## Invariants & assumptions
+
+- Nothing is cut out and nothing is painted: the picture stays one texture. An arm that lies on the body is one surface with it.
+- Each cell belongs to the bone it is nearest to inside of the outline, so a hand beside the hip does not pull the hip. Those shares are then made soft over the mesh, which never leads across a gap.
+- A square of the mesh is 4 cells wide. Where it would reach over a gap it is cut into squares of 2: a slit of 3 cells (1.3 % of the height) and more is always open, one of 2 sometimes, one of 1 never.
+- Three corners of a triangle: its right angle, the one beside it, the one over or under it. `strainOf` relies on it.
+- What follows from the picture alone is measured once for each `ground`.
+- Seams of 0.02, 0.035, 0.05, 0.06, 0.07, 0.1 and 0.12 of the height were tried on the king, a robot, arms far from the body and a spear across it. Up to 0.035 an arm goes only half as far before it folds, so everything looks stiff; from 0.1 on a spear across the body turns wavy and the king's sleeves swell. 0.06 is the middle of what looks right.
+
+## Example
+
+```ts
+const skin = createSkin(groundOf(pixels), skeleton);
+```
+
+## Tests
+
+`figure-skin.test.ts`; bent in `figure-player.property.test.ts`.

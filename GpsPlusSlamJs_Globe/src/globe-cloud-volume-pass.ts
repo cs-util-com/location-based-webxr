@@ -271,6 +271,11 @@ export interface GlobeCloudVolume {
    * The shadow shares the amplitudes.
    */
   setFineGain(fineGain: number): void;
+  /**
+   * The slab's soft light (the default), or with false the flat top's, as the
+   * spherical volume takes it (`SkyAtmosphere.setCloudSoftLight`).
+   */
+  setSoftLight(soft: boolean): void;
   /** `setNoise` as the older switch: hex on, or the tile. */
   setHex(on: boolean): void;
   /**
@@ -620,6 +625,9 @@ export function createGlobeCloudVolume(
     setFineGain(fineGain) {
       if (fineGain === atmosphere.cloudNoiseFineGain) return;
       atmosphere.configure({ cloudNoiseFineGain: fineGain });
+    },
+    setSoftLight(soft) {
+      atmosphere.setCloudSoftLight(soft);
     },
     setHex(on) {
       setNoise(on ? "hex" : "tile");

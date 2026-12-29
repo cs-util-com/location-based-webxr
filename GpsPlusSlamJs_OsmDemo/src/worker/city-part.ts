@@ -60,7 +60,10 @@ export interface CityPartJob {
    * height of a deck whose far bank another cell holds, and not drawn.
    */
   readonly bridgeWays?: readonly OsmFeature[];
-  /** Roads of other cells that a low bridge of this one is open over. */
+  /**
+   * Roads of other cells that pass under its bridges: those lie high enough
+   * over them, and a low one is open there.
+   */
   readonly streets?: readonly OsmFeature[];
 }
 
@@ -80,6 +83,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
   const ground = withBridgeDecks(job.ground, [
     ...all,
     ...(job.bridgeWays ?? []),
+    ...(job.streets ?? []),
   ]);
   // THE CITY (buildings, the barriers drawn with them, trees, roads) is the
   // library's `buildCity`, so the globe draws the same one. Barriers are

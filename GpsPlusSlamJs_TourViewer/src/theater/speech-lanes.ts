@@ -146,7 +146,8 @@ export function piecesOf(
     const parts = heardOf(whole, pauses)
       .filter(({ fromS, toS }) => toS - fromS > ROOM_S + ROUNDING_S)
       .flatMap(({ fromS, toS }) => {
-        const isCut = fromS + ROOM_S < shownToS && shownToS < toS - ROUNDING_S;
+        const isCut =
+          fromS + ROOM_S + ROUNDING_S < shownToS && shownToS < toS - ROUNDING_S;
         if (!isCut) {
           const isShown = toS <= shownToS + ROUNDING_S;
           return [{ fromS, toS, isShown, isRest: false }];
@@ -229,18 +230,31 @@ export interface Rest {
 /** What is left of the room at an end where `cut` seconds were cropped. */
 const roomLeft = (cut: number): number => Math.max(0, ROOM_S - cut);
 
+/** The speeches in the order they begin. Those that begin within a rounding of
+ *  the first of them begin at once, and stay in the order of the lanes: two by
+ *  two they could each come after another one. */
+function inTurn(lanes: readonly Lane[]): readonly LaneSpeech[] {
+  const all = lanes.flatMap((lane) => lane.speeches);
+  const firstAt = new Map<LaneSpeech, number>();
+  let first = -Infinity;
+  for (const one of [...all].sort((a, b) => a.at - b.at)) {
+    if (one.at - first >= ROUNDING_S) first = one.at;
+    firstAt.set(one, first);
+  }
+  return all.sort((a, b) => firstAt.get(a)! - firstAt.get(b)!);
+}
+
 /** The rest before `speech`, `null` when it is in no lane. */
 export function pauseOf(lanes: readonly Lane[], speech: SpeechId): Rest | null {
   const isIt = (o: SpeechId): boolean =>
     o.takeId === speech.takeId && o.index === speech.index;
-  const all = lanes.flatMap((lane) => lane.speeches);
+  const all = inTurn(lanes);
   const n = all.findIndex(isIt);
   const it = all[n];
   if (it === undefined) return null;
   const to = it.at + roomLeft(it.cutA);
   let last: { readonly end: number; readonly of: SpeechId } | null = null;
-  for (const [i, one] of all.entries()) {
-    if (one.at > it.at || (one.at === it.at && i >= n)) continue;
+  for (const one of all.slice(0, n)) {
     const end = one.at + one.len - roomLeft(one.cutB);
     const { takeId, index } = one;
     if (last === null || end > last.end) last = { end, of: { takeId, index } };

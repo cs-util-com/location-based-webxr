@@ -1,9 +1,11 @@
 // @ts-check
 import { expect, test } from "@playwright/test";
 
-import { installTourViewerArFakes, measureWithGpsFirst } from "./ar-fakes.js";
+import { installTourViewerArFakes, standAt } from "./ar-fakes.js";
+import { framesUntil, measureWithGpsFirst } from "./camera-frames.js";
 import { fieldsOutOfSight } from "./phone-keyboard.js";
 import { E2E_QR_TEXT } from "./qr-fixture.mjs";
+import { onEveryScreen } from "./every-screen.js";
 
 /**
  * Why these tests matter: in a WebXR DOM overlay `#ar-root` IS the screen,
@@ -83,17 +85,11 @@ for (const viewport of PHONES) {
     await page.evaluate((text) => {
       /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
     }, E2E_QR_TEXT);
-    await expect
-      .poll(
-        async () => {
-          await page.evaluate(() => {
-            /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-          });
-          return page.getByTestId("size-offer-use").isVisible();
-        },
-        { timeout: 20000 },
-      )
-      .toBe(true);
+    await framesUntil(
+      page,
+      () => page.getByTestId("size-offer-use").isVisible(),
+      { timeout: 20000 },
+    ).toBe(true);
 
     expect(await controlsBelowTheFold(page)).toEqual([]);
     // The offer sits above the status line (the owner's decision).
@@ -126,17 +122,11 @@ for (const viewport of PHONES) {
     await page.evaluate((text) => {
       /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
     }, missing);
-    await expect
-      .poll(
-        async () => {
-          await page.evaluate(() => {
-            /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-          });
-          return page.getByTestId("setup-status").textContent();
-        },
-        { timeout: 20000 },
-      )
-      .toMatch(/in view to try again/);
+    await framesUntil(
+      page,
+      () => page.getByTestId("setup-status").textContent(),
+      { timeout: 20000 },
+    ).toMatch(/in view to try again/);
 
     expect(await controlsBelowTheFold(page)).toEqual([]);
   });
@@ -197,6 +187,14 @@ async function box(page, testId) {
   return { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height };
 }
 
+/** The phones that the creator's view in AR is laid out for. */
+const AR_SCREENS = [
+  { width: 412, height: 915 },
+  { width: 360, height: 640 },
+  { width: 320, height: 640 },
+  { width: 915, height: 412 },
+];
+
 /**
  * A wide sans-serif in place of the UI font. Windows renders the stack in
  * Corbel, a narrow face; a Linux runner falls back to a much wider one, and
@@ -255,23 +253,17 @@ async function enterBeforeTheCode(page, viewport, archive = RANGES_ARCHIVE) {
   await page.getByTestId("enter-ar").click();
 }
 
-for (const viewport of [
-  { width: 412, height: 915 },
-  { width: 360, height: 640 },
-  { width: 320, height: 640 },
-  { width: 915, height: 412 },
-]) {
-  test(`the creator's HUD in AR is H1 on ${viewport.width}x${viewport.height}: the card top left, Done top right, the chips at the bottom (polish round M3, D-P4)`, async ({
-    page,
-  }) => {
-    // Why: the owner chose H1 - the camera view kept clear, the readout a
-    // card at the top, the way out a chip beside it, the place actions a
-    // row of chips at the bottom with "Place a pin" first. A test that only
-    // asked whether each control is visible passed the old stacked panel;
-    // this pins where each one sits (root CLAUDE.md: a chosen prototype is
-    // pinned by positions, not presence).
-    await enterTheStrip(page, viewport);
+test("the creator's HUD in AR: the card top left, Done top right, the chips at the bottom, on every screen", async ({
+  page,
+}) => {
+  // Why: the camera view is kept clear, the readout a
+  // card at the top, the way out a chip beside it, the place actions a
+  // row of chips at the bottom with "Place a pin" first. A test that only
+  // asked whether each control is visible passed the old stacked panel;
+  // this pins where each one sits.
+  await enterTheStrip(page, AR_SCREENS[0]);
 
+  await onEveryScreen(page, AR_SCREENS, async (viewport) => {
     const done = await box(page, "enter-ar");
     const card = await box(page, "setup-status");
     const pin = await box(page, "setup-pin");
@@ -332,22 +324,17 @@ for (const viewport of [
     // The technical line is ?debug=1's only.
     await expect(page.getByTestId("ar-status")).toBeHidden();
   });
-}
+});
 
-for (const viewport of [
-  { width: 360, height: 640 },
-  { width: 320, height: 640 },
-  { width: 412, height: 915 },
-  { width: 915, height: 412 },
-]) {
-  test(`the creator's scan card sits under the readout on ${viewport.width}x${viewport.height}, clear of the strip and the screen centre`, async ({
-    page,
-  }) => {
-    // Why: the visitor's card sits in the middle of the camera view, where
-    // a creator aims the placing ring; the creator's variant must leave the
-    // middle and the action strip free, or the hint would cover what it
-    // asks the creator to do. Pinned by positions, in the wide face.
-    await enterBeforeTheCode(page, viewport);
+test("the creator's scan card sits under the readout, clear of the strip and the screen centre, on every screen", async ({
+  page,
+}) => {
+  // Why: the visitor's card sits in the middle of the camera view, where
+  // a creator aims the placing ring; the creator's variant must leave the
+  // middle and the action strip free, or the hint would cover what it
+  // asks the creator to do. Pinned by positions, in the wide face.
+  await enterBeforeTheCode(page, AR_SCREENS[0]);
+  await onEveryScreen(page, AR_SCREENS, async (viewport) => {
     await expect(page.getByTestId("setup-controls")).toBeVisible();
     await expect(page.getByTestId("scan-card")).toBeVisible();
     const card = await box(page, "scan-card-panel");
@@ -412,50 +399,53 @@ for (const viewport of [
     expect(before).not.toBe("missing");
     expect(after, "the card steps aside while the offer shows").toBe("none");
   });
-}
+});
+
+/** The widest upright phone of the two and the narrowest. */
+const UNDO_SCREENS = [
+  { width: 390, height: 844 },
+  { width: 320, height: 640 },
+];
 
 /** A pin text as long as a creator is likely to type. */
 const LONG_PIN_TEXT = "The old fountain behind the market hall";
 
-for (const viewport of [
-  { width: 390, height: 844 },
-  { width: 320, height: 640 },
-]) {
-  test(`the strip's Undo names a deleted pin's long text without overflowing a ${viewport.width}x${viewport.height} screen`, async ({
-    page,
-  }, testInfo) => {
-    // Why: the persistent Undo says what it takes back, so its label is as
-    // long as the pin's text. The chip row once spilled off a 320 px screen
-    // in a wide face (see WIDE_UI_FONT); a long label must end in an
-    // ellipsis on its own line, never widen the strip past the screen or
-    // push a control off it.
-    const capture = process.env.PLAYWRIGHT_CAPTURE === "1";
-    const shot = (name) =>
-      capture
-        ? page.screenshot({ path: testInfo.outputPath(name) })
-        : Promise.resolve();
-    await enterTheStrip(page, viewport);
-    await shot("undo-disabled.png");
-    await page.evaluate(() => {
-      const t = /** @type {any} */ (window).__tourViewerTest;
-      t.pickId = "fixturepin01";
-      t.tapXr();
-    });
-    const selected = page.locator(
-      '[data-testid="object-row"][data-selected="true"]',
-    );
-    await selected.getByTestId("object-edit").click();
-    const sheet = page.getByTestId("ar-sheet");
-    await sheet.locator('[data-field="title"]').fill(LONG_PIN_TEXT);
-    await sheet.locator('[data-act="close"]').click();
-    await expect(page.getByTestId("object-list-note")).toHaveText(/^Saved/);
-    await selected.getByTestId("object-more").click();
-    await selected.getByTestId("object-delete").click();
-    const chip = page.getByTestId("setup-undo");
-    await expect(chip).toBeEnabled();
-    // The whole text is the chip's name; only the drawing is cut.
-    await expect(chip).toHaveText(`Undo: delete "${LONG_PIN_TEXT}"`);
-    await shot("undo-enabled.png");
+test("the strip's Undo names a deleted pin's long text without overflowing a screen", async ({
+  page,
+}, testInfo) => {
+  // Why: the persistent Undo says what it takes back, so its label is as
+  // long as the pin's text. The chip row once spilled off a 320 px screen
+  // in a wide face (see WIDE_UI_FONT); a long label must end in an
+  // ellipsis on its own line, never widen the strip past the screen or
+  // push a control off it.
+  const capture = process.env.PLAYWRIGHT_CAPTURE === "1";
+  const shot = (name) =>
+    capture
+      ? page.screenshot({ path: testInfo.outputPath(name) })
+      : Promise.resolve();
+  await enterTheStrip(page, UNDO_SCREENS[0]);
+  await shot("undo-disabled.png");
+  await page.evaluate(() => {
+    const t = /** @type {any} */ (window).__tourViewerTest;
+    t.pickId = "fixturepin01";
+    t.tapXr();
+  });
+  const selected = page.locator(
+    '[data-testid="object-row"][data-selected="true"]',
+  );
+  await selected.getByTestId("object-edit").click();
+  const sheet = page.getByTestId("ar-sheet");
+  await sheet.locator('[data-field="title"]').fill(LONG_PIN_TEXT);
+  await sheet.locator('[data-act="close"]').click();
+  await expect(page.getByTestId("object-list-note")).toHaveText(/^Saved/);
+  await selected.getByTestId("object-more").click();
+  await selected.getByTestId("object-delete").click();
+  const chip = page.getByTestId("setup-undo");
+  await expect(chip).toBeEnabled();
+  // The whole text is the chip's name; only the drawing is cut.
+  await expect(chip).toHaveText(`Undo: delete "${LONG_PIN_TEXT}"`);
+  await onEveryScreen(page, UNDO_SCREENS, async (viewport) => {
+    await shot(`undo-enabled-${String(viewport.width)}.png`);
 
     const undo = await box(page, "setup-undo");
     const label = await box(page, "setup-undo-label");
@@ -485,7 +475,7 @@ for (const viewport of [
     ).toEqual([]);
     expect(await controlsBelowTheFold(page)).toEqual([]);
   });
-}
+});
 
 /**
  * What of `root` a finger cannot use: a control under 44 px, and whatever
@@ -564,6 +554,8 @@ for (const { item, archive, id, change } of [
     id: "gate-essay",
     change: null,
   },
+  // It has no card: the line that names it opens the sheet.
+  { item: "a station", archive: BLOCKS_ARCHIVE, id: null, change: null },
 ]) {
   test(`the sheet about ${item} in AR leaves the scene its part and fits every screen, over a keyboard too`, async ({
     page,
@@ -580,14 +572,27 @@ for (const { item, archive, id, change } of [
       content:
         '.ar-sheet { --s-sans: "DejaVu Sans", Verdana, sans-serif !important; --s-mono: "DejaVu Sans Mono", monospace !important; }',
     });
-    await page.evaluate((picked) => {
-      const t = /** @type {any} */ (window).__tourViewerTest;
-      t.pickId = picked;
-      t.tapXr();
-    }, id);
+    if (id === null) {
+      // At the gate, the ring in its circle.
+      await standAt(page, 2, 1, 1);
+    } else {
+      await page.evaluate((picked) => {
+        const t = /** @type {any} */ (window).__tourViewerTest;
+        t.pickId = picked;
+        t.tapXr();
+      }, id);
+    }
     const card = page.locator(
       '[data-testid="object-row"][data-selected="true"]',
     );
+    const line = page.getByTestId("creator-station-edit");
+    /** A camera frame, which writes the station's line. */
+    const frame = () =>
+      page.evaluate(() => {
+        const t = /** @type {any} */ (window).__tourViewerTest;
+        t.reticlePosition = [2, 400.5, 1];
+        t.emitFrames(1);
+      });
     const sheet = page.getByTestId("ar-sheet");
     const grip = sheet.locator(".ar-sheet-grip");
     /** The sheet's edge and what of the screen is above it. */
@@ -614,13 +619,20 @@ for (const { item, archive, id, change } of [
     ]) {
       const { width, height } = viewport;
       await page.setViewportSize(viewport);
-      // The card, with what is behind "More".
-      await card.getByTestId("object-more").click();
-      await expect(card.getByTestId("object-delete")).toBeVisible();
-      expect(await unfitFor(page, "#object-list")).toEqual([]);
-      expect(await unfitFor(page, "#setup-controls")).toEqual([]);
-
-      await card.getByTestId("object-edit").click();
+      if (id === null) {
+        await frame();
+        await expect(line).toBeVisible();
+        expect(await unfitFor(page, "#creator-station")).toEqual([]);
+        expect(await unfitFor(page, "#setup-controls")).toEqual([]);
+        await line.click();
+      } else {
+        // The card, with what is behind "More".
+        await card.getByTestId("object-more").click();
+        await expect(card.getByTestId("object-delete")).toBeVisible();
+        expect(await unfitFor(page, "#object-list")).toEqual([]);
+        expect(await unfitFor(page, "#setup-controls")).toEqual([]);
+        await card.getByTestId("object-edit").click();
+      }
       await expect(sheet).toBeVisible({ timeout: 20_000 });
       // One change of the item, so its outcome and Undo stand at the foot.
       const undo = page.getByTestId("setup-undo");
@@ -669,16 +681,28 @@ for (const { item, archive, id, change } of [
       expect(
         await fieldsOutOfSight(page, {
           fields,
-          keyboards: [...[100, 200, 260, 330].filter((px) => px < most), most],
+          // Every height for the item with the most fields, the least and the
+          // most for the others: the same sheet brings each field into sight.
+          keyboards:
+            archive === LONG_TEXT_ARCHIVE
+              ? [...[100, 200, 260, 330].filter((px) => px < most), most]
+              : [100, most],
           topPx: 0,
           at: [0.1, 0.5, 0.9],
         }),
       ).toEqual([]);
 
-      // Let go under the lowest it stays at, it is closed; the card is back.
+      // Let go under the lowest it stays at, it is closed; the card is back,
+      // or the station's line.
       await dragTo(height * 0.95);
       await expect(sheet).toBeHidden();
-      await expect(card.getByTestId("object-edit")).toBeVisible();
+      if (id === null) {
+        await frame();
+        await expect(line).toBeEnabled();
+        await expect(page.getByTestId("setup-pin")).toBeVisible();
+      } else {
+        await expect(card.getByTestId("object-edit")).toBeVisible();
+      }
     }
   });
 }

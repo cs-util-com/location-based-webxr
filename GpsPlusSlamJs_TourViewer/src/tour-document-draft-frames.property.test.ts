@@ -45,6 +45,7 @@ import {
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import {
   documentFrames,
+  framesOf,
   initialTourDocumentState,
   manifestToWrite,
   tourDocumentActions as act,
@@ -183,6 +184,34 @@ describe("a draft of a tour that declares a character", () => {
       "copy",
     ]);
     expect(documentFrames(restored)).toEqual(documentFrames(state));
+  });
+
+  // Why: a character declared here is in the record only. His picture is a file
+  // of its own in the draft, and a full disk can leave it out: he is then gone,
+  // which may cost the station he speaks in, never the other stations' edits.
+  it("reads the frames against the record's own characters, and one without his picture costs only his", () => {
+    const { characters: _gone, ...without } = OPENED;
+    const other: StationFrame = {
+      ...framesOf(OPENED)[0]!,
+      id: "other",
+      children: [],
+      title: "The mill",
+    };
+    const read = (image: string) => {
+      const lost: string[] = [];
+      const record = parseSettingsRecord(
+        settingsRecordText({
+          needsNoGps: false,
+          frames: [...framesOf(OPENED), other],
+          characters: [{ ...GUIDE, image }],
+        }),
+        without,
+        (what) => lost.push(what),
+      );
+      return { ids: record?.frames?.map((f) => f.id), lost };
+    };
+    expect(read(GUIDE.image)).toEqual({ ids: ["story", "other"], lost: [] });
+    expect(read("gone")).toEqual({ ids: ["other"], lost: ["frame"] });
   });
 
   it("loses a frame naming a character the tour read against lacks, and only it", () => {

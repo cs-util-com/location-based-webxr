@@ -112,6 +112,32 @@ describe("reading a package the trainer page saved", () => {
     expect(second.solid).toEqual([[-5, 0, 7]]);
   });
 
+  // Optional training details must never strand a walk from another writer.
+  it("opens old stretches and keeps only recognized training details beside a log", async () => {
+    const m = await goodManifest();
+    const old = m.stretches.map(({ version: _v, positions: _p, ...s }) => s);
+    const legacy = await opened(await zipOf({ ...m, stretches: old }));
+    expect(legacy.manifest.stretches).toEqual(old);
+    const file = await zipOf(
+      {
+        ...m,
+        stretches: [
+          { ...old[0], version: "sharper", positions: "future" },
+          { ...old[1], version: 3, positions: "corrected" },
+        ],
+      },
+      {
+        "stretches/01.ply": PLY_A,
+        "stretches/02.ply": PLY_B,
+        "run-log.txt": new TextEncoder().encode("log").buffer,
+      },
+    );
+    expect((await opened(file)).manifest.stretches).toEqual([
+      { ...old[0], version: "sharper" },
+      { ...old[1], positions: "corrected" },
+    ]);
+  });
+
   // Why: a package holds up to hundreds of MB; opening it must not inflate
   // a single stretch, only the manifest.
   it("reads no stretch's bytes until it is asked for", async () => {

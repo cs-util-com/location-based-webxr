@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DOMINANT_SIZE_SHARE } from "gps-plus-slam-app-framework/ar/walk-captures";
 import type { Matrix4 } from "gps-plus-slam-app-framework/core";
 import {
   ArchiveLimitError,
@@ -20,7 +21,6 @@ import {
 import { readZipBlobEntry } from "../zip-blob.js";
 import {
   ASPECT_TOL,
-  DOMINANT_SIZE_SHARE,
   PROJ_TOL,
   readRecordingPhotos,
   readSplatInputs,
@@ -209,6 +209,25 @@ describe("readSplatInputs on the synthetic walk", () => {
     expect(c.fingerprint.contentKey).not.toBe(a.fingerprint.contentKey);
     const blob = await readOk(new Blob([file]));
     expect(blob.fingerprint.lastModified).toBeNull();
+  });
+
+  it("reads a recording with corrected photo positions in it like the one without", async () => {
+    // Why: the positions are added to the zip after the recording. The
+    // splats kept for it are found by the content key, and the file must not
+    // pass for an action or a photo.
+    const plain = await readOk((await buildSyntheticRecording()).file);
+    const added = await readOk(
+      (
+        await buildSyntheticRecording({
+          extraEntries: [
+            { path: "photo-positions/1.json", data: '{"format":1}' },
+          ],
+        })
+      ).file,
+    );
+    expect(added.fingerprint.contentKey).toBe(plain.fingerprint.contentKey);
+    expect(added.captures).toEqual(plain.captures);
+    expect(added.census).toEqual(plain.census);
   });
 
   it("tells apart two recordings whose files differ only in content, not in size", async () => {

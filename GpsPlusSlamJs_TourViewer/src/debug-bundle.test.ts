@@ -50,6 +50,7 @@ function recorderNames(wrap: string): { recording: string[]; other: string[] } {
       `${wrap}sparse/0/points3D.txt`,
       `${wrap}sparse/0/images.txt`,
       `${wrap}refPoints/ref-1.json`,
+      `${wrap}photo-positions/1.json`,
     ],
     other: [
       `${wrap}tour.json`,

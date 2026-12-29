@@ -24,8 +24,19 @@ import {
 } from "../model/osm-feature.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { toGeometry } from "../model/osm-geometry.js";
-import { isBuilding, isBuildingPart } from "./building-heights.js";
-import { BUILT_UP_CELL_M, paintBuiltUpGround } from "./built-up-ground.js";
+import {
+  isBuilding,
+  isBuildingPart,
+  parseLengthMetres,
+} from "./building-heights.js";
+import {
+  BUILT_UP_CELL_M,
+  BUILT_UP_MIN_SHARE,
+  builtShares,
+  DENSE_TOWN_MIN_SHARE,
+  paintBuiltGround,
+  type BuiltShares,
+} from "./built-up-ground.js";
 import { enuFrameAt, ringToEnu, type EnuFrame, type EnuPoint } from "./enu.js";
 import type { Rgb } from "./feature-colours.js";
 import {
@@ -40,6 +51,7 @@ import {
   parcelLayout,
 } from "./field-parcels.js";
 import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
+import { coastOf, seaMask, type CoastPiece } from "./sea.js";
 
 /** The land-use classes the tint paints. */
 export const GROUND_CLASS_NAMES = [
@@ -68,6 +80,8 @@ export const GROUND_CLASS_NAMES = [
   "playground",
   "parking",
   "square",
+  "town",
+  "clay",
 ] as const;
 
 export type GroundClass = (typeof GROUND_CLASS_NAMES)[number];
@@ -113,6 +127,8 @@ export const DEFAULT_LAND_USE_RGB: ReadonlyMap<GroundClass, Rgb> = new Map<
   ["playground", 0x928875],
   ["parking", 0x898b90],
   ["square", 0x8a8884],
+  ["town", 0x7b7b7d],
+  ["clay", 0x8d766c],
 ]);
 
 /**
@@ -144,8 +160,14 @@ const MEADOW_TONE_BASE = FIELD_TONE_BASE + FIELD_TONE_COUNT;
 const FIELD_BOUNDARY_VALUE = MEADOW_TONE_BASE + MEADOW_TONE_COUNT;
 const MEADOW_BOUNDARY_VALUE = FIELD_BOUNDARY_VALUE + 1;
 
-/** The palette length of every tint (42: well under a byte's 256). */
+/** The palette length of every tint (44: well under a byte's 256). */
 export const GROUND_TINT_PALETTE_LENGTH = MEADOW_BOUNDARY_VALUE + 1;
+
+/**
+ * With `shore`, a water texel that touches land holds this plus the land's
+ * value: water and the land beside it in one byte. Over every palette entry.
+ */
+export const GROUND_SHORE_BASE = 128;
 
 /**
  * The width of a field boundary, in texels of the raster (a band narrower
@@ -196,6 +218,8 @@ export const GROUND_CLASS_TIERS: ReadonlyMap<GroundClass, 0 | 1 | 2 | 3> =
     ["playground", 3],
     ["parking", 3],
     ["square", 3],
+    ["town", 0],
+    ["clay", 3],
   ]);
 
 /**
@@ -283,21 +307,66 @@ const KEY_ORDER = [
   "place",
 ] as const;
 
-/** Pitch surfaces that make a pitch a court (a hard or laid surface). */
-const HARD_SURFACES: ReadonlySet<string> = new Set([
-  "asphalt",
-  "concrete",
-  "tartan",
-  "clay",
-  "paved",
-  "paving_stones",
-  "acrylic",
-  "artificial_turf",
-  "compacted",
-  "fine_gravel",
-  "gravel",
-  "sand",
+/** What a sports ground's `surface` looks like; any other one says nothing. */
+const SPORT_SURFACES: ReadonlyMap<string, GroundClass> = new Map([
+  ...["grass", "artificial_turf"].map((v) => [v, "pitch"] as const),
+  ...["tartan", "clay", "rubber"].map((v) => [v, "clay"] as const),
+  ...[
+    "asphalt",
+    "concrete",
+    "paved",
+    "paving_stones",
+    "acrylic",
+    "hard",
+    "metal",
+    "wood",
+  ].map((v) => [v, "court"] as const),
+  ...[
+    "sand",
+    "compacted",
+    "fine_gravel",
+    "gravel",
+    "dirt",
+    "earth",
+    "ground",
+  ].map((v) => [v, "sand"] as const),
 ]);
+
+/** Sports played on a hard court nearly everywhere, where no surface is named. */
+const COURT_SPORTS: ReadonlySet<string> = new Set([
+  "basketball",
+  "tennis",
+  "badminton",
+  "netball",
+  "handball",
+  "futsal",
+  "padel",
+  "volleyball",
+  "four_square",
+  "table_tennis",
+  "skateboard",
+]);
+
+/** Sports whose track is red all over the world, where no surface is named. */
+const RUNNING: ReadonlySet<string> = new Set(["running", "athletics"]);
+
+/** The values of `sport`, which can be a list. */
+export const sportsOf = (tags: OsmTags): string[] =>
+  (tags["sport"] ?? "").split(";").map((sport) => sport.trim());
+
+/** What a mapped pitch or track is covered with: its surface, else its sport. */
+function sportsGroundClass(tags: OsmTags): GroundClass {
+  const surface = SPORT_SURFACES.get(tags["surface"] ?? "");
+  const sports = sportsOf(tags);
+  if (tags["leisure"] === "track") {
+    // A RUNNING TRACK AND NOT ITS LAWN: "grass" there is a grass track.
+    if (surface !== undefined) return surface;
+    return sports.some((sport) => RUNNING.has(sport)) ? "clay" : "court";
+  }
+  if (surface !== undefined) return surface;
+  // THE FIRST OF A LIST is what the ground was built for.
+  return COURT_SPORTS.has(sports[0] ?? "") ? "court" : "pitch";
+}
 
 /**
  * A pedestrian area, any `highway=*` with `area=yes` (a square, a paved
@@ -314,8 +383,8 @@ export function isPedestrianArea(tags: OsmTags): boolean {
 /**
  * The class a feature's tags paint, or undefined for none. A building never
  * paints (its footprint is covered); any `water=*` value on a non-building
- * is water; a pitch with a hard `surface` is a court; a pedestrian area is
- * a square. Never throws: anything that is not a tag object paints nothing.
+ * is water; a pitch or track is what covers it (`sportsGroundClass`); a
+ * pedestrian area is a square. Never throws: anything that is not a tag object paints nothing.
  */
 export function groundClassOf(tags: unknown): GroundClass | undefined {
   if (typeof tags !== "object" || tags === null) return undefined;
@@ -323,8 +392,8 @@ export function groundClassOf(tags: unknown): GroundClass | undefined {
   const building = t["building"];
   if (building !== undefined && building !== "no") return undefined;
   const cls = classByKeys(t);
-  if (cls === "pitch" && HARD_SURFACES.has(t["surface"] ?? "")) {
-    return "court";
+  if (cls === "pitch" || (cls === "court" && t["leisure"] === "track")) {
+    return sportsGroundClass(t);
   }
   return cls ?? (isPedestrianArea(t) ? "square" : undefined);
 }
@@ -347,7 +416,92 @@ export interface GroundTintEntry {
   readonly areaM2: number;
   /** Polygons, each a ring list: the outer ring first, then its holes. */
   readonly polygons: readonly (readonly (readonly EnuPoint[])[])[];
+  /** A thing mapped as its centre line, painted as a band this wide. */
+  readonly band?: {
+    readonly line: readonly EnuPoint[];
+    readonly widthM: number;
+  };
 }
+
+/** A running track mapped as a line, without a width or lanes, metres. */
+const TRACK_WIDTH_M = 6;
+/** A track mapped wider is a slip of the keyboard, metres. */
+const WIDEST_TRACK_M = 60;
+/** The width of one running lane, metres. */
+const RUNNING_LANE_M = 1.22;
+
+/** How wide a track mapped as its line is: as mapped, by its lanes, or usual. */
+function trackWidthM(tags: OsmFeature["tags"]): number {
+  const mappedM = parseLengthMetres(tags["width"]) ?? 0;
+  if (mappedM > 0 && mappedM <= WIDEST_TRACK_M) return mappedM;
+  const lanes = Number(tags["lanes"]);
+  return lanes >= 1 && lanes <= 12 ? lanes * RUNNING_LANE_M : TRACK_WIDTH_M;
+}
+
+/**
+ * The band of a track mapped as its line. ALSO WHERE IT CLOSES: only
+ * `area=yes` says that a ring is an outline, and filling the loop would put
+ * the lawn inside it under the track.
+ */
+function trackBand(
+  feature: OsmFeature,
+  frame: EnuFrame,
+): GroundTintEntry["band"] | undefined {
+  const { tags } = feature;
+  if (feature.type !== "way" || tags["leisure"] !== "track") return undefined;
+  if (tags["area"] === "yes") return undefined;
+  const line = feature.geometry.map((p) => frame.toEnu(p));
+  if (line.length < 2) return undefined;
+  return { line, widthM: trackWidthM(tags) };
+}
+
+/** How far a piece of a band goes on past its ends, in half widths. */
+const BAND_OVERLAP = 0.4;
+
+/**
+ * The ground a feature takes up as the paint draws it, as polygons: its areas, or
+ * for a running track the band along its line, one piece per segment. WHOEVER
+ * ASKS WHAT LIES SOMEWHERE asks this: read as a filled area, a track took the
+ * pond, the streets and the trees inside its loop with it.
+ */
+export function paintedPolygons(
+  feature: OsmFeature,
+  frame: EnuFrame,
+): readonly (readonly (readonly EnuPoint[])[])[] {
+  const band = trackBand(feature, frame);
+  if (band === undefined) return enuPolygons(feature, frame);
+  const half = band.widthM / 2;
+  return band.line.slice(1).flatMap((b, i) => {
+    const a = band.line[i]!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(length > 0)) return [];
+    // PAST BOTH ENDS, so that no wedge stays open where the line turns.
+    const [dx, dy] = [
+      ((b.x - a.x) / length) * half,
+      ((b.y - a.y) / length) * half,
+    ];
+    const [ex, ey] = [dx * BAND_OVERLAP, dy * BAND_OVERLAP];
+    return [
+      [
+        [
+          { x: a.x - ex + dy, y: a.y - ey - dx },
+          { x: b.x + ex + dy, y: b.y + ey - dx },
+          { x: b.x + ex - dy, y: b.y + ey + dx },
+          { x: a.x - ex - dy, y: a.y - ey + dx },
+        ],
+      ],
+    ];
+  });
+}
+
+/** The length of a line, metres. */
+const lineLengthM = (line: readonly EnuPoint[]): number =>
+  line
+    .slice(1)
+    .reduce(
+      (sum, p, i) => sum + Math.hypot(p.x - line[i]!.x, p.y - line[i]!.y),
+      0,
+    );
 
 /**
  * The order to paint in, last on top: tier ascending, then area descending
@@ -439,7 +593,7 @@ export function groundTintPlan(box: EnuBox, texelM: number): GroundTintPlan {
  * are bucketed per row, so a ring of many thousand points costs its edges
  * plus its crossings, not edges times rows.
  */
-function fillPolygon(
+export function fillPolygon(
   classes: Uint8Array,
   plan: GroundTintPlan,
   box: EnuBox,
@@ -535,6 +689,18 @@ export interface BuildGroundTintOptions extends GroundTintLook {
    */
   readonly builtUpGround?: boolean;
   /**
+   * Paint the ground between the closed blocks of a city as `town`
+   * (`DENSE_TOWN_MIN_SHARE`), also where a residential or commercial district
+   * is mapped: those name a use, not what lies on the ground. Default false.
+   */
+  readonly denseTown?: boolean;
+  /**
+   * Mark the water's outermost texels with the land beside them
+   * (`GROUND_SHORE_BASE`), for a page that draws the exact water over the
+   * paint near the camera; default false.
+   */
+  readonly shore?: boolean;
+  /**
    * The colours per look (`GroundTint.lookPalettes`); the caller passes
    * the options' own colours as entry 0. Absent: no look palettes. The
    * raster does not depend on the colours, so it is painted once whatever
@@ -571,10 +737,14 @@ export interface GroundTint {
   readonly originY: number;
   /**
    * Row-major, row 0 the SOUTH edge: 0 for unpainted ground, `i + 1` for
-   * `GROUND_CLASS_NAMES[i]`, then (with parcels) 26..35 a field tone,
-   * 36..39 a meadow tone, 40 a farmland boundary and 41 a meadow boundary.
+   * `GROUND_CLASS_NAMES[i]`, then (with parcels) 28..37 a field tone,
+   * 38..41 a meadow tone, 42 a farmland boundary and 43 a meadow boundary.
+   * With `hasShore`, from `GROUND_SHORE_BASE` on: water that touches land,
+   * which is the value above the base.
    */
   readonly classes: Uint8Array;
+  /** Present and true when `classes` holds shore marks. */
+  readonly hasShore?: true;
   /**
    * sRGB, `GROUND_TINT_PALETTE_LENGTH` entries in the layout of `classes`:
    * the neutral ground, the classes, the field and meadow tones, and the
@@ -596,14 +766,18 @@ export interface GroundTint {
   readonly skipped: number;
 }
 
-function localBox(window: Bbox, frame: EnuFrame): EnuBox {
+/** A window as a box in the frame, as the raster covers it. */
+export function groundTintBox(window: Bbox, frame: EnuFrame): EnuBox {
   const sw = frame.toEnu({ lat: window.south, lng: window.west });
   const ne = frame.toEnu({ lat: window.north, lng: window.east });
   return { minX: sw.x, minY: sw.y, maxX: ne.x, maxY: ne.y };
 }
 
 /** A feature's polygons in `frame`, ring lists; none for a line or a node. */
-function enuPolygons(feature: OsmFeature, frame: EnuFrame): EnuPoint[][][] {
+export function enuPolygons(
+  feature: OsmFeature,
+  frame: EnuFrame,
+): EnuPoint[][][] {
   const result = toGeometry(feature);
   const raw = !result.ok
     ? undefined
@@ -619,14 +793,12 @@ function enuPolygons(feature: OsmFeature, frame: EnuFrame): EnuPoint[][][] {
     .filter((rings) => rings.length > 0);
 }
 
-/** Paints the unpainted ground between close buildings as homes. */
-function paintTowns(
-  classes: Uint8Array,
-  plan: GroundTintPlan,
+/** How much of the ground around each place the footprints cover. */
+export function footprintShares(
   box: EnuBox,
   features: Iterable<OsmFeature>,
   frame: EnuFrame,
-): void {
+): BuiltShares {
   const cells = groundTintPlan(box, BUILT_UP_CELL_M);
   const covered = new Uint8Array(cells.width * cells.height);
   for (const feature of features) {
@@ -640,7 +812,117 @@ function paintTowns(
       });
     }
   }
-  paintBuiltUpGround(classes, plan, covered, cells, classValue("residential"));
+  return builtShares(covered, cells);
+}
+
+/** The classes that say only "houses" or "shops", never what the ground is. */
+const DENSE_TOWN_OVER: readonly GroundClass[] = ["residential", "commercial"];
+
+/** 1 for each byte of `classes` in the list; 0 is the unpainted ground. */
+function bytesOf(classes: readonly GroundClass[], neutral: boolean) {
+  const bytes = new Uint8Array(256);
+  for (const cls of classes) bytes[classValue(cls)] = 1;
+  if (neutral) bytes[0] = 1;
+  return bytes;
+}
+
+/**
+ * Paints the ground between buildings by how close they stand: dense town
+ * first, also over mapped districts, then what is left unpainted as homes.
+ */
+function paintTowns(
+  classes: Uint8Array,
+  plan: GroundTintPlan,
+  shares: BuiltShares,
+  options: BuildGroundTintOptions,
+): void {
+  if (options.denseTown === true) {
+    paintBuiltGround(classes, plan, shares, {
+      value: classValue("town"),
+      minShare: DENSE_TOWN_MIN_SHARE,
+      over: bytesOf(DENSE_TOWN_OVER, true),
+    });
+  }
+  if (options.builtUpGround === true) {
+    paintBuiltGround(classes, plan, shares, {
+      value: classValue("residential"),
+      minShare: BUILT_UP_MIN_SHARE,
+      over: bytesOf([], true),
+    });
+  }
+}
+
+/** Paints the open sea, which no area maps (`sea.ts`). */
+function paintSea(
+  classes: Uint8Array,
+  { width, height, texelM }: GroundTintPlan,
+  { minX, minY }: EnuBox,
+  coast: readonly CoastPiece[],
+): void {
+  const centres = (from: number, length: number) =>
+    Float64Array.from({ length }, (_, i) => from + (i + 0.5) * texelM);
+  const water = classValue("water");
+  const sea = seaMask(coast, centres(minX, width), centres(minY, height));
+  if (sea === undefined) return;
+  for (let i = 0; i < sea.length; i += 1) {
+    if (sea[i] === 1) classes[i] = water;
+  }
+}
+
+/** `parking` values under the open sky: a lot, and bays along a street. */
+const OPEN_PARKING = new Set(["surface", "street_side", "lane"]);
+
+/**
+ * Marks each water texel beside land with that land. ALL EIGHT NEIGHBOURS: a
+ * filtered sample past the water's edge reads the texel across a corner too.
+ */
+function markShore(
+  classes: Uint8Array,
+  { width, height }: GroundTintPlan,
+): void {
+  const water = classValue("water");
+  // Straight neighbours first: they are the nearer land.
+  const steps = [
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ] as const;
+  const landBeside = (row: number, col: number): number | undefined => {
+    for (const [north, east] of steps) {
+      const [r, c] = [row + north, col + east];
+      if (r < 0 || c < 0 || r >= height || c >= width) continue;
+      const value = classes[r * width + c]!;
+      // A marked texel is water too.
+      if (value !== water && value < GROUND_SHORE_BASE) return value;
+    }
+    return undefined;
+  };
+  for (let i = classes.indexOf(water); i >= 0;) {
+    const land = landBeside(Math.floor(i / width), i % width);
+    if (land !== undefined) classes[i] = GROUND_SHORE_BASE + land;
+    i = classes.indexOf(water, i + 1);
+  }
+}
+
+/**
+ * Whether an area lies under the ground that is painted. ITS `layer` DOES NOT
+ * SAY SO: that is a drawing order, and an open square or lawn carries `-1` only
+ * because a bridge crosses it. But a car park with one is a garage, unless it
+ * is mapped as an open one.
+ */
+export function isUnderPaint(feature: OsmFeature, cls: GroundClass): boolean {
+  const { layer: _drawingOrder, ...tags } = feature.tags;
+  const { parking } = tags;
+  if (cls === "parking") {
+    if (parking === "underground") return true;
+    if (!OPEN_PARKING.has(parking ?? "")) return isBelowSurface(feature);
+  }
+  return isBelowSurface({ ...feature, tags });
 }
 
 /** Every land-use area of `features` with its class and polygons. */
@@ -653,7 +935,14 @@ function groundTintEntries(
   for (const feature of features) {
     if (feature.type === "node") continue;
     const cls = groundClassOf(feature.tags);
-    if (cls === undefined) continue;
+    if (cls === undefined || isUnderPaint(feature, cls)) continue;
+    const band = trackBand(feature, frame);
+    if (band !== undefined) {
+      const areaM2 = lineLengthM(band.line) * band.widthM;
+      const key = featureKey(feature);
+      entries.push({ key, cls, areaM2, polygons: [], band });
+      continue;
+    }
     const polygons = enuPolygons(feature, frame);
     if (polygons.length === 0) {
       skipped++;
@@ -673,9 +962,9 @@ export function buildGroundTint(
   input: Iterable<OsmFeature>,
   options: BuildGroundTintOptions,
 ): GroundTint {
-  // The town rule reads the features a second time.
-  const features = options.builtUpGround === true ? [...input] : input;
-  const box = localBox(options.window, options.frame);
+  // Read more than once: for the areas, the coast and the towns.
+  const features = [...input];
+  const box = groundTintBox(options.window, options.frame);
   const plan = groundTintPlan(
     box,
     options.texelM ?? DEFAULT_GROUND_TINT_TEXEL_M,
@@ -688,13 +977,35 @@ export function buildGroundTint(
   const { entries, skipped } = groundTintEntries(features, options.frame);
   const classes = new Uint8Array(plan.width * plan.height);
   const parcelFrame = options.parcels === false ? undefined : options.frame;
-  for (const entry of paintOrder(entries)) {
+  const raster: ByteRaster = {
+    data: classes,
+    width: plan.width,
+    height: plan.height,
+    texelM: plan.texelM,
+    originX: box.minX,
+    originY: box.minY,
+  };
+  const paint = (entry: GroundTintEntry): void => {
+    if (entry.band !== undefined) {
+      const { line, widthM } = entry.band;
+      const halfM = Math.max(widthM, plan.texelM) / 2;
+      fillPolylineBand(raster, line, false, halfM, classValue(entry.cls));
+    }
     entry.polygons.forEach((polygon, index) => {
       paintPolygon(classes, plan, box, entry, polygon, index, parcelFrame);
     });
-  }
-  if (options.builtUpGround === true) {
-    paintTowns(classes, plan, box, features, options.frame);
+  };
+  const ordered = paintOrder(entries);
+  const isDistrict = ({ cls }: GroundTintEntry): boolean =>
+    GROUND_CLASS_TIERS.get(cls) === 0;
+  ordered.filter(isDistrict).forEach(paint);
+  // THE SEA OVER THE DISTRICTS, which often run out into the harbour, and
+  // under all else: a beach and a pier are mapped where they are.
+  paintSea(classes, plan, box, coastOf(features, options.frame));
+  ordered.filter((entry) => !isDistrict(entry)).forEach(paint);
+  if (options.builtUpGround === true || options.denseTown === true) {
+    const shares = footprintShares(box, features, options.frame);
+    paintTowns(classes, plan, shares, options);
   }
   const counts = new Array<number>(GROUND_TINT_PALETTE_LENGTH).fill(0);
   for (const v of classes) counts[v] = (counts[v] ?? 0) + 1;
@@ -705,10 +1016,12 @@ export function buildGroundTint(
       shares[cls] = (shares[cls] ?? 0) + n / classes.length;
     }
   });
+  if (options.shore === true) markShore(classes, plan);
   return {
     width: plan.width,
     height: plan.height,
     texelM: plan.texelM,
+    ...(options.shore === true ? { hasShore: true as const } : {}),
     originX: box.minX,
     originY: box.minY,
     classes,

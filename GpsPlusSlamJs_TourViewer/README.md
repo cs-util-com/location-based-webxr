@@ -120,12 +120,26 @@ that step.
    - Placing needs only the GPS alignment, never the code: it works anywhere
      along the walk, also before the code is measured or after its print size
      changed.
-   - **Stations:** each new pin or photo joins the nearest station within 25 m
-     of where it lands, else starts a new one there. "New station here" makes
+   - **Stations:** each new pin or photo joins the nearest station whose
+     radius (25 m at first) reaches where it lands, else starts a new one
+     there. "New station here" makes
      the next one start its own station even within that radius (for places
      closer together than any radius can separate); a second tap cancels it.
    - **Changing an item:** a tap on any item you see selects it. A card names
-     it, with its distance.
+     it, with its distance. A ring lies under it on the ground.
+     - **Your fingers** change it at once, anywhere on the screen beside the
+       card. What an item cannot do has no part on the ring and no hint.
+       - One finger moves it over the ground.
+       - Two fingers do one thing until you lift them: twist to turn it (by
+         half of your twist), pinch to size it, or slide both up or down to
+         set its height.
+       - The ring does the same with one finger: its knob turns, its dots
+         size, and the handle beside it sets the height.
+       - A hint names a gesture until you have used it once. The value that
+         changes stands at the item, and the card fades while you hold it.
+       - Each time you let go is one change, and "Undo" below the card takes
+         it back. A change that cannot be made is said in words, and the item
+         is back where it stood.
      - **"Edit"** opens a sheet over the lower part of the screen with the
        item's texts, its size and how it is shown, as the desktop editor has
        them. The item stays selected and in view while you change it.
@@ -137,10 +151,16 @@ that step.
      - **"More"** has "Move to the ring" - for a photo, a sign or a model as
        well as a pin, which keeps facing the way it faced - and "Delete".
      - "×" on the card, or a tap on nothing, goes back to placing.
+   - **Changing a station:** the line above the buttons names the station you
+     stand in. A tap on it opens the same sheet with the station's name,
+     description and radius; the sheet of an item leads there too, by the
+     station's name at its top. While you move the radius, the ring on the
+     ground shows it. "×" goes back to placing.
    - **"Undo"** takes back the last delete, the last move (the item stands
      again where it stood, as if it had never been moved), the last change made
-     in the sheet, or the last automatic change of a code's saved position
-     together with the pins and stations it moved, and says which ("Undo:
+     with your fingers or in the sheet, or the last automatic change of a
+     code's saved position together with the pins and stations it moved, and
+     says which ("Undo:
      delete "Gate"", "Undo: move the photo", "Undo: the size of "The arch"",
      "Undo: the code's improvement"). It stays until something else changes the
      tour; for a move it also goes when the AR visit ends.
@@ -222,7 +242,12 @@ phone's tracking jumped on the way.
 
 - `splat-package.json`, the manifest: the format's name and version, who
   trained it, the walk's numbers, and per stretch its place along the walk,
-  its verdict and its file.
+  its verdict and its file. Each saved splat lists its version (first or
+  sharper) and the positions it trained on (recorded or corrected); a sharper
+  one whose positions were not noted leaves `positions` out.
+- `run-log.txt` holds the current run's log when saving begins, in UTF-8.
+  It also describes the device, its browser and graphics card, and when the
+  training ran; the save dialog says so. Practice runs have no log.
 - `line`, in the manifest: where the camera went and which way it looked,
   about a point per metre, in unbroken pieces (a tracking jump ends one). A
   splat looks right only from near this line. **It tells where somebody
@@ -293,19 +318,28 @@ looking at and saving a splat all work on a phone and on a computer.
   is small and often not visible. A walk that came out not good enough is trained
   again instead, after a question. With `steps` of 8000 or more nothing sharper is
   offered.
+- **On trial, corrected positions:** `/splat/?positions=exact` (with `trainer=phone`
+  or without) corrects where the photos were taken, and the bend of the lens, before
+  a sharper version trains: the stage "Lining up the photos". The first version never
+  waits for it. It takes seconds to minutes, at most 3 minutes or 3 s per photo, and
+  the page tells no time left that would leave it out. Where the result cannot be
+  used the piece trains on the recorded positions, and the log says why.
 - **What a trial brings back:** "Copy log" at the top of the page copies
   what the run did as text: the settings, the graphics card, the times, the
   speed for each half minute, the sharpness, the saving and why anything
-  stopped. It names no file, photo or place. The log of the last run stays
-  after the page is closed or crashed: open it again and use "Copy the last
-  run's log" before starting a new run, which overwrites it. Use one tab;
-  two share the stored log.
+  stopped. It starts with the local date, time, UTC offset and trainer
+  switches. It names no file, photo or place. The same button includes up
+  to five logs stored when the page opened, newest first. Before a run
+  it copies those alone, so a log can be recovered after a crash.
 - **Without a graphics card:** `/splat/?trainer=practice` runs a
   scripted practice trainer that draws pictures instead. `memory=<n>` lets piece
-  n fail twice, `sharpermemory=<n>` its sharper version, `lost=<n>` once, and
-  `poor=1` makes the walk not good enough.
+  n fail twice, `sharpermemory=<n>` its sharper version, `lost=<n>` once,
+  `poor=1` makes the walk not good enough, and `positions=exact` shows the stage that
+  lines up the photos.
 - The code is in `src/splat-trainer/`; the settings and what each rests on
-  are in `src/splat-trainer/trainer-defaults.ts.md`.
+  are in `src/splat-trainer/trainer-defaults.ts.md`. The rule that cuts a walk
+  into pieces and its values are the framework's (`ar/walk-windows`,
+  `ar/walk-window-settings`), so that other apps get the same pieces.
 
 ## The splat viewer page (`/splat/view/`)
 
@@ -401,6 +435,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
+- `characters/`: the character maker (`characters.html`) and its library on the
+  device. A character is handed on as one PNG that shows all its poses, with
+  its record inside (`characters/character-exchange.ts` says in which forms).
 - `theater-document.ts` and `theater/`: a scene that a person acts out with
   the phone, take by take, and `theater/scene-store.ts`, which keeps the
   scenes and their takes on the device: a scene is a `play.json`, in which
@@ -464,6 +501,16 @@ Every module has a sidecar `.md` next to it. In `src/`:
 - `checks/theater-puppet/`: `theater-puppet.html`
   (`/tour/theater-puppet.html`, linked from nothing), a page to feel how it is
   to lead a small figure through the room like a puppet.
+- `checks/theater-skeleton/`: `theater-skeleton.html`
+  (`/tour/theater-skeleton.html`, linked from nothing), a page on which a
+  person puts the points of a figure's rough skeleton where they belong, while
+  copies of it walk, talk and turn beside it. What it rests on is made to last:
+  `theater/skeleton.ts` has the points and their rules,
+  `theater/skeleton-guess.ts` makes the first one, `theater/kept-skeleton.ts`
+  keeps them, `theater/figure-skin.ts` lays one connected mesh over the picture,
+  `theater/figure-bend.ts` bends it, `theater/figure-poses.ts` is the table of
+  movements, `theater/figure-player.ts` plays them as far as the figure bears
+  it, and `theater/posed-figure.ts` draws it. The theater does not use them yet.
 - `theater/soft-cut.ts` lets a figure go over a cut in its recording unseen;
   `soft-cut.html` (`/tour/soft-cut.html`, linked from nothing) shows it, to be
   judged by eye.

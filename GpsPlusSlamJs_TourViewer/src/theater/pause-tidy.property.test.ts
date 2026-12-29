@@ -26,6 +26,10 @@ import { lanesOf, pauseOf, type LaneSpeech, type Lane } from "./speech-lanes";
 const EXACT_S = 3e-6;
 const RUNS = { numRuns: 400 };
 
+/** Who of two is first; 0 when they begin at once, but for the rounding. */
+const orderOf = (offS: number): number =>
+  Math.abs(offS) < EXACT_S ? 0 : Math.sign(offS);
+
 const lanes = ({ state, blocks }: MadePlay): readonly Lane[] =>
   lanesOf(takesToEdit(state), blocks);
 const speechesOf = (play: MadePlay): LaneSpeech[] =>
@@ -105,7 +109,7 @@ it("changes no overlap and no order, loses no word, and is read back equal", () 
           const b = was[n]!;
           const [first, second] = a.at < b.at ? [a, b] : [b, a];
           const [offS, isS] = [a.at - b.at, is[i]!.at - is[n]!.at];
-          const isInOrder = Math.sign(isS) === Math.sign(offS);
+          const isInOrder = orderOf(isS) === orderOf(offS);
           const isAtOnce = first.at + first.len > second.at;
           const isKept = !isAtOnce || Math.abs(isS - offS) < EXACT_S;
           if (!isInOrder || !isKept) {

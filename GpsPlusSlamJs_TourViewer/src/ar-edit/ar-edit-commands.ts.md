@@ -47,7 +47,7 @@ and the outcome in words.
   - `changed()` - the tour changed: redraw previews and panel;
   - `pictureKept(id)` - `ObjectEditing.pictureKept`: whether the draft can
     read back a record of the item. A rejection counts as no.
-  - `offerUndo(offer)` - optional: an item's edit was just written, and
+  - `offerUndo(offer)` - optional: an edit was just written, and
     the page's Undo (`../creator-undo.ts`) can take it back, named as the
     desktop's Undo names it (`the view of "Gate"`). Its `run` reports
     "Undoing …", then "Undone: …" or that it has no backup copy, and "The
@@ -68,10 +68,14 @@ and the outcome in words.
   first viewpoint from where the item stands then. The settle of the visit
   the item was placed in corrects that viewpoint with the item
   (`../station-points.ts.md`).
-- **Every item's edit offers itself to the one Undo**, which takes back
+- **Every edit offers itself to the one Undo**, which takes back
   the tour's last step only. It outlives the visit: no edit here goes
-  through an alignment. A station's edit offers none; no page edits a
-  station through here yet.
+  through an alignment. An Undo is logged as the edit back: an item as it
+  was, a station's changed fields as they were (null for an absent text). Of a
+  radius it names `foundRadiusM` only: `activateRadiusM` follows from it in
+  every edit, so a replay computes it again. A
+  text of a station's story offers none: that way back names the station's
+  own name, description and radius only.
 - **Every write goes through** `tourDocument.edit` or `.editStation`: one
   undo step.
 - **Refused while a Finish rebuilds the zip** (`refusedByFinish`,
@@ -119,7 +123,8 @@ commands.block("wall", "title", "The tower"); // "written"
   edits refused; the log; two edits
   whose backups end in the other order; an edit undone, or its item gone,
   before its backup ended; the Undo: offered for
-  every item's edit, each put back whole; its words with and without a
+  every edit, each put back whole, a station's logged field by field, none for
+  a story's text; its words with and without a
   backup and after a Finish, its log, refused during a Finish.
 - `ar-inspector-model.property.test.ts` - each button and field the AR
   inspector draws is taken by its command here.

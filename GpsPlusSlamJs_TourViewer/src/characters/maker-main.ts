@@ -13,13 +13,18 @@ import { escapeHtml as esc } from "gps-plus-slam-app-framework/utils/escape-html
 import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
 
-import { exchangeBytes, exchangeFileName } from "./character-exchange.js";
-import { createImportFlow } from "./character-import.js";
+import {
+  exchangeBytes,
+  exchangeFileName,
+  isCharacterFile,
+} from "./character-exchange.js";
+import { createImportFlow, IMPORT_MAX_BYTES } from "./character-import.js";
 import {
   type CharacterLibrary,
   createCharacterLibrary,
 } from "./character-library.js";
 import type { CharacterRecord } from "./character-record.js";
+import { stackRows } from "./character-rows.js";
 import { cropThumb, whenMade } from "./character-thumb.js";
 import { CutFailed, createCutClient } from "./cut-client.js";
 import { BOTTOM_LABELS, bottomToSave } from "./maker-bottom.js";
@@ -365,12 +370,18 @@ async function entryRow(
     () =>
       void busy(fileBtn, "Making the file...", async () => {
         try {
-          const how = await giveFile(lib, e.libraryId);
-          if (how !== "cancelled") {
+          const { how, isRowLost } = await giveFile(lib, e.libraryId);
+          if (how === "cancelled") return;
+          if (isRowLost) {
             toast(
-              `${e.name} saved as a file. Send it as a file, not as a photo, so it keeps its see-through background.`,
+              `Only the upper four poses of ${e.name} are in the file: its lower row is missing on this device.`,
+              true,
             );
+            return;
           }
+          toast(
+            `${e.name} saved as a file. Send it as a file, not as a photo, so it keeps its see-through background.`,
+          );
         } catch (err) {
           toast(`The file could not be made: ${reason(err)}`, true);
         }
@@ -383,12 +394,13 @@ async function entryRow(
 async function giveFile(
   lib: CharacterLibrary,
   id: string,
-): Promise<"shared" | "saved" | "cancelled"> {
+): Promise<{ how: "shared" | "saved" | "cancelled"; isRowLost: boolean }> {
   const { record, frames, bottom } = await lib.files(id);
+  const isRowLost = record.bottomRow !== undefined && !bottom;
+  const picture = bottom ? await stackRows(frames, bottom.picture) : frames;
   const bytes = exchangeBytes(
-    new Uint8Array(await frames.arrayBuffer()),
+    new Uint8Array(await picture.arrayBuffer()),
     record,
-    bottom && new Uint8Array(await bottom.picture.arrayBuffer()),
   );
   const file = new File([bytes as BlobPart], exchangeFileName(record.name), {
     type: "image/png",
@@ -399,10 +411,10 @@ async function giveFile(
   ) {
     try {
       await navigator.share({ files: [file] });
-      return "shared";
+      return { how: "shared", isRowLost };
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError")
-        return "cancelled";
+        return { how: "cancelled", isRowLost };
     }
   }
   const a = document.createElement("a");
@@ -412,7 +424,7 @@ async function giveFile(
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  return "saved";
+  return { how: "saved", isRowLost };
 }
 
 $("#makeBtn").addEventListener("click", () => {
@@ -797,13 +809,27 @@ async function runImport(blob: Blob): Promise<void> {
       makerStore.dispatch(A.cutAborted());
       return;
     }
+    // A character's own file is whole: the image AI cannot help with it.
+    // Read only now, so that a picture that is cut costs no second read.
+    const isFinished =
+      blob.size <= IMPORT_MAX_BYTES &&
+      (await blob.arrayBuffer().then(
+        (bytes) => isCharacterFile(new Uint8Array(bytes)),
+        () => false,
+      ));
     const known = e instanceof CutFailed;
     makerStore.dispatch(
       A.cutFailed(known ? e.message : "Something went wrong"),
     );
     if (!known) console.error(e);
     const card = $("#cutErr");
-    card.innerHTML = `<h3>This picture did not work - and here is what to do</h3><p>${esc((known && EXPLAIN[e.code]) || (known ? e.message : "Something unexpected went wrong while cutting the picture."))}</p><div class="row"><button class="btn primary small" type="button" data-again>Choose another picture</button><button class="btn small" type="button" data-go-prompt>See the prompt again</button></div>`;
+    const words = isFinished
+      ? "This is the file of a finished character. Go to your characters and choose Import character: it then comes with its name and all its poses."
+      : (known && EXPLAIN[e.code]) ||
+        (known
+          ? e.message
+          : "Something unexpected went wrong while cutting the picture.");
+    card.innerHTML = `<h3>This picture did not work - and here is what to do</h3><p>${esc(words)}</p><div class="row"><button class="btn primary small" type="button" data-again>Choose another picture</button><button class="btn small" type="button" data-go-prompt>See the prompt again</button></div>`;
     card.hidden = false;
     $("[data-again]", card).addEventListener("click", () => picFile.click());
     $("[data-go-prompt]", card).addEventListener("click", () => go(1));

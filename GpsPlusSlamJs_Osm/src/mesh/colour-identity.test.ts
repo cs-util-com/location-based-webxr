@@ -5,7 +5,7 @@ import { loadSite } from "../test-utils/load-fixtures.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import { barrierKind } from "./barriers.js";
-import { buildCity, type City, type CityOptions } from "./city.js";
+import { buildCity, type City } from "./city.js";
 import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
 import type { MeshChunk } from "./chunk-meshes.js";
 import { nominalFrameAt } from "./enu.js";
@@ -14,11 +14,17 @@ import { nominalFrameAt } from "./enu.js";
  * WHY THIS TEST MATTERS. It is the guard that every consumer which builds a
  * city WITHOUT a colour scheme (the Globe, the Tour Editor through it, the
  * labs) draws exactly the colours it drew before colour schemes existed. The digests were
- * recorded at webxr main 7f1d01edd, BEFORE any scheme code was written, and
- * committed on their own so the history shows them passing on unchanged code.
+ * recorded at webxr main 7f1d01edd, BEFORE any scheme code was written.
  * A change to a colour table, the palette pick or the colour-space rule moves
  * a digest; that is a visible change to every app and needs a look at the
  * result, never a re-pin to make this green.
+ *
+ * A DIGEST ALSO MOVES WITH THE GEOMETRY, because it holds a colour per vertex.
+ * That is no colour change, and before such a digest is recorded again every
+ * volume's wall and roof colour is compared between the two builds. The buildings
+ * were recorded again so when skillion roofs got their side walls, a lantern dome
+ * of Cologne a wall under it, open roofs their posts, and two outlines in Park
+ * Slope gave way to their parts: of 4 762 volumes none had changed its paint.
  *
  * INVENTED ROOFS ARE OFF HERE, deliberately: an
  * invented roof is new geometry, not a colour change, so it moves the
@@ -36,8 +42,7 @@ import { nominalFrameAt } from "./enu.js";
  * the ruler.
  *
  * The options mirror the Globe's call (`globe-city-worker-core.ts`: roads on)
- * and no `withinM` (everything kept, the widest coverage), under both
- * palettes. The trees digest holds the mapped trees only: the invented ones
+ * and no `withinM` (everything kept, the widest coverage). The trees digest holds the mapped trees only: the invented ones
  * moved to the forest tiles, whose colours `forest-tiles.test.ts` holds.
  */
 
@@ -107,158 +112,72 @@ const SITES = [
   "lucerne-reuss",
 ] as const;
 
-type Palette = NonNullable<CityOptions["palette"]>;
-
 /**
  * Recorded at 7f1d01edd (before colour schemes). The trees digests were
  * recorded again when the invented trees left the city build: they now hold
  * the mapped trees only, which that move did not touch. Never re-pin to go
  * green.
  */
-const GOLDEN: Record<(typeof SITES)[number], Record<Palette, Digests>> = {
+const GOLDEN: Record<(typeof SITES)[number], Digests> = {
   "heidelberg-altstadt": {
-    seeded: {
-      buildings: "f1e8af72a308c899",
-      roads: "0104b1c0ab0e4b3d",
-      trees: "93f3ae6fa1531927",
-    },
-    class: {
-      buildings: "5e9bcf6e4edb46a0",
-      roads: "0104b1c0ab0e4b3d",
-      trees: "93f3ae6fa1531927",
-    },
+    buildings: "60af31276086313a",
+    roads: "0104b1c0ab0e4b3d",
+    trees: "93f3ae6fa1531927",
   },
   "lucerne-meggen": {
-    seeded: {
-      buildings: "a286747d2a1d164e",
-      roads: "07201ae995744723",
-      trees: "3473b1fde39e367f",
-    },
-    class: {
-      buildings: "278d36f3e79e20cd",
-      roads: "07201ae995744723",
-      trees: "3473b1fde39e367f",
-    },
+    buildings: "93000f1e7ead7021",
+    roads: "07201ae995744723",
+    trees: "3473b1fde39e367f",
   },
   "nyc-park-slope": {
-    seeded: {
-      buildings: "cb6c2500764020dc",
-      roads: "e3b9e04d329b6566",
-      trees: "e3b0c44298fc1c14",
-    },
-    class: {
-      buildings: "c624121bf9488397",
-      roads: "e3b9e04d329b6566",
-      trees: "e3b0c44298fc1c14",
-    },
+    buildings: "d271c1e98686a973",
+    roads: "e3b9e04d329b6566",
+    trees: "e3b0c44298fc1c14",
   },
   "berlin-alexanderplatz": {
-    seeded: {
-      buildings: "dd4e1826b50a4c55",
-      roads: "9ce97c12ae476ff5",
-      trees: "ededf35a632e4b5c",
-    },
-    class: {
-      buildings: "fc11aa360aaa6d3c",
-      roads: "9ce97c12ae476ff5",
-      trees: "ededf35a632e4b5c",
-    },
+    buildings: "d8435e59b35804d8",
+    roads: "9ce97c12ae476ff5",
+    trees: "ededf35a632e4b5c",
   },
   "woodland-hinterzarten": {
-    seeded: {
-      buildings: "cdb49d71cf51f5f7",
-      roads: "ab572d65ed7dcafe",
-      trees: "e2f0094d5501901a",
-    },
-    class: {
-      buildings: "309aeab739d0e06a",
-      roads: "ab572d65ed7dcafe",
-      trees: "e2f0094d5501901a",
-    },
+    buildings: "03f631b34a3ae172",
+    roads: "ab572d65ed7dcafe",
+    trees: "e2f0094d5501901a",
   },
   "cologne-cathedral": {
-    seeded: {
-      buildings: "e88a4fea99b66a9c",
-      roads: "1fb92154bcdf76dc",
-      trees: "b690534dd59bc999",
-    },
-    class: {
-      buildings: "0c9f2a43dbb86d53",
-      roads: "1fb92154bcdf76dc",
-      trees: "b690534dd59bc999",
-    },
+    buildings: "d26ab930cb921a35",
+    roads: "1fb92154bcdf76dc",
+    trees: "b690534dd59bc999",
   },
   "london-tower-bridge": {
-    seeded: {
-      buildings: "6ffa5f25b5f3d154",
-      roads: "98e84426e03d6b3d",
-      trees: "7c6b9039dc8b7bc1",
-    },
-    class: {
-      buildings: "e5b2c381a8ba4ad6",
-      roads: "98e84426e03d6b3d",
-      trees: "7c6b9039dc8b7bc1",
-    },
+    buildings: "ae683da5aac6336f",
+    roads: "98e84426e03d6b3d",
+    trees: "7c6b9039dc8b7bc1",
   },
   "london-westminster": {
-    seeded: {
-      buildings: "3c91cb80353e6c43",
-      roads: "0efbf9ac737efb98",
-      trees: "0334f1a32fa058ec",
-    },
-    class: {
-      buildings: "37790ad8cb5394f8",
-      roads: "0efbf9ac737efb98",
-      trees: "0334f1a32fa058ec",
-    },
+    buildings: "d193b2c3e900b26f",
+    roads: "0efbf9ac737efb98",
+    trees: "0334f1a32fa058ec",
   },
   "manhattan-midtown": {
-    seeded: {
-      buildings: "e55f8c727b52e298",
-      roads: "b754933116bc7a3e",
-      trees: "14b22c85be5c994f",
-    },
-    class: {
-      buildings: "3ad69f18f13f0ff5",
-      roads: "b754933116bc7a3e",
-      trees: "14b22c85be5c994f",
-    },
+    buildings: "cd1dae7bb990a6d7",
+    roads: "b754933116bc7a3e",
+    trees: "14b22c85be5c994f",
   },
   "sylt-westerland": {
-    seeded: {
-      buildings: "8d1eab536e9d4d59",
-      roads: "58bb1ced6e5c77bc",
-      trees: "e3b0c44298fc1c14",
-    },
-    class: {
-      buildings: "124ca71ea75ea51d",
-      roads: "58bb1ced6e5c77bc",
-      trees: "e3b0c44298fc1c14",
-    },
+    buildings: "8d1eab536e9d4d59",
+    roads: "58bb1ced6e5c77bc",
+    trees: "e3b0c44298fc1c14",
   },
   "tokyo-shinjuku": {
-    seeded: {
-      buildings: "8423a079567a2724",
-      roads: "232fd87618d9d169",
-      trees: "85d600403415f088",
-    },
-    class: {
-      buildings: "16709dfa82b9cbe7",
-      roads: "232fd87618d9d169",
-      trees: "85d600403415f088",
-    },
+    buildings: "6658f3297ae696bb",
+    roads: "232fd87618d9d169",
+    trees: "85d600403415f088",
   },
   "lucerne-reuss": {
-    seeded: {
-      buildings: "9b6ec42adbdbfff1",
-      roads: "e44fdae2352e6eaf",
-      trees: "5f474d2260d18a2f",
-    },
-    class: {
-      buildings: "450dffee795926a6",
-      roads: "e44fdae2352e6eaf",
-      trees: "5f474d2260d18a2f",
-    },
+    buildings: "aca2c55c9695246f",
+    roads: "e44fdae2352e6eaf",
+    trees: "5f474d2260d18a2f",
   },
 };
 
@@ -267,32 +186,28 @@ describe("city colours without a scheme are byte-identical to before schemes", (
     const site = loadSite(id);
     const features = asRecorded(parseOverpassJson(site.payload).features);
     const ground = { frame: nominalFrameAt(site.centre) };
-    for (const palette of ["seeded", "class"] as const) {
-      it(`${id}, ${palette} palette`, () => {
-        const city = buildCity(features, ground, {
-          window: site.bbox,
-          // The goldens hold the plain roads only: no zebras, pedestrian areas
-          // or tracks.
-          roads: { markings: false, tracks: false },
-          inventedRoofs: false,
-          palette,
-        });
-        expect(digestsOf(city)).toEqual(GOLDEN[id][palette]);
+    it(`${id}`, () => {
+      const city = buildCity(features, ground, {
+        window: site.bbox,
+        // The goldens hold the plain roads only: no zebras, pedestrian areas
+        // or tracks.
+        roads: { markings: false, tracks: false },
+        inventedRoofs: false,
       });
-      // The default passed explicitly is the same as no scheme at all.
-      it(`${id}, ${palette} palette, the default scheme passed explicitly`, () => {
-        const city = buildCity(features, ground, {
-          window: site.bbox,
-          // The goldens hold the plain roads only: no zebras, pedestrian areas
-          // or tracks.
-          roads: { markings: false, tracks: false },
-          inventedRoofs: false,
-          palette,
-          colours: DEFAULT_CITY_COLOUR_SCHEME,
-        });
-        expect(digestsOf(city)).toEqual(GOLDEN[id][palette]);
+      expect(digestsOf(city)).toEqual(GOLDEN[id]);
+    });
+    // The default passed explicitly is the same as no scheme at all.
+    it(`${id}, the default scheme passed explicitly`, () => {
+      const city = buildCity(features, ground, {
+        window: site.bbox,
+        // The goldens hold the plain roads only: no zebras, pedestrian areas
+        // or tracks.
+        roads: { markings: false, tracks: false },
+        inventedRoofs: false,
+        colours: DEFAULT_CITY_COLOUR_SCHEME,
       });
-    }
+      expect(digestsOf(city)).toEqual(GOLDEN[id]);
+    });
   }
 
   // WHY: the forest tones colour only the forest renderer's tiles; a city
@@ -308,7 +223,6 @@ describe("city colours without a scheme are byte-identical to before schemes", (
         window: site.bbox,
         roads: { markings: false, tracks: false },
         inventedRoofs: false,
-        palette: "seeded",
         colours: {
           ...DEFAULT_CITY_COLOUR_SCHEME,
           forestBroadleafTones: [0xff0000],
@@ -316,6 +230,6 @@ describe("city colours without a scheme are byte-identical to before schemes", (
         },
       },
     );
-    expect(digestsOf(city)).toEqual(GOLDEN[id].seeded);
+    expect(digestsOf(city)).toEqual(GOLDEN[id]);
   });
 });

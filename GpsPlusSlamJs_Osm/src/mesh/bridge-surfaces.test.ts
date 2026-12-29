@@ -272,7 +272,7 @@ describe("the ways side by side on a bridge", () => {
     expect(heightsOver(drawn([road, path], by(0.4)), 1, 3)).not.toEqual([]);
   });
 
-  it("leave a street free that they would lie on, and cover one below", () => {
+  it("stay closed over a street, lifted where they would lie on it", () => {
     const street = way({ highway: "residential" }, [
       [30, -80],
       [30, 80],
@@ -282,7 +282,9 @@ describe("the ways side by side on a bridge", () => {
     const low = (p: LatLng): number => (river(p) > 0 ? 1 : 0);
     const over = (ground: typeof river) =>
       Math.max(...heightsOver(drawn([...pair, street], ground), 30, 3));
-    expect(over(low)).toBeLessThan(0.1);
+    // WHY: a low bridge was cut open over its street, and trains crossed the
+    // hole. Now it keeps 4.5 m, its surface a hand's breadth under the ways.
+    expect(over(low)).toBeCloseTo(4.4, 1);
     expect(over(river)).toBeCloseTo(9.9, 1);
     expect(heightsOver(drawn(pair, low), 50, 3)[0]).toBeCloseTo(0.9, 1);
   });
@@ -304,7 +306,7 @@ describe("the ways side by side on a bridge", () => {
     }
   });
 
-  it("leave a railway free that they would lie on", () => {
+  it("keep clear of a railway that they would lie on", () => {
     // WHY: rails came up through the surface of a bridge hardly over them.
     const low = (p: LatLng): number => (river(p) > 0 ? 1 : 0);
     const pair = [across(ROAD, 0), across(ROAD, 9)];
@@ -317,8 +319,9 @@ describe("the ways side by side on a bridge", () => {
     expect(surfaceAt(30, [])).toBeCloseTo(0.9, 1);
     for (const railway of ["rail", "tram"]) {
       const track = way({ railway }, line);
-      expect(surfaceAt(30, [track])).toBeLessThan(0.1);
-      expect(surfaceAt(60, [track])).toBeCloseTo(0.9, 1);
+      expect(surfaceAt(30, [track])).toBeCloseTo(4.4, 1);
+      // Straight on to the end, which has no way behind it to come down on.
+      expect(surfaceAt(60, [track])).toBeCloseTo(4.4, 1);
       // With room to pass it stays closed.
       expect(surfaceAt(30, [track], river)).toBeCloseTo(9.9, 1);
     }
@@ -477,7 +480,9 @@ describe("the ways side by side on a bridge", () => {
 
   it("change nothing of a bridge with one way, nor on flat ground", () => {
     const one = [across(ROAD, 0)];
-    expect(triangles(drawn(one))).toBe(triangles(waysOnly(one)));
+    // TOO LOW FOR PILLARS, which a high bridge gets whatever its surface is.
+    const shallow = (p: LatLng): number => (river(p) > 0 ? 3 : 0);
+    expect(triangles(drawn(one, shallow))).toBe(triangles(waysOnly(one)));
     const pair = [across(ROAD, 0), across(ROAD, 9)];
     const flat = buildCity(pair, { frame }, { window, roads: true }).roads;
     expect(triangles(flat.map(({ mesh }) => mesh))).toBe(

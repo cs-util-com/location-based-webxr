@@ -29,7 +29,7 @@ import {
   DEFAULT_CITY_WALL_HEIGHT_M,
 } from "./barriers.js";
 import { enuFrameAt } from "./enu.js";
-import type { LatLng, OsmWay } from "../model/osm-feature.js";
+import type { LatLng, OsmFeature, OsmWay } from "../model/osm-feature.js";
 
 const HOME = { lat: 50.9413, lng: 6.9583 };
 const FRAME = enuFrameAt(HOME);
@@ -186,6 +186,48 @@ describe("buildBarriers", () => {
       expect(topOf({}, (p) => (northM(p) > 1 ? NaN : 20))).toBeCloseTo(21, 4);
     });
 
+    it("stays low where a tunnel opens in it, and only there", () => {
+      // WHY: at a station eight tracks run into the wall of the hill. Grown to
+      // the ground behind it, the wall closed their tunnels.
+      const at = (x: number, y: number) => FRAME.toLatLng({ x, y });
+      const line = (id: number, tags: Record<string, string>, y: number[]) => ({
+        type: "way" as const,
+        id,
+        tags,
+        geometry: y.map((north) => at(20, north)),
+      });
+      const long: OsmFeature = {
+        type: "way",
+        id: 1,
+        tags: { barrier: "retaining_wall" },
+        geometry: [at(0, 0), at(60, 0)],
+      };
+      const groundHeightM = (p: LatLng) => 20 + 0.5 * northM(p);
+      const topAt = (features: OsmFeature[], x: number) => {
+        const [volume] = buildBarriers(features, {
+          frame: FRAME,
+          groundHeightM,
+        });
+        const { positions, indices } = volume!.mesh;
+        let top = -Infinity;
+        for (let i = 0; i < indices.length; i += 3) {
+          const three = [0, 1, 2].map((k) => 3 * indices[i + k]!);
+          const xs = three.map((v) => positions[v]!);
+          if (Math.min(...xs) > x || Math.max(...xs) < x) continue;
+          top = Math.max(top, ...three.map((v) => positions[v + 1]!));
+        }
+        return top;
+      };
+      const grown = 20 + 0.5 * RETAINED_REACH_M;
+      const track = line(2, { railway: "rail", tunnel: "yes" }, [1, 80]);
+      expect(topAt([long, track], 20)).toBeCloseTo(21, 2);
+      expect(topAt([long, track], 40)).toBeCloseTo(grown, 2);
+      expect(topAt([long, track], 5)).toBeCloseTo(grown, 2);
+      // A tunnel that passes far under the wall has no mouth in it.
+      const deep = line(3, { railway: "rail", tunnel: "yes" }, [-40, 80]);
+      expect(topAt([long, deep], 20)).toBeCloseTo(grown, 2);
+    });
+
     it("keeps a tagged height", () => {
       expect(topOf({ height: "3" }, (p) => 0.5 * northM(p))).toBeCloseTo(3, 3);
     });
@@ -203,8 +245,7 @@ describe("buildBarriers", () => {
 
   it("carries the feature key, so a consumer can colour it by its tags", () => {
     // The demo looks the tags up by this key to colour the chunk (barriers
-    // are drawn with the buildings, so they go through `buildingColour` like
-    // everything else).
+    // are drawn with the buildings).
     const volumes = buildBarriers([wall()], { frame: FRAME });
 
     expect(volumes[0]!.feature).toBe("way/1");

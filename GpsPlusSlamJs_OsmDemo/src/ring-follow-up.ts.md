@@ -41,8 +41,9 @@ which forest tiles still wait on a cell inside the seven.
 - **A ring cell never interrupts a refresh.** Cells that arrive during one
   cost one question when it ends, however many they are, and none when a later
   pass of that run knew them.
-- **A notice without new data asks for nothing.** A failed cell moves only the
-  ring's status. The status carries the `version` of the held data; compared
+- **A notice without new data asks for nothing,** unless the ring settles with it: the
+  details near the camera are built once no cell is on its way, so the last cell that
+  is given up asks once. Any other failed cell moves only the ring's status. The status carries the `version` of the held data; compared
   with the version of the last reply it says whether there is anything to ask
   for. The ring still settles on the pane, which releases a waiting orbit.
 - **Before the first pass nothing counts as drawn**, so a notice then waits

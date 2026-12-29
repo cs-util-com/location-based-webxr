@@ -15,7 +15,12 @@ import { creatorSelectionActions } from "../creator-selection-slice.js";
 import type { UndoOffer } from "../creator-undo.js";
 import { DRAFT_DECIDE_BEFORE_EDIT } from "../draft-edit-gate.js";
 import { NOT_SAVED } from "../editor/editor-shell/inspector-fields.js";
-import { inspectorTour } from "../test-support/inspector-tour.js";
+import { FINISH_RUNS_WAIT } from "../finish-status.js";
+import {
+  inspectorTour,
+  STORY_STATION,
+} from "../test-support/inspector-tour.js";
+import { stationIdOf } from "../test-support/tour-of.js";
 import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
 import {
   createTourViewerSession,
@@ -282,6 +287,180 @@ describe("every control of the AR sheet is answered", () => {
       "true",
     );
   });
+});
+
+describe("the AR sheet about a station", () => {
+  const GATE = `station:${STORY_STATION}`;
+  const frame = (page: Page) =>
+    page.ctx.tourDocument.state().stations.find((s) => s.id === STORY_STATION);
+  const slide = (page: Page, to: number, kind: "input" | "change") => {
+    const slider = page.el.querySelector<HTMLInputElement>(
+      'input[type="range"]',
+    ) as HTMLInputElement;
+    slider.value = String(to);
+    slider.dispatchEvent(new Event(kind, { bubbles: true }));
+  };
+  const enter = (page: Page, name: string, text: string) => {
+    type(page.field(name), text);
+    page.field(name).blur();
+  };
+
+  it("shows its name, description and radius, and nothing else", () => {
+    // Why this test matters: a station's items are listed nowhere in AR, and
+    // a Delete here would take everything in it along.
+    const page = setUp();
+    page.open(GATE);
+    expect(page.el.hidden).toBe(false);
+    expect(page.el.getAttribute("aria-label")).toBe("Edit the station");
+    const names = (key: string) =>
+      [...page.el.querySelectorAll<HTMLElement>(`[data-${key}]`)].map(
+        (e) => e.dataset[key] ?? "",
+      );
+    expect(names("field").sort()).toEqual(["description", "radius", "title"]);
+    expect(
+      names("act").filter((act) => !/^(close|nav:.*|radius-slider)$/.test(act)),
+    ).toEqual([]);
+    expect(page.el.textContent).not.toMatch(/The book|The bell|Hello/);
+    page.select("free-model");
+    expect(page.el.getAttribute("aria-label")).toBe("Edit the selected item");
+  });
+
+  it("is reached from its item by the crumb, and lets it go with its X", () => {
+    // Why this test matters: standing at an item is the usual way to its
+    // station. X must not lead to a card: a station has none.
+    const page = setUp();
+    page.open("free-model");
+    const id = `station:${stationIdOf("free-model")}`;
+    const up = page.button(`nav:${id}`);
+    expect(up).not.toBeNull();
+    up?.click();
+    expect(page.state()).toMatchObject({ selected: id, sheet: "open" });
+    expect(page.field("radius")).not.toBeNull();
+    page.button("close")?.click();
+    expect(page.state()).toMatchObject({ selected: null, sheet: "closed" });
+    expect(page.el.hidden).toBe(true);
+  });
+
+  it("writes each field, logs it and offers to take it back", () => {
+    // Why this test matters: a station has no card, so this sheet is its only
+    // editor in AR. A field that did not write, or an edit missing from the
+    // log or the Undo, would show in no other place.
+    const page = setUp();
+    page.open(GATE);
+    enter(page, "title", "The harbour");
+    enter(page, "description", "By the water.");
+    enter(page, "radius", "40");
+    expect(frame(page)).toMatchObject({
+      title: "The harbour",
+      description: "By the water.",
+      foundRadiusM: 40,
+    });
+    expect(page.log.mock.calls.map(([action]) => action.type)).toEqual(
+      Array(3).fill("tourAuthoring/stationEdited"),
+    );
+    expect(page.offers).toHaveLength(3);
+    void page.offers.at(-1)?.run(false);
+    expect(frame(page)?.foundRadiusM).toBe(25);
+    expect(page.field("radius").value).toBe("25.0");
+  });
+
+  it("tries a radius while the slider moves, and writes it once at its end", () => {
+    // Why this test matters: the ring on the ground reads the tried radius.
+    // One that stayed after the end, whatever the end was, would show a
+    // border the tour does not have.
+    const page = setUp();
+    page.open(GATE);
+    slide(page, 40, "input");
+    expect(page.state().triedRadiusM).toBe(40);
+    expect(frame(page)?.foundRadiusM).toBe(25);
+    slide(page, 60, "input");
+    slide(page, 60, "change");
+    expect(frame(page)?.foundRadiusM).toBe(60);
+    expect(page.offers).toHaveLength(1);
+    expect(page.state().triedRadiusM).toBeNull();
+
+    slide(page, 80, "input");
+    document.dispatchEvent(new Event("pointercancel"));
+    expect(page.state().triedRadiusM).toBeNull();
+    slide(page, 80, "input");
+    page.close();
+    expect(page.state().triedRadiusM).toBeNull();
+    expect(frame(page)?.foundRadiusM).toBe(60);
+  });
+
+  const HOLDS: Readonly<Record<string, (page: Page) => string>> = {
+    "the question about earlier work is open": (page) => {
+      page.store.dispatch(tourDraftActions.readStarted());
+      const { generation } = selectTourDraft(page.store.getState());
+      page.store.dispatch(
+        tourDraftActions.found({ generation, text: "Saved" }),
+      );
+      page.store.draftGate.hold(() => undefined);
+      return DRAFT_DECIDE_BEFORE_EDIT;
+    },
+    "a Finish runs": (page) => {
+      page.ctx.tourDocument.finishClaimed();
+      return FINISH_RUNS_WAIT;
+    },
+  };
+  it.each(Object.keys(HOLDS))(
+    "refuses its edits in words while %s, and keeps the text",
+    (when) => {
+      // Why this test matters: neither lets an edit through, and what the
+      // creator typed must not be the price of that.
+      const page = setUp();
+      page.open(GATE);
+      const why = HOLDS[when]!(page);
+      enter(page, "title", "The harbour");
+      expect(page.say.mock.lastCall?.[0]).toBe(why);
+      expect(page.field("title").value).toBe("The harbour");
+      expect(page.marks()).toEqual([NOT_SAVED]);
+      page.say.mockClear();
+      slide(page, 60, "input");
+      slide(page, 60, "change");
+      expect(page.say.mock.lastCall?.[0]).toBe(why);
+      expect(page.state().triedRadiusM).toBeNull();
+      expect(frame(page)).toMatchObject({
+        title: "The town gate",
+        foundRadiusM: 25,
+      });
+    },
+  );
+
+  it("keeps a refused name with its reason, also after it was closed", () => {
+    // Why this test matters: a name a little too long is to be shortened,
+    // not typed again.
+    const page = setUp();
+    page.open(GATE);
+    enter(page, "title", TOO_LONG);
+    expect(page.say).toHaveBeenCalledTimes(1);
+    page.close();
+    expect(page.sheet.holdsText()).toBe(true);
+    page.open(GATE);
+    expect(page.field("title").value).toBe(TOO_LONG);
+    expect(page.marks()).toEqual([NOT_SAVED]);
+  });
+
+  it.each([
+    ["title", "The harbour"],
+    ["description", "By the water."],
+  ])(
+    "keeps no refused %s once an Undo gave the station another one",
+    (name, text) => {
+      // Why this test matters: the next draw gives such a text up. Counted
+      // still, it would stop a Done over a text that stands in no field.
+      const page = setUp();
+      page.open(GATE);
+      enter(page, name, text);
+      enter(page, name, TOO_LONG);
+      page.close();
+      expect(page.sheet.holdsText()).toBe(true);
+      void page.offers.at(-1)?.run(false);
+      expect(page.sheet.holdsText()).toBe(false);
+      page.open(GATE);
+      expect(page.field(name).value).not.toBe(TOO_LONG);
+    },
+  );
 });
 
 describe("what the AR sheet says of an edit", () => {
