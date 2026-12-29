@@ -69,6 +69,8 @@ geometry gives no polygon is skipped.
   - Measured on 22 city cells: at Porto 8 posts move, from 16 to 42 m down to 0 to 20 m,
     the height of the bank there. In no other city does one, though 156 more ends
     in 13 of them lie under a higher bridge.
+  - In Luxembourg, measured apart from those, 6 to 8 posts move, from 256 to 272 m down to
+    244 to 251 m: a ridge that followed the railway viaducts across the valley.
   - Swept: 6 to 36 m to the higher bridge give the same posts. Peaks of up to two posts
     leave half of the cone, up to six posts change nothing more.
   - The water's own height instead would be wrong: an end in Hamburg then lies 6 m
