@@ -39,11 +39,17 @@ it only in `cloudMode: 'slab'`.
 - `cloudSlabUniformShare(y)`: how far a camera at height y has turned the
   spacing from quadratic (0: at or below the top) to uniform (1: from
   `uniformBlendM` above it), a smoothstep between.
-- `cloudSlabNodes(n, L, jitter = 0.5, share = 0)`: the march's n + 2 nodes
-  over [0, L]: the entry, one node `jitter` of the way through each step (in
-  the spacing u² mixed toward u by `share`), the exit. Throws `RangeError`
-  for a step count outside `CLOUD_SLAB_STEPS`, a bad length, or a jitter or
-  share outside [0, 1].
+- `cloudSlabStepCount(steps, L, horizontal)`: the steps a ray of horizontal
+  part `horizontal` takes over L metres: `steps`, and for a flat ray one per
+  `flatStepM` (300 m) of ground, at most `flatStepsFactor` (2) times as many. A
+  real number, so nothing jumps where it grows.
+- `cloudSlabNodes(n, L, jitter = nodeShift, share = 0, count = n)`: the march's
+  nodes over [0, L]: the entry, one node `jitter` of the way through each of the
+  `count` steps (in the spacing u² mixed toward u by `share`), the exit; n + 2
+  at `count` n. The shader draws the default, `CLOUD_SLAB.nodeShift` 0.3;
+  another `jitter` measures how much a result depends on the placement. Throws
+  `RangeError` for a step count outside `CLOUD_SLAB_STEPS`, a `count` outside n
+  to 2n, a bad length, or a jitter or share outside [0, 1].
 - `cloudSlabOccupied(da, db)`: the fractions [fa, fb] of a segment under a
   column top that is linear between its ends (the secant step), or null.
 - `cloudSlabStepOpticalDepth(y, dirY, t0, t1, T)`: the step's optical
@@ -77,7 +83,8 @@ it only in `cloudMode: 'slab'`.
   E·phase·τe^(-τ) of the marched depth, weighted by alpha over the opacity
   and faded out before the early exit), returning the
   weighted `alpha`, the unweighted `opacity`, the premultiplied `colour`
-  (with `light`) and `stepsTaken` (segments marched, at most n + 1).
+  (with `light`) and `stepsTaken` (segments marched, at most
+  the step count + 1).
 - `CLOUD_SLAB_FRAGMENT_GLSL`: the march (the vertex shader is
   module-private and only covers the pixels).
 - `createCloudSlab(uniforms, steps = 16)`: the mesh, reading the given
@@ -167,13 +174,18 @@ it only in `cloudMode: 'slab'`.
   inside). Whoever changes the march or the slab shader runs all 31:
   `CLOUD_SLAB_FULL_GRID=1 pnpm run test:unit
 src/visualization/atmosphere/cloud-slab.test.ts` in the framework.
-- **A static per-pixel jitter** (interleaved gradient noise) moves the
-  INTERIOR nodes inside their steps; the entry and the exit never move, so
-  the segments always tile the interval and a uniform column's opacity is
-  exact at any jitter. (This supersedes "the jitter moves the sample, not
-  the bounds": the nodes are now the bounds.) A fixed placement drew the far
-  deck as terraced bands at level rays; jittered nodes also measured less
-  bias than nodes at the step bounds at every view.
+- **The nodes sit alike in every pixel**, at 0.3 of their steps
+  (`nodeShift`); the entry and the exit never move, so the segments always tile
+  the interval and a uniform column's opacity is exact at any placement.
+  - **Why not a shift per pixel** (interleaved gradient noise): near the horizon
+    a step spans kilometres of ground, so neighbouring rays hit or missed a
+    cloud's edge, a comb against a bright sky.
+  - **Why more steps on flat rays:** with 8 alone, far edges seen from inside
+    the layer come out as flat tongues. The count grows smoothly: a node that
+    joins comes in at the exit, or a line would cross the clouds.
+  - **Why 0.3:** of 0.3, 0.4, 0.5, 0.6 and 0.7 the nearest to the 1024-step
+    reference at 8 steps, summed over ten views at two suns; 0.5 fails the
+    level view from 1.9 km at 16 steps.
 - **Spacing:** quadratic below and inside (crowding at the base or the camera),
   uniform above the top (every ray crosses the whole slab), a smoothstep over
   `uniformBlendM` between, so the camera crossing the top does not jump.
@@ -183,6 +195,8 @@ src/visualization/atmosphere/cloud-slab.test.ts` in the framework.
   `lightSeriesX` (float32 within 1e-5 of float64 there).
 - **Cost:** N steps make N + 2 noise reads (twice that in texture reads)
   per pixel: 10 (20) at the default 8, 18 (36) at 16;
+  a flat ray up to 18 (36) at the default (from the street the lowest 10°
+  of the sky);
   two more than the point-sampled march, plus one exp and one division per
   segment, plus the hoisted light
   (3 sky-view and 3 transmittance reads: `atmCloudLit` twice and
@@ -276,13 +290,16 @@ m.opacity; // the column's opacity straight up
   the column's own depth; far weaker away from the sun; nothing through a
   cloud that exits early) and its GLSL after the loop (mutant checked: the
   fade removed fails the early-exit case).
+- `cloud-slab.test.ts` also: flat rays, on numbers: neighbouring pixels at the
+  shader's own shift (read from its text) differ no more than those of 32
+  steps, and the added steps bring the edges nearer to the fine march.
 - `cloud-slab.property.test.ts`: every point the interval allows lies in
   the slab and in the far fade, for any camera and direction; the nodes
   tile any interval for any jitter and share.
 - `cloud-slab.test.ts` also covers the shader's text (the shared chunks,
   every constant, explicit-level reads and no LUT reads inside the loop,
   the ray from `gl_FragCoord`, the node loop, the secant step and the
-  in-segment light pinned, the jitter on the interior nodes only), the
+  in-segment light pinned, the placement of the interior nodes and the step count), the
   prism's outward faces, the material, the camera hook's uniforms and
   order, and the step-count setter; `sky-atmosphere.test.ts` the mode
   wiring; `atmosphere-glsl.test.ts` `atmCloudNoiseLod`; the look-dev

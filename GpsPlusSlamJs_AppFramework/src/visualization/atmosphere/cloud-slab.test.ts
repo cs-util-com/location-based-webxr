@@ -26,6 +26,7 @@ import {
   cloudSlabOccupied,
   cloudSlabRenderOrder,
   cloudSlabSourceRadiance,
+  cloudSlabStepCount,
   cloudSlabStepOpticalDepth,
   cloudSlabSunOpticalDepth,
   cloudSlabSunTransmittance,
@@ -269,7 +270,7 @@ describe('cloudSlabNodes', () => {
   it('crowds quadratically at the entry and tiles the interval exactly', () => {
     for (const n of CLOUD_SLAB_STEPS) {
       const L = 21_000;
-      const nodes = cloudSlabNodes(n, L);
+      const nodes = cloudSlabNodes(n, L, 0.5);
       expect(nodes).toHaveLength(n + 2);
       expect(nodes[0]).toBe(0);
       expect(nodes[n + 1]).toBe(L);
@@ -818,11 +819,11 @@ describe('CLOUD_SLAB_FRAGMENT_GLSL', () => {
   // nodes, secant step, exact height integral and in-segment light are pinned
   // here. A point-sampled reach, the reach's ends swapped, nodes that do not
   // tile the interval or a lost small-x guard would pass every other test.
-  it('marches jittered nodes, the secant step, the exact integral and the in-segment light', () => {
+  it('marches the nodes, the secant step, the exact integral and the in-segment light', () => {
     const body = loop();
     for (const line of [
-      'for (int i = 0; i <= ATM_SLAB_STEPS; i++) {',
-      'float u = i == ATM_SLAB_STEPS ? 1.0 : (float(i) + jitter) / float(ATM_SLAB_STEPS);',
+      `for (int i = 0; i <= ${S.flatStepsFactor} * ATM_SLAB_STEPS; i++) {`,
+      `float u = min((float(i) + ${glslFloat(S.nodeShift)}) / count, 1.0);`,
       'float tb = tIn + mix(u * u, u, share) * lengthM;',
       'float fa = da >= 0.0 ? 0.0 : da / (da - db);',
       'float fb = db >= 0.0 ? 1.0 : da / (da - db);',
@@ -974,15 +975,11 @@ describe('createCloudSlab', () => {
   });
 });
 
-describe('the node jitter', () => {
-  // WHY (found on the look-dev page): a fixed placement drew the far deck as
-  // terraced bands at level rays. The shader moves the INTERIOR nodes per
-  // pixel; the entry and the exit never move, so the segments always tile the
-  // interval and the exact integral keeps a uniform column's opacity
-  // independent of the jitter. This SUPERSEDES "the step bounds do not move":
-  // the nodes are now the bounds, and jittered nodes measured less bias than
-  // fixed ones at every view.
-  it('moves each interior node inside its step and never the entry or the exit', () => {
+describe('the node placement', () => {
+  // WHY: the segments must tile the interval for ANY placement of the interior
+  // nodes, so the exact integral keeps a uniform column's opacity independent
+  // of it; the entry and the exit never move.
+  it('keeps each interior node inside its step and never moves the entry or the exit', () => {
     const L = 21_000;
     for (const share of [0, 0.5, 1]) {
       const first = cloudSlabNodes(16, L, 0, share);
@@ -1016,14 +1013,43 @@ describe('the node jitter', () => {
     }
   });
 
-  it('is computed per pixel in the shader and moves only the interior nodes', () => {
-    expect(CLOUD_SLAB_FRAGMENT_GLSL).toMatch(
-      /float jitter = fract\(.*gl_FragCoord/
+  // WHY: more steps are paid only by flat rays, never more than twice as many,
+  // and the count is a real number: a jump of it would draw a line across the
+  // clouds at the height where it happens.
+  it('adds steps to flat rays only, at most twice as many, without a jump', () => {
+    const { flatStepM, flatStepsFactor } = CLOUD_SLAB;
+    expect(cloudSlabStepCount(8, 400, 0)).toBe(8);
+    expect(cloudSlabStepCount(8, 8 * flatStepM, 1)).toBe(8);
+    expect(cloudSlabStepCount(8, 12 * flatStepM, 1)).toBeCloseTo(12, 9);
+    expect(cloudSlabStepCount(8, 21_000, 1)).toBe(8 * flatStepsFactor);
+    // A node that joins comes in at the exit, so every node moves smoothly.
+    const L = 1000;
+    for (const share of [0, 1]) {
+      for (const joins of [8, 9, 15].map((n) => n + S.nodeShift)) {
+        const before = cloudSlabNodes(8, L, S.nodeShift, share, joins - 1e-6);
+        const after = cloudSlabNodes(8, L, S.nodeShift, share, joins + 1e-6);
+        expect(after).toHaveLength(before.length + 1);
+        before.forEach((t, k) => expect(after[k]).toBeCloseTo(t, 2));
+        expect(after.at(-2)).toBeCloseTo(L, 2);
+      }
+    }
+    expect(() => cloudSlabNodes(8, L, 0.5, 0, 7)).toThrow(RangeError);
+    expect(() => cloudSlabNodes(8, L, 0.5, 0, 17)).toThrow(RangeError);
+  });
+
+  it('is the same for every pixel in the shader, with the same step count', () => {
+    const glsl = CLOUD_SLAB_FRAGMENT_GLSL;
+    expect(glsl).toContain(
+      `float count = clamp(lengthM * horizontal / ATM_SLAB_FLAT_STEP, float(ATM_SLAB_STEPS), ${glslFloat(S.flatStepsFactor)} * float(ATM_SLAB_STEPS));`
     );
-    expect(CLOUD_SLAB_FRAGMENT_GLSL).toContain(
-      'float u = i == ATM_SLAB_STEPS ? 1.0 : (float(i) + jitter)'
+    expect(glsl).toContain(
+      `const float ATM_SLAB_FLAT_STEP = ${glslFloat(S.flatStepM)};`
     );
-    expect(CLOUD_SLAB_FRAGMENT_GLSL).toContain('float ta = tIn;');
+    expect(glsl).toContain(
+      `float u = min((float(i) + ${glslFloat(S.nodeShift)}) / count, 1.0);`
+    );
+    expect(glsl).toContain('if (u >= 1.0) break;');
+    expect(glsl).toContain('float ta = tIn;');
   });
 });
 
@@ -1152,11 +1178,25 @@ function lightAt(elevationDeg: number): Light {
   return { sunTransmittance, sunDir, zenith: [0.01 * z, 0.015 * z, 0.03 * z] };
 }
 
-/** Interleaved gradient noise: the shader's static per-pixel jitter. */
+/** Interleaved gradient noise: a shift of the nodes that differs per pixel. */
 const ign = (x: number, y: number) => {
   const fract = (v: number) => v - Math.floor(v);
   return fract(52.9829189 * fract(0.06711056 * x + 0.00583715 * y));
 };
+
+/**
+ * Where in its step the SHADER puts a node, per pixel, read from its text: the
+ * twin's own default would let a per-pixel shift return to the shader unseen.
+ * Knows a constant and the interleaved gradient noise of `gl_FragCoord`.
+ */
+const shaderShift: (x: number, y: number) => number = (() => {
+  const added = /\(float\(i\) \+ ([\w.]+)\)/.exec(
+    CLOUD_SLAB_FRAGMENT_GLSL
+  )?.[1];
+  const constant = Number(added);
+  if (Number.isFinite(constant)) return () => constant;
+  return ign;
+})();
 
 /**
  * A view from height `y` at `pitch` (degrees, negative looks down): 4 camera
@@ -1221,9 +1261,10 @@ const sum = (c: readonly number[]) => c[0]! + c[1]! + c[2]!;
 /**
  * A march's error on a view against the 1024-step reference, on cloud
  * pixels (either alpha above 0.05), in units of the sheet top's radiance
- * for that sun (RGB sums): `bias` from the mean of 8 jittered frames (the
- * layers the jitter cannot hide), `single` from one frame with the shader's
- * static jitter (what the page shows). The reference early-exits too, as
+ * for that sun (RGB sums): `bias` from the mean over 8 node placements (the
+ * layers a fixed placement can show), `single` from one frame with the
+ * march's own placement (what the page shows): the shader's, and for the
+ * replaced march the per-pixel shift it had. The reference early-exits too, as
  * the GPU's 256-step reference does.
  */
 function viewError(
@@ -1258,7 +1299,11 @@ function viewError(
       alpha += m.alpha / 8;
     }
     if (!(ref.alpha > 0.05 || alpha > 0.05)) continue;
-    const one = march({ ...base, steps, jitter: ign(p.col * 7 + 3, p.row) });
+    const one = march({
+      ...base,
+      steps,
+      jitter: (march === shipped ? ign : shaderShift)(p.col * 7 + 3, p.row),
+    });
     bias.push((colour - sum(ref.colour)) / norm);
     single.push((sum(one.colour) - sum(ref.colour)) / norm);
   }
@@ -1268,6 +1313,70 @@ function viewError(
 const fixed = (input: MarchInput) => cloudSlabMarch(input);
 const shipped = (input: MarchInput) =>
   referenceMarch({ ...input, quadratic: true });
+
+describe('flat rays', () => {
+  /**
+   * The drawn alpha of a patch of neighbouring pixels near the horizon, 0.13°
+   * apart, from height `y` and lowest elevation `el0`, at the shader's shift.
+   */
+  const patch = (y: number, el0: number, cover: number, steps: number) => {
+    const [width, height, pixel] = [96, 48, 0.13];
+    const alpha: number[][] = [];
+    for (let row = 0; row < height; row++) {
+      alpha.push([]);
+      for (let col = 0; col < width; col++) {
+        alpha[row]!.push(
+          cloudSlabMarch({
+            camera: [500, y, 300],
+            dir: dirAt(el0 + row * pixel, col * pixel),
+            steps,
+            sample: shaderNoise,
+            threshold: cloudThreshold(cover),
+            jitter: shaderShift(col + 0.5, row + 0.5),
+          }).alpha
+        );
+      }
+    }
+    return alpha;
+  };
+  const meanOf = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  /** How much a pixel stands out from its two neighbours in the row. */
+  const roughness = (alpha: number[][]) =>
+    meanOf(
+      alpha.flatMap((row) =>
+        row.slice(1, -1).map((a, k) => Math.abs(row[k]! - 2 * a + row[k + 2]!))
+      )
+    );
+  const VIEWS = [
+    { y: 1000, el0: 0.5, cover: 0.3 },
+    { y: 1790, el0: 0.1, cover: 0.6 },
+    { y: 2000, el0: -3, cover: 0.6 },
+    { y: 2300, el0: -6, cover: 0.3 },
+  ];
+
+  // WHY: near the horizon a step spans kilometres of ground, so a shift of the
+  // nodes that differs from pixel to pixel makes neighbours hit or miss a
+  // cloud's edge: a comb against a bright sky. Neighbouring rays must differ no
+  // more than those of a march with four times the steps.
+  it.each(VIEWS)(
+    'draws no comb from $y m at cover $cover',
+    ({ y, el0, cover }) => {
+      const now = roughness(patch(y, el0, cover, 8));
+      const fine = roughness(patch(y, el0, cover, 32));
+      expect(now).toBeLessThanOrEqual(1.5 * fine + 0.001);
+    }
+  );
+
+  // WHY: with 8 steps the edges of far clouds seen from inside the
+  // layer come out as flat tongues; the added steps are what removes them.
+  it('is nearer to the fine march than 8 steps alone, from inside the layer', () => {
+    const now = patch(2000, -3, 0.6, 8).flat();
+    const fine = patch(2000, -3, 0.6, 32).flat();
+    const error = meanOf(now.map((a, k) => Math.abs(a - fine[k]!)));
+    // MEASURED: 0.033, and 0.101 without the added steps.
+    expect(error).toBeLessThan(0.05);
+  });
+});
 
 describe('the reference path', () => {
   // WHY: every bound below is measured against the point-sampled march the node
@@ -1357,7 +1466,8 @@ describe('the march from above, below and inside', () => {
         8,
         interval.outM - interval.inM,
         0.3,
-        cloudSlabUniformShare(y)
+        cloudSlabUniformShare(y),
+        cloudSlabStepCount(8, interval.outM - interval.inM, horizontal)
       );
       expect(read).toHaveLength(nodes.length);
       read.forEach((t, k) =>

@@ -140,6 +140,13 @@
 
 ### Fixed
 
+- **Clouds near the horizon have clean edges** (`cloudMode: 'slab'`,
+  `visualization/atmosphere/cloud-slab`): against a bright evening sky they were
+  jagged like a comb. The march places its samples alike in every pixel, and a
+  flat ray takes up to twice as many. `cloudSlabStepCount` is new, and
+  `cloudSlabNodes` takes the count and places its nodes at 0.3 of a step by
+  default (was 0.5).
+
 - **A broken camera position no longer opens the mesh window** at the start and
   after a `clear`: a depth feed kept the pose of every sample, so one without a
   finite position replaced a usable one that came while the refresh throttle was
