@@ -23,7 +23,8 @@ No error modes.
   wake.
 - **An edge from bank to bank** (across a canal, over a corner) gets a corner in its
   middle, or all of it would seem to be bank.
-- Four rounds: edges of up to 280 m become short enough.
+- Four rounds: in open water edges of up to 280 m become short enough, in a wake those of
+  up to 88 m. The map's heights lie 12 m apart, so there the longest is 34 m.
 
 ## Example
 

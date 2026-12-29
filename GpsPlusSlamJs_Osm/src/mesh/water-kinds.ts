@@ -5,9 +5,9 @@
  * @see water-kinds.ts.md
  */
 
-import { containsPoint } from "../spatial/point-in-ring.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
+import { boxOf, isInside } from "./bridge-surfaces.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { polygonAreaM2 } from "./ground-tint.js";
 
@@ -62,6 +62,9 @@ export interface WaterLine {
   readonly speed: number;
 }
 
+/** A line is asked every this many metres which water it runs through. */
+const LINE_STEP_M = 5;
+
 /** What flows, by its `waterway`, metres a second. */
 const SPEEDS = new Map([
   ["river", 1],
@@ -100,6 +103,36 @@ function movementBy(tags: OsmTags): Movement | undefined {
   return tags["water"] === undefined ? undefined : "still";
 }
 
+/**
+ * Whether a line runs through an area, its islands left out. Asked every few
+ * metres: a straight river has no node between two banks.
+ */
+function runsThrough(
+  { points }: WaterLine,
+  rings: readonly (readonly EnuPoint[])[],
+  [min, max]: readonly [EnuPoint, EnuPoint],
+): boolean {
+  return points.some((a, i) => {
+    const b = points[i + 1] ?? a;
+    // THE BOX FIRST: a city has hundreds of ponds and of streams.
+    if (
+      Math.max(a.x, b.x) < min.x ||
+      Math.min(a.x, b.x) > max.x ||
+      Math.max(a.y, b.y) < min.y ||
+      Math.min(a.y, b.y) > max.y
+    ) {
+      return false;
+    }
+    const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / LINE_STEP_M);
+    for (let k = 0; k <= steps; k += 1) {
+      const t = steps === 0 ? 0 : k / steps;
+      const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      if (isInside(rings, p)) return true;
+    }
+    return false;
+  });
+}
+
 /** The lines tell for an area that says no more than "water". */
 function movementOf(
   tags: OsmTags,
@@ -108,25 +141,8 @@ function movementOf(
 ): Movement {
   const said = movementBy(tags);
   if (said !== undefined) return said;
-  const outer = rings[0]!;
-  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const { x, y } of outer) {
-    west = Math.min(west, x);
-    east = Math.max(east, x);
-    south = Math.min(south, y);
-    north = Math.max(north, y);
-  }
-  const inside = lines.filter(({ points }) =>
-    points.some(
-      (p) =>
-        // THE BOX FIRST: a city has hundreds of ponds and of streams.
-        p.x > west &&
-        p.x < east &&
-        p.y > south &&
-        p.y < north &&
-        containsPoint(outer, p),
-    ),
-  );
+  const box = boxOf(rings[0]!);
+  const inside = lines.filter((line) => runsThrough(line, rings, box));
   if (inside.some(({ speed }) => speed > 0)) return "flows";
   return inside.length > 0 ? "dug" : "still";
 }

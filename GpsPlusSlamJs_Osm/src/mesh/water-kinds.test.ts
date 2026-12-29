@@ -86,6 +86,49 @@ describe("waterRankOf", () => {
     const lake = { natural: "water", water: "lake" };
     expect(kindOf(lake, undefined, [middle(1)]).flows).toBe(false);
   });
+
+  // Why this test matters: a straight stretch of a river needs no node between
+  // two banks. Such water stood still in the middle of a river.
+  it("flows where a line crosses it without a node inside", () => {
+    const across: WaterLine = {
+      speed: 1,
+      points: [
+        { x: 30, y: -10 },
+        { x: 30, y: 130 },
+      ],
+    };
+    const beside = {
+      ...across,
+      points: across.points.map((p) => ({ ...p, x: 70 })),
+    };
+    const plain = { natural: "water" };
+    expect(kindOf(plain, box(60, 120), [across]).flows).toBe(true);
+    expect(kindOf(plain, box(60, 120), [beside]).flows).toBe(false);
+  });
+
+  // Why this test matters: a stream on an island does not move the lake round it.
+  it("stands still round an island with a river on it", () => {
+    const island = [
+      { x: 100, y: 100 },
+      { x: 300, y: 100 },
+      { x: 300, y: 300 },
+      { x: 100, y: 300 },
+    ];
+    const lake = [...box(400, 400), island];
+    const onIsland: WaterLine = {
+      speed: 1,
+      points: [
+        { x: 150, y: 150 },
+        { x: 250, y: 250 },
+      ],
+    };
+    const through = {
+      ...onIsland,
+      points: [...onIsland.points, { x: 350, y: 350 }],
+    };
+    expect(kindOf({ natural: "water" }, lake, [onIsland]).flows).toBe(false);
+    expect(kindOf({ natural: "water" }, lake, [through]).flows).toBe(true);
+  });
 });
 
 describe("waterLines", () => {

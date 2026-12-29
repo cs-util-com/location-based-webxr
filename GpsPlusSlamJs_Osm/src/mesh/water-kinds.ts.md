@@ -27,7 +27,9 @@ No error modes: unknown tags are plain water.
   waves of a river.
 - **Movement by tags, then by lines.** `water` or `waterway` says river, canal or
   still water. An area that says no more than `natural=water` flows when a river or
-  stream runs through it, and is a canal when only a canal does.
+  stream runs through it, and is a canal when only a canal does. A line is asked every
+  5 m, not at its nodes: a straight one has none between two banks. One on an island does
+  not count.
 - **Foam by kind:** the sea 1, a river 0.65, a large lake 0.6, a lake or harbour 0.4,
   a stream 0.25, ponds and canals 0.12. A canal has its low value at any width: its
   walls stand upright.
@@ -43,4 +45,4 @@ const { waves, surf } = WATER_KINDS[waterRankOf(tags, rings, lines)]!;
 ## Tests
 
 `water-kinds.test.ts` - waves by width, canals, the order of the foam, a wide
-river, areas without a word on their kind, which lines are read.
+river, areas without a word on their kind, a line without a node inside, an island, which lines are read.
