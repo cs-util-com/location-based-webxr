@@ -2,12 +2,12 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  enterArAndMeasure,
   installTourViewerArFakes,
   openFixtureTour,
   tapFinish,
   openTextForm,
 } from "./ar-fakes.js";
+import { enterArAndMeasure, framesUntil } from "./camera-frames.js";
 import { E2E_QR_ARCHIVE, E2E_QR_TEXT } from "./qr-fixture.mjs";
 
 /**
@@ -68,7 +68,7 @@ test.beforeEach(async ({ page }) => {
   await installTourViewerArFakes(page);
 });
 
-test("after Finish the page shows each code with its facing line and verdict, and the pin, on a map loaded on demand", async ({
+test("after Finish the page shows each code with its facing line and verdict, and the pin, on a map loaded on demand, which Enlarge fills the screen with", async ({
   page,
 }) => {
   const urls = await watchRequests(page);
@@ -134,42 +134,11 @@ test("after Finish the page shows each code with its facing line and verdict, an
   ).toHaveCount(1);
   expect(leafletRequests(urls).length).toBeGreaterThan(0);
 
-  // Back to authoring is Start creating again.
-  const before = await page.evaluate(
-    () => /** @type {any} */ (window).__tourViewerTest.initARCalls.length,
-  );
-  await page.getByTestId("summary-start-ar").click();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => /** @type {any} */ (window).__tourViewerTest.initARCalls.length,
-      ),
-    )
-    .toBe(before + 1);
-});
-
-// Why this test matters (M3a/M3b review #1): Leaflet sets an INLINE
-// position: relative on a container without a declared position, and an
-// inline style beats the page's fullscreen rule - "Enlarge" collapsed the
-// map to a sliver. Only a real browser computes the box.
-test("Enlarge fills the screen with the map, and closing it shrinks it back", async ({
-  page,
-}) => {
-  await watchRequests(page);
-  await openFixtureTour(page);
-  await enterArAndMeasure(page);
-  // Something to write: Done on a visit that changed nothing just leaves,
-  // and the summary comes with a finish.
-  await placePin(page, "Gate");
-  await finish(page);
-  await expect(page.getByTestId("summary-map-status")).toHaveAttribute(
-    "data-state",
-    "ready",
-    { timeout: 15000 },
-  );
-  const map = page.getByTestId("summary-map");
-  const before = await map.boundingBox();
-  expect(before?.height ?? 0).toBeGreaterThan(100);
+  // "Enlarge": Leaflet sets an inline position on its container, which beats
+  // the page's own rule and once collapsed the map to a sliver. Only a real
+  // browser computes the box.
+  const small = await map.boundingBox();
+  expect(small?.height ?? 0).toBeGreaterThan(100);
   await map.getByTestId("btn-map-expand").click();
   const viewport = page.viewportSize();
   await expect
@@ -186,7 +155,20 @@ test("Enlarge fills the screen with the map, and closing it shrinks it back", as
   await map.getByTestId("btn-map-collapse").click();
   await expect
     .poll(async () => (await map.boundingBox())?.height ?? 0)
-    .toBeCloseTo(before?.height ?? -1, 0);
+    .toBeCloseTo(small?.height ?? -1, 0);
+
+  // Back to authoring is Start creating again.
+  const before = await page.evaluate(
+    () => /** @type {any} */ (window).__tourViewerTest.initARCalls.length,
+  );
+  await page.getByTestId("summary-start-ar").click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => /** @type {any} */ (window).__tourViewerTest.initARCalls.length,
+      ),
+    )
+    .toBe(before + 1);
 });
 
 test("a map that cannot load says so, and the verdict stays", async ({
@@ -226,16 +208,11 @@ test("a visitor's page never loads Leaflet", async ({ page }) => {
   await page.evaluate((text) => {
     /** @type {any} */ (window).__tourViewerTest.armQrDetection(text);
   }, E2E_QR_TEXT);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
-        });
-        return page.getByTestId("ar-status").getAttribute("data-gate");
-      },
-      { timeout: 20000 },
-    )
+  await framesUntil(
+    page,
+    () => page.getByTestId("ar-status").getAttribute("data-gate"),
+    { timeout: 20000 },
+  )
     // Seen, measured and voted: since QR-first M1 the code sets the session
     // zero itself, so its lock passes the scan gate without waiting for GPS
     // (the line itself then reports tracking, which the fakes do not feed) -

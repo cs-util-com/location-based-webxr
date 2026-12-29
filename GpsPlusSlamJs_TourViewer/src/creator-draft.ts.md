@@ -162,7 +162,10 @@ Split out of `creator-setup.ts` unchanged.
     about, never a later Finish's (F19 review #2): every object a Finish of
     this load wrote gets its version in `written` added as SEEN (`noteDraftHosted`), so a delete
     made elsewhere afterwards is honoured instead of offered back, also of an
-    item that an older Finish of this phone left out. Resolves
+    item that an older Finish of this phone left out. Which of the two files
+    is newer is told by the number of the Finish that wrote it, so this holds
+    also for an item brought back with its first text, which reads the same in
+    both. Resolves
     whether every note landed (true with nothing to note - and true on a
     phone without a draft store or before the tour's namespace exists,
     where no later open could offer anything back, so a yes never says

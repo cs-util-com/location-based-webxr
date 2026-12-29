@@ -42,13 +42,17 @@ import {
   FILE_KINDS,
   flush,
   itemFromFile,
-  openDesktop,
   openPhone,
   pin,
+  STATUE,
   type SavedFile,
   tourFile,
   unplacedItem,
 } from "./test-support/draft-pages.js";
+import {
+  SAVING_KINDS as KINDS,
+  type SavingKind,
+} from "./test-support/saving-pages.js";
 import { tourOf } from "./test-support/tour-of.js";
 import { openTourFile } from "./tour-session.js";
 import {
@@ -78,72 +82,6 @@ vi.mock("./finish-rebuild.js", async (original) => {
   };
 });
 
-// --- the pages --------------------------------------------------------------
-
-/** A page whose save hands its file over by itself. */
-interface SavingPage {
-  readonly page: DraftPage;
-  /** A save of the tour as it stands, its file handed over (`handed`: from
-   *  here on the creator has it) and all that follows done. */
-  save(handed: () => void): Promise<SavedFile>;
-}
-
-interface SavingKind {
-  readonly open: (
-    browser: MemoryDraftStores,
-    saved: SavedFile,
-  ) => Promise<SavingPage>;
-  /** The saved file replaces the opened one on disk. */
-  readonly inPlace: boolean;
-  /** The page saves only when something is unsaved. */
-  readonly needsWork: boolean;
-  /** A file brought in that no item uses comes back too. */
-  readonly keepsLoose: boolean;
-}
-
-const desktop = (inPlace: boolean): SavingKind => ({
-  inPlace,
-  needsWork: false,
-  keepsLoose: false,
-  open: async (browser, saved) => {
-    const page = await openDesktop(browser, { saved });
-    return {
-      page,
-      save: async (handed) => {
-        const file = await page.save({ inPlace });
-        await flush(browser);
-        handed();
-        await (inPlace ? page.writtenOver(file) : page.downloaded(file));
-        // As the page notes it (`edit-main.ts`).
-        await page.act(
-          tourDocumentActions.saveDelivered({ inPlace, name: "saved.zip" }),
-        );
-        // Without this a download that calls itself a save in place would pass
-        // for one, and the opened file would count as still on the disk.
-        expect(page.state().save.inPlaceAssets !== null).toBe(inPlace);
-        return file;
-      },
-    };
-  },
-});
-
-const KINDS: readonly (readonly [string, SavingKind])[] = [
-  ["the desktop editor, saving by download", desktop(false)],
-  ["the desktop editor, saving over the file", desktop(true)],
-  [
-    "the phone page",
-    {
-      inPlace: false,
-      needsWork: true,
-      keepsLoose: true,
-      open: async (browser, saved) => {
-        const page = await openPhone(browser, { saved });
-        return { page, save: (handed) => page.finish(handed) };
-      },
-    },
-  ],
-];
-
 // --- the tours --------------------------------------------------------------
 
 /** The tour a run opens: whether station st-a has a story with an item, and
@@ -151,11 +89,25 @@ const KINDS: readonly (readonly [string, SavingKind])[] = [
  *  another key with the first save). */
 interface Start {
   readonly story: boolean;
+  /** The file lists files that no item uses (`LISTED`). */
+  readonly unused?: boolean;
   readonly named: boolean;
 }
 
+/** Files that lie in an opened tour with no item using them. */
+const LISTED: readonly TourAsset[] = [
+  STATUE,
+  {
+    id: "view",
+    path: "content/view.png",
+    kind: "image",
+    width: 4,
+    height: 3,
+  },
+];
+
 /** Two stations with a pin each and a third pin at the first. */
-function startTour({ story, named }: Start): TourManifest {
+function startTour({ story, named, unused }: Start): TourManifest {
   let state = tourDocumentReducer(
     undefined,
     tourDocumentActions.opened({
@@ -188,7 +140,10 @@ function startTour({ story, named }: Start): TourManifest {
       }),
     );
   }
-  const { tourId: _none, ...tour } = manifestToWrite(state)!;
+  const { tourId: _none, ...written } = manifestToWrite(state)!;
+  const tour = unused
+    ? { ...written, assets: [...written.assets, ...LISTED] }
+    : written;
   return manifestAsRead(named ? { ...tour, tourId: "tour-1" } : tour);
 }
 
@@ -200,6 +155,7 @@ const KINDS_OF_STEP = [
   "add a long text",
   "add an item from a file",
   "bring in a file",
+  "add an item with a listed file",
   "delete an item",
   "delete an item of a story",
   "move an item",
@@ -232,6 +188,14 @@ interface Step {
 /** The field an item's own words stand in. */
 const textField = ({ kind }: { readonly kind: string }): "caption" | "title" =>
   kind === "shortText" || kind === "picture" ? "caption" : "title";
+
+/** The kind of file each kind of item is made from. */
+const MADE_FROM: Record<(typeof FILE_KINDS)[number], TourAsset["kind"]> = {
+  picture: "image",
+  video: "video",
+  audio: "audio",
+  model: "model",
+};
 
 /** The file brought in for a step. */
 interface BroughtIn {
@@ -308,6 +272,17 @@ function actionOf(
     // No step of the tour: the file waits for an item.
     case "bring in a file":
       return null;
+    // The files a page offers: those the tour lists as it stands.
+    case "add an item with a listed file": {
+      const listed = at(state.written?.assets ?? [], to);
+      const made = FILE_KINDS.find((k) => MADE_FROM[k] === listed?.kind);
+      return listed === undefined || station === undefined || !made
+        ? null
+        : tourDocumentActions.placed({
+            object: itemFromFile(made, listed, id, station),
+            what,
+          });
+    }
     case "delete an item":
       return object === undefined
         ? null
@@ -601,6 +576,14 @@ async function restoredFrom(
   return { tour, offered, files };
 }
 
+/** The files `saved` lists and holds no bytes of. */
+async function filesLacking({ file, tour }: SavedFile): Promise<string[]> {
+  const read = await openTourFile(file);
+  const names = new Set(read.entries.map((e) => e.filename));
+  await read.close();
+  return tour.assets.map((a) => a.path).filter((path) => !names.has(path));
+}
+
 /** What a closed tab changed in the tour the page showed. */
 interface Loss {
   readonly when: string;
@@ -765,6 +748,10 @@ async function firstLoss(
       held,
     );
     if (own !== null) return own;
+    const lacks = await filesLacking(file);
+    if (lacks.length > 0) {
+      return { when: "in the saved file", gone: lacks, instead: [] };
+    }
     if (!kind.inPlace) {
       for (const [i, disk] of disks.entries()) {
         const found = await lost(
@@ -824,6 +811,8 @@ const stepArb: fc.Arbitrary<Step> = fc.record({
     "undo",
     "redo",
     "redo",
+    "add an item with a listed file",
+    "add an item with a listed file",
     "change a story item's text",
   ),
   pick: fc.nat(4),
@@ -832,7 +821,11 @@ const stepArb: fc.Arbitrary<Step> = fc.record({
 const steps = (max: number) => fc.array(stepArb, { maxLength: max });
 
 const runArb: fc.Arbitrary<Run> = fc.record({
-  start: fc.record({ story: fc.boolean(), named: fc.boolean() }),
+  start: fc.record({
+    story: fc.boolean(),
+    named: fc.boolean(),
+    unused: fc.boolean(),
+  }),
   before: steps(4),
   during: fc.array(stepArb, { minLength: 1, maxLength: 4 }),
   after: steps(3),
@@ -982,6 +975,16 @@ const KNOWN: readonly (readonly [string, Run])[] = [
     ),
   ],
   [
+    "an item with a file nothing used, added while the save builds",
+    run(
+      { story: false, named: true, unused: true },
+      ["add an item"],
+      ["add an item with a listed file"],
+      ["rename a station 1"],
+      { during: ["add an item with a listed file 1"], after: ["undo"] },
+    ),
+  ],
+  [
     "an untitled station added, and nothing else",
     run({ story: false, named: true }, ["add a station"], []),
   ],
@@ -1044,7 +1047,7 @@ describe.each(KINDS)("%s: a tab closed around a save", (name, kind) => {
         { numRuns: RUNS, seed: SEED * 100 + page * 10 + shard },
       );
     },
-    120_000,
+    Math.max(120_000, RUNS * 10_000),
   );
 });
 

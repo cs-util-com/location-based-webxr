@@ -255,7 +255,12 @@ phone's tracking jumped on the way.
 
 - `splat-package.json`, the manifest: the format's name and version, who
   trained it, the walk's numbers, and per stretch its place along the walk,
-  its verdict and its file.
+  its verdict and its file. Each saved splat lists its version (first or
+  sharper) and the positions it trained on (recorded or corrected); a sharper
+  one whose positions were not noted leaves `positions` out.
+- `run-log.txt` holds the current run's log when saving begins, in UTF-8.
+  It also describes the device, its browser and graphics card, and when the
+  training ran; the save dialog says so. Practice runs have no log.
 - `line`, in the manifest: where the camera went and which way it looked,
   about a point per metre, in unbroken pieces (a tracking jump ends one). A
   splat looks right only from near this line. **It tells where somebody
@@ -335,10 +340,10 @@ looking at and saving a splat all work on a phone and on a computer.
 - **What a trial brings back:** "Copy log" at the top of the page copies
   what the run did as text: the settings, the graphics card, the times, the
   speed for each half minute, the sharpness, the saving and why anything
-  stopped. It names no file, photo or place. The log of the last run stays
-  after the page is closed or crashed: open it again and use "Copy the last
-  run's log" before starting a new run, which overwrites it. Use one tab;
-  two share the stored log.
+  stopped. It starts with the local date, time, UTC offset and trainer
+  switches. It names no file, photo or place. The same button includes up
+  to five logs stored when the page opened, newest first. Before a run
+  it copies those alone, so a log can be recovered after a crash.
 - **Without a graphics card:** `/splat/?trainer=practice` runs a
   scripted practice trainer that draws pictures instead. `memory=<n>` lets piece
   n fail twice, `sharpermemory=<n>` its sharper version, `lost=<n>` once,

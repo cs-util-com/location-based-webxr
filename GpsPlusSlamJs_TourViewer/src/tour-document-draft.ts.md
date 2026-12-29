@@ -294,13 +294,15 @@ const stop = store.listenToDocument({
   lost, and the newest text there before the large file is copied. The rows of
   the limit of that move are pinned as expected failures.
 - `draft-while-saving.property.test.ts` - both pages, the desktop saving by
-  download and in place: steps of twenty kinds before, while and after one or two
+  download and in place: steps of 21 kinds before, while and after one or two
   saves, the tab closed after every step, and before every write of a landed save.
   Whichever of the page's files is opened next, a Restore gives the tour the page
   showed last, and nothing is offered when that file has it already. Named
   sequences that were lost once, random ones, and a full disk while a save
   lands, also with an item moved into a story while that save was built (seen
-  red: in neither place). Pins alone: no picture, model, narration or character.
+  red: in neither place). Pins, and
+  a model and a picture of files the tour lists and nothing used (each saved file
+  holds what it lists); no narration or character.
 - `tour-document-draft-reads.test.ts` - after five downloads, eight steps read
   each file once (seen red: at each step again).
 - `tour-document-stations-draft.test.ts` - the stations through the

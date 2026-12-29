@@ -59,6 +59,9 @@ not). After the last two the same `readStretch` can be asked again.
   256 MB per stretch, and 16 MB for the manifest. The size of the file
   itself is not capped: that cap is for a download, and nothing here reads
   the file whole.
+- The reader ignores extra entries such as `run-log.txt`. It keeps recognized
+  stretch `version` and `positions` independently and accepts missing or
+  unknown values, covered by `read-splat-package.test.ts`.
 - The manifest is rebuilt from checked fields, so an unknown field never
   reaches a page. The texts in it (`note`, `reasons`) are still the file's:
   show them as text, never as HTML.

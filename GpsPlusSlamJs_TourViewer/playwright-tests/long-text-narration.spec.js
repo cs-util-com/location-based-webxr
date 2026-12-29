@@ -366,49 +366,60 @@ test("a narrated text with a stale track shows no box", async ({ page }) => {
  */
 const IN_VIEW_SLACK_PX = 1;
 
-/** Where the read line and the voice's line are against the window. */
-async function readLine(page) {
-  return page.evaluate((slack) => {
-    // A missing page hook or box throws here, and fails the test.
-    const check = window.__longTextCheck;
-    const box = document.querySelector('[data-testid="narration-box"]');
-    const win = box.querySelector(".nb-win").getBoundingClientRect();
-    const words = [...box.querySelectorAll(".nb-col .nb-w")];
-    const lit = box.querySelectorAll(".nb-col .nb-w.nb-on");
-    const read = lit.length > 0 ? lit[lit.length - 1] : words[0];
-    const v = check.voice();
-    const now = v.nowMs;
-    const k = check.segments.findLastIndex((s) => s.startMs <= now - 0.001);
-    const spoken = words[Math.max(0, k)];
-    const at = (el) => {
-      const r = el.getBoundingClientRect();
-      return {
-        text: el.textContent,
-        top: Math.round(r.top),
-        bottom: Math.round(r.bottom),
-        inside: r.top >= win.top - slack && r.bottom <= win.bottom + slack,
+/** Where the read line and the voice's line are against the window, once in
+ *  each of `frames` frames, or until the words have come to rest. The page
+ *  reads itself: a question from outside takes longer than a frame. */
+async function readLines(page, frames) {
+  return page.evaluate(
+    async ({ slack, frames }) => {
+      const read = () => {
+        // A missing page hook or box throws here, and fails the test.
+        const check = window.__longTextCheck;
+        const box = document.querySelector('[data-testid="narration-box"]');
+        const win = box.querySelector(".nb-win").getBoundingClientRect();
+        const words = [...box.querySelectorAll(".nb-col .nb-w")];
+        const lit = box.querySelectorAll(".nb-col .nb-w.nb-on");
+        const line = lit.length > 0 ? lit[lit.length - 1] : words[0];
+        const v = check.voice();
+        const now = v.nowMs;
+        const k = check.segments.findLastIndex((s) => s.startMs <= now - 0.001);
+        const spoken = words[Math.max(0, k)];
+        const at = (el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            text: el.textContent,
+            top: Math.round(r.top),
+            bottom: Math.round(r.bottom),
+            inside: r.top >= win.top - slack && r.bottom <= win.bottom + slack,
+          };
+        };
+        return {
+          read: at(line),
+          spoken: at(spoken),
+          win: { top: Math.round(win.top), bottom: Math.round(win.bottom) },
+          words: words.length,
+          segments: check.segments.length,
+          scroll: v.captions.scroll,
+          scrubbing: v.captions.scrubbing,
+          lines: v.captions.lines,
+          rows: v.captions.rows,
+          nowMs: now,
+        };
       };
-    };
-    return {
-      read: at(read),
-      spoken: at(spoken),
-      win: { top: Math.round(win.top), bottom: Math.round(win.bottom) },
-      words: words.length,
-      segments: check.segments.length,
-      scroll: v.captions.scroll,
-      scrubbing: v.captions.scrubbing,
-      lines: v.captions.lines,
-      rows: v.captions.rows,
-      nowMs: now,
-    };
-  }, IN_VIEW_SLACK_PX);
-}
-
-async function frame(page) {
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => resolve(null))),
+      const seen = [];
+      while (seen.length < frames) {
+        await new Promise((done) => requestAnimationFrame(done));
+        seen.push(read());
+        if (seen.length > 1 && seen.at(-1).scroll === seen.at(-2).scroll) break;
+      }
+      return seen;
+    },
+    { slack: IN_VIEW_SLACK_PX, frames },
   );
 }
+
+/** The same in the next frame. */
+const readLine = async (page) => (await readLines(page, 1))[0];
 
 function expectRead(m, where) {
   expect(
@@ -421,15 +432,9 @@ function expectRead(m, where) {
  *  view (unless `eachFrame` is false), and the voice goes on from a line
  *  in view. */
 async function expectSettled(page, where, eachFrame = true) {
-  let last = null;
-  for (let i = 0; i < 240; i += 1) {
-    await frame(page);
-    const m = await readLine(page);
-    if (eachFrame) expectRead(m, `${where}, settling`);
-    if (last !== null && m.scroll === last.scroll) break;
-    last = m;
-  }
-  const m = await readLine(page);
+  const seen = await readLines(page, 240);
+  if (eachFrame) for (const m of seen) expectRead(m, `${where}, settling`);
+  const m = seen.at(-1);
   expectRead(m, `${where}, settled`);
   expect(
     m.spoken.inside,
@@ -518,7 +523,6 @@ async function drag(page, input, cdp, { x, y, reach, step, where }) {
     const ny = y + (reach * i) / steps;
     if (input === "touch") await touch("touchMove", ny);
     else await page.mouse.move(x, ny);
-    await frame(page);
     const m = await readLine(page);
     const at = `${where}, ${String(Math.round(ny - y))} px`;
     expectRead(m, at);
@@ -533,7 +537,10 @@ async function drag(page, input, cdp, { x, y, reach, step, where }) {
 }
 
 for (const viewport of VIEWPORTS) {
-  for (const input of ["touch", "mouse"]) {
+  // A finger on the phones and the mouse on the desktop: each width of the
+  // box and each input once. What the browser does with a finger or a mouse
+  // does not depend on the width, and the box hears the same events of both.
+  for (const input of [viewport.name === "desktop" ? "mouse" : "touch"]) {
     test(`a ${input} drag keeps the read line in the narration box, slow or fast, past either end (${viewport.name}) @pr`, async ({
       browser,
     }) => {

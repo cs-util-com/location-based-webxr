@@ -4,14 +4,15 @@ import { Uint8ArrayReader, ZipReader } from "@zip.js/zip.js";
 
 import {
   downloadedZip,
-  enterArAndMeasure,
   finishAndDownload,
   installTourViewerArFakes,
   openFixtureTour,
   standAt,
   openTextForm,
 } from "./ar-fakes.js";
+import { enterArAndMeasure } from "./camera-frames.js";
 import { stationBlocks } from "./tour-fixture.mjs";
+import { onEveryScreen } from "./every-screen.js";
 
 /**
  * Stations in the creator's AR view, end to end. Why these tests matter:
@@ -495,6 +496,11 @@ test("a Finish leaves the walk out of the tour file, and the Done step saves it 
   expect(names).not.toContain("tour.json");
 });
 
+const LINE_SCREENS = [
+  { width: 360, height: 640 },
+  { width: 915, height: 412 },
+];
+
 /** The box of a test id, in viewport pixels. */
 async function box(page, testId) {
   const b = await page.getByTestId(testId).boundingBox();
@@ -502,22 +508,18 @@ async function box(page, testId) {
   return { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height };
 }
 
-for (const viewport of [
-  { width: 360, height: 640 },
-  { width: 915, height: 412 },
-]) {
-  test(`the station line sits just above the chips, centred and on screen, on ${viewport.width}x${viewport.height}`, async ({
-    page,
-  }) => {
-    // Why: the line follows H1 (the owner's chosen HUD): the camera view
-    // stays clear, the readout card at the top, the place chips at the
-    // bottom. The line belongs with the chips it is about, never over the
-    // readout and never off screen (root CLAUDE.md: positions, not
-    // presence).
-    await page.setViewportSize(viewport);
-    await openFixtureTour(page);
-    await enterArAndMeasure(page);
-    await stand(page, 0, 0);
+test("the station line sits just above the chips, centred and on screen, upright and sideways", async ({
+  page,
+}) => {
+  // Why: the camera view
+  // stays clear, the readout card at the top, the place chips at the
+  // bottom. The line belongs with the chips it is about, never over the
+  // readout and never off screen.
+  await page.setViewportSize(LINE_SCREENS[0]);
+  await openFixtureTour(page);
+  await enterArAndMeasure(page);
+  await stand(page, 0, 0);
+  await onEveryScreen(page, LINE_SCREENS, async (viewport) => {
     await expect(page.getByTestId("creator-station")).toBeVisible();
     const line = await box(page, "creator-station");
     // The strip's top: "New station here" (D8) sits above the pin and
@@ -534,4 +536,4 @@ for (const viewport of [
     const centre = (line.left + line.right) / 2;
     expect(Math.abs(centre - viewport.width / 2)).toBeLessThan(2);
   });
-}
+});

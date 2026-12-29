@@ -51,13 +51,7 @@ async function expectGalleryStreamedIn(page) {
   await expect(page.getByTestId("stats")).not.toHaveText("");
 }
 
-/** Cache API state is per browser context, but start each test clean anyway. */
-test.beforeEach(async ({ page }) => {
-  await page.goto("/?nocache=1&debug=1");
-  await page.evaluate(async () => {
-    for (const key of await caches.keys()) await caches.delete(key);
-  });
-});
+// Each test has a browser context of its own, so its cache starts empty.
 
 test("streams the gallery from range requests without downloading the whole archive @pr", async ({
   page,

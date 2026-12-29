@@ -310,11 +310,9 @@ export function wireCreatorFinish(deps: {
         // The Finish's rules, shared with the desktop editor (M6 E0,
         // `finish-rebuild.ts`): the edits applied, the files written and
         // removed, a listed tour's series continued, from the newest bytes.
-        const finished = await saves.rebuild(
-          snap,
-          dom.keepScanInput.checked,
-          undefined,
-          {
+        const finished = await dispatchThunk(
+          ctx.store,
+          saves.rebuild(snap, dom.keepScanInput.checked, undefined, {
             levels,
             shouldContinue: () => ctx.session === current,
             onProgress: (done, total) => {
@@ -322,7 +320,7 @@ export function wireCreatorFinish(deps: {
               tour.finishProgressed({ kind: "rebuilding", done, total });
               deps.render();
             },
-          },
+          }),
         );
         if (ctx.session !== current) return;
         const { blob, written, scanLeftOut } = finished;

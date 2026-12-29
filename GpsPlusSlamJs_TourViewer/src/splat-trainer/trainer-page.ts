@@ -103,7 +103,6 @@ const PAGE_HTML = `
       <span class="chip" data-ref="fileChip" hidden></span>
       <span class="chip" data-ref="gpuChip" hidden></span>
       <button type="button" class="btn btn--small btn--quiet" data-ref="logBtn" hidden>Copy log</button>
-      <button type="button" class="btn btn--small btn--quiet" data-ref="lastLogBtn" hidden>Copy the last run's log</button>
     </div>
     <p class="top-local">${LOCK} Everything happens on this device. Nothing is uploaded.</p>
   </header>
@@ -308,10 +307,9 @@ export interface PageEnvironment {
    *  or from its start; with `version`, the walk in that version. Absent
    *  (a practice run), "Look at it" opens the closer look instead. */
   readonly viewer?: (stretch: number | null, version?: VersionName) => string;
-  /** The run's log (`run-log.ts`), copied by "Copy log"; `previous` is the
-   *  log of the last run before the page opened, offered beside it. Absent, neither
-   *  button shows. */
-  readonly log?: Pick<RunLog, "text" | "previous" | "hasRun">;
+  /** The run's log and those stored before (`run-log.ts`), for "Copy log".
+   *  Absent in a practice run, whose file holds none either. */
+  readonly log?: Pick<RunLog, "copyText">;
 }
 
 /** What the page needs of its store (`createTrainerPageStore` provides it). */
@@ -360,7 +358,6 @@ export function mountSplatTrainerPage(
     fileChip: ref("fileChip"),
     gpuChip: ref("gpuChip"),
     logBtn: ref<HTMLButtonElement>("logBtn"),
-    lastLogBtn: ref<HTMLButtonElement>("lastLogBtn"),
     drop: ref("drop"),
     chooseBtn: ref<HTMLButtonElement>("chooseBtn"),
     fileInput: ref<HTMLInputElement>("fileInput"),
@@ -920,7 +917,7 @@ export function mountSplatTrainerPage(
       els.modal.innerHTML = `
         <h2 id="splat-modal-head">Save the splat</h2>
         <p class="prose" data-ref="saveContents"></p>
-        <div class="modal-privacy">${LOCK}<p class="prose"><strong>The file contains where it was recorded and the way that was walked.</strong> Anyone you give it to can see both. It is saved to your disk only; nothing is uploaded.</p></div>
+        <div class="modal-privacy">${LOCK}<p class="prose"><strong>The file contains where it was recorded and the way that was walked.</strong>${env.log === undefined ? "" : " It also holds the run's log: this device, its browser and graphics card, and when the splat was trained."} Anyone you give it to can see this. It is saved to your disk only; nothing is uploaded.</p></div>
         <p class="prose hint hint--dim" data-ref="savePractice" hidden>This practice run saves a placeholder file: it holds no splat yet.</p>
         <p class="save-error prose" role="alert" hidden></p>
         <div class="modal-actions">
@@ -1166,6 +1163,11 @@ export function mountSplatTrainerPage(
     paint(canvas, picture ?? undefined);
   }
 
+  /** What "Copy log" gives now. A refused device can begin no run, and its
+   *  facts are what tells why, so they are offered without one. */
+  const logText = (): string | null =>
+    env.log?.copyText(store.getState().phase === "refused") ?? null;
+
   /* ----- the whole page ----- */
 
   function render(): void {
@@ -1190,10 +1192,8 @@ export function mountSplatTrainerPage(
     );
     setData(els.gpuChip, "tone", integrated ? "warn" : null);
 
-    const logs = env.log;
     els.logBtn.hidden =
-      logs === undefined || (phase === "start" && !logs.hasRun());
-    els.lastLogBtn.hidden = (logs?.previous ?? null) === null;
+      env.log === undefined || (phase !== "reading" && logText() === null);
 
     const reading = phase === "reading";
     els.chooseBtn.disabled = reading;
@@ -1338,12 +1338,9 @@ export function mountSplatTrainerPage(
     }
     copy(b, env.win.location.href, "Link copied", "Could not copy the link");
   });
-  const copyLog = (b: HTMLButtonElement, text: string): void =>
-    copy(b, text, "Log copied", "Could not copy the log");
-  on(els.logBtn, "click", () => copyLog(els.logBtn, env.log?.text() ?? ""));
-  on(els.lastLogBtn, "click", () =>
-    copyLog(els.lastLogBtn, env.log?.previous ?? ""),
-  );
+  on(els.logBtn, "click", () => {
+    copy(els.logBtn, logText() ?? "", "Log copied", "Could not copy the log");
+  });
   on(els.modal, "click", (e) => {
     const b = (e.target as Element).closest<HTMLElement>("[data-act]");
     const act = b?.dataset.act;

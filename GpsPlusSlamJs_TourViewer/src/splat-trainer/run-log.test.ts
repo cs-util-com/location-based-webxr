@@ -30,6 +30,21 @@ function setup(storage: LogStorage | null = fakeStorage()) {
 }
 
 describe("createRunLog", () => {
+  // Long runs need their own start details even after the oldest lines go.
+  it("keeps the run header before facts until the next run", () => {
+    const { log, open } = setup();
+    log.fact("device");
+    log.begin(["start", "switches"]);
+    for (let i = 0; i < RUN_LOG_LINES; i++) log.line("step");
+    expect(open().kept[0]?.split("\n").slice(0, 3)).toEqual([
+      "0:00 start",
+      "0:00 switches",
+      "0:00 device",
+    ]);
+    log.begin();
+    expect(log.text()).toBe("0:00 device");
+  });
+
   it("writes each line with the time since the run began, the facts first", () => {
     const { log, at } = setup();
     log.fact("device: a phone");
@@ -102,24 +117,24 @@ describe("createRunLog", () => {
     const steps = log.line("steps 10");
     steps.set("steps 1480 of 3000");
     // The tab dies here: nothing else is written.
-    expect(open().previous).toBe("0:00 steps 1480 of 3000");
+    expect(open().kept[0]).toBe("0:00 steps 1480 of 3000");
     // It stays on offer until a new run begins.
-    expect(open().previous).toBe("0:00 steps 1480 of 3000");
+    expect(open().kept[0]).toBe("0:00 steps 1480 of 3000");
   });
 
   // Why: a run that ended by itself is the one whose log is wanted most, and
   // a page closed before "Copy log" was tapped must not cost it.
   it("offers the log of the last run however it ended, and nothing before any run", () => {
     const { log, open } = setup();
-    expect(log.previous).toBeNull();
+    expect(log.kept).toEqual([]);
     log.begin();
     log.line("stretch 1 finished");
     log.line("training ended: every stretch is through");
     const next = open();
-    expect(next.previous).toBe(log.text());
+    expect(next.kept).toEqual([log.text()]);
     next.begin();
     next.line("another run");
-    expect(open().previous).toBe("0:00 another run");
+    expect(open().kept[0]).toBe("0:00 another run");
   });
 
   // Why: each "Look at it" opens a tab of its own. The log of the one that died
@@ -142,7 +157,7 @@ describe("createRunLog", () => {
       "0:00 its next run",
       "0:00 the tab that dies",
     ]);
-    expect(open().previous).toBe("0:00 its next run");
+    expect(open().kept[0]).toBe("0:00 its next run");
   });
 
   // Why: the log of a crash from before the page was updated is as much wanted
@@ -152,7 +167,7 @@ describe("createRunLog", () => {
     storage.setItem(RUN_LOG_KEY, '{"lines":["0:00 training","0:09 step 10"]}');
     const { log, open } = setup(storage);
     expect(log.kept).toEqual(["0:00 training\n0:09 step 10"]);
-    expect(open().previous).toBe("0:00 training\n0:09 step 10");
+    expect(open().kept[0]).toBe("0:00 training\n0:09 step 10");
     log.begin();
     log.line("another run");
     expect(open().kept).toEqual(["0:00 another run"]);
@@ -167,6 +182,28 @@ describe("createRunLog", () => {
       tab.line(`tab ${String(i)}`);
     }
     expect(open().kept).toEqual([6, 5, 4, 3, 2].map((i) => `0:00 tab ${i}`));
+  });
+
+  // Why: both pages offer one button. It must hold the run that crashed in
+  // another tab as well as this one, told apart, and never the bare facts of a
+  // page that has run nothing.
+  it("gives this page's run and the logs from before as one text, or null", () => {
+    const { log, open } = setup();
+    log.fact("device: a phone");
+    expect(log.copyText()).toBeNull();
+    expect(log.copyText(true)).toBe("0:00 device: a phone");
+    log.begin();
+    const other = open();
+    other.begin();
+    other.line("newer");
+    const page = open();
+    const before =
+      "--- an earlier log, 1 of 2 ---\n0:00 newer\n\n--- an earlier log, 2 of 2 ---\n0:00 device: a phone";
+    page.fact("device: a phone");
+    expect(page.copyText()).toBe(before);
+    page.begin();
+    page.line("now");
+    expect(page.copyText()).toBe(`0:00 device: a phone\n0:00 now\n\n${before}`);
   });
 
   // Why: the page offers "Copy log" from the first run on, also while the
@@ -186,7 +223,7 @@ describe("createRunLog", () => {
     log.begin();
     log.line("training");
     open().fact("device: a phone");
-    expect(open().previous).toBe("0:00 training");
+    expect(open().kept[0]).toBe("0:00 training");
   });
 
   it.each([
@@ -205,7 +242,7 @@ describe("createRunLog", () => {
   ])("ignores a stored value that is no log: %s", (raw) => {
     const storage = fakeStorage();
     storage.setItem(RUN_LOG_KEY, raw);
-    expect(setup(storage).log.previous).toBeNull();
+    expect(setup(storage).log.kept).toEqual([]);
   });
 
   // Why: a full or forbidden storage must cost the copy, never the run.

@@ -24,7 +24,9 @@
  *   cells, thickness); between two stations two fields of fixed cell
  *   scales mixed with weights whose squares sum to 1 (no dip, but a
  *   morph over the band).
- * - **The light** per sample point's own sun (the shell spans the
+ * - **The light** is the framework's soft one (`cloud-soft-light.ts`), as the
+ *   slab's: the clouds toward the sun shade a cloud, read where the ray enters
+ *   it. It takes the sample point's own sun (the shell spans the
  *   terminator): the sun's transmittance from the atmosphere pass's table
  *   at the cloud, and the zenith sky as ambient from a small table of the
  *   framework's CPU sky by the sun's cosine (`globe-cloud-shell-light.ts`).
@@ -58,11 +60,13 @@ import {
   CLOUD_SLAB,
   cloudSlabThresholdThicknessM,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-slab";
+import { CLOUD_SOFT_LIGHT_GLSL } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-soft-light";
 import type { SkyAtmosphere } from "gps-plus-slam-app-framework/visualization/atmosphere/sky-atmosphere";
 
 import type { GlobeAtmosphere } from "./globe-atmosphere.js";
 import { createGlobeCloudComposite } from "./globe-cloud-composite.js";
 import { GLOBE_CLOUD_FILTER_GLSL } from "./globe-cloud-filter.js";
+import { CLOUD_ICE_GLSL, createIceStreaks } from "./globe-cloud-ice.js";
 import { ZENITH_MU, ZENITH_TABLE } from "./globe-cloud-shell-light.js";
 import {
   CLOUD_HIGH_LAYER,
@@ -126,7 +130,7 @@ uniform float uOctaves;
 // kept, one morph speed); the second unread at weight 0.
 uniform vec2 uCells;
 uniform vec2 uFieldWeights;
-// The high layer's march: 1 also draws a deck seen from below.
+// The high layer: 1 also draws a deck seen from below.
 uniform float uBothSides;
 // The shadow's strength on the ground; 0 none.
 uniform float uShadow;
@@ -158,6 +162,9 @@ uniform vec4 uBasis[ATM_LIVE_OCTAVES];
 uniform vec4 uBasisB[ATM_LIVE_OCTAVES];
 uniform float uAmp[ATM_LIVE_OCTAVES];
 uniform vec3 uZenith[${ZENITH_MU.entries}];
+// The soft light and the high layer as a sheet of ice (1), or the flat top's
+// light and the high layer as a march, to compare (0).
+uniform float uSoft;
 varying vec3 vDirection;
 
 const int SHELL_MAX_STEPS = ${MAX_STEPS};
@@ -262,8 +269,6 @@ highp float shellInStepLight( highp float tau, highp float sunA, highp float sun
   return tau * ( ra - exp( -sunB - tau ) ) / x;
 }
 
-// One node: the column's raw thickness (m, before its clamp, scaled), the
-// deck height of the ray there (m), the noise and the threshold.
 // The slab's disc at a point: 1 within 0.7 r of its centre, 0 from r, the
 // slab's own fade between, by the arc from the centre; the chunk's
 // asin, the GPU's built-in being 0.8 km off at this scale.
@@ -272,11 +277,12 @@ float shellDiscMask( vec3 p ) {
   return 1.0 - smoothstep( 0.7 * uDiscRadiusKm, uDiscRadiusKm, d );
 }
 
-void shellNode( vec3 o, vec3 dir, float t, float stepKm, out float raw, out float height, out float noise, out float threshold ) {
-  vec3 p = o + dir * t;
-  float r = length( p );
+// The column at a point p: its raw thickness (m, before its clamp, scaled),
+// the deck height of p (m), the noise and the threshold.
+// A threshold over 0 is taken as the cover's; else the cloud map is read.
+void shellColumn( vec3 p, float footprint, out float raw, out float height, out float noise, inout float threshold ) {
   vec2 chart = globeShellChartKm( p );
-  height = ( r - uShellGroundKm - uDeckBaseKm ) * 1000.0;
+  height = ( length( p ) - uShellGroundKm - uDeckBaseKm ) * 1000.0;
   // Where the slab draws, its deck is flat in the frame (the tangent plane
   // at the frame's origin), d^2 / 2R above the sphere at d from the origin;
   // the shell takes the same deck there, so the two draw the same points
@@ -287,14 +293,31 @@ void shellNode( vec3 o, vec3 dir, float t, float stepKm, out float raw, out floa
     float dO = length( chart );
     height -= uFlatten * shellDiscMask( p ) * dO * dO / ( 2.0 * uShellGroundKm ) * 1000.0;
   }
-  float vertical = abs( dot( dir, p / r ) );
-  float horizontal = sqrt( max( 0.0, 1.0 - vertical * vertical ) );
-  float footprint = max( t * uPixelAngle, stepKm * horizontal );
-  float cover = shellMap( globeShellMapUv( p ), footprint, length( normalize( p ).xy ) ) * uCloudOpacity * uCoverGain * uShellIn;
-  threshold = cover > 0.0 ? shellThreshold( cover ) : 2.0;
+  if ( threshold <= 0.0 ) {
+    float cover = shellMap( globeShellMapUv( p ), footprint, length( normalize( p ).xy ) ) * uCloudOpacity * uCoverGain * uShellIn;
+    threshold = cover > 0.0 ? shellThreshold( cover ) : 2.0;
+  }
   noise = shellNoise( chart, footprint );
   raw = ( SHELL_T0 + SHELL_HEIGHT_SCALE * uNoiseShare * ( noise - threshold ) ) * uThickness;
 }
+
+// The same at t along a ray, the footprint the pixel's there or the ground a
+// step skips.
+void shellNode( vec3 o, vec3 dir, float t, float stepKm, out float raw, out float height, out float noise, out float threshold ) {
+  vec3 p = o + dir * t;
+  float vertical = dot( dir, normalize( p ) );
+  float horizontal = sqrt( max( 0.0, 1.0 - vertical * vertical ) );
+  threshold = 0.0;
+  shellColumn( p, max( t * uPixelAngle, stepKm * horizontal ), raw, height, noise, threshold );
+}
+
+${CLOUD_SOFT_LIGHT_GLSL}
+// The soft light's column: this pass's own, from a point p (model km).
+void atmSoftColumn( vec3 p, vec3 dir, float alongKm, float footprintKm, float threshold, out float raw, out float height ) {
+  float noise;
+  shellColumn( p + dir * alongKm, footprintKm, raw, height, noise, threshold );
+}
+${CLOUD_ICE_GLSL}
 
 // The shadow on the ground under this pixel: where the view ray meets the
 // ground, the cloud column that the sun's ray from there crosses at the
@@ -402,9 +425,22 @@ void main() {
   vec3 top = ATM_RADIANCE_SCALE * sunT * max( mu, 0.0 ) * SHELL_TOP_ALBEDO / ATM_PI + zenith * SHELL_SKY_AMBIENT;
   vec3 sunUnder = ATM_RADIANCE_SCALE * sunT * ( SHELL_SUN_AMBIENT + SHELL_FORWARD * forward );
   vec3 skyUnder = zenith * SHELL_SKY_AMBIENT;
-  // The high layer is thin ice, lit through: the deck's dark underside drew
-  // it brown on a bright sky.
+  // The high layer's march is thin ice, lit through: the deck's dark
+  // underside drew it brown on a bright sky.
   vec3 thinLight = max( top, sunUnder + skyUnder );
+  bool soft = uSoft > 0.5;
+  if ( soft && uBothSides > 0.5 ) {
+    vec4 ice = iceSheet( pMid, 0.5 * ( tIn + tOut ), abs( slant ), dir, sunT, zenith );
+    if ( ice.a < 1e-4 ) discard;
+    gl_FragColor = vec4( min( ice.rgb / ice.a * uRadiance, vec3( SHELL_MAX_RADIANCE ) ) * ice.a, ice.a );
+    return;
+  }
+  // The soft light, read anew where the ray enters a cloud.
+  vec3 softSun = ATM_RADIANCE_SCALE * sunT * atmSoftSunShare( mu );
+  float cell = uFieldWeights.x >= uFieldWeights.y ? uCells.x : uCells.y;
+  int entries = 0;
+  float side = 0.0;
+  float hollow = 0.0;
   highp float sunScale = SHELL_SIGMA * SHELL_SUN_DEPTH / max( mu, SHELL_SUN_MU_FLOOR );
   float deck = ( uDeckTopKm - uDeckBaseKm ) * 1000.0;
   float jitter = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
@@ -451,10 +487,22 @@ void main() {
       float noise = mix( na, nb, 0.5 * ( fa + fb ) );
       float th = 0.5 * ( tha + thb );
       float density = smoothstep( 0.0, 1.0, clamp( ( noise - th ) / ( 2.0 * SHELL_EDGE ) + 0.5, 0.0, 1.0 ) );
+      vec3 over = top;
       vec3 under = uBothSides > 0.5 ? thinLight : sunUnder * ( 1.0 - SHELL_THICKNESS_DARK * density ) + skyUnder;
+      if ( soft ) {
+        if ( entries == 0 || ( fa > 0.0 && entries < ATM_SOFT_ENTRIES ) ) {
+          entries++;
+          vec3 lit = o + dir * t0;
+          float thLit = mix( tha, thb, fa );
+          side = atmSoftSunDepth( lit, uSun, h0, mu, deck, uThickness, t0 * uPixelAngle, thLit );
+          hollow = atmSoftHollow( lit, dir, mix( ra, rb, fa ), cell, uThickness * max( uNoiseShare, 0.2 ), thLit );
+        }
+        float column = SHELL_SIGMA * shellCumulative( max( c0, c1 ) / uThickness );
+        atmSoftLit( softSun, zenith * SHELL_SKY_AMBIENT, side, column, mu, cosToSun, hollow, over, under );
+      }
       // Thin ice fades out by its density; the deck's opacity drew it as flat sheets.
       if ( uBothSides > 0.5 ) w *= SHELL_THIN_VEIL * density;
-      colour += transmittance * w * ( under * a + ( top - under ) * shellInStepLight( tau, sunA, sunB ) );
+      colour += transmittance * w * ( under * a + ( over - under ) * shellInStepLight( tau, sunA, sunB ) );
       alpha += transmittance * a * w;
       transmittance *= exp( -tau );
       if ( transmittance < SHELL_EARLY_EXIT ) break;
@@ -599,6 +647,8 @@ interface GlobeCloudShellVolumeOptions {
   atmosphere: Pick<GlobeAtmosphere, "transmittance">;
   /** The relief's depth, shared with the space pass (null: none). */
   sceneDepth: GlobeSceneDepth | null;
+  /** The clock the ice fades in by (ms; tests pass their own). */
+  now?: () => number;
 }
 
 /** What `update` is told each frame. */
@@ -621,6 +671,11 @@ export interface CloudShellVolumeFrame {
   highLayer?: CloudHighLayerKnobs;
   /** The shell's own ground shadow (`cloudShellShadowStrengths`; 0 none). */
   shadow?: number;
+  /**
+   * The soft light and the high layer's sheet of ice (default true); false
+   * the flat top's light and the high layer as a march, to compare.
+   */
+  soft?: boolean;
 }
 
 /** The slab's disc as the shell weighs it per pixel. */
@@ -702,6 +757,11 @@ export interface GlobeCloudShellVolume {
    */
   alphaGrid(nx: number, ny: number, which?: CloudShellTarget): number[] | null;
   state(): GlobeCloudShellVolumeState;
+  /**
+   * Draws the ice's tile again, for a caller whose compile-only frames took
+   * its draws (`GlobeViewAir.redrawTables`).
+   */
+  redrawTables(): void;
   dispose(): void;
 }
 
@@ -776,6 +836,7 @@ export function createGlobeCloudShellVolume(
     groundSky,
     atmosphere,
     sceneDepth,
+    now = () => performance.now(),
   }: GlobeCloudShellVolumeOptions,
 ): GlobeCloudShellVolume {
   const { x: ra, y: rb, z: rc } = ellipsoid.radius;
@@ -846,6 +907,9 @@ export function createGlobeCloudShellVolume(
     uZenith: {
       value: ZENITH_TABLE.map((rgb) => new THREE.Vector3(...rgb)),
     },
+    uSoft: { value: 1 },
+    uIceStreaks: { value: null as THREE.Texture | null },
+    uIceIn: { value: 0 },
     uShellWorldFromEcef: { value: frameMatrix },
     uShellRadii: { value: new THREE.Vector3(ra, rb, rc) },
     uShellGroundKm: { value: groundKm },
@@ -893,14 +957,17 @@ export function createGlobeCloudShellVolume(
   let cameraKm = 0;
   /** The shell's own shadow this frame (its pass; 0: none). */
   let shadowStrength = 0;
+  /** The high layer's ice; its tile is drawn once the layer is. */
+  const ice = createIceStreaks(renderer, uniforms.uLattice);
+  uniforms.uIceStreaks.value = ice.texture;
   const swappable = uniforms as unknown as Record<string, THREE.IUniform>;
 
   /**
-   * The high layer's march into the bound target: the same shader with the
-   * deck, the field and the column's look swapped for the high layer's,
-   * then every swapped uniform put back.
+   * The high layer into the bound target: the same shader with the deck, the
+   * field and the column's look swapped for the high layer's, then every
+   * swapped uniform put back.
    */
-  const marchHighLayer = (layer: CloudHighLayer) => {
+  const drawHighLayer = (layer: CloudHighLayer) => {
     const saved: [string, unknown][] = [];
     const set = (name: string, value: unknown) => {
       const uniform = swappable[name];
@@ -917,7 +984,8 @@ export function createGlobeCloudShellVolume(
     set("uCells", highCells.set(layer.cellScale, layer.cellScale));
     set("uFieldWeights", highWeights);
     set("uBothSides", 1);
-    set("uShadow", layer.shadow);
+    // The thin ice takes too little light for a shadow.
+    set("uShadow", uniforms.uSoft.value > 0.5 ? 0 : layer.shadow);
     set("uFlatten", 0);
     set("uAerial", 0);
     set("uSteps", law.marchSteps);
@@ -984,6 +1052,7 @@ export function createGlobeCloudShellVolume(
     uniforms.uCells.value.set(fields[0].scale, fields[1].scale);
     uniforms.uFieldWeights.value.set(cascade.weights[0], cascade.weights[1]);
     uniforms.uCoverGain.value = cover;
+    uniforms.uSoft.value = (frame.soft ?? true) ? 1 : 0;
     // The shell's own shadow (cloudShellShadowStrengths).
     shadowStrength = shadow;
     uniforms.uShellIn.value = shellIn;
@@ -1125,9 +1194,11 @@ export function createGlobeCloudShellVolume(
       uniforms.uShadow.value = 0;
     }
     if (high !== null) {
+      const soft = uniforms.uSoft.value > 0.5;
+      if (soft) uniforms.uIceIn.value = ice.step(now());
       renderer.setRenderTarget(highTarget);
       renderer.clear(true, false, false);
-      marchHighLayer(high);
+      if (!soft || uniforms.uIceIn.value > 0) drawHighLayer(high);
     }
     renderer.setClearColor(clearColour, clearAlpha);
     renderer.setRenderTarget(previous);
@@ -1241,10 +1312,14 @@ export function createGlobeCloudShellVolume(
             : { ...high, inFront: cameraKm > high.altitudeKm },
       };
     },
+    redrawTables() {
+      ice.redraw();
+    },
     dispose() {
       target.dispose();
       highTarget.dispose();
       shadowTarget.dispose();
+      ice.dispose();
       material.dispose();
       composite.dispose();
       march.geometry.dispose();

@@ -643,6 +643,7 @@ const entryFiles = [
   'src/visualization/atmosphere/cloud-shadow.ts',
   'src/visualization/atmosphere/cloud-sheet.ts',
   'src/visualization/atmosphere/cloud-slab.ts',
+  'src/visualization/atmosphere/cloud-soft-light.ts',
   // The range check of a veil's rise, which OsmDemo makes before it changes
   // its light.
   'src/visualization/atmosphere/horizon-veil.ts',

@@ -2259,7 +2259,9 @@ export function createEditorSession(input: {
     const brought = [
       read,
       ...(read.poster === undefined ? [] : [read.poster]),
-    ].filter((f) => f.isNew);
+      // One the tour held when it was read is new once a save landing meanwhile
+      // left it out, as a file nothing used.
+    ].filter((f) => f.isNew || assetOf(f.asset.id) === undefined);
     let backedUp = true;
     for (const { asset, blob } of brought) {
       files.set(asset.id, blob);
@@ -4006,7 +4008,10 @@ export function createEditorSession(input: {
           const snap = dispatchThunk(store, saves.snapshot());
           await saves.picturesRead();
           const copy = saveOf({
-            ...(await saves.rebuild(snap, options.keepScan)),
+            ...(await dispatchThunk(
+              store,
+              saves.rebuild(snap, options.keepScan),
+            )),
             wrote: snap.wrote,
           });
           return { ...copy, filename: copyFileName(copy.filename) };
@@ -4167,20 +4172,27 @@ export function createEditorSession(input: {
       return { kind: "refused", reason: bundle.reason };
     }
     // From the same bytes, read once.
-    const finished = await saves.rebuild(
-      snap,
-      false,
-      base === null ? source : undefined,
+    const finished = await dispatchThunk(
+      store,
+      saves.rebuild(snap, false, base === null ? source : undefined),
     );
     return {
       kind: "ready",
       walk: { blob: bundle.blob, filename: bundle.filename },
       save: saveOf({ ...finished, wrote: snap.wrote }),
-      current: () => saves.newest() === base,
+      // An item placed since the file was built may use a file it left out.
+      current: () =>
+        saves.newest() === base &&
+        saves.leftOut(own(), finished.written).length === 0,
       commit(inPlace) {
         if (saves.newest() !== base) {
           throw new Error(
             "another save landed while the walk was moved out - move it again",
+          );
+        }
+        if (saves.leftOut(own(), finished.written).length > 0) {
+          throw new Error(
+            "the tour changed while the walk was moved out - move it again",
           );
         }
         dispatchThunk(store, saves.land(finished, snap, inPlace));

@@ -580,6 +580,10 @@ export function wireCreatorDraft(deps: {
   /** The objects this open wrote a record of. One can stand without an entry
    *  of its own as a Finish lands: a moved station carries it. */
   const recordedIds = new Set<string>();
+  /** This load's Finishes by number, and per object the last without it. */
+  let finishes = 0;
+  const finishOf = new WeakMap<TourManifest, number>();
+  const awayIn = new Map<string, number>();
   /** The versions the opened draft had noted, this load's Finishes wrote
    *  and its uploads noted, per id. Every record written gets them: a
    *  forget removes the record WITH its base, and a note that does not land
@@ -1792,6 +1796,7 @@ export function wireCreatorDraft(deps: {
       ctx.store.dispatch(tourDraftActions.questionEnded());
       finishedIds.clear();
       recordedIds.clear();
+      awayIn.clear();
       knownBases.clear();
       offered = null;
       filesNotKept.clear();
@@ -1847,6 +1852,8 @@ export function wireCreatorDraft(deps: {
       if (store === undefined || tourUrl === null) return;
       // As a reader of the written file sees it.
       const read = hostedObjects(manifestAsRead(written));
+      finishes += 1;
+      finishOf.set(written, finishes);
       // Those of earlier Finishes too: the file may have them elsewhere now.
       for (const id of finishedIds) {
         // One that no file had yet (placed while this one was built) did not
@@ -1854,6 +1861,7 @@ export function wireCreatorDraft(deps: {
         const had = knownBases.has(id) || seenKey(id) !== undefined;
         const key = read.key(id) ?? (had ? WRITTEN_AWAY : undefined);
         if (key === undefined) continue;
+        if (key === WRITTEN_AWAY) awayIn.set(id, finishes);
         rememberKey(id, "written", key);
         // Said only when an older base stays: the finished file would call an
         // edit made during the Finish replaced. No base is never superseded.
@@ -1876,12 +1884,13 @@ export function wireCreatorDraft(deps: {
       const notes = [...finishedIds].flatMap((id) => {
         const key = read.key(id);
         if (key === undefined) return [];
+        const newer = (finishOf.get(written) ?? 0) > (awayIn.get(id) ?? 0);
         const known = knownBases.get(id);
         if (known !== undefined) {
-          knownBases.set(id, withoutOlderAway(known, key));
+          knownBases.set(id, withoutOlderAway(known, key, newer));
         }
         rememberKey(id, "seen", key);
-        return [draftWrite(id, (s) => noteDraftHosted(s, id, key))];
+        return [draftWrite(id, (s) => noteDraftHosted(s, id, key, newer))];
       });
       return (await Promise.all(notes)).every(Boolean);
     },

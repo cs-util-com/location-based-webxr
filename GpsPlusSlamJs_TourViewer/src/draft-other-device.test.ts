@@ -168,6 +168,25 @@ describe("an item deleted on another device stays deleted", () => {
     expect(await openedAfterDelete(browser, file, "a")).toEqual(STAYS_DELETED);
   });
 
+  // Why: with its first text the item reads the same in the file from before
+  // and in the uploaded one, so its version proves nothing. The answer does: it
+  // names one file, which the page built after the one without the item.
+  it("after it came back with its first text and its upload was confirmed", async () => {
+    const browser = memoryDraftStores();
+    const page = await openPhone(browser, { saved: await hostedFile() });
+    await page.remove("a");
+    await page.finish();
+    await page.act(undone);
+    await page.edit("b", "The spring");
+    const uploaded = await page.finish();
+    await page.sayUploaded();
+    await page.edit("b", "The well");
+    await page.edit("a", "The old gate");
+    page.close();
+    const file = await deletedElsewhere(uploaded, "a");
+    expect(await openedAfterDelete(browser, file, "a")).toEqual(STAYS_DELETED);
+  });
+
   // Why: an item placed while a Finish builds is in no file yet. It did not
   // leave that file, and noting so hid every later deletion elsewhere.
   it("after it was placed here while a Finish was built", async () => {

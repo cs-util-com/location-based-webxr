@@ -69,7 +69,7 @@ export const GLOBE_SURFACE_TUNING = {
 export const GLOBE_CLOUD_DRIFT_DEG_PER_S = 0.375;
 
 /** Every tile's program is the same one: three shares it by this key. */
-export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v17";
+export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v18";
 
 /** The one uniforms object every tile's shader reads. */
 export interface GlobeSurfaceUniforms
@@ -369,7 +369,7 @@ vec2 globeDx = globeWrap ? globeDx2 : globeDx1;
 vec2 globeDy = globeWrap ? globeDy2 : globeDy1;
 vec2 globeUv = vec2( globeU, globeV );
 float globeCloud = globeCloudCubic( uClouds, globeUv - vec2( uCloudLonOffset * 0.15915494309189535, 0.0 ), globeDx, globeDy );
-vec3 globeCloudSun = globeCloudSunTint( globeCloud, globeN, uSunEcef, uCloudLonOffset * 0.15915494309189535, globeDx, globeDy );
+vec3 globeCloudSun = globeCloudSunTint( globeCloud, globeN, uSunEcef, uCloudLonOffset * 0.15915494309189535, globeDx, globeDy ) * globeCloudLowSun( dot( globeN, uSunEcef ) );
 globeCloud = globeCloudHazeCut( globeCloud );
 `;
 

@@ -31,7 +31,8 @@ const air = vi.hoisted(() => ({ visibilityKm: 60 }));
  * in the air's last step: the real clouds ask for it there, not later.
  */
 const clouds = vi.hoisted(() => ({
-  options: undefined as { coverShare?: () => number } | undefined,
+  options: undefined as
+    { coverShare?: () => number; before?: boolean } | undefined,
   steppedShare: undefined as number | undefined,
 }));
 /** The device class the relief was last made for. */
@@ -189,8 +190,13 @@ function skyOf(visibilityKm: number): HazeSource {
 }
 
 /** A globe around `parts`, on a ground that takes any colour. */
-const worldOf = (parts: WorldParts, coarsePointer = false) =>
+const worldOf = (
+  parts: WorldParts,
+  coarsePointer = false,
+  more: { readonly cloudsBefore?: boolean } = {},
+) =>
   createWorldGlobe({
+    ...more,
     parts,
     anchor: () => ({ lat: 0, lng: 0 }),
     sunMs: () => 0,
@@ -289,6 +295,22 @@ describe("createWorldGlobe", () => {
       );
     }
     globe.dispose();
+  });
+
+  // Why this test matters: the comparing link's answer is made on the page
+  // and drawn by the globe; lost between the two it shows the same clouds
+  // twice, and without the key nobody may get the look before.
+  it("hands on the clouds' look before only when asked", () => {
+    for (const cloudsBefore of [undefined, false, true]) {
+      const { parts } = demo(60, () => undefined);
+      const globe = worldOf(
+        parts,
+        false,
+        cloudsBefore === undefined ? {} : { cloudsBefore },
+      );
+      expect(clouds.options?.before).toBe(cloudsBefore === true);
+      globe.dispose();
+    }
   });
 
   // Why this test matters: the clouds between the camera and the place thin

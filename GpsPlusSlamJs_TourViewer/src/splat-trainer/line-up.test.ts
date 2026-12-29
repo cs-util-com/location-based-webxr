@@ -221,6 +221,48 @@ describe("where nobody asked for corrected positions", () => {
 });
 
 describe("a sharper version on corrected positions", () => {
+  // A worker can discard a successful correction before training starts.
+  it.each([
+    ["used", "corrected"],
+    ["dropped", "recorded"],
+    ["unavailable", "recorded"],
+  ])(
+    "reports the positions trained on when correction was %s",
+    async (mode, expected) => {
+      const req = await request("sharper");
+      const s = setup({ failToStart: mode === "unavailable" });
+      const run = s.start(req);
+      await settle();
+      const pose = s.poses[0];
+      if (pose !== undefined) {
+        pose.reply(answer(req, pose));
+        await settle();
+      }
+      expect(s.lined().used).toBe(mode !== "unavailable");
+      const worker = s.trains[0];
+      if (worker === undefined) throw new Error("no training worker");
+      if (mode === "dropped")
+        worker.onmessage?.({
+          data: {
+            type: "note",
+            note: { kind: "positions-dropped", reason: "lens" },
+          },
+        });
+      worker.onmessage?.({
+        data: {
+          type: "result",
+          result: {
+            outcome: "finished",
+            trainingS: 10,
+            ply: new Blob(["ply"]),
+            metrics: { atCameraDb: 31, heldOutDb: 22, photosUsed: 10 },
+          },
+        },
+      });
+      expect((await run).metrics?.positions).toBe(expected);
+    },
+  );
+
   it("trains on them, once the pose worker has ended", async () => {
     const req = await request("sharper");
     const s = setup();

@@ -31,20 +31,23 @@ export interface LogLine {
 }
 
 export interface RunLog {
-  /** A line about the page or the device: every run's log opens with it. */
+  /** A line about the page or the device: every run's log holds it, after the
+   *  run's header. */
   fact(text: string): void;
-  /** Starts a run: the log is emptied but for the facts, and with it this
-   *  page's stored log. Those of other pages stay. */
-  begin(): void;
+  /** Starts this page's log with this run's header and the shared facts.
+   *  The stored logs of other pages stay. */
+  begin(header?: readonly string[]): void;
   /** `keep`: it stays when the log is cut, as a fact does, but is of this run
    *  only. */
   line(text: string, keep?: boolean): LogLine;
   /** Whether a run has begun since the page opened. */
   hasRun(): boolean;
   text(): string;
-  /** The stored log of the last run, as it was when the page opened, or
-   *  null. */
-  readonly previous: string | null;
+  /** What a page's "Copy log" gives: this page's log once a run has begun,
+   *  then each of `kept` under a heading of its own. Null when there is
+   *  neither, so nothing to offer. `withoutRun`: this page's lines come along
+   *  before a run too, for a device on which none can begin. */
+  copyText(withoutRun?: boolean): string | null;
   /** All stored logs, as they were then, the last one written first: of
    *  earlier visits and of other tabs. */
   readonly kept: readonly string[];
@@ -169,18 +172,29 @@ export function createRunLog(deps: {
     }
   };
 
+  const whole = (): string => lines.map((l) => l.text).join("\n");
+
   return {
-    previous: kept[0] ?? null,
     kept,
+    copyText(withoutRun = false) {
+      const earlier = kept.map(
+        (log, i) =>
+          `--- an earlier log, ${String(i + 1)} of ${String(kept.length)} ---\n${log}`,
+      );
+      const own = begun || (withoutRun && lines.length > 0);
+      const logs = own ? [whole(), ...earlier] : earlier;
+      return logs.length === 0 ? null : logs.join("\n\n");
+    },
     fact(text) {
       facts.push(text);
       push(text, true);
       store();
     },
-    begin() {
+    begin(header = []) {
       startedAt = deps.now();
       begun = true;
       lines = [];
+      for (const line of header) push(line, true);
       for (const f of facts) push(f, true);
       if (storage === null) pushNoCopy();
       store();
@@ -197,6 +211,6 @@ export function createRunLog(deps: {
       };
     },
     hasRun: () => begun,
-    text: () => lines.map((l) => l.text).join("\n"),
+    text: whole,
   };
 }

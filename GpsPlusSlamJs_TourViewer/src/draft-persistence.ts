@@ -446,9 +446,10 @@ export function noteDraftHosted(
   store: DraftFileStore,
   id: string,
   key: string,
+  newer = false,
 ): Promise<boolean> {
   return changeDraftBase(store, id, (base) =>
-    withBaseKey(base && withoutOlderAway(base, key), "seen", key),
+    withBaseKey(base && withoutOlderAway(base, key, newer), "seen", key),
   );
 }
 
