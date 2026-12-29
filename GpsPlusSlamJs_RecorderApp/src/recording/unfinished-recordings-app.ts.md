@@ -19,4 +19,5 @@ Binds `unfinished-recordings.ts` to this page: the app's OPFS folder (`gps-plus-
 
 ## Tests
 
-The rules are tested in `unfinished-recordings.test.ts` and its property test; the callers mock this module (`recording-session-handlers.test.ts`, `pending-export-marks.test.ts`).
+- `unfinished-recordings-app.test.ts`: `inDoubt` reaches the storage, so that a sign stays when nothing can be kept, and `recallZipOnly` gives nothing when the storage does not answer.
+- The rules are tested in `unfinished-recordings.test.ts` and its property test; the callers mock this module (`recording-session-handlers.test.ts`, `pending-export-marks.test.ts`).

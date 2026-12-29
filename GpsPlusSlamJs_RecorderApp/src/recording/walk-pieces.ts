@@ -49,20 +49,14 @@ export interface PieceToCalculate {
   readonly shots: readonly PieceShot[];
 }
 
-export type WalkPieces = (
+export type WalkPieces =
   | {
       readonly kind: 'pieces';
       readonly pieces: readonly PieceToCalculate[];
       readonly projection: Matrix4;
     }
   /** The recorded positions stay. `why` is for the log. */
-  | { readonly kind: 'none'; readonly why: string }
-) & {
-  /** The first thing that was not read as it was recorded (an action that is
-   *  damaged or cannot be used, a photo the zip lacks), or null. Then the zip
-   *  is in doubt; a walk without pieces alone is no reason for that. */
-  readonly fault: string | null;
-};
+  | { readonly kind: 'none'; readonly why: string };
 
 /** Carries a reason out of the steps; caught in `readWalkPieces`. */
 class NoPieces extends Error {}
@@ -127,12 +121,18 @@ async function readActions(
  * The pieces of the recording in `zip`, cut by the rule every app shares, and
  * the projection. A recording the splat page would refuse gives none. Rejects
  * when the zip cannot be read, and on a stop.
+ *
+ * `onFault` is told at once, and only once, when something was not read as it
+ * was recorded (an action that is damaged or cannot be used, a photo the zip
+ * lacks): the page can die, or be left, while the rest is read. Then the zip
+ * is in doubt; a walk without pieces alone is no reason for that.
  */
 export async function readWalkPieces(
   zip: Blob,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onFault: (fault: string) => void
 ): Promise<WalkPieces> {
-  let fault: string | null = null;
+  let told = false;
   try {
     return await withCappedZipEntries(
       zip,
@@ -144,7 +144,9 @@ export async function readWalkPieces(
           budget,
           signal,
           (what) => {
-            fault ??= what;
+            if (told) return;
+            told = true;
+            onFault(what);
           }
         );
         const walk = selectWalkCaptures(
@@ -166,13 +168,13 @@ export async function readWalkPieces(
             })
           )
           .map((shots) => ({ files: shots.map((s) => s.pose.entry), shots }));
-        return { kind: 'pieces', pieces, projection, fault };
+        return { kind: 'pieces', pieces, projection };
       },
       RECORDING_DIRECTORY_LIMITS
     );
   } catch (err) {
     if (err instanceof NoPieces) {
-      return { kind: 'none', why: err.message, fault };
+      return { kind: 'none', why: err.message };
     }
     throw err;
   }

@@ -8,7 +8,7 @@ Keeps in the browser what only the zip of a recording has, before that zip is wr
 
 - `keepZipOnlyEntries(appDir, ref, zip, { inDoubt }?) -> Promise<void>`: copies those entries of `zip` into one file beside the recording's folder, reads them back and compares every byte. A zip without any gives a file without entries. **Rejects when they are not all kept,** and the caller must not write to the zip then. What stays after a failure:
   - before an ordinary first write: no file. The zip was not touched, so nothing speaks against it.
-  - with `inDoubt: true`, for a zip on the disk that was not as it should be: an empty file, which reads as `unreadable` and refuses the release. It is made before anything else, so that a page that dies on the way leaves it too, and a full storage has room for it. Only without the recording's folder is there no file.
+  - with `inDoubt: true`, for a zip on the disk that was not as it should be: an empty file, which reads as `unreadable` and refuses the release. It is made before anything else, so that a page that dies on the way leaves it too, and a full storage has room for it. Without the recording's folder, or with a storage that cannot even make an empty file, there is none: a doubt is then forgotten with the page.
 - `keptZipOnlyEntries(appDir, ref) -> Promise<KeptZipOnly>`. **Rejects when the storage cannot say whether there is a file;** the release then answers `storage-failed`, and trying again can help.
   - `{ kind: 'none' }`: nothing was ever kept.
   - `{ kind: 'kept', parts }`: the kept entries as parts of a new zip, one contributor for each folder.

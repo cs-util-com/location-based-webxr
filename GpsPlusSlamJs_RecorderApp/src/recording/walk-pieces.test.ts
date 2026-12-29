@@ -17,8 +17,15 @@ import { readPiecePhotos, readWalkPieces } from './walk-pieces';
 
 const running = () => new AbortController().signal;
 
+/** What `zip` gives, and every fault that was told. */
+async function readWith(zip: Blob) {
+  const faults: string[] = [];
+  const read = await readWalkPieces(zip, running(), (f) => faults.push(f));
+  return { read, faults };
+}
+
 async function piecesOf(o: WalkZipOptions) {
-  const read = await readWalkPieces(await walkZip(o), running());
+  const { read } = await readWith(await walkZip(o));
   if (read.kind === 'none') throw new Error(read.why);
   return read;
 }
@@ -87,10 +94,9 @@ describe('readWalkPieces', () => {
       /coordinates/,
     ]),
   ])('gives none for a walk with %s', async (_what, o, why) => {
-    expect(await readWalkPieces(await walkZip(o), running())).toEqual({
-      kind: 'none',
-      why: expect.stringMatching(why) as string,
-      fault: null,
+    expect(await readWith(await walkZip(o))).toEqual({
+      read: { kind: 'none', why: expect.stringMatching(why) as string },
+      faults: [],
     });
   });
 
@@ -100,10 +106,9 @@ describe('readWalkPieces', () => {
     ['with pieces', true],
     ['without depth', false],
   ])('names no fault in a whole walk %s', async (_what, depth) => {
-    const read = await readWalkPieces(await walkZip({ depth }), running());
-    expect(read).toMatchObject({
-      kind: depth ? 'pieces' : 'none',
-      fault: null,
+    expect(await readWith(await walkZip({ depth }))).toMatchObject({
+      read: { kind: depth ? 'pieces' : 'none' },
+      faults: [],
     });
   });
 
@@ -117,25 +122,27 @@ describe('readWalkPieces', () => {
     const i = at(new TextDecoder('latin1').decode(bytes));
     expect(i).toBeGreaterThan(0);
     bytes[i] = (bytes[i] ?? 0) ^ 1;
-    const read = await readWalkPieces(new Blob([bytes]), running());
-    expect(read.fault).toMatch(/actions\/00000[12]\.json/);
+    const { faults } = await readWith(new Blob([bytes]));
+    expect(faults).toEqual([expect.stringMatching(/actions\/00000[12]\.json/)]);
   });
 
   it('names a photo that the zip does not have, with and without pieces', async () => {
     for (const depth of [true, false]) {
-      const zip = await walkZip({ depth, missing: [3] });
-      const { fault } = await readWalkPieces(zip, running());
-      expect(fault).toContain(walkPhoto(3));
+      const zip = await walkZip({ depth, missing: [3, 5] });
+      // Once: each telling can start a comparison of the whole zip.
+      expect((await readWith(zip)).faults).toEqual([
+        expect.stringContaining(walkPhoto(3)),
+      ]);
     }
   });
 
   it('rejects for a file that is no zip, and on a stop', async () => {
-    await expect(readWalkPieces(new Blob(['x']), running())).rejects.toThrow();
+    await expect(readWith(new Blob(['x']))).rejects.toThrow();
     const stop = new AbortController();
     stop.abort();
-    await expect(readWalkPieces(await walkZip(), stop.signal)).rejects.toThrow(
-      /abort/i
-    );
+    await expect(
+      readWalkPieces(await walkZip(), stop.signal, () => {})
+    ).rejects.toThrow(/abort/i);
   });
 });
 

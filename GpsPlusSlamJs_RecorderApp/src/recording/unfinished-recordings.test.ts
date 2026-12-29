@@ -288,6 +288,24 @@ describe('the release after a second write into the zip', () => {
     expect(await t.left()).toEqual(ALL);
   });
 
+  // Why this test matters: not found once is no proof that a folder is gone or
+  // that nothing was kept. The delete right after would find both.
+  it.each<[string, 'getDirectoryHandle' | 'getFileHandle']>([
+    ['the folder', 'getDirectoryHandle'],
+    ['the file with what only the zip had', 'getFileHandle'],
+  ])('is refused though one look did not find %s', async (_what, look) => {
+    const t = await writtenTwice();
+    const looks = vi
+      .spyOn(t.scenario, look)
+      .mockRejectedValueOnce(new DOMException('gone', 'NotFoundError'));
+    expect(await t.release({ 'qr/a.json': '{"lat":2}' })).toEqual({
+      kind: 'refused',
+      reason: 'zip-differs',
+    });
+    expect(looks).toHaveBeenCalled();
+    expect(await t.left()).toEqual(ALL);
+  });
+
   it('is refused when the zip cannot be read, or nobody can show it', async () => {
     const t = await writtenTwice();
     expect(

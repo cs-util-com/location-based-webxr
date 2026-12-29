@@ -5,6 +5,7 @@ import {
   readPhotoPositions,
 } from 'gps-plus-slam-app-framework/ar/photo-positions-file';
 import type * as PositionsFile from 'gps-plus-slam-app-framework/ar/photo-positions-file';
+import type * as Crc from 'gps-plus-slam-app-framework/utils/crc32';
 import {
   DecompressionBudget,
   readZipEntryText,
@@ -39,6 +40,22 @@ const failing = vi.hoisted((): { photo: string | null; text: boolean } => ({
   photo: null,
   text: false,
 }));
+/** Called with the number of actions of the walk whose text was read. */
+const actionRead = vi.hoisted(
+  (): { count: number; tell: ((count: number) => void) | null } => ({
+    count: 0,
+    tell: null,
+  })
+);
+vi.mock('gps-plus-slam-app-framework/utils/crc32', async (importOriginal) => {
+  const real = await importOriginal<typeof Crc>();
+  const crc32: typeof real.crc32 = (...args) => {
+    actionRead.count += 1;
+    actionRead.tell?.(actionRead.count);
+    return real.crc32(...args);
+  };
+  return { ...real, crc32 };
+});
 vi.mock(
   'gps-plus-slam-app-framework/ar/photo-positions-file',
   async (importOriginal) => {
@@ -278,6 +295,8 @@ async function storedPositions(zip: Blob) {
 afterEach(() => {
   failing.photo = null;
   failing.text = false;
+  actionRead.count = 0;
+  actionRead.tell = null;
   vi.restoreAllMocks();
   vi.mocked(comparedWhole).mockClear();
 });
@@ -539,6 +558,26 @@ describe('the photo positions job', () => {
       // Before the write, and never again: a second try that failed would
       // take away what the first one kept.
       expect(t.keepZipOnly).toHaveBeenCalledOnce();
+    });
+
+    // Why: reading the actions of a long walk takes a phone seconds. A person
+    // who goes on in them must not lose the copy to damage already met.
+    it('when it is ended while the actions after a damaged one are read', async () => {
+      const t = await setup();
+      await damage(t, (_bytes, text) => text.indexOf('recordDepthSample'));
+      actionRead.count = 0;
+      const job = t.start();
+      const ended = new Promise<void>((resolve) => {
+        actionRead.tell = (count) => {
+          if (count !== 20) return;
+          job.end();
+          resolve();
+        };
+      });
+      await ended;
+      expect(await ending(t, job.settled)).toEqual(KEPT);
+      expect(t.keepZipOnly).toHaveBeenCalledWith(t.zip.blob, { inDoubt: true });
+      expect(t.workers).toHaveLength(0);
     });
 
     // Why: the size and the time say nothing about a byte that the disk got

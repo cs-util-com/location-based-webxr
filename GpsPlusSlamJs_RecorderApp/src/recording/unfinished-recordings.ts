@@ -312,7 +312,11 @@ async function refusal(
   }
   if ((await lockedElsewhere(deps)).has(sessionLockKey(ref))) return 'locked';
   if (proof.kind === 'accepted-loss') return null;
-  const folder = await openSessionFolder(appDir, ref);
+  // Looked for twice: the delete after this would find a folder that one
+  // failed look did not, and nothing about it would have been checked.
+  const folder =
+    (await openSessionFolder(appDir, ref)) ??
+    (await openSessionFolder(appDir, ref));
   if (folder === null) return null;
   if (!(await hasMetadata(folder))) return 'no-metadata';
   if (await endMarkerUnproven(folder, proof)) return 'unproven';
@@ -331,7 +335,9 @@ async function bytesRefusal(
   proof: Exclude<ReleaseProof, { kind: 'accepted-loss' }>
 ): Promise<ReleaseRefusal | null> {
   if (proof.zip === 'compared') return null;
-  const kept = await keptZipOnlyEntries(appDir, ref);
+  let kept = await keptZipOnlyEntries(appDir, ref);
+  // One failed look must not turn a zip in doubt into one that is not.
+  if (kept.kind === 'none') kept = await keptZipOnlyEntries(appDir, ref);
   return kept.kind === 'none'
     ? null
     : rewrittenZipFault(

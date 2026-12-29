@@ -222,8 +222,9 @@ export function startPhotoPositionsJob(
       doubt('the file was not the one that was written', true);
       return;
     }
-    const walk = await readWalkPieces(file, stop.signal);
-    if (walk.fault !== null) doubt(walk.fault, true);
+    const walk = await readWalkPieces(file, stop.signal, (fault) =>
+      doubt(fault, true)
+    );
     if (walk.kind === 'none') {
       log.info(`No positions to calculate: ${walk.why}`);
       return;
