@@ -6,7 +6,7 @@
  * image. Two sizes give two different files (and two different content
  * hashes).
  */
-import { crc32 } from "../characters/png-text.js";
+import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
 
 const be = (v: number): number[] => [
   v >>> 24,

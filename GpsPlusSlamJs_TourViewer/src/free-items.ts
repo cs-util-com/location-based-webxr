@@ -248,8 +248,13 @@ export function createFreeItems(deps: FreeItemsDeps): FreeItems {
           blob,
           undefined,
           // His line has no card to sit in here; his folders' scale
-          // grows him.
-          { ...look, noCard: true, scale: figure.scale },
+          // grows him, and the ground hides what it meets.
+          {
+            ...{ ...look, noCard: true, scale: figure.scale },
+            ...(figure.block.groundM !== undefined && {
+              groundM: figure.block.groundM,
+            }),
+          },
         ),
     };
     const showing = (): boolean => run === figure.run;

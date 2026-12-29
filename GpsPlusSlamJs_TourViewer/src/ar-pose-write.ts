@@ -28,6 +28,7 @@ import {
   liftedGeo,
   turnedGeo,
 } from "./placement/geo-pose-rules.js";
+import { withGround } from "./placement/item-ground.js";
 import { blockPlacement, turnsWithPose } from "./placement/placement-rows.js";
 import { hasStationPoints } from "./station-points.js";
 import {
@@ -51,8 +52,10 @@ export type ArPoseChange =
   | { readonly to: Pick<NuePose, "position"> }
   /** It turns about up where it stands, clockwise seen from above. */
   | { readonly turnDeg: number }
-  /** It rises (sinks when negative) where it stands. */
-  | { readonly liftM: number };
+  /** It rises (sinks when negative) where it stands. `groundM`: how high over
+   *  its new pose the ground stands that it is in from now on (the record's
+   *  `groundM`), null or absent for one that is in none. */
+  | { readonly liftM: number; readonly groundM?: number | null };
 
 /** An edit's two halves, written together. */
 export interface ArPoseWrite {
@@ -142,8 +145,12 @@ export function writeArPose(
   const pointsStay =
     placement === undefined ? hasStationPoints(object) : placement.pointsStay;
 
-  const written = (local: NuePose, source: PoseSource): ArPoseWrite | null => {
-    const planned = planMove({ ...input, object, local, ...source });
+  const written = (
+    local: NuePose,
+    source: PoseSource,
+    item: TourObject = object,
+  ): ArPoseWrite | null => {
+    const planned = planMove({ ...input, object: item, local, ...source });
     if (planned === null) return null;
     const { object: after, ...choice } = planned;
     return {
@@ -192,15 +199,17 @@ export function writeArPose(
         : { facing: "room" },
     );
   }
-  const { liftM } = change;
+  const { liftM, groundM } = change;
   if (!Number.isFinite(liftM)) return null;
+  const geo = liftedGeo(object.geo, liftM);
+  const lifted = { ...withGround(object, groundM ?? null), geo };
   if (placement === undefined || placement.place === "geo") {
-    const geo = liftedGeo(object.geo, liftM);
-    return { object: { ...object, geo }, placement: null, choice: null };
+    return { object: lifted, placement: null, choice: null };
   }
   const [north, up, east] = placement.local.position;
   return written(
     { ...placement.local, position: [north, up + liftM, east] },
     { facing: placement.facing },
+    lifted,
   );
 }

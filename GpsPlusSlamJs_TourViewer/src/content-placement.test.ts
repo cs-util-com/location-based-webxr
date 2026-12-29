@@ -2036,6 +2036,34 @@ describe("renderTourObjects with a world door", () => {
     };
   }
 
+  // Why: an item whose kind is drawn by a path of its own is easily left
+  // whole, and hangs then in front of the ground it was pushed into.
+  it("cuts an item of every kind that stands in the ground, and no other", async () => {
+    const stand = () => ({ object: new Object3D(), dispose: () => undefined });
+    const cuts = async (groundM: number | undefined, page: object) => {
+      const items = every.map((o) =>
+        groundM === undefined ? o : { ...o, groundM },
+      );
+      const { root } = await renderTourObjects(items, {
+        ...deps(new Group(), door().worldPart),
+        ...{ makeLectern: stand, ...page },
+      });
+      expect(root.children).toHaveLength(every.length);
+      return root.children.flatMap((o) => {
+        const cut = o.getObjectByName("ground-cut");
+        return cut === undefined
+          ? []
+          : [(cut as unknown as { groundM: number }).groundM];
+      });
+    };
+    expect(await cuts(0.3, { underGround: "hidden" })).toEqual(
+      every.map(() => 0.3),
+    );
+    expect(await cuts(undefined, { underGround: "hidden" })).toEqual([]);
+    // The desktop editor shows the item whole, at the same height.
+    expect(await cuts(0.3, {})).toEqual([]);
+  });
+
   it("sends a pin and every view only the door draws to it, keeps a plane picture a plane, and draws each at the object's pose under its id", async () => {
     // Why this test matters: the creator's AR previews draw the tour's
     // objects through this renderer. Without the door every model,

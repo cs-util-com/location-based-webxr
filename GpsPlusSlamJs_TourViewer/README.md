@@ -145,7 +145,8 @@ that step.
        - One finger moves it over the ground.
        - Two fingers do one thing until you lift them: twist to turn it (by
          half of your twist), pinch to size it, or slide both up or down to
-         set its height.
+         set its height. Lowered onto the ground it rests there; pushed on,
+         it goes into the ground, and visitors do not see what is under it.
        - The ring does the same with one finger: its knob turns, its dots
          size, and the handle beside it sets the height.
        - A hint names a gesture until you have used it once. The value that

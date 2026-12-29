@@ -42,6 +42,9 @@ export type PlaceEdit =
       readonly kind: "extent";
       readonly ref: PlaceRef;
       readonly value: number;
+      /** The hand that sizes it sees the ground it stands in, and leaves
+       *  enough of it over that; absent: its depth goes along. */
+      readonly groundStays?: boolean;
     }
   | { readonly kind: "bend"; readonly ref: PlaceRef; readonly deg: number }
   | {

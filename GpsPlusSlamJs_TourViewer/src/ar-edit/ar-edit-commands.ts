@@ -307,7 +307,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     scene: (edit) =>
       run(() =>
         edit.kind === "extent" && edit.ref.kind === "block"
-          ? extentWrite(tour.state(), edit.ref.id, edit.value)
+          ? extentWrite(tour.state(), edit.ref.id, edit.value, edit.groundStays)
           : refusal(ONLY_A_SIZE),
       ),
   };

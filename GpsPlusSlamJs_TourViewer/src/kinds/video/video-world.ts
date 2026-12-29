@@ -248,7 +248,11 @@ export function videoWorld(
   // over the scale its folders draw it at in its own. Both move while a
   // folder's scale is dragged, the pose it was built with does not.
   const groundLook = (): void => {
-    look.ground(object.position.y / inheritedScaleOf(object));
+    look.ground(
+      block.groundM === undefined
+        ? object.position.y / inheritedScaleOf(object)
+        : -block.groundM,
+    );
   };
 
   let gone = false;

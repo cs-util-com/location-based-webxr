@@ -37,6 +37,8 @@ export function gesturePlayer(start: {
     /** What only some scenes have. */
     more: {} as Pick<GestureScene, "pushesUnseen">,
     groundY: 0,
+    /** How low the item goes, for one that can be pushed into the ground. */
+    minLiftM: undefined as number | undefined,
     /** The pose on the screen. */
     shown: () => player.last.pose ?? player.pose,
     send(event: GestureEvent): GestureStep {
@@ -47,7 +49,14 @@ export function gesturePlayer(start: {
         {
           view,
           groundY: player.groundY,
-          selected: selected ? { pose, sizeBounds } : null,
+          selected: selected
+            ? {
+                ...{ pose, sizeBounds },
+                ...(player.minLiftM !== undefined && {
+                  minLiftM: player.minLiftM,
+                }),
+              }
+            : null,
           ...player.more,
         },
         start.params,

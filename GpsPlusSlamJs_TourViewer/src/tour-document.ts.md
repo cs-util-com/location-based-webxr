@@ -475,7 +475,10 @@ geo?, after?, what })` - a copy inserted after the original (after
     file's extension and size (also for `stationDuplicated`).
   - `itemsGrounded({ items: [{ id, alt }], what })` - several items' new
     altitudes ("put on the ground", the page measures the ground) as one
-    step; an unknown id refuses the whole step.
+    step; an unknown id refuses the whole step. They stand on the
+    ground then: one that was pushed into it loses its `groundM`, also
+    where its altitude is the given one already. An item with `byHand` got
+    a typed height: it keeps its depth as in a move (`posedInGround`).
   - `folderMoved({ stationId, folderId, pose, what })` - a plain
     folder's new pose in its holder (its station or the folder around
     it), as one step: its items move rigidly with it and keep their
@@ -593,7 +596,8 @@ geo?, after?, what })` - a copy inserted after the original (after
     (`placement/placement-rows.ts`), a placed model's `sizeM` (0.05 m to
     500 m) or a picture's `widthM` (0.05 m to 50 m), within the row's
     bounds; any other field, a block whose row has no size, an unknown id
-    or a value out of bounds changes nothing.
+    or a value out of bounds changes nothing. An item in the ground shows no
+    less of itself when it is made smaller (`resizedInGround`).
   - `fileUsesDeleted({ assetId, what })` - the shelf's delete of a file
     in use, in one step, by how each block names it (`fileUsesOf`,
     `file-uses.ts`): the free items and story entries made of it deleted

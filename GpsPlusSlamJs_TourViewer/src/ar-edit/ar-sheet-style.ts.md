@@ -5,7 +5,8 @@
 The styles of the AR sheet (`ar-sheet.ts`). The sheet draws the desktop
 inspector's own elements, so it takes the inspector's own rules
 (`editor/editor-shell/inspector.css`, `editor/long-text/long-text-editor.css`)
-and adds `ar-sheet.css`: where it stands, larger text, a finger's sizes.
+and adds `ar-sheet.css` (where it stands, larger text, a finger's sizes) and
+`ar-add-list.css` (the list behind "Add").
 
 ## Public API
 
@@ -38,7 +39,7 @@ sheetStyles(":root { --a: 1px } .chip { gap: var(--a) }", ".ar-sheet {}");
 
 ## Tests
 
-`ar-sheet-style.test.ts` reads the three stylesheets off the disk: the
+`ar-sheet-style.test.ts` reads the stylesheets off the disk: the
 scope holds every shared rule, `:root` is gone, each own rule names the
 sheet, one style element. How it looks on a phone's sizes is measured in
 `playwright-tests/ar-layout.spec.js`.

@@ -28,7 +28,7 @@ and the outcome in words.
   - `model(id, edit)` - its view, notes, sections and clip; no first or
     last note switches the view (`explicitView` true);
   - `scene(edit)` - an item's size (`{ kind: "extent", ref: { kind:
-"block" } }`).
+"block" } }`, with `groundStays` from the fingers).
 
   Each returns `"written"` or `"refused"`, never `"waits"`: while the
   draft question stands an edit is refused here. An

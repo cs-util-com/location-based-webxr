@@ -148,6 +148,30 @@ describe("blockFieldWrite", () => {
 });
 
 describe("blockViewWrite", () => {
+  // Why: a pin's sign half in the ground becomes an arrow on it. Cut at the
+  // sign's height, no visitor would see any of the arrow, nor why.
+  it("takes an item out of the ground for a view that lies on it, and only then", () => {
+    const pin = documentObjects(state).find(
+      ({ object }) => object.kind === "shortText" && object.view === "pin",
+    )!.object;
+    const sunk = tourDocumentReducer(
+      state,
+      tourDocumentActions.edited({
+        object: { ...pin, groundM: 0.3 },
+        what: "sink",
+      }),
+    );
+    for (const view of ["ground", "edgeHint"]) {
+      const write = blockViewWrite(sunk, pin.id, view);
+      if (write.kind !== "item") throw new Error(write.kind);
+      expect(write.after).not.toHaveProperty("groundM");
+      expect(write.after.geo.alt).toBeCloseTo(pin.geo.alt + 0.3, 6);
+    }
+    expect(blockViewWrite(sunk, pin.id, "sign")).toMatchObject({
+      after: { view: "sign", groundM: 0.3, geo: { alt: pin.geo.alt } },
+    });
+  });
+
   it("gives a picture's first view from a viewpoint its viewpoint", () => {
     // Why: without one the view has nothing to line the picture up with,
     // and the creator would see no change after pressing the chip.

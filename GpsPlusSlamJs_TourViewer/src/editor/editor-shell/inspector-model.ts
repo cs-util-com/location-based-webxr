@@ -180,7 +180,7 @@ interface StationInspector {
   /** Its items standing outside the found radius (a radius lowered under
    *  them leaves them there). */
   readonly outside: number;
-  /** Its items standing more than `ON_GROUND_M` off the ground; null
+  /** Its items standing more than `ON_GROUND_M` off the ground, or in it; null
    *  while the ground under any of them has not loaded. */
   readonly offGround: number | null;
   /** Its point's height over the ground (m); null before the ground there
@@ -632,6 +632,9 @@ export interface ItemInspector {
   /** Its height over the ground (m); null before the ground there has
    *  loaded. */
   readonly groundOffM: number | null;
+  /** It was pushed into the ground, wherever its pose is, so putting it on
+   *  the ground changes it; absent: it was not. */
+  readonly inGround?: true;
   /** A picture's view, tag and image; absent for any other item. */
   readonly picture?: InspectorPicture;
   /** It is placed by other means than this inspector (by hand in AR):
@@ -1302,9 +1305,8 @@ export function buildInspector(input: {
     const station = stations[index];
     if (station === undefined) return null;
     const description = station.description?.trim() ?? "";
-    const offs = posedEntries(station).map((item) =>
-      offGroundOf(item.place.geo, groundAt),
-    );
+    const items = posedEntries(station);
+    const offs = items.map((item) => offGroundOf(item.place.geo, groundAt));
     return {
       kind: "station",
       title: stationTitle(station, index + 1),
@@ -1319,7 +1321,11 @@ export function buildInspector(input: {
       outside: outsideItems(station).length,
       offGround: offs.includes(null)
         ? null
-        : offs.filter((m) => m !== null && Math.abs(m) > ON_GROUND_M).length,
+        : items.filter(
+            ({ block }, i) =>
+              block.groundM !== undefined ||
+              Math.abs(offs[i] ?? 0) > ON_GROUND_M,
+          ).length,
       groundOffM: offGroundOf(station.geo, groundAt),
       position: positionOf(station.geo, origin),
       locked: !(input.unlockedStations ?? []).includes(id),
@@ -1468,6 +1474,7 @@ export function buildInspector(input: {
       turns: place?.turns ?? false,
       folder: holdingFolderOf(station, place?.folderPath.at(-1)),
       groundOffM: place === null ? null : offGroundOf(place.geo, groundAt),
+      ...(item.groundM === undefined ? {} : { inGround: true as const }),
       ...(item.kind === "picture"
         ? {
             picture: {

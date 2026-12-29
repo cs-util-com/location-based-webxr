@@ -88,7 +88,8 @@ each placement.
     station it started. It is that visit's: the visit's end lets it go.
 - A placement that waits for the draft question (`held`,
   `draft-edit-gate.ts`) gets no refusal note from `placeInTour`, which
-  returns nothing either way: the question on screen says why, and the
+  returns null for it, as for one that landed (else the reason it did not):
+  the question on screen says why, and the
   placement lands after the answer. Landed, it is a placement like any
   other: logged, said, and
   its text cleared from the field (unless the creator typed on), all by

@@ -103,7 +103,7 @@ import {
   SETTINGS_REJECTED,
 } from "../draft-persistence.js";
 import { createKeyedChain } from "gps-plus-slam-app-framework/utils/keyed-chain";
-import { crc32 } from "../characters/png-text.js";
+import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
 import { isTourContentKey } from "../tour-file-key.js";
 import type { EditorLock } from "./save-target.js";
 import {

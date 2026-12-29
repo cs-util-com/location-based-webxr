@@ -71,7 +71,7 @@ describe("the item as the gestures see it", () => {
         (r, b, groundY, plain) => {
           const frame = plain ? null : r.trueOfRoom;
           const item = itemIn(r, b, frame)!;
-          const pose = overGround(item, groundY);
+          const pose = overGround(item, { groundY, edgeM: 0 });
           const { position, rotation } = drawnAt(r, b, frame);
           const off = Math.hypot(
             pose.x - position[2],

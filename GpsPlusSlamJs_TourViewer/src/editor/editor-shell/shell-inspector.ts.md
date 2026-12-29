@@ -17,7 +17,8 @@ value writes is `inspector-edits.ts`'s, and the host (`inspector-host.ts`) commi
 - `drawInspector(dock, model, { folded, positionOpen, contentsOpen?, busy?, dockless? }, pictures, panel?)` -
   `dock` is `{ root, head, body }` (`#shell-inspector`,
   `#inspector-head`, `#inspector-body`); a null model hides the dock.
-  Drawn again only when the model or the state changed (the last draw's
+  "Put on the ground" stays on for an item pushed into the ground
+  (`inGround`), whatever its height. Drawn again only when the model or the state changed (the last draw's
   inputs are remembered per dock), so a store change that is not the
   inspector's - an autosave's status - leaves its controls alone. The
   ground under the selection (`groundOffM`, a station's `offGround`)

@@ -1280,6 +1280,7 @@ export function createViewerPlacement(deps: {
       scene: parent,
       zero,
       alive,
+      underGround: authorMode ? ("faint" as const) : ("hidden" as const),
       makeLabel: (text: string) => seams.createLabel(text),
       // A long text's reading stand: a canvas page, turned by a tap.
       makeLectern: mountLectern,
