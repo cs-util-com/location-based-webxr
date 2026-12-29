@@ -24,6 +24,12 @@ const MAX_STRENGTH = 4;
 /** The light comes between these heights of the sun, degrees. */
 const DUSK = Object.freeze({ fromDeg: 0, toDeg: -8 });
 /**
+ * The curve's correction comes sooner: at sunset the light on the ground already
+ * falls into the part of the curve that turns it black and garish, and the town
+ * would be darker then than at midnight.
+ */
+const CURVE = Object.freeze({ fromDeg: 1, toDeg: -2.5 });
+/**
  * The light at strength 1, on top of the rig's faint blue night floor: the sum
  * on level ground is a cool grey. The moon stands still, high in the south
  * east; it only tells one wall of a house from the next.
@@ -73,6 +79,11 @@ function shareBetween(
 /** How far the night is there, by the sun's height in radians. */
 export function nightBaseShare(elevationRad: number): number {
   return shareBetween(elevationRad, DUSK);
+}
+
+/** How much of what the curve takes is given back, by the sun's height. */
+export function nightCurveShare(elevationRad: number): number {
+  return shareBetween(elevationRad, CURVE);
 }
 
 /** How much of it is drawn from a height over the city. */
@@ -151,13 +162,15 @@ export function createNightBase(strength: number): NightBase {
   moon.position.set(...NIGHT_BASE.moonAt);
   const patched = new WeakSet<THREE.Material>();
   let night = 0;
+  let curve = 0;
   let glow = 0;
   let near = 1;
   let enabled = true;
   const show = () => {
-    share.value = enabled ? night * near : 0;
-    sky.intensity = share.value * strength * NIGHT_BASE.skyIntensity;
-    moon.intensity = share.value * strength * NIGHT_BASE.moonIntensity;
+    const shown = enabled ? near : 0;
+    share.value = shown * curve;
+    sky.intensity = shown * night * strength * NIGHT_BASE.skyIntensity;
+    moon.intensity = shown * night * strength * NIGHT_BASE.moonIntensity;
   };
 
   const patch = (material: THREE.Material) => {
@@ -211,6 +224,7 @@ export function createNightBase(strength: number): NightBase {
     },
     setSun(elevationRad) {
       night = nightBaseShare(elevationRad);
+      curve = nightCurveShare(elevationRad);
       glow = shareBetween(elevationRad, SKY_GLOW);
       show();
     },

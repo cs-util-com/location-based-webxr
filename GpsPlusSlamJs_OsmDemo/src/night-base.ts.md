@@ -27,6 +27,9 @@ that part of the curve, which looks like dusk.
   to 4; undefined for none, and then nothing of this is built.
 - `nightBaseShare(elevationRad) -> number`: how far the night is there: 0 from the
   horizon up, 1 from 8 degrees below it, smooth between.
+- `nightCurveShare(elevationRad) -> number`: how much of what the curve takes is
+  given back: 0 from 1 degree over the horizon up, 1 from 2.5 degrees below it.
+  Sooner than the light, or the town is darker at sunset than at midnight.
 - `nightBaseShareAt(heightM) -> number`: 1 up to 15 km over the city, 0 from 60 km,
   where the globe's own night lights are.
 - `tonedAtNight(colour, share) -> number[]`: the shader's arithmetic, for the tests.

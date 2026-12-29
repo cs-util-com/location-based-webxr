@@ -7,6 +7,7 @@ import {
   nightBaseAtBoot,
   nightBaseShare,
   nightBaseShareAt,
+  nightCurveShare,
   tonedAtNight,
 } from "./night-base.js";
 
@@ -59,6 +60,26 @@ describe("nightBaseShare", () => {
       const now = nightBaseShare(deg * DEG);
       expect(now).toBeGreaterThanOrEqual(before);
       expect(now - before).toBeLessThan(0.03);
+      before = now;
+    }
+  });
+});
+
+describe("nightCurveShare", () => {
+  // WHY THIS TEST MATTERS. At sunset the light on the city already falls into
+  // the part of the curve that turns it black. A correction that came as late as the light
+  // left the town darker there than at midnight, so it grew brighter while
+  // the night fell.
+  it("comes with the sunset, before the light does, without a step", () => {
+    expect(nightCurveShare(40 * DEG)).toBe(0);
+    expect(nightCurveShare(1 * DEG)).toBe(0);
+    expect(nightCurveShare(0)).toBeGreaterThan(0.15);
+    expect(nightCurveShare(-3 * DEG)).toBe(1);
+    let before = 0;
+    for (let deg = 2; deg >= -5; deg -= 0.1) {
+      const now = nightCurveShare(deg * DEG);
+      expect(now).toBeGreaterThanOrEqual(before);
+      expect(now - before).toBeLessThan(0.05);
       before = now;
     }
   });
@@ -119,6 +140,10 @@ describe("createNightBase", () => {
     const night = light();
     expect(night).toBeGreaterThan(0);
     expect(share.value).toBe(1);
+    // The curve is there before the light is.
+    base.setSun(-4 * DEG);
+    expect(share.value).toBe(1);
+    expect(light()).toBeLessThan(night);
     base.setEnabled(false);
     expect(share.value).toBe(0);
     base.setSun(-30 * DEG);
