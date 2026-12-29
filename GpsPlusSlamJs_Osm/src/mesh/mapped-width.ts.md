@@ -36,6 +36,7 @@ mappedWidthM({ width: "3000" }, "path"); // undefined
 ## Tests
 
 `mapped-width.test.ts`: the limits per kind, what is no length, widths that are really
-mapped. That each caller asks it: `roads.test.ts`, `graves.test.ts`,
+mapped. `mapped-width.property.test.ts`: any text gives nothing or a width the kind can
+have. That each caller asks it: `roads.test.ts`, `graves.test.ts`,
 `pavements.test.ts`, `stair-steps.test.ts`, `pier-decks.test.ts`, `ground-tint.test.ts`,
 `road-markings.test.ts`.

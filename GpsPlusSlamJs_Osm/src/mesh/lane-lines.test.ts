@@ -9,7 +9,7 @@ import {
 } from "../test-utils/enu-features.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import { addLaneLines, freeStretches, lanesOf } from "./lane-lines.js";
-import { NearDetailBuilder } from "./near-details.js";
+import { NEAR_BLOCK_FIELDS, NearDetailBuilder } from "./near-details.js";
 
 const oneWay = { highway: "primary", oneway: "yes", lanes: "3" };
 const road = (id: number, tags: Record<string, string> = oneWay) =>
@@ -34,7 +34,13 @@ function lines(features: readonly OsmFeature[]) {
     roadLiftM: 0.08,
     line: 0xffffff,
   });
-  const corners = trianglesOf(out.build()).flatMap((t) => t.corners);
+  const built = out.build();
+  const corners = trianglesOf(built).flatMap((t) => t.corners);
+  // WHY: a page without its roads hides what is marked as lying on one. A line
+  // without the mark would stay on the bare ground.
+  for (let b = 0; b < built.blocks.length; b += NEAR_BLOCK_FIELDS) {
+    expect(built.blocks[b + 5]).toBe(1);
+  }
   return { ...counts, corners };
 }
 

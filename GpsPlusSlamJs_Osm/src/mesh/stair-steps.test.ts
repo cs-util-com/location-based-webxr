@@ -7,7 +7,7 @@ import {
   trianglesOf,
   wayOf,
 } from "../test-utils/enu-features.js";
-import { NearDetailBuilder } from "./near-details.js";
+import { NEAR_BLOCK_FIELDS, NearDetailBuilder } from "./near-details.js";
 import { buildRoads } from "./roads.js";
 import { roadGroundIndex } from "./road-surface.js";
 import { addStairSteps, stepCount, walkLine } from "./stair-steps.js";
@@ -36,12 +36,14 @@ function steps(
     colourOf: () => RGB,
   });
   const path = roadGroundIndex(buildRoads([way], options));
-  const triangles = trianglesOf(out.build());
+  const built = out.build();
+  const triangles = trianglesOf(built);
   const isFlat = ({ corners }: (typeof triangles)[number]) =>
     corners.every((c) => Math.abs(c.h - corners[0].h) < 1e-4);
   return {
     flights,
     path,
+    blocks: built.blocks,
     triangles,
     treads: triangles.filter((t) => t.rgb === RGB),
     isFlat,
@@ -133,6 +135,23 @@ describe("addStairSteps", () => {
     expect(stripes.length / 2).toBe(7);
   });
 
+  // Why this test matters: a page without its roads hides what is marked as
+  // lying on one. Steps without the mark would hang there with no path.
+  it("marks its steps and its stripes as things on a path", () => {
+    const { blocks } = steps({}, (x) => x * 0.5);
+    const marks = Array.from(
+      { length: blocks.length / NEAR_BLOCK_FIELDS },
+      (_, b) => {
+        const [reachM, onRoad] = blocks.subarray(b * NEAR_BLOCK_FIELDS + 4);
+        return { reachM, onRoad };
+      },
+    );
+    expect(new Set(marks.map(({ reachM }) => reachM))).toEqual(
+      new Set([120, 320]),
+    );
+    expect(marks.every(({ onRoad }) => onRoad === 1)).toBe(true);
+  });
+
   it("leaves moving stairs and other paths alone", () => {
     expect(steps({ conveying: "yes" }, () => 0).flights).toBe(0);
     expect(steps({ highway: "footway" }, () => 0).triangles).toEqual([]);
@@ -155,6 +174,8 @@ describe("addStairSteps", () => {
     expect(usual.length).toBeGreaterThan(0);
     expect(xsOf({ width: "1000000" })).toEqual(usual);
     expect(xsOf({ width: "101" })).toEqual(usual);
-    expect(xsOf({ width: "60" })).not.toEqual(usual);
+    const wide = xsOf({ width: "60" });
+    expect(wide.length).toBeGreaterThan(0);
+    expect(wide).not.toEqual(usual);
   });
 });
