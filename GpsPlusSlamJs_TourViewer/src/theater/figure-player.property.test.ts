@@ -8,6 +8,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { DRAWN_FIGURES } from "../checks/theater-skeleton/drawn-figures";
 import { BUILT_IN_OUTLINES } from "../test-support/built-in-outlines";
+import { guardSkeleton } from "../test-support/set-skeletons";
 import { cutTo, pixelsOfDrawn } from "../test-support/shape-pixels";
 import { bendFigure, isAwayAt, strainOf } from "./figure-bend";
 import { groundOf } from "./figure-ground";
@@ -20,7 +21,14 @@ import {
 import { POSES } from "./figure-poses";
 import { createSkin, type FigureSkin } from "./figure-skin";
 import { planSheet } from "./library-sheet";
-import { withPoint, type Skeleton, type Spot } from "./skeleton";
+import {
+  stickOf,
+  withHeld,
+  withPoint,
+  type Held,
+  type Skeleton,
+  type Spot,
+} from "./skeleton";
 import { guessSkeleton } from "./skeleton-guess";
 
 const FIGURES = [
@@ -67,6 +75,11 @@ function faultsOf(
       if (strain.least < BEARABLE.never.least) {
         faults.push(`${where}: pressed to ${strain.least}`);
       }
+      // Right beside a held thing it bears more, but no fold either.
+      const { most, least } = BEARABLE.never.beside;
+      if (strain.beside.most > most || strain.beside.least < least) {
+        faults.push(`${where}: ${strain.beside.least} beside what it holds`);
+      }
       const high = lowestOf(skin, at) - moment.hop;
       if (!(Math.abs(high) < 1e-5)) faults.push(`${where}: ${high} too high`);
     }
@@ -92,6 +105,34 @@ describe.each(FIGURES)("$id", ({ pixels, layout, sure }) => {
     (strength) =>
       expect(
         faultsOf(guess, pixels, strength, [...MOMENTS, ...A_LITTLE]),
+      ).toEqual([]),
+    30_000,
+  );
+});
+
+// Two stiff things side by side are pushed into each other when a body gets
+// narrower in a turn; one over the body pulls at the robe and the legs.
+describe("a figure with something in its hands", () => {
+  const { pixels, layout, sure } = FIGURES.find(({ id }) => id === "guard")!;
+  const one = guardSkeleton(guessSkeleton(pixels, layout, sure));
+  const axe: Held = {
+    ...{ end: [-0.1, 0.45], tip: [0.02, 0.6], side: [-0.09, 0.62] },
+  };
+  const two = withHeld(
+    withHeld(one, "R", axe),
+    "L",
+    stickOf([0.08, 0.37], [0.09, 0.66]),
+  );
+  it.each([
+    { name: "a spear", skeleton: one, strength: STRENGTH.start },
+    { name: "a spear", skeleton: one, strength: STRENGTH.most },
+    { name: "an axe and a knife", skeleton: two, strength: STRENGTH.start },
+    { name: "an axe and a knife", skeleton: two, strength: STRENGTH.most },
+  ])(
+    "stays whole with $name at strength $strength",
+    ({ skeleton, strength }) =>
+      expect(
+        faultsOf(skeleton, pixels, strength, [...MOMENTS, ...A_LITTLE]),
       ).toEqual([]),
     30_000,
   );

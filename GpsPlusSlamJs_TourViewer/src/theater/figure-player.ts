@@ -34,17 +34,31 @@ import {
 
 /** What a mesh bears: the longest and the shortest that a length in one of
  *  its triangles may become, times its own. */
-interface Bearable {
+interface Stretch {
   readonly most: number;
   readonly least: number;
+}
+interface Bearable extends Stretch {
+  /** Around a held thing: what is pressed there looks covered by it, and an
+   *  arm with something over the body would hardly move otherwise. */
+  readonly beside: Stretch;
 }
 /** For one joint alone, and for a whole movement, where joints, a face that
  *  slides and a turned body add up. Between the moments that are looked at a
  *  movement may go a little further: `never` holds for each of them. */
 export const BEARABLE = Object.freeze({
-  joint: Object.freeze({ most: 2.8, least: 0.22 }),
-  whole: Object.freeze({ most: 3.4, least: 0.13 }),
-  never: Object.freeze({ most: 3.8, least: 0.05 }),
+  joint: Object.freeze({
+    ...{ most: 2.8, least: 0.22 },
+    beside: { most: 4, least: 0.12 },
+  }),
+  whole: Object.freeze({
+    ...{ most: 3.4, least: 0.13 },
+    beside: { most: 4.5, least: 0.1 },
+  }),
+  never: Object.freeze({
+    ...{ most: 3.8, least: 0.05 },
+    beside: { most: 5.5, least: 0.005 },
+  }),
 });
 
 /** How strongly all movements are followed. */
@@ -71,11 +85,17 @@ const TRIES = 12;
 /** From where it is looked at then: a body that is turned to the side has the
  *  least room, and a walk to the side the longest steps. */
 const ASIDE = Array.from({ length: 7 }, (_, n) => ((n + 1) * Math.PI) / 4);
+/** The same with something stiff in its hand: right after it has turned its
+ *  back it is as narrow as it gets that way round, and can fold there alone. */
+const ASIDE_HELD = [45, 90, 101, 135, 180, 225, 259, 270, 315].map(degToRad);
 /** Turned this far it counts as seen from one of them. Up to there it is
  *  looked at in steps: an arm that is borne at both ends can still fold
  *  between them. */
 const ASIDE_FROM = Math.PI / 4;
 const STEP = ASIDE_FROM / 3;
+/** What a turned body with something in its hand tries, and how much a length
+ *  in it may shrink by the turn alone: the arms still have to move then. */
+const NARROW = { tries: [1, 0.75, 0.5, 0.35, 0.2, 0.1], least: 0.3 } as const;
 /** Less than this nobody sees move. */
 const SEEN = degToRad(2.5);
 /** Squares of the picture that are looked at for what lies on what, and how
@@ -86,12 +106,18 @@ const SEEN_SQUARES = 3;
 const isBorne = (
   skin: FigureSkin,
   m: Moment,
-  { most, least }: Bearable,
+  bearable: Bearable,
   out: Float32Array,
 ): boolean => {
   bendFigure(skin, m, out);
   const strain = strainOf(skin, out, isAwayAt(m));
-  return !strain.isFolded && strain.most <= most && strain.least >= least;
+  const isWithin = (now: Stretch, { most, least }: Stretch): boolean =>
+    now.most <= most && now.least >= least;
+  return (
+    !strain.isFolded &&
+    isWithin(strain, bearable) &&
+    isWithin(strain.beside, bearable.beside)
+  );
 };
 
 function turned(joint: Joint, by: number): Moment {
@@ -131,6 +157,22 @@ function* rangesOf(
     yield;
   }
   return ranges as FigureLimits["ranges"];
+}
+
+/** How much narrower a turned body may get: less where two stiff things, or
+ *  one and the outline, would be pushed into each other. */
+function narrowOf(skin: FigureSkin, out: Float32Array): number {
+  if (skin.held.length === 0) return 1;
+  return (
+    NARROW.tries.find((narrow) =>
+      ASIDE_HELD.every((turn) => {
+        const m = { ...AT_REST, turn, headTurn: turn, narrow };
+        bendFigure(skin, m, out);
+        const { isFolded, least, beside } = strainOf(skin, out, isAwayAt(m));
+        return !isFolded && Math.min(least, beside.least) >= NARROW.least;
+      }),
+    ) ?? 0
+  );
 }
 
 /** Where a part of a limb points: 0 down, and on to its own side. */
@@ -188,6 +230,8 @@ const besides = (steps: readonly Follow[]): readonly Follow[] =>
 /** What one figure bears. */
 export interface FigureLimits {
   readonly ranges: Readonly<Record<Joint, Range>>;
+  /** For every moment, as `Moment` has it. */
+  readonly narrow: number;
   /** Of each movement, for each step from ahead to the side. */
   readonly follow: Readonly<Record<PoseId, readonly Follow[]>>;
   /** Whether a limb ever comes to lie over the rest of the figure, so that
@@ -217,7 +261,7 @@ function scriptOf(
   skin: FigureSkin,
   limbs: Skeleton["limbs"],
   strength: number,
-  ranges: FigureLimits["ranges"],
+  { ranges, narrow }: Pick<FigureLimits, "ranges" | "narrow">,
 ) {
   const drawn = byLimb((limb) => {
     const [a, b, c] = skin.joints[limb] as readonly [Spot, Spot, Spot];
@@ -343,6 +387,7 @@ function scriptOf(
     return {
       turn: want.turn,
       headTurn: want.turn + (want.headTurn - want.turn) * head,
+      narrow,
       nod: want.nod * head,
       tilt: of("tilt"),
       lean: of("lean"),
@@ -370,8 +415,10 @@ export function* measureLimits(
 ): Generator<undefined, FigureLimits> {
   const out = new Float32Array(2 * skin.count);
   const ranges = yield* rangesOf(skin, out);
-  const script = scriptOf(skin, limbs, strength, ranges);
+  const narrow = narrowOf(skin, out);
+  const script = scriptOf(skin, limbs, strength, { ranges, narrow });
   const seesOverlap = overlapsIn(skin);
+  const aside = skin.held.length > 0 ? ASIDE_HELD : ASIDE;
   const overlaps = byLimb(() => false);
   const follow: Partial<Record<PoseId, readonly Follow[]>> = {};
 
@@ -387,11 +434,15 @@ export function* measureLimits(
           script.wantedAt(pose, n / count, heading),
         ),
       );
-      const isFineAt = (now: Follow): boolean =>
-        looks.every((want) => {
+      const isFineAt = (now: Follow): boolean => {
+        const bad = looks.findIndex((want) => {
           const m = script.momentOf(want, shares, now, false);
-          return isBorne(skin, m, BEARABLE.whole, out);
+          return !isBorne(skin, m, BEARABLE.whole, out);
         });
+        // What looked broken first is mostly broken with a little less too.
+        if (bad > 0) looks.unshift(...looks.splice(bad, 1));
+        return bad < 0;
+      };
       function* most(of: (k: number) => Follow): Generator<undefined, Follow> {
         let k = 1;
         for (let n = 0; n < TRIES; n++) {
@@ -424,10 +475,10 @@ export function* measureLimits(
       yield* followFrom([0], LOOKS),
       yield* followFrom([STEP, -STEP], LOOKS),
       yield* followFrom([2 * STEP, -2 * STEP], LOOKS),
-      yield* followFrom(ASIDE, LOOKS_ASIDE),
+      yield* followFrom(aside, LOOKS_ASIDE),
     ]);
   }
-  return { ranges, follow: follow as FigureLimits["follow"], overlaps };
+  return { ranges, narrow, follow: follow as FigureLimits["follow"], overlaps };
 }
 
 /** All of `measureLimits` at once. */
@@ -473,7 +524,7 @@ export function createFigurePlayer(
     readonly hasMouths: boolean;
   },
 ): FigurePlayer {
-  const script = scriptOf(skin, limbs, strength, limits.ranges);
+  const script = scriptOf(skin, limbs, strength, limits);
   const poses = new Map(
     POSES.map((pose) => [
       pose.id,
@@ -500,7 +551,8 @@ export function createFigurePlayer(
 function overlapsIn(
   skin: FigureSkin,
 ): Record<LimbName, (at: Float32Array) => boolean> {
-  const { count, bones, shares, x, y } = skin;
+  const { count, bones, shares, held, x, y } = skin;
+  const { lerp } = MathUtils;
   const of = (limb: LimbName) => {
     const [own, rest]: [number[], number[]] = [[], []];
     for (let i = 0; i < count; i++) {
@@ -508,6 +560,9 @@ function overlapsIn(
       for (let k = i * MOST_BONES; k < (i + 1) * MOST_BONES; k++) {
         const bone = bones[k]! - BONE[limb];
         if (bone === 0 || bone === 1) share += shares[k]!;
+      }
+      for (const one of held) {
+        share = lerp(share, limb === `arm${one.side}` ? 1 : 0, one.share[i]!);
       }
       if (share > 0.8) own.push(i);
       else if (share < 0.2) rest.push(i);

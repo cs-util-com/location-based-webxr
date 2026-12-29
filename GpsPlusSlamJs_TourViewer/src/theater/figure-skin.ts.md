@@ -19,6 +19,10 @@ One connected mesh over a figure's picture, and how much of each bone's movement
 - Seams of 0.02, 0.035, 0.05, 0.06, 0.07, 0.1 and 0.12 of the height were tried on the king, a robot, arms far from the body and a spear across it. Up to 0.035 an arm goes only half as far before it folds, so everything looks stiff; from 0.1 on a spear across the body turns wavy and the king's sleeves swell. 0.06 is the middle of what looks right.
 
 - The head is one piece down to where it ends: its share is stretched so that all of its seam lies below, in the neck and the top of the chest, with the beard. That seam is 0.12 long. With 0.06 and 0.09 a head that turned folded the neck beside it. The share from which on all is head was tried from 0.2 to 1: from 0.5 on the soft part reaches up into the face again.
+- `held` has for each thing in a hand how much of its stiff movement a point takes. Every triangle that has any of the thing or of the hand in it takes all of it. From there it goes down to nothing over 0.16 of the height along the mesh, which is where the picture stretches. `beside` marks those triangles.
+- That way was tried from 0.06 to 0.25 with a spear over a body and with an axe and a knife over two legs. Up to 0.12 the arm with the spear turns by 10 degrees and less, and the free arm hardly at all. From 0.2 on a leg that does not touch the thing is pulled along. Where a thing hangs free beside the figure it makes no difference.
+- Two things beside each other share what is between them.
+- What stands on the ground is never a held thing, nor what goes along with it: a staff neither lifts the figure nor lets it sink.
 - What slides in a head is measured by the widest of it, for all of its rows alike: a brim that slides by its own width twists the hat on it.
 
 ## Example

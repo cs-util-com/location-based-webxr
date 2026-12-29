@@ -6,12 +6,14 @@
  */
 
 import {
+  handOf,
   isUnsure,
   limbOf,
   type LimbName,
   type LimbSettings,
-  type PointName,
+  type Side,
   type Skeleton,
+  type SpotName,
 } from "../../theater/skeleton";
 import type { Effects, Selected } from "./skeleton-slice";
 
@@ -28,21 +30,35 @@ const PARTS: Readonly<Record<string, readonly [name: string, use: string]>> = {
   hip: ["hip joint", "The leg turns around this point."],
   knee: ["knee", "The leg bends here."],
   foot: ["foot", "The leg ends here and stands on the ground."],
+  end: ["Held: end", "What the hand holds begins here."],
+  tip: ["Held: tip", "What the hand holds ends here."],
+  side: [
+    "Held: side",
+    "The corner of a blade. For a stick it lies between the two ends.",
+  ],
   arm: ["arm", ""],
   leg: ["leg", ""],
 };
 const GUESSED = "This one is only a guess. Please check it.";
 
 /** The figure's own right and left. */
-export function nameOf(name: PointName | LimbName): string {
+export function nameOf(name: SpotName | LimbName): string {
   const side = /^(.*)([RL])$/.exec(name);
   if (side === null) return PARTS[name]![0];
-  return `${side[2] === "R" ? "Right" : "Left"} ${PARTS[side[1]!]![0]}`;
+  const [part, own] = [side[1]!, side[2] === "R" ? "Right" : "Left"];
+  // Short, since the widest name decides how large the figure is. Its colour
+  // says which hand it is.
+  if (part === "end" || part === "tip" || part === "side") {
+    return PARTS[part]![0];
+  }
+  return `${own} ${PARTS[part]![0]}`;
 }
-const useOf = (name: PointName): string => PARTS[name.replace(/[RL]$/, "")]![1];
+const useOf = (name: SpotName): string => PARTS[name.replace(/[RL]$/, "")]![1];
 
+/** `holds`: whether the hand of the arm holds something stiff. */
+type Setting = keyof LimbSettings | "holds";
 interface Choice {
-  readonly setting: keyof LimbSettings;
+  readonly setting: Setting;
   readonly asks: string;
   readonly options: readonly {
     readonly label: string;
@@ -62,13 +78,14 @@ export interface Panel {
 /** The settings of a limb that change anything on this figure. */
 function choicesOf(
   limb: LimbName,
-  { limbs }: Skeleton,
+  { limbs, held }: Skeleton,
   effects: Effects | null,
+  hand: Side | null,
 ): Choice[] {
   const { swings, front } = limbs[limb];
   const isArm = limb.startsWith("arm");
   const choice = (
-    setting: keyof LimbSettings,
+    setting: Setting,
     asks: string,
     now: boolean,
     [yes, no]: readonly [string, string],
@@ -81,6 +98,14 @@ function choicesOf(
     ],
   });
   return [
+    ...(hand === null
+      ? []
+      : [
+          choice("holds", "This hand holds", held?.[hand] !== undefined, [
+            "something stiff",
+            "nothing",
+          ]),
+        ]),
     ...(effects?.[limb].swings
       ? [
           isArm
@@ -128,10 +153,22 @@ export function panelOf(
           useOf(selected.name),
           ...(isUnsure(skeleton, selected.name) ? [GUESSED] : []),
         ].join(" ");
+  const hand = limb === null ? null : handOf(limb);
+  /** What is asked there. On a phone a card with all of it covers the figure:
+   *  the whole of it is at the arm. */
+  const isAsked = ({ setting }: Choice): boolean => {
+    if (selected.is === "limb") return true;
+    if (/^(end|tip|side)/.test(name)) return setting === "holds";
+    const isAtHand = name.startsWith("hand");
+    return isAtHand ? setting !== "front" : setting !== "holds";
+  };
   return {
     title: nameOf(name),
     text,
     limb,
-    choices: limb === null ? [] : choicesOf(limb, skeleton, effects),
+    choices:
+      limb === null
+        ? []
+        : choicesOf(limb, skeleton, effects, hand).filter(isAsked),
   };
 }

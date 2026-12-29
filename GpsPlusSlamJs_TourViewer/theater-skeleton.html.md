@@ -10,11 +10,12 @@ A page on which a person puts the points of a figure's rough skeleton where they
 - A finger on or near a point moves it by as much as the finger moves. A dotted ring is only a guess.
 - Around it eight copies move all the time and follow each change. A copy is dragged by its body and turned by the ring at its feet.
 - A tapped point says what it is for. For an arm or a leg it asks whether it moves in a walk and what is before what, where that changes anything.
+- A tapped hand asks what it holds. "Something stiff" has three points: its two ends and its side, such as the corner of a blade. All between them stays in shape and moves with the hand.
 - "How far it moves" goes from calm to wild. "More" has the way back to the guess, the first arrangement of the copies, and the skeleton as JSON.
 - The skeleton is kept on this device for each figure, and the places of the copies for all.
 
 ## Code and tests
 
-- `src/checks/theater-skeleton/`: `skeleton-page.ts` wires it. What is made to last is in `src/theater/`: `skeleton.ts`, `figure-skin.ts`, `figure-bend.ts`, `figure-poses.ts`, `figure-player.ts`, `posed-figure.ts`, `kept-skeleton.ts`.
+- `src/checks/theater-skeleton/`: `skeleton-page.ts` wires it. What is made to last is in `src/theater/`: `skeleton.ts`, `figure-skin.ts`, `figure-bend.ts`, `figure-poses.ts`, `figure-player.ts`, `posed-figure.ts`, `kept-skeleton.ts`, `held-guess.ts`.
 - Looks: `design.css`, `src/theater/theater.css` and `src/checks/theater-skeleton/skeleton-page.css`.
 - `playwright-tests/theater-skeleton.spec.js` drives it at a phone's size.

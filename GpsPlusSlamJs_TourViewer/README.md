@@ -543,8 +543,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   person puts the points of a figure's rough skeleton where they belong, while
   copies of it walk, talk and turn beside it. What it rests on is made to last:
   `theater/skeleton.ts` has the points and their rules,
-  `theater/skeleton-guess.ts` makes the first one, `theater/kept-skeleton.ts`
-  keeps them, `theater/figure-skin.ts` lays one connected mesh over the picture,
+  `theater/skeleton-guess.ts` makes the first one, `theater/held-guess.ts` finds
+  what its hands hold, which stays stiff and moves with the hand,
+  `theater/kept-skeleton.ts` keeps them, `theater/figure-skin.ts` lays one connected mesh over the picture,
   `theater/figure-bend.ts` bends it, `theater/figure-poses.ts` is the table of
   movements, `theater/figure-player.ts` plays them as far as the figure bears
   it, and `theater/posed-figure.ts` draws it. The theater does not use them yet.

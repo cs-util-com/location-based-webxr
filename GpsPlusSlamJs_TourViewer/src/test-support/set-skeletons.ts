@@ -1,6 +1,6 @@
 /** Test-only: skeletons that were set by hand, as plain numbers. */
 
-import { skeletonIn, type Skeleton } from "../theater/skeleton";
+import { skeletonIn, stickOf, type Skeleton } from "../theater/skeleton";
 
 /** A skeleton set by hand for a figure with a tall hat and a staff. The drawn
  *  mage is made to fit it. */
@@ -39,3 +39,19 @@ const MAGE = {
 
 /** It is from before anything could be held. */
 export const mageSkeleton = (): Skeleton => skeletonIn(MAGE)!;
+
+/** The held thing and the arms of the drawn guard, put where they are drawn. */
+export const guardSkeleton = (guess: Skeleton): Skeleton => {
+  const { points, limbs } = guess;
+  const still = { swings: false, front: true };
+  return {
+    ...guess,
+    points: {
+      ...points,
+      ...{ elbowR: [-0.1671, 0.3706], handR: [-0.0782, 0.5027] },
+      ...{ elbowL: [0.1456, 0.3868], handL: [0.0674, 0.3976] },
+    },
+    limbs: { ...limbs, armR: still, armL: still },
+    held: { L: stickOf([-0.1482, 0.6833], [0.1779, 0.2601]) },
+  };
+};
