@@ -3,7 +3,7 @@
  * one in the theater, which people know. The two are written apart, so this is
  * what holds them together. The head is stiffer on purpose: in the theater it
  * is cut off at the neck, here a hat and a beard hang on the same mesh and
- * were pulled out of shape. It still has to be seen turning, the same way.
+ * would be pulled out of shape. It still has to be seen turning, the same way.
  */
 import { describe, expect, it } from "vitest";
 import { drawn, oval, rect } from "../test-support/figure-pixels";

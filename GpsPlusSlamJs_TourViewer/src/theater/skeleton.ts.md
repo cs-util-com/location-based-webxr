@@ -19,7 +19,7 @@ The rough skeleton of a flat figure: its fifteen points, what its hands hold, wh
 ## Invariants & assumptions
 
 - The hips take both hip joints along by the same way, also joints that were set by hand. A joint moves alone.
-- A held thing is all that lies between its three points, and 0.014 of the height around that. A line with one width was tried first: around the blade of an axe it took half of the leg and touched what the other hand held. On a stick the third point lies on the line.
+- A held thing is all that lies between its three points, and 0.014 of the height around that. Three points and not a line with a width: around the blade of an axe such a line takes half of the leg and touches what the other hand holds. On a stick the third point lies on the line.
 - An arm that begins to hold something is held still in a walk. The points of a thing do not move along with the hand point: they belong to the picture.
 - No point leaves the picture. What moves together keeps its distances, so the one nearest to an edge stops all of them.
 - Of two legs one is before the other: to set the one sets both.

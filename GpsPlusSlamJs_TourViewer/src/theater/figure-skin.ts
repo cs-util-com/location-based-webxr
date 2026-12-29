@@ -656,9 +656,10 @@ function solesOf(
     }
     return [];
   });
-  // What goes along with a held thing does not stand, unless all of it does.
+  // A held thing does not stand, unless there is nothing else. A shoe beside
+  // its tip does, however much it is pulled along.
   const free = all.filter(({ corners }) =>
-    held.every(({ share }) => corners.every((i) => share[i] === 0)),
+    held.every(({ share }) => corners.every((i) => share[i]! < 1)),
   );
   return free.length > 0 ? free : all;
 }
