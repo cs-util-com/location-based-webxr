@@ -21,4 +21,4 @@ The numbers of a round for the log.
 
 ## Tests
 
-`ar-numbers.test.ts` pins `percentile`; the rest is seen in the browser run.
+`live-log.test.ts`; `ar-numbers.test.ts` for the percentiles of the AR measurement.

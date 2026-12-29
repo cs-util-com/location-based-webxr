@@ -19,4 +19,5 @@ buttons at the end of a round.
 
 ## Tests
 
-Browser run.
+`live-page.test.ts` (when Continue and Save show; saving, saved, failed, called off);
+the rest in the browser run.

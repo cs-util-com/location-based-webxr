@@ -28,4 +28,4 @@ Example: `store.dispatch(liveActions.roundEnded(result))`.
 
 ## Tests
 
-`live-slice.test.ts`.
+`live-slice.test.ts`, `live-slice.property.test.ts` (the kept score never falls).

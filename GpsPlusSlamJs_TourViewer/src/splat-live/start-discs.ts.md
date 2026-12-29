@@ -29,4 +29,5 @@ Start splats from depth: one flat disc for each place of the measured surface.
 
 ## Tests
 
-`start-discs.test.ts`, on the check scene's exact depth.
+`start-discs.test.ts`, on the check scene's exact depth, and
+`start-discs.property.test.ts` (`turnTo`).

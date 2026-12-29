@@ -19,4 +19,4 @@ The photos at the size they are trained at, one number a pixel.
 
 ## Tests
 
-`live-photos.test.ts`.
+`live-photos.test.ts`, `live-photos.property.test.ts` (`trainSize`).
