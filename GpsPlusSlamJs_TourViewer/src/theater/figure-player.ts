@@ -71,9 +71,11 @@ const TRIES = 12;
 /** From where it is looked at then: a body that is turned to the side has the
  *  least room, and a walk to the side the longest steps. */
 const ASIDE = Array.from({ length: 7 }, (_, n) => ((n + 1) * Math.PI) / 4);
-/** Turned this far it counts as seen from one of them, and before that as
- *  something between. */
-const ASIDE_FROM = 1 - Math.cos(Math.PI / 4);
+/** Turned this far it counts as seen from one of them. Up to there it is
+ *  looked at in steps: an arm that is borne at both ends can still fold
+ *  between them. */
+const ASIDE_FROM = Math.PI / 4;
+const STEP = ASIDE_FROM / 3;
 /** Less than this nobody sees move. */
 const SEEN = degToRad(2.5);
 /** Squares of the picture that are looked at for what lies on what, and how
@@ -160,13 +162,34 @@ interface Follow {
   readonly rest: number;
 }
 
+/** How much of a movement a figure follows that is turned by `heading`. */
+function followAt(steps: readonly Follow[], heading: number): Follow {
+  const angle = Math.acos(clamp(Math.cos(heading), -1, 1));
+  const at = Math.min(angle / STEP, steps.length - 1);
+  const [a, b] = [steps[Math.floor(at)]!, steps[Math.ceil(at)]!];
+  const { lerp } = MathUtils;
+  return {
+    head: lerp(a.head, b.head, at % 1),
+    rest: lerp(a.rest, b.rest, at % 1),
+  };
+}
+
+/** Each step no more than the ones beside it: then all between two of them is
+ *  within what both bear. */
+const besides = (steps: readonly Follow[]): readonly Follow[] =>
+  steps.map((_, n) => {
+    const near = steps.slice(Math.max(0, n - 1), n + 2);
+    return {
+      head: Math.min(...near.map(({ head }) => head)),
+      rest: Math.min(...near.map(({ rest }) => rest)),
+    };
+  });
+
 /** What one figure bears. */
 export interface FigureLimits {
   readonly ranges: Readonly<Record<Joint, Range>>;
-  /** Of each movement, seen as it is meant and with the body to a side. */
-  readonly follow: Readonly<
-    Record<PoseId, { readonly ahead: Follow; readonly aside: Follow }>
-  >;
+  /** Of each movement, for each step from ahead to the side. */
+  readonly follow: Readonly<Record<PoseId, readonly Follow[]>>;
   /** Whether a limb ever comes to lie over the rest of the figure, so that
    *  before and behind differ. */
   readonly overlaps: Readonly<Record<LimbName, boolean>>;
@@ -350,7 +373,7 @@ export function* measureLimits(
   const script = scriptOf(skin, limbs, strength, ranges);
   const seesOverlap = overlapsIn(skin);
   const overlaps = byLimb(() => false);
-  const follow: Partial<Record<PoseId, { ahead: Follow; aside: Follow }>> = {};
+  const follow: Partial<Record<PoseId, readonly Follow[]>> = {};
 
   for (const pose of POSES) {
     const shares = script.sharesOf(pose);
@@ -397,8 +420,12 @@ export function* measureLimits(
       yield;
       return found;
     }
-    const ahead = yield* followFrom([0], LOOKS);
-    follow[pose.id] = { ahead, aside: yield* followFrom(ASIDE, LOOKS_ASIDE) };
+    follow[pose.id] = besides([
+      yield* followFrom([0], LOOKS),
+      yield* followFrom([STEP, -STEP], LOOKS),
+      yield* followFrom([2 * STEP, -2 * STEP], LOOKS),
+      yield* followFrom(ASIDE, LOOKS_ASIDE),
+    ]);
   }
   return { ranges, follow: follow as FigureLimits["follow"], overlaps };
 }
@@ -459,14 +486,9 @@ export function createFigurePlayer(
   );
   return (id, second, heading) => {
     const { pose, shares, follow } = poses.get(id)!;
-    const { ahead, aside } = follow;
     const part = (((second / pose.seconds) % 1) + 1) % 1;
     const want = script.wantedAt(pose, part, heading);
-    const k = Math.min(1, (1 - Math.cos(heading)) / ASIDE_FROM);
-    const now = {
-      head: MathUtils.lerp(ahead.head, aside.head, k),
-      rest: MathUtils.lerp(ahead.rest, aside.rest, k),
-    };
+    const now = followAt(follow, heading);
     return {
       moment: script.momentOf(want, shares, now, hasMouths),
       loud: want.loud,
