@@ -127,6 +127,10 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     extent by definition, so they can neither lower the base nor raise the rise.
   - A non-finite sample is SKIPPED rather than compared, or one NaN from a provider
     would poison the whole building and a NaN position silently drops triangles.
+- **A wall mapped by its outline is no building here**, whatever its `building` tag
+  (`wallArea`, [`sloped-walls.ts`](sloped-walls.ts.md)): its top follows the
+  ground, and `buildBarriers` draws it. `solidBuildingFootprints` still holds it, so
+  the ground under it stays blocked.
 - **ONE BASE PER BUILDING, NOT PER PART.** The ground is sampled over the outline
   **and every part assigned to it**, once, and every volume in that building is
   given the same `{ lowest, rise }`.

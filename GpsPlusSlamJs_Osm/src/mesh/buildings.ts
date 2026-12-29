@@ -55,6 +55,7 @@ import {
 import type { BuildingHeights } from "./building-heights.js";
 import { extrudeBuilding, mergeMeshes } from "./extrude.js";
 import type { ExtrudedBuilding, VertexRange } from "./extrude.js";
+import { wallArea } from "./sloped-walls.js";
 import type { RoofMethod } from "./roof.js";
 import type { MeshData } from "./mesh-data.js";
 import {
@@ -321,9 +322,14 @@ function isolated(
  * package, because the planet contains relations that cannot be closed.
  */
 export function buildBuildings(
-  features: Iterable<OsmFeature>,
+  all: Iterable<OsmFeature>,
   options: BuildBuildingsOptions,
 ): BuildingVolume[] {
+  // NOT A WALL that is tagged as a building too: a house is level, a wall
+  // follows its hill, and `barrier-volumes.ts` draws it.
+  const features = [...all].filter(
+    (feature) => wallArea(feature, options.frame) === undefined,
+  );
   const { outlines, parts } = collectFootprints(features, options.frame);
   const { claimed, partsByOutline, parentOf } = assignPartsToOutlines(
     outlines,

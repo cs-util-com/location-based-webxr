@@ -14,11 +14,9 @@ with that answer; this puts the wall on screen.
   - `options.frame` — the scene's `EnuFrame`. Required; thickness is metres, so
     a metric frame is unavoidable for the footprint.
   - `options.heightFor?` - lifts a barrier a bridge carries
-    ([`ground-for.ts`](ground-for.ts.md)). Such a barrier is cut into pieces of
-    at most 12 m: a segment stands level at its middle, and one from bank to
-    bank would be metres off at both ends.
-  - `options.groundHeightM?` — `(position: LatLng) => number`, sampled once per
-    **segment** at the segment's midpoint. Defaults to flat zero.
+    ([`ground-for.ts`](ground-for.ts.md)).
+  - `options.groundHeightM?` — `(position: LatLng) => number`, sampled at both
+    ends of every segment and every 6 m between. Defaults to flat zero.
   - Returns one `BarrierVolume` per feature that produced at least one quad:
     `{ feature, heightM, mesh, water? }`; `water` marks a fountain's water surface
     ([`fountain-basin.ts`](./fountain-basin.ts.md)).
@@ -48,8 +46,8 @@ cost itself and nothing else.
 - **`heightM` on the volume is the same number the index records.** A pinned
   property, not a coincidence: both go through `resolveBarrier`.
 - **An untagged retaining wall is drawn up to the ground it holds**
-  (`retainedHeight`), per segment: the height `RETAINED_REACH_M` (6 m) to the
-  left of its middle, never below its 1 m. Its low side is mapped on the right,
+  (`retainedHeight`), along each segment: the height `RETAINED_REACH_M` (6 m) to
+  its left, never below its 1 m. Its low side is mapped on the right,
   and where the ground there is higher the wall keeps 1 m. `heightM` stays
   1 m, for the index knows no terrain and 1 m already blocks the step.
   - A step in the ground is a slope about 12 m wide in the terrain, with the
@@ -60,14 +58,16 @@ cost itself and nothing else.
     close the tunnel. In Porto eight tracks run into one wall 5 to 6 m high. Only where
     the wall crosses the tunnel's axis within 4 m of its end; a wall beside the way
     into it grows as usual, and a wall that does not grow is not cut.
-- **One extrusion per segment, one ground sample per segment.** Falls out of
-  `barrierFootprints` emitting per-segment quads, and it is what makes a wall
-  follow a hillside. One sample per feature is the artefact `buildings.ts`
-  records as having torn Cologne Cathedral's spires off the model.
-- **A non-finite ground sample falls back to 0** rather than propagating. `NaN`
-  vertices reach three.js, which draws nothing and reports no error.
-- **Roof shape is always `flat`.** A 0.5 m-wide quad has no roof form worth
-  generating.
+- **The top follows the ground** ([`sloped-walls.ts`](sloped-walls.ts.md)): the
+  wall has its height over the ground at both ends of a segment and wherever the
+  ground bends between them. Level per segment, a wall up a hill stood up to 29 m
+  too high at one end and was buried at the other.
+- **A wall mapped by its outline is filled** (`wallArea`), also when it is tagged
+  as a building, which `buildBuildings` then leaves out. One with a gate mapped in
+  its outline and no `building` keeps the line round it, which shows the opening.
+- **An unknown ground height is that of the nearest known point before it** on
+  its segment, else after it, else 0. `NaN` vertices reach three.js, which draws
+  nothing and reports no error.
 - Meshes are merged **per feature**, because the demo colours and chunks by
   feature key.
 

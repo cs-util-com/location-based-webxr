@@ -4,6 +4,10 @@
 
 ### Changed
 
+- **The top of a wall follows the ground** (`mesh`), along each segment and for a
+  wall mapped by its outline. That one is filled and no longer among
+  `buildBuildings`' volumes when it is tagged as a building too: a city wall up a
+  hill was drawn as a level block 86 m tall.
 - **The end of a bridge is level from side to side** (`mesh`): a tram no longer
   ends up to 1.3 m over the carriageway it lies in, which made the bridge's
   surface stand up there as a spike.

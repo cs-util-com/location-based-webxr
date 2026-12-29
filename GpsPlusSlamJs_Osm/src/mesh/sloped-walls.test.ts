@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+
+import type { LatLng, OsmWay } from "../model/osm-feature.js";
+import { buildBarriers } from "./barrier-volumes.js";
+import { buildBuildings } from "./buildings.js";
+import { enuFrameAt, type EnuPoint } from "./enu.js";
+import type { MeshData } from "./mesh-data.js";
+import { wallArea } from "./sloped-walls.js";
+
+/**
+ * WHY THESE TESTS MATTER. A wall was drawn level: from end to end of each
+ * segment, and as a building from the lowest to the highest ground under all of
+ * it. A city wall up a hill became a flat cliff 86 m tall, seen from the whole
+ * town. Its top follows the ground, and nothing else may change: a house stays
+ * level, a walled yard stays open, a flat town keeps its triangles.
+ */
+
+const frame = enuFrameAt({ lat: 47, lng: 8 });
+const way = (
+  tags: Record<string, string>,
+  points: readonly (readonly [number, number])[],
+): OsmWay => ({
+  type: "way",
+  id: 1,
+  tags,
+  geometry: points.map(([x, y]) => frame.toLatLng({ x, y })),
+});
+const CITY_WALL = { barrier: "city_wall", height: "10" };
+/** 2 m wide and 200 m long. */
+const STRIP = [
+  [0, 0],
+  [200, 0],
+  [200, 2],
+  [0, 2],
+  [0, 0],
+] as const;
+
+type Ground = (p: EnuPoint) => number;
+const HILL: Ground = ({ x }) => x / 2;
+/** Flat, then a slope from x = 100 on. */
+const BEND: Ground = ({ x }) => Math.max(0, x - 100) / 2;
+const onGround = (ground: Ground) => ({
+  frame,
+  groundHeightM: (p: LatLng) => ground(frame.toEnu(p)),
+});
+
+/** The largest and smallest height of the corners over the ground there. */
+function overGround(mesh: MeshData, ground: Ground): [number, number] {
+  const over: number[] = [];
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    const [x, y, z] = mesh.positions.subarray(i, i + 3) as unknown as number[];
+    over.push(y! - ground({ x: x!, y: -z! }));
+  }
+  return [Math.min(...over), Math.max(...over)];
+}
+/** The height of the top edge over the ground at `x`, between the corners. */
+function topAt(mesh: MeshData, x: number): number {
+  const { positions: p, indices } = mesh;
+  let top = -Infinity;
+  for (let i = 0; i < indices.length; i += 3) {
+    for (const [a, b] of [
+      [0, 1],
+      [1, 2],
+      [2, 0],
+    ] as const) {
+      const [v, w] = [3 * indices[i + a]!, 3 * indices[i + b]!];
+      const t = (x - p[v]!) / (p[w]! - p[v]!);
+      if (t >= 0 && t <= 1)
+        top = Math.max(top, p[v + 1]! + t * (p[w + 1]! - p[v + 1]!));
+    }
+  }
+  return top;
+}
+
+describe("the top of a wall", () => {
+  it("follows the ground along one long segment", () => {
+    const line = way(CITY_WALL, [
+      [0, 0],
+      [200, 0],
+    ]);
+    for (const ground of [HILL, BEND]) {
+      const [volume] = buildBarriers([line], onGround(ground));
+      for (const x of [1, 50, 99, 130, 199]) {
+        const over = topAt(volume!.mesh, x) - ground({ x, y: 0 });
+        // Within what a bend between two looks at the ground can hide.
+        expect(Math.abs(over - 10)).toBeLessThan(0.8);
+      }
+      const [low, high] = overGround(volume!.mesh, ground);
+      // THE FAULT: 60 m over the ground at its low end, 40 m in it at the other.
+      expect(high).toBeLessThan(10.7);
+      expect(low).toBeGreaterThan(-0.7);
+    }
+  });
+
+  it("follows the ground where the map gives the wall by its outline", () => {
+    const wall = way({ ...CITY_WALL, building: "yes" }, STRIP);
+    const [volume] = buildBarriers([wall], onGround(HILL));
+    const [low, high] = overGround(volume!.mesh, HILL);
+    expect(high).toBeLessThan(10.1);
+    expect(low).toBeGreaterThan(-0.5);
+    // CLOSED ABOVE, not two thin walls along the outline: the top covers it.
+    let area = 0;
+    const { positions: p, normals, indices } = volume!.mesh;
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => 3 * indices[i + k]!) as [
+        number,
+        number,
+        number,
+      ];
+      if (normals[a + 1]! < 0.5) continue;
+      const cross =
+        (p[b + 2]! - p[a + 2]!) * (p[c]! - p[a]!) -
+        (p[b]! - p[a]!) * (p[c + 2]! - p[a + 2]!);
+      expect(cross).toBeGreaterThan(0); // seen from above
+      area += cross / 2;
+    }
+    expect(area).toBeCloseTo(400, 0);
+    // ONCE: not as a level building too.
+    expect(buildBuildings([wall], onGround(HILL))).toEqual([]);
+  });
+
+  it("needs no more triangles on level or evenly rising ground", () => {
+    // WHY: a town has thousands of fences.
+    const line = way({ barrier: "fence" }, [
+      [0, 0],
+      [200, 0],
+    ]);
+    const count = (ground: Ground) =>
+      buildBarriers([line], onGround(ground))[0]!.mesh.triangleCount;
+    expect(count(() => 5)).toBe(10);
+    expect(count(HILL)).toBe(10);
+    expect(count(BEND)).toBeGreaterThan(10);
+  });
+
+  it("is where the ground is known when an end of it is not", () => {
+    // WHY: an unknown height read as 0 would draw a wall down from the hill.
+    const line = way(CITY_WALL, [
+      [0, 0],
+      [200, 0],
+    ]);
+    const half: Ground = ({ x }) => (x < 100 ? 300 : NaN);
+    const [volume] = buildBarriers([line], onGround(half));
+    expect(overGround(volume!.mesh, () => 300)).toEqual([0, 10]);
+  });
+});
+
+describe("a wall mapped by its outline", () => {
+  const square = (side: number) =>
+    [
+      [0, 0],
+      [side, 0],
+      [side, side],
+      [0, side],
+      [0, 0],
+    ] as const;
+  it.each([
+    ["a city wall", CITY_WALL, STRIP, true],
+    [
+      "a wall that is a building",
+      { barrier: "wall", building: "yes" },
+      STRIP,
+      true,
+    ],
+    ["a hedge as an area", { barrier: "hedge", area: "yes" }, STRIP, true],
+    // The line round a narrow yard: filled, one could not walk in it.
+    ["a closed wall", { barrier: "wall" }, STRIP, false],
+    [
+      "a tower of the wall",
+      { ...CITY_WALL, building: "yes" },
+      square(8),
+      false,
+    ],
+    ["a walled town", CITY_WALL, square(400), false],
+    ["a fenced building", { barrier: "fence", building: "yes" }, STRIP, false],
+    [
+      "a wall with a roof",
+      { ...CITY_WALL, "roof:shape": "gabled" },
+      STRIP,
+      false,
+    ],
+    ["a buried wall", { ...CITY_WALL, layer: "-1" }, STRIP, false],
+  ] as const)("%s: %#", (_, tags, points, isWall) => {
+    // WHY: each of the others is a thing a filled wall would spoil.
+    expect(wallArea(way(tags, points), frame) !== undefined).toBe(isWall);
+  });
+
+  it("stays open where a gate is mapped in it", () => {
+    // WHY: the index of obstacles opens there, and a filled wall would not.
+    const gate = {
+      type: "node" as const,
+      id: 2,
+      tags: { barrier: "gate" },
+      position: frame.toLatLng({ x: 100, y: 0 }),
+    };
+    const wall = way(CITY_WALL, [[0, 0], [100, 0], ...STRIP.slice(1)]);
+    const triangles = (features: Parameters<typeof buildBarriers>[0]) =>
+      buildBarriers(features, { frame })[0]!.mesh.triangleCount;
+    expect(triangles([wall])).toBe(2 * 5 + 3);
+    expect(triangles([wall, gate])).toBeGreaterThan(20);
+  });
+});
