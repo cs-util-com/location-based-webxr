@@ -8,6 +8,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { DRAWN_FIGURES } from "../checks/theater-skeleton/drawn-figures";
 import { BUILT_IN_OUTLINES } from "../test-support/built-in-outlines";
+import { drawn, oval, rect } from "../test-support/figure-pixels";
 import { guardSkeleton } from "../test-support/set-skeletons";
 import { cutTo, pixelsOfDrawn } from "../test-support/shape-pixels";
 import { bendFigure, isAwayAt, strainOf } from "./figure-bend";
@@ -137,6 +138,26 @@ describe("a figure with something in its hands", () => {
     30_000,
   );
 });
+
+// A shield beside a head is pressed against it when the body turns. As long as
+// the turn alone was too much, arms and legs stood still in every movement.
+it("still walks with a shield beside its head", () => {
+  const whole = drawn(480, 400, [
+    oval(200, 42, 32, 38),
+    rect(185, 70, 30, 30),
+    rect(150, 90, 100, 130),
+    rect(155, 215, 38, 180),
+    rect(207, 215, 38, 180),
+    // The shield, with a narrow gap to the head.
+    rect(239, 40, 140, 180),
+  ]);
+  const { box, layout, sure } = planSheet([whole])!;
+  const pixels = cutTo(whole, box);
+  const skeleton = guessSkeleton(pixels, layout, sure);
+  const skin = createSkin(groundOf(pixels), skeleton);
+  const { follow } = limitsOf(skin, skeleton.limbs, STRENGTH.start);
+  for (const { rest } of follow.walking) expect(rest).toBeGreaterThan(0.5);
+}, 30_000);
 
 it("does so wherever the points of a figure are put", () => {
   const by = fc.double({ min: -0.05, max: 0.05, noNaN: true });
