@@ -7,6 +7,7 @@ A figure that was led, as it is seen: its way from `led-track.ts`.
 ## Public API
 
 - `placeLed(led, size, recorded) -> (t, phone) => PlacedFigure` - `led` has at least one frame. `recorded(t)` is where the phone was, `phone` the same as it is corrected.
+- `placedLed(frame, headM) -> PlacedFigure` - the figure of one frame, also while it is still led.
 - `StoredLed` - `{ track, isShort }`; `isShort`: some of the way is missing.
 - `letDown(figure, s) -> PlacedFigure` - `s` seconds after nobody leads it any more. A figure that is not led is given back itself.
 - `seenHead(figure) -> Pose` - its head as it is drawn, lower and looking down in a duck. Without a squash the very same head.

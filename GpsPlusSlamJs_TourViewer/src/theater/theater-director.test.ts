@@ -560,7 +560,11 @@ describe("a second character", () => {
   });
 });
 
-describe("a small figure", () => {
+describe("a small figure that is carried", () => {
+  beforeEach(async () => {
+    crash();
+    await openPage("?lead=0");
+  });
   const squirrel = () => phone.figureOf("builtin:squirrel");
   async function squirrelOver(surface: number | null): Promise<void> {
     phone.stage.surfaceBelow.mockImplementation((point) => point && surface);
@@ -614,6 +618,20 @@ describe("a small figure", () => {
       expect(squirrel().update.mock.lastCall![0].feet[1]).toBe(0);
       director.act("next");
     }
+  });
+
+  it("costs no depth, and nobody leads it", async () => {
+    // Why this test matters: this is the way to compare with, and the way out
+    // for a phone that gets too warm.
+    await squirrelOver(0.45);
+    phone.run(2);
+    await until("recording");
+    phone.run(1);
+    const { calls } = phone.device.openAr.mock;
+    expect(calls.map(([, , asksDepth]) => asksDepth)).toEqual([false]);
+    expect(phone.stage.readRoom).not.toHaveBeenCalledWith(true);
+    expect(phone.stage.room).not.toHaveBeenCalled();
+    expect(s().theater.session).not.toHaveProperty("isLed");
   });
 
   it("asks for no surface for the king", async () => {

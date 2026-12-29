@@ -12,6 +12,7 @@ import {
   RingGeometry,
   type Vector3,
 } from "three";
+import { ledOf } from "./figure-place";
 import type { StageColours } from "./stage-colours";
 import type { Character } from "./characters";
 import type { Talk } from "./talk-motion";
@@ -156,13 +157,17 @@ export function createStageShow(
       }
       mark.visible = shown.some((one) => one.isYou);
       for (const { placed, mouth, talk, isYou, ...actor } of shown) {
-        const [x, y, z] = placed.feet;
-        if (isYou) mark.position.set(x, y + LIFT_M, z);
+        const [x, , z] = placed.feet;
+        const { groundY } = ledOf(placed);
+        if (isYou) mark.position.set(x, groundY + LIFT_M, z);
         const figure = madeOf(actor)?.figure;
         if (figure === undefined) continue;
         if (!figure.object.visible) figure.jump();
         figure.object.visible = true;
-        const isInIt = Math.hypot(viewer.x - x, viewer.z - z) < IN_IT_M;
+        // Who is led is before the phone, also when that looks steeply down.
+        const isInIt =
+          placed.led === undefined &&
+          Math.hypot(viewer.x - x, viewer.z - z) < IN_IT_M;
         figure.showPicture(!(isYou && isInIt));
         figure.takeFront(actor.actorId === frontId);
         figure.update(placed, dt, mouth, viewer, talk);

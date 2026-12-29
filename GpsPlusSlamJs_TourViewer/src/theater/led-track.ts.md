@@ -7,9 +7,9 @@ How a small figure was led during a recording: recorded frame by frame, played b
 ## Public API
 
 - `LedTrack` - `{ times, frames }`: seconds, ascending, and for each frame the real `feet`, `yaw`, `squash`, `groundY` and `doing`.
-- `LedNow` - `{ state, room }`: the figure as the walk has it now, and the mesh around it.
+- `LedFrame` - the figure in one of them. `ledFrameOf(state, room)` - as the walk has it now, in the room around it; throws only when the room does.
 - `recordLed() -> LedRecorder` - never throws.
-  - `add(timeMs, now | null)` - every frame; `null`: the figure is nowhere yet.
+  - `add(timeMs, frame | null)` - every frame; `null`: the figure is nowhere yet.
   - `from(startedMs) -> LedTrack` - the way so far, its second 0 at `startedMs`.
 - `interpolateLed(track, seconds) -> frame | null` - `null` only for a way without a frame. Never throws.
 - `encodeLedTrack(track, first = 0) -> ArrayBuffer` - the frames from the `first` one on.
@@ -32,7 +32,7 @@ How a small figure was led during a recording: recorded frame by frame, played b
 
 ```ts
 const led = recordLed();
-led.add(timeMs, { state: walk.step(hand, timeS, room, settings)!, room });
+led.add(timeMs, ledFrameOf(walk.step(hand, timeS, room, settings)!, room));
 const file = encodeLedTrack(led.from(startedMs), alreadyWritten);
 ```
 

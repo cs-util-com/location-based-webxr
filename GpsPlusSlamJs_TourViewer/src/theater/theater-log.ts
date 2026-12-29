@@ -54,6 +54,17 @@ const ENTRIES = {
   },
   "counted again": { isLost: "flag", offsetS: "number" },
   surface: { takeId: "text", isFound: "flag" },
+  /** Of a figure that was led. `standsOn`: as the take began. The surface was
+   *  known `surfaceS` after the count began. */
+  "take led": {
+    takeId: "text",
+    framesPerS: "number",
+    standsOn: "text",
+    meshAgeAtStartS: "number",
+    meshAgeAtEndS: "number",
+    surfaceS: "number",
+    surfaceFrom: "text",
+  },
   "take stopped": {
     takeId: "text",
     lengthS: "number",

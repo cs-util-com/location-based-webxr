@@ -142,6 +142,8 @@ interface PageState {
   readonly isOwnVoice: boolean;
   /** The actors whose changed voices are being made. */
   readonly making: readonly string[];
+  /** A small figure is led like a puppet while its take is made. */
+  readonly isLeading: boolean;
   /** The way in which all changed voices are made. */
   readonly voiceWay: VoiceWay;
   /** The actors whose voices are silent, but for an open sheet. */
@@ -222,6 +224,7 @@ const initialState: PageState = {
   hasSheet: false,
   isOwnVoice: false,
   making: [],
+  isLeading: true,
   voiceWay: "B",
   mutedIds: [],
   inSheetIds: [],
@@ -263,6 +266,7 @@ const pageSlice = createSlice({
       busy: s.busy,
       trouble: s.trouble,
       mayBeCleared: s.mayBeCleared,
+      isLeading: s.isLeading,
       voiceWay: s.voiceWay,
       scene,
       sceneId,
@@ -313,6 +317,8 @@ const pageSlice = createSlice({
       ...s,
       copy: payload,
     }),
+    /** Small figures are carried stiffly, as before they could be led. */
+    leadLeftOut: (s) => ({ ...s, isLeading: false }),
     arProbed: (s, { payload }: PayloadAction<boolean>) => ({
       ...s,
       hasAr: payload,

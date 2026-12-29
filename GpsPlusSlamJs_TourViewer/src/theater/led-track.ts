@@ -14,7 +14,7 @@ import type { Doing, PuppetState } from "./puppet-walk";
 import type { Room } from "./room-mesh";
 
 /** The figure in one frame. */
-interface LedFrame extends Led {
+export interface LedFrame extends Led {
   readonly feet: PlacedFigure["feet"];
   /** Where it looks, as a turn to the left of -z, radians. */
   readonly yaw: number;
@@ -26,16 +26,10 @@ export interface LedTrack {
   readonly frames: readonly LedFrame[];
 }
 
-/** The figure as it is led now, and the room around it. */
-export interface LedNow {
-  readonly state: PuppetState;
-  readonly room: Room;
-}
-
 export interface LedRecorder {
   /** One frame, its time on the page's clock; `null`: the figure is nowhere
    *  yet. */
-  add(timeMs: number, now: LedNow | null): void;
+  add(timeMs: number, now: LedFrame | null): void;
   /** The way so far, its second 0 at `startedMs` on the page's clock. */
   from(startedMs: number): LedTrack;
 }
@@ -48,12 +42,19 @@ const TOUCH_M = 1e-3;
 /** How high the surface really below the figure is. In a flight the walk says
  *  where it left the ground, which may be another surface by now, and in its
  *  first frame it says none. */
-function groundBelow({ state, room }: LedNow): number {
+function groundBelow(state: PuppetState, room: Room): number {
   const [x, y, z] = state.feet;
   const isAsked = state.doing === "flying" || state.groundY === null;
   const under = isAsked ? room.topAt(x, z, y + TOUCH_M) : state.groundY;
   // Over a hole the last ground holds; without any it stands where it is.
   return under ?? state.groundY ?? y;
+}
+
+/** The figure as it is led in this frame, in the room around it. */
+export function ledFrameOf(state: PuppetState, room: Room): LedFrame {
+  const { feet, yaw, squash, doing } = state;
+  const groundY = groundBelow(state, room);
+  return { feet: [...feet], yaw, squash, groundY, doing };
 }
 
 function rowOf(time: number, { feet, yaw, squash, ...on }: LedFrame): number[] {
@@ -65,14 +66,9 @@ export function recordLed(): LedRecorder {
   const timesMs: number[] = [];
   const frames: LedFrame[] = [];
   return {
-    add(t, now) {
+    add(t, frame) {
       // Also leaves out a time that is not a number.
-      if (now === null || !(t > (timesMs.at(-1) ?? -Infinity))) return;
-      const { feet, yaw, squash, doing } = now.state;
-      const groundY = groundBelow(now);
-      const frame: LedFrame = {
-        ...{ feet: [...feet], yaw, squash, groundY, doing },
-      };
+      if (frame === null || !(t > (timesMs.at(-1) ?? -Infinity))) return;
       // One that cannot be read back would end the way there.
       if (!rowOf(0, frame).every((v) => Number.isFinite(Math.fround(v))))
         return;

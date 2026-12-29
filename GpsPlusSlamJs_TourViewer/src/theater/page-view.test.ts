@@ -1034,8 +1034,22 @@ describe("while a take is made", () => {
       { type: "record", headS: 0 },
     ];
     expect(takingView(pageOf(steps), 2, 0).count?.words).toBe(
-      "You are the Squirrel. The Squirrel will stand in front of your phone.",
+      "You are the Squirrel. The Squirrel will stand in front of your phone. Lead it with your phone: press down to duck, swing up to jump.",
     );
+  });
+
+  it("says nothing of leading where nobody is led", () => {
+    // Why this test matters: a person who presses down a figure that is
+    // carried stiffly waits for a duck that never comes.
+    const steps: FlowEvent[] = [
+      ...IN_AR,
+      { type: "choose", actorId: "squirrel", headS: 0 },
+      { type: "mic opened" },
+      { type: "record", headS: 0 },
+    ];
+    const s = pageOf(steps);
+    const carried = { ...s, page: { ...s.page, isLeading: false } };
+    expect(takingView(carried, 2, 0).count?.words).not.toMatch(/Lead it/);
   });
 
   // Why this test matters: where somebody has to stand goes by how large the

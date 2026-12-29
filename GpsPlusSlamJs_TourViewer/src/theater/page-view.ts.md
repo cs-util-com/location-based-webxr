@@ -7,7 +7,7 @@ What the theater page says and offers in each state of AR: one main thing to do,
 ## Public API
 
 - `dockView(state, headS, isPlaying = false) -> { text, isBad, acts }` - the dock in AR.
-- `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made. With the text of the play only the count is there.
+- `takingView(state, leftS, ranS) -> { count, running, thumb }` - over the picture of the camera while a take is made. With the text of the play only the count is there. The count of a figure that is led says how that is done.
 - `textView(state, ranS, hears)` - the page of the script (`script-page.ts`) while a take is counted down or made with it, else `null`.
 - `matchOf(state)` - the recording that is laid beside the lines it could be (`script-ready.ts`), while a person looks at it before a take; else `null`.
 - `stripModel(state) -> StripModel` - what `timeline-strip.ts` draws.

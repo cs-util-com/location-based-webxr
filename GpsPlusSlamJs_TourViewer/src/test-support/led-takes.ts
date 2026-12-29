@@ -8,6 +8,7 @@ import { Euler, Quaternion } from "three";
 import { boxesOf } from "../theater/made-room";
 import { DEFAULT_SETTINGS } from "../theater/lead-settings";
 import {
+  ledFrameOf,
   recordLed,
   type LedRecorder,
   type LedTrack,
@@ -95,7 +96,7 @@ export function ledRecording(
   const recorder = recordLed();
   const states = times.map((t) => {
     const state = walk.step(handAt(t), t, room, DEFAULT_SETTINGS)!;
-    recorder.add(t * 1000, { state, room });
+    recorder.add(t * 1000, ledFrameOf(state, room));
     return state;
   });
   const poses = times.map((t) => {
@@ -158,6 +159,6 @@ export async function recordLedTake(
 export function ledBy(states: readonly PuppetState[]): LedRecorder {
   const recorder = recordLed();
   const room = createRoomMesh({ positions: [], indices: [] });
-  states.forEach((state, i) => recorder.add(i * 1000, { state, room }));
+  states.forEach((state, i) => recorder.add(i * 1000, ledFrameOf(state, room)));
   return recorder;
 }
