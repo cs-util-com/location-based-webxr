@@ -46,6 +46,11 @@ export function liveSwitches(search: string): LiveSwitches {
   };
 }
 
+/** Whether the photos' positions are corrected before training: always, unless
+ *  the address says exactly `positions=recorded`. */
+export const exactPositions = (search: string): boolean =>
+  !new URLSearchParams(search).getAll("positions").includes("recorded");
+
 /** For the log. */
 export function switchesText(s: LiveSwitches, exact: boolean): string {
   const word = (on: boolean): string => (on ? "on" : "off");

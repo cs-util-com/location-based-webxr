@@ -56,6 +56,9 @@ export function sideLine(s: LiveState): string {
   }
   if (s.ar.status === "error")
     return "AR could not start. Try again, or copy the log for details.";
+  if (s.phase === "preparing" && s.stage === "lining-up") {
+    return "This can take some minutes, and it makes the splat sharper.";
+  }
   if (s.phase === "rest" || s.pieces < 2) return "";
   return "This is a long recording: only its first part becomes a splat here.";
 }
