@@ -65,6 +65,19 @@ describe("settingsApart", () => {
     expect(stations).toEqual(["st-x"]);
   });
 
+  // Why: the list names every station. With one of the file moved the rest of it
+  // is offered, and "Delete it" about that one took the other's place along.
+  it("keeps the place of a station the file lacks beside one that is offered", () => {
+    const [a, b] = FILE.stations.map(placeOf);
+    const moved = { ...b!, geo: { ...b!.geo, lat: b!.geo.lat + 1 } };
+    const { kept, offered } = apart({
+      needsNoGps: false,
+      stations: [a!, moved, placeOf(AWAY)],
+    });
+    expect(kept).toEqual({ needsNoGps: false, stations: [placeOf(AWAY)] });
+    expect(offered.stations).toContainEqual(moved);
+  });
+
   // Why: a station made here is missing in every file, and its items are
   // offered: it belongs to them, unless they are kept.
   it("leaves a station this page made in the offer, and keeps it for kept items", () => {

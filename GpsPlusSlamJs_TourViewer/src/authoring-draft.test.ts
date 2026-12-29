@@ -53,6 +53,7 @@ import {
   WRITTEN_AWAY,
 } from "./authoring-draft.js";
 import { finishedManifest } from "./finish-rebuild.js";
+import { storyOf } from "./test-support/station-content.js";
 import { asHosted, tourOf, withCaption } from "./test-support/tour-of.js";
 
 function pin(id: string): TourPin {
@@ -772,6 +773,27 @@ describe("draftLeftOut", () => {
     expect(left(draft, [first])).toEqual(NONE);
     const away = new Map([["a", { seen: [], written: [WRITTEN_AWAY] }]]);
     expect(left({ ...draft, bases: away }, [])).toEqual(NONE);
+  });
+
+  // Why: an item moved into a story is deleted from its free place alone. The
+  // file that has it in the story shows that: the deletion is done.
+  it("names no deletion of an item that the file has in a story", () => {
+    const tour = manifestOf([pin("b")]);
+    const [station] = tour.stations;
+    const card = {
+      id: "a",
+      kind: "shortText",
+      view: "card",
+      caption: "a",
+      pose: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+    } as const;
+    const inStory = {
+      ...tour,
+      stations: [{ ...station!, children: [storyOf("tale", [card])] }],
+    };
+    const draft = { ...draftOf([]), deleted: ["a"] };
+    expect(draftLeftOut(draft, inStory)).toEqual(NONE);
+    expect(draftLeftOut(draft, tour).quiet).toEqual(["a"]);
   });
 
   // Why: without a manifest nothing is known of any item.

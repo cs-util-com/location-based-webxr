@@ -524,6 +524,29 @@ describe("createEditorDraft", () => {
     });
   });
 
+  // Why: a save in place can move the draft to another key and empties the old
+  // one. What was kept there belongs to another file that opens it still, and
+  // the saved file, which lacks the item, never does.
+  it("keeps the old namespace when a save moves the draft away from a kept change", async () => {
+    const b = memoryDraftStores();
+    const newer = tour(pin("a"), pin("x"));
+    const first = draftIn(b);
+    await first.open(K1, newer);
+    void first.saveObject(pin("x", "mine"));
+    await first.idle();
+    first.close();
+    const second = draftIn(b);
+    await second.open(K1, tour(pin("a")));
+    void second.saveObject(pin("a", "changed"));
+    const written = tour(pin("a", "changed"));
+    second.writes().built(written);
+    second.writes().landed(written, K2);
+    await second.idle();
+    second.close();
+    const { offer } = await draftIn(b).open(K1, newer);
+    expect(offer?.objects.map(captionOf)).toContain("mine");
+  });
+
   // Why: a file changed elsewhere and an older file of the tour look alike.
   // The older one once took these records with it, and the newer one then
   // offered nothing.

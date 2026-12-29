@@ -1841,9 +1841,7 @@ export function wireCreatorDraft(deps: {
         const known = mergeBases(knownBases.get(id), base) ?? base;
         const key = hosted.key(id);
         const now = key === undefined ? known : withoutOlderAway(known, key);
-        // Not of a change back to an older version: seen now, that version
-        // would pass for the newest one, and the change for a saved one.
-        if (now !== known && !keptItems.has(id)) backInFile.add(id);
+        if (now !== known) backInFile.add(id);
         knownBases.set(id, now);
       }
       const waitingDeletions = draftDeletionsNotYetHosted(stored.draft, opened);
@@ -1962,8 +1960,11 @@ export function wireCreatorDraft(deps: {
       // commit is refused.
       // The hosted key, which a stored copy reads back as.
       for (const { id } of draftObjectsPublished(stored.draft, opened)) {
-        if (!keptItems.has(id)) backInFile.add(id);
+        backInFile.add(id);
       }
+      // Not a change back to an older version: seen now, that version would
+      // pass for the newest one, and the change for a saved one.
+      for (const id of keptItems) backInFile.delete(id);
       void inFolder(tourUrl, async () => {
         for (const id of backInFile) {
           const key = hosted.key(id);

@@ -29,6 +29,7 @@ import {
   type DesktopPage,
   type DraftPage,
   flush,
+  itemFromFile,
   MOVED,
   type OpenPage,
   openPhone,
@@ -463,6 +464,36 @@ describe.each(PAGES)("the files of what the %s page keeps", (name, open) => {
     30_000,
   );
 
+  // Why: one file, two items: the older file offers the one and keeps the other.
+  // "Delete it" is about the first, and took the file of both.
+  it("a file that a deleted item of the offer used too stays for the kept one", async () => {
+    const browser = memoryDraftStores();
+    const newer = await saved(newerTour());
+    const first = await open(browser, { saved: newer });
+    const asset = await first.bring("audio");
+    await first.act(
+      act.fileReplaced({ from: SONG.id, to: asset.id, what: "" }),
+    );
+    const station = stationOf(newer.tour, "st-b")!;
+    await first.act(
+      act.placed({
+        object: itemFromFile("audio", asset, "second", station),
+        what: "",
+      }),
+    );
+    first.close();
+    const older = await open(browser, { saved: await saved(olderTour()) });
+    expect(older.offer()).not.toBe("");
+    await older.discard();
+    older.close();
+    const page = await open(browser, { saved: newer });
+    await page.restore();
+    const file = await openTourFile((await saveOf(page)).file);
+    expect(
+      file.entries.find((e) => e.filename === asset.path)?.size,
+    ).toBeGreaterThan(0);
+  });
+
   // Why: no record names a smaller file, and the older one lacks the model it
   // was made for: nothing there told it from a file nobody uses.
   it.runIf(name === "desktop")(
@@ -496,6 +527,39 @@ describe.each(PAGES)("what the %s page says and cleans up", (_n, open) => {
       );
       older.close();
     }
+  });
+
+  // Why: the older file is seen again at every open. Noted as the newest
+  // version seen, its text would make the change back to it look saved.
+  it("keeps a text taken back to the older file's when that is opened twice", async () => {
+    const browser = memoryDraftStores();
+    const newer = await saved(newerTour());
+    const first = await open(browser, { saved: newer });
+    await first.edit("a", "pin a");
+    await first.edit("b", "The bridge");
+    first.close();
+    for (let i = 0; i < 2; i += 1) {
+      const older = await open(browser, { saved: await saved(olderTour()) });
+      expect(older.offer()).toContain("1 change");
+      await older.decline();
+      older.close();
+    }
+    const next = await open(browser, { saved: newer });
+    await next.restore();
+    expect(textOf(next.written()!, "a")).toBe("pin a");
+  });
+
+  // Why: a settings record that reads the same once the save landed is not
+  // written again by itself, so the save has to note it.
+  it("keeps nothing of a station's move alone once its saved file is open", async () => {
+    const browser = memoryDraftStores();
+    const first = await open(browser, { saved: await saved(newerTour()) });
+    await first.moveStation("st-b", MOVED);
+    const file = await saveOf(first);
+    first.close();
+    (await open(browser, { saved: file })).close();
+    await flush(browser);
+    expect(onDisk(browser).filter((key) => key !== "codes")).toEqual([]);
   });
 
   // Why: a change that a save wrote and that its file shows is done. Kept too,
