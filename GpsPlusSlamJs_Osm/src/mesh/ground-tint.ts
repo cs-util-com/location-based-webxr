@@ -24,11 +24,8 @@ import {
 } from "../model/osm-feature.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { toGeometry } from "../model/osm-geometry.js";
-import {
-  isBuilding,
-  isBuildingPart,
-  parseLengthMetres,
-} from "./building-heights.js";
+import { isBuilding, isBuildingPart } from "./building-heights.js";
+import { mappedWidthM } from "./mapped-width.js";
 import {
   BUILT_UP_CELL_M,
   BUILT_UP_MIN_SHARE,
@@ -425,15 +422,13 @@ export interface GroundTintEntry {
 
 /** A running track mapped as a line, without a width or lanes, metres. */
 const TRACK_WIDTH_M = 6;
-/** A track mapped wider is a slip of the keyboard, metres. */
-const WIDEST_TRACK_M = 60;
 /** The width of one running lane, metres. */
 const RUNNING_LANE_M = 1.22;
 
 /** How wide a track mapped as its line is: as mapped, by its lanes, or usual. */
 function trackWidthM(tags: OsmFeature["tags"]): number {
-  const mappedM = parseLengthMetres(tags["width"]) ?? 0;
-  if (mappedM > 0 && mappedM <= WIDEST_TRACK_M) return mappedM;
+  const mappedM = mappedWidthM(tags, "running-track");
+  if (mappedM !== undefined) return mappedM;
   const lanes = Number(tags["lanes"]);
   return lanes >= 1 && lanes <= 12 ? lanes * RUNNING_LANE_M : TRACK_WIDTH_M;
 }

@@ -65,12 +65,24 @@ describe("fountainJets", () => {
     expect(jet!.baseM).toBeGreaterThan(20.9);
     expect(jet!.baseM).toBeLessThan(21.6);
     expect(jet!.heightM).toBeLessThan(1);
+    // A page that hides the models has to know which jets go with them.
+    expect(jet!.shown).toBe("with-models");
+    expect(jets([square(4)])[0]!.shown).toBe("always");
   });
 
   // Why this test matters: many fountains are mapped as an area with a point
   // in it; two jets beside each other are one too many.
-  it("gives a basin with a mapped point in it one jet", () => {
-    expect(jets([square(4), node(1, 1)])).toHaveLength(1);
+  // And with the models hidden the basin is still drawn, so it needs its own.
+  it("gives a basin with a mapped point in it one jet at a time", () => {
+    const both = jets([square(4), node(1, 1)]);
+    expect(both.map(({ shown }) => shown)).toEqual([
+      "with-models",
+      "without-models",
+    ]);
+    expect(both[1]).toEqual({
+      ...jets([square(4)])[0]!,
+      shown: "without-models",
+    });
   });
 
   // Why this test matters: a basin round a monument has its middle on the
@@ -97,6 +109,8 @@ describe("fountainJets", () => {
         square(4, { fountain: "splash_pad" }),
         node(0, 0, { fountain: "splash_pad" }),
         node(0, 0, { level: "-1" }),
+        square(4, { level: "-1" }),
+        square(4, { layer: "-2" }),
         node(0, 0, { amenity: "bench" }),
       ]),
     ).toEqual([]);

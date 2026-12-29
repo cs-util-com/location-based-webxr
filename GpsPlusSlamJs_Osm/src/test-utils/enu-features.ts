@@ -90,7 +90,7 @@ export function trianglesOf({
 }: NearDetailMesh) {
   const reachAt = (place: number): number => {
     for (let b = 0; b < blocks.length; b += NEAR_BLOCK_FIELDS) {
-      const [reach, start, count] = blocks.subarray(b + 4, b + 7);
+      const [reach, , start, count] = blocks.subarray(b + 4, b + 8);
       if (place >= start! && place < start! + count!) return reach!;
     }
     return Number.NaN;

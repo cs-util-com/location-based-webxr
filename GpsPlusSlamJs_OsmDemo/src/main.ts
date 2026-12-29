@@ -3681,12 +3681,14 @@ async function main(): Promise<void> {
       openWater === undefined
         ? undefined
         : partShift(openWater, cityPlacementNow()),
+      isLayerEnabled(layers, "poi"),
     );
     buildingView.renderNear(
       details?.built,
       details === undefined
         ? undefined
         : partShift(details, cityPlacementNow()),
+      isLayerEnabled(layers, "roads"),
     );
 
     // The below-surface outlines, in ENU, packed by the worker alongside every
