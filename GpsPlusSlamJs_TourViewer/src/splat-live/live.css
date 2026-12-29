@@ -89,6 +89,14 @@
 .live-main span {
   max-width: 72px;
 }
+.live-main small {
+  font-size: 13px;
+  font-weight: 600;
+}
+/* A file's kind and size fill the circle. */
+.live-main:has(small) svg {
+  display: none;
+}
 .live-main:focus-visible,
 .live-second:focus-visible {
   outline-offset: -4px;

@@ -16,8 +16,10 @@ import {
   type ControlIcon,
   controlOf,
 } from "./live-control.js";
+import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import {
   AR_PARTS,
+  type FileSizes,
   liveActions as A,
   type LiveState,
   progressOf,
@@ -31,6 +33,7 @@ const ICONS: Readonly<Record<ControlIcon, string>> = {
   save: '<path d="M12 4v11m-5-4.5l5 5 5-5M5 20h14"/>',
   camera:
     '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.2"/>',
+  file: '<path d="M14 3H6v18h12V7zM14 3v4h4"/>',
 };
 /** The words stay so long after they changed or the page came back, ms, and
  *  so long after a tap on the picture. */
@@ -39,7 +42,8 @@ const TAP_MS = 6000;
 /** A finger that moved less than this tapped, px. */
 const TAP_PX = 10;
 /** "Good enough" comes where the thumb just pressed "Pause", and cannot be
- *  taken back: the second half of a double tap must not hit it, ms. */
+ *  taken back, nor can a file that left: the second half of a double tap must
+ *  not hit them, ms. */
 const OPENING_MS = 600;
 
 const HTML = `
@@ -100,6 +104,10 @@ export interface LivePageDeps {
   /** Packs and hands over the file: false when the person closed the
    *  browser's dialog. Rejects when it did not work. */
   readonly onSave: () => Promise<boolean>;
+  /** Makes the files of the splat alone and says how large they are. */
+  readonly onExportFiles: () => Promise<FileSizes>;
+  /** Hands one of them over, with the answers of `onSave`. */
+  readonly onExport: (kind: SplatFileKind) => Promise<boolean>;
   readonly onCopyLog: (button: HTMLButtonElement) => void;
 }
 
@@ -153,20 +161,54 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       () => store.dispatch(A.saveChanged("failed")),
     );
   };
+  const openExport = (): void => {
+    store.dispatch(A.exportOpened());
+    deps.onExportFiles().then(
+      (sizes) => store.dispatch(A.exportOffered(sizes)),
+      () => store.dispatch(A.exportEnded("failed")),
+    );
+  };
+  const exportAs = (kind: SplatFileKind) => (): void => {
+    store.dispatch(A.exportChosen(kind));
+    deps.onExport(kind).then(
+      (done) => store.dispatch(A.exportEnded(done ? "done" : "dismissed")),
+      () => store.dispatch(A.exportEnded("failed")),
+    );
+  };
   const does: Readonly<Record<ControlAction, () => void>> = {
     ...{ pause: deps.onPause, continue: deps.onContinue, save },
-    ...{ enough: deps.onEnough, ar: deps.onAr },
+    ...{ enough: deps.onEnough, ar: deps.onAr, export: openExport },
+    ...{ spz: exportAs("spz"), ply: exportAs("ply") },
   };
-  /** What the second button does, and since when. */
-  let offered: ControlAction | null = null;
-  let offeredAt = 0;
+  /** What each button does, and since when a tap on it counts as meant. */
+  const offered = {
+    main: { does: null as ControlAction | null, at: -Infinity },
+    second: { does: null as ControlAction | null, at: -Infinity },
+  };
+  const writesFile = (action: ControlAction | null): boolean =>
+    action === "spz" || action === "ply";
+  /** Notes what a button does now. The main one goes from Pause to Continue
+   *  and back at once: only a file must not leave by a second tap. */
+  function offer(at: "main" | "second", action: ControlAction | null): void {
+    const was = offered[at];
+    if (was.does === action) return;
+    const guards =
+      at === "second" || writesFile(action) || writesFile(was.does);
+    offered[at] = {
+      does: action,
+      at: guards && action !== null ? performance.now() : -Infinity,
+    };
+  }
+  const tooSoon = (at: "main" | "second"): boolean =>
+    performance.now() - offered[at].at < OPENING_MS;
   els.main.addEventListener("click", () => {
+    if (tooSoon("main")) return;
     const main = controlOf(store.getState())?.main;
     if (main) does[main.does]();
   });
   els.second.hidden = true;
   els.second.addEventListener("click", () => {
-    if (performance.now() - offeredAt < OPENING_MS) return;
+    if (tooSoon("second")) return;
     const second = controlOf(store.getState())?.second;
     if (second) does[second.does]();
   });
@@ -228,8 +270,10 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   });
   view.addEventListener("pointerup", (e) => {
     if (down === null) return;
-    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < TAP_PX)
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < TAP_PX) {
+      store.dispatch(A.exportClosed());
       wake(TAP_MS);
+    }
     down = null;
   });
   // Whoever comes back must read that the page has to stay open.
@@ -275,15 +319,11 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   };
   function renderControl(control: Control | null, done: number): void {
     els.knob.hidden = control === null;
-    if (control === null) {
-      offered = null;
-      return;
-    }
+    offer("main", control?.main?.does ?? null);
+    offer("second", control?.second?.does ?? null);
+    if (control === null) return;
     const { main, second, wait } = control;
     const opens = second !== null;
-    if (second !== null && second.does !== offered)
-      offeredAt = performance.now();
-    offered = second?.does ?? null;
     els.knob.classList.toggle("open", opens);
     els.second.hidden = !opens;
     if (opens) fill(els.second, second.icon, second.text, second.note);
@@ -291,7 +331,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     els.wait.hidden = main !== null;
     setText(els.wait, wait);
     if (main !== null) {
-      fill(els.main, main.icon, main.text);
+      fill(els.main, main.icon, main.text, main.note);
       els.main.setAttribute("aria-label", main.label);
       els.main.disabled = main.busy;
       els.main.classList.toggle("strong", main.strong);

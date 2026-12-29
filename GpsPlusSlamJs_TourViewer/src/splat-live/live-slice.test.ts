@@ -144,3 +144,20 @@ it("lets another recording be opened after a refused one only", () => {
   none.dispatch(A.opening());
   expect(none.getState().phase).toBe("start");
 });
+
+// Why this test matters: a newer splat can come after the run failed in AR.
+// Files made of the one before must not be handed over as it.
+it("takes an export's offer back when a newer splat is shown", () => {
+  const s = training();
+  s.dispatch(A.splatShown(500));
+  s.dispatch(A.failed("The card gave up."));
+  s.dispatch(A.exportOpened());
+  s.dispatch(A.splatShown(900));
+  s.dispatch(A.exportOffered({ spz: 1, ply: 2 }));
+  expect(s.getState().export).toEqual({ status: "closed" });
+  s.dispatch(A.exportOpened());
+  s.dispatch(A.exportOffered({ spz: null, ply: 2 }));
+  // Not there, so it cannot be chosen.
+  s.dispatch(A.exportChosen("spz"));
+  expect(s.getState().export.status).toBe("choosing");
+});

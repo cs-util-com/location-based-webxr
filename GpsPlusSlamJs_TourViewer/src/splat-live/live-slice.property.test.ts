@@ -32,8 +32,32 @@ const action = fc.oneof(
   fc.constantFrom(
     ...[A.paused(), A.continued(), A.goodEnough(), A.failed("why")],
     ...[A.saveChanged("saving"), A.saveChanged("saved"), A.splatShown(0)],
+    ...[A.exportOpened(), A.exportOffered({ spz: 2e6, ply: 2e7 })],
+    ...[A.exportOffered({ spz: null, ply: 2e7 }), A.exportClosed()],
+    ...[A.exportChosen("spz"), A.exportChosen("ply"), A.exportEnded("done")],
+    ...[A.exportEnded("dismissed"), A.exportEnded("failed")],
   ),
 );
+
+/** What the two buttons must do in `s`: a save never stands beside a running
+ *  export, and a file is offered only where it is there. */
+function offersOf(s: LiveState, any: boolean): (string | undefined)[] {
+  if (s.phase === "training") return ["pause", undefined];
+  if (s.phase === "paused") return ["continue", "enough"];
+  if (!any || s.phase === "finishing" || s.phase === "preparing")
+    return [undefined, undefined];
+  if (s.save === "saving") return ["save", undefined];
+  switch (s.export.status) {
+    case "preparing":
+      return ["export", undefined];
+    case "writing":
+      return [s.export.kind, undefined];
+    case "choosing":
+      return s.export.sizes.spz === null ? ["ply", undefined] : ["spz", "ply"];
+    default:
+      return ["save", "export"];
+  }
+}
 
 // Why this test matters: messages of the worker and taps cross on their way.
 // Whatever order they come in, an ended run must never train again, the splat
@@ -56,8 +80,12 @@ it("ends for good, keeps the newest splat, and offers at most one main action", 
         expect(progressOf(s)).toBeLessThanOrEqual(1);
         const control = controlOf(s);
         expect(control === null).toBe(s.phase === "failed" && !canSave(s));
-        expect(control?.second?.does).toBe(
-          s.phase === "paused" ? "enough" : undefined,
+        expect([control?.main?.does, control?.second?.does]).toEqual(
+          offersOf(s, control !== null),
+        );
+        const busy = ["preparing", "choosing", "writing"];
+        expect(s.save === "saving" && busy.includes(s.export.status)).toBe(
+          false,
         );
       }
     }),

@@ -3,7 +3,8 @@ import { configureStore } from "@reduxjs/toolkit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type LivePageDeps, mountLivePage } from "./live-page.js";
-import { liveActions as A, liveReducer } from "./live-slice.js";
+import type { SplatFileKind } from "../splat-view/splat-package-format.js";
+import { type FileSizes, liveActions as A, liveReducer } from "./live-slice.js";
 import type { RunResult } from "./live-trainer.js";
 
 const result: RunResult = {
@@ -28,6 +29,10 @@ function mounted() {
     resolve() {},
     reject() {},
   };
+  let made: { resolve(sizes: FileSizes): void; reject(err: Error): void } = {
+    resolve() {},
+    reject() {},
+  };
   const deps = {
     onSave: vi.fn(
       () =>
@@ -37,6 +42,16 @@ function mounted() {
     onContinue: vi.fn(() => void store.dispatch(A.continued())),
     onEnough: vi.fn(() => void store.dispatch(A.goodEnough())),
     onAr: vi.fn(),
+    onExportFiles: vi.fn(
+      () =>
+        new Promise<FileSizes>(
+          (resolve, reject) => (made = { resolve, reject }),
+        ),
+    ),
+    onExport: vi.fn(
+      (_kind: SplatFileKind) =>
+        new Promise<boolean>((resolve, reject) => (end = { resolve, reject })),
+    ),
     ...{ onFile() {}, onHome() {}, onCopyLog() {} },
   } satisfies Omit<LivePageDeps, "store">;
   mountedPage?.dispose();
@@ -74,11 +89,21 @@ function mounted() {
       else end.resolve(how);
       await vi.advanceTimersByTimeAsync(0);
     },
+    filesMade: async (how: FileSizes | Error) => {
+      if (how instanceof Error) made.reject(how);
+      else made.resolve(how);
+      await vi.advanceTimersByTimeAsync(0);
+    },
     words: () => `${el("words").textContent} / ${el("line").textContent}`,
     away: () => el("say").classList.contains("away"),
     ring: () => el("ring").getAttribute("stroke-dasharray"),
   };
 }
+
+/** What the control offers when the run is over and nothing is saved. */
+const OVER = {
+  ...{ main: "Save", second: "Export splatfor an editor", wait: null },
+};
 
 describe("the control in each state", () => {
   // Why this test matters: this one button is all the person has to run it
@@ -119,7 +144,7 @@ describe("the control in each state", () => {
       ...{ main: null, second: null, wait: "Finishing" },
     });
     p.store.dispatch(A.ended(result));
-    expect(p.control()).toEqual({ main: "Save", second: null, wait: null });
+    expect(p.control()).toEqual(OVER);
     expect(p.ring()).toBe("100.0 100");
   });
 
@@ -168,7 +193,7 @@ describe("the control in each state", () => {
     q.train();
     q.store.dispatch(A.splatShown(500));
     q.store.dispatch(A.failed("The card gave up."));
-    expect(q.control()).toEqual({ main: "Save", second: null, wait: null });
+    expect(q.control()).toEqual(OVER);
   });
 
   // Why this test matters: the measurement is started by hand on a tap, and
@@ -288,5 +313,133 @@ describe("saving", () => {
     await p.saveEnds(false);
     expect(p.words()).toMatch(/^Your splat is ready/);
     expect(p.el("main").disabled).toBe(false);
+  });
+});
+
+describe("exporting the splat alone", () => {
+  const SIZES = { spz: 2.4 * 1024 ** 2, ply: 21.5 * 1024 ** 2 };
+  /** The run is over and "Export splat" was tapped, long after it came. */
+  async function opened() {
+    const p = mounted();
+    p.train();
+    p.store.dispatch(A.ended(result));
+    await p.settle();
+    p.el("second").click();
+    return p;
+  }
+  async function choosing(sizes: FileSizes = SIZES) {
+    const p = await opened();
+    await p.filesMade(sizes);
+    await p.settle();
+    return p;
+  }
+
+  // Why this test matters: making the small file takes a phone seconds. The
+  // choice is between sizes, so they must be there, and be the real ones.
+  it("says that it works, then offers both files with their sizes", async () => {
+    const p = await opened();
+    expect(p.control()).toMatchObject({ main: "One moment", second: null });
+    expect(p.el("main").disabled).toBe(true);
+    expect(p.words()).toMatch(/^Getting the files ready/);
+    await p.filesMade(SIZES);
+    expect(p.control()).toEqual({
+      ...{ main: "SPZ, small, 2.4 MB", wait: null },
+      second: "PLY, 21.5 MBfull, for editing",
+    });
+    expect(p.el("main").classList.contains("strong")).toBe(true);
+    expect(p.onExport).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: an exported file is not the walk: without the zip
+  // the line, the poses and the log are gone. Save must still be asked for.
+  it("hands over the chosen file, and still offers Save after it", async () => {
+    for (const [button, kind] of [
+      ["main", "spz"],
+      ["second", "ply"],
+    ] as const) {
+      const p = await choosing();
+      p.el(button).click();
+      expect(p.onExport.mock.calls).toEqual([[kind]]);
+      expect(p.control()).toMatchObject({ main: "Exporting", second: null });
+      expect(p.el("main").disabled).toBe(true);
+      await p.saveEnds(true);
+      expect(p.words()).toMatch(/^Exported .*Save keeps the whole walk/);
+      expect(p.control()).toEqual(OVER);
+      expect(p.el("main").classList.contains("strong")).toBe(true);
+    }
+  });
+
+  // Why this test matters: nothing on the device holds the file yet; a failure
+  // nobody is told of looks like a file in the downloads.
+  it("says when it did not work, and can be tried again", async () => {
+    const p = await choosing();
+    p.el("main").click();
+    await p.saveEnds(new Error("no room"));
+    expect(p.words()).toMatch(/^Exporting did not work/);
+    expect(p.control()).toEqual(OVER);
+    const q = await opened();
+    await q.filesMade(new Error("no memory"));
+    expect(q.words()).toMatch(/^Exporting did not work/);
+    await q.settle();
+    q.el("second").click();
+    await q.filesMade(SIZES);
+    expect(q.control().main).toMatch(/^SPZ/);
+  });
+
+  // Why this test matters: closing the browser's dialog exports nothing, and
+  // may only mean the other file.
+  it("goes back to the choice when the person closed the dialog", async () => {
+    const p = await choosing();
+    p.el("main").click();
+    await p.saveEnds(false);
+    expect(p.words()).toMatch(/^Export splat/);
+    expect(p.control().main).toMatch(/^SPZ/);
+  });
+
+  // Why this test matters: whoever opened the choice by mistake needs a way
+  // back to Save, and the picture is all there is beside the control.
+  it("closes at a tap on the picture, and not at a drag", async () => {
+    const p = await choosing();
+    const touch = (type: string, clientX: number) =>
+      p.page.view.dispatchEvent(new MouseEvent(type, { clientX }));
+    touch("pointerdown", 100);
+    touch("pointerup", 180);
+    expect(p.control().main).toMatch(/^SPZ/);
+    touch("pointerdown", 100);
+    touch("pointerup", 102);
+    expect(p.control()).toEqual(OVER);
+    expect(p.words()).toMatch(/^Your splat is ready/);
+  });
+
+  // Why this test matters: the choice opens under the finger that asked for
+  // it, and Save comes back under the one that chose. The second half of a
+  // double tap would send off a file nobody chose.
+  it("takes no second half of a double tap for a choice, or for Save", async () => {
+    const p = await opened();
+    await p.filesMade(SIZES);
+    p.el("second").click();
+    p.el("main").click();
+    expect(p.onExport).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("main").click();
+    await p.saveEnds(true);
+    p.el("main").click();
+    expect(p.onSave).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("main").click();
+    expect(p.onSave).toHaveBeenCalledOnce();
+    expect(p.control()).toMatchObject({ main: "Saving", second: null });
+  });
+
+  // Why this test matters: the full file is always there, and then it is the
+  // one thing to do; a small one of no size would be an offer that fails.
+  it("offers the full file alone where the small one could not be made", async () => {
+    const p = await choosing({ ...SIZES, spz: null });
+    expect(p.control()).toMatchObject({
+      ...{ main: "PLY, full, 21.5 MB", second: null },
+    });
+    expect(p.words()).toMatch(/could not be made/);
+    p.el("main").click();
+    expect(p.onExport.mock.calls).toEqual([["ply"]]);
   });
 });

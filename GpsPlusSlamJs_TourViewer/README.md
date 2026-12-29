@@ -375,6 +375,9 @@ piece of a long walk is trained.
   the last minute of work. The words above it fade while it trains and come back at a
   tap on the picture: the page has to stay open and in front.
 
+- **"Export splat"** beside Save, once the run is over, also early: the splat as one file
+  for an editor such as SuperSplat, an SPZ (small) or a PLY (full), named after the
+  recording. It is not a save: that zip alone holds the walk, the poses and the log.
 - Where no SPZ can be made, the zip holds the PLY, and the log says why.
 - It trains with a changed copy of Splat.js in `src/splat-live/splat-js/`
   (`trainer.js.md` lists the changes); the trainer page keeps the original.
