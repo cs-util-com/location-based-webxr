@@ -36,8 +36,12 @@ drawn near the camera over a painted ground.
   farther out. It fades out while a pixel grows from 5 to 17 cm, and is not held at a
   least width: from far up it would be a drawn outline.
 - What a pixel is too coarse to show widens the sun's glitter instead.
-- Three reads of the waves for each pixel, a fourth within 5 m of a bank, and those of
-  the environment.
+- **It mirrors the sky that is drawn over it:** `atmHazeDrawnSky` of `atmosphere-haze.ts`,
+  with the pale veil at the horizon, and under a globe the globe's sky. The baked
+  environment has neither, and waves that mirror it have no pale crests. Without the haze,
+  or with it in `'fog'` mode, the environment is mirrored. Clouds are not mirrored.
+- Three reads of the waves for each pixel, a fourth within 5 m of a bank, one of the
+  sky, and one of the environment for the light from all sides.
 
 ## Invariants & assumptions
 
@@ -72,5 +76,6 @@ water.setTime(seconds);
 ## Tests
 
 `open-water-surface.test.ts` - the attributes and uniforms, three's light sums gone,
-far pixels end first, no range, cloud shadows and haze, every chunk it needs, the
+far pixels end first, no range, cloud shadows and haze, the drawn sky in the
+mirror, every chunk it needs, the
 clocks after a day and at the end of their count. How it looks is not tested.

@@ -33,6 +33,8 @@ function compile(
 }
 
 describe('OpenWaterSurface', () => {
+  // WHY: an attribute or uniform that the shader misses reads as 0 without a
+  // word, and the water then has no waves, no bank or no clock.
   it('reads what the geometry says, and shares its uniforms', () => {
     const water = new OpenWaterSurface({ near: NEAR });
     const { vertexShader, uniforms } = compile(water);
@@ -77,6 +79,8 @@ describe('OpenWaterSurface', () => {
     );
   });
 
+  // WHY: with both ends equal the fade divides by zero, and the graphics card
+  // draws holes or nothing instead of saying so.
   it('refuses a range that is none', () => {
     for (const near of [
       { fromM: 5, toM: 5 },
@@ -100,6 +104,21 @@ describe('OpenWaterSurface', () => {
       fragmentShader.indexOf('getDirectionalLightInfo(directionalLights[0]')
     ).toBeGreaterThan(
       fragmentShader.indexOf('#define getDirectionalLightInfo')
+    );
+  });
+
+  // WHY: the environment is baked without the veil at the horizon, and under a
+  // globe another sky is drawn. Waves that mirror it lose their pale crests.
+  it('mirrors the sky that is drawn, where the haze knows it', () => {
+    const water = new OpenWaterSurface({ near: NEAR });
+    const alone = compile(water).fragmentShader;
+    expect(alone).not.toContain('#define ATM_HAZE_DRAWN_SKY');
+    new AtmosphereHaze({ visibilityKm: 45 }).apply(water.material);
+    const { fragmentShader } = compile(water);
+    const declared = fragmentShader.indexOf('#define ATM_HAZE_DRAWN_SKY');
+    expect(declared).toBeGreaterThan(0);
+    expect(fragmentShader.indexOf('sky = atmHazeDrawnSky(R);')).toBeGreaterThan(
+      declared
     );
   });
 

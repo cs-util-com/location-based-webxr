@@ -248,12 +248,21 @@ vec3 waterColour;
   float f2 = f * f;
   float mirror = 0.02 + 0.98 * f2 * f2 * f;
 
-  #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
-    vec3 R = normalize(vec3(2.0 * facing * N.x - V.x, up, 2.0 * facing * N.z - V.z));
-    vec3 sky = textureCubeUV(envMap, envMapRotation * R, sqrt(sqrt(2.0 * spread))).rgb * envMapIntensity;
-  #else
-    vec3 sky = around;
+  // THE SKY THAT IS DRAWN, where the haze knows it: the environment is baked
+  // without the pale veil at the horizon, and under a globe it is not the sky on
+  // screen. The crests of the waves are what mirrors the horizon.
+  vec3 R = normalize(vec3(2.0 * facing * N.x - V.x, up, 2.0 * facing * N.z - V.z));
+  vec3 sky = around;
+  #ifdef ATM_HAZE_DRAWN_SKY
+  if (atmHazeMode > 0.5) {
+    sky = atmHazeDrawnSky(R);
+  } else
   #endif
+  {
+  #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
+    sky = textureCubeUV(envMap, envMapRotation * R, sqrt(sqrt(2.0 * spread))).rgb * envMapIntensity;
+  #endif
+  }
   // A bank stands in the mirror as a dark tint.
   sky = mix(sky, vec3(0.14, 0.16, 0.09) * lit, 0.6 * bank * exp(-up * 5.0));
 
@@ -344,6 +353,8 @@ export class OpenWaterSurface {
     }
     this.uniforms.uWaterNear.value.set(fromM, toM);
     this.material.name = 'open-water';
+    // Asks the haze for the sky it fades towards, to mirror it.
+    this.material.userData['atmosphereHazeSky'] = true;
     const { uniforms } = this;
     this.material.onBeforeCompile = (shader) => {
       const patch = (

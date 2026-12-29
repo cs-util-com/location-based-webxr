@@ -41,6 +41,13 @@ of three's fog chunks.
       `gl_FragColor` is scene-linear at `tonemapping_fragment`. Any other
       keeps what it does: it may fog itself, and a missing chunk throws
       `HazeAnchorError` at its first compile.
+  - **A material that mirrors the sky** sets `userData.atmosphereHazeSky = true`
+    before the haze is applied. Its fragment then has the macro
+    `ATM_HAZE_DRAWN_SKY` and `vec3 atmHazeDrawnSky(vec3 dir)`: the sky as it is
+    drawn, with the balance and the veil, without clouds and the sun's disc. It
+    reads the haze's uniforms, so it follows whoever lends the haze another sky
+    for a frame. Only while `atmHazeMode > 0.5`: in `'fog'` mode the table is
+    empty. Other materials keep their shader text.
   - `sync({ sharedUniforms, visibilityKm })` — copy the current atmosphere's
     state (sun, scale, sky-view LUT, visibility; with `alongView` also the
     transmittance and the multi-scattering LUT) in, and derive the
