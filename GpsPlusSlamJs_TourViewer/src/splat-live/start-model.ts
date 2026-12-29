@@ -116,9 +116,9 @@ export function startModel(
   }
   const points = seedsWithin(all, job.maxSplats);
   const own = initGaussians(points, clonesOf(points.length));
-  const n = Math.min(own.n, most);
+  const kept = evenlySpaced(upTo(own.n), Math.max(1, most));
   return {
-    ...{ data: own.data.subarray(0, n * ROW), n, radius: own.radius },
+    ...{ data: rowsOf(own.data, kept), n: kept.length, radius: own.radius },
     discs: 0,
   };
 }

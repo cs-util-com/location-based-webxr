@@ -2196,10 +2196,12 @@ export class GSTrainer {
   async readGaussians() {
     const d = this.device;
     const enc = d.createCommandEncoder();
-    enc.copyBufferToBuffer(this.bufParams, 0, this.bufParamsRead, 0, this.n * STRIDE * 4);
+    // CHANGED: only the splats there are; the buffer has room for `cap`
+    const live = this.n * STRIDE * 4;
+    enc.copyBufferToBuffer(this.bufParams, 0, this.bufParamsRead, 0, live);
     d.queue.submit([enc.finish()]);
-    await this.bufParamsRead.mapAsync(GPUMapMode.READ);
-    const data = new Float32Array(this.bufParamsRead.getMappedRange()).slice();
+    await this.bufParamsRead.mapAsync(GPUMapMode.READ, 0, live);
+    const data = new Float32Array(this.bufParamsRead.getMappedRange(0, live)).slice();
     this.bufParamsRead.unmap();
     let sh = null;
     if (this.shK) {
