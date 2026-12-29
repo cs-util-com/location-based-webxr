@@ -31,12 +31,8 @@ const BELOW_M = 0.3;
  *  walk lifts nobody further than this. */
 const OVER_M = 0.8;
 
-/** All in the coordinates of the stage, whose floor is at 0. `belowM`: how far
- *  the surface below the hand reaches around it. */
-export function roomAround(
-  { mesh, belowY, hand }: Known,
-  belowM = BELOW_M,
-): RoomAround {
+/** All in the coordinates of the stage, whose floor is at 0. */
+export function roomAround({ mesh, belowY, hand }: Known): RoomAround {
   const [handX, handY, handZ] = hand;
 
   function find(
@@ -50,7 +46,7 @@ export function roomAround(
       const y = mesh.topAt(x, z, reachY);
       return y === null ? null : { y, on: "mesh" };
     }
-    const isBelow = Math.hypot(x - handX, z - handZ) <= belowM;
+    const isBelow = Math.hypot(x - handX, z - handZ) <= BELOW_M;
     if (belowY !== null && isBelow && belowY <= reachY) {
       return { y: belowY, on: "hit" };
     }

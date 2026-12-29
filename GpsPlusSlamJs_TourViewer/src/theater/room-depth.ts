@@ -33,9 +33,9 @@ export interface RoomDepth {
   /** What is built by now, the same object until there is more; `null` while
    *  there is nothing. */
   triangles(): Triangles | null;
-  /** The phone's coordinates are others now: `back` leads from the old ones to
-   *  them. `null`: nobody knows, and the mesh is gone. */
-  moved(back: Matrix4 | null): void;
+  /** The phone's coordinates are others now: the mesh is gone, and built anew
+   *  while it is read. */
+  clear(): void;
   /** Lets go of everything: AR is over. */
   release(): void;
 }
@@ -57,20 +57,6 @@ export function movedTriangles(
     p.fromArray(positions, i).applyMatrix4(by).toArray(moved, i);
   }
   return { positions: moved, indices };
-}
-
-function joined(a: Triangles | null, b: Triangles | null): Triangles | null {
-  if (a === null || b === null) return a ?? b;
-  const positions = new Float32Array(a.positions.length + b.positions.length);
-  positions.set(a.positions);
-  positions.set(b.positions, a.positions.length);
-  const indices = new Uint32Array(a.indices.length + b.indices.length);
-  indices.set(a.indices);
-  const first = a.positions.length / 3;
-  for (let i = 0; i < b.indices.length; i++) {
-    indices[a.indices.length + i] = first + b.indices[i]!;
-  }
-  return { positions, indices };
 }
 
 /** Hands the samples on in the shape that the framework's feed listens to. */
@@ -122,21 +108,13 @@ export function createRoomDepth(): RoomDepth {
   const { store, take } = depthStore();
   let mesh: EnvironmentMesh | null = null;
   let isReading = false;
-  /** From before the phone's coordinates became others. The grid cannot be
-   *  moved: it begins anew, and this stays beside it. */
-  let before: Triangles | null = null;
-  /** What `all` was made with. */
-  let own: ArrayLike<number> | null = null;
-  let all: Triangles | null = null;
+  /** Of the framework, which may hand out the same corners in a new object. */
+  let built: Triangles | null = null;
 
   function triangles(): Triangles | null {
     const now = mesh?.occlusionMesh().getTriangles() ?? null;
-    const positions = now?.positions ?? null;
-    if (positions !== own) {
-      own = positions;
-      all = joined(before, now);
-    }
-    return all;
+    if (now?.positions !== built?.positions) built = now;
+    return built;
   }
 
   return {
@@ -149,15 +127,13 @@ export function createRoomDepth(): RoomDepth {
       startDepthCapture(MESH_DEPTH);
     },
     triangles,
-    moved(back) {
-      const was = triangles();
+    clear() {
       mesh?.clear();
-      own = null;
-      all = before = was && back && movedTriangles(was, back);
+      built = null;
     },
     release() {
       mesh?.dispose();
-      mesh = before = own = all = null;
+      mesh = built = null;
       isReading = false;
     },
   };

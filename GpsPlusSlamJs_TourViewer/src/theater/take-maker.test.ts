@@ -295,8 +295,8 @@ describe("a take whose figure is led", () => {
       ...{ meshAgeAtStartS: 0.5, meshAgeAtEndS: 0.1 },
       ...{ surfaceS: 0.2, surfaceFrom: "hit" },
     });
-    // One frame at the very start, and ten in each second.
-    expect(entry!["framesPerS"]).toBeCloseTo(10.5, 5);
+    // Ten in each second: the one at the very start ends no span.
+    expect(entry!["framesPerS"]).toBeCloseTo(10, 5);
   });
 
   it.each([

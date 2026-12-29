@@ -247,13 +247,13 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     if (timesMuted > 0 || mutedAtEnd) o.muted(takeId);
   }
 
-  /** `poses`: how many the phone gave. */
-  function tellLead(takeId: string, poses: number, recordedS: number): void {
+  /** `times`: when the phone gave a pose, in seconds of the page's clock. */
+  function tellLead(takeId: string, times: readonly number[]): void {
     if (o.lead === undefined || ledSince === null) return;
     const { meshAgeS, surfaceS, surfaceFrom } = o.lead.facts();
     log.add("take led", {
       takeId,
-      framesPerS: poses / recordedS,
+      framesPerS: (times.length - 1) / (times.at(-1)! - times[0]!),
       standsOn: ledSince.standsOn,
       meshAgeAtStartS: ledSince.meshAgeS,
       meshAgeAtEndS: meshAgeS,
@@ -267,7 +267,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     at?: Reached,
   ): void {
     const take = live!;
-    const poses = track?.from(0).times.length ?? 0;
+    const times = track?.from(0).times ?? [];
     ends += 1;
     live = track = led = press = null;
     clearInterval(timer);
@@ -278,7 +278,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     meter?.close();
     meter = null;
     step({ type, recordedS, ...(o.session().script && text) });
-    tellLead(take.takeId, poses, recordedS);
+    tellLead(take.takeId, times);
     tellMutes(take.takeId);
   }
 

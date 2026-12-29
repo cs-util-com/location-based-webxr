@@ -828,8 +828,12 @@ function countView(
     return { big: "", words };
   }
   const where = isCarried(sizeM) ? "in front of your phone" : "where you are";
-  // It is seen there while the count runs.
-  const stands = isOn ? "goes on from where it stands" : `will stand ${where}`;
+  // Whoever is not led is seen there while the count runs. The way of a led one
+  // is joined to its last take: begun elsewhere it plays beside where it was.
+  const goesOn = isLed
+    ? "goes on from where it stood, so begin there"
+    : "goes on from where it stands";
+  const stands = isOn ? goesOn : `will stand ${where}`;
   return {
     big: String(Math.max(0, Math.ceil(leftS))),
     words: `You are ${called(name)}. ${calledFirst(name)} ${stands}.${isLed ? ` ${LEAD_HINT}` : ""}`,

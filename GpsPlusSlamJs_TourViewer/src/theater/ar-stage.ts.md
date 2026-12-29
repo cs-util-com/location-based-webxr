@@ -28,7 +28,7 @@ AR with one stage in it: the ring that looks for the floor, the stage that is pu
 - While a place is looked for the stage that there is stays as it is, also through a reset. What is seen at the ring is moved along when the phone says by how much it was off; else it is gone until the next frame, so that it is never seen in a wrong place. `onReset` is about the stage alone.
 - Where the phone says by how much it was off, the stage is moved by the same and stays where it is in the room. Where it does not say, the stage may have moved, and `onReset(false)` tells it.
 - **Depth is an optional feature of the session**: a phone or a browser that refuses it starts AR all the same, and there is no mesh. It can only be asked for as AR starts.
-- The mesh goes along with the stage when the phone says by how much it was off, and is gone when it does not. The height that the hit test saw is forgotten in both cases: it is one of the old coordinates.
+- The mesh and the height that the hit test saw are forgotten when the phone's coordinates move: both are of the old ones.
 - The stage lasts as long as the AR session. In the next one it is placed again, and all takes stand on it as before.
 - After the stage is placed the phone's pose is enough for a grown figure. Only a small one asks for a surface or the mesh, and stands on the floor where none is seen.
 

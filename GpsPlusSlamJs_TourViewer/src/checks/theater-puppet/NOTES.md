@@ -29,7 +29,7 @@ Made-up hands in the made room. Whether it feels right only a phone can say.
 
 ## To be looked for on a phone, in the theater
 
-- **Warmth and frames** with depth, mesh, microphone and the others at once: the log of a take has `framesPerS` (`take led`). `?lead=0` is the same without depth.
+- **Warmth and frames** with depth, mesh, microphone and the others at once: the log of a take has `framesPerS` (`take led`). With `?lead=0` nothing of this runs: whether it feels cooler and smoother there is for the person to say.
 - **Whether the chair is known by the time of the jump:** `surfaceS` and the age of the mesh, in the same entry.
 - **Whether the figure stays in sight in a duck.** In a browser, with a phone tilted by 35 degrees that is pressed down without tilting it further, its head leaves the picture at the top.
 - **Whether the number and the words of the count hide it:** they lie in the middle of the screen, where it is led.
@@ -37,7 +37,7 @@ Made-up hands in the made room. Whether it feels right only a phone can say.
 
 ## For the theater
 
-- **The theater stores the way of the figure, not of the phone** (`src/theater/led-track.ts`). Played again it does not depend on the mesh of that day. It cannot be led anew with other values then; the head's own nodding comes from the phone.
+- **The theater stores the way of the figure, not of the phone** (`src/theater/led-track.ts`). Played again it does not depend on the mesh of that day. It cannot be led anew with other values then; the head is level, and only a duck lowers its look.
 - Beside feet and turn it keeps the squash, the height of the ground for the shadow, and what the figure does.
 - Cuts, joints and longer rests know a jump: what ends within one comes down.
 - The theater leads a small figure while its take is recorded (`src/theater/figure-lead.ts`), with the start values of this page.

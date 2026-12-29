@@ -219,8 +219,8 @@ export async function openArStage(
       }).invert();
     }
     moveBack(back);
-    depth.moved(back);
-    // Its height is that of the old coordinates.
+    // Both are those of the old coordinates.
+    depth.clear();
     below.heightAt(null);
     if (stage !== null) onReset(Boolean(by));
   }

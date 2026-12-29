@@ -7,7 +7,7 @@ import {
   makeWorldPointSample,
   surfacePatch,
 } from "gps-plus-slam-app-framework/test-utils/synthetic-depth-samples";
-import { Group, Matrix4 } from "three";
+import { Group } from "three";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createRoomMesh } from "./room-mesh";
 
@@ -62,25 +62,11 @@ it("builds only while it is asked to, and goes on from what it had", () => {
   expect(world.children).toHaveLength(0);
 });
 
-it("goes along with the phone's coordinates, and is built on there", () => {
+it("is gone when the coordinates are others, and is built anew there", () => {
   const depth = createRoomDepth();
   depth.read(true);
   see(depth, 0);
-  // Everything is 5 m further to the right, and 1 m higher.
-  depth.moved(new Matrix4().makeTranslation(5, 1, 0));
-  expect(heightIn(depth, 5)).toBeCloseTo(1, 1);
-  expect(heightIn(depth, 0)).toBeNull();
-  see(depth, 1);
-  expect(heightIn(depth, 5)).toBeCloseTo(1, 1);
-  expect(heightIn(depth, 0)).toBeCloseTo(1, 1);
-  depth.release();
-});
-
-it("is gone when nobody knows where the old coordinates were", () => {
-  const depth = createRoomDepth();
-  depth.read(true);
-  see(depth, 0);
-  depth.moved(null);
+  depth.clear();
   expect(depth.triangles()).toBeNull();
   see(depth, 0.5);
   expect(heightIn(depth, 0)).toBeCloseTo(0.5, 1);

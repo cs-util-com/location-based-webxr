@@ -6,7 +6,6 @@
 import { Group, Matrix4, Object3D, Quaternion, Vector3 } from "three";
 import {
   originReset,
-  type ResetTransformData,
 } from "gps-plus-slam-app-framework/state/tracking-slice";
 import { WEBXR_TO_NUE } from "gps-plus-slam-app-framework/ar/webxr-nue-basis";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,7 +36,7 @@ const depth = vi.hoisted(() => ({
   onCaptured: vi.fn(),
   read: vi.fn<(isRead: boolean) => void>(),
   triangles: vi.fn<() => Triangles | null>(),
-  moved: vi.fn<(back: Matrix4 | null) => void>(),
+  clear: vi.fn(),
   release: vi.fn(),
 }));
 vi.mock(import("./room-depth"), async (original) => ({
@@ -62,7 +61,6 @@ vi.mock("gps-plus-slam-app-framework/ar", () => ({
 }));
 
 const { openArStage } = await import("./ar-stage");
-const { movedTriangles } = await import("./room-depth");
 
 const overlay = { clientWidth: 832, clientHeight: 750 } as HTMLElement;
 const onFrame = vi.fn();
@@ -487,30 +485,23 @@ describe("the mesh of the room", () => {
     expect(stage.room()).toBeNull();
   });
 
-  it.each([true, false])(
-    "goes along when the phone found its place anew, if it is told how (%s)",
-    async (isKnown) => {
-      // Why this test matters: the figure stands on it while somebody speaks. A
-      // chair that stays in the old coordinates is a wall in the free room.
-      const stage = await placed();
-      depth.triangles.mockReturnValue(CHAIR);
-      frame(new Vector3(4, 1.5, -3), Math.PI / 2);
-      depth.moved.mockImplementation((back) =>
-        depth.triangles.mockReturnValue(back && movedTriangles(CHAIR, back)),
-      );
-      const by = { position: [1, 0.3, 2], orientation: [0, 0.6, 0, 0.8] };
-      below.heightAt.mockClear();
-      callbacks().tracking.store.dispatch(
-        originReset(isKnown ? (by as unknown as ResetTransformData) : null),
-      );
-      // The height below the hand was one of the old coordinates.
-      expect(below.heightAt).toHaveBeenCalledWith(null);
-      frame(new Vector3(0, 1.5, 0));
-      const room = stage.room()?.room;
-      const top = room?.topAt(0, -1, 2) ?? null;
-      expect(top && Math.round(top * 1e5) / 1e5).toBe(isKnown ? 0.45 : null);
-    },
-  );
+  it("is forgotten when the phone found its place anew", async () => {
+    // Why this test matters: the figure stands on it while somebody speaks. A
+    // chair that stays in the old coordinates is a wall in the free room.
+    const stage = await placed();
+    depth.triangles.mockReturnValue(CHAIR);
+    frame(new Vector3(4, 1.5, -3), Math.PI / 2);
+    expect(stage.room()).not.toBeNull();
+    depth.clear.mockImplementation(() => depth.triangles.mockReturnValue(null));
+    below.heightAt.mockClear();
+    callbacks().tracking.store.dispatch(
+      originReset({ position: [1, 0.3, 2], orientation: [0, 0.6, 0, 0.8] }),
+    );
+    // The height below the hand was one of the old coordinates.
+    expect(below.heightAt).toHaveBeenCalledWith(null);
+    frame(new Vector3(0, 1.5, 0));
+    expect(stage.room()).toBeNull();
+  });
 
   // Why this test matters: a phone without depth has always had this page.
   it.each([

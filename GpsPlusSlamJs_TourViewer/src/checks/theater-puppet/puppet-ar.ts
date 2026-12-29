@@ -69,7 +69,7 @@ export async function openPuppetAr(
     content.removeFromParent();
   };
   forget = () => {
-    room.moved(null);
+    room.clear();
     handlers.onReset();
   };
   room.read(true);

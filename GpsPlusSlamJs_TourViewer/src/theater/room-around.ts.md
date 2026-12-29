@@ -6,7 +6,7 @@ One `Room` (`room-mesh.ts`) for the figure that is led, of all that is known aro
 
 ## Public API
 
-- `roomAround({ mesh, belowY, hand }, belowM = 0.3) -> RoomAround` - in the coordinates of the stage. Cheap: made anew in each frame.
+- `roomAround({ mesh, belowY, hand }) -> RoomAround` - in the coordinates of the stage. Cheap: made anew in each frame.
   - `groundAt(x, z, reachY) -> "mesh" | "hit" | "floor" | null` - of what `topAt` tells there.
 - Throws only when the mesh does.
 
