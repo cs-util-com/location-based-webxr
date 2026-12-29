@@ -9,16 +9,20 @@ page that shows it from close by.
 
 ## Public API
 
-- `buildWaterSurface(features, { frame, grid, box }): WaterSurfaceMesh`
+- `buildWaterSurface(features, { frame, grid, box, pillars? }): WaterSurfaceMesh`
   - `grid` holds the levelled heights the ground is drawn from
     (`level-water.ts`); undefined means flat ground at 0.
   - `box` in ENU metres: water is drawn in every square of the grid that
     touches it. `RangeError` for an empty or infinite one.
-  - `positions` (east, up, minus north), `waves` (a value of `WATER_WAVES` per
-    vertex), `indices` (facing up) and `blocks`: spheres of four numbers that
+  - `pillars` are those that stand in the water (`CityMeshes.waterPillars`).
+  - Per vertex: `positions` (east, up, minus north), `waves` (a value of
+    `WATER_WAVES`), `shoreM` (metres to the bank, at most `SHORE_REACH_M`), `surf`
+    (how much foam lies there, 0 to 1), `flow` (the current in metres a second, east
+    and minus north), `wake` (0 to 1).
+  - `indices` (facing up) and `blocks`: spheres of four numbers that
     hold all the water, for asking whether any is near and in view.
   - Empty buffers where there is no water. Broken areas are left out.
-- `WATER_WAVES`: `sea` 1, `river` 0.45, `pond` 0.16.
+- `WATER_WAVES`: see [`water-kinds.ts`](water-kinds.ts.md).
 
 ## Invariants & assumptions
 
@@ -38,27 +42,34 @@ page that shows it from close by.
   (`openWaterAmong`).
 - **A fountain's water stands in its basin**, 2 cm over the plate
   `fountain-basin.ts` draws, not on the ground.
-- **Waves by width**, twice the area over the shore's length (for a round pond
-  its radius): under 18 m `pond`, under 160 m `river`, else `sea`. In three steps
-  only, because a river is mapped in pieces and the waves break off between two
-  pieces with different values.
-- Level squares are joined to rectangles inside a block of 8 by 8 squares. Every
-  post on a rectangle's rim is a corner, or pixels stay open beside smaller ones.
+- **Waves, foam and movement by the kind of water:** `water-kinds.ts`. The basin of a
+  fountain is a pond without a bank, since each of its vertices is at the rim.
+- **Banks are where water meets land** (`water-banks.ts`), exact at the vertices and
+  straight between them. Neither two pieces of one river nor the end of the box
+  make one; a pier's side does.
+- **Corners are shared and meet corner to corner** (`water-seams.ts`), then edges are
+  made finer where it is needed (`water-refine.ts`).
+- Four level squares are drawn as one, always the same four: large ones then meet
+  large ones, and a post on a rim is a corner only beside small ones.
+- The current is that of `water-current.ts` at the vertices of water that flows, and
+  the wakes of `water-wakes.ts` are laid over it.
 
 ## Cost
 
-Whole map cells, on a server CPU with the build warm:
+Whole cities of seven map cells, 3 by 3 km of flat ground, on a server CPU with the
+build warm:
 
-- Amsterdam 1.5 km2 and Venice 3.5 km2: about 50,000 triangles, 130 and 280 ms.
-- Rio de Janeiro 2.3 km2 with 905 coast points: under 15,000 triangles, 40 ms.
-- Cologne, Porto, Bern, Rome: 8,000 to 15,000 triangles, 50 to 60 ms.
-- Munich, Nairobi: under 4,000 triangles, under 50 ms.
+- Venice 144,000 triangles, 89,000 vertices, 870 ms.
+- Amsterdam 103,000 and 66,000, 750 ms.
+- Hamburg 59,000 and 37,000, 450 ms.
+- Rio de Janeiro 36,000 and 20,000, 150 ms.
+- Cologne 27,000 and 15,000, 320 ms; half of that time is the search for the water.
 
 ## Example
 
 ```ts
 const level = createLevelWater()(raw, frame, openWaterAmong(features));
-const { positions, waves, indices, blocks } = buildWaterSurface(features, {
+const { positions, waves, shoreM, indices } = buildWaterSurface(features, {
   frame,
   grid: level,
   box: { minX: -2400, minY: -2400, maxX: 2400, maxY: 2400 },
@@ -69,5 +80,7 @@ const { positions, waves, indices, blocks } = buildWaterSurface(features, {
 
 - `water-surface.test.ts` - the exact area, an island, overlaps, a pier, covered
   water, the coast, the ground's triangles, merging without open seams, the
-  waves, the blocks, no heights, a basin on a slope.
+  banks' distances (rivers of 3, 7 and 60 m, two pieces, the end of the box, a
+  basin), the current, a wake, the longest edge, the blocks, no heights, a basin on
+  a slope.
 - `water-surface.property.test.ts` - the area of any star-shaped pond.

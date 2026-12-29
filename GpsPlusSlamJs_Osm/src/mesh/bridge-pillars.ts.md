@@ -14,6 +14,7 @@ Inside `mesh/` only.
   the bridges that `ground` has settled
   ([`bridge-decks.ts`](bridge-decks.ts.md)). `beyond` holds what other map cells
   have under them (`CityOptions.streets`). Sides only: top and foot are hidden.
+  Each also names the pillars that stand in open water (`inWater`), for their wakes.
 
 No error modes. Without heights there are no bridges and so no pillars.
 
@@ -70,7 +71,7 @@ const pillars = buildBridgePillars(features, withBridgeDecks(ground, features));
 
 ## Tests
 
-`bridge-pillars.test.ts`: the distance and size, a high and a low bridge, the
+`bridge-pillars.test.ts`: the distance and size, which stand in water, a high and a low bridge, the
 structures without any, long and short ways over water with the 60 m between them, mapped piers, one at the last node of a deck cut anywhere, the outline's
 structure, ground that is not known, a street, a track and a lower bridge in the way, no room
 at all, two roadways in one row, and the order of the features. A property: every pillar

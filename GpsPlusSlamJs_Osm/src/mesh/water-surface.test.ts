@@ -3,11 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { HeightfieldData } from "../elevation/heightfield.js";
 import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { enuFrameAt, type EnuPoint } from "./enu.js";
-import {
-  buildWaterSurface,
-  WATER_WAVES,
-  type WaterSurfaceMesh,
-} from "./water-surface.js";
+import { buildWaterSurface, type WaterSurfaceMesh } from "./water-surface.js";
+import { SHORE_REACH_M } from "./water-banks.js";
 
 const frame = enuFrameAt({ lat: 50, lng: 7 });
 const BOX = { minX: -120, minY: -120, maxX: 120, maxY: 120 };
@@ -264,8 +261,8 @@ describe("buildWaterSurface", () => {
   // Why this test matters: a lake of a square kilometre has 14,000 triangles
   // of ground, and nothing of their shape is seen in level water.
   it("merges level water into fewer triangles than the ground has", () => {
-    const squares = 16 * 16;
-    expect(build([square(-96, 96)]).indices.length / 3).toBeLessThan(squares);
+    const squares = 20 * 20;
+    expect(build([square(-900, 900)]).indices.length / 3).toBeLessThan(squares);
   });
 
   // Why this test matters: where a corner lies on the middle of another
@@ -294,22 +291,158 @@ describe("buildWaterSurface", () => {
     }
   });
 
-  // Why this test matters: a pond with the waves of a lake looks like a sea
-  // storm in a bathtub.
-  it("gives small water small waves", () => {
-    const wavesOf = (features: OsmFeature[]) => new Set(build(features).waves);
-    const f32 = Math.fround;
-    expect(wavesOf([square(-5, 5)])).toEqual(new Set([f32(WATER_WAVES.pond)]));
-    expect(wavesOf([square(-50, 50)])).toEqual(
-      new Set([f32(WATER_WAVES.river)]),
+  const river = (widthM: number, tags: OsmTags = { water: "river" }) => {
+    const [ax, ay, bx, by] = [-100, -57, 100, 38];
+    const length = Math.hypot(bx - ax, by - ay);
+    const [nx, ny] = [(ay - by) / length, (bx - ax) / length];
+    const area = way(
+      [
+        [ax, ay],
+        [bx, by],
+        [bx + nx * widthM, by + ny * widthM],
+        [ax + nx * widthM, ay + ny * widthM],
+      ],
+      { natural: "water", ...tags },
     );
-    // As wide as an arm of the sea: twice its area by its shore is 200 m.
-    expect(wavesOf([square(-200, 200)])).toEqual(
-      new Set([f32(WATER_WAVES.sea)]),
+    /** Metres from one bank, and from the end it starts at. */
+    const seen = ({ x, y }: EnuPoint) => ({
+      across: (x - ax) * nx + (y - ay) * ny,
+      along: (x - ax) * ny - (y - ay) * nx,
+    });
+    return { area, seen, length };
+  };
+
+  // Why this test matters: foam lies where the bank is. Too small a distance in
+  // the middle of a river draws foam across it, too large a one none at all.
+  it("says how far the bank is, at the corners and between them", () => {
+    for (const widthM of [3, 7, 60]) {
+      const { area, seen, length } = river(widthM);
+      const mesh = build([area]);
+      let deepest = 0;
+      triangles(mesh).forEach((corners, t) => {
+        const shore = [0, 1, 2].map(
+          (k) => mesh.shoreM[mesh.indices[t * 3 + k]!]!,
+        );
+        corners.forEach((p, k) => {
+          const q = corners[(k + 1) % 3]!;
+          const real = (at: EnuPoint) => {
+            const { across } = seen(at);
+            return Math.min(across, widthM - across);
+          };
+          const { along } = seen(p);
+          if (along < 30 || along > length - 30) return;
+          deepest = Math.max(deepest, shore[k]!);
+          expect(shore[k]).toBeCloseTo(Math.min(real(p), SHORE_REACH_M), 2);
+          // Foam is at most 2 m wide: only there a middle has to be right.
+          const middle = real({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+          if (middle > 2) {
+            const said = (shore[k]! + shore[(k + 1) % 3]!) / 2;
+            expect(said).toBeGreaterThan(Math.min(1, widthM / 8));
+          }
+        });
+      });
+      expect(deepest).toBeGreaterThan(Math.min(SHORE_REACH_M, widthM / 2) - 2);
+    }
+  });
+
+  // Why this test matters: a river is mapped in pieces, and not always with
+  // the same nodes. A bank between them is a line of foam across the river.
+  it("sees no bank between two pieces of the same river", () => {
+    for (const gap of [0, 0.045]) {
+      const piece = (points: readonly (readonly [number, number])[]) =>
+        way(points, { natural: "water" });
+      const mesh = build([
+        piece([
+          [-70, -21],
+          [3, -20],
+          [-2, 45],
+          [-70, 44],
+        ]),
+        piece([
+          [3 + gap, -20],
+          [70, -21],
+          [70, 44],
+          [-2 + gap, 45],
+        ]),
+      ]);
+      let seen = 0;
+      mesh.shoreM.forEach((shore, i) => {
+        const [x, z] = [mesh.positions[i * 3]!, mesh.positions[i * 3 + 2]!];
+        if (Math.abs(x) > 8 || Math.abs(z + 12) > 7) return;
+        seen += 1;
+        expect(shore).toBe(SHORE_REACH_M);
+      });
+      expect(seen).toBeGreaterThan(0);
+    }
+  });
+
+  // Why this test matters: where the loaded map ends the river goes on.
+  it("sees no bank where the ground ends", () => {
+    const mesh = build([square(-900, 900)]);
+    expect(new Set(mesh.shoreM)).toEqual(new Set([SHORE_REACH_M]));
+  });
+
+  // Why this test matters: every corner of a basin is at its rim, so distances
+  // would say that all of its water is bank.
+  it("draws no bank in a basin", () => {
+    const mesh = build([square(-6, 6, { amenity: "fountain" })]);
+    expect(new Set(mesh.shoreM)).toEqual(new Set([SHORE_REACH_M]));
+  });
+
+  // Why this test matters: a river moves the way it is mapped, and what stands
+  // beside it does not.
+  it("carries the river and leaves the lake", () => {
+    const line = way(
+      [
+        [-115, -30],
+        [115, 79],
+      ],
+      { waterway: "river" },
+      false,
     );
-    expect(wavesOf([square(-150, 150)])).toEqual(
-      new Set([f32(WATER_WAVES.river)]),
+    const mesh = build([river(60).area, line]);
+    const flow = Array.from({ length: mesh.waves.length }, (_, i) => [
+      mesh.flow[i * 2]!,
+      mesh.flow[i * 2 + 1]!,
+    ]);
+    // East and north: z runs south.
+    expect(flow.every(([x, z]) => x! > 0.5 && z! < -0.2)).toBe(true);
+    const lake = build([river(60, { water: "lake" }).area, line]);
+    expect(new Set(lake.flow)).toEqual(new Set([0]));
+  });
+
+  // Why this test matters: the wake is drawn from the corners alone.
+  it("draws the wake of a pillar on small triangles", () => {
+    const line = way(
+      [
+        [-115, -30],
+        [115, 79],
+      ],
+      { waterway: "river" },
+      false,
     );
+    const mesh = buildWaterSurface([river(60).area, line], {
+      frame,
+      grid: gridOf(() => 0),
+      box: BOX,
+      pillars: [
+        { x: -40, y: 5, along: { x: 0, y: 1 }, alongM: 1.2, acrossM: 6 },
+      ],
+    });
+    const inWake = [...mesh.wake].filter((wake) => wake > 0.5).length;
+    expect(inWake).toBeGreaterThan(8);
+    expect(totalArea(mesh)).toBeCloseTo(totalArea(build([river(60).area])), 1);
+  });
+
+  // Why this test matters: wind is worked out at the corners; on a long edge
+  // it is a straight smear.
+  it("has no edge longer than 35 m", () => {
+    for (const corners of triangles(build([square(-900, 900)]))) {
+      corners.forEach((p, k) => {
+        const q = corners[(k + 1) % 3]!;
+        expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeLessThan(35);
+      });
+    }
   });
 
   // Why this test matters: the page looks at the blocks alone to decide
