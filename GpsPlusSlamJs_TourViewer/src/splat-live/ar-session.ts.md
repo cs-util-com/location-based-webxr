@@ -18,5 +18,6 @@ nonfinite positions count as lost tracking.
 
 ## Tests
 
-`live-run.test.ts` exercises the session contract. Actual grants, camera,
-depth and overlay require an AR phone.
+None: no test runs this module. `live-run.test.ts` covers the course with a
+session of its own. The set-up and the end were run in a browser with a made-up
+session; grants, camera, depth and overlay need an AR phone.
