@@ -82,6 +82,7 @@ export function createArGestureWriter(deps: {
       return host.editPose(id, poseChange(item, edit, ground), edit.kind);
     }
     const ref = { kind: "block", id } as const;
-    return commands.scene({ kind: "extent", ref, value: edit.sizeM });
+    const value = edit.sizeM;
+    return commands.scene({ kind: "extent", ref, value, groundStays: true });
   };
 }

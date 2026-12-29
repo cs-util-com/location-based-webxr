@@ -7,13 +7,17 @@ Keeps where the ground meets an item (the record's `groundM`: how high over the 
 ## Public API
 
 - `withGround(item, groundM)`: the item with that ground; `null`: it stands in none, and the field is absent.
-- `posedInGround(item, geo)`: the item at a new pose. Where only its height changed, the ground stays and the item rises out of it or sinks further. Moved elsewhere, it takes its depth along.
+- `posedInGround(item, geo, scale)`: the item at a new pose, given by a hand that sees no ground (the desktop editor's). Raised where it stands, it comes out of the ground. Lowered, or moved elsewhere, it takes its depth along. `scale`: how many of the world's metres one of the item's own is (`itemScale`).
+- `resizedInGround(item, by)`: the item drawn `by` times as large by such a hand. Made smaller, no less of it shows than before: a ground over its pose comes down with its size.
+- `itemScale(stations, item)`: how much larger than its own size the folders of an item draw it; 1 where it is in none of `stations`.
 
 ## Invariants & assumptions
 
 - An item without the field never gets one here, so an untouched item stays equal to its file.
 - A ground under the item's lower edge hides nothing, so nobody has to take the field away once an item is lifted out.
-- Heights are the world's metres. In a folder drawn larger, where `groundM` counts in the item's own metres, a height changed on the desktop shifts the cut by the folder's scale too much; the edits in AR allow for it.
+- Heights are the world's metres, `groundM` counts in the item's own.
+- A height is put right on the desktop by metres, for GPS is that far off, and the item is drawn whole there. A ground that stayed would lie over all of it: no visitor would see the item, and its author nothing wrong. The price: raised and lowered again by hand, an item is out of the ground; an undo brings its depth back.
+- The format takes no ground more than 500 m from the pose. One that would lie farther below is left out.
 
 ## Tests
 

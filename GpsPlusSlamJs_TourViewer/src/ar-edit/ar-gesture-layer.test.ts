@@ -474,7 +474,7 @@ function floorOf(
       new THREE.Vector3(x, y, 0.5).unproject(camera),
     );
     // The higher surface is met first.
-    for (const height of [0.5, 0]) {
+    for (const height of [0.5, 0.3, 0.2, 0.16, 0.1, 0]) {
       const t = (eye.y - height) / (eye.y - far.y);
       const north = eye.x + (far.x - eye.x) * t;
       const east = eye.z + (far.z - eye.z) * t;
@@ -612,6 +612,7 @@ describe("an item pushed into the ground", () => {
       [0.04, 0],
     ] as const) {
       const page = setUp();
+      page.page.surfaceAt = floorOf(page, () => 0);
       body(page, "free-model", height, 0);
       page.take("free-model");
       push(page, 420);
@@ -696,10 +697,44 @@ describe("an item pushed into the ground", () => {
     expect(page.stands.get("free-model")!.at[1]).toBeCloseTo(0.7, 6);
   });
 
+  // Why: low things are where that is easiest got wrong: a bench, a step, a
+  // picture low on a wall. The hint may not promise it there either.
+  it("is not pushed into its own lower edge without a mesh, and is not told to", () => {
+    const page = setUp();
+    const stand = page.stands.get("free-model")!;
+    stand.at[1] = 0.4;
+    page.take("free-model");
+    page.drag([[206, 600]], [[206, 480]]);
+    page.twist(60);
+    page.drag(pair(160), pair(300));
+    expect(page.text("hint")).toBe(HINT["lift"]);
+    push(page, 420);
+    expect(stand.at[1]).toBeCloseTo(0.4, 6);
+    expect(stand.groundM ?? null).toBeNull();
+  });
+
+  // Why: a scanned mesh lies up to a few decimetres off. An item that only
+  // stands on the real floor would lose its lower part to every visitor by a
+  // touch that lifts it.
+  it("is in none by a mesh that lies too high under an item that stands", () => {
+    for (const meshM of [0.1, 0.16, 0.2, 0.3]) {
+      const page = setUp();
+      page.page.surfaceAt = floorOf(page, () => meshM);
+      const stand = page.stands.get("free-picture")!;
+      stand.at[1] = 0.5;
+      body(page, "free-picture", 1, -0.5).position.y = 0.5;
+      page.take("free-picture");
+      page.drag(pair(160), pair(160, 0, -32));
+      expect(stand.at[1], String(meshM)).toBeGreaterThan(0.5);
+      expect(stand.groundM ?? null, String(meshM)).toBeNull();
+    }
+  });
+
   // Why: a finger that thinks better of it comes back to where it began. An
   // item left cut there stands on the ground without its lower part.
   it("is whole again when the finger comes back to where it began", () => {
     const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
     const root = body(page, "free-model", 1, 0);
     page.take("free-model");
     push(page, CATCH + 80, false);
@@ -712,6 +747,7 @@ describe("an item pushed into the ground", () => {
     const page = setUp();
     page.page.refused = true;
     const root = body(page, "free-model", 1, 0);
+    page.page.surfaceAt = floorOf(page, () => 0);
     page.take("free-model");
     push(page, CATCH + 80, false);
     expect(cutOf(root)).toBeGreaterThan(0.1);

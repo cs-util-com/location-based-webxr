@@ -37,6 +37,12 @@ const NO_GROUND = new Vector4(0, 0, 0, 1);
 /** The patched materials; a material belongs to one item. */
 const patched = new WeakMap<Material, ClipPlane>();
 
+/** What a fragment shader writes: its own output in GLSL 3. */
+const outputOf = (source: string): string =>
+  /^\s*(?:layout\s*\([^)]*\)\s*)?out\s+(?:\w+\s+)?vec4\s+(\w+)\s*;/m.exec(
+    source,
+  )?.[1] ?? "gl_FragColor";
+
 /** `source` with `head` before it, and `body` run after its `main`. */
 function afterMain(source: string, head: string, body: string): string {
   const main = /void\s+main\s*\(\s*(?:void)?\s*\)/;
@@ -49,11 +55,10 @@ function patch(material: Material, under: UnderGround): ClipPlane {
   const plane: ClipPlane = { value: NO_GROUND.clone() };
   const opaque = !material.transparent;
   // An opaque drawing may write any alpha, for nothing reads it until now.
-  const own = opaque ? "gl_FragColor.a = 1.0;" : "";
-  const body =
+  const body = (out: string): string =>
     under === "hidden"
       ? "if (vOverGroundM < 0.0) discard;"
-      : `${own} if (vOverGroundM < 0.0) gl_FragColor.a *= ${FAINT.toFixed(2)};`;
+      : `${opaque ? `${out}.a = 1.0;` : ""} if (vOverGroundM < 0.0) ${out}.a *= ${FAINT.toFixed(2)};`;
   chainShaderPatch(
     material,
     (shader) => {
@@ -66,7 +71,7 @@ function patch(material: Material, under: UnderGround): ClipPlane {
       shader.fragmentShader = afterMain(
         shader.fragmentShader,
         "varying float vOverGroundM;",
-        body,
+        body(outputOf(shader.fragmentShader)),
       );
     },
     `ground-${under}${opaque ? "-opaque" : ""}`,

@@ -122,7 +122,7 @@ import {
   blockPlacement,
   writesBlockNumber,
 } from "./placement/placement-rows.js";
-import { posedInGround } from "./placement/item-ground.js";
+import { resizedInGround, withGround } from "./placement/item-ground.js";
 import { finishedManifest, pendingAfterRebuild } from "./finish-rebuild.js";
 import { stationHolding, type StationPoint } from "./station-assign.js";
 import {
@@ -4263,7 +4263,8 @@ function objectDuplicate(
   return putObject(before, copy, payload.what);
 }
 
-/** Items set to the given altitudes (`itemsGrounded`), as one step. */
+/** Items set to the given altitudes (`itemsGrounded`), as one step. They stand
+ *  on the ground then, so none keeps one it was pushed into. */
 function itemsGround(
   before: TourDocumentState,
   payload: {
@@ -4280,7 +4281,8 @@ function itemsGround(
     const object = objects.get(id);
     if (object === undefined || !Number.isFinite(alt)) return before;
     if (object.geo.alt === alt) continue;
-    const grounded = posedInGround(object, { ...object.geo, alt });
+    const geo = { ...object.geo, alt };
+    const grounded = withGround({ ...object, geo }, null);
     if (!objectFits(before, grounded)) return before;
     placed = upsertPlaced(placed, { object: grounded });
   }
@@ -5451,12 +5453,15 @@ function numberSet(
     spec === undefined ||
     !writesBlockNumber(spec) ||
     spec.field !== field ||
-    !(value >= spec.min && value <= spec.max) ||
-    (object as unknown as Record<string, unknown>)[field] === value
+    !(value >= spec.min && value <= spec.max)
   ) {
     return before;
   }
-  return putObject(before, { ...object, [field]: value }, payload.what);
+  const was = (object as unknown as Record<string, unknown>)[field];
+  if (was === value) return before;
+  const by = typeof was === "number" ? value / was : 1;
+  const sized = resizedInGround({ ...object, [field]: value }, by);
+  return putObject(before, sized, payload.what);
 }
 
 /** What a settle hands the document (`settleApplied`). */

@@ -14,7 +14,6 @@ import type { TourAsset } from "gps-plus-slam-app-framework/ar/tour-assets";
 import type { TourStation } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import {
   localPoseOf,
-  tourFreeEntries,
   tourObjectBlock,
 } from "gps-plus-slam-app-framework/ar/tour-station-pose";
 import type { TourLocalPose } from "gps-plus-slam-app-framework/ar/tour-items";
@@ -36,6 +35,7 @@ import { mountLectern } from "./lectern-view.js";
 import { horizontalM } from "./move-with-code.js";
 import { objectTitle } from "./object-describe.js";
 import type { AuthoringObject } from "./object-editing.js";
+import { itemScale } from "./placement/item-ground.js";
 import { worldPartOf } from "./play-kinds.js";
 import { mountReadingSign } from "./reading-sign.js";
 import type { TourViewerSeams } from "./seams.js";
@@ -579,9 +579,8 @@ export function wireCreatorPreviews(deps: {
       .manifest()
       ?.stations.find((s) => s.id === id);
     if (station === undefined) return null;
-    const own = tourFreeEntries(station).find((e) => e.block.id === object.id);
     const pose = localPoseOf(object.geo, station.geo);
-    return { station, pose, scale: own?.scale ?? 1 };
+    return { station, pose, scale: itemScale([station], object) };
   }
 
   function renderPreview(

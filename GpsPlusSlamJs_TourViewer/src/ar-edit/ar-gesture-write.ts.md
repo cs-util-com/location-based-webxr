@@ -15,7 +15,7 @@ The one way from a gesture's edit into the tour. `ar-gesture.ts` says where a fi
 
 ## Invariants and assumptions
 
-- **A pose goes through `editPose`** (`object-editing.ts`, which calls `writeArPose`), **a size through the AR edit commands' `scene`.** Nothing is written here.
+- **A pose goes through `editPose`** (`object-editing.ts`, which calls `writeArPose`), **a size through the AR edit commands' `scene`** (`groundStays`: the pinch keeps enough of the item over the ground itself). Nothing is written here.
 - **A turn is told as a difference to the heading the item is drawn at**, the shorter way round, and a lift as a difference to the drawn height. A move keeps the height the item is drawn at. So a rounding of the drawn pose never becomes a change of what the finger did not touch.
 - **A lift below the ground writes where the ground meets the item** (`groundM`), one to the ground or over it takes that away. A move or a turn keeps it.
 - The item is read when the edit is written, not when the finger landed. An alignment that changed in between moves an item that stands at its geo in odometry, and the target the finger chose stays where it was.

@@ -28,6 +28,7 @@ import { tourStationStoryBlocks } from "gps-plus-slam-app-framework/ar/tour-stor
 
 import { kindWithArticle } from "../kinds/edit-kinds.js";
 import { objectOwnText, objectTitle } from "../object-describe.js";
+import { resizedInGround } from "../placement/item-ground.js";
 import { posedEntryOf } from "../placement/placeables.js";
 import {
   blockPlacement,
@@ -376,11 +377,12 @@ export function createDefaultViews(): DefaultViews {
 }
 
 /** The size of the block `id`: the field its view's placement row names,
- *  within the row's bounds. */
+ *  within the row's bounds. `groundStays`: as `PlaceEdit` has it. */
 export function extentWrite(
   state: TourDocumentState | null,
   id: string,
   value: number,
+  groundStays = false,
 ): ExtentDecision {
   const before = find(state, id);
   if (before === undefined) return refused(NOT_IN_TOUR);
@@ -394,10 +396,12 @@ export function extentWrite(
   const { field } = spec;
   const held = (before as unknown as Record<string, unknown>)[field];
   if (held === value) return { kind: "unchanged" };
+  const sized = { ...before, [field]: value };
+  const by = typeof held === "number" ? value / held : 1;
   return {
     kind: "item",
     before,
-    after: { ...before, [field]: value },
+    after: groundStays ? sized : resizedInGround(sized, by),
     what: `the ${spec.label.toLowerCase()} of ${objectName(before)}`,
     field,
     value,

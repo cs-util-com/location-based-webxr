@@ -28,7 +28,7 @@ import {
   liftedGeo,
   turnedGeo,
 } from "./placement/geo-pose-rules.js";
-import { posedInGround, withGround } from "./placement/item-ground.js";
+import { withGround } from "./placement/item-ground.js";
 import { blockPlacement, turnsWithPose } from "./placement/placement-rows.js";
 import { hasStationPoints } from "./station-points.js";
 import {
@@ -54,7 +54,7 @@ export type ArPoseChange =
   | { readonly turnDeg: number }
   /** It rises (sinks when negative) where it stands. `groundM`: how high over
    *  its new pose the ground stands that it is in from now on (the record's
-   *  `groundM`), null for one that is in none; absent: the ground stays. */
+   *  `groundM`), null or absent for one that is in none. */
   | { readonly liftM: number; readonly groundM?: number | null };
 
 /** An edit's two halves, written together. */
@@ -202,10 +202,7 @@ export function writeArPose(
   const { liftM, groundM } = change;
   if (!Number.isFinite(liftM)) return null;
   const geo = liftedGeo(object.geo, liftM);
-  const lifted =
-    groundM === undefined
-      ? posedInGround(object, geo)
-      : { ...withGround(object, groundM), geo };
+  const lifted = { ...withGround(object, groundM ?? null), geo };
   if (placement === undefined || placement.place === "geo") {
     return { object: lifted, placement: null, choice: null };
   }

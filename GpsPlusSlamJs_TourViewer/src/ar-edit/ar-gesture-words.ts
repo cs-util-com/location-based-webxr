@@ -39,7 +39,7 @@ export function valueText(
 }
 
 /** What an item lets the fingers change. */
-export type ItemAbilities = Pick<ArItem, "turns" | "sizes" | "lifts">;
+export type ItemAbilities = Pick<ArItem, "turns" | "sizes" | "lifts" | "sinks">;
 
 /** Whether the item has what `kind` changes. */
 export function hasEdit(item: ItemAbilities, kind: ArEditKind): boolean {
@@ -60,11 +60,12 @@ export const GESTURE_HINTS: readonly (readonly [ArEditKind, string])[] = [
   ["move", "Drag with one finger to move it."],
   ["turn", "Twist two fingers to turn it."],
   ["size", "Pinch to change its size."],
-  [
-    "lift",
-    "Slide two fingers up or down to change its height, also into the ground.",
-  ],
+  ["lift", "Slide two fingers up or down to change its height."],
 ];
+
+/** The lift's hint for an item that can be pushed into the ground. */
+const SINKS_HINT =
+  "Slide two fingers up or down to change its height, also into the ground.";
 
 /** The hint for the first gesture this item has and nobody used yet; ""
  *  once all were. */
@@ -75,5 +76,7 @@ export function nextHint(
   const next = GESTURE_HINTS.find(
     ([kind]) => hasEdit(item, kind) && !used.includes(kind),
   );
-  return next?.[1] ?? "";
+  if (next === undefined) return "";
+  const [kind, hint] = next;
+  return kind === "lift" && item.sinks ? SINKS_HINT : hint;
 }

@@ -6,12 +6,12 @@ The height of the ground an AR gesture works on: what an item's height is counte
 
 ## Public API
 
-- `groundBelow({ view, foot, edgeM?, surfaceAt, last, maxLiftM })` -> `Ground`: the height `y` (m), and `guessed` where nothing showed it and it is only a plane under the eye.
+- `groundBelow({ view, foot, edgeM?, surfaceAt, last, maxLiftM })` -> `Ground`: the height `y` (m), and `guessed` where no mesh showed it, now or before.
   - `edgeM`: how high over its foot the item's lower edge is; a picture's pose is its middle. Absent: at its foot.
   - `foot`: where the item stands (`ArItem.foot`).
   - `surfaceAt(ndc)`: the scanned mesh under a screen point (`CreatorSetup.gestures.surfaceAt`), or null without a mesh. A hit is a point with `up`, how far its surface faces upwards.
   - `last`: the ground this item had before, null for one just selected.
-  - `maxLiftM`: `GestureParams.maxLiftM`.
+  - `maxLiftM`: `GestureParams.maxLiftM`, counted from the lower edge.
 - `groundAround({ view, spot, surfaceAt, maxLiftM })` -> the height of the mesh at a spot, searched from `spot.y` down, or from up to 1.6 m higher where the mesh is over it; null where it is not seen. For an item that stands in the ground and was moved: it goes along with the ground.
 - `searchGround({ view, foot, edgeM?, surfaceAt, last, maxLiftM })` -> the same height, from a generator that asks the mesh at most once per `next`. `view` and `foot` are functions: a phone in a hand moves between the frames the search is spread over. Each question is asked from where the phone is then; the last rule holds the ground against where the item stands at the end.
 - `AR_GROUND`: the search's numbers.
@@ -23,8 +23,8 @@ The height of the ground an AR gesture works on: what an item's height is counte
 - **Else the ground the item had before**, if that is below it. Without this an item lifted ten metres away would stand on a ground of its new height, and could not be let down again.
 - **An item that was pushed into the ground is not asked about here at all**: its record says where that ground is (`ar-gesture-layer.ts`). The mesh over its foot would else become its ground, and its depth would be gone at the next touch.
 - **Else the item's own lower edge, where it lies `leastUnderEyeM` (0.9 m) or more below the eye; a higher one gets a plane that far below the eye.**
-- **The item's own lower edge** where the ground found so is over it, or more than `maxLiftM` below it. One that reaches more than 15 cm (`nearM`) under the mesh stands in it, and has the mesh as its ground.
-- **A guessed plane is no ground to push an item into**: the visitor would see it cut in the air. Without a mesh only an item that stands on its own edge can be pushed in.
+- **The item's own lower edge** where the ground found so is over it, or more than `maxLiftM` below it. A mesh lies up to a few decimetres off, so one over the lower edge is no sign that the item stands in the ground: taken for one, a picture on the floor lost its lower 14 to 34 cm to every visitor by a touch of its height, under a mesh 16 to 30 cm too high. The price: an item that does reach into the floor is cut at its old lower edge when it is pushed on.
+- **A guessed ground is none to push an item into**: the visitor would see it cut in the air. So without a mesh nothing can be pushed in. Its own lower edge is not enough: with a phone at 1.3 to 1.7 m, whatever hangs or lies up to 0.3 to 0.8 m high would be cut there.
 
 The lower plane is there for the finger. A drag moves the item's spot on the ground by the pixels the finger went, and at a distance `D` on a plane `h` below the eye a pixel is worth about `(D² + h²) / h` times 1.3 mm. A photo hangs where the phone was held, so a plane at its foot can lie at the eye's height: at 10 m and 10 cm below the eye that is 1.3 m for each pixel, and over the eye the plane is out of the finger's reach. 0.9 m below the eye it is 15 cm.
 

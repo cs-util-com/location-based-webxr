@@ -214,6 +214,10 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     groundY: ground.y,
     edgeM: shape.edgeM,
   });
+  /** Whether it can be pushed into the ground here: a guessed one would cut
+   *  it in the air. */
+  const sinks = ({ item, ground }: AtHand): boolean =>
+    item.sinks && !ground.guessed;
   const storedPose = (now: AtHand): ArItemPose =>
     overGround(now.item, groundOf(now));
 
@@ -377,9 +381,7 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
         min: Math.max(min, item.sizeM * leastShare(shape, pose.liftM)),
         max,
       },
-      // A guessed ground would cut it in the air.
-      ...(item.sinks &&
-        !ground.guessed && { minLiftM: -deepestM(shape.heightM) }),
+      ...(sinks(now) && { minLiftM: -deepestM(shape.heightM) }),
     };
     const next = gestureStep(
       step.state,
@@ -566,7 +568,8 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
       value.style.top = `${at.y}px`;
     }
     const { used } = selectCreatorFingers(store.getState());
-    setText(hint, trying === null ? nextHint(now.item, used) : "");
+    const able = { ...now.item, sinks: sinks(now) };
+    setText(hint, trying === null ? nextHint(able, used) : "");
   }
 
   function frame(dtS: number): void {

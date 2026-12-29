@@ -115,6 +115,28 @@ describe("the cut at the ground", () => {
     );
   });
 
+  // Why: a shader that writes GLSL 3 has an output of its own, and no
+  // `gl_FragColor`: it would not compile, and the item be gone.
+  it("makes the output faint that the shader has", () => {
+    const { scene, object, mesh } = item(0);
+    cutAtGround(object, 0.3, "faint");
+    scene.updateMatrixWorld();
+    const told = (fragmentShader: string): string => {
+      const shader = {
+        ...{ uniforms: {}, vertexShader: "void main() {}", fragmentShader },
+      };
+      (mesh.material as Material).onBeforeCompile(
+        shader as never,
+        {} as WebGLRenderer,
+      );
+      return shader.fragmentShader;
+    };
+    const own = told("out highp vec4 fragColor;\nvoid main() {}");
+    expect(own).toContain("fragColor.a *= 0.30");
+    expect(own).not.toContain("gl_FragColor");
+    expect(told("void main() {}")).toContain("gl_FragColor.a *= 0.30");
+  });
+
   // Why: most items stand on the ground. Not one of them may lose a pixel, or
   // be compiled anew, for those that do not.
   it("leaves an item alone that is in no ground", () => {

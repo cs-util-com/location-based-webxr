@@ -14,7 +14,7 @@ import {
 } from "./ar-gesture-words.js";
 import { phoneView } from "./ar-test-view.js";
 
-const ALL = { turns: true, sizes: true, lifts: true };
+const ALL = { turns: true, sizes: true, lifts: true, sinks: false };
 
 describe("the hint", () => {
   it("names one gesture at a time, each until it was used", () => {
@@ -29,8 +29,10 @@ describe("the hint", () => {
   });
 
   it("names nothing the item cannot do", () => {
-    const pin = { turns: false, sizes: false, lifts: true };
-    expect(nextHint(pin, ["move"])).toMatch(/height/);
+    const pin = { turns: false, sizes: false, lifts: true, sinks: false };
+    expect(nextHint(pin, ["move"])).toMatch(/height\.$/);
+    // Only what can be pushed into the ground is said to be.
+    expect(nextHint({ ...pin, sinks: true }, ["move"])).toMatch(/ground\.$/);
     expect(nextHint(pin, ["move", "lift"])).toBe("");
     expect(hasEdit(pin, "turn")).toBe(false);
   });

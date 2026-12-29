@@ -531,8 +531,9 @@ describe("createEditorSession", () => {
         viewpoint: vp,
       }).kind,
     ).toBe("placed");
-    // Why: a height changed here leaves the ground where it is, or the
-    // visitor's page cuts the item in the air. Undone, the depth is back.
+    // Why: raised here an item comes out of the ground, or the visitor's page
+    // cuts it in the air. Made smaller it must not vanish in it. Undone, the
+    // depth is back.
     const sunk = { ...picture("c"), id: "sunk", groundM: 0.5 };
     expect(editor.place(sunk).kind).toBe("placed");
     const raised = { ...sunk.geo, alt: sunk.geo.alt + 0.2 };
@@ -540,6 +541,10 @@ describe("createEditorSession", () => {
     expect(picture("sunk").groundM).toBeCloseTo(0.3, 6);
     expect(editor.undo().kind).toBe("undone");
     expect(picture("sunk").groundM).toBe(0.5);
+    const { widthM = 1 } = picture("sunk") as { widthM?: number };
+    expect(editor.setExtent("sunk", widthM / 2).kind).toBe("resized");
+    expect(picture("sunk").groundM).toBeCloseTo(0.25, 6);
+    editor.undo();
     editor.undo();
     editor.editPictureViewpoint("c", vp);
     const put = { position: [4, 2, -3], rotation: [0, 0, 0, 1] } as const;

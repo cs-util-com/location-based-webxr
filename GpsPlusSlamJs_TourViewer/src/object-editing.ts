@@ -50,6 +50,7 @@ import { refusedByDraft } from "./draft-edit-gate.js";
 import { kindNoun } from "./kinds/edit-kinds.js";
 import { moveNote, moveQuestion, type MoveQuestion } from "./move-question.js";
 import { objectListModel, type ObjectListView } from "./object-list.js";
+import { itemScale } from "./placement/item-ground.js";
 import { movesWithPose } from "./placement/placement-rows.js";
 import { POSE_EDIT_WORDS, type PoseEditKind } from "./pose-edit-words.js";
 import {
@@ -712,7 +713,9 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     }
     // The ring lies on the ground: an item that stands in it does so there.
     const [north, up, east] = at.position;
-    const y = up - (found.object.groundM ?? 0);
+    const { groundM = 0 } = found.object;
+    const stations = tour.manifest()?.stations ?? [];
+    const y = up - groundM * itemScale(stations, found.object);
     editPoseOf(found, { to: { position: [north, y, east] } }, "ring");
   }
 

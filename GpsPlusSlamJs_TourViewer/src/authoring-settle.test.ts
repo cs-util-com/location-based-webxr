@@ -5612,6 +5612,24 @@ describe(
         expect(depth()).toBeCloseTo(0.3, 9);
         // The ring lies on the ground, so its foot is that far under it.
         expect(itemIn(a, "photo").foot.y).toBeCloseTo(1 - 0.3, 6);
+        // Drawn three times as large by its folder it is three times as deep.
+        const tour = a.ctx.tourDocument.manifest()!;
+        const manifest = vi
+          .spyOn(a.ctx.tourDocument, "manifest")
+          .mockReturnValue({
+            ...tour,
+            stations: tour.stations.map((s) => ({
+              ...s,
+              children: [
+                { id: "f", kind: "folder", scale: 3, children: s.children },
+              ],
+            })) as unknown as typeof tour.stations,
+          });
+        a.dom.objectList.listHandlers!.move("photo");
+        manifest.mockRestore();
+        await flush();
+        expect(itemIn(a, "photo").foot.y).toBeCloseTo(1 - 0.9, 6);
+        expect(depth()).toBeCloseTo(0.3, 9);
         expect(lift(0)).toBe("written");
         expect(depth()).toBeUndefined();
         expect(a.ctx.tourDocument.undo().kind).toBe("undone");

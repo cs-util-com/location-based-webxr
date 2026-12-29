@@ -50,8 +50,10 @@ open any more, and is refused with `NOT_IN_TOUR`, as an unknown item is.
   per editor session. A model counts only from its placement in the session
   until its view was chosen (the chip already pressed included; a refused
   view is no choice).
-- `extentWrite(state, id, value)` - a block's size, within the bounds of
-  its view's placement row; also gives the `field` and the `value`.
+- `extentWrite(state, id, value, groundStays?)` - a block's size, within the
+  bounds of its view's placement row; also gives the `field` and the `value`.
+  An item in the ground that is made smaller takes its depth along
+  (`resizedInGround`), unless `groundStays`.
 - `stationWrite(state, stationId, edit)` - a `StationEdit`; a station the
   tour lacks is refused with `NO_SUCH_STATION`.
 - `stationPoseOf(manifest, id)` - of `manifestToWrite`, so that a moved item

@@ -127,7 +127,8 @@ function* meshBelow(input: {
 /** The ground under an item. */
 export interface Ground {
   readonly y: number;
-  /** Nothing showed it: it is only a plane well under the eye. */
+  /** No mesh showed it, now or before: it is the item's own lower edge or a
+   *  plane well under the eye. */
   readonly guessed: boolean;
 }
 
@@ -156,8 +157,7 @@ function atOnce<T>(search: Generator<undefined, T>): T {
  * under it; without one there `last`, the ground this item had before; else
  * its lower edge, or a plane `leastUnderEyeM` under the eye where that edge
  * is higher. The edge itself where the ground found so is over it, or farther
- * below it than `maxLiftM`; but the mesh where the item reaches more than
- * `nearM` under it.
+ * below it than `maxLiftM`.
  */
 export function groundBelow(
   input: GroundQuestion & { readonly view: ArView; readonly foot: WorldPoint },
@@ -185,17 +185,19 @@ export function* searchGround(
 ): Generator<undefined, Ground> {
   const { view, surfaceAt, last, maxLiftM, params = AR_GROUND } = input;
   const from = input.foot();
+  const { edgeM = 0 } = input;
+  // `maxLiftM` counts from the lower edge.
+  const deep = { maxLiftM: maxLiftM - edgeM };
   const mesh =
     surfaceAt === null
       ? null
-      : yield* meshBelow({ view, foot: from, surfaceAt, maxLiftM, params });
-  const edge = input.foot().y + (input.edgeM ?? 0);
+      : yield* meshBelow({ view, foot: from, surfaceAt, ...deep, params });
+  const edge = input.foot().y + edgeM;
   const y = mesh ?? last?.y ?? view().eye.y - params.leastUnderEyeM;
-  const isUnder = y <= edge && edge - y <= maxLiftM;
-  const isAround = mesh !== null && y - edge > params.nearM;
-  return isUnder || isAround
-    ? { y, guessed: mesh === null && (last?.guessed ?? true) }
-    : { y: edge, guessed: false };
+  const guessed = mesh === null && (last?.guessed ?? true);
+  // Out of reach: the item is in the air, whatever was seen far below.
+  if (edge - y > maxLiftM) return { y: edge, guessed: true };
+  return { y: Math.min(y, edge), guessed };
 }
 
 /** Steps up from a point under the ground until one is over it (m). */
@@ -218,7 +220,9 @@ export function groundAround(input: {
     const foot = { ...spot, y: spot.y + riseM };
     if (probeAt(view, foot, surfaceAt, params).is === "under") continue;
     const ask = { view: () => view, foot, surfaceAt, maxLiftM, params };
-    return atOnce(meshBelow(ask));
+    const found = atOnce(meshBelow(ask));
+    // A point off the screen counts as over the ground, and finds none.
+    if (found !== null) return found;
   }
   return null;
 }
