@@ -23,7 +23,10 @@ import {
 import { Group, Matrix4, Quaternion, Vector3, type Object3D } from "three";
 import type { ArView } from "../ar-edit/ar-view";
 import { knownPose } from "./pose-track";
+import type { MeshNow } from "./figure-lead";
 import { roomCameraOf } from "./room-camera";
+import { createRoomDepth, movedTriangles } from "./room-depth";
+import { createRoomMesh, type Triangles } from "./room-mesh";
 import { createStageAim, stageAt, yawTo, type FloorPoint } from "./stage-aim";
 import { createSurfaceBelow } from "./surface-below";
 
@@ -61,6 +64,12 @@ export interface ArStage {
    *  the stage; `null` while none is known. Asked in every frame that may
    *  need it, for the answer comes some frames later; `null` ends that. */
   surfaceBelow(point: Pose["position"] | null): number | null;
+  /** From now on depth is read and the mesh of the room built from it, or not
+   *  any more: what was built stays. Does nothing on a phone that gives no
+   *  depth. Never throws. */
+  readRoom(isRead: boolean): void;
+  /** That mesh, seen from the stage; `null` while there is none. */
+  room(): MeshNow | null;
   /** What the phone sees, from the stage: +x to the right of the person as it
    *  was placed, its floor at 0. `null` before a first frame and without a
    *  stage. */
@@ -123,10 +132,12 @@ export function trackingStore(
 }
 
 /** Starts AR over `overlay`, from within a tap. Rejects when the browser or
- *  the person refuses, and leaves nothing behind. */
+ *  the person refuses, and leaves nothing behind. `asksDepth`: for
+ *  `readRoom`. A phone without depth starts all the same. */
 export async function openArStage(
   overlay: HTMLElement,
   { onFrame, onEnded, onReset }: ArStageHandlers,
+  asksDepth = false,
 ): Promise<ArStage> {
   /** The phone and the stage, both in the phone's own coordinates. */
   let phone: Pose | null = null;
@@ -136,6 +147,12 @@ export async function openArStage(
   let looking: { readonly middle: FloorPoint | null } | null = null;
   let tried: Matrix4 | null = null;
   const aim = createStageAim();
+  const depth = createRoomDepth();
+  let hasDepth = asksDepth;
+  /** What was built last, and since when. */
+  let mesh: { readonly of: Triangles; readonly builtS: number } | null = null;
+  /** The same from the stage, made only when it is asked for. */
+  let seenMesh: (MeshNow & { of: Triangles; at: Matrix4 }) | null = null;
   const content = new Group();
   content.name = "theater stage";
   content.matrixAutoUpdate = false;
@@ -202,6 +219,9 @@ export async function openArStage(
       }).invert();
     }
     moveBack(back);
+    depth.moved(back);
+    // Its height is that of the old coordinates.
+    below.heightAt(null);
     if (stage !== null) onReset(Boolean(by));
   }
 
@@ -210,17 +230,23 @@ export async function openArStage(
     {
       enableCameraAccess: false,
       enableCameraTextureAcquisition: false,
-      enableDepthSensingFeature: false,
+      // An optional feature: a phone or a person that refuses it has AR too.
+      enableDepthSensingFeature: asksDepth,
       enableCss3dRenderer: false,
     },
     { requestHitTest: true },
     {
       tracking: { store: trackingStore(moved) },
-      onSessionEnd: ({ requestedByApp }) =>
-        onEnded(requestedByApp ? "page" : "left"),
+      ...(asksDepth && { depth: { onCaptured: depth.onCaptured } }),
+      onSessionEnd({ requestedByApp }) {
+        depth.release();
+        onEnded(requestedByApp ? "page" : "left");
+      },
     },
   );
 
+  const features = getRenderer()?.xr.getSession()?.enabledFeatures;
+  if (features?.includes("depth-sensing") === false) hasDepth = false;
   const world = getArWorldGroup()!;
   world.add(content);
   const reticle = startHitTestReticle({ arWorldGroup: world });
@@ -233,6 +259,10 @@ export async function openArStage(
     below.frame(context);
     camera = roomCameraOf(pose) ?? camera;
     if (looking !== null) lookFor(looking, dt);
+    const built = depth.triangles();
+    if (built !== (mesh?.of ?? null)) {
+      mesh = built && { of: built, builtS: elapsed };
+    }
     onFrame({
       ...{ timeMs: elapsed * 1000, dt },
       pose: looking === null ? phoneFrom(stage) : null,
@@ -241,13 +271,30 @@ export async function openArStage(
   });
 
   return {
-    features: getRenderer()?.xr.getSession()?.enabledFeatures ?? [],
+    features: features ?? [],
     content,
     hasSurface: () => reticle.isVisible(),
     surfaceBelow(point) {
       if (stage === null || point === null) return below.heightAt(null);
       const y = below.heightAt(new Vector3(...point).applyMatrix4(stage));
       return y === null ? null : y - floorOf(stage);
+    },
+    readRoom(isRead) {
+      if (!hasDepth) return;
+      try {
+        depth.read(isRead);
+      } catch {
+        // The figure is led without a mesh.
+        hasDepth = false;
+      }
+    },
+    room() {
+      if (stage === null || mesh === null) return null;
+      if (seenMesh?.of !== mesh.of || seenMesh.at !== toStage) {
+        const room = createRoomMesh(movedTriangles(mesh.of, toStage));
+        seenMesh = { ...mesh, room, at: toStage };
+      }
+      return seenMesh;
     },
     view() {
       if (stage === null || camera === null || looking !== null) return null;

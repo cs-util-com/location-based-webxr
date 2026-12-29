@@ -11,7 +11,7 @@ import { Quaternion, Vector3 } from "three";
 import { smoothstep } from "../smoothstep";
 import { mixPlaced, placeFigure, type PlacedFigure } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
-import { interpolateLed, type LedTrack } from "./led-track";
+import { interpolateLed, type LedFrame, type LedTrack } from "./led-track";
 import { GRAVITY } from "./puppet-walk";
 
 /** The way of a figure as far as its files hold it. */
@@ -68,6 +68,20 @@ export function letDown(figure: PlacedFigure, s: number): PlacedFigure {
   };
 }
 
+/** The figure of a led `frame` whose head is `headM` above its feet. */
+export function placedLed(
+  { feet, yaw, ...led }: LedFrame,
+  headM: number,
+): PlacedFigure {
+  // Without the nod of the phone: that points to where the figure goes.
+  const q = new Quaternion().setFromAxisAngle(UP, yaw);
+  return {
+    feet,
+    head: { position: [0, headM, 0], rotation: [q.x, q.y, q.z, q.w] },
+    led,
+  };
+}
+
 /** From where it was led to where it is carried, seconds. */
 const TAKEN_S = 0.3;
 
@@ -81,19 +95,8 @@ export function placeLed(
   size: FigureSize,
   recorded: (t: number) => Pose,
 ): (t: number, phone: Pose) => PlacedFigure {
-  const ledAt = (t: number): PlacedFigure => {
-    const { feet, yaw, ...led } = interpolateLed(track, t)!;
-    // Without the nod of the phone: that points to where the figure goes.
-    const q = new Quaternion().setFromAxisAngle(UP, yaw);
-    return {
-      feet,
-      head: {
-        position: [0, size.headM, 0],
-        rotation: [q.x, q.y, q.z, q.w],
-      },
-      led,
-    };
-  };
+  const ledAt = (t: number): PlacedFigure =>
+    placedLed(interpolateLed(track, t)!, size.headM);
   if (!isShort) return ledAt;
 
   const endS = track.times.at(-1)!;

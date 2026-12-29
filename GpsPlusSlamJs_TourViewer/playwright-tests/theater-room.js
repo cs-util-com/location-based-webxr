@@ -1,8 +1,9 @@
 // @ts-check
 /**
  * A room for the specs of the theater page: WebXR as a phone answers it, with
- * a floor and a table that its hit tests find. Everything above the browser's
- * own interface is the page's and the framework's real code.
+ * a floor and a table that its hit tests find, and a chair where a spec asks for
+ * it. Everything above the browser's own interface is the page's and the
+ * framework's real code.
  *
  * Sidecar: `theater-room.js.md`.
  */
@@ -17,14 +18,24 @@ import { replaceTheDevice } from "./theater-phone.js";
 /** The table: its middle, half its sides, and how high its top is, metres. */
 export const TABLE = { x: 1.1, z: -0.4, halfX: 0.5, halfZ: 0.4, topM: 0.7 };
 
+/** The chair, a block, the same way. */
+export const CHAIR = { x: 0.5, z: -1, halfX: 0.3, halfZ: 0.3, topM: 0.45 };
+
 /**
- * The phone of `replaceTheDevice` with a WebXR of its own.
+ * The phone of `replaceTheDevice` with a WebXR of its own. `hasChair`: there is
+ * one beside the table. `hasDepth`: the phone gives depth to whoever asks.
  *
  * @param {Page} page
+ * @param {{ hasChair?: boolean, hasDepth?: boolean }} [room]
  */
-export async function openTheRoom(page) {
+export async function openTheRoom(
+  page,
+  { hasChair = false, hasDepth = false } = {},
+) {
   await replaceTheDevice(page);
-  await page.addInitScript((table) => {
+  const blocks = hasChair ? [TABLE, CHAIR] : [TABLE];
+  const given = { blocks, hasDepth };
+  await page.addInitScript(({ blocks, hasDepth }) => {
     const device = window["__theaterDevice"];
     delete device.openAr;
     delete device.isArThere;
@@ -59,6 +70,7 @@ export async function openTheRoom(page) {
     const FOV = (64 * Math.PI) / 180;
     const [NEAR, FAR] = [0.1, 1000];
     let held = { eye: [0, 1.2, 0], yaw: 0, pitch: -40 };
+    window["__held"] = () => held;
     window["__hold"] = (next) => (held = { yaw: 0, pitch: 0, ...next });
 
     // ---- rigid moves, column-major ----
@@ -135,7 +147,10 @@ export async function openTheRoom(page) {
     // ---- the browser's own interface ----
     const spaces = { viewer: new EventTarget(), local: new EventTarget() };
     class Session extends EventTarget {
-      enabledFeatures = ["hit-test", "dom-overlay", "local-floor"];
+      enabledFeatures = [
+        ...["hit-test", "dom-overlay", "local-floor"],
+        ...(hasDepth ? ["depth-sensing"] : []),
+      ];
       inputSources = [];
       renderState = {};
       visibilityState = "visible";
@@ -162,10 +177,37 @@ export async function openTheRoom(page) {
         this.dispatchEvent(new Event("end"));
       }
     }
+    const isOver = (block, x, z) =>
+      Math.abs(x - block.x) < block.halfX &&
+      Math.abs(z - block.z) < block.halfZ;
     const heightAt = (x, z) =>
-      Math.abs(x - table.x) < table.halfX && Math.abs(z - table.z) < table.halfZ
-        ? table.topM
-        : 0;
+      blocks.find((block) => isOver(block, x, z))?.topM ?? 0;
+    /** So many times `way` from `from` is the next surface, also a side. */
+    const farTo = (from, way) => {
+      let far = way[1] < 0 ? -from[1] / way[1] : 20;
+      for (const { x, z, halfX, halfZ, topM } of blocks) {
+        const [least, most] = [
+          [x - halfX, 0, z - halfZ],
+          [x + halfX, topM, z + halfZ],
+        ];
+        const ends = from.map((v, i) =>
+          [(least[i] - v) / way[i], (most[i] - v) / way[i]].sort(
+            (a, b) => a - b,
+          ),
+        );
+        const enters = Math.max(...ends.map(([a]) => a));
+        const leaves = Math.min(...ends.map(([, b]) => b));
+        if (enters > 0 && enters < leaves) far = Math.min(far, enters);
+      }
+      return far;
+    };
+    /** What a depth camera sees: along the way that the phone looks, metres.
+     *  From the upper left of the picture, 0 to 1. */
+    const depthAt = (across, down) => {
+      const m = lens();
+      const way = [(2 * across - 1) / m[0], (1 - 2 * down) / m[5], -1];
+      return farTo(held.eye, turned(placed(), way));
+    };
     const frame = {
       getViewerPose() {
         const transform = transformOf(placed());
@@ -181,8 +223,8 @@ export async function openTheRoom(page) {
           way = [ray.direction.x, ray.direction.y, ray.direction.z];
         }
         if (at !== null) [from, way] = [moved(at, from), turned(at, way)];
-        // The table first: it lies over the floor.
-        for (const topM of [table.topM, 0]) {
+        // The highest first: it lies over the others.
+        for (const topM of [...blocks.map((block) => block.topM), 0]) {
           const t = (topM - from[1]) / way[1];
           const [x, z] = [from[0] + way[0] * t, from[2] + way[2] * t];
           if (!(t > 0) || t > 20 || heightAt(x, z) !== topM) continue;
@@ -197,6 +239,12 @@ export async function openTheRoom(page) {
         return [];
       },
     };
+    if (hasDepth) {
+      frame.getDepthInformation = () => ({
+        ...{ width: 160, height: 90 },
+        getDepthInMeters: depthAt,
+      });
+    }
     window["XRWebGLLayer"] = class {
       framebuffer = null;
       ignoreDepthValues = true;
@@ -225,7 +273,7 @@ export async function openTheRoom(page) {
       },
     });
     WebGL2RenderingContext.prototype.makeXRCompatible = async () => {};
-  }, TABLE);
+  }, given);
 }
 
 /** The phone is held like this from the next frame on.
@@ -240,6 +288,31 @@ export const hold = (page, held) =>
       }),
     held,
   );
+
+/** The phone goes from how it is held now to each of `stops` in turn, softly
+ *  at both ends, in so many seconds. Resolves when it is there.
+ * @param {Page} page
+ * @param {[seconds: number, held: Held][]} stops */
+export const glide = (page, stops) =>
+  page.evaluate(async (all) => {
+    const next = () => new Promise(requestAnimationFrame);
+    for (const [seconds, to] of all) {
+      const from = window["__held"]();
+      const mix = (/** @type {number} */ a, /** @type {number} */ b, k) =>
+        a + (b - a) * k;
+      const beganMs = performance.now();
+      for (let k = 0; k < 1;) {
+        await next();
+        k = Math.min(1, (performance.now() - beganMs) / 1000 / seconds);
+        const soft = k * k * (3 - 2 * k);
+        window["__hold"]({
+          eye: from.eye.map((v, i) => mix(v, to.eye[i] ?? 0, soft)),
+          yaw: mix(from.yaw, to.yaw ?? 0, soft),
+          pitch: mix(from.pitch, to.pitch ?? 0, soft),
+        });
+      }
+    }
+  }, stops);
 
 /** Everybody who is drawn now, pale or not: the feet in the room, metres.
  * @param {Page} page

@@ -16,8 +16,8 @@ import {
 import { FakeAudioContext } from "../test-support/theater-audio";
 import { FakeRecorder, fakeMicStream } from "../test-support/theater-recorder";
 import type { Joint } from "../theater-document";
-import type { LedNow } from "./led-track";
-import { EMPTY_ROOM } from "./room-mesh";
+import type { FigureLead, LeadFacts } from "./figure-lead";
+import type { LedFrame } from "./led-track";
 import type { HeldScene } from "./scene-store";
 import type { MicHealth } from "./mic-recorder";
 import { createTakeMaker, type TakeMaker } from "./take-maker";
@@ -61,8 +61,13 @@ let sizeM: number;
 let mutes: Pick<MicHealth, "timesMuted" | "mutedAtEnd">;
 const health = vi.fn();
 
-const lead =
-  vi.fn<NonNullable<Parameters<typeof createTakeMaker>[0]["lead"]>>();
+const lead = vi.fn<FigureLead["step"]>();
+const anew = vi.fn<FigureLead["anew"]>();
+const facts = vi.fn<FigureLead["facts"]>();
+const FACTS: LeadFacts = {
+  ...{ standsOn: "mesh", meshAgeS: 0.5 },
+  ...{ surfaceS: 0.2, surfaceFrom: "hit" },
+};
 
 const makeStore = () =>
   configureStore({ reducer: { theater: theaterReducer } });
@@ -108,6 +113,7 @@ beforeEach(async () => {
   heardS.mockReturnValue(null);
   hush.mockReturnValue(undefined);
   lead.mockReturnValue(null);
+  facts.mockReturnValue(FACTS);
   sizeM = 1.7;
   context = new FakeAudioContext();
   maker = createTakeMaker({
@@ -127,7 +133,7 @@ beforeEach(async () => {
     runUp,
     heardS,
     hush,
-    lead,
+    lead: { step: lead, anew, facts },
     ...said,
   });
   step({ type: "enter ar" });
@@ -172,12 +178,9 @@ async function begin(): Promise<void> {
 const draft = () => theater().document.draft;
 
 /** The figure as it is led at a second of the page's clock. */
-const ledAt = (timeMs: number): LedNow => ({
-  state: {
-    ...{ feet: [timeMs / 1000, 0.5, 0], groundY: 0.5, isKnown: true },
-    ...{ doing: "standing", yaw: 0, squash: 0, strayM: 0 },
-  },
-  room: EMPTY_ROOM,
+const ledAt = (timeMs: number): LedFrame => ({
+  ...{ feet: [timeMs / 1000, 0.6, 0], groundY: 0.45 },
+  ...{ doing: "carried", yaw: 0.5, squash: 0 },
 });
 
 describe("a take whose figure is led", () => {
@@ -229,6 +232,99 @@ describe("a take whose figure is led", () => {
       expect(take).not.toHaveProperty("led");
       // Who is not led is not asked for either.
       expect(lead.mock.calls.length > 0).toBe(!is);
+    },
+  );
+
+  it("stands where the figure is in its first frame, and is joined from there", async () => {
+    // Why this test matters: this is what a later take goes on from, and what
+    // says whether the figure was acted where it had been put. By the rule for
+    // a carried one both would be off by as far as the hand is from there.
+    sizeM = 0.3;
+    lead.mockImplementation((timeMs) => ledAt(timeMs));
+    await begin();
+    const x = nowMs / 1000;
+    const stand = { surfaceY: 0.45, startPoint: [x, 0] };
+    expect(jointAt).toHaveBeenLastCalledWith(at(x), stand, ledAt(nowMs));
+    second(0);
+    maker.interrupt("enough");
+    expect((await stored()).start.stand).toEqual(stand);
+    expect(surfaceY).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: who is told of a missing surface looks for one.
+  it.each([
+    ["mesh", true],
+    ["hit", true],
+    ["floor", false],
+  ] as const)("says that it stands on the %s", async (standsOn, isFound) => {
+    sizeM = 0.3;
+    facts.mockReturnValue({ ...FACTS, standsOn });
+    lead.mockImplementation((timeMs) => ledAt(timeMs));
+    await begin();
+    expect(logged(page, "surface")).toMatchObject([{ isFound }]);
+    expect(floored).toHaveBeenCalledTimes(isFound ? 0 : 1);
+  });
+
+  it("begins its way anew with each count", async () => {
+    // Why this test matters: else the figure sets off from where the count
+    // that failed had left it.
+    sizeM = 0.3;
+    playAlong(0.05);
+    await maker.record(4);
+    expect(anew).toHaveBeenCalledTimes(1);
+    run(3);
+    frame(400);
+    expect(logged(page, "counted again")).toHaveLength(1);
+    expect(anew).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells the log how it went", async () => {
+    // Why this test matters: how warm and how late a phone is, only its log
+    // says.
+    sizeM = 0.3;
+    lead.mockImplementation((timeMs) => ledAt(timeMs));
+    await begin();
+    second(0);
+    facts.mockReturnValue({ ...FACTS, meshAgeS: 0.1 });
+    second(1);
+    maker.interrupt("enough");
+    const [entry, ...more] = logged(page, "take led");
+    expect(more).toEqual([]);
+    expect(entry).toMatchObject({
+      ...{ takeId: draft()!.takeId, standsOn: "mesh" },
+      ...{ meshAgeAtStartS: 0.5, meshAgeAtEndS: 0.1 },
+      ...{ surfaceS: 0.2, surfaceFrom: "hit" },
+    });
+    // One frame at the very start, and ten in each second.
+    expect(entry!["framesPerS"]).toBeCloseTo(10.5, 5);
+  });
+
+  it.each([
+    [
+      "throws",
+      () => {
+        throw new Error("no room");
+      },
+    ],
+    ["is no number", () => ({ ...ledAt(0), yaw: NaN })],
+  ])(
+    "is carried when its first frame %s, with all of the voice",
+    async (_, first) => {
+      // Why this test matters: the lines are spoken once. They are worth more
+      // than how the figure moved.
+      sizeM = 0.3;
+      lead.mockImplementation(first);
+      await begin();
+      second(0);
+      second(1);
+      maker.press();
+      run(0.7);
+      const take = await stored();
+      expect(take).toMatchObject({ isWhole: true, voiceChunks: 2 });
+      expect(take.start).not.toHaveProperty("isLed");
+      expect(take.start.stand.surfaceY).toBe(0.45);
+      expect(take.start.stand.startPoint[1]).toBeCloseTo(-0.4);
+      expect(logged(page, "take led")).toEqual([]);
     },
   );
 

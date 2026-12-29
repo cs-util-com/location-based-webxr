@@ -1,7 +1,8 @@
 /**
  * Test-only: a phone for the theater page. The test moves it, lets time pass,
  * taps nothing by itself, and sees what was written, played and handed over.
- * The movement is made up: the phone slides along a line, a metre a second.
+ * The movement is made up: the phone slides along a line, a metre a second,
+ * unless the test holds it.
  */
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Group, PerspectiveCamera, Texture } from "three";
@@ -96,6 +97,8 @@ export function theaterPhone(page: TheaterPage) {
     surfaceBelow: vi.fn(
       (point: Pose["position"] | null): number | null => point && 0,
     ),
+    readRoom: vi.fn<ArStage["readRoom"]>(),
+    room: vi.fn<ArStage["room"]>(() => null),
     view: vi.fn((): ArView | null => viewFromAbove()),
     place: vi.fn(() => true),
     aim: vi.fn<ArStage["aim"]>(),
@@ -126,6 +129,8 @@ export function theaterPhone(page: TheaterPage) {
     figure: figureOf("builtin:king"),
     figureOf,
     stage,
+    /** Where the phone is in the frame at a second of the page's clock. */
+    poseAt: (timeS: number): Pose => phoneAt(timeS),
     /** What left the page. */
     files,
     /** The last microphone that was opened. */
@@ -150,7 +155,7 @@ export function theaterPhone(page: TheaterPage) {
     run(seconds: number, { lost = false } = {}): void {
       for (let i = 0; i < Math.round(seconds / FRAME_S); i++) {
         self.wait(FRAME_S);
-        const pose = lost ? null : phoneAt(self.x);
+        const pose = lost ? null : self.poseAt(self.x);
         const frame = { timeMs: nowMs, dt: FRAME_S, aimed: null };
         // While a place is looked for the phone is seen from there.
         const isAimed = Boolean(stage.aim.mock.lastCall?.[0]) && isPlacing();
@@ -170,7 +175,7 @@ export function theaterPhone(page: TheaterPage) {
     loseSpace: (isKnown: boolean) => handlers?.onReset(isKnown),
     device: {
       isArThere: vi.fn(() => Promise.resolve(true)),
-      openAr: vi.fn((_overlay: HTMLElement, given: ArStageHandlers) => {
+      openAr: vi.fn((...[, given]: Parameters<TheaterDevice["openAr"]>) => {
         handlers = given;
         return Promise.resolve(stage);
       }),

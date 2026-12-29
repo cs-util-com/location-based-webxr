@@ -807,6 +807,9 @@ const ENDING_S = 5;
  *  without one is said. */
 const LOST_AFTER_S = 2;
 
+const LEAD_HINT =
+  "Lead it with your phone: press down to duck, swing up to jump.";
+
 interface TakingView {
   readonly count: { readonly big: string; readonly words: string } | null;
   readonly running: { readonly name: string; readonly time: string } | null;
@@ -818,6 +821,7 @@ function countView(
   { name, sizeM }: { readonly name: string; readonly sizeM: number },
   leftS: number,
   isOn: boolean,
+  isLed: boolean,
 ): TakingView["count"] {
   if (leftS < -LOST_AFTER_S) {
     const words = "Move the phone a little, so that it finds its place.";
@@ -828,14 +832,14 @@ function countView(
   const stands = isOn ? "goes on from where it stands" : `will stand ${where}`;
   return {
     big: String(Math.max(0, Math.ceil(leftS))),
-    words: `You are ${called(name)}. ${calledFirst(name)} ${stands}.`,
+    words: `You are ${called(name)}. ${calledFirst(name)} ${stands}.${isLed ? ` ${LEAD_HINT}` : ""}`,
   };
 }
 
 /** Over the picture of the camera: `leftS` until the take begins, below 0
  *  while it waits for the phone, and `ranS` that it has run. */
 export function takingView(
-  { theater: { document, session } }: PageRootState,
+  { theater: { document, session }, page }: PageRootState,
   leftS: number | null,
   ranS: number,
 ): TakingView {
@@ -850,6 +854,7 @@ export function takingView(
         { name, sizeM },
         leftS ?? 0,
         session.continuesId !== null,
+        page.isLeading && isCarried(sizeM),
       ),
       running: null,
       thumb: "Tap to cancel",
