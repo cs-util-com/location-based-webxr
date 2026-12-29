@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 
+import { Vector3 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BuildingView } from "./building-view.js";
+import { DEFAULT_LIGHT_SETTINGS } from "./light-settings.js";
 
 type Parts = Parameters<BuildingView["render"]>[0]["parts"];
 
@@ -121,6 +123,44 @@ describe("BuildingView's sky before the first frame", () => {
       light as never,
     );
     expect(order).toEqual(["light", "compiled"]);
+  });
+
+  // Why: the lamps and the base light know the time of day from here alone.
+  // Without these calls the night stays dark, and no error says so.
+  it("tells the lamps and the base light where the sun is, at every step", () => {
+    const setSunHeight = vi.fn();
+    const setSun = vi.fn();
+    const sun = {
+      position: { set: vi.fn(), copy: vi.fn() },
+      target: { position: { set: vi.fn() }, updateMatrixWorld: vi.fn() },
+    };
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      {
+        cityShadows: { sunChanged: vi.fn() },
+        nightStreets: { setSunHeight },
+        nightBase: { setSun },
+        sunAngles: { elevationRad: -0.2, azimuthRad: 1 },
+        sunSteps: 0,
+        container: { dataset: {} },
+        sun,
+        groundUniforms: { uPaintSunDir: { value: new Vector3() } },
+        cityLook: { setSurfaceGain: vi.fn() },
+        lightSettings: DEFAULT_LIGHT_SETTINGS,
+      },
+    );
+    const step = (direction: Vector3) => {
+      (
+        BuildingView.prototype as unknown as {
+          finishSunStep(this: unknown, direction: Vector3): void;
+        }
+      ).finishSunStep.call(view, direction);
+    };
+    step(new Vector3(0.6, -0.2, 0.7));
+    Object.assign(view, { sunAngles: { elevationRad: 0.4, azimuthRad: 1 } });
+    step(new Vector3(0.6, 0.4, 0.7));
+    expect(setSunHeight.mock.calls).toEqual([[-0.2], [0.4]]);
+    expect(setSun.mock.calls).toEqual([[-0.2], [0.4]]);
   });
 
   // Why: a lost context can make the one draw of the sky throw. Counted as

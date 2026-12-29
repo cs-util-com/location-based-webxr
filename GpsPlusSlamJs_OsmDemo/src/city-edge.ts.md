@@ -34,4 +34,5 @@ haze and the far town by it.
 
 `city-edge.test.ts`: 0 in the cells and between two of them, the distance
 outside; a town only on the side where houses reach the edge; the shift; no
-cell, no map.
+cell, no map. `city-edge.property.test.ts`: for any cells, a map over all of them,
+0 inside each, and only distances and shares in it.

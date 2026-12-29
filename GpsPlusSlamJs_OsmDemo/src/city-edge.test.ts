@@ -85,6 +85,8 @@ describe("cityEdgeMap", () => {
     expect(read(map, -1500, 0).town).toBeLessThan(0.1);
   });
 
+  // WHY: a page that loads has no cell yet, and a map made of none would have
+  // no size: its middle and every distance in it would be no number.
   it("is nothing without a cell", () => {
     expect(cityEdgeMap([])).toBeUndefined();
   });

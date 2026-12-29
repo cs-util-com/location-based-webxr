@@ -12,6 +12,7 @@ import {
 import type { Heightfield } from "osm-h3";
 import type * as GlobeEditor from "gps-plus-slam-globe/editor";
 
+import type { NightBase } from "./night-base.js";
 import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { createWorldGlobe, type WorldParts } from "./world-globe.js";
 import { cloudShadowShares } from "./world-hand-over.js";
@@ -25,7 +26,16 @@ const HEIGHT_M = 900;
  * runs its seams in a frame's order, and an air that keeps the visibility it
  * was made with until a step names another, as the real one does.
  */
-const air = vi.hoisted(() => ({ visibilityKm: 60 }));
+const air = vi.hoisted(() => ({
+  visibilityKm: 60,
+  /** The night's glow in its last step. */
+  skyGlow: undefined as unknown,
+}));
+/** Who listens to the globe's and the relief's tiles, in order. */
+const heard = vi.hoisted(() => ({
+  globe: [] as unknown[],
+  relief: [] as unknown[],
+}));
 /**
  * What the globe's clouds were last made with, and the cover share they got
  * in the air's last step: the real clouds ask for it there, not later.
@@ -48,7 +58,13 @@ const freed = vi.hoisted(() => ({
 vi.mock("gps-plus-slam-globe/view", async () => {
   const three = await import("three");
   const nothing = () => undefined;
-  const tiles = { addEventListener: nothing, removeEventListener: nothing };
+  const tiles = {
+    addEventListener: (_type: string, listener: unknown) =>
+      heard.globe.push(listener),
+    removeEventListener: (_type: string, listener: unknown) => {
+      heard.globe = heard.globe.filter((one) => one !== listener);
+    },
+  };
   return {
     GIBS_ACKNOWLEDGEMENT: "",
     GLOBE_CLOUD_DRIFT_DEG_PER_S: 0,
@@ -127,7 +143,8 @@ vi.mock("gps-plus-slam-globe/view", async () => {
         if (freed.airError !== undefined) throw freed.airError;
         freed.log.push("air");
       },
-      step(frame: { visibilityKm?: number }) {
+      step(frame: { visibilityKm?: number; skyGlow?: unknown }) {
+        air.skyGlow = frame.skyGlow;
         air.visibilityKm = frame.visibilityKm ?? air.visibilityKm;
         clouds.steppedShare = clouds.options?.coverShare?.();
       },
@@ -162,8 +179,11 @@ vi.mock("gps-plus-slam-globe/editor", async (importOriginal) => {
             Object.assign(out, { height: at.y }),
           getPositionElevation: (at: THREE.Vector3) => at.y,
         },
-        addEventListener: nothing,
-        removeEventListener: nothing,
+        addEventListener: (_type: string, listener: unknown) =>
+          heard.relief.push(listener),
+        removeEventListener: (_type: string, listener: unknown) => {
+          heard.relief = heard.relief.filter((one) => one !== listener);
+        },
       },
       plugin: { sampleCartographicElevation: () => 0 },
       dispose: () => freed.log.push("relief"),
@@ -194,7 +214,9 @@ function skyOf(visibilityKm: number): HazeSource {
 const worldOf = (
   parts: WorldParts,
   coarsePointer = false,
-  more: { readonly cloudsBefore?: boolean } = {},
+  more: Partial<
+    Pick<Parameters<typeof createWorldGlobe>[0], "cloudsBefore" | "nightBase">
+  > = {},
 ) =>
   createWorldGlobe({
     ...more,
@@ -313,6 +335,31 @@ describe("createWorldGlobe", () => {
       expect(clouds.options?.before).toBe(cloudsBefore === true);
       globe.dispose();
     }
+  });
+
+  // Why this test matters: the night's sky and the land around the city are
+  // the globe's to draw. Not handed on, the sky stays black over a lit city,
+  // and the land beyond its edge keeps the curve of the day.
+  it("hands the night's glow to the sky and its curve to every tile", () => {
+    const { parts } = demo(60, () => undefined);
+    const glow = { colour: [0.1, 0.2, 0.3] as const, riseDeg: 12 };
+    const onTile = vi.fn();
+    const skyGlow = vi.fn(() => glow);
+    const nightBase = { skyGlow, onTile } as unknown as NightBase;
+    const globe = worldOf(parts, false, { nightBase });
+    expect(heard.globe).toContain(onTile);
+    expect(heard.relief).toContain(onTile);
+    globe.frame(5000, true, 2);
+    // In the globe's own exposure, which the renderer had when it was made.
+    expect(skyGlow).toHaveBeenLastCalledWith(1);
+    expect(air.skyGlow).toBe(glow);
+    globe.dispose();
+    expect(heard).toEqual({ globe: [], relief: [] });
+    // Without the trial there is no glow.
+    const plain = worldOf(demo(60, () => undefined).parts);
+    plain.frame(5000, true, 2);
+    expect(air.skyGlow).toBeUndefined();
+    plain.dispose();
   });
 
   // Why this test matters: the clouds between the camera and the place thin

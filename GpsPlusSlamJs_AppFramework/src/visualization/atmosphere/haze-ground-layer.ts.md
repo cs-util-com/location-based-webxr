@@ -56,4 +56,5 @@ const haze = new AtmosphereHaze({ visibilityKm: 45, groundLayer });
 `haze-ground-layer.test.ts`: 0 inside and no step at the edge, also straight
 down; the closed form against a sum of small steps; thinner on a hill; compiled
 in only when given, under its own program key, with and without `alongView`; the
-refusals.
+refusals. `haze-ground-layer.property.test.ts`: for any view, finite, 0 inside,
+never above the ground's density times the way, and never thinner further out.

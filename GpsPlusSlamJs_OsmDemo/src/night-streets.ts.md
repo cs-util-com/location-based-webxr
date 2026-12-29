@@ -49,5 +49,5 @@ points for the whole city.
 `night-streets.test.ts`: the key; the share over dusk; one object for all parts,
 each moved with its part, and mapped lamps of a later cell over
 invented ones; hidden by day, without a city and while paused; sized by the
-picture it is drawn into; the patch only on
+picture it is drawn into; the old points freed with each new city; the patch only on
 roads with a glow, once, and its uniform by the sun.

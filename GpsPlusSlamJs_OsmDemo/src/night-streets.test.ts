@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { STREET_LIGHT_STRIDE } from "osm-h3";
 import { ROAD_GLOW_ATTRIBUTE } from "osm-h3/three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { PlacedCity } from "./held-city.js";
 import {
@@ -105,6 +105,25 @@ describe("createNightStreets", () => {
     };
     expect(drawn(invented, mapped)).toEqual([0.5, 5, 0, 35, 6, 0]);
     expect(drawn(mapped, invented)).toEqual(drawn(invented, mapped));
+  });
+
+  // WHY: the city moves on with every cell and every walk. Lamps that are not
+  // freed stay on the GPU for as long as the page is open.
+  it("frees the old lights when the city changes, and only then", () => {
+    const made = createNightStreets(1);
+    const root = new THREE.Group();
+    const first = city(part([1, 6, 2, 1, 0]));
+    made.setCity(first, root);
+    const freed = vi.spyOn(made.lights.geometry, "dispose");
+    made.setCity(first, root);
+    expect(freed).not.toHaveBeenCalled();
+    made.setCity(city(part([90, 6, 2, 1, 0])), root);
+    expect(freed).toHaveBeenCalledTimes(1);
+    const last = vi.spyOn(made.lights.geometry, "dispose");
+    const material = vi.spyOn(made.lights.material, "dispose");
+    made.dispose();
+    expect(last).toHaveBeenCalledTimes(1);
+    expect(material).toHaveBeenCalledTimes(1);
   });
 
   // WHY: by day the lights must cost nothing, not one empty draw call.

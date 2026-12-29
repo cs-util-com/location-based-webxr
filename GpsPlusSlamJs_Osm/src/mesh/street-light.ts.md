@@ -44,6 +44,9 @@ Pure data; an app turns it on after sunset.
 
 ## Tests
 
+`street-light.property.test.ts`: for any roads, lamps and holes in the ground,
+finite lights inside the window with the invented ones apart; for any cells, the
+same lights in every order.
 `street-light.test.ts`: the classes and `lit`; the steps on both sides; mapped
 lamps in place of invented ones; the spacing over two carriageways; an unlit
 road; the window; joined cells in every order, with a light
