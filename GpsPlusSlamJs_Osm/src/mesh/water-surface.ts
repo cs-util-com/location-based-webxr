@@ -621,7 +621,10 @@ function goOn(below: readonly Span[], spans: readonly Span[]): Span[] {
 
 type Piece = CutSquare["pieces"][number];
 
-/** The edges crossed on the west side between a post and a height, upward. */
+/**
+ * The edges crossed on the west side between a post and a height, upward. What
+ * lies exactly on that side is left of it, as for the posts.
+ */
 function stepsUpWest(
   pieces: readonly Piece[],
   west: number,
@@ -630,9 +633,15 @@ function stepsUpWest(
 ): { readonly y: number; readonly body: Body; readonly isSea: boolean }[] {
   return pieces
     .flatMap(({ edge: [a, b], body }) => {
-      if (a.x < west === b.x < west) return [];
+      if (a.x <= west === b.x <= west) return [];
       const y = a.y + ((west - a.x) / (b.x - a.x)) * (b.y - a.y);
-      return y >= south && y < top ? [{ y, body, isSea: b.x < a.x }] : [];
+      // THE POST ITSELF counts as right of an edge that runs through it: only one
+      // that rises to the east is still to be stepped over. The sea is not toggled.
+      const isPast =
+        y === south && !body.isSea && (b.y - a.y) * (b.x - a.x) <= 0;
+      return y >= south && y < top && !isPast
+        ? [{ y, body, isSea: b.x < a.x }]
+        : [];
     })
     .sort((p, q) => p.y - q.y);
 }

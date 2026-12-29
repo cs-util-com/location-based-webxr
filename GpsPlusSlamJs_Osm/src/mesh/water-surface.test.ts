@@ -112,6 +112,44 @@ describe("buildWaterSurface", () => {
   });
 
   // Why this test matters: an island that is water shows houses in the lake.
+  // Why this test matters: 0 is exactly a line of the ground's grid. A post on a
+  // bank is in or out, and counted as both it turns land into water beside it.
+  it.each([
+    [0, 0, 47, 47],
+    [-47, -47, 0, 0],
+    [0, -47, 47, 0],
+    [-47, 0, 0, 47],
+  ])("covers a lake on the grid's lines: %i, %i to %i, %i", (w, s, e, n) => {
+    const lake = [
+      [w, s],
+      [e, s],
+      [e, n],
+      [w, n],
+    ] as const;
+    const mesh = build([way(lake, { natural: "water" })]);
+    expect(totalArea(mesh)).toBeCloseTo(47 ** 2, 0);
+    for (let i = 0; i < mesh.positions.length; i += 3) {
+      const [x, y] = [mesh.positions[i]!, -mesh.positions[i + 2]!];
+      expect(Math.min(x - w, e - x, y - s, n - y)).toBeGreaterThan(-0.01);
+    }
+  });
+
+  // Why this test matters: the same for banks that run through a post at an angle.
+  it("covers a lake with its corners on the grid's lines", () => {
+    const points = [
+      [0, -40],
+      [40, 0],
+      [0, 40],
+      [-40, 0],
+    ] as const;
+    const mesh = build([way(points, { natural: "water" })]);
+    expect(totalArea(mesh)).toBeCloseTo(80 ** 2 / 2, 0);
+    for (let i = 0; i < mesh.positions.length; i += 3) {
+      const [x, y] = [mesh.positions[i]!, mesh.positions[i + 2]!];
+      expect(Math.abs(x) + Math.abs(y)).toBeLessThan(40.01);
+    }
+  });
+
   it("leaves an island out", () => {
     const lake = {
       type: "relation",
