@@ -71,7 +71,8 @@
   the usual width. A mistyped footpath of 3000 m was drawn that wide.
 - **A forest tile's reply names `provisional`** (`mesh`, `three`): it has invented trees
   in a park or cemetery that reaches into a map cell still to come. `createForestLayer`
-  asks for it again after new data, so the trees go when mapped ones arrive.
+  asks for it again after new data, so the trees go when mapped ones arrive, also
+  when a reply made before that data comes after it.
   **Breaking:** a `ForestClient` of your own must deliver the field.
 
 ### Added
@@ -89,7 +90,8 @@
   streets, as wide as the gap to the mapped footpath. Both are off by default.
 - **The open water as an exact mesh** (`mesh`): `buildWaterSurface` joins rivers,
   lakes, ponds, the sea beside a coast and the water in fountains' basins to one
-  surface on the levelled ground, and `fountainJets` says where jets rise. With
+  surface on the levelled ground, and `fountainJets` says where jets rise and which
+  of them (`shown`) go or come with the models of fountains mapped as points. With
   `BuildGroundTintOptions.shore` the ground paint marks the water's edge, and
   `AppliedGroundTint.setShore` (`three`) draws it as land near the camera, under
   the exact edge.

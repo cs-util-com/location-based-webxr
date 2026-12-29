@@ -14,4 +14,9 @@ Steps, lines, jetties, gravestones, pavements and the exact water are built near
 - **A mapped width in feet and inches is not read.**
   - `parseLengthMetres` knows `60'`, not `60'0"`, `69.5 ft` or `100 cm`. In 40 map cells of 22 cities, 21 spellings of this kind occur, most of them in New York; such a way gets its usual width.
 - **Walls and hedges believe any mapped `width`** (`barriers.ts`). The widest one found in those cells is 4 m, so nothing looks wrong today.
+- **Some limits are still measured in the scene's metres,** whose length depends a little on
+  where the page was opened (0.006 % over 1.2 km). A thing that lies on such a limit to the
+  millimetre can turn or move with the starting point: 10 m to the path a bench faces
+  (`facing.ts`), 40 m to the way that shares a bridge's pillars (`bridge-pillars.ts`).
+  Gravestones and the colours of roofs no longer do that.
 - **The 8 m a peak must stand out before a bridge's end is lowered should stay.** At 5 m, posts in Auckland and Los Angeles would move too.
