@@ -34,7 +34,9 @@ geometry gives no polygon is skipped.
   lower: each post takes the lowest height within reach, then the highest of
   those within reach (a grey opening). A slope and a step stay as they are.
 - **The ground at a bridge's end stays.** The four posts around each end that no other
-  way of the bridge shares count as land. Many a bridge is mapped to the edge of the
+  way of the bridge shares get their own height back after the levelling, which passes
+  through them: taken as land from the start, the ends on both banks dammed a canal two
+  or three posts wide, and the water behind them stayed up to 13 m too high. Many a bridge is mapped to the edge of the
   water or beyond it: of 4,846 ends in 15 map cells 1,261 sank by more than 0.3 m, 517
   by more than 1 m and 67 by more than 3 m, and street, tracks and deck dived with
   them. Now none moves. A small mound at the abutment stays in the water.
@@ -45,7 +47,9 @@ geometry gives no polygon is skipped.
   well, and from its last post there the ground fell to the water within 12 m: at
   Porto a face of 40 m that the painted water climbed. A land post beside the
   water is lowered when it stands in a peak at most two posts (24 m) wide and at
-  least 8 m over what lies around it, in the fine part of the grid only.
+  least 8 m over what lies around it, in the fine part of the grid only, and when a
+  bridge is within 30 m: without one it is a rock. Asked everywhere, 8 posts of rock at the coast of
+  Rio de Janeiro lost up to 19 m, and 16 posts in Hamburg and 4 in Paris up to 13 m.
   - Measured on 11 city cells: at Porto 5 posts move, all within 25 m of a bridge
     (from 19 to 52 m down to 8 to 11 m), and no face over 15 m is left at a
     bridge. In Bern, Cologne, Amsterdam, Rome, Venice, Lisbon, Munich, New York,
@@ -56,6 +60,21 @@ geometry gives no polygon is skipped.
     stays, on land.
 - **Where a bridge ends its foot stays:** the street begins on it. Only a bridge that
   goes on over land loses the posts beside the water.
+- **But not where a higher bridge passes over that end** (a larger `layer`, within 12 m;
+  a bridge without a `layer` counts as 1): the heights there may hold the upper deck. At
+  Porto the lower of two decks ended on the upper one, 40 m up, and street and water
+  climbed that cone. Such a post takes the height of the ground beside it when it
+  stands in a peak of up to four posts (48 m) and at least 8 m over it. That is asked of
+  the raw heights, so a quay or a cliff is no peak.
+  - Measured on 22 city cells: at Porto 8 posts move, from 16 to 42 m down to 0 to 20 m,
+    the height of the bank there. In no other city does one, though 156 more ends
+    in 13 of them lie under a higher bridge.
+  - In Luxembourg, measured apart from those, 6 to 8 posts move, from 256 to 272 m down to
+    244 to 251 m: a ridge that followed the railway viaducts across the valley.
+  - Swept: 6 to 36 m to the higher bridge give the same posts. Peaks of up to two posts
+    leave half of the cone, up to six posts change nothing more.
+  - The water's own height instead would be wrong: an end in Hamburg then lies 6 m
+    under its street.
 - **The sea counts only inside a held map cell.** Beyond them `seaMask` takes the
   side of the nearest coast, a guess that is harmless for paint. Here it cut real
   hills off: in Rio de Janeiro 3.4 km² outside its seven cells sank by more than 3 m,
@@ -70,8 +89,10 @@ geometry gives no polygon is skipped.
   time and lowers more of a river's upper end.
 - **The reach is in metres** also in the coarse outer ring of a grid, whose posts
   stand 48 m apart: a step there is taken in every fourth round only.
-- **A height below -30 m is no water level** but an error of the source, and does not
-  count: one source holds pits down to -1,089 m in New York's rivers. Between two pits,
+- **A height below -30 m is no water level** and does not count. It is an error of the
+  source, or the real bed of the sea: one source (Terrarium) holds that, as under the
+  whole strait of the Golden Gate. Such posts stay as they are, deep below the water
+  that is painted over them. The same source holds pits down to -1,089 m in New York's rivers. Between two pits,
   and at a river's end, all the water sank to them: 223 posts below -30 m became 613,
   now they stay 223. The Caspian Sea lies at -28 m. The few lower waters (the Dead Sea,
   the Salton Sea) are not levelled.
@@ -95,7 +116,9 @@ const field = heightfieldFrom(
 
 ## Tests
 
-`level-water.test.ts` - a hump, a bridge's foot against a wide one, a mound and a cliff, a cross slope, a falling river with a weir, a
-pond, pits in the heights, a lock, the two ends of a bridge, the sea with and without its map cell, a window away from the frame's origin, the unchanged grid,
+`level-water.test.ts` - a hump, a bridge's foot against a wide one, a mound and a cliff,
+a cross slope, a falling river with a weir, a pond, pits in the heights, a lock, the two
+ends of a bridge, a canal two posts wide under two bridges, an end under a higher bridge, the coarse posts, the sea with and without its
+map cell, a window away from the frame's origin, the unchanged grid,
 the coarse ring, every order of arrival, and a property: no post rises, no land
 moves but high narrow banks, and a second pass changes nothing.

@@ -401,6 +401,9 @@ const cityBuilder = createCityBuilder({
     frameOrigin: heldFrameOrigin,
     centre: () => state?.terrainLoads.centre,
   }),
+  // WITH THE DATA SAVER ON most neighbours are never asked for.
+  complete: () =>
+    state?.skipNeighbours === true || state?.ring?.status().settled !== false,
   heightGrid: () => heldTerrain.grid,
   groundReachM,
   placement: placementAt,

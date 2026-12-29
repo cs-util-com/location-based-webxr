@@ -129,6 +129,18 @@ describe("buildPavements", () => {
     ]);
   });
 
+  // Why this test matters: one mistyped width would pave a kilometre, and the
+  // points added on hilly ground would fill the memory.
+  it("does not believe a footpath of a kilometre", () => {
+    const path = way(2, { highway: "footway", width: "3000" }, [
+      [-100, 7],
+      [100, 7],
+    ]);
+    expect(
+      paved([street(), path, ...blocks], [30, 7.8], [30, 11.8], [30, 12.2]),
+    ).toEqual([true, true, false]);
+  });
+
   // Why this test matters: a strip of grass between a street and its houses
   // is mapped with care; paving it would undo that.
   it("leaves mapped grass alone", () => {
@@ -137,6 +149,19 @@ describe("buildPavements", () => {
       false,
       true,
     ]);
+  });
+
+  // Why this test matters: the loop of a running track is no filled area. A
+  // street inside it, as on a sports campus, has its pavements.
+  it("lays them inside the loop of a running track, not on the track", () => {
+    const track = box(
+      5,
+      { leisure: "track", sport: "running" },
+      [-60, -90, 64.7, 90],
+    );
+    expect(
+      paved([street(), track, ...blocks], [0, 4], [0, -4], [64.7, 4]),
+    ).toEqual([true, true, false]);
   });
 
   // Why this test matters: motorways have none, and a bridge brings its own
@@ -181,6 +206,44 @@ describe("buildPavements", () => {
       );
     }
     expect(pavementLiftM()).toBeLessThan(0);
+  });
+
+  // Why this test matters: the band was straight between points 12 m apart, so
+  // a rise between them left brown holes in the pavement. Points everywhere
+  // would cure it too, at several times the triangles.
+  it("gets more points where the ground rises over it, and only there", () => {
+    const over = (ground: (x: number, y: number) => number) => {
+      const bands = buildPavements([street(), ...blocks], {
+        frame,
+        window,
+        groundHeightM: (p) => {
+          const { x, y } = frame.toEnu(p);
+          return ground(x, y);
+        },
+      }).map(({ mesh }) => ({ mesh, liftM: 0 }));
+      const { lowestAt } = roadGroundIndex(bands);
+      let mostM = -Infinity;
+      for (let x = -99; x < 99; x += 0.5) {
+        for (const y of [-5.5, -4.4, -3.2, 3.2, 4.4, 5.5]) {
+          mostM = Math.max(mostM, ground(x, y) - lowestAt({ x, y })!);
+        }
+      }
+      const triangles = bands.reduce(
+        (n, { mesh }) => n + mesh.triangleCount,
+        0,
+      );
+      return { mostM, triangles };
+    };
+    const plain = over(() => 5).triangles;
+    // A slope is no rise over the band.
+    expect(over((x, y) => 0.1 * x + 0.2 * y).triangles).toBe(plain);
+    // A crest along the middle of the left band, and one across both.
+    const crest = over((_x, y) => Math.max(0, 0.6 - 0.1 * Math.abs(y - 4.4)));
+    expect(crest.mostM).toBeLessThan(0.1);
+    const hump = over((x) => Math.max(0, 2 - 0.2 * Math.abs(x - 7)));
+    expect(hump.mostM).toBeLessThan(0.1);
+    expect(hump.triangles).toBeGreaterThan(plain);
+    expect(hump.triangles).toBeLessThan(plain * 1.6);
   });
 
   // Why this test matters: a caller that draws no ground (AR) must not get

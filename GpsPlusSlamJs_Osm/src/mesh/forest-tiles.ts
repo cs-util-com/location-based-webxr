@@ -38,7 +38,12 @@
 import type { OsmFeatureKey } from "../model/osm-feature.js";
 import { pointToSegment } from "../spatial/segment-distance.js";
 import { containsPoint } from "../spatial/point-in-ring.js";
-import { enuPolygons, groundClassOf, type GroundClass } from "./ground-tint.js";
+import {
+  isUnderPaint,
+  paintedPolygons,
+  groundClassOf,
+  type GroundClass,
+} from "./ground-tint.js";
 import type { TreelessArea } from "./treeless-areas.js";
 import { POLYGON_TO_CELLS_FLAGS, polygonToCellsExperimental } from "h3-js";
 
@@ -610,7 +615,11 @@ export function inventForestTrees(
     f.type === "node" && isTree(f) ? [f.position] : [],
   );
   const trees: { tree: InventedForestTree; order: number }[] = [];
-  const taken = new Set<string>();
+  const taken: Planting["taken"] = {
+    wood: new Set(),
+    park: new Set(),
+    cemetery: new Set(),
+  };
   for (const source of sources) {
     const geometry = toGeometry(source.feature);
     if (!geometry.ok) continue;
@@ -688,19 +697,23 @@ function canonicalContent(f: OsmFeature): string {
   return JSON.stringify([tags, shape]);
 }
 
-/** The outlines of the used ground, each with its box. */
+/** The used ground as polygons, each its outline and then its holes. */
 function openGround(all: readonly OsmFeature[], frame: EnuFrame) {
   return all.flatMap((feature) => {
     const cls = groundClassOf(feature.tags);
     if (cls === undefined || !OPEN_GROUND.has(cls)) return [];
-    return enuPolygons(feature, frame).map(([outer = []]) => outer);
+    return isUnderPaint(feature, cls) ? [] : paintedPolygons(feature, frame);
   });
 }
 
 const isUsed = (
-  rings: readonly (readonly EnuPoint[])[],
+  polygons: ReturnType<typeof openGround>,
   p: EnuPoint,
-): boolean => rings.some((ring) => containsPoint(ring, p));
+): boolean =>
+  polygons.some(
+    ([outer = [], ...holes]) =>
+      containsPoint(outer, p) && !holes.some((hole) => containsPoint(hole, p)),
+  );
 
 /** A few more at the edge than in the middle, where people lie in the sun. */
 function keepsScattered(
@@ -802,7 +815,8 @@ function rowSpots(
 interface Planting {
   readonly area: ForestArea;
   readonly clipBox: Bbox;
-  readonly taken: Set<string>;
+  /** The grid cells that have a tree. PER KIND: each has a grid of its own. */
+  readonly taken: Readonly<Record<"wood" | TreelessArea, Set<string>>>;
   readonly blocked: (at: LatLng) => boolean;
   readonly opts: Required<ForestTileOptions>;
 }
@@ -820,7 +834,12 @@ function gridSpots(
   const perM2 = isScattered(source)
     ? 1 / SCATTER_M2[source]
     : opts.woodDensityPerHa / 10_000;
-  return woodGridSpots(clipped, key, perM2, taken);
+  return woodGridSpots(
+    clipped,
+    key,
+    perM2,
+    taken[isScattered(source) ? source : "wood"],
+  );
 }
 
 /** Whether a place keeps its tree: all do but some of the scattered ones. */
@@ -848,7 +867,9 @@ function areaSpots(
       if (!area.owns(spot.at)) continue;
       if (!insideByParity({ x: spot.at.lng, y: spot.at.lat }, inside)) continue;
       if (blocked(spot.at) || !keepsSpot(source, spot, rings[0])) continue;
-      if (source === "wood") taken.add(spot.cell);
+      if (source === "wood" || isScattered(source)) {
+        taken[source].add(spot.cell);
+      }
       out.push(spot);
     }
   }

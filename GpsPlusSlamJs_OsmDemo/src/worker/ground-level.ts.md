@@ -56,3 +56,6 @@ const water = createGroundWater({ terrain, frameOrigin, centre });
 after the terrain, before it, better heights under known water, a second cell's
 water that builds only that cell, a hill in a cell not held yet, water that changes a drawn cell, ground of
 another place.
+
+`ground-level.property.test.ts`: the same ground and the same stamps in whatever
+order the seven cells come.

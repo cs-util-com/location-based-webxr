@@ -165,6 +165,18 @@ describe("buildWaterSurface", () => {
     expect(covers(mesh, 0.2, 0.1)).toBe(0);
   });
 
+  // Why this test matters: a running track is mapped as a loop, and the paint
+  // draws it as a band. A pond inside it lost all of its water.
+  it("keeps a pond inside the loop of a running track", () => {
+    const track = square(-70, 70, { leisure: "track", sport: "running" });
+    expect(totalArea(build([square(-50, 50), track]))).toBeCloseTo(100 ** 2, 0);
+    // The band itself, 6 m wide, lies over the water it crosses.
+    const across = build([square(-90, 90), track]);
+    expect(covers(across, 0.3, 1)).toBe(1);
+    expect(covers(across, 70.4, 1)).toBe(0);
+    expect(totalArea(across)).toBeCloseTo(180 ** 2 - 4 * 140 * 6, -2);
+  });
+
   // Why this test matters: a covered river must not show on the street.
   it("draws no water below ground and no centre line", () => {
     const mesh = build([
@@ -200,11 +212,34 @@ describe("buildWaterSurface", () => {
     expect(covers(mesh, 8, 1.2)).toBe(0);
   });
 
+  // Why this test matters: which side is sea is asked again on the west side of
+  // each square a coast enters there. A coast that runs north to south never
+  // does; taken the wrong way round, land and sea swap in steps of 12 m.
+  it("fills the right side of a coast that runs east or west", () => {
+    const coast = (points: readonly (readonly [number, number])[]) =>
+      build([way(points, { natural: "coastline" }, false)]);
+    const [west, east] = [
+      [-300, -23],
+      [300, 37],
+    ] as const;
+    // At the middle it lies at y = 7: 127 m of the box to the south.
+    const toTheEast = coast([west, east]);
+    expect(totalArea(toTheEast)).toBeCloseTo(127 * 240, 0);
+    expect(covers(toTheEast, 1, 5)).toBe(1);
+    expect(covers(toTheEast, 1, 9)).toBe(0);
+    const toTheWest = coast([east, west]);
+    expect(totalArea(toTheWest)).toBeCloseTo(113 * 240, 0);
+    expect(covers(toTheWest, 1, 5)).toBe(0);
+    expect(covers(toTheWest, 1, 9)).toBe(1);
+  });
+
   // Why this test matters: ground and water split each square along the same
   // diagonal. On another one the ground comes through the water.
   it("lies on the ground's own triangles", () => {
+    // WITH A PRODUCT OF BOTH: a sum of one function of x and one of y is the
+    // same surface on either diagonal.
     const height = ({ x, y }: EnuPoint) =>
-      Math.sin(x / 20) * 3 + Math.cos(y / 14) * 2;
+      Math.sin(x / 20) * 3 + Math.cos(y / 14) * 2 + (x * y) / 500;
     const grid = gridOf(height, 1.5);
     const mesh = build([square(-31, 47)], grid);
     for (const corners of triangles(mesh)) {
@@ -266,6 +301,13 @@ describe("buildWaterSurface", () => {
     const f32 = Math.fround;
     expect(wavesOf([square(-5, 5)])).toEqual(new Set([f32(WATER_WAVES.pond)]));
     expect(wavesOf([square(-50, 50)])).toEqual(
+      new Set([f32(WATER_WAVES.river)]),
+    );
+    // As wide as an arm of the sea: twice its area by its shore is 200 m.
+    expect(wavesOf([square(-200, 200)])).toEqual(
+      new Set([f32(WATER_WAVES.sea)]),
+    );
+    expect(wavesOf([square(-150, 150)])).toEqual(
       new Set([f32(WATER_WAVES.river)]),
     );
   });

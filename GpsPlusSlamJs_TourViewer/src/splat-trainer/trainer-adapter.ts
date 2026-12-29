@@ -186,6 +186,8 @@ export type TrainOutcome =
 
 /** The measurements a judge reads; null when the run produced none. */
 export interface WindowMetrics {
+  /** Positions used for this result, when reported by the trainer. */
+  readonly positions?: "recorded" | "corrected";
   /** Sharpness at the training photos, dB. */
   readonly atCameraDb: number;
   /** Sharpness at the photos held out of training, dB, or null. */

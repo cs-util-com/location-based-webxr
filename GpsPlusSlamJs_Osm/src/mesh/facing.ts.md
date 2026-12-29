@@ -54,3 +54,6 @@ within 45 degrees; chance is 25 %):
 `facing.test.ts` - each rule and its reach, the order, neighbours alike, squares,
 below ground, the yaw range. `testdata/sites/site-facing.test.ts` - against tagged
 directions in the captured sites.
+
+`facing.property.test.ts`: the search by squares turns each item as trying every
+line would, and every turn lies in `[0, 2 pi)`.

@@ -7,12 +7,11 @@ import {
   faceBearing,
   forceTrackingReady,
   installTourViewerArFakes,
-  lockFixtureCode,
   reportArTracking,
   seedAlignment,
   standAt,
-  waitForTheGuess,
 } from "./ar-fakes.js";
+import { lockFixtureCode, waitForTheGuess } from "./camera-frames.js";
 
 /**
  * The radar and the precision chip: the radar at the top right opens the list; the chip under
@@ -167,7 +166,7 @@ async function firstUnfoundRow(page) {
 }
 
 for (const tour of TOURS) {
-  test(`a tap on the radar steps its range and opens no list, and the chip stays quiet while a code placed the visitor, on ${tour.name}`, async ({
+  test(`a tap on the radar steps its range and opens no list, the chip stays quiet while a code placed the visitor, and the list's rows say which way each station is and turn with the camera, on ${tour.name}`, async ({
     page,
   }) => {
     // Why this test matters: a tap on a radar reads as a zoom, so it steps
@@ -231,16 +230,10 @@ for (const tour of TOURS) {
       };
     });
     expect(ratio.drawn).toBeCloseTo(ratio.device, 1);
-  });
 
-  test(`the list's rows say which way each station is, and turn with the camera, on ${tour.name}`, async ({
-    page,
-  }) => {
     // Why this test matters: with a heading a row still to find
     // says where to walk ("46 m - to your right") with an arrow turned
     // there; turning the camera around turns the word to its opposite.
-    await openTour(page, tour.archive);
-    await enterAtTheCode(page);
     await endTheStory(page);
     await faceBearing(page, 0);
     await page.getByTestId("walk-grab").click();
@@ -260,59 +253,6 @@ for (const tour of TOURS) {
     );
   });
 }
-
-test("the peek says which way the focus is, and its arrow turns with the camera", async ({
-  page,
-}) => {
-  // Why this test matters: the peek's tail says the focus's
-  // direction ("Ahead.") and the distance's arrow points there; turning
-  // the camera turns both. The gate stands 28 m north of the code.
-  await openTour(page, WALK_ARCHIVE);
-  await enterAtTheCode(page);
-  await faceBearing(page, 0);
-  await expect(page.getByTestId("walk-tail")).toHaveText("Ahead.");
-  const arrow = page.locator("#walk-distance-arrow");
-  await expect(arrow).toHaveAttribute("data-deg", /^-?\d+$/);
-  const ahead = Number(await arrow.getAttribute("data-deg"));
-  expect(Math.abs(ahead)).toBeLessThan(28);
-  await expect(page.getByTestId("walk-distance-text")).toHaveText(/^\d+ m$/);
-  // Facing east, the station north of the visitor is to the left.
-  await faceBearing(page, 90);
-  await expect(page.getByTestId("walk-tail")).toHaveText("To your left.");
-  await expect
-    .poll(async () => Number(await arrow.getAttribute("data-deg")))
-    .toBeCloseTo(ahead - 90, 0);
-  // Facing south, behind.
-  await faceBearing(page, 180);
-  await expect(page.getByTestId("walk-tail")).toHaveText("Behind you.");
-});
-
-test("being there, the peek keeps the arrow and the way to the next station", async ({
-  page,
-}) => {
-  // Why this test matters: standing at a done station the peek names the
-  // station the visitor is at, with the next one second. The next one's
-  // distance, direction and turning arrow stay on the peek (by the tail,
-  // not by the title, which is not 46 m away); without them the visitor
-  // lost the cue that turns with them.
-  await openTour(page, STATIONS_ARCHIVE);
-  await enterAtTheCode(page);
-  await endTheStory(page);
-  await faceBearing(page, 0);
-  await expect(page.getByTestId("walk-eyebrow")).toHaveText(
-    /^At station \d+ - take your time$/,
-  );
-  await expect(page.getByTestId("walk-tail")).toHaveText(
-    /^Next: .+, \d+ m - (ahead|to your left|to your right|behind you)$/,
-  );
-  await expect(page.getByTestId("walk-tail-arrow")).toHaveAttribute(
-    "data-deg",
-    /^-?\d+$/,
-  );
-  await expect(page.getByTestId("walk-tail-arrow")).toBeVisible();
-  // No distance by the title: it is not the station the visitor is at.
-  await expect(page.getByTestId("walk-distance")).toBeHidden();
-});
 
 test("placed by GPS: the chip says how well, too weak says so, and no heading draws no words", async ({
   page,
@@ -399,7 +339,7 @@ test("the radar draws north as soon as the content is placed, provisional until 
   await expect(wrap).toHaveAttribute("data-heading", "confirmed");
 });
 
-test("tracking lost pauses the radar: the chip says so and the radar goes grey, and comes back", async ({
+test("tracking lost pauses the radar: the chip says so and the radar goes grey, and comes back; being there, the peek keeps the arrow and the way to the next station", async ({
   page,
 }) => {
   // Why this test matters: while AR tracking is lost the
@@ -428,6 +368,27 @@ test("tracking lost pauses the radar: the chip says so and the radar goes grey, 
     "live",
   );
   await expect(page.getByTestId("walk-precision")).toBeHidden();
+
+  // Why this test matters: standing at a done station the peek names the
+  // station the visitor is at, with the next one second. The next one's
+  // distance, direction and turning arrow stay on the peek (by the tail,
+  // not by the title, which is not 46 m away); without them the visitor
+  // lost the cue that turns with them.
+  await endTheStory(page);
+  await faceBearing(page, 0);
+  await expect(page.getByTestId("walk-eyebrow")).toHaveText(
+    /^At station \d+ - take your time$/,
+  );
+  await expect(page.getByTestId("walk-tail")).toHaveText(
+    /^Next: .+, \d+ m - (ahead|to your left|to your right|behind you)$/,
+  );
+  await expect(page.getByTestId("walk-tail-arrow")).toHaveAttribute(
+    "data-deg",
+    /^-?\d+$/,
+  );
+  await expect(page.getByTestId("walk-tail-arrow")).toBeVisible();
+  // No distance by the title: it is not the station the visitor is at.
+  await expect(page.getByTestId("walk-distance")).toBeHidden();
 });
 
 for (const tour of TOURS) {
@@ -543,7 +504,7 @@ test("?debug=1 reads the radar's draw time and the frame time", async ({
   }
 });
 
-test("the edge pill names the focus off screen on its side, says when it is behind, and goes in view or with the list open", async ({
+test("the peek says which way the focus is; the edge pill names the focus off screen on its side, says when it is behind, and goes in view or with the list open", async ({
   page,
 }) => {
   // Why this test matters (the prototype's "on the way" and "behind
@@ -554,6 +515,24 @@ test("the edge pill names the focus off screen on its side, says when it is behi
   // stands 28 m north of the code, and is the focus.
   await openTour(page, WALK_ARCHIVE);
   await enterAtTheCode(page);
+  // The peek's tail and its arrow turn with the camera too.
+  await faceBearing(page, 0);
+  await expect(page.getByTestId("walk-tail")).toHaveText("Ahead.");
+  const arrow = page.locator("#walk-distance-arrow");
+  await expect(arrow).toHaveAttribute("data-deg", /^-?\d+$/);
+  const ahead = Number(await arrow.getAttribute("data-deg"));
+  expect(Math.abs(ahead)).toBeLessThan(28);
+  await expect(page.getByTestId("walk-distance-text")).toHaveText(/^\d+ m$/);
+  // Facing east, the station north of the visitor is to the left.
+  await faceBearing(page, 90);
+  await expect(page.getByTestId("walk-tail")).toHaveText("To your left.");
+  await expect
+    .poll(async () => Number(await arrow.getAttribute("data-deg")))
+    .toBeCloseTo(ahead - 90, 0);
+  // Facing south, behind.
+  await faceBearing(page, 180);
+  await expect(page.getByTestId("walk-tail")).toHaveText("Behind you.");
+
   const pill = page.getByTestId("walk-edge-pill");
   const text = page.getByTestId("walk-edge-pill-text");
   await faceBearing(page, 0);

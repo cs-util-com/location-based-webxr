@@ -251,7 +251,7 @@ Read-only link keys, read once at boot and never written back:
   clouds that thin out above 2.6 km over the sea.
 - `cityground=off|town|pavement|both` sets the ground of dense towns: as the
   mapped land use paints it, paved, with a pavement along the streets, or both
-  (the default).
+  (the default; on a phone `town`, until the pavements are measured there).
 - `details=off` draws nothing near the camera only: no lines on sports grounds, no
   steps, jetties or gravestones. `graves=on|off` is for the stones alone (off on a
   phone). `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
@@ -337,6 +337,9 @@ Read-only link keys, read once at boot and never written back:
   warm and show as clear, and cold snow and ice can show as cloud. A failed
   or slow fetch keeps the fixed map, with one console warning. Without the
   key nothing is requested.
+- `clouds3d=before` draws the globe's volume clouds in the look before the soft
+  light and the streaks of ice, to compare the two on one device. Without the
+  key, or with another value, the clouds are the ones everybody gets.
 - `zoomrun=<seconds>` (20 to 600, without `orbit`) drives the
   camera out to the whole Earth and back, hands off, from the globe's first
   picture on; with `perf=1` the log

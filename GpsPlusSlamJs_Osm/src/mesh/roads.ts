@@ -46,6 +46,12 @@ import { isBelowSurface } from "../model/below-surface.js";
 import { inShortPieces, type EnuFrame, type EnuPoint } from "./enu.js";
 import { groundFor, type GroundHeights, type HeightAt } from "./ground-for.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
+import {
+  MAX_RISE_M,
+  PROBE_M,
+  splitOnRises,
+  type Triangle,
+} from "./on-rises.js";
 
 /**
  * Default lane count per `highway` class.
@@ -442,14 +448,6 @@ function validatedOptions(options: BuildRoadsOptions): {
   return { mitreLimit, rankStepM };
 }
 
-/**
- * The most the ground may rise over a street, metres: half of the 8 cm that
- * streets are drawn over the ground, or the two mix in the depth buffer.
- */
-const MAX_RISE_M = 0.04;
-/** How often an edge looks at the ground, metres: a crest can lie anywhere. */
-const PROBE_M = 1.5;
-
 /** A stable [0, 1) per OSM key (FNV-1a), so a way's tie lift never moves. */
 function keyFraction(key: string): number {
   let hash = 0x811c9dc5;
@@ -479,10 +477,7 @@ export function dedupe(points: readonly EnuPoint[]): EnuPoint[] {
 }
 
 /** One corner of the strip, in ENU metres; shared corners are one object. */
-interface Corner {
-  readonly x: number;
-  readonly y: number;
-}
+type Corner = EnuPoint;
 
 /** A cross-section of the strip at a point: its two edge corners. */
 interface Section {
@@ -492,7 +487,7 @@ interface Section {
 
 /** One way's strip: counter-clockwise ENU triangles and the disc points. */
 interface Strip {
-  readonly triangles: readonly (readonly [Corner, Corner, Corner])[];
+  readonly triangles: readonly Triangle[];
   readonly discs: readonly number[];
 }
 
@@ -548,7 +543,7 @@ function segmentTriangles(
   s: Section,
   e: Section,
   extra: (from: Corner, to: Corner) => EdgePoint[],
-): (readonly [Corner, Corner, Corner])[] {
+): Triangle[] {
   const edge = (from: Corner, to: Corner): EdgePoint[] => [
     { t: 0, corner: from },
     ...extra(from, to),
@@ -556,7 +551,7 @@ function segmentTriangles(
   ];
   const left = edge(s.left, e.left);
   const right = edge(s.right, e.right);
-  const triangles: (readonly [Corner, Corner, Corner])[] = [];
+  const triangles: Triangle[] = [];
   let [l, r] = [0, 0];
   while (l + 1 < left.length || r + 1 < right.length) {
     const nextLeft = left[l + 1];
@@ -573,85 +568,15 @@ function segmentTriangles(
   return triangles;
 }
 
-type Triangle = readonly [Corner, Corner, Corner];
-
-/** Where the ground rises most over the line between two corners. */
-function highestRise(
-  from: Corner,
-  to: Corner,
-  heightAt: (corner: Corner) => number,
-): Corner | undefined {
-  const count = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / PROBE_M);
-  let mostM = MAX_RISE_M;
-  let highest: Corner | undefined;
-  for (let k = 1; k < count; k += 1) {
-    const t = k / count;
-    const corner = {
-      x: from.x + (to.x - from.x) * t,
-      y: from.y + (to.y - from.y) * t,
-    };
-    const lineM = heightAt(from) * (1 - t) + heightAt(to) * t;
-    const riseM = heightAt(corner) - lineM;
-    if (riseM > mostM) [highest, mostM] = [corner, riseM];
-  }
-  return highest;
-}
-
-/**
- * The strip with more points where the ground would come through between its two
- * edges, as at a crease that runs along the street: every edge of its triangles
- * is split at the highest rise over it, until none is left. BOTH TRIANGLES at an
- * edge get its point, so the strip does not tear. Dips are bridged.
- */
-function onRises(
+/** The strip with the points it needs between its two edges too. */
+const onRises = (
   strip: Strip,
   frame: EnuFrame,
   sample: HeightAt | undefined,
-): Strip {
-  if (sample === undefined) return strip;
-  const heights = new Map<Corner, number>();
-  const heightAt = (corner: Corner): number => {
-    let height = heights.get(corner);
-    if (height === undefined) {
-      const sampled = sample(frame.toLatLng(corner));
-      height = Number.isFinite(sampled) ? sampled : 0;
-      heights.set(corner, height);
-    }
-    return height;
-  };
-  /** The point of each edge looked at; its two triangles name it both ways. */
-  const points = new Map<Corner, Map<Corner, Corner | undefined>>();
-  const pointOn = (a: Corner, b: Corner): Corner | undefined => {
-    const known = points.get(b);
-    if (known?.has(a)) return known.get(a);
-    const point = highestRise(a, b, heightAt);
-    const own = points.get(a);
-    if (own === undefined) points.set(a, new Map([[b, point]]));
-    else own.set(b, point);
-    return point;
-  };
-  const done: Triangle[] = [];
-  const open: Triangle[] = [...strip.triangles];
-  for (const triangle of open) {
-    const [a, b, c] = triangle;
-    const split = (
-      [
-        [a, b, c],
-        [b, c, a],
-        [c, a, b],
-      ] as const
-    ).find(([p, q]) => pointOn(p, q) !== undefined);
-    if (split === undefined) {
-      done.push(triangle);
-      continue;
-    }
-    // ONE EDGE AT A TIME: the two halves come back with what is left.
-    const [p, q, across] = split;
-    const point = pointOn(p, q)!;
-    open.push([p, point, across], [point, q, across]);
-  }
-  return { ...strip, triangles: done };
-}
+): Strip =>
+  sample === undefined
+    ? strip
+    : { ...strip, triangles: splitOnRises(strip.triangles, frame, sample) };
 
 /**
  * One way's continuous strip with mitre joins. `points` are ENU metres
@@ -692,7 +617,7 @@ function mitreStrip(
 
   const starts: Section[] = [plain(0, dir(0))];
   const ends: Section[] = [];
-  const triangles: (readonly [Corner, Corner, Corner])[] = [];
+  const triangles: Triangle[] = [];
   const discs = [0];
   for (let k = 1; k + 1 < n; k += 1) {
     const dIn = dir(k - 1);

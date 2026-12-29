@@ -481,9 +481,12 @@ describe("buildGroundTint at the sea", () => {
     const deck = { amenity: "parking" };
     expect(paintOf(square)).toBe("square");
     expect(paintOf({ landuse: "grass", layer: "-1" })).toBe("grass");
-    expect(paintOf({ ...deck, parking: "surface", layer: "-1" })).toBe(
-      "parking",
-    );
+    // BAYS ALONG A STREET are as open as a lot.
+    for (const parking of ["surface", "street_side", "lane"]) {
+      expect(paintOf({ ...deck, parking, layer: "-1" }), parking).toBe(
+        "parking",
+      );
+    }
     for (const below of [
       { ...square, level: "-1" },
       { ...square, tunnel: "yes" },
@@ -524,6 +527,33 @@ describe("buildGroundTint with a shore", () => {
       4 * (Math.round(80 / plain.texelM) - 1),
     );
     expect(marked.hasShore).toBe(true);
+  });
+
+  // Why this test matters: where land juts into the water, one texel touches it
+  // at a corner only, and the filtered paint shows a blue dot there.
+  it("marks a texel that touches land across a corner alone", () => {
+    const bay = [
+      ...features,
+      wayBox(3, { natural: "water" }, [30, -80, 80, 0]),
+    ];
+    const water3 = buildGroundTint(bay, options);
+    const { classes, width } = buildGroundTint(bay, {
+      ...options,
+      shore: true,
+    });
+    const isWater = (i: number) => water3.classes[i] === water;
+    const alone = [...classes.keys()].filter(
+      (i) =>
+        isWater(i) &&
+        [i - 1, i + 1, i - width, i + width].every(isWater) &&
+        ![i - width - 1, i - width + 1, i + width - 1, i + width + 1].every(
+          isWater,
+        ),
+    );
+    expect(alone.length).toBeGreaterThan(0);
+    for (const i of alone) {
+      expect(classes[i]).toBeGreaterThanOrEqual(GROUND_SHORE_BASE);
+    }
   });
 
   // Why this test matters: the mark is a way to draw, the ground is water.
@@ -814,6 +844,9 @@ describe("buildGroundTint with built-up ground", () => {
     expect(at(track({ lanes: "8" }), 0, 27)).toBe(CLAY);
     expect(at(track({ width: "14" }), 0, 24)).toBe(CLAY);
     expect(at(track({ area: "yes" }), 0, 0)).toBe(CLAY);
+    // A mistyped width would paint the town: such a track is a usual one.
+    expect(at(track({ width: "1400" }), 0, 30)).toBe(CLAY);
+    expect(at(track({ width: "1400" }), 0, 24)).toBe(0);
   });
 
   // Why this test matters: the ground must agree with the buildings drawn on

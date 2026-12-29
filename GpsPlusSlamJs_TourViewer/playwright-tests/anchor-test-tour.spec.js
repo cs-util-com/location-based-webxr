@@ -8,8 +8,8 @@ import {
   installTourViewerArFakes,
   seedAlignment,
   standAt,
-  waitForTheGuess,
 } from "./ar-fakes.js";
+import { waitForTheGuess } from "./camera-frames.js";
 
 /**
  * The committed anchor field-test tour (`public/samples/anchor-test-tour.zip`)

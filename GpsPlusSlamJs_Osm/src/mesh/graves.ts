@@ -22,6 +22,7 @@ import { isBuilding, isBuildingPart } from "./building-heights.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import {
   enuPolygons,
+  paintedPolygons,
   fillPolygon,
   groundClassOf,
   type EnuBox,
@@ -115,6 +116,8 @@ const NO_GRAVES: ReadonlySet<GroundClass> = new Set<GroundClass>([
   "wood",
   "scrub",
   "pitch",
+  "court",
+  "clay",
   "playground",
   "town",
 ]);
@@ -202,6 +205,7 @@ interface Around {
   readonly ways: readonly {
     readonly line: readonly EnuPoint[];
     readonly halfM: number;
+    readonly box: EnuBox;
   }[];
   readonly areas: readonly (readonly (readonly EnuPoint[])[])[];
   readonly spots: readonly { readonly p: EnuPoint; readonly clearM: number }[];
@@ -234,10 +238,11 @@ function aroundOf(features: readonly OsmFeature[], frame: EnuFrame): Around {
     if (isBelowSurface(feature)) continue;
     if (feature.type === "way" && isRoad(feature)) {
       const line = feature.geometry.map((p) => frame.toEnu(p));
-      ways.push({ line, halfM: roadWidthM(tags) / 2 });
+      const halfM = roadWidthM(tags) / 2;
+      ways.push({ line, halfM, box: boxOf(line, BY_PATH_M) });
       continue;
     }
-    if (isTaken(feature)) areas.push(...enuPolygons(feature, frame));
+    if (isTaken(feature)) areas.push(...paintedPolygons(feature, frame));
   }
   return { ways, areas, spots };
 }
@@ -358,17 +363,46 @@ function lookOf(form: StoneForm, rand: () => number): number[] {
   return [outline, ...size, around(), around()];
 }
 
-/** The rows of one polygon of a cemetery. */
+/**
+ * From where to where the places lie along the rows and across them: over the
+ * outline, but only where the box is. A cemetery can reach far beyond it.
+ */
+function rowsOver(
+  u: EnuPoint,
+  outline: readonly EnuPoint[],
+  within: EnuBox,
+): readonly [number, number, number, number] {
+  // A MARGIN for the loose stones, and for the place two cemeteries share.
+  const [west, east] = [within.minX - 3, within.maxX + 3];
+  const [south, north] = [within.minY - 3, within.maxY + 3];
+  const corners = [
+    { x: west, y: south },
+    { x: east, y: south },
+    { x: east, y: north },
+    { x: west, y: north },
+  ];
+  const span = (at: (p: EnuPoint) => number): readonly [number, number] => {
+    const [a, b] = [minMaxOf(outline.map(at)), minMaxOf(corners.map(at))];
+    return [Math.max(a[0], b[0]), Math.min(a[1], b[1])];
+  };
+  return [
+    ...span((p) => p.x * u.x + p.y * u.y),
+    ...span((p) => -p.x * u.y + p.y * u.x),
+  ];
+}
+
+/** The rows of one polygon of a cemetery, as far as `within` reaches. */
 function stonesIn(
   polygon: readonly (readonly EnuPoint[])[],
   form: StoneForm,
   seed: number,
   around: Around,
+  within: EnuBox,
 ): Stone[] {
   const outer = polygon[0] ?? [];
   const box = boxOf(outer, 1);
   const near: Around = {
-    ways: around.ways.filter(({ line }) => meet(boxOf(line, BY_PATH_M), box)),
+    ways: around.ways.filter((way) => meet(way.box, box)),
     areas: around.areas.filter(([ring]) => meet(boxOf(ring ?? [], 1), box)),
     spots: around.spots.filter(({ p }) => meet(boxOf([p], 3), box)),
   };
@@ -377,9 +411,7 @@ function stonesIn(
     line.filter((p) => valueAt(free, p) === FREE || valueAt(byPath, p) === 1),
   );
   const u = rowDirection(inside, outer);
-  const along = outer.map((p) => p.x * u.x + p.y * u.y);
-  const across = outer.map((p) => -p.x * u.y + p.y * u.x);
-  const [[s0, s1], [t0, t1]] = [minMaxOf(along), minMaxOf(across)];
+  const [s0, s1, t0, t1] = rowsOver(u, outer, within);
   const yaw = Math.atan2(u.y, u.x);
   const stones: Stone[] = [];
   for (let j = Math.ceil(t0 / ROW_M); j * ROW_M <= t1; j += 1) {
@@ -429,7 +461,7 @@ export function buildGraves(
     const seed = stableHash(featureKey(feature));
     return enuPolygons(feature, frame)
       .filter(([ring = []]) => meet(boxOf(ring, 0), box))
-      .flatMap((polygon) => stonesIn(polygon, form, seed, around));
+      .flatMap((polygon) => stonesIn(polygon, form, seed, around, box));
   });
   const stones = [
     ...(cemeteries.length > 1 ? oneInAPlace(rows) : rows),

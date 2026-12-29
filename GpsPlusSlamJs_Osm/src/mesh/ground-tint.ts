@@ -425,6 +425,8 @@ export interface GroundTintEntry {
 
 /** A running track mapped as a line, without a width or lanes, metres. */
 const TRACK_WIDTH_M = 6;
+/** A track mapped wider is a slip of the keyboard, metres. */
+const WIDEST_TRACK_M = 60;
 /** The width of one running lane, metres. */
 const RUNNING_LANE_M = 1.22;
 
@@ -444,9 +446,49 @@ function trackBand(
   if (line.length < 2) return undefined;
   const lanes = Number(tags["lanes"]);
   const laneWidthM = lanes >= 1 && lanes <= 12 ? lanes * RUNNING_LANE_M : 0;
+  const mappedM = parseLengthMetres(tags["width"]) ?? 0;
   const widthM =
-    parseLengthMetres(tags["width"]) || laneWidthM || TRACK_WIDTH_M;
+    (mappedM <= WIDEST_TRACK_M && mappedM) || laneWidthM || TRACK_WIDTH_M;
   return { line, widthM };
+}
+
+/** How far a piece of a band goes on past its ends, in half widths. */
+const BAND_OVERLAP = 0.4;
+
+/**
+ * The ground a feature takes up as the paint draws it, as polygons: its areas, or
+ * for a running track the band along its line, one piece per segment. WHOEVER
+ * ASKS WHAT LIES SOMEWHERE asks this: read as a filled area, a track took the
+ * pond, the streets and the trees inside its loop with it.
+ */
+export function paintedPolygons(
+  feature: OsmFeature,
+  frame: EnuFrame,
+): readonly (readonly (readonly EnuPoint[])[])[] {
+  const band = trackBand(feature, frame);
+  if (band === undefined) return enuPolygons(feature, frame);
+  const half = band.widthM / 2;
+  return band.line.slice(1).flatMap((b, i) => {
+    const a = band.line[i]!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(length > 0)) return [];
+    // PAST BOTH ENDS, so that no wedge stays open where the line turns.
+    const [dx, dy] = [
+      ((b.x - a.x) / length) * half,
+      ((b.y - a.y) / length) * half,
+    ];
+    const [ex, ey] = [dx * BAND_OVERLAP, dy * BAND_OVERLAP];
+    return [
+      [
+        [
+          { x: a.x - ex + dy, y: a.y - ey - dx },
+          { x: b.x + ex + dy, y: b.y + ey - dx },
+          { x: b.x + ex - dy, y: b.y + ey + dx },
+          { x: a.x - ex - dy, y: a.y - ey + dx },
+        ],
+      ],
+    ];
+  });
 }
 
 /** The length of a line, metres. */
@@ -824,6 +866,9 @@ function paintSea(
   }
 }
 
+/** `parking` values under the open sky: a lot, and bays along a street. */
+const OPEN_PARKING = new Set(["surface", "street_side", "lane"]);
+
 /**
  * Marks each water texel beside land with that land. ALL EIGHT NEIGHBOURS: a
  * filtered sample past the water's edge reads the texel across a corner too.
@@ -867,12 +912,12 @@ function markShore(
  * because a bridge crosses it. But a car park with one is a garage, unless it
  * is mapped as an open one.
  */
-function isUnderPaint(feature: OsmFeature, cls: GroundClass): boolean {
+export function isUnderPaint(feature: OsmFeature, cls: GroundClass): boolean {
   const { layer: _drawingOrder, ...tags } = feature.tags;
   const { parking } = tags;
   if (cls === "parking") {
     if (parking === "underground") return true;
-    if (parking !== "surface") return isBelowSurface(feature);
+    if (!OPEN_PARKING.has(parking ?? "")) return isBelowSurface(feature);
   }
   return isBelowSurface({ ...feature, tags });
 }

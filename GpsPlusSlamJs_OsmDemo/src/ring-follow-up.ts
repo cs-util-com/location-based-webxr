@@ -7,8 +7,9 @@
  * runs is held and answered once that refresh ends; several in one run cost
  * one answer, and none when a later pass of that run knew them.
  *
- * A NOTICE WITHOUT NEW DATA ASKS FOR NOTHING. A failed cell only moves the
- * ring's status. The status carries the `version` of the ring's data, and
+ * A NOTICE WITHOUT NEW DATA ASKS FOR NOTHING, unless it ends the wait: what is
+ * built from all cells at once comes when none is on its way any more, also when
+ * the last one failed. Any other failed cell only moves the ring's status. The status carries the `version` of the ring's data, and
  * every reply says which version it was planned from, so the two are told
  * apart by comparing them.
  *
@@ -45,28 +46,34 @@ export function createRingFollowUp(options: {
   /** Shows a state the page has asked about, with the cells still owed. */
   readonly show: (status: RingStatus, owed: number) => void;
 }): RingFollowUp {
-  /** The ring's version of the last reply; none before the first pass. */
-  let drawnVersion: number | undefined;
+  /** The ring the last reply was planned from; none before the first pass. */
+  let last: RingStatus | undefined;
   /** The cells the last reply left to ask for. */
   let stillOwed = 0;
-  /** The version to ask for, held while a refresh runs. */
-  let held: number | undefined;
-  const isDrawn = (version: number): boolean =>
-    drawnVersion !== undefined && version <= drawnVersion;
+  /** The state to ask about, held while a refresh runs. */
+  let held: RingStatus | undefined;
+  /**
+   * Whether the last reply knew all that this state brings. WITH CELLS OWED the
+   * page asks on by itself, and the reply to the last of them knows the rest.
+   */
+  const isDrawn = ({ version, settled }: RingStatus): boolean =>
+    last !== undefined &&
+    version <= last.version &&
+    (last.settled || !settled || stillOwed > 0);
   return {
     changed(status): void {
-      if (isDrawn(status.version)) {
+      if (isDrawn(status)) {
         options.show(status, stillOwed);
         return;
       }
       if (options.busy()) {
-        held = status.version;
+        held = status;
         return;
       }
       options.ask();
     },
     drawn(status, owed): void {
-      drawnVersion = status.version;
+      last = status;
       stillOwed = owed;
       if (held !== undefined && isDrawn(held)) held = undefined;
       options.show(status, owed);

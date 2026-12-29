@@ -3,10 +3,11 @@ import { expect, test } from "@playwright/test";
 
 import {
   installTourViewerArFakes,
-  lockFixtureCode,
   seedAlignment,
   standAt,
 } from "./ar-fakes.js";
+import { FRAME_MS, lockFixtureCode } from "./camera-frames.js";
+import { onEveryScreen } from "./every-screen.js";
 
 /**
  * A narrated text's words at the bottom (the narration box) beside a
@@ -56,7 +57,7 @@ async function enterTheGate(page) {
           .evaluate((el) => !el.classList.contains("nb-off"));
         return boxOn && (await page.getByTestId("narration-card").isVisible());
       },
-      { timeout: 20000 },
+      { timeout: 20000, intervals: [FRAME_MS] },
     )
     .toBe(true);
 }
@@ -221,24 +222,26 @@ async function expectSpeaking(page, box, want) {
     .toBe(want);
 }
 
-for (const viewport of [
+const SCREENS = [
   { width: 390, height: 844, free: false },
   { width: 844, height: 390, free: true },
-]) {
-  test(`a circle's card stands over the narrated words and keeps its taps, at ${String(viewport.width)}x${String(viewport.height)}`, async ({
-    page,
-  }) => {
-    // Why this test matters: both sit at the foot of the screen. The
-    // card is what the visitor uses while inside the circle, so it must
-    // be on top where they overlap, and a tap on it must never pause or
-    // start the narrated text's voice under it. It also pins how much of
-    // the box stays free today: in landscape the box is wider than the
-    // card and its ends still pause and play; in portrait the card covers
-    // the whole box, so the narrated words can neither be read nor paused
-    // while a circle's card is open. A change to either layout shows here.
-    await page.setViewportSize(viewport);
-    await installTourViewerArFakes(page, { viewer: true });
-    await enterTheGate(page);
+];
+
+test("a circle's card stands over the narrated words and keeps its taps, upright and sideways", async ({
+  page,
+}) => {
+  // Why this test matters: both sit at the foot of the screen. The
+  // card is what the visitor uses while inside the circle, so it must
+  // be on top where they overlap, and a tap on it must never pause or
+  // start the narrated text's voice under it. It also pins how much of
+  // the box stays free today: in landscape the box is wider than the
+  // card and its ends still pause and play; in portrait the card covers
+  // the whole box, so the narrated words can neither be read nor paused
+  // while a circle's card is open. A change to either layout shows here.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installTourViewerArFakes(page, { viewer: true });
+  await enterTheGate(page);
+  await onEveryScreen(page, SCREENS, async (viewport) => {
     const box = page.getByTestId("narration-box");
     const boxRect = await settledBox(page);
     const cardRect = await rect(page, "narration-card");
@@ -278,4 +281,4 @@ for (const viewport of [
     await page.mouse.click(at.x, at.y);
     await expectSpeaking(page, box, "no");
   });
-}
+});

@@ -70,3 +70,6 @@ const { roof } = seededBuildingColours(
 `roof-colours-nearby.test.ts`, through `buildCity`: grey and slate towns, the majority,
 too few roofs, the wider reach, who has no vote, the house's own colour, a scheme that
 reads colours as written; the kinds of the usual tags.
+
+`roof-colours-nearby.property.test.ts`: the same tones in any order of the houses,
+and whatever stands far off.

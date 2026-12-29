@@ -28,856 +28,43 @@
  * landed changes.
  */
 import fc from "fast-check";
-import {
-  setLevelTexts,
-  setLevels,
-  tourManifestIs,
-} from "./test-support/open-tour.js";
-import { Group, Matrix4, type Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { MIN_ALIGNMENT_SAMPLES } from "gps-plus-slam-app-framework/ar/qr/qr-mint-level";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import {
   serializeTourManifest,
-  type TourAsset,
-  type TourManifest,
   type TourObject,
-  type TourPicture,
-  type TourPin,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
-
-import { manifestAsRead, objectContentKey } from "./authoring-draft.js";
+import { manifestAsRead } from "./authoring-draft.js";
 import { DRAFT_EDIT_MAKE_AGAIN } from "./draft-edit-gate.js";
-import { createDraftOffer, type DraftOfferView } from "./editor/draft-offer.js";
-import { wireCreatorSetup, type CreatorSetupDom } from "./creator-setup.js";
-import { createEditorDraft } from "./editor/editor-draft.js";
-import { createEditorSession } from "./editor/editor-session.js";
-import { NOT_BACKED_UP } from "./object-editing.js";
-import type { ObjectListHandlers, ObjectListModel } from "./object-list.js";
-import { openTourFile, tourFileKeyOfFile } from "./tour-session.js";
-import {
-  selectTourDraft,
-  tourDraftActions,
-  type TourDraftState,
-} from "./tour-draft-slice.js";
-import { createTourViewerSession } from "./tour-viewer-session.js";
-import {
-  documentObjects,
-  effectiveDetails,
-  manifestToWrite,
-  selectTourDocument,
-  tourDocumentActions,
-} from "./tour-document.js";
+import { tourDocumentActions } from "./tour-document.js";
 import { META_KEY } from "./draft-persistence.js";
 import { SETTINGS_KEY } from "./tour-document-draft.js";
-import { editorStore } from "./test-support/editor-store.js";
 import {
-  freeLocks,
   memoryDraftStores,
   type MemoryDraftStores,
 } from "./test-support/memory-draft-stores.js";
-import { pngBlob } from "./test-support/png-blob.js";
-import { settle } from "./test-support/settle.js";
 import { tourOf } from "./test-support/tour-of.js";
-
-// --- the tour both pages open ----------------------------------------------
-
-function pin(id: string, caption = `pin ${id}`, lat = 48.52): TourPin {
-  return {
-    id,
-    kind: "shortText",
-    view: "pin",
-    caption,
-    createdAtIso: "2026-11-21T00:00:00.000Z",
-    geo: { lat, lon: 9.05, alt: 340, headingDeg: 0 },
-  };
-}
-
-/** Two pins, each in a station of its own (`st-a`, `st-b`). */
-const OPENED = [pin("a"), pin("b", "pin b", 48.5202)];
-
-/** A picture the opened tour lists, which a character may show. */
-const CAST: TourAsset = {
-  id: "cast1",
-  path: "content/cast1.png",
-  kind: "image",
-  width: 4,
-  height: 2,
-};
-
-/** A large model, for the tours of the key move table. */
-const STATUE: TourAsset = {
-  id: "statue",
-  path: "content/statue.glb",
-  kind: "model",
-};
-
-/** The tour both pages open: `OPENED`, its file listing `CAST`. */
-function openedTour(): TourManifest {
-  const manifest = tourOf(OPENED);
-  return { ...manifest, assets: [...manifest.assets, CAST] };
-}
-
-/** About 33 m north of pin a: beyond every station's radius. */
-const NORTH = 48.5205;
-
-/** A new pin's spot `at`: 100 m apart, north of everything else. */
-const SPOT_NORTH_M = (at: number): number => 100 * (at + 1);
-/** The same spot's latitude (one degree of latitude is about 111 km). */
-const spotLat = (at: number): number => NORTH + SPOT_NORTH_M(at) / 111_000;
-
-/** Where a station is moved to (a code's re-measure on the phone, a drag
- *  on the desktop). */
-const MOVED: QrGeoPose = {
-  lat: NORTH,
-  lon: 9.0503,
-  alt: 340,
-  rotation: [0, 0, 0, 1],
-};
-
-async function tourFile(tour = openedTour()): Promise<File> {
-  const zip = await packFilesAsZip([
-    { path: "tour.json", data: serializeTourManifest(tour) },
-    ...tour.assets
-      .filter((asset) => asset.id === STATUE.id)
-      .map((asset) => ({ path: asset.path, data: "glTF-statue" })),
-  ]);
-  return new File([zip], "tour.zip", { type: "application/zip" });
-}
-
-/** A level file's text for a code standing at `geo` (the phone's settle
- *  writes one with a station it moved). */
-function levelAt(geo: QrGeoPose): string {
-  return JSON.stringify({
-    version: 1,
-    qr: {
-      text: "https://example.invalid/?qr=station",
-      physicalSizeM: 0.16,
-      geo,
-    },
-  });
-}
-
-/** Until the draft writes of `browser` and the page's store have stopped
- *  changing. */
-function flush(
-  browser: MemoryDraftStores,
-  page?: { getState(): unknown },
-): Promise<void> {
-  return settle(() => [browser.ops, page?.getState()]);
-}
-
-// --- what a page shows ------------------------------------------------------
-
-/** The document a page holds: every object's content, every station's pose
- *  and every item in a story (`toldItems`), order-free. Two pages holding the
- *  same tour compare equal. */
-interface DocumentShape {
-  readonly objects: readonly string[];
-  readonly stations: readonly string[];
-  readonly told: readonly string[];
-}
-
-/** Every item in a story of a tour: its id, its station and its text. */
-function toldItems(tour: TourManifest | null): string[] {
-  return (tour?.stations ?? []).flatMap((station) =>
-    tourStories(station).flatMap((story) =>
-      story.children.map((item) =>
-        JSON.stringify({
-          id: item.id,
-          told: station.id,
-          text: "caption" in item ? item.caption : null,
-        }),
-      ),
-    ),
-  );
-}
-
-function shapeOf(store: ReturnType<typeof editorStore>): DocumentShape {
-  const state = selectTourDocument(store.getState());
-  return {
-    objects: documentObjects(state)
-      .map((o) => objectContentKey(o.object))
-      .sort(),
-    stations: (manifestToWrite(state)?.stations ?? [])
-      .map((s) => JSON.stringify({ id: s.id, geo: s.geo }))
-      .sort(),
-    told: toldItems(manifestToWrite(state)).sort(),
-  };
-}
-
-/** What the document holds beyond its objects' content and its stations'
- *  poses: the tour's details, the stations' order and titles, and the
- *  declared characters. */
-function extrasOf(store: ReturnType<typeof editorStore>): string {
-  const state = selectTourDocument(store.getState());
-  const written = manifestToWrite(state);
-  return JSON.stringify({
-    details: effectiveDetails(state),
-    stations: (written?.stations ?? []).map((s) => [s.id, s.title ?? null]),
-    characters: written?.characters ?? [],
-  });
-}
-
-/** The kind of the item `id`, free or in a story. */
-function documentKind(
-  store: ReturnType<typeof editorStore>,
-  id: string,
-): string | undefined {
-  const tour = manifestToWrite(selectTourDocument(store.getState()));
-  return (tour?.stations ?? [])
-    .flatMap((s) => [
-      ...s.children,
-      ...tourStories(s).flatMap((story) => story.children),
-    ])
-    .find((item) => item.id === id)?.kind;
-}
-
-/** One page over one browser's draft, driven through its own code path. */
-interface DraftPage {
-  /** What becomes of an edit made while the draft is undecided: it waits
-   *  for the answer (the phone), or it is refused and has to be made again
-   *  after it (the desktop). Neither changes the document before. */
-  readonly undecidedEdits: "wait" | "refused";
-  edit(id: string, text: string): Promise<void>;
-  remove(id: string): Promise<void>;
-  /** The document's last step taken back, as this page's creator takes
-   *  it back: the editor's undo; on the phone the delete's Undo beside its
-   *  note, or a settle's Undo. False: no creator of this page can take
-   *  that step back (an edit or a placement on the phone), nothing done. */
-  undo(): Promise<boolean>;
-  /** A new pin at spot `at` (0, 1 or 2), each spot beyond every other
-   *  station's radius (the phone: its AR placement's Save); its id. */
-  place(at: number): Promise<string>;
-  /** A new photo `id` with its picture (the phone: a captured photo; the
-   *  desktop: a picture file brought in, then placed). */
-  placePhoto(id: string): Promise<void>;
-  /** A station moved with its items (the phone: as its settle moves it
-   *  after a code's re-measure; the desktop: a drag). */
-  moveStation(stationId: string, geo: QrGeoPose): Promise<void>;
-  /** A change of the document made through the page's store: work this
-   *  page's own controls may not reach (the phone renames no station,
-   *  reorders none and declares no character), which its draft keeps all
-   *  the same. */
-  act(action: UnknownAction): Promise<void>;
-  /** The offer's words; "" while nothing is offered. While a draft is
-   *  undecided, an edit brings the offer back as the question that comes
-   *  first. */
-  offer(): string;
-  /** The offer's three answers (the third is "Not now" on the phone, "Just
-   *  look" on the desktop). "Delete it" then lets a waiting edit through;
-   *  Restore and "Not now" drop it, and say so. */
-  restore(): Promise<void>;
-  decline(): Promise<void>;
-  discard(): Promise<void>;
-  /** The page's last line to the creator (the phone's note, the
-   *  desktop's last toast). */
-  said(): string;
-  /** The document the page holds now. */
-  shape(): DocumentShape;
-  /** The document's details, station order and titles, and characters. */
-  extras(): string;
-  /** The tour as the page's next save writes it. */
-  written(): TourManifest | null;
-  /** Whether the draft is undecided (offered, or put off with "Not
-   *  now"): an edit is then not made before the answer. */
-  undecided(): boolean;
-  /** The draft question in the page's store (`tour-draft-slice.ts`). */
-  question(): TourDraftState;
-  /** The page said something it should keep did not land: that this
-   *  device keeps no backup copy, or that a "Delete it" did not delete. */
-  saidNotKept(): boolean;
-  /** The files of this page's draft namespace. */
-  space(): Map<string, Blob | string>;
-  /** The key of a picture's bytes for photo `id`, as this page's draft
-   *  names it (the phone keeps them by object id, the desktop by asset). */
-  pictureKey(id: string): string;
-  /** The tab closes: the page lets go of its draft. */
-  close(): void;
-}
-
-/** A Restore said that it dropped the edit that waited; on a page where none
- *  waits there is nothing to say. */
-function saysDropped(page: DraftPage): void {
-  expect(page.said().includes(DRAFT_EDIT_MAKE_AGAIN)).toBe(
-    page.undecidedEdits === "wait",
-  );
-}
-
-/** The ids of the objects a document holds. */
-function idsOf(shape: DocumentShape): string[] {
-  return shape.objects.map((o) => (JSON.parse(o) as { id: string }).id);
-}
-
-type PageName = "phone" | "desktop";
-
-/** A new load of the tour over `browser`'s drafts, the offer unanswered. */
-type OpenPage = (
-  browser: MemoryDraftStores,
-  options?: OpenOptions,
-) => Promise<DraftPage>;
-
-interface OpenOptions {
-  /** The desktop lets the open's unawaited writes (its meta) land before
-   *  it offers the draft: nothing orders them after the offer, and this is
-   *  the order in which a refused one is reported while the draft is read.
-   *  Off, the page takes production's order (`edit-main.ts`): the offer
-   *  first. The phone awaits its open as a whole either way. */
-  readonly openWritesLand?: boolean;
-  /** The desktop: the file to open, and the tour in it, instead of the
-   *  opened tour. */
-  readonly saved?: SavedFile;
-}
-
-/** A file a page saved, as the next open reads it. */
-interface SavedFile {
-  readonly file: File;
-  readonly tour: TourManifest;
-}
-
-/** What only the desktop does: a save by download, which the draft follows. */
-interface DesktopPage extends DraftPage {
-  /** A smaller file for the statue: the draft holds its bytes. */
-  shrinkStatue(): Promise<void>;
-  /** A picture's file brought in; what places it at spot `at` (its id). */
-  bringPicture(at: number): Promise<() => Promise<string>>;
-  /** An item's own text, wherever it stands. */
-  retext(id: string, text: string): Promise<void>;
-  /** A save starts, over the tour as it stands now; the file it built. */
-  save(): Promise<SavedFile>;
-  /** `saved` was downloaded: the draft moves to its key. */
-  downloaded(saved: SavedFile): Promise<void>;
-}
-
-// --- the desktop editor -----------------------------------------------------
-
-const openDesktop = async (
-  browser: MemoryDraftStores,
-  options: OpenOptions = {},
-): Promise<DesktopPage> => {
-  const session = await openTourFile(options.saved?.file ?? (await tourFile()));
-  const manifest = options.saved?.tour ?? openedTour();
-  let warned = false;
-  let key: string | null = null;
-  // As `edit-main.ts` orders it: the store's question starts before the
-  // read, so a no-backup report during the read meets the question being
-  // read (the page's report touches no store state, as there).
-  const store = editorStore();
-  store.dispatch(tourDraftActions.readStarted());
-  const question = selectTourDraft(store.getState()).generation;
-  const draft = createEditorDraft({
-    openStore: (k) => {
-      key = k;
-      return browser.open(k);
-    },
-    holdLock: freeLocks,
-    noBackup: () => {
-      warned = true;
-    },
-  });
-  const opened = await draft.open(session.archive.url, manifest);
-  if (options.openWritesLand === true) await flush(browser);
-  const writes = draft.writes();
-  const editor = createEditorSession({
-    session,
-    manifest,
-    levels: new Map(),
-    draft: writes,
-    store,
-  });
-  const offer = opened.offer;
-  if (offer === null) {
-    store.dispatch(tourDraftActions.noneFound({ generation: question }));
-  }
-  let said = "";
-  let view: DraftOfferView | null = null;
-  // As `edit-main.ts` wires it: the page's own answers, rendered into
-  // `view` instead of its dialog.
-  const answers =
-    offer === null
-      ? null
-      : createDraftOffer({
-          store,
-          question,
-          text: offer.text,
-          render: (next) => {
-            view = next;
-            // A "Delete it" that did not land is said in the question.
-            if (next !== null && next.failed !== null) warned = true;
-          },
-          say: (text) => {
-            said = text;
-          },
-          current: () => true,
-          restore: () => {
-            const applied = editor.restore(offer);
-            draft.restored();
-            return {
-              count: applied.changed + applied.deleted,
-              line: "Restored.",
-            };
-          },
-          discard: () => draft.discard(),
-          discardFailed: "Could not delete the saved draft.",
-          restoreFailed: "",
-          reload: () => Promise.resolve(),
-          changed: () => undefined,
-        });
-  const answering = () => {
-    if (answers === null || !store.draftGate.holding()) {
-      throw new Error("the desktop offered nothing");
-    }
-    return answers;
-  };
-  const pictures = new Map<string, string>();
-  let placed = 0;
-  const idle = async () => {
-    // A held write never ends: then only until nothing changes any more.
-    if (browser.holdPutsOf === null) await draft.idle();
-    await flush(browser, store);
-  };
-  // As the page's file drop brings a picture in and places it: the
-  // shelf keeps it as made, so no optimizer runs here.
-  const bringPicture = (id: string) =>
-    editor.addFile(pngBlob(4, 3), `${id}.png`, undefined, {
-      asMade: true,
-    });
-  const placePicture = async (
-    id: string,
-    lat?: number,
-    brought = bringPicture(id),
-  ) => {
-    const read = await brought;
-    // The question about the draft is open: nothing is read or placed.
-    if (store.draftGate.holding()) return idle();
-    if (read.kind === "refused") throw new Error(read.reason);
-    pictures.set(id, read.asset.id);
-    editor.place(photo(id, read.asset, lat));
-    await idle();
-  };
-  // The open's own writes (its meta, rewritten with the pruned rejections)
-  // land before the creator acts, as on the phone.
-  await idle();
-  return {
-    undecidedEdits: "refused",
-    edit: (id, text) => {
-      editor.editText(id, text);
-      return idle();
-    },
-    remove: (id) => {
-      editor.remove(id);
-      return idle();
-    },
-    undo: async () => {
-      editor.undo();
-      await idle();
-      return true;
-    },
-    place: async (at) => {
-      placed += 1;
-      const id = `n${String(at)}-${String(placed)}`;
-      editor.place(pin(id, `new ${String(at)}`, spotLat(at)));
-      await idle();
-      return id;
-    },
-    placePhoto: (id) => placePicture(id),
-    bringPicture: async (at) => {
-      const id = `picture${String(at)}`;
-      const brought = bringPicture(id);
-      await brought;
-      return async () => {
-        await placePicture(id, spotLat(at), brought);
-        return id;
-      };
-    },
-    shrinkStatue: async () => {
-      const swapped = await editor.swapAsset(STATUE.id, {
-        path: STATUE.path,
-        blob: new Blob(["glTF"]),
-      });
-      expect(swapped.kind).toBe("swapped");
-      await idle();
-    },
-    retext: async (id, text) => {
-      const kind = documentKind(store, id);
-      const field = kind === "model" ? "title" : "caption";
-      expect(editor.editBlockField(id, field, text)).toEqual({
-        kind: "edited",
-      });
-      await idle();
-    },
-    save: async () => {
-      const save = await editor.save({ keepScan: false });
-      writes.built(save.written);
-      return {
-        file: new File([save.blob], "saved.zip", { type: "application/zip" }),
-        tour: manifestAsRead(save.written),
-      };
-    },
-    downloaded: async (saved) => {
-      writes.moved(await tourFileKeyOfFile(saved.file));
-    },
-    moveStation: (stationId, geo) => {
-      editor.moveStation(stationId, geo);
-      return idle();
-    },
-    act: (action) => {
-      store.dispatch(action);
-      return idle();
-    },
-    offer: () => view?.text ?? "",
-    restore: async () => {
-      answering().restore();
-      await idle();
-    },
-    decline: async () => {
-      answering().justLook();
-      await idle();
-    },
-    discard: async () => {
-      await answering().deleteIt();
-      await idle();
-    },
-    said: () => said,
-    shape: () => shapeOf(store),
-    extras: () => extrasOf(store),
-    written: () => manifestToWrite(selectTourDocument(store.getState())),
-    undecided: () => store.draftGate.holding(),
-    question: () => selectTourDraft(store.getState()),
-    saidNotKept: () => warned,
-    space: () => {
-      if (key === null) throw new Error("the desktop opened no draft");
-      return browser.spaces.get(key) ?? new Map();
-    },
-    pictureKey: (id) => `asset:${pictures.get(id) ?? id}`,
-    close: () => {
-      draft.close();
-    },
-  };
-};
-
-// --- the phone --------------------------------------------------------------
-
-const PHONE_DOM_KEYS = [
-  "panel",
-  "controls",
-  "finishBlock",
-  "replaceHelp",
-  "replaceHelpGeneric",
-  "replaceHelpDrive",
-  "replaceDriveCopy",
-  "uploadAsk",
-  "uploadAskText",
-  "uploadYes",
-  "uploadNo",
-  "sizeInput",
-  "printPanel",
-  "status",
-  "finishButton",
-  "finishStatus",
-  "downloadButton",
-  "pinButton",
-  "pinLabel",
-  "pinSave",
-  "pinCancel",
-  "photoButton",
-  "draftOffer",
-  "draftOfferText",
-  "draftRestore",
-  "draftDismiss",
-  "draftDiscard",
-  "sizeOffer",
-  "sizeOfferText",
-  "sizeOfferUse",
-  "sizeOfferKeep",
-  "objectList",
-  "keepScanRow",
-  "keepScanInput",
-  "debugSave",
-  "debugSaveText",
-  "debugSaveButton",
-  "debugSaveStatus",
-] as const;
-
-function phoneElement() {
-  const handlers = new Map<string, () => void>();
-  return {
-    hidden: false,
-    textContent: "",
-    disabled: false,
-    value: "",
-    checked: false,
-    open: false,
-    dataset: {} as Record<string, string>,
-    focus: () => undefined,
-    addEventListener: (type: string, handler: () => void) =>
-      handlers.set(type, handler),
-    click: () => handlers.get("click")?.(),
-    scrollIntoView: () => undefined,
-    listHandlers: null as ObjectListHandlers | null,
-    bind(bound: ObjectListHandlers) {
-      this.listHandlers = bound;
-    },
-    /** The object list's last note (a row's outcome) and whether it
-     *  offers the delete's Undo beside it. */
-    note: "",
-    undo: false,
-    render(model: ObjectListModel) {
-      this.note = model.note;
-      this.undo = model.undo;
-    },
-  };
-}
-
-/** The phone's words for a write that did not land: a row's outcome
- *  (`NOT_BACKED_UP`), the page's backup warning, or a "Delete it" that
- *  did not delete. */
-const PHONE_NOT_KEPT = [
-  NOT_BACKED_UP,
-  "not saving a backup copy",
-  "Could not delete the saved draft",
-];
-
-const openPhone: OpenPage = async (browser) => {
-  const session = await openTourFile(await tourFile());
-  const dom = Object.fromEntries(
-    PHONE_DOM_KEYS.map((k) => [k, phoneElement()]),
-  ) as Record<(typeof PHONE_DOM_KEYS)[number], ReturnType<typeof phoneElement>>;
-  // One store for the page, as `main.ts` wires it.
-  const store = editorStore();
-  const ctx = createTourViewerSession(store);
-  ctx.session = session;
-  tourManifestIs(ctx, "settled");
-  ctx.tourDocument.open(openedTour());
-  setLevels(ctx, await session.loadQrLevels());
-  setLevelTexts(ctx, session.levelTexts());
-  let key: string | null = null;
-  // What a placement reads, as in a running AR visit lined up on GPS: a
-  // ring with a surface under it, a world group, the GPS zero and enough
-  // fixes. The session runs only while a Save is tapped: outside it the
-  // object list offers the delete's Undo, as on the page.
-  let arStatus = "idle";
-  let spot = 0;
-  ctx.reticle = {
-    isVisible: () => true,
-    getWorldPosition: (v: Vector3) => v.set(SPOT_NORTH_M(spot), 0, 0),
-  } as never;
-  const worldGroup = new Group();
-  worldGroup.updateMatrixWorld();
-  const gpsData = {
-    zero: { lat: NORTH, lon: 9.05 },
-    gpsEvents: {
-      alignmentMatrix: new Matrix4(),
-      gpsPositions: Array.from({ length: MIN_ALIGNMENT_SAMPLES }, () => ({
-        latitude: NORTH,
-        longitude: 9.05,
-      })),
-    },
-  };
-  const arStore = {
-    ...store,
-    getState: () => ({ ...store.getState(), gpsData }),
-  };
-  const setup = wireCreatorSetup({
-    ctx,
-    mode: "creator",
-    arStore: arStore as never,
-    arController: {
-      getState: () => ({ status: arStatus }),
-      disable: () => Promise.resolve(),
-    } as never,
-    seams: {
-      getArWorldGroup: () => worldGroup,
-      canShareZip: () => false,
-      downloadZip: () => Promise.resolve(true),
-      getScene: () => null,
-      schedule: (fn: () => void, ms: number) => {
-        const timer = setTimeout(fn, ms);
-        return () => {
-          clearTimeout(timer);
-        };
-      },
-    } as never,
-    wizard: {
-      openStep: () => undefined,
-      revealStep: () => undefined,
-    } as never,
-    dom: dom as unknown as CreatorSetupDom,
-    openDraftStore: (k) => {
-      key = k;
-      return browser.open(k);
-    },
-  });
-  let warned = false;
-  /** The page's notes are overwritten by later lines; remember the
-   *  warning. The phone says a refused write where the creator acted: the
-   *  object list's row note, or the page's line. */
-  const idle = async () => {
-    await flush(browser, store);
-    const notes = [ctx.placementNote ?? "", dom.objectList.note];
-    if (PHONE_NOT_KEPT.some((w) => notes.some((n) => n.includes(w)))) {
-      warned = true;
-    }
-  };
-  /** A change this adapter takes on the document itself, read at its
-   *  `backedUp` as the phone's caller of it reads it: a settle and its
-   *  Undo (`creator-settle.ts`, `creator-undo.ts`) and a captured
-   *  photo's placement (`creator-placement.ts`) each say a false. */
-  const sayUnlanded = (change: { backedUp: Promise<boolean> } | null) => {
-    void change?.backedUp.then((ok) => {
-      if (!ok) warned = true;
-    });
-  };
-  setup.presentDraftForTour(session.archive.url);
-  await idle();
-  const list = (): ObjectListHandlers => {
-    const bound = dom.objectList.listHandlers;
-    if (bound === null) throw new Error("the object list was not bound");
-    return bound;
-  };
-  /** The step an Undo would take back, by the way the creator made it. */
-  let last: "remove" | "settle" | "other" = "other";
-  const answer = async (button: ReturnType<typeof phoneElement>) => {
-    if (dom.draftOfferText.textContent === "") {
-      throw new Error("the phone offered nothing");
-    }
-    button.click();
-    await idle();
-  };
-  return {
-    undecidedEdits: "wait",
-    edit: async (id, text) => {
-      last = "other";
-      list().editText(id, text);
-      await idle();
-    },
-    remove: async (id) => {
-      last = "remove";
-      list().remove(id);
-      await idle();
-    },
-    undo: async () => {
-      const step = last;
-      last = "other";
-      if (step === "remove" && dom.objectList.undo) {
-        // The Undo beside the delete's note.
-        list().undo();
-        await idle();
-        return true;
-      }
-      if (step !== "settle") return false;
-      // As the settle's Undo runs `undoSettle`: the document's undo.
-      const undone = ctx.tourDocument.undo();
-      sayUnlanded(undone.kind === "undone" ? undone : null);
-      await idle();
-      return undone.kind === "undone";
-    },
-    place: async (at) => {
-      // The pin's text typed, then Save, as `creator-setup.test.ts` taps it.
-      last = "other";
-      const before = new Set(idsOf(shapeOf(store)));
-      spot = at;
-      arStatus = "running";
-      dom.pinLabel.value = `new ${String(at)}`;
-      dom.pinSave.click();
-      arStatus = "idle";
-      await idle();
-      const id = idsOf(shapeOf(store)).find((i) => !before.has(i));
-      // A placement that waits for the draft's answer places nothing yet.
-      if (id === undefined && !dom.draftOffer.hidden) return "";
-      if (id === undefined) {
-        throw new Error(`the phone placed nothing: ${ctx.placementNote ?? ""}`);
-      }
-      return id;
-    },
-    placePhoto: async (id) => {
-      last = "other";
-      // As a captured photo is placed: its picture rides with it.
-      const asset: TourAsset = {
-        id,
-        path: `content/${id}.jpg`,
-        kind: "image",
-        width: 4,
-        height: 3,
-      };
-      sayUnlanded(
-        ctx.tourDocument.place(
-          photo(id, asset),
-          { blob: pngBlob(4, 3) },
-          "a photo",
-        ),
-      );
-      await idle();
-    },
-    moveStation: async (stationId, geo) => {
-      last = "settle";
-      // As `creator-settle.ts`'s settle moves it once its code was
-      // re-measured: the move and the code's new text as one step.
-      const batch = ctx.tourDocument.settleBatch();
-      batch.moveStation(stationId, geo);
-      sayUnlanded(
-        setup.codes.applySettle(
-          batch,
-          [{ id: `code-${stationId}`, json: levelAt(geo) }],
-          "the settle of this visit",
-        ),
-      );
-      await idle();
-    },
-    act: async (action) => {
-      last = "other";
-      const refused = browser.refused.length;
-      store.dispatch(action);
-      await idle();
-      // The phone's controls each read whether their change landed and say
-      // a false (`DocumentChange.backedUp`). A step no control makes has no
-      // reader, so the adapter is it.
-      if (browser.refused.length > refused) warned = true;
-    },
-    offer: () => (dom.draftOffer.hidden ? "" : dom.draftOfferText.textContent),
-    restore: () => answer(dom.draftRestore),
-    decline: () => answer(dom.draftDismiss),
-    discard: () => answer(dom.draftDiscard),
-    said: () => ctx.placementNote ?? "",
-    shape: () => shapeOf(store),
-    extras: () => extrasOf(store),
-    written: () => manifestToWrite(selectTourDocument(store.getState())),
-    undecided: () => store.draftGate.holding(),
-    question: () => selectTourDraft(store.getState()),
-    saidNotKept: () => warned,
-    space: () => {
-      if (key === null) throw new Error("the phone opened no draft");
-      return browser.spaces.get(key) ?? new Map();
-    },
-    pictureKey: (id) => `photo:${id}`,
-    close: () => {
-      // As a tour closes on the page: its draft namespace goes with it.
-      setup.resetFinishStep();
-    },
-  };
-};
-
-/** A photo object standing at pin a's station. */
-function photo(id: string, asset: TourAsset, lat = 48.5201): TourPicture {
-  return {
-    id,
-    kind: "picture",
-    view: "plane",
-    image: asset.id,
-    widthM: 1,
-    imageAsset: asset,
-    createdAtIso: "2026-11-21T00:00:00.000Z",
-    geo: { lat, lon: 9.05, alt: 340, rotation: [0, 0, 0, 1] },
-  };
-}
-
-const PAGES: readonly (readonly [PageName, OpenPage])[] = [
-  ["phone", openPhone],
-  ["desktop", openDesktop],
-];
+import {
+  openedTour,
+  pin,
+  CAST,
+  STATUE,
+  NORTH,
+  MOVED,
+  tourFile,
+  flush,
+  type DocumentShape,
+  type DraftPage,
+  saysDropped,
+  type OpenPage,
+  type SavedFile,
+  type DesktopPage,
+  openDesktop,
+  PAGES,
+} from "./test-support/draft-pages.js";
 
 /** A page opened over a fresh browser, nothing in its drafts. */
 async function freshPage(open: OpenPage): Promise<{
@@ -976,6 +163,21 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     expect(holds(next, id)).toBe(true);
   }, 60_000);
 
+  // Why: an untitled station added by hand keeps itself on the page and in the
+  // next save, but its draft was not offered while nothing else had changed.
+  it("create: an untitled, empty station alone is offered at the next open and restored", async () => {
+    const next = await restoresWhatWasLeft(open, (page) =>
+      page.act(
+        tourDocumentActions.stationAdded({
+          at: { lat: 48.6, lon: 9.05, alt: 340 },
+          what: "a station",
+        }),
+      ),
+    );
+    expect(next.shape().stations).toHaveLength(3);
+  });
+
+  // Why: this device's edits are the creator's; a crash must not lose one.
   it("edit: a pin's new text is offered at the next open and restored", async () => {
     const next = await restoresWhatWasLeft(open, (p) =>
       p.edit("a", "The gate"),
@@ -984,6 +186,121 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
       true,
     );
   }, 60_000);
+
+  // Why: the opened file lacks a character declared here. A station whose story
+  // he speaks in must still be read back, or it is lost with every edit in it,
+  // and the offer names only the tour's characters.
+  it("character: a story in which a character declared here speaks comes back whole", async () => {
+    const next = await restoresWhatWasLeft(open, async (page) => {
+      const act = tourDocumentActions;
+      await page.act(TALE);
+      await page.act(intoTale("a"));
+      await page.act(
+        act.characterDeclared({
+          character: { id: "c1abc", name: "Ranger Rita", image: CAST.id },
+          what: "a character",
+        }),
+      );
+      await page.act(
+        act.storyChildAdded({
+          story: "tale",
+          child: {
+            id: "says",
+            kind: "character",
+            view: "bubble",
+            name: "Ranger Rita",
+            image: CAST.id,
+            character: "c1abc",
+            caption: "Follow me.",
+            pose: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+            advance: { mode: "lineEnd" },
+          },
+          what: "a line",
+        }),
+      );
+      await page.act(
+        act.stationEdited({
+          stationId: "st-a",
+          edit: { title: "The gate" },
+          what: "a title",
+        }),
+      );
+    });
+    expect(next.shape().told).toHaveLength(2);
+    expect(next.extras()).toContain('["st-a","The gate"]');
+    expect(next.saidNotKept()).toBe(false);
+  }, 60_000);
+
+  // Why: "Replace this file" and "Delete this file" change every item that shows
+  // the file, the station's card and the tour's cover in one step. The draft
+  // took neither for an edit, so a closed tab lost all of it without a word.
+  it.each([
+    [
+      "replaced everywhere",
+      tourDocumentActions.fileReplaced({
+        from: "gate-old",
+        to: CAST.id,
+        what: "the replace",
+      }),
+      { shown: [CAST.id], cover: CAST.id, card: CAST.id },
+    ],
+    [
+      "deleted with what shows it",
+      tourDocumentActions.fileUsesDeleted({
+        assetId: "gate-old",
+        what: "the delete",
+      }),
+      { shown: [], cover: undefined, card: undefined },
+    ],
+  ])(
+    "file: one %s is offered at the next open and restored",
+    async (_what, action, left) => {
+      const image = { ...CAST, id: "gate-old", path: "content/gate-old.png" };
+      const base = tourOf([
+        pin("a"),
+        {
+          id: "p",
+          kind: "picture",
+          view: "plane",
+          image: image.id,
+          widthM: 1,
+          imageAsset: image,
+          createdAtIso: "2026-11-21T00:00:00.000Z",
+          geo: { lat: 48.5202, lon: 9.05, alt: 340, rotation: [0, 0, 0, 1] },
+        },
+      ]);
+      const tour = manifestAsRead({
+        ...base,
+        assets: [...base.assets, CAST],
+        cover: image.id,
+        stations: base.stations.map((s) =>
+          s.id === "st-a" ? { ...s, image: image.id } : s,
+        ),
+      });
+      const saved: SavedFile = { file: await tourFile(tour), tour };
+      const shows = (page: DraftPage) => {
+        const now = page.written();
+        return {
+          shown: (now?.stations ?? []).flatMap((s) =>
+            s.children.flatMap((c) => (c.kind === "picture" ? [c.image] : [])),
+          ),
+          cover: now?.cover,
+          card: now?.stations.find((s) => s.id === "st-a")?.image,
+        };
+      };
+      const browser = memoryDraftStores();
+      const page = await open(browser, { saved });
+      await page.act(action);
+      expect(shows(page)).toEqual(left);
+      page.close();
+      const next = await open(browser, { saved });
+      expect(next.offer()).not.toBe("");
+      await next.restore();
+      expect(shows(next)).toEqual(left);
+      expect(next.shape()).toEqual(page.shape());
+    },
+    60_000,
+  );
 
   // Why: a deletion of a pin the file carries is a tombstone, not a
   // missing record: the reopen must take the pin out again.
@@ -2048,6 +1365,7 @@ const statueAt = (id: string, lat: number): TourObject => ({
 /** When the step of a row comes. */
 type Overlap =
   | "while the save builds"
+  | "while the save builds, the story in the file"
   | "while the files are copied"
   | "in an offer put off"
   | "in an offer put off, the story in the file";
@@ -2106,6 +1424,18 @@ async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
   const open = async () =>
     driven(await openDesktop(browser, { saved: opened }));
   let page = await open();
+  /** The tour as it stands becomes the file, opened with an empty draft. */
+  const reopenAsFile = async () => {
+    const { tourId: _none, ...tour } = page.written()!;
+    page.close();
+    browser = memoryDraftStores();
+    opened = { file: await tourFile(tour), tour };
+    page = await open();
+  };
+  if (row.overlap === "while the save builds, the story in the file") {
+    await page.act(TALE);
+    await reopenAsFile();
+  }
   await page.shrinkStatue();
   if (row.large && /^a new pin (at|alone)/.test(title)) {
     placePicture = await page.bringPicture(0);
@@ -2119,11 +1449,7 @@ async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
     await page.restore();
   }
   if (row.overlap === "in an offer put off, the story in the file") {
-    const { tourId: _none, ...tour } = page.written()!;
-    page.close();
-    browser = memoryDraftStores();
-    opened = { file: await tourFile(tour), tour };
-    page = await open();
+    await reopenAsFile();
     await page.shrinkStatue();
   }
   const states: Standing[] = [];
@@ -2170,7 +1496,7 @@ async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
     await page.downloaded(saved);
   };
   let saved: SavedFile;
-  if (row.overlap === "while the save builds") {
+  if (row.overlap.startsWith("while the save builds")) {
     states.push(standsAt(page));
     const building = page.save();
     await act();
@@ -2220,6 +1546,7 @@ async function moveOutcome(row: MoveRow): Promise<MoveOutcome> {
 
 const OVERLAPS: readonly Overlap[] = [
   "while the save builds",
+  "while the save builds, the story in the file",
   "while the files are copied",
   "in an offer put off",
   "in an offer put off, the story in the file",
@@ -2231,13 +1558,17 @@ const MOVE_ROWS: readonly MoveRow[] = STORY_STEPS.flatMap((step) =>
       [false, true].map((shown) => ({ step, overlap, large, shown })),
     ),
   ),
-).filter(({ step: [title], overlap, large }) => {
+).filter(({ step: [title], overlap, large, shown }) => {
   // Left out, since no creator gets there: an Undo while a save builds (the
   // page refuses it); a new item in a story with a file that no file on disk
   // has yet (refused too); and a file that holds the story already for a step
   // that needs no story, or that undoes one of an earlier visit.
-  if (overlap === "while the save builds" && title.includes("undone")) {
+  if (overlap.startsWith("while the save builds") && title.includes("undone")) {
     return false;
+  }
+  // The files behave as in the rows without the story in the file.
+  if (overlap === "while the save builds, the story in the file") {
+    return !large && !shown;
   }
   if (large && /^a new pin('s move| moved) into/.test(title)) return false;
   // Its item is always a plain one.
@@ -2267,14 +1598,6 @@ function copyLimit(row: MoveRow): string | null {
     ? "a story waits for a file that the saved file lacks"
     : null;
 }
-
-/** The draft notes a deletion when it is made, and of a pin that no file has
- *  there is none. The file of the running save then has the pin, so until the
- *  next save a tab closed gives it back. The page itself keeps it deleted. */
-const deletionLimit = ({ step: [title], overlap }: MoveRow): string | null =>
-  title === "a new pin deleted" && overlap === "while the save builds"
-    ? "the draft has no deletion of a pin no file had"
-    : null;
 
 /** The rows of a table: those without a limit, or those with one, which
  *  their titles name. */
@@ -2336,8 +1659,7 @@ describe("a step while the desktop's draft moves to the saved file", () => {
   // for it, or the newest text is missing for a creator who closes the tab
   // right after the save.
   describe("the newest text is there before the large file is copied", () => {
-    const limitOf = (row: MoveRow) => deletionLimit(row) ?? copyLimit(row);
-    it.concurrent.each(rowsOf(limitOf, false))(
+    it.concurrent.each(rowsOf(copyLimit, false))(
       "%s",
       async (_title, row) => {
         const { newest, copying } = await outcomeOf(row);
@@ -2345,7 +1667,7 @@ describe("a step while the desktop's draft moves to the saved file", () => {
       },
       120_000,
     );
-    it.concurrent.fails.each(rowsOf(limitOf, true))(
+    it.concurrent.fails.each(rowsOf(copyLimit, true))(
       "%s",
       async (_title, row) => {
         const { newest, copying } = await outcomeOf(row);
@@ -2356,17 +1678,10 @@ describe("a step while the desktop's draft moves to the saved file", () => {
   });
 
   // Why: with everything landed nothing is on its way any more, so no limit
-  // of the copy excuses an older text.
+  // of the copy excuses an older text. A pin that no file had is deleted while
+  // the file that has it is built: it must stay deleted there.
   describe("the newest text is there once everything is copied", () => {
-    it.concurrent.each(rowsOf(deletionLimit, false))(
-      "%s",
-      async (_title, row) => {
-        const { newest, whole } = await outcomeOf(row);
-        expect(whole).toEqual(newest);
-      },
-      120_000,
-    );
-    it.concurrent.fails.each(rowsOf(deletionLimit, true))(
+    it.concurrent.each(rowsOf(() => null, false))(
       "%s",
       async (_title, row) => {
         const { newest, whole } = await outcomeOf(row);

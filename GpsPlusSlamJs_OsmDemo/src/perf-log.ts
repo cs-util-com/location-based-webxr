@@ -70,6 +70,7 @@ const QUERY_KNOBS = [
   "streetlight",
   "nightbase",
   "clouds",
+  "clouds3d",
   "weather",
   "roofs",
   "markings",

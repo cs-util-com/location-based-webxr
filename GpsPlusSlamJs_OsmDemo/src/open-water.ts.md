@@ -32,8 +32,11 @@ and the answer to whether any of it moves in this picture.
 - **No hard line between surface and paint.** First the paint's shore turns from
   land to water, under the whole surface, then the surface fades over it. The
   other way round a rim of land shines through.
-- **No flicker.** The surface lies 2 cm over the ground's own triangles, with a
-  polygon offset, writes no depth and is drawn before all other blended things.
+- **No flicker.** The surface lies 2 cm over the ground's own triangles, which are drawn
+  a little farther back (`GROUND_OFFSET`), writes no depth and is drawn before all
+  other blended things.
+- **No offset on the water itself.** Pulled towards the camera it covered the roads
+  6 cm over it at flat angles, and low bridges sank.
 - **A frame is asked for only by what is seen.** The worker names spheres of about
   100 m that hold the water; one of them within `WATER_MOVES_M` and in the
   picture is enough. Water behind a house still counts.
@@ -59,4 +62,4 @@ if (water.wantsFrame(camera)) requestFrameLater();
 
 `open-water.test.ts` - near and in view or not, jets, the still look, the clock
 after a pause, the shift, freed buffers and the kept material, the order of the
-ranges. `building-view-content.test.ts` - the lines of the view that ask.
+ranges, the order of ground, water and road by depth. `building-view-content.test.ts` - the lines of the view that ask.

@@ -369,7 +369,7 @@ vec2 globeDx = globeWrap ? globeDx2 : globeDx1;
 vec2 globeDy = globeWrap ? globeDy2 : globeDy1;
 vec2 globeUv = vec2( globeU, globeV );
 float globeCloud = globeCloudCubic( uClouds, globeUv - vec2( uCloudLonOffset * 0.15915494309189535, 0.0 ), globeDx, globeDy );
-vec3 globeCloudSun = globeCloudSunTint( globeCloud, globeN, uSunEcef, uCloudLonOffset * 0.15915494309189535, globeDx, globeDy );
+vec3 globeCloudSun = globeCloudSunTint( globeCloud, globeN, uSunEcef, uCloudLonOffset * 0.15915494309189535, globeDx, globeDy ) * globeCloudLowSun( dot( globeN, uSunEcef ) );
 globeCloud = globeCloudHazeCut( globeCloud );
 `;
 

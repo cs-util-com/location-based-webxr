@@ -5,6 +5,7 @@
  * bridge or in a house.
  */
 
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -12,6 +13,7 @@ import {
   type LatLng,
   type OsmFeature,
 } from "../model/osm-feature.js";
+import { uniformIn } from "../test-utils/uniform-arbitrary.js";
 import { withBridgeDecks } from "./bridge-decks.js";
 import { buildBridgePillars } from "./bridge-pillars.js";
 import { enuFrameAt } from "./enu.js";
@@ -128,6 +130,45 @@ describe("the pillars of a bridge", () => {
     }
   });
 
+  it("step aside wherever the place lies (property)", () => {
+    // WHY: what is in the way is looked up by squares of 60 m. A street or a
+    // house just across the edge of one was not asked, and a pillar stood on it.
+    const shift = uniformIn(-60, 60);
+    fc.assert(
+      fc.property(shift, shift, (dx, dy) => {
+        const moved = (tags: Record<string, string>, points: Points) =>
+          way(
+            tags,
+            points.map(([x, y]) => [x + dx, y + dy] as const),
+          );
+        const deck = moved({ ...MOTORWAY, bridge: "yes", layer: "1" }, [
+          [-150, 0],
+          [150, 0],
+        ]);
+        const street = moved({ highway: "residential" }, [
+          [15, -80],
+          [15, 80],
+        ]);
+        // UNDER ONE EDGE of the deck only.
+        const house = moved({ building: "yes" }, [
+          [-20, 1],
+          [-10, 1],
+          [-10, 20],
+          [-20, 20],
+          [-20, 1],
+        ]);
+        const pillars = pillarsOf([deck, street, house], (p) =>
+          Math.abs(frame.toEnu(p).x - dx) < 149 ? 10 : 20,
+        );
+        expect(pillars).toHaveLength(10);
+        for (const { x } of pillars) {
+          expect(Math.abs(x - dx - 15)).toBeGreaterThan(3);
+          expect(Math.abs(x - dx + 15)).toBeGreaterThan(5);
+        }
+      }),
+    );
+  });
+
   it("are left out where a street or a house takes all the room", () => {
     const along = way({ highway: "primary" }, [
       [-148, 0],
@@ -172,6 +213,50 @@ describe("the pillars of a bridge", () => {
     expect(at([other, ...pair].reverse())).toEqual(one);
     // ONE ROW for two ways that lie closer than a pillar is wide.
     expect(one).toHaveLength(10);
+  });
+
+  it("lie on their deck, and are the same however it is cut (property)", () => {
+    // THE MAP HAS A NODE wherever somebody set one, two on one spot too.
+    const points = (xs: readonly number[]): Points =>
+      xs.map((x) => [x, x / 4] as const);
+    const deck = { ...MOTORWAY, bridge: "yes", layer: "1" };
+    const pier = way({ "bridge:support": "pier" }, [
+      [38, 8],
+      [42, 8],
+      [42, 12],
+      [38, 12],
+      [38, 8],
+    ]);
+    const river = way({ natural: "water" }, [
+      [-90, -400],
+      [90, -400],
+      [90, 400],
+      [-90, 400],
+      [-90, -400],
+    ]);
+    const cuts = fc.array(uniformIn(-150, 150), {
+      maxLength: 12,
+    });
+    const twice = fc.boolean();
+    fc.assert(
+      fc.property(cuts, twice, (at, isTwice) => {
+        const sorted = [...at].sort((a, b) => a - b);
+        const xs = [-150, ...sorted, ...(isTwice ? sorted : []), 150];
+        xs.sort((a, b) => a - b);
+        const places = (line: readonly number[]) =>
+          pillarsOf([way(deck, points(line)), river, pier]);
+        const whole = places([-150, 150]);
+        const found = places(xs);
+        expect(found.map(({ x }) => Math.round(x))).toEqual(
+          whole.map(({ x }) => Math.round(x)),
+        );
+        for (const { x, y } of found) {
+          expect(Math.abs(x)).toBeLessThanOrEqual(150);
+          expect(y).toBeCloseTo(x / 4, 1);
+        }
+      }),
+      { numRuns: 60 },
+    );
   });
 
   it("are none where the ground under one of their corners is not known", () => {
@@ -254,6 +339,51 @@ describe("the pillars of a bridge", () => {
       const canal = [bridge(), river(-20, 20), outline("arch")];
       expect(inWater(canal, -20, 20)).toEqual([]);
       expect(pillarsOf(canal)).toHaveLength(8);
+    });
+
+    it("stand on a pier at the last node, however the deck is cut", () => {
+      // THE PIECES ADD UP TO A LITTLE MORE than they come to one by one: the
+      // pillar then stood at the other end of the last piece.
+      const pier: OsmFeature = {
+        type: "node",
+        id: ++id,
+        tags: { "bridge:support": "pier" },
+        position: frame.toLatLng({ x: 40, y: 0 }),
+      };
+      const water = river(-90, 90);
+      for (let cut = -60; cut < 10; cut += 1) {
+        const [first, second] = [
+          [-150, cut, 40],
+          [40, 150],
+        ].map((ends) =>
+          way(
+            { ...MOTORWAY, bridge: "yes", layer: "1" },
+            ends.map((x) => [x, 0] as const),
+          ),
+        );
+        const found = inWater([first!, second!, water, pier], -90, 90);
+        expect(
+          found.map(({ x }) => Math.round(x)),
+          `cut at ${cut}`,
+        ).toEqual([40]);
+      }
+    });
+
+    it("stand on a pier where the deck has two nodes on one spot", () => {
+      // WHY: the piece between them is 0 m long, and dividing by it lost the
+      // pier.
+      const pier: OsmFeature = {
+        type: "node",
+        id: ++id,
+        tags: { "bridge:support": "pier" },
+        position: frame.toLatLng({ x: 7, y: 0 }),
+      };
+      const deck = way(
+        { ...MOTORWAY, bridge: "yes", layer: "1" },
+        [-150, 7, 7, 150].map((x) => [x, 0] as const),
+      );
+      const found = inWater([deck, river(-90, 90), pier], -90, 90);
+      expect(found.map(({ x }) => Math.round(x))).toEqual([7]);
     });
 
     it("stand on the mapped piers, and then nowhere else in that water", () => {

@@ -16,6 +16,7 @@ import { enuPolygons, polygonAreaM2, type EnuBox } from "./ground-tint.js";
 import {
   isInBox,
   shade,
+  WIDEST_DETAIL_M,
   type NearDetailBuilder,
   type Point3,
 } from "./near-details.js";
@@ -94,11 +95,17 @@ const isPier = (feature: OsmFeature): boolean =>
 const deckOverM = (tags: OsmTags): number =>
   tags["floating"] === "yes" ? FLOATING_DECK_M : DECK_M;
 
+/** How wide a pier mapped as a line is, metres. */
+const lineWidthM = (tags: OsmTags): number =>
+  parseLengthMetres(tags["width"]) || LINE_WIDTH_M;
+
 /** What a pier is drawn from: its areas that are no quay, or else its line. */
 function shapeOf(feature: OsmFeature, frame: EnuFrame) {
   const polygons = enuPolygons(feature, frame).filter(isDeckSized);
   const line =
-    polygons.length === 0 && feature.type === "way"
+    polygons.length === 0 &&
+    feature.type === "way" &&
+    lineWidthM(feature.tags) <= WIDEST_DETAIL_M
       ? openLine(feature.geometry.map((p) => frame.toEnu(p)))
       : undefined;
   return {
@@ -133,9 +140,7 @@ export function addPierDecks(
       groundAt,
       levelM: Math.min(...points.map(groundAt)) + deckOverM(tags),
     };
-    if (line !== undefined) {
-      addLineDeck(deck, line, parseLengthMetres(tags["width"]) || LINE_WIDTH_M);
-    }
+    if (line !== undefined) addLineDeck(deck, line, lineWidthM(tags));
     for (const polygon of polygons) addAreaDeck(deck, polygon);
     drawn += 1;
   }

@@ -59,7 +59,8 @@ never state).
     runs `followDocument` (`../tour-document-draft.ts`) after each edit, undo,
     redo or restore - per id whose standing against the saved file
     changed, the record, its tombstone, or their removal, and the settings
-    record when it changed.
+    record when it changed - and `followSave` after a save that landed, before
+    the page tells the draft of the file (`built`, `landed`, `moved`).
   - `loadPhoto` (W2) - reads a placed photo's picture by its image name
     (default: the opened zip's `loadContentEntry`); the page passes the
     copy last written, since a save replaces the file. When it fails, the

@@ -13,10 +13,13 @@ Everything a city shows near the camera only, from one call.
 
 ## Invariants & assumptions
 
-- Bridges are settled once here (`withBridgeDecks`), for steps and lanes on them.
+- **Bridges are worked out for lane lines only** (`withBridgeDecks`): it took half of
+  the time, and in 22 cities no step changed without it. Mapped stairs on a deck would
+  lie on the ground under it.
 - Nothing is built outside `box`.
-- Cost, five city cells of 5 km2 on a server CPU: 0.4 to 0.9 s together; the mesh 0.3
-  to 8 MB (Sydney's marinas are the most).
+- Cost, seven city cells on a server CPU: 0.45 to 0.64 s (Porto, Cologne, Amsterdam,
+  Paris), 0.8 to 1.2 s with lane lines; the mesh 0.3 to 8 MB (Sydney's marinas are the
+  most).
 
 ## Tests
 

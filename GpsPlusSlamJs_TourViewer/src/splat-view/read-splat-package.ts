@@ -184,6 +184,12 @@ function stretchOf(value: unknown, at: string): PackageStretch {
     reasons: checked(s.reasons, isTexts, `${at}.reasons`),
     atCameraDb: checked(s.atCameraDb, isDecibels, `${at}.atCameraDb`),
     heldOutDb: checked(s.heldOutDb, isDecibels, `${at}.heldOutDb`),
+    ...(s.version === "first" || s.version === "sharper"
+      ? { version: s.version }
+      : {}),
+    ...(s.positions === "recorded" || s.positions === "corrected"
+      ? { positions: s.positions }
+      : {}),
     splat: checked(s.splat, isOwnFile, `${at}.splat`),
   };
 }

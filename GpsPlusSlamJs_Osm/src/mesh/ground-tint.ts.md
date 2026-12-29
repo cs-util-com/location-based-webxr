@@ -23,6 +23,11 @@ colours from a colour scheme. `three/ground-tint.ts` draws it.
   mesh never disagree; widened from `highway=pedestrian` alone to the set the
   chosen O3 lab drew, a deliberate change of tint). Value tables are `Map`s,
   so `landuse=constructor` finds nothing inherited.
+- `paintedPolygons(feature, frame)` - the ground a feature takes up as the paint draws
+  it: its areas, or the band of a running track, whose loop is not filled. Read by the
+  water, the pavements, the graves and the scattered trees.
+- `isUnderPaint(feature, cls)` - whether an area lies under the ground that is painted,
+  such as an underground car park.
 - `paintOrder(entries)` - tier ascending, then area descending, then
   feature key: the last painted wins.
 - `polygonAreaM2(rings)` - shoelace, outer minus holes.
@@ -52,7 +57,7 @@ skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
   or beside a bridge carry one. Of 14 cities with 26 cells, 18 open areas are painted
   for that, the largest a hospital's ground of 13 ha. The price is a railway yard with
   a street deck over it (New York). A car park with a negative `layer` is a garage,
-  unless it says `parking=surface`; `parking=underground` is one without a `layer`.
+  unless it says `parking=surface`, `street_side` or `lane`; `parking=underground` is one without a `layer`.
 - `DEFAULT_FIELD_TONES_RGB`, `DEFAULT_MEADOW_TONES_RGB`,
   `DEFAULT_FIELD_BOUNDARY_RGB` - derived from the default farmland and
   meadow (`field-parcels.ts.md`).
@@ -233,7 +238,8 @@ tones are fixed counts, so every look's palette indexes the same raster.
 - **A track mapped as its line is a band**, also where the line closes: only
   `area=yes` says that the ring is an outline, and filling the loop puts the
   lawn inside it under the track. Its width is `width`, else `lanes` times
-  1.22 m, else 6 m, and at least one texel.
+  1.22 m, else 6 m, and at least one texel. A `width` over 60 m is a slip of the
+  keyboard and is passed over.
 
 ## Dense towns
 

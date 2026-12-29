@@ -137,4 +137,19 @@ describe("addStairSteps", () => {
     expect(steps({ conveying: "yes" }, () => 0).flights).toBe(0);
     expect(steps({ highway: "footway" }, () => 0).triangles).toEqual([]);
   });
+
+  // Why this test matters: one mistyped width filled the memory, and then all
+  // details of the place were missing.
+  it("leaves out stairs of an impossible width", () => {
+    const flights = (width: string) =>
+      addStairSteps(new NearDetailBuilder(), [flight({ width })], {
+        frame: FRAME,
+        box: BOX,
+        roadLiftM: LIFT_M,
+        colourOf: () => RGB,
+      });
+    expect(flights("1000000")).toBe(0);
+    expect(flights("101")).toBe(0);
+    expect(flights("60")).toBe(1);
+  });
 });

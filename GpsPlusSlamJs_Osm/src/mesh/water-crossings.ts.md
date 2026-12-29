@@ -42,3 +42,6 @@ const metres = crossing === undefined ? 0 : crossing[1] - crossing[0];
 
 `water-crossings.test.ts`: both sides of a place, a slanted bridge, water in pieces, an
 island, the sea from two coasts and not from one, water in a tunnel.
+
+`water-crossings.property.test.ts`: a crossing holds its place, and a bridge
+mapped the other way round has the same one, mirrored.

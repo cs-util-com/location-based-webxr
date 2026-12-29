@@ -9,7 +9,12 @@ import {
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import { CORPUS_SITES } from "../places/sites.js";
 import { loadSite } from "../test-utils/load-fixtures.js";
-import { buildCity, buildCityGroundTint, cityGround } from "./city.js";
+import {
+  buildCity,
+  buildCityGroundTint,
+  cityGround,
+  type CityOptions,
+} from "./city.js";
 import { enuFrameAt } from "./enu.js";
 import { barrierColour } from "./barrier-colours.js";
 import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
@@ -693,11 +698,11 @@ describe("buildCity with roads", () => {
         tags: { highway: "residential", tunnel: "yes", layer: "-1" },
         geometry: [enu(50, 0), enu(100, 0)],
       };
-      const darkIn = (skip?: (key: string) => boolean) =>
+      const darkIn = (options: Pick<CityOptions, "skip" | "streets"> = {}) =>
         buildCity(
           [road, tunnel],
           { frame, groundHeightM: () => 0 },
-          { window: W, roads: true, ...(skip && { skip }) },
+          { window: W, roads: true, ...options },
         ).roads.flatMap(({ colors }) => {
           const dark = unpacked(TUNNEL_DARK_RGB).join(",");
           const c = [...(colors ?? [])];
@@ -706,7 +711,15 @@ describe("buildCity with roads", () => {
           );
         }).length;
       expect(darkIn()).toBe(4);
-      expect(darkIn((key) => key === "way/46")).toBe(0);
+      expect(darkIn({ skip: (key) => key === "way/46" })).toBe(0);
+      // A STREET ONLY ANOTHER CELL HAS runs over the ramp: none lies on it.
+      const over: OsmFeature = {
+        type: "way",
+        id: 47,
+        tags: { highway: "residential" },
+        geometry: [enu(55, -30), enu(55, 30)],
+      };
+      expect(darkIn({ streets: [over] })).toBe(0);
     });
 
     // WHY: near its banks each way of a bridge goes back to its own height, and

@@ -19,6 +19,7 @@ import {
   type OsmFeature,
   type OsmFeatureKey,
 } from "../model/osm-feature.js";
+import { pointToSegment } from "../spatial/segment-distance.js";
 import { isBridgeWay } from "./bridge-decks.js";
 import { nodeKey } from "./bridge-ramps.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
@@ -37,12 +38,16 @@ const REACH_M = 180;
  */
 const FOOT_M = 8;
 
+/** A peak farther than this from every bridge is a rock, metres. */
+const FOOT_BRIDGE_M = 30;
+
 /** The widest gap between posts at which two of them are no wider than a bridge. */
 const FOOT_GAP_M = 15;
 
 /**
- * A stored height below this is an error in open water, metres: it must not
- * spread. The Caspian Sea lies at -28 m; of the few lower waters none is levelled.
+ * A stored height below this is not the water's surface, metres: a pit by error,
+ * or the bed of the sea, which one source holds. It stays and must not spread.
+ * The Caspian Sea lies at -28 m; of the few lower waters none is levelled.
  */
 const PIT_M = -30;
 
@@ -51,6 +56,15 @@ const PIT_M = -30;
  * land that is never cut, for the street begins there.
  */
 const BRIDGE_END = 2;
+
+/**
+ * A higher bridge this near to a bridge's end, metres, may be what the heights
+ * hold there: about one post (`level-water.ts.md` has the sweep).
+ */
+const UNDER_BRIDGE_M = 12;
+
+/** So many posts to each side hold ground beside the deck of such a bridge. */
+const DECK_POSTS = 2;
 
 /** The open water among `features`: its areas, and the coast of the sea. */
 export function openWaterAmong(features: Iterable<OsmFeature>): OsmFeature[] {
@@ -68,18 +82,67 @@ export function levelledByAmong(features: Iterable<OsmFeature>): OsmFeature[] {
   return [...openWaterAmong(all), ...all.filter(isBridgeWay)];
 }
 
+/** Where a bridge meets the land, and the bridge's `layer`. */
+interface LandEnd {
+  readonly at: EnuPoint;
+  readonly layer: number;
+}
+
+/** A bridge without a `layer` is on the first one, as mappers take it. */
+function layerOf({ tags }: OsmFeature): number {
+  const layer = Number(tags["layer"] ?? 1);
+  return Number.isFinite(layer) ? layer : 1;
+}
+
+/** A bridge's course, and its `layer`. */
+interface BridgeLine {
+  readonly layer: number;
+  readonly points: readonly EnuPoint[];
+}
+
+const linesOf = (
+  bridges: readonly OsmFeature[],
+  frame: EnuFrame,
+): BridgeLine[] =>
+  bridges.flatMap((bridge) =>
+    bridge.type === "way"
+      ? [
+          {
+            layer: layerOf(bridge),
+            points: bridge.geometry.map((p) => frame.toEnu(p)),
+          },
+        ]
+      : [],
+  );
+
+/** Whether a bridge runs over a place, or beside it within `reachM`. */
+const runsBy = (
+  { points }: BridgeLine,
+  at: EnuPoint,
+  reachM: number,
+): boolean =>
+  points.slice(1).some((b, i) => pointToSegment(at, points[i]!, b) <= reachM);
+
 /** Where bridges meet the land: the ends that no two of their ways share. */
 function landEndsOf(
   bridges: readonly OsmFeature[],
   frame: EnuFrame,
-): EnuPoint[] {
-  const ends = new Map<string, EnuPoint | undefined>();
+): LandEnd[] {
+  const ends = new Map<string, LandEnd | undefined>();
   for (const bridge of bridges) {
     if (bridge.type !== "way") continue;
     const { geometry } = bridge;
     for (const position of [geometry[0]!, geometry.at(-1)!]) {
       const key = nodeKey(position);
-      ends.set(key, ends.has(key) ? undefined : frame.toEnu(position));
+      ends.set(
+        key,
+        ends.has(key)
+          ? undefined
+          : {
+              at: frame.toEnu(position),
+              layer: layerOf(bridge),
+            },
+      );
     }
   }
   return [...ends.values()].filter((end) => end !== undefined);
@@ -182,16 +245,65 @@ function waterMarks(grid: HeightfieldData, frame: EnuFrame) {
       const sea = seaMask(coastOf(coast, frame), xs, ys);
       // ONLY IN A HELD CELL: beyond them the nearest coast guesses, and what
       // it takes for a hump in the sea is a real hill.
-      const mask =
-        sea?.map((isSea, i) => (isSea & held[i]!) | areas[i]!) ?? areas.slice();
-      // A BRIDGE ENDS ON LAND, also where the map has its end over the water's
-      // edge: lowered with the river, it dragged street and deck down.
-      for (const end of landEndsOf(bridges, frame)) {
-        for (const post of postsAround(xs, ys, end)) mask[post] = BRIDGE_END;
-      }
-      return mask;
+      return (
+        sea?.map((isSea, i) => (isSea & held[i]!) | areas[i]!) ?? areas.slice()
+      );
+    },
+    /** The posts round the places where a bridge meets the land. */
+    endPosts: () => {
+      const lines = linesOf(bridges, frame);
+      return landEndsOf(bridges, frame).map(({ at, layer }) => ({
+        posts: postsAround(xs, ys, at),
+        isUnderBridge: lines.some(
+          (line) => line.layer > layer && runsBy(line, at, UNDER_BRIDGE_M),
+        ),
+      }));
+    },
+    /** Tells whether a bridge is near enough to a post to have a foot there. */
+    footAsker(): (post: number) => boolean {
+      const lines = linesOf(bridges, frame);
+      return (post) => {
+        const at = {
+          x: xs[post % xs.length]!,
+          y: ys[Math.floor(post / xs.length)]!,
+        };
+        return lines.some((line) => runsBy(line, at, FOOT_BRIDGE_M));
+      };
     },
   };
+}
+
+/** The heights of a grid, level under the water that is marked. */
+function levelled(
+  raw: Float32Array,
+  marks: ReturnType<typeof waterMarks>,
+): Float32Array {
+  const mask = marks.mask();
+  raw.forEach((height, i) => {
+    if (height < PIT_M) mask[i] = 0;
+  });
+  const heights = opened(raw, mask, marks.offsets);
+  // A BRIDGE ENDS ON LAND, also where the map has its end over the water's
+  // edge: lowered with the river, it dragged street and deck down. PUT BACK
+  // AFTERWARDS: as land from the start, two ends dammed a narrow canal.
+  const ends = marks.endPosts();
+  /** Where the heights may hold the bridge above and not the ground. */
+  const doubted: number[] = [];
+  for (const { posts, isUnderBridge } of ends) {
+    for (const post of posts) {
+      heights[post] = raw[post]!;
+      if (isUnderBridge) doubted.push(post);
+      else mask[post] = BRIDGE_END;
+    }
+  }
+  cutUpperDecks(
+    heights,
+    raw,
+    doubted.filter((post) => mask[post] !== BRIDGE_END),
+    marks.offsets,
+  );
+  cutFeet(heights, mask, marks.offsets, marks.footAsker());
+  return heights;
 }
 
 /**
@@ -223,12 +335,7 @@ export function createLevelWater(): LevelWater {
       if (marks.addCell(cell)) last = undefined;
     }
     if (last?.from !== grid) {
-      const mask = marks.mask();
-      grid.heights.forEach((height, i) => {
-        if (height < PIT_M) mask[i] = 0;
-      });
-      const heights = opened(grid.heights, mask, marks.offsets);
-      cutFeet(heights, mask, marks.offsets);
+      const heights = levelled(grid.heights, marks);
       const isSame = heights.every((height, i) => height === grid.heights[i]);
       last = { from: grid, to: isSame ? grid : { ...grid, heights } };
     }
@@ -341,16 +448,53 @@ const around = (post: number, side: number): number[] =>
   [post - side, post, post + side].flatMap((at) => [at - 1, at, at + 1]);
 
 /**
+ * Takes the deck of an upper bridge off the end of the one below it, in place:
+ * a post that stands in a peak no wider than such a deck, and FOOT_M or more over
+ * the ground beside it, takes that ground's height (a grey opening). ASKED OF THE
+ * RAW HEIGHTS: beside the levelled water every quay looks like a peak.
+ */
+function cutUpperDecks(
+  heights: Float32Array,
+  raw: Float32Array,
+  posts: readonly number[],
+  offsets: Float64Array,
+): void {
+  const side = offsets.length;
+  const reach = DECK_POSTS;
+  const steps = Array.from({ length: 2 * reach + 1 }, (_, i) => i - reach);
+  const near = (post: number): number[] =>
+    steps.flatMap((row) => steps.map((col) => post + row * side + col));
+  const isWithin = (post: number): boolean =>
+    [Math.floor(post / side), post % side].every(
+      (line) =>
+        line >= 2 * reach &&
+        line < side - 2 * reach &&
+        offsets[line + 2 * reach]! - offsets[line - 2 * reach]! <=
+          4 * reach * FOOT_GAP_M,
+    );
+  const cut = posts.filter(isWithin).map((post) => {
+    const lowest = near(post).map((at) =>
+      Math.min(...near(at).map((beside) => raw[beside]!)),
+    );
+    return [post, Math.max(...lowest)] as const;
+  });
+  for (const [post, height] of cut) {
+    if (heights[post]! - height >= FOOT_M) heights[post] = height;
+  }
+}
+
+/**
  * Takes the feet of bridges off the bank, in place. The heights hold a bridge
  * over land too, and from its last post there the ground falls to the water
  * within one square: a face of 40 m that the water climbs. ON LAND A PEAK CAN
- * BE REAL, so only one that is narrow, high and right beside the water goes: the
+ * BE REAL, so only one that is narrow, high, right beside the water and near a bridge goes: the
  * post takes the highest of the lowest heights around it (a grey opening).
  */
 function cutFeet(
   heights: Float32Array,
   mask: Uint8Array,
   offsets: Float64Array,
+  hasBridge: (post: number) => boolean,
 ): void {
   const side = offsets.length;
   const isFine = (i: number) =>
@@ -380,7 +524,7 @@ function cutFeet(
   for (const post of bank) {
     if (!isWithin(post) || !isFineSquare(post)) continue;
     const height = cutTo(post);
-    if (height !== undefined) feet.set(post, height);
+    if (height !== undefined && hasBridge(post)) feet.set(post, height);
   }
   for (const [at, height] of feet) heights[at] = height;
 }

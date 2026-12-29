@@ -59,3 +59,6 @@ const { leastAt } = rampsAt(joints, ways, isDeck, ground, needs);
 `bridge-clearance.test.ts`: the room over a street, the way down on both sides,
 a cutting that has room already, what asks for none, unknown ground, and three
 map cells of which only one has the street.
+
+`bridge-clearance.property.test.ts`: the search by squares finds the crossings that
+comparing every pair finds, and no other.

@@ -73,10 +73,6 @@ export class OpenWaterView {
     parent: THREE.Object3D,
     private readonly look: Exclude<WaterLook, "paint">,
   ) {
-    // The ground's depth decides, and the ground is no nearer than this.
-    this.water.material.polygonOffset = true;
-    this.water.material.polygonOffsetFactor = -1;
-    this.water.material.polygonOffsetUnits = -1;
     this.mesh.visible = false;
     this.mesh.name = "open-water";
     // BEFORE every other blended thing: all of them lie over the water.

@@ -51,12 +51,10 @@ export function buildCityDetails(
     frame,
     ...(options.groundHeightM && { groundHeightM: options.groundHeightM }),
   };
-  // ALSO ON BRIDGES: steps lead up to them, and lanes run over them.
-  const ground = withBridgeDecks(plain, features);
   const out = new NearDetailBuilder();
   addSportsMarks(out, features, { ...plain, box, line: colours.markings });
   addStairSteps(out, features, {
-    ...ground,
+    ...plain,
     box,
     roadLiftM,
     colourOf: (tags) => roadColour(tags, colours),
@@ -64,7 +62,9 @@ export function buildCityDetails(
   addPierDecks(out, features, { ...plain, box });
   if (options.laneLines === true) {
     addLaneLines(out, features, {
-      ...ground,
+      // LANES RUN OVER BRIDGES. Working these out takes half of a build, and
+      // no mapped stairs were found on a deck or a ramp.
+      ...withBridgeDecks(plain, features),
       box,
       roadLiftM,
       line: colours.markings,

@@ -8,6 +8,7 @@ import {
   type GroundTint,
   type MeshChunk,
   type OsmFeature,
+  type WaterSurfaceMesh,
 } from "osm-h3";
 
 import { fetchedWindow, tileBounds } from "../fetch-extent.js";
@@ -1142,6 +1143,39 @@ describe("the details near the camera", () => {
     expect(buildNear).toHaveBeenCalledTimes(3);
   });
 
+  // WHY: they are small things, and built with the first cell they kept the city
+  // back for half a second. Nor may they come while a neighbour is on its way,
+  // for its arrival builds them again.
+  it("wait until every neighbour is there or given up", () => {
+    const buildNear = vi.fn(() => ({ mesh: {} }) as CityDetails);
+    let isComplete = false;
+    const world = cityWorld({ buildNear, complete: () => isComplete });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const ask = (near = true, drawn?: string) =>
+      world.builder.forUpdate({
+        ...world.request(),
+        detail: { ...detail, near },
+        drawn: {
+          ...world.request().drawn!,
+          ...(drawn === undefined ? {} : { near: drawn }),
+        },
+      }).near;
+    expect(ask()).toBeUndefined();
+    expect(ask(true, "those of before")).toBeUndefined();
+    expect(buildNear).not.toHaveBeenCalled();
+    // What is not wanted goes at once.
+    expect(ask(false, "those of before")?.built).toBeUndefined();
+    expect(ask(false, "those of before")).toBeDefined();
+    isComplete = true;
+    expect(ask()?.built).toBeDefined();
+    expect(buildNear).toHaveBeenCalledTimes(1);
+    // A cell that is there but not built yet is waited for as well.
+    world.arrive(fileOf(world.wanted()[0]!, smallCity()));
+    world.arrive(fileOf(world.wanted()[0]!, smallCity()));
+    expect(ask()).toBeUndefined();
+  });
+
   // WHY: AR asks for none, and what the page still draws has to go.
   it("go when the page wants none", () => {
     const { ask, buildNear } = seen({ near: false });
@@ -1183,6 +1217,44 @@ describe("the details near the camera", () => {
     expect(off.every((key) => key !== undefined)).toBe(true);
     expect(both[0]).not.toBe(off[0]);
     expect(both[1]).not.toBe(off[1]);
+  });
+});
+
+describe("what lies on the ground of all cells", () => {
+  // WHY: better heights come late, and so does the water of a neighbour that
+  // levels the ground. Without both in the key the water and the steps stay on
+  // the ground of before, under the new one or over it.
+  it("is built again on other heights and on ground the water levels", () => {
+    let stamp = 0;
+    const surface = { indices: new Uint32Array(3) } as WaterSurfaceMesh;
+    const world = cityWorld({
+      fillWater: () => ({ surface, jets: [] }),
+      buildNear: () => ({ mesh: {} }) as CityDetails,
+      water: {
+        relevel: () => undefined,
+        stampOf: () => stamp,
+        heightsFor: () => undefined,
+      },
+    });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const keys = () => {
+      const { openWater, near } = world.builder.forUpdate({
+        ...world.request(),
+        water: true,
+        detail: { ...NO_CITY_DETAIL, near: true },
+      });
+      return [openWater!.key, near!.key];
+    };
+    const first = keys();
+    expect(keys()).toEqual(first);
+    world.raiseGround(2);
+    const raised = keys();
+    stamp = 1;
+    const levelled = keys();
+    for (const i of [0, 1]) {
+      expect(new Set([first[i], raised[i], levelled[i]]).size).toBe(3);
+    }
   });
 });
 

@@ -98,6 +98,11 @@ export interface CitySources {
   gridStamp(): number;
   /** The water in that grid, which the held cells' own data levels. */
   readonly water: GroundWater;
+  /**
+   * Whether every neighbour is held or given up, so that nothing more comes for
+   * this place. Absent: always.
+   */
+  readonly complete?: () => boolean;
   /** The levelled heights; undefined is flat ground. */
   heightGrid(): HeightfieldData | undefined;
   /** How far measured heights reach from the ground's centre, metres. */
@@ -563,7 +568,8 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   /**
    * What is built from all cells at once and drawn on the painted ground, when
    * the page has another one, or what went wrong. ONCE AT THE START AND ONCE AT
-   * THE END of a load, like the squares: it is one mesh over all cells.
+   * THE END of a load, like the squares: it is one mesh over all cells. With
+   * `waits` at the end alone.
    */
   const overAllCells = <T>(
     planned: Plan,
@@ -571,6 +577,8 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     ask: {
       readonly step: "water" | "near";
       readonly isWanted: boolean;
+      /** Not before every cell is there. */
+      readonly waits: boolean;
       readonly drawn: string | undefined;
       /** What it hangs on beside the map and the heights. */
       readonly choices: unknown;
@@ -587,6 +595,9 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       return (drawn ?? NOT_WANTED) === NOT_WANTED
         ? undefined
         : { answer: { key: NOT_WANTED, ...placement } };
+    }
+    if (ask.waits && (owed > 0 || sources.complete?.() === false)) {
+      return undefined;
     }
     if (owed > 0 && drawn !== undefined && drawn !== NOT_WANTED) {
       return undefined;
@@ -628,6 +639,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     const reply = overAllCells(planned, owed, {
       step: "water",
       isWanted: request.water === true,
+      waits: false,
       drawn: request.drawn?.openWater,
       choices: null,
       build: fillWater,
@@ -648,6 +660,8 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     const reply = overAllCells(planned, owed, {
       step: "near",
       isWanted: detail.near,
+      // SMALL THINGS: they do not keep the first cell's city back.
+      waits: true,
       drawn: request.drawn?.near,
       choices: [scheme, detail.graves, detail.laneLines],
       build: (job) => buildNear({ ...job, scheme, detail }),

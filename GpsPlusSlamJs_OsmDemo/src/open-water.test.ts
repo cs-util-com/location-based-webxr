@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
+import { GROUND_OFFSET, groundLift, WATER_LIFT_M } from "./layer-order.js";
 import { OpenWaterView, WATER_NEAR, WATER_MOVES_M } from "./open-water.js";
 import type { CityWater } from "./worker/city-water.js";
 
@@ -112,5 +113,57 @@ describe("OpenWaterView", () => {
   it("fades only over paint that is whole again", () => {
     expect(WATER_NEAR.shore.toM).toBeLessThanOrEqual(WATER_NEAR.surface.fromM);
     expect(WATER_MOVES_M).toBeLessThanOrEqual(WATER_NEAR.surface.fromM);
+  });
+
+  /**
+   * The depth a flat face `liftM` over the ground is drawn with, 24 bits, seen
+   * from `distanceM` at `pitchDeg`: with the slope part of its offset, which is
+   * how much the depth changes from one pixel to the next.
+   */
+  const depthOf = (
+    liftM: number,
+    offset: Pick<
+      THREE.Material,
+      "polygonOffset" | "polygonOffsetFactor" | "polygonOffsetUnits"
+    >,
+    [distanceM, pitchDeg]: readonly [number, number],
+  ): number => {
+    const [near, far] = [0.5, 2400];
+    const down = (pitchDeg * Math.PI) / 180;
+    const eyeM = distanceM * Math.sin(down);
+    /** The depth where the ray `turn` under the middle one meets the face. */
+    const at = (turn: number): number => {
+      const range = (eyeM - liftM) / Math.sin(down + turn);
+      const z = range * Math.cos(turn);
+      return (far / (far - near)) * (1 - near / z);
+    };
+    const pixel = (55 * Math.PI) / 180 / 700;
+    const slope = Math.abs(at(pixel) - at(0));
+    return offset.polygonOffset
+      ? at(0) +
+          offset.polygonOffsetFactor * slope +
+          offset.polygonOffsetUnits * 2 ** -24
+      : at(0);
+  };
+
+  const VIEWS = [60, 160, 500, 900, 2000].flatMap((distanceM) =>
+    [5, 20, 45, 80].map((pitchDeg) => [distanceM, pitchDeg] as const),
+  );
+
+  // Why this test matters: pulled towards the camera, the water beat the 6 cm
+  // to the road over it at a flat angle, and low bridges sank in their canals.
+  it("lies over the ground and under every road, from near and far", () => {
+    const { water } = view("still", waterAt(0, -100));
+    const { material } = water.object.children[0] as THREE.Mesh;
+    const plain = new THREE.MeshBasicMaterial();
+    for (const eye of VIEWS) {
+      const surface = depthOf(WATER_LIFT_M, material as THREE.Material, eye);
+      const road = depthOf(groundLift("roads"), plain, eye);
+      const ground = depthOf(0, GROUND_OFFSET, eye);
+      expect(road, `the road at ${eye.join(" m, ")}`).toBeLessThan(surface);
+      expect(surface, `the ground at ${eye.join(" m, ")}`).toBeLessThan(
+        ground - 2 ** -24,
+      );
+    }
   });
 });

@@ -41,6 +41,9 @@ export const REACH_UNIT_M = 4;
 /** The numbers per block in `NearDetailMesh.blocks`. */
 export const NEAR_BLOCK_FIELDS = 7;
 
+/** Stairs and jetties mapped wider than this are a mistake, metres: left out. */
+export const WIDEST_DETAIL_M = 100;
+
 /** The side of a block, metres: small beside how far a thing is seen. */
 const BLOCK_M = 48;
 

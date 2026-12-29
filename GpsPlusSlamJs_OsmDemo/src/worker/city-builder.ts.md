@@ -96,6 +96,10 @@ repaint of the ground and the squares at the cells' edges.
   - Their key holds every planned cell's version, so any arrival builds them
     again. Without any, or with the markings off, the key is `"none"`.
   - A failure is named once and tried again by a refresh, like the paint's.
+- **The details near the camera wait for every cell** (`complete`: each neighbour held or
+  given up, none owed). They are one mesh over all cells, and built with the first one
+  too they kept the city back by 0.5 s. The exact water is built with the first cell as
+  well, or the river would be pixels for the whole load.
 - **What other cells know of a bridge is kept** until a cell or a version
   changes, for every request makes a plan. Kept, a plan takes under 1 ms. An
   arrival finds it anew once: 0.13 to 0.5 s for the seven cells of a dense city,
@@ -119,7 +123,7 @@ const next = builder.forNextCell({ ...request, drawn }); // a neighbour
 
 ## Tests
 
-- `city-builder.test.ts`: the order of the builds (user, nearest, a late
+- `city-builder.test.ts`: the details waiting for every cell, the order of the builds (user, nearest, a late
   neighbour, a walk into a held neighbour, a move, a jump, the visited cells);
   when a cell is built again and when not; the window; cells and paint that
   fail, and that a failed cell's old part does not speak for the whole city

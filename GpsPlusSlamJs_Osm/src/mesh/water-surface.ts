@@ -23,6 +23,7 @@ import type { EnuFrame, EnuPoint } from "./enu.js";
 import { basinWaterLevelM } from "./fountain-basin.js";
 import {
   enuPolygons,
+  paintedPolygons,
   GROUND_CLASS_TIERS,
   groundClassOf,
   polygonAreaM2,
@@ -285,7 +286,7 @@ function addOpenWater(
   const width = xs.length - 1;
   const near = (points: readonly EnuPoint[]) => reaches(points, xs, ys);
   const bodiesOf = (feature: OsmFeature, isWater: boolean): Body[] =>
-    enuPolygons(feature, frame)
+    (isWater ? enuPolygons : paintedPolygons)(feature, frame)
       .filter((polygon) => near(polygon[0]!))
       .map((polygon) => ({
         waves: isWater ? wavesOf(polygon) : 0,

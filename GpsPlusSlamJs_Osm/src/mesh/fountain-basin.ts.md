@@ -36,3 +36,6 @@ const basin = fountainBasin([ring], { heightM: 0.6, thicknessM: 0.4 }, () => 0);
 
 `fountain-basin.test.ts` - water inside and below the rim, level on a slope,
 nothing for a line; `city.test.ts` - the water takes the water colour.
+
+`fountain-basin.property.test.ts`: for any ring on any slope the water is level,
+over all of its ground and below the rim.

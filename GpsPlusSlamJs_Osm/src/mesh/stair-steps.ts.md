@@ -22,9 +22,11 @@ Steps on every mapped flight of stairs near the camera, a few stripes farther ou
   12 m apart, so a short flight can lie on a plane.
 - Round a bend the steps fan out over the path's width.
 - Steps are seen up to 120 m, the stripes on the path below them up to 320 m.
-- A moving stair (`conveying`) gets none.
+- A moving stair (`conveying`) gets none, nor does one mapped wider than 100 m: the
+  index of its path would fill the memory.
 
 ## Tests
 
 `stair-steps.test.ts`: the count, the walk along a line, treads on the path up, down,
-over a crest and on a side slope, closed risers, flat ground, stripes.
+over a crest and on a side slope, closed risers, flat ground, stripes,
+an impossible width.
