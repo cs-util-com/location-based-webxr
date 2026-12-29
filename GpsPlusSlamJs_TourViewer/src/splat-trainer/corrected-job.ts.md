@@ -11,9 +11,11 @@ moves with it.
 
 - `correctedJob(job, corrected, given) -> CorrectedJob`
   - `job`: the job as planned (`planWindowJob`), left as it is.
-  - `corrected`: a `used: true` answer of `requestPhotoPoses` for the job's photos,
-    each numbered by its place in `job.photos`.
-  - `given`: the size of the photos as files.
+  - `corrected`: the photos and the lens of a `used: true` answer of
+    `requestPhotoPoses` for the job's photos, each numbered by its place in
+    `job.photos`; or stored ones brought into that form (`piece-positions.ts`).
+  - `given`: the size of the photos as files; for stored positions the size stored
+    with them.
   - `{ kind: "corrected", job, bend }`: the job to train and the bend the photos must
     be freed from (`camera-lens.ts`).
   - `{ kind: "unusable", why }`: the lens folds back or has a value that is no

@@ -9,6 +9,7 @@
  * @see save-package.ts.md
  */
 
+import { PHOTO_POSITIONS_ENTRY } from "gps-plus-slam-app-framework/ar/photo-positions-file";
 import {
   packFilesAsZip,
   type ZipEntryInput,
@@ -163,12 +164,18 @@ export function partsToLookAt(
   };
 }
 
-/** The package's zip: the manifest, the run's log where there is one, and
- *  `splats` by their stretches' numbers. */
+/** The package's zip: the manifest, the run's log and the photos' corrected
+ *  positions where there are any, and `splats` by their stretches' numbers. */
 export function packSplats(
   manifest: PackageManifest,
   splats: ReadonlyMap<number, Blob>,
-  logText = "",
+  {
+    logText = "",
+    positionsFile = null,
+  }: {
+    readonly logText?: string | undefined;
+    readonly positionsFile?: string | null;
+  } = {},
 ): Promise<Blob> {
   const entries: ZipEntryInput[] = [
     {
@@ -179,6 +186,9 @@ export function packSplats(
     },
   ];
   if (logText !== "") entries.push({ path: "run-log.txt", data: logText });
+  if (positionsFile !== null) {
+    entries.push({ path: PHOTO_POSITIONS_ENTRY, data: positionsFile });
+  }
   for (const [number, ply] of splats) {
     entries.push({ path: stretchPath(number), data: ply });
   }
@@ -195,5 +205,5 @@ export function buildPackage(
     const ply = splatOf(splats, w);
     if (ply !== undefined) held.set(stretchNo(w), ply);
   }
-  return packSplats(packageManifest(state, splats), held, logText);
+  return packSplats(packageManifest(state, splats), held, { logText });
 }
