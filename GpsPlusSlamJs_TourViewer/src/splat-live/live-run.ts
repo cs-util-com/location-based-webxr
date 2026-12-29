@@ -108,13 +108,20 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     readonly positions: "recorded" | "corrected";
   } | null = null;
 
-  const fail = (say: string): void => {
+  /** Ends the run. The picture goes back to the kept round, which is what can
+   *  be saved, unless it is `pictureGone`. */
+  const fail = (say: string, pictureGone = false): void => {
     if (store.getState().phase === "failed" || stop.signal.aborted) return;
     log.line(`the run stopped: ${say}`);
     // The card's memory goes back at once; the picture stays.
     worker?.terminate();
     worker = null;
     store.dispatch(A.failed(say));
+    const round = store.getState().kept;
+    if (pictureGone || kept === null || round === null) return;
+    show(kept, round.step).catch((err: unknown) =>
+      log.line(`the splat could not be shown: ${errorText(err)}`),
+    );
   };
   const sinceOpened = (): string => seconds(now() - openedAt);
 
@@ -318,7 +325,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         log.text(),
       );
     },
-    pictureLost: () => fail("The device took the picture's memory back."),
+    pictureLost: () => fail("The device took the picture's memory back.", true),
     dispose() {
       stop.abort();
       worker?.terminate();

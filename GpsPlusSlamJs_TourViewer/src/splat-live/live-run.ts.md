@@ -16,7 +16,8 @@ One run, from the chosen file to the last round.
 - Holds one splat: the kept round's. After a worse round it is shown again.
 - Asked for corrected positions it lines the photos up before the first round;
   where that fails the recorded ones are used, and the log says why.
-- A failure, a lost picture among them, ends the worker and leaves the picture.
+- A failure, a lost picture among them, ends the worker. The picture
+  goes back to the kept round, which is what Save writes.
 
 ## Tests
 

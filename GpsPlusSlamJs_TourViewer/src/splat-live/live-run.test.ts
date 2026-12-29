@@ -5,20 +5,30 @@ import { readSplatInputs } from "../splat-trainer/recording-reader.js";
 import { TRAINER_DEFAULTS } from "../splat-trainer/trainer-defaults.js";
 import { windowPlanner } from "../splat-trainer/window-plan.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
-import { createLiveRun, type LiveRunDeps } from "./live-run.js";
+import {
+  createLiveRun,
+  type LiveRunDeps,
+  type LiveWorker,
+} from "./live-run.js";
 import { liveReducer } from "./live-slice.js";
 import { liveSwitches } from "./live-switches.js";
-import type { ToLive } from "./live-trainer.js";
+import type { FromLive, ToLive } from "./live-trainer.js";
 
 function bed(over: Partial<LiveRunDeps> = {}) {
   const store = configureStore({ reducer: liveReducer });
   const lines: string[] = [];
   const sent: ToLive["type"][] = [];
   const terminate = vi.fn();
-  const spawn = vi.fn(() => ({
-    postMessage: (m: ToLive) => void sent.push(m.type),
-    ...{ terminate, onmessage: null, onerror: null },
-  }));
+  const shown: Blob[] = [];
+  let worker: LiveWorker | null = null;
+  const spawn = vi.fn(
+    () =>
+      (worker = {
+        postMessage: (m: ToLive) => void sent.push(m.type),
+        ...{ terminate, onmessage: null, onerror: null },
+      }),
+  );
+  const say = (data: FromLive): void => worker?.onmessage?.({ data });
   const run = createLiveRun({
     ...{ store, settings: TRAINER_DEFAULTS, switches: liveSwitches("") },
     ...{ spawn, now: () => 0, plan: windowPlanner() },
@@ -30,12 +40,15 @@ function bed(over: Partial<LiveRunDeps> = {}) {
     decode: () => Promise.resolve({ close() {} } as ImageBitmap),
     makeView: () => ({
       ...{ begin() {}, home() {}, repaint() {}, dispose() {} },
-      show: () => Promise.resolve(),
+      show: (ply) => {
+        shown.push(ply);
+        return Promise.resolve();
+      },
     }),
     log: { begin() {}, line: (t) => lines.push(t), text: () => "" },
     ...over,
   });
-  return { store, lines, sent, terminate, spawn, run };
+  return { store, lines, sent, terminate, spawn, run, shown, say };
 }
 
 describe("createLiveRun", () => {
@@ -78,5 +91,29 @@ describe("createLiveRun", () => {
     expect(reads).toBe(2);
     expect(b.sent).toEqual(["warm"]);
     expect(b.spawn).toHaveBeenCalledOnce();
+  });
+
+  // Why this test matters: the page then says that what one sees can be saved,
+  // and the splat of the round that failed is not what is in the file.
+  it("shows the kept round again when a later one fails", async () => {
+    const b = bed();
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    await b.run.open(file);
+    const [good, late] = [new Blob(["good"]), new Blob(["late"])];
+    b.say({ type: "step", step: 3000, from: 0, until: 3000 });
+    b.say({
+      ...{ type: "round", ply: good },
+      result: {
+        ...{ round: 1, step: 3000, splats: 1, photosUsed: 5 },
+        ...{ heldOutDb: 21, atCameraDb: 22 },
+        speed: { rest: { steps: 1, s: 1 }, moving: { steps: 0, s: 0 } },
+      },
+    });
+    b.run.continueRun();
+    b.say({ type: "splat", step: 3500, ply: late });
+    expect(b.shown.at(-1)).toBe(late);
+    b.say({ type: "failed", say: "The graphics card stopped." });
+    expect(b.shown.at(-1)).toBe(good);
+    expect(b.terminate).toHaveBeenCalledOnce();
   });
 });

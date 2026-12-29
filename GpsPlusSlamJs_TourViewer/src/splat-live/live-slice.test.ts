@@ -49,6 +49,16 @@ describe("which round is kept", () => {
     expect(keptAfter(21, null)).toBe(1);
     expect(keptAfter(null, null)).toBe(2);
     expect(keptAfter(null, 21)).toBe(2);
+    const store = training();
+    store.dispatch(A.roundEnded(result(1, null)));
+    store.dispatch(A.continued());
+    store.dispatch(
+      A.roundEnded({
+        ...result(2, null),
+        atCameraDb: Number.POSITIVE_INFINITY,
+      }),
+    );
+    expect(store.getState().kept?.round).toBe(1);
   });
 });
 

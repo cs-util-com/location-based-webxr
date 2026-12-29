@@ -70,12 +70,14 @@ const initialLiveState: LiveState = {
 /** Whether `next` replaces `kept`: not when it scored worse, nor when it has no
  *  score where `kept` has one, which is what a failing card gives. */
 const isBetter = (
-  next: Pick<RoundResult, "heldOutDb">,
+  next: Pick<RoundResult, "heldOutDb" | "atCameraDb">,
   kept: Pick<RoundResult, "heldOutDb"> | null,
-): boolean =>
-  kept === null ||
-  kept.heldOutDb === null ||
-  (next.heldOutDb !== null && next.heldOutDb >= kept.heldOutDb);
+): boolean => {
+  if (kept === null) return true;
+  // Without held-out photos the others tell at least that it came to nothing.
+  if (kept.heldOutDb === null) return Number.isFinite(next.atCameraDb);
+  return next.heldOutDb !== null && next.heldOutDb >= kept.heldOutDb;
+};
 
 const share = (x: number): number =>
   Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0;
