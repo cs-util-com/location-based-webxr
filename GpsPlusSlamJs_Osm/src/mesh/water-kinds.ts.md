@@ -28,7 +28,7 @@ No error modes: unknown tags are plain water.
 - **Movement by tags, then by lines.** `water` or `waterway` says river, canal or
   still water. An area that says no more than `natural=water` flows when a river or
   stream runs through it, and is a canal when only a canal does.
-- **Foam by kind:** the sea 1, a large lake 0.6, a river 0.55, a lake or harbour 0.4,
+- **Foam by kind:** the sea 1, a river 0.65, a large lake 0.6, a lake or harbour 0.4,
   a stream 0.25, ponds and canals 0.12. A canal has its low value at any width: its
   walls stand upright.
 - Lagoons, bays and harbours of 160 m and more are sea.

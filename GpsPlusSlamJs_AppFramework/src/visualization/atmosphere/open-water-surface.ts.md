@@ -30,8 +30,13 @@ drawn near the camera over a painted ground.
   vertices, so neighbours show different parts and no repeat is seen from far up.
 - A third read is ripples within 150 m and gusts beyond; it is at zero in between.
 - Foam: thin threads at banks, in wakes and on the steepest waves.
+- **A light line along the bank**, by `surf`: about 20 cm wide, torn by the waves that
+  arrive, coming and going by 30 cm in 10 s; at the sea a second, fainter one 2 m
+  farther out. It fades out while a pixel grows from 5 to 17 cm, and is not held at a
+  least width: from far up it would be a drawn outline.
 - What a pixel is too coarse to show widens the sun's glitter instead.
-- Three reads of the waves for each pixel, and two of the environment.
+- Three reads of the waves for each pixel, a fourth within 5 m of a bank, and those of
+  the environment.
 
 ## Invariants & assumptions
 

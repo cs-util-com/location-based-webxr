@@ -62,6 +62,19 @@ const DRIFT = {
   far: [0.0071, 0.0013],
 } as const;
 
+/** The line of foam along a bank, metres. */
+const SURF = {
+  /** How far out it lies, how far it bends and how far it comes and goes. */
+  reachM: 0.55,
+  bendM: 2.4,
+  breathM: 0.3,
+  /** Half its width; the noise makes it wider and thinner. */
+  halfM: 0.1,
+  /** It fades out while a pixel grows from the one size to the other. */
+  fadeM: [0.05, 0.17],
+  most: 0.75,
+} as const;
+
 export interface OpenWaterOptions {
   /**
    * The surface is whole up to `fromM` from the camera and gone from `toM` on.
@@ -81,7 +94,7 @@ attribute float ${A.wake};
 attribute vec2 ${A.flow};
 uniform sampler2D uWaterPlaces;
 uniform float uWaterTurns;
-uniform vec2 uWaterGust;
+uniform highp vec2 uWaterGust;
 uniform vec2 uWaterFrom;
 varying highp vec2 vWaterAt;
 varying highp vec2 vWaterLives;
@@ -111,6 +124,7 @@ const VERTEX = /* glsl */ `
 const FRAGMENT_PARS = /* glsl */ `
 uniform sampler2D uWaterSlopes;
 uniform sampler2D uWaterPlaces;
+uniform highp vec2 uWaterGust;
 uniform highp vec2 uWaterRipple;
 uniform highp vec2 uWaterFar;
 uniform vec2 uWaterNear;
@@ -135,6 +149,28 @@ vec2 waterPatch(highp vec2 at, highp float lives, float tile, vec2 lean, out flo
   vec2 mixed = mix(s.xy, s.zw, age);
   seen = 1.0 - abs(2.0 * age - 1.0);
   return vec2(mixed.x * turn.x - mixed.y * turn.y, mixed.x * turn.y + mixed.y * turn.x);
+}
+
+// The light line along a bank: thin, broken, of varying width, slowly coming and
+// going. Gone before a pixel (metres) is as wide as it: from far up it would be
+// a drawn outline.
+float waterBankLine(float pixel, vec2 thread, float lace) {
+  float shore = vWaterBank.y;
+  float strength = vWaterBank.z * (1.0 - smoothstep(${f(SURF.fadeM[0])}, ${f(SURF.fadeM[1])}, pixel));
+  if (shore > 5.0 || strength < 0.01) return 0.0;
+  // Whole numbers: the clocks of wind and lives start again at their period.
+  vec2 drift = textureLod(uWaterPlaces, vWaterAt * vec2(0.0137, 0.0119) - 3.0 * uWaterGust, 0.0).rg - 0.5;
+  float breath = sin(PI * vWaterLives.x);
+  // The waves that arrive bend it and tear it.
+  float line = shore + drift.g * ${f(SURF.bendM)} + 2.2 * thread.x - ${f(SURF.reachM)} - ${f(SURF.breathM)} * breath;
+  float soft = 0.08 + 1.5 * pixel;
+  float wide = max(0.0, ${f(SURF.halfM)} + 0.4 * drift.r);
+  float torn = smoothstep(-0.16, 0.1, drift.r + 0.9 * thread.y);
+  float edge = torn * (1.0 - smoothstep(0.0, soft, abs(line) - wide));
+  float wet = (0.08 + 0.5 * lace) * (1.0 - smoothstep(-0.2, 0.0, line));
+  // Only the sea sends a second line after the first.
+  float second = torn * (1.0 - smoothstep(0.0, soft, abs(line - 2.0) - 0.5 * wide));
+  return strength * ${f(SURF.most)} * max(max(edge, wet), 0.45 * second * smoothstep(0.7, 1.0, vWaterBank.z));
 }`;
 
 /** Before anything is computed: far water costs its depth test alone. */
@@ -222,14 +258,15 @@ vec3 waterColour;
   float glitter = exp(-dot(off, off) / (2.0 * spread)) / spread;
   waterColour += sun * min(glitter * mirror * 0.006 / (V.y + 0.12), 6.0) * smoothstep(-0.02, 0.02, toSun.y);
 
-  // Foam: thin lines where the ripples cross zero, at banks, in wakes, on the
-  // steepest waves.
+  // Foam: thin lines where the ripples cross zero, at banks (little at ponds and
+  // canals), in wakes, on the steepest waves.
   vec2 thread = wave + c * ripple * 0.8;
   float lace = clamp(1.08 - 8.3 * (abs(thread.x) + 0.5 * abs(thread.y)), 0.0, 1.0);
   lace = mix(lace, 0.22, gust);
   float steep = clamp(dot(wave, wave) * rough * rough * 8.5 - 0.5, 0.0, 1.0);
-  float foam = lace * clamp((0.3 + wind) * bank * bank * bank * bank + 0.6 * wake * wake * wake + 0.4 * steep, 0.0, 1.0);
-  waterColour = mix(waterColour, (sun * max(toSun.y, 0.1) + around) * 0.7, foam * 0.6);
+  float foam = lace * clamp((0.3 + wind) * bank * bank * bank * bank * mix(0.35, 1.0, smoothstep(0.1, 0.55, vWaterBank.z)) + 0.6 * wake * wake * wake + 0.4 * steep, 0.0, 1.0);
+  foam = max(foam * 0.6, waterBankLine(waterAway * pixel * inversesqrt(V.y), thread, lace));
+  waterColour = mix(waterColour, (sun * max(toSun.y, 0.1) + around) * 0.7, foam);
 }`;
 
 const RESULT = /* glsl */ `

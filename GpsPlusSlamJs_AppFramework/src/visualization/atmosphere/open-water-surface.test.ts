@@ -158,6 +158,15 @@ describe('OpenWaterSurface', () => {
     expect(() => water.setTime(Number.NaN)).toThrow(RangeError);
   });
 
+  // WHY: the line at the bank reads the wind's clock and the lives'. Taken any
+  // number of times that is not whole, it jumps where they start again.
+  it('moves the line at the bank by whole turns of the shared clocks', () => {
+    const { fragmentShader } = compile(new OpenWaterSurface({ near: NEAR }));
+    expect(fragmentShader).toContain('- 3.0 * uWaterGust');
+    // Half a turn a life, and the lives are an even number.
+    expect(fragmentShader).toContain('sin(PI * vWaterLives.x)');
+  });
+
   // WHY: once in 85 minutes the count of lives starts again. Patches with
   // another luck then would all change at once.
   it('draws the same luck for the last life and the one before the first', () => {

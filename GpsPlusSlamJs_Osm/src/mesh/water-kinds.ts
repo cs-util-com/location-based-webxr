@@ -45,7 +45,7 @@ export const WATER_KINDS = Object.freeze([
   kind(pond, 0.25, true), // a stream
   kind(river, 0.12), // a wide canal
   kind(river, 0.4), // a lake, a harbour
-  kind(river, 0.55, true), // a river
+  kind(river, 0.65, true), // a river
   kind(sea, 0.6), // a large lake
   kind(sea, 1), // the sea
 ]);
