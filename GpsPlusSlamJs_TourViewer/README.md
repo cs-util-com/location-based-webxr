@@ -391,7 +391,8 @@ is not kept. Only the first piece of a long walk is trained.
 
 - Training pauses while the view is moved: one graphics card does both.
 - The recording and the splat are not kept on the device: a reload loses what was
-  not saved. The last logs stay, for "Copy log".
+  not saved. The last logs stay, for "Copy log", and so do the calculated
+  positions of the photos.
 
 ## The splat viewer page (`/splat/view/`)
 
