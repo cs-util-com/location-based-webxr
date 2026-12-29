@@ -5655,7 +5655,10 @@ async function writeMovedTour(
       reason: `${walkName} was saved, but ${name} could not be written${refusal === undefined ? "" : ` (${refusal})`}, so the tour keeps its debug data.`,
     };
   }
-  move.commit(inPlace);
+  const { backedUp } = move.commit(inPlace);
+  void backedUp.then((kept) => {
+    if (!kept && editor === mine) toast(FILE_NOT_KEPT);
+  });
   // Moved out into a file of its own: nothing is left to offer to save.
   store.dispatch(editorViewActions.walkChanged({ openedWalk: false }));
   store.dispatch(tourDocumentActions.saveBuilt());

@@ -468,7 +468,9 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     was written over the opened file and no save came before: that file's old
     bytes can no longer be read, so the files the move leaves out are copied
     when it is built, and the ones used since are brought in again (table,
-    draft, `assetsAdded`). A moved-out bundle never comes back into the
+    draft, `assetsAdded`; one already brought in here, a smaller file, keeps
+    its own bytes). It answers `{ backedUp }`, a promise: false when the
+    draft could not keep one of those files. A moved-out bundle never comes back into the
     tour; the editor only shows it (`edit-main.ts`, "Add debug data...").
 - The module-private `WalkMove` and `NO_WALK` are read through `moveWalkOut()`.
 - `EditorSession`, `EditorSave`, `EditorSessionDraft`, `TOO_FAR_FROM_STATION`; the module-private `CoverChoice` (an image id and its zip entry) and `UndoOutcome` (`undo()` / `redo()`'s result) are read through the session's methods.
@@ -692,7 +694,7 @@ shown once and nothing changed or stored.
 
 ## `swapAsset` with a draft, and restoring a swap
 
-- `swapAsset` is async: judged by the document's rule, written to the draft (`EditorSessionDraft.swapAsset`, with the new record), judged again, then the files table and the document take it in one synchronous step. Without a draft it is taken before the first await. `backedUp` false: the draft could not keep it.
+- `swapAsset` is async: judged by the document's rule, written to the draft (`EditorSessionDraft.swapAsset`, with the new record), judged again, then the files table and the document take it in one synchronous step. Without a draft it is taken before the first await. `backedUp` false: the draft could not keep it. When other bytes of the same file were brought in while the draft was written (a moved tour's `commit`), the draft is written once more, since it took those last.
 - A swap never starts while the draft question is open. When the question opens while the swap's write to the draft runs, the draft is written back to the standing record and bytes and the swap answers a refusal, so the shelf queues the file again; document, table and draft agree.
 - `restore`: an offered file whose id the written tour lists is a smaller file for that asset. It is left out of `restored.assets` and dispatched as `assetOptimized` after the rest, counted among `changed`. Like one made here it is no step: an undo leaves it.
 - `restore` puts every restored file the document lists back on the shelf: a plain file as `added` (queued again, so an over-cap file is made smaller and the save stops refusing once it lands) unless the creator chose "use the original" for it (`originalChosen`, kept in the draft by `swapAsset`'s third argument): that one comes back kept, with the original-used words and a retry (`shelf.originalKept`), a smaller file with its kept original as optimized (`shelf.restored`, the original loaded from the draft's bytes, else from the opened file's entry, and a made model's level of detail as the draft kept it: the shelf's swap hands it over, `swapAsset` writes it with the smaller file). A smaller file at the same path that is not smaller is left off.

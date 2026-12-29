@@ -347,9 +347,10 @@ interface WalkMove {
   /** Make the walk-free tour the session's newest bytes, as a landed save
    *  does; throws when another save landed since the move was built, or an
    *  item came to use a file the tour leaves out. `inPlace`: the tour was
-   *  written over the opened file (D33) - such a file is then brought in
-   *  again, since a refusal could no longer read it. */
-  commit(inPlace?: boolean): void;
+   *  written over the opened file - such a file is then brought in again,
+   *  since a refusal could no longer read it. `backedUp` false: the draft
+   *  could not keep one of those, so it is in this tab alone until a save. */
+  commit(inPlace?: boolean): { readonly backedUp: Promise<boolean> };
 }
 
 /** Said for a placement of an id the tour already carries. */
@@ -2168,9 +2169,21 @@ export function createEditorSession(input: {
       }
       return held ? answerFirst : swapRefused;
     }
+    const overtaken = files.get(id) !== wasBlob;
     files.set(id, file.blob);
     store.dispatch(final.action);
-    return { kind: "swapped", backedUp };
+    if (!overtaken) return { kind: "swapped", backedUp };
+    // Other bytes of this file were brought in while the draft kept these (a
+    // moved tour written over the opened file), and the draft took them last.
+    return {
+      kind: "swapped",
+      backedUp: await draft.swapAsset(
+        final.asset,
+        file.blob,
+        file.originalChosen === true,
+        file.detail,
+      ),
+    };
   }
 
   /** The shelf's file `assetId` with its uses as they stand, or why it
@@ -4232,16 +4245,22 @@ export function createEditorSession(input: {
           );
         }
         dispatchThunk(store, saves.land(finished, snap, inPlace));
-        if (late.length === 0) return;
         // The opened file is this tour now: what an item came to use since is
         // brought in again, for the draft and the next save.
-        for (const { asset, blob } of late) {
+        const kept = late.map(({ asset, blob }) => {
           files.set(asset.id, blob);
-          void draft?.saveAsset(asset, blob);
+          return draft?.saveAsset(asset, blob) ?? true;
+        });
+        if (late.length > 0) {
+          store.dispatch(
+            tourDocumentActions.assetsAdded({
+              assets: late.map((f) => f.asset),
+            }),
+          );
         }
-        store.dispatch(
-          tourDocumentActions.assetsAdded({ assets: late.map((f) => f.asset) }),
-        );
+        return {
+          backedUp: Promise.all(kept).then((all) => all.every(Boolean)),
+        };
       },
     };
   }
