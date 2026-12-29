@@ -68,7 +68,7 @@ export const isPath = ({ tags }: Way): boolean =>
  * funicular and a rack railway climb like stairs, and a monorail's beam is no
  * ground.
  */
-function slopeOf(way: Way): number | undefined {
+export function slopeOf(way: Way): number | undefined {
   const { railway, highway, rack = "no" } = way.tags;
   if (isMonorail(way) || railway === "funicular" || rack !== "no") {
     return undefined;

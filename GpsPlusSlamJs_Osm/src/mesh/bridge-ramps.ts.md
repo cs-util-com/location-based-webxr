@@ -26,6 +26,8 @@ Inside `mesh/` only.
 - `wallsOf(ramp, { frame, groundHeightM })` - the upright walls under a settled
   ramp, down into the ground.
 - `buildRampWalls(features, { wallsFor })` - the same as one mesh per way.
+- `slopeOf(way)` - the most a way loses per metre; undefined for a funicular, a
+  rack railway and a monorail.
 - `nodeKey(position)` - the key by which ways share a node.
 
 ## The rule

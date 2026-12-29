@@ -130,6 +130,23 @@ describe("the ends of a bridge's ways", () => {
     expect(levelEnds([c, a])).toHaveLength(1);
   });
 
+  it.each([
+    ["a funicular", { railway: "funicular" }],
+    ["a rack railway", { railway: "rail", rack: "abt" }],
+  ])("leave %s at its own height", (_, tags) => {
+    // WHY: nothing brings such a track down behind the bridge, so a raised end
+    // stood in the air over the track that leads to it.
+    const [road, track] = [across(ROAD, 1.4), across(tags, 0)];
+    const all = [...across(TRAM, 2.8), ...road, ...track];
+    expect(heightAtBank(all, track[1]!, 0)).toBeCloseTo(
+      heightAtBank(track, track[1]!, 0),
+      6,
+    );
+    expect(heightAtBank(all, road[1]!, 1.4)).toBeGreaterThan(
+      heightAtBank(all, track[1]!, 0) + 0.3,
+    );
+  });
+
   it("raise a road alike, whichever cell of the map knows the tram", () => {
     // WHY: a map is built cell by cell. A cell that has only the road behind
     // the bridge must hear of the tram that holds the bridge's end up.

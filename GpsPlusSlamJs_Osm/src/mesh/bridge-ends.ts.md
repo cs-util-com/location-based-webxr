@@ -39,7 +39,9 @@ Two ends are level when all of these hold:
 - **Never lower:** an end only rises, to a height another way needs.
 - **Two tracks are not joined:** each has its own bed, and one high track would
   raise a whole station throat.
-- A monorail is no part of the bridge beside it; the caller leaves it out.
+- A monorail is no part of the bridge beside it, and a funicular or a rack railway
+  has no slope that would bring it down behind a raised end; the caller leaves
+  them out.
 - The result does not depend on the order of the ways.
 
 ## How the numbers were chosen
@@ -83,7 +85,7 @@ levelEnds([
 ## Tests
 
 `bridge-ends.test.ts`, through `withBridgeDecks`: a tram in a carriageway with a
-pavement beside it, another layer, a wide gap, two tracks, two mapped outlines,
+pavement beside it, another layer, a wide gap, two tracks, a funicular, a rack railway, two mapped outlines,
 a cell of the map that has only the road behind the bridge, and two
 ways at an angle in both orders. `bridge-ends.property.test.ts`: the same pairs in
 any order of the ways, and no end that sinks when a way lies beside it.

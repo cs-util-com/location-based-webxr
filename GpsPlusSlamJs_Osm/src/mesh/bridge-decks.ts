@@ -36,6 +36,7 @@ import {
   nearTo,
   nodeKey,
   rampsAt,
+  slopeOf,
   wallsOf,
   waysByNode,
   waysToward,
@@ -464,9 +465,10 @@ function deckLines(
       travelled.filter((way) => isOnLand(way) && !carries(way) && !isPath(way)),
       { frame, groundHeightM },
     ),
+    // NOT A FUNICULAR: nothing would bring it down behind a raised end.
     levelEnds(
       lines
-        .filter(({ way }) => !isMonorail(way))
+        .filter(({ way }) => slopeOf(way) !== undefined)
         .map(({ way, line }) => ({
           way,
           line: line.map((node) => ({ p: node.p, joint: joints.get(node) })),
