@@ -27,6 +27,14 @@ Made-up hands in the made room. Whether it feels right only a phone can say.
 - A phone: the feel, the mesh of a real room and how late it comes, frames a second, warmth.
 - Another figure than the squirrel.
 
+## To be looked for on a phone, in the theater
+
+- **Warmth and frames** with depth, mesh, microphone and the others at once: the log of a take has `framesPerS` (`take led`). `?lead=0` is the same without depth.
+- **Whether the chair is known by the time of the jump:** `surfaceS` and the age of the mesh, in the same entry.
+- **Whether the figure stays in sight in a duck.** In a browser, with a phone tilted by 35 degrees that is pressed down without tilting it further, its head leaves the picture at the top.
+- **Whether the number and the words of the count hide it:** they lie in the middle of the screen, where it is led.
+- Without a mesh it falls off a table later than the hand leaves it: 2 to 14 cm at 1 m a second, by how late the hit test answers (3 to 10 frames, made up).
+
 ## For the theater
 
 - **The theater stores the way of the figure, not of the phone** (`src/theater/led-track.ts`). Played again it does not depend on the mesh of that day. It cannot be led anew with other values then; the head's own nodding comes from the phone.
