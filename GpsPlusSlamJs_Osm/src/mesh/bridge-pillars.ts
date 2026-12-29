@@ -76,6 +76,18 @@ interface Ground extends GroundHeights {
 const widthOf = (way: Way): number =>
   isRoad(way) ? roadWidthM(way.tags) : TRACK_WIDTH_M;
 
+/** A pillar's size across its deck, metres. */
+const acrossOf = (deck: Way): number => Math.max(THICK_M, widthOf(deck) / 2);
+
+/** The box round a piece, `by` metres larger on every side. */
+function grown({ a, b }: Extent, by: number): Extent {
+  const [min, max] = boxOf([a, b]);
+  return {
+    a: { x: min.x - by, y: min.y - by },
+    b: { x: max.x + by, y: max.y + by },
+  };
+}
+
 function distanceTo({ a, b }: Piece, p: EnuPoint): number {
   const [x, y] = [b.x - a.x, b.y - a.y];
   const along = ((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1);
@@ -91,7 +103,7 @@ function wayTaken(
   const reach = widthOf(way) / 2 + THICK_M / 2 + FREE_M;
   const heightAt = heightFor?.(way) ?? groundHeightM;
   return [...piecesOf(way, frame)].map((piece) => [
-    piece,
+    grown(piece, reach),
     (p, deckHeight) =>
       distanceTo(piece, p) < reach &&
       // NOT WHAT RUNS BESIDE IT on the same bridge, nor the deck itself.
@@ -99,7 +111,11 @@ function wayTaken(
   ]);
 }
 
-/** What stands or runs under the decks, by square. */
+/**
+ * What stands or runs under the decks, by square. A deck's squares are those a
+ * pillar's edges can lie in, a street's those it keeps pillars away from: by
+ * their middle lines alone one just across a square's edge would be missed.
+ */
 function takenGround(
   features: Iterable<OsmFeature>,
   decks: readonly Way[],
@@ -108,8 +124,12 @@ function takenGround(
   const { frame } = ground;
   const squares = new Map<string, Taken[]>(
     decks
-      .flatMap((deck) => [...piecesOf(deck, frame)])
-      .flatMap((piece) => [...squaresOf(piece)].map((key) => [key, []])),
+      .flatMap((deck) =>
+        [...piecesOf(deck, frame)].map((piece) =>
+          grown(piece, acrossOf(deck) / 2),
+        ),
+      )
+      .flatMap((extent) => [...squaresOf(extent)].map((key) => [key, []])),
   );
   const takenBy = (feature: OsmFeature): (readonly [Extent, Taken])[] => {
     if (feature.type === "way" && (isRoad(feature) || isRailTrack(feature))) {
@@ -272,6 +292,7 @@ function metresBeside(
   for (const piece of piecesOf(deck, frame)) {
     const { a, b } = piece;
     const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (length === 0) continue;
     const away = distanceTo(piece, p);
     if (away < best) {
       best = away;
@@ -352,7 +373,7 @@ export function buildBridgePillars(
     readonly isBuilt: boolean;
   }[] = [];
   return decks.flatMap((deck): BridgeSurface[] => {
-    const across = Math.max(THICK_M, widthOf(deck) / 2);
+    const across = acrossOf(deck);
     const spots = spotsOn(deck, land);
     const { length, at } = spots;
     const { mapped, mayStand } = ruleFor(deck, spots);
