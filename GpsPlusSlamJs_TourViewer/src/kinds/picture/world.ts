@@ -180,7 +180,11 @@ export function pictureWorld(
       // The ground is where the part is drawn, in its own metres, and
       // level whatever the part's pitch or roll.
       framed.level(object.quaternion);
-      framed.ground(object.position.y / inheritedScaleOf(object));
+      framed.ground(
+        block.groundM === undefined
+          ? object.position.y / inheritedScaleOf(object)
+          : -block.groundM,
+      );
       if (arrived) return;
       arrivalStartS ??= frame.seconds;
       const a = (frame.seconds - arrivalStartS) / FRAMED_ARRIVAL_S;
