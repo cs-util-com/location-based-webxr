@@ -127,12 +127,13 @@ describe('OpenWaterSurface', () => {
   it('leans to the paint evenly on the screen where it is seen flat', () => {
     const { fragmentShader } = compile(new OpenWaterSurface({ near: NEAR }));
     const source = /float leanOnScreen = (.+);/.exec(fragmentShader)![1]!;
-    const lean = (away: number, from: number, to: number): number =>
-      Function(...['waterAway', 'leanFrom', 'uWaterNear'], `return ${source}`)(
-        away,
-        from,
-        { y: to }
-      ) as number;
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- the shader's own line, run as it is
+    const lean = new Function(
+      'waterAway',
+      'leanFrom',
+      'to',
+      `const uWaterNear = { y: to }; return ${source};`
+    ) as (away: number, from: number, to: number) => number;
     expect(lean(320, 320, 1300)).toBe(0);
     expect(lean(1300, 320, 1300)).toBeCloseTo(1, 12);
     // Half of the way on the screen, which goes by the reciprocal of the metres.

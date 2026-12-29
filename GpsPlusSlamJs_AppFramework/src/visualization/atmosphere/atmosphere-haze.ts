@@ -1045,15 +1045,32 @@ export class AtmosphereHaze {
     if (along !== undefined) along.value = this.densityScale;
   }
 
-  /** The fragment's declarations and its haze, with the options compiled in. */
-  private fragment(): { readonly pars: string; readonly haze: string } {
-    const { pars, haze } = this.alongView
+  /** The program key's part for what is compiled in. */
+  private keySuffix(mirrors: boolean): string {
+    return [
+      'atmosphere-haze',
+      ...(this.alongView ? ['along-view'] : []),
+      ...(this.groundLayer === undefined ? [] : ['ground-layer']),
+      ...(mirrors ? ['drawn-sky'] : []),
+    ].join('-');
+  }
+
+  /**
+   * The fragment's declarations and its haze, with the options compiled in, and
+   * the drawn sky for a material that `mirrors` it.
+   */
+  private fragment(mirrors: boolean): {
+    readonly pars: string;
+    readonly haze: string;
+  } {
+    const option = this.alongView
       ? { pars: FRAGMENT_PARS_ALONG_VIEW, haze: FRAGMENT_HAZE_ALONG_VIEW }
       : { pars: FRAGMENT_PARS, haze: FRAGMENT_HAZE };
-    if (this.groundLayer === undefined) return { pars, haze };
+    const pars = mirrors ? `${option.pars}${DRAWN_SKY}` : option.pars;
+    if (this.groundLayer === undefined) return { pars, haze: option.haze };
     return {
       pars: `${pars}${HAZE_GROUND_LAYER_GLSL}`,
-      haze: haze.replace(HAZE_MIX, `${KEEP_UNDER_LAYER}${HAZE_MIX}`),
+      haze: option.haze.replace(HAZE_MIX, `${KEEP_UNDER_LAYER}${HAZE_MIX}`),
     };
   }
 
@@ -1075,8 +1092,7 @@ export class AtmosphereHaze {
     const uniforms = this.uniforms;
     const layer = this.groundLayer;
     const mirrors = material.userData['atmosphereHazeSky'] === true;
-    const { pars, haze: fragmentHaze } = this.fragment();
-    const fragmentPars = mirrors ? `${pars}${DRAWN_SKY}` : pars;
+    const { pars: fragmentPars, haze: fragmentHaze } = this.fragment(mirrors);
     const hazePatch: ShaderPatch = (shader) => {
       // A CHAINING installer that ran after the haze already called the
       // haze's earlier hook; patching again would declare its varyings and
@@ -1114,7 +1130,7 @@ export class AtmosphereHaze {
     const { hook, key } = chainShaderPatch(
       material,
       hazePatch,
-      `atmosphere-haze${this.alongView ? '-along-view' : ''}${layer === undefined ? '' : '-ground-layer'}${mirrors ? '-drawn-sky' : ''}`,
+      this.keySuffix(mirrors),
       { staleKey: patch?.key }
     );
     OWNER.set(material, { haze: this, hook, key });

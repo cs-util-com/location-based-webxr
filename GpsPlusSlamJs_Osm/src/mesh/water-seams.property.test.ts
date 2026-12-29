@@ -34,7 +34,7 @@ function meshOf({ all, angle }: { all: number[][]; angle: number }) {
     return index;
   };
   const indices = all.flatMap((places, row) => {
-    const xs = [0, ...places.toSorted((p, q) => p - q), LENGTH];
+    const xs = [0, ...[...places].sort((p, q) => p - q), LENGTH];
     const [low, high] = [row * 9, row * 9 + 9];
     return xs.slice(1).flatMap((east, i) => {
       const [sw, se] = [corner(xs[i], low), corner(east, low)];
