@@ -66,10 +66,7 @@ const footOf =
   (corner: EnuPoint): number =>
     (corner as Corner).ground - sinkM;
 /** Level ground has no bends; and under a deck a foot would hang out. */
-const sinkUnder = (
-  corners: readonly Corner[],
-  footing: WallFooting = "terrain",
-): number =>
+const sinkUnder = (corners: readonly Corner[], footing: WallFooting): number =>
   footing === "deck" ||
   corners.every(({ ground }) => ground === corners[0]!.ground)
     ? 0
@@ -240,6 +237,7 @@ export function addWallArea(
   builder: MeshBuilder,
   rings: readonly (readonly EnuPoint[])[],
   heightsAt: WallHeightsAt,
+  footing: WallFooting,
 ): number {
   const bent = rings.map((ring) =>
     ring.flatMap((a, i) =>
@@ -248,7 +246,7 @@ export function addWallArea(
   );
   const cap = triangulate(bent);
   if (cap.indices.length === 0) return cap.forcedEars;
-  const footAt = footOf(sinkUnder(bent.flat()));
+  const footAt = footOf(sinkUnder(bent.flat(), footing));
   bent.forEach((ring, r) => {
     addWalls(builder, ring, footAt, topOf, r === 0);
   });

@@ -18,7 +18,7 @@ Inside `mesh/` only.
 - `wallArea(feature, frame)` - the polygons of a wall that the map gives by its
   outline, or undefined for everything else. `barrier-volumes.ts` draws these
   and `buildings.ts` leaves them out: one answer for both.
-- `addWallArea(builder, rings, heightsAt) -> forcedEars` - one such polygon,
+- `addWallArea(builder, rings, heightsAt, footing) -> forcedEars` - one such polygon,
   closed above.
 - `WallFooting` - "terrain" or "deck", for a wall that a bridge carries.
 - `WallHeights`, `WallHeightsAt` - the ground and the top at a point, metres. Its
@@ -90,7 +90,7 @@ addBand(
 
 `sloped-walls.test.ts`, through `buildBarriers` and `buildBuildings`: a long
 segment on a slope and over a bend, a wall by its outline (its top, closed above,
-drawn once), no more triangles on even ground, no faces inside, ground known on one side only, what
+drawn once), its foot on a bridge, no more triangles on even ground, no faces inside, ground known on one side only, what
 is and is not a wall by its outline, and a gate in one, also at a corner and where
 the outline starts. `sloped-walls.property.test.ts`: no corner without a number,
 whatever is known of the ground.

@@ -239,6 +239,19 @@ describe("a wall mapped by its outline", () => {
     expect(triangles([wall, gate])).toBeGreaterThan(triangles([wall]) + 10);
   });
 
+  it("keeps its foot on the bridge that carries it", () => {
+    // WHY: sunk into the ground as on a hillside, it hung out under the deck.
+    const wall = way({ ...CITY_WALL, bridge: "yes" }, STRIP);
+    const onDeck = {
+      frame,
+      heightFor: () => (p: LatLng) => HILL(frame.toEnu(p)),
+    };
+    const lowest = (options: Parameters<typeof buildBarriers>[1]) =>
+      overGround(buildBarriers([wall], options)[0]!.mesh, HILL)[0];
+    expect(lowest(onDeck)).toBeCloseTo(0, 3);
+    expect(lowest(onGround(HILL))).toBeCloseTo(-0.3, 3);
+  });
+
   it("tells where it stands when the map has it as a building", () => {
     // WHY: the buildings leave it out, and with it went the marker of the place.
     const [asBuilding, plain] = [

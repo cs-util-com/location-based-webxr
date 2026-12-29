@@ -218,6 +218,7 @@ function filledWall(
   lines: readonly (readonly LatLng[])[],
   { frame }: BuildBarriersOptions,
   groundAt: (point: EnuPoint) => number,
+  footing: WallFooting,
 ): Pick<BarrierVolume, "mesh" | "place"> | undefined {
   const areas = wallArea(feature, frame);
   if (areas === undefined) return undefined;
@@ -234,10 +235,12 @@ function filledWall(
   const builder = new MeshBuilder();
   let forcedEars = 0;
   for (const rings of areas) {
-    forcedEars += addWallArea(builder, rings, (p, ground = groundAt(p)) => ({
-      ground,
-      top: ground + heightM,
-    }));
+    forcedEars += addWallArea(
+      builder,
+      rings,
+      (p, ground = groundAt(p)) => ({ ground, top: ground + heightM }),
+      footing,
+    );
   }
   const mesh = builder.build(forcedEars);
   if (!isBuilding || mesh.triangleCount === 0) return { mesh };
@@ -281,11 +284,13 @@ function volumeOf(
   const retains =
     carried === undefined && isUntaggedRetainingWall(feature.tags);
   const groundOf = (p: EnuPoint) => groundAt(frame.toLatLng(p));
+  const footing = carried === undefined ? "terrain" : "deck";
   const drawn: Pick<BarrierVolume, "mesh" | "place"> = filledWall(
     feature,
     lines,
     options,
     groundOf,
+    footing,
   ) ?? {
     mesh: wallAlong(
       lines,
@@ -293,7 +298,7 @@ function volumeOf(
       dimensions,
       groundOf,
       retains ? mouthsOf() : undefined,
-      carried === undefined ? "terrain" : "deck",
+      footing,
     ),
   };
 
