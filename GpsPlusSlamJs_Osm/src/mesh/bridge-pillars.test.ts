@@ -130,6 +130,45 @@ describe("the pillars of a bridge", () => {
     }
   });
 
+  it("step aside wherever the place lies (property)", () => {
+    // WHY: what is in the way is looked up by squares of 60 m. A street or a
+    // house just across the edge of one was not asked, and a pillar stood on it.
+    const shift = uniformIn(-60, 60);
+    fc.assert(
+      fc.property(shift, shift, (dx, dy) => {
+        const moved = (tags: Record<string, string>, points: Points) =>
+          way(
+            tags,
+            points.map(([x, y]) => [x + dx, y + dy] as const),
+          );
+        const deck = moved({ ...MOTORWAY, bridge: "yes", layer: "1" }, [
+          [-150, 0],
+          [150, 0],
+        ]);
+        const street = moved({ highway: "residential" }, [
+          [15, -80],
+          [15, 80],
+        ]);
+        // UNDER ONE EDGE of the deck only.
+        const house = moved({ building: "yes" }, [
+          [-20, 1],
+          [-10, 1],
+          [-10, 20],
+          [-20, 20],
+          [-20, 1],
+        ]);
+        const pillars = pillarsOf([deck, street, house], (p) =>
+          Math.abs(frame.toEnu(p).x - dx) < 149 ? 10 : 20,
+        );
+        expect(pillars).toHaveLength(10);
+        for (const { x } of pillars) {
+          expect(Math.abs(x - dx - 15)).toBeGreaterThan(3);
+          expect(Math.abs(x - dx + 15)).toBeGreaterThan(5);
+        }
+      }),
+    );
+  });
+
   it("are left out where a street or a house takes all the room", () => {
     const along = way({ highway: "primary" }, [
       [-148, 0],
@@ -328,6 +367,23 @@ describe("the pillars of a bridge", () => {
           `cut at ${cut}`,
         ).toEqual([40]);
       }
+    });
+
+    it("stand on a pier where the deck has two nodes on one spot", () => {
+      // WHY: the piece between them is 0 m long, and dividing by it lost the
+      // pier.
+      const pier: OsmFeature = {
+        type: "node",
+        id: ++id,
+        tags: { "bridge:support": "pier" },
+        position: frame.toLatLng({ x: 7, y: 0 }),
+      };
+      const deck = way(
+        { ...MOTORWAY, bridge: "yes", layer: "1" },
+        [-150, 7, 7, 150].map((x) => [x, 0] as const),
+      );
+      const found = inWater([deck, river(-90, 90), pier], -90, 90);
+      expect(found.map(({ x }) => Math.round(x))).toEqual([7]);
     });
 
     it("stand on the mapped piers, and then nowhere else in that water", () => {
