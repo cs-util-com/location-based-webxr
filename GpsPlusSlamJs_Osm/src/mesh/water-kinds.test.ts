@@ -48,10 +48,11 @@ describe("waterRankOf", () => {
   // Why this test matters: a canal is as wide as a river and has no surf.
   it("keeps a canal calm at its walls, whatever its width", () => {
     const river = kindOf({ natural: "water", water: "river" });
-    for (const tags of [
+    const canals: OsmTags[] = [
       { natural: "water", water: "canal" },
       { waterway: "canal" },
-    ]) {
+    ];
+    for (const tags of canals) {
       const canal = kindOf(tags);
       expect(canal.surf).toBeLessThan(river.surf / 3);
       expect(canal.flows).toBe(false);

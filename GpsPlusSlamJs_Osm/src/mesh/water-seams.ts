@@ -60,23 +60,22 @@ export function closeSeams(
     const uz = positions[b * 3 + 2]! - az;
     const length = Math.sqrt(ux * ux + uz * uz);
     if (length < 2 * ON_EDGE_M) return NONE;
+    let found: { corner: number; along: number }[] | undefined;
+    const look = (corner: number): void => {
+      const x = positions[corner * 3]! - ax;
+      const z = positions[corner * 3 + 2]! - az;
+      if (Math.abs(x * uz - z * ux) >= ON_EDGE_M * length) return;
+      const along = (x * ux + z * uz) / length;
+      if (along < ON_EDGE_M || along > length - ON_EDGE_M) return;
+      (found ??= []).push({ corner, along });
+    };
     const lastRow = squareOf(Math.max(az, az + uz) + ON_EDGE_M);
     const lastCol = squareOf(Math.max(ax, ax + ux) + ON_EDGE_M);
     const firstRow = squareOf(Math.min(az, az + uz) - ON_EDGE_M);
     const firstCol = squareOf(Math.min(ax, ax + ux) - ON_EDGE_M);
-    let found: { corner: number; along: number }[] | undefined;
     for (let r = firstRow; r <= lastRow; r += 1) {
       for (let c = firstCol; c <= lastCol; c += 1) {
-        const all = corners.get(keyOf(c, r));
-        if (all === undefined) continue;
-        for (const corner of all) {
-          const x = positions[corner * 3]! - ax;
-          const z = positions[corner * 3 + 2]! - az;
-          if (Math.abs(x * uz - z * ux) >= ON_EDGE_M * length) continue;
-          const along = (x * ux + z * uz) / length;
-          if (along < ON_EDGE_M || along > length - ON_EDGE_M) continue;
-          (found ??= []).push({ corner, along });
-        }
+        corners.get(keyOf(c, r))?.forEach(look);
       }
     }
     return (

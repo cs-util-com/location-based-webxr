@@ -59,31 +59,50 @@ export function refineWater(
     }
     return known;
   };
+  /** A wake is narrow: a long edge can cross one with both ends outside. */
+  const isWakeBetween = (a: number, b: number): boolean =>
+    isWake(
+      (positions[a * 3]! + positions[b * 3]!) / 2,
+      -(positions[a * 3 + 2]! + positions[b * 3 + 2]!) / 2,
+    );
+  /** Whether an edge is too long for where it lies. */
+  const isTooLong = (a: number, b: number, length: number): boolean => {
+    const isNear = Math.min(shoreM[a]!, shoreM[b]!) < NEAR_BANK_M;
+    return (
+      length > (isNear ? BANK_EDGE_M : OPEN_EDGE_M) ||
+      (length > WAKE_EDGE_M && (inWake(a) || inWake(b) || isWakeBetween(a, b)))
+    );
+  };
   let middles = new Map<number, number>();
   /** The corner in the middle of an edge that is cut; -1 for one that is not. */
   const middleOf = (a: number, b: number): number => {
-    const [ax, ay] = [positions[a * 3]!, -positions[a * 3 + 2]!];
-    const [bx, by] = [positions[b * 3]!, -positions[b * 3 + 2]!];
-    const length = Math.sqrt((ax - bx) ** 2 + (ay - by) ** 2);
-    const [from, to] = [shoreM[a]!, shoreM[b]!];
-    const x = (ax + bx) / 2;
-    const y = (ay + by) / 2;
-    let isCut =
-      length > (Math.min(from, to) < NEAR_BANK_M ? BANK_EDGE_M : OPEN_EDGE_M) ||
-      (length > WAKE_EDGE_M && (inWake(a) || inWake(b) || isWake(x, y)));
+    const dx = positions[a * 3]! - positions[b * 3]!;
+    const dz = positions[a * 3 + 2]! - positions[b * 3 + 2]!;
+    const length = Math.sqrt(dx * dx + dz * dz);
+    const isCut = isTooLong(a, b, length);
+    // FROM BANK TO BANK, across a canal: all of it would seem to be bank.
     const isAcross =
-      !isCut && length > LEAST_ACROSS_M && Math.max(from, to) < AT_BANK_M;
+      length > LEAST_ACROSS_M && Math.max(shoreM[a]!, shoreM[b]!) < AT_BANK_M;
     if (!isCut && !isAcross) return -1;
     // ONLY NOW THE LOOK-UP: nearly every edge is left whole.
     const key = a < b ? a * 2 ** 26 + b : b * 2 ** 26 + a;
-    const known = middles.get(key);
-    if (known !== undefined) return known;
+    let middle = middles.get(key);
+    if (middle === undefined) {
+      middle = middleIn(a, b, isCut);
+      middles.set(key, middle);
+    }
+    return middle;
+  };
+  /** A new corner between two; -1 where it tells no more than they do. */
+  const middleIn = (a: number, b: number, isCut: boolean): number => {
+    const x = (positions[a * 3]! + positions[b * 3]!) / 2;
+    const y = -(positions[a * 3 + 2]! + positions[b * 3 + 2]!) / 2;
     const shore = shoreAt(x, y);
-    // FROM BANK TO BANK, across a canal: all of it would seem to be bank.
-    if (isAcross) isCut = shore - (from + to) / 2 > AT_BANK_M / 4;
-    const middle = isCut ? corners.middle(a, b) : -1;
-    if (isCut) shoreM[middle] = shore;
-    middles.set(key, middle);
+    if (!isCut && shore - (shoreM[a]! + shoreM[b]!) / 2 <= AT_BANK_M / 4) {
+      return -1;
+    }
+    const middle = corners.middle(a, b);
+    shoreM[middle] = shore;
     return middle;
   };
   const done: number[] = [];

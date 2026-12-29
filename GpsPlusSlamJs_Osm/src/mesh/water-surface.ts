@@ -656,6 +656,18 @@ function stepsEast(
     .sort((p, q) => p.x - q.x);
 }
 
+/** Notes a bank where the water ends or begins on the way east over a line. */
+function noteBank(
+  banks: WaterBanks,
+  line: Edge,
+  [low, high]: readonly [number, number],
+  [west, east]: readonly [number, number],
+): void {
+  if (west > 0 && east > 0) return;
+  const at = (y: number): EnuPoint => ({ x: xOn(line, y), y });
+  banks.add(at(low), at(high), east === 0);
+}
+
 /**
  * The water in a square some edge runs through: cut into bands between which
  * nothing begins, ends or crosses, each walked from west to east.
@@ -738,10 +750,7 @@ function addCutSquare(
       step(body, isSea);
       const next = rankIn(now);
       if (next === rank) continue;
-      if (rank === 0 || next === 0) {
-        const at = (y: number): EnuPoint => ({ x: xOn(line, y), y });
-        surface.banks.add(at(low), at(high), next === 0);
-      }
+      noteBank(surface.banks, line, [low, high], [rank, next]);
       upTo(line, next, isEast);
     }
     if (!isEast) upTo(diagonal, rank, true);
