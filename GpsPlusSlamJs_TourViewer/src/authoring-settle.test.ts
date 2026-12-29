@@ -97,7 +97,8 @@ import {
   isDocumentEdit,
   tourDocumentActions,
 } from "./tour-document.js";
-import { mintPin, objectPoseNue } from "./content-placement.js";
+import { objectPoseNue } from "./content-placement.js";
+import { mintPin } from "./test-support/mint-pin.js";
 import {
   deletedKey,
   CODES_KEY,

@@ -7,7 +7,7 @@ What an item added in AR starts as. It asks the desktop editor's own makers (`ed
 ## Public API
 
 - `arLongText(stations)`: a new long text (`UnplacedItem`) with the editor's starting title and body.
-- `arFileItem(stations, source)`: an item made from a file of the tour, `{ item, liftM }`. `liftM` is how far its pose stands over the ground: a picture's and a video's pose is their middle, a sound's and a model's their foot. It is worked out from the picture's own size, for a video from its poster's (`VIDEO_DEFAULT_ASPECT` without one) plus the bar under the screen.
+- `arFileItem(stations, source)`: an item made from a file of the tour, `{ item, liftM }`. `liftM` is how far its pose stands over the ground: a picture's and a video's pose is their middle, a sound's and a model's their foot. It is worked out from the picture's own size, for a video from its poster's (`VIDEO_DEFAULT_ASPECT` without one) plus what the screen has under it (`SCREEN_FOOT`, `kinds/video/video-look.ts`).
 
 ## Invariants & assumptions
 

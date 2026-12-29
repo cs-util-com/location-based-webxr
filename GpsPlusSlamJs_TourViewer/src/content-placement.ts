@@ -57,7 +57,6 @@ import type {
   TourBlock,
   TourObject,
   TourPicture,
-  TourPin,
   TourStation,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { TOUR_PICTURE_VIEWPOINT_VIEWS } from "gps-plus-slam-app-framework/ar/tour-kinds";
@@ -129,34 +128,6 @@ export function standingGeo(
   } catch {
     return null;
   }
-}
-
-/**
- * A pin (a short text in the `pin` view, `label` its caption and
- * `description`, when not empty, its description) from the reticle's
- * GPS-world NUE position (`standingGeo`; null with none).
- */
-export function mintPin(input: {
-  id: string;
-  label: string;
-  description?: string;
-  worldNuePosition: { x: number; y: number; z: number };
-  zero: LatLong | null;
-  nowIso: string;
-}): TourPin | null {
-  const geo = standingGeo(input.worldNuePosition, input.zero);
-  if (geo === null) return null;
-  return {
-    id: input.id,
-    kind: "shortText",
-    view: "pin",
-    geo,
-    createdAtIso: input.nowIso,
-    caption: input.label,
-    ...(input.description === undefined || input.description === ""
-      ? {}
-      : { description: input.description }),
-  };
 }
 
 /**

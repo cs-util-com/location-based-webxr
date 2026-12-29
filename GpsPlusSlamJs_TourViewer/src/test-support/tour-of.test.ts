@@ -12,7 +12,7 @@ import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { mintPin } from "../content-placement.js";
+import { mintPin } from "./mint-pin.js";
 import { inOwnStation, tourOf } from "./tour-of.js";
 
 createSlamAppStore({ storageBackend: new NullStorageBackend() });

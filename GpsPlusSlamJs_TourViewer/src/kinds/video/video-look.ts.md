@@ -31,6 +31,8 @@ approved station-blocks video prototype's measures:
 
 ## Public API
 
+- `SCREEN_FOOT`: how far the screen's bar and frame reach under the picture,
+  per metre of its width.
 - `VIDEO_DEFAULT_ASPECT` (1.25, until the clip's own is known),
   `CUTOUT_MAX_TURN`.
 - `VideoWorldView` - `"screen" | "cutout" | "porthole" | "window" | "standHere"`.

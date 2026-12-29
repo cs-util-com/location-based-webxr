@@ -20,13 +20,7 @@ the creator's live preview and the visitor's session share.
 - `standingGeo(worldNuePosition, zero): QrGeoPose | null` - the pose of an
   item standing at a spot of the GPS world without a turn; null without a
   zero or where it cannot be minted. What an item of any kind placed at the
-  ring starts from, a pin (`mintPin`) among them.
-- `mintPin({ id, label, description?, worldNuePosition, zero, nowIso }): TourPin | null` -
-  a short text in its `pin` view, `label` its caption and `description`
-  its description (left out when absent or empty: the reader refuses a
-  blank optional text), from the reticle's GPS-world NUE position
-  (identity rotation). Null without a zero. The caller checks both texts'
-  caps (`pin-text.ts`).
+  ring starts from.
 - `mintPhoto({ id, cameraPose, alignmentMatrix, zero, imageWidth,
 imageHeight, nowIso }): TourPicture | null` - the camera's RAW odometry pose
   composed through `alignment · WEBXR_TO_NUE · pose` (`qrWorldPoseFromOdom`)
@@ -145,13 +139,7 @@ under - what a tap in AR is cast against to name the object
 ## Examples
 
 ```ts
-const pin = mintPin({
-  id: newObjectId(),
-  label,
-  worldNuePosition,
-  zero,
-  nowIso,
-});
+const geo = standingGeo(worldNuePosition, zero);
 const preview = await renderTourObjects(objects, {
   scene,
   zero,

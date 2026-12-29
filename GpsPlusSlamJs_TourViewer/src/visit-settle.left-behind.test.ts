@@ -182,7 +182,7 @@ import {
 
 import { createVisitAlignmentTracker } from "./visit-alignment-picks.js";
 import { createWalkedDistanceTracker } from "./walked-distance-tracker.js";
-import { mintPin } from "./content-placement.js";
+import { mintPin } from "./test-support/mint-pin.js";
 import { odomNueFromWebXr } from "./visit-anchoring.js";
 import {
   planVisitSettle,
