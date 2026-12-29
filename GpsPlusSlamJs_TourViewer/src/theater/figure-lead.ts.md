@@ -17,7 +17,7 @@ Leads the small figure of a take like a puppet, frame by frame, while its lines 
 
 - **It waits for nothing.** With nothing known the figure stands on the floor of the stage. What is known later lets it fall or step, as the walk does: it never is elsewhere in the next frame.
 - The surface is looked for from the height of the phone. A hand that ducks the figure is below the seat, and from there the chair would not be seen.
-- All is in the coordinates of the stage, so a phone that finds its place anew, and says how, changes nothing here.
+- All is in the coordinates of the stage, so a phone that finds its place anew, and says how, moves nothing here: only what the room gives is missing until it is seen anew.
 - The start values are those of `lead-settings.ts`.
 
 ## Example
