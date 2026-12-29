@@ -21,6 +21,10 @@ import {
   lensSpread,
   PROJ_TOL,
 } from "gps-plus-slam-app-framework/ar/walk-lens";
+import {
+  PHOTO_POSITIONS_ENTRY,
+  PHOTO_POSITIONS_LIMITS,
+} from "gps-plus-slam-app-framework/ar/photo-positions-file";
 import type { Matrix4 } from "gps-plus-slam-app-framework/core";
 import type { DepthSample } from "gps-plus-slam-app-framework/state";
 import {
@@ -93,6 +97,8 @@ interface SplatFingerprint {
 }
 
 export interface SplatInputs {
+  /** Where the recording lies in the zip: empty, or with its slash. */
+  readonly folder: string;
   readonly captures: readonly WalkCapture[];
   /** The lens, for photos of `census.frameWidth` x `census.frameHeight`. */
   readonly intrinsics: PinholeIntrinsics;
@@ -307,6 +313,7 @@ async function readEntries(
   }
 
   return {
+    folder,
     captures,
     intrinsics: lens.intrinsics,
     projectionMatrix: reference,
@@ -448,6 +455,27 @@ export function readRecordingPhotos(
       for (const name of entries) out.push(await dir.read(name));
       return out;
     },
+    RECORDING_DIRECTORY_LIMITS,
+  );
+}
+
+/**
+ * The text of the photo positions stored in the recording that lies in
+ * `folder`, or null without any. It is untrusted. Rejects when the entry is
+ * larger than such a file may be, before it is all in memory, or cannot be
+ * read.
+ */
+export function readRecordingPositions(
+  recording: Blob,
+  folder: string,
+): Promise<string | null> {
+  const name = `${folder}${PHOTO_POSITIONS_ENTRY}`;
+  return withZipBlobDirectory(
+    recording,
+    async (dir) =>
+      dir.names.includes(name)
+        ? (await dir.read(name, PHOTO_POSITIONS_LIMITS.maxChars)).text()
+        : null,
     RECORDING_DIRECTORY_LIMITS,
   );
 }

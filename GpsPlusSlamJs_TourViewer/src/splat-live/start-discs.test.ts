@@ -96,6 +96,49 @@ describe("startDiscs", () => {
     expect(more.n).toBeLessThan(one.n * 1.5);
   });
 
+  // Why this test matters: where one depth map has a hole, that photo lays no
+  // disc. If its neighbours let the place count as seen, no later photo lays
+  // one either, and the hole stays in the start splats.
+  it("fills a hole in one photo's depth from the next photo", () => {
+    const [first] = photos(1);
+    if (first === undefined) throw new Error("no photo");
+    const [sample] = first.depth;
+    if (sample === undefined) throw new Error("no sample");
+    const at = (p: (typeof sample.points)[number]) =>
+      Math.hypot(p.screenX - 0.5, p.screenY - 0.5);
+    const hole = [...sample.points].sort((a, b) => at(a) - at(b)).slice(0, 9);
+    const holed: DiscPhoto = {
+      ...first,
+      depth: [
+        { ...sample, points: sample.points.filter((p) => !hole.includes(p)) },
+      ],
+    };
+    // Again from the same place, so that both photos see the same surface.
+    const again: DiscPhoto = {
+      ...first,
+      depth: [{ ...sample, timestamp: sample.timestamp + 500 }],
+    };
+    /** The discs of the whole map that have none of `made` beside them. */
+    const bare = (made: Float32Array): number => {
+      const there = discsOf(made);
+      return rows.filter((r) => {
+        const beside = 2 * (Math.exp(r[3] ?? 0) / 0.75);
+        return !there.some(
+          (q) =>
+            Math.hypot(...[0, 1, 2].map((k) => (r[k] ?? 0) - (q[k] ?? 0))) <
+            beside,
+        );
+      }).length;
+    };
+    const alone = bare(startDiscs([holed]).data);
+    expect(alone).toBeGreaterThan(50);
+    // The few left lie at the hole's edge, where the first photo's discs stand
+    // a little off.
+    expect(bare(startDiscs([holed, again]).data)).toBeLessThan(alone / 3);
+    // And no place gets a second one where the first map had its readings.
+    expect(startDiscs([first, again]).n).toBe(rows.length);
+  });
+
   // Why this test matters: a recording without usable depth has to get
   // today's start, so it must be told, not guessed at.
   it("makes none without depth, or from readings that are no grid", () => {

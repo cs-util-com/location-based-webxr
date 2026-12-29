@@ -9,13 +9,16 @@ of three's fog chunks.
 
 ## Public API
 
-- `AtmosphereHaze`: `new AtmosphereHaze({ visibilityKm, observerAltitudeKm?, densityScale?, alongView? })`
+- `AtmosphereHaze`: `new AtmosphereHaze({ visibilityKm, observerAltitudeKm?, densityScale?, alongView?, groundLayer? })`
   - `alongView` (off by default): compile in the mean air density along the
     line of sight, and the light scattered along it, in place of the density
     and the sky's colour at the camera's height (see "The mean density along
     the view" and "The light along the view" below). Without it the shader text,
     the uniforms and the program key are exactly those of a haze without
     the option (a snapshot pins them).
+  - `groundLayer` (none by default): a low haze over the ground beyond an edge
+    (`haze-ground-layer.ts`), under a program key of its own; it multiplies what
+    the haze keeps of the surface.
   - `setAlongView(on)`: with the option, switches it per frame through the
     uniform `atmHazeAlongView` (1 at first), so one program serves both;
     throws `Error` on a haze built without it.

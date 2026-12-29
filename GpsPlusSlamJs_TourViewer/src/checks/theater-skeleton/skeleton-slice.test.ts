@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { madeSkeleton } from "../../test-support/made-skeleton";
-import type { PointName, Spot } from "../../theater/skeleton";
+import { stickOf, type Spot, type SpotName } from "../../theater/skeleton";
 import {
   pageActions,
   pageReducer,
@@ -16,6 +16,7 @@ import {
 const {
   figureShown,
   guessTaken,
+  heldSet,
   limbSet,
   pointDragged,
   pointLeft,
@@ -35,7 +36,7 @@ const shown = after(
     ...{ figure: { key: "k", name: "K", aspect: 0.8 }, guess, kept: null },
   }),
 );
-const dragged = (name: PointName, ...ways: Spot[]): Action[] => [
+const dragged = (name: SpotName, ...ways: Spot[]): Action[] => [
   ...ways.map((to) => pointDragged({ name, to })),
   pointLeft(),
 ];
@@ -63,6 +64,24 @@ describe("a step back", () => {
     const two = after(one, undone());
     expect(two.skeleton!.limbs.armR.swings).toBe(true);
     expect(two.skeleton!.points.handR).toEqual([-0.3, 0.5]);
+  });
+
+  it("goes over what a hand holds: the choice, and the drag of an end", () => {
+    const thing = stickOf([0.16, 0.8], [0.16, 0.2]);
+    const all = after(
+      shown,
+      heldSet({ side: "L", thing }),
+      ...dragged("tipL", [0.2, 0.15], [0.25, 0.1]),
+    );
+    expect(all.skeleton!.held!.L).toEqual({ ...thing, tip: [0.25, 0.1] });
+    // What carries something does not swing.
+    expect(all.skeleton!.limbs.armL.swings).toBe(false);
+    const one = after(all, undone());
+    expect(one.skeleton!.held!.L).toEqual(thing);
+    expect(after(one, undone()).skeleton).toEqual(guess);
+    const empty = after(all, heldSet({ side: "L", thing: null }));
+    expect(empty.skeleton!.held).toEqual({});
+    expect(after(all, guessTaken()).skeleton).toEqual(guess);
   });
 
   it("is forgotten by what is done instead", () => {

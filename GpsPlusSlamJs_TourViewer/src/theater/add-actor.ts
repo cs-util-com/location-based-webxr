@@ -5,7 +5,7 @@
  */
 
 import {
-  cleanName,
+  cleanActorName,
   fullOf,
   MOST_ACTORS,
   theaterDocumentActions,
@@ -83,7 +83,7 @@ export async function addActor(
   }: AddOptions,
   { name, ...source }: { readonly name: string } & FigureSource,
 ): Promise<AddedActor> {
-  const clean = cleanName(name);
+  const clean = cleanActorName(name);
   if (clean === null) throw new Error("A name needs at least one letter.");
   const here = scene();
   const { file, look, sure } = await make(source);

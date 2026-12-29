@@ -12,6 +12,7 @@ import {
   calculatePiece,
   type PieceCalculationDeps,
   type PieceCalculationHooks,
+  type PieceResult,
 } from "gps-plus-slam-app-framework/ar/photo-poses-piece";
 
 import { correctedJob } from "./corrected-job.js";
@@ -31,9 +32,16 @@ interface LinedUp {
   /** What the training worker gets beside the job; absent when the recorded
    *  positions stay. */
   readonly corrected?: TrainMessage["corrected"];
+  /** What was calculated, to be kept: there exactly when `corrected` is. */
+  readonly result?: CalculatedPiece;
   /** For the run's log. */
   readonly said: LineUpSaid;
 }
+/** The photos are numbered by their place in the job. */
+export type CalculatedPiece = Pick<
+  Extract<PieceResult, { readonly used: true }>,
+  "photos" | "lens" | "photoSize"
+>;
 type LineUpSaid = Omit<LinedUpNote, "kind" | "seconds">;
 
 /** Never rejects. A stop ends the pose worker at once. */
@@ -55,6 +63,7 @@ export function createLineUp(deps: PieceCalculationDeps): LineUp {
       }
       return {
         corrected: { job: made.job, bend: made.bend },
+        result,
         said: {
           used: true,
           why: null,

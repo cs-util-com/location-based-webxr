@@ -18,7 +18,8 @@ Example: `store.dispatch(liveActions.roundEnded(result))`.
 - A round scored worse on the held-out photos is not kept. Nor is one
   without a score after one that has it: that is what a failing graphics card gives.
   Without any score the newer one is, unless even its score at the photos trained on
-  is no number. The next round goes on from where training is,
+  is no number. The worker already fails such a round (`live-trainer.ts`), so the
+  first round needs no rule here. The next round goes on from where training is,
   not from the kept splat.
 - A failure keeps the kept round, which can still be saved.
 - Splats, worker and picture are outside the store (`live-run.ts`).
@@ -27,4 +28,4 @@ Example: `store.dispatch(liveActions.roundEnded(result))`.
 
 ## Tests
 
-`live-slice.test.ts`.
+`live-slice.test.ts`, `live-slice.property.test.ts` (the kept score never falls).

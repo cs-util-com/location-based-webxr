@@ -8,7 +8,7 @@
 
 import {
   castInUse,
-  cleanName,
+  cleanActorName,
   NEW_SCENE,
   type Coming,
   type NewTake,
@@ -147,7 +147,7 @@ function comingAs(
   const painted = namedIn(NEW_SCENE.actors, name);
   return {
     actorId: newId(),
-    name: painted?.name ?? cleanName(name) ?? name,
+    name: painted?.name ?? cleanActorName(name) ?? name,
     libraryId: painted?.libraryId ?? NO_FIGURE,
   };
 }

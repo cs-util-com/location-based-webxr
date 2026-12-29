@@ -52,7 +52,7 @@ and the desktop editor (`editor/editor-draft.ts`).
 - **A failure only offers too often.** A mark that did not land leaves an
   unmarked record; one that cannot be read stays for the draft's own read to
   report.
-- **At most 200 saves are named** (`ar/tour-manifest`). A record whose save has
+- **At most 2000 saves are named** (`ar/tour-manifest`). A record whose save has
   left the list is offered again where the file changed it since.
 
 ## Example

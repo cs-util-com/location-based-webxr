@@ -64,6 +64,7 @@ import {
 import {
   FOREST_DETAIL_M,
   FOREST_NEAR_M,
+  repackBeforeRender,
   WOODS_GOVERNOR,
   type ForestCrownSet,
 } from "osm-h3/three";
@@ -137,6 +138,9 @@ import {
   type FirstDrawCompile,
 } from "./first-draw-compile.js";
 import type { WorldDrawer } from "./world-trial.js";
+import type { CitySurroundings } from "./city-surroundings.js";
+import type { NightBase } from "./night-base.js";
+import type { NightStreets } from "./night-streets.js";
 import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
 import { GROUND_COLOUR } from "./surface-colours.js";
@@ -378,6 +382,12 @@ export interface BuildingViewOptions {
    * (`AtmosphereRigOptions.hazeAlongView`). Absent: as before.
    */
   readonly hazeAlongView?: boolean | undefined;
+  /** The haze and the town around the city (`city-surroundings.ts`), if any. */
+  readonly surroundings?: CitySurroundings | undefined;
+  /** The streets' light at night (`night-streets.ts`), if any. */
+  readonly nightStreets?: NightStreets | undefined;
+  /** The base light at night (`night-base.ts`), if any. */
+  readonly nightBase?: NightBase | undefined;
   /** How water is drawn (`waterLookAtBoot`); absent means as paint. */
   readonly waterLook?: WaterLook;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
@@ -428,6 +438,9 @@ export interface CameraView {
   readonly target: ScenePoint;
   readonly distanceM: number;
 }
+
+/** A draw of no city, for whatever follows the drawn one. */
+const NO_CITY: PlacedCity = { parts: [] };
 
 export class BuildingView {
   private readonly renderer: THREE.WebGLRenderer;
@@ -783,6 +796,12 @@ export class BuildingView {
   private readonly skyDraw: FirstDrawCompile;
   /** The world around the city; see {@link setWorld}. */
   private world: WorldDrawer | undefined;
+  /** The haze and the town around the city, on a link that tries them. */
+  private readonly surroundings: CitySurroundings | undefined;
+  /** The streets' light at night, on a link that tries it. */
+  private readonly nightStreets: NightStreets | undefined;
+  /** The base light at night, on a link that tries it. */
+  private readonly nightBase: NightBase | undefined;
 
   constructor(options: BuildingViewOptions) {
     this.container = options.container;
@@ -929,7 +948,13 @@ export class BuildingView {
       cloudShadow:
         options.cloudShadow && CLOUD_SHADOW_LOOKS[options.cloudShadow],
       hazeAlongView: options.hazeAlongView,
+      hazeGroundLayer: options.surroundings?.near,
     });
+    this.surroundings = options.surroundings;
+    this.nightStreets = options.nightStreets;
+    if (this.nightStreets) this.content.add(this.nightStreets.lights);
+    this.nightBase = options.nightBase;
+    this.nightBase?.addTo(this.scene);
     // WHICH SKY RUNS, published where tests and people can read it. The
     // fallback is silent by design, so without this an e2e run on a device
     // (or a lost context) that fell back would measure the wrong sky and
@@ -1016,6 +1041,7 @@ export class BuildingView {
     // patch. Putting isoclines on it would also be answering two questions with
     // one surface.
     installLitGroundPatches(this.groundMaterial, this.groundUniforms);
+    options.surroundings?.paintGround(this.groundMaterial);
     // The link's paint knobs, read and clamped in `url-state.ts`, so the
     // range check here cannot throw for them.
     configureGroundPaint(this.groundUniforms, options.groundPaint ?? {});
@@ -1054,6 +1080,10 @@ export class BuildingView {
     );
     this.camera.position.set(140, 110, 140);
     this.camera.lookAt(0, 10, 0);
+    // Trees and lamps are sorted before each render of this scene, whoever
+    // asks for it (the globe draws it too): a later sort would show only in a
+    // next frame, and a view at rest draws none.
+    repackBeforeRender(this.scene);
     this.ao = createAmbientOcclusion({
       renderer: this.renderer,
       scene: this.scene,
@@ -1922,7 +1952,13 @@ export class BuildingView {
 
   /** Before every render: the haze and the sky light on buildings. */
   private prepareFrame(): void {
+    this.surroundings?.follow({
+      heightM: this.camera.position.y,
+      neutral: this.landUse.neutral(),
+    });
     this.world?.prepareCity();
+    this.nightBase?.setHeight(this.camera.position.y);
+    this.nightBase?.applyTo(this.scene);
     this.atmosphere.prepareFrame(this.camera);
     applyBuildingSkyLight(
       this.group,
@@ -1985,6 +2021,8 @@ export class BuildingView {
     // With a city tier on, the shadow controller re-places the light along
     // this direction before the next render (its own centre and distance).
     this.cityShadows.sunChanged([direction.x, direction.y, direction.z]);
+    this.nightStreets?.setSunHeight(direction.y);
+    this.nightBase?.setSun(this.sunAngles.elevationRad);
     // A monotonic counter, like `data-frames`: a timelapse test holds the
     // map renders to the sun steps, never to the frames.
     this.sunSteps += 1;
@@ -2057,6 +2095,8 @@ export class BuildingView {
     this.suspended = true;
     this.world?.release();
     this.atmosphere.setCloudShadows(false);
+    this.nightBase?.setEnabled(false);
+    this.nightStreets?.setEnabled(false);
     // The maps' GPU memory goes back while AR owns the GPU.
     this.cityShadows.suspend();
     this.cancelFrame();
@@ -2091,6 +2131,8 @@ export class BuildingView {
     if (!this.suspended) return;
     this.suspended = false;
     this.atmosphere.setCloudShadows(true);
+    this.nightBase?.setEnabled(true);
+    this.nightStreets?.setEnabled(true);
     this.cityShadows.resume();
     this.container.style.visibility = "";
     this.requestFrame();
@@ -2599,6 +2641,11 @@ export class BuildingView {
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
     const stats = this.cityLook.draw(city, layers, context);
+    // The lamps stand along the roads, so they go with that layer.
+    this.nightStreets?.setCity(
+      layers?.roads === false ? NO_CITY : city,
+      this.group,
+    );
     if (city.parts.length > 0) this.firstDraw.arrived("city");
     if (stats.volumes > 0 && this.loadMarks.firstBuildingAtMs === undefined) {
       this.loadCostDue.building = true;
@@ -2689,7 +2736,10 @@ export class BuildingView {
     // A DRAW OF NO CITY, not `cityLook.clear()`: the city comes back after the
     // last layer was switched off or the place changed, and the draw keeps
     // what it needs to come back without linking its shader programs again.
-    this.cityLook.draw({ parts: [] }, undefined, undefined);
+    this.cityLook.draw(NO_CITY, undefined, undefined);
+    // What was drawn for that city beside it.
+    this.nightStreets?.setCity(NO_CITY, this.group);
+    this.surroundings?.clear();
     // That is the city alone, and the underground lines are added
     // straight to the scene — so a failed refresh left them on screen,
     // describing a scored working set that no longer exists. Cleared HERE
@@ -3492,6 +3542,10 @@ export class BuildingView {
     // as well as freeing, because a disposed texture left assigned is a
     // use-after-free three does not report: it silently stops drawing the
     // materials that sample it.
+    this.nightBase?.dispose();
+    this.nightStreets?.dispose();
+    // The globe's land read its map too; `world.release()` above ended that.
+    this.surroundings?.dispose();
     this.atmosphere.dispose();
     this.perfStats?.dispose();
     this.perfStats = undefined;

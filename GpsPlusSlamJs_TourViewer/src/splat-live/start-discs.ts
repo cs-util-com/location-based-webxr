@@ -295,7 +295,8 @@ function surfaceAt(
 }
 
 /** How a depth map sees a point: `through` it to something farther, `ends` at
- *  it, or neither. Null where it has no reading. */
+ *  it, or neither. Null where it has no reading near it. `own` says that the
+ *  nearest node has one itself: only there could the map's photo lay a disc. */
 function readingAt(
   v: DepthView,
   X: Vector3,
@@ -303,6 +304,7 @@ function readingAt(
   readonly z: number;
   readonly through: boolean;
   readonly ends: boolean;
+  readonly own: boolean;
 } | null {
   const at = seenBy(v.camera, X);
   if (at === null) return null;
@@ -317,7 +319,10 @@ function readingAt(
   if (!(hi > 0)) return null;
   const { z } = at;
   const through = z < lo * (1 - SAME_DEPTH);
-  return { z, through, ends: !through && z <= hi * (1 + SAME_DEPTH) };
+  return {
+    ...{ z, through, ends: !through && z <= hi * (1 + SAME_DEPTH) },
+    own: (v.z[i] ?? NaN) > 0,
+  };
 }
 
 /** True when more of the views look through the point than end at it. */
@@ -383,7 +388,7 @@ export function startDiscs(
   const explained = (X: Vector3, z: number): boolean => {
     const by = (v: DepthView | undefined): boolean => {
       const r = v === undefined ? null : readingAt(v, X);
-      return r !== null && r.z <= NEARER * z && r.ends;
+      return r !== null && r.own && r.z <= NEARER * z && r.ends;
     };
     if (by(used[last])) return true;
     const found = used.findIndex(by);

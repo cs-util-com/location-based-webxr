@@ -22,7 +22,10 @@ import {
 } from "./splat-inputs.js";
 
 /** Corrected poses and the lens they belong to. */
-type Corrected = Extract<PhotoPosesOutcome, { readonly used: true }>;
+type Corrected = Pick<
+  Extract<PhotoPosesOutcome, { readonly used: true }>,
+  "photos" | "lens"
+>;
 
 export type CorrectedJob =
   | {

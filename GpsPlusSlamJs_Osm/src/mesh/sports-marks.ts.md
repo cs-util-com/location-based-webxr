@@ -10,7 +10,8 @@ grounds, in each ground's own direction and size.
 - `addSportsMarks(out, features, { frame, groundHeightM?, box, line }) -> number`:
   adds them to a `NearDetailBuilder`, answers how many grounds it drew.
 - `fitRect(ring) -> FittedRect | undefined`: the rectangle along one of the ring's
-  edges that the ring fills best.
+  edges that the ring fills best. Edges that fit equally well (within a millionth)
+  give the first one, so the direction does not hang on where the scene's origin is.
 
 ## Invariants & assumptions
 

@@ -10,7 +10,8 @@ The live page's switches, from its address, and their line in the log.
   on unless given as exactly `0`; `fullColour` is on for exactly `colour=full`.
   Never throws.
 - `exactPositions(search) -> boolean` - whether the photos' positions are
-  corrected first: true unless `positions` is exactly `recorded`. Never throws.
+  corrected first: true unless `positions` is exactly `recorded`, which also leaves
+  stored ones alone. Never throws.
 - `switchesText(switches, exact)` - the log's line.
 
 Example: `liveSwitches("?discs=0").discs === false`.

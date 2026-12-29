@@ -31,7 +31,8 @@ without the globe never makes it.
     what the city's side is lit up by itself.
   - `litNeutral(into)`: the neutral as level ground shows it in the light of
     now, linear; the page's first picture has that land.
-  - `near`: the neutral in linear light; `sea`: the painted water; `gain`: that ratio, per channel.
+  - `near`: the neutral in linear light; `sea`: the painted water; `gain`: that ratio, per channel;
+    `lift`: what is over it, on the city's side, for a later patch with a colour of its own.
 - `createCutPlacer(groundBase, frame) -> CutPlacer`: `show(cut | undefined)`
   places a satellite picture by its box in degrees; `moveTo(frame)` places the
   held one again when the city's metres count from a new origin.
@@ -91,6 +92,10 @@ const base = createGroundBase({ lit, ramp, ground, scene, neutral });
 base.follow(camera.position.distanceTo(controls.target));
 base.follow(undefined); // the city's own ground again
 ```
+
+For a later patch on the lit ground, the define `GROUND_BASE` says that this one
+is there, and `groundBaseWater` is the water that its last `groundBaseHere`
+found, 0 to 1 (`city-surroundings.ts` reads both).
 
 ## Tests
 

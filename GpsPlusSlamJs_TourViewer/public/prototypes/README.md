@@ -592,6 +592,13 @@ wired into its logic: every interaction is faked.
   to compare, or by the time they have. The app took the second, with one
   sharper version instead of two and more training steps as the only means. The
   test result their texts quote is about another means and says nothing about it.
+- `splat-long-run/` - the list of three ways to show one long splat run on a
+  phone, with Pause, Continue and Good enough: `splat-long-run-a-quiet/` (one
+  round control), `splat-long-run-b-sheet/` (a sheet with a time line) and
+  `splat-long-run-c-picture/` (a wandering light and a closing frame).
+  `?at=lining|started|half|paused|finished|returned|failed` and
+  `?scene=evening` set where they begin. `splat-long-run-shared/` holds the
+  made-up garden, the run and the menu; three.js 0.185.1 comes from unpkg.
 
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.

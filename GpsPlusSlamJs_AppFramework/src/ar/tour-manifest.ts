@@ -295,13 +295,15 @@ export interface TourManifest extends TourDetails {
    * The ids of the saves that led to this file, oldest first: each save
    * writes the list of the file it started from and one new id. A creator's
    * draft asks it whether the file came after a save of its own. At most
-   * 200, the newest; absent for none.
+   * 2000, the newest; absent for none.
    */
   saves?: readonly string[];
 }
 
-/** How many of its saves a tour names: the newest. */
-const TOUR_MAX_SAVES = 200;
+/** How many of its saves a tour names: the newest. The desktop editor saves by
+ *  itself after a change, so a long session makes hundreds; 2000 ids are some
+ *  20 kB of the file. */
+const TOUR_MAX_SAVES = 2000;
 
 /** What a reader left out without failing the tour: a tour detail
  *  (`tour-details.ts`), a station's description or card image

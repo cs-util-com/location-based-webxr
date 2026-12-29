@@ -30,6 +30,7 @@ import {
   AtmosphereHaze,
   type HazeGround,
   type HazeSource,
+  type AtmosphereHazeOptions,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 
 /** The fog's planes (m): far enough that the stock fog never starts. */
@@ -70,17 +71,22 @@ export interface GlobeHaze {
  * ground sky's first read, each frame, and `setWeight(weight, scale)` every frame.
  * `alongView` compiles in the mean air density along the line of sight in
  * place of the density at the camera's height (`AtmosphereHazeOptions`);
- * off by default.
+ * off by default; `groundLayer` a low haze over the ground beyond an edge.
  * RangeError as `AtmosphereHaze` for a visibility out of its range.
  */
 export function createGlobeHaze(
   scene: THREE.Scene,
-  { visibilityKm, alongView }: { visibilityKm: number; alongView?: boolean },
+  {
+    visibilityKm,
+    alongView,
+    groundLayer,
+  }: Pick<AtmosphereHazeOptions, "visibilityKm" | "alongView" | "groundLayer">,
 ): GlobeHaze {
   const haze = new AtmosphereHaze({
     visibilityKm,
     densityScale: 0,
     alongView: alongView === true,
+    groundLayer,
   });
   const fog = new THREE.Fog(
     0x000000,

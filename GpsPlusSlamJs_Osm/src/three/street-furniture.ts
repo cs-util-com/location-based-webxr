@@ -15,8 +15,11 @@
  * frame before measuring; the world position would cut the wrong street.
  *
  * WHY `frustumCulled` IS OFF. `count` changes under three, so its bounding
- * sphere is never right; and `onBeforeRender`, where the repack runs, is
- * only called for an object that was not culled.
+ * sphere is never right.
+ *
+ * WHEN IT REPACKS. Before the render (`before-render.ts`): three has uploaded
+ * the buffers when it calls the mesh's own `onBeforeRender`, so a repack that
+ * is left to that hook shows a frame late.
  *
  * @see street-furniture.ts.md
  */
@@ -184,7 +187,7 @@ export function streetFurnitureObjects(
       packedAt: undefined,
     });
     mesh.onBeforeRender = (_renderer, _scene, camera) => {
-      repackFurniture(mesh, eyeInFrame(mesh, camera));
+      repackFurnitureForCamera(mesh, camera);
     };
     objects.push(mesh);
   }
@@ -245,4 +248,14 @@ export function repackFurniture(
   mesh.count = keep.length;
   mesh.instanceMatrix.needsUpdate = true;
   return true;
+}
+
+/** `repackFurniture` for the camera, taken in the mesh's own frame. */
+export function repackFurnitureForCamera(
+  mesh: THREE.InstancedMesh,
+  camera: THREE.Camera,
+): boolean {
+  return (
+    packStates.has(mesh) && repackFurniture(mesh, eyeInFrame(mesh, camera))
+  );
 }

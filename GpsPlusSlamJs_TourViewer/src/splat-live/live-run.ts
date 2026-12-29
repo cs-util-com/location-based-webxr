@@ -7,14 +7,13 @@
  * @see live-run.ts.md
  */
 
-import type { LineUp } from "../splat-trainer/line-up.js";
 import { jobForCard } from "../splat-trainer/gpu-trainer.js";
+import type { PlacePiece } from "../splat-trainer/piece-positions.js";
 import type {
   ReadProgress,
   SplatInputs,
   SplatInputsRead,
 } from "../splat-trainer/recording-reader.js";
-import type { WindowJob } from "../splat-trainer/splat-inputs.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
 import type { TrainerSettings } from "../splat-trainer/trainer-defaults.js";
 import type {
@@ -64,9 +63,9 @@ export interface LiveRunDeps {
     readonly onMoving: (moving: boolean) => void;
     readonly onGap: (ms: number) => void;
   }) => LiveView;
-  /** Corrects the photos' positions first; absent, the recorded ones are
-   *  trained on. */
-  readonly lineUp?: () => Promise<LineUp>;
+  /** Gives the photos' corrected positions; absent, the recorded ones are
+   *  trained on, whatever is stored. */
+  readonly place?: PlacePiece;
   readonly log: {
     begin(): void;
     line(text: string, keep?: boolean): void;
@@ -121,6 +120,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     readonly inputs: SplatInputs;
     readonly stretch: PlannedWindow;
     readonly positions: "recorded" | "corrected";
+    /** The positions as a file for the package. */
+    readonly file: string | null;
   } | null = null;
 
   /** The picture goes back to the kept round, which is what can be saved. */
@@ -241,41 +242,29 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   }
 
   /** The job on corrected positions where that was asked for and works. */
-  async function linedUp(
-    job: WindowJob,
-    photos: readonly Blob[],
-    inputs: SplatInputs,
-  ) {
-    const plain = { job, photos, positions: "recorded" as const };
-    if (deps.lineUp === undefined) return plain;
-    const from = now();
-    const onFraction = (done: number): void =>
-      void store.dispatch(A.stageReached({ stage: "lining-up", done }));
-    onFraction(0);
-    try {
-      const { corrected, said } = await (
-        await deps.lineUp()
-      )(
-        { job, photos, projection: inputs.projectionMatrix },
-        { signal: stop.signal, onFraction },
-      );
-      log.line(
-        `positions ${said.used ? "corrected" : `not corrected: ${said.why ?? "no reason"}`}, ${seconds(now() - from)}`,
-      );
-      if (corrected === undefined) return plain;
-      const byName = new Map(job.photos.map((p, i) => [p.name, photos[i]]));
-      return {
-        job: corrected.job,
-        photos: corrected.job.photos.map(
-          (p) => byName.get(p.name) ?? new Blob(),
-        ),
-        bend: corrected.bend,
-        positions: "corrected" as const,
-      };
-    } catch (err) {
-      log.line(`positions not corrected: ${errorText(err)}`);
-      return plain;
-    }
+  async function placed(ask: Parameters<PlacePiece>[0]) {
+    const plain = {
+      message: { job: ask.job, photos: ask.photos },
+      positions: "recorded" as const,
+      file: null,
+    };
+    if (deps.place === undefined) return plain;
+    const made = await deps.place(ask, {
+      signal: stop.signal,
+      onFraction: (done) =>
+        void store.dispatch(A.stageReached({ stage: "lining-up", done })),
+      say: (line) => log.line(line),
+    });
+    if (made.kind === "recorded") return plain;
+    const { job, bend, file } = made;
+    const byName = new Map(
+      ask.job.photos.map((p, i) => [p.name, ask.photos[i]]),
+    );
+    const photos = job.photos.map((p) => byName.get(p.name) ?? new Blob());
+    return {
+      message: { job, bend, photos },
+      ...{ positions: "corrected" as const, file },
+    };
   }
 
   async function open(file: Blob): Promise<void> {
@@ -339,11 +328,16 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         job.photos.map((p) => p.entry),
       );
       log.line(`photos read in ${seconds(now() - photosFrom)}`);
-      const ready = await linedUp(job, photos, inputs);
+      const {
+        message,
+        positions,
+        file: positionsFile,
+      } = await placed({
+        ...{ recording: file, inputs, planned: stretch, job, photos },
+      });
       // A run that failed meanwhile must not start a new worker.
       if (stop.signal.aborted || store.getState().phase === "failed") return;
-      source = { inputs, stretch, positions: ready.positions };
-      const { positions: _, ...message } = ready;
+      source = { inputs, stretch, positions, file: positionsFile };
       theWorker().postMessage({ type: "open", setup, ...message });
     } catch (err) {
       fail(`The recording could not be opened (${errorText(err)}).`);
@@ -375,14 +369,14 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     pack() {
       const round = store.getState().kept;
       if (kept === null || round === null || source === null) return null;
-      const { inputs, stretch, positions } = source;
+      const { inputs, stretch, positions, file } = source;
       return livePackage(
         {
           ...{ census: inputs.census, line: deps.line(inputs.captures) },
           ...{ stretch, kept: round, positions, settings },
         },
         kept,
-        log.text(),
+        ...([log.text(), file] as const),
       );
     },
     pictureLost: () => fail("The device took the picture's memory back.", true),

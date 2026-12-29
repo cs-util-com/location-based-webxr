@@ -12,7 +12,7 @@ compared with it; Prettier and ESLint leave them alone.
 ## What is here
 
 - `trainer.js` (120 KB) and `shaders.js` (100 KB; a person's name taken out of one
-  comment).
+  comment, and one change, below).
 - `init.js`, `ply.js`, `context.js`: unchanged but for an import path.
 - `geometry.js`: three functions of the original.
 - Not here: the session, the search for camera positions, the photo loader. The page
@@ -34,15 +34,27 @@ compared with it; Prettier and ESLint leave them alone.
 - **Photos come packed** (`images[].packed`) and go to the card one by one.
 - **`dispose()`** frees what `setup()` made; the graphics programs stay and `setup()`
   can be called again.
+- **`readGaussians()`** copies the splats there are, not the whole buffer, which has
+  room for up to four times as many: at 250,000 splats of room and 60,000 there,
+  3.8 MB instead of 16 MB for each renewal of the picture.
 - For these, the graphics programs that depend on the colour degree
   (`_buildColourPipelines`) and the bind groups (`_bindGroups`) are methods of their
   own. The options `ssimWeight` and `ssaa` are refused: their bind groups were left out.
 
 - Five doc comments that belong to no declaration are plain comments here.
 
+## Change in shaders.js, marked CHANGED
+
+- **Tiles beyond the entry budget** (`SCAN_SRC`): the first tile that does not fit
+  drops itself and all after it; each of them starts and ends where the last tile that
+  fits ends. In the original a dropped tile moved the starts of its own group of 64
+  only. The last tile of a group could then get a range that reached to the next
+  group's start: with old entries in it, not a power of two long, and possibly
+  ending beyond the buffer.
+
 ## Public API
 
-`trainer.d.ts` types what the page uses. `halved(packed, width, height)` makes a small photo.
+`trainer.d.ts` types what the page uses, `shaders.d.ts` what the tests use. `halved(packed, width, height)` makes a small photo.
 
 ## Invariants & assumptions
 
@@ -52,6 +64,7 @@ compared with it; Prettier and ESLint leave them alone.
 
 ## Tests
 
-`live-photos.test.ts` (`halved`), `live-trainer.test.ts` (the options handed over). The
+`tile-scan.property.test.ts` (runs the scan program's own text as JavaScript),
+`read-gaussians.test.ts`, `live-photos.test.ts` (`halved`), `live-trainer.test.ts` (the options handed over). The
 trainer itself runs only on a graphics card: checked in the browser with a processor in
 its place, two rounds with the raise between them.

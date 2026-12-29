@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <title>A long splat run: the picture tells it</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../splat-long-run-shared/base.css" />
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.min.js" } }
+    </script>
+    <style>
+      #frame {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        stroke-linecap: butt;
+      }
+      #frame path {
+        transition: stroke 400ms;
+      }
+      #frame .under {
+        stroke: rgb(16 18 26 / 62%);
+        stroke-width: 12;
+      }
+      #frame .way {
+        stroke: rgb(255 255 255 / 38%);
+        stroke-width: 3;
+      }
+      #frame .gone {
+        stroke: #ffab2e;
+        stroke-width: 7;
+      }
+      body.rests #frame .gone {
+        stroke: #fff;
+      }
+      /* The photos slide over each other until they are one. */
+      #ghosts {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+        transition: opacity 800ms;
+      }
+      #ghosts canvas {
+        opacity: 0.34;
+      }
+      #mark {
+        position: fixed;
+        left: 50%;
+        top: 42%;
+        display: grid;
+        place-items: center;
+        width: 92px;
+        height: 92px;
+        margin: -46px;
+        border-radius: 50%;
+        background: rgb(16 18 26 / 72%);
+        color: #fff;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #mark svg {
+        width: 44px;
+        height: 44px;
+      }
+      #mark.shown {
+        animation: mark 900ms ease-out;
+      }
+      @keyframes mark {
+        0% {
+          opacity: 0;
+          scale: 0.7;
+        }
+        25% {
+          opacity: 1;
+          scale: 1;
+        }
+        100% {
+          opacity: 0;
+          scale: 1.25;
+        }
+      }
+      #foot {
+        position: fixed;
+        left: 50%;
+        bottom: calc(30px + var(--low));
+        translate: -50% 0;
+        display: grid;
+        justify-items: center;
+        gap: 10px;
+        width: min(420px, calc(100% - 56px));
+        text-align: center;
+        pointer-events: none;
+      }
+      #line {
+        display: block;
+      }
+      #say {
+        padding: 10px 18px;
+        border-radius: 20px;
+        background: var(--panel);
+        text-wrap: balance;
+      }
+      #foot button {
+        pointer-events: auto;
+      }
+      #tap {
+        padding: 0 20px;
+        border-radius: 22px;
+        background: var(--panel);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      #main {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 58px;
+        padding: 0 30px 0 24px;
+        border-radius: 29px;
+        background: var(--accent);
+        color: #000;
+        font-size: 18px;
+        font-weight: 700;
+        box-shadow: 0 4px 18px rgb(0 0 0 / 35%);
+      }
+      #main:disabled {
+        opacity: 0.75;
+      }
+      #enough {
+        padding: 0 20px;
+        border-radius: 22px;
+        background: var(--panel);
+        font-weight: 700;
+      }
+      #enough span {
+        color: var(--ink-dim);
+        font-weight: 500;
+      }
+      @media (height <= 500px) {
+        #foot {
+          bottom: calc(22px + var(--low));
+          width: calc(100% - 60px);
+          display: flex;
+          justify-content: center;
+          align-items: center;
+        }
+        #enough,
+        #tap,
+        #main {
+          flex: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="view" aria-hidden="true"><div id="ghosts"><canvas class="ghost"></canvas><canvas class="ghost"></canvas><canvas class="ghost"></canvas></div></div>
+    <svg id="frame" aria-hidden="true">
+      <path class="under" /><path class="way" /><path class="gone" pathLength="100" stroke-dasharray="0 100" />
+    </svg>
+    <div id="mark" aria-hidden="true"></div>
+    <main id="foot">
+      <p id="say" role="status"><strong id="head"></strong><span id="line" class="dim"></span></p>
+      <button id="tap" type="button"></button>
+      <button id="main" type="button"></button>
+      <button id="enough" type="button">Good enough <span>(ends it here)</span></button>
+    </main>
+    <script type="module">
+      import { doneOf, firstLookOf, icon, leftOf, LINING, mainOf, wordsOf } from "../splat-long-run-shared/run.js";
+      import { setHtml, setText, start } from "../splat-long-run-shared/start.js";
+
+      const el = Object.fromEntries([...document.querySelectorAll("[id]")].map((e) => [e.id, e]));
+      const ghosts = [...document.querySelectorAll(".ghost")];
+      const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+      // The frame begins at the bottom in the middle and goes round clockwise.
+      function layFrame() {
+        const [w, h, i, r] = [innerWidth, innerHeight, 9, 26];
+        const d = `M${w / 2} ${h - i}H${i + r}Q${i} ${h - i} ${i} ${h - i - r}V${i + r}Q${i} ${i} ${i + r} ${i}H${w - i - r}Q${w - i} ${i} ${w - i} ${i + r}V${h - i - r}Q${w - i} ${h - i} ${w - i - r} ${h - i}Z`;
+        for (const path of el.frame.children) path.setAttribute("d", d);
+      }
+      layFrame();
+      addEventListener("resize", layFrame);
+
+      let act = null;
+      let enough = null;
+      function flash(name) {
+        setHtml(el.mark, icon(name));
+        el.mark.classList.remove("shown");
+        void el.mark.offsetWidth;
+        el.mark.classList.add("shown");
+      }
+      function toggle(s, run) {
+        if (s.phase === "sharpening") {
+          run.pause();
+          flash("pause");
+        } else if (s.phase === "paused") {
+          run.goOn();
+          flash("play");
+        }
+      }
+      el.tap.addEventListener("click", () => act?.());
+      el.main.addEventListener("click", () => act?.());
+      el.enough.addEventListener("click", () => enough?.());
+
+      start({
+        onTap: toggle,
+        glow: (s) => (s.phase === "sharpening" && !s.turning ? (calm.matches ? 0.5 : 1) : 0),
+        draw(s, run) {
+          let [head, line] = wordsOf(s);
+          const works = s.phase === "sharpening";
+          const main = works ? null : mainOf(s, run);
+          if (works && !s.turning && s.since > 9)
+            [head, line] = ["Light: just got sharper", "Frame closed: finished"];
+          if (s.phase === "paused") line = "Nothing is lost. Look round, or tap the picture to go on.";
+          setText(el.head, head);
+          setText(el.line, line);
+          el.tap.hidden = !works && s.phase !== "lining";
+          el.tap.disabled = !works;
+          setText(el.tap, works ? `${leftOf(s)}. Tap to pause` : firstLookOf(s));
+          el.main.hidden = main === null;
+          if (main) {
+            setHtml(el.main, `${icon(main.icon)}<span>${main.label}</span>`);
+            el.main.disabled = main.busy === true;
+          }
+          act = works || s.phase === "paused" ? () => toggle(s, run) : main?.act;
+          enough = run.enough;
+          el.enough.hidden = s.phase !== "paused" && s.phase !== "returned";
+          document.body.classList.toggle("rests", s.phase === "paused" || s.phase === "returned");
+          const part = s.phase === "over" && s.end !== "failed" ? 1 : doneOf(s);
+          el.frame.lastElementChild.setAttribute("stroke-dasharray", `${(part * 100).toFixed(2)} 100`);
+          const off = s.phase === "lining" ? Math.max(0, 1 - s.t / (LINING - 2)) : 0;
+          el.ghosts.style.opacity = s.phase === "lining" ? "1" : "0";
+          ghosts.forEach((g, i) => {
+            const a = i * 2.1 + 0.4;
+            const wave = off * (1 + 0.12 * Math.sin(s.t * 1.3 + i));
+            g.style.transform = `translate(${Math.cos(a) * 46 * wave}px, ${Math.sin(a) * 34 * wave}px) rotate(${(i - 1) * 5 * wave}deg)`;
+          });
+        },
+      });
+    </script>
+  </body>
+</html>

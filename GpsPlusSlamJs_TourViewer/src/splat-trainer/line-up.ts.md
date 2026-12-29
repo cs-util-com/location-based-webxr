@@ -14,9 +14,11 @@ the recorded positions and a reason for the log.
     makes the job, holds the cap on the pixels and the time limit, and measures
     how far it is.
 - `LineUp` - `({ job, photos, projection }, { signal, onFraction }) ->
-Promise<{ corrected?, said }>`. **Never rejects.**
+Promise<{ corrected?, result?, said }>`. **Never rejects.**
   - `corrected`: `{ job, bend }` for the training worker (`TrainMessage.corrected`);
     absent when the recorded positions stay.
+  - `result`: the calculated positions, the lens and the photo size, there exactly
+    when `corrected` is; `piece-positions.ts` keeps them.
   - `said`: whether and why not, the photos, the worker's report and the lens, for the
     log (`LinedUpNote` without the time).
   - `onFraction` hears how far it is, 0 to 1, never less than before.

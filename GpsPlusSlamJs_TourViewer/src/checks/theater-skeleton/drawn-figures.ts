@@ -1,7 +1,7 @@
 /**
  * Figures drawn from plain shapes, each hard in its own way for a skeleton:
  * arms far from the body, a hand on the body with a weapon across it, a robe
- * without legs, and a robot.
+ * without legs, a robot, and a tall hat with a long beard beside a staff.
  *
  * Sidecar: `drawn-figures.ts.md`.
  */
@@ -231,6 +231,74 @@ export const DRAWN_FIGURES: readonly DrawnFigure[] = [
         oval(SKIN, [200 + side * 78, 488], 19),
       ]),
       ...HEAD,
+    ],
+  },
+  {
+    // `test-support/set-skeletons.ts` has a skeleton that fits it.
+    id: "mage",
+    name: "Mage with a staff",
+    shapes: [
+      ...[106, 268].map((x) => oval(INK, [x, 774], 34, 12)),
+      area("#3f5f9a", [
+        ...([
+          [110, 172],
+          [258, 172],
+          [276, 400],
+        ] as const),
+        ...([
+          [336, 768],
+          [12, 768],
+          [92, 400],
+        ] as const),
+      ]),
+      limb("#4d70b3", 42, [
+        [104, 192],
+        [59, 311],
+        [48, 404],
+      ]),
+      oval(SKIN, [46, 426], 18),
+      limb("#8a5a33", 12, [
+        [377, 120],
+        [377, 782],
+      ]),
+      oval("#59c7d8", [377, 104], 14, 16),
+      limb("#4d70b3", 40, [
+        [264, 192],
+        [299, 284],
+        [354, 300],
+      ]),
+      oval(SKIN, [375, 301], 17),
+      oval(SKIN, [185, 126], 44, 40),
+      // The beard hangs far over the neck.
+      area("#e8e8ee", [
+        ...([
+          [142, 128],
+          [162, 146],
+          [208, 146],
+          [228, 128],
+        ] as const),
+        ...([
+          [222, 200],
+          [185, 292],
+          [148, 200],
+        ] as const),
+      ]),
+      ...[-16, 16].map((dx) => oval(INK, [185 + dx, 118], 4, 5, 0)),
+      limb(
+        INK,
+        4,
+        [
+          [174, 158],
+          [196, 158],
+        ],
+        0,
+      ),
+      area("#2f4675", [
+        [185, 14],
+        [230, 96],
+        [140, 96],
+      ]),
+      oval("#2f4675", [185, 96], 78, 13),
     ],
   },
 ];

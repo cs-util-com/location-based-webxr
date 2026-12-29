@@ -11,6 +11,7 @@ import {
   type LimbName,
   type PointName,
   type Spot,
+  type SpotName,
 } from "../../theater/skeleton";
 import type { Place } from "./canvas-view";
 
@@ -22,18 +23,18 @@ const REACH = {
 } as const;
 
 export type SkeletonHit =
-  | { readonly is: "point"; readonly name: PointName }
+  | { readonly is: "point"; readonly name: SpotName }
   | { readonly is: "limb"; readonly name: LimbName };
 
 /** The nearest point, or else the first limb in reach. `points` is where they
  *  are on the canvas; it is empty until there is a figure. */
 export function skeletonHit(
-  points: ReadonlyMap<PointName, Place>,
+  points: ReadonlyMap<SpotName, Place>,
   at: Place,
   isTouch: boolean,
 ): SkeletonHit | null {
   const kind = isTouch ? "touch" : "mouse";
-  let nearest: PointName | null = null;
+  let nearest: SpotName | null = null;
   let nearestPx = Infinity;
   for (const [name, { x, y }] of points) {
     const px = Math.hypot(x - at.x, y - at.y);

@@ -1181,8 +1181,10 @@ describe('the saves that led to a file (TourManifest.saves)', () => {
     ).toEqual(['a', 'b']);
   });
 
-  it('keeps the newest 200, read and written', () => {
-    const saves = Array.from({ length: 201 }, (_, i) => `s${String(i)}`);
+  // Why: a file must stay small, yet hold every save of a long day in the
+  // editor, which saves by itself: a save that left the list is offered again.
+  it('keeps the newest 2000, read and written', () => {
+    const saves = Array.from({ length: 2001 }, (_, i) => `s${String(i)}`);
     const manifest = parseTourManifest(tour({ saves }));
     expect(manifest.saves).toEqual(saves.slice(1));
     const written = JSON.parse(

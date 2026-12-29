@@ -75,6 +75,8 @@ export interface CityRequest {
   readonly detail?: CityDetail;
   /** The asked softening of mapped colours; absent keeps the scheme's. */
   readonly tagSoftening?: number | undefined;
+  /** Whether to build what is lit at night; absent builds none of it. */
+  readonly nightStreets?: boolean | undefined;
   /** The builds the page draws; absent when it draws none. */
   readonly drawn?: DrawnCityKeys | undefined;
 }
@@ -193,6 +195,7 @@ const choicesOf = (request: CityRequest, window: Bounds): DemoCityChoices => ({
   water: request.water === true,
   ...(request.detail === undefined ? {} : { detail: request.detail }),
   tagSoftening: request.tagSoftening,
+  nightStreets: request.nightStreets,
 });
 
 /** Every feature once, as the first list that has it says. */
@@ -251,6 +254,11 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   const features = new Map<string, Features>();
   /** The border squares that last failed, for the same reason. */
   let failedSquares: string | undefined;
+  /**
+   * The details built from the user's cell alone (`overAllCells`). ALL of
+   * them: a reply the page discards leaves an older one drawn.
+   */
+  const earlyKeys = new Set<string>();
   /** The water and the details that last failed, likewise. */
   const failedWhole = new Map<"water" | "near", string>();
 
@@ -332,6 +340,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       inventedRoofs,
       markings,
       request.tagSoftening,
+      request.nightStreets === true,
       request.detail?.cityGround,
     ];
     const ownKey = (cell: string): string =>
@@ -517,6 +526,15 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     return { window: window ?? clip, reached: within(window ?? clip) };
   };
 
+  /** The ground of the user's cell, and that cell. */
+  const ownGround = ({ request, area }: Plan) => {
+    const own = cellUnder(request.position);
+    return {
+      window: fetchedWindow([own], area.clip) ?? area.clip,
+      reached: [own],
+    };
+  };
+
   /** The land-use paint when the page has another one, or what went wrong. */
   const groundOf = (
     planned: Plan,
@@ -561,8 +579,12 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   /**
    * What is built from all cells at once and drawn on the painted ground, when
    * the page has another one, or what went wrong. ONCE AT THE START AND ONCE AT
-   * THE END of a load, like the squares: it is one mesh over all cells. With
-   * `waits` at the end alone.
+   * THE END of a load, like the squares: it is one mesh over all cells.
+   *
+   * With `waits` the one at the start is of the USER'S CELL ALONE, and comes
+   * once that cell is on screen. What lies in the cells around it can take
+   * minutes to download, one after the other. Other heights build it again, an
+   * arrival does not, and it never takes the place of one over all cells.
    */
   const overAllCells = <T>(
     planned: Plan,
@@ -570,7 +592,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     ask: {
       readonly step: "water" | "near";
       readonly isWanted: boolean;
-      /** Not before every cell is there. */
+      /** Not with the first cell, and over all cells only when all are there. */
       readonly waits: boolean;
       readonly drawn: string | undefined;
       /** What it hangs on beside the map and the heights. */
@@ -589,13 +611,20 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
         ? undefined
         : { answer: { key: NOT_WANTED, ...placement } };
     }
-    if (ask.waits && (owed > 0 || sources.complete?.() === false)) {
+    const hasNone = drawn === undefined || drawn === NOT_WANTED;
+    const isEarly = ask.waits && (owed > 0 || sources.complete?.() === false);
+    if (isEarly) {
+      const own = cellUnder(request.position);
+      // ITS DATA TOO: a refused download can leave the old part without any.
+      const isShown =
+        planned.order.includes(own) && request.drawn?.parts[own] !== undefined;
+      if (!isShown || !(hasNone || earlyKeys.has(drawn))) return undefined;
+    } else if (owed > 0 && !hasNone) {
       return undefined;
     }
-    if (owed > 0 && drawn !== undefined && drawn !== NOT_WANTED) {
-      return undefined;
-    }
-    const { window, reached } = paintedGround(planned);
+    const { window, reached } = isEarly
+      ? ownGround(planned)
+      : paintedGround(planned);
     const key = JSON.stringify([
       window,
       request.frameOrigin,
@@ -604,6 +633,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       ask.choices,
     ]);
     if (drawn === key || failedWhole.get(step) === key) return undefined;
+    if (isEarly) earlyKeys.add(key);
     try {
       const built = timed(step, () =>
         ask.build({
@@ -653,7 +683,8 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     const reply = overAllCells(planned, owed, {
       step: "near",
       isWanted: detail.near,
-      // SMALL THINGS: they do not keep the first cell's city back.
+      // SMALL THINGS: they do not keep the first cell's city back, and an
+      // arrival does not build them all again.
       waits: true,
       drawn: request.drawn?.near,
       choices: [scheme, detail.graves, detail.laneLines],

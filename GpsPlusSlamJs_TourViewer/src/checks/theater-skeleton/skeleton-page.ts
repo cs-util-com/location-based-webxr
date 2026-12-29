@@ -34,9 +34,14 @@ import { createFigureLook } from "../../theater/posed-figure";
 import {
   LIMBS,
   type LimbName,
-  type PointName,
+  handOf,
+  plainHeld,
+  spotsOf,
+  type Side,
   type Spot,
+  type SpotName,
 } from "../../theater/skeleton";
+import { guessHeld, withGuessedHeld } from "../../theater/held-guess";
 import { guessSkeleton } from "../../theater/skeleton-guess";
 import { createCanvasFingers } from "./canvas-fingers";
 import { compassOf, toGround, unitsPerPx } from "./canvas-ground";
@@ -99,7 +104,7 @@ const NOT_KEPT =
 const WORK_MS = 8;
 
 type Hit =
-  | { readonly is: "name" | "point"; readonly name: PointName }
+  | { readonly is: "name" | "point"; readonly name: SpotName }
   | { readonly is: "limb"; readonly name: LimbName }
   | { readonly is: "copy" | "knob"; readonly id: PoseId };
 
@@ -119,7 +124,7 @@ function selectedBy(hit: Hit): Selected {
 export interface SkeletonProbe {
   readonly state: () => SkeletonPageState;
   /** Where a point is on the page. */
-  readonly pointAt: (name: PointName) => Place;
+  readonly pointAt: (name: SpotName) => Place;
   /** The middle of a copy's body, and the knob of the ring. */
   readonly copyAt: (id: PoseId) => Place;
   readonly knobAt: () => Place | null;
@@ -158,6 +163,8 @@ export function startSkeletonPage(root: Document): void {
   );
   let builder: FigureBuilder | null = null;
   let look: ReturnType<typeof createFigureLook> | null = null;
+  /** What the picture shows of what is held is looked for on this. */
+  let ground: Ground | null = null;
   /** What of a figure can be taken hold of. */
   let body: Ground | null = null;
   let below = 0;
@@ -243,6 +250,7 @@ export function startSkeletonPage(root: Document): void {
       look = createFigureLook(sheet);
       stage.show(look);
       body = groundOf(pixels, BODY.rows);
+      ground = groundOf(pixels);
       isMeasured = false;
       builder = createFigureBuilder(pixels, look, (limits) => {
         isMeasured = true;
@@ -255,7 +263,8 @@ export function startSkeletonPage(root: Document): void {
         dispatch(pageActions.effectsFound(effects));
       });
       const figure = { key, name, aspect: look.aspect };
-      const kept = keptSkeleton(key);
+      const own = keptSkeleton(key);
+      const kept = own && withGuessedHeld(ground, own);
       dispatch(pageActions.figureShown({ figure, guess, kept }));
       seeFigure();
     },
@@ -329,7 +338,7 @@ export function startSkeletonPage(root: Document): void {
       if (skeleton === null) return;
       held = hit;
       if (hit.is === "point") {
-        start ??= { spot: skeleton.points[hit.name] };
+        start ??= { spot: spotsOf(skeleton).get(hit.name)! };
         const [x, y] = start.spot!;
         const to: Spot = [x + by.x / view.px, y + by.y / view.px];
         dispatch(pageActions.pointDragged({ name: hit.name, to }));
@@ -410,6 +419,16 @@ export function startSkeletonPage(root: Document): void {
   );
 
   // ---- the panel and the buttons ----
+  function setHeld(side: Side, isHeld: boolean): void {
+    const { skeleton } = getState();
+    if (skeleton === null || ground === null) return;
+    // A finger may still hold a point that goes away with it.
+    fingers.letGo();
+    const thing = isHeld
+      ? (guessHeld(ground, skeleton)[side] ?? plainHeld(skeleton, side))
+      : null;
+    dispatch(pageActions.heldSet({ side, thing }));
+  }
   const settings = elementIn(root, "#settings");
   const drawPanel = whenChanged((panel: Panel | null) => {
     elementIn(root, "#panel").hidden = panel === null;
@@ -432,6 +451,10 @@ export function startSkeletonPage(root: Document): void {
             one.setAttribute("aria-pressed", String(isChosen));
             one.addEventListener("click", () => {
               if (isChosen || panel.limb === null) return;
+              if (setting === "holds") {
+                setHeld(handOf(panel.limb)!, value);
+                return;
+              }
               const change = { [setting]: value };
               dispatch(pageActions.limbSet({ limb: panel.limb, change }));
             });

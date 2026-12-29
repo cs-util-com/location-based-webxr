@@ -11,7 +11,10 @@ import { depthOf, spread, toCell, toLine, type Ground } from "./figure-ground";
 import {
   LIMB_POINTS,
   LIMBS,
+  outOf,
+  SIDES,
   type LimbName,
+  type Side,
   type Skeleton,
   type Spot,
 } from "./skeleton";
@@ -51,7 +54,16 @@ export interface FigureSkin {
   /** What a turned head or body slides within its outline, by point. */
   readonly head: Float32Array;
   readonly room: Float32Array;
-  readonly inside: Float32Array;
+  /** How much of the one stiff movement of what a hand holds a point takes: 1
+   *  within the thing and the hand. */
+  readonly held: readonly {
+    readonly side: Side;
+    readonly share: Float32Array;
+    /** What slides at its hand. */
+    readonly room: number;
+  }[];
+  /** 1 for each triangle that goes over from a held thing into the rest. */
+  readonly beside: Uint8Array;
   /** How far down its leg a point is, times its share of that leg. */
   readonly down: Readonly<Record<"legR" | "legL", Float32Array>>;
   /** From where it hangs over its bend to its end. */
@@ -68,7 +80,9 @@ export interface FigureSkin {
 /** Half as thick as a bone is at least and at most, part of the height. */
 const THICK = { arm: [0.012, 0.045], leg: [0.02, 0.06] } as const;
 const TRUNK = { ofHalf: 0.55, least: 0.03, spine: 0.02, shoulder: 0.03 };
-const HEAD = { ofDepth: 0.8, ofTall: 0.45 };
+/** `all`: from this share on a point is all head, so its seam begins under the
+ *  chin. It is longer than the others: a stiff head pulls harder at it. */
+const HEAD = { ofDepth: 0.8, ofTall: 0.45, seam: 0.12, all: 0.35 };
 /** Of the way from the hips to the neck, so much bends when it leans. */
 const SPINE = { from: 0.05, to: 0.7 };
 /** Rows this far away belong to one outline: the points of a crown are one
@@ -78,6 +92,9 @@ const ROW_REACH = 0.045;
 const SOLE = 0.08;
 const SOLES = 24;
 const SMOOTHINGS = 40;
+/** The hand that holds something is as stiff as that, so far around its point.
+ *  From the thing on it goes over into the rest over `seam`. */
+const GRIP = { hand: 0.03, seam: 0.16 };
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const REGIONS = ["trunk", "head", ...LIMBS] as const;
@@ -168,6 +185,7 @@ function regionsOf(ground: Ground, { points }: Skeleton): Uint8Array {
 function outlineOf(
   { w, h, solid }: Ground,
   isIn: (cell: number) => boolean,
+  reach: number,
 ): Spot[] {
   const rows = Array.from({ length: h }, () => ({ from: w, to: 0 }));
   for (let i = 0; i < w * h; i++) {
@@ -176,7 +194,6 @@ function outlineOf(
     row.from = Math.min(row.from, i % w);
     row.to = Math.max(row.to, (i % w) + 1);
   }
-  const reach = Math.round(ROW_REACH * h);
   return rows.map((_, y) => {
     const near = rows.slice(Math.max(0, y - reach), y + reach + 1);
     const from = Math.min(...near.map((row) => row.from));
@@ -350,6 +367,95 @@ function smoothOver(
   }
 }
 
+/** How far each point is from the points `seeds`, along the mesh. */
+function meshWays(
+  places: readonly Spot[],
+  index: readonly number[],
+  seeds: readonly number[],
+  most: number,
+): Float32Array {
+  const near = places.map((): number[] => []);
+  for (let t = 0; t < index.length; t += 3) {
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [index[t + k]!, index[t + ((k + 1) % 3)]!];
+      near[a]!.push(b);
+      near[b]!.push(a);
+    }
+  }
+  const far = new Float32Array(places.length).fill(Infinity);
+  for (const i of seeds) far[i] = 0;
+  const open = [...seeds];
+  for (let n = 0; n < open.length; n++) {
+    const i = open[n]!;
+    for (const k of near[i]!) {
+      const [a, b] = [places[i]!, places[k]!];
+      const next = Math.fround(far[i]! + Math.hypot(a[0] - b[0], a[1] - b[1]));
+      if (next >= far[k]! || next > most) continue;
+      far[k] = next;
+      open.push(k);
+    }
+  }
+  return far;
+}
+
+/** What the hands hold, on the mesh. Every triangle that has any of a thing
+ *  in it is stiff as a whole. */
+function heldOn(
+  { w, h }: Ground,
+  places: readonly Spot[],
+  index: readonly number[],
+  { points, held = {} }: Skeleton,
+): Omit<FigureSkin["held"][number], "room">[] {
+  const things = SIDES.flatMap((side) => {
+    const own = held[side];
+    if (own === undefined) return [];
+    const [hx, hy] = points[`hand${side}`];
+    const out = places.map(([cx, cy]) => {
+      const [x, y] = [(cx - w / 2) / h, cy / h];
+      return Math.min(
+        outOf(own, [x, y]),
+        Math.hypot(x - hx, y - hy) - GRIP.hand,
+      );
+    });
+    return [{ side, out }];
+  });
+  /** Where two lie on each other, the one it is deeper in. */
+  const owners = places.map((_, i) => {
+    const own = things.findIndex(
+      ({ out }) =>
+        out[i]! <= 0 && things.every((other) => out[i]! <= other.out[i]!),
+    );
+    return own;
+  });
+  const stiff = owners.slice();
+  for (let t = 0; t < index.length; t += 3) {
+    const corners = index.slice(t, t + 3);
+    const own = Math.max(...corners.map((i) => owners[i]!));
+    for (const i of corners) if (stiff[i]! < 0) stiff[i] = own;
+  }
+  const ways = things.map((_, n) =>
+    meshWays(
+      places,
+      index,
+      stiff.flatMap((own, i) => (own === n ? [i] : [])),
+      GRIP.seam * h,
+    ),
+  );
+  return things.map(({ side }, n) => ({
+    side,
+    share: Float32Array.from(places, (_, i) => {
+      const own = ways[n]![i]!;
+      const other = Math.min(
+        ...ways.map((way, k) => (k === n ? Infinity : way[i]!)),
+      );
+      if (own === 0) return 1;
+      if (own === Infinity || other === 0) return 0;
+      const share = 1 - Math.min(own, other) / (GRIP.seam * h);
+      return other === Infinity ? share : (share * other) / (own + other);
+    }),
+  }));
+}
+
 /** The mesh of the figure on `ground`, held by the bones of `skeleton`. */
 export function createSkin(
   ground: Ground,
@@ -366,13 +472,24 @@ export function createSkin(
   const isIn = (cell: number, name: Region): boolean =>
     REGIONS[region[cell]!] === name;
 
+  const shared = heldOn(ground, places, index, skeleton);
+  const things = Object.values(skeleton.held ?? {});
+  // The feet stand on the ground, not what is held.
+  const isBody = (i: number): boolean =>
+    solid[i] === 1 &&
+    things.every(
+      (one) =>
+        outOf(one, [
+          ((i % w) + 0.5 - w / 2) / h,
+          (Math.floor(i / w) + 0.5) / h,
+        ]) > 0,
+    );
   let bottom = h - 1;
-  while (
-    bottom > 0 &&
-    !solid.subarray(bottom * w, (bottom + 1) * w).some(Boolean)
-  ) {
-    bottom--;
-  }
+  const hasBody = (row: number): boolean => {
+    for (let i = row * w; i < (row + 1) * w; i++) if (isBody(i)) return true;
+    return false;
+  };
+  while (bottom > 0 && !hasBody(bottom)) bottom--;
   const below = 1 - (bottom + 1) / h;
   /** From cells, and from a skeleton. */
   const placed = ([x, y]: Spot): Spot => [(x - w / 2) / h, 1 - y / h - below];
@@ -390,8 +507,11 @@ export function createSkin(
   const bodyRows = outlineOf(
     ground,
     (i) => isIn(i, "trunk") || isIn(i, "legR") || isIn(i, "legL"),
+    Math.round(ROW_REACH * h),
   );
-  const headRows = outlineOf(ground, (i) => isIn(i, "head"));
+  // All of a head is one shape: a brim that slid by its own width would pull at
+  // the hat over it.
+  const headRows = outlineOf(ground, (i) => isIn(i, "head"), h);
   const rowOf = (list: readonly Spot[], cy: number): Spot =>
     list[clamp(Math.floor(cy), 0, h - 1)]!;
   const roomIn = (list: readonly Spot[], cx: number, cy: number): number => {
@@ -420,13 +540,24 @@ export function createSkin(
       (px - middle[0]) * (a[0] + b[0]) + (py - middle[1]) * (a[1] + b[1]);
     whole[BONE[own] + (past > 0 ? 1 : 0)]![i] = 1;
   });
-  for (const field of whole) smoothOver(field, links, (seam * h) / SQUARE);
+  whole.forEach((field, bone) => {
+    const own = bone === BONE.head ? HEAD.seam : seam;
+    smoothOver(field, links, (own * h) / SQUARE);
+  });
+  // The head is one piece down to its edge: all of its seam lies below that.
+  const heads = whole[BONE.head]!;
+  for (let i = 0; i < count; i++) {
+    const own = Math.min(1, heads[i]! / HEAD.all);
+    heads[i] = 0;
+    const others = whole.reduce((sum, field) => sum + field[i]!, 0) || 1;
+    for (const field of whole) field[i]! *= (1 - own) / others;
+    heads[i] = own;
+  }
 
   const bones = new Uint8Array(count * MOST_BONES);
   const shares = new Float32Array(count * MOST_BONES);
   const head = new Float32Array(count);
   const room = new Float32Array(count);
-  const inside = new Float32Array(count);
   const down = {
     legR: new Float32Array(count),
     legL: new Float32Array(count),
@@ -435,6 +566,10 @@ export function createSkin(
     const [cx, cy] = toCell(ground, points[LIMB_POINTS[limb][0]]);
     return { bone: BONE[limb], room: roomIn(bodyRows, cx, cy) };
   });
+  const held = shared.map((one) => ({
+    ...one,
+    room: armRoom.find(({ bone }) => bone === BONE[`arm${one.side}`])!.room,
+  }));
   places.forEach(([cx, cy], i) => {
     const most = whole
       .map((field, bone) => [field[i]!, bone] as const)
@@ -446,9 +581,6 @@ export function createSkin(
       shares[i * MOST_BONES + k] = share / sum;
     });
     head[i] = whole[BONE.head]![i]!;
-    const tall = ((y[i]! - neck[1]) / headH) * 2 - 1;
-    const face = insideOf(rowOf(headRows, cy), cx);
-    inside[i] = face * Math.max(0, 1 - tall * tall);
     // An arm slides as a whole, with its shoulder: a torch stays straight.
     const body = armRoom.reduce(
       (own, arm) =>
@@ -467,11 +599,25 @@ export function createSkin(
     }
   });
 
+  const beside = Uint8Array.from({ length: index.length / 3 }, (_, t) => {
+    const corners = index.slice(3 * t, 3 * t + 3);
+    const isSoft = held.some(({ share }) =>
+      corners.some((i) => share[i]! > 0 && share[i]! < 1),
+    );
+    return isSoft ? 1 : 0;
+  });
+
   return {
-    ...{ count, x, y, bones, shares, head, room, inside, down },
+    beside,
+    ...{ count, x, y, bones, shares, head, room, down, held },
     index: Uint32Array.from(index),
     ...{ joints, neck, hips, headH, below },
-    soles: solesOf(ground, bottom, x, y, index, placed),
+    soles: solesOf(
+      ground,
+      bottom,
+      { x, y, bones, shares, index, held },
+      placed,
+    ),
   };
 }
 
@@ -485,9 +631,16 @@ function unit(a: Spot, b: Spot): Spot {
 function solesOf(
   { w, h, solid }: Ground,
   bottom: number,
-  x: Float32Array,
-  y: Float32Array,
-  index: readonly number[],
+  {
+    x,
+    y,
+    bones,
+    shares,
+    index,
+    held,
+  }: Pick<FigureSkin, "x" | "y" | "bones" | "shares" | "held"> & {
+    readonly index: readonly number[];
+  },
   placed: (cell: Spot) => Spot,
 ): Pinned[] {
   const lowest = new Map<number, Spot>();
@@ -497,7 +650,7 @@ function solesOf(
       lowest.set(Math.floor((c * SOLES) / w), [c + 0.5, row + 1]);
     }
   }
-  return [...lowest.values()].flatMap((cell) => {
+  const all = [...lowest.values()].flatMap((cell) => {
     const [px, py] = placed(cell);
     for (let t = 0; t < index.length; t += 3) {
       const [o, a, b] = [index[t]!, index[t + 1]!, index[t + 2]!];
@@ -510,4 +663,21 @@ function solesOf(
     }
     return [];
   });
+  /** How much of a point goes with an arm. */
+  const armOf = (i: number): number => {
+    let sum = 0;
+    for (let k = i * MOST_BONES; k < (i + 1) * MOST_BONES; k++) {
+      if (bones[k]! >= BONE.armR && bones[k]! < BONE.legR) sum += shares[k]!;
+    }
+    return sum;
+  };
+  // A held thing does not stand, unless there is nothing else, and neither does
+  // what is left of it past its tip: that goes with the arm. A shoe beside the
+  // tip stands, however much it is pulled along.
+  const free = all.filter(({ corners }) =>
+    corners.every(
+      (i) => armOf(i) < 0.5 && held.every(({ share }) => share[i]! < 1),
+    ),
+  );
+  return free.length > 0 ? free : all;
 }

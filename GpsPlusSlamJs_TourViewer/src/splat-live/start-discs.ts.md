@@ -17,7 +17,9 @@ Start splats from depth: one flat disc for each place of the measured surface.
 - Turned as the surface between the readings; at an edge it faces the camera.
 - None where an earlier photo from about as near (1.5 times) saw the same surface
   (8 %), and none where more of the last four depth maps look through the place
-  than end at it.
+  than end at it. An earlier photo counts only where its nearest
+  depth node has a reading: in a hole of its map it could lay no disc, so a later
+  photo does. A place up to one node beyond its outermost readings still counts.
 - Each depth sample is used once, for the photo it was taken with. Readings that
   are no even grid give no discs.
 - These values were measured on one indoor recording only. They were better than
@@ -27,4 +29,5 @@ Start splats from depth: one flat disc for each place of the measured surface.
 
 ## Tests
 
-`start-discs.test.ts`, on the check scene's exact depth.
+`start-discs.test.ts`, on the check scene's exact depth, and
+`start-discs.property.test.ts` (`turnTo`).

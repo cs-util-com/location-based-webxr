@@ -8,19 +8,24 @@
 
 import { POSES, type PoseId } from "../../theater/figure-poses";
 import {
+  HELD_POINTS,
+  HELD_THICK,
   isUnsure,
   LIMB_POINTS,
   LIMBS,
   POINTS,
+  SIDES,
+  spotsOf,
   type LimbName,
   type PointName,
-  type Skeleton,
+  type Spot,
+  type SpotName,
 } from "../../theater/skeleton";
 import { toScreen, type Box, type Place } from "./canvas-view";
 import type { CopyPlace } from "./copy-places";
 import { NAMES, placeNames, type PlacedName } from "./name-places";
 import type { SkeletonPageState } from "./skeleton-slice";
-import { nameOf } from "./skeleton-words";
+import { nameOf, spokenNameOf } from "./skeleton-words";
 
 /** Pixels. */
 const RADIUS = { point: 7, chosen: 10, held: 15 } as const;
@@ -30,13 +35,14 @@ const MIDDLE: readonly (readonly PointName[])[] = [
   ["shoulderR", "neck", "shoulderL"],
   ["hipR", "hips", "hipL"],
 ];
+const ALL: readonly SpotName[] = [...POINTS, ...HELD_POINTS];
 const SVG = "http://www.w3.org/2000/svg";
 
 /** On which side of the figure a name stands: its own right is on the left of
  *  the picture. Two of the middle ones go where fewer are. */
-const sideOf = (name: PointName): "left" | "right" =>
+const sideOf = (name: SpotName): "left" | "right" =>
   name.endsWith("R") || name === "crown" ? "left" : "right";
-const colourOf = (name: PointName | LimbName): string =>
+const colourOf = (name: SpotName | LimbName): string =>
   name.endsWith("R") ? "right" : name.endsWith("L") ? "left" : "middle";
 
 interface OverlayFrame {
@@ -53,23 +59,22 @@ interface OverlayFrame {
 export interface SkeletonOverlay {
   draw(frame: OverlayFrame): void;
   /** Where the points and names were drawn last. */
-  readonly points: () => ReadonlyMap<PointName, Place>;
-  readonly nameAt: (at: Place) => PointName | null;
+  readonly points: () => ReadonlyMap<SpotName, Place>;
+  readonly nameAt: (at: Place) => SpotName | null;
   /** The widest name on each side, pixels. */
   readonly widest: () => Readonly<Record<"left" | "right", number>>;
 }
 
-/** Where a point of a skeleton is on the canvas. */
-const pointPlace = (
-  { points }: Skeleton,
-  name: PointName,
-  below: number,
-): Place => ({ x: points[name][0], y: 1 - points[name][1] - below });
+/** Where a spot of a skeleton is on the canvas. */
+const spotPlace = ([x, y]: Spot, below: number): Place => ({
+  x,
+  y: 1 - y - below,
+});
 
 /** `onName`: a name was chosen with the keyboard. */
 export function createSkeletonOverlay(
   host: HTMLElement,
-  onName: (name: PointName) => void,
+  onName: (name: SpotName) => void,
 ): SkeletonOverlay {
   const page = host.ownerDocument;
   const svg = page.createElementNS(SVG, "svg");
@@ -80,7 +85,9 @@ export function createSkeletonOverlay(
     svg.append(one);
     return one;
   };
-  const threads = new Map(POINTS.map((p) => [p, make("line", "thread")]));
+  // The area of a held thing, as faint as a shadow.
+  const bands = SIDES.map((side) => ({ side, area: make("polygon", "band") }));
+  const threads = new Map(ALL.map((p) => [p, make("line", "thread")]));
   const lines = [
     ...MIDDLE.map((names) => ({ limb: null, names })),
     ...LIMBS.map((limb) => ({ limb, names: LIMB_POINTS[limb] })),
@@ -89,17 +96,18 @@ export function createSkeletonOverlay(
     under: make("polyline", "bone under"),
     over: make("polyline", "bone"),
   }));
-  const spots = new Map(POINTS.map((p) => [p, make("circle", "spot")]));
+  const spots = new Map(ALL.map((p) => [p, make("circle", "spot")]));
   host.append(svg);
 
   const names = new Map(
-    POINTS.map((name) => {
+    ALL.map((name) => {
       const button = page.createElement("button");
       button.type = "button";
       button.className = "name";
       button.dataset["point"] = name;
       button.dataset["colour"] = colourOf(name);
       button.textContent = nameOf(name);
+      button.ariaLabel = spokenNameOf(name);
       // A finger is heard by the canvas, which knows whether it pans.
       button.addEventListener("click", ({ detail }) => {
         if (detail === 0) onName(name);
@@ -125,8 +133,8 @@ export function createSkeletonOverlay(
       Math.ceil(button.getBoundingClientRect().width) + 10,
     ]),
   );
-  const at = new Map<PointName, Place>();
-  let placed: readonly PlacedName<PointName>[] = [];
+  const at = new Map<SpotName, Place>();
+  let placed: readonly PlacedName<SpotName>[] = [];
 
   const set = (
     element: Element,
@@ -160,8 +168,22 @@ export function createSkeletonOverlay(
         `${Math.max(48, 0.6 * view.px).toFixed(0)}px`,
       );
       if (skeleton === null || figure === null) return;
-      for (const name of POINTS) {
-        at.set(name, toScreen(view, size, pointPlace(skeleton, name, below)));
+      at.clear();
+      for (const [name, spot] of spotsOf(skeleton)) {
+        at.set(name, toScreen(view, size, spotPlace(spot, below)));
+      }
+      for (const { side, area } of bands) {
+        const corners = (["end", "tip", "side"] as const).map((part) =>
+          at.get(`${part}${side}`),
+        );
+        const isShown = corners.every((corner) => corner !== undefined);
+        area.toggleAttribute("hidden", !isShown);
+        if (!isShown) continue;
+        set(area, {
+          points: corners.map(({ x, y }) => `${x},${y}`).join(" "),
+          "stroke-width": 2 * HELD_THICK * view.px,
+          "data-colour": colourOf(`arm${side}`),
+        });
       }
       const chosen = selected?.is === "point" ? selected.name : null;
       const limb = selected?.is === "limb" ? selected.name : null;
@@ -179,7 +201,10 @@ export function createSkeletonOverlay(
         });
       }
       for (const [name, spot] of spots) {
-        const { x, y } = at.get(name)!;
+        const place = at.get(name);
+        spot.toggleAttribute("hidden", place === undefined);
+        if (place === undefined) continue;
+        const { x, y } = place;
         const isChosen = name === chosen;
         set(spot, {
           ...{ cx: x, cy: y },
@@ -198,9 +223,9 @@ export function createSkeletonOverlay(
         corner(figure.aspect / 2, -below),
       ];
       placed = placeNames(
-        POINTS.map((name) => ({
+        [...at].map(([name, place]) => ({
           name,
-          at: at.get(name)!,
+          at: place,
           side: sideOf(name),
           width: widths.get(name)!,
         })),
