@@ -207,7 +207,10 @@ interface Around {
     readonly halfM: number;
     readonly box: EnuBox;
   }[];
-  readonly areas: readonly (readonly (readonly EnuPoint[])[])[];
+  readonly areas: readonly {
+    readonly rings: readonly (readonly EnuPoint[])[];
+    readonly box: EnuBox;
+  }[];
   readonly spots: readonly { readonly p: EnuPoint; readonly clearM: number }[];
 }
 
@@ -242,7 +245,12 @@ function aroundOf(features: readonly OsmFeature[], frame: EnuFrame): Around {
       ways.push({ line, halfM, box: boxOf(line, BY_PATH_M) });
       continue;
     }
-    if (isTaken(feature)) areas.push(...paintedPolygons(feature, frame));
+    if (!isTaken(feature)) continue;
+    // THE BOX HERE, once: a dense city has tens of thousands of houses and
+    // hundreds of cemeteries, and each of these asks for all of those.
+    for (const rings of paintedPolygons(feature, frame)) {
+      areas.push({ rings, box: boxOf(rings[0] ?? [], 1) });
+    }
   }
   return { ways, areas, spots };
 }
@@ -311,9 +319,9 @@ function freeGround(
   fill(polygon, FREE);
   // THE OUTLINE TOO: a stone in a wall or a hedge looks like an error.
   for (const ring of polygon) fillPolylineBand(free, ring, true, CLEAR_M, 0);
-  for (const area of areas) {
-    fill(area, 0);
-    for (const ring of area) fillPolylineBand(free, ring, true, CLEAR_M, 0);
+  for (const { rings } of areas) {
+    fill(rings, 0);
+    for (const ring of rings) fillPolylineBand(free, ring, true, CLEAR_M, 0);
   }
   for (const { line, halfM } of ways) {
     fillPolylineBand(byPath, line, false, halfM + BY_PATH_M, 1);
@@ -394,7 +402,7 @@ function rowsOver(
 /** What of `around` can reach into a box. */
 const nearTo = (box: EnuBox, around: Around): Around => ({
   ways: around.ways.filter((way) => meet(way.box, box)),
-  areas: around.areas.filter(([ring]) => meet(boxOf(ring ?? [], 1), box)),
+  areas: around.areas.filter((area) => meet(area.box, box)),
   spots: around.spots.filter(({ p }) => meet(boxOf([p], 3), box)),
 });
 
@@ -431,7 +439,10 @@ function rowsOfCemetery(
       const near = nearTo(boxOf(polygon[0]!, 1), around);
       const nearOwn: Around = {
         ways: near.ways.map((way) => ({ ...way, line: lineToOwn(way.line) })),
-        areas: near.areas.map((area) => area.map(lineToOwn)),
+        areas: near.areas.map((area) => ({
+          ...area,
+          rings: area.rings.map(lineToOwn),
+        })),
         spots: near.spots.map(({ p, clearM }) => ({ p: toOwn(p), clearM })),
       };
       return stonesIn(polygon.map(lineToOwn), form, seed, nearOwn, within);
