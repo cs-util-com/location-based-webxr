@@ -14,6 +14,26 @@ import { tourFreeEntries } from "gps-plus-slam-app-framework/ar/tour-station-pos
 /** The format takes no ground farther from the pose (m, either way). */
 const FARTHEST_M = 500;
 
+/** Two places nearer than this are one (m): a pose read back from its station's
+ *  frame is off by rounding. */
+const SAME_PLACE_M = 0.001;
+
+const M_PER_DEG = 111_320;
+
+/** Whether `a` and `b` lie over each other. */
+function samePlace(a: QrGeoPose, b: QrGeoPose): boolean {
+  const east = (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180);
+  return Math.hypot(a.lat - b.lat, east) * M_PER_DEG < SAME_PLACE_M;
+}
+
+/** A height given to an item: the ground's, which it is put on, or (`byHand`)
+ *  one a person typed. */
+export interface HeightEdit {
+  readonly id: string;
+  readonly alt: number;
+  readonly byHand?: true;
+}
+
 interface InGround {
   readonly geo: QrGeoPose;
   readonly groundM?: number;
@@ -52,13 +72,20 @@ export function posedInGround<T extends InGround>(
   scale: number,
 ): T {
   const { groundM, geo: was } = item;
-  const risesM =
-    was.lat === geo.lat && was.lon === geo.lon ? geo.alt - was.alt : 0;
+  const risesM = samePlace(was, geo) ? geo.alt - was.alt : 0;
   const posed = { ...item, geo };
   if (groundM === undefined || risesM <= 0) return posed;
   const left = groundM - risesM / scale;
   // So far under the item it hides nothing.
   return withGround(posed, left < -FARTHEST_M ? null : left);
+}
+
+/** Whether the height `edit` leaves `item` as it is. */
+export function keepsHeight(item: InGround, edit: HeightEdit): boolean {
+  return (
+    item.geo.alt === edit.alt &&
+    (edit.byHand === true || item.groundM === undefined)
+  );
 }
 
 /**

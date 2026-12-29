@@ -254,6 +254,7 @@ never state).
       page measured, ONE step for all; refused whole for an unknown id or
       a height beyond an item's reach of its station (`HEIGHT_REFUSED`).
       `unchanged` when each stands there already and in no ground.
+      `byHand` on an item: a typed height, which keeps its depth.
     - `setExtent(id, value)` - a block's size, the field its placement
       row's `size` extent names (`../placement/placement-rows.ts`): a
       placed model's `sizeM`, 0.05 m to 500 m, a picture's `widthM`,

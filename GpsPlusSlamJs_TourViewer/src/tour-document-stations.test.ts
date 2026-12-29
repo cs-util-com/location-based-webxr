@@ -832,6 +832,27 @@ describe("itemsGrounded", () => {
     },
   );
 
+  // Why: a height typed on the desktop comes the same way. Read as "put on
+  // the ground" it would show the part below the ground to every visitor.
+  it("keeps the ground of an item whose height was typed", () => {
+    const before = open();
+    const sunk = { ...objectOf(before, "a"), groundM: 0.5 };
+    const placed = reduce(before, act.edited({ object: sunk, what: "sink" }));
+    const typed = (byM: number) =>
+      reduce(
+        placed,
+        act.itemsGrounded({
+          items: [{ id: "a", alt: sunk.geo.alt + byM, byHand: true }],
+          what: "height",
+        }),
+      );
+    const groundOf = (state: TourDocumentState) =>
+      (objectOf(state, "a") as { groundM?: number }).groundM;
+    expect(groundOf(typed(0.1))).toBeCloseTo(0.4, 6);
+    expect(groundOf(typed(-1))).toBe(0.5);
+    expect(typed(0)).toBe(placed);
+  });
+
   it("puts N items at the given altitudes as ONE step; an unknown id refuses the whole", () => {
     const before = open();
     const after = reduce(

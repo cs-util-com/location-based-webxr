@@ -92,6 +92,22 @@ describe("an item in the ground", () => {
     expect(resizedInGround(low, 0.5)).toBe(low);
   });
 
+  // Why: the 3D view reads a pose back through its station's frame, which is
+  // off by rounding. Read as another place, a lifted item keeps its cut and
+  // hangs in the air without its lower part.
+  it("counts a place off by rounding as the same", () => {
+    const item = { id: "a", geo: GEO, groundM: 0.3 };
+    const at = (offDeg: number) =>
+      posedInGround(
+        item,
+        { ...GEO, lat: GEO.lat + offDeg, lon: GEO.lon - offDeg, alt: 400.5 },
+        1,
+      ).groundM;
+    // A micrometre, and a centimetre.
+    expect(at(1e-11)).toBeCloseTo(-0.2, 9);
+    expect(at(1e-7)).toBe(0.3);
+  });
+
   it("takes its depth along to another place", () => {
     const item = { id: "a", geo: GEO, groundM: 0.3 };
     const there = { ...GEO, lat: 47.6, alt: 420 };

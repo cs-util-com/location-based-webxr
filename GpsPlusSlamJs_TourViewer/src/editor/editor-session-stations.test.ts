@@ -971,6 +971,40 @@ it("puts an item pushed into the ground on it, though its height stays", async (
   await session.close();
 });
 
+// Why: a copy is in no saved file yet, but its folder draws it at its scale
+// all the same. Raised by the wrong metres its cut hangs at a wrong height.
+it("raises an unsaved copy in a scaled folder out of the ground by the folder's metres", async () => {
+  const { session, manifest } = await opened();
+  const store = editorStore();
+  const editor = createEditorSession({
+    ...{ session, manifest, store },
+    levels: new Map(),
+  });
+  const act = tourDocumentActions;
+  const tour = () => manifestToWrite(store.getState().tourDocument)!;
+  const itemOf = (id: string) =>
+    tourObjects(tour()).find((o) => o.id === id)! as TourObject & {
+      groundM?: number;
+    };
+  store.dispatch(
+    act.folderGrouped({
+      ...{ folderId: "grp", title: "Benches", ids: ["b"] },
+      what: "group",
+    }),
+  );
+  expect(editor.scaleFolder("grp", 2)).toEqual({ kind: "resized" });
+  const sunk = { ...itemOf("b"), groundM: 0.5 };
+  store.dispatch(act.edited({ object: sunk, what: "sink" }));
+  const copy = await editor.duplicateObject("b");
+  if (copy.kind !== "duplicated") throw new Error(copy.kind);
+  const { geo } = placeableOf(tour(), copy.id)!;
+  expect(editor.pose(copy.id, { ...geo, alt: geo.alt + 0.2 })).toEqual({
+    kind: "moved",
+  });
+  expect(itemOf(copy.id).groundM).toBeCloseTo(0.4, 6);
+  await session.close();
+});
+
 describe("the station edits across a reload", () => {
   it("renamed, added, copied, deleted and reordered stations come back from the draft as the save had them", async () => {
     const { session, manifest } = await opened();
