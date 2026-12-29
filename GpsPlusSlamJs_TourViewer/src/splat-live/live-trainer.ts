@@ -21,7 +21,12 @@ import { packedPhoto, trainerCamera, trainSize } from "./live-photos.js";
 import type { LiveSwitches } from "./live-switches.js";
 import type { GpuContext } from "./splat-js/context.js";
 import type { GSTrainer, TrainerOptions } from "./splat-js/trainer.js";
-import { type FileFrame, splatFile, type SplatValues } from "./splat-file.js";
+import {
+  type FileFrame,
+  splatFile,
+  type SplatValues,
+  splatValues,
+} from "./splat-file.js";
 import { startModel } from "./start-model.js";
 import { type RunSpeed, Stillness, train } from "./train-loop.js";
 
@@ -38,6 +43,8 @@ export type ToLive =
       /** The lens the photos were taken with, when the job's cameras are for
        *  photos freed from it. */
       readonly bend?: LensBend;
+      /** The splat to go on from; without it the run begins. */
+      readonly resume?: ResumeFrom;
     }
   | { readonly type: "pace"; readonly share: number }
   | { readonly type: "moving"; readonly moving: boolean }
@@ -46,6 +53,19 @@ export type ToLive =
   | { readonly type: "pause"; readonly paused: boolean }
   /** "Good enough": a few steps more, then the end. */
   | { readonly type: "finish" };
+
+/** What going on needs to know of the run, beside the splat itself. */
+export interface RunCarry {
+  /** The scene's size, m: every step size of a place hangs on it. */
+  readonly radius: number;
+  /** The step at which splats were added last; 0 before the first time. */
+  readonly lastRefine: number;
+}
+/** A splat this page trained, and the step it was then at. */
+export interface ResumeFrom extends RunCarry {
+  readonly ply: Blob;
+  readonly step: number;
+}
 
 /** What is known before there is a recording. */
 export interface LiveSetup {
@@ -78,12 +98,18 @@ export type FromLive =
       readonly until: number;
     }
   /** A splat to show: the start splats at step 0. */
-  | { readonly type: "splat"; readonly step: number; readonly ply: Blob }
+  | {
+      readonly type: "splat";
+      readonly step: number;
+      readonly ply: Blob;
+      readonly carry: RunCarry;
+    }
   | {
       /** The run is over for good. */
       readonly type: "ended";
       readonly result: RunResult;
       readonly ply: Blob;
+      readonly carry: RunCarry;
     }
   | { readonly type: "failed"; readonly say: string }
   /** For the log. */
@@ -108,6 +134,8 @@ export interface LiveTrainerDeps {
 const SMALL_SHARE = 0.6;
 /** The colour degree the run reaches, one degree in 1,000 steps. */
 const COLOUR_DEGREE = 3;
+/** Colour numbers a channel of a splat has then. */
+const COLOUR_NUMBERS = (COLOUR_DEGREE + 1) ** 2 - 1;
 /** Times the usual step size at the start of the plan and at its end. */
 const STEP_SIZES = { scale: [4, 1], turn: [4, 1], opacity: [2, 1] } as const;
 /** The most a splat's longest axis may be of its shortest. The discs start at
@@ -129,12 +157,16 @@ function trainerOptions(
   gpu: GpuContext,
   { switches, maxSplats }: LiveSetup,
   planned: number,
+  /** Steps already made. */
+  done = 0,
 ): TrainerOptions {
+  const halfUntil = Math.round(SMALL_SHARE * planned);
   return {
     ...{ gpu, maxIters: planned, camOpt: false, expComp: false },
     ...(maxSplats === undefined ? {} : { maxSplats }),
     shDeg: COLOUR_DEGREE,
-    ...(switches.small ? { halfUntil: Math.round(SMALL_SHARE * planned) } : {}),
+    // Past them, the small photos would take their memory for nothing.
+    ...(switches.small && done < halfUntil ? { halfUntil } : {}),
     ...(switches.steps ? { stepSizes: { until: planned, ...STEP_SIZES } } : {}),
     ...(switches.round ? { blobRatio: THIN_LIMIT } : {}),
   };
@@ -152,6 +184,20 @@ const TINY = {
     ...{ f: 16, fy: 16, cx: 16, cy: 16, imgIdx: 0 },
   },
 };
+
+/** The splats of a run that came back, in place of new ones. Throws where they
+ *  cannot be trained on. */
+async function takenUp(
+  resume: ResumeFrom | undefined,
+  frame: Pick<FileFrame, "f" | "cameras" | "dilate">,
+): Promise<SplatValues & Pick<RunCarry, "radius">> {
+  if (resume === undefined) throw new Error("there is nothing to go on from.");
+  const values = splatValues(await resume.ply.arrayBuffer(), frame);
+  // Fewer or more would be laid out wrongly on the card, without a word.
+  if (values.shK !== COLOUR_NUMBERS)
+    throw new Error(`the splat file has ${String(values.shK)} colour numbers.`);
+  return { ...values, radius: resume.radius };
+}
 
 /** The worker's side of the page: hears `ToLive`, says `FromLive`. */
 export function createLiveTrainer(
@@ -223,7 +269,7 @@ export function createLiveTrainer(
   let finish: () => void = () => {};
 
   async function open(message: Extract<ToLive, { type: "open" }>) {
-    const { job, photos, bend, setup } = message;
+    const { job, photos, bend, setup, resume } = message;
     // Built meanwhile, where it is not already; what it throws is met below.
     const building = start(setup);
     building.catch(() => {});
@@ -244,15 +290,6 @@ export function createLiveTrainer(
       `${String(images.length)} photos of ${String(first.width)} x ${String(first.height)} ready in ${seconds((now() - photosFrom) / 1000)}`,
     );
 
-    post({ type: "stage", stage: "start", done: 0 });
-    const startFrom = now();
-    const model = startModel(job, images, {
-      discs: setup.switches.discs,
-      ...(bend === undefined ? {} : { bend }),
-    });
-    note(
-      `${String(model.n)} start splats, ${model.discs > 0 ? `${String(model.discs)} of them discs` : "round ones, as the library makes them"}, in ${seconds((now() - startFrom) / 1000)}`,
-    );
     const cameras = job.photos.map((p, i) =>
       trainerCamera(p.camera, images[i]?.width ?? first.width, i),
     );
@@ -262,20 +299,42 @@ export function createLiveTrainer(
       keepM: setup.switches.far ? null : job.keepM,
       trained: job.trainPositions,
     };
-    // The start splats are shown before the card is even asked.
-    const show = async (step: number, values: SplatValues, dilate: number) => {
+    const show = async (
+      step: number,
+      values: SplatValues,
+      dilate: number,
+      carry: RunCarry,
+    ) => {
       const { ply } = splatFile(values, { ...frame, dilate });
       const seen = new Promise<void>((resolve) => (shown = resolve));
-      post({ type: "splat", step, ply });
+      post({ type: "splat", step, ply, carry });
       await seen;
     };
-    // The trainer's own correction for thin splats, which is not there yet.
-    const seenStart = show(0, { ...model, sh: null, shK: 0 }, 0.1);
+    /** Makes the start splats, and shows them before the card is even asked. */
+    const begin = () => {
+      post({ type: "stage", stage: "start", done: 0 });
+      const startFrom = now();
+      const made = startModel(job, images, {
+        discs: setup.switches.discs,
+        ...(bend === undefined ? {} : { bend }),
+      });
+      note(
+        `${String(made.n)} start splats, ${made.discs > 0 ? `${String(made.discs)} of them discs` : "round ones, as the library makes them"}, in ${seconds((now() - startFrom) / 1000)}`,
+      );
+      const model = { ...made, sh: null, shK: 0 };
+      // The trainer's own correction for thin splats, which is not there yet.
+      const carry = { radius: made.radius, lastRefine: 0 };
+      return { model, seen: show(0, model, 0.1, carry) };
+    };
+    const started = resume === undefined ? begin() : null;
 
     post({ type: "stage", stage: "card", done: 0 });
     const { gpu, trainer } = await building;
     const cardFrom = now();
-    trainer.opts = trainerOptions(gpu, setup, job.maxIters);
+    const model =
+      started?.model ??
+      (await takenUp(resume, { ...frame, dilate: trainer.dilate }));
+    trainer.opts = trainerOptions(gpu, setup, job.maxIters, resume?.step);
     trainer.setup(
       model,
       cameras,
@@ -285,12 +344,23 @@ export function createLiveTrainer(
       model.radius,
     );
     images.length = 0;
+    if (resume !== undefined) {
+      trainer.iter = trainer.adamT0 = resume.step;
+      trainer.lastRefine = resume.lastRefine;
+      note(
+        `goes on from step ${String(resume.step)} with ${String(model.n)} splats, the last ones added at step ${String(resume.lastRefine)}`,
+      );
+    }
+    const carry = (): RunCarry => ({
+      radius: model.radius,
+      lastRefine: trainer.lastRefine,
+    });
     const heldOut = job.photos.flatMap((p, i) => (p.train ? [] : [i]));
     const trained = job.photos.flatMap((p, i) => (p.train ? [i] : []));
     trainer.excluded = new Set(heldOut);
     await gpu.device.queue.onSubmittedWorkDone();
     note(`graphics card ready in ${seconds((now() - cardFrom) / 1000)}`);
-    await seenStart;
+    await started?.seen;
 
     const steps = {
       get iter() {
@@ -335,7 +405,8 @@ export function createLiveTrainer(
         });
       },
       renew: async (step) => {
-        await show(step, await trainer.readGaussians(), trainer.dilate);
+        const values = await trainer.readGaussians();
+        await show(step, values, trainer.dilate, carry());
       },
       tend: (step) =>
         finishFrom !== null || step > planned - SETTLE_STEPS
@@ -356,7 +427,7 @@ export function createLiveTrainer(
       dilate: trainer.dilate,
     });
     post({
-      ...{ type: "ended", ply },
+      ...{ type: "ended", ply, carry: carry() },
       result: {
         ...{ step: trainer.iter, splats, speed, heldOutDb, atCameraDb },
         photosUsed: trained.length,
