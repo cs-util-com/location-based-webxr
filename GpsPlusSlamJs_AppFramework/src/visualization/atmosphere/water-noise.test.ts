@@ -70,6 +70,8 @@ describe('the noise pictures of the water', () => {
     expect(Math.abs(both / Math.sqrt(one * two))).toBeLessThan(0.1);
   });
 
+  // WHY: the noise is made anew on every device and at every start. If it
+  // differed, a fault seen in one picture could not be drawn again.
   it('is the same every time', () => {
     expect(waterSlopePixels()).toEqual(waterSlopePixels());
     expect(waterPlacePixels()).toEqual(waterPlacePixels());

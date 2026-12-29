@@ -59,7 +59,10 @@ and the answer to whether any of it moves in this picture.
 
 ```ts
 const water = new OpenWaterView(content.root, "moving");
-water.show(reply.openWater.built, partShift(reply.openWater, now));
+water.show(reply.openWater.built, {
+  placement: reply.openWater,
+  shift: partShift(reply.openWater, now),
+});
 // Each frame:
 water.follow(camera, true);
 water.advance(atMs);

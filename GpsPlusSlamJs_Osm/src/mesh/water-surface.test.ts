@@ -111,7 +111,6 @@ describe("buildWaterSurface", () => {
     expect(triangles(mesh).every((t) => areaOf(t) > 0)).toBe(true);
   });
 
-  // Why this test matters: an island that is water shows houses in the lake.
   // Why this test matters: 0 is exactly a line of the ground's grid. A post on a
   // bank is in or out, and counted as both it turns land into water beside it.
   it.each([
@@ -150,6 +149,7 @@ describe("buildWaterSurface", () => {
     }
   });
 
+  // Why this test matters: an island that is water shows houses in the lake.
   it("leaves an island out", () => {
     const lake = {
       type: "relation",
