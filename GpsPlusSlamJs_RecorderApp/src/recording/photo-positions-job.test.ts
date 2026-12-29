@@ -348,12 +348,14 @@ describe('the photo positions job', () => {
     const w = await t.nth(2);
     w.reply({
       type: 'progress',
-      progress: { part: 'reading', done: 10, total: 10 },
+      // The end of the last part: how the parts share a piece's bar is not
+      // this job's.
+      progress: { part: 'placing', done: 10, total: 10 },
     });
     expect(t.store.getState().photoPositions).toMatchObject({
       piece: 2,
       pieces: 3,
-      fraction: 1.1 / 3,
+      fraction: 2 / 3,
     });
     job.end();
     await job.settled;
