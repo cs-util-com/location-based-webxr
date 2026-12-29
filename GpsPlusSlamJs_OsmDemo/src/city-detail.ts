@@ -34,6 +34,8 @@ export interface CityDetail {
   readonly laneLines: boolean;
   /** Trees scattered in parks that have none mapped. */
   readonly parkTrees: boolean;
+  /** What grows where, for the plant trials (`try=`). */
+  readonly trial?: boolean;
 }
 
 /** Nothing of it: AR, and a request that names none. */
@@ -71,5 +73,6 @@ export function cityDetailAtBoot(
     graves: near && params.get("graves") !== "off",
     laneLines: near && params.get("lanelines") === "1",
     parkTrees: params.get("parktrees") === "1",
+    ...(params.has("try") ? { trial: true } : {}),
   };
 }

@@ -365,3 +365,6 @@ export {
   furnitureModelOf,
   furnitureWithinCut,
 } from "./street-furniture.js";
+
+export * from "./trial-ground.js";
+export * from "./trial-trees.js";

@@ -44,6 +44,9 @@ import type { CellMesh } from "./cell-mesh.js";
 import { type GroundAppearance, type GroundStrategy } from "./ground-mode.js";
 import type { PartShift } from "./held-city.js";
 import { NearView } from "./near-view.js";
+import { installTrialHook, triesOf } from "./trial-hook.js";
+import { CITY_LAYER_KEY } from "./city-shadows.js";
+import { PlantView } from "./trial/plant-view.js";
 import { OpenWaterView, WATER_NEAR } from "./open-water.js";
 import {
   DEFAULT_PIXEL_RATIO_CAP,
@@ -648,6 +651,8 @@ export class BuildingView {
   private readonly openWater: OpenWaterView | undefined;
   /** Lines, steps, jetties and gravestones close to the camera. */
   private readonly near: NearView;
+  /** The plant trials (`try=`), only on a page opened with that key. */
+  private plants: PlantView | undefined;
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
@@ -913,6 +918,25 @@ export class BuildingView {
     // e2e caught it by measuring nothing when they were cleared.
     this.content.add(this.questBeacons.root);
     this.near = new NearView(this.content.root);
+    const tries = triesOf(window.location.search);
+    if (tries !== undefined) {
+      this.plants = new PlantView(this.content.root, tries);
+      installTrialHook({
+        ground: () => this.ground,
+        lookAtFrom: (target, distanceM) => {
+          this.lookAtFrom(target, distanceM);
+        },
+        setViewAngles: (angles) => {
+          this.setViewAngles(angles);
+        },
+        cost: () => ({ ...this.lastDrawCost, ...this.plants?.stats() }),
+        tries: (names) => {
+          this.plants?.setTries(names);
+          this.tagTreeShadows();
+          this.requestFrame();
+        },
+      });
+    }
     const waterLook = options.waterLook ?? "paint";
     this.container.dataset["water"] = waterLook;
     if (waterLook !== "paint") {
@@ -1042,6 +1066,7 @@ export class BuildingView {
     // one surface.
     installLitGroundPatches(this.groundMaterial, this.groundUniforms);
     options.surroundings?.paintGround(this.groundMaterial);
+    this.plants?.surface.install(this.groundMaterial);
     // The link's paint knobs, read and clamped in `url-state.ts`, so the
     // range check here cannot throw for them.
     configureGroundPaint(this.groundUniforms, options.groundPaint ?? {});
@@ -2260,6 +2285,33 @@ export class BuildingView {
     task?.();
   }
 
+  /** `try=treeshadow`: the single trees cast shadows, as the houses do. */
+  private tagTreeShadows(): void {
+    const { plants } = this;
+    if (plants === undefined) return;
+    const layer = plants.castsTreeShadows ? "buildings" : "trees";
+    this.content.root.traverse((o) => {
+      const { treeForm, trialTrees } = o.userData as Record<string, unknown>;
+      if (treeForm === "trunk" || trialTrees === true) {
+        o.userData[CITY_LAYER_KEY] = layer;
+      }
+    });
+    this.cityShadows.castersChanged();
+  }
+
+  /** The plant trials, and the page's own trees where theirs stand. */
+  private followPlants(): void {
+    const { plants } = this;
+    if (plants === undefined) return;
+    plants.follow(
+      this.camera,
+      this.ground.visible && this.arShellMaterial === undefined,
+    );
+    this.content.root.traverse((o) => {
+      if (o.userData["treeForm"] === "trunk") o.visible = !plants.showsTrees;
+    });
+  }
+
   /** One on-demand frame; `requestFrame` is its only caller. */
   private drawFrame(atMs: number): void {
     this.meterWoods(atMs, this.queuedChained);
@@ -2277,6 +2329,7 @@ export class BuildingView {
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
+    this.followPlants();
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
     this.prepareFrame();
@@ -2400,6 +2453,8 @@ export class BuildingView {
     withRoads: boolean,
   ): void {
     this.near.show(built, shift, withRoads);
+    this.plants?.show(built?.trial, shift);
+    this.tagTreeShadows();
     this.requestFrame();
   }
 

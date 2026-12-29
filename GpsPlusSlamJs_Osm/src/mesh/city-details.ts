@@ -17,6 +17,7 @@ import { NearDetailBuilder, type NearDetailMesh } from "./near-details.js";
 import { addPierDecks } from "./pier-decks.js";
 import { addSportsMarks } from "./sports-marks.js";
 import { addStairSteps } from "./stair-steps.js";
+import { buildTrialGround, type TrialGround } from "./trial-ground.js";
 
 export interface CityDetailsOptions {
   readonly frame: EnuFrame;
@@ -32,6 +33,8 @@ export interface CityDetailsOptions {
   readonly laneLines?: boolean;
   /** Gravestones. Default true. */
   readonly graves?: boolean;
+  /** What grows where, for the plant trials. Default false. */
+  readonly trial?: boolean;
 }
 
 export interface CityDetails {
@@ -39,6 +42,7 @@ export interface CityDetails {
   readonly mesh: NearDetailMesh;
   /** The gravestones: one draw more, absent where there are none. */
   readonly graves?: Graves;
+  readonly trial?: TrialGround;
 }
 
 /** Builds the details of `features`, every feature once. */
@@ -77,5 +81,8 @@ export function buildCityDetails(
   return {
     mesh: out.build(),
     ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),
+    ...(options.trial === true
+      ? { trial: buildTrialGround(features, { ...plain, box, colours }) }
+      : {}),
   };
 }
