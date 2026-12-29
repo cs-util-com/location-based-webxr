@@ -163,6 +163,10 @@ const ALLOWLIST = new Map([
     'GpsPlusSlamJs_TourViewer/playwright-tests/theater-puppet.spec.js',
     'performance.now() - start says where the made hand is within its swing, whose speed is what the page judges; the numeric assertion is on the height of the buttons, never on a duration.',
   ],
+  [
+    'GpsPlusSlamJs_TourViewer/playwright-tests/theater-lead.spec.js',
+    'performance.now() + 1000 * seconds says for how long the frames of one jump are watched while the made hand swings; the numeric assertions are on where the figure is, in metres, never on a duration.',
+  ],
 
   // --- Clock arithmetic that only SYNTHESISES fixture timestamps ---
   // `Date.now() + i * 1000` builds a plausible series of GPS/event stamps. The

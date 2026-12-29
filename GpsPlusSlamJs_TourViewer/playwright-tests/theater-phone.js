@@ -102,6 +102,8 @@ export async function replaceTheDevice(page) {
         content: { add: (object) => window["__onStage"].push(object) },
         hasSurface: () => true,
         surfaceBelow: (point) => (point === null ? null : BENCH_M),
+        readRoom: () => {},
+        room: () => null,
         view,
         place: () => (isPlaced = true),
         unplace: () => (isPlaced = false),
