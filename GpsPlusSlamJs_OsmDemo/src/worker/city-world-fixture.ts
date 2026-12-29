@@ -118,6 +118,8 @@ export interface CityWorldOptions {
   readonly water?: CitySources["water"];
   /** Whether every neighbour is there or given up; absent: always. */
   readonly complete?: CitySources["complete"];
+  /** What every request of the page says of the city's details. */
+  readonly detail?: CityRequest["detail"];
   /** False as with `ring=off`. */
   readonly ring?: boolean;
 }
@@ -134,6 +136,7 @@ export function cityWorld({
   fillWater,
   buildNear,
   complete,
+  detail,
   water = {
     relevel: () => undefined,
     stampOf: () => 0,
@@ -189,6 +192,7 @@ export function cityWorld({
     markings: true,
     groundTint: true,
     tagSoftening,
+    ...(detail === undefined ? {} : { detail }),
     drawn: drawnKeys(held),
   });
 
