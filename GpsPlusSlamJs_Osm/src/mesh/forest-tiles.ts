@@ -862,11 +862,13 @@ function areaSpots(
     const clipped = clipToBbox({ kind: "polygon", rings }, clipBox);
     if (clipped === undefined || clipped.kind !== "polygon") continue;
     const inside = planarRings(clipped.rings);
+    const isFree = ({ at }: { readonly at: LatLng }): boolean =>
+      area.owns(at) &&
+      insideByParity({ x: at.lng, y: at.lat }, inside) &&
+      !blocked(at);
     const spots = gridSpots({ source, key }, rings, clipped.rings, context);
     for (const spot of spots) {
-      if (!area.owns(spot.at)) continue;
-      if (!insideByParity({ x: spot.at.lng, y: spot.at.lat }, inside)) continue;
-      if (blocked(spot.at) || !keepsSpot(source, spot, rings[0])) continue;
+      if (!isFree(spot) || !keepsSpot(source, spot, rings[0])) continue;
       if (source === "wood" || isScattered(source)) {
         taken[source].add(spot.cell);
       }

@@ -430,6 +430,14 @@ const WIDEST_TRACK_M = 60;
 /** The width of one running lane, metres. */
 const RUNNING_LANE_M = 1.22;
 
+/** How wide a track mapped as its line is: as mapped, by its lanes, or usual. */
+function trackWidthM(tags: OsmFeature["tags"]): number {
+  const mappedM = parseLengthMetres(tags["width"]) ?? 0;
+  if (mappedM > 0 && mappedM <= WIDEST_TRACK_M) return mappedM;
+  const lanes = Number(tags["lanes"]);
+  return lanes >= 1 && lanes <= 12 ? lanes * RUNNING_LANE_M : TRACK_WIDTH_M;
+}
+
 /**
  * The band of a track mapped as its line. ALSO WHERE IT CLOSES: only
  * `area=yes` says that a ring is an outline, and filling the loop would put
@@ -444,12 +452,7 @@ function trackBand(
   if (tags["area"] === "yes") return undefined;
   const line = feature.geometry.map((p) => frame.toEnu(p));
   if (line.length < 2) return undefined;
-  const lanes = Number(tags["lanes"]);
-  const laneWidthM = lanes >= 1 && lanes <= 12 ? lanes * RUNNING_LANE_M : 0;
-  const mappedM = parseLengthMetres(tags["width"]) ?? 0;
-  const widthM =
-    (mappedM <= WIDEST_TRACK_M && mappedM) || laneWidthM || TRACK_WIDTH_M;
-  return { line, widthM };
+  return { line, widthM: trackWidthM(tags) };
 }
 
 /** How far a piece of a band goes on past its ends, in half widths. */

@@ -632,10 +632,10 @@ test.describe("the neighbour ring", () => {
   test("refused neighbours cost no build, release a waiting orbit, and are asked for again without a move", async ({
     page,
   }) => {
-    // WHY THIS TEST MATTERS. A refused cell changes nothing drawn, so the
-    // page must not ask the worker for the city again; but the ring has
-    // settled, so the pane must say so and the orbit that waits for it must
-    // start. And a map server that refused under load is asked again later,
+    // WHY THIS TEST MATTERS. A refused cell changes nothing drawn, so no cell
+    // may be built again for it; but the ring has settled, so the details that
+    // wait for all neighbours come, with ONE question however many refused.
+    // The pane must say so and the orbit that waits for it must start. And a map server that refused under load is asked again later,
     // since a user who stays in place would otherwise look at a hole for
     // good. The first further try is due 30 s after the refusal. The refusals
     // are held until the boot's own sequence is through: during it, its next
@@ -663,7 +663,11 @@ test.describe("the neighbour ring", () => {
     const since = (await traffic()).slice(booted);
     expect(since.filter(isRingNotice).length).toBeGreaterThan(0);
     expect(since.filter(passAsked)).toEqual([]);
-    expect(since.filter(cellAsked)).toEqual([]);
+    expect(since.filter(cellAsked)).toHaveLength(1);
+    const replies = since.filter(({ owed }) => owed !== undefined);
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toMatchObject({ owed: 0, details: true });
+    expect(replies[0]?.part).toBeUndefined();
 
     const asked = counts.overpassQuery;
     await expect
