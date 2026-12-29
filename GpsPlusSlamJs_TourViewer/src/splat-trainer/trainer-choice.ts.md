@@ -48,17 +48,17 @@ sharperMemory, poor, exactPositions?, phone? }`
 
 ## Examples
 
-- `/splat/` - the real trainer on the graphics card, with a phone's
+- `/splat/old/` - the real trainer on the graphics card, with a phone's
   settings on a phone.
-- `/splat/?trainer=practice&pace=20` - a practice run, twenty times
+- `/splat/old/?trainer=practice&pace=20` - a practice run, twenty times
   faster than its normal pace.
-- `/splat/?trainer=practice&gpu=integrated` - the built-in graphics
+- `/splat/old/?trainer=practice&gpu=integrated` - the built-in graphics
   warning.
-- `/splat/?positions=exact` - the real trainer, its sharper versions on corrected
-  positions; `/splat/?trainer=practice&positions=exact` shows the stage.
-- `/splat/?trainer=phone` - the real trainer with a phone's settings, on
+- `/splat/old/?positions=exact` - the real trainer, its sharper versions on corrected
+  positions; `/splat/old/?trainer=practice&positions=exact` shows the stage.
+- `/splat/old/?trainer=phone` - the real trainer with a phone's settings, on
   a computer too.
-- `/splat/?trainer=phone&steps=8000&splats=150000` - the same with
+- `/splat/old/?trainer=phone&steps=8000&splats=150000` - the same with
   more steps and fewer splats.
 
 `runProfile(...).settings` holds the settings of both versions

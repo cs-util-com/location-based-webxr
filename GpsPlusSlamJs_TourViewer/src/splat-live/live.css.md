@@ -16,7 +16,10 @@ None.
 - "Back to start" and "Copy log" lie on a strip each, half see-through, so that they can be read over
   a white and a black picture; the tap area is 44 px high, the strip 24.
 - A file's kind and size take the circle's whole room, so the icon goes.
-- Only the control takes taps: the card lets them through to the picture.
+- Only the control and the card's link to the viewer take taps: the rest of the card lets
+  them through to the picture.
+- The start page begins at its top where it is higher than the screen (`safe center`), so that
+  its first line stays in reach.
 
 `.ar-card` sits above the lower safe area in a transparent overlay. The results scroll independently on small screens.
 

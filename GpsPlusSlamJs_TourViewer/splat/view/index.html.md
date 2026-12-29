@@ -2,11 +2,12 @@
 
 ## Purpose
 
-The splat viewer page, at `/splat/view/`: opens a file the splat trainer
-page saved, or a walk that page hands over, and walks through it. The page
+The splat viewer page, at `/splat/view/`: opens a file one of the splat
+pages saved, or a walk the older one hands over, and walks through it. The page
 logic is in `src/splat-viewer/` (`viewer-main.ts`, `viewer-page.ts`).
 
-It is a Vite build entry (`vite.config.ts`). The trainer page links to it.
+It is a Vite build entry (`vite.config.ts`). Both pages that make a splat link to it, and
+it links to `/splat/`.
 
 ## Head
 

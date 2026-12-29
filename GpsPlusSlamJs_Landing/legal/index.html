@@ -388,17 +388,25 @@
           <li>
             The recording or splat file you open is read on your device, and the
             computing runs in your browser. Neither your photos nor the finished
-            splat is uploaded. "Look at it" shows the splat in a second tab of
-            the same browser. It stays in this browser until you save it
-            yourself.
+            splat is uploaded. The page does not keep the splat: it is gone when
+            you close or reload the page, unless you save it yourself.
           </li>
           <li>
-            On the Splat Maker page, the program part that computes splats
-            (Splat.js) is loaded from <b>jsDelivr</b> (cdn.jsdelivr.net), a
-            public delivery service for open-source code. As with any web
+            The Splat Maker works out where exactly each photo was taken. For
+            the last 20 recordings it keeps the result, without the photos, in
+            this browser, so that opening the same recording again is quicker.
+          </li>
+          <li>
+            The Splat Maker and the splat viewer contact no service other than
+            this website.
+          </li>
+          <li>
+            The older Splat Maker page (/splat/old/) loads the program part that
+            computes splats (Splat.js) from <b>jsDelivr</b> (cdn.jsdelivr.net),
+            a public delivery service for open-source code. As with any web
             request, that service receives your IP address and browser type. It
-            does not receive your recording. The splat viewer contacts no
-            service other than this website.
+            does not receive your recording. "Look at it" on that page shows the
+            splat in a second tab of the same browser.
           </li>
           <li>
             Logs of the last few runs (the size of the file you opened but not

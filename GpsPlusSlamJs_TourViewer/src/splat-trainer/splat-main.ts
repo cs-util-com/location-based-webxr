@@ -1,5 +1,5 @@
 /**
- * Entry of the splat trainer page (`splat/index.html`): picks the trainer
+ * Entry of the splat trainer page (`splat/old/index.html`): picks the trainer
  * from the address, builds the page's store with the real recording reader,
  * and mounts the page. The trainer is the real one on the graphics card,
  * in a worker, with a phone's settings on a phone; `?trainer=practice` runs

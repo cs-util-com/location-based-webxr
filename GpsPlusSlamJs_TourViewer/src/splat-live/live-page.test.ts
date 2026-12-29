@@ -105,6 +105,53 @@ const OVER = {
   ...{ main: "Save", second: "Export splatfor an editor", wait: null },
 };
 
+describe("the start page", () => {
+  // Why this test matters: a stranger has no recording and does not know what
+  // a splat is. What goes in, where to get it, what comes out and how long it
+  // takes must stand there before the first tap.
+  it("says what goes in, what comes out and how long it takes", () => {
+    const p = mounted();
+    const text = p.el("body").textContent;
+    expect(text).toMatch(/zip file/);
+    expect(text).toMatch(/3D/);
+    expect(text).toMatch(/12 minutes/);
+    expect(text).toMatch(/Nothing is uploaded/);
+    const link = p.el("body").querySelector("a");
+    expect(link?.getAttribute("href")).toBe("/recorder/");
+  });
+
+  // Why this test matters: whoever has a long walk must know before the
+  // minutes of work that only its start is trained, and where all of it is.
+  it("says that a long walk is trained in its first part, with the way to the older page", () => {
+    const p = mounted();
+    expect(p.shows("long")).toBe(true);
+    expect(p.el("long").textContent).toMatch(
+      /first part.*The older page trains every piece\./s,
+    );
+    expect(p.el("long").querySelector("a")?.getAttribute("href")).toBe("old/");
+  });
+
+  // Why this test matters: a device that cannot train can still show a saved
+  // walk, while the older page would refuse it too.
+  it("offers the viewer, and to a refused device nothing that fails there", () => {
+    const p = mounted();
+    expect(p.el("saved").querySelector("a")?.getAttribute("href")).toBe(
+      "view/",
+    );
+    const refusal = { head: "No", body: ["No."], again: false };
+    p.store.dispatch(A.probed({ kind: "no-webgpu", refusal }));
+    expect(p.shows("saved")).toBe(true);
+    expect(p.shows("long")).toBe(false);
+  });
+
+  // Why this test matters: a tap on it would throw away the reading.
+  it("takes the way to the viewer away while it reads", () => {
+    const p = mounted();
+    p.store.dispatch(A.opening());
+    expect(p.shows("saved")).toBe(false);
+  });
+});
+
 describe("the control in each state", () => {
   // Why this test matters: this one button is all the person has to run it
   // with. Two that compete, or none, and the run cannot be held or saved.
@@ -290,6 +337,19 @@ describe("saving", () => {
     expect(p.control().main).toBe("Save again");
     expect(p.el("main").disabled).toBe(false);
     expect(p.words()).toMatch(/^Saved/);
+  });
+
+  // Why this test matters: the viewer opens the saved file, so before the save
+  // it has nothing to show. In this tab it would take the splat with it.
+  it("offers the viewer once it is saved, in another tab", async () => {
+    const p = ended();
+    expect(p.shows("look")).toBe(false);
+    p.el("main").click();
+    expect(p.shows("look")).toBe(false);
+    await p.saveEnds(true);
+    expect(p.shows("look")).toBe(true);
+    expect(p.el("look").getAttribute("href")).toBe("view/");
+    expect(p.el("look").getAttribute("target")).toBe("_blank");
   });
 
   // Why this test matters: the splat is on no other place of the device; a

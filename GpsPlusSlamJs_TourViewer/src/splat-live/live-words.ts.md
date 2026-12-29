@@ -15,8 +15,8 @@ What the live page says, from its state alone.
 - An early stop is told with its reason; "can still be saved" only where that is true.
 - What became of an export, then of a save, comes before everything else once the run is
   over. After an export alone the card says what Save is still for.
-- A long recording is said to be trained in its first part only, while the photos are
-  prepared.
+- A long recording is said to be trained in its first part only: while the photos are
+  prepared, as training starts, at the end, and after a save or an export.
 
 ## Tests
 

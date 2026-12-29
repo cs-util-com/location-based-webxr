@@ -46,6 +46,9 @@ const TAP_PX = 10;
  *  not hit them, ms. */
 const OPENING_MS = 600;
 
+/** The page that shows a saved splat, seen from this one. */
+const VIEWER = "view/";
+
 const HTML = `
 <div id="view" aria-hidden="true"></div>
 <div id="stick" aria-hidden="true" hidden><i></i></div>
@@ -56,6 +59,8 @@ const HTML = `
   <button class="main" data-ref="choose" type="button">Open a recording</button>
   <input data-ref="file" type="file" accept=".zip,application/zip" aria-label="Open a recording" hidden />
   <p class="quiet" data-ref="reading" role="status"></p>
+  <p class="quiet" data-ref="long">Of a long walk only the first part becomes a splat here. <a href="old/">The older page trains every piece.</a></p>
+  <p class="quiet" data-ref="saved"><a href="${VIEWER}">Look at a splat you saved</a></p>
 </main>
 <div data-ref="overlay" class="ar-overlay" hidden>
  <div class="ar-card"><strong>Walk around slowly</strong><p data-ref="timer"></p></div>
@@ -63,6 +68,7 @@ const HTML = `
 <section id="live" data-ref="panel" hidden>
   <div class="live-say" data-ref="say">
     <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
+    <a class="live-look" data-ref="look" href="${VIEWER}" target="_blank" rel="noopener" hidden>Look at it in the viewer</a>
     <div data-ref="results" class="ar-results" hidden></div>
   </div>
   <div class="live-knob" data-ref="knob">
@@ -80,10 +86,11 @@ const HTML = `
 
 const START = {
   head: "Watch your recording become a splat",
-  body: [
-    "Open a recording of a walk. You can look round in it at once, and it gets sharper while you do.",
-    "It all happens on this device. Nothing is uploaded.",
-  ],
+  // Words of this page only, none from outside.
+  html: `
+<p>Open the zip file of a walk recorded with the <a href="/recorder/" target="_blank" rel="noopener">Recorder app</a> on an Android phone.</p>
+<p>It becomes a splat: a 3D scene of the place, to save as a file. You can look round in it at once, and it gets sharper while you do.</p>
+<p>It all happens on this device, in about 12 minutes on a new phone. Nothing is uploaded.</p>`,
 } as const;
 const SLOW =
   "This device seems to have built-in graphics only, so it will take a while.";
@@ -136,6 +143,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     ...{ panel: ref("panel"), say: ref("say"), words: ref("words") },
     ...{ line: ref("line"), knob: ref("knob"), wait: ref("wait") },
     ...{ overlay: ref("overlay"), timer: ref("timer") },
+    ...{ long: ref("long"), saved: ref("saved"), look: ref("look") },
     results: ref("results"),
     ring: ref<SVGCircleElement>("ring"),
     choose: ref<HTMLButtonElement>("choose"),
@@ -223,14 +231,19 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     if (words !== what) {
       words = what;
       els.head.textContent = what.head;
-      els.body.replaceChildren(
-        ...what.body.map((text) => {
-          const p = document.createElement("p");
-          p.textContent = text;
-          return p;
-        }),
-      );
+      if ("html" in what) els.body.innerHTML = what.html;
+      else
+        els.body.replaceChildren(
+          ...what.body.map((text) => {
+            const p = document.createElement("p");
+            p.textContent = text;
+            return p;
+          }),
+        );
     }
+    // The older page needs the same graphics card and the same recordings.
+    els.long.hidden = s.refusal !== null;
+    els.saved.hidden = s.phase !== "start";
     els.choose.disabled = s.ar.status === "checking";
     els.choose.hidden = s.phase !== "start" || s.refusal?.again === false;
     setText(
@@ -359,6 +372,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     const { head, line } = wordsOf(s);
     setText(els.words, head);
     setText(els.line, line);
+    els.look.hidden = s.save !== "saved";
     renderAr(s);
     renderControl(controlOf(s), progressOf(s));
     if (said === head + line) return showSay();

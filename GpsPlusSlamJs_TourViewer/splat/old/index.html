@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      The page runs Splat.js from one pinned commit on jsDelivr in a worker.
+      Scripts come only from this site, the worker's blob: start module and
+      that commit; workers only from blob: and this site (a module worker's
+      static imports are fetched as worker scripts, so the start module's
+      import of the built worker script needs 'self' here); requests only
+      to this site ('self' also covers the dev server's live-reload socket). Keep the
+      commit in step with SPLAT_JS_COMMIT (src/splat-trainer/splat-js.ts);
+      splat-js.test.ts checks it.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' blob: https://cdn.jsdelivr.net/gh/arrival-space/splat.js@a84620c05f210a304b2d8de1d5c9f19d3657126f/; worker-src blob: 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--
+      Load-bearing: the policy above limits where requests go, not what
+      they carry. This keeps the page's address out of the CDN's request
+      for Splat.js (see src/splat-trainer/trainer-worker-spawn.ts).
+    -->
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Make a splat (older page)</title>
+    <link rel="icon" href="data:," />
+    <style>
+      /* The page's own colours (trainer-page.css), for the link below it. */
+      body {
+        margin: 0;
+        background: #f2f1ed;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #232838;
+        }
+      }
+      .privacy-link {
+        display: block;
+        padding: 14px 16px;
+        color: inherit;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="splat-root"></div>
+    <a
+      class="privacy-link"
+      href="/legal/#privacy-splat"
+      target="_blank"
+      rel="noopener"
+      >Privacy</a
+    >
+    <script type="module" src="../../src/splat-trainer/splat-main.ts"></script>
+  </body>
+</html>

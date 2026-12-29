@@ -23,6 +23,12 @@ const STAGE: Readonly<Record<LiveState["stage"], string>> = {
 const STAY = "You can put the phone down. Keep this page open and in front.";
 const LONG =
   "This is a long recording: only its first part becomes a splat here.";
+/** `line`, and of a long walk that this is not all of it. */
+const orPart = (s: LiveState, line: string, more: string): string =>
+  s.pieces > 1 ? `${line} ${more}` : line;
+const PART = "It shows the first part of your walk.";
+const inDownloads = (s: LiveState): string =>
+  orPart(s, "The file is in your downloads, or on its way.", PART);
 
 /** While the recording is read, before there is a picture. */
 export const readingLine = (s: LiveState): string =>
@@ -37,7 +43,7 @@ export function wordsOf(s: LiveState): Words {
     case "reading":
       return words("", "");
     case "preparing":
-      return words(STAGE[s.stage], s.pieces > 1 ? `${STAY} ${LONG}` : STAY);
+      return words(STAGE[s.stage], orPart(s, STAY, LONG));
     case "training":
       if (s.ar.status === "starting") return words("Starting AR", "");
       if (s.ar.status === "error")
@@ -52,7 +58,7 @@ export function wordsOf(s: LiveState): Words {
           s.ar.early ? "AR test ended early" : "AR test complete",
           "",
         );
-      return words("Getting sharper by itself", STAY);
+      return words("Getting sharper by itself", orPart(s, STAY, LONG));
     case "paused":
       return words(
         "Paused",
@@ -68,9 +74,13 @@ export function wordsOf(s: LiveState): Words {
         afterSave(s) ??
         words(
           "Your splat is ready",
-          s.enough
-            ? "Save it to keep it."
-            : "This is as sharp as it gets. Save it to keep it.",
+          orPart(
+            s,
+            s.enough
+              ? "Save it to keep it."
+              : "This is as sharp as it gets. Save it to keep it.",
+            PART,
+          ),
         )
       );
     case "failed": {
@@ -82,7 +92,11 @@ export function wordsOf(s: LiveState): Words {
           "It had to stop early",
           s.kept === null
             ? `${why} Reload the page to try again.`
-            : `${why} Your splat is fine and can still be saved.`,
+            : orPart(
+                s,
+                `${why} Your splat is fine and can still be saved.`,
+                PART,
+              ),
         )
       );
     }
@@ -109,8 +123,8 @@ function ofExport(s: LiveState): Words | null {
       return words(
         "Exported",
         s.save === "saved"
-          ? "The file is in your downloads, or on its way."
-          : "The file is in your downloads, or on its way. Save keeps the whole walk for the viewer.",
+          ? inDownloads(s)
+          : `${inDownloads(s)} Save keeps ${s.pieces > 1 ? "the walk's line and photo positions too" : "the whole walk"} for the viewer.`,
       );
     case "failed":
       return words("Exporting did not work", "Try again.");
@@ -125,7 +139,7 @@ function afterSave(s: LiveState): Words | null {
     case "saving":
       return words("Saving", "One moment.");
     case "saved":
-      return words("Saved", "The file is in your downloads, or on its way.");
+      return words("Saved", inDownloads(s));
     case "failed":
       return words("Saving did not work", "Try again.");
   }

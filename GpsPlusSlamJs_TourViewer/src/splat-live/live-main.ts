@@ -1,5 +1,5 @@
 /**
- * Entry of the live splat page (`splat/live/index.html`): gives the run its
+ * Entry of the live splat page (`splat/index.html`): gives the run its
  * address, device, worker, picture and log, and keeps the screen on while it
  * trains.
  *
@@ -137,7 +137,7 @@ if (root !== null) {
   });
   const built = PIXEL_RATIO[handheld ? "phone" : "computer"];
   log.fact(
-    `live splat page, ${new Date().toISOString()}, settings of a ${profile.name}`,
+    `splat page, ${new Date().toISOString()}, settings of a ${profile.name}`,
   );
   log.fact(switchesText(switches, exact));
   log.fact(

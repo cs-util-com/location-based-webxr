@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Entry of the splat trainer page (`splat/index.html`): chooses the trainer
+Entry of the splat trainer page (`splat/old/index.html`): chooses the trainer
 from the address (`trainer-choice.ts`), creates the page store with the
 real recording reader and window planner, mounts the page, and probes the
 graphics card.
