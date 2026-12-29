@@ -39,7 +39,7 @@ The live page's trainer as its worker runs it.
 - There is no time limit: the person sees how far it is. After `failed` the page
   ends the worker.
 
-`{ type: "pace", share: 0.25 }` requests quarter speed across rounds. Zero also holds the colour expansion on Continue. During AR, `shown` means the page accepted the splat for later display.
+`{ type: "pace", share: 0.25 }` requests quarter speed across rounds. Zero also holds the scoring after a round and the colour expansion on Continue. At a fraction the scoring runs unpaced; the log says when a round ended. During AR, `shown` means the page accepted the splat for later display.
 
 ## Tests
 

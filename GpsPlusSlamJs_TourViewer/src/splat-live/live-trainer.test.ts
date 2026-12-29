@@ -205,6 +205,25 @@ describe("createLiveTrainer", () => {
     expect(await splatsWith("")).toBeGreaterThan(cut);
   });
 
+  // Why this test matters: scored in the part without training, a round would
+  // load the card that is meant to be idle.
+  it("does not score a round while the pace is 0", async () => {
+    const b = bed();
+    let scored = 0;
+    b.fake.evalCamPsnr = () => {
+      scored++;
+      if (scored === 1) b.hear({ type: "pace", share: 0 });
+      return Promise.resolve(20);
+    };
+    b.open();
+    while (scored === 0) await new Promise((resolve) => setTimeout(resolve));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(scored).toBe(1);
+    b.hear({ type: "pace", share: 1 });
+    await b.until("round");
+    expect(scored).toBeGreaterThan(1);
+  });
+
   // Why this test matters: outdoors a phone may measure no depth at all, and
   // the walk must train as it does today.
   it("starts as the library does where no photo has depth", async () => {
