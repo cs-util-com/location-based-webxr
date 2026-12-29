@@ -1431,7 +1431,7 @@ describe("the colour scheme", () => {
     // ground for them; a value read once would lay pavements over the real one.
     const sent: (CityDetail | undefined)[] = [];
     const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
-    const all = cityDetailAtBoot("", { coarsePointer: false });
+    const all = cityDetailAtBoot("");
     const page = { detail: all };
     const refresh = createRefreshCycle({
       store: demo.store,
