@@ -16,7 +16,8 @@
 - **`visualization/atmosphere/haze-ground-layer`** (deep import): a low haze over
   the ground beyond an edge that a map of distances gives, for a drawn city that
   ends; `AtmosphereHazeOptions.groundLayer` takes it. Without it the haze's
-  shader is unchanged.
+  shader is unchanged. A `HazeGroundLayerLook` draws the app's own look in its
+  place, under the air.
 - **`visualization/atmosphere/water-surface-material`** (deep import):
   `WaterSurface` can be drawn near the camera only and with waves by size: `near`
   fades the surface out over a range of distances, `sized` reads from the

@@ -2,7 +2,8 @@
  * A low layer of haze over the ground beyond an edge, for the distance haze
  * (`AtmosphereHazeOptions.groundLayer`): a drawn city ends somewhere, and a
  * haze that begins there hides the end. A few instructions and one lookup in
- * the haze's own shader, no draw call and no colour of its own.
+ * the haze's own shader and no draw call. It takes the haze's colour, or a look
+ * of the app's own ({@link HazeGroundLayerLook}).
  *
  * The edge is a map of distances (metres beyond it, 0 inside) over a square of
  * the layer's own frame, x east and z south, y the height over the ground at
@@ -134,7 +135,22 @@ interface HazeGroundLayerUniforms {
   readonly atmLayerFrom: { readonly value: THREE.Matrix4 };
 }
 
+/**
+ * What the app draws in the layer's place: under the air, on the lit surface.
+ * `glsl` declares
+ * `vec3 atmLayerLook(vec3 surface, vec3 eye, vec3 dir, float way, float land)`,
+ * scene-linear, `eye` and `dir` in the scene's world, `land` 0 on water. The
+ * layer's uniforms and `atmLayerBeyond` are declared before it.
+ */
+export interface HazeGroundLayerLook {
+  /** Names the program; two looks of one name share one. */
+  readonly name: string;
+  readonly glsl: string;
+  readonly uniforms: Readonly<Record<string, THREE.IUniform>>;
+}
+
 export interface HazeGroundLayer {
+  readonly look?: HazeGroundLayerLook | undefined;
   readonly uniforms: HazeGroundLayerUniforms;
   /** RangeError unless finite, with a density from 0 and lengths above 0. */
   setAir(air: HazeGroundLayerAir): void;
@@ -148,9 +164,12 @@ export interface HazeGroundLayer {
 /**
  * A layer that is off until `setAir`, on `map`: red is the metres beyond the
  * edge, its first row the smallest z, linearly filtered and clamped by the
- * caller. The map stays the caller's to dispose.
+ * caller. The map stays the caller's to dispose. With a `look` that is drawn.
  */
-export function createHazeGroundLayer(map: THREE.Texture): HazeGroundLayer {
+export function createHazeGroundLayer(
+  map: THREE.Texture,
+  look?: HazeGroundLayerLook
+): HazeGroundLayer {
   const uniforms: HazeGroundLayerUniforms = {
     atmLayerMap: { value: map },
     atmLayerSquare: { value: new THREE.Vector3(0, 0, 1) },
@@ -158,6 +177,7 @@ export function createHazeGroundLayer(map: THREE.Texture): HazeGroundLayer {
     atmLayerFrom: { value: new THREE.Matrix4() },
   };
   return {
+    look,
     uniforms,
     setAir(air) {
       checkAir(air);

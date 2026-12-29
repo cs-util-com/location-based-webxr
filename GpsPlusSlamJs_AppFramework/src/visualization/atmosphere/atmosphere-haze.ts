@@ -569,6 +569,15 @@ const KEEP_UNDER_LAYER = /* glsl */ `  float atmLayerKept = atmLayerKeep(cameraP
   atmHazeKeep *= atmLayerKept;
 `;
 
+/** A look of the app's own lies on the ground, so the air goes over it. */
+const LAYER_LOOK = /* glsl */ `  #ifdef ATM_HAZE_LAND
+    float atmLayerLand = ATM_HAZE_LAND;
+  #else
+    float atmLayerLand = 1.0;
+  #endif
+  gl_FragColor.rgb = atmLayerLook(gl_FragColor.rgb, cameraPosition, atmViewDir, atmHazeWay, atmLayerLand);
+`;
+
 const FRAGMENT_FOG = /* glsl */ `#ifdef USE_FOG
 if (atmHazeMode < 0.5) {
 #include <fog_fragment>
@@ -1034,9 +1043,11 @@ export class AtmosphereHaze {
       ? { pars: FRAGMENT_PARS_ALONG_VIEW, haze: FRAGMENT_HAZE_ALONG_VIEW }
       : { pars: FRAGMENT_PARS, haze: FRAGMENT_HAZE };
     if (this.groundLayer === undefined) return { pars, haze };
+    const { look } = this.groundLayer;
+    const before = look === undefined ? KEEP_UNDER_LAYER : LAYER_LOOK;
     return {
-      pars: `${pars}${HAZE_GROUND_LAYER_GLSL}`,
-      haze: haze.replace(HAZE_MIX, `${KEEP_UNDER_LAYER}${HAZE_MIX}`),
+      pars: `${pars}${HAZE_GROUND_LAYER_GLSL}${look?.glsl ?? ''}`,
+      haze: haze.replace(HAZE_MIX, `${before}${HAZE_MIX}`),
     };
   }
 
@@ -1088,14 +1099,19 @@ export class AtmosphereHaze {
         '#include <fog_fragment>',
         FRAGMENT_FOG
       );
-      Object.assign(shader.uniforms, uniforms, layer?.uniforms);
+      Object.assign(
+        shader.uniforms,
+        uniforms,
+        layer?.uniforms,
+        layer?.look?.uniforms
+      );
     };
     // On a heal, the haze's own key is still installed and describes the
     // OLD hook, so it is not a prefix: it is passed as the stale key.
     const { hook, key } = chainShaderPatch(
       material,
       hazePatch,
-      `atmosphere-haze${this.alongView ? '-along-view' : ''}${layer === undefined ? '' : '-ground-layer'}`,
+      `atmosphere-haze${this.alongView ? '-along-view' : ''}${layer === undefined ? '' : `-ground-layer${layer.look === undefined ? '' : `-${layer.look.name}`}`}`,
       { staleKey: patch?.key }
     );
     OWNER.set(material, { haze: this, hook, key });

@@ -153,6 +153,34 @@ describe('the haze with a ground layer', () => {
     }
   });
 
+  // WHY THIS TEST MATTERS. A look of its own lies on the ground, under the
+  // air: mixed in after the air it would keep its brightness from any height,
+  // which is what makes a low haze glow at a low sun. And without a look the
+  // layer must stay what it was.
+  it('draws a look of its own before the air, and has no trace of it without', () => {
+    const map = new THREE.Texture();
+    const tint = { value: new THREE.Vector3() };
+    const glsl = 'uniform vec3 myTint;\nvec3 atmLayerLook() { return myTint; }';
+    const compiled = (groundLayer: ReturnType<typeof createHazeGroundLayer>) =>
+      compile(new AtmosphereHaze({ visibilityKm: 45, groundLayer }));
+    const plain = compiled(createHazeGroundLayer(map));
+    const own = compiled(
+      createHazeGroundLayer(map, {
+        name: 'mine',
+        glsl,
+        uniforms: { myTint: tint },
+      })
+    );
+    expect(plain.shader.fragmentShader).not.toContain('atmLayerLook');
+    expect(own.shader.fragmentShader).toContain(glsl);
+    expect(own.shader.fragmentShader).not.toContain('atmLayerKept');
+    expect(own.shader.fragmentShader).toMatch(
+      /gl_FragColor\.rgb = atmLayerLook\([\s\S]*gl_FragColor\.rgb = gl_FragColor\.rgb \* atmHazeKeep/
+    );
+    expect(own.shader.uniforms['myTint']).toBe(tint);
+    expect(own.key).not.toBe(plain.key);
+  });
+
   // WHY: two scenes drawn into one frame show one map of the edge, each from
   // its own world, and a layer that is off must cost no lookup.
   it('starts off, takes the air it is given and refuses one that is none', () => {
