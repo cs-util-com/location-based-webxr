@@ -14,6 +14,9 @@
  * - SETTLED FOR THE SWITCH: on, once the tiles within `nearM` of the target
  *   are each drawn or answered (the far ring may still be coming), or at
  *   once while paused, where nothing is asked; off at once.
+ * - NEW DATA RE-ASKS THE PROVISIONAL TILES TOO: those with invented trees in
+ *   a park or cemetery that reaches into a map cell still to come. The old
+ *   tile stays drawn until the answer is there.
  * - OFF FREES, PAUSE KEEPS. The switch off removes every tile and cancels
  *   every request; AR pauses (hidden, no requests) and keeps the tiles, so
  *   leaving AR does not refetch them.
@@ -122,7 +125,8 @@ export interface ForestLayer {
   setFrame(frame: EnuFrame): void;
   /** A new heightfield: re-ask every held tile, nearest first. */
   terrainChanged(): void;
-  /** New features or a new window (after a full mesh): re-ask the misses. */
+  /** New features or a new window (after a full mesh): re-ask the misses and
+   * the tiles whose trees the new features can take away. */
   dataChanged(): void;
   stats(): ForestLayerStats;
 }
@@ -140,8 +144,11 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
   let paused = false;
   let target: LatLng | undefined;
   let askedAt: LatLng | undefined;
-  /** Tiles drawn, and whether each stands on the current heights. */
-  const held = new Map<string, { fresh: boolean }>();
+  /**
+   * Tiles drawn, whether each stands on the current heights and data, and
+   * whether new data can still change it (`ForestTileReply.provisional`).
+   */
+  const held = new Map<string, { fresh: boolean; provisional: boolean }>();
   const inFlight = new Map<string, AbortController>();
   const notReady = new Set<string>();
   const unwanted = new Set<string>();
@@ -263,7 +270,7 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
       if (generationMs.length > GENERATION_SAMPLES) generationMs.shift();
     }
     drawer.addTile(reply.tile);
-    held.set(key, { fresh: true });
+    held.set(key, { fresh: true, provisional: reply.provisional });
     if (
       firstNearMs === undefined &&
       reply.tile.words.length > 0 &&
@@ -364,6 +371,9 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
       notReady.clear();
       unwanted.clear();
       failed.clear();
+      // ONLY THE TILES IT CAN CHANGE. All of them would be a few hundred
+      // questions at every map cell that arrives.
+      for (const h of held.values()) if (h.provisional) h.fresh = false;
       ask();
       publish();
     },

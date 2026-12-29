@@ -1,3 +1,4 @@
+import { latLngToCell } from "h3-js";
 import { describe, expect, it, vi } from "vitest";
 import { enuFrameAt } from "../mesh/enu.js";
 import {
@@ -52,13 +53,15 @@ interface World {
   window: typeof WIDE | undefined;
   missing: Set<string>;
   features: readonly OsmFeature[];
+  featuresVersion: number;
 }
 
 function providerFor(world: World): ForestProvider {
   return createForestProvider({
+    tileOptions: { cemeteryTrees: true },
     world: {
       busy: () => false,
-      featuresVersion: () => 1,
+      featuresVersion: () => world.featuresVersion,
       features: () => world.features,
       generationOf: (cell) => (world.missing.has(cell) ? undefined : 1),
       heights: () => ({
@@ -94,6 +97,7 @@ function setup(world: Partial<World> = {}, nearM = 300) {
     window: WIDE,
     missing: new Set(),
     features: [WOOD],
+    featuresVersion: 1,
     ...world,
   };
   let provider = providerFor(w);
@@ -268,6 +272,70 @@ describe("forest layer: AR and terrain", () => {
     t.layer.setFrame(enuFrameAt(at(5000, 0)));
     expect(t.drawer.frames).toBe(1);
     expect(t.requestRender).toHaveBeenCalled();
+  });
+});
+
+describe("forest layer: an area that turns out to have trees", () => {
+  /** A cemetery over the base tile that reaches into the next map cell. */
+  const own = forestTileFetchCells(KEY);
+  const reach = 2500;
+  const yard: OsmFeature = {
+    type: "way",
+    id: 5,
+    tags: { landuse: "cemetery" },
+    geometry: [
+      at(-150, -150),
+      at(reach, -150),
+      at(reach, 150),
+      at(-150, 150),
+      at(-150, -150),
+    ],
+  };
+  const next = latLngToCell(at(reach, 0).lat, at(reach, 0).lng, 7);
+  const count = (t: ReturnType<typeof setup>) =>
+    t.drawer.held.get(KEY)!.words.length;
+
+  // WHY: a cemetery without mapped trees gets a few invented ones. When the
+  // next map cell brings its mapped trees, a tile that is already drawn has
+  // to lose the invented ones, or they stand between the mapped trees until
+  // the page is loaded again. Only the tiles that can change are asked: all
+  // of them would be a few hundred questions at every arrival.
+  it("takes the invented trees off a drawn tile, and asks no other", async () => {
+    const t = setup({ features: [yard], missing: new Set([next]) });
+    expect(own).not.toContain(next);
+    t.layer.setTarget(BASE);
+    await settle(t.layer);
+    expect(count(t)).toBeGreaterThan(0);
+    const all = t.asked.length;
+
+    // Data that does not reach the cemetery: its tiles are asked, no other.
+    t.asked.length = 0;
+    t.layer.dataChanged();
+    await settle(t.layer);
+    expect(t.asked).toContain(KEY);
+    expect(t.asked.length).toBeLessThan(all);
+    expect(count(t)).toBeGreaterThan(0);
+
+    const trees = Array.from({ length: 200 }, (_, i): OsmFeature => ({
+      type: "node",
+      id: 100 + i,
+      tags: { natural: "tree" },
+      position: at(2000 + i, 0),
+    }));
+    t.world.features = [yard, ...trees];
+    t.world.featuresVersion = 2;
+    t.world.missing.clear();
+    t.layer.dataChanged();
+    // The old trees stay until the answer is there: no empty moment.
+    expect(count(t)).toBeGreaterThan(0);
+    await settle(t.layer);
+    expect(count(t)).toBe(0);
+
+    // Every cell of the cemetery is there now: nothing is asked any more.
+    t.asked.length = 0;
+    t.layer.dataChanged();
+    await settle(t.layer);
+    expect(t.asked).toEqual([]);
   });
 });
 

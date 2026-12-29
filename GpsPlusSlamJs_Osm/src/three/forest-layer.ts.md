@@ -14,7 +14,7 @@ The page side of the forests. It decides which zoom-16 tiles to ask the worker f
   - `setTarget(latLng)`: the camera target. The tiles within `farM` are asked for, nearest first, and the requests the new ring no longer wants are cancelled; a move under 100 m keeps the list.
   - `setFrame(frame)`: a re-anchor, passed to the drawer.
   - `terrainChanged()`: a new heightfield. Every held tile is asked for again, nearest first.
-  - `dataChanged()`: new features or a new terrain window. Tiles that answered `not-ready` or `outside-window`, or whose generation failed, are asked for again.
+  - `dataChanged()`: new features or a new terrain window. Tiles that answered `not-ready` or `outside-window`, or whose generation failed, are asked for again, and so are the drawn ones the worker called `provisional`.
   - `stats()`: `requests`, `pending`, `generationMs` (the newest 512 built tiles), `firstNearMs` and `cacheBytes`, for an app's perf log.
 - `ForestClient`, `ForestDrawer`, `ForestLayerState`, `ForestLayerStats`, `ForestLayerCounts`, `ForestLayerOptions`: the shapes it drives and reports. The client is any object with `forestTile(key, priority, signal)` (an app's worker client).
 
@@ -26,6 +26,7 @@ The page side of the forests. It decides which zoom-16 tiles to ask the worker f
   - They are asked for again only after `dataChanged` (a failed tile also when the switch turns on again), so a cell the user never reached cannot hold the state at `loading`.
 - **Off frees and a pause keeps.** The switch off drops the tiles; leaving AR shows the kept tiles again without asking for them.
 - **The forest never blanks on new terrain.** Each old tile stays drawn until its re-heighted replacement arrives. While any wanted tile is stale, the state is `loading`.
+- **New data can take invented trees away.** A park or cemetery without mapped trees can reach into a map cell still to come. Its drawn tiles are asked for again at each arrival until all its cells are there, and stay drawn meanwhile; no other drawn tile is.
 - **Held tiles are dropped only 300 m past `farM`**, so camera jitter keeps them. A held tile the worker answers `outside-window` is removed too; every removal asks for a frame.
 - **`onSettled(on)`** is called on every update while the forests are as drawn as the switch asks for: `false` while off; `true` once every tile within `nearM` of the target is drawn fresh or answered (pending, not wanted, failed), while the far ring may still be coming, and `true` at once while paused (AR asks nothing until it ends).
 - **Pane attributes:** `data-forests` (the state), `data-forest-tiles` (tiles held), `data-forest-pending` (wanted tiles waiting for data) and `data-forest-requests` (tiles asked for since boot). They are set after every change.
@@ -62,6 +63,7 @@ layer.setTarget(cameraTarget);
   - the pause: hidden, no requests while paused, resumed after;
   - the re-heighting on a terrain change, each old tile kept until it is replaced;
   - a new frame handed to the renderer.
+- A cemetery whose mapped trees come with the next cell: its drawn tile loses the invented ones, no other tile is asked, and none once all its cells are there.
 - `ready` is always reachable:
   - a tile over a never-loading cell counted as pending, and drawn later;
   - the tiles held and the pending count carried with each state;
