@@ -1,7 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { GLOBE_RIM_GLSL, RIM, rimColour } from "./globe-rim.js";
+import { GLOBE_RIM_GLSL, RIM, rimColour, rimGivesWay } from "./globe-rim.js";
+import { GLOBE_SKY } from "./globe-sky.js";
 
 const channel = fc.double({ min: 0, max: 60, noNaN: true });
 const colour = fc.tuple(channel, channel, channel);
@@ -37,6 +38,23 @@ describe("the Earth's rim at a low sun", () => {
       expect(now - last).toBeLessThanOrEqual(0.0101);
       last = now;
     }
+  });
+
+  // Why this test matters: the sun lies behind the air. Made to give way like a
+  // cloud, it was a pale violet disc in place of a white one. Beyond its glow
+  // the band has to keep its colour, so the clouds there still give way.
+  it("lets the sun's disc shine through, and nothing beside it", () => {
+    const radius = (GLOBE_SKY.sunDiameterDeg / 2) * (Math.PI / 180);
+    const at = (radii: number) => rimGivesWay(Math.cos(radii * radius));
+    expect(at(0)).toBe(0);
+    expect(at(1.1)).toBe(0);
+    expect(at(1.75)).toBeGreaterThan(0.3);
+    expect(at(1.75)).toBeLessThan(0.7);
+    expect(at(2.1)).toBe(1);
+    expect(rimGivesWay(-1)).toBe(1);
+    expect(GLOBE_RIM_GLSL).toContain(
+      "float globeRimGivesWay( float cosToSun )",
+    );
   });
 
   it("refuses no brightness at all, and is the shader's formula", () => {

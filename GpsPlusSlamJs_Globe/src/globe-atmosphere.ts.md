@@ -46,6 +46,8 @@ groundShare, sceneDepth, sceneDepthWeight, keepRimColour })` - draws the
     the brightness where the tone curve turns it white (`globe-rim.ts`), by
     how low the sun stands under the camera, and lets what lies behind give
     way to it: added up, the air and a cloud over the limb were white again.
+    The sun and its glow do not give way (`rimGivesWay`), so its disc stays
+    white.
     Nothing is drawn when both shares are 0, but the
     first such call (and the first after a new step count) compiles the pass's
     program for the target then bound, without drawing, so the first frame

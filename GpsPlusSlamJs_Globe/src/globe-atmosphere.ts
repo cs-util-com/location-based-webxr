@@ -209,8 +209,10 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   // Added to the clouds that stand over the limb, or to land that is lit, even
-  // a limited air sums up to white: what lies behind gives way to it.
-  gl_FragColor.a = max( gl_FragColor.a, uRimShare * max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) );
+  // a limited air sums up to white: what lies behind gives way to it. Not the
+  // sun, where no land stands before it.
+  float givesWay = uRimShare * mix( globeRimGivesWay( cosTheta ), 1.0, groundness );
+  gl_FragColor.a = max( gl_FragColor.a, givesWay * max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) );
 }`;
 
 /**
