@@ -35,5 +35,7 @@ const whole = closeSeams(positions, indices);
 
 ## Tests
 
-`water-seams.test.ts` - corners on two sides of one triangle, the same area, facing
-the same way; nothing changed where all meet.
+- `water-seams.test.ts` - corners on two sides of one triangle, the same area, facing
+  the same way; nothing changed where all meet.
+- `water-seams.property.test.ts` - bands cut at places of their own: the same area, no
+  corner inside another's edge, and a second pass changes nothing.

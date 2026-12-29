@@ -36,5 +36,8 @@ const finer = refineWater(corners, indices, {
 
 ## Tests
 
-Through `water-surface.test.ts`: the longest edge, canals of 3 and 7 m, a wake on
-small triangles, the same area, faces that meet corner to corner.
+- `water-refine.test.ts` - what is left alone, the longest edge in open water, at a
+  bank and in a wake, a canal's middle.
+- `water-refine.property.test.ts` - the same area, all facing the same way, corner to
+  corner, every new corner knows its bank.
+- `water-surface.test.ts` - the same on mapped water.

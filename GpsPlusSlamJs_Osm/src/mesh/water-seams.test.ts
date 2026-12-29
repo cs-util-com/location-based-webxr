@@ -1,20 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { areaOf, triplesOf } from "../test-utils/flat-triangles.js";
 import { closeSeams } from "./water-seams.js";
 
 const flat = (...points: (readonly [number, number])[]): number[] =>
   points.flatMap(([x, z]) => [x, 0, z]);
-
-const areaOf = (positions: number[], [a, b, c]: number[]): number => {
-  const [ax, az] = [positions[a! * 3]!, positions[a! * 3 + 2]!];
-  const [bx, bz] = [positions[b! * 3]!, positions[b! * 3 + 2]!];
-  const [cx, cz] = [positions[c! * 3]!, positions[c! * 3 + 2]!];
-  return ((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) / 2;
-};
-const triplesOf = (indices: number[]): number[][] =>
-  Array.from({ length: indices.length / 3 }, (_, i) =>
-    indices.slice(i * 3, i * 3 + 3),
-  );
 
 describe("closeSeams", () => {
   // Why this test matters: a corner on the middle of an edge leaves a dotted
@@ -44,6 +34,8 @@ describe("closeSeams", () => {
     expect(sum).toBeCloseTo(200, 6);
   });
 
+  // Why this test matters: a split that is not needed is a triangle more in every
+  // picture, and a city has a hundred thousand.
   it("leaves whole what meets corner to corner", () => {
     const positions = flat([0, 0], [20, 0], [20, 20], [0, 20]);
     const indices = [0, 1, 2, 0, 2, 3];
