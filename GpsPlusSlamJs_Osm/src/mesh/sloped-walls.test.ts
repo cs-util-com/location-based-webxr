@@ -342,4 +342,46 @@ describe("a wall mapped by its outline", () => {
     const planned = inventedRoofPlans([wall, house], frame);
     expect([...planned.keys()]).toEqual(["way/2"]);
   });
+
+  it("replaces the building it is a part of, as any part does", () => {
+    // WHY: left out before the parts were counted, the wall covered nothing,
+    // and the whole outline stood in its place as a block of 20 m.
+    const outline = way({ building: "yes", height: "20" }, STRIP);
+    const wall = {
+      ...way(
+        { barrier: "city_wall", "building:part": "yes", height: "6" },
+        STRIP,
+      ),
+      id: 2,
+    };
+    const built = (parts: readonly OsmWay[]) =>
+      buildBuildings([outline, ...parts], onGround(HILL)).map(
+        ({ feature }) => feature,
+      );
+    expect(built([])).toEqual(["way/1"]);
+    expect(built([wall])).toEqual([]);
+    expect([...inventedRoofPlans([outline, wall], frame).keys()]).toEqual([]);
+    const [drawn] = buildBarriers([wall], onGround(HILL));
+    expect(overGround(drawn!.mesh, HILL)[1]).toBeCloseTo(6, 3);
+  });
+
+  it("holds up the part of the building that stands on it", () => {
+    // WHY: a part over nothing is drawn down to the street, so without the wall
+    // under it a walkway on top became a second wall.
+    const flat: Ground = () => 0;
+    const outline = way({ building: "yes", height: "23" }, STRIP);
+    const tagged = (id: number, tags: Record<string, string>) => ({
+      ...way({ "building:part": "yes", ...tags }, STRIP),
+      id,
+    });
+    const wall = tagged(2, { barrier: "city_wall", height: "20" });
+    const walkway = tagged(3, { min_height: "20", height: "23" });
+    const [only, ...more] = buildBuildings(
+      [outline, wall, walkway],
+      onGround(flat),
+    );
+    expect(more).toEqual([]);
+    expect(only!.feature).toBe("way/3");
+    expect(overGround(only!.mesh, flat)[0]).toBeCloseTo(20, 3);
+  });
 });

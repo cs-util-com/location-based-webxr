@@ -314,15 +314,44 @@ function isolated(
   }
 }
 
+/** Whether `barrier-volumes.ts` draws the feature as a filled wall. */
+const isWallArea = (feature: OsmFeature, frame: EnuFrame): boolean =>
+  wallArea(feature, frame) !== undefined;
+
 /**
+ * The outlines and parts to draw, each part with its outline.
+ *
  * NOT A WALL that is tagged as a building too: a house is level, a wall
- * follows its hill, and `barrier-volumes.ts` draws it.
+ * follows its hill, and `barrier-volumes.ts` draws it. BUT A WALL THAT IS A
+ * PART is one until the parts are counted (`standingParts` holds it): it
+ * replaces its outline and carries what stands on it, as any part does.
  */
-const withoutWalls = (
+function drawnFootprints(
   features: Iterable<OsmFeature>,
   frame: EnuFrame,
-): OsmFeature[] =>
-  [...features].filter((feature) => wallArea(feature, frame) === undefined);
+  hideAtCoverage?: number,
+) {
+  const found = collectFootprints(features, frame);
+  const isNoWall = ({ feature }: Footprint) => !isWallArea(feature, frame);
+  const outlines = found.outlines.filter(isNoWall);
+  const all = assignPartsToOutlines(outlines, found.parts, hideAtCoverage);
+  const parts = found.parts.filter(isNoWall);
+  const drawn = new Set(parts);
+  const partsByOutline = new Map<OsmFeatureKey, Footprint[]>();
+  for (const [key, list] of all.partsByOutline) {
+    const own = list.filter((part) => drawn.has(part));
+    if (own.length > 0) partsByOutline.set(key, own);
+  }
+  return {
+    outlines,
+    parts,
+    claimed: all.claimed,
+    parentOf: all.parentOf,
+    partsByOutline,
+    standingParts: found.parts,
+    standingByOutline: all.partsByOutline,
+  };
+}
 
 /**
  * Extrudes every building in `features`, honouring `building:part`.
@@ -332,24 +361,37 @@ const withoutWalls = (
  * package, because the planet contains relations that cannot be closed.
  */
 export function buildBuildings(
-  all: Iterable<OsmFeature>,
+  features: Iterable<OsmFeature>,
   options: BuildBuildingsOptions,
 ): BuildingVolume[] {
-  const features = withoutWalls(all, options.frame);
-  const { outlines, parts } = collectFootprints(features, options.frame);
-  const { claimed, partsByOutline, parentOf } = assignPartsToOutlines(
+  // Read twice below, and an iterator gives its features only once.
+  const all = [...features];
+  const {
     outlines,
     parts,
-    options.partCoverageToHideOutline,
-  );
+    claimed,
+    partsByOutline,
+    parentOf,
+    standingParts,
+    standingByOutline,
+  } = drawnFootprints(all, options.frame, options.partCoverageToHideOutline);
   const tall = tallStructures(
-    features,
-    parts,
-    (feature) => toEnuPolygons(feature, options.frame),
+    all,
+    standingParts,
+    (feature) =>
+      isWallArea(feature, options.frame)
+        ? undefined
+        : toEnuPolygons(feature, options.frame),
     options.partCoverageToHideOutline,
   );
   const bases = loweredBases(
-    { outlines, parts, claimed, partsByOutline, tall },
+    {
+      outlines,
+      parts: standingParts,
+      claimed,
+      partsByOutline: standingByOutline,
+      tall,
+    },
     (p) => p,
   );
 
@@ -1537,11 +1579,10 @@ export function inventedRoofPlans(
   frame: EnuFrame,
   params?: RoofscapeParams,
 ): Map<OsmFeatureKey, InventedPlan> {
-  const { outlines, parts } = collectFootprints(
-    withoutWalls(features, frame),
+  const { outlines, parts, claimed, partsByOutline } = drawnFootprints(
+    features,
     frame,
   );
-  const { claimed, partsByOutline } = assignPartsToOutlines(outlines, parts);
   return planInventedRoofs(
     inventedFootprints(outlines, parts, partsByOutline, claimed),
     { frame, ...(params === undefined ? {} : { params }) },
