@@ -79,6 +79,8 @@ export interface FrameChanges {
   readonly added: readonly string[];
   readonly deleted: readonly string[];
   readonly reordered: boolean;
+  /** How many stories a Restore takes from the edited stations. */
+  readonly storiesGone: number;
 }
 
 const NO_FRAME_CHANGES: FrameChanges = {
@@ -86,6 +88,7 @@ const NO_FRAME_CHANGES: FrameChanges = {
   added: [],
   deleted: [],
   reordered: false,
+  storiesGone: 0,
 };
 
 function changedFrames(
@@ -99,6 +102,12 @@ function changedFrames(
     return other !== undefined && !sameBeyondPose(other, f);
   });
   const edited = editedFrames.map((f) => f.id);
+  const stories = new Set(
+    wanted.frames.flatMap((f) => tourStories(f).map((s) => s.id)),
+  );
+  const storiesGone = editedFrames
+    .flatMap((f) => tourStories(theirs.get(f.id)!))
+    .filter((s) => !stories.has(s.id)).length;
   const byHand = new Set(wanted.handMadeStations);
   const added = wanted.frames
     .filter(
@@ -121,6 +130,7 @@ function changedFrames(
     added,
     deleted,
     reordered: shared.some((id, i) => id !== sharedTheirs[i]),
+    storiesGone,
   };
 }
 
@@ -237,10 +247,17 @@ export function settingsParts(
   if (changes.stations.length > 1) {
     parts.push(`the positions of ${String(changes.stations.length)} stations`);
   }
-  const { edited, added, deleted, reordered } = changes.frames;
+  const { edited, added, deleted, reordered, storiesGone } = changes.frames;
   if (edited.length > 0) {
     parts.push(
       `the details of ${edited.length === 1 ? "a station" : `${String(edited.length)} stations`}`,
+    );
+  }
+  if (storiesGone > 0) {
+    parts.push(
+      storiesGone === 1
+        ? "a story removed"
+        : `${String(storiesGone)} stories removed`,
     );
   }
   if (added.length > 0) parts.push(`${stationsWord(added.length)} added`);

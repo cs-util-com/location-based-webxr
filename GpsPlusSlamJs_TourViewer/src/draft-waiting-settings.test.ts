@@ -15,6 +15,7 @@ import {
   CAST,
   type DraftPage,
   flush,
+  itemFromFile,
   MOVED,
   openDesktop,
   openedTour,
@@ -27,7 +28,10 @@ import {
 } from "./test-support/memory-draft-stores.js";
 import { SAVING_KINDS } from "./test-support/saving-pages.js";
 import { SETTINGS_KEY } from "./tour-document-draft.js";
-import { tourDocumentActions as act } from "./tour-document.js";
+import {
+  documentObjects,
+  tourDocumentActions as act,
+} from "./tour-document.js";
 
 /** A file of the tour, `more` in it. */
 async function opened(more: Partial<TourManifest> = {}): Promise<SavedFile> {
@@ -84,6 +88,30 @@ async function withMore(more: Partial<TourManifest> = {}) {
     station: newer.tour.stations.find((s) => !known.has(s.id))!.id,
     photo: newer.tour.assets.find((a) => a.id !== CAST.id)!.id,
   };
+}
+
+/** A tour's file, and a newer one with a sound in a story of `st-a`. */
+async function withStory() {
+  const older = await opened();
+  const placed = await elsewhere(older, async (page) => {
+    const asset = await page.bring("audio");
+    const station = page.written()!.stations.find((s) => s.id === "st-a")!;
+    const item = itemFromFile("audio", asset, "x", station);
+    await page.act(
+      act.placed({ object: { ...item, station: "st-a" }, what: "" }),
+    );
+  });
+  const newer = await elsewhere(placed, (page) => intoStory(page, "st-a", "x"));
+  return { older, newer };
+}
+
+/** The item `id` moved into a new story of its station. */
+async function intoStory(page: DraftPage, stationId: string, id: string) {
+  await page.act(
+    act.storyAdded({ stationId, id: "tale", title: "T", what: "" }),
+  );
+  const to = { place: "story", story: "tale", index: 0 } as const;
+  await page.act(act.childMoved({ id, to, what: "" }));
 }
 
 describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
@@ -224,6 +252,17 @@ describe.each(SAVING_KINDS)("%s: a save beside what waits", (_n, kind) => {
     const { page } = await kind.open(browser, newer);
     expect(page.offer()).toContain("a station deleted");
     expect(page.offer()).not.toContain("(name)");
+  });
+
+  // Why: a story of the newer file is not in the station the draft holds, and
+  // the creator has to hear that before the answer.
+  it("names the story that Restore removes", async () => {
+    const { older, newer } = await withStory();
+    const browser = memoryDraftStores();
+    await left(browser, newer, (page) => page.act(renamed("st-a", "The gate")));
+    await left(browser, older, (page) => page.act(renamed("st-a", "The hill")));
+    const { page } = await kind.open(browser, newer);
+    expect(page.offer()).toContain("a story removed");
   });
 
   /** One change of `station`, which another device then deletes. */

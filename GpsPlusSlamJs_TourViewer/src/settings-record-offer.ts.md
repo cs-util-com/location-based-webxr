@@ -30,7 +30,8 @@ pages keep their own words around it and their own stores.
 - `heldAgainst(settings, manifest)` - a recorded cover that names no image
   of `manifest` (a photo deleted since) replaced by the tour's own cover.
 - `settingsChanges(settings, manifest)` -> `SettingsChanges` (`noGps`,
-  `details`, `stations`, `frames: FrameChanges`, `characters`), and
+  `details`, `stations`, `frames: FrameChanges`, `characters`; an edited
+  station that would lose a story says so: `frames.storiesGone`), and
   `settingsChangeCount(changes)` - how many changes an offer counts: the
   setting, each detail and station one, the characters by declaration.
 - `settingsParts(changes, noGps)` - the offer's named parts in the pages'
