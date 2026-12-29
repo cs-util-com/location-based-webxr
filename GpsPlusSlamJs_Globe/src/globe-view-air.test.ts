@@ -283,6 +283,27 @@ describe("mountGlobeViewAir", () => {
     expect(fakes.renders[0]).toMatchObject({ skyShare: 0.5, groundShare: 0.1 });
   });
 
+  // Why this test matters: without any light left the sky is black, and an
+  // app's town at night lights it. The glow is added to the sky's own colour
+  // (strength 0), so a twilight keeps its own; an app that names none must
+  // not touch a veil that is there.
+  it("adds the frame's glow to its ground sky, and takes it off", () => {
+    const fakes = fakeDrawers();
+    const veils: unknown[][] = [];
+    (fakes.drawers.groundSky as { atmosphere: unknown }).atmosphere = {
+      sharedUniforms: {},
+      setHorizonVeil: (...veil: unknown[]) => veils.push(veil),
+    };
+    const air = mountGlobeViewAir(fakeView(2), {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+    });
+    air.step({});
+    expect(veils).toEqual([]);
+    air.step({ skyGlow: { colour: [0.01, 0.02, 0.03], riseDeg: 40 } });
+    expect(veils).toEqual([[[0.01, 0.02, 0.03], 40, 0]]);
+  });
+
   it("has no haze source where the device draws no ground sky", () => {
     const fakes = fakeDrawers();
     (fakes.drawers.groundSky as { atmosphere: unknown }).atmosphere = null;

@@ -37,6 +37,18 @@ const NIGHT_BASE = Object.freeze({
   /** Toward the moon: east, up, south. */
   moonAt: Object.freeze([0.55, 0.7, 0.45] as const),
 });
+/**
+ * The sky's own glow over a town at strength 1, as it shows on the screen
+ * (linear), whole at the horizon. The twilight is brighter for long, so it
+ * comes later than the light on the ground.
+ */
+const SKY_GLOW = Object.freeze({
+  fromDeg: -6,
+  toDeg: -16,
+  colour: Object.freeze([0.0044, 0.0062, 0.0116] as const),
+  /** Down to 1/e this far up, degrees. */
+  riseDeg: 40,
+});
 /** How much of a surface's colour the eye loses in so little light. */
 const GREY = 0.5;
 /** It leaves as the camera rises, where the globe's own night lights come, metres. */
@@ -48,11 +60,19 @@ export function nightBaseAtBoot(search: string): number | undefined {
   return value > 0 ? Math.min(MAX_STRENGTH, value) : undefined;
 }
 
+/** How far the sun is from one height to a lower one, eased, 0 to 1. */
+function shareBetween(
+  elevationRad: number,
+  { fromDeg, toDeg }: { readonly fromDeg: number; readonly toDeg: number },
+): number {
+  const deg = (elevationRad * 180) / Math.PI;
+  const way = (deg - fromDeg) / (toDeg - fromDeg);
+  return smoothstep(Math.min(1, Math.max(0, way)));
+}
+
 /** How far the night is there, by the sun's height in radians. */
 export function nightBaseShare(elevationRad: number): number {
-  const deg = (elevationRad * 180) / Math.PI;
-  const way = (deg - DUSK.fromDeg) / (DUSK.toDeg - DUSK.fromDeg);
-  return smoothstep(Math.min(1, Math.max(0, way)));
+  return shareBetween(elevationRad, DUSK);
 }
 
 /** How much of it is drawn from a height over the city. */
@@ -108,6 +128,14 @@ export interface NightBase {
   setHeight(heightM: number): void;
   /** The sun's height, radians. */
   setSun(elevationRad: number): void;
+  /**
+   * The sky's glow of now for a sky that is drawn at `exposure`: scene-linear
+   * light to add, and the height where 1/e of it is left, degrees.
+   */
+  skyGlow(exposure: number): {
+    readonly colour: readonly [number, number, number];
+    readonly riseDeg: number;
+  };
   /** Off while AR borrows the materials: its light is the room's. */
   setEnabled(on: boolean): void;
   dispose(): void;
@@ -123,6 +151,7 @@ export function createNightBase(strength: number): NightBase {
   moon.position.set(...NIGHT_BASE.moonAt);
   const patched = new WeakSet<THREE.Material>();
   let night = 0;
+  let glow = 0;
   let near = 1;
   let enabled = true;
   const show = () => {
@@ -182,7 +211,17 @@ export function createNightBase(strength: number): NightBase {
     },
     setSun(elevationRad) {
       night = nightBaseShare(elevationRad);
+      glow = shareBetween(elevationRad, SKY_GLOW);
       show();
+    },
+    skyGlow(exposure) {
+      const now = enabled ? (glow * near) / exposure : 0;
+      // With what the curve will take, as on the ground.
+      const [r = 0, g = 0, b = 0] = tonedAtNight(
+        SKY_GLOW.colour.map((c) => c * strength),
+        1,
+      );
+      return { colour: [r * now, g * now, b * now], riseDeg: SKY_GLOW.riseDeg };
     },
     setEnabled(on) {
       enabled = on;

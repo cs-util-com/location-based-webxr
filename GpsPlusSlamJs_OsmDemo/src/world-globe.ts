@@ -629,7 +629,10 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         updateRelief();
       }
       camera.updateMatrixWorld();
-      mountedAir.step(globeAirFrame(atmosphere, relief, altitudeM));
+      mountedAir.step({
+        ...globeAirFrame(atmosphere, relief, altitudeM),
+        skyGlow: options.nightBase?.skyGlow(globeExposure),
+      });
     };
 
     /** The demo's scene without its own sky and air. */

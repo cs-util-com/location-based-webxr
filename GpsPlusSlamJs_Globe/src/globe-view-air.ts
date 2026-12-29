@@ -145,6 +145,19 @@ interface AirStepFrame {
    * of it. The sky keeps its own.
    */
   readonly hazeShare?: number;
+  /**
+   * A light of the app's own in the ground sky, added to the sky's colour:
+   * scene-linear, whole at the horizon and 1/e of it `riseDeg` above
+   * (`SkyAtmosphere.setHorizonVeil` at strength 0). Absent: the sky's veil
+   * stays as it is.
+   */
+  readonly skyGlow?: SkyGlow | undefined;
+}
+
+/** An app's own light in the sky. */
+interface SkyGlow {
+  readonly colour: readonly [number, number, number];
+  readonly riseDeg: number;
 }
 
 export interface GlobeViewAir {
@@ -342,6 +355,10 @@ export function mountGlobeViewAir(
         // Only for its RangeError: without a ground sky nothing else checks.
         mieExtinctionForVisibility(frame.visibilityKm);
         groundSky.atmosphere?.configure({ visibilityKm: frame.visibilityKm });
+      }
+      if (frame.skyGlow !== undefined) {
+        const { colour, riseDeg } = frame.skyGlow;
+        groundSky.atmosphere?.setHorizonVeil(colour, riseDeg, 0);
       }
       params.hazeScale = frame.hazeShare ?? 1;
       stepAir();

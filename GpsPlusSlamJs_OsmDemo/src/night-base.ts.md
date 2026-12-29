@@ -39,6 +39,9 @@ that part of the curve, which looks like dusk.
   - `onTile(event)`: the same for a tile set's `load-model` event, so the land
     around the city takes the same curve.
   - `setSun(elevationRad)`, `setHeight(heightM)`: uniforms and intensities only.
+  - `skyGlow(exposure)`: the light of the town in the night sky, for the globe's
+    ground sky (`AirStepFrame.skyGlow`): none down to 6 degrees below the horizon,
+    where the twilight is brighter, whole from 16 below; half gone 28 degrees up.
   - `setEnabled(on)`: off while an AR session borrows the materials.
   - `dispose()`: takes the lights out.
 
@@ -58,6 +61,10 @@ that part of the curve, which looks like dusk.
 - **Unlit materials are left alone:** the heat grid's colours are data.
 - **No draw call and no triangle more.** Two lights and about 15 operations a pixel
   while the link asks for it; frame time unmeasured.
+
+- **The glow is in the globe's sky alone:** a page whose globe did not load, or is
+  switched off, keeps the black sky. The haze does not take it, so far land stands
+  dark before the sky.
 
 ## Example
 

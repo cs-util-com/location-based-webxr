@@ -137,6 +137,35 @@ describe("createNightBase", () => {
     expect(scene.children.some((o) => o instanceof THREE.Light)).toBe(false);
   });
 
+  // WHY THIS TEST MATTERS. The sky keeps its own light long after sunset: a glow
+  // that came with the base light would veil the twilight. In deep night it is
+  // all there is, dim and bluish, and it never steps.
+  it("lets the sky glow once the twilight is over, never in a paused view", () => {
+    const base = createNightBase(1);
+    const glow = (deg: number) => {
+      base.setSun(deg * DEG);
+      return base.skyGlow(1).colour;
+    };
+    expect(glow(10)).toEqual([0, 0, 0]);
+    expect(glow(-6)).toEqual([0, 0, 0]);
+    let last = 0;
+    for (let deg = -6; deg >= -20; deg -= 0.25) {
+      const blue = glow(deg)[2];
+      expect(blue).toBeGreaterThanOrEqual(last);
+      expect(blue - last).toBeLessThan(0.003);
+      last = blue;
+    }
+    const [red, green, blue] = glow(-20);
+    expect(red).toBeGreaterThan(0);
+    expect(green).toBeGreaterThan(red);
+    expect(blue).toBeGreaterThan(green);
+    expect(blue).toBeLessThan(0.05);
+    // The same on screen at another exposure.
+    expect(base.skyGlow(2).colour[2]).toBeCloseTo(blue / 2, 9);
+    base.setEnabled(false);
+    expect(base.skyGlow(1).colour).toEqual([0, 0, 0]);
+  });
+
   // WHY: from high above, half the Earth may lie in the sun: a curve and a light
   // for the city's night would then lift the day's shadows too.
   it("is whole over the city and gone from far above", () => {

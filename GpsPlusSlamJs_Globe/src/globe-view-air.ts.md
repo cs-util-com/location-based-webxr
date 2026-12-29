@@ -41,6 +41,9 @@
       finite, also without a ground sky. The space
       pass and the light on the cloud shell keep 60 km: they stand for the
       whole Earth, and the space pass is gone under the edge.
+      `skyGlow` (`{ colour, riseDeg }`) adds an app's own light to the ground
+      sky, whole at the horizon: a town's in the night sky. The sky's own
+      colour, the haze and the baked light stay as they are.
     - `afterScene()`: call from the view's `afterScene` seam. The space
       pass over the Earth and the sky, after the clouds' drawing.
     - `haze(tiles)`: the clouds' shadow patch first, then hazes every model
