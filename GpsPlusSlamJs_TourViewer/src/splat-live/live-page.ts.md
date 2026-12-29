@@ -22,8 +22,11 @@ progress and a card of words above it.
 - The second button takes no tap in the first 600 ms after its action changed, also where
   it was there before with another one: "Good enough" comes where "Pause" was, and a
   double tap would end the run for good.
-- The main button takes no tap for as long after it became a file's (SPZ or PLY) or
-  stopped being one: a file would leave, or a save start, by the second half of a tap.
+- After a tap on a run that came back neither button takes another for as long: "Go on"
+  would become "Pause", and "Good enough" "Save", under the same finger.
+- "Open another recording" stands quietly in the card while `canReplace`.
+- The main button takes no tap for as long after it became a file's (SPZ or PLY), "Go on"
+  or "Good enough", or stopped being one: a file would leave, or a save start, by the second half of a tap.
 - A tap on the picture, or Escape, closes the export's choice.
 - `onExportFiles` makes the files and says their sizes, `onExport(kind)` hands one over; the
   page puts what they answer into the store.

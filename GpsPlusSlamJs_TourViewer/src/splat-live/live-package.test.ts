@@ -7,7 +7,6 @@ import { lookOf, reasonsOf } from "../splat-viewer/viewer-words.js";
 import {
   readRecordingPositions,
   readSplatInputs,
-  type SplatInputs,
 } from "../splat-trainer/recording-reader.js";
 import { plyToSpz } from "../splat-view/spz-file.js";
 import { sparkInNode } from "../test-support/spark-worker.js";
@@ -37,7 +36,7 @@ const made = () => {
 const PACKAGE: LivePackage = {
   census: {
     ...{ frames: 40, pathM: 12.34, frameWidth: 480, frameHeight: 640 },
-  } as SplatInputs["census"],
+  },
   line: [[{ atM: 0, position: [0, 0, 0], look: [0, 0, -1] }]],
   stretch: { id: "w0", index: 0, fromM: 0, toM: 12.34, frames: 40 },
   result: {

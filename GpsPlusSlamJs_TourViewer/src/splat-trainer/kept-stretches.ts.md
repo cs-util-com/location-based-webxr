@@ -8,8 +8,10 @@ This is the one door; the parts are `kept-job.ts` (the open recording),
 `kept-list.ts` (all jobs, without recordings), `kept-lock.ts`,
 `kept-files.ts`, `kept-records.ts` and `kept-keys.ts`.
 
-**Nothing uses it yet.** The trainer page still holds its finished stretches
-in memory only.
+**No page uses this door yet.** The trainer page still holds its finished
+stretches in memory only. The live page keeps its one run with the lower
+layers (`../splat-live/kept-run.ts`): `takeJob` with a namespace of its own,
+`readRecord`, and the judgement and field checks of `kept-records.ts`.
 
 ## Public API
 

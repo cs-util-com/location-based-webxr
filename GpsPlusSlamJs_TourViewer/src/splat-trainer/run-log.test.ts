@@ -55,6 +55,30 @@ describe("createRunLog", () => {
     expect(log.text()).toBe("0:00 device: a phone\n1:05 zip read");
   });
 
+  // Why this test matters: a run that went on after a crash is one run. Its log
+  // must tell all of it, and what the page is that went on with it.
+  it("goes on with the log of an earlier visit, in the storage too", () => {
+    const { log, open, at } = setup();
+    log.fact("device: a phone");
+    log.fact("browser 2");
+    at(9000);
+    log.resume("0:00 device: a phone\n0:00 browser 1\n7:30 step 3000");
+    at(10_000);
+    log.line("came back");
+    const text = [
+      ...["0:00 device: a phone", "0:00 browser 1", "7:30 step 3000"],
+      ...["0:00 browser 2", "0:01 came back"],
+    ].join("\n");
+    expect(log.text()).toBe(text);
+    expect(open().kept[0]).toBe(text);
+    // One that is full already keeps its newest lines.
+    log.resume(
+      Array.from({ length: 300 }, (_, i) => `0:01 ${String(i)}`).join("\n"),
+    );
+    expect(log.text().split("\n")).toHaveLength(RUN_LOG_LINES);
+    expect(log.text()).toContain("0:01 299");
+  });
+
   it("adds a fact that arrives during the run, and opens the next run with it", () => {
     const { log } = setup();
     log.begin();

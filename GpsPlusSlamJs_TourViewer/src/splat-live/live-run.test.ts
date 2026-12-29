@@ -28,6 +28,9 @@ import { liveActions, liveReducer } from "./live-slice.js";
 import { liveSwitches } from "./live-switches.js";
 import type { FromLive, ToLive } from "./live-trainer.js";
 
+/** What a splat brings along for a run that goes on from it. */
+const CARRY = { radius: 3, lastRefine: 0 };
+
 function bed(over: Partial<LiveRunDeps> = {}) {
   const store = configureStore({ reducer: liveReducer });
   const lines: string[] = [];
@@ -64,7 +67,12 @@ function bed(over: Partial<LiveRunDeps> = {}) {
         return Promise.resolve();
       },
     }),
-    log: { begin() {}, line: (t) => lines.push(t), text: () => "" },
+    log: {
+      begin() {},
+      resume() {},
+      line: (t) => lines.push(t),
+      text: () => "",
+    },
     toSpz: async (ply) => new Blob([`spz of ${await ply.text()}`]),
     forEditor: async (ply) => new Blob([`turned ${await ply.text()}`]),
     ...over,
@@ -142,12 +150,13 @@ describe("createLiveRun", () => {
     const b = bed();
     const { file } = await buildSyntheticRecording({ frames: 6 });
     await b.run.open(file);
-    b.say({ type: "splat", step: 0, ply: new Blob(["start"]) });
+    b.say({ type: "splat", step: 0, ply: new Blob(["start"]), carry: CARRY });
     await settled();
     expect(b.run.pack()).toBeNull();
     b.say({ type: "step", step: 1000, from: 0, until: 8000 });
     for (const step of [500, 1000]) {
-      b.say({ type: "splat", step, ply: new Blob([`splat ${String(step)}`]) });
+      const ply = new Blob([`splat ${String(step)}`]);
+      b.say({ type: "splat", step, ply, carry: CARRY });
       await settled();
     }
     b.say({ type: "failed", say: "The graphics card stopped." });
@@ -163,7 +172,12 @@ describe("createLiveRun", () => {
     const { file } = await buildSyntheticRecording({ frames: 6 });
     await b.run.open(file);
     b.say({ type: "step", step: 8000, from: 0, until: 8000 });
-    b.say({ type: "splat", step: 7500, ply: new Blob(["before"]) });
+    b.say({
+      type: "splat",
+      step: 7500,
+      ply: new Blob(["before"]),
+      carry: CARRY,
+    });
     await settled();
     b.say(ENDED);
     await settled();
@@ -337,7 +351,7 @@ const placing = (stored: string | null, lineUp: LineUp) =>
     ...{ library: () => "1", now: () => 0 },
   });
 const ENDED: FromLive = {
-  ...{ type: "ended", ply: new Blob(["ply"]) },
+  ...{ type: "ended", ply: new Blob(["ply"]), carry: CARRY },
   result: {
     ...{ step: 8000, splats: 1, photosUsed: 5 },
     ...{ heldOutDb: 21, atCameraDb: 22 },
@@ -432,7 +446,7 @@ async function inAr() {
   const { file } = await buildSyntheticRecording({ frames: 6 });
   await b.run.open(file);
   b.say({ type: "step", step: 1, from: 0, until: 8000 });
-  b.say({ type: "splat", step: 1, ply: new Blob() });
+  b.say({ type: "splat", step: 1, ply: new Blob(), carry: CARRY });
   b.store.dispatch(liveActions.arSupported(true));
   let frame = () => {};
   let leave = () => {};
@@ -495,7 +509,7 @@ it("keeps completed and partial numbers on early exit", async () => {
 it("shows and keeps the newest splat after a failure in AR, once the camera is gone", async () => {
   const b = await inAr();
   await settled();
-  b.say({ type: "splat", step: 3500, ply: new Blob(["later"]) });
+  b.say({ type: "splat", step: 3500, ply: new Blob(["later"]), carry: CARRY });
   const before = b.shown.length;
   b.say({ type: "failed", say: "The card gave up." });
   expect(b.close).toHaveBeenCalledOnce();
@@ -510,7 +524,7 @@ it("acknowledges outstanding and new splats once, and draws only the latest on e
   const b = await inAr();
   expect(b.sent.filter((t) => t === "shown")).toHaveLength(1);
   const ply = new Blob(["new"]);
-  b.say({ type: "splat", step: 3500, ply });
+  b.say({ type: "splat", step: 3500, ply, carry: CARRY });
   expect(b.sent.filter((t) => t === "shown")).toHaveLength(2);
   expect(b.shown).toHaveLength(1);
   b.leave();

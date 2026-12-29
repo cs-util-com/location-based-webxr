@@ -4,7 +4,7 @@
  * @see live-words.ts.md
  */
 
-import type { LiveState } from "./live-slice.js";
+import { canTrain, type LiveState } from "./live-slice.js";
 
 /** What the card says: a head and one line under it. */
 export interface Words {
@@ -24,6 +24,24 @@ const STAY = "You can put the phone down. Keep this page open and in front.";
 const LONG =
   "This is a long recording: only its first part becomes a splat here.";
 
+const RISK =
+  "This browser keeps no copy of it, so a crash would lose the splat.";
+const HERE = "Your splat is still here";
+
+const EARLIER: Readonly<Record<LiveState["earlier"], string>> = {
+  none: "",
+  opening: "Getting back the splat of your earlier visit",
+  "not-shown":
+    "There is a splat of an earlier visit here, but it could not be shown just now. Reload the page to try again.",
+  newer:
+    "A newer version of this page left a splat here. Reload the page to see it.",
+  unreadable:
+    "There may be a splat of an earlier visit here, but it could not be read just now. Reload the page to try again.",
+  damaged: "The splat of an earlier visit is damaged and cannot be shown.",
+};
+/** On the start page: what became of a splat of an earlier visit. */
+export const earlierLine = (s: LiveState): string => EARLIER[s.earlier];
+
 /** While the recording is read, before there is a picture. */
 export const readingLine = (s: LiveState): string =>
   s.phase === "reading"
@@ -36,6 +54,8 @@ export function wordsOf(s: LiveState): Words {
     case "start":
     case "reading":
       return words("", "");
+    case "returned":
+      return words(HERE, afterReturn(s));
     case "preparing":
       return words(STAGE[s.stage], s.pieces > 1 ? `${STAY} ${LONG}` : STAY);
     case "training":
@@ -52,7 +72,10 @@ export function wordsOf(s: LiveState): Words {
           s.ar.early ? "AR test ended early" : "AR test complete",
           "",
         );
-      return words("Getting sharper by itself", STAY);
+      return words(
+        "Getting sharper by itself",
+        s.unkept ? `${STAY} ${RISK}` : STAY,
+      );
     case "paused":
       return words(
         "Paused",
@@ -66,6 +89,9 @@ export function wordsOf(s: LiveState): Words {
       return (
         ofExport(s) ??
         afterSave(s) ??
+        (s.back === "over"
+          ? words(HERE, "It was never saved. Save it to keep it.")
+          : null) ??
         words(
           "Your splat is ready",
           s.enough
@@ -87,6 +113,15 @@ export function wordsOf(s: LiveState): Words {
       );
     }
   }
+}
+
+/** What a run that came back can do, and that going on may not help. */
+function afterReturn(s: LiveState): string {
+  if (!canTrain(s))
+    return "This browser cannot go on with it right now, but you can keep it like this.";
+  if (s.stopped < 2) return "Go on where it stopped, or keep it like this.";
+  const often = s.stopped === 2 ? "twice" : `${String(s.stopped)} times`;
+  return `It stopped ${often} at this point. Keep it like this, or try once more.`;
 }
 
 /** What the export asks for or came to, once it was opened. */

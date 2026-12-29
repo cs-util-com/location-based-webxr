@@ -33,16 +33,19 @@ export type OnDisk<T> =
   /** The disk did not answer: it may be there, and of any version. */
   | { readonly kind: "unreadable" };
 
-async function readRecord<T>(
+/** The record under `key`, `own` being the version its page writes. Never
+ *  throws. */
+export async function readRecord<T>(
   store: CheckedDraftFileStore,
   key: string,
   readers: Readers<T>,
+  own?: number,
 ): Promise<OnDisk<T>> {
   const file = await store.read(key);
   if (file === "absent") return { kind: "none" };
   if (file === "failed") return { kind: "unreadable" };
   try {
-    return judgeRecord(await file.text(), readers);
+    return judgeRecord(await file.text(), readers, own);
   } catch {
     return { kind: "unreadable" };
   }

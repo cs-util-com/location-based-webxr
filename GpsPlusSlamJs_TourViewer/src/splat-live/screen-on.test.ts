@@ -103,6 +103,14 @@ describe("keepScreenOn", () => {
     expect(t.on()).toBe(1);
   });
 
+  it("leaves the screen alone while a run that came back waits for an answer", () => {
+    const t = setup();
+    t.set({ phase: "returned", kept: KEPT });
+    expect(t.on()).toBe(0);
+    t.set({ phase: "training" });
+    expect(t.on()).toBe(1);
+  });
+
   it("lets everything go when it is stopped", () => {
     const t = setup();
     t.set({ phase: "training" });

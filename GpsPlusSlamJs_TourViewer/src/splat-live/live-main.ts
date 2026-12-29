@@ -60,6 +60,7 @@ import { liveActions, liveReducer } from "./live-slice.js";
 import { plannedSteps } from "./run-plan.js";
 import { exactPositions, liveSwitches, switchesText } from "./live-switches.js";
 import { createLiveView } from "./live-view.js";
+import { createRunKeeper } from "./run-keeper.js";
 import { keepScreenOn } from "./screen-on.js";
 import { spzOf } from "./spz-spawn.js";
 
@@ -165,7 +166,6 @@ if (root !== null) {
     ),
   );
 
-  let name = "recording";
   /** The files the export's choice shows the sizes of. */
   let offered: SplatFiles | null = null;
   const css = (key: string): string =>
@@ -177,9 +177,9 @@ if (root !== null) {
   const page = mountLivePage(root, {
     store: live,
     onFile: (file) => {
-      name = file.name;
       void run.open(file);
     },
+    onGoOn: () => void run.resume(),
     onPause: () => run.pause(),
     onContinue: () => run.goOn(),
     onEnough: () => run.goodEnough(),
@@ -192,10 +192,13 @@ if (root !== null) {
       if (zip === null) throw new Error("nothing to save");
       const done = await downloadBlob(
         zip,
-        packageFileName(name),
+        packageFileName(run.name()),
         ZIP_FILE_TYPE,
       );
-      if (done) log.line(`saved ${(zip.size / 1e6).toFixed(1)} MB`);
+      if (done) {
+        log.line(`saved ${(zip.size / 1e6).toFixed(1)} MB`);
+        run.saved();
+      }
       return done;
     },
     onExportFiles: async () => {
@@ -207,7 +210,7 @@ if (root !== null) {
     onExport: async (kind) => {
       const file = offered?.[kind];
       if (!file) throw new Error(`no ${kind} to export`);
-      const done = await downloadBlob(file, splatFileName(name, kind), {
+      const done = await downloadBlob(file, splatFileName(run.name(), kind), {
         description: "Gaussian splat",
         mimeType: "application/octet-stream",
         extension: `.${kind}`,
@@ -231,6 +234,13 @@ if (root !== null) {
 
   const run = createLiveRun({
     ...{ store: live, settings, switches, log },
+    keeper: createRunKeeper({
+      nav,
+      now: () => performance.now(),
+      log: (line) => log.line(line),
+      logText: () => log.text(),
+      onKept: (kept) => store.dispatch(liveActions.keptChanged(kept)),
+    }),
     spawn: () =>
       new Worker(new URL("./live-trainer.worker.ts", import.meta.url), {
         type: "module",
@@ -305,7 +315,10 @@ if (root !== null) {
         doc: document,
         wakeLock: "wakeLock" in navigator ? navigator.wakeLock : undefined,
         log: (line) => log.line(line),
-        note,
+        note: (what) => {
+          note(what);
+          if (what === "hidden") run.hidden();
+        },
       }),
   });
   if (!("wakeLock" in navigator))

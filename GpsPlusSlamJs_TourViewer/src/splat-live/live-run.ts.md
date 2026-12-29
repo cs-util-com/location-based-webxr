@@ -2,12 +2,12 @@
 
 ## Purpose
 
-One run, from the chosen file to its end.
+One run, from the chosen file to its end, or from where an earlier visit left it.
 
 ## Public API
 
-- `createLiveRun(deps) -> { open(file), pause(), goOn(), goodEnough(), startAr(request),
-pack(), files(), pictureLost(), dispose() }`. `pack()` and `files()` are null before the
+- `createLiveRun(deps) -> { open(file), name(), resume(), pause(), goOn(), goodEnough(),
+hidden(), saved(), startAr(request), pack(), files(), pictureLost(), dispose() }`. `pack()` and `files()` are null before the
   first renewal.
 
 ## Invariants & assumptions
@@ -15,6 +15,20 @@ pack(), files(), pictureLost(), dispose() }`. `pack()` and `files()` are null be
 - Takes the file into memory (`file-in-memory.ts`) and reads only that copy.
 - Reads the recording, takes the first piece, shows its first photo before the
   others are read, and hands the job to the worker.
+- **With a `keeper`** (`run-keeper.ts`) it first looks for a run of an earlier visit. One
+  that is there is shown at its first photo's place, and nothing starts on the graphics
+  card by itself, not even the early programs: the card may be what the page died of.
+  - `resume()` ("Go on") notes the try, then hands the worker the stored job, photos and
+    splat. The recording is not read. The run keeps its own switches; only `beside=ar` is
+    this visit's.
+  - `goodEnough()` ends such a run as it is, without the worker.
+  - `open()` lets it go; on the disk it stays until the new run has a splat.
+  - The log is one log: the stored one, a line with the date and the step it came back
+    at, and what follows.
+  - One that cannot be shown stays on the disk, and the start page says so.
+- **Stored are** the start as the worker gets it, then each splat once the picture showed
+  it, as often as the keeper takes it; at once at Pause, when the page is hidden, at a
+  failure and at the end. `saved()` ends that. Without a `keeper` nothing is stored.
 - What can be saved is the newest splat the picture showed, from the first renewal on,
   and at the end the scored one. During AR nothing is shown; the newest splat is shown,
   and can be saved, once the camera is gone.
@@ -43,7 +57,7 @@ the session.
 
 ## Tests
 
-`live-run.test.ts`: a lost picture, before and while there is a recording, what is saved
+`live-return.test.ts`: a run that came back, on a storage in memory. `live-run.test.ts`: a lost picture, before and while there is a recording, what is saved
 after a failure and at the end, the three taps, the time left, the course from the file
 to the worker, the SPZ and its fallback, the poses, stored positions giving the same job without the stage, what goes into
 the package, and the AR course. The rules it uses are tested in `live-slice`,

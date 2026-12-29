@@ -45,12 +45,19 @@ export class GSTrainer {
   horizon: number;
   pixelsSeen: number;
   lastRefine: number;
+  /** The step from which the running averages count; from 0 when absent. */
+  adamT0?: number;
   opts: TrainerOptions;
   entriesCap: number;
   excluded: ReadonlySet<number>;
   readonly dilate: number;
   setup(
-    model: { data: Float32Array; n: number },
+    model: {
+      data: Float32Array;
+      n: number;
+      /** As `readGaussians` gives them, of the trainer's own colour degree. */
+      sh?: Float32Array | null;
+    },
     cameras: readonly TrainerCamera[],
     photos: readonly TrainerPhoto[],
     maxWidth: number,

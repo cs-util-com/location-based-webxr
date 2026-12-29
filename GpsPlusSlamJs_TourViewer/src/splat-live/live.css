@@ -41,6 +41,15 @@
   color: var(--ink-dim);
   font-size: 14px;
 }
+/* The quiet way out of a run that came back. */
+.live-other {
+  padding: 0 12px;
+  color: var(--ink-dim);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  pointer-events: auto;
+}
 .live-knob {
   position: relative;
   display: flex;

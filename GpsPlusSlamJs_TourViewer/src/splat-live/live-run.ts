@@ -17,20 +17,21 @@ import type {
 } from "../splat-trainer/recording-reader.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
 import type { TrainerSettings } from "../splat-trainer/trainer-defaults.js";
-import type {
-  PlannedWindow,
-  WindowPlanner,
-} from "../splat-trainer/window-plan.js";
+import { summaryOf, type WindowPlanner } from "../splat-trainer/window-plan.js";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { createCourse, type RequestAr } from "./ar-course.js";
 import { createRunNumbers } from "./live-log.js";
+import type { FoundRun } from "./kept-run.js";
+import type { RunSource, RunStart } from "./kept-run-format.js";
 import { livePackage } from "./live-package.js";
 import { posesFile } from "./poses-file.js";
 import { recordingRefusal } from "./live-refusals.js";
 import { busyAr, liveActions as A, type LiveState } from "./live-slice.js";
 import type { LiveSwitches } from "./live-switches.js";
-import type { FromLive, LiveSetup, ToLive } from "./live-trainer.js";
+import type { FromLive, LiveSetup, RunCarry, ToLive } from "./live-trainer.js";
 import type { LiveView } from "./live-view.js";
+import type { RunKeeper } from "./run-keeper.js";
+import { within } from "../splat-viewer/time-limit.js";
 import { nextTimeLeft, NO_TIME, type TimeLeft } from "./time-left.js";
 
 /** The parts of the Worker the run uses. */
@@ -73,9 +74,13 @@ export interface LiveRunDeps {
   readonly place?: PlacePiece;
   readonly log: {
     begin(): void;
+    resume(earlier: string): void;
     line(text: string, keep?: boolean): void;
     text(): string;
   };
+  /** Keeps the run in the browser while it goes on; absent, nothing of it
+   *  is stored, and nothing comes back. */
+  readonly keeper?: RunKeeper;
   /** The splat as an SPZ; rejects where none can be made. */
   readonly toSpz: (ply: Blob) => Promise<Blob>;
   /** The splat as editors expect it; rejects for what is no splat. */
@@ -91,12 +96,21 @@ export interface SplatFiles {
 }
 
 export interface LiveRun {
-  open(file: Blob): Promise<void>;
+  open(file: Blob & { readonly name?: string }): Promise<void>;
+  /** The recording's file name, also of a run that came back. */
+  name(): string;
+  /** Goes on with the run that came back. */
+  resume(): Promise<void>;
   /** Holds the training until `goOn`. */
   pause(): void;
   goOn(): void;
-  /** A few steps more, then the end; only while it is paused. */
+  /** A few steps more, then the end; only while it is paused. A run that came
+   *  back ends as it is. */
   goodEnough(): void;
+  /** The page is out of sight, and may be dropped there. */
+  hidden(): void;
+  /** What `pack` gave is in the person's hands. */
+  saved(): void;
   startAr(request: RequestAr): Promise<void>;
   /** The package of the splat that can be saved, or null without one. It
    *  holds the PLY where no SPZ could be made. */
@@ -112,16 +126,24 @@ const errorText = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
 const megabytes = (file: Blob): string => `${(file.size / 1e6).toFixed(1)} MB`;
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
+/** Longer than a slow phone takes to show a splat, ms of seen time. One that
+ *  never comes must not keep the start page for good. */
+const SHOW_MS = 30_000;
 
 export function createLiveRun(deps: LiveRunDeps): LiveRun {
-  const { store, log, settings, now } = deps;
+  const { store, log, settings, now, keeper } = deps;
   const setup: LiveSetup = {
     switches: deps.switches,
     ...(settings.maxSplats === undefined
       ? {}
       : { maxSplats: settings.maxSplats }),
   };
-  const numbers = createRunNumbers();
+  let numbers = createRunNumbers();
+  let recording = "recording";
+  /** The run of an earlier visit, while it is in the picture as it came. */
+  let returned: RunStart | null = null;
+  /** What going on needs beside the splat that is kept. */
+  let carried: RunCarry | null = null;
   const stop = new AbortController();
   let worker: LiveWorker | null = null;
   let view: LiveView | null = null;
@@ -132,7 +154,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   const course = createCourse(deps, (share) =>
     worker?.postMessage({ type: "pace", share }),
   );
-  let newest: { ply: Blob; step: number } | null = null;
+  let newest: { ply: Blob; step: number; carry: RunCarry } | null = null;
   let pending: (() => void) | null = null;
   /** Does `action` where the state allows it, and tells the worker and the log. */
   function asked(
@@ -170,15 +192,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     if (left.minutes !== store.getState().minutes)
       store.dispatch(A.minutesLeft(left.minutes));
   }
-  let source: {
-    readonly inputs: SplatInputs;
-    readonly stretch: PlannedWindow;
-    readonly positions: "recorded" | "corrected";
-    /** The positions as a file for the package. */
-    readonly file: string | null;
-    /** The photos' poses as a file for it. */
-    readonly poses: string;
-  } | null = null;
+  let source: RunSource | null = null;
 
   /** The SPZs made, for a second save or export of the same splat. */
   const small = new WeakMap<Blob, Blob>();
@@ -215,6 +229,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     worker?.terminate();
     worker = null;
     store.dispatch(A.failed(say));
+    keeper?.flush();
     lost = pictureGone;
     // Nothing is drawn behind the camera: `startAr` shows the newest after.
     if (inAr()) course.stop();
@@ -222,13 +237,16 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   const sinceOpened = (): string => seconds(now() - openedAt);
 
   /** Puts a splat in the picture and says how long that took. */
-  async function show(ply: Blob, step: number): Promise<void> {
+  async function show(ply: Blob, step: number, carry: RunCarry): Promise<void> {
     const from = now();
     const first = store.getState().shows !== "splat";
     await view?.show(ply);
     if (stop.signal.aborted) return;
     numbers.renewed(step, now() - from);
-    if (step > (store.getState().kept?.step ?? 0)) kept = ply;
+    if (step > (store.getState().kept?.step ?? 0)) {
+      kept = ply;
+      keeper?.splat({ ply, step, carry, over: null, result: null });
+    }
     if (first)
       log.line(`first splat in the picture ${sinceOpened()} after the file`);
     store.dispatch(A.splatShown(step));
@@ -263,19 +281,24 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
           worker?.postMessage({ type: "shown" });
         };
         pending = acknowledge;
-        show(message.ply, message.step).then(acknowledge, (err: unknown) =>
-          fail(`The splat could not be shown (${errorText(err)}).`),
+        show(message.ply, message.step, message.carry).then(
+          acknowledge,
+          (err: unknown) =>
+            fail(`The splat could not be shown (${errorText(err)}).`),
         );
         return;
       }
       case "ended": {
-        const { result, ply } = message;
+        const { result, ply, carry } = message;
         store.dispatch(A.ended(result));
         kept = ply;
+        const over = store.getState().enough ? "enough" : "itself";
+        const { step } = result;
+        keeper?.splat({ ply, step, carry, over, result }, "now");
         // It is over for good, so the card's memory goes back.
         worker?.terminate();
         worker = null;
-        show(ply, result.step)
+        show(ply, step, carry)
           .catch((err: unknown) =>
             log.line(`the splat could not be shown: ${errorText(err)}`),
           )
@@ -299,14 +322,140 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     }
     return worker;
   }
-  if (deps.switches.early) {
+  function warm(): void {
+    if (!deps.switches.early) return;
     // Not before the device is known to be able to: its words come first.
     void deps.probe().then((found) => {
-      if (stop.signal.aborted) return;
+      if (stop.signal.aborted || store.getState().phase === "failed") return;
       if (found.kind === "ready" || found.kind === "integrated") {
         theWorker().postMessage({ type: "warm", setup });
       }
     });
+  }
+  // A run that came back starts nothing on the card by itself: that may be
+  // what the page died of.
+  if (keeper === undefined) warm();
+  else
+    void comeBack(keeper).then((there) => {
+      if (!there) warm();
+    });
+
+  function newView(): LiveView {
+    return deps.makeView({
+      onMoving: (moving) => {
+        if (inAr()) return;
+        worked();
+        store.dispatch(A.turned(moving));
+        worker?.postMessage({ type: "moving", moving });
+      },
+      onGap: (ms) => numbers.gap(ms),
+    });
+  }
+
+  /** Puts the run of an earlier visit into the picture; false without one. */
+  async function comeBack(from: RunKeeper): Promise<boolean> {
+    const found = await from.look();
+    const atStart = () =>
+      !stop.signal.aborted && store.getState().phase === "start";
+    if (!atStart()) return false;
+    switch (found.kind) {
+      case "found":
+        break;
+      case "newer":
+      case "unreadable":
+      case "damaged":
+        store.dispatch(A.earlierRun(found.kind));
+        return false;
+      default:
+        return false;
+    }
+    store.dispatch(A.earlierRun("opening"));
+    try {
+      await showReturned(found.run);
+    } catch (err) {
+      view?.dispose();
+      view = null;
+      log.line(
+        `the splat of an earlier visit could not be shown: ${errorText(err)}`,
+      );
+      store.dispatch(A.earlierRun("not-shown"));
+      return false;
+    }
+    if (!atStart()) return false;
+    const { start, splat, stopped } = found.run;
+    returned = start;
+    ({ source, name: recording } = start);
+    kept = splat.ply;
+    carried = splat.carry;
+    log.resume(found.run.log);
+    const { step, over, result } = splat;
+    log.line(
+      `came back at step ${String(step)}, ${new Date().toISOString()}, ${over === null ? `stopped ${String(stopped)} in a row` : "over and not saved"}; the times count from here`,
+    );
+    const until = start.job.maxIters;
+    store.dispatch(A.cameBack({ step, until, over, result, stopped }));
+    return true;
+  }
+
+  async function showReturned({ start, splat }: FoundRun): Promise<void> {
+    openedAt = now();
+    const [photo] = start.photos;
+    const [first] = start.job.photos;
+    if (photo === undefined || first === undefined) throw new Error("no photo");
+    view = newView();
+    // The first photo stands where the view begins, until the splat is there.
+    view.begin(await deps.decode(photo), first.pose, first.camera);
+    if ((await within(view.show(splat.ply), SHOW_MS)) === "late")
+      throw new Error("it took too long");
+  }
+
+  /** Trains `start`, from its beginning or from the splat that is kept. */
+  function train(start: RunStart, from?: RunCarry & { step: number }): void {
+    const { job, bend, photos } = start;
+    theWorker().postMessage({
+      ...{ type: "open", setup: start.setup, job, photos },
+      ...(bend === undefined ? {} : { bend }),
+      ...(from === undefined || kept === null
+        ? {}
+        : { resume: { ...from, ply: kept } }),
+    });
+  }
+
+  async function resume(): Promise<void> {
+    const start = returned;
+    const step = store.getState().kept?.step;
+    store.dispatch(A.wentOn());
+    if (store.getState().phase !== "preparing") return;
+    if (start === null || carried === null || step === undefined) return;
+    returned = null;
+    log.line(`going on from step ${String(step)}`);
+    // Noted before the card is touched, for the case that this ends the page.
+    await keeper?.goOn();
+    const found = await deps.probe();
+    if (stop.signal.aborted || store.getState().phase !== "preparing") return;
+    if (found.kind === "no-webgpu" || found.kind === "no-adapter")
+      return fail("This browser cannot train right now.");
+    // Whether AR is measured is this visit's address's to say.
+    const { besideAr: _, ...switches } = start.setup.switches;
+    const { besideAr } = deps.switches;
+    train(
+      {
+        ...start,
+        setup: {
+          ...start.setup,
+          switches: { ...switches, ...(besideAr ? { besideAr } : {}) },
+        },
+      },
+      { ...carried, step },
+    );
+  }
+
+  /** Lets go of a run that came back: another recording takes its place. */
+  function clear(): void {
+    view?.dispose();
+    view = null;
+    kept = carried = returned = source = null;
+    numbers = createRunNumbers();
   }
 
   /** The job on corrected positions where that was asked for and works. */
@@ -338,9 +487,14 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     };
   }
 
-  async function open(chosen: Blob): Promise<void> {
+  async function open(
+    chosen: Blob & { readonly name?: string },
+  ): Promise<void> {
+    const was = store.getState().phase;
     store.dispatch(A.opening());
     if (store.getState().phase !== "reading") return;
+    if (was !== "start") clear();
+    recording = chosen.name ?? recording;
     openedAt = now();
     log.begin();
     log.line(`recording of ${(chosen.size / 1e6).toFixed(0)} MB`);
@@ -385,15 +539,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     const [first] = job.photos;
     if (first === undefined) return refuse("The recording has no photos.");
     try {
-      view = deps.makeView({
-        onMoving: (moving) => {
-          if (inAr()) return;
-          worked();
-          store.dispatch(A.turned(moving));
-          worker?.postMessage({ type: "moving", moving });
-        },
-        onGap: (ms) => numbers.gap(ms),
-      });
+      view = newView();
       // Alone and before the others, so that it is there at once.
       const [blob] = await deps.readPhotos(file, [first.entry]);
       if (blob === undefined) throw new Error("no photo");
@@ -422,8 +568,16 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         ...{ photos: message.job.photos, folder: inputs.folder, positions },
         ...("bend" in message ? { bend: message.bend } : {}),
       });
-      source = { inputs, stretch, positions, file: positionsFile, poses };
-      theWorker().postMessage({ type: "open", setup, ...message });
+      const { frames, pathM, frameWidth, frameHeight } = inputs.census;
+      source = {
+        census: { frames, pathM, frameWidth, frameHeight },
+        line: deps.line(inputs.captures),
+        stretch: summaryOf(stretch),
+        ...{ positions, file: positionsFile, poses },
+      };
+      const start = { name: recording, setup, ...message, source };
+      train(start);
+      keeper?.begin(start);
     } catch (err) {
       fail(`The recording could not be opened (${errorText(err)}).`);
     }
@@ -431,10 +585,21 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
 
   return {
     open,
-    pause: () => asked(A.paused(), { type: "pause", paused: true }, "paused"),
+    name: () => recording,
+    resume,
+    pause() {
+      asked(A.paused(), { type: "pause", paused: true }, "paused");
+      if (store.getState().phase === "paused") keeper?.flush();
+    },
     goOn: () =>
       asked(A.continued(), { type: "pause", paused: false }, "continued"),
-    goodEnough: () => asked(A.goodEnough(), { type: "finish" }, "good enough"),
+    goodEnough() {
+      const { phase } = store.getState();
+      asked(A.goodEnough(), { type: "finish" }, "good enough");
+      if (phase === "returned") keeper?.enough();
+    },
+    hidden: () => keeper?.flush(),
+    saved: () => void keeper?.saved(),
     async startAr(request) {
       if (!deps.switches.besideAr || inAr()) return;
       store.dispatch(A.arRequested());
@@ -449,19 +614,20 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       const latest = newest;
       newest = null;
       if (latest)
-        await show(latest.ply, latest.step).catch((err: unknown) =>
-          fail(`The splat could not be shown (${errorText(err)}).`),
+        await show(latest.ply, latest.step, latest.carry).catch(
+          (err: unknown) =>
+            fail(`The splat could not be shown (${errorText(err)}).`),
         );
     },
     pack() {
       const splat = store.getState().kept;
       if (kept === null || splat === null || source === null) return null;
-      const { inputs, stretch, positions, file, poses } = source;
+      const { file, poses, ...rest } = source;
       return filesOf(kept).then(({ ply, spz }) =>
         livePackage(
           {
-            ...{ census: inputs.census, line: deps.line(inputs.captures) },
-            ...{ stretch, result: splat.result, positions, settings },
+            ...rest,
+            ...{ result: splat.result, settings },
           },
           {
             ...{ splat: spz ?? ply, kind: spz === null ? "ply" : "spz" },
