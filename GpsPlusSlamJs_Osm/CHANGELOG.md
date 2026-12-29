@@ -4,6 +4,9 @@
 
 ### Changed
 
+- **The end of a bridge is level from side to side** (`mesh`): a tram no longer
+  ends up to 1.3 m over the carriageway it lies in, which made the bridge's
+  surface stand up there as a spike.
 - **Sports grounds in the colour of their surface** (`mesh`): artificial grass is
   green, running tracks and clay courts take the new red class `clay`, bare earth
   is `sand`, and a track mapped as a line is a band and no longer fills its lawn.

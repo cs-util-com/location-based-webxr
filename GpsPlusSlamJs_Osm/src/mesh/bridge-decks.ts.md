@@ -43,7 +43,8 @@ ground's height where it leaves the land and runs straight in between.
    joins, or a square at ground level. At a joint with a way it is held higher
    where the ways there prove the ground too low
    ([`bridge-ramps.ts`](bridge-ramps.ts.md)) or the bridge needs room over a
-   street ([`bridge-clearance.ts`](bridge-clearance.ts.md)). Stairs are never part of a
+   street ([`bridge-clearance.ts`](bridge-clearance.ts.md)). Ways that end side by
+   side end level ([`bridge-ends.ts`](bridge-ends.ts.md)). Stairs are never part of a
    deck and do not hold it, also with a `bridge` tag: they climb to it from the
    quay. They stay on the ground.
 3. **Every other node** takes the height a straight line between its

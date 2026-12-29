@@ -12,11 +12,12 @@ hold it, and the ways behind it, up by that slope.
 
 Inside `mesh/` only.
 
-- `rampsAt(joints, ways, isDeck, { frame, groundHeightM }, clear?)` -
+- `rampsAt(joints, ways, isDeck, { frame, groundHeightM }, clear?, level?)` -
   `{ leastAt, ramps }`: the least height at each node round the `joints`
   (where bridges meet the land; minus infinity where nothing says one) and of the
   decks, and the
-  ways on land that lie over the ground, with their points in pieces.
+  ways on land that lie over the ground, with their points in pieces. The pairs
+  in `level` ([`bridge-ends.ts`](bridge-ends.ts.md)) take one height.
 - `waysToward(joints, at)` - the ways within `RAMP_REACH_M` along the ways:
   what one cell must know of another. `waysByNode(ways, isNear?)` gives `at`, for
   all nodes or for those `nearTo(joints)` lets pass.
@@ -85,8 +86,10 @@ New York, Tokyo, Heidelberg and Prague.
   kilometre of footway in Prague). 80 m changes little for tracks.
 - **The reach of a ramp, 120 m**: a track comes down 4.5 m over a street in
   113 m. Without a street under the bridge the farthest raised node is at 51 m.
-- **Joining the ends of bridges side by side** was tried and dropped: it raised
-  800 m of track in Hamburg in place of 110 m.
+- **Joining the ends of all bridges side by side** was tried and dropped: it
+  raised 800 m of track in Hamburg in place of 110 m. Only ends with a road in
+  the pair are joined ([`bridge-ends.ts`](bridge-ends.ts.md)): that raises no
+  more track there.
 - What it does: in Cologne 104 of 155 track ends rise by more than 1 m, by 5.5 m
   at most, and the largest loss of a track in the first 30 m behind a bridge
   falls from 2.6 to 1.2 m, in Tokyo from 1.7 to 1.2 m.
