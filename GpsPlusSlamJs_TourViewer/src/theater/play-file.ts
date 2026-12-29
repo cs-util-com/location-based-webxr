@@ -28,10 +28,18 @@ const PLAIN = 2;
 const WITH_FIGURES = 3;
 /** With a text that waits. */
 const WITH_TYPED = 4;
-/** With a figure that is drawn from behind, whatever else is in it; the
- *  highest that this page reads. */
+/** With a figure that is drawn from behind, whatever else is in it. */
 const WITH_BACK = 5;
-const VERSIONS = [PLAIN, WITH_FIGURES, WITH_TYPED, WITH_BACK] as const;
+/** With a take whose figure was led, whatever else is in it; the highest that
+ *  this page reads. */
+const WITH_LED = 6;
+const VERSIONS = [
+  PLAIN,
+  WITH_FIGURES,
+  WITH_TYPED,
+  WITH_BACK,
+  WITH_LED,
+] as const;
 type PlayVersion = (typeof VERSIONS)[number];
 
 type SceneTake = TheaterScene["takes"][number];
@@ -314,8 +322,12 @@ export function playIn(
   };
 }
 
-/** The lowest version that says all of the scene. */
-function versionOf({ removed, figures, typed }: TheaterScene): PlayVersion {
+/** The lowest version that says all of the scene and of the takes that wait. */
+function versionOf(
+  { removed, figures, typed, takes }: TheaterScene,
+  waiting: readonly WaitingTake[],
+): PlayVersion {
+  if ([...takes, ...waiting].some((take) => take.isLed)) return WITH_LED;
   if (figures?.some((figure) => figure.hasBack)) return WITH_BACK;
   if (typed !== undefined) return WITH_TYPED;
   return removed?.length || figures?.length ? WITH_FIGURES : PLAIN;
@@ -350,7 +362,7 @@ export function playText(
     });
   }
   const file: PlayFile = {
-    version: versionOf(scene),
+    version: versionOf(scene, waiting),
     playId,
     ...(name !== undefined && { name }),
     ...(importedFrom !== undefined && { importedFrom }),

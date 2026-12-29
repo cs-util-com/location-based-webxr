@@ -7,7 +7,7 @@ The live page's switches, from its address, and their line in the log.
 ## Public API
 
 - `liveSwitches(search) -> LiveSwitches` - `discs`, `small`, `steps`, `round`, `far`, `early` are
-  on unless given as exactly `0`; `fullColour` is on for exactly `colour=full`.
+  on unless given as exactly `0`.
   Never throws.
 - `exactPositions(search) -> boolean` - whether the photos' positions are
   corrected first: true unless `positions` is exactly `recorded`, which also leaves

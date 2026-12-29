@@ -484,7 +484,7 @@ describe("a Restore that broke off", () => {
     p.answers.restore();
     expect(p.said).toEqual(["Restored"]);
     await p.draft.idle();
-    p.draft.writes().moved(K2);
+    p.draft.writes().landed(MANIFEST, K2);
     await p.draft.idle();
     p.draft.close();
     expect(await reopened(stores, K2)).toEqual(offered);

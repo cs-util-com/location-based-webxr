@@ -225,8 +225,8 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
 - **Every file a reload may open counts** (`filesToOpen` of
   `tour-document.ts`): the opened one, which a download leaves on disk, and each
   file written since, the last at the end; once a write in place arrived, the
-  last alone for the items. What the draft holds must give the page's tour over
-  any of them:
+  last alone for the items. Until a save arrives the draft must give the page's
+  tour over the opened file, and from then on over the saved one:
   - a landed save is followed (`followSave`), since a step made while it built
     was measured without its file. An item, a story or a station deleted
     meanwhile, or an item taken out of a story or put back, would otherwise come
@@ -235,12 +235,9 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
     has it otherwise (an undo after a save);
   - an item that an undo of its station's move carries along has its record
     judged again, though a save took its entry off the list.
-- **Known limit: the draft follows one key.** The first download of a tour
-  without an id gives it one, and the draft moves to that key. The opened file
-  keeps what it had there and hears of no later step.
 - **Known limit: the moment of the landing.** What a landing changes in the
   draft takes a few file writes. A tab closed inside them restores the page's
-  tour over every older file. Over the new one, had the browser it by then, a step
+  tour over the file from before. Over the new one, had the browser it by then, a step
   made while it built can be missing. The page issues these writes before it hands
   the file over, but does not wait for them.
 - Fire and forget: the draft queues per id and says its own failures once.

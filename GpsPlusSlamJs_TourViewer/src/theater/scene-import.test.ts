@@ -773,6 +773,25 @@ describe("a file that is refused", () => {
     expect(outcome).toMatchObject({ is: "imported", skipped: 0 });
   });
 
+  // Why this test matters: the way of the figure is no movement of the phone.
+  // Taken for that, a take of which nothing can be placed would be let in.
+  it("is refused when only the way of its figure is there, or too much of it", async () => {
+    const led = new Uint8Array(32);
+    const start = { version: 1, ...startOf(), isLed: true };
+    const only = {
+      ...{ "0abc/take-start.json": start, "0abc/pose-0.f32": null },
+      "0abc/led-0.f32": led,
+    };
+    expect(await refusalOf(rawZip(filesWith(only)))).toMatchObject({
+      ...{ because: "missing", what: "movement" },
+    });
+    const large = new Uint8Array(5 * 1024 * 1024);
+    const much = { "0abc/led-0.f32": large, "0abc/led-1.f32": large };
+    expect(await refusalOf(rawZip(filesWith(much)))).toEqual({
+      because: "too large",
+    });
+  });
+
   // Why these tests matter: the person has to know whether to look for
   // another file, to ask for it again, or to free some space.
   const missing = { because: "missing", actorName: "The King", takeId: "0abc" };

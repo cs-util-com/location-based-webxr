@@ -7,9 +7,9 @@
  * they do in the made room, so that a changed value or rule shows its price.
  */
 import { expect, it } from "vitest";
-import { leadThrough, wayThrough } from "../../test-support/puppet-hands";
+import { leadThrough, wayThrough } from "../test-support/puppet-hands";
 import { CHAIR, madeRoom } from "./made-room";
-import { DEFAULT_SETTINGS, type PuppetSettings } from "./puppet-settings";
+import { DEFAULT_SETTINGS, type PuppetSettings } from "./lead-settings";
 import type { Hand } from "./puppet-walk";
 import { createRoomMesh, type Point } from "./room-mesh";
 

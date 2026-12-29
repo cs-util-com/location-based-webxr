@@ -5,6 +5,7 @@
  */
 import { BlobReader, BlobWriter, ZipReader } from "@zip.js/zip.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ledRecording, recordLedTake } from "../test-support/led-takes";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
 import {
   openLast,
@@ -824,6 +825,38 @@ describe("a take that was cut off", () => {
     await keep();
     director.act("next");
     expect(state()).toBe("recovering");
+  });
+
+  it("says what is missing of how its figure was led, and is kept all the same", async () => {
+    // Why this test matters: the person sees their squirrel leave the chair on
+    // its own. The page is the only one who knows that it was not them.
+    for (const lost of [null, "led-5.f32"]) {
+      crash();
+      bed = theaterBed();
+      const page = bed.page();
+      const scene = await openLast(page);
+      const { takeId } = await recordLedTake(scene, ledRecording(30));
+      await scene.flush();
+      page.die();
+      if (lost) await bed.disk.remove(`${scene.sceneId}/${takeId}/${lost}`);
+      await openPage();
+      await enter();
+      director.act("place");
+      expect(state()).toBe("recovering");
+      await vi.waitFor(
+        () => expect(s().page.takes[takeId]).toBe("ready"),
+        OFTEN,
+      );
+      const words = "Some of how the Squirrel was led is missing";
+      expect(dock().text.includes(words)).toBe(lost !== null);
+      director.act("watch");
+      expect(dock().text.includes(words)).toBe(lost !== null);
+      await keep();
+      expect(kept()).toMatchObject([{ takeId, isLed: true, lengthS: 8 }]);
+      await settled();
+      const file = await bed.disk.read(`${scene.sceneId}/play.json`);
+      expect(JSON.parse(await file!.text())).toMatchObject({ version: 6 });
+    }
   });
 
   it("without a voice is never offered, and its folder is cleared away", async () => {

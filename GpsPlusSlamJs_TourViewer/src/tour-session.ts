@@ -576,9 +576,7 @@ async function tourIdOf(
       "application/json",
       limits.maxTextEntryBytes,
     );
-    // The raw field against the id rule, never a parse of the whole tour:
-    // the parse refuses an older format, and that file's draft (the one
-    // the refusal deletes) is stored under this same id (B2a review 1).
+    // The raw field against the id rule, never a parse of the whole tour.
     const data = JSON.parse(await blob.text()) as unknown;
     const tourId =
       typeof data === "object" && data !== null

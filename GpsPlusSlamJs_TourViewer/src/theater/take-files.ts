@@ -3,7 +3,8 @@
  * whatever ended it, and how it is written while it is recorded. The voice
  * comes in slices of about a second; each is written with the movement that
  * goes with it, one file after the other, so that what is there up to any
- * moment is a whole beginning of the take.
+ * moment is a whole beginning of the take. The way of a figure that is led goes
+ * beside that, and nothing else ever waits for it.
  *
  * Sidecar: `take-files.ts.md`.
  */
@@ -14,7 +15,14 @@ import {
 } from "gps-plus-slam-app-framework/utils/json-guards";
 import { linksIn, SHORTEST_TAKE_S, type NewTake } from "../theater-document";
 import type { FigureStand } from "./figure-place";
-import { decodePoseTrack, encodePoseTrack, type PoseTrack } from "./pose-track";
+import type { StoredLed } from "./led-figure";
+import { decodeLedTrack, encodeLedTrack, type LedTrack } from "./led-track";
+import {
+  decodePoseTrack,
+  encodePoseTrack,
+  PAUSE_S,
+  type PoseTrack,
+} from "./pose-track";
 
 /** Both clocks, read at one moment. `null`: not known. */
 export interface Clocks {
@@ -27,7 +35,7 @@ export interface Clocks {
 /** What has to be known to place a take that was cut off. */
 export interface TakeStart extends Pick<
   NewTake,
-  "continuesId" | "leftAtS" | "joint"
+  "continuesId" | "leftAtS" | "joint" | "isLed"
 > {
   readonly actorId: string;
   /** Seconds in the scene. */
@@ -52,29 +60,41 @@ interface TakeEnd {
   readonly recordedS: number;
   readonly voiceChunks: number;
   readonly poseChunks: number;
+  /** Only of a take whose figure was led. */
+  readonly ledChunks?: number;
 }
 
 /** A take as it can be played. */
 export interface StoredTake extends TakeEnd {
   readonly start: TakeStart;
-  /** Whether the recording ended by itself and all of it is there. */
+  /** Whether the recording ended by itself and all of it is there, but for the
+   *  way of a figure that was led: a take is worth more than that. */
   readonly isWhole: boolean;
   readonly voice: Blob;
   readonly track: PoseTrack;
+  /** The way of its figure when that was led. */
+  readonly led?: StoredLed;
 }
 
 export const START_FILE = "take-start.json";
 export const END_FILE = "take.json";
 const poseFile = (n: number): string => `pose-${n}.f32`;
+const ledFile = (n: number): string => `led-${n}.f32`;
+const LED_FILE = /^led-\d+\.f32$/;
 const VOICE_FILE = /^voice-(\d+)\.(webm|mp4|ogg|bin)$/;
 export const isVoiceFile = (name: string): boolean => VOICE_FILE.test(name);
+export const isPoseFile = (name: string): boolean =>
+  /^pose-\d+\.f32$/.test(name);
+/** Of the phone or of a figure that was led. */
+export const isMovementFile = (name: string): boolean =>
+  isPoseFile(name) || LED_FILE.test(name);
 /** Whether a file of this name is one of a take. A browser keeps others
  *  beside a file while it writes it. */
 export const isTakeFile = (name: string): boolean =>
   name === START_FILE ||
   name === END_FILE ||
   isVoiceFile(name) ||
-  /^pose-\d+\.f32$/.test(name);
+  isMovementFile(name);
 function voiceFile(n: number, mimeType: string): string {
   const kind = /^audio\/(webm|mp4|ogg)\b/.exec(mimeType)?.[1] ?? "bin";
   return `voice-${n}.${kind}`;
@@ -106,6 +126,7 @@ function parseStart(value: unknown): TakeStart | null {
     startS,
     againId: typeof againId === "string" ? againId : null,
     ...linksIn({ continuesId, leftAtS, joint }, ""),
+    ...(value["isLed"] === true && { isLed: true }),
     stand,
     mimeType,
     sliceS: isFiniteNumber(sliceS) && sliceS > 0 ? sliceS : 1,
@@ -117,11 +138,14 @@ function parseStart(value: unknown): TakeStart | null {
 
 function parseEnd(value: unknown): TakeEnd | null {
   if (!isJsonObject(value) || value["version"] !== 1) return null;
-  const { lengthS, voiceChunks, poseChunks } = value;
+  const { lengthS, voiceChunks, poseChunks, ledChunks } = value;
   return isFiniteNumber(lengthS) &&
     isFiniteNumber(voiceChunks) &&
     isFiniteNumber(poseChunks)
-    ? { recordedS: lengthS, voiceChunks, poseChunks }
+    ? {
+        ...{ recordedS: lengthS, voiceChunks, poseChunks },
+        ...(isFiniteNumber(ledChunks) && { ledChunks }),
+      }
     : null;
 }
 
@@ -198,8 +222,43 @@ async function readPoses(read: ReadFile) {
   return { poses, ...longestTrack(poses) };
 }
 
+/** The way of a figure that was led, as far as it is there; nothing for any
+ *  other take. Never rejects: a file that the disk does not give is a hole in
+ *  it, and the voice is not kept back for that. */
+async function readLed(
+  read: ReadFile,
+  {
+    start,
+    track,
+    recordedS,
+  }: Pick<StoredTake, "start" | "track" | "recordedS">,
+  end: TakeEnd | null,
+): Promise<Pick<StoredTake, "led" | "ledChunks">> {
+  if (!start.isLed) return {};
+  const files: ArrayBuffer[] = [];
+  for (;;) {
+    try {
+      const file = await read(ledFile(files.length));
+      // The writer leaves an empty one only where its write failed.
+      if (file === null || file.size === 0) break;
+      files.push(await file.arrayBuffer());
+    } catch {
+      break;
+    }
+  }
+  const { track: way, ledChunks } = decodeLedTrack(files);
+  const neededS = Math.min(recordedS, track.times.at(-1) ?? 0) - PAUSE_S;
+  const isShort =
+    ledChunks < (end?.ledChunks ?? 0) ||
+    (way.times.at(-1) ?? -Infinity) < neededS;
+  return { led: { track: way, isShort }, ledChunks };
+}
+
 /** Where the figure of a take stands and how it moves. */
-export type StoredMovement = Pick<StoredTake, "start" | "recordedS" | "track">;
+export type StoredMovement = Pick<
+  StoredTake,
+  "start" | "recordedS" | "track" | "led"
+>;
 
 /**
  * The same as `readTake` gives, without the voice, which is neither read nor
@@ -214,8 +273,11 @@ export async function readMovement(
   if (voice === null || voice.size === 0) return null;
   const end = parseEnd(await readJson(read, END_FILE));
   const { track } = await readPoses(read);
-  const recordedS = end?.recordedS ?? track.times.at(-1) ?? 0;
-  return { start, track, recordedS: Math.max(SHORTEST_TAKE_S, recordedS) };
+  const endS = end?.recordedS ?? track.times.at(-1) ?? 0;
+  const recordedS = Math.max(SHORTEST_TAKE_S, endS);
+  const moved = { start, track, recordedS };
+  const { led } = await readLed(read, moved, end);
+  return { ...moved, ...(led && { led }) };
 }
 
 /**
@@ -239,16 +301,18 @@ export async function readTake(read: ReadFile): Promise<StoredTake | null> {
     end !== null &&
     voiceChunks >= end.voiceChunks &&
     poseChunks >= end.poseChunks;
+  const recordedS = isWhole
+    ? Math.max(SHORTEST_TAKE_S, end.recordedS)
+    : lengthOf(voiceChunks, sliceS, poses.slice(0, poseChunks));
   return {
     start,
     isWhole,
-    recordedS: isWhole
-      ? Math.max(SHORTEST_TAKE_S, end.recordedS)
-      : lengthOf(voiceChunks, sliceS, poses.slice(0, poseChunks)),
+    recordedS,
     voiceChunks,
     poseChunks,
     voice: new Blob(voices, { type: mimeType }),
     track,
+    ...(await readLed(read, { start, track, recordedS }, end)),
   };
 }
 
@@ -299,18 +363,23 @@ export async function cutFiles(
 export interface TakeWriter {
   readonly start: TakeStart;
   /** The start as it really was. Written before any slice that comes later. */
-  restart(now: Pick<TakeStart, "stand" | "clocks" | "joint">): void;
+  restart(now: Pick<TakeStart, "stand" | "clocks" | "joint" | "isLed">): void;
   readonly hasEnded: boolean;
   readonly voiceChunks: number;
-  /** A slice of the voice and the track so far. A slice without a sound in
-   *  it leaves the movement to the next one. */
-  add(voice: Blob, track: PoseTrack): void;
-  /** The recording is over; what is still missing of `track` is taken too. */
-  end(recordedS: number, track: PoseTrack): void;
+  /** A slice of the voice and the track so far, with the way of a figure that
+   *  is led. A slice without a sound in it leaves the movement to the next
+   *  one. */
+  add(voice: Blob, track: PoseTrack, led?: LedTrack): void;
+  /** The recording is over; what is still missing of `track` and `led` is
+   *  taken too. */
+  end(recordedS: number, track: PoseTrack, led?: LedTrack): void;
   /** Resolves when all there is so far has been written. Rejects with the
    *  first failure, and when it was stopped before that; the next call goes on
-   *  from there. */
+   *  from there. A file of the way of a led figure that fails is passed over,
+   *  tried again behind all others, and only then it rejects. */
   flush(): Promise<void>;
+  /** All but files of the way of a led figure is written. */
+  readonly lacksOnlyWay: boolean;
   /** The file as it is held here; `null` once all is written. */
   held(name: string): Blob | null;
   /** What has not been written. */
@@ -335,25 +404,40 @@ export function createTakeWriter(
   let start = first;
   const files: TakeFile[] = [];
   let written = 0;
+  /** Files that could not be written and that nothing else waits for. */
+  const passed: TakeFile[] = [];
   let voiceChunks = stored?.voiceChunks ?? 0;
   let poseChunks = stored?.poseChunks ?? 0;
   let posesTaken = 0;
+  let ledChunks = stored?.ledChunks ?? 0;
+  let ledTaken = 0;
   let recordedS: number | null = stored?.recordedS ?? null;
   let isStopped = false;
   let running: Promise<void> | null = null;
 
   const endFile = (length: number): TakeFile =>
-    endFileOf({ recordedS: length, voiceChunks, poseChunks });
+    endFileOf({
+      ...{ recordedS: length, voiceChunks, poseChunks },
+      ...(start.isLed && { ledChunks }),
+    });
 
   async function writeAll(): Promise<void> {
     // Lets `flush` note that this runs before it can end.
     await Promise.resolve();
     try {
-      while (written < files.length) {
+      for (;;) {
+        const isRest = written === files.length;
+        const file = files[written] ?? passed[0];
+        if (file === undefined) break;
         if (isStopped) throw new Error("the take is being deleted");
-        const { name, data } = files[written]!;
-        await write(name, data);
-        written += 1;
+        try {
+          await write(file.name, file.data);
+        } catch (e) {
+          if (isRest || !LED_FILE.test(file.name)) throw e;
+          passed.push(file);
+        }
+        if (isRest) passed.shift();
+        else written += 1;
       }
       if (recordedS === null) return;
       // All of it can be read from the disk now.
@@ -365,7 +449,9 @@ export function createTakeWriter(
   }
 
   function flush(): Promise<void> {
-    if (written === files.length) return Promise.resolve();
+    if (written === files.length && passed.length === 0) {
+      return Promise.resolve();
+    }
     running ??= writeAll();
     return running;
   }
@@ -375,6 +461,21 @@ export function createTakeWriter(
     files.push({ name: poseFile(poseChunks), data });
     poseChunks += 1;
     posesTaken = track.times.length;
+  }
+
+  /** Never throws: the voice comes after it. */
+  function takeLed(led: LedTrack | undefined): void {
+    if (!start.isLed || led === undefined) return;
+    try {
+      const data = new Blob([encodeLedTrack(led, ledTaken)]);
+      // An empty file would be the end of the way for whoever reads it.
+      if (data.size === 0) return;
+      files.push({ name: ledFile(ledChunks), data });
+      ledChunks += 1;
+      ledTaken = led.times.length;
+    } catch {
+      // The next slice takes these frames along.
+    }
   }
 
   files.push(
@@ -395,25 +496,30 @@ export function createTakeWriter(
     get voiceChunks() {
       return voiceChunks;
     },
-    add(voice, track) {
+    add(voice, track, led) {
       if (voice.size === 0) return;
       // The movement first: a slice of voice that is there has its own.
       takePoses(track);
+      takeLed(led);
       const name = voiceFile(voiceChunks, start.mimeType);
       files.push({ name, data: voice });
       voiceChunks += 1;
       // A slice that comes after the end belongs to the take all the same.
       if (recordedS !== null) files.push(endFile(recordedS));
     },
-    end(length, track) {
+    end(length, track, led) {
       if (track.times.length > posesTaken) takePoses(track);
+      takeLed(led);
       recordedS = length;
       files.push(endFile(length));
     },
     flush,
+    get lacksOnlyWay() {
+      return written === files.length && passed.length > 0;
+    },
     held: (name) =>
       files.filter((file) => file.name === name).at(-1)?.data ?? null,
-    unwritten: () => files.slice(written),
+    unwritten: () => [...passed, ...files.slice(written)],
     async stop() {
       isStopped = true;
       await running?.catch(() => undefined);

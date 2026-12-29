@@ -7,7 +7,7 @@ What the address of `theater-puppet.html` sets, and the values in one line.
 ## Public API
 
 - `settingsIn(search) -> { settings, isDesk, ignored }`. Never throws.
-- `DEFAULT_SETTINGS`, `AHEAD` (what the control offers), `settingsLine(settings)` (as the address writes them), `stringsOf(settings)` (how far below the hand the figure still stands on the ground).
+- `AHEAD` (what the control offers), `settingsLine(settings)` (as the address writes them). What the values are and their defaults: `src/theater/lead-settings.ts`.
 
 ## The address
 
@@ -21,7 +21,6 @@ What the address of `theater-puppet.html` sets, and the values in one line.
 ## Invariants & assumptions
 
 - A value that is no number or beyond its range takes the default and is listed in `ignored`. So do `duck` and `full` when the full duck is not the deeper one.
-- The strings are half as long as the hand is ahead: a phone held level sees about 32 degrees below its middle, and the figure hangs 27 degrees below.
 - All values are guesses to be judged on a phone.
 
 ## Tests

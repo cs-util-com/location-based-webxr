@@ -55,39 +55,15 @@ export interface DraftFileStore {
    * Delete ONE key, if it is there.
    *
    * Exists so a caller can throw away exactly what it is rejecting.
-   * `clear` empties the namespace, which forces "delete everything, then
+   * Emptying the namespace instead would force "delete everything, then
    * write back what should have stayed" - and the gap between those two
-   * is a window in which the surviving work exists only in memory. A
-   * targeted delete has no such window.
+   * is a window in which the surviving work exists only in memory.
    *
    * Never throws and never reports: a key that was not there is already in
    * the state the caller wanted, and a caller deleting a list of ids should
    * not have to know which of them ever reached disk.
    */
   remove(key: string): Promise<void>;
-
-  /**
-   * Empty the namespace.
-   *
-   * It was how a spent or discarded draft was thrown away, and both those
-   * callers now delete the ids they are rejecting instead - because "empty
-   * everything, then write back what should have stayed" left a window in
-   * which the survivors existed only in memory, which is the shape that
-   * produced four silent data-loss defects in the Tour Viewer's authoring.
-   * Its one caller now is the draft of a tour refused as an older format
-   * (both Tour Viewer pages), where nothing is written back: the whole
-   * namespace goes, with `firstKey` the meta (below).
-   *
-   * `firstKey`, when given, is deleted BEFORE anything else and its
-   * deletion is awaited on its own. That exists because clearing is not
-   * atomic and a caller may be discarded-then-reloaded before it finishes:
-   * deleting the one file that decides whether a draft EXISTS first means a
-   * reload mid-clear finds no draft rather than the one just thrown away.
-   * Ordering rather than synchronisation, because a page reload takes any
-   * in-memory guard with it. That is what the refused tour's deletion
-   * relies on: a reload midway finds no draft, never a partial one.
-   */
-  clear(firstKey?: string): Promise<void>;
 }
 
 /** The store with a read and a listing that answer "could not be read"
@@ -136,12 +112,6 @@ export async function openDraftNamespace(
 /**
  * The store over an already-resolved directory. Exported so the tests can
  * pass a fake handle and stay in node, as the OSM store's do.
- *
- * It took a `parent` and its own name until r669, so `clear` could remove
- * the whole directory in one call. That is why it no longer does: removing
- * the directory invalidates this handle, and every later write then failed
- * silently. The parameters went with the capability rather than lingering
- * as a signature nobody could safely use.
  */
 export function createDraftFileStore(
   directory: FileSystemDirectoryHandle
@@ -190,44 +160,6 @@ export function createDraftFileStore(
       await directory.removeEntry(fileNameFor(key)).catch((err: unknown) => {
         if (!isNotFound(err)) log.warn('draft remove failed:', err);
       });
-    },
-    async clear(firstKey?: string) {
-      // EMPTIED IN PLACE, never removed. Deleting the namespace directory
-      // invalidates the handle this store closed over, so every later
-      // `put` throws `NotFoundError`, is swallowed, and returns false - and
-      // the creator is never told, because the "no persistence" notice
-      // fires only at open time. A creator who tapped Discard and kept
-      // walking would have had nothing saved for the rest of that tour,
-      // which is precisely the loss this feature exists to prevent
-      // (PR #442 review).
-      //
-      // The cost is an empty directory left behind, which the next
-      // `openDraftNamespace` for that tour reuses. That is cheaper than a
-      // contract where every caller must remember to re-open.
-      try {
-        // The gate file first, on its own, so a reload racing this clear
-        // finds no draft rather than the one just discarded.
-        if (firstKey !== undefined) {
-          await directory
-            .removeEntry(fileNameFor(firstKey))
-            .catch(() => undefined);
-        }
-        // The names are COLLECTED before anything is removed. Deleting
-        // while iterating `keys()` mutates the directory the iterator is
-        // walking, and entries survive it - which left the meta file in
-        // place, so a discarded draft was offered again on the next open.
-        // The in-memory fake used by the unit tests snapshots its keys and
-        // could not show this; the e2e that discards a real draft did.
-        const names: string[] = [];
-        for await (const name of directory.keys()) names.push(name);
-        for (const name of names) {
-          await directory.removeEntry(name, { recursive: true });
-        }
-      } catch (err) {
-        // A draft that will not delete is a draft that gets offered again;
-        // the offer is dismissible, so this is not worth failing over.
-        log.warn('draft clear failed:', err);
-      }
     },
   };
 }

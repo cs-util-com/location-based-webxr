@@ -14,24 +14,6 @@ import {
 import { rodrigues, m3mul, makeRng } from './geometry.js';
 import { createGpu } from './context.js';
 
-/** CHANGED: colour values per splat, channel after channel, moved into the
- *  wider rows of a higher degree; what is new stays 0, as buffers start. */
-const SH_WIDEN_SRC = /* wgsl */ `
-struct Sizes { n: u32, had: u32, has: u32, pad: u32 }
-@group(0) @binding(0) var<uniform> s: Sizes;
-@group(0) @binding(1) var<storage, read> old: array<f32>;
-@group(0) @binding(2) var<storage, read_write> wide: array<f32>;
-@compute @workgroup_size(256)
-fn main(@builtin(global_invocation_id) id: vec3u) {
-  let i = id.x;
-  if (i >= s.n) { return; }
-  for (var c = 0u; c < 3u; c++) {
-    for (var k = 0u; k < s.had; k++) {
-      wide[(i * 3u + c) * s.has + k] = old[(i * 3u + c) * s.had + k];
-    }
-  }
-}`;
-
 /** CHANGED: a packed photo at half its width and height. A pixel with a part
  *  where there is no photo becomes 0 and gets no loss. */
 export function halved(packed, width, height) {
@@ -86,7 +68,7 @@ export class GSTrainer {
   }
 
   /** CHANGED: the three pipelines whose code depends on the colour degree, on
-   *  their own, so that raiseShDegree() builds only these again. */
+   *  their own. */
   _buildColourPipelines() {
     const d = this.device;
     const mk = (code, label) => d.createShaderModule({ code, label });
@@ -547,8 +529,7 @@ export class GSTrainer {
     ];
   }
 
-  /** CHANGED: what setup() did in one go, on its own, because raiseShDegree()
-   *  needs it again with other colour buffers. */
+  /** CHANGED: what setup() did in one go, on its own. */
   _bindGroups() {
     const d = this.device;
     const bgProject = (uni) => d.createBindGroup({
@@ -2133,53 +2114,6 @@ export class GSTrainer {
     this.bufTargetHalf.destroy();
     this._buffers = this._buffers.filter((b) => b !== this.bufTargetHalf);
     this.bufTargetHalf = null;
-  }
-
-  /** CHANGED: lets the run go on with a higher colour degree. The values and
-   *  both Adam moments that are there keep their meaning, the new ones start
-   *  at 0; positions, shapes, opacities and their moments stay untouched. One
-   *  buffer after the other, so that only one lies on the card twice. */
-  raiseShDegree(deg) {
-    if (!(deg > this.shDeg) || !this.shK) throw new Error(`cannot go from colour degree ${this.shDeg} to ${deg}`);
-    const d = this.device, B = GPUBufferUsage;
-    const from = this.shK, to = shRestCoefs(deg);
-    const pipe = d.createComputePipeline({
-      label: 'sh-widen', layout: 'auto',
-      compute: { module: d.createShaderModule({ code: SH_WIDEN_SRC, label: 'sh-widen' }), entryPoint: 'main' },
-    });
-    const uni = d.createBuffer({ size: 16, usage: B.UNIFORM | B.COPY_DST, label: 'uniShWiden' });
-    d.queue.writeBuffer(uni, 0, new Uint32Array([this.n, from, to, 0]));
-    const size = this.cap * to * 3 * 4;
-    const renew = (name, usage, keep) => {
-      const old = this[name];
-      const wide = d.createBuffer({ size, usage, label: old.label });
-      if (keep) {
-        const enc = d.createCommandEncoder();
-        const p = enc.beginComputePass();
-        p.setPipeline(pipe);
-        p.setBindGroup(0, d.createBindGroup({
-          layout: pipe.getBindGroupLayout(0),
-          entries: [uni, old, wide].map((buffer, binding) => ({ binding, resource: { buffer } })),
-        }));
-        const groups = Math.ceil(this.n / 256);
-        p.dispatchWorkgroups(groups);
-        p.end();
-        d.queue.submit([enc.finish()]);
-      }
-      old.destroy();
-      this._buffers[this._buffers.indexOf(old)] = wide;
-      this[name] = wide;
-    };
-    renew('bufSHGrad', B.STORAGE | B.COPY_SRC, false);
-    for (const name of ['bufSH', 'bufSHM', 'bufSHV']) renew(name, B.STORAGE | B.COPY_DST | B.COPY_SRC, true);
-    this.shDeg = deg;
-    this.shK = to;
-    // the refine patch binds the colour buffers; it is made again when needed
-    if (this.bufPatchOps) { this.bufPatchOps.destroy(); this.bufPatchVals.destroy(); this.bufPatchOps = null; this.patchCap = 0; }
-    if (this.compact) d.queue.writeBuffer(this.uniVisScan, 0, new Uint32Array([to * 3, 0, 0, 0]));
-    this._buildColourPipelines();
-    this._bindGroups();
-    this.camUniforms = this.camMeta.map((m, i) => this._camUniform(m, 1, m.offset, i));
   }
 
   /** CHANGED: gives back the memory of the last setup(). The pipelines stay:

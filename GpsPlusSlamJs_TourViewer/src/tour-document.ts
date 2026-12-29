@@ -103,6 +103,7 @@ import { hostedObjects, objectContentKey } from "./authoring-draft.js";
 import { facingRotation } from "./character-views.js";
 import {
   afterFinish,
+  codesInFile,
   codesNotHosted,
   codesToWrite,
   liveText,
@@ -657,6 +658,14 @@ export function levelsToWrite(state: TourDocumentState): LevelText[] {
  *  does not hold yet, a Finish's among them. */
 export function levelsNotHosted(state: TourDocumentState): LevelText[] {
   return codesNotHosted(withHostedTexts(state));
+}
+
+/** What the newest file holds for each code (the last Finish's text, else
+ *  the hosted one), by id. */
+export function levelsInFile(
+  state: TourDocumentState,
+): ReadonlyMap<string, string> {
+  return codesInFile(withHostedTexts(state));
 }
 
 /** `before` with the codes' book changed to `book`, the code in hand's

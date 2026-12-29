@@ -215,18 +215,19 @@ add after a surprise.
   the moment it lands (`leftOut` in `src/tour-document-save.ts`), and a test
   reads the bytes in the saved file, not only its list.
 
-## An opened file that has the item may be older than the one without it
+## A version list cannot tell which of a tour's files is the newer one
 
-- The phone's draft notes that a file of its own lacks an item, so that the item
-  brought back is no deletion elsewhere. Dropping that note as soon as any file
-  with the item was opened looked right and lost work: the file from before the
-  delete was opened once more, then the one without the item, and the creator's
-  item was thrown away as "replaced by a newer one".
-- Random steps did not show it: they opened each file once, over a copy of the
-  disk, never two files one after another in one browser.
-- Rule: a file seen proves something about another file only when it is known to
-  be the newer one (`withoutOlderAway`); where the order is not known, keep what
-  can only offer too much. Test it by opening several files in a row.
+- The draft noted per item which versions it had seen and written, to tell a
+  deletion or an edit made elsewhere from an older file of its own. Every rule
+  for it had a next case, and an older file opened in between threw away
+  changes that were saved nowhere else.
+- Rule: an open offers what the file does not carry, and the creator decides.
+  What it may delete, the file itself says: it names the saves that led to it,
+  and a record a save has is marked with that save (`src/draft-saves.ts`).
+- Clearing at the save lost work whenever the saved file was not the next one
+  opened (a download that never arrived, a link not uploaded yet). Clearing by
+  content at the open offered old work over newer work. Neither can be told
+  from content alone (`src/draft-saves.test.ts`).
 
 ## The live host adds requests of its own to a page
 
@@ -339,3 +340,8 @@ add after a surprise.
   was off again before the second tap came.
 - Rule: a guard on taps reads `detail` 1 and above. 0 is the keyboard or the
   page itself.
+
+## A state that is right for its own page can be wrong once it is stored
+
+- The walk of a led figure (`src/theater/puppet-walk.ts`) says the last ground it stood on. In a flight that is where the jump began, and in its very first frame it is none. On its own page nobody noticed. Stored, it put the shadow of a figure over a chair onto the floor, and joined a take that goes on from another one 20 cm too low.
+- Rule: before a value of a running page goes into a file, ask what it says in the first frame, in the air and over a hole, and test the stored value there and not only the one on the screen.

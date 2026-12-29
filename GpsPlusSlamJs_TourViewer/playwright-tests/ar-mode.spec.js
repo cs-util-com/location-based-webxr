@@ -929,7 +929,7 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
  *  code measured into it is a FIRST measurement (D10b keeps nothing). */
 const PLAIN_ARCHIVE = "http://127.0.0.1:5197/ranges-ok/plain-tour.zip";
 
-test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip and re-minted by one Finish, which asks once whether the file was uploaded @pr", async ({
+test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip and re-minted by one Finish @pr", async ({
   page,
 }) => {
   // Two measurements, two pins, a Finish and the zip read back: longer
@@ -1071,21 +1071,6 @@ test("the first two codes of a tour, 20 m apart, are minted into the rebuilt zip
   await expect(
     page.getByTestId("summary").getByTestId("summary-code"),
   ).toHaveCount(2);
-
-  // A page cannot know that the creator uploaded the zip it saved, so it asks
-  // once, after the save delivered. A yes is noted (what the note does is in
-  // authoring-settle.test.ts), and the same file saved again asks no more.
-  const text = page.getByTestId("upload-ask-text");
-  await expect(page.getByTestId("upload-ask")).toBeVisible();
-  await expect(text).toContainText("Did you upload it?");
-  await page.getByTestId("upload-yes").click();
-  await expect(text).toContainText("Noted.");
-  await expect(page.getByTestId("upload-yes")).toBeHidden();
-  await expect(page.getByTestId("upload-no")).toBeHidden();
-  await page.getByTestId("finish-download").click();
-  await expect(page.getByTestId("finish-download")).toBeEnabled();
-  await expect(text).toContainText("Noted.");
-  await expect(page.getByTestId("upload-yes")).toBeHidden();
 });
 
 /**
@@ -2651,9 +2636,6 @@ test("a crash does not lose the walk: a draft accumulates ACROSS finishes, and b
   // the reload here IS that. What was placed since the last Finish ("Batch
   // two") is offered, never applied unasked, and lands in the zip.
   //
-  // The rule the whole design turns on, and until now the only one with no
-  // regression test (M5 review #5, verdict 11).
-  //
   // Finishing is not terminal. It merges the placed objects into the
   // in-memory manifest, empties the list, and leaves that batch alive only
   // inside the save handle's newest bytes (`ctx.saves`) - a Blob that dies
@@ -2743,12 +2725,11 @@ test("a measurement alone survives a crash - the draft is not deleted for having
   // does: walk to the poster, hold the phone until the pose is stable and
   // GPS has aligned. Mint, then have the tab killed before the first pin,
   // and the draft holds a level and no objects - which the first version
-  // judged "spent" and DELETED, sending the creator back to the wall.
+  // DELETED, sending the creator back to the wall.
   //
   // The tour must store no pose for the code: re-measuring a code the
   // hosted zip already stores keeps that pose, so such a draft holds
-  // exactly what the hosted zip holds - it IS spent, and nothing is lost by
-  // deleting it.
+  // exactly what the hosted zip holds, and nothing is offered.
   await page.goto("/?nocache=1");
   await page.getByTestId("link-input").fill(PLAIN_ARCHIVE);
   await page.getByTestId("open-button").click();

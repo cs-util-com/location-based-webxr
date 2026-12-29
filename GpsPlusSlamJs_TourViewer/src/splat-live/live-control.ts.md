@@ -1,0 +1,27 @@
+# live-control.ts
+
+## Purpose
+
+What the live page's one round control offers in each state.
+
+## Public API
+
+- `controlOf(state) -> Control | null` - `main` (the one main action, or null), `second`
+  (the quieter one, for which the control opens) and `wait` (words in place of a
+  button). Null hides the control. Never throws.
+
+Example: `controlOf(state)?.main?.does === "pause"` while it trains.
+
+## Invariants & assumptions
+
+- At most one main action. Lining up: none, "first look" with its minutes. Training:
+  Pause with the minutes left. Paused: Continue, and Good enough beside it.
+  Finishing: none. Over: Save, then Saving, then Save again, because the browser does
+  not say whether the file arrived. Nothing to save: no control.
+- With `beside=ar`, until the test has run: Start AR, and Pause beside it.
+- No minutes are shown before there are any.
+
+## Tests
+
+`live-page.test.ts` (each state on the page), `live-slice.property.test.ts` (any order
+of events).

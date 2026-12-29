@@ -199,11 +199,6 @@ export interface CreatorSetupDom {
   debugSaveText: HTMLElement;
   debugSaveButton: HTMLButtonElement;
   debugSaveStatus: HTMLElement;
-  /** The question after a download-only Finish (F19, `creator-handoff.ts`). */
-  uploadAsk: HTMLElement;
-  uploadAskText: HTMLElement;
-  uploadYes: HTMLButtonElement;
-  uploadNo: HTMLButtonElement;
   /** The printed side length - lives in the print step (DEC-F2). */
   sizeInput: HTMLInputElement;
   /** The print step's "Settings" block holding that field (r820 R7). */
@@ -328,9 +323,6 @@ export interface CreatorSetup {
   /** A tour opened and its manifest settled: load any draft for it, and
    *  either offer what is not already hosted or delete a spent one. */
   presentDraftForTour: (tourUrl: string) => void;
-  /** A tour refused as an older format: delete this device's draft for
-   *  it (`CreatorDraft.forgetRefused`); true when there was one. */
-  forgetRefusedDraft: (tourUrl: string) => Promise<boolean>;
   /** A tap in AR (an XR `select` the overlay did not cancel): select the
    *  object under the tap (its target ray; the screen centre when null),
    *  or clear the selection on a miss. */
@@ -1377,14 +1369,13 @@ export function wireCreatorSetup(deps: {
       renderAuthorReadout();
     },
     ...(deps.host === undefined ? {} : { host: deps.host }),
-    // A yes to "did you upload it?" (F19) is noted in the draft.
-    onUploaded: (written) => draft.uploaded(written),
-    // A tour opened from a FILE is known by its file's key, and the first
-    // save that wrote the tour's own id gives the saved file another one
-    // (Q-I): the draft follows the file the creator now has. A link's
-    // tour keeps its link's key. The old key's draft stays as it was, so a
-    // copy that did not land loses nothing the opened file offers.
+    // What the file carries is marked in the draft. A tour opened from a FILE is
+    // known by its file's key, and the first
+    // save that wrote the tour's own id gives the saved file another one:
+    // the draft follows the file the creator now has. A link's
+    // tour keeps its link's key.
     onDelivered: (rebuilt) => {
+      draft.saved(rebuilt.written);
       const session = ctx.session;
       if (session === null || !session.fromFile) return;
       const saved = new File([rebuilt.blob], rebuilt.filename, {
@@ -1567,8 +1558,6 @@ export function wireCreatorSetup(deps: {
       settle.reset();
       measuring.reset();
     },
-    forgetRefusedDraft: (tourUrl) =>
-      creator ? draft.forgetRefused(tourUrl) : Promise.resolve(false),
     presentDraftForTour: (tourUrl) => {
       if (!creator) return; // a visitor authors nothing
       // The manifest just settled: its objects join the previews and the

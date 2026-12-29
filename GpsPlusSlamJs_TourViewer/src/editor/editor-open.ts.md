@@ -31,11 +31,7 @@ and the codes, or the reason the file cannot be edited, worded by
     - "This tour cannot be read: ..." when the manifest or a level rejects
       after the open succeeded;
     - for a tour of an older format (`TourManifestOlderFormatError`),
-      `olderFormatRefusal(err, false, "creator")` (`open-errors.ts`, the way
-      on included) with
-      `olderFormat: { fileKey, error }` - the file's key (its session's
-      `archive.url`, the draft's key) so the page can delete the draft it
-      kept for it and say so.
+      `olderFormatRefusal(err)` (`open-errors.ts`).
   - `onIntegrityFailure` is passed to the opener for the late (background)
     check; `open` replaces the opener in tests.
 - `droppedDetailsLine(dropped): string | null` - the page's toast for
@@ -78,10 +74,6 @@ not be read. The editor left them out: ...`), and that the next save
   that applies, in the order the page shows them (`edit-main.ts`). The
   plain folders themselves take no line: the editor keeps them (`tour-document.ts`,
   `framesOf` and `withTourContent`) and the next save writes them back.
-- `showOpenedNotices(lines, superseded, toast): T[]` - shows the lines,
-  then a superseded draft's line, each as a toast that stays until closed
-  (`holdMs` null), in that order; returns the toasts for the page to close
-  with the file.
 - `EditorOpen`, `NOT_A_TOUR`, `NOT_A_ZIP`.
 
 ## Invariants & assumptions
@@ -92,8 +84,7 @@ not be read. The editor left them out: ...`), and that the next save
 ## Tests
 
 The folder-size, folder-name and whole-item lines on a newer minor's tour read
-leniently (and on hand-made drops: one folder, repeated ids, none), and
-`showOpenedNotices`'s order and stay-until-closed toasts, are in
+leniently (and on hand-made drops: one folder, repeated ids, none) are in
 `editor-open.test.ts` too.
 
 `editor-open.test.ts` on real zips: a tour, a zip without a tour, a broken

@@ -74,11 +74,13 @@ export type FlowEvent =
       readonly headS: number;
     }
   | { readonly type: "record"; readonly headS: number }
-  /** `joint` ties the new take to the one it goes on from. */
+  /** `joint` ties the new take to the one it goes on from. `isLed`: its
+   *  figure is led like a puppet. */
   | {
       readonly type: "countdown end";
       readonly takeId: string;
       readonly joint?: Joint;
+      readonly isLed?: true;
     }
   /** `voice`: where the voice of the own line at hand lies, for a take that is
    *  acted with the text. */
@@ -147,6 +149,8 @@ interface TheaterSession {
   /** How far the text is, from the count on; not there for a take that is
    *  improvised. */
   readonly script?: ScriptRun;
+  /** The figure of the take that is recorded is led; not there for any other. */
+  readonly isLed?: true;
 }
 
 export interface TheaterState {
@@ -187,7 +191,7 @@ function go(
   state: FlowState,
   change: Partial<TheaterSession> = {},
 ): TheaterState {
-  const { script: _over, ...was } = s.session;
+  const { script: _over, isLed: _was, ...was } = s.session;
   const session = { ...was, pickedId: null, ...change, state };
   const ifThere = (takeId: string | null): string | null =>
     keptTakes(s.document.scene).some((take) => take.takeId === takeId)
@@ -293,6 +297,7 @@ const liveTake = ({
   continuesId,
   joint,
   headS,
+  isLed,
 }: TheaterSession): NewTake => ({
   takeId: takeId ?? "",
   actorId: actorId ?? "",
@@ -301,6 +306,7 @@ const liveTake = ({
   againId,
   ...(continuesId !== null && { continuesId }),
   ...(joint !== null && { joint }),
+  ...(isLed && { isLed }),
 });
 
 /** Back to where the next take begins, the same take again if there is one. */
@@ -367,12 +373,16 @@ const record: Steps["record"] = (s, { headS }) => {
   return go(s, "countdown", takeFrom(s, headS));
 };
 
-const beginTake: Steps["countdown end"] = (s, { takeId, joint = null }) => {
+const beginTake: Steps["countdown end"] = (
+  s,
+  { takeId, joint = null, isLed },
+) => {
   if (!s.session.stagePlaced) return "the stage is not placed";
   if (!s.session.micOpen) return DEAF;
   const { script } = s.session;
   const recording = go(s, "recording", {
     ...{ takeId, joint },
+    ...(isLed && { isLed }),
     ...(script && { script: reduce(script, { type: "start", now: 0 }) }),
   });
   // Asked now, for after the take it would be too late.

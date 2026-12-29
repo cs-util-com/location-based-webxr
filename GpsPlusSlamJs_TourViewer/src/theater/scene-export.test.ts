@@ -5,6 +5,7 @@
  */
 import { BlobReader, BlobWriter, ZipReader } from "@zip.js/zip.js";
 import { describe, expect, it } from "vitest";
+import { ledRecording, recordLedTake } from "../test-support/led-takes";
 import { pngBlob } from "../test-support/png-blob";
 import {
   bytesOf,
@@ -279,6 +280,37 @@ describe("a kept take that is not whole", () => {
       expect([...(await filesIn(blob)).keys()]).toContain(
         `${jester!.takeId}/voice-2.webm`,
       );
+    }
+  });
+
+  // Why this test matters: the way of a figure is less than what was said with
+  // it. A file that is refused for it takes the whole play along.
+  it("is whole without some of the way on which its figure was led", async () => {
+    const recording = ledRecording(30);
+    for (const lost of [null, "led-0.f32", "led-4.f32"]) {
+      const bed = theaterBed();
+      const store = await openLast(bed.page());
+      const take = await recordLedTake(store, recording);
+      await store.save(take.takeId);
+      const scene = withTake(store.scene, take);
+      if (lost !== null) {
+        await bed.disk.remove(`${store.sceneId}/${take.takeId}/${lost}`);
+      }
+      const { notWhole, blob } = await exportOf(store, scene);
+      expect(notWhole).toEqual([]);
+      const other = theaterBed().page();
+      const outcome = await other.store.importFile(blob);
+      if (outcome.is !== "imported") throw new Error("it was refused");
+      expect(outcome.skipped).toBe(0);
+      const there = await other.store.open(outcome.sceneId);
+      if (typeof there === "string") throw new Error(there);
+      expect(there.scene.takes).toEqual([{ ...take, status: "kept" }]);
+      const stored = (await there.read(take.takeId))!;
+      expect(stored).toMatchObject({ isWhole: true, voiceChunks: 8 });
+      expect(stored.led!.isShort).toBe(lost !== null);
+      // What is there comes along to the last byte.
+      const own = (await store.read(take.takeId))!;
+      expect(stored.led).toEqual(own.led);
     }
   });
 

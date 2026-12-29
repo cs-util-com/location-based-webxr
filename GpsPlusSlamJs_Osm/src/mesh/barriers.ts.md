@@ -36,7 +36,7 @@ to the defaults), read by `resolveBarrier` and so by the drawing AND the
 navigation index:
 
 - hedge 2 m, 0.8 m thick; wall 2 m, 0.4 m;
-- city wall 6 m, 1.2 m;
+- city wall 6 m, 1.2 m, and so a `barrier=wall` with `wall=castle_wall`;
 - retaining wall 1 m, 0.4 m, **in navigation too**; at 1 m it is still an
   obstacle above `STEP_THRESHOLD_M` (0.5 m);
 - fence 1.2 m, 0.12 m.

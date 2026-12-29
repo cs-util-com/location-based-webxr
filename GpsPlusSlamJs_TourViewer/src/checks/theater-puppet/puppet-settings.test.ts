@@ -4,12 +4,8 @@
  * something else than what the address says.
  */
 import { describe, expect, it } from "vitest";
-import {
-  DEFAULT_SETTINGS,
-  settingsIn,
-  settingsLine,
-  stringsOf,
-} from "./puppet-settings";
+import { DEFAULT_SETTINGS, stringsOf } from "../../theater/lead-settings";
+import { settingsIn, settingsLine } from "./puppet-settings";
 
 describe("settingsIn", () => {
   it("has the defaults where the address says nothing", () => {

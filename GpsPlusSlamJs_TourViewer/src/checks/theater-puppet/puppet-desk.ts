@@ -7,8 +7,8 @@
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import * as THREE from "three";
-import { DEFAULT_SETTINGS } from "./puppet-settings";
-import type { Point } from "./room-mesh";
+import { DEFAULT_SETTINGS } from "../../theater/lead-settings";
+import type { Point } from "../../theater/room-mesh";
 
 const CAMERA = {
   at: [0.15, 1.35, 1.95],

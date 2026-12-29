@@ -11,7 +11,7 @@
  * is searched here instead of listed.
  *
  * What is held, at every moment after a step has reached the disk: whichever
- * file the creator opens next - the one opened before, or the one just saved -
+ * file the creator opens next - the one opened before, or any one saved since -
  * a Restore gives the tour the page showed last. For a tab closed inside the
  * writes of a landed save: with the file opened before (the saved one is
  * handed over later) exactly that tour too. On the phone every file the
@@ -206,6 +206,16 @@ interface BroughtIn {
 const at = <T>(list: readonly T[], n: number): T | undefined =>
   list.length === 0 ? undefined : list[n % list.length];
 
+/** The poster a phone brought in with a video: every item of the video shows
+ *  it, as the page's own do. */
+const posterOf = (
+  { written, addedAssets }: ReturnType<DraftPage["state"]>,
+  { id }: TourAsset,
+): TourAsset | undefined =>
+  [...addedAssets, ...(written?.assets ?? [])].find(
+    (a) => a.id === `${id}-poster`,
+  );
+
 /** `step` as an action on the tour the page holds, or null where nothing
  *  there can take it; `n` makes new ids and texts unlike all others. */
 function actionOf(
@@ -266,7 +276,13 @@ function actionOf(
       return station === undefined || file === null
         ? null
         : tourDocumentActions.placed({
-            object: itemFromFile(file.kind, file.asset, id, station),
+            object: itemFromFile(
+              file.kind,
+              file.asset,
+              id,
+              station,
+              posterOf(state, file.asset),
+            ),
             what,
           });
     // No step of the tour: the file waits for an item.
@@ -279,7 +295,13 @@ function actionOf(
       return listed === undefined || station === undefined || !made
         ? null
         : tourDocumentActions.placed({
-            object: itemFromFile(made, listed, id, station),
+            object: itemFromFile(
+              made,
+              listed,
+              id,
+              station,
+              posterOf(state, listed),
+            ),
             what,
           });
     }

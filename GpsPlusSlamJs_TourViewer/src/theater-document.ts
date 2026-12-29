@@ -150,6 +150,9 @@ export interface NewTake extends ClipTime {
   /** It was acted where the actor's base had put the figure, so that the base
    *  does not move it. */
   readonly asActed?: true;
+  /** Its figure was led like a puppet: beside the movement of the phone it has
+   *  files with the way of the figure. */
+  readonly isLed?: true;
   /** What of the script was spoken in it, and when; never empty. */
   readonly lines?: readonly SpokenLine[];
   /** Before the speech that is said in each of these seconds of the recording
@@ -948,7 +951,7 @@ function parseTake(value: unknown, i: number, leftOut: LeftOut): TheaterTake {
   );
   const pins = parsePins(value["pins"] ?? [], takeId, leftOut);
   const lines = spokenLinesIn(value["lines"], takeId, leftOut);
-  const { pulledAtS = [] } = value;
+  const { pulledAtS = [], isLed = null } = value;
   const isMarks =
     Array.isArray(pulledAtS) &&
     pulledAtS.length <= MOST_PULLED &&
@@ -956,6 +959,7 @@ function parseTake(value: unknown, i: number, leftOut: LeftOut): TheaterTake {
       (s, k) => isMoment(s) && (k === 0 || s >= pulledAtS[k - 1]),
     );
   if (!isMarks) leftOut(`pulledAtS of take ${takeId}`);
+  if (isLed !== null && isLed !== true) leftOut(`isLed of take ${takeId}`);
   return {
     ...{ takeId, actorId, startS, lengthS, againId },
     ...clipIn(value, at),
@@ -963,6 +967,7 @@ function parseTake(value: unknown, i: number, leftOut: LeftOut): TheaterTake {
     ...(pins.length > 0 && { pins }),
     ...(lines.length > 0 && { lines }),
     ...(isMarks && pulledAtS.length > 0 && { pulledAtS }),
+    ...(isLed === true && { isLed }),
     status,
   };
 }

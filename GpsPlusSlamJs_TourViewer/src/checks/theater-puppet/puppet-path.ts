@@ -4,7 +4,7 @@
  * Sidecar: `puppet-path.ts.md`.
  */
 
-import { mixStates, type PuppetState } from "./puppet-walk";
+import { mixStates, type PuppetState } from "../../theater/puppet-walk";
 
 /** So much of it is kept, seconds. */
 const KEPT_S = 10;

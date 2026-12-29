@@ -16,6 +16,7 @@ Where one actor's figure is at any second of the scene: in its takes as it was a
 
 - The figure is there from the start of its first take on, without end. A take that nobody decided about yet (`isDraft`) is also seen before its start.
 - After a take it settles within one second into standing about (`idle-motion.ts`), with the quiet moments of all its takes.
+- **A take of a led figure that ends or is cropped in the air lets it down** onto the surface below it (`letDown` of `led-figure.ts`), while it settles. A clip that begins in the air begins there: it comes down as it was led.
 - What is pinned is laid over all of that (`pins.ts`), also while the figure stands about: a pin may lie before or after its take.
 - To its next take it jumps shortly before that begins, or in the pause where that is shorter (`JUMP_S`, 0.6 s, in an arc that rises 0.1 m above the higher end). Where the take begins within 0.1 m it moves there within the last second instead. It is exactly there when the take begins.
 - On the way to its next take the head turns by what its last look in the one and the first in the other differ by. That stays the same while it still turns towards somebody, so it never changes the way round.
@@ -56,4 +57,5 @@ const now = path.at(12.5);
 ## Tests
 
 - `actor-path.test.ts` - a take with a rest that is longer than it was recorded, its pins, its mouth, how it stretches, how it stands in a long one, and one that goes on from it, also over any rests; a rest that is shorter, with any pins in and beside it, one that goes on from it, a clip that begins in it; a take that begins inside its recording; first take, after the last one, long and short pauses, takes that touch, a take that begins where the figure stands, a base, a pin in the pause, a take nobody decided about, a phone without a place, a take that goes on from another (pinned, after a base, with its own pins, a chain of three, the older one gone), a take cut before one of its pins (also while it was lowered), one acted where the base had put the figure, what a change would change and where, a look at a pin while nothing plays.
+- `actor-path.led.test.ts` - a figure that was led, at three frame rates and four room heights: cropped at every tenth of a second, begun in a flight, gone on from at any moment, a rest around and within a flight, pins and a base.
 - `actor-path.property.test.ts` - nobody sees where one take ends and the one that goes on from it begins, for any two recordings, pins and base; the same whatever was asked before; no snap at any joint, neither of the feet nor of the head, for any takes with any pins that look at one who comes on at any second.

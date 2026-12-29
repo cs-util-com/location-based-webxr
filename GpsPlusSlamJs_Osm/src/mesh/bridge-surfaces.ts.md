@@ -23,7 +23,11 @@ Inside `mesh/` only.
   decks, the higher of two equally near, and its height.
 - `isInside(rings, at)` - whether a point is in an area, by parity: not in its
   holes, but on an island in one.
-- `boxOf`, `isNear`, `segmentsOf`, `BRIDGE_REACH_M`, `ALONG`, `SURFACE_DROP_M`,
+- `halfWidthM(way)`, `levelOf(way)` - half a way's drawn width, and its layer
+  (1 without the tag).
+- `outlinesAt(p, outlines)`, `isOfOther(p, own, q, outlines)` - the outlines a
+  point lies in, and whether two points belong to two outlined bridges.
+- `boxOf`, `isNear`, `segmentsOf`, `BRIDGE_REACH_M`, `ALONG`, `AHEAD`, `SURFACE_DROP_M`,
   `TRACK_WIDTH_M`.
 
 ## The rule

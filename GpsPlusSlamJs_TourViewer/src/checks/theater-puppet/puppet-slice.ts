@@ -7,7 +7,8 @@
 
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { StartButton } from "../../theater/page-button";
-import { AHEAD, type PuppetSettings } from "./puppet-settings";
+import type { PuppetSettings } from "../../theater/lead-settings";
+import { AHEAD } from "./puppet-settings";
 
 /** Whether the browser has AR; `asked` until it said so. */
 type Ar = "asked" | "there" | "none";

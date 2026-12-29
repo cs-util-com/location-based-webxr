@@ -28,10 +28,9 @@ cold-review G3: "open a file" needs its own cache and draft key).
 - `newTourId()` - a new tour id: 128 random bits as 32 hex digits
   (`crypto.getRandomValues`), within the manifest's id rule. The tour
   document's open mints one for a tour without an id (`tour-document.ts`).
+- `newSaveId()` - a new save's id (`TourManifest.saves`): 48 random bits as 12
+  hex digits. It must differ only from the other saves of one tour.
 - `isTourFileKey(key)` - true for a key made here (all three forms).
-- `isTourContentKey(key)` - true for the bare content key only (neither
-  `series:` nor `tour:`). It names the recording, not the tour, so a
-  refusal never deletes a draft by it (B2a review 4).
 - macOS metadata (`__MACOSX/` or a `._` resource-fork file) is left out
   of the content key by `isMacOsMetadataName`, imported from the
   framework's `storage/zip-reader`: the same rule its `isActionEntryName`
@@ -93,10 +92,9 @@ Consequences:
   two tours made from the same starter file never share one), and every
   save writes it: from the first save on, every copy has one key. A file
   without an id keeps its content key; the save that writes the id takes
-  the draft to the id's key once (`editor-draft.ts` `landed`/`moved`,
-  `creator-draft.ts` `follow`), and a download leaves the opened file's
-  draft as it was. Named cost: the opened id-less file, opened again after
-  that save, offers only what its draft held then.
+  the draft to the id's key once (`editor-draft.ts` `landed`,
+  `creator-draft.ts` `follow`). The opened id-less file, opened again after
+  that save, offers nothing of what the save wrote.
   - **Two copies of one tour share one draft on one browser** (r901
     review #8): the id is the tour's, not the file's, so every file that
     carries it - a duplicated template, a co-author's copy, a backup next

@@ -50,6 +50,8 @@ Pure and immutable.
 - `codesNotHosted(book)` - what the on-device draft keeps (M4c-1): a
   saved pose the HOSTED zip does not hold yet, a Finish's among them - a
   Finish's zip reaches the world only when the creator uploads it.
+- `codesInFile(book)` - the baseline text of each code, by id: what the newest
+  file holds.
 - `codesToWrite(book)` - what a Finish writes (and what the save guard
   calls unsaved): a saved pose that differs from the BASELINE, the text
   the zip the next Finish rebuilds from holds - `finished ?? hosted`

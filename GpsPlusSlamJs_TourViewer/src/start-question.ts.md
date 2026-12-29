@@ -48,7 +48,7 @@ phone.
     wizard's), `makeCode` shows when the open tour has no link
     (`hosted()` false), and
     `doneStep.dataset.hosted` tells the page's CSS to hide the replace
-    steps and the "uploaded?" question, which speak of a link that does
+    steps, which speak of a link that does
     not exist yet;
   - `makeCodeButton` shows the `share` panel and opens step 2;
   - `initial` draws a panel without opening a step (the wizard opens the

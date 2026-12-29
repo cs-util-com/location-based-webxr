@@ -20,6 +20,7 @@ Lets a figure go over a cut in its recording so softly that nobody sees it, and 
 - **The turn is split:** about the vertical, and the rest about the head's own axes. So a figure that turns round stays upright on its way. Half round, it goes on the way it was turning.
 - **Place: a small part fades, the rest is joined.** Up to 7 percent of the height of the head (9.5 cm for the king, 1.7 cm for the squirrel) fades out. By what is beyond that, everything that follows is moved, as `joint.ts` does. At the next cut it is measured anew against where the actor really stood, so nothing adds up, and each cut brings the figure up to 9.5 cm back.
 - **Turn, tilt and height always fade, and are never joined.** A figure that stays turned by 90 degrees speaks to the wall for the rest of the scene, and all its later ways lead elsewhere.
+- Of a figure that was led the surface below it and its squash fade with the place, each from its difference alone.
 - **0.4 s, longer for large turns:** 0.59 s for 90 degrees, 1.18 s for 180.
 
 - **A `FadingCut` moves nothing:** `rest-motion.ts` uses it where a rest was made shorter. A way takes 0.4 s (`blendS`), or longer at the pace of a walk (`wayRate`), but then no longer than 1.5 times `quietS`; so with little quiet it still takes 0.4 s. In that time its fastest moment is at most as fast as an even walk over all of it that is hurried through within `quietS`. Only `untilS` makes it shorter than all this, with no limit: when somebody speaks 0.05 s after the cut, all of the way is gone in 0.05 s.

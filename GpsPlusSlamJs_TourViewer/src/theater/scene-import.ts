@@ -46,6 +46,8 @@ import { markIn, OLD_FILE, PLAY_FILE, playOf } from "./scene-folder";
 import { hasCastOrScript } from "./scene-list";
 import {
   END_FILE,
+  isMovementFile,
+  isPoseFile,
   isTakeFile,
   isVoiceFile,
   readTake,
@@ -103,7 +105,8 @@ const MIB = 1024 * 1024;
 /** A scene of a whole evening has a tenth of it. More makes the page stand
  *  still: each take is compared with each other one. */
 const LARGEST_SCENE = MIB;
-/** Of the movement of one take. Three minutes have less than one. */
+/** Of the movement of one take, with the way of a figure that was led. Three
+ *  minutes have less than one. */
 const LARGEST_MOVEMENT = 8 * MIB;
 /** One slice of a voice, which is about a second. */
 const LARGEST_VOICE = 16 * MIB;
@@ -114,8 +117,9 @@ const LARGEST_LOG = 8 * MIB;
  *  it does not count somebody who is out and of whom only a take waits, and no
  *  copy of its own may be refused. */
 const MOST_ACTORS_IN_A_FILE = 2 * MOST_ACTORS;
-/** A slice of voice and one of movement for each second: more than a quarter
- *  of an hour, where no take is longer than `LONGEST_TAKE_S`. */
+/** A slice of voice, one of movement and one of the way of a figure that was led
+ *  for each second: more than ten minutes, where no take is longer than
+ *  `LONGEST_TAKE_S`. */
 const MOST_FILES_OF_A_TAKE = 2000;
 
 /** One of each number of pictures that a file can have. */
@@ -127,7 +131,6 @@ const SOME_FIGURES = [
 ] as const;
 
 const TAKE_PATH = /^([A-Za-z0-9_-]{1,64})\/([a-z0-9.-]{1,40})$/;
-const isMovement = (name: string): boolean => name.startsWith("pose-");
 
 class Refused extends Error {
   readonly refusal: Refusal;
@@ -238,7 +241,7 @@ function contentsOf(entries: readonly Entry[]): Contents {
 
 function largestOf(name: string): number {
   if (isVoiceFile(name)) return LARGEST_VOICE;
-  return isMovement(name) ? LARGEST_MOVEMENT : LARGEST_NOTE;
+  return isMovementFile(name) ? LARGEST_MOVEMENT : LARGEST_NOTE;
 }
 
 const sizeOf = (entries: Iterable<FileEntry>): number =>
@@ -247,7 +250,7 @@ const sizeOf = (entries: Iterable<FileEntry>): number =>
 /** By what the file says of itself, before anything of it is unpacked. */
 function isTooLarge(files: TakeEntries): boolean {
   const all = [...files];
-  const ofMovement = all.filter(([name]) => isMovement(name));
+  const ofMovement = all.filter(([name]) => isMovementFile(name));
   return (
     files.size > MOST_FILES_OF_A_TAKE ||
     sizeOf(ofMovement.map(([, entry]) => entry)) > LARGEST_MOVEMENT ||
@@ -261,7 +264,9 @@ function missingOf(
 ): "voice" | "movement" | "voice and movement" | null {
   const names = [...files.keys()];
   const hasVoice = names.some(isVoiceFile);
-  const hasMovement = names.some(isMovement);
+  // The way of a figure that was led is not asked for: without it the figure is
+  // carried, and the page that plays it says so.
+  const hasMovement = names.some(isPoseFile);
   if (!hasVoice && !hasMovement) return "voice and movement";
   if (!hasVoice) return "voice";
   return hasMovement ? null : "movement";

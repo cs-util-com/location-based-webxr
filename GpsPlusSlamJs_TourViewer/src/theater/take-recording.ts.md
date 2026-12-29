@@ -9,7 +9,7 @@ Records one take: its files are made first, then the microphone goes in slices o
 - `prepareTake({ scene, stream, context, start, onLost }) -> Promise<ReadyTake>` - resolves when the first file is on the disk. Rejects when the disk takes none, and leaves no take behind.
   - `onLost(reason)` - the microphone ended or the recorder failed. The caller ends the take.
 - `ReadyTake`
-  - `begin({ track, stand, joint? }) -> TakeRecording` - starts the recorder, at once. `joint` ties it to the take it goes on from. Throws when the browser cannot record; the take can still be cancelled then.
+  - `begin({ track, stand, joint?, led? }) -> TakeRecording` - starts the recorder, at once. `led` is the way of a figure that is led (`led-track.ts`): with it the take says `isLed` and has its files. `joint` ties it to the take it goes on from. Throws when the browser cannot record; the take can still be cancelled then.
   - `cancel()` - stops the recorder and deletes a take that nobody will act. Rejects once it has a voice.
 - `TakeRecording`
   - `takeId`, `elapsedS()`.

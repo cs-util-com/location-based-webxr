@@ -1453,13 +1453,14 @@ describe("buildCity with skip", () => {
     const kept = oneOfEach(100, 0);
     const skipped = oneOfEach(200, 100);
     const both = [...kept, ...skipped];
-    const { knownVolumes, groundTint, ...drawn } = buildCity(
+    const { knownVolumes, knownBarriers, groundTint, ...drawn } = buildCity(
       both,
       { frame },
       { ...options, skip: skipping(...skipped.map(featureKey)) },
     );
     const {
       knownVolumes: _known,
+      knownBarriers: _walls,
       groundTint: _tint,
       ...alone
     } = buildCity(kept, { frame }, options);
@@ -1472,6 +1473,7 @@ describe("buildCity with skip", () => {
     expect(drawn.zebraStripeCount).toBeGreaterThan(0);
     // What is known, and the ground under it all, does not depend on skip.
     expect(knownVolumes.map((v) => v.feature)).toEqual(["way/100", "way/200"]);
+    expect(knownBarriers).toHaveLength(2 * drawn.barriers.length);
     expect(groundTint).toEqual(buildCity(both, { frame }, options).groundTint);
   });
 

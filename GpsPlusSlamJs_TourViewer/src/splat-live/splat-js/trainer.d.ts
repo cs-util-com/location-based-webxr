@@ -46,7 +46,6 @@ export class GSTrainer {
   pixelsSeen: number;
   lastRefine: number;
   opts: TrainerOptions;
-  readonly shDeg: number;
   entriesCap: number;
   excluded: ReadonlySet<number>;
   readonly dilate: number;
@@ -60,7 +59,6 @@ export class GSTrainer {
   ): void;
   stepOnce(): void;
   refine(): Promise<{ readonly moved: number; readonly grown: number }>;
-  raiseShDegree(degree: number): void;
   evalCamPsnr(camera: number): Promise<number>;
   readGaussians(): Promise<{
     data: Float32Array;

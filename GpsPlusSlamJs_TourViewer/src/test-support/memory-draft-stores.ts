@@ -23,22 +23,19 @@
  *   (`handle.getFile()`, a snapshot of the entry): its reads fail once the
  *   entry is removed or written again.
  * - `crashAfter` closes the tab after that many more changes have landed:
- *   every later write refuses and every later removal or clear changes
+ *   every later write refuses and every later removal changes
  *   nothing, until it is set back to null (the next page load). What
- *   landed before stays, as a crash leaves it. While it is set, a `clear`
- *   removes one file at a time, in the order they were written, each a
- *   change of its own: a crash midway leaves the later files, as a
- *   directory emptied entry by entry does.
+ *   landed before stays, as a crash leaves it.
  *
  * - `beforeChange` runs right before each change lands, so a test may copy the
  *   disk as a crash at that moment leaves it.
  *
  * `log` lists every change that landed, in order (`put <key>`,
- * `remove <key>`, `clear`), so a test can see which file a page wrote
+ * `remove <key>`), so a test can see which file a page wrote
  * first. `refused` lists every write a fault above refused (not the
  * ones a crash refused), so a test can tell a step that lost a write.
  *
- * `memoryDraftOps()` counts every open, read, write, removal and clear of
+ * `memoryDraftOps()` counts every open, read, write and removal of
  * every memory store of the test file, so a `settle` can wait until they
  * stop.
  */
@@ -92,15 +89,14 @@ export interface MemoryDraftStores {
   snapshotBlobs: boolean;
   /** The tab closes after this many more changes landed (null: never). */
   crashAfter: number | null;
-  /** Every change that landed, in order: `put <key>`, `remove <key>`,
-   *  `clear`. */
+  /** Every change that landed, in order: `put <key>`, `remove <key>`. */
   readonly log: string[];
   /** Every write a fault refused (`failPutsOf`, `failIn`,
    *  `failMetaPuts`), by key, in order. */
   readonly refused: string[];
 }
 
-/** Every open, read, write, removal and clear so far, of every memory
+/** Every open, read, write and removal so far, of every memory
  *  store. */
 let opsSoFar = 0;
 
@@ -255,17 +251,6 @@ function storeOver(
         return Promise.reject(new Error("the folder cannot be listed"));
       }
       return Promise.resolve([...files.keys()]);
-    },
-    clear: () => {
-      counted(browser);
-      if (browser.crashAfter === null) {
-        if (changes("clear")) files.clear();
-        return Promise.resolve();
-      }
-      for (const k of [...files.keys()]) {
-        if (changes(`remove ${k}`)) files.delete(k);
-      }
-      return Promise.resolve();
     },
   };
 }

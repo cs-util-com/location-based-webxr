@@ -15,7 +15,8 @@
  *
  * What is compared:
  * - the manifest the save wrote (`tour.json` as serialized), and
- * - the draft's records as a later open reads them (`readDraft`): each
+ * - the draft's records before the save, as a later open reads them
+ *   (`readDraft`): each
  *   object's content and each deletion's id - not the meta (the phone's
  *   printed size) nor the codes record, which are the phone's alone. A
  *   tour's level files are compared on their own (a save keeps them byte
@@ -662,12 +663,14 @@ async function outcome(
   const file = await tourFile();
   const stores = memoryDraftStores().open;
   const page = await row.run(await make(file, stores));
+  await flush();
+  const records = row.records ? await page.records() : null;
   const written = await page.save();
   await flush();
   return {
     written: withStationsByOrder(written),
     manifest: written,
-    records: row.records ? await page.records() : null,
+    records,
   };
 }
 
@@ -881,8 +884,7 @@ describe("a draft of a file-opened tour across saves", () => {
   // The marker came off (debug-captures plan, Q-I): the tour carries its
   // own id from its first save, a file is keyed by it, and the save that
   // wrote it took the draft to that key once - on the phone at the
-  // Finish's delivered save, on the desktop at a download that arrived -
-  // leaving the opened file's draft as it was.
+  // Finish's delivered save, on the desktop at a download that arrived.
   it("a phone draft of a file-opened tour stays reachable across two Finishes", async () => {
     // Why this test matters: a tour opened from a FILE is known by a key
     // taken from its content (`tour-file-key.ts`), and the draft is kept

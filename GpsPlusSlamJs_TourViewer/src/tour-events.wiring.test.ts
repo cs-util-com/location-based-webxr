@@ -99,10 +99,6 @@ function quietSetup(log: string[]): TourEventsDeps["setup"] {
     leaveNeedsConfirm: () => false,
     leaveQuestion: () => "Leave?",
     presentDraftForTour: (url) => log.push(`setup.presentDraftForTour ${url}`),
-    forgetRefusedDraft: (url) => {
-      log.push(`setup.forgetRefusedDraft ${url}`);
-      return Promise.resolve(false);
-    },
   };
 }
 

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { createPathKeeper } from "./puppet-path";
-import type { PuppetState } from "./puppet-walk";
+import type { PuppetState } from "../../theater/puppet-walk";
 
 const stateAt = (x: number, yaw = 0): PuppetState => ({
   ...{ feet: [x, 0, 0], groundY: 0, isKnown: true, doing: "standing" },
