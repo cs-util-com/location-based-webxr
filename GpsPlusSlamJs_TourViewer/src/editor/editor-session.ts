@@ -3828,8 +3828,8 @@ export function createEditorSession(input: {
       }
       const { newStation, joinStation } = options;
       const state = mine();
-      const now = state === null ? null : manifestNow(state);
-      const stations = now?.stations ?? [];
+      const tour = state === null ? null : manifestNow(state);
+      const stations = tour?.stations ?? [];
       const scale = itemScale(stations, found.object);
       const object = posedInGround(found.object, geo, scale);
       if (newStation !== true && !fitsAnswer(own(), object, joinStation)) {
