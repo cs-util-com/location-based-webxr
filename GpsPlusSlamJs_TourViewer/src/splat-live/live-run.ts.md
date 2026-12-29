@@ -26,9 +26,10 @@ pack(), files(), pictureLost(), dispose() }`. `pack()` and `files()` are null be
   recording, those kept in the browser, or calculated before the training starts. Only
   the calculation shows its stage. Where all fail the recorded ones are used, and the
   log says why. Without `place` nothing stored is looked at.
-- `files()` gives the splat alone, as PLY and as SPZ (`toSpz`). **A save never fails
+- `files()` gives the splat alone for an editor (`forEditor`, `../splat-view/editor-frame.ts`),
+  as PLY and as SPZ (`toSpz`); the splat in the zip is not turned. **A save never fails
   because of the SPZ:** where none can be made, `spz` is null, `pack()` takes the PLY, and
-  the log says why. An SPZ is made once per splat.
+  the log says why. Each of the two SPZs is made once per splat.
 - `pack()` always adds `poses.json`, the cameras of the photos the worker got.
 - `pack()` adds the positions as `photo-positions/1.json` when the splat was trained
   on corrected ones.

@@ -377,7 +377,9 @@ piece of a long walk is trained.
 
 - **"Export splat"** beside Save, once the run is over, also early: the splat as one file
   for an editor such as SuperSplat, an SPZ (small) or a PLY (full), named after the
-  recording. It is not a save: that zip alone holds the walk, the poses and the log.
+  recording. It is turned 180 degrees about z against the splat in the zip, because
+  editors turn it back. It is not a save: that zip alone holds the walk, the poses and the
+  log.
 - Where no SPZ can be made, the zip holds the PLY, and the log says why.
 - It trains with a changed copy of Splat.js in `src/splat-live/splat-js/`
   (`trainer.js.md` lists the changes); the trainer page keeps the original.

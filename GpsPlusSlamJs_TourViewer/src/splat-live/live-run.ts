@@ -76,10 +76,12 @@ export interface LiveRunDeps {
   };
   /** The splat as an SPZ; rejects where none can be made. */
   readonly toSpz: (ply: Blob) => Promise<Blob>;
+  /** The splat as editors expect it; rejects for what is no splat. */
+  readonly forEditor: (ply: Blob) => Promise<Blob>;
   readonly now: () => number;
 }
 
-/** The splat alone, as files. */
+/** A splat alone, as files. */
 export interface SplatFiles {
   readonly ply: Blob;
   /** Null where none could be made; the log says why. */
@@ -97,7 +99,7 @@ export interface LiveRun {
   /** The package of the splat that can be saved, or null without one. It
    *  holds the PLY where no SPZ could be made. */
   pack(): Promise<Blob> | null;
-  /** The files of the splat that can be saved, or null without one. */
+  /** The splat that can be saved as files for an editor, or null without one. */
   files(): Promise<SplatFiles> | null;
   /** The view's memory was taken back: the training ends too. */
   pictureLost(): void;
@@ -176,22 +178,31 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     readonly poses: string;
   } | null = null;
 
-  /** The SPZ made last, kept for a second save or export. */
-  let small: { readonly ply: Blob; readonly spz: Blob } | null = null;
+  /** The SPZs made, for a second save or export of the same splat. */
+  const small = new WeakMap<Blob, Blob>();
   async function filesOf(ply: Blob): Promise<SplatFiles> {
-    if (small?.ply === ply) return small;
+    const made = small.get(ply);
+    if (made !== undefined) return { ply, spz: made };
     const from = now();
     try {
       const spz = await deps.toSpz(ply);
-      small = { ply, spz };
+      small.set(ply, spz);
       log.line(
         `SPZ of ${megabytes(spz)} made of a PLY of ${megabytes(ply)} in ${seconds(now() - from)}`,
       );
-      return small;
+      return { ply, spz };
     } catch (err) {
       log.line(`no SPZ, the PLY is used: ${errorText(err)}`);
       return { ply, spz: null };
     }
+  }
+
+  /** The splat turned for editors last, kept for a second export. */
+  let turned: { readonly of: Blob; readonly ply: Blob } | null = null;
+  async function editorFiles(ply: Blob): Promise<SplatFiles> {
+    if (turned?.of !== ply)
+      turned = { of: ply, ply: await deps.forEditor(ply) };
+    return filesOf(turned.ply);
   }
 
   /** Ends the run; what the picture shows can still be saved. */
@@ -451,7 +462,9 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       );
     },
     files: () =>
-      kept === null || store.getState().kept === null ? null : filesOf(kept),
+      kept === null || store.getState().kept === null
+        ? null
+        : editorFiles(kept),
     pictureLost: () => fail("The device took the picture's memory back.", true),
     dispose() {
       stop.abort();

@@ -65,6 +65,7 @@ function bed(over: Partial<LiveRunDeps> = {}) {
     }),
     log: { begin() {}, line: (t) => lines.push(t), text: () => "" },
     toSpz: async (ply) => new Blob([`spz of ${await ply.text()}`]),
+    forEditor: async (ply) => new Blob([`turned ${await ply.text()}`]),
     ...over,
   });
   return { shares, store, lines, sent, terminate, spawn, run, shown, say };
@@ -254,16 +255,27 @@ describe("the files of the splat", () => {
     expect(await b.run.files()).toMatchObject({ spz: null });
   });
 
-  // Why this test matters: an SPZ takes a phone seconds. Export and then Save
-  // are two taps on one splat.
-  it("makes the SPZ of a splat once", async () => {
+  // Why this test matters: an editor turns what it opens, so its files are
+  // turned the other way first. The splat in the zip must not be: the viewer,
+  // the walked line and the poses are in the recording's frame.
+  it("turns the exported files, and not the splat in the zip", async () => {
+    const b = await ended();
+    const files = await b.run.files();
+    expect(await files?.ply.text()).toBe("turned ply");
+    expect(await files?.spz?.text()).toBe("spz of turned ply");
+    expect(await savedSplat(b.run)).toBe("spz of ply");
+  });
+
+  // Why this test matters: an SPZ takes a phone seconds, and a second look at
+  // the export or a second save is one tap.
+  it("makes each SPZ of a splat once", async () => {
     const toSpz = vi.fn(() => Promise.resolve(new Blob(["small"])));
     const b = await ended(toSpz);
-    const files = await b.run.files();
-    expect(await files?.ply.text()).toBe("ply");
-    expect(await files?.spz?.text()).toBe("small");
-    expect(await savedSplat(b.run)).toBe("small");
-    expect(toSpz).toHaveBeenCalledOnce();
+    await b.run.files();
+    await savedSplat(b.run);
+    await b.run.files();
+    await savedSplat(b.run);
+    expect(toSpz).toHaveBeenCalledTimes(2);
   });
 
   // Why this test matters: before the first renewal there is only the start.

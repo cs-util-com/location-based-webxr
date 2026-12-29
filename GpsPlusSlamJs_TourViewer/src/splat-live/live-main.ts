@@ -53,6 +53,7 @@ import {
   viewerReducer,
 } from "../splat-viewer/viewer-slice.js";
 import { createStage } from "../splat-viewer/viewer-stage.js";
+import { toEditorFrame } from "../splat-view/editor-frame.js";
 import type { RequestAr } from "./ar-course.js";
 import { mountLivePage } from "./live-page.js";
 import { deviceRefusal } from "./live-refusals.js";
@@ -242,6 +243,8 @@ if (root !== null) {
     line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
     decode: (photo) => createImageBitmap(photo),
     toSpz: spzOf,
+    forEditor: async (ply) =>
+      new Blob([toEditorFrame(await ply.arrayBuffer())]),
     makeView: (hooks) => {
       const view = createLiveView({
         ...hooks,
