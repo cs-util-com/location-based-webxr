@@ -57,9 +57,10 @@ Nothing here throws; a `size` of 0 gives values that are not finite.
 
 ## Cost
 
-About 190 simple operations a pixel, counted by hand, against 126 for the six
+About 200 simple operations a pixel, counted by hand, against 126 for the six
 waves; no texture. The noise is some 75 of them. On a software renderer the whole
-material takes 4 to 5 % longer than with six waves. Not measured on a phone.
+material took between 4 % less and 12 % more time than with six waves (three
+runs, 5 % more on average). Not measured on a phone.
 
 ## Example
 
