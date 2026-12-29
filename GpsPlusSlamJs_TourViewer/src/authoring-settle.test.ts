@@ -43,7 +43,6 @@ import { stationBlocks } from "./test-support/station-content.js";
 import { isAnyOf } from "@reduxjs/toolkit";
 import fc from "fast-check";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { objectContentKey } from "./authoring-draft.js";
 import {
   buildObjectPoints,
   projectViewPoint,
@@ -106,7 +105,6 @@ import {
   photoKey,
   readDraft,
   visitKey,
-  parseDraftBase,
 } from "./draft-persistence.js";
 import type { SummaryModel } from "./summary-model.js";
 import type { SummaryPanel } from "./summary-panel.js";
@@ -117,7 +115,6 @@ import { qrCodeId } from "gps-plus-slam-app-framework/utils/qr-payload/qr-code-i
 import { mintQrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-geo-pose-minting";
 import { NOT_BACKED_UP, OUTCOME_HOLD_MS } from "./object-editing.js";
 import { undoSettle } from "./creator-undo.js";
-import { UPLOAD_ASK_LABELS } from "./creator-handoff.js";
 import { WEBXR_TO_NUE } from "gps-plus-slam-app-framework/ar/webxr-nue-basis";
 import {
   correctedAlignment,
@@ -276,10 +273,6 @@ const DOM_KEYS = [
   "replaceHelpGeneric",
   "replaceHelpDrive",
   "replaceDriveCopy",
-  "uploadAsk",
-  "uploadAskText",
-  "uploadYes",
-  "uploadNo",
   "sizeInput",
   "printPanel",
   "status",
@@ -2812,25 +2805,6 @@ describe(
       a.dom.objectList.listHandlers!.editText("h1", "   ");
       expect(a.ctx.tourDocument.entries()[0]?.object).toMatchObject({
         caption: "The old mill",
-      });
-    });
-
-    it("records the hosted version an edit started from, once (M6 E2p)", async () => {
-      // Why: the base is what lets a newer edit elsewhere (the desktop
-      // editor) win over this draft; a second edit must not move it.
-      const store = memoryDraftStore();
-      const { files } = store;
-      const hosted = hostedPin("h1", "Gate");
-      const a = await withHostedTour([hosted], store);
-      a.pick.fn = () => "h1";
-      a.setup.selectInView(null);
-      a.dom.objectList.listHandlers!.editText("h1", "First");
-      await flush();
-      a.dom.objectList.listHandlers!.editText("h1", "Second");
-      await flush();
-      expect(parseDraftBase(files.get("base:h1") as string)).toEqual({
-        seen: [objectContentKey(asHosted(hosted))],
-        written: [],
       });
     });
 
@@ -7680,11 +7654,9 @@ describe(
       expect(model?.objects.map((o) => o.label)).toEqual(["Gate"]);
     });
 
-    // M6 E2p review #1, #2, #4: the walks the pure rules could not see.
-    // Each loses the phone's own work if the base is taken from the wrong
-    // version: "replaced by a newer one" would be false, and the record
-    // would not be offered back.
-    describe("the draft's base comes from the tour as opened (M6 E2p review)", () => {
+    // Why these tests matter: walks of a whole page, in which the hosted file
+    // changes between two loads. Each once lost the phone's own work.
+    describe("the draft over a tour file that changed since", () => {
       /** A pin the hosted zip carries. */
       function hosted(id: string, label: string): TourObject {
         return mintPin({
@@ -7731,7 +7703,6 @@ describe(
           expect(b.dom.draftOfferText.textContent).not.toBe("");
         });
         expect(b.dom.draftOfferText.textContent).toMatch(/1 thing you placed/);
-        expect(b.ctx.placementNote ?? "").not.toMatch(/replaced/);
       });
 
       it("offers a later edit of an object the phone itself published (review #1)", async () => {
@@ -7762,14 +7733,12 @@ describe(
           expect(c.dom.draftOfferText.textContent).not.toBe("");
         });
         expect(c.dom.draftOfferText.textContent).toMatch(/1 change/);
-        expect(c.ctx.placementNote ?? "").not.toMatch(/replaced/);
       });
 
-      // Why (re-review #1): the creator uploads this page's own Finish
-      // from the same tab and edits again. The version they uploaded is
-      // this device's work, so the later edit must be offered - a base
-      // decided once per page load called it "replaced" and deleted it.
-      it("offers an edit made after the creator uploaded this page's own Finish (re-review #1)", async () => {
+      // Why: the creator uploads this page's own Finish from the same tab and
+      // edits again. The upload has the first edit, and only the draft has
+      // the later one.
+      it("offers an edit made after the creator uploaded this page's own Finish", async () => {
         const store = memoryDraftStore();
         const a = await load(store, [hosted("h1", "Gate")]);
         a.setWalk(walk());
@@ -7781,8 +7750,8 @@ describe(
         a.device.live = false;
         a.dom.finishButton.click();
         await finished(a.ctx);
-        // As the next open reads it: parsed from the written file (third
-        // review #5), not the page's in-memory object.
+        // As the next open reads it: parsed from the written file, not the
+        // page's in-memory object.
         const uploaded = tourObjects(
           parseTourManifest(
             JSON.parse(serializeTourManifest(a.ctx.tourDocument.manifest()!)),
@@ -7796,14 +7765,12 @@ describe(
           expect(c.dom.draftOfferText.textContent).not.toBe("");
         });
         expect(c.dom.draftOfferText.textContent).toMatch(/1 change/);
-        expect(c.ctx.placementNote ?? "").not.toMatch(/replaced/);
       });
 
-      // Why (re-review #2): an edit made while the draft is still opening
-      // waits for the answer; Restore drops it and says to make it again,
-      // and the edit made again must still name the version the creator
-      // edited (the desktop's) as its base, or the next load drops it.
-      it("keeps an edit made while the draft opens, over a desktop edit (re-review #2)", async () => {
+      // Why: an edit made while the draft is still opening waits for the
+      // answer; Restore drops it and says to make it again, and the edit made
+      // again over the desktop's version must be offered at the next load.
+      it("keeps an edit made while the draft opens, over a desktop edit", async () => {
         const store = memoryDraftStore();
         const a0 = hosted("h1", "Gate");
         const a = await load(store, [a0]);
@@ -7843,140 +7810,6 @@ describe(
         });
         expect(c.dom.draftOfferText.textContent).toMatch(/1 change/);
       });
-
-      // Why (F19, owner decision 2026-10-14): place a pin, Finish with a
-      // download, upload that file, delete the pin on the desktop - the
-      // phone's draft never learned of the upload, so the next open offered
-      // the deleted pin back. Nothing tells a page an upload happened, so it
-      // asks once; a yes makes the written versions SEEN hosted.
-      describe("a download-only Finish, then a delete elsewhere (F19)", () => {
-        async function placeAndFinish(
-          store: DraftFileStore | undefined,
-        ): Promise<ReturnType<typeof authoring>> {
-          const a = await load(store, []);
-          expect(a.dom.uploadAsk.hidden).toBe(true);
-          a.setWalk(walk());
-          await a.mint();
-          await a.placePin("Gate", [2, 0, -1]);
-          a.endVisit();
-          await flush();
-          a.device.live = false;
-          a.dom.finishButton.click();
-          await finished(a.ctx);
-          // Asked once the Finish's own save delivered the file.
-          await vi.waitFor(() => {
-            expect(a.dom.uploadAsk.hidden).toBe(false);
-          });
-          return a;
-        }
-
-        it("after a yes, a pin deleted on the desktop stays deleted", async () => {
-          const store = memoryDraftStore();
-          const a = await placeAndFinish(store);
-          a.dom.uploadYes.click();
-          await vi.waitFor(() => {
-            expect(a.dom.uploadYes.hidden).toBe(true);
-          });
-          await flush();
-          // The desktop's file, uploaded: the tour without the pin.
-          const b = await load(store, []);
-          await vi.waitFor(() => {
-            expect(b.ctx.placementNote ?? "").toMatch(
-              /replaced by a newer one/,
-            );
-          });
-          expect(b.dom.draftOfferText.textContent).not.toMatch(/you placed/);
-        });
-
-        // Why (PR #626 bot finding 3): a phone without a draft store has
-        // nothing to note, so a yes cannot fail there - yet it said "This
-        // phone could not note it", a warning that cannot come true, and
-        // every later Save again asked again and failed again.
-        it("on a phone without a draft store, a yes is noted: nothing to note, nothing failed", async () => {
-          const a = await placeAndFinish(undefined);
-          a.dom.uploadYes.click();
-          await vi.waitFor(() => {
-            expect(a.dom.uploadYes.hidden).toBe(true);
-          });
-          await flush();
-          expect(a.dom.uploadAskText.textContent).toBe(UPLOAD_ASK_LABELS.noted);
-        });
-
-        it("with no yes, the pin is offered back as before", async () => {
-          const store = memoryDraftStore();
-          const a = await placeAndFinish(store);
-          a.dom.uploadNo.click();
-          expect(a.dom.uploadAsk.hidden).toBe(true);
-          await flush();
-          const b = await load(store, []);
-          await vi.waitFor(() => {
-            expect(b.dom.draftOfferText.textContent).toMatch(
-              /1 thing you placed/,
-            );
-          });
-          expect(b.ctx.placementNote ?? "").not.toMatch(/replaced/);
-        });
-
-        // Why (F19 milestone review #2): the question about Finish A's file
-        // stayed on screen through a second Finish whose save did not go
-        // through, and a yes then noted that LATER, never-delivered file's
-        // versions as hosted - so a pin placed after Finish A read as
-        // "deleted elsewhere" at the next open of A's file, and was lost.
-        it("a question left from an earlier Finish never notes a later Finish that was not saved", async () => {
-          const store = memoryDraftStore();
-          const a = await placeAndFinish(store);
-          const first = a.ctx.saves?.newest();
-          const hostedA = [...tourObjects(a.ctx.tourDocument.manifest()!)];
-          a.beginVisit();
-          a.seeTheCode();
-          await flush();
-          await a.placePin("Bench", [3, 0, 1]);
-          a.endVisit();
-          await flush();
-          a.device.live = false;
-          a.seams.downloadZip = () => Promise.resolve(false);
-          a.dom.finishButton.click();
-          await vi.waitFor(() => {
-            expect(a.ctx.saves?.newest()).not.toBe(first);
-          });
-          await flush();
-          a.dom.uploadYes.click();
-          await flush();
-          // A's file is the one hosted: the bench is offered back.
-          const b = await load(store, hostedA);
-          await vi.waitFor(() => {
-            expect(b.dom.draftOfferText.textContent).toMatch(
-              /1 thing you placed/,
-            );
-          });
-          expect(b.ctx.placementNote ?? "").not.toMatch(/replaced/);
-        });
-      });
-
-      it("says a desktop edit won once, and forgets the replaced record (review #4)", async () => {
-        const store = memoryDraftStore();
-        const { files } = store;
-        const a0 = hosted("h1", "Gate");
-        const a = await load(store, [a0]);
-        a.setWalk(walk());
-        await a.mint();
-        a.endVisit();
-        await flush();
-        a.dom.objectList.listHandlers!.editText("h1", "Gate, phone");
-        await flush();
-        // The desktop editor renamed it in the hosted file meanwhile.
-        const desk = { ...a0, caption: "Gate, desk" } as TourObject;
-        const b = await load(store, [desk]);
-        await vi.waitFor(() => {
-          expect(b.ctx.placementNote ?? "").toMatch(/replaced by a newer one/);
-        });
-        await flush();
-        expect(files.has("object:h1")).toBe(false);
-        expect(files.has("base:h1")).toBe(false);
-        const c = await load(store, [desk]);
-        await flush();
-        expect(c.ctx.placementNote ?? "").not.toMatch(/replaced/);
-      });
     });
 
     it("brings a restored draft's visits back into the summary after a reload", async () => {
@@ -8013,12 +7846,10 @@ describe(
       expect(summary.shown.at(-1)?.codes[0]?.reference?.ringM).not.toBeNull();
     });
 
-    // Why this test matters (M3a/M3b review #5): a visit that only re-scans
+    // Why this test matters: a visit that only re-scans
     // a hosted code leaves a draft with no object, no deletion and no new
-    // measurement - exactly what the spent rule deletes. The visit files
-    // went with it on the next reload, and with them the summary's only
-    // evidence for that code. Visits keep a draft alive until the author
-    // discards it (the zip never carries them).
+    // measurement. Its file is the summary's only evidence for that code, and
+    // no zip carries it, so it stays until the author discards it.
     it("keeps a draft that holds only AR visits across a reload, offers them, and drops them only on a discard", async () => {
       const store = memoryDraftStore();
       const { files } = store;

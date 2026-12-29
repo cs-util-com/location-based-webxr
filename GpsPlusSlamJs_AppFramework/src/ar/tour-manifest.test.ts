@@ -1156,6 +1156,44 @@ describe('a stable tour id', () => {
   });
 });
 
+describe('the saves that led to a file (TourManifest.saves)', () => {
+  // Why this matters: a creator's draft asks this list whether a file came
+  // after a save. A list lost on the way offers saved work over newer work,
+  // and one that fails the tour would lock its visitors out over it.
+  it('reads and round-trips the ids, oldest first', () => {
+    const manifest = parseTourManifest(tour({ saves: ['s-1', 's_2'] }));
+    expect(manifest.saves).toEqual(['s-1', 's_2']);
+    const written = JSON.parse(serializeTourManifest(manifest)) as unknown;
+    expect(written).toMatchObject({ saves: ['s-1', 's_2'], minor: 0 });
+    expect(parseTourManifest(written)).toEqual(manifest);
+  });
+
+  it('reads a tour without them, or with no list there, as none', () => {
+    for (const saves of [undefined, null, 'abc', 7, {}, [], [1]]) {
+      expect(parseTourManifest(tour({ saves }))).not.toHaveProperty('saves');
+    }
+  });
+
+  it('leaves out what is no id and keeps the rest', () => {
+    const bad = [42, null, '', 'has space', 'x'.repeat(65)];
+    expect(
+      parseTourManifest(tour({ saves: ['a', ...bad, 'b'] })).saves
+    ).toEqual(['a', 'b']);
+  });
+
+  // Why: a file must stay small, yet hold every save of a long day in the
+  // editor, which saves by itself: a save that left the list is offered again.
+  it('keeps the newest 2000, read and written', () => {
+    const saves = Array.from({ length: 2001 }, (_, i) => `s${String(i)}`);
+    const manifest = parseTourManifest(tour({ saves }));
+    expect(manifest.saves).toEqual(saves.slice(1));
+    const written = JSON.parse(
+      serializeTourManifest({ ...manifest, saves })
+    ) as { saves: string[] };
+    expect(written.saves).toEqual(saves.slice(1));
+  });
+});
+
 describe('the released reader (framework 1.31.0) and this format', () => {
   // Why: version 5 is a major: nothing stays readable by the format 4 apps
   // already on phones, and the promise left is that they say so instead of

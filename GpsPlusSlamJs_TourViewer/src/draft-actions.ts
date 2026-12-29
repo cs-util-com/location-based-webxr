@@ -20,7 +20,7 @@ import {
  *  issued before it that must have ended first, landed or not: a draft with
  *  a queue per file waits for it, one with a single queue has it already. */
 export interface DraftObjectWrites {
-  /** An edit, a move or a placement: the record, with its base. */
+  /** An edit, a move or a placement: the record. */
   readonly saveObject: (
     object: TourObject,
     blob?: Blob,
@@ -49,7 +49,7 @@ export interface DraftObjectWrites {
 
 /**
  * The four writes over a draft that queues a task per object id (`write`)
- * and writes a record with its base (`writeObject`) - the phone's
+ * and writes a record (`writeObject`) - the phone's
  * `creator-draft.ts`.
  */
 export function draftObjectWrites(draft: {

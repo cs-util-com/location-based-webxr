@@ -44,6 +44,7 @@ import {
   withReferencedAssets,
   withTourContent,
 } from "./tour-content.js";
+import { newSaveId } from "./tour-file-key.js";
 import { archiveFileName, type TourSession } from "./tour-session.js";
 
 /** The open tour, as far as a rebuild reads it. */
@@ -304,7 +305,12 @@ export async function rebuildFinishedTour(
   // The manifest (`finishedManifest`); the photos' bytes become content
   // entries next to it.
   const deleted = [...input.deleted];
-  const written: TourManifest = finishedManifest({ ...input, deleted });
+  // The file names the saves that led to it, this one last: a draft asks a
+  // file whether it came after a save (`draft-saves.ts`).
+  const written: TourManifest = {
+    ...finishedManifest({ ...input, deleted }),
+    saves: [...(manifest.saves ?? []), newSaveId()],
+  };
   // A deleted photo takes its content file with it when nothing else
   // names its image (the dropped assets' files). A signature over
   // the old list cannot cover the files this Finish rewrites, so it

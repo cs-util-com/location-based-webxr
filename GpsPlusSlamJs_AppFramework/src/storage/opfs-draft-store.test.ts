@@ -85,18 +85,7 @@ function fakeDirectory(
     // eslint-disable-next-line @typescript-eslint/require-await
     async *keys() {
       if (options.failList === true) throw new Error('listing broke');
-      // Index-based over the LIVE list, which is how a real directory
-      // enumerator behaves: remove the entry just yielded and the next one
-      // shifts into its place and is SKIPPED. A Map iterator tolerates
-      // deletion and keeps going, so the friendlier version of this fake
-      // could not show that emptying a directory while iterating it leaves
-      // entries behind - a discarded draft kept its meta file and was
-      // offered again. Only the e2e caught that; now this can.
-      for (let i = 0; i < files.size; i++) {
-        const name = [...files.keys()][i];
-        if (name === undefined) return;
-        yield name;
-      }
+      yield* [...files.keys()];
     },
     removeEntry(name: string) {
       // REJECTS for a name that is not there, as OPFS does. Resolving
@@ -288,43 +277,6 @@ describe('the draft file store', () => {
     await expect(
       createDraftFileStore(dir).remove('k')
     ).resolves.toBeUndefined();
-  });
-
-  it('empties EVERY entry, not every other one', async () => {
-    // Why this test matters: `clear` walked the directory and removed as it
-    // went, which mutates the collection the enumerator is walking - so
-    // roughly half the entries survived, including the meta file that
-    // decides whether a draft is offered. A creator who tapped Discard was
-    // offered the same draft again on the next open.
-    const dir = fakeDirectory();
-    const store = createDraftFileStore(dir);
-    for (const key of ['a', 'b', 'c', 'd', 'e']) await store.put(key, 'x');
-    await store.clear();
-    expect(await store.keys()).toEqual([]);
-    expect(dir.files.size).toBe(0);
-  });
-
-  it('empties its directory rather than removing it, so the store still works after', async () => {
-    // Why this test matters: removing the namespace directory invalidates
-    // the handle the store closed over, and it was doing exactly that.
-    // Every later `put` then threw NotFoundError, was swallowed by the
-    // store's own catch, and returned false - so a creator who tapped
-    // Discard and kept walking had NOTHING saved for the rest of that
-    // tour, and was never told, because the "no persistence" notice fires
-    // only at open time. That is the precise loss the draft feature exists
-    // to prevent, caused by the feature (PR #442 review).
-    //
-    // The cost of emptying in place is an empty directory left behind,
-    // which the next open for that tour reuses.
-    const dir = fakeDirectory();
-    const store = createDraftFileStore(dir);
-    await store.put('a', 'x');
-    await store.put('b', 'y');
-    await store.clear();
-    expect(dir.files.size).toBe(0);
-    // ...and the store is still usable, which is the whole point.
-    expect(await store.put('c', 'z')).toBe(true);
-    expect(await store.keys()).toEqual(['c']);
   });
 
   it('reports no store at all when OPFS refuses, instead of throwing', async () => {

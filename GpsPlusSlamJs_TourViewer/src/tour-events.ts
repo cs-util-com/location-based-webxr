@@ -56,7 +56,6 @@ export interface TourEventsDeps {
     | "leaveNeedsConfirm"
     | "leaveQuestion"
     | "presentDraftForTour"
-    | "forgetRefusedDraft"
   >;
   readonly viewer: Pick<
     ViewerPlacement,
@@ -138,7 +137,6 @@ export function wireTourEvents(deps: TourEventsDeps): ArchiveOpenCalls {
     presentDraftForTour: (tourUrl) => {
       setup.presentDraftForTour(tourUrl);
     },
-    forgetRefusedDraft: (tourUrl) => setup.forgetRefusedDraft(tourUrl),
     resetFinishStep: () => {
       setup.resetFinishStep();
     },

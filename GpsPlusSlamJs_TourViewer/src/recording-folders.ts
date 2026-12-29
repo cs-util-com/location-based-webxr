@@ -245,8 +245,8 @@ export async function listRecordingFolders(
   skip: ReadonlySet<string> = new Set(),
 ): Promise<RecordingFolder[]> {
   // Names first, then the reads: nothing here deletes, but reading while
-  // iterating a directory another page may be writing is the same hazard
-  // the draft store's `clear` documents.
+  // iterating a directory another page may be writing can
+  // skip an entry.
   const names: string[] = [];
   for await (const [name, handle] of dir.entries()) {
     if (handle.kind === "directory" && !skip.has(name)) names.push(name);

@@ -51,8 +51,10 @@ The on-device draft (second testing session, F13) is `creator-draft.ts`
 since the code book plan's M2 split; its sidecar holds the rules that
 were here. What stays is the Finish's side:
 
-- **The draft follows the delivered file** (debug-captures plan, Q-I): for
-  a tour opened from a FILE, the hand-off's `onDelivered` takes the draft
+- **A delivered file marks its content in the draft, which follows it**:
+  the hand-off's `onDelivered` marks what the file carries (`draft.saved`),
+  for every tour. For
+  a tour opened from a FILE it then takes the draft
   to the key the delivered file opens under (`tourFileKeyOfFile`,
   `draft.follow`) - a new key only after the first save of a tour without
   an id; a link's tour keeps its link's key. A move that did not land
@@ -137,10 +139,8 @@ were here. What stays is the Finish's side:
     can line a visit up: `ar-entry.ts` may then start without location),
     `resetFinishStep` (a tour closed: the code module's `reset` runs first,
     so nothing reset after it reads the closing tour's codes), `presentDraftForTour` (a tour
-    opened AND its manifest settled - "spent" is a question about that
-    manifest, so it cannot be asked earlier), `forgetRefusedDraft` (a tour
-    refused as an older format: the draft's `forgetRefused`; a visitor's
-    page resolves false), `beginAuthorVisit`,
+    opened AND its manifest settled - what to offer is measured against that
+    manifest, so it cannot be asked earlier), `beginAuthorVisit`,
     `endAuthorVisit` (the item's sheet closed first, so that what is being
     typed in it is settled and saved too, and the fingers let go, unwritten; the settle, then the end of every
     module's visit, also when the settle throws; it also ends the stations' line and ring,
@@ -359,7 +359,7 @@ were here. What stays is the Finish's side:
     deletions (`restoreOfferText`); a restore replaces by id and brings
     deletions back as tombstones, the whole draft: every edit waits
     while it is undecided (`draft-edit-gate.ts`), and lands after the
-    answer. The spent sweep and the discard skip only this page's visit
+    answer. The discard skips only this page's visit
     ids (`notLive`, `creator-draft.ts`).
   - **Overlay taps are not scene taps**: `beforexrselect` is cancelled on
     the panel (the PhysicsDemo pattern), so a tap on Delete does not also
@@ -443,9 +443,9 @@ code spots at the settle", the pure `code-spots`, `code-spot-settle` and
 `creator-finish.test.ts` (an edit replaces in place; a deletion filters
 the object and takes a deleted photo's jpg out of the archive),
 `creator-setup.test.ts` (a draft's edit and deletion offered and
-restored, a spent deletion swept, a live edit's file not swept; "the
+restored, a draft the tour carries whole left alone, a live edit's file kept; "the
 order of the draft's writes": an edit or deletion of a rejected id kept
-across a crash after a spent sweep and after "Delete it", one made in the
+across a crash after "Delete it", one made in the
 same moment as "Delete it" surviving its sweep, a rejected file the sweep
 could not remove not coming back after a claim, a rejection after the
 change still holding, a change made while the draft opened written over

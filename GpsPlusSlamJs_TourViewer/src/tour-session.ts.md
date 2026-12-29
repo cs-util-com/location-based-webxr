@@ -33,14 +33,11 @@ loading with MIME types, and the poisoned-cache recovery loop.
     zip carries `manifest.json` (tour kit plan K1, R7), else the tour's
     own id from its `tour.json` (`local-file:tour:<tourId>`,
     debug-captures plan Q-I; read under the text cap as the RAW field
-    against `TOUR_ID_PATTERN`, never a parse of the whole tour, so an
-    older format the parse refuses is still keyed by its id and its draft
-    found (B2a review 1); a `tour.json` that does not parse reads as
-    none), else the content key.
+    against `TOUR_ID_PATTERN`, never a parse of the whole tour; a `tour.json`
+    that does not parse reads as none), else the content key.
 - `tourFileKeyOfFile(file, limits?): Promise<string>` (M6 E2c) - the key
   `openTourFile` would give `file`, without opening a session: the desktop
-  editor's draft follows the bytes an in-place save wrote or a download
-  made (`editor/editor-draft.ts`), and the phone's the file a Finish
+  editor's draft follows the bytes a save wrote, in place or as a download (`editor/editor-draft.ts`), and the phone's the file a Finish
   delivered (`creator-draft.ts` `follow`). Rejects as the open does for a file that is
   not a readable zip. Its directory is read by the framework's one capped
   open (`withCappedZipEntries` of `storage/zip-reader`, under the same

@@ -29,7 +29,6 @@ import { TourIntegrityError } from "gps-plus-slam-app-framework/ar/tour-signed-m
 import { TourManifestOlderFormatError } from "gps-plus-slam-app-framework/ar/tour-manifest";
 
 import { wireArchiveOpen, type ArchiveOpenDom } from "./archive-open.js";
-import { OLDER_FORMAT_NEXT_STEP } from "./open-errors.js";
 import { createTourViewerSession } from "./tour-viewer-session.js";
 import {
   fakeSession,
@@ -100,7 +99,6 @@ function wire(mode: "creator" | "visitor" = "creator") {
     presentLocalTour: vi.fn(),
     presentTourForPrint: vi.fn(),
     presentDraftForTour: vi.fn(),
-    forgetRefusedDraft: vi.fn((_tourUrl: string) => Promise.resolve(false)),
   };
   const ctx = createTourViewerSession();
   const archive = wireArchiveOpen({
@@ -204,63 +202,30 @@ describe("open a file", () => {
 });
 
 /**
- * Why these tests matter: a tour of an older format is refused, never
- * converted, so a draft this device kept for it has nothing it could be
- * restored into. The creator who opens that tour again is told so in the
- * refusal itself, and the draft is deleted; a visitor kept no draft, and
- * the refused tour's draft is never offered. Only the creator is told the
- * way on: a visitor cannot replace the hosted file.
+ * Why this test matters: no reader for an older format exists, so the refusal
+ * is all the page says, to a creator and a visitor alike, and no draft is
+ * offered over a tour that did not open.
  */
 describe("a tour in an older format", () => {
-  const REFUSED =
-    "This tour is in an older format (version 3) that this version of the app no longer opens; it has to be made again";
-
-  function olderTour(url: string) {
-    return {
-      ...fakeSession(url),
-      loadTourManifest: () =>
-        Promise.reject(new TourManifestOlderFormatError(3)),
-    };
-  }
-
-  it("a creator's: refused, its draft deleted, and the refusal says so", async () => {
-    mocks.openTourFile.mockResolvedValueOnce(olderTour("local-file:old"));
-    const { dom, calls, ctx } = wire("creator");
-    calls.forgetRefusedDraft.mockResolvedValueOnce(true);
-    pick(dom, new File(["zip"], "old.zip"));
-    await vi.waitFor(() =>
-      expect(dom.errorBox.textContent).toBe(
-        `${REFUSED}, and its unsaved changes cannot be restored. ${OLDER_FORMAT_NEXT_STEP}`,
-      ),
-    );
-    expect(calls.forgetRefusedDraft).toHaveBeenCalledWith("local-file:old");
-    expect(calls.presentDraftForTour).not.toHaveBeenCalled();
-    expect(selectManifestStatus(ctx.store.getState())).toBe("broken");
-  });
-
-  it("a creator's with no draft on this device: refused, nothing more said", async () => {
-    mocks.openTourFile.mockResolvedValueOnce(olderTour("local-file:old"));
-    const { dom, calls } = wire("creator");
-    pick(dom, new File(["zip"], "old.zip"));
-    await vi.waitFor(() =>
-      expect(calls.forgetRefusedDraft).toHaveBeenCalledWith("local-file:old"),
-    );
-    await vi.waitFor(() =>
-      expect(dom.errorBox.textContent).toBe(
-        `${REFUSED}. ${OLDER_FORMAT_NEXT_STEP}`,
-      ),
-    );
-  });
-
-  it("a visitor's: refused, and no draft is looked for", async () => {
-    mocks.openTourFile.mockResolvedValueOnce(olderTour("local-file:old"));
-    const { dom, calls } = wire("visitor");
-    pick(dom, new File(["zip"], "old.zip"));
-    await vi.waitFor(() =>
-      expect(dom.errorBox.textContent).toBe(`${REFUSED}.`),
-    );
-    expect(calls.forgetRefusedDraft).not.toHaveBeenCalled();
-  });
+  it.each(["creator", "visitor"] as const)(
+    "is refused for a %s in one sentence",
+    async (mode) => {
+      mocks.openTourFile.mockResolvedValueOnce({
+        ...fakeSession("local-file:old"),
+        loadTourManifest: () =>
+          Promise.reject(new TourManifestOlderFormatError(3)),
+      });
+      const { dom, calls, ctx } = wire(mode);
+      pick(dom, new File(["zip"], "old.zip"));
+      await vi.waitFor(() =>
+        expect(dom.errorBox.textContent).toBe(
+          "This tour is in an older format (version 3) that this version of the app no longer opens; it has to be made again.",
+        ),
+      );
+      expect(calls.presentDraftForTour).not.toHaveBeenCalled();
+      expect(selectManifestStatus(ctx.store.getState())).toBe("broken");
+    },
+  );
 });
 
 describe("a recording without tour.json", () => {

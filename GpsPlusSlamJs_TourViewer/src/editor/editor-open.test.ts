@@ -27,10 +27,8 @@ import {
   NOT_A_ZIP,
   openedNoticeLines,
   openTourForEditing,
-  showOpenedNotices,
 } from "./editor-open.js";
 import { createEditorSession } from "./editor-session.js";
-import { OLDER_FORMAT_NEXT_STEP } from "../open-errors.js";
 import { stationContent, storyOf } from "../test-support/station-content.js";
 import { tourOf } from "../test-support/tour-of.js";
 
@@ -470,25 +468,6 @@ describe("openTourForEditing", () => {
     expect(droppedFolderTitlesLine([])).toBeNull();
   });
 
-  it("shows every opened notice, then a superseded draft's line, as toasts that stay until closed", () => {
-    // Why: these lines are instructions (set it again, write it again), so
-    // a toast that went after a few seconds would take them away before
-    // they were read; and the page closes them with the file, so each
-    // toast must come back to it.
-    const shown: [string, undefined, null][] = [];
-    const toasts = showOpenedNotices(["one", "two"], "draft", (...args) => {
-      shown.push(args);
-      return `toast:${args[0]}`;
-    });
-    expect(shown).toEqual([
-      ["one", undefined, null],
-      ["two", undefined, null],
-      ["draft", undefined, null],
-    ]);
-    expect(toasts).toEqual(["toast:one", "toast:two", "toast:draft"]);
-    expect(showOpenedNotices([], null, () => 1)).toEqual([]);
-  });
-
   it("refuses a zip that carries no tour.json and no code", async () => {
     const file = await zipFile([{ path: "session.json", data: "{}" }]);
     await expect(openTourForEditing(file)).resolves.toEqual({
@@ -506,9 +485,8 @@ describe("openTourForEditing", () => {
   });
 
   // Why: a tour of an older format is refused, never converted, in the
-  // words the phone gives a creator, the way on included; the page needs
-  // the file's key to delete the draft this browser kept for it.
-  it("refuses a tour of an older format in its own words, with the file's key", async () => {
+  // words the phone gives.
+  it("refuses a tour of an older format in its own words", async () => {
     const file = await zipFile([
       {
         path: "tour.json",
@@ -518,11 +496,9 @@ describe("openTourForEditing", () => {
     const out = await openTourForEditing(file);
     expect(out).toMatchObject({
       kind: "refused",
-      reason: `This tour is in an older format (version 3) that this version of the app no longer opens; it has to be made again. ${OLDER_FORMAT_NEXT_STEP}`,
+      reason:
+        "This tour is in an older format (version 3) that this version of the app no longer opens; it has to be made again.",
     });
-    if (out.kind !== "refused") return;
-    expect(out.olderFormat?.fileKey).toMatch(/^local-file:/);
-    expect(out.olderFormat?.error.version).toBe(3);
   });
 
   it("refuses a file that is not a zip before reading it", async () => {
