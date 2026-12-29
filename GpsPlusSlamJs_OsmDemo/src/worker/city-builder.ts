@@ -251,8 +251,11 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   const features = new Map<string, Features>();
   /** The border squares that last failed, for the same reason. */
   let failedSquares: string | undefined;
-  /** The last details built from the user's cell alone (`overAllCells`). */
-  let earlyKey: string | undefined;
+  /**
+   * The details built from the user's cell alone (`overAllCells`). ALL of
+   * them: a reply the page discards leaves an older one drawn.
+   */
+  const earlyKeys = new Set<string>();
   /** The water and the details that last failed, likewise. */
   const failedWhole = new Map<"water" | "near", string>();
 
@@ -611,7 +614,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       // ITS DATA TOO: a refused download can leave the old part without any.
       const isShown =
         planned.order.includes(own) && request.drawn?.parts[own] !== undefined;
-      if (!isShown || !(hasNone || drawn === earlyKey)) return undefined;
+      if (!isShown || !(hasNone || earlyKeys.has(drawn))) return undefined;
     } else if (owed > 0 && !hasNone) {
       return undefined;
     }
@@ -626,7 +629,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       ask.choices,
     ]);
     if (drawn === key || failedWhole.get(step) === key) return undefined;
-    if (isEarly) earlyKey = key;
+    if (isEarly) earlyKeys.add(key);
     try {
       const built = timed(step, () =>
         ask.build({

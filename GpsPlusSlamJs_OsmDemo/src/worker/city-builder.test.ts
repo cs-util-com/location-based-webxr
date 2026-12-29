@@ -1216,6 +1216,18 @@ describe("the details near the camera", () => {
     expect(ask(early)?.built).toBeDefined();
   });
 
+  // WHY: the page discards a reply it has already asked past. It goes on
+  // drawing the stones of the reply before, and those must still give way, or
+  // they stay at the old height until the last neighbour is there.
+  it("follow other heights also when the page discarded a reply", () => {
+    const { world, ask } = loading();
+    world.finishUpdate(fileOf(own, smallCity()));
+    const early = ask()!.key;
+    world.raiseGround(2);
+    expect(ask(early)?.built).toBeDefined();
+    expect(ask(early)?.built).toBeDefined();
+  });
+
   // WHY: after a walk into the next cell the page draws those of all cells
   // around the last place. The new cell's alone would take most of them away.
   it("of all cells stay until every new neighbour is there and built", () => {
