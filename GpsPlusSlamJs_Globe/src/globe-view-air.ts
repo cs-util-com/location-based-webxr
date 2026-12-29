@@ -35,6 +35,7 @@ import {
   EARTH_ATMOSPHERE,
   mieExtinctionForVisibility,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
+import type { HazeGroundLayer } from "gps-plus-slam-app-framework/visualization/atmosphere/haze-ground-layer";
 
 import { createGlobeAir, type AirParams } from "./globe-air.js";
 import {
@@ -144,6 +145,19 @@ interface AirStepFrame {
    * of it. The sky keeps its own.
    */
   readonly hazeShare?: number;
+  /**
+   * A light of the app's own in the ground sky, added to the sky's colour:
+   * scene-linear, whole at the horizon and 1/e of it `riseDeg` above
+   * (`SkyAtmosphere.setHorizonVeil` at strength 0). Absent: the sky's veil
+   * stays as it is.
+   */
+  readonly skyGlow?: SkyGlow | undefined;
+}
+
+/** An app's own light in the sky. */
+interface SkyGlow {
+  readonly colour: readonly [number, number, number];
+  readonly riseDeg: number;
 }
 
 export interface GlobeViewAir {
@@ -212,6 +226,11 @@ interface GlobeViewAirOptions {
    * true horizon (`createGlobeGroundSky`'s `trueHorizon`); off by default.
    */
   readonly hazeAlongView?: boolean;
+  /**
+   * A low haze over the ground beyond an edge, in the haze's own shader
+   * (`AtmosphereHazeOptions.groundLayer`); absent: none.
+   */
+  readonly hazeGroundLayer?: HazeGroundLayer | undefined;
   /** The heavy clouds, made over the drawers (`globeViewClouds(view)`);
    *  absent: none. */
   readonly clouds?: CloudsFactory;
@@ -220,6 +239,7 @@ interface GlobeViewAirOptions {
 /** What the drawers are made with, fixed for their life. */
 interface DrawerOptions {
   readonly hazeAlongView: boolean;
+  readonly hazeGroundLayer?: HazeGroundLayer | undefined;
 }
 
 /** The real drawers, made for the view's renderer and scene. */
@@ -235,6 +255,7 @@ function createDrawers(view: AirView, options: DrawerOptions): AirDrawers {
     visibilityKm:
       groundSky.atmosphere?.visibilityKm ?? GLOBE_ATMOSPHERE.visibilityKm,
     alongView: options.hazeAlongView,
+    groundLayer: options.hazeGroundLayer,
   });
   return { spacePass, groundSky, haze };
 }
@@ -246,6 +267,7 @@ export function mountGlobeViewAir(
 ): GlobeViewAir {
   const drawers = (options.drawers ?? createDrawers)(view, {
     hazeAlongView: options.hazeAlongView === true,
+    hazeGroundLayer: options.hazeGroundLayer,
   });
   const { spacePass, groundSky, haze } = drawers;
   const clouds = options.clouds?.(drawers) ?? null;
@@ -322,6 +344,11 @@ export function mountGlobeViewAir(
     view.globe.cloudShell.setHeightM(GLOBE_VIEW_CLOUDS.cloudShellKm * 1000);
     shareClouds(1);
   };
+  /** The app's own light, added to the ground sky's (strength 0). */
+  const setSkyGlow = (glow: SkyGlow | undefined) => {
+    if (glow === undefined) return;
+    groundSky.atmosphere?.setHorizonVeil(glow.colour, glow.riseDeg, 0);
+  };
   return {
     afterSky() {
       if (live()) groundSky.render(view.camera);
@@ -334,6 +361,7 @@ export function mountGlobeViewAir(
         mieExtinctionForVisibility(frame.visibilityKm);
         groundSky.atmosphere?.configure({ visibilityKm: frame.visibilityKm });
       }
+      setSkyGlow(frame.skyGlow);
       params.hazeScale = frame.hazeShare ?? 1;
       stepAir();
       view.sea?.setSky(groundSky.atmosphere?.sharedUniforms ?? null);

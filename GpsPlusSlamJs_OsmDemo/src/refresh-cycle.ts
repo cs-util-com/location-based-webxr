@@ -112,6 +112,8 @@ interface RefreshWorker {
       detail?: CityDetail;
       /** The asked softening of mapped colours; see `protocol.ts`. */
       tagSoftening?: number;
+      /** Whether to build what is lit at night; see `protocol.ts`. */
+      nightStreets?: boolean;
       /** Whether the worker reports its memory; see `protocol.ts`. */
       reportMemory?: boolean;
     },
@@ -231,6 +233,8 @@ export interface RefreshCycleOptions extends StoreAccess {
    * Omitted, or answering undefined, sends none: the scheme's own strength.
    */
   readonly tagSoftening?: () => number | undefined;
+  /** Whether the build brings the night's lights. Omitted sends none. */
+  readonly nightStreets?: () => boolean;
   /**
    * A city build failed in the worker: the choices it was built with. Called
    * BEFORE the error reaches the store, so a switch can tell its own failed
@@ -322,6 +326,7 @@ function postTimeReads(options: RefreshCycleOptions): {
   water?: boolean;
   detail?: CityDetail;
   tagSoftening?: number;
+  nightStreets?: boolean;
   reportMemory?: boolean;
 } {
   return definedOnly({
@@ -334,6 +339,7 @@ function postTimeReads(options: RefreshCycleOptions): {
     water: options.water?.(),
     detail: options.detail?.(),
     tagSoftening: options.tagSoftening?.(),
+    nightStreets: options.nightStreets?.(),
     reportMemory: options.reportMemory?.(),
   });
 }

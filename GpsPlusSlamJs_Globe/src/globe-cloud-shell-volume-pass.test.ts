@@ -843,6 +843,20 @@ describe("createGlobeCloudShellVolume", () => {
     }
   });
 
+  // WHY: a shift of the nodes that differs from pixel to pixel makes
+  // neighbouring rays hit or miss a cloud's edge where a step is long: a comb.
+  it("places the nodes of the march alike in every pixel", () => {
+    const { shell, draws } = setUp();
+    shell.setEnabled(true);
+    shell.update(frameAt());
+    shell.render(camera(), renderOptions);
+    const { fragmentShader } = drawAt(draws, 0);
+    expect(fragmentShader).toContain(
+      "float u = i == uSteps ? 1.0 : ( float( i ) + 0.5 ) / steps;",
+    );
+    expect(fragmentShader).not.toContain("float jitter");
+  });
+
   it("toggles idempotently and disposes its targets and materials", () => {
     const { shell, draws } = setUp();
     shell.setEnabled(true);
