@@ -869,8 +869,8 @@ test("an edit after a download, with the downloaded copy put in place, is offere
 }) => {
   // Why: each build adds its versions to the draft's `written` list.
   // Without it the copy's own version of the note is one this browser never
-  // SAW in a file, so the later edit reads as "replaced by a newer one" and
-  // is dropped. The copy is known by the tour's own id (Q-I), walk or not.
+  // SAW in a file, so the later edit reads as made over another version and
+  // is not offered. The copy is known by the tour's own id (Q-I), walk or not.
   await noSavePicker(page);
   await page.goto("/edit.html");
   await openFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
@@ -897,7 +897,7 @@ test("an edit after a download, with the downloaded copy put in place, is offere
   const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 change");
   await expect(
-    next.locator(".toast", { hasText: "replaced by a newer one" }),
+    next.locator(".toast", { hasText: "another version in this file" }),
   ).toHaveCount(0);
   await offer.locator("button", { hasText: "Restore" }).click();
   await expectCaption(next, WRAPPED_PIN, "After the download");

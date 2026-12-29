@@ -31,6 +31,7 @@ import {
   flush,
   MOVED,
   type OpenPage,
+  openPhone,
   PAGES,
   type PhonePage,
   pin,
@@ -406,6 +407,32 @@ const onDisk = (browser: MemoryDraftStores): string[] =>
   [...browser.spaces.values()].flatMap((space) =>
     [...space.keys()].filter((key) => key !== META_KEY),
   );
+
+describe("two files of one tour, both made on the phone", () => {
+  // Why: these are the steps in which the change was first seen to go, with the
+  // files as two Finishes write them.
+  it("keeps the new text of an item that came with the second Finish", async () => {
+    const browser = memoryDraftStores();
+    const first = await openPhone(browser, { saved: await saved(olderTour()) });
+    await first.edit("b", "The bridge");
+    const one = await first.finish();
+    const id = await first.place(2);
+    const two = await first.finish();
+    first.close();
+    const second = await openPhone(browser, { saved: two });
+    expect(second.offer()).toBe("");
+    await second.edit(id, "The well");
+    second.close();
+    const older = await openPhone(browser, { saved: one });
+    expect(older.offer()).toBe("");
+    expect(older.said()).toBe(leftOutLine("gone", 1));
+    older.close();
+    const newer = await openPhone(browser, { saved: two });
+    expect(newer.offer()).toContain("1 change");
+    await newer.restore();
+    expect(textOf(newer.written()!, id)).toBe("The well");
+  });
+});
 
 describe.each(PAGES)("the files of what the %s page keeps", (name, open) => {
   // Why: the record alone is worth nothing. Its file is in the draft only, no
