@@ -22,7 +22,7 @@ pack(), pictureLost(), dispose() }`. `pack()` is null before the first renewal.
   rests; while the photos are lined up, over all time. None with `beside=ar`, whose run
   has no end of its own.
 - With `place` (`piece-positions.ts`) it trains on corrected positions: those of the
-  recording, those kept in the browser, or calculated before the first round. Only
+  recording, those kept in the browser, or calculated before the training starts. Only
   the calculation shows its stage. Where all fail the recorded ones are used, and the
   log says why. Without `place` nothing stored is looked at.
 - `pack()` adds the positions as `photo-positions/1.json` when the splat was trained

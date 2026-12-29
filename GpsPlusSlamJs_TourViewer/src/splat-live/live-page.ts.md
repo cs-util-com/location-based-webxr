@@ -19,8 +19,9 @@ progress and a card of words above it.
 - The card fades 9 s after its words changed, only while it trains with nobody turning
   the view. It comes back with new words, for 6 s after a tap on the picture (a finger
   that moved less than 10 px), and when the page becomes visible again.
-- "Good enough" takes no tap in the first 600 ms after it opened: it lies where "Pause"
-  was, and a double tap would end the run for good.
+- The second button takes no tap in the first 600 ms after its action changed, also where
+  it was there before with another one: "Good enough" comes where "Pause" was, and a
+  double tap would end the run for good.
 - "Back to start" is quiet in the top left corner, "Copy log" (the viewer's) in the top
   right one, in every state.
 - With `beside=ar` the results stand in the card once the test has run. An unsupported

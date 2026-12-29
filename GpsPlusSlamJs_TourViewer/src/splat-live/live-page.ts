@@ -38,7 +38,7 @@ const READ_MS = 9000;
 const TAP_MS = 6000;
 /** A finger that moved less than this tapped, px. */
 const TAP_PX = 10;
-/** "Good enough" opens where the thumb just pressed "Pause", and cannot be
+/** "Good enough" comes where the thumb just pressed "Pause", and cannot be
  *  taken back: the second half of a double tap must not hit it, ms. */
 const OPENING_MS = 600;
 
@@ -157,14 +157,16 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     ...{ pause: deps.onPause, continue: deps.onContinue, save },
     ...{ enough: deps.onEnough, ar: deps.onAr },
   };
-  let openedAt = 0;
+  /** What the second button does, and since when. */
+  let offered: ControlAction | null = null;
+  let offeredAt = 0;
   els.main.addEventListener("click", () => {
     const main = controlOf(store.getState())?.main;
     if (main) does[main.does]();
   });
   els.second.hidden = true;
   els.second.addEventListener("click", () => {
-    if (performance.now() - openedAt < OPENING_MS) return;
+    if (performance.now() - offeredAt < OPENING_MS) return;
     const second = controlOf(store.getState())?.second;
     if (second) does[second.does]();
   });
@@ -273,10 +275,15 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   };
   function renderControl(control: Control | null, done: number): void {
     els.knob.hidden = control === null;
-    if (control === null) return;
+    if (control === null) {
+      offered = null;
+      return;
+    }
     const { main, second, wait } = control;
     const opens = second !== null;
-    if (opens && els.second.hidden) openedAt = performance.now();
+    if (second !== null && second.does !== offered)
+      offeredAt = performance.now();
+    offered = second?.does ?? null;
     els.knob.classList.toggle("open", opens);
     els.second.hidden = !opens;
     if (opens) fill(els.second, second.icon, second.text, second.note);

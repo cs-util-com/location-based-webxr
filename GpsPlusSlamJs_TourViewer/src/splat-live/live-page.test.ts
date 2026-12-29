@@ -137,6 +137,25 @@ describe("the control in each state", () => {
     expect(p.onEnough).toHaveBeenCalledOnce();
   });
 
+  // Why this test matters: in measurement mode the second button is there
+  // before the tap: that tap turns "Pause" into "Good enough" under the same
+  // finger, and the second half of a double tap would end the run for good.
+  it("guards Good enough too where Pause was the second button before", async () => {
+    const p = mounted();
+    p.store.dispatch(A.arSupported(true));
+    p.train();
+    await p.settle();
+    p.el("second").click();
+    expect(p.onPause).toHaveBeenCalledOnce();
+    expect(p.control().second).toMatch(/^Good enough/);
+    await vi.advanceTimersByTimeAsync(300);
+    p.el("second").click();
+    expect(p.onEnough).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("second").click();
+    expect(p.onEnough).toHaveBeenCalledOnce();
+  });
+
   // Why this test matters: after a failure the splat in the picture is all
   // that is left; and a Save that gives nothing would be a lie.
   it("offers Save after a failure only where a splat was shown", () => {
