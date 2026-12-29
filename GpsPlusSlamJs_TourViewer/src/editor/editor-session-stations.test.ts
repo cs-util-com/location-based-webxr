@@ -982,10 +982,7 @@ it("raises an unsaved copy in a scaled folder out of the ground by the folder's 
   });
   const act = tourDocumentActions;
   const tour = () => manifestToWrite(store.getState().tourDocument)!;
-  const itemOf = (id: string) =>
-    tourObjects(tour()).find((o) => o.id === id)! as TourObject & {
-      groundM?: number;
-    };
+  const itemOf = (id: string) => tourObjects(tour()).find((o) => o.id === id)!;
   store.dispatch(
     act.folderGrouped({
       ...{ folderId: "grp", title: "Benches", ids: ["b"] },
