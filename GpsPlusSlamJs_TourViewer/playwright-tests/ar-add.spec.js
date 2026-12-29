@@ -105,6 +105,26 @@ async function openPicker(page, kind) {
   return picker;
 }
 
+/** How many items the drafts on this device hold, whole.
+ *
+ * @param {import("@playwright/test").Page} page */
+function itemsOnDisk(page) {
+  return page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const drafts = await root.getDirectoryHandle("drafts");
+    let count = 0;
+    for await (const draft of /** @type {any} */ (drafts).values()) {
+      for await (const [name, file] of draft.entries()) {
+        // A file still being written is there, and empty.
+        if (name.startsWith("object") && (await file.getFile()).size > 0) {
+          count += 1;
+        }
+      }
+    }
+    return count;
+  });
+}
+
 /** The camera view ends on its own, as the phone would end it.
  *
  * @param {import("@playwright/test").Page} page */
@@ -268,7 +288,10 @@ for (const [kind, word, ext] of KINDS) {
       /not shown/,
     );
 
-    // The tab closes; the same tour is opened again.
+    // The tab closes; the same tour is opened again. The note comes before the
+    // item's record is written, and a tab closed in between keeps the file
+    // alone.
+    await expect.poll(() => itemsOnDisk(page), { timeout: 10_000 }).toBe(1);
     await page.reload();
     await openFixtureTour(page);
     await expect(page.getByTestId("draft-offer-text")).toContainText("1 thing");
