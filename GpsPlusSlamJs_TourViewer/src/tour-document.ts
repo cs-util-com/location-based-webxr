@@ -1075,7 +1075,7 @@ export function coverImageIds(state: TourDocumentState): Set<string> {
  *  (`imageAssetIds`), and the pictures brought in here (`addedAssets`)
  *  that are none either. One list for both, so a file "Replace
  *  everywhere" puts on a cover or a card is kept on either. */
-function freeImageAssets(state: TourDocumentState): TourAsset[] {
+export function freeImageAssets(state: TourDocumentState): TourAsset[] {
   const written = state.written;
   const free = written === null ? new Set<string>() : imageAssetIds(written);
   const owned = written === null ? new Set<string>() : ownedAssetIds(written);

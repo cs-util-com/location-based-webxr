@@ -42,7 +42,8 @@ copy of the tour.
     the document does not use); with `ownStation` ("New station here")
     always a new one, even within another's radius. Returns the change,
     `ownStation` as asked, and the `object` as the document seated it
-    (naming its station). It never reads or changes the arm:
+    (naming its station). It is a step `isLastStep` knows, so the page can
+    offer to take it back. It never reads or changes the arm:
     the caller takes it when the item is committed (a photo at its
     shutter tap, not when its encode lands) and gives it back if the item
     is not placed (`creator-placement.ts`);
@@ -70,16 +71,27 @@ copy of the tour.
 what)` dispatches them with the settle's codes as one
     `settleApplied` and returns the change (null for no step, and for a second commit).
     The settle commits through `creator-codes.ts`'s `applySettle`.
+  - `addFiles(files)` - files brought into the tour (`BroughtFile`: the
+    asset, its bytes, the name it was chosen under, a video's poster). They
+    are handed to the draft first (`TourDocumentDraft.saveFiles`), then all are
+    listed with the tour's assets, so no record names a file the draft was
+    not asked to keep. No step: the item made of one is. False when one was
+    not kept (it is in the tour all the same), null, nothing held, when the
+    tour closed meanwhile. The bytes stand in the pictures' side table by the
+    asset's id, where a save reads them;
+  - `broughtFile(id)`, `bytesAt(path)` - the name and poster of a file
+    brought in here, and its bytes by its path in the tour: the opened zip
+    has neither;
   - `restore(work, what)` - a draft's work, already filtered by the
     page (a `TourRestore`: its objects, deletions and its settings
     record's part, as `settings-record-offer.ts`'s `restoreWithSettings`
-    builds it), with its photos' pictures; one step;
+    builds it), with its photos' pictures and the files it kept; one step;
   - `undo()` - `{ kind: "undone", what, backedUp }`, `{ kind: "nothing" }`,
     or refused: `"saving"` (`canStep`) or `"picture-gone"`
     (`picturesNeeded`, a photo whose picture this page does not hold).
     The step of a move in AR puts back the AR placement the move replaced,
     or none;
-  - `isLastStep(change)` - whether `change`, a `move` with a placement, a
+  - `isLastStep(change)` - whether `change`, a `place`, a `move` with a placement, a
     `remove`, an `edit` or an `editStation`, is the step an `undo` takes back now: false
     while it waits, once dropped, for a move that changed nothing, and
     after any later change.

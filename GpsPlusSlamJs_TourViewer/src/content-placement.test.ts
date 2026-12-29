@@ -35,7 +35,6 @@ import { localPoseOf } from "gps-plus-slam-app-framework/ar/tour-station-pose";
 
 import {
   mintPhoto,
-  mintPin,
   newObjectId,
   objectPoseNue,
   renderTourObjects,
@@ -44,6 +43,7 @@ import {
   rotationFromHeading,
   uprightTurn,
 } from "./content-placement";
+import { mintPin } from "./test-support/mint-pin.js";
 import { mountedModelViews } from "./model-views";
 import {
   mountedWorldParts,
@@ -99,7 +99,7 @@ function bearingDeg(n: number, e: number): number {
   return ((Math.atan2(e, n) * 180) / Math.PI + 360) % 360;
 }
 
-describe("mintPin / objectPoseNue", () => {
+describe("standingGeo / objectPoseNue", () => {
   it("round-trips a reticle position through geo and back to the same NUE metres", () => {
     fc.assert(
       fc.property(
@@ -123,27 +123,6 @@ describe("mintPin / objectPoseNue", () => {
         },
       ),
     );
-  });
-
-  it("carries a description when one is given, and none for a blank one", () => {
-    // Why this test matters: the phone's pin entry passes the typed
-    // description through here; a blank one must leave the key out, as
-    // the format's reader refuses a blank optional text.
-    const base = {
-      id: "p",
-      label: "Gate",
-      worldNuePosition: { x: 0, y: 400, z: 0 },
-      zero: ZERO,
-      nowIso: NOW,
-    };
-    expect(mintPin({ ...base, description: "The old gate." })).toMatchObject({
-      caption: "Gate",
-      description: "The old gate.",
-    });
-    expect(mintPin({ ...base, description: "" })).not.toHaveProperty(
-      "description",
-    );
-    expect(mintPin(base)).not.toHaveProperty("description");
   });
 
   it("refuses without a GPS zero", () => {

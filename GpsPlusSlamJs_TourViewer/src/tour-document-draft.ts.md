@@ -38,7 +38,11 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   `saveSettings(record, after?)` (the record whole; `after` as for the
   objects' writes), the optional
   `settingsUnsaved()` (true while the last settings write of the open
-  tour did not land; absent reads as false), and `saveCodes(codes)` for
+  tour did not land; absent reads as false), `saveFiles(files)`
+  for files brought in (kept before a record names them; null when the tour
+  closed meanwhile), `holdsFile(id)` for a draft that lets no record name a
+  file it did not keep (the desktop's; the phone's writes the file again with
+  the record), and `saveCodes(codes)` for
   a page that keeps a
   codes record (the phone's; the desktop measures no code and has none).
 - `TourCodesRecord` `{ level, levels }` (plan M3b) - the codes a draft
@@ -292,13 +296,15 @@ const stop = store.listenToDocument({
   lost, and the newest text there before the large file is copied. The rows of
   the limit of that move are pinned as expected failures.
 - `draft-while-saving.property.test.ts` - both pages, the desktop saving by
-  download and in place: steps of twenty kinds before, while and after one or two
+  download and in place: steps of 21 kinds before, while and after one or two
   saves, the tab closed after every step, and before every write of a landed save.
   Whichever of the page's files is opened next, a Restore gives the tour the page
   showed last, and nothing is offered when that file has it already. Named
   sequences that were lost once, random ones, and a full disk while a save
   lands, also with an item moved into a story while that save was built (seen
-  red: in neither place). Pins alone: no picture, model, narration or character.
+  red: in neither place). Pins, and
+  a model and a picture of files the tour lists and nothing used (each saved file
+  holds what it lists); no narration or character.
 - `tour-document-draft-reads.test.ts` - after five downloads, eight steps read
   each file once (seen red: at each step again).
 - `tour-document-stations-draft.test.ts` - the stations through the
@@ -334,7 +340,7 @@ const stop = store.listenToDocument({
 
 ## Narration in a draft
 
-`draftableObject(object, state, holdsFile?)` (the object, another version of it, or null: not drafted, the draft keeps what it had for the id): a record naming what the draft does not hold - a file neither in the written tour nor among the files brought in (any kind's, by the kinds list's required refs, `objectAssetsHeld`; a captured photo's own picture comes with its record), or a read-along text set here and written nowhere yet. A long text is then drafted with the narration the written file gives it, or none; any other kind with each field naming such a file put back as the written file has it and every other edit kept (`withWrittenAssets`: a size or a move is not lost with the file; a string field names a file by id, an inline asset such as a picture's `imageAsset` by its `id`, so `image` and `imageAsset` are put back together and keep `imageAsset.id === image`; only top-level fields are read, so a kind gaining a nested reference must extend `namedFile`, or the record keeps naming the file and is not drafted), the written record whole when the field cannot be put back, or - written nowhere - not at all. A voice brought in is drafted: its bytes are kept by the draft (`editor-draft.ts`) before the record naming it. A reload offering a narration naming a file the tour lacks would fail every save. A voice whose write did not land (`holdsFile` false, a full disk) counts as not held, so the record keeps the written narration and the text edits. `withFiledNarration(object, file)`: the narration a file gives a long text in place of its own (none when it gives none); the draft's open uses it too.
+`draftableObject(object, state, holdsFile?)` (the object, another version of it, or null: not drafted, the draft keeps what it had for the id): a record naming what the draft does not hold - a file neither in the written tour nor among the files brought in (any kind's, by the kinds list's required refs, `objectAssetsHeld`; a captured photo's own picture comes with its record), or a read-along text set here and written nowhere yet. A long text is then drafted with the narration the written file gives it, or none; any other kind with each field naming such a file put back as the written file has it and every other edit kept (`withWrittenAssets`: a size or a move is not lost with the file; a string field names a file by id, an inline asset such as a picture's `imageAsset` by its `id`, so `image` and `imageAsset` are put back together and keep `imageAsset.id === image`; only top-level fields are read, so a kind gaining a nested reference must extend `namedFile`, or the record keeps naming the file and is not drafted), the written record whole when the field cannot be put back, or - written nowhere - not at all. A voice brought in is drafted: its bytes are kept by the draft (`editor-draft.ts`) before the record naming it. A reload offering a narration naming a file the tour lacks would fail every save. A voice whose write did not land (`holdsFile` false, a full disk) counts as not held, so the record keeps the written narration and the text edits. `withFiledNarration(object, file)`: the narration a file gives a long text in place of its own (none when it gives none). `offerableObject(object, file, held)`: a draft's record as an open can offer it when only the files `held` are there: itself, a long text without the voice nothing holds (`withFiledNarration`), or null for one that is left out. Both pages' opens use it and say that a part was left out.
 
 ## Characters in a draft
 

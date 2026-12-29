@@ -21,7 +21,8 @@ import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { createSlamAppStore } from "gps-plus-slam-app-framework/state";
 import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 
-import { mintPin, objectPoseNue } from "./content-placement.js";
+import { objectPoseNue } from "./content-placement.js";
+import { mintPin } from "./test-support/mint-pin.js";
 import { readCodeSpots } from "./level-spots.js";
 import {
   intoOdometry,

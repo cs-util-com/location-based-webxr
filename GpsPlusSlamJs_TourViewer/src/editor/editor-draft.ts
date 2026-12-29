@@ -70,7 +70,6 @@ import type {
   TourManifest,
   TourObject,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
-import { tourMediaTypeOf } from "gps-plus-slam-app-framework/ar/tour-media";
 import { tourBlockAssetIds } from "gps-plus-slam-app-framework/ar/tour-kinds";
 import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
 import {
@@ -90,6 +89,7 @@ import {
   META_KEY,
   noteDraftBuilt,
   readDraft,
+  readsAsAsset,
   removeDraftBase,
   removeDraftDeletion,
   removeDraftObject,
@@ -110,14 +110,14 @@ import {
   type ShelfDetail,
   shelfDetailOf,
 } from "./asset-shelf/asset-shelf-slice.js";
-import { objectAssetsHeld, storyItemIds } from "../tour-document.js";
+import { storyItemIds } from "../tour-document.js";
 import { sameJson } from "../same-json.js";
 import {
   parseSettingsRecord,
   settingsRecordText,
   SETTINGS_KEY,
   type TourSettingsRecord,
-  withFiledNarration,
+  offerableObject,
 } from "../tour-document-draft.js";
 import {
   addsStations,
@@ -338,23 +338,6 @@ function listItem(file: DraftFile): unknown {
     originalKept: file.original.blob !== undefined,
     ...(file.detail === undefined ? {} : { detail: file.detail }),
   };
-}
-
-/** A record the format takes: its path `content/<id>.<ext>` of an
- *  extension of its kind. */
-function readsAsAsset(item: unknown): item is TourAsset {
-  const a = item as Partial<Record<keyof TourAsset, unknown>> | null;
-  if (
-    typeof a?.id !== "string" ||
-    typeof a.path !== "string" ||
-    typeof a.kind !== "string"
-  ) {
-    return false;
-  }
-  const ext = a.path.slice(a.path.lastIndexOf(".") + 1);
-  return (
-    a.path === `content/${a.id}.${ext}` && tourMediaTypeOf(ext)?.kind === a.kind
-  );
 }
 
 /** One entry of the `assets` list as read. */
@@ -1715,16 +1698,12 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     ];
     const replaced = draftObjectsSuperseded(stored.draft, manifest).length;
     // A record naming a file neither the opened file nor this draft
-    // holds is not offered as it is: a restore of it would make every
-    // save fail (told: part of the draft did not read). A long text
-    // whose voice is gone keeps its words, with the opened file's
-    // narration; any other such record is left out.
+    // holds is not offered as it is (told: part of the draft did not read).
     const heldFiles = new Set([...inFile, ...files.keys()]);
     const waiting = offered.flatMap((o) => {
-      if (objectAssetsHeld(o, heldFiles)) return [o];
-      lost = true;
-      const kept = withFiledNarration(o, manifest);
-      return kept !== o && objectAssetsHeld(kept, heldFiles) ? [kept] : [];
+      const kept = offerableObject(o, manifest, heldFiles);
+      if (kept !== o) lost = true;
+      return kept === null ? [] : [kept];
     });
     const deleted = draftDeletionsNotYetHosted(stored.draft, manifest);
     const kept = new Set([...waiting.map((o) => o.id), ...deleted]);

@@ -9,6 +9,7 @@ which a visitor never needs and a creator needs only once an item is selected in
 
 ## Public API
 
+- `createArAddList(host)` - `ar-add-list.ts`'s.
 - `createArGestureLayer(host)` - `ar-gesture-layer.ts`'s.
 - `createArSheet(host)` - `ar-sheet.ts`'s. What the page may call is the
   type `ArEditPart` in `../ar-gesture-host.ts`.

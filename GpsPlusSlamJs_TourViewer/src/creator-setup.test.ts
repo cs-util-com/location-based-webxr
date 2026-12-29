@@ -159,7 +159,7 @@ const DOM_KEYS = [
   "finishButton",
   "finishStatus",
   "downloadButton",
-  "pinButton",
+  "addButton",
   "pinLabel",
   "pinLabelCount",
   "pinDescription",
@@ -318,7 +318,7 @@ function pin(id: string): TourPin {
 /**
  * A store state aligned enough for a placement to be allowed.
  *
- * Only the three selectors `placementAllowed` and `mintPin` reach for -
+ * Only the three selectors `placementAllowed` and `standingGeo` reach for -
  * the alignment matrix, this session's GPS fixes, and the zero reference -
  * so this is deliberately the SHAPE those selectors read rather than a
  * real store driven by real actions. A real one would need the whole
@@ -1237,7 +1237,7 @@ describe("placing is locked while no tour is open", () => {
     dom.pinSave.click();
     await settle();
     expect(ctx.tourDocument.entries(), "nothing placed").toEqual([]);
-    expect(dom.pinButton.disabled).toBe(true);
+    expect(dom.addButton.disabled).toBe(true);
     expect(dom.photoButton.disabled).toBe(true);
     expect(dom.newStationButton.disabled).toBe(true);
 
@@ -1247,7 +1247,7 @@ describe("placing is locked while no tour is open", () => {
     dom.pinLabel.value = "Gate";
     dom.pinSave.click();
     await settle();
-    expect(dom.pinButton.disabled).toBe(false);
+    expect(dom.addButton.disabled).toBe(false);
     expect(ctx.tourDocument.entries()).toHaveLength(1);
   });
 
@@ -1266,7 +1266,7 @@ describe("placing is locked while no tour is open", () => {
     dom.pinSave.click();
     await settle();
     expect(ctx.tourDocument.entries(), "nothing placed").toEqual([]);
-    expect(dom.pinButton.disabled).toBe(true);
+    expect(dom.addButton.disabled).toBe(true);
     expect(dom.photoButton.disabled).toBe(true);
     expect(dom.newStationButton.disabled).toBe(true);
     expect(dom.status.textContent).toContain(TOUR_LOADING_PLACING_LOCKED);
@@ -1279,7 +1279,7 @@ describe("placing is locked while no tour is open", () => {
     dom.pinLabel.value = "Gate";
     dom.pinSave.click();
     await settle();
-    expect(dom.pinButton.disabled).toBe(false);
+    expect(dom.addButton.disabled).toBe(false);
     expect(dom.status.textContent).not.toContain(TOUR_LOADING_PLACING_LOCKED);
     expect(ctx.tourDocument.entries()).toHaveLength(1);
   });
@@ -1296,7 +1296,7 @@ describe("placing is locked while no tour is open", () => {
     tourManifestIs(ctx, "broken");
     setup.renderAuthorReadout();
     await settle();
-    expect(dom.pinButton.disabled).toBe(true);
+    expect(dom.addButton.disabled).toBe(true);
     expect(dom.photoButton.disabled).toBe(true);
     expect(dom.newStationButton.disabled).toBe(true);
     expect(
@@ -1344,7 +1344,7 @@ describe("a placement reaches the draft", () => {
     await settle();
     expect(dom.pinLabelCount.textContent).toBe("0 / 40");
 
-    dom.pinButton.click();
+    setup.adds.startText("pin");
     expect(dom.pinLabelCount.hidden, "shown with the field").toBe(false);
     dom.pinLabel.value = "x".repeat(41);
     dom.pinLabel.handlers.get("input")?.();
@@ -1352,7 +1352,7 @@ describe("a placement reaches the draft", () => {
     expect(dom.pinLabelCount.attributes["data-over"]).toBe("");
     dom.pinSave.click();
     await settle();
-    expect(ctx.placementNote).toBe("A pin's text takes at most 40 characters.");
+    expect(ctx.placementNote).toBe("A short text takes at most 40 characters.");
     expect(ctx.tourDocument.entries(), "nothing placed").toEqual([]);
     expect(dom.pinLabel.value, "the text stays to be shortened").toBe(
       "x".repeat(41),
@@ -1382,7 +1382,7 @@ describe("a placement reaches the draft", () => {
     await settle();
     expect(dom.pinDescriptionCount.textContent).toBe("0 / 160");
 
-    dom.pinButton.click();
+    setup.adds.startText("pin");
     expect(dom.pinDescription.hidden, "shown with the pin's text").toBe(false);
     expect(dom.pinDescriptionCount.hidden).toBe(false);
     dom.pinLabel.value = "Gate";
@@ -1393,7 +1393,7 @@ describe("a placement reaches the draft", () => {
     dom.pinSave.click();
     await settle();
     expect(ctx.placementNote).toBe(
-      "A pin's description takes at most 160 characters.",
+      "A description takes at most 160 characters.",
     );
     expect(ctx.tourDocument.entries(), "nothing placed").toEqual([]);
     expect(dom.pinLabel.value, "the caption stays").toBe("Gate");
@@ -1420,13 +1420,13 @@ describe("a placement reaches the draft", () => {
     const { ctx, dom, setup } = wire(store, { placeable: true });
     setup.presentDraftForTour(TOUR);
     await settle();
-    dom.pinButton.click();
+    setup.adds.startText("pin");
     dom.pinDescription.value = "Left over";
     dom.pinCancel.click();
     expect(dom.pinDescription.value).toBe("");
     expect(dom.pinDescription.hidden).toBe(true);
 
-    dom.pinButton.click();
+    setup.adds.startText("pin");
     dom.pinLabel.value = "Gate";
     dom.pinDescription.value = "   ";
     dom.pinSave.click();
@@ -2060,7 +2060,7 @@ describe("work made before the tour's draft opened reaches it", () => {
     dom.pinSave.click();
     await settle();
     expect(ctx.tourDocument.entries(), "nothing placed").toEqual([]);
-    expect(dom.pinButton.disabled).toBe(true);
+    expect(dom.addButton.disabled).toBe(true);
 
     tourManifestIs(ctx, "settled");
     dom.pinLabel.value = "Gate";
@@ -3932,9 +3932,7 @@ describe("'New station here' (D8)", () => {
     chip.click();
     expect(chip.attributes["aria-pressed"]).toBe("true");
     expect(ctx.tourDocument.newStationArmed()).toBe(true);
-    expect(ctx.placementNote).toBe(
-      "The next pin or photo starts a new station here.",
-    );
+    expect(ctx.placementNote).toBe("The next item starts a new station here.");
     chip.click();
     expect(chip.attributes["aria-pressed"]).toBe("false");
     expect(ctx.tourDocument.newStationArmed()).toBe(false);
@@ -3988,16 +3986,16 @@ describe("'New station here' (D8)", () => {
   });
 
   it("stays armed when the placement does not happen, so the creator can try again", async () => {
-    const { ctx, dom } = await placeable();
+    const { ctx, dom, setup } = await placeable();
     dom.newStationButton.click();
     // No text typed: nothing placed.
     dom.pinLabel.value = "";
     dom.pinSave.click();
     await settle();
-    expect(ctx.placementNote).toBe("Type the pin's text first.");
+    expect(ctx.placementNote).toBe("Type the text first.");
     expect(ctx.tourDocument.newStationArmed()).toBe(true);
     // The label input cancelled: nothing placed.
-    dom.pinButton.click();
+    setup.adds.startText("pin");
     dom.pinCancel.click();
     expect(ctx.tourDocument.newStationArmed()).toBe(true);
     // No surface under the ring: nothing placed.

@@ -438,7 +438,7 @@ describe("setupHint / finishReadiness", () => {
         keptStored: true,
         inAr: true,
       }),
-    ).toBe("Saved position kept. Place pins and photos; Done saves the tour.");
+    ).toBe("Saved position kept. Place items; Done saves the tour.");
     const settled = "settled" as const;
     expect(
       finishReadiness({ hasWork: false, tourOpen: true, manifest: settled }),

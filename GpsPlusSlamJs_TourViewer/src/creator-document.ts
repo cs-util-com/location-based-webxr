@@ -24,6 +24,7 @@ import {
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 
 import { isHeldEdit } from "./draft-edit-gate.js";
+import type { BroughtFile } from "./draft-persistence.js";
 import {
   canPlace,
   canStep,
@@ -212,6 +213,20 @@ export interface CreatorDocument {
    *  again: true once that write landed, false when there was no record to
    *  save or it did not land. */
   keepPicture(id: string, blob: Blob): Promise<boolean>;
+  /**
+   * Files brought into the tour: their bytes kept, handed to the draft, and
+   * then listed with the tour's assets, so nothing names one the draft was
+   * not asked to keep first. No step of its own: the item that names one is.
+   * False when the draft could not keep one (it is in the tour all the
+   * same); null when the tour closed meanwhile, nothing of them kept.
+   */
+  addFiles(files: readonly BroughtFile[]): Promise<boolean | null>;
+  /** What a file brought in was called, and a video's poster; undefined for
+   *  a file the opened tour came with. */
+  broughtFile(id: string): Pick<BroughtFile, "name" | "posterId"> | undefined;
+  /** The bytes this page has of the tour's file at `path` (`content/...`):
+   *  those of one brought in here, which the opened zip does not hold. */
+  bytesAt(path: string): Blob | undefined;
   /** A tour's manifest settled (null: the tour has no `tour.json`): the
    *  document opens it; anything of another tour is gone. */
   open(manifest: TourManifest | null): void;
@@ -285,15 +300,19 @@ export interface CreatorDocument {
   /** A draft's work put back, already filtered by the page's rules, with
    *  its photos' pictures: one step. */
   restore(
-    work: TourRestore & { readonly pictures: ReadonlyMap<string, Blob> },
+    work: TourRestore & {
+      readonly pictures: ReadonlyMap<string, Blob>;
+      /** The files the draft kept: listed before what names them. */
+      readonly files?: readonly BroughtFile[];
+    },
     what: string,
   ): DocumentChange;
   /** One step back, unless a write runs (`canStep`) or a photo it brings
    *  back has no picture here (`picturesNeeded`). The step of a move in AR
    *  puts back the AR placement the move replaced, or none. */
   undo(): DocumentUndo;
-  /** Whether `change` (a move in AR, a delete, or an edit of an item or a
-   *  station) is the step an {@link undo} takes back now: it landed as a step of the
+  /** Whether `change` (a placement, a move in AR, a delete, or an edit of an
+   *  item or a station) is the step an {@link undo} takes back now: it landed as a step of the
    *  open tour, and nothing changed the tour since. */
   isLastStep(change: DocumentChange): boolean;
   /** Run `settle`, the late settle of an item that landed after its visit:
@@ -339,8 +358,11 @@ export function createCreatorDocument(
    *  scan-to-open plan §9 #5) - so "no tour" is this empty one, told apart
    *  by identity. */
   const noTour = createEmptyTourManifest();
-  /** Photos' pictures and AR placements, by object id: never state. */
+  /** Photos' pictures and AR placements, by object id: never state. A file
+   *  brought in has its bytes here by its asset's id, as a save asks for
+   *  either. */
   const pictures = new Map<string, Blob>();
+  const brought = new Map<string, Pick<BroughtFile, "name" | "posterId">>();
   const placements = new Map<string, VisitPlacement>();
   const stationAnchors = new Map<string, StationPlacement>();
   /** Bumped when a side table changes: the entries are joined again. */
@@ -568,11 +590,7 @@ export function createCreatorDocument(
     const entry = s.placed.find((p) => p.object.id === id);
     const draft = following;
     if (entry === undefined || draft === null) return Promise.resolve(false);
-    const kept = draftableObject(
-      entry.object,
-      s,
-      (asset) => draft.holdsFile?.(asset) ?? true,
-    );
+    const kept = draftableObject(entry.object, s);
     return kept === null
       ? Promise.resolve(false)
       : draft.saveObject(kept, pictures.get(id)).catch(() => false);
@@ -618,8 +636,17 @@ export function createCreatorDocument(
     }
   }
 
+  function holdFile({ asset, blob, name, posterId }: BroughtFile): void {
+    setPicture(asset.id, blob);
+    brought.set(asset.id, {
+      name,
+      ...(posterId === undefined ? {} : { posterId }),
+    });
+  }
+
   function reopen(manifestToOpen: TourManifest): void {
     pictures.clear();
+    brought.clear();
     placements.clear();
     stationAnchors.clear();
     stepAt.clear();
@@ -656,6 +683,23 @@ export function createCreatorDocument(
       setPicture(id, blob);
       return savedAgain(id);
     },
+    async addFiles(files) {
+      const { generation } = state();
+      const kept = await (
+        following?.saveFiles?.(files) ?? Promise.resolve(true)
+      ).catch(() => false);
+      if (kept === null || state().generation !== generation) return null;
+      for (const file of files) holdFile(file);
+      store.dispatch(
+        tourDocumentActions.assetsAdded({ assets: files.map((f) => f.asset) }),
+      );
+      return kept;
+    },
+    broughtFile: (id) => brought.get(id),
+    bytesAt(path) {
+      const asset = state().addedAssets.find((a) => a.path === path);
+      return asset === undefined ? undefined : pictures.get(asset.id);
+    },
     open(opened) {
       // Nothing comes along: placing is locked while no tour is open
       // nor while its manifest is still loading (`creator-placement.ts`),
@@ -675,19 +719,23 @@ export function createCreatorDocument(
       if (extras.placement !== undefined) {
         setPlacement(given.id, extras.placement);
       }
-      const placed = change(
-        tourDocumentActions.placed({
-          object: given,
-          what,
-          newStationId: freshStationId(before),
-          ...(ownStation ? { newStation: true } : {}),
-        }),
-      );
+      const action = tourDocumentActions.placed({
+        object: given,
+        what,
+        newStationId: freshStationId(before),
+        ...(ownStation ? { newStation: true } : {}),
+      });
+      const placed = change(action);
       if (placed.held === true) {
         // Seated once it lands, from the document just before.
-        void heldLanding(placed, (landedBefore) =>
-          anchorStarted(landedBefore, [given.id]),
-        );
+        void heldLanding(placed, (landedBefore) => {
+          anchorStarted(landedBefore, [given.id]);
+          noteStep(
+            placed,
+            landedBefore,
+            tourDocumentReducer(landedBefore, action),
+          );
+        });
         // Dropped, it never lands: its bytes and AR placement go with it,
         // or they stay in memory for the rest of the tour, named by
         // nothing.
@@ -697,14 +745,16 @@ export function createCreatorDocument(
           placements.delete(given.id);
           sideVersion += 1;
         });
-        return { ...placed, object: given, ownStation };
+        return Object.assign(placed, { object: given, ownStation });
       }
       anchorStarted(before, [given.id]);
+      noteStep(placed, before, state());
       // The object as the station rule seated it.
       const object =
         documentObjects(state()).find((o) => o.object.id === given.id)
           ?.object ?? given;
-      return { ...placed, object, ownStation };
+      // The change itself, by which its step is known (`isLastStep`).
+      return Object.assign(placed, { object, ownStation });
     },
     newStationArmed: () => state().newStationArmed,
     armNewStation(armed) {
@@ -851,9 +901,16 @@ export function createCreatorDocument(
     },
     tourChanged: () => tourFieldChanges(state()) > 0,
     restore(work, what) {
-      for (const [id, blob] of work.pictures) setPicture(id, blob);
-      const { pictures: _pictures, ...restore } = work;
-      return change(tourDocumentActions.restored({ ...restore, what }));
+      const { pictures: back, files = [], ...restore } = work;
+      for (const [id, blob] of back) setPicture(id, blob);
+      for (const file of files) holdFile(file);
+      return change(
+        tourDocumentActions.restored({
+          ...restore,
+          ...(files.length === 0 ? {} : { assets: files.map((f) => f.asset) }),
+          what,
+        }),
+      );
     },
     undo() {
       const s = state();

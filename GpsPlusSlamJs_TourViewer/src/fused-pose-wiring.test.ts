@@ -297,7 +297,7 @@ describe("the creator measures and mints with the fused pose", () => {
     "finishButton",
     "finishStatus",
     "downloadButton",
-    "pinButton",
+    "addButton",
     "pinLabel",
     "pinSave",
     "pinCancel",

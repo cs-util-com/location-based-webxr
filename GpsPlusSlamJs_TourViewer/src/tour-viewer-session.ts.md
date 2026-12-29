@@ -283,6 +283,8 @@ unchanged across the split (the split's behaviour-neutrality proof).
 
 ## The creator's AR selection
 
+- The store also mounts `creatorAdd` (`creator-add-slice.ts`): whether the
+  list behind "Add" in AR is open. Not persisted either.
 - The store also mounts `creatorSelection`
   (`creator-selection-slice.ts`): what a tap in AR selected (an item's id
   or `station:<id>`) and whether the sheet about it is open. Not

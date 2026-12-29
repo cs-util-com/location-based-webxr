@@ -5632,11 +5632,12 @@ async function writeMovedTour(
   walkName: string,
 ): Promise<WalkMoveOutcome> {
   const name = into?.name ?? move.save.filename;
-  // A save landed between the two clicks: this move's tour would drop it.
+  // A save landed between the two clicks, or an item placed since uses a file
+  // this move's tour left out: writing it would drop that.
   if (!move.current()) {
     return {
       kind: "refused",
-      reason: `${name} was saved meanwhile, so the debug data was not taken out of it - move it again.`,
+      reason: `${name} changed meanwhile, so the debug data was not taken out of it - move it again.`,
     };
   }
   tourDraft?.built(move.save.written);
@@ -5654,7 +5655,10 @@ async function writeMovedTour(
       reason: `${walkName} was saved, but ${name} could not be written${refusal === undefined ? "" : ` (${refusal})`}, so the tour keeps its debug data.`,
     };
   }
-  move.commit(inPlace);
+  const { backedUp } = move.commit(inPlace);
+  void backedUp.then((kept) => {
+    if (!kept && editor === mine) toast(FILE_NOT_KEPT);
+  });
   // Moved out into a file of its own: nothing is left to offer to save.
   store.dispatch(editorViewActions.walkChanged({ openedWalk: false }));
   store.dispatch(tourDocumentActions.saveBuilt());

@@ -283,11 +283,10 @@ appliedDeletions, stationsAtStart, inPlaceAt? })`, `saveEnded({ generation, erro
     can write, or came back though deleted. The rule covers every write that
     lands: in place, a download and the phone's Finish
     (`tour-document-save-meanwhile.test.ts`).
-  - Known gap: an item placed while the write ran, showing a file that the tour
-    listed and nothing used until then. The write left that file out, so the
-    document names one its tour lacks: the next save throws until the item is
-    deleted, or a closed tab loses it (`draft-dropped-file.test.ts`, pinned as
-    expected failures; it says what a repair needs).
+  - The caller lands no `written` that lacks a file of the written tour which
+    the document uses by then (`leftOut` of `tour-document-save.ts`): the
+    document would name a file its tour lacks, and every later save would
+    throw. The reducer does not check it.
   - The draft hears of such a deletion by `followSave`
     (`tour-document-draft.ts`).
   - A station started while the write ran keeps its place among the written
@@ -711,7 +710,7 @@ hosted` for a Finish, `hosted` for the draft), `hostedLevelTexts(state)`
   holds it, or a free image asset (`freeImageAssets`). One pass over the
   objects per call. `fileUsesAll` counts a card only where this admits
   it, so "Used in" names the cards a save writes.
-- `freeImageAssets(state)` (module-private) - the image assets a cover,
+- `freeImageAssets(state)` - the image assets a cover,
   a station's card, a station kept bare by its card (`withoutEmptied`,
   and `withFrames` through `keptStationsOf`'s `images`, so such a
   station is also written) and a duplicated station's card may name: the written tour's that are

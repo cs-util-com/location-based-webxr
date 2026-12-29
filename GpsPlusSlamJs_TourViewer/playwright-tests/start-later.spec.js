@@ -5,6 +5,7 @@ import {
   finishAndDownload,
   installTourViewerArFakes,
   seedAlignment,
+  openTextForm,
 } from "./ar-fakes.js";
 
 /**
@@ -70,8 +71,8 @@ test("saves the starter tour, opens it here, and Done leads to making the code @
   // A new tour has no measured code: placing runs on the GPS fix alone.
   await page.getByTestId("enter-ar").click();
   await seedAlignment(page);
-  await expect(page.getByTestId("setup-pin")).toBeEnabled();
-  await page.getByTestId("setup-pin").click();
+  await expect(page.getByTestId("setup-add")).toBeEnabled();
+  await openTextForm(page);
   await page.getByTestId("pin-label").fill("Gate");
   await page.getByTestId("pin-save").click();
   // The Finish saves the tour zip by itself, after the starter (index 0).

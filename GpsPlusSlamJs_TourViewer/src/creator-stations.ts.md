@@ -75,7 +75,7 @@ sheet?, reportError? }) -> { tick, placedIn, nameOf, endVisit }` - `tick()` ever
   Leaving the radius closes it ("You left ..." until the creator enters a
   station again); the next element placed outside every station's radius
   starts a new one there, inside joins the nearest - which is what the
-  document's station rule does with the placement, so "Place a pin" with
+  document's station rule does with the placement, so a pin placed with
   no station open creates a station holding it. The ring is drawn
   at that station's own radius. A photo lands about where
   the creator stands, so with the reticle hidden the creator's spot is
