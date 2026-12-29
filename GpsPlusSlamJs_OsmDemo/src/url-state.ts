@@ -50,7 +50,7 @@
  * occlusion off (read in `main.ts`; the light dialog's box changes it,
  * never the link). `woodsauto=off` keeps
  * the woods governor from thinning the invented woods on a phone,
- * `treeform=trunk` draws every tree with a trunk, `trees=plain` draws the
+ * `treeform=crown` draws the mapped trees without trunks, `trees=plain` draws the
  * plain crowns in place of the default detail crown set near the eye
  * (`treedetail` its radius in metres),
  * `perf=1` shows the frame readout over the 3D pane (all read in `main.ts` through

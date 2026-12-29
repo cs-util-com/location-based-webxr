@@ -1018,7 +1018,7 @@ setting (near radius, stand-in density, share), the invented trees drawn,
 draws and triangles. Repeat with `&woodsauto=off` for the full forests,
 with `&forestdensity=`, `&forestnear=` and `&forestfar=` to try another
 density, near ring or far edge, with `&trees=plain` for the plain crowns (and `&treedetail=` for the
-default detail crowns' radius), and with `&treeform=trunk` for the trunk form. After each run, tap "Share perf
+default detail crowns' radius), and with `&treeform=crown` for the form without trunks. After each run, tap "Share perf
 log" (or "Download perf log" on desktop) to save the file: it holds the newest
 3000 frame intervals, 1000 bursts with their draw cost and 500 rung changes
 (it says how many older ones were dropped, and whether it is still whole
