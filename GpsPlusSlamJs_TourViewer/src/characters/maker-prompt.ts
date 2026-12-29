@@ -32,6 +32,9 @@ Free arms - each arm is moved by itself later, so nothing may be stuck to it:
 - No hand, sleeve or held item touches or covers the body, the belt, a bag, a pouch, a sheath, a cloak or a leg, not even slightly. Bags and cloaks stay close to the body. Where one is in the way, lift the arm higher instead.
 - A held item stands free beside the body, on the outer side of the hand. A long one, such as a staff or a spear, touches neither the clothes nor a foot.
 - Hands are not folded, not on the hips and not in pockets, and no item is held with both hands.
+- In drawings 1 to 5 empty background shows between the legs, from the feet up to the thighs. A robe or coat ends above the ankles and does not lie on the ground.
+- A shield is held out to the side and covers neither the body nor the head.
+- Long hair, a beard, horns and shoulder armour touch no arm and no held item.
 
 Background and edges:
 - Isolated on a transparent background, a PNG with an alpha channel. Everything outside the character is fully transparent.
