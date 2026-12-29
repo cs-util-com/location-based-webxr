@@ -49,20 +49,20 @@ export const AT_REST: Moment = Object.freeze({
   ...{ hop: 0, stretch: 0, rise: 0 },
 });
 
-/** As `figure-warp.ts` has them; a test holds them to it. */
+/** The body as `figure-warp.ts` has it; a test holds it to that. The head is
+ *  far stiffer than there. On this mesh it has no neck of its own to bend, so
+ *  what slides within it pulls at a hat, a brim and a beard. It goes aside and
+ *  down as one piece instead. */
 const LOOK = {
   squash: { body: 0.24, head: 0.08 },
   skew: 0.035,
-  reach: 0.015,
-  slide: { body: 0.2, head: 0.34 },
+  slide: { body: 0.2, head: 0.12 },
+  /** How far a head goes to where it looks, part of the height. */
+  reach: 0.02,
 } as const;
-/** Softer than in `figure-warp.ts`: a head that ends at its own chin is
- *  short, and there a stronger nod pushes the mouth into the neck. */
-const NOD = {
-  down: { squash: 0.3, slide: 0.2 },
-  up: { squash: 0.2, slide: 0.2 },
-  mostSlide: 0.1,
-} as const;
+/** Of the head's height: so much lower it is with a nod of one radian, and so
+ *  much less tall. */
+const NOD = { down: 0.25, squash: 0.12 } as const;
 /** Further round than this it shows its back. */
 const AWAY = Math.cos(MathUtils.degToRad(100));
 
@@ -99,19 +99,16 @@ export function bendFigure(
   m: Moment,
   out: Float32Array,
 ): number {
-  const { count, x, y, bones, shares, head, room, inside, down } = skin;
+  const { count, x, y, bones, shares, head, room, down } = skin;
   const { neck, hips, headH, joints } = skin;
   const { nod } = m;
   // Seen from behind the picture is the other way round.
   const mirror = isAwayAt(m) ? -1 : 1;
   const [headSide, headFace] = [Math.sin(m.headTurn), Math.cos(m.headTurn)];
   const bodySide = Math.sin(m.turn);
-  const { squash, slide } = nod > 0 ? NOD.up : NOD.down;
-  const slides =
-    MathUtils.clamp(-slide * nod * headFace, -NOD.mostSlide, NOD.mostSlide) *
-    headH;
-  const headTall =
-    (1 - squash * Math.abs(nod * headFace)) * (1 + m.stretch) - 1;
+  const nods = nod * headFace;
+  const drop = NOD.down * nods * headH;
+  const headTall = (1 - NOD.squash * Math.abs(nods)) * (1 + m.stretch) - 1;
 
   bonesNow.set([1, 0, 0, 1, 0, 0]);
   setBone(BONE.chest, BONE.hips, hips, mirror * m.lean);
@@ -136,8 +133,7 @@ export function bendFigure(
         side *
         room[i]!;
     let py = y[i]! + legR[i]! * m.lift.legR + legL[i]! * m.lift.legL;
-    const over = py - neck[1];
-    if (over > 0) py += h * (headTall * over - slides * inside[i]!);
+    py += h * (drop + headTall * Math.max(0, py - neck[1]));
     let bx = 0;
     let by = 0;
     for (let k = i * MOST_BONES; k < (i + 1) * MOST_BONES; k++) {

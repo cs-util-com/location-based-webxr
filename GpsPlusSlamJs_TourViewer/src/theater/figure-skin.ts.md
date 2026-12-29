@@ -18,6 +18,9 @@ One connected mesh over a figure's picture, and how much of each bone's movement
 - What follows from the picture alone is measured once for each `ground`.
 - Seams of 0.02, 0.035, 0.05, 0.06, 0.07, 0.1 and 0.12 of the height were tried on the king, a robot, arms far from the body and a spear across it. Up to 0.035 an arm goes only half as far before it folds, so everything looks stiff; from 0.1 on a spear across the body turns wavy and the king's sleeves swell. 0.06 is the middle of what looks right.
 
+- The head is one piece down to where it ends: its share is stretched so that all of its seam lies below, in the neck and the top of the chest, with the beard. That seam is 0.12 long. With 0.06 and 0.09 a head that turned folded the neck beside it. The share from which on all is head was tried from 0.2 to 1: from 0.5 on the soft part reaches up into the face again.
+- What slides in a head is measured by the widest of it, for all of its rows alike: a brim that slides by its own width twists the hat on it.
+
 ## Example
 
 ```ts
@@ -26,4 +29,4 @@ const skin = createSkin(groundOf(pixels), skeleton);
 
 ## Tests
 
-`figure-skin.test.ts`; bent in `figure-player.property.test.ts`.
+`figure-skin.test.ts`; how stiff a head stays in `figure-stiff.test.ts`; bent in `figure-player.property.test.ts`.

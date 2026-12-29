@@ -51,7 +51,6 @@ export interface FigureSkin {
   /** What a turned head or body slides within its outline, by point. */
   readonly head: Float32Array;
   readonly room: Float32Array;
-  readonly inside: Float32Array;
   /** How far down its leg a point is, times its share of that leg. */
   readonly down: Readonly<Record<"legR" | "legL", Float32Array>>;
   /** From where it hangs over its bend to its end. */
@@ -68,7 +67,9 @@ export interface FigureSkin {
 /** Half as thick as a bone is at least and at most, part of the height. */
 const THICK = { arm: [0.012, 0.045], leg: [0.02, 0.06] } as const;
 const TRUNK = { ofHalf: 0.55, least: 0.03, spine: 0.02, shoulder: 0.03 };
-const HEAD = { ofDepth: 0.8, ofTall: 0.45 };
+/** `all`: from this share on a point is all head, so its seam begins under the
+ *  chin. It is longer than the others: a stiff head pulls harder at it. */
+const HEAD = { ofDepth: 0.8, ofTall: 0.45, seam: 0.12, all: 0.35 };
 /** Of the way from the hips to the neck, so much bends when it leans. */
 const SPINE = { from: 0.05, to: 0.7 };
 /** Rows this far away belong to one outline: the points of a crown are one
@@ -168,6 +169,7 @@ function regionsOf(ground: Ground, { points }: Skeleton): Uint8Array {
 function outlineOf(
   { w, h, solid }: Ground,
   isIn: (cell: number) => boolean,
+  reach: number,
 ): Spot[] {
   const rows = Array.from({ length: h }, () => ({ from: w, to: 0 }));
   for (let i = 0; i < w * h; i++) {
@@ -176,7 +178,6 @@ function outlineOf(
     row.from = Math.min(row.from, i % w);
     row.to = Math.max(row.to, (i % w) + 1);
   }
-  const reach = Math.round(ROW_REACH * h);
   return rows.map((_, y) => {
     const near = rows.slice(Math.max(0, y - reach), y + reach + 1);
     const from = Math.min(...near.map((row) => row.from));
@@ -390,8 +391,11 @@ export function createSkin(
   const bodyRows = outlineOf(
     ground,
     (i) => isIn(i, "trunk") || isIn(i, "legR") || isIn(i, "legL"),
+    Math.round(ROW_REACH * h),
   );
-  const headRows = outlineOf(ground, (i) => isIn(i, "head"));
+  // All of a head is one shape: a brim that slid by its own width would pull at
+  // the hat over it.
+  const headRows = outlineOf(ground, (i) => isIn(i, "head"), h);
   const rowOf = (list: readonly Spot[], cy: number): Spot =>
     list[clamp(Math.floor(cy), 0, h - 1)]!;
   const roomIn = (list: readonly Spot[], cx: number, cy: number): number => {
@@ -420,13 +424,24 @@ export function createSkin(
       (px - middle[0]) * (a[0] + b[0]) + (py - middle[1]) * (a[1] + b[1]);
     whole[BONE[own] + (past > 0 ? 1 : 0)]![i] = 1;
   });
-  for (const field of whole) smoothOver(field, links, (seam * h) / SQUARE);
+  whole.forEach((field, bone) => {
+    const own = bone === BONE.head ? HEAD.seam : seam;
+    smoothOver(field, links, (own * h) / SQUARE);
+  });
+  // The head is one piece down to its edge: all of its seam lies below that.
+  const heads = whole[BONE.head]!;
+  for (let i = 0; i < count; i++) {
+    const own = Math.min(1, heads[i]! / HEAD.all);
+    heads[i] = 0;
+    const others = whole.reduce((sum, field) => sum + field[i]!, 0) || 1;
+    for (const field of whole) field[i]! *= (1 - own) / others;
+    heads[i] = own;
+  }
 
   const bones = new Uint8Array(count * MOST_BONES);
   const shares = new Float32Array(count * MOST_BONES);
   const head = new Float32Array(count);
   const room = new Float32Array(count);
-  const inside = new Float32Array(count);
   const down = {
     legR: new Float32Array(count),
     legL: new Float32Array(count),
@@ -446,9 +461,6 @@ export function createSkin(
       shares[i * MOST_BONES + k] = share / sum;
     });
     head[i] = whole[BONE.head]![i]!;
-    const tall = ((y[i]! - neck[1]) / headH) * 2 - 1;
-    const face = insideOf(rowOf(headRows, cy), cx);
-    inside[i] = face * Math.max(0, 1 - tall * tall);
     // An arm slides as a whole, with its shoulder: a torch stays straight.
     const body = armRoom.reduce(
       (own, arm) =>
@@ -468,7 +480,7 @@ export function createSkin(
   });
 
   return {
-    ...{ count, x, y, bones, shares, head, room, inside, down },
+    ...{ count, x, y, bones, shares, head, room, down },
     index: Uint32Array.from(index),
     ...{ joints, neck, hips, headH, below },
     soles: solesOf(ground, bottom, x, y, index, placed),
