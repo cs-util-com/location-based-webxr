@@ -77,19 +77,53 @@ const CELLS = gridDisk(latLngToCell(41, -8, 7), 1);
 const level = (grid: HeightfieldData, ...features: OsmFeature[]) =>
   createLevelWater()(grid, FRAME, levelledByAmong(features), CELLS);
 
+/** A bridge along `x` that goes on far over both banks of the river. */
+const deckOver = (x: number): OsmFeature => ({
+  type: "way",
+  id: nextId++,
+  tags: { highway: "tertiary", bridge: "yes" },
+  geometry: [-300, 300].map((y) => FRAME.toLatLng({ x, y })),
+});
+
 /** A hill of 30 m along x = 0, as a bridge leaves it in the heights. */
 const hump = (x: number) => Math.max(0, 30 - Math.abs(x));
 
 describe("createLevelWater", () => {
-  it("takes the hump of a bridge out of the river, and leaves the land", () => {
+  it("takes the hump of a bridge out of the river, and leaves the land behind the bank", () => {
     const raw = gridOf((x) => hump(x));
     const grid = level(raw, RIVER);
     expect(postAt(grid, 0, 0)).toBe(0);
     expect(postAt(grid, 0, 48)).toBe(0);
-    expect(postAt(grid, 0, 60)).toBe(30);
+    expect(postAt(grid, 0, 72)).toBe(30);
     // THE RAW GRID IS KEPT: the next map cell levels it again.
     expect(postAt(raw, 0, 0)).toBe(30);
     expect(grid.datum).toBe(raw.datum);
+  });
+
+  it("takes the foot of a bridge off the bank, and leaves a quay and a cliff", () => {
+    // It runs along x = 0, far over both banks.
+    const bridge = deckOver(0);
+    // Behind the bank the bridge goes on over land, as wide as the grid sees.
+    const abutment = (x: number, y: number) =>
+      y > 50 ? (Math.abs(x) < 13 ? 40 : 6) : 0;
+    const cut = level(gridOf(abutment), RIVER, bridge);
+    expect(postAt(cut, 0, 60)).toBe(40);
+    const narrow = (x: number, y: number) =>
+      y > 50 ? (Math.abs(x) < 7 ? 40 : 6) : 0;
+    const grid = level(gridOf(narrow), RIVER, bridge);
+    expect(postAt(grid, 0, 60)).toBe(6);
+    // ONLY BESIDE THE WATER: farther in it may be a house or a rock.
+    expect(postAt(grid, 0, 72)).toBe(40);
+    // A quay that ends, and a low mound, are real as often as not.
+    const mound = (x: number, y: number) =>
+      y > 50 ? (Math.abs(x) < 7 ? 13 : 6) : 0;
+    expect(postAt(level(gridOf(mound), RIVER, bridge), 0, 60)).toBe(13);
+    const cliff = (_: number, y: number) => (y > 50 ? 60 : 0);
+    expect(postAt(level(gridOf(cliff), RIVER, bridge), 0, 60)).toBe(60);
+    // A ROCK where no bridge is near is a rock.
+    expect(postAt(level(gridOf(narrow), RIVER), 0, 60)).toBe(40);
+    expect(postAt(level(gridOf(narrow), RIVER, deckOver(45)), 0, 60)).toBe(40);
+    expect(postAt(level(gridOf(narrow), RIVER, deckOver(25)), 0, 60)).toBe(6);
   });
 
   it("levels a river across, whose banks the heights smear into it", () => {
@@ -191,6 +225,58 @@ describe("createLevelWater", () => {
     expect(levels(raw, FRAME, all, CELLS).heights).toEqual(grid.heights);
   });
 
+  it("does not take the bridge above for the ground at a bridge's end", () => {
+    // TWO DECKS, ONE OVER THE OTHER: the heights hold the upper one, 40 m up, also
+    // where the lower one meets the bank. Kept there, it stood as a cone in the
+    // river, and street and water climbed it.
+    const over = (layer: string, x: number, reach: number): OsmFeature => ({
+      type: "way",
+      id: nextId++,
+      tags: { highway: "tertiary", bridge: "yes", layer },
+      geometry: [-reach, reach].map((y) => FRAME.toLatLng({ x, y })),
+    });
+    // A deck two posts wide, over banks of 6 m.
+    const decks: Heights = (x, y) =>
+      Math.abs(x) < 13 ? 40 : Math.abs(y) > 50 ? 6 : 0;
+    const raw = gridOf(decks);
+    const grid = level(raw, RIVER, over("1", 1, 49), over("2", 3, 300));
+    for (const y of [-60, -48, 0, 48, 60]) {
+      for (const x of [0, 12]) expect(postAt(grid, x, y)).toBeLessThan(7);
+    }
+    // WITHOUT A HIGHER BRIDGE there it is what the bridge stands on: a cliff.
+    for (const other of [[], [over("1", 3, 300)], [over("2", 60, 300)]]) {
+      const alone = level(raw, RIVER, over("1", 1, 49), ...other);
+      expect(postAt(alone, 0, 48)).toBe(40);
+    }
+    // A real cliff stays under a higher bridge too: it is no narrow peak.
+    const cliff = gridOf((_, y) => (Math.abs(y) > 40 ? 40 : 0));
+    const high = level(cliff, RIVER, over("1", 1, 49), over("2", 3, 300));
+    expect(postAt(high, 0, 48)).toBe(40);
+    expect(postAt(high, 0, 60)).toBe(40);
+  });
+
+  it("takes feet off the bank only where the posts are close", () => {
+    // IN THE COARSE RING a peak one post wide is 48 m wide: a hill.
+    const foot = (spacing: number) => {
+      const heights = gridOf(() => 0).heights.map((_, i) => {
+        const [col, row] = [i % 81, Math.floor(i / 81)];
+        if (row < 45) return 0;
+        return col === 40 ? 40 : 6;
+      });
+      const extentM = 40 * spacing;
+      const grid = { ...gridOf(() => 0), heights, extentM };
+      const water = box({ natural: "water" }, [
+        -99 * spacing,
+        -99 * spacing,
+        99 * spacing,
+        4.5 * spacing,
+      ]);
+      return level(grid, water, deckOver(0)).heights[45 * 81 + 40];
+    };
+    expect(foot(12)).toBe(6);
+    expect(foot(48)).toBe(40);
+  });
+
   it("levels a narrow canal through the ends of its bridges", () => {
     // TWO POSTS WIDE, it is closed from bank to bank by the posts that keep
     // their ground there: the water behind a bridge stayed metres too high.
@@ -252,7 +338,7 @@ describe("createLevelWater", () => {
     const raw = gridOf((x) => hump(x - 450), { x: 240, y: 0 });
     const grid = level(raw, lake);
     expect(postAt(grid, 456, 0)).toBe(0);
-    expect(postAt(grid, 456, 60)).toBe(postAt(raw, 456, 60));
+    expect(postAt(grid, 456, 72)).toBe(postAt(raw, 456, 72));
     expect(postAt(grid, 216, 0)).toBe(postAt(raw, 216, 0));
   });
 
@@ -327,7 +413,7 @@ describe("createLevelWater", () => {
     expect(postAt(levels(moved, FRAME, second!, CELLS), 0, 72)).toBe(30);
   });
 
-  it("never raises a post and never touches the land (property)", () => {
+  it("never raises a post, and of the land lowers only high narrow banks (property)", () => {
     fc.assert(
       fc.property(
         fc.array(fc.integer({ min: 0, max: 40 }), {
@@ -341,7 +427,11 @@ describe("createLevelWater", () => {
             const y = Math.floor(i / raw.side) * SPACING - 480;
             const after = grid.heights[i]!;
             const isWater = Math.abs(y) < 50;
-            expect(isWater ? after <= height : after === height).toBe(true);
+            const isBank = Math.abs(y) === 60;
+            const isFoot = isBank && height - after >= 8;
+            expect(isWater ? after <= height : after === height || isFoot).toBe(
+              true,
+            );
           });
           // Levelled again it stays: a further cell does not lower it more.
           expect(level(grid, RIVER)).toBe(grid);

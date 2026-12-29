@@ -74,10 +74,12 @@ import {
   hazeRimAtBoot,
   liveWeatherAtBoot,
   ringAtBoot,
+  waterLookAtBoot,
   groundModeAtBoot,
   groundPaintKnobs,
   pixelRatioCap,
 } from "./url-state.js";
+import { cityDetailAtBoot, NO_CITY_DETAIL } from "./city-detail.js";
 import { createLightDialog } from "./light-dialog.js";
 import { followLiveWeather, selectWeatherLook } from "./live-weather.js";
 import { OPEN_METEO_CREDIT } from "./open-meteo.js";
@@ -296,6 +298,7 @@ import {
 import { createErrorNotices } from "./error-notices.js";
 import type { SunAngles } from "./sun-position.js";
 import type {
+  CityPlacement,
   CityUpdate,
   MeshBuildChoices,
   UpdateResult,
@@ -308,6 +311,7 @@ import {
   EMPTY_CITY,
   fallbackBuildingsOf,
   inFrame,
+  partShift,
   placedCity,
   sameDrawing,
   wholeCityPart,
@@ -508,12 +512,17 @@ async function main(): Promise<void> {
     window.location.search,
     false,
   ).forestDensityPerHa;
+  const cityDetail = cityDetailAtBoot(window.location.search, {
+    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
+  });
   if (worldShown) fetchGlobeAhead();
   const start = parseStartPosition(window.location.search);
   const loaded = await worker.call("init", {
     startAt: start,
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
+    parkTrees: cityDetail.parkTrees,
+    cemeteryTrees: cityDetail.graves,
     ...(ringOn ? { ring: true } : {}),
     ...(skipNeighbours ? { skipNeighbours } : {}),
     ...(worldShown ? { besideGlobe: true } : {}),
@@ -686,10 +695,16 @@ async function main(): Promise<void> {
   // also lowers the default pixel ratio cap.
   const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
   const woodsKnobs = readWoodsKnobs(window.location.search, coarsePointer);
+  const waterLook = waterLookAtBoot(window.location.search, {
+    coarsePointer,
+    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
+      .matches,
+  });
   const buildingView = new BuildingView({
     container: el("scene"),
     initialSun: sunAnglesAt(sunBootInstant, bootPlace),
     woodsAuto: woodsKnobs.auto,
+    waterLook,
     perfReadout: woodsKnobs.perf,
     forestNearM: woodsKnobs.forestNearM,
     forestDensityPerHa: woodsKnobs.forestDensityPerHa,
@@ -1697,6 +1712,10 @@ async function main(): Promise<void> {
     // AR draws the same buildings, so its roofs follow the choice too.
     inventedRoofs: () => selectInventedRoofs(store.getState()),
     markings: () => selectMarkings(store.getState()),
+    // THE EXACT WATER lies on the ground plane, which AR does not draw.
+    water: () => waterLook !== "paint" && arSession === undefined,
+    // SO DO THE DETAILS of the ground and of what stands near the camera.
+    detail: () => (arSession === undefined ? cityDetail : NO_CITY_DETAIL),
     // THE LINK'S SOFTENING of mapped colours (?tagsoft=), read once at boot.
     tagSoftening: () => tagSoftening,
     // THE WORKER'S MEMORY travels only for the perf log (`perf=1`).
@@ -1851,6 +1870,8 @@ async function main(): Promise<void> {
           groundTint: cityChoices.groundTint(),
           inventedRoofs: cityChoices.inventedRoofs(),
           markings: cityChoices.markings(),
+          water: cityChoices.water(),
+          detail: cityChoices.detail(),
           ...(tagSoftening === undefined ? {} : { tagSoftening }),
           reportMemory: cityChoices.reportMemory(),
         },
@@ -3612,6 +3633,12 @@ async function main(): Promise<void> {
     });
   }
 
+  /** What coordinates and heights mean in the scene of now. */
+  const cityPlacementNow = (): CityPlacement => ({
+    frameOrigin: anchors.origin,
+    ...(terrain === undefined ? {} : { referenceHeightM: terrain.datum }),
+  });
+
   /** The city's parts and paint, placed for the frame and ground of now. */
   function drawCity(snapshot: DemoSnapshot): void {
     const layers = selectLayers(store.getState());
@@ -3632,10 +3659,7 @@ async function main(): Promise<void> {
       // stays consistent with itself.
       const scale = scaleFor(snapshot);
       mesh = buildingView.render(
-        placedCity(city, {
-          frameOrigin: anchors.origin,
-          ...(terrain === undefined ? {} : { referenceHeightM: terrain.datum }),
-        }),
+        placedCity(city, cityPlacementNow()),
         city.ground?.tint,
         meshLayerSelection(layers),
         {
@@ -3650,6 +3674,20 @@ async function main(): Promise<void> {
       buildingView.clearScene();
       mesh = undefined;
     }
+
+    const { openWater, near: details } = city;
+    buildingView.renderWater(
+      openWater?.built,
+      openWater === undefined
+        ? undefined
+        : partShift(openWater, cityPlacementNow()),
+    );
+    buildingView.renderNear(
+      details?.built,
+      details === undefined
+        ? undefined
+        : partShift(details, cityPlacementNow()),
+    );
 
     // The below-surface outlines, in ENU, packed by the worker alongside every
     // other piece of scene geometry. Gated on the SAME switch the map reads, or

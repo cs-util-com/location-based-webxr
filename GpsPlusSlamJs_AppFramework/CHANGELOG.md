@@ -13,6 +13,13 @@
 
 ### Added
 
+- **`visualization/atmosphere/water-surface-material`** (deep import):
+  `WaterSurface` can be drawn near the camera only and with waves by size: `near`
+  fades the surface out over a range of distances, `sized` reads from the
+  geometry how large the waves are, so that one mesh can hold a harbour and a
+  pond.
+- **`visualization/fountain-spray`** (deep import): the jets of all fountains in
+  one draw.
 - **`visualization/atmosphere/cloud-soft-light`** (deep import): the light of the
   marched clouds, scattered many times and shaded by the clouds toward the sun,
   as TypeScript and as a GLSL chunk, for a page that marches its own clouds.

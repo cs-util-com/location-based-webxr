@@ -150,7 +150,7 @@ describe("BuildingView routes AR content through the content root", () => {
     // `cancelFrame`; the guards around this one pin the calls, this one pins
     // that the helper really cancels and forgets the id.
     expect(SOURCE).toMatch(
-      /private cancelFrame\(\): void \{\s*if \(this\.frame !== undefined\) cancelAnimationFrame\(this\.frame\);\s*this\.frame = undefined;\s*clearTimeout\(this\.cloudTimer\);\s*\}/,
+      /private cancelFrame\(\): void \{\s*if \(this\.frame !== undefined\) cancelAnimationFrame\(this\.frame\);\s*this\.frame = undefined;\s*clearTimeout\(this\.restTimer\);\s*\}/,
     );
   });
 });
@@ -170,10 +170,54 @@ describe("the clouds' shadows (`?cloudshadow`)", () => {
 
   it("drift before the frame is prepared, and ask for the next frame only while cast", () => {
     expect(SOURCE).toMatch(
-      /this\.atmosphere\.driftClouds\(atMs\);\s*this\.prepareFrame\(\);/,
+      /this\.atmosphere\.driftClouds\(atMs\);\s*this\.prepareWater\(atMs\);\s*this\.prepareFrame\(\);/,
     );
     expect(SOURCE).toMatch(
-      /\} else if \(this\.atmosphere\.castsCloudShadows\) \{\s*this\.keepCloudsMoving\(\);/,
+      /\} else if \(this\.atmosphere\.castsCloudShadows\) \{\s*this\.keepMoving\(CLOUD_FRAME_MS\);/,
+    );
+  });
+});
+
+describe("the exact water near the camera", () => {
+  // WHY: `open-water.ts` is tested without a GPU; these lines sit in a class
+  // that needs one. Without the question the water stands still at rest, and a
+  // frame asked for without it is the endless loop this view must not have.
+  it("asks for the next frame of a resting view only while water moves in it", () => {
+    expect(SOURCE).toMatch(
+      /\} else if \(this\.waterMoves\(\)\) \{\s*this\.keepMoving\(WATER_FRAME_MS\);/,
+    );
+    expect(SOURCE).toMatch(
+      /private waterMoves\(\): boolean \{\s*if \(this\.world\?\.showsCity\(\) === false\) return false;\s*return this\.openWater\?\.wantsFrame\(this\.camera\) === true;/,
+    );
+  });
+
+  // WHY: far out the 2 cm between ground and water are less than the depth
+  // buffer can tell. Without this line the paint flickers through the water.
+  it("has the ground drawn a little behind it", () => {
+    expect(SOURCE).toMatch(
+      /new THREE\.MeshStandardMaterial\(\{\s*\.\.\.GROUND_OFFSET,/,
+    );
+  });
+
+  // WHY: the surface lies on the painted ground; over the bare ground, the
+  // height ramp or a camera picture in AR it would float in the air.
+  it("lies on the painted ground or is not drawn", () => {
+    expect(SOURCE).toMatch(
+      /this\.landUse\.showing\(\) &&\s*this\.ground\.visible &&\s*this\.arShellMaterial === undefined;/,
+    );
+  });
+});
+
+describe("the details near the camera", () => {
+  // WHY: `near-view.ts` is tested without a GPU; these lines sit in a class
+  // that needs one. Without the first lane lines are darker than the road at
+  // noon, without the second nothing is ever chosen to be drawn, and in AR it would hang in the picture of the real street.
+  it("follow the camera over the drawn ground, and are freed", () => {
+    expect(SOURCE).toMatch(
+      /this\.near\.setGain\(this\.cityLook\.neutralSurfaceFactor\);\s*this\.near\.follow\(\s*this\.camera,\s*this\.ground\.visible && this\.arShellMaterial === undefined,\s*\);/,
+    );
+    expect(SOURCE).toMatch(
+      /dispose\(\): void \{[\s\S]*?this\.near\.dispose\(\)/,
     );
   });
 });

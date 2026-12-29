@@ -14,6 +14,8 @@ import type {
   CityPlacement,
   CityUpdate,
   DrawnCityKeys,
+  NearThings,
+  OpenWater,
   PaintedGround,
   RegionSlabs,
 } from "./worker/protocol.js";
@@ -35,6 +37,10 @@ export interface HeldCity {
   readonly ground?: PaintedGround;
   /** The squares over the cells' edges: one more part, of no cell. */
   readonly squares?: CityPart;
+  /** The exact water and the fountains' jets. */
+  readonly openWater?: OpenWater;
+  /** What is seen near the camera only. */
+  readonly near?: NearThings;
   readonly trouble: CityTrouble;
 }
 
@@ -46,6 +52,10 @@ interface CityTrouble {
   readonly paint: boolean;
   /** The squares over the cells' edges could not be built. */
   readonly squares: boolean;
+  /** The exact water could not be built. */
+  readonly water: boolean;
+  /** The details near the camera could not be built. */
+  readonly near: boolean;
   /** The last question for a cell got no answer. */
   readonly unanswered: boolean;
 }
@@ -54,6 +64,8 @@ const NO_TROUBLE: CityTrouble = {
   cells: [],
   paint: false,
   squares: false,
+  water: false,
+  near: false,
   unanswered: false,
 };
 
@@ -116,6 +128,8 @@ export function applyCityUpdate(held: HeldCity, update: CityUpdate): HeldCity {
     owed: update.owed,
     ...(update.ground === undefined ? {} : { ground: update.ground }),
     ...(update.squares === undefined ? {} : { squares: update.squares }),
+    ...(update.openWater === undefined ? {} : { openWater: update.openWater }),
+    ...(update.near === undefined ? {} : { near: update.near }),
     trouble: troubleAfter(held.trouble, update),
   };
 }
@@ -134,6 +148,12 @@ function troubleAfter(before: CityTrouble, update: CityUpdate): CityTrouble {
     squares:
       update.squaresFailed !== undefined ||
       (before.squares && update.squares === undefined),
+    water:
+      update.waterFailed !== undefined ||
+      (before.water && update.openWater === undefined),
+    near:
+      update.nearFailed !== undefined ||
+      (before.near && update.near === undefined),
     unanswered: false,
   };
 }
@@ -156,6 +176,8 @@ export function cityTroubleNote({ trouble }: HeldCity): string {
       : `⚠ map cells not built: ${trouble.cells.join(", ")}`,
     trouble.paint ? "⚠ ground paint missing" : "",
     trouble.squares ? "⚠ some squares may be missing" : "",
+    trouble.water ? "⚠ the water is only painted" : "",
+    trouble.near ? "⚠ details near the camera are missing" : "",
     trouble.unanswered ? "⚠ the city may be incomplete" : "",
   ]
     .filter((note) => note !== "")
@@ -180,7 +202,9 @@ export function sameDrawing(a: HeldCity, b: HeldCity): boolean {
     equal(a.parts, b.parts) &&
     equal(a.cells, b.cells) &&
     a.ground === b.ground &&
-    a.squares === b.squares
+    a.squares === b.squares &&
+    a.openWater === b.openWater &&
+    a.near === b.near
   );
 }
 
@@ -192,6 +216,8 @@ export function drawnKeys(held: HeldCity): DrawnCityKeys {
     ),
     ...(held.ground === undefined ? {} : { ground: held.ground.key }),
     ...(held.squares === undefined ? {} : { squares: held.squares.buildKey }),
+    ...(held.openWater === undefined ? {} : { openWater: held.openWater.key }),
+    ...(held.near === undefined ? {} : { near: held.near.key }),
   };
 }
 

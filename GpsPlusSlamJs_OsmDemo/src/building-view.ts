@@ -42,10 +42,14 @@ import { disposeObject3D } from "gps-plus-slam-app-framework/visualization/three
 
 import type { CellMesh } from "./cell-mesh.js";
 import { type GroundAppearance, type GroundStrategy } from "./ground-mode.js";
+import type { PartShift } from "./held-city.js";
+import { NearView } from "./near-view.js";
+import { OpenWaterView, WATER_NEAR } from "./open-water.js";
 import {
   DEFAULT_PIXEL_RATIO_CAP,
   type GroundPaintKnobs,
   type PixelRatioCap,
+  type WaterLook,
 } from "./url-state.js";
 import {
   DEFAULT_FOREST_TILE_OPTIONS,
@@ -141,7 +145,7 @@ import {
   undergroundMaterial,
 } from "./underground-lines.js";
 import type { DrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
-import { RENDER_ORDER } from "./layer-order.js";
+import { GROUND_OFFSET, RENDER_ORDER } from "./layer-order.js";
 import {
   followerAt,
   followerSettled,
@@ -170,6 +174,8 @@ import {
 } from "./atmosphere-rig.js";
 import type { PlacedCity } from "./held-city.js";
 import type { WeatherLook } from "./weather-look.js";
+import type { CityDetails } from "osm-h3";
+import type { CityWater } from "./worker/city-water.js";
 
 // Re-exported so the many call sites that import these from the view keep working.
 // The table owns them because it owns what they describe: `BuildingStats` is
@@ -372,6 +378,8 @@ export interface BuildingViewOptions {
    * (`AtmosphereRigOptions.hazeAlongView`). Absent: as before.
    */
   readonly hazeAlongView?: boolean | undefined;
+  /** How water is drawn (`waterLookAtBoot`); absent means as paint. */
+  readonly waterLook?: WaterLook;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
   readonly perfReadout?: boolean;
   /**
@@ -398,6 +406,9 @@ export interface BuildingViewOptions {
 
 /** Between two frames of a resting view with drifting cloud shadows, ms. */
 const CLOUD_FRAME_MS = 100;
+
+/** Between two frames of a resting view with moving water in it, ms. */
+const WATER_FRAME_MS = 33;
 
 /** The AR user in the city's frame, reused by every frame. */
 const arUser = new THREE.Vector3();
@@ -487,8 +498,8 @@ export class BuildingView {
   private readonly sun: THREE.DirectionalLight;
   /** The pending rAF handle, so `dispose()` can cancel it. */
   private frame: number | undefined;
-  /** The wait for the next frame of drifting cloud shadows. */
-  private cloudTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The wait for the next frame of drifting cloud shadows or water. */
+  private restTimer: ReturnType<typeof setTimeout> | undefined;
   /** Whether the desktop view is hidden and not drawing — see {@link suspend}. */
   private suspended = false;
   /**
@@ -605,11 +616,11 @@ export class BuildingView {
     root: this.group,
     setGroundColours: (ground, slope, water) => {
       this.setGroundColours(ground, slope);
-      this.waterColour = water;
+      this.setWaterColour(water);
     },
     expectGround: (ground, water) => {
       this.landUse.expectGround(ground);
-      this.waterColour = water;
+      this.setWaterColour(water);
       this.requestFrame();
     },
     setLandUseLookWeights: (weights) => this.landUse.setLookWeights(weights),
@@ -620,6 +631,10 @@ export class BuildingView {
   private readonly viewFog = new THREE.Fog(0x000000, FOG_NEAR_M, FAR_PLANE_M);
   /** The scheme's water, as the globe's land draws it. */
   private waterColour = 0x000000;
+  /** The exact water near the camera; absent with painted water alone. */
+  private readonly openWater: OpenWaterView | undefined;
+  /** Lines, steps, jetties and gravestones close to the camera. */
+  private readonly near: NearView;
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
@@ -878,6 +893,13 @@ export class BuildingView {
     // grid happened to be rebuilt — so they were absent on a fresh view and the
     // e2e caught it by measuring nothing when they were cleared.
     this.content.add(this.questBeacons.root);
+    this.near = new NearView(this.content.root);
+    const waterLook = options.waterLook ?? "paint";
+    this.container.dataset["water"] = waterLook;
+    if (waterLook !== "paint") {
+      this.openWater = new OpenWaterView(this.content.root, waterLook);
+      this.openWater.setPaint(this.waterColour);
+    }
     // THE AMBIENT LIGHT IS GONE (M3). It was lowered from 0.55 to 0.25 because
     // flat light washes out the only cue that distinguishes one ground facet
     // from the next, and "the environment map now supplies the soft fill it
@@ -961,6 +983,7 @@ export class BuildingView {
       // relationship is measured from the rendered frame instead of asserted
       // between two arrays.
       new THREE.MeshStandardMaterial({
+        ...GROUND_OFFSET,
         // Paired with `PLATE_COLOUR` (DEC-R6b-7): moving this one alone is what
         // inverted the two in round 6, so the relationship is now asserted in
         // `surface-colours.test.ts` rather than left to whoever edits next.
@@ -2153,7 +2176,7 @@ export class BuildingView {
   private cancelFrame(): void {
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
-    clearTimeout(this.cloudTimer);
+    clearTimeout(this.restTimer);
   }
 
   /**
@@ -2207,7 +2230,13 @@ export class BuildingView {
     // BEFORE THE RENDER, so this frame shows where the agent now is rather
     // than where it was one frame ago.
     const walking = this.advanceWalk();
+    this.near.setGain(this.cityLook.neutralSurfaceFactor);
+    this.near.follow(
+      this.camera,
+      this.ground.visible && this.arShellMaterial === undefined,
+    );
     this.atmosphere.driftClouds(atMs);
+    this.prepareWater(atMs);
     this.prepareFrame();
     // The shadow maps this frame renders (the rule sets `needsUpdate` only
     // for a sun step, a caster change, a re-centre or a zoom step).
@@ -2290,25 +2319,74 @@ export class BuildingView {
     // its end on.
     if (walking || orbiting || this.world?.wantsFrame() === true) {
       this.requestFrame();
+    } else if (this.waterMoves()) {
+      this.keepMoving(WATER_FRAME_MS);
     } else if (this.atmosphere.castsCloudShadows) {
-      this.keepCloudsMoving();
+      this.keepMoving(CLOUD_FRAME_MS);
     }
   }
 
+  /** Whether water that moves is near and in the picture just drawn. */
+  private waterMoves(): boolean {
+    if (this.world?.showsCity() === false) return false;
+    return this.openWater?.wantsFrame(this.camera) === true;
+  }
+
   /**
-   * The next frame of a view at rest whose cloud shadows drift: the wind
-   * moves them a metre between two, so a few frames a second show it and a
-   * phone is spared the rest. Any other frame in between takes its place.
+   * The exact water where the painted ground is, and the shore in the paint
+   * below given up to it.
+   */
+  private prepareWater(atMs: number): void {
+    const water = this.openWater;
+    if (water === undefined) return;
+    const isPainted =
+      this.landUse.showing() &&
+      this.ground.visible &&
+      this.arShellMaterial === undefined;
+    water.follow(this.camera, isPainted);
+    this.landUse.setShore(water.isShown ? WATER_NEAR.shore : undefined);
+    water.advance(atMs);
+  }
+
+  /**
+   * Draws the details near the camera, moved by `shift` into the frame of now;
+   * undefined draws none.
+   */
+  renderNear(
+    built: CityDetails | undefined,
+    shift: PartShift | undefined,
+  ): void {
+    this.near.show(built, shift);
+    this.requestFrame();
+  }
+
+  /**
+   * Draws the exact water and the jets of the city, moved by `shift` into the
+   * frame of now; undefined draws none. Nothing with painted water alone.
+   */
+  renderWater(
+    built: CityWater | undefined,
+    shift: PartShift | undefined,
+  ): void {
+    if (this.openWater === undefined) return;
+    this.openWater.show(built, shift);
+    this.requestFrame();
+  }
+
+  /**
+   * The next frame of a view at rest in which something moves by itself. Of
+   * drifting cloud shadows a few frames a second show it: the wind moves them
+   * a metre between two, and a phone is spared the rest. Any other frame in between takes its place.
    * Between a started AR session and `suspend` (the short wait for the geoid
    * file) these frames still draw the hidden map, as any frame asked for in
    * that gap does; the shadows are off by default, and the gap is too short
    * to move AR's start for it.
    */
-  private keepCloudsMoving(): void {
-    clearTimeout(this.cloudTimer);
-    this.cloudTimer = setTimeout(() => {
+  private keepMoving(afterMs: number): void {
+    clearTimeout(this.restTimer);
+    this.restTimer = setTimeout(() => {
       this.requestFrame();
-    }, CLOUD_FRAME_MS);
+    }, afterMs);
   }
 
   /**
@@ -2473,6 +2551,12 @@ export class BuildingView {
 
   /** Set by `resize`, taken by the next draw. */
   private sizeDue = false;
+
+  /** The scheme's water, for the globe's land and the exact water. */
+  private setWaterColour(rgb: number): void {
+    this.waterColour = rgb;
+    this.openWater?.setPaint(rgb);
+  }
 
   /** Before a draw: takes the container's size if it changed. */
   private fitDueSize(): void {
@@ -3368,6 +3452,8 @@ export class BuildingView {
     // The forests hang off the content root too, outside the group.
     this.forests?.dispose();
     this.forests = undefined;
+    this.openWater?.dispose();
+    this.near.dispose();
     this.cityShadows.dispose();
     this.perfReadout?.remove();
     this.perfLog?.dispose();

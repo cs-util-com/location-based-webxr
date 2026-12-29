@@ -17,18 +17,26 @@ repaint of the ground and the squares at the cells' edges.
     the nearest. `undefined` while a full pass runs.
   - Both answer with a `CityUpdate` (`protocol.ts`): at most one part or one
     failure, the planned cells in order, how many are still owed, and the
-    ground paint and the border squares when the page has others.
+    ground paint, the border squares and the exact water when the page has others.
 - `CityRequest`: where the user is, the frame's origin, the choices, and the
   keys of what the page draws.
 - `CitySources`: where the builder reads the world from (the held cells and
-  their data, the height grid and its stamp, whether a pass runs). `build` and
-  `paint` can be replaced by a test. `timed` runs each cell build and each
-  ground paint and keeps its time for the perf log
+  their data, the height grid and its stamp, whether a pass runs). `build`,
+  `paint` and `fillWater` can be replaced by a test. `timed` runs each cell build, each
+  ground paint and each build of the water and keeps its time for the perf log
   ([`worker-times.ts`](worker-times.ts.md)); the plan and the border squares are
   in neither.
 
 ## Invariants & assumptions
 
+- **The exact water is one mesh over all cells**
+  ([`city-water.ts`](city-water.ts.md)), so it is built twice in a load: with the
+  first reply, and when nothing is owed any more. Its key holds the painted
+  window, the files, the height grid's stamp and what water changed in each cell
+  (`GroundWater.stampOf`). Only for a request with `water` and a ground; for any
+  other the key is `"none"` and the page drops what it has. The paint of such a
+  request has a shore (`city-options.ts`). A failed build is reported once as
+  `waterFailed` and tried again by a refresh.
 - **A cell is owed when the key of its drawn part is not the planned one.** So
   a reply lost on the way, a changed file, better heights, another scheme or
   another softening strength need no bookkeeping.
@@ -88,6 +96,10 @@ repaint of the ground and the squares at the cells' edges.
   - Their key holds every planned cell's version, so any arrival builds them
     again. Without any, or with the markings off, the key is `"none"`.
   - A failure is named once and tried again by a refresh, like the paint's.
+- **The details near the camera wait for every cell** (`complete`: each neighbour held or
+  given up, none owed). They are one mesh over all cells, and built with the first one
+  too they kept the city back by 0.5 s. The exact water is built with the first cell as
+  well, or the river would be pixels for the whole load.
 - **What other cells know of a bridge is kept** until a cell or a version
   changes, for every request makes a plan. Kept, a plan takes under 1 ms. An
   arrival finds it anew once: 0.13 to 0.5 s for the seven cells of a dense city,
@@ -111,7 +123,7 @@ const next = builder.forNextCell({ ...request, drawn }); // a neighbour
 
 ## Tests
 
-- `city-builder.test.ts`: the order of the builds (user, nearest, a late
+- `city-builder.test.ts`: the details waiting for every cell, the order of the builds (user, nearest, a late
   neighbour, a walk into a held neighbour, a move, a jump, the visited cells);
   when a cell is built again and when not; the window; cells and paint that
   fail, and that a failed cell's old part does not speak for the whole city

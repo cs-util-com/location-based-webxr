@@ -5,7 +5,8 @@ import {
   BUILT_UP_MIN_SHARE,
   BUILT_UP_REACH_M,
   coveredShares,
-  paintBuiltUpGround,
+  builtShares,
+  paintBuiltGround,
 } from "./built-up-ground.js";
 
 /** The indices within `reach` of `at`, inside 0..count-1. */
@@ -39,13 +40,17 @@ describe("coveredShares", () => {
   });
 });
 
-describe("paintBuiltUpGround", () => {
+describe("paintBuiltGround", () => {
   const cells = { width: 100, height: 100, texelM: BUILT_UP_CELL_M };
   const plan = { width: 400, height: 400, texelM: BUILT_UP_CELL_M / 4 };
   const paint = (covered: Uint8Array): Uint8Array => {
     const classes = new Uint8Array(plan.width * plan.height);
     classes[0] = 9;
-    paintBuiltUpGround(classes, plan, covered, cells, 1);
+    paintBuiltGround(classes, plan, builtShares(covered, cells), {
+      value: 1,
+      minShare: BUILT_UP_MIN_SHARE,
+      over: Uint8Array.of(1),
+    });
     return classes;
   };
 

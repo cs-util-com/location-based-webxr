@@ -221,6 +221,20 @@ Read-only link keys, read once at boot and never written back:
   drawing about 10 frames a second. With the globe its own cloud shadows
   take over between 2 and 4 km over the ground, and the city's weaken with the
   clouds that thin out above 2.6 km over the sea.
+- `cityground=off|town|pavement|both` sets the ground of dense towns: as the
+  mapped land use paints it, paved, with a pavement along the streets, or both
+  (the default; on a phone `town`, until the pavements are measured there).
+- `details=off` draws nothing near the camera only: no lines on sports grounds, no
+  steps, jetties or gravestones. `graves=on|off` is for the stones alone (off on a
+  phone). `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
+- `water=paint|still|moving` sets how water is drawn. `paint`: as a colour in the
+  ground, with 2 to 4 m a texel. `still` and `moving`: up to about 1 km from the
+  camera rivers, lakes, ponds, the sea and the basins of fountains get an exact
+  edge, waves by their size, and the sky and the sun in them, and fountains a
+  jet; with `moving` all that moves within 450 m. Without the key a computer
+  shows `moving`, a phone `paint` until the cost is measured there. Where the
+  system asks for less motion nothing moves, whatever the link says. In AR water
+  is not drawn.
 - `weather=live` puts the hour's weather on the city's sky: the cloud cover,
   the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
   1.5 km height, and under a grey sky a softer sun with more light from the

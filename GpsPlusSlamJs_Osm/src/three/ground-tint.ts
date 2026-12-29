@@ -10,7 +10,11 @@
 import * as THREE from "three";
 
 import { MAX_CITY_LOOKS } from "../mesh/colour-scheme.js";
-import { GROUND_CLASS_NAMES, type GroundTint } from "../mesh/ground-tint.js";
+import {
+  GROUND_CLASS_NAMES,
+  GROUND_SHORE_BASE,
+  type GroundTint,
+} from "../mesh/ground-tint.js";
 import { insertAfterAnchor } from "./shader-anchor.js";
 
 /** O2's fade to the plain ground at the window's edge, metres. */
@@ -31,8 +35,21 @@ export interface AppliedGroundTint {
    * at, sRGB 0xRRGGBB. RangeError for anything else.
    */
   setNeutral(rgb: number): void;
+  /**
+   * Shows the shore of a tint built with one as land up to `fromM` from the
+   * camera and as water from `toM` on; undefined, as at first, as water
+   * everywhere. For a page that draws the exact water over it. Nothing on a
+   * tint without a shore. RangeError unless 0 <= fromM < toM.
+   */
+  setShore(range: GroundShoreRange | undefined): void;
   /** Frees the textures and gives the material back its own shader and colour. */
   dispose(): void;
+}
+
+/** Distances from the camera, metres (`AppliedGroundTint.setShore`). */
+export interface GroundShoreRange {
+  readonly fromM: number;
+  readonly toM: number;
 }
 
 /** Options of `applyGroundTint`. */
@@ -62,12 +79,15 @@ export function groundTintTexture(
   }
   const rgba = new Uint8Array(width * height * 4);
   for (let i = 0; i < classes.length; i++) {
-    const cls = classes[i] ?? 0;
+    const value = classes[i] ?? 0;
+    // A SHORE TEXEL has the land's colour under the water's alpha.
+    const isShore = value >= GROUND_SHORE_BASE;
+    const cls = isShore ? value - GROUND_SHORE_BASE : value;
     const rgb = palette[cls] ?? palette[0] ?? 0;
     rgba[i * 4] = (rgb >> 16) & 0xff;
     rgba[i * 4 + 1] = (rgb >> 8) & 0xff;
     rgba[i * 4 + 2] = rgb & 0xff;
-    rgba[i * 4 + 3] = cls === WATER_CLASS ? 0 : 255;
+    rgba[i * 4 + 3] = isShore || cls === WATER_CLASS ? 0 : 255;
   }
   const texture = new THREE.DataTexture(rgba, width, height);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -219,7 +239,7 @@ function nearestData(texture: THREE.DataTexture): void {
  * wrap; an index past the palette reads as the neutral 0) through the mixed,
  * linear palette.
  */
-const LOOKS_DECLARATIONS = [
+const looksDeclarations = (hasShore: boolean): string[] => [
   "uniform sampler2D groundClasses;",
   "uniform sampler2D groundPalette;",
   "int groundClassAt(ivec2 texel) {",
@@ -228,11 +248,34 @@ const LOOKS_DECLARATIONS = [
   "}",
   "vec3 groundClassColour(ivec2 texel) {",
   "  int c = groundClassAt(texel);",
+  ...(hasShore
+    ? [
+        `  if (c >= ${String(GROUND_SHORE_BASE)}) {`,
+        `    vec3 land = texelFetch(groundPalette, ivec2(c - ${String(GROUND_SHORE_BASE)}, 0), 0).rgb;`,
+        `    vec3 water = texelFetch(groundPalette, ivec2(${String(WATER_CLASS)}, 0), 0).rgb;`,
+        "    return mix(water, land, groundShoreNear());",
+        "  }",
+      ]
+    : []),
   "  if (c >= textureSize(groundPalette, 0).x) c = 0;",
   "  return texelFetch(groundPalette, ivec2(c, 0), 0).rgb;",
   "}",
-  `float groundClassLand(ivec2 texel) { return groundClassAt(texel) == ${String(WATER_CLASS)} ? 0.0 : 1.0; }`,
+  hasShore
+    ? `float groundClassLand(ivec2 texel) { int c = groundClassAt(texel); return c == ${String(WATER_CLASS)} || c >= ${String(GROUND_SHORE_BASE)} ? 0.0 : 1.0; }`
+    : `float groundClassLand(ivec2 texel) { return groundClassAt(texel) == ${String(WATER_CLASS)} ? 0.0 : 1.0; }`,
 ];
+
+/** Whether the shore is land here: 1 near the camera, 0 where it is water. */
+const SHORE_DECLARATIONS = [
+  "uniform vec2 groundShore;",
+  "float groundShoreNear() {",
+  "  if (groundShore.x >= groundShore.y) return 0.0;",
+  "  return 1.0 - smoothstep(groundShore.x, groundShore.y, length(vViewPosition));",
+  "}",
+];
+
+/** No distance at which the shore is land. */
+const NO_SHORE = [1, 0] as const;
 
 /**
  * The looks mode's paint: BILINEAR BY HAND over the four class texels
@@ -287,6 +330,8 @@ interface TintUniforms {
   readonly groundNeutral: { value: THREE.Vector3 };
   readonly groundFade: { value: number };
   readonly groundOn: { value: number };
+  readonly groundShore: { value: THREE.Vector2 };
+  readonly groundTintWater: { value: THREE.Vector3 };
   /** The application whose values these are; an older handle is inert. */
   owner: object | undefined;
 }
@@ -313,6 +358,8 @@ function uniformsFor(material: THREE.Material): TintUniforms {
       groundNeutral: { value: new THREE.Vector3() },
       groundFade: { value: GROUND_TINT_FADE_M },
       groundOn: { value: 1 },
+      groundShore: { value: new THREE.Vector2() },
+      groundTintWater: { value: new THREE.Vector3() },
       owner: undefined,
     };
     tintUniformsOf.set(material, uniforms);
@@ -338,6 +385,9 @@ function pointUniformsAt(
   );
   uniforms.groundNeutral.value.set(neutral.r, neutral.g, neutral.b);
   uniforms.groundFade.value = Math.max(0.01, fadeM);
+  uniforms.groundShore.value.set(...NO_SHORE);
+  const water = new THREE.Color(tint.palette[WATER_CLASS] ?? 0);
+  uniforms.groundTintWater.value.set(water.r, water.g, water.b);
 }
 
 /**
@@ -368,6 +418,7 @@ export function applyGroundTint(
   const palettes = linearPalettes(tint.lookPalettes ?? []);
   const previousColour = material.color.clone();
   const uniforms = uniformsFor(material);
+  const hasShore = tint.hasShore === true;
   const handle = {};
   uniforms.owner = handle;
   pointUniformsAt(uniforms, tint, textures, fadeM);
@@ -388,6 +439,12 @@ export function applyGroundTint(
       groundNeutral: uniforms.groundNeutral,
       groundFade: uniforms.groundFade,
       groundOn: uniforms.groundOn,
+      ...(hasShore
+        ? {
+            groundShore: uniforms.groundShore,
+            groundTintWater: uniforms.groundTintWater,
+          }
+        : {}),
     });
     const inVertex = "ground tint: the vertex shader";
     const inFragment = "ground tint: the fragment shader";
@@ -410,9 +467,13 @@ export function applyGroundTint(
           "",
           "#define GROUND_TINT",
           "varying vec2 vGroundXZ;",
+          ...(hasShore ? SHORE_DECLARATIONS : []),
           ...(looks === 0
-            ? ["uniform sampler2D groundTint;"]
-            : LOOKS_DECLARATIONS),
+            ? [
+                "uniform sampler2D groundTint;",
+                ...(hasShore ? ["uniform vec3 groundTintWater;"] : []),
+              ]
+            : looksDeclarations(hasShore)),
           "uniform vec2 groundOrigin;",
           "uniform vec2 groundSize;",
           "uniform vec3 groundNeutral;",
@@ -429,7 +490,9 @@ export function applyGroundTint(
         ...(looks === 0
           ? [
               "vec4 groundSample = texture2D(groundTint, groundUv);",
-              "vec3 groundPaint = groundSample.rgb;",
+              hasShore
+                ? "vec3 groundPaint = mix(groundSample.rgb, groundTintWater, (1.0 - groundSample.a) * (1.0 - groundShoreNear()));"
+                : "vec3 groundPaint = groundSample.rgb;",
               "float groundLand = groundSample.a;",
             ]
           : LOOKS_PAINT),
@@ -443,7 +506,7 @@ export function applyGroundTint(
   // eslint-disable-next-line @typescript-eslint/unbound-method -- as `previous` above.
   const previousKey = material.customProgramCacheKey;
   material.customProgramCacheKey = () =>
-    `${previousKey.call(material)}|${looks === 0 ? "ground-tint" : "ground-tint-looks"}`;
+    `${previousKey.call(material)}|${looks === 0 ? "ground-tint" : "ground-tint-looks"}${hasShore ? "-shore" : ""}`;
   // Off (groundOn 0) the patch multiplies by the neutral everywhere, which
   // is exactly the plain ground, so the material stays white in both states.
   const setEnabled = (on: boolean): void => {
@@ -471,6 +534,18 @@ export function applyGroundTint(
     setEnabled,
     setLookWeights,
     setNeutral,
+    setShore(range) {
+      if (
+        range !== undefined &&
+        !(range.fromM >= 0 && range.toM > range.fromM)
+      ) {
+        throw new RangeError("the shore needs 0 <= fromM < toM");
+      }
+      if (!live()) return;
+      const [from, to] =
+        range === undefined ? NO_SHORE : [range.fromM, range.toM];
+      uniforms.groundShore.value.set(from, to);
+    },
     dispose() {
       textures.tint?.dispose();
       textures.classes?.dispose();

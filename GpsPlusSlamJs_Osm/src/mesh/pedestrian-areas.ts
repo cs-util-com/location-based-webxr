@@ -247,7 +247,7 @@ function cutToCells(triangle: EnuPoint[], spacingM: number): EnuPoint[][] {
 }
 
 /** The part of a convex polygon where `side` is at least 0. */
-function clipHalf(
+export function clipHalf(
   polygon: readonly EnuPoint[],
   side: (p: EnuPoint) => number,
 ): EnuPoint[] {

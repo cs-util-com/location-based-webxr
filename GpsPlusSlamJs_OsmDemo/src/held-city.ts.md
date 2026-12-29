@@ -9,8 +9,8 @@ slabs, the below-surface outlines and the ground paint. Plain data in and out; `
 ## Public API
 
 - `HeldCity` - `parts`, `cells` and `owed` of the last reply, `slabs`,
-  `underground`, `ground`, `squares`, and `trouble` (the cells that could not be built,
-  the paint, the squares, a question without an answer). Immutable.
+  `underground`, `ground`, `squares`, `openWater` (the exact water, until another comes), and `trouble` (the cells that could not be built,
+  the paint, the squares, the water, a question without an answer). Immutable.
 - `EMPTY_CITY` - nothing held: boot, and a jump to another place.
 - `applyCityUpdate(held, update)` - the city after a reply about its parts.
 - `drawnKeys(held)` - the keys a request carries, so the worker sees what the

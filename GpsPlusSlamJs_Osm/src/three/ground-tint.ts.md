@@ -55,12 +55,21 @@ the neutral ground over the last `GROUND_TINT_FADE_M` (40 m) of the window.
   expands it like a class and the palette texture is 42 texels wide.
   Tested in `ground-tint.test.ts` ("a tint with field parcels").
 
+- **The shore gives way to exact water.** On a tint with `hasShore`,
+  `setShore({ fromM, toM })` draws the water's outermost texels as the land
+  beside them up to `fromM` from the camera and as water from `toM` on;
+  `setShore(undefined)`, as at first, as water everywhere. RangeError unless
+  `0 <= fromM < toM`. Such a tint compiles its own program (`-shore` on the
+  key); one without marks keeps its own to the letter. In the RGBA texture a
+  shore texel has the land's colour with the water's alpha 0, so the choice
+  needs no second texture.
+
 ## Tests
 
 - `ground-tint.test.ts` - texel bytes and order, colour space and mipmaps,
   unknown class bytes, the size check, the water's mark in both modes, the patch on three.js's own standard shader and its uniforms, the error for each missing chunk, a
   chained hook, the cache key, the switch, `dispose`, the fade check; a later tint reaching the program
-  compiled for an earlier one, and a stale handle being inert.
+  compiled for an earlier one, and a stale handle being inert; the shore in both modes.
 
 ## Looks: class and palette textures
 

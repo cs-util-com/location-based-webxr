@@ -20,6 +20,9 @@ feature set; a pick is one box test per feature.
   key.
 - `forestTileReachBounds(key)` (in `forest-tiles.ts`) gives that grown box.
 
+- `treeless()`: the parks and cemeteries without trees (`treeless-areas.ts`), worked out
+  on the first call and kept.
+
 ## Invariants & assumptions
 
 - **A pick never changes a tile**: everything the generator can use for a

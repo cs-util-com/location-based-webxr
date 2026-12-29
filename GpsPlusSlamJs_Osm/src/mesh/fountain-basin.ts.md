@@ -12,6 +12,8 @@ fountain mapped as a node is a POI model instead (`poi-models.ts`).
   `{ mesh, water }`; `water` is the vertex ranges of the water surfaces, which
   `buildCity` paints in the scheme's water colour through the same path as a
   roof. Undefined when no ring encloses an area.
+- `basinWaterLevelM(ring, heightM, groundAt)` - the level of that water, for what
+  stands in it (`fountain-jets.ts`, `water-surface.ts`).
 - `FOUNTAIN_FREEBOARD_M` (0.15) - water below the top of the rim.
 
 ## Invariants & assumptions
@@ -21,8 +23,7 @@ fountain mapped as a node is a POI model instead (`poi-models.ts`).
 - One level per ring: the highest ground under it plus the rim height. The rim
   reaches down to the lowest ground.
 - Inner rings are not read: an island is drawn as water.
-- **Where a jet goes**: nothing stands in the basin. A jet rises from the
-  middle of the ring at the water's height.
+- **Where a jet goes**: `fountain-jets.ts`.
 - Part of the buildings mesh: no draw call of its own.
 
 ## Example
