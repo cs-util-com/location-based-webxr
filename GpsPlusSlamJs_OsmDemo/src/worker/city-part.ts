@@ -111,11 +111,12 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
       buildings: city.buildings,
       trees: city.trees,
       furniture: city.furniture,
+      // ALSO THOSE ANOTHER CELL HAS: the page draws each once. Left out here,
+      // the lamps along a shared road would depend on which cell came first.
       ...(job.choices.nightStreets === true && {
         streetLights: buildStreetLights(all, {
           ...ground,
           window: job.choices.window,
-          skip,
         }),
       }),
       plates: chunkMeshes(

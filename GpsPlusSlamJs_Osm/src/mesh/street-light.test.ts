@@ -7,6 +7,7 @@ import {
   STREET_LIGHT_STEP_M,
   STREET_LIGHT_STRIDE,
   buildStreetLights,
+  joinStreetLights,
   streetGlow,
 } from "./street-light.js";
 
@@ -33,13 +34,14 @@ const lamp = (id: number, x: number, y: number): OsmFeature =>
     position: at(x, y),
   }) as unknown as OsmFeature;
 
-const points = (features: OsmFeature[], skip?: (key: string) => boolean) => {
-  const data = buildStreetLights(features, { frame, window: WINDOW, skip });
-  return Array.from({ length: data.length / STREET_LIGHT_STRIDE }, (_, i) => {
-    const [x, y, z, strength] = data.subarray(i * STREET_LIGHT_STRIDE);
-    return { x: x!, y: y!, z: z!, strength: strength! };
+const lightsOf = (features: OsmFeature[]) =>
+  buildStreetLights(features, { frame, window: WINDOW });
+const listed = (data: Float32Array) =>
+  Array.from({ length: data.length / STREET_LIGHT_STRIDE }, (_, i) => {
+    const [x, y, z, strength, mapped] = data.subarray(i * STREET_LIGHT_STRIDE);
+    return { x: x!, y: y!, z: z!, strength: strength!, mapped: mapped! };
   });
-};
+const points = (features: OsmFeature[]) => listed(lightsOf(features));
 
 describe("streetGlow", () => {
   // WHY THIS TEST MATTERS. Lamps are mapped in some cities and in others not
@@ -83,7 +85,10 @@ describe("buildStreetLights", () => {
       ...[0, 1, 2, 3, 4].map((i) => lamp(10 + i, i * STREET_LIGHT_STEP_M, 6)),
     ]);
     expect(found).toHaveLength(5);
-    for (const { z } of found) expect(z).toBeCloseTo(-6, 1);
+    for (const { z, mapped } of found) {
+      expect(z).toBeCloseTo(-6, 1);
+      expect(mapped).toBe(1);
+    }
   });
 
   // WHY: a road mapped as two carriageways, or cut into many short ways, must
@@ -100,14 +105,88 @@ describe("buildStreetLights", () => {
     ).toEqual([]);
   });
 
-  // WHY: a cell draws only what no earlier cell draws, and its data ends at
-  // the window.
-  it("leaves out skipped ways and what is outside the window", () => {
-    const street = way(1, { highway: "residential" }, [0, 0], [200, 0]);
-    expect(points([street], (key) => key === "way/1")).toEqual([]);
+  // WHY: a cell's data ends at the window.
+  it("leaves out what is outside the window", () => {
     expect(
       points([way(2, { highway: "residential" }, [90_000, 0], [90_200, 0])]),
     ).toEqual([]);
+  });
+});
+
+describe("joinStreetLights", () => {
+  const STEP = STREET_LIGHT_STEP_M;
+  const street = way(
+    1,
+    { highway: "residential" },
+    [0, 0],
+    [STEP * 2, 0],
+    [STEP * 6, 0],
+  );
+  const mapped = [0, 1, 2].map((i) => lamp(10 + i, i * STEP + 8, 5));
+  const other = way(2, { highway: "primary" }, [STEP, -60], [STEP, 90]);
+  const STILL = { x: 0, y: 0, up: 0 };
+  const joined = (...cells: Float32Array[]) =>
+    listed(joinStreetLights(cells.map((lights) => ({ lights, shift: STILL }))));
+
+  // WHY THIS TEST MATTERS. One cell knows a road and not the lamps a
+  // neighbour's data has along it. Both rows drawn put two lights half a metre
+  // apart, and which of them stood would hang on the network's order.
+  it("keeps mapped lamps over invented ones, in any order of the cells", () => {
+    const without = lightsOf([street]);
+    const withLamps = lightsOf([street, other, ...mapped]);
+    const third = lightsOf([other]);
+    const one = joined(without, withLamps, third);
+    expect(one.filter((l) => l.mapped === 1)).toHaveLength(mapped.length);
+    for (const l of one.filter((l) => l.mapped === 0)) {
+      for (const q of one) {
+        if (q === l) continue;
+        expect(Math.hypot(q.x - l.x, q.z - l.z)).toBeGreaterThan(23.9);
+      }
+    }
+    for (const cells of [
+      [without, third, withLamps],
+      [withLamps, without, third],
+      [withLamps, third, without],
+      [third, without, withLamps],
+      [third, withLamps, without],
+    ]) {
+      expect(joined(...cells)).toEqual(one);
+    }
+  });
+
+  // WHY: a lamp in the data of two cells is one lamp, drawn at twice its
+  // brightness otherwise; and a cell alone has nothing to thin.
+  it("draws a light of two cells once, and a cell alone as it is", () => {
+    const cell = lightsOf([street, other, ...mapped]);
+    const alone = joined(cell);
+    expect(alone).toHaveLength(cell.length / STREET_LIGHT_STRIDE);
+    expect(joined(cell, cell)).toEqual(alone);
+    expect(joined()).toEqual([]);
+  });
+
+  // WHY: cells built in an older frame are drawn moved. The lamps are compared
+  // where they are drawn, or one lamp of two frames is two.
+  it("compares the lights where they are drawn", () => {
+    const here = lightsOf([lamp(1, 100, 40)]);
+    const shift = { x: 60, y: 25, up: 3 };
+    const [light, ...more] = listed(
+      joinStreetLights([
+        { lights: here, shift },
+        { lights: lightsOf([lamp(1, 160, 65)]), shift: STILL },
+      ]),
+    );
+    expect(more).toEqual([]);
+    expect(light!.x).toBeCloseTo(160, 3);
+    expect(light!.z).toBeCloseTo(-65, 3);
+    const lifted = listed(joinStreetLights([{ lights: here, shift }]));
+    expect(lifted[0]!.y).toBeCloseTo(listed(here)[0]!.y + 3, 4);
+  });
+
+  // WHY: a buffer of another layout would put lamps at random places.
+  it("refuses a buffer that is no whole number of lights", () => {
+    expect(() =>
+      joinStreetLights([{ lights: new Float32Array(4), shift: STILL }]),
+    ).toThrow(RangeError);
   });
 });
 

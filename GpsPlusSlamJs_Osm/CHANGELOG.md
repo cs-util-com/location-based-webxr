@@ -74,7 +74,8 @@
   page that draws on demand can rest on a picture without trees or lamps.
 - **What is lit at night** (`mesh`): `streetGlow(tags)` says how strongly a road
   glows by its class, `buildStreetLights` gives points of light at the mapped
-  lamps and at regular steps along lit roads without any, and
+  lamps and at regular steps along lit roads without any, `joinStreetLights`
+  puts those of several cells together, mapped lamps before invented ones, and
   `roads: { glow: true }` gives each road vertex its glow (`MeshChunk.glow`,
   drawn as the attribute `ROAD_GLOW_ATTRIBUTE` of `three`). Off by default.
 - **Details near the camera** (`mesh`): `buildCityDetails` returns one mesh with the

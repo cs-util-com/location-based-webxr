@@ -18,7 +18,9 @@ points for the whole city.
 - `createNightStreets(strength) -> NightStreets`:
   - `lights`: the `THREE.Points` for the scene, hidden by day and without a light.
   - `setCity(city, root)`: joins every part's `streetLights`, each moved by its
-    part's shift, and patches the new road materials under `root` that carry the
+    part's shift (`joinStreetLights` of `osm-h3`: a mapped lamp of any cell takes
+    the place of invented ones near it, and the order in which the cells came
+    changes nothing), and patches the new road materials under `root` that carry the
     glow attribute (`ROAD_GLOW_ATTRIBUTE` of `osm-h3/three`). The points are built
     again only when a part or a shift changed. `BuildingView` hands over no
     parts when the scene is cleared or the `roads` layer is off. Call it before the haze patches
@@ -45,6 +47,7 @@ points for the whole city.
 ## Tests
 
 `night-streets.test.ts`: the key; the share over dusk; one object for all parts,
-each moved with its part; hidden by day, without a city and while paused; sized by the
+each moved with its part, and mapped lamps of a later cell over
+invented ones; hidden by day, without a city and while paused; sized by the
 picture it is drawn into; the patch only on
 roads with a glow, once, and its uniform by the sun.

@@ -225,8 +225,9 @@ Asks for one more cell of the city, between two updates.
 - Request: `update.request.nightStreets?` and `cityPart.request.nightStreets?`
   - whether the build brings what is lit at night. Omitted means `false`. Part of
     the build key.
-- Reply: each road chunk's `glow` and the part's `streetLights` (x, y, z and
-  strength per light, `buildStreetLights`); both absent unless asked for, both
+- Reply: each road chunk's `glow` and the part's `streetLights` (x, y, z,
+  strength and mapped or invented per light, `buildStreetLights`), also of what
+  another part draws, since the page joins them; both absent unless asked for, both
   moved, not copied.
 
 ## `tagSoftening`

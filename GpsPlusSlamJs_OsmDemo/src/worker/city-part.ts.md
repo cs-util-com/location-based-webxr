@@ -14,7 +14,9 @@ bridgeWays?, streets? }) -> { geometry, groundTint? }`
   - `clip`: the drawn ground. Only areas are cut to it.
   - `choices`: `DemoCityChoices` (`city-options.ts`).
     With `nightStreets` the geometry also has `streetLights`
-    (`buildStreetLights` of `osm-h3`) and each road vertex its `glow`.
+    (`buildStreetLights` of `osm-h3`) and each road vertex its `glow`. The lights
+    are all that this part's data give, also those `skip` names: the page joins
+    the parts and draws each once.
   - `skip(key)`: true for a feature another part draws. It is left out of the
     geometry and still read as a neighbour and as a marker's host.
   - `skipSquares(key)`: true for a pedestrian square whose surface is built

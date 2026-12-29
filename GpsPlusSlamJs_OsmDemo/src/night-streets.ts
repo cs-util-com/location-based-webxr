@@ -10,7 +10,7 @@ import {
   chainShaderPatch,
   insertAfterAnchor,
 } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
-import { STREET_LIGHT_STRIDE } from "osm-h3";
+import { joinStreetLights, STREET_LIGHT_STRIDE } from "osm-h3";
 import { ROAD_GLOW_ATTRIBUTE } from "osm-h3/three";
 import * as THREE from "three";
 
@@ -62,22 +62,22 @@ export interface NightStreets {
 
 /** All parts' lights in one geometry, each part moved by its shift. */
 function lightsOf(city: PlacedCity): THREE.BufferGeometry {
-  const count = city.parts.reduce(
-    (sum, { part }) =>
-      sum + (part.streetLights?.length ?? 0) / STREET_LIGHT_STRIDE,
-    0,
+  // ACROSS THE CELLS, not in each: a cell that comes later can bring the
+  // mapped lamps of a road along which an earlier one invented some.
+  const lights = joinStreetLights(
+    city.parts.flatMap(({ part, shift }) =>
+      part.streetLights === undefined
+        ? []
+        : [{ lights: part.streetLights, shift }],
+    ),
   );
+  const count = lights.length / STREET_LIGHT_STRIDE;
   const position = new Float32Array(count * 3);
   const strength = new Float32Array(count);
-  let at = 0;
-  for (const { part, shift } of city.parts) {
-    const from = part.streetLights ?? [];
-    for (let i = 0; i < from.length; i += STREET_LIGHT_STRIDE, at++) {
-      position[at * 3] = from[i]! + shift.x;
-      position[at * 3 + 1] = from[i + 1]! + shift.up;
-      position[at * 3 + 2] = from[i + 2]! - shift.y;
-      strength[at] = from[i + 3]!;
-    }
+  for (let at = 0; at < count; at++) {
+    const from = at * STREET_LIGHT_STRIDE;
+    position.set(lights.subarray(from, from + 3), at * 3);
+    strength[at] = lights[from + 3]!;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));

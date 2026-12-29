@@ -83,7 +83,8 @@ export interface TransferableMesh {
    */
   readonly furniture: readonly FurniturePlacement[];
   /**
-   * Points of light at night (`buildStreetLights`: x, y, z, strength each);
+   * Points of light at night (`buildStreetLights`, its values per light), also
+   * those of what another part draws: the page joins them;
    * absent unless the request asked for them.
    */
   readonly streetLights?: Float32Array;

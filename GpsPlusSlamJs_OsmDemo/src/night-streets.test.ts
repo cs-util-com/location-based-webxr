@@ -70,28 +70,47 @@ describe("createNightStreets", () => {
     const root = new THREE.Group();
     made.setCity(
       city(
-        part([1, 6, 2, 1]),
+        part([1, 6, 2, 1, 0]),
         part(undefined),
-        part([1, 6, 2, 0.5, 3, 6, 4, 0.4], { x: 10, y: 20, up: 3 }),
+        part([1, 6, 2, 0.5, 0, 3, 6, 44, 0.4, 0], { x: 100, y: 20, up: 3 }),
       ),
       root,
     );
     const { geometry } = made.lights;
     const at = geometry.getAttribute("position");
     expect(geometry.drawRange.count).toBe(3);
-    expect([at.getX(1), at.getY(1), at.getZ(1)]).toEqual([11, 9, -18]);
+    expect([at.getX(1), at.getY(1), at.getZ(1)]).toEqual([101, 9, -18]);
     expect(geometry.getAttribute("strength").getX(1)).toBeCloseTo(0.5);
-    expect(STREET_LIGHT_STRIDE).toBe(4);
+    expect(STREET_LIGHT_STRIDE).toBe(5);
     expect(made.lights.visible).toBe(true);
     made.setCity(city(), root);
     expect(made.lights.visible).toBe(false);
     made.dispose();
   });
 
+  // WHY THIS TEST MATTERS. Cells arrive one by one. The first invents lamps
+  // along a road, a later one brings the mapped ones: drawn together, two
+  // lights stand half a metre apart until the page is loaded again.
+  it("lets a later cell's mapped lamps replace invented ones, in any order", () => {
+    const invented = part([0, 6, 0, 0.4, 0, 35, 6, 0, 0.4, 0]);
+    const mapped = part([0.5, 5, 0, 0.8, 1]);
+    const drawn = (...parts: ReturnType<typeof part>[]) => {
+      const made = createNightStreets(1);
+      for (let i = 1; i <= parts.length; i++) {
+        made.setCity(city(...parts.slice(0, i)), new THREE.Group());
+      }
+      const { geometry } = made.lights;
+      made.dispose();
+      return [...geometry.getAttribute("position").array];
+    };
+    expect(drawn(invented, mapped)).toEqual([0.5, 5, 0, 35, 6, 0]);
+    expect(drawn(mapped, invented)).toEqual(drawn(invented, mapped));
+  });
+
   // WHY: by day the lights must cost nothing, not one empty draw call.
   it("hides the lights by day", () => {
     const made = createNightStreets(1);
-    made.setCity(city(part([1, 6, 2, 1])), new THREE.Group());
+    made.setCity(city(part([1, 6, 2, 1, 0])), new THREE.Group());
     made.setSunHeight(0.5);
     expect(made.lights.visible).toBe(false);
     made.setSunHeight(-0.5);
@@ -144,7 +163,7 @@ describe("createNightStreets", () => {
     const root = new THREE.Group();
     const lit = road(true);
     root.add(lit);
-    made.setCity(city(part([1, 6, 2, 1])), root);
+    made.setCity(city(part([1, 6, 2, 1, 0])), root);
     const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
     const shader = { uniforms: {}, vertexShader, fragmentShader } as Shader;
     lit.material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
@@ -155,7 +174,7 @@ describe("createNightStreets", () => {
     made.setEnabled(false);
     expect([glow.value, made.lights.visible]).toEqual([0, false]);
     made.setSunHeight(-0.6);
-    made.setCity(city(part([1, 6, 2, 1]), part([5, 6, 2, 1])), root);
+    made.setCity(city(part([1, 6, 2, 1, 0]), part([5, 6, 2, 1, 1])), root);
     expect([glow.value, made.lights.visible]).toEqual([0, false]);
     made.setEnabled(true);
     expect([glow.value, made.lights.visible]).toEqual([night, true]);
@@ -170,13 +189,13 @@ describe("createNightStreets", () => {
     const lit = road(true);
     const plain = road(false);
     root.add(lit, plain);
-    made.setCity(city(part([1, 6, 2, 1])), root);
+    made.setCity(city(part([1, 6, 2, 1, 0])), root);
     const key = lit.material.customProgramCacheKey();
     expect(key).toContain("night-streets");
     expect(plain.material.customProgramCacheKey()).not.toContain(
       "night-streets",
     );
-    made.setCity(city(part([1, 6, 2, 1])), root);
+    made.setCity(city(part([1, 6, 2, 1, 0])), root);
     expect(lit.material.customProgramCacheKey()).toBe(key);
     const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
     const shader = { uniforms: {}, vertexShader, fragmentShader } as Shader;

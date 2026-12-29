@@ -6,7 +6,13 @@
  * the status line) was seen by nothing but a browser.
  */
 
-import { enuFrameAt, type OsmFeature } from "osm-h3";
+import {
+  enuFrameAt,
+  featureKey,
+  joinStreetLights,
+  STREET_LIGHT_STRIDE,
+  type OsmFeature,
+} from "osm-h3";
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
@@ -299,6 +305,51 @@ describe("the counters and the choices", () => {
     expect(x).toBeCloseTo(10, 1);
     expect(y).toBeGreaterThan(GROUND_M + 3);
     expect(z).toBeCloseTo(-10, 1);
-    expect(lit.streetLights!.length).toBeGreaterThan(4);
+    expect(lit.streetLights!.length).toBeGreaterThan(STREET_LIGHT_STRIDE);
+  });
+
+  // WHY THIS TEST MATTERS. The earlier of two cells draws what both have. Were
+  // the lights left out by the same rule, the row along a shared road would be
+  // the one of whichever cell the network brought first.
+  it("brings the same lights whichever of two cells comes first", () => {
+    const street = (y: number): OsmFeature => ({
+      type: "way",
+      id: nextId++,
+      tags: { highway: "residential" },
+      geometry: [-200, 200].map((x) => frame.toLatLng({ x, y })),
+    });
+    const shared = street(0);
+    // Close enough that its own row, the earlier one, keeps the shared row away.
+    const beside: OsmFeature = {
+      type: "way",
+      id: nextId++,
+      tags: { highway: "residential" },
+      geometry: [-190, 210].map((x) => frame.toLatLng({ x, y: 12 })),
+    };
+    const first = [beside, shared, street(60)];
+    const second = [
+      shared,
+      ...[-150, -100, -50].map((x) => node({ highway: "street_lamp" }, x, 4)),
+    ];
+    const drawn = (...cells: OsmFeature[][]) =>
+      joinStreetLights(
+        cells.map((features, i) => {
+          const earlier = new Set(cells.slice(0, i).flat().map(featureKey));
+          const { geometry } = buildCityPart({
+            features,
+            ground: { frame, groundHeightM: () => GROUND_M },
+            clip: boxOf(500),
+            choices: { ...choices, nightStreets: true },
+            skip: (key) => earlier.has(key),
+          });
+          return {
+            lights: geometry.streetLights!,
+            shift: { x: 0, y: 0, up: 0 },
+          };
+        }),
+      );
+    const one = drawn(first, second);
+    expect(one.length).toBeGreaterThan(10 * STREET_LIGHT_STRIDE);
+    expect(drawn(second, first)).toEqual(one);
   });
 });
