@@ -40,6 +40,15 @@ describe("maker-prompt", () => {
     expect(p).not.toContain("arms slightly away");
   });
 
+  // Why: legs without a gap are one piece and cannot step, a shield before the
+  // arm hides where the arm is, and hair on an arm is pulled along by it.
+  it("asks for free legs, a shield at the side and hair off the arms", () => {
+    const p = promptText("x");
+    expect(p).toMatch(/background shows between the legs/);
+    expect(p).toMatch(/shield is held out to the side/);
+    expect(p).toMatch(/Long hair,.* touch no arm/);
+  });
+
   // Why: an outline that the image AI paints into the picture cannot be taken
   // out again, and hair in front of a camera picture shows it at once.
   it("asks for transparency and for no outline", () => {

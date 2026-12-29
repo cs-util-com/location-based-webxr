@@ -93,9 +93,14 @@ const ASIDE_HELD = [45, 90, 101, 135, 180, 225, 259, 270, 315].map(degToRad);
  *  between them. */
 const ASIDE_FROM = Math.PI / 4;
 const STEP = ASIDE_FROM / 3;
-/** What a turned body with something in its hand tries, and how much a length
- *  in it may shrink by the turn alone: the arms still have to move then. */
-const NARROW = { tries: [1, 0.75, 0.5, 0.35, 0.2, 0.1], least: 0.3 } as const;
+/** What a turned body tries, and how much a length in it may shrink by the turn
+ *  alone: the arms still have to move then. With nothing in its hands it bears
+ *  more (`bare`), since nothing stiff pulls at the arms on top of that. */
+const NARROW = {
+  tries: [1, 0.75, 0.5, 0.35, 0.2, 0.1],
+  least: 0.3,
+  bare: 0.2,
+} as const;
 /** Less than this nobody sees move. */
 const SEEN = degToRad(2.5);
 /** Squares of the picture that are looked at for what lies on what, and how
@@ -160,16 +165,19 @@ function* rangesOf(
 }
 
 /** How much narrower a turned body may get: less where two stiff things, or
- *  one and the outline, would be pushed into each other. */
+ *  one and the outline, would be pushed into each other, and where the head and
+ *  a shield or an ear beside it would. A turn that is not borne leaves nothing
+ *  for the arms and legs. */
 function narrowOf(skin: FigureSkin, out: Float32Array): number {
-  if (skin.held.length === 0) return 1;
+  const [aside, bearable] =
+    skin.held.length > 0 ? [ASIDE_HELD, NARROW.least] : [ASIDE, NARROW.bare];
   return (
     NARROW.tries.find((narrow) =>
-      ASIDE_HELD.every((turn) => {
+      aside.every((turn) => {
         const m = { ...AT_REST, turn, headTurn: turn, narrow };
         bendFigure(skin, m, out);
         const { isFolded, least, beside } = strainOf(skin, out, isAwayAt(m));
-        return !isFolded && Math.min(least, beside.least) >= NARROW.least;
+        return !isFolded && Math.min(least, beside.least) >= bearable;
       }),
     ) ?? 0
   );

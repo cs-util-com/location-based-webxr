@@ -48,6 +48,12 @@ export interface FigureSkin {
   /** Three for each triangle: its right angle first, then the corner beside
    *  it, then the one over or under it. */
   readonly index: Uint32Array;
+  /** So much of `index` has some of the figure in it. After that comes only the
+   *  soft edge, which may be pulled as it has to. */
+  readonly firm: number;
+  /** Three for each point that lies in the middle of a longer side: the point,
+   *  and the two ends that it stays between. */
+  readonly ties: Uint32Array;
   /** `MOST_BONES` for each point. */
   readonly bones: Uint8Array;
   readonly shares: Float32Array;
@@ -213,7 +219,9 @@ const RIM = 1;
 
 /** The mesh as squares of the picture that have some of the figure in them.
  *  Where one of them would reach over a gap, from one leg to the other, it is
- *  cut into small ones: what is apart in the picture is apart in the mesh. */
+ *  cut into small ones: what is apart in the picture is apart in the mesh. A
+ *  small one that has only soft edge in it hangs on what it lies beside, and
+ *  is there twice when that is two pieces. */
 function gridOf({ w, h, solid }: Ground) {
   const left = -SQUARE - ((SQUARE - (w % SQUARE)) % SQUARE);
   const columns = Math.ceil((w - left) / SQUARE) + 1;
@@ -276,24 +284,36 @@ function gridOf({ w, h, solid }: Ground) {
 
   const known = new Map<number, number>();
   const places: Spot[] = [];
+  const roots: number[] = [];
   const index: number[] = [];
-  const corner = (x: number, y: number): number => {
-    const key = (y + SQUARE) * (columns + 1) * SQUARE + (x - left);
+  const keyOf = (x: number, y: number): number =>
+    (y + SQUARE) * (columns + 1) * SQUARE + (x - left);
+  type Corner = (x: number, y: number) => number;
+  const corner: Corner = (x, y) => {
+    const key = keyOf(x, y);
     let i = known.get(key);
     if (i === undefined) {
       i = places.length;
       known.set(key, i);
       places.push([x, y]);
+      roots.push(i);
     }
     return i;
   };
-  const add = (x: number, y: number, size: number): void => {
-    const [a, b] = [corner(x, y), corner(x + size, y)];
-    const [d, e] = [corner(x, y + size), corner(x + size, y + size)];
+  const add = (x: number, y: number, size: number, of = corner): void => {
+    const [a, b] = [of(x, y), of(x + size, y)];
+    const [d, e] = [of(x, y + size), of(x + size, y + size)];
     const isEven = ((x - left + y + SQUARE) / size) % 2 === 0;
     if (isEven) index.push(a, b, d, e, d, b);
     else index.push(b, a, e, d, e, a);
   };
+  /** Where the mesh is, in small squares. */
+  const wide = ((columns + 1) * SQUARE) / SMALL;
+  const smallAt = (x: number, y: number): number =>
+    ((y + SQUARE) / SMALL) * wide + (x - left) / SMALL;
+  const taken = new Set<number>();
+  const large: Spot[] = [];
+  const soft: Spot[] = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < columns; c++) {
       const [x, y] = [xOf(c), yOf(r)];
@@ -303,26 +323,124 @@ function gridOf({ w, h, solid }: Ground) {
         gaps[at + 1] ||
         gaps[at + columns + 1] ||
         gaps[at + columns + 2];
+      const small = Array.from({ length: (SQUARE / SMALL) ** 2 }, (_, k) => {
+        const sx = x + (k % (SQUARE / SMALL)) * SMALL;
+        return [sx, y + Math.floor(k / (SQUARE / SMALL)) * SMALL] as const;
+      });
       if (!isCut) {
-        if (hasAny(x, y, SQUARE, RIM)) add(x, y, SQUARE);
+        if (!hasAny(x, y, SQUARE, RIM)) continue;
+        add(x, y, SQUARE);
+        large.push([x, y]);
+        for (const [sx, sy] of small) taken.add(smallAt(sx, sy));
         continue;
       }
-      for (let k = 0; k < (SQUARE / SMALL) ** 2; k++) {
-        const sx = x + (k % (SQUARE / SMALL)) * SMALL;
-        const sy = y + Math.floor(k / (SQUARE / SMALL)) * SMALL;
-        if (hasAny(sx, sy, SMALL, 0)) add(sx, sy, SMALL);
+      for (const [sx, sy] of small) {
+        if (hasAny(sx, sy, SMALL, 0)) {
+          add(sx, sy, SMALL);
+          taken.add(smallAt(sx, sy));
+        } else if (hasAny(sx, sy, SMALL, RIM)) soft.push([sx, sy]);
       }
     }
   }
-  return { places, index };
+
+  const firm = index.length;
+  /** The points that only soft squares have, by where they are. Those of two
+   *  pieces are never one. */
+  const loose = new Map<number, { i: number; beside: Set<number> }[]>();
+  for (const [x, y] of soft) {
+    for (const beside of piecesBeside(smallAt(x, y), wide, taken)) {
+      const isBeside = (px: number, py: number): boolean =>
+        [0, 1, 2, 3].some((k) =>
+          beside.has(
+            smallAt(px - (k % 2) * SMALL, py - Math.floor(k / 2) * SMALL),
+          ),
+        );
+      const ends = [0, 1, 2, 3].map((k): Spot => [
+        x + (k % 2) * SMALL,
+        y + Math.floor(k / 2) * SMALL,
+      ]);
+      const root = ends.find(([px, py]) => isBeside(px, py))!;
+      add(x, y, SMALL, (px, py) => {
+        if (isBeside(px, py)) return corner(px, py);
+        const key = keyOf(px, py);
+        const here = loose.get(key) ?? [];
+        loose.set(key, here);
+        const own = here.find((one) =>
+          [...one.beside].some((n) =>
+            [...beside].some((m) => isTouching(n, m, wide)),
+          ),
+        );
+        if (own) {
+          for (const n of beside) own.beside.add(n);
+          return own.i;
+        }
+        const i = places.length;
+        places.push([px, py]);
+        roots.push(corner(...root));
+        here.push({ i, beside: new Set(beside) });
+        return i;
+      });
+    }
+  }
+
+  // The middle of a side that small squares lie at on its other side.
+  const ties = large.flatMap(([x, y]) => {
+    const [x1, y1] = [x + SQUARE, y + SQUARE];
+    const sides = [
+      [x, y, x1, y],
+      [x, y1, x1, y1],
+      [x, y, x, y1],
+      [x1, y, x1, y1],
+    ] as const;
+    return sides.flatMap(([ax, ay, bx, by]) => {
+      const middle = known.get(keyOf((ax + bx) / 2, (ay + by) / 2));
+      return middle === undefined
+        ? []
+        : [middle, corner(ax, ay), corner(bx, by)];
+    });
+  });
+  return { places, index, firm, ties, roots };
+}
+
+/** Whether two small squares have a corner in common, or are the same. */
+const isTouching = (n: number, m: number, wide: number): boolean =>
+  Math.abs((n % wide) - (m % wide)) <= 1 &&
+  Math.abs(Math.floor(n / wide) - Math.floor(m / wide)) <= 1;
+
+/** The squares of the mesh around the small one `at`, by what hangs together
+ *  there. */
+function piecesBeside(
+  at: number,
+  wide: number,
+  taken: ReadonlySet<number>,
+): Set<number>[] {
+  const pieces: Set<number>[] = [];
+  for (let k = 0; k < 9; k++) {
+    const n = at + (k % 3) - 1 + (Math.floor(k / 3) - 1) * wide;
+    if (!taken.has(n)) continue;
+    const own = pieces.filter((piece) =>
+      [...piece].some((m) => isTouching(n, m, wide)),
+    );
+    const whole = new Set([n, ...own.flatMap((piece) => [...piece])]);
+    for (const piece of own) pieces.splice(pieces.indexOf(piece), 1);
+    pieces.push(whole);
+  }
+  return pieces;
 }
 
 /** What follows from the picture alone, whatever its skeleton is. */
 interface Shape {
   readonly places: readonly Spot[];
   readonly index: readonly number[];
+  readonly firm: number;
+  readonly ties: readonly number[];
+  /** Where each point has its place in the figure: a point of the soft edge at
+   *  what it hangs on, and not at the leg across a slit. */
+  readonly holds: readonly Spot[];
   /** The points that each one shares a side of a square with. */
   readonly links: readonly (readonly number[])[];
+  /** How wide the squares at each point are, the smallest of them. */
+  readonly steps: readonly number[];
   readonly depth: Float32Array;
 }
 const shapes = new WeakMap<Ground, Shape>();
@@ -332,7 +450,7 @@ const shapes = new WeakMap<Ground, Shape>();
 function shapeOf(ground: Ground): Shape {
   const known = shapes.get(ground);
   if (known) return known;
-  const { places, index } = gridOf(ground);
+  const { places, index, firm, ties, roots } = gridOf(ground);
   const near = places.map(() => new Set<number>());
   for (let t = 0; t < index.length; t += 3) {
     const [o, a, b] = [index[t]!, index[t + 1]!, index[t + 2]!];
@@ -340,46 +458,65 @@ function shapeOf(ground: Ground): Shape {
     near[a]!.add(o);
     near[b]!.add(o);
   }
+  for (let t = 0; t < ties.length; t += 3) {
+    const [middle, a, b] = [ties[t]!, ties[t + 1]!, ties[t + 2]!];
+    near[middle]!.add(a).add(b);
+    near[a]!.add(middle);
+    near[b]!.add(middle);
+  }
   const links = near.map((set) => [...set]);
-  const shape = { places, index, links, depth: depthOf(ground) };
+  const holds = roots.map((i) => places[i]!);
+  const steps = places.map(([x, y], i) =>
+    Math.min(
+      ...links[i]!.map((k) => Math.hypot(places[k]![0] - x, places[k]![1] - y)),
+    ),
+  );
+  const depth = depthOf(ground);
+  const shape = { places, index, firm, ties, holds, links, steps, depth };
   shapes.set(ground, shape);
   return shape;
 }
 
 /** Makes `field` soft over the mesh: what each point has goes over into its
- *  neighbours', over about `reach` steps of the mesh. */
+ *  neighbours', over about `reach` cells. A tied point has what is
+ *  between its two ends. */
 function smoothOver(
   field: Float32Array,
-  links: readonly (readonly number[])[],
+  { links, ties, steps }: Shape,
   reach: number,
 ): void {
   const own = field.slice();
-  const pull = reach * reach;
+  const pulls = steps.map((step) => (reach / step) ** 2);
   for (let round = 0; round < SMOOTHINGS; round++) {
     // There and back, so that it goes as far either way.
     for (let n = 0; n < field.length; n++) {
       const i = round % 2 === 0 ? n : field.length - 1 - n;
       const near = links[i]!;
+      const pull = pulls[i]!;
       let sum = 0;
       for (const k of near) sum += field[k]!;
       field[i] = (own[i]! + pull * sum) / (1 + pull * near.length);
+    }
+    for (let t = 0; t < ties.length; t += 3) {
+      field[ties[t]!] = (field[ties[t + 1]!]! + field[ties[t + 2]!]!) / 2;
     }
   }
 }
 
 /** How far each point is from the points `seeds`, along the mesh. */
 function meshWays(
-  places: readonly Spot[],
-  index: readonly number[],
+  { places, index, ties }: Shape,
   seeds: readonly number[],
   most: number,
 ): Float32Array {
   const near = places.map((): number[] => []);
-  for (let t = 0; t < index.length; t += 3) {
-    for (let k = 0; k < 3; k++) {
-      const [a, b] = [index[t + k]!, index[t + ((k + 1) % 3)]!];
-      near[a]!.push(b);
-      near[b]!.push(a);
+  for (const corners of [index, ties]) {
+    for (let t = 0; t < corners.length; t += 3) {
+      for (let k = 0; k < 3; k++) {
+        const [a, b] = [corners[t + k]!, corners[t + ((k + 1) % 3)]!];
+        near[a]!.push(b);
+        near[b]!.push(a);
+      }
     }
   }
   const far = new Float32Array(places.length).fill(Infinity);
@@ -402,15 +539,15 @@ function meshWays(
  *  in it is stiff as a whole. */
 function heldOn(
   { w, h }: Ground,
-  places: readonly Spot[],
-  index: readonly number[],
+  shape: Shape,
   { points, held = {} }: Skeleton,
 ): Omit<FigureSkin["held"][number], "room">[] {
+  const { holds, index, ties } = shape;
   const things = SIDES.flatMap((side) => {
     const own = held[side];
     if (own === undefined) return [];
     const [hx, hy] = points[`hand${side}`];
-    const out = places.map(([cx, cy]) => {
+    const out = holds.map(([cx, cy]) => {
       const [x, y] = [(cx - w / 2) / h, cy / h];
       return Math.min(
         outOf(own, [x, y]),
@@ -420,7 +557,7 @@ function heldOn(
     return [{ side, out }];
   });
   /** Where two lie on each other, the one it is deeper in. */
-  const owners = places.map((_, i) => {
+  const owners = holds.map((_, i) => {
     const own = things.findIndex(
       ({ out }) =>
         out[i]! <= 0 && things.every((other) => out[i]! <= other.out[i]!),
@@ -433,17 +570,21 @@ function heldOn(
     const own = Math.max(...corners.map((i) => owners[i]!));
     for (const i of corners) if (stiff[i]! < 0) stiff[i] = own;
   }
+  // What is stiff ends in no side that bends.
+  for (let t = 0; t < ties.length; t += 3) {
+    const own = stiff[ties[t]!]!;
+    for (const i of ties.slice(t + 1, t + 3)) if (stiff[i]! < 0) stiff[i] = own;
+  }
   const ways = things.map((_, n) =>
     meshWays(
-      places,
-      index,
+      shape,
       stiff.flatMap((own, i) => (own === n ? [i] : [])),
       GRIP.seam * h,
     ),
   );
   return things.map(({ side }, n) => ({
     side,
-    share: Float32Array.from(places, (_, i) => {
+    share: Float32Array.from(holds, (_, i) => {
       const own = ways[n]![i]!;
       const other = Math.min(
         ...ways.map((way, k) => (k === n ? Infinity : way[i]!)),
@@ -465,14 +606,15 @@ export function createSkin(
   const { w, h, solid } = ground;
   const { points } = skeleton;
   const region = regionsOf(ground, skeleton);
-  const { places, index, links } = shapeOf(ground);
+  const shape = shapeOf(ground);
+  const { places, index, ties, holds } = shape;
   const count = places.length;
   const cellOf = ([x, y]: Spot): number =>
     clamp(Math.floor(y), 0, h - 1) * w + clamp(Math.floor(x), 0, w - 1);
   const isIn = (cell: number, name: Region): boolean =>
     REGIONS[region[cell]!] === name;
 
-  const shared = heldOn(ground, places, index, skeleton);
+  const shared = heldOn(ground, shape, skeleton);
   const things = Object.values(skeleton.held ?? {});
   // The feet stand on the ground, not what is held.
   const isBody = (i: number): boolean =>
@@ -522,7 +664,7 @@ export function createSkin(
   places.forEach((place, i) => {
     const [px, py] = placed(place);
     [x[i], y[i]] = [px, py];
-    const own = REGIONS[region[cellOf(place)]!]!;
+    const own = REGIONS[region[cellOf(holds[i]!)]!]!;
     if (own === "trunk") {
       const k = smoothstep((py - hips[1]) / spineH, SPINE.from, SPINE.to);
       whole[BONE.chest]![i] = k;
@@ -542,7 +684,7 @@ export function createSkin(
   });
   whole.forEach((field, bone) => {
     const own = bone === BONE.head ? HEAD.seam : seam;
-    smoothOver(field, links, (own * h) / SQUARE);
+    smoothOver(field, shape, own * h);
   });
   // The head is one piece down to its edge: all of its seam lies below that.
   const heads = whole[BONE.head]!;
@@ -611,6 +753,8 @@ export function createSkin(
     beside,
     ...{ count, x, y, bones, shares, head, room, down, held },
     index: Uint32Array.from(index),
+    firm: shape.firm,
+    ties: Uint32Array.from(ties),
     ...{ joints, neck, hips, headH, below },
     soles: solesOf(
       ground,

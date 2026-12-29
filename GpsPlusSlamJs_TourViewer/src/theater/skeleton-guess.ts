@@ -17,7 +17,7 @@ import {
 import type { Pixels } from "./figure-picture";
 import type { FigureLayout } from "./figure-warp";
 import type { FoundHead } from "./head-finder";
-import { withGuessedHeld } from "./held-guess";
+import { handOnThing, withGuessedHeld } from "./held-guess";
 import {
   POINTS,
   SIDES,
@@ -42,9 +42,20 @@ const FREE = 0.35;
 /** Where a head without a neck ends: the figure gets this many times wider
  *  within a short way, and stays so. */
 const CHIN = { wider: 1.7, within: 0.035, stays: 0.12, head: 0.08 };
-const CROTCH = { deepest: 0.12, highest: 0.62, else: 0.42 };
-/** How far the hips are above where the legs part. */
-const HIPS_ABOVE = 0.035;
+const CROTCH = { deepest: 0.12, highest: 0.62 };
+/** How far the hips are above where the legs part. Between neck and feet that
+ *  is no lower than `lowest`: below it a coat or a cloth hides the legs, and
+ *  the hips are where a body has them, as when nothing is seen. */
+const HIPS = { above: 0.035, lowest: 0.62, else: 0.4 };
+/** The place of the head is found once more where the figure is thick: a head
+ *  is at least half as wide as `thick`, `aside` of where the figure stands at
+ *  most, and with its neck about so `tall`. A neck that was seen further than
+ *  `off` from it is that of a wrist or a waist. */
+const HEAD = { thick: 0.034, neck: 0.017, aside: 0.2, tall: 0.155, off: 0.06 };
+/** A foot that is not seen is at least and at most so far aside. */
+const FOOT = { least: 0.055, most: 0.12 };
+/** A hand hangs at most this far below the hips. */
+const HAND_BELOW = 0.12;
 
 const { clamp } = MathUtils;
 type Run = readonly [from: number, to: number];
@@ -84,7 +95,11 @@ function crotchOf(
     const right = runs.find(
       ([from]) => from >= mid - 0.06 * tall && from >= (left?.[1] ?? Infinity),
     );
-    return left && right && right[0] - left[1] >= 1
+    // Over the hips the body itself is between the two: those are arms.
+    const isParted = runs.every(
+      ([a, b]) => b <= (left?.[1] ?? 0) || a >= (right?.[0] ?? 0),
+    );
+    return left && right && isParted && right[0] - left[1] >= 1
       ? (left[1] + right[0]) / 2
       : null;
   };
@@ -128,11 +143,48 @@ function chinAbove(
   return best === null ? null : best + near;
 }
 
+/** The highest thick place over where the figure stands that hangs on its body
+ *  by something as thick as a neck. A bow beside the head is thin, a knob is on
+ *  a thin staff, a shield is lower. */
+function headAt(
+  ground: Ground,
+  depth: Float32Array,
+  bottom: number,
+): { readonly x: number; readonly top: number } | null {
+  const { w, h, solid } = ground;
+  const low = Math.floor(0.92 * bottom);
+  const isBody = (i: number): boolean => depth[i]! >= HEAD.neck * h;
+  const feet: number[] = [];
+  for (let i = low * w; i < (bottom + 1) * w; i++) {
+    if (solid[i] === 1) feet.push(i % w);
+  }
+  let trunk = 0;
+  depth.forEach((d, i) => d > depth[trunk]! && (trunk = i));
+  const { far } = spread(ground, [trunk], isBody);
+  const stands = (Math.min(...feet) + Math.max(...feet)) / 2;
+  for (let y = 0; y < h; y++) {
+    const thick: number[] = [];
+    for (let x = 0; x < w; x++) {
+      const isNear = Math.abs(x - stands) <= HEAD.aside * h;
+      const i = y * w + x;
+      if (isNear && depth[i]! >= HEAD.thick * h && far[i]! < Infinity) {
+        thick.push(x);
+      }
+    }
+    if (thick.length === 0) continue;
+    const x = thick[thick.length >> 1]!;
+    let top = y;
+    while (top > 0 && solid[(top - 1) * w + x] === 1) top--;
+    return { x: x + 0.5, top };
+  }
+  return null;
+}
+
 interface Body {
   readonly mid: number;
   readonly neck: number;
   readonly tall: number;
-  readonly crotchY: number;
+  readonly lowest: number;
   readonly half: number;
 }
 
@@ -140,7 +192,7 @@ interface Body {
 function handOf(
   ground: Ground,
   depth: Float32Array,
-  { mid, neck, tall, crotchY, half }: Body,
+  { mid, neck, tall, lowest, half }: Body,
   shoulder: Spot,
   side: number,
 ): Spot | null {
@@ -161,7 +213,7 @@ function handOf(
     const out = side * (x - mid);
     const way = far[i]!;
     if (way < ARM.least * tall || way > ARM.most * tall) continue;
-    if (out < half || y > crotchY + 0.02 * tall) continue;
+    if (out < half || y > lowest) continue;
     const score =
       way +
       2.4 * Math.min(out - half, 0.15 * tall) +
@@ -230,13 +282,21 @@ export function guessSkeleton(
   const ground = groundOf(pixels);
   const { w, h, solid } = ground;
   const depth = depthOf(ground);
-  const crown = layout.crownTop * h;
-  const mid = toCell(ground, [layout.neckX ?? 0, 0])[0];
   let bottom = h - 1;
   while (bottom > 0 && runsIn(ground, bottom).length === 0) bottom--;
+  const seenX = toCell(ground, [layout.neckX ?? 0, 0])[0];
+  const head = headAt(ground, depth, bottom);
+  const isElsewhere = head !== null && Math.abs(head.x - seenX) > HEAD.off * h;
+  const crown = isElsewhere ? head.top : layout.crownTop * h;
+  const mid = isElsewhere ? head.x : seenX;
   const tall = bottom - crown;
-  const chin = chinAbove(ground, mid, crown, layout.neck * h, tall);
-  const neck = chin ?? layout.neck * h;
+  const under = isElsewhere ? crown + HEAD.tall * tall : layout.neck * h;
+  // A neck that was seen stays: large ears are as wide as shoulders.
+  const chin =
+    isElsewhere || neckSeen === "neck"
+      ? null
+      : chinAbove(ground, mid, crown, under, tall);
+  const neck = chin ?? under;
 
   const row = Math.round(neck + SHOULDER.below * tall);
   const [from, to] = nearest(runsIn(ground, row), mid);
@@ -246,19 +306,34 @@ export function guessSkeleton(
     SHOULDER.most * tall,
   );
   const parted = crotchOf(ground, mid, bottom, tall);
-  const [crotchX, crotchY] = parted ?? [mid, bottom - CROTCH.else * tall];
-  const body: Body = { mid, neck, tall, crotchY, half: half * 1.05 };
+  const [crotchX, crotchY] = parted ?? [mid, bottom - 0.42 * tall];
+  const long = bottom - neck;
+  const seenY = crotchY - HIPS.above * h;
+  const isBare = parted !== null && seenY <= neck + HIPS.lowest * long;
+  const hipsY = isBare ? seenY : neck + HIPS.else * long;
+  // On the way from the neck to where the legs part.
+  const down = (hipsY - neck) / Math.max(1, crotchY - neck);
+  const hipsX = mid + (crotchX - mid) * Math.min(1, down);
+  const lowest = hipsY + HAND_BELOW * tall;
+  const body: Body = { mid, neck, tall, lowest, half: half * 1.05 };
   const hem = nearest(runsIn(ground, Math.round(bottom - 0.07 * tall)), mid);
+  const stride = clamp(
+    (hem[1] - hem[0]) / 4,
+    FOOT.least * tall,
+    FOOT.most * tall,
+  );
   const spotOf = ([x, y]: Spot): Spot => toSpot(ground, x, y);
 
-  const hips = spotOf([crotchX, crotchY - HIPS_ABOVE * h]);
+  const hips = spotOf([hipsX, hipsY]);
   const points: Partial<Record<PointName, Spot>> = {
     crown: spotOf([mid, crown]),
     neck: spotOf([mid, neck]),
     hips,
   };
-  const sureOfNeck = { neck: 0.9, shoulders: 0.6, guess: 0.3 }[neckSeen];
-  const sureOfHips = parted ? 0.9 : 0.3;
+  const sureOfNeck = isElsewhere
+    ? 0.3
+    : { neck: 0.9, shoulders: 0.6, guess: 0.3 }[neckSeen];
+  const sureOfHips = isBare ? 0.9 : 0.3;
   const sure: Partial<Record<PointName, number>> = {
     crown: 0.8,
     neck: chin === null ? sureOfNeck : 0.6,
@@ -269,7 +344,16 @@ export function guessSkeleton(
   for (const name of SIDES) {
     const side = name === "R" ? -1 : 1;
     const shoulder: Spot = [mid + side * half, row];
-    const seen = handOf(ground, depth, body, shoulder, side);
+    const onThing = handOnThing(
+      ground,
+      shoulder,
+      ([x, y]) =>
+        side * (x - mid) > half &&
+        y > neck &&
+        y < lowest &&
+        Math.hypot(x - shoulder[0], y - shoulder[1]) < ARM.most * tall,
+    );
+    const seen = onThing ?? handOf(ground, depth, body, shoulder, side);
     const hand: Spot = seen ?? [mid + side * half * 1.3, neck + 0.36 * tall];
     const free = seen ? freeOf(ground, shoulder, hand, mid) : 0;
     const start = cellAt(ground, spotOf(shoulder));
@@ -326,7 +410,7 @@ export function guessSkeleton(
     const foot = spotOf(
       isSeen
         ? [(ankle[1] + ankle[2]) / 2, ankle[0]]
-        : [mid + (side * (hem[1] - hem[0])) / 4, bottom - 0.03 * tall],
+        : [mid + side * stride, bottom - 0.03 * tall],
     );
     const hip: Spot = [hips[0] + (foot[0] - hips[0]) * 0.5, hips[1]];
     points[`foot${name}`] = foot;
