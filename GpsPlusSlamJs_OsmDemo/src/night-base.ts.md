@@ -41,7 +41,7 @@ that part of the curve, which looks like dusk.
   - `setSun(elevationRad)`, `setHeight(heightM)`: uniforms and intensities only.
   - `skyGlow(exposure)`: the light of the town in the night sky, for the globe's
     ground sky (`AirStepFrame.skyGlow`): none down to 6 degrees below the horizon,
-    where the twilight is brighter, whole from 16 below; half gone 28 degrees up.
+    where the twilight is brighter, whole from 16 below; half gone 26 degrees up.
   - `setEnabled(on)`: off while an AR session borrows the materials.
   - `dispose()`: takes the lights out.
 

@@ -233,7 +233,8 @@ Read-only link keys, read once at boot and never written back:
 - `nightbase=<0.25 to 4>` (a trial) gives the night a dim, cool, nearly grey light
   from sunset on, so that houses and streets can be told apart; 1 is the usual. It
   also corrects the tone curve for dark colours, which made the night black and
-  garish. Not in AR; no draw call more.
+  garish. Deep in the night the sky glows a little too. Not in AR; no draw call
+  more.
 - `cloudshadow=1|2|3` (a trial) lets the city's clouds cast shadows on the
   ground, the woods and the buildings. The clouds drift then, and are smaller
   than without the key, so that a shadow has an outline a camera near the
