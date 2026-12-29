@@ -58,6 +58,7 @@ import { liveActions, liveReducer } from "./live-slice.js";
 import { plannedSteps } from "./run-plan.js";
 import { exactPositions, liveSwitches, switchesText } from "./live-switches.js";
 import { createLiveView } from "./live-view.js";
+import { spzOf } from "./spz-spawn.js";
 
 /** The most real pixels per CSS pixel: the viewer page's, less on a phone,
  *  where the trainer needs the card too. */
@@ -217,6 +218,7 @@ if (root !== null) {
     plan: windowPlanner(settings),
     line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
     decode: (photo) => createImageBitmap(photo),
+    toSpz: spzOf,
     makeView: (hooks) => {
       const view = createLiveView({
         ...hooks,

@@ -23,14 +23,16 @@ placeholder ones. The names, the version and the manifest's type are in
 - `packageFileName(recordingName)` - `<name>-splat.zip`, the name kept to
   letters, digits, `.`, `_` and `-`, at most 80 characters, `recording`
   when nothing is left.
+- `splatFileName(recordingName, kind)` - `<name>.ply` or `.spz`, for the splat alone.
 - Internal, not exported: `packageManifest(state, splats) ->
 PackageManifest`. Only stretches that go into the file are listed
   (`windowsInFile`); `marked` is true for anything not good.
 - `walkNumbers(census)` - what the manifest says of the whole walk.
-- `packSplats(manifest, splats, { logText?, positionsFile? }) -> Promise<Blob>` - the zip itself,
-  from a manifest and the PLYs by stretch number. The live page
+- `packSplats(manifest, splats, { logText?, positionsFile?, poses? }) -> Promise<Blob>` - the zip itself,
+  from a manifest and the splats by stretch number, each at the path the manifest
+  names. The live page
   (`src/splat-live/live-package.ts`) packs with it too, and it alone gives
-  `positionsFile`: the text that becomes `photo-positions/1.json`.
+  `positionsFile`, the text that becomes `photo-positions/1.json`, and `poses`.
 - `buildPackage(state, splats, logText?) -> Promise<Blob>` packs with the
   framework's `packFilesAsZip`. Nonempty text becomes `run-log.txt` in UTF-8.
   The caller supplies only the current run with names removed.
@@ -50,7 +52,9 @@ PackageManifest`. Only stretches that go into the file are listed
   that each point falls into its own stretch. Which one that is: `stretchAt`
   in `src/splat-view/splat-package-format.ts.md`.
 - The manifest is written without indentation.
-- Splat paths are `stretches/NN.ply`, numbered along the walk.
+- Splat paths are `stretches/NN.ply`, numbered along the walk. **The trainer page keeps
+  the PLY,** and its files stay version 1: it would need the photos' cameras kept with
+  every stretch, also over a reload, and one SPZ worker run per stretch and version.
 
 ## Versions
 
