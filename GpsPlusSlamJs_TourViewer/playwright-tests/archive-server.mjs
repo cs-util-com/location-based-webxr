@@ -42,6 +42,8 @@
  *   picture of the tour's knight image in the world, a placed model of
  *   the arch and two characters standing free: every kind of free block a
  *   tour can stand in the world.
+ * - `/ranges-ok/in-the-ground-tour.zip` - the same, and items of every kind
+ *   that stands in the world, pushed into the ground.
  * - `/ranges-ok/long-text-tour.zip` and `/ranges-ok/long-text-tour-b.zip`
  *   - the stations tour whose gate also holds a long text its creator
  *   stands as a reading sign; the second tour is another tour (its own
@@ -263,6 +265,92 @@ function minimalGlb() {
   return out;
 }
 
+/** A 1 m cube standing on its origin, as a `.glb` with something to see. */
+function cubeGlb() {
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [
+    (i & 1) - 0.5,
+    (i >> 1) & 1,
+    (i >> 2) - 0.5,
+  ]);
+  const faces = [
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+  ].flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
+  const bin = Buffer.concat([
+    Buffer.from(new Float32Array(corners).buffer),
+    Buffer.from(new Uint16Array(faces).buffer),
+  ]);
+  const text = JSON.stringify({
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+    buffers: [{ byteLength: bin.length }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 96 },
+      { buffer: 0, byteOffset: 96, byteLength: 72 },
+    ],
+    accessors: [
+      {
+        bufferView: 0,
+        componentType: 5126,
+        count: 8,
+        type: "VEC3",
+        min: [-0.5, 0, -0.5],
+        max: [0.5, 1, 0.5],
+      },
+      { bufferView: 1, componentType: 5123, count: 36, type: "SCALAR" },
+    ],
+  });
+  const json = Buffer.from(text.padEnd(Math.ceil(text.length / 4) * 4));
+  const head = Buffer.alloc(20);
+  head.write("glTF", 0, "latin1");
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(28 + json.length + bin.length, 8);
+  head.writeUInt32LE(json.length, 12);
+  head.write("JSON", 16, "latin1");
+  const binHead = Buffer.alloc(8);
+  binHead.writeUInt32LE(bin.length, 0);
+  binHead.write("BIN\0", 4, "latin1");
+  return new Uint8Array(Buffer.concat([head, json, binHead, bin]));
+}
+
+/** An item of each kind that stands in the world, 0.3 m in the ground; a
+ *  plane's and a video's pose is its middle. */
+const IN_THE_GROUND = [
+  { id: "sunk-plane", kind: "picture", view: "plane", widthM: 1 },
+  { id: "sunk-framed", kind: "picture", view: "framed", widthM: 1 },
+  { id: "sunk-cutout", kind: "picture", view: "cutout", widthM: 1 },
+  { id: "sunk-model", kind: "model", view: "placed", sizeM: 1 },
+  { id: "sunk-ghost", kind: "model", view: "ghost", sizeM: 1 },
+  { id: "sunk-video", kind: "video", view: "screen", widthM: 1 },
+  { id: "sunk-window", kind: "video", view: "window", widthM: 1 },
+  { id: "sunk-pin", kind: "shortText", view: "pin", caption: "Gate" },
+  { id: "sunk-sign", kind: "shortText", view: "sign", caption: "Gate" },
+  { id: "sunk-stand", kind: "longText", view: "lectern" },
+  { id: "sunk-reading", kind: "longText", view: "reading" },
+].map((item, i) => {
+  const groundM = ["plane", "framed", "screen", "window"].includes(item.view)
+    ? 0
+    : 0.3;
+  return {
+    ...item,
+    ...(item.kind === "picture" ? { image: "knight" } : {}),
+    ...(item.kind === "model" ? { asset: "arch" } : {}),
+    ...(item.kind === "video" ? { video: "clip", start: "tap" } : {}),
+    ...(item.kind === "longText"
+      ? { title: "The gate", body: "Built in 1400." }
+      : {}),
+    groundM,
+    pose: { position: [i * 3, -groundM, 8], rotation: [0, 0, 0, 1] },
+  };
+});
+
 /** The facing a measurement of the fakes' code stores: it faces the
  *  camera, -90 degrees about Up in GPS-world NUE (WEBXR_TO_NUE). Every
  *  fixture code uses it, so no stored code is off its measurement by
@@ -283,13 +371,15 @@ const DEG_PER_M_LON = 1.32966e-5;
  * the same tour without its printed code (no level), so nothing but walking
  * gives the guide a heading. `worldBlocks: true`: the gate also stands a
  * captured photo, a picture of the knight image and a placed arch in the
- * world. `narrated: true` (with `longText`): the long text is narrated,
+ * world. `inGround: true` (with `worldBlocks`): beside them the items of
+ * `IN_THE_GROUND`, and an arch with something to see. `narrated: true` (with `longText`): the long text is narrated,
  * with a voice that plays (four seconds of silence) and a read-along that
  * fits, and a narration circle stands at the gate with the same voice.
  */
 async function buildStationsZip({
   withCode = true,
   worldBlocks = false,
+  inGround = false,
   storyBlocks = false,
   storyless = false,
   twoStories = false,
@@ -329,7 +419,10 @@ async function buildStationsZip({
     "content/voice.mp3",
     new Uint8ArrayReader(new Uint8Array([0xff, 0xfb, 0x90, 0x00])),
   );
-  await writer.add("content/arch.glb", new Uint8ArrayReader(minimalGlb()));
+  await writer.add(
+    "content/arch.glb",
+    new Uint8ArrayReader(inGround ? cubeGlb() : minimalGlb()),
+  );
   const longTextBody = "The gate was built in 1400.\n\nIt was rebuilt later.";
   // One gate for everything narrated: the voice's file and timing, its
   // asset, the text's narration and the circle exist together or not at all.
@@ -385,6 +478,7 @@ async function buildStationsZip({
           voice: "voice",
           pose: { position: [3 + i, 0, 3], rotation: [0, 0, 0, 1] },
         })),
+        ...(inGround ? IN_THE_GROUND : []),
       ]
     : [];
   /** The gate's new story blocks (`storyBlocks`, station blocks plan
@@ -448,7 +542,7 @@ async function buildStationsZip({
           pose,
         };
   });
-  if (storyBlocks) {
+  if (storyBlocks || inGround) {
     await writer.add(
       "content/clip.webm",
       new Uint8ArrayReader(
@@ -479,7 +573,9 @@ async function buildStationsZip({
           ...(worldBlocks
             ? [imageAsset("gate-photo", "content/gate-photo.png", 1, 1)]
             : []),
-          ...(storyBlocks ? [{ id: "clip", path: "content/clip.webm" }] : []),
+          ...(storyBlocks || inGround
+            ? [{ id: "clip", path: "content/clip.webm" }]
+            : []),
           ...(voiced
             ? [{ id: "voice-wav", path: "content/voice-wav.wav" }]
             : []),
@@ -1063,6 +1159,10 @@ const recordingZipBytes = await buildRecordingZip();
 const stationsZipBytes = await buildStationsZip();
 const stationsNoCodeZipBytes = await buildStationsZip({ withCode: false });
 const blocksZipBytes = await buildStationsZip({ worldBlocks: true });
+const inGroundZipBytes = await buildStationsZip({
+  worldBlocks: true,
+  inGround: true,
+});
 const storyBlocksZipBytes = await buildStationsZip({ storyBlocks: true });
 const storylessZipBytes = await buildStationsZip({ storyless: true });
 const twoStoriesZipBytes = await buildStationsZip({ twoStories: true });
@@ -1338,6 +1438,10 @@ createServer((req, res) => {
       longTextBytes,
       `"e2e-${url.pathname.slice(11, -4)}-v1"`,
     );
+    return;
+  }
+  if (url.pathname === "/ranges-ok/in-the-ground-tour.zip") {
+    handleArchive(req, res, "ranges-ok", inGroundZipBytes, '"e2e-ground-v1"');
     return;
   }
   if (url.pathname === "/ranges-ok/blocks-tour.zip") {

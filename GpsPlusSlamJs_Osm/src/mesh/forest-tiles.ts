@@ -371,27 +371,31 @@ export function forestTileReachBounds(key: string): Bbox {
  * load generations its cache key names.
  */
 export function forestTileFetchCells(key: string): string[] {
+  return fetchCellsOver(forestTileReachBounds(key)).sort();
+}
+
+/** The fetch cells (H3 res 7) that overlap a lat/lng box. */
+export function fetchCellsOver(box: Bbox): string[] {
   // H3 is called directly, not through spatial/cell-coverage.ts `coverCells`:
   // the box below is wrapped at the antimeridian for the edge tiles, and the
-  // tile's own rectangle is all that is needed, at one resolution.
-  const { sw, ne } = grownCorners(key, FOREST_EXCLUSION_REACH_M);
+  // rectangle is all that is needed, at one resolution.
   // The edge tiles grow past +-180 deg, where H3 finds no cell; wrapped into
   // range, a box whose east edge lies west of its west edge reads to H3 as
   // one that crosses the antimeridian.
-  const west = wrapLng(sw.lng);
-  const east = wrapLng(ne.lng);
+  const west = wrapLng(box.west);
+  const east = wrapLng(box.east);
   const polygon = [
-    [sw.lat, west],
-    [sw.lat, east],
-    [ne.lat, east],
-    [ne.lat, west],
-    [sw.lat, west],
+    [box.south, west],
+    [box.south, east],
+    [box.north, east],
+    [box.north, west],
+    [box.south, west],
   ];
   return polygonToCellsExperimental(
     polygon,
     FETCH_RES,
     POLYGON_TO_CELLS_FLAGS.containmentOverlapping,
-  ).sort();
+  );
 }
 
 /**
@@ -422,8 +426,10 @@ export function forestTileTransform(
 
 /**
  * The cache key of a tile: the tile key, every generation option (defaults
- * spelt out) and the load generation of each covering fetch cell (`-` for a
- * cell not loaded), so a changed option or a reloaded cell misses the cache.
+ * spelt out), the load generation of each covering fetch cell (`-` for a
+ * cell not loaded) and the `treeless` areas it plants trees in, so a changed
+ * option, a reloaded cell or an area that turned out to have trees misses the
+ * cache.
  *
  * ONLY AN `ok` TILE MAY BE CACHED UNDER IT. The terrain window and the
  * ground sampler are not in the key: an `outside-window` answer must be asked
@@ -436,12 +442,13 @@ export function forestTileCacheKey(
   key: string,
   options: ForestTileOptions,
   generations: ReadonlyMap<string, number>,
+  treeless: readonly string[] = [],
 ): string {
   const o = checkedOptions(options);
   const cells = forestTileFetchCells(key)
     .map((c) => `${c}:${generations.get(c) ?? "-"}`)
     .join(",");
-  return `${key}|w${o.woodDensityPerHa}|o${o.orchardSpacingM}|r${o.rowSpacingM}|m${o.roadMarginM}${o.parkTrees ? "|p" : ""}${o.cemeteryTrees ? "|c" : ""}|${cells}`;
+  return `${key}|w${o.woodDensityPerHa}|o${o.orchardSpacingM}|r${o.rowSpacingM}|m${o.roadMarginM}${o.parkTrees ? "|p" : ""}${o.cemeteryTrees ? "|c" : ""}|${cells}${treeless.length > 0 ? `|t${[...treeless].sort().join(",")}` : ""}`;
 }
 
 // ------------------------------------------------------------- generation

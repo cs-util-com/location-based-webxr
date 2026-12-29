@@ -34,9 +34,9 @@ crc32(new TextEncoder().encode('123456789')); // 0xCBF43926
 - `storage/zip-append.ts` (each appended ZIP entry).
 - `GpsPlusSlamJs_RecorderApp/src/experimental-burst-lab/burst-lab-export.ts`
   (PNG chunks of the burst export).
-- `GpsPlusSlamJs_TourViewer/src/characters/png-text.ts` still keeps its own
-  copy; moving it here is filed in
-  `GpsPlusSlamJs_TourViewer/docs/2026-12-08-1143-png-text-crc32-copy-followup.md`.
+- `GpsPlusSlamJs_TourViewer`: PNG chunks (`src/characters/png-text.ts`,
+  `src/editor/picture-metadata.ts`), and the file a draft holds against the
+  opened zip's entry (`src/editor/editor-draft.ts`).
 
 ## Tests
 

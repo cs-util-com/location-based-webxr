@@ -42,6 +42,7 @@ function fakeStage() {
     shown: [] as { stationId: string; view: string | undefined }[],
     noCard: [] as (boolean | undefined)[],
     scales: [] as (number | undefined)[],
+    grounds: [] as (number | undefined)[],
     voices: [] as (readonly [CharacterVoice, number | undefined])[],
     released: 0,
     cleared: 0,
@@ -53,11 +54,17 @@ function fakeStage() {
       stationId: string,
       _image: Blob,
       _onWaiting?: () => void,
-      look?: { view: string; noCard?: boolean; scale?: number },
+      look?: {
+        view: string;
+        noCard?: boolean;
+        scale?: number;
+        groundM?: number;
+      },
     ) {
       this.shown.push({ stationId, view: look?.view });
       this.noCard.push(look?.noCard);
       this.scales.push(look?.scale);
+      this.grounds.push(look?.groundM);
       this.standing = true;
       return Promise.resolve();
     },
@@ -586,6 +593,18 @@ describe("a free character in scaled folders", () => {
     t.free.follow(t.here);
     await settle();
     expect(t.stages[0]!.scales).toEqual([3]);
+  });
+
+  // Why: he is stood by a stage and not by the station's renderer, so what is
+  // cut there is not cut here by itself.
+  it("tells the stage where the ground meets one that stands in it", async () => {
+    const sunk = { ...character("ann"), groundM: 0.4 };
+    const t = make([sunk, character("bob")]);
+    t.free.follow(t.here);
+    await settle();
+    t.free.follow(t.here);
+    await settle();
+    expect(t.stages.map((s) => s.grounds)).toEqual([[0.4], [undefined]]);
   });
 
   it("stands a free character outside any folder at his own size", async () => {

@@ -40,7 +40,10 @@ a porthole, a window or a stand-here projection free, a card in a story).
   note under a size field).
   `min` and `max` are inclusive; metres for `size` and `reach`, a ratio for
   `factor`.
-- `ViewPlacement` - `{ posed, turns, lifts, linedUp?, extent?, bends? }`; `bends`: a
+- `ViewPlacement` - `{ posed, turns, lifts, onGround?, linedUp?, extent?, bends? }`;
+  `onGround`: what shows lies or stands on the ground wherever the pose is (a
+  sound, an edge hint, a ground arrow, a cut-out video), so a finger in AR
+  does not push it in; `bends`: a
   knob behind the start sets the block's `bendDeg` (a ground arrow).
 - `writesBlockNumber(spec)` - whether the dots write a number on the block
   itself (`size` or `scale`): the one test the session's `setExtent` and the

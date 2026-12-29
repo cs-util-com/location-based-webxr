@@ -59,6 +59,12 @@ import {
   TOUR_PICTURE_MIN_DISTANCE_M,
   TOUR_PICTURE_MIN_HFOV_DEG,
 } from "gps-plus-slam-app-framework/ar/tour-kinds";
+import {
+  itemScale,
+  keepsHeight,
+  posedInGround,
+  type HeightEdit,
+} from "../placement/item-ground.js";
 import { posedEntryOf } from "../placement/placeables.js";
 import { mintViewpoint, viewpointAt } from "./picture-viewpoint.js";
 import { tourCoverEntry } from "gps-plus-slam-app-framework/ar/tour-details";
@@ -1010,7 +1016,7 @@ export interface EditorSession {
    *  step for all; refused whole for an unknown id or a height that cannot
    *  be set. */
   groundItems(
-    items: readonly { readonly id: string; readonly alt: number }[],
+    items: readonly HeightEdit[],
   ): { kind: "grounded" | "unchanged" } | EditorRefusal;
   /** One of a model's own edits (`model-edits.ts`: its view, notes,
    *  sections, clip): one step. The default rule (a first note
@@ -3375,7 +3381,11 @@ export function createEditorSession(input: {
       const state = mine();
       if (state === null) return notInTour;
       if (items.some(({ id }) => find(id) === undefined)) return notInTour;
-      if (items.every(({ id, alt }) => find(id)?.object.geo.alt === alt)) {
+      const kept = (item: HeightEdit) => {
+        const object = find(item.id)?.object;
+        return object !== undefined && keepsHeight(object, item);
+      };
+      if (items.every(kept)) {
         return { kind: "unchanged" };
       }
       return took(() =>
@@ -3826,7 +3836,12 @@ export function createEditorSession(input: {
         return { kind: "refused", reason: NOT_ON_MAP };
       }
       const { newStation, joinStation } = options;
-      const object = { ...found.object, geo };
+      const state = mine();
+      // With what is placed and not saved yet: a new item is in its folder.
+      const tour = state === null ? null : manifestToWrite(state);
+      const stations = tour?.stations ?? [];
+      const scale = itemScale(stations, found.object);
+      const object = posedInGround(found.object, geo, scale);
       if (newStation !== true && !fitsAnswer(own(), object, joinStation)) {
         return { kind: "refused", reason: TOO_FAR_FROM_STATION };
       }

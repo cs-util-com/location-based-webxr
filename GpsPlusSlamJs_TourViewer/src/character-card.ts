@@ -66,6 +66,7 @@ function card(block: TourCharacterBlock, host: ItemCardHost): void {
         line: block.caption ?? "",
         voiced: view !== "bubble" && block.voice !== undefined,
         pose: block.pose,
+        ...(block.groundM !== undefined && { groundM: block.groundM }),
       }
     : undefined;
   const { stage } = host;

@@ -158,7 +158,7 @@ sheet in AR (`../../ar-edit/ar-sheet.ts`) uses it with fewer inputs.
   whose selection changed on the way, does nothing. Controls named by
   `data-act` only: a field needs the focus alone, which it gets as above.
 - **A typed height is the item's altitude alone** (`groundItems` with one
-  item): its place and turn stay bit for bit, so a height never moves an
+  item, `byHand`): its place and turn stay bit for bit, so a height never moves an
   item sideways (a pose through the station's frame and back would, by
   its float32 rounding).
 

@@ -27,8 +27,8 @@ Internal to the library: `buildCity` builds them with `roads: { pavements: true 
   street's middle), and only streets up to `primary`; motorways, trunk roads,
   service ways and tracks never.
 - **As wide as the gap** to the far edge of the nearest footpath that runs along
-  the street (within 25 degrees and 7 m of the carriageway), else 3 m. A footpath
-  counts as 10 m wide at most: one mistyped `width` would pave a kilometre.
+  the street (within 25 degrees and 7 m of the carriageway), else 3 m. A mistyped
+  `width` of the footpath is not believed (`mapped-width.ts`).
 - Every road, path and square lies over the bands, so junctions need no cut.
 - A street on a bridge or its ramp gets none: a bridge has its own surface.
 - **A band is cut every 12 m,** the spacing of the height grid, and draped there. **Where

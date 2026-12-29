@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   asciiJson,
-  crc32,
   readChunks,
   readTextChunk,
   withTextChunk,
@@ -30,25 +29,6 @@ describe("png-text properties", () => {
         );
         const back = readTextChunk(readChunks(out), "gps-plus-slam-character");
         expect(JSON.parse(back!)).toEqual(JSON.parse(JSON.stringify(value)));
-      }),
-    );
-  });
-
-  // Why: the CRC is the table form of the standard; a bytewise reference
-  // implementation must agree on any input.
-  it("matches a bitwise CRC-32", () => {
-    const slow = (b: Uint8Array): number => {
-      let c = 0xffffffff;
-      for (const byte of b) {
-        c ^= byte;
-        for (let k = 0; k < 8; k++)
-          c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      }
-      return (c ^ 0xffffffff) >>> 0;
-    };
-    fc.assert(
-      fc.property(fc.uint8Array({ maxLength: 200 }), (b) => {
-        expect(crc32(b)).toBe(slow(b));
       }),
     );
   });

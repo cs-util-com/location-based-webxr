@@ -22,6 +22,7 @@ import {
   createTourViewerStore,
 } from "../tour-viewer-session.js";
 import type { DrawnItemInput } from "../visit-drawn-pose.js";
+import { DEFAULT_GESTURE_PARAMS } from "./ar-gesture.js";
 import { createArGestureLayer } from "./ar-gesture-layer.js";
 import { GESTURE_HINTS } from "./ar-gesture-words.js";
 
@@ -69,7 +70,10 @@ function setUp(search = "") {
   camera.updateMatrixWorld();
 
   /** Where each item stands (north, up, east) and faces. */
-  const stands = new Map<string, { at: Nue; headingDeg: number }>();
+  const stands = new Map<
+    string,
+    { at: Nue; headingDeg: number; groundM?: number | null }
+  >();
   const roots = new Map<string, THREE.Object3D>();
   for (const [n, kind] of ["model", "picture", "longText"].entries()) {
     const id = `free-${kind}`;
@@ -96,7 +100,7 @@ function setUp(search = "") {
     return {
       visit: 1,
       ...{ alignment: null, zero: null },
-      object: item,
+      object: { ...item, groundM: stand.groundM ?? undefined },
       placement: {
         visit: 1,
         local: {
@@ -111,7 +115,10 @@ function setUp(search = "") {
     const stand = stands.get(id)!;
     if ("to" in change) stand.at = [...change.to.position] as Nue;
     else if ("turnDeg" in change) stand.headingDeg += change.turnDeg;
-    else stand.at[1] += change.liftM;
+    else {
+      stand.at[1] += change.liftM;
+      stand.groundM = change.groundM ?? null;
+    }
     return "written";
   });
   const offers: UndoOffer[] = [];
@@ -467,7 +474,7 @@ function floorOf(
       new THREE.Vector3(x, y, 0.5).unproject(camera),
     );
     // The higher surface is met first.
-    for (const height of [0.5, 0]) {
+    for (const height of [0.5, 0.3, 0.2, 0.16, 0.1, 0]) {
       const t = (eye.y - height) / (eye.y - far.y);
       const north = eye.x + (far.x - eye.x) * t;
       const east = eye.z + (far.z - eye.z) * t;
@@ -516,7 +523,8 @@ describe("the ground", () => {
     stand.at = [4, 1, 0.6];
     for (let i = 0; i < 16; i++) page.frame();
     page.drag(pair(160), pair(160, 0, 700));
-    expect(stand.at[1]).toBeCloseTo(0, 2);
+    // Pushed as far as it goes, it knows the floor it is in.
+    expect(stand.at[1] + stand.groundM!).toBeCloseTo(0, 2);
   });
 
   // Why: one question is a raycast over the whole scanned mesh. All of a
@@ -542,9 +550,228 @@ describe("the ground", () => {
     expect(Math.max(...asked)).toBe(1);
     // A look every half second, each of more than one question.
     expect(asked.reduce((sum, n) => sum + n, 0)).toBeGreaterThan(4);
-    // Lowered by far more than it hangs over the floor, it stops there.
+    // Pushed as far as it goes, it knows the floor it is in.
     page.drag(pair(160), pair(160, 0, 700));
-    expect(page.stands.get("free-model")!.at[1]).toBeCloseTo(0, 2);
+    const { at, groundM } = page.stands.get("free-model")!;
+    expect(at[1] + groundM!).toBeCloseTo(0, 2);
+  });
+});
+
+// Why: what a creator pushes into the ground is cut there on every visitor's
+// phone by the depth written here. Written by chance, too deep or lost at the
+// next touch, it hides an item from everybody.
+describe("an item pushed into the ground", () => {
+  /** The two fingers go down by `px` after what tells them from a tap. */
+  const push = (page: Page, px: number, lift = true) => {
+    page.down(...pair(160));
+    page.move(...pair(160, 0, 30));
+    page.move(...pair(160, 0, 30 + px / 2));
+    page.move(...pair(160, 0, 30 + px));
+    if (lift) page.up(...pair(160, 0, 30 + px));
+  };
+  const CATCH = DEFAULT_GESTURE_PARAMS.catchPx;
+  /** Gives the item's drawing a body, `h` high from `edgeM` over its pose. */
+  function body(page: Page, id: string, h: number, edgeM: number) {
+    const root = page.roots.get(id)!;
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1, h, 0.1).translate(0, edgeM + h / 2, 0),
+      new THREE.MeshBasicMaterial(),
+    );
+    root.add(mesh);
+    return root;
+  }
+  /** Where the drawing is cut, over its pose; null: nowhere. */
+  const cutOf = (root: THREE.Object3D) =>
+    (
+      root.getObjectByName("ground-cut") as
+        (THREE.Object3D & { groundM: number | null }) | undefined
+    )?.groundM ?? null;
+
+  it("rests on it first, and is then in it by what the words say", () => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
+    const root = body(page, "free-model", 1.5, 0);
+    page.take("free-model");
+    push(page, CATCH - 4, false);
+    expect(page.text("value")).toBe("0.00 m");
+    expect(cutOf(root)).toBeNull();
+    page.move(...pair(160, 0, 30 + CATCH + 60));
+    expect(page.text("value")).toMatch(/^\d\d cm in the ground$/);
+    const cm = Number.parseInt(page.text("value"), 10);
+    expect(cutOf(root)).toBeCloseTo(cm / 100, 1);
+    page.up(...pair(160, 0, 30 + CATCH + 60));
+    const { at, groundM } = page.stands.get("free-model")!;
+    expect(at[1]).toBeCloseTo(-cm / 100, 1);
+    expect(groundM).toBeCloseTo(-at[1], 6);
+  });
+
+  it("leaves a tenth of itself, and 5 cm, over the ground", () => {
+    for (const [height, deepest] of [
+      [1.5, 1.35],
+      [0.2, 0.15],
+      [0.04, 0],
+    ] as const) {
+      const page = setUp();
+      page.page.surfaceAt = floorOf(page, () => 0);
+      body(page, "free-model", height, 0);
+      page.take("free-model");
+      push(page, 420);
+      push(page, 420);
+      expect(page.stands.get("free-model")!.at[1]).toBeCloseTo(-deepest, 6);
+    }
+  });
+
+  // Why: a picture's pose is its middle. It touches the ground with its lower
+  // edge, and is in it from there on.
+  it("is counted from its lower edge", () => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
+    const stand = page.stands.get("free-picture")!;
+    stand.at[1] = 0.4;
+    const root = body(page, "free-picture", 0.8, -0.4);
+    root.position.y = 0.4;
+    page.take("free-picture");
+    push(page, CATCH - 4);
+    expect(stand.at[1]).toBeCloseTo(0.4, 6);
+    push(page, CATCH + 60, false);
+    expect(page.text("value")).toMatch(/in the ground$/);
+    page.up(...pair(160, 0, 30 + CATCH + 60));
+    expect(stand.at[1]).toBeLessThan(0.35);
+    expect(stand.at[1] + stand.groundM!).toBeCloseTo(0, 6);
+  });
+
+  // Why: seen again, the mesh lies a little elsewhere, and under an item in the
+  // ground it shows the ground over its foot. Neither may change its depth.
+  it("keeps its depth when it is touched again, whatever the mesh shows", () => {
+    const page = setUp();
+    const stand = page.stands.get("free-model")!;
+    Object.assign(stand, { at: [4, -0.3, -1], groundM: 0.3 });
+    page.page.surfaceAt = floorOf(page, () => 0.5);
+    page.take("free-model");
+    for (let i = 0; i < 80; i++) page.frame();
+    page.twist(60);
+    page.drag(pair(160), pair(160, 0, -40), false);
+    expect(page.text("value")).toMatch(/^[12]\d cm in the ground$/);
+  });
+
+  it("goes along with the ground where a finger moves it, up and down", () => {
+    const page = setUp();
+    const stand = page.stands.get("free-model")!;
+    Object.assign(stand, { at: [4, -0.2, -1], groundM: 0.2 });
+    page.roots.get("free-model")!.position.y = -0.2;
+    page.page.surfaceAt = floorOf(page, (east) => (east > 0 ? 0.5 : 0));
+    page.take("free-model");
+    page.drag([[60, 600]], [[380, 600]]);
+    expect(stand.at[2]).toBeGreaterThan(0.2);
+    expect(stand.at[1]).toBeCloseTo(0.3, 6);
+    expect(seen(page, "free-model").y).toBeCloseTo(0.3, 6);
+    page.roots.get("free-model")!.position.set(...stand.at);
+    page.roots.get("free-model")!.matrixAutoUpdate = true;
+    page.frame();
+    page.drag([[380, 600]], [[60, 600]]);
+    expect(stand.at[2]).toBeLessThan(0);
+    expect(stand.at[1]).toBeCloseTo(-0.2, 6);
+    expect(stand.groundM).toBe(0.2);
+  });
+
+  it("is not made smaller than what shows of it", () => {
+    const page = setUp();
+    const stand = page.stands.get("free-picture")!;
+    Object.assign(stand, { at: [4, 0, 0], groundM: 0.2 });
+    // Half a metre over its pose and half a metre under it.
+    body(page, "free-picture", 1, -0.5);
+    page.take("free-picture");
+    page.drag(pair(300), pair(30));
+    const { widthM } = page.object("free-picture") as { widthM: number };
+    expect(0.5 * widthM - 0.2).toBeCloseTo(Math.max(0.05, 0.1 * widthM), 6);
+  });
+
+  // Why: without a mesh the plane under an item in the air is only made up for
+  // the finger. An item pushed into it would be cut in the air.
+  it("is not pushed into a ground that nothing shows", () => {
+    const page = setUp();
+    page.stands.get("free-model")!.at[1] = 1.4;
+    page.take("free-model");
+    push(page, 420);
+    expect(page.stands.get("free-model")!).toMatchObject({ groundM: null });
+    expect(page.stands.get("free-model")!.at[1]).toBeCloseTo(0.7, 6);
+  });
+
+  // Why: the scan ends somewhere. The ground seen where an item stood says
+  // nothing about where a finger put it, and an item cut by it is cut wrong.
+  it("is not pushed into the ground of where it stood before", () => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
+    page.take("free-model");
+    page.page.surfaceAt = () => null;
+    const stand = page.stands.get("free-model")!;
+    const before = [...stand.at];
+    page.drag([[206, 600]], [[206, 480]]);
+    expect(
+      Math.hypot(stand.at[0] - before[0]!, stand.at[2] - before[2]!),
+    ).toBeGreaterThan(0.1);
+    page.frame();
+    push(page, 420);
+    expect(stand.groundM ?? null).toBeNull();
+  });
+
+  // Why: low things are where that is easiest got wrong: a bench, a step, a
+  // picture low on a wall. The hint may not promise it there either.
+  it("is not pushed into its own lower edge without a mesh, and is not told to", () => {
+    const page = setUp();
+    const stand = page.stands.get("free-model")!;
+    stand.at[1] = 0.4;
+    page.take("free-model");
+    page.drag([[206, 600]], [[206, 480]]);
+    page.twist(60);
+    page.drag(pair(160), pair(300));
+    expect(page.text("hint")).toBe(HINT["lift"]);
+    push(page, 420);
+    expect(stand.at[1]).toBeCloseTo(0.4, 6);
+    expect(stand.groundM ?? null).toBeNull();
+  });
+
+  // Why: a scanned mesh lies up to a few decimetres off. An item that only
+  // stands on the real floor would lose its lower part to every visitor by a
+  // touch that lifts it.
+  it("is in none by a mesh that lies too high under an item that stands", () => {
+    for (const meshM of [0.1, 0.16, 0.2, 0.3]) {
+      const page = setUp();
+      page.page.surfaceAt = floorOf(page, () => meshM);
+      const stand = page.stands.get("free-picture")!;
+      stand.at[1] = 0.5;
+      body(page, "free-picture", 1, -0.5).position.y = 0.5;
+      page.take("free-picture");
+      page.drag(pair(160), pair(160, 0, -32));
+      expect(stand.at[1], String(meshM)).toBeGreaterThan(0.5);
+      expect(stand.groundM ?? null, String(meshM)).toBeNull();
+    }
+  });
+
+  // Why: a finger that thinks better of it comes back to where it began. An
+  // item left cut there stands on the ground without its lower part.
+  it("is whole again when the finger comes back to where it began", () => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
+    const root = body(page, "free-model", 1, 0);
+    page.take("free-model");
+    push(page, CATCH + 80, false);
+    expect(cutOf(root)).toBeGreaterThan(0.1);
+    page.move(...pair(160, 0, 30));
+    expect(cutOf(root)).toBeNull();
+  });
+
+  it("is drawn where the tour has it when the page refuses, and cut there", () => {
+    const page = setUp();
+    page.page.refused = true;
+    const root = body(page, "free-model", 1, 0);
+    page.page.surfaceAt = floorOf(page, () => 0);
+    page.take("free-model");
+    push(page, CATCH + 80, false);
+    expect(cutOf(root)).toBeGreaterThan(0.1);
+    page.up(...pair(160, 0, 30 + CATCH + 80));
+    expect(cutOf(root)).toBeNull();
+    expect(seen(page, "free-model").y).toBeCloseTo(0, 6);
   });
 });
 

@@ -41,6 +41,7 @@ than a kept `near` distance, or than the reach itself, still starts it. Without 
   that rebuild takes its ground from what is drawn at once (below), not
   from the pose it is built with.
 - The ground: a shadow and a cutout's foot lie on the station's ground.
+  A video that was pushed into the ground has it where its `groundM` says.
   Each `update` takes it from what is drawn, not from the pose the part
   was built with: the object's height in the station's frame over the
   scale its folders draw it at (`inheritedScaleOf`), in its own metres,

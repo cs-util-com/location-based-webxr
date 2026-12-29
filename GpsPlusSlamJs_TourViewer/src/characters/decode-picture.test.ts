@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CUT_SETTINGS } from "./cut-settings.js";
 import { decodePicture } from "./decode-picture.js";
-import { crc32 } from "./png-text.js";
+import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
 import { CutError } from "./sheet-cut.js";
 
 /** A PNG with only its header (no pixels): what a size check reads. */

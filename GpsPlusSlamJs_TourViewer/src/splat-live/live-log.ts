@@ -6,7 +6,7 @@
  * @see live-log.ts.md
  */
 
-import { percentileOfSorted } from "gps-plus-slam-app-framework/utils/percentile";
+import { nearestRankPercentile } from "gps-plus-slam-app-framework/utils/percentile";
 import type { RoundResult } from "./live-trainer.js";
 
 /** The value `part` of the way through `values` in order, by nearest rank;
@@ -15,11 +15,7 @@ export function percentile(
   values: readonly number[],
   part: number,
 ): number | null {
-  if (values.length === 0) return null;
-  return percentileOfSorted(
-    [...values].sort((a, b) => a - b),
-    part,
-  );
+  return values.length === 0 ? null : nearestRankPercentile(values, part);
 }
 
 const ms = (n: number | null): string =>

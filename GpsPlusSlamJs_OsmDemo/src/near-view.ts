@@ -251,6 +251,7 @@ export class NearView {
   );
   private readonly stones = new THREE.Mesh(stoneGeometry(), stoneMaterial());
   private built: CityDetails | undefined;
+  private withRoads = true;
   private chosenAt: THREE.Vector3 | undefined;
   private readonly eye = new THREE.Vector3();
 
@@ -290,9 +291,18 @@ export class NearView {
 
   /**
    * Draws `built`, moved by `shift` into the frame of now; undefined draws
-   * none. The same object again moves only.
+   * none. The same object again moves only. Without roads what lies on them
+   * goes too: steps and lane lines.
    */
-  show(built: CityDetails | undefined, shift: PartShift | undefined): void {
+  show(
+    built: CityDetails | undefined,
+    shift: PartShift | undefined,
+    withRoads = true,
+  ): void {
+    if (withRoads !== this.withRoads) {
+      this.withRoads = withRoads;
+      this.chosenAt = undefined;
+    }
     if (built !== this.built) {
       this.built = built;
       this.chosenAt = undefined;
@@ -346,11 +356,8 @@ export class NearView {
   }
 
   private chooseLines({ indices, blocks }: NearDetailMesh): void {
-    const runs = closeRuns(
-      blocks,
-      NEAR_BLOCK_FIELDS,
-      this.eye,
-      (at) => blocks[at + 4]!,
+    const runs = closeRuns(blocks, NEAR_BLOCK_FIELDS, this.eye, (at) =>
+      this.withRoads || blocks[at + 5] === 0 ? blocks[at + 4]! : -Infinity,
     );
     const count = total(runs);
     this.lines.visible = count > 0;

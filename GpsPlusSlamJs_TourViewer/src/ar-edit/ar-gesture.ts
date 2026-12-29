@@ -52,6 +52,9 @@ export interface GestureParams {
   /** An item is lifted between these two, metres over `groundY`. */
   readonly minLiftM: number;
   readonly maxLiftM: number;
+  /** Going down or up, an item rests on the ground for this way of the
+   *  finger, so that none is pushed into the ground without being meant. */
+  readonly catchPx: number;
   readonly twist: TwistGear;
   readonly pan: ParallelShift;
 }
@@ -64,6 +67,7 @@ export const DEFAULT_GESTURE_PARAMS: GestureParams = Object.freeze({
   maxDistanceM: 30,
   minLiftM: 0,
   maxLiftM: 8,
+  catchPx: 64,
   twist: "half",
   pan: "height",
 });
@@ -121,6 +125,10 @@ export interface GestureScene {
   readonly selected: {
     readonly pose: ArItemPose;
     readonly sizeBounds: DotBounds;
+    /** How low this item goes, for one that can be pushed into the ground: it
+     *  is caught there first (`GestureParams.catchPx`). One that is lower
+     *  already stays there. Absent: `GestureParams.minLiftM`. */
+    readonly minLiftM?: number;
   } | null;
   /** An item whose spot is not on the screen (behind the viewer, or right in
    *  front), or is seen so flat over its plane that a pixel is metres there,
@@ -143,6 +151,9 @@ interface Drag {
   readonly ahead: ScreenPoint;
   /** The finger is where the item cannot go: it waits. */
   readonly isOut: boolean;
+  /** The way of the finger that the ground has caught (px): 0 over it,
+   *  `catchPx` under it, between them the item rests on it. */
+  readonly caughtPx: number;
 }
 
 interface One {
@@ -258,6 +269,7 @@ const beginDrag = (
   kind: ArEditKind,
   from: ArItemPose,
   grip: GroundSpot,
+  { catchPx }: GestureParams,
 ): Drag => ({
   kind,
   from,
@@ -266,6 +278,7 @@ const beginDrag = (
   startGrip: grip,
   ahead: { x: 0, y: 0 },
   isOut: false,
+  caughtPx: from.liftM < 0 ? catchPx : 0,
 });
 
 /** The point of the line through `a` and `b` nearest to `p`, never past `a`
@@ -281,7 +294,11 @@ function ontoRay(a: ScreenPoint, b: ScreenPoint, p: ScreenPoint): ScreenPoint {
 const spotDistance = (a: GroundSpot, b: GroundSpot): number =>
   Math.hypot(a.x - b.x, a.z - b.z);
 
-type Held = Pick<Drag, "grip" | "pose">;
+type Held = Pick<Drag, "grip" | "pose"> & {
+  readonly caughtPx?: number;
+  /** What the finger aims at, less the way the ground has caught. */
+  readonly reached?: ScreenPoint;
+};
 
 /** Puts the moved item on the ground that is seen at `aim`; null: none is. */
 function landedAt(
@@ -371,7 +388,8 @@ function dragged(
     return pushed(drag, by, scene, params);
   }
   const kept: Drag = { ...drag, ...next, isOut: next === null };
-  const ahead = minus(aim, drawnAt(kept) ?? aim);
+  const reached = next?.reached ?? aim;
+  const ahead = minus(reached, drawnAt(kept) ?? reached);
   if (drag.kind !== "lift") return { ...kept, ahead };
   // Only the way along the screen's "up" counts for a lift. Kept, the way to
   // the side would turn into height once the phone rolls.
@@ -412,18 +430,25 @@ function isSeen(
 function pushed(
   drag: Drag,
   by: ScreenPoint,
-  { view, groundY }: GestureScene,
-  { maxDistanceM, minLiftM, maxLiftM }: GestureParams,
+  scene: GestureScene,
+  params: GestureParams,
 ): Drag {
+  const { view, groundY } = scene;
+  const { maxDistanceM } = params;
   const { pose, kind } = drag;
   const at = { x: pose.x, y: groundY + pose.liftM, z: pose.z };
   const still = { ...drag, ahead: { x: 0, y: 0 } };
   if (kind === "lift") {
     const { x, y, z } = view.eye;
     const farM = Math.hypot(at.x - x, at.y - y, at.z - z);
-    const up = pose.liftM - by.y * farM * metresPerPxAtOneM(view);
-    const liftM = Math.min(maxLiftM, Math.max(minLiftM, up));
-    return { ...still, pose: { ...pose, liftM } };
+    const perPx = farM * metresPerPxAtOneM(view);
+    const catchPx = catchOf(scene, params);
+    const { overPx, caughtPx } = pastCatch(
+      pose.liftM / perPx - (catchPx && drag.caughtPx) - by.y,
+      catchPx,
+    );
+    const liftM = withinLift(overPx * perPx, drag, scene, params);
+    return { ...still, caughtPx, pose: { ...pose, liftM } };
   }
   if (kind !== "move") return drag;
   const spot = pushedOver(view, { ...at, y: groundY }, by);
@@ -441,19 +466,78 @@ function along(axis: ScreenPoint, v: ScreenPoint): ScreenPoint {
   return { x: axis.x * length, y: axis.y * length };
 }
 
-/** Lifts the drag's item to where `aim` is drawn. */
+/** How low the item of `drag` goes. */
+function lowest(
+  { from }: Drag,
+  { selected }: GestureScene,
+  { minLiftM }: GestureParams,
+): number {
+  const own = selected?.minLiftM;
+  return own === undefined ? minLiftM : Math.min(own, from.liftM);
+}
+
+const withinLift = (
+  liftM: number,
+  drag: Drag,
+  scene: GestureScene,
+  params: GestureParams,
+): number =>
+  Math.min(params.maxLiftM, Math.max(lowest(drag, scene, params), liftM));
+
+/** The way the ground catches: none for an item that stops at it, and none
+ *  where items stand anywhere (`GestureParams.minLiftM` below 0). */
+const catchOf = (
+  { selected }: GestureScene,
+  { catchPx }: GestureParams,
+): number => ((selected?.minLiftM ?? 0) < 0 ? catchPx : 0);
+
+/** Where a finger `fingerPx` over the ground has the item: that far over it, on
+ *  it for the first `catchPx` below, and from there on in it. */
+function pastCatch(
+  fingerPx: number,
+  catchPx: number,
+): { readonly overPx: number; readonly caughtPx: number } {
+  if (fingerPx >= 0) return { overPx: fingerPx, caughtPx: 0 };
+  if (fingerPx > -catchPx) return { overPx: 0, caughtPx: -fingerPx };
+  return { overPx: fingerPx + catchPx, caughtPx: catchPx };
+}
+
+/** Lifts the drag's item to where `aim` is drawn, or by what the ground
+ *  leaves of that way. */
 function liftedTo(
   drag: Drag,
   aim: ScreenPoint,
-  { view, groundY }: GestureScene,
-  { minLiftM, maxLiftM }: GestureParams,
+  scene: GestureScene,
+  params: GestureParams,
 ): Held | null {
+  const { view, groundY } = scene;
   const { grip, pose } = drag;
   const point: WorldPoint = { ...grip, y: groundY + pose.liftM };
   const by = liftToReach(view, point, aim);
   if (by === null) return null;
-  const liftM = Math.min(maxLiftM, Math.max(minLiftM, pose.liftM + by));
-  return { grip, pose: { ...pose, liftM } };
+  const held = (liftM: number) => ({
+    grip,
+    pose: { ...pose, liftM: withinLift(liftM, drag, scene, params) },
+  });
+  const catchPx = catchOf(scene, params);
+  const ground: WorldPoint = { ...grip, y: groundY };
+  const zero = projectToScreen(view, ground);
+  const up = upOnScreen(view, ground);
+  if (catchPx === 0 || zero === null || up === null) {
+    return held(pose.liftM + by);
+  }
+  const { x, y } = minus(aim, zero);
+  const { overPx, caughtPx } = pastCatch(
+    x * up.x + y * up.y - drag.caughtPx,
+    catchPx,
+  );
+  // On the side where it was: the finger's own way counts in full.
+  if (overPx !== 0 && caughtPx === drag.caughtPx) {
+    return { ...held(pose.liftM + by), caughtPx };
+  }
+  const reached = plus(zero, { x: up.x * overPx, y: up.y * overPx });
+  const liftM = overPx === 0 ? 0 : liftToReach(view, ground, reached);
+  return liftM === null ? null : { ...held(liftM), caughtPx, reached };
 }
 
 // ------------------------------------------------------------- the machine
@@ -584,8 +668,8 @@ function moveOne(
       pose === undefined
         ? null
         : now.on.part === null
-          ? beginDrag("move", pose, { x: pose.x, z: pose.z })
-          : beginDrag(now.on.part, pose, now.on.grip);
+          ? beginDrag("move", pose, { x: pose.x, z: pose.z }, params)
+          : beginDrag(now.on.part, pose, now.on.grip, params);
     return { ...now, finger, moved: true, drag };
   }
   if (now.drag === null) return { ...now, finger };
@@ -603,7 +687,8 @@ function lockTwo(now: Two, params: GestureParams): Two {
   // turn or a size because the fingers drifted.
   if (params.pan === "none") return { ...now, lockedAt };
   const kind = params.pan === "height" ? "lift" : "move";
-  const drag = beginDrag(kind, now.from, { x: now.from.x, z: now.from.z });
+  const spot = { x: now.from.x, z: now.from.z };
+  const drag = beginDrag(kind, now.from, spot, params);
   return { ...now, lockedAt, kind, drag };
 }
 

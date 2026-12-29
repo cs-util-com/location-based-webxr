@@ -21,9 +21,10 @@ the tour kit stations scenes quiz and signed tours plan.
 
 - `createSceneStage(deps): SceneStage`
   - `showCharacter(stationId, imageBlob, onWaiting, look)` with
-    `look: StageCharacterLook { view, name, line, voiced?, sheet?, pose?, noCard?, scale? }`
+    `look: StageCharacterLook { view, name, line, voiced?, sheet?, pose?, noCard?, scale?, groundM? }`
     (`sheet`: the image is a frames sheet the look slices; `scale`: how much
-    larger to draw him, his folders' scale, applied with `drawInherited`). The decoded
+    larger to draw him, his folders' scale, applied with `drawInherited`;
+    `groundM`: where the ground hides him, `ground-cut.ts`). The decoded
     image (`decodeTexture` measures the figure from its own header, never
     the size the tour declares) is painted into a character look and the
     decoded texture is freed.

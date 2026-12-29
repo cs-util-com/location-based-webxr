@@ -678,6 +678,99 @@ describe("an item that is not seen", () => {
   });
 });
 
+describe("the ground under an item that can be pushed into it", () => {
+  const CATCH = DEFAULT_GESTURE_PARAMS.catchPx;
+  const spot = { x: POSE.x, z: POSE.z };
+  /** What changes a height, each with a finger that is `y` px down. */
+  const HANDS = {
+    "the height handle": (p: ReturnType<typeof play>) => {
+      p.down(1, 200, 400, { part: "lift", grip: spot });
+      p.move([1, 213, 400]);
+      return (y: number) => p.move([1, 213, 400 + y]);
+    },
+    "two fingers": (p: ReturnType<typeof play>) => {
+      p.down(1, 100, 400);
+      p.down(2, 300, 400, EMPTY, 50);
+      p.move([1, 100, 370], [2, 300, 370]);
+      return (y: number) => p.move([1, 100, 370 + y], [2, 300, 370 + y]);
+    },
+  };
+  const sinking = (liftM: number, z = POSE.z) => {
+    const p = play({}, { ...POSE, liftM, z });
+    p.minLiftM = -0.9;
+    return p;
+  };
+
+  // Why: an item let down onto the ground must not end up in it because the
+  // finger went a little far, and one that is meant to must not need a second
+  // gesture.
+  it.each(Object.entries(HANDS))(
+    "catches it on the way down, then lets it in: %s",
+    (_, hand) => {
+      const p = sinking(0);
+      const to = hand(p);
+      to(CATCH - 1);
+      expect(p.shown().liftM).toBe(0);
+      to(CATCH + 40);
+      const now = p.shown();
+      expect(drawn(now, now.liftM).y).toBeCloseTo(drawn(POSE).y + 40, 6);
+      p.up(1);
+      expect(p.edits).toEqual([{ kind: "lift", liftM: now.liftM }]);
+    },
+  );
+
+  it.each(Object.entries(HANDS))(
+    "catches it on the way up, then lets it go: %s",
+    (_, hand) => {
+      const p = sinking(-0.2);
+      const way = drawn(POSE, -0.2).y - drawn(POSE).y;
+      const to = hand(p);
+      to(-way - 1);
+      expect(p.shown().liftM).toBe(0);
+      to(-way - CATCH + 1);
+      expect(p.shown().liftM).toBe(0);
+      to(-way - CATCH - 30);
+      const now = p.shown();
+      expect(drawn(now, now.liftM).y).toBeCloseTo(drawn(POSE).y - 30, 6);
+    },
+  );
+
+  it("rises from the ground at once: only the way down is caught there", () => {
+    const p = sinking(0);
+    HANDS["the height handle"](p)(-10);
+    expect(p.shown().liftM).toBeGreaterThan(0.01);
+  });
+
+  it("stops where only what must stay to be grabbed is over the ground", () => {
+    const p = sinking(0);
+    HANDS["the height handle"](p)(480);
+    expect(p.shown().liftM).toBe(-0.9);
+  });
+
+  // Why: a size typed in the sheet, or an older file, may leave an item deeper
+  // than a finger would. Touched, it must not jump out.
+  it("leaves one that is deeper already where it is", () => {
+    const p = sinking(-1.4);
+    HANDS["the height handle"](p)(30);
+    expect(p.shown().liftM).toBe(-1.4);
+  });
+
+  it("catches one that is not seen as well", () => {
+    const p = sinking(0, 2);
+    p.more = { pushesUnseen: true };
+    const to = HANDS["two fingers"](p);
+    to(CATCH - 1);
+    expect(p.shown().liftM).toBe(0);
+    to(CATCH + 40);
+    expect(p.shown().liftM).toBeLessThan(-0.02);
+    // A pixel is worth a little less there than where it came from.
+    to(0);
+    expect(Math.abs(p.shown().liftM)).toBeLessThan(0.01);
+    to(-40);
+    expect(p.shown().liftM).toBeGreaterThan(0.02);
+  });
+});
+
 it("has a farthest distance the ground search keeps to", () => {
   // The one number the two files share: a change in one must reach the other.
   const p = play({ maxDistanceM: 5 });

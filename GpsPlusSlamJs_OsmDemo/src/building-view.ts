@@ -2355,21 +2355,24 @@ export class BuildingView {
   renderNear(
     built: CityDetails | undefined,
     shift: PartShift | undefined,
+    withRoads: boolean,
   ): void {
-    this.near.show(built, shift);
+    this.near.show(built, shift, withRoads);
     this.requestFrame();
   }
 
   /**
    * Draws the exact water and the jets of the city, moved by `shift` into the
    * frame of now; undefined draws none. Nothing with painted water alone.
+   * `withModels`: whether the fountains mapped as points are drawn.
    */
   renderWater(
     built: CityWater | undefined,
     shift: PartShift | undefined,
+    withModels: boolean,
   ): void {
     if (this.openWater === undefined) return;
-    this.openWater.show(built, shift);
+    this.openWater.show(built, shift, withModels);
     this.requestFrame();
   }
 
@@ -2379,8 +2382,8 @@ export class BuildingView {
    * a metre between two, and a phone is spared the rest. Any other frame in between takes its place.
    * Between a started AR session and `suspend` (the short wait for the geoid
    * file) these frames still draw the hidden map, as any frame asked for in
-   * that gap does; the shadows are off by default, and the gap is too short
-   * to move AR's start for it.
+   * that gap does. Moving water in view is the usual case, at up to 30 frames
+   * a second; the gap is too short to move AR's start for it.
    */
   private keepMoving(afterMs: number): void {
     clearTimeout(this.restTimer);

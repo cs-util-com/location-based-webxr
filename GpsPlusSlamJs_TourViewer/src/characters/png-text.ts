@@ -4,6 +4,7 @@
  * take chunks of one type out.
  * No pixel decoding; the browser decodes the picture.
  */
+import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
 
 const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10] as const;
 
@@ -26,28 +27,6 @@ export interface PngHeader {
   readonly width: number;
   readonly height: number;
   readonly hasAlpha: boolean;
-}
-
-let table: Uint32Array | null = null;
-function crcTable(): Uint32Array {
-  if (table) return table;
-  table = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    table[n] = c >>> 0;
-  }
-  return table;
-}
-
-/** The standard CRC-32 (the one PNG chunks carry). */
-export function crc32(bytes: Uint8Array): number {
-  const t = crcTable();
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) {
-    c = t[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
 }
 
 export function isPng(bytes: Uint8Array): boolean {

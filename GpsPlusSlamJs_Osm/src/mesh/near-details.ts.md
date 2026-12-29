@@ -15,14 +15,13 @@ all of them in one call.
     one of them would delete the whole draw.
 - `NearDetailMesh`: `positions` (east, up, minus north), `paint` (sRGB and the
   reach in units of `REACH_UNIT_M`), `indices` sorted by block, and `blocks`,
-  `NEAR_BLOCK_FIELDS` numbers each: a sphere, the reach, the first index and the
-  number of indices.
-- `WIDEST_DETAIL_M` (100): stairs and jetties mapped wider are left out.
+  `NEAR_BLOCK_FIELDS` numbers each: a sphere, the reach, 1 where it lies on a
+  road or path (`at(p, reachM, onRoad)`), the first index and the number of indices.
 - `shade(rgb, factor)`: a colour made darker or lighter.
 
 ## Invariants & assumptions
 
-- A block is 48 m of ground and one reach. Its sphere holds all of its corners.
+- A block is 48 m of ground and one reach, on roads or off them. Its sphere holds all of its corners.
 - Each vertex carries its reach, so things that fade at different distances share
   one draw. A reach over 1020 m is cut to that.
 - No normals: the page shades flat.

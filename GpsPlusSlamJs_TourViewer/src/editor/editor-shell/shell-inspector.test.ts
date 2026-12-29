@@ -1412,6 +1412,43 @@ describe("drawInspector", () => {
     expect(ground()).not.toBe(button);
   });
 
+  // Why: an item pushed in until its pose stands at the ground's height is
+  // still cut there for every visitor. A dead button would leave no way out.
+  it("offers the ground to an item that is in it, wherever its pose is", () => {
+    const stations = structuredClone(STATIONS) as unknown as {
+      id: string;
+      children: { id: string; pose?: { position: number[] } }[];
+    }[];
+    const home = stations.find((s) =>
+      s.children.some((c) => c.pose !== undefined),
+    )!;
+    const item = home.children.find((c) => c.pose !== undefined)!;
+    item.pose!.position = [1, 0, 1];
+    const altM = (home as unknown as TourStation).geo.alt;
+    const drawAs = (selected: string, sunk: boolean) => {
+      Object.assign(item, { groundM: sunk ? 0.2 : undefined });
+      drawInspector(
+        dock,
+        buildInspector({
+          ...{ selected, assets: [PHOTO_ASSET], codes: CODES },
+          stations: stations as unknown as TourStation[],
+          groundAt: () => altM,
+        }),
+        { folded: false, positionOpen: false },
+        pictures,
+      );
+      const act = selected === item.id ? "ground" : "ground-items";
+      const button = dock.body.querySelector<HTMLButtonElement>(
+        `[data-act="${act}"]`,
+      )!;
+      return [button.disabled, button.querySelector(".note")?.textContent];
+    };
+    expect(drawAs(item.id, false)).toEqual([true, undefined]);
+    expect(drawAs(item.id, true)).toEqual([false, "in the ground"]);
+    const others = drawAs(`station:${home.id}`, false)[1];
+    expect(drawAs(`station:${home.id}`, true)[1]).not.toBe(others);
+  });
+
   // Why: a pin's words are typed in the body's text area whatever their
   // lines, as a station's description is: a one-line field in the head
   // would leave no way to give a pin a second line. The head names the

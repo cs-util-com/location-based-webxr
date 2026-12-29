@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { liveSwitches, switchesText } from "./live-switches.js";
+import { exactPositions, liveSwitches, switchesText } from "./live-switches.js";
 
 describe("liveSwitches", () => {
   // Why this test matters: a bad result on a phone is traced to one part by
@@ -33,6 +33,15 @@ describe("liveSwitches", () => {
       "switches: discs off, small photos on, step sizes on, no thin discs on, far background on, colour full, early on, positions exact",
     );
   });
+});
+
+// Why this test matters: a splat on the recorded positions is much blurrier, so
+// nobody may get one without asking for it.
+it("corrects the positions unless the address asks for the recorded ones", () => {
+  for (const q of ["", "?positions=exact", "?positions=", "?trainer=phone"]) {
+    expect(exactPositions(q)).toBe(true);
+  }
+  expect(exactPositions("?positions=recorded")).toBe(false);
 });
 
 // Why this test matters: only the requested experiment should ask for AR.

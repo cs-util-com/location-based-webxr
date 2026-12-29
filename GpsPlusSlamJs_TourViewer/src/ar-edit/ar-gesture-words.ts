@@ -10,6 +10,13 @@ import { groundDistanceM, type ArView } from "./ar-view.js";
 
 const metres = (m: number): string => `${m.toFixed(m < 10 ? 2 : 1)} m`;
 
+/** A height over the ground, or how deep in it. */
+function height(liftM: number): string {
+  const cm = Math.round(-liftM * 100);
+  if (cm <= 0) return metres(Math.max(0, liftM));
+  return `${cm < 100 ? `${cm} cm` : metres(-liftM)} in the ground`;
+}
+
 /** The value that changes, in words as short as they get. */
 export function valueText(
   kind: ArEditKind,
@@ -23,7 +30,7 @@ export function valueText(
     case "size":
       return metres(now.sizeM);
     case "lift":
-      return metres(now.liftM);
+      return height(now.liftM);
     case "turn": {
       const by = now.headingDeg - from.headingDeg;
       return `${Math.round(by - 360 * Math.round(by / 360))}°`;
@@ -32,7 +39,7 @@ export function valueText(
 }
 
 /** What an item lets the fingers change. */
-export type ItemAbilities = Pick<ArItem, "turns" | "sizes" | "lifts">;
+export type ItemAbilities = Pick<ArItem, "turns" | "sizes" | "lifts" | "sinks">;
 
 /** Whether the item has what `kind` changes. */
 export function hasEdit(item: ItemAbilities, kind: ArEditKind): boolean {
@@ -56,6 +63,10 @@ export const GESTURE_HINTS: readonly (readonly [ArEditKind, string])[] = [
   ["lift", "Slide two fingers up or down to change its height."],
 ];
 
+/** The lift's hint for an item that can be pushed into the ground. */
+const SINKS_HINT =
+  "Slide two fingers up or down to change its height, also into the ground.";
+
 /** The hint for the first gesture this item has and nobody used yet; ""
  *  once all were. */
 export function nextHint(
@@ -65,5 +76,7 @@ export function nextHint(
   const next = GESTURE_HINTS.find(
     ([kind]) => hasEdit(item, kind) && !used.includes(kind),
   );
-  return next?.[1] ?? "";
+  if (next === undefined) return "";
+  const [kind, hint] = next;
+  return kind === "lift" && item.sinks ? SINKS_HINT : hint;
 }

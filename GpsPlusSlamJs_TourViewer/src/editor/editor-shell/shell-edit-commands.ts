@@ -8,6 +8,7 @@
 import type { TourPictureViewpoint } from "gps-plus-slam-app-framework/ar/tour-blocks";
 
 import type { AddKind } from "../../kinds/edit-kinds.js";
+import type { HeightEdit } from "../../placement/item-ground.js";
 import type { PlaceEdit } from "../../placement/place-edits.js";
 import type { StationEdit } from "../../tour-document.js";
 import type { NarrationChange, NarrationFacts } from "../editor-session.js";
@@ -45,9 +46,7 @@ export interface ShellEditCommands {
   scene(edit: PlaceEdit): TypedEditOutcome;
   /** Items' heights (the ground under each, or a typed height), as one
    *  step; their places and turns kept. */
-  groundItems(
-    items: readonly { readonly id: string; readonly alt: number }[],
-  ): TypedEditOutcome;
+  groundItems(items: readonly HeightEdit[]): TypedEditOutcome;
   /** A new item of `kind` in the station, at a free spot near its
    *  anchor. */
   addItem(stationId: string, kind: AddKind): void;
