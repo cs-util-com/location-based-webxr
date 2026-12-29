@@ -54,11 +54,8 @@ const tourOpen = (page) =>
  */
 const seen = (page, id, overM) =>
   page.evaluate(
-    async ({ id, overM }) => {
-      const THREE = await import(
-        // @ts-expect-error the dev server's address of the page's own three
-        /* @vite-ignore */ "/@id/three"
-      );
+    async ({ id, overM, three }) => {
+      const THREE = await import(/* @vite-ignore */ three);
       const t = /** @type {any} */ (window).__tourViewerTest;
       t.emitFrames(1);
       if (t.drawnAt(id) === null) return null;
@@ -125,7 +122,8 @@ const seen = (page, id, overM) =>
         faint: mean(under) / Math.max(1, mean(over)),
       };
     },
-    { id, overM },
+    // The dev server's address of the page's own three, no module of this file.
+    { id, overM, three: "/@id/three" },
   );
 
 /** @param {Page} page @param {string} id @param {number} overM */
