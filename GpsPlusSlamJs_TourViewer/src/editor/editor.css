@@ -705,8 +705,10 @@ body[data-start] #view-loading {
 /* The tour's details dialog. */
 /* Above the toasts (#toasts, 1200): a save's result toast stays until it is
    closed and sat over the dialog's buttons. The dialog is short-lived, and
-   its own outcome is said once it has closed. */
-#details-modal {
+   its own outcome is said once it has closed. The start card too: the toast
+   that asks to open the file again lay over its "Open the editor". */
+#details-modal,
+#open-modal {
   z-index: 1300;
 }
 
