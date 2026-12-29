@@ -44,6 +44,10 @@ const stationExtraArbitrary = fc.record({
 });
 const needsNoGpsArbitrary = fc.option(fc.boolean(), { nil: undefined });
 const optionalTourIdArbitrary = fc.option(tourIdArbitrary, { nil: undefined });
+const optionalSavesArbitrary = fc.option(
+  fc.array(tourIdArbitrary, { minLength: 1, maxLength: 5 }),
+  { nil: undefined }
+);
 const tourDescriptionArbitrary = fc.option(
   fc.stringMatching(/^[A-Za-z]{1,40}$/),
   { nil: undefined }
@@ -90,10 +94,11 @@ const manifest = tourManifestArbitrary(MANIFEST_CHILDREN_SIZE).chain(
         }),
         needsNoGps: needsNoGpsArbitrary,
         tourId: optionalTourIdArbitrary,
+        saves: optionalSavesArbitrary,
         description: tourDescriptionArbitrary,
         cover: imagePick,
       })
-      .map(({ extras, needsNoGps, tourId, description, cover }) => {
+      .map(({ extras, needsNoGps, tourId, saves, description, cover }) => {
         const firstBlock = (s: Record<string, unknown>) =>
           (s.children as { id: string }[])[0]?.id ?? 'no-block';
         const named = (pick: string, s: Record<string, unknown>) =>
@@ -110,6 +115,7 @@ const manifest = tourManifestArbitrary(MANIFEST_CHILDREN_SIZE).chain(
           }),
           ...(needsNoGps === undefined ? {} : { needsNoGps }),
           ...(tourId === undefined ? {} : { tourId }),
+          ...(saves === undefined ? {} : { saves }),
           ...(description === undefined ? {} : { description }),
           ...(cover === undefined ? {} : { cover: named(cover, stations[0]!) }),
         };

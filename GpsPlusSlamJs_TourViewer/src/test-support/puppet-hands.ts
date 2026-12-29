@@ -2,10 +2,10 @@
  * Made-up ways to move the hand that leads the puppet, for its tests and for
  * the sweep of its start values.
  */
-import type { Hand, PuppetState } from "../checks/theater-puppet/puppet-walk";
-import { createPuppetWalk } from "../checks/theater-puppet/puppet-walk";
-import type { PuppetSettings } from "../checks/theater-puppet/puppet-settings";
-import type { Point, Room } from "../checks/theater-puppet/room-mesh";
+import type { Hand, PuppetState } from "../theater/puppet-walk";
+import { createPuppetWalk } from "../theater/puppet-walk";
+import type { PuppetSettings } from "../theater/lead-settings";
+import type { Point, Room } from "../theater/room-mesh";
 
 /** Where the hand is at a second. */
 export type HandWay = (timeS: number) => Hand;

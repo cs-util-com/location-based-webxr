@@ -1,0 +1,152 @@
+/**
+ * The one round control of the live splat page: what it offers in each state,
+ * with at most one main action. Pure.
+ *
+ * @see live-control.ts.md
+ */
+
+import { formatFileSize } from "gps-plus-slam-app-framework/utils/format-file-size";
+
+import type { SplatFileKind } from "../splat-view/splat-package-format.js";
+import { canSave, type LiveExport, type LiveState } from "./live-slice.js";
+
+/** `spz` and `ply` hand over that file of the splat. */
+export type ControlAction =
+  "pause" | "continue" | "enough" | "save" | "ar" | "export" | SplatFileKind;
+export type ControlIcon =
+  "pause" | "play" | "save" | "check" | "camera" | "file";
+
+export interface Control {
+  /** The main button, or null where the ring only waits. */
+  readonly main: {
+    readonly does: ControlAction;
+    readonly icon: ControlIcon;
+    /** Under the icon; "" for the icon alone. */
+    readonly text: string;
+    /** Smaller, under the text. */
+    readonly note: string;
+    /** For a screen reader. */
+    readonly label: string;
+    /** Filled: what the page waits for. */
+    readonly strong: boolean;
+    readonly busy: boolean;
+  } | null;
+  /** The quieter one beside it, for which the control opens. */
+  readonly second: {
+    readonly does: ControlAction;
+    readonly icon: ControlIcon;
+    readonly text: string;
+    readonly note: string;
+  } | null;
+  /** In place of the main button; "" for the ring alone. */
+  readonly wait: string;
+}
+
+const minutes = (n: number): string => `${String(n)} min`;
+const main = (
+  does: ControlAction,
+  icon: ControlIcon,
+  text: string,
+  over: Partial<NonNullable<Control["main"]>> = {},
+): Control["main"] => ({
+  ...{ does, icon, text, note: "", label: text, strong: true, busy: false },
+  ...over,
+});
+const only = (m: Control["main"]): Control => ({
+  ...{ main: m, second: null, wait: "" },
+});
+const waits = (wait: string): Control => ({ ...only(null), wait });
+
+/** Null where the page has nothing to offer and nothing to wait for. */
+export function controlOf(s: LiveState): Control | null {
+  switch (s.phase) {
+    case "start":
+    case "reading":
+      return null;
+    case "preparing":
+      if (s.shows === "splat") return waits("");
+      return waits(
+        s.minutes === null ? "first look" : `first look\n${minutes(s.minutes)}`,
+      );
+    case "training":
+      return training(s);
+    case "paused":
+      return {
+        ...only(main("continue", "play", "Continue")),
+        second: {
+          ...{ does: "enough", icon: "check" },
+          ...{ text: "Good enough", note: "ends it here" },
+        },
+      };
+    case "finishing":
+      return waits("Finishing");
+    case "ended":
+    case "failed":
+      if (!canSave(s)) return null;
+      return whenOver(s);
+  }
+}
+
+/** The run is over, with something to save. */
+function whenOver(s: LiveState): Control {
+  const { export: file } = s;
+  if (s.save === "saving")
+    return only(main("save", "save", "Saving", { busy: true }));
+  if (file.status === "preparing")
+    return only(main("export", "file", "One moment", { busy: true }));
+  if (file.status === "writing")
+    return only(main(file.kind, "file", "Exporting", { busy: true }));
+  if (file.status === "choosing") return choice(file);
+  return {
+    // The browser does not say whether the file really arrived.
+    ...only(
+      s.save === "saved"
+        ? main("save", "check", "Save again", { strong: false })
+        : main("save", "save", "Save"),
+    ),
+    second: {
+      ...{ does: "export", icon: "file" },
+      ...{ text: "Export splat", note: "for an editor" },
+    },
+  };
+}
+
+/** The kinds of file. Without the small one the full one is the main one. */
+function choice({
+  sizes,
+}: Extract<LiveExport, { status: "choosing" }>): Control {
+  const ply = formatFileSize(sizes.ply);
+  const file = (kind: SplatFileKind, note: string, size: string) =>
+    main(kind, "file", kind.toUpperCase(), {
+      ...{ note: `${note}\n${size}` },
+      label: `${kind.toUpperCase()}, ${note}, ${size}`,
+    });
+  if (sizes.spz === null) return only(file("ply", "full", ply));
+  return {
+    ...only(file("spz", "small", formatFileSize(sizes.spz))),
+    second: {
+      ...{ does: "ply", icon: "file", text: `PLY, ${ply}` },
+      note: "full, for editing",
+    },
+  };
+}
+
+function training(s: LiveState): Control {
+  if (s.ar.status === "starting")
+    return only(main("ar", "camera", "Starting", { busy: true }));
+  if (s.ar.status === "ready" || s.ar.status === "error")
+    return {
+      ...only(main("ar", "camera", "Start AR")),
+      second: {
+        ...{ does: "pause", icon: "pause" },
+        ...{ text: "Pause", note: "without AR" },
+      },
+    };
+  const left = s.minutes === null ? "" : minutes(s.minutes);
+  return only(
+    main("pause", "pause", left, {
+      label: left === "" ? "Pause" : `Pause, about ${left} left`,
+      strong: false,
+    }),
+  );
+}

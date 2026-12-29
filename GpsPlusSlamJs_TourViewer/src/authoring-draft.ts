@@ -1,6 +1,6 @@
 /**
  * The authoring draft: what survives a crash, and the rules about when it
- * is offered, when it is spent, and what restoring it actually adds.
+ * is offered, and what restoring it actually adds.
  *
  * WHY A DRAFT EXISTS (second testing session, F13). Everything a creator
  * measures and places lives in page memory until they tap Finish. An AR
@@ -8,18 +8,12 @@
  * memory reclaim, an accidental back gesture - and today that loses the
  * whole walk.
  *
- * WHY THE DRAFT IS "SINCE THE HOSTED ZIP", NOT "SINCE THE LAST FINISH".
- * This is the rule the milestone's cold review turned on, so it is worth
- * stating plainly. Finishing is not terminal: it merges the placed objects
- * into the in-memory manifest, empties the list, and leaves that batch
- * alive only inside the save handle's newest bytes (`ctx.saves`) - a Blob
- * that dies with the page. A
- * draft reset by each finish would therefore hold only the objects placed
- * AFTER the last download, while the finish itself would rebuild from the
- * hosted zip, which never had the earlier ones. The creator would end up
- * with two downloads, each missing the other's content, and nothing on
- * screen would say so. So the draft accumulates until the hosted zip is
- * seen to contain it.
+ * WHEN IT GOES. Once a file is opened that came after a save which had it: a
+ * save that handed its file over marks what the file carries with its id, and
+ * every file names the saves that led to it (`draft-saves.ts`). A copy left
+ * here would come up as a change over whatever another device wrote since. No
+ * save clears anything by itself: the download may never arrive, and the tour
+ * as it was may be opened before the new file is uploaded.
  *
  * Everything here is pure: the OPFS mechanics live in the framework's
  * store, and this file is the part that can be wrong in ways a reader
@@ -55,9 +49,8 @@ export interface AuthoringDraft {
    *  measuring (possible: the mint gate blocks the FINISH, not placement
    *  in general). */
   level: { id: string; json: string } | null;
-  /** Every code the draft keeps (M4c-1), `level` among them; absent in a
-   *  draft built by hand, where `level` is the only one ({@link draftLevels}). */
-  levels?: readonly { id: string; json: string }[];
+  /** Every code the draft keeps, `level` among them. */
+  levels: readonly { id: string; json: string }[];
   /** The objects placed or changed on this device (an edit or a move of
    *  a hosted object keeps its id), not yet seen in the hosted zip. */
   objects: readonly TourObject[];
@@ -65,107 +58,6 @@ export interface AuthoringDraft {
    *  2026-09-28-0953 §3.4): pending while the hosted zip still carries
    *  them. */
   deleted: readonly string[];
-  /** Per object id, the versions this device knows as its own line (M6
-   *  E2p): absent in a draft from before E2p, which behaves as before. */
-  bases?: ReadonlyMap<string, DraftBase>;
-}
-
-/**
- * An object's known versions, as content keys (`objectContentKey`), M6
- * E2p and its re-review #1. Only facts, so they only accumulate:
- *
- * - `seen` - versions this device saw in the hosted file (the tour as a
- *   page opened it, or a record found published there);
- * - `written` - versions this device's own Finishes wrote. A Finish's file
- *   may be uploaded from the same tab, so the hosted version can be one
- *   the device never saw hosted and still be its own work.
- *
- * A hosted version in neither list was made elsewhere.
- */
-export interface DraftBase {
-  readonly seen: readonly string[];
-  readonly written: readonly string[];
-}
-
-/** In `written`: this device wrote a file without the object (deleted, or
- *  moved into a story), so a file that lacks it is no deletion elsewhere.
- *  The versions after it in the list were written after the newest such file
- *  ({@link withoutOlderAway}). */
-export const WRITTEN_AWAY = "";
-
-/** The most keys a base list keeps (the newest): one is added per page
- *  load and per Finish at most, so this is never reached in practice. */
-export const DRAFT_BASE_MAX_KEYS = 32;
-
-/** `base` with `key` added to one of its lists, the newest last; the same
- *  object when the key is already there. */
-export function withBaseKey(
-  base: DraftBase | undefined,
-  list: keyof DraftBase,
-  key: string,
-): DraftBase {
-  const now = base ?? { seen: [], written: [] };
-  if (now[list].includes(key)) return now;
-  return {
-    ...now,
-    [list]: [...now[list], key].slice(-DRAFT_BASE_MAX_KEYS),
-  };
-}
-
-/** `base` with every key of `more` added; the same object when all are
- *  already there. `WRITTEN_AWAY` stands behind each version that it stands
- *  behind in either: a file without the object may be the newer one then. */
-export function mergeBases(
-  base: DraftBase | undefined,
-  more: DraftBase,
-): DraftBase | undefined {
-  let merged = base;
-  for (const list of ["seen", "written"] as const) {
-    for (const key of more[list]) {
-      if (key === WRITTEN_AWAY && merged !== undefined) {
-        merged = withAwayBehind(merged, more.written);
-      }
-      merged = withBaseKey(merged, list, key);
-    }
-  }
-  return merged;
-}
-
-/** `base` without its `WRITTEN_AWAY` when a version stands after it that does
- *  not in `order`; adding the mark then puts it at the end. */
-function withAwayBehind(base: DraftBase, order: readonly string[]): DraftBase {
-  const away = base.written.indexOf(WRITTEN_AWAY);
-  const later = away < 0 ? [] : base.written.slice(away + 1);
-  return later.some((k) => order.indexOf(k) < order.indexOf(WRITTEN_AWAY))
-    ? withoutAway(base)
-    : base;
-}
-
-function withoutAway(base: DraftBase): DraftBase {
-  return { ...base, written: base.written.filter((k) => k !== WRITTEN_AWAY) };
-}
-
-/**
- * `base` once a hosted file was seen that holds version `key` of the object:
- * without `WRITTEN_AWAY` when that file is newer than this device's own one
- * without the object, so that from now on a file that lacks it was made
- * elsewhere. Newer means that this device wrote `key` after that file, and had
- * not seen it hosted before. Of any other version it is not known: the file may
- * be an older one opened again, and the one without the object may still be
- * uploaded. The mark then stays, which can only offer too much. With `newer`
- * the caller knows that the file is the newer one, and the mark goes. The same
- * object when nothing changes.
- */
-export function withoutOlderAway(
-  base: DraftBase,
-  key: string,
-  newer = false,
-): DraftBase {
-  const away = base.written.indexOf(WRITTEN_AWAY);
-  return away >= 0 &&
-    (newer || (base.written.indexOf(key) > away && !base.seen.includes(key)))
-    ? withoutAway(base)
-    : base;
 }
 
 /**
@@ -185,31 +77,19 @@ export function draftKeyForTour(tourUrl: string): string {
 /**
  * The draft's objects that the hosted manifest does not already carry.
  *
- * This is the whole state machine in one function. It answers both
- * questions the draft has:
- *
- * - **What does restoring add?** Exactly these. Never an object the zip
- *   already contains, because `serializeTourManifest` rejects duplicate
- *   ids - so appending one would make every future finish throw, forever,
- *   with no way out inside the app.
- * - **Is the draft spent?** When this is empty. That is the only staleness
- *   this design can honestly act on: proof that the content reached the
- *   file the world sees.
+ * What restoring adds is exactly these. Never an object the zip
+ * already contains, because `serializeTourManifest` rejects duplicate
+ * ids - so appending one would make every future finish throw, forever,
+ * with no way out inside the app.
  */
 export function draftObjectsNotYetHosted(
   draft: AuthoringDraft,
   manifest: TourManifest | null,
 ): readonly TourObject[] {
-  // CONTENT, not ids (authoring plan 2026-09-28-0953 §3.4, cold review
-  // #8): an edit or a move of a hosted object keeps its id, so "the zip has
-  // this id" said the edit was already published - the restore dropped it
-  // and the spent rule deleted the draft that held it.
+  // CONTENT, not ids: an edit or a move of a hosted object keeps its id, so
+  // "the zip has this id" would say that the edit is published.
   const hosted = hostedObjects(manifest);
-  return draft.objects.filter(
-    (o) =>
-      !hosted.holds(o) &&
-      !(manifest !== null && superseded(draft, hosted, o.id)),
-  );
+  return draft.objects.filter((o) => !hosted.holds(o));
 }
 
 /** The hosted file's pins and photos, as a draft and a save compare
@@ -284,72 +164,9 @@ export function hostedObjects(manifest: TourManifest | null): HostedObjects {
   };
 }
 
-/** A newer edit elsewhere won (M6 E2p): the hosted version is one this
- *  device neither saw hosted nor wrote, or the object is gone though this
- *  device saw it hosted. Never true without a base (a draft from before
- *  E2p) - and a new placement never seen hosted is never "deleted
- *  elsewhere": its Finish may simply not be uploaded yet. */
-function superseded(
-  draft: AuthoringDraft,
-  hosted: HostedObjects,
-  id: string,
-): boolean {
-  const base = draft.bases?.get(id);
-  if (base === undefined) return false;
-  const now = hosted.key(id);
-  if (now === undefined) {
-    return base.seen.length > 0 && !base.written.includes(WRITTEN_AWAY);
-  }
-  return !base.seen.includes(now) && !base.written.includes(now);
-}
-
-/**
- * The draft's objects a newer edit elsewhere replaced (M6 E2p, the E2
- * plan review #1): edited or deleted in the hosted file since this device
- * changed them. They are not offered back - the hosted file wins (owner
- * question Q-E2-2's default) - and the page says so.
- */
-export function draftObjectsSuperseded(
-  draft: AuthoringDraft,
-  manifest: TourManifest | null,
-): readonly TourObject[] {
-  // No hosted manifest is no evidence about any object (PR #612 review):
-  // a wrong upload or another file answering must not read as "everything
-  // deleted elsewhere".
-  if (manifest === null) return [];
-  const hosted = hostedObjects(manifest);
-  return draft.objects.filter(
-    (o) => !hosted.holds(o) && superseded(draft, hosted, o.id),
-  );
-}
-
-/**
- * The draft's objects the hosted zip carries with the same content, not
- * yet in their base's `seen` list: they reached the file the world sees,
- * so the page records that - a later delete elsewhere is then not undone
- * by this draft (M6 E2p). The key to record is the hosted one
- * (`hostedObjects(manifest).key`), which a stored copy reads back as.
- */
-export function draftObjectsPublished(
-  draft: AuthoringDraft,
-  manifest: TourManifest | null,
-): readonly TourObject[] {
-  const hosted = hostedObjects(manifest);
-  return draft.objects.filter((o) => {
-    const key = hosted.key(o.id);
-    return (
-      key !== undefined &&
-      hosted.holds(o) &&
-      !(draft.bases?.get(o.id)?.seen.includes(key) ?? false)
-    );
-  });
-}
-
 /** The draft's deletions the hosted zip still carries: not yet published.
- *  A deletion has no base (M6 E2p): it is offered back even when the
- *  hosted object was edited elsewhere since, and a restore then deletes
- *  that newer edit. Named as not covered; whether a phone deletion should
- *  yield too is part of owner question Q-E2-2 (PR #613 review). */
+ *  Offered also when the hosted object was edited elsewhere since: a
+ *  restore then deletes that newer edit. */
 export function draftDeletionsNotYetHosted(
   draft: AuthoringDraft,
   manifest: TourManifest | null,
@@ -376,57 +193,8 @@ export function objectContentKey(object: TourObject): string {
   );
 }
 
-/**
- * A draft has done its job and may be DELETED.
- *
- * Two conditions, and the second is the whole reason this is not just "no
- * objects left". A creator's most expensive act is measuring: walking to
- * the poster, holding the phone until the pose is stable and GPS has
- * aligned. If they mint and the tab dies before the first pin, the draft
- * holds a level and no objects - and judging that by objects alone would
- * delete the measurement and send them back to the wall. Not offering and
- * DELETING are different actions, and only the second is destructive.
- *
- * @param hostedLevelJson what the hosted zip currently stores for this
- *   draft's level id, or null when it stores nothing for it. It is the
- *   CONTENT and not the id, because a level's id is a hash of the printed
- *   TEXT: re-measuring the same poster produces a new measurement under
- *   the same id, so "the zip has a level with this id" is not evidence
- *   that it has THIS measurement.
- * @param visitCount the AR visits' logs the draft holds (`visit-log.ts`,
- *   M3b). The zip never carries them, so a draft holding one is never
- *   spent: a visit that only re-scanned a hosted code leaves nothing else,
- *   and deleting it lost the summary's only evidence for that code
- *   (M3a/M3b review #5). Only the author's discard drops visits.
- */
-export function draftIsSpent(
-  draft: AuthoringDraft,
-  manifest: TourManifest | null,
-  hostedLevelJson: HostedLevelText = null,
-  visitCount = 0,
-): boolean {
-  if (visitCount > 0) return false;
-  if (draftObjectsNotYetHosted(draft, manifest).length > 0) return false;
-  // A deletion the zip has not seen is work too: dropping the draft would
-  // bring the deleted object back on the next Finish.
-  if (draftDeletionsNotYetHosted(draft, manifest).length > 0) return false;
-  return !draftHasUnhostedLevel(draft, hostedLevelJson);
-}
-
-/**
- * What the hosted zip stores for a level: the text for the draft's ONE
- * `level` (the form before M4c-1), or per level id (a draft with several
- * codes); null where it stores nothing.
- */
-export type HostedLevelText =
-  string | null | ((levelId: string) => string | null);
-
-/** Every code a draft keeps: `levels`, else its one `level` (M4c-1). */
-export function draftLevels(
-  draft: AuthoringDraft,
-): readonly { id: string; json: string }[] {
-  return draft.levels ?? (draft.level === null ? [] : [draft.level]);
-}
+/** What the hosted zip stores for a level; null where it stores nothing. */
+export type HostedLevelText = (levelId: string) => string | null;
 
 /** Whether a draft holds a measurement the hosted zip does not have - any
  *  of its codes (M4c-1). */
@@ -434,11 +202,7 @@ export function draftHasUnhostedLevel(
   draft: AuthoringDraft,
   hostedLevelJson: HostedLevelText,
 ): boolean {
-  const hostedOf =
-    typeof hostedLevelJson === "function"
-      ? hostedLevelJson
-      : (id: string) => (id === draft.level?.id ? hostedLevelJson : null);
-  return draftLevels(draft).some((level) => level.json !== hostedOf(level.id));
+  return draft.levels.some((level) => level.json !== hostedLevelJson(level.id));
 }
 
 /**
@@ -590,23 +354,12 @@ export function restoredText(
   return `${listed(parts)} restored - ${total === 1 ? "it goes" : "they go"} into the zip on the next Finish.${filesBack}${alsoVisits}${measured}`;
 }
 
-/** Said when a draft gave way to newer edits in the tour file (M6 E2p;
- *  owner question Q-E2-2's default: the file wins, said once). `where`
- *  names where the draft was kept: the phone's, or the desktop editor's
- *  "in this browser" (M6 E2c). */
-export function supersededLine(count: number, where = "on this phone"): string {
-  return count === 1
-    ? `1 change ${where} was replaced by a newer one in the tour file.`
-    : `${String(count)} changes ${where} were replaced by newer ones in the tour file.`;
-}
-
 /**
- * `manifest` as a reader of the written file sees it (the E2p third
- * review #5): the parser normalises some fields (a heading into
- * [0, 360)), and every base comparison is between parsed versions. The
- * manifest itself when the round trip fails - a key that may not match
- * only offers too much. The phone's `creator-draft.ts` and the desktop
- * editor's `editor/editor-draft.ts` key their written versions by it.
+ * `manifest` as a reader of the written file sees it: the parser normalises
+ * some fields (a heading into [0, 360)), and a draft's records are parsed
+ * ones. The manifest itself when the round trip fails - a record that then
+ * does not match stays, and is only offered too often. Both pages' drafts
+ * measure what a save marks against it.
  */
 export function manifestAsRead(manifest: TourManifest): TourManifest {
   try {

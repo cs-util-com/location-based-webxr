@@ -226,17 +226,10 @@ DOM glue, its own module since the flows plan M6.
   where no station held them, before it settled.) Tests:
   `archive-open-file.test.ts` ("a creator's recording opens without its
   debug camera captures").
-- **A tour of an older format is refused, and a creator's draft for it
-  deleted** (versions 1 to 3, `TourManifestOlderFormatError`): the
+- **A tour of an older format is refused** (`TourManifestOlderFormatError`): the
   manifest status is `broken` as for any unreadable `tour.json`, and the
-  error box says `olderFormatRefusal` (`open-errors.ts`, with the page's
-  mode as its audience: a creator gets the way on, a visitor not) instead
-  of the reader's message. A creator's page then asks
-  `calls.forgetRefusedDraft(tourKeyOf(...))` to delete the draft it kept
-  for that tour (it has nothing left to be restored into, and is never
-  presented); once one was deleted, and the tour is still the open one,
-  the box adds that its unsaved changes cannot be restored. A visitor kept
-  no draft: nothing is looked for. Tests: `archive-open-file.test.ts` ("a
+  error box says `olderFormatRefusal` (`open-errors.ts`) instead
+  of the reader's message. Tests: `archive-open-file.test.ts` ("a
   tour in an older format"), `playwright-tests/older-format.spec.js`.
 - **The gallery waits for `tour.json` and leaves out the creator's walk**
   (scan-pass plan S1, `tour-read-set.ts`): the settle sets
@@ -281,11 +274,11 @@ DOM glue, its own module since the flows plan M6.
   `wireTourEvents` (`tour-events.ts`): the six shared members it picks
   from `TourViewerHooks` (`renderArStatus`, `renderArEntry`,
   `renderAuthorReadout`, `tryPlaceTour`, `startScanGate`,
-  `stopStations`) and the fourteen only the open path calls
+  `stopStations`) and the thirteen only the open path calls
   (`presentTourForPrint`, `presentLocalTour`, `presentUnverifiedLink`,
   `presentTourCodes`, `presentTourLevels`, `presentTourInfo`,
   `resetFinishStep`, `presentNoTour`, `confirmLeaveTour`,
-  `presentDraftForTour`, `forgetRefusedDraft`, `resetScanGate`,
+  `presentDraftForTour`, `resetScanGate`,
   `reconsiderScanGate`, `releaseTourMedia`). Each is called at its own
   position in `openTour` and `closeTourState`, so the order lives in
   this file; `tour-events.wiring.test.ts` pins it end to end, and

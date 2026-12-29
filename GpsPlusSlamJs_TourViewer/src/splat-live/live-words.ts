@@ -5,58 +5,128 @@
  */
 
 import type { LiveState } from "./live-slice.js";
-import { progressOf } from "./live-slice.js";
+
+/** What the card says: a head and one line under it. */
+export interface Words {
+  readonly head: string;
+  readonly line: string;
+}
+
+const words = (head: string, line: string): Words => ({ head, line });
 
 const STAGE: Readonly<Record<LiveState["stage"], string>> = {
-  photos: "Getting the photos ready",
-  "lining-up": "Lining up the photos",
+  "lining-up": "Lining up your photos",
+  photos: "Getting your photos ready",
   start: "Making a first splat",
   card: "Preparing the graphics card",
 };
-const percent = (s: LiveState): string =>
-  `${String(Math.floor(progressOf(s) * 100))} %`;
+const STAY = "You can put the phone down. Keep this page open and in front.";
+const LONG =
+  "This is a long recording: only its first part becomes a splat here.";
 
-/** The one short text beside the thin line. */
-export function mainLine(s: LiveState): string {
-  // First: a trainer that stops while AR starts or runs has the more to say.
-  if (s.phase === "failed") return s.failure ?? "Training stopped.";
-  if (s.ar.status === "starting") return "Starting AR";
-  if (s.ar.status === "done")
-    return s.ar.early ? "AR test ended early" : "AR test complete";
+/** While the recording is read, before there is a picture. */
+export const readingLine = (s: LiveState): string =>
+  s.phase === "reading"
+    ? `Reading the recording, ${String(Math.floor(s.read * 100))} %`
+    : STAGE[s.stage];
+
+/** The card over the picture. */
+export function wordsOf(s: LiveState): Words {
   switch (s.phase) {
     case "start":
-      return "";
     case "reading":
-      return `Reading the recording, ${percent(s)}`;
+      return words("", "");
     case "preparing":
-      return s.stage === "photos" || s.stage === "lining-up"
-        ? `${STAGE[s.stage]}, ${percent(s)}`
-        : STAGE[s.stage];
+      return words(STAGE[s.stage], s.pieces > 1 ? `${STAY} ${LONG}` : STAY);
     case "training":
-      return `Getting sharper, ${percent(s)}`;
-    case "rest":
-      return s.lastWasWorse
-        ? "This round made it no better, so the one before stays"
-        : "Your splat is ready. It can get sharper still";
+      if (s.ar.status === "starting") return words("Starting AR", "");
+      if (s.ar.status === "error")
+        return words(
+          "AR could not start",
+          "Try again, or copy the log for details.",
+        );
+      if (s.turning)
+        return words("Resting while you look", "It goes on when you let go.");
+      if (s.ar.status === "done")
+        return words(
+          s.ar.early ? "AR test ended early" : "AR test complete",
+          "",
+        );
+      return words("Getting sharper by itself", STAY);
+    case "paused":
+      return words(
+        "Paused",
+        "Nothing is lost. Look\u00a0round as long as you like.",
+      );
+    case "finishing":
+      return s.turning
+        ? words("Finishing", "It rests while you look, and goes on after.")
+        : words("Finishing", "A few last steps. Keep this page open.");
+    case "ended":
+      return (
+        ofExport(s) ??
+        afterSave(s) ??
+        words(
+          "Your splat is ready",
+          s.enough
+            ? "Save it to keep it."
+            : "This is as sharp as it gets. Save it to keep it.",
+        )
+      );
+    case "failed": {
+      const why = s.failure ?? "Training stopped.";
+      return (
+        ofExport(s) ??
+        afterSave(s) ??
+        words(
+          "It had to stop early",
+          s.kept === null
+            ? `${why} Reload the page to try again.`
+            : `${why} Your splat is fine and can still be saved.`,
+        )
+      );
+    }
   }
 }
 
-/** A second short line, or "". */
-export function sideLine(s: LiveState): string {
-  if (s.save === "saved")
-    return "The file is saved, or on its way to your downloads.";
-  if (s.save === "failed") return "Saving did not work. Try again.";
-  if (s.ar.status === "done") return "";
-  if (s.phase === "failed") {
-    return s.kept === null
-      ? "Reload the page to try again."
-      : "What you see can still be saved.";
+/** What the export asks for or came to, once it was opened. */
+function ofExport(s: LiveState): Words | null {
+  switch (s.export.status) {
+    case "closed":
+      return null;
+    case "preparing":
+      return words("Getting the files ready", "One moment.");
+    case "choosing":
+      return words(
+        "Export splat",
+        s.export.sizes.spz === null
+          ? "The small file could not be made, so there is only the full one. Tap the picture to go back."
+          : "One file, to open in a splat editor. Tap the picture to go back.",
+      );
+    case "writing":
+      return words("Exporting", "One moment.");
+    case "done":
+      return words(
+        "Exported",
+        s.save === "saved"
+          ? "The file is in your downloads, or on its way."
+          : "The file is in your downloads, or on its way. Save keeps the whole walk for the viewer.",
+      );
+    case "failed":
+      return words("Exporting did not work", "Try again.");
   }
-  if (s.ar.status === "error")
-    return "AR could not start. Try again, or copy the log for details.";
-  if (s.phase === "preparing" && s.stage === "lining-up") {
-    return "This can take some minutes, and it makes the splat sharper.";
+}
+
+/** What became of a save, once there was one. */
+function afterSave(s: LiveState): Words | null {
+  switch (s.save) {
+    case "idle":
+      return null;
+    case "saving":
+      return words("Saving", "One moment.");
+    case "saved":
+      return words("Saved", "The file is in your downloads, or on its way.");
+    case "failed":
+      return words("Saving did not work", "Try again.");
   }
-  if (s.phase === "rest" || s.pieces < 2) return "";
-  return "This is a long recording: only its first part becomes a splat here.";
 }

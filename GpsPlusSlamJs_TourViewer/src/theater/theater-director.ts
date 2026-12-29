@@ -11,6 +11,7 @@ import { keptTakes, theaterDocumentActions } from "../theater-document";
 import type { ArStage, StageFrame } from "./ar-stage";
 import { sizeIn } from "./characters";
 import { createFigureHand, type FigureHand } from "./figure-hand";
+import { createFigureLead, overHand } from "./figure-lead";
 import { isCarried, startPoint } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
 import { readLook } from "./own-looks";
@@ -160,6 +161,14 @@ const OFFERS: readonly FlowState[] = [
   "takes",
 ];
 
+/** From when somebody is chosen for a take until that is over. */
+const LEADS: readonly FlowState[] = [
+  "ready",
+  "retake",
+  "countdown",
+  "recording",
+];
+
 /** Whoever is at hand stays so: any other step is about something else. */
 const KEEPS_HAND: readonly FlowEvent["type"][] = ["undo", "redo", "open"];
 
@@ -186,7 +195,10 @@ export function createTheaterDirector(
   const { dispatch } = store;
   const getState = (): CastRootState => store.getState();
   const log = createTheaterLog(new Date(), () => performance.now());
-  const isProcessed = new URLSearchParams(search).get("voice") !== "raw";
+  const asked = new URLSearchParams(search);
+  const isProcessed = asked.get("voice") !== "raw";
+  if (asked.get("lead") === "0") dispatch(pageActions.leadLeftOut());
+  const { isLeading } = getState().page;
   const { begun, ended, warned, cutOff, muted } = pageActions;
   const frames: (() => void)[] = [];
   const theater = (): TheaterState => getState().theater;
@@ -196,7 +208,8 @@ export function createTheaterDirector(
   let player: ScenePlayer | null = null;
   /** While AR runs. */
   let stage: ArStage | null = null;
-  /** The surface below the small figure whose take is counted down. */
+  /** The surface below the small figure whose take is counted down or, when
+   *  it is led, recorded. */
   let surfaceY: number | null = null;
 
   const libraryOf = (actorId: string): string =>
@@ -287,7 +300,13 @@ export function createTheaterDirector(
       if (older === undefined) return null;
       return { continuesId: older.takeId, leftAtS: takeSecond(older, startS) };
     },
-    jointAt: (pose, stand) => player?.jointAt(pose, stand) ?? null,
+    jointAt: (...of) => player?.jointAt(...of) ?? null,
+    ...(isLeading && {
+      lead: createFigureLead({
+        mesh: () => stage?.room() ?? null,
+        surfaceY: () => surfaceY,
+      }),
+    }),
     surfaceY: () => surfaceY,
     floored: (takeId) => dispatch(pageActions.floored(takeId)),
     ready: async () => player?.ready(),
@@ -376,17 +395,30 @@ export function createTheaterDirector(
 
   store.subscribe(speech.follow);
 
-  /** Looks below a small figure while its take is counted down. */
-  function lookBelow({ pose }: StageFrame): void {
+  /** From where the surface below the small figure of a take is looked for,
+   *  with the phone at `pose`: during the count, and as long as it is led. */
+  function overFigure(pose: Pose): Pose["position"] | null {
+    if (maker.leads()) return [...overHand(pose)];
     const { state, actorId } = theater().session;
     const { sizeM } = sizeOf(actorId ?? "");
-    if (state !== "countdown" || !isCarried(sizeM)) {
-      surfaceY = stage?.surfaceBelow(null) ?? null;
-    } else if (pose !== null) {
-      const [x, z] = startPoint(pose, sizeM);
-      const point: Pose["position"] = [x, pose.position[1], z];
-      surfaceY = stage?.surfaceBelow(point) ?? null;
-    }
+    if (state !== "countdown" || !isCarried(sizeM)) return null;
+    const [x, z] = startPoint(pose, sizeM);
+    return [x, pose.position[1], z];
+  }
+
+  /** A phone that is lost still sees what it saw. */
+  function lookBelow({ pose }: StageFrame): void {
+    const { state } = theater().session;
+    if (pose === null && (state === "countdown" || maker.leads())) return;
+    surfaceY = stage?.surfaceBelow(pose && overFigure(pose)) ?? null;
+  }
+
+  /** The mesh of the room costs warmth and frames: only for whoever is about
+   *  to lead a figure, and long enough before that it is there by then. */
+  function readRoom(): void {
+    const { state, actorId } = theater().session;
+    const { sizeM } = sizeOf(actorId ?? "");
+    stage?.readRoom(isLeading && LEADS.includes(state) && isCarried(sizeM));
   }
 
   /** While a place for the stage is looked for: lets it lie around the middle
@@ -414,10 +446,11 @@ export function createTheaterDirector(
     if (hasGhosts !== page.hasGhosts) {
       dispatch(pageActions.ghostsSeen(hasGhosts));
     }
+    readRoom();
     lookBelow(frame);
     maker.frame(frame);
     room.frame();
-    player?.frame(frame, surfaceY ?? 0);
+    player?.frame(frame, surfaceY ?? 0, maker.led());
     room.draw();
     for (const heard of frames) heard();
   }
@@ -493,10 +526,15 @@ export function createTheaterDirector(
       },
       readMovement: (takeId) => keeper.scene().readMovement(takeId),
       log,
-      onStatus(takeId, status, recordedS) {
+      onStatus(takeId, status, recordedS, isWayShort) {
         const length = recordedS === undefined ? {} : { recordedS };
         const speeches = player?.speeches()[takeId] ?? null;
-        dispatch(pageActions.takeRead({ takeId, status, speeches, ...length }));
+        dispatch(
+          pageActions.takeRead({
+            ...{ takeId, status, speeches, ...length },
+            ...(isWayShort !== undefined && { isWayShort }),
+          }),
+        );
       },
       ranS: () => maker.ranS(),
       openWorkshop: device.openWorkshop,
@@ -530,7 +568,11 @@ export function createTheaterDirector(
         const said = `The microphone is ready. Tap ${mainWord()} once more.`;
         return stay({ said });
       }
-      stage = await device.openAr(overlay, { onFrame, onEnded, onReset });
+      stage = await device.openAr(
+        overlay,
+        { onFrame, onEnded, onReset },
+        isLeading,
+      );
       log.add("ar started", { features: stage.features });
       stage.content.add(player.object);
       stage.content.add(room.object);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { renewSpacing, runRound, Stillness } from "./round-loop.js";
+import { renewSpacing, Stillness, train } from "./train-loop.js";
 
 /** A trainer whose steps take `stepMs` each on a clock of its own. */
 function bed(stepMs: number) {
@@ -10,8 +10,12 @@ function bed(stepMs: number) {
   const renewals: number[] = [];
   let atBreath: () => void = () => {};
   let inRenewal: () => void = () => {};
-  const run = (until: number, renewMs = 0) =>
-    runRound(
+  const run = (
+    until: number | (() => number),
+    renewMs = 0,
+    adds: (step: number) => boolean = () => false,
+  ) =>
+    train(
       {
         get iter() {
           return iter;
@@ -22,16 +26,16 @@ function bed(stepMs: number) {
         },
         done: () => Promise.resolve(),
       },
-      until,
       {
         ...{ now: () => clock, stillness, onStep: () => {} },
+        until: typeof until === "number" ? () => until : until,
         renew: (step) => {
           renewals.push(step);
           clock += renewMs;
           inRenewal();
           return Promise.resolve();
         },
-        tend: () => Promise.resolve(),
+        tend: (step) => Promise.resolve(adds(step)),
         breathe: () => {
           atBreath();
           return Promise.resolve();
@@ -47,7 +51,7 @@ function bed(stepMs: number) {
   };
 }
 
-describe("runRound", () => {
+describe("train", () => {
   // Why this test matters: training and the view share one graphics card; a
   // step made while a finger is down is a picture that comes late.
   it("makes no step while the view moves, and goes on when it rests", async () => {
@@ -56,24 +60,24 @@ describe("runRound", () => {
     b.onBreath(() => {
       if (paused || b.iter() < 50) return;
       paused = true;
-      b.stillness.set(true);
+      b.stillness.move(true);
     });
-    const round = b.run(200);
+    const run = b.run(200);
     for (let i = 0; i < 500; i++) await Promise.resolve();
     const held = b.iter();
     expect(held).toBeGreaterThanOrEqual(50);
     expect(held).toBeLessThan(200);
     b.pass(3000);
-    b.stillness.set(false);
-    const speed = await round;
+    b.stillness.move(false);
+    const speed = await run;
     expect(b.iter()).toBe(200);
-    expect(speed.moving).toEqual({ steps: 0, s: 3 });
-    // The pause must not make training look slow.
-    expect(speed.rest.steps / speed.rest.s).toBeCloseTo(100, 5);
+    expect(speed.restedS).toBe(3);
+    // The rest must not make training look slow.
+    expect(speed.steps / speed.s).toBeCloseTo(100, 5);
   });
 
   // Why this test matters: this is how the person sees it get sharper; and
-  // what ends a round is shown by the round itself.
+  // the end is shown by the run itself.
   it("renews the splat about every 500 steps, not right before the end", async () => {
     const b = bed(1);
     await b.run(1900);
@@ -95,18 +99,56 @@ describe("runRound", () => {
   });
 
   // Why this test matters: a renewal waits until the view rests. Counted as
-  // its cost, one long look round ended the renewals of the whole round.
+  // its cost, one long look round ended the renewals of the whole run.
   it("does not hold a look round against the renewals or the speed", async () => {
     const b = bed(10);
     b.onRenewal(() => {
-      b.stillness.set(true);
+      b.stillness.move(true);
       b.pass(60_000);
-      b.stillness.set(false);
+      b.stillness.move(false);
     });
-    const { rest, moving } = await b.run(1900, 100);
+    const { s, restedS } = await b.run(1900, 100);
     expect(b.renewals).toHaveLength(3);
-    expect(rest.s).toBeCloseTo(19, 5);
-    expect(moving.s).toBe(0);
+    expect(s).toBeCloseTo(19, 5);
+    expect(restedS).toBe(0);
+  });
+
+  // Why this test matters: just after splats were added the picture is clearly
+  // worse. Shown then, the splat would seem to break after minutes of waiting.
+  it("shows no renewal within 300 steps after splats were added", async () => {
+    for (const every of [400, 1000, 1250]) {
+      const b = bed(1);
+      const added: number[] = [];
+      await b.run(6000, 0, (step) => {
+        if (step - (added.at(-1) ?? 0) < every) return false;
+        added.push(step);
+        return true;
+      });
+      expect(added.length).toBeGreaterThan(3);
+      expect(b.renewals.length).toBeGreaterThan(3);
+      for (const shown of b.renewals) {
+        const last = added.filter((step) => step <= shown).at(-1) ?? -Infinity;
+        expect(shown - last).toBeGreaterThanOrEqual(300);
+      }
+    }
+  });
+
+  // Why this test matters: "Good enough" moves the end closer while the run is
+  // held; the loop must not go on to the end it began with.
+  it("ends at an end that came closer while it was paused", async () => {
+    const b = bed(1);
+    let end = 5000;
+    b.onBreath(() => {
+      if (b.iter() > 1000 && end === 5000) b.stillness.pause(true);
+    });
+    const run = b.run(() => end);
+    for (let i = 0; i < 5000; i++) await Promise.resolve();
+    const held = b.iter();
+    expect(held).toBeLessThan(1100);
+    end = held + 300;
+    b.stillness.pause(false);
+    await run;
+    expect(b.iter()).toBe(held + 300);
   });
 });
 
@@ -129,7 +171,8 @@ function paced(share?: number) {
           order.push("done");
         }),
   };
-  const round = runRound(t, 4, {
+  const run = train(t, {
+    until: () => 4,
     now: () => ms,
     stillness,
     onStep: () => order.push("report"),
@@ -139,16 +182,16 @@ function paced(share?: number) {
     },
     breathe: () => Promise.resolve(),
     renew: () => Promise.resolve(),
-    tend: () => Promise.resolve(),
+    tend: () => Promise.resolve(false),
   });
-  return { round, order, stillness, t, time: () => ms };
+  return { run, order, stillness, t, time: () => ms };
 }
 
 // Why this test matters: another queued batch would fill the idle interval.
 it("waits for one batch at a time at fractional shares", async () => {
   for (const share of [0.25, 0.5, 0.75]) {
     const b = paced(share);
-    await b.round;
+    await b.run;
     expect(240 / b.time()).toBeCloseTo(share);
     expect(b.order).toEqual(
       Array<string[]>(4).fill(["submit", "done", "report"]).flat(),
@@ -159,13 +202,13 @@ it("waits for one batch at a time at fractional shares", async () => {
 // Why this test matters: the control parts must have no training load.
 it("holds zero through a view change and releases at full pace", async () => {
   const b = paced(0);
-  b.stillness.set(true);
-  b.stillness.set(false);
+  b.stillness.move(true);
+  b.stillness.move(false);
   await Promise.resolve();
   await Promise.resolve();
   expect(b.t.iter).toBe(0);
   b.stillness.pace(1);
-  await b.round;
+  await b.run;
   expect(b.time()).toBe(240);
 });
 
@@ -181,7 +224,7 @@ it("ignores a pace that is not a share", () => {
 // Why this test matters: normal training must retain its two-batch pipeline.
 it("keeps the original call order without a pace message", async () => {
   const b = paced();
-  await b.round;
+  await b.run;
   expect(b.stillness.share).toBe(1);
   expect(b.order).toEqual(
     Array<string[]>(4).fill(["submit", "report", "done"]).flat(),

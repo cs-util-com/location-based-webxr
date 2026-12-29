@@ -32,28 +32,16 @@ import {
   applyObjectChanges,
   draftDeletionsNotYetHosted,
   draftHasUnhostedLevel,
-  draftIsSpent,
   draftKeyForTour,
-  draftLevels,
   draftObjectsNotYetHosted,
-  draftObjectsPublished,
-  draftObjectsSuperseded,
   hostedObjects,
   manifestAsRead,
-  objectContentKey,
   restoredText,
   restoreOfferText,
-  supersededLine,
   type AuthoringDraft,
-  type DraftBase,
-  DRAFT_BASE_MAX_KEYS,
-  mergeBases,
-  withBaseKey,
-  withoutOlderAway,
-  WRITTEN_AWAY,
 } from "./authoring-draft.js";
 import { finishedManifest } from "./finish-rebuild.js";
-import { asHosted, tourOf, withCaption } from "./test-support/tour-of.js";
+import { asHosted, tourOf } from "./test-support/tour-of.js";
 
 function pin(id: string): TourPin {
   return {
@@ -66,6 +54,13 @@ function pin(id: string): TourPin {
   };
 }
 
+const LEVEL = { id: "abc", json: "{}" };
+/** No measured code. */
+const NO_LEVEL = { level: null, levels: [] };
+/** The hosted zip stores `LEVEL` as the draft has it, or no code. */
+const holdsLevel = () => LEVEL.json;
+const holdsNone = () => null;
+
 function draftOf(
   objects: readonly TourObject[],
   deleted: readonly string[] = [],
@@ -73,7 +68,8 @@ function draftOf(
   return {
     tourUrl: "https://h/t.zip",
     sizeM: 0.16,
-    level: { id: "abc", json: "{}" },
+    level: LEVEL,
+    levels: [LEVEL],
     objects,
     deleted,
   };
@@ -123,9 +119,8 @@ describe("draftObjectsNotYetHosted", () => {
 
   it("counts an EDIT of a hosted object as not yet hosted - content, not ids (plan §3.4)", () => {
     // Why this test matters: comparing ids made an edit to a hosted pin
-    // look "already in the zip", so the restore dropped it and the spent
-    // rule deleted the draft that held it - the edit was lost silently
-    // (cold review #8).
+    // look "already in the zip", so the restore dropped it, and a save that
+    // lacks it cleared it - the edit was lost silently.
     const hosted = manifestOf([pin("a"), pin("b")]);
     const draft = draftOf([edited(pin("a"), "the new text"), pin("b")]);
     expect(draftObjectsNotYetHosted(draft, hosted).map((o) => o.id)).toEqual([
@@ -169,8 +164,8 @@ describe("draftObjectsNotYetHosted", () => {
   // Why: the hosted comparison re-expresses a draft object
   // in its HOSTED station's frame to absorb the round trip's micrometres,
   // and that step overwrote the object's own `station` - so an object moved
-  // into another station at the same spot read as already saved, was never
-  // offered back, and a spent draft would have deleted the re-assignment.
+  // into another station at the same spot read as already saved and was never
+  // offered back.
   it("counts a re-assignment to another station as not yet hosted, at the same spot", () => {
     const hosted = manifestOf([pin("a"), pin("b")]);
     const inA = asHosted(pin("a"));
@@ -179,7 +174,6 @@ describe("draftObjectsNotYetHosted", () => {
     expect(draftObjectsNotYetHosted(draft, hosted).map((o) => o.id)).toEqual([
       "a",
     ]);
-    expect(draftIsSpent({ ...draft, level: null }, hosted)).toBe(false);
     // The same object in its own station is still held, round trip and all.
     expect(draftObjectsNotYetHosted(draftOf([inA]), hosted)).toEqual([]);
     // A station the file does not have is no move: the writer keeps the
@@ -225,76 +219,15 @@ describe("deletions (tombstones, plan §3.4)", () => {
     ]);
     expect(draftDeletionsNotYetHosted(draft, null)).toEqual([]);
   });
-
-  it("is not spent while a deletion has not reached the hosted zip", () => {
-    // A draft holding only a deletion is real work: deleting it as spent
-    // would bring the deleted object back on the next Finish.
-    const draft = { ...draftOf([], ["a"]), level: null };
-    expect(draftIsSpent(draft, manifestOf([pin("a")]))).toBe(false);
-    expect(draftIsSpent(draft, manifestOf([pin("b")]))).toBe(true);
-  });
 });
 
-describe("draftIsSpent", () => {
-  it("is spent exactly when the hosted zip carries all of it", () => {
-    // This is the ONLY signal that deletes a draft. Not "the creator
-    // tapped download": on Android that resolves true the moment a
-    // download starts, before any file is known to exist - and the
-    // creator still has to upload it by hand afterwards.
-    const draft = draftOf([pin("a"), pin("b")]);
-    const hosted = "{}"; // the draft's level, already in the zip
-    expect(draftIsSpent(draft, manifestOf([pin("a")]), hosted)).toBe(false);
-    expect(draftIsSpent(draft, manifestOf([pin("a"), pin("b")]), hosted)).toBe(
-      true,
-    );
-    expect(draftIsSpent(draft, null, hosted)).toBe(false);
-    // ...and NOT spent while the measurement is still only on this device,
-    // however many of its objects the zip already has.
-    expect(draftIsSpent(draft, manifestOf([pin("a"), pin("b")]), null)).toBe(
-      false,
-    );
-  });
-
-  it("an object-less draft is NOT spent while it still holds a measurement", () => {
-    // The blocker this rule was written wrong for. Measuring is the most
-    // expensive thing a creator does - walking to the poster, holding the
-    // phone until the pose is stable and GPS has aligned. Mint, then have
-    // the tab killed before the first pin, and a draft holds a level and
-    // no objects. Judging that by objects alone DELETED the measurement
-    // and sent them back to the wall.
-    //
-    // The earlier version of this test asserted the opposite and was the
-    // reason the bug looked correct: not offering and DELETING are
-    // different actions, and only the second is destructive.
-    const withLevel = draftOf([]);
-    expect(draftIsSpent(withLevel, null, null)).toBe(false);
-    // ...and it IS spent once the hosted zip carries that same level.
-    expect(draftIsSpent(withLevel, null, "{}")).toBe(true);
-  });
-
-  it("a draft with neither objects nor a measurement is spent", () => {
-    const empty = { ...draftOf([]), level: null };
-    expect(draftIsSpent(empty, null)).toBe(true);
-  });
-
-  it("a draft holding AR visits is NOT spent: the zip never carries them (M3a/M3b review #5)", () => {
-    // A visit that only re-scanned a hosted code leaves nothing else, and
-    // the sweep that follows "spent" deleted its file - the summary's only
-    // evidence for that code. Only a discard drops visits.
-    const empty = { ...draftOf([]), level: null };
-    expect(draftIsSpent(empty, null, null, 1)).toBe(false);
+describe("draftHasUnhostedLevel", () => {
+  it("says when a measurement is worth offering", () => {
+    expect(draftHasUnhostedLevel(draftOf([]), holdsNone)).toBe(true);
+    expect(draftHasUnhostedLevel(draftOf([]), holdsLevel)).toBe(false);
     expect(
-      draftIsSpent(draftOf([pin("a")]), manifestOf([pin("a")]), "{}", 2),
+      draftHasUnhostedLevel({ ...draftOf([]), ...NO_LEVEL }, holdsNone),
     ).toBe(false);
-    expect(draftIsSpent(empty, null, null, 0)).toBe(true);
-  });
-
-  it("draftHasUnhostedLevel says when a measurement is worth offering", () => {
-    expect(draftHasUnhostedLevel(draftOf([]), null)).toBe(true);
-    expect(draftHasUnhostedLevel(draftOf([]), "{}")).toBe(false);
-    expect(draftHasUnhostedLevel({ ...draftOf([]), level: null }, null)).toBe(
-      false,
-    );
   });
 });
 
@@ -475,25 +408,14 @@ describe("the words the creator reads", () => {
 
 describe("a draft with several codes (code book plan M4c-1)", () => {
   // Why: a draft holding two measured codes was judged by its one `level`,
-  // so a draft whose OTHER code the hosted zip does not hold yet could be
-  // deleted as spent - the measurement lost. Every code must be hosted.
+  // so one whose OTHER code the hosted zip does not hold yet was not offered.
   const a = { id: "aaaaaaaaaaa1", json: "A" };
   const b = { id: "bbbbbbbbbbb2", json: "B" };
   const twoCodes: AuthoringDraft = { ...draftOf([]), level: b, levels: [a, b] };
   const hostedOf = (texts: Record<string, string>) => (id: string) =>
     texts[id] ?? null;
 
-  it("is spent only when the hosted zip holds every code", () => {
-    expect(
-      draftIsSpent(
-        twoCodes,
-        manifestOf([]),
-        hostedOf({ [a.id]: "A", [b.id]: "B" }),
-      ),
-    ).toBe(true);
-    expect(
-      draftIsSpent(twoCodes, manifestOf([]), hostedOf({ [b.id]: "B" })),
-    ).toBe(false);
+  it("has an unhosted one until the hosted zip holds every code", () => {
     expect(draftHasUnhostedLevel(twoCodes, hostedOf({ [b.id]: "B" }))).toBe(
       true,
     );
@@ -501,242 +423,9 @@ describe("a draft with several codes (code book plan M4c-1)", () => {
       draftHasUnhostedLevel(twoCodes, hostedOf({ [a.id]: "A", [b.id]: "B" })),
     ).toBe(false);
   });
-
-  it("reads the legacy one-level form: a string is the hosted text of `level`", () => {
-    const one: AuthoringDraft = { ...draftOf([]), level: a };
-    expect(draftHasUnhostedLevel(one, "A")).toBe(false);
-    expect(draftHasUnhostedLevel(one, "old")).toBe(true);
-    expect(draftLevels(one)).toEqual([a]);
-    expect(draftLevels(twoCodes)).toEqual([a, b]);
-  });
-});
-
-describe("a newer edit elsewhere wins over the phone's draft (M6 E2p)", () => {
-  // Why (E2 plan review #1): the desktop editor edits the hosted file. A
-  // phone draft that still held an older edit of the same object offered
-  // it back ("1 change. Add it back?"), and a yes reverted the desktop's
-  // edit; a pin the desktop deleted came back as "1 thing you placed".
-  const relabel = (o: TourObject, label: string): TourObject =>
-    withCaption(o, label);
-  /** A base that saw these versions hosted: as the hosted file reads
-   *  them back (version 3: in their station, with a minted rotation). */
-  const seen = (...objects: TourObject[]): DraftBase => ({
-    seen: objects.map((o) => objectContentKey(asHosted(o))),
-    written: [],
-  });
-
-  it("does not offer an edit whose hosted object was edited again elsewhere", () => {
-    const hostedThen = pin("a");
-    const phoneEdit = relabel(hostedThen, "phone");
-    const draft: AuthoringDraft = {
-      ...draftOf([phoneEdit]),
-      bases: new Map([["a", seen(hostedThen)]]),
-    };
-    const hostedNow = manifestOf([relabel(hostedThen, "desktop")]);
-    expect(draftObjectsNotYetHosted(draft, hostedNow)).toEqual([]);
-    expect(draftObjectsSuperseded(draft, hostedNow).map((o) => o.id)).toEqual([
-      "a",
-    ]);
-  });
-
-  it("does not revive an object deleted elsewhere after it was published", () => {
-    const placed = pin("p");
-    const draft: AuthoringDraft = {
-      ...draftOf([placed]),
-      bases: new Map([["p", seen(placed)]]),
-    };
-    expect(draftObjectsNotYetHosted(draft, manifestOf([]))).toEqual([]);
-    expect(draftObjectsSuperseded(draft, manifestOf([]))).toHaveLength(1);
-  });
-
-  // Why: an object this device itself wrote out of the file (deleted, or
-  // moved into a story) and then brought back is its own work. Read as
-  // deleted elsewhere, it was dropped at the open of that very file.
-  it("offers an object this device wrote out of the file and brought back", () => {
-    const back = pin("p");
-    const draft: AuthoringDraft = {
-      ...draftOf([back]),
-      bases: new Map([["p", withBaseKey(seen(back), "written", WRITTEN_AWAY)]]),
-    };
-    expect(
-      draftObjectsNotYetHosted(draft, manifestOf([])).map((o) => o.id),
-    ).toEqual(["p"]);
-    expect(draftObjectsSuperseded(draft, manifestOf([]))).toEqual([]);
-  });
-
-  // Why: the mark "written away" hides a deletion elsewhere for as long as it
-  // stands. Dropped by a file older than the one without the object, it would
-  // throw this device's own work away; never dropped, a deleted object comes
-  // back.
-  it.each([
-    ["written after the file without it", ["v1", WRITTEN_AWAY, "v2"], [], true],
-    ["written before the file without it", ["v2", WRITTEN_AWAY], [], false],
-    ["seen before", ["v1", WRITTEN_AWAY, "v2"], ["v2"], false],
-    ["made elsewhere", ["v1", WRITTEN_AWAY], [], false],
-  ])(
-    "a hosted version %s decides whether the object counts as written away",
-    (_what, written, seenBefore, dropped) => {
-      const base: DraftBase = { seen: seenBefore, written };
-      const now = withoutOlderAway(base, "v2");
-      expect(now.written.includes(WRITTEN_AWAY)).toBe(!dropped);
-      expect(now === base).toBe(!dropped);
-    },
-  );
-
-  // Why: the order in the list is what tells the files apart. A second file
-  // without the object is the newest, and merging the page's own list with the
-  // stored one must neither lose that nor write a list that did not change.
-  it("keeps the written-away mark behind every version it was noted behind", () => {
-    const base: DraftBase = { seen: [], written: [WRITTEN_AWAY, "v2"] };
-    const again: DraftBase = { seen: [], written: ["v2", WRITTEN_AWAY] };
-    const noted = withBaseKey(undefined, "written", WRITTEN_AWAY);
-    expect(mergeBases(base, noted)).toEqual(again);
-    expect(mergeBases(base, again)).toEqual(again);
-    expect(mergeBases(again, base)).toBe(again);
-    expect(mergeBases(base, base)).toBe(base);
-  });
-
-  it("still offers an edit made on top of the hosted version it started from", () => {
-    const hosted = pin("a");
-    const draft: AuthoringDraft = {
-      ...draftOf([relabel(hosted, "phone")]),
-      bases: new Map([["a", seen(hosted)]]),
-    };
-    expect(
-      draftObjectsNotYetHosted(draft, manifestOf([hosted])).map((o) => o.id),
-    ).toEqual(["a"]);
-  });
-
-  it("still offers a new placement, and treats a draft without bases as before", () => {
-    const draft = draftOf([pin("new"), relabel(pin("a"), "phone")]);
-    expect(
-      draftObjectsNotYetHosted(draft, manifestOf([pin("a")])).map((o) => o.id),
-    ).toEqual(["new", "a"]);
-    expect(draftObjectsSuperseded(draft, manifestOf([pin("a")]))).toEqual([]);
-  });
-
-  it("lets a draft whose only objects were superseded be spent", () => {
-    const hostedThen = pin("a");
-    const draft: AuthoringDraft = {
-      ...draftOf([relabel(hostedThen, "phone")]),
-      level: null,
-      bases: new Map([["a", seen(hostedThen)]]),
-    };
-    expect(
-      draftIsSpent(draft, manifestOf([relabel(hostedThen, "desktop")])),
-    ).toBe(true);
-  });
-
-  // Why (PR #612 review): a hosted file without a readable tour.json is
-  // no evidence about any object - a wrong upload or a proxy answering with
-  // another file. Reading it as "every seen object deleted elsewhere"
-  // removed the records and could sweep the whole draft.
-  it("supersedes nothing when there is no hosted manifest to compare with", () => {
-    const a0 = pin("a");
-    const draft: AuthoringDraft = {
-      ...draftOf([relabel(a0, "phone")]),
-      bases: new Map([["a", seen(a0)]]),
-    };
-    expect(draftObjectsSuperseded(draft, null)).toEqual([]);
-    expect(draftObjectsNotYetHosted(draft, null).map((o) => o.id)).toEqual([
-      "a",
-    ]);
-    expect(draftIsSpent({ ...draft, level: null }, null)).toBe(false);
-  });
-
-  // Why: a record found published is recorded as seen there, so a later
-  // delete elsewhere is not undone - once, not on every open.
-  it("names the published records whose base has not seen that version", () => {
-    const published = pin("p");
-    const known = pin("k");
-    const draft: AuthoringDraft = {
-      ...draftOf([published, known, pin("pending")]),
-      bases: new Map([["k", seen(known)]]),
-    };
-    expect(
-      draftObjectsPublished(draft, manifestOf([published, known])).map(
-        (o) => o.id,
-      ),
-    ).toEqual(["p"]);
-  });
-
-  // Why (re-review #1): a version this device's own Finish wrote, uploaded
-  // from the same tab, is its own work - never "made elsewhere" - though
-  // the device never saw it hosted.
-  it("does not call this device's own uploaded Finish a newer edit elsewhere", () => {
-    const a0 = pin("a");
-    const p1 = relabel(a0, "phone 1");
-    const draft: AuthoringDraft = {
-      ...draftOf([relabel(a0, "phone 2")]),
-      bases: new Map([
-        [
-          "a",
-          {
-            seen: [objectContentKey(asHosted(a0))],
-            written: [objectContentKey(asHosted(p1))],
-          },
-        ],
-      ]),
-    };
-    expect(draftObjectsSuperseded(draft, manifestOf([p1]))).toEqual([]);
-    expect(
-      draftObjectsNotYetHosted(draft, manifestOf([p1])).map((o) => o.id),
-    ).toEqual(["a"]);
-    // A version neither seen nor written is still someone else's.
-    expect(
-      draftObjectsSuperseded(draft, manifestOf([relabel(a0, "desk")])),
-    ).toHaveLength(1);
-  });
-
-  // Why (review #2): a new placement whose Finish was only downloaded is
-  // absent from the hosted file because it was never uploaded, not because
-  // it was deleted elsewhere - only a version SEEN hosted can be deleted.
-  it("offers a placement its Finish wrote but nobody uploaded", () => {
-    const placed = pin("n");
-    const draft: AuthoringDraft = {
-      ...draftOf([relabel(placed, "moved")]),
-      bases: new Map([
-        ["n", { seen: [], written: [objectContentKey(placed)] }],
-      ]),
-    };
-    expect(
-      draftObjectsNotYetHosted(draft, manifestOf([])).map((o) => o.id),
-    ).toEqual(["n"]);
-  });
-
-  // Why: the lists only grow by facts; adding a known key changes nothing
-  // (no write), and the newest keys are the ones kept.
-  it("adds a key once, newest last, keeping the newest", () => {
-    const one = withBaseKey(undefined, "seen", "k1");
-    // A whole base added: both lists, and nothing new for keys already there.
-    expect(mergeBases(one, { seen: ["k1"], written: ["w"] })).toEqual({
-      seen: ["k1"],
-      written: ["w"],
-    });
-    expect(mergeBases(one, one)).toBe(one);
-    expect(one).toEqual({ seen: ["k1"], written: [] });
-    expect(withBaseKey(one, "seen", "k1")).toBe(one);
-    let many: DraftBase | undefined;
-    for (let i = 0; i < DRAFT_BASE_MAX_KEYS + 3; i += 1) {
-      many = withBaseKey(many, "written", `k${i}`);
-    }
-    expect(many?.written).toHaveLength(DRAFT_BASE_MAX_KEYS);
-    expect(many?.written.at(-1)).toBe(`k${DRAFT_BASE_MAX_KEYS + 2}`);
-  });
 });
 
 describe("the editor's uses of the shared rules (M6 E2c)", () => {
-  // Why: the desktop editor's draft says the same line in its own place
-  // ("in this browser"); the phone's words stay as they were.
-  it("names where the replaced changes were kept", () => {
-    expect(supersededLine(1)).toBe(
-      "1 change on this phone was replaced by a newer one in the tour file.",
-    );
-    expect(supersededLine(2, "in this browser")).toBe(
-      "2 changes in this browser were replaced by newer ones in the tour file.",
-    );
-  });
-
   // Why (E2p third review #5, lifted for the editor): the written
   // versions are keyed as a READER of the written file sees them - the
   // parser normalises a heading into [0, 360) - or a base never matches

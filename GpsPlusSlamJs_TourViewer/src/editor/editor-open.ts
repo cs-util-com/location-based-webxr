@@ -54,13 +54,6 @@ export type EditorOpen =
   | {
       readonly kind: "refused";
       readonly reason: string;
-      /** A tour of a format this app no longer opens: its file's key
-       *  (the draft's, `editorDraftKey`) and the refusal, so the page
-       *  can delete the draft it kept for it and say so. */
-      readonly olderFormat?: {
-        readonly fileKey: string;
-        readonly error: TourManifestOlderFormatError;
-      };
     };
 
 /** Said for a zip that is not a tour. */
@@ -297,22 +290,6 @@ export function openedNoticeLines(
   ].filter((line): line is string => line !== null);
 }
 
-/**
- * The opened tour's notices shown (`openedNoticeLines`, then the line on
- * a draft the file superseded): each a toast that stays until the creator
- * closes it (`holdMs` null; an instruction, never a passing line), in
- * that order. Returns the toasts, which the page closes with the file.
- */
-export function showOpenedNotices<T>(
-  lines: readonly string[],
-  superseded: string | null,
-  toast: (text: string, action: undefined, holdMs: null) => T,
-): T[] {
-  return [...lines, ...(superseded === null ? [] : [superseded])].map((line) =>
-    toast(line, undefined, null),
-  );
-}
-
 /** `words` as a sentence lists them: "a", "a and b", "a, b and c". */
 function listed(words: readonly string[]): string {
   return words.length === 1
@@ -372,16 +349,12 @@ export async function openTourForEditing(
   } catch (err) {
     // A broken tour.json or level file rejects after the open succeeded.
     await session.close().catch(() => undefined);
-    if (err instanceof TourManifestOlderFormatError) {
-      return {
-        kind: "refused",
-        reason: olderFormatRefusal(err, false, "creator"),
-        olderFormat: { fileKey: session.archive.url, error: err },
-      };
-    }
     return {
       kind: "refused",
-      reason: `This tour cannot be read: ${describeOpenError(err)}`,
+      reason:
+        err instanceof TourManifestOlderFormatError
+          ? olderFormatRefusal(err)
+          : `This tour cannot be read: ${describeOpenError(err)}`,
     };
   }
 }

@@ -30,6 +30,31 @@ describe("maker-prompt", () => {
     expect(p).toContain("two rows of four");
   });
 
+  // Why: the picture of a figure is one piece that is bent. A bag that touches
+  // the arm is pulled along with it, so the arm could hardly be raised.
+  it("asks for a gap between each arm and the body", () => {
+    const p = promptText("x");
+    expect(p).toContain("both arms held well out to the sides");
+    expect(p).toContain("separates each arm from the body");
+    expect(p).toMatch(/held item touches or covers the body, the belt, a bag/);
+    expect(p).not.toContain("arms slightly away");
+  });
+
+  // Why: in a step an arm goes past the body, so a rule for all eight drawings
+  // would contradict the pose that is asked for.
+  it("asks for free arms in the first five drawings only", () => {
+    expect(promptText("x")).toContain("Free arms, in drawings 1 to 5 -");
+  });
+
+  // Why: legs without a gap are one piece and cannot step, a shield before the
+  // arm hides where the arm is, and hair on an arm is pulled along by it.
+  it("asks for free legs, a shield at the side and hair off the arms", () => {
+    const p = promptText("x");
+    expect(p).toMatch(/background shows between the legs/);
+    expect(p).toMatch(/shield is held out to the side/);
+    expect(p).toMatch(/Long hair,.* touch no arm/);
+  });
+
   // Why: an outline that the image AI paints into the picture cannot be taken
   // out again, and hair in front of a camera picture shows it at once.
   it("asks for transparency and for no outline", () => {

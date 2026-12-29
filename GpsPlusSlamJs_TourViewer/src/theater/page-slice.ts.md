@@ -22,6 +22,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 
 - `reason` and `said` belong to the last step and go when the next one begins. `isCutOff` tells a `reason` that ended a take or its count (`cutOff`) from any other (`warned`): only the first says anything of the take that waits. What `warnedLater` says does not replace it: it waits as `untold` and is the `reason` once the next step begins.
 - `silent` names the takes for a part of which the microphone gave silence. It is not on the disk.
+- `shortWays` names the takes of which some of the way is missing on which their figure was led, as `takeRead` says it (`isWayShort`). It is not on the disk.
 - `onFloor` names the first take of a small figure under which no surface was seen. Later ones are not said.
 - `lengths` says of each take that was read how long its recording is. It is not known before; `lengthsRead` gives it for takes that nobody has played yet.
 - `trouble`, that something is not on the disk, stays until all of it is written.
@@ -45,6 +46,7 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 - `isTidying` - the pauses are shown as tidying up would make them, and nothing is changed. Every step of the flow ends it, and so does every write that begins: a preview that came back under the finger would be kept by a touch that meant something else. Readers ask `tidyingOf` (`page-view.ts`).
 - `hasSheet` - the sheet of the character at hand is open. It stays open when another figure is taken and closes when none is. Readers ask `sheetOf` (`pin-view.ts`). `isOwnVoice` - the recording is heard while a finger holds. `making` - the actors whose changed voices are being made.
 - `mutedIds` - who is silent; `inSheetIds` - who is heard while the sheet is open, set anew when it opens or turns to another character. Readers ask `isMuted` (`mutes.ts`).
+- `isLeading` - small figures are led while they are recorded; `leadLeftOut` turns that off for as long as the page is open.
 - `voiceWay` - in which way voices are changed. It outlives the scene, and nothing stores it.
 
 ## Example

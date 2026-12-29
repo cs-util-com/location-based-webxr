@@ -11,9 +11,9 @@ import { liveSwitches } from "./live-switches.js";
 import {
   createLiveTrainer,
   type FromLive,
-  LATER_STEPS,
   type ToLive,
 } from "./live-trainer.js";
+import { FINISH_STEPS, RUN_STEPS } from "./run-plan.js";
 import type { GpuContext } from "./splat-js/context.js";
 import type { GSTrainer, TrainerOptions } from "./splat-js/trainer.js";
 
@@ -45,10 +45,12 @@ const job = (steps: number, depth = true): WindowJob => ({
 function bed() {
   const said: FromLive[] = [];
   const did: string[] = [];
+  /** Steps at which splats were added; each asked for adds one here. */
+  const added: number[] = [];
   const setups: { opts: TrainerOptions; n: number; excluded: number[] }[] = [];
   let model = { data: new Float32Array(16), n: 1 };
   const fake = {
-    ...{ iter: 0, n: 1, horizon: 0, pixelsSeen: 0, lastRefine: 0, shDeg: 2 },
+    ...{ iter: 0, n: 1, horizon: 0, pixelsSeen: 0, lastRefine: 0, shDeg: 3 },
     ...{ entriesCap: 1, dilate: 0.1, excluded: new Set<number>() },
     opts: {} as TrainerOptions,
     setup(m: typeof model) {
@@ -60,10 +62,9 @@ function bed() {
       if (this.iter === 0) did.push("first step");
       this.iter++;
     },
-    refine: () => Promise.resolve({ moved: 0, grown: 0 }),
-    raiseShDegree(degree: number) {
-      did.push(`degree ${String(degree)} at ${String(this.iter)}`);
-      this.shDeg = degree;
+    refine() {
+      added.push(this.iter);
+      return Promise.resolve({ moved: 0, grown: 1 });
     },
     evalCamPsnr: (i: number) => Promise.resolve(i === 5 ? 20 : 25),
     readGaussians: () =>
@@ -137,7 +138,7 @@ function bed() {
     } satisfies ToLive);
   };
   const cardError = (error: Error): void => cardSays({ error });
-  return { said, did, setups, hear, until, open, fake, gpu, cardError };
+  return { said, did, added, setups, hear, until, open, fake, gpu, cardError };
 }
 
 describe("createLiveTrainer", () => {
@@ -149,33 +150,115 @@ describe("createLiveTrainer", () => {
     await b.until("note");
     b.did.length = 0;
     b.open();
-    const round = await b.until("round");
+    const end = await b.until("ended");
     expect(b.did.slice(0, 2)).toEqual(["splat 0", "first step"]);
     expect(b.did.filter((d) => d.startsWith("splat"))).toHaveLength(2);
-    expect(round).toMatchObject({
-      result: { round: 1, step: 1200, heldOutDb: 20, atCameraDb: 25 },
+    expect(end).toMatchObject({
+      result: { step: 1200, heldOutDb: 20, atCameraDb: 25 },
     });
   });
 
-  // Why this test matters: Continue must go on, not begin again, and the
-  // values of the last colour degree have to be there when they are first used.
-  it("goes on with the same trainer, all colour terms and a longer run", async () => {
+  /** Lets the run go on until `ready`, without ending it. */
+  const reach = async (ready: () => boolean) => {
+    for (let i = 0; i < 200_000 && !ready(); i++) await Promise.resolve();
+    if (!ready()) throw new Error("never came there");
+  };
+  const turns = async (n = 500) => {
+    for (let i = 0; i < n; i++) await Promise.resolve();
+  };
+
+  // Why this test matters: everything in the run hangs on its planned length.
+  // Splats added at its very end would leave it in its worst moment, and one
+  // shown right after an adding looks broken.
+  it("trains the whole plan, and shows and ends nothing right after splats were added", async () => {
     const b = bed();
-    b.open();
-    await b.until("round");
-    b.hear({ type: "continue" });
-    const second = await b.until("round", 2);
-    expect(second).toMatchObject({
-      result: { round: 2, step: 1200 + LATER_STEPS },
+    b.open("", RUN_STEPS);
+    expect(await b.until("ended")).toMatchObject({
+      result: { step: RUN_STEPS },
     });
-    b.hear({ type: "continue" });
-    await b.until("round", 3);
-    expect(b.did.filter((d) => d.startsWith("degree"))).toEqual([
-      "degree 3 at 1200",
-    ]);
-    expect(b.fake.horizon).toBe(1200 + 2 * LATER_STEPS);
-    // One set-up for the early build, one for the recording.
-    expect(b.setups).toHaveLength(2);
+    expect(b.fake.horizon).toBe(RUN_STEPS);
+    expect(b.setups[1]?.opts).toMatchObject({
+      ...{ shDeg: 3, halfUntil: 4800, stepSizes: { until: 8000 } },
+    });
+    expect(b.added.map((s) => Math.floor(s / 100))).toEqual([25, 50, 75]);
+    const shown = [
+      ...b.said.flatMap((m) => (m.type === "splat" ? [m.step] : [])),
+      RUN_STEPS,
+    ];
+    for (const from of b.added)
+      expect(shown.filter((s) => s >= from && s < from + 300)).toEqual([]);
+    // A plan of another length would have an adding 200 steps before its end.
+    const short = bed();
+    short.open("", 5200);
+    await short.until("ended");
+    expect(short.added).toHaveLength(1);
+  });
+
+  // Why this test matters: "Pause" holds however long, also when a finger
+  // turns the view meanwhile and lets go; and the run then ends as planned.
+  it("holds while it is paused, whatever the finger does, and goes on", async () => {
+    const b = bed();
+    b.open("", 2000);
+    await reach(() => b.fake.iter > 300);
+    b.hear({ type: "pause", paused: true });
+    await turns();
+    const held = b.fake.iter;
+    b.hear({ type: "moving", moving: true });
+    b.hear({ type: "moving", moving: false });
+    await turns();
+    expect(b.fake.iter).toBe(held);
+    b.hear({ type: "pause", paused: false });
+    expect(await b.until("ended")).toMatchObject({ result: { step: 2000 } });
+  });
+
+  // Why this test matters: the finish must be short, must end the run for good
+  // with a score, and may not add splats, which would spoil the picture just
+  // before it is saved.
+  it("ends with a short finish after Good enough, without adding splats", async () => {
+    const b = bed();
+    b.open("", RUN_STEPS);
+    await reach(() => b.fake.iter > 2300);
+    b.hear({ type: "pause", paused: true });
+    await turns();
+    const held = b.fake.iter;
+    expect(held).toBeLessThan(2500);
+    b.hear({ type: "finish" });
+    expect(await b.until("ended")).toMatchObject({
+      result: { step: held + FINISH_STEPS, heldOutDb: 20 },
+    });
+    expect(b.added).toEqual([]);
+    expect(b.said.filter((m) => m.type === "step").at(-1)).toMatchObject({
+      ...{ from: held, until: held + FINISH_STEPS },
+    });
+  });
+
+  // Why this test matters: past its plan every step size is at its end; a
+  // finish that went on would only cost time.
+  it("does not finish past the end of the plan", async () => {
+    const b = bed();
+    b.open("", 1000);
+    await reach(() => b.fake.iter > 850);
+    b.hear({ type: "pause", paused: true });
+    await turns();
+    b.hear({ type: "finish" });
+    expect(await b.until("ended")).toMatchObject({ result: { step: 1000 } });
+  });
+
+  // Why this test matters: a fast card would end its run within the seven and
+  // a half minutes of the AR measurement, and the later parts would have
+  // measured no training.
+  it("goes on past the plan for the AR measurement until it is ended", async () => {
+    const b = bed();
+    b.open("?beside=ar", 600);
+    await reach(() => b.fake.iter > 2000);
+    expect(b.said.some((m) => m.type === "ended")).toBe(false);
+    b.hear({ type: "pause", paused: true });
+    await turns();
+    const held = b.fake.iter;
+    b.hear({ type: "finish" });
+    expect(await b.until("ended")).toMatchObject({
+      result: { step: held + FINISH_STEPS },
+    });
   });
 
   // Why this test matters: a switch that does nothing would clear the part it
@@ -184,17 +267,16 @@ describe("createLiveTrainer", () => {
     const optionsFor = async (search: string) => {
       const b = bed();
       b.open(search);
-      await b.until("round");
+      await b.until("ended");
       return b.setups[1];
     };
     const on = await optionsFor("");
     expect(on?.opts).toMatchObject({
-      ...{ shDeg: 2, halfUntil: 720 },
+      ...{ shDeg: 3, halfUntil: 720 },
       stepSizes: { until: 1200, scale: [4, 1], turn: [4, 1], opacity: [2, 1] },
     });
     expect((await optionsFor("?small=0"))?.opts.halfUntil).toBeUndefined();
     expect((await optionsFor("?steps=0"))?.opts.stepSizes).toBeUndefined();
-    expect((await optionsFor("?colour=full"))?.opts.shDeg).toBe(3);
     expect((await optionsFor("?discs=0"))?.n).not.toBe(on?.n);
     expect(on?.opts.blobRatio).toBe(5);
     expect((await optionsFor("?round=0"))?.opts.blobRatio).toBeUndefined();
@@ -206,30 +288,40 @@ describe("createLiveTrainer", () => {
     const splatsWith = async (search: string): Promise<number> => {
       const b = bed();
       b.open(search);
-      const round = await b.until("round");
-      return round.type === "round" ? round.result.splats : 0;
+      const end = await b.until("ended");
+      return end.type === "ended" ? end.result.splats : 0;
     };
     const cut = await splatsWith("?far=0");
     expect(cut).toBeGreaterThan(0);
     expect(await splatsWith("")).toBeGreaterThan(cut);
   });
 
-  // Why this test matters: scored in the part without training, a round would
-  // load the card that is meant to be idle.
-  it("does not score a round while the pace is 0", async () => {
+  // Why this test matters: scored in the part without training, a run would
+  // load the card that is meant to be idle; and "Pause" at the very end is a
+  // pause too.
+  it.each([
+    [
+      { type: "pace", share: 0 },
+      { type: "pace", share: 1 },
+    ],
+    [
+      { type: "pause", paused: true },
+      { type: "pause", paused: false },
+    ],
+  ] as const)("does not score while it is held by %o", async (hold, go) => {
     const b = bed();
     let scored = 0;
     b.fake.evalCamPsnr = () => {
       scored++;
-      if (scored === 1) b.hear({ type: "pace", share: 0 });
+      if (scored === 1) b.hear(hold);
       return Promise.resolve(20);
     };
     b.open();
     while (scored === 0) await new Promise((resolve) => setTimeout(resolve));
     for (let i = 0; i < 20; i++) await Promise.resolve();
     expect(scored).toBe(1);
-    b.hear({ type: "pace", share: 1 });
-    await b.until("round");
+    b.hear(go);
+    await b.until("ended");
     expect(scored).toBeGreaterThan(1);
   });
 
@@ -238,7 +330,7 @@ describe("createLiveTrainer", () => {
   it("starts as the library does where no photo has depth", async () => {
     const b = bed();
     b.open("", 600, false);
-    await b.until("round");
+    await b.until("ended");
     expect(
       b.said.some((m) => m.type === "note" && /round ones/.test(m.text)),
     ).toBe(true);
@@ -249,7 +341,7 @@ describe("createLiveTrainer", () => {
   it("ends the run when the card says that memory ran out", async () => {
     const b = bed();
     b.open();
-    await b.until("round");
+    await b.until("ended");
     b.cardError(new Error("a shader was unhappy"));
     expect(b.said.some((m) => m.type === "failed")).toBe(false);
     class GPUOutOfMemoryError extends Error {}
@@ -274,9 +366,9 @@ describe("createLiveTrainer", () => {
   });
 
   // Why this test matters: a card that drops the work counts no error at all,
-  // which reads as an endlessly good score. Of a first round nothing better is
-  // there to compare with, so an untrained splat was called ready and saved.
-  it("fails instead of ending a round without a real score", async () => {
+  // which reads as an endlessly good score. An untrained splat would be called
+  // ready and saved.
+  it("fails instead of ending without a real score", async () => {
     for (const broken of [
       { held: Infinity, trained: Infinity },
       { held: NaN, trained: 25 },
@@ -288,7 +380,7 @@ describe("createLiveTrainer", () => {
       b.open();
       await b.until("failed");
       await new Promise((resolve) => setTimeout(resolve));
-      expect(b.said.some((m) => m.type === "round")).toBe(false);
+      expect(b.said.some((m) => m.type === "ended")).toBe(false);
       expect(b.said.at(-1)).toMatchObject({
         say: expect.stringMatching(/graphics card/) as string,
       });
@@ -297,10 +389,10 @@ describe("createLiveTrainer", () => {
 
   // Why this test matters: a short walk may hold no photo out, and that is no
   // failure of the card.
-  it("ends a round without a held-out score where no photo is held out", async () => {
+  it("ends without a held-out score where no photo is held out", async () => {
     const b = bed();
     b.open("", 1200, true, true);
-    expect(await b.until("round")).toMatchObject({
+    expect(await b.until("ended")).toMatchObject({
       result: { heldOutDb: null, atCameraDb: 24.5 },
     });
   });

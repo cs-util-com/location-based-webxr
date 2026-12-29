@@ -1,7 +1,8 @@
 /**
  * What lies over the live splat page's 3D view: one button before there is a
- * recording, then a thin line with one short text, and at the end of a round
- * "Continue" and "Save". It shows the store and reports taps.
+ * recording, then one round control with a ring of progress and a small card
+ * of words that fades while there is nothing new to say. It shows the store
+ * and reports taps.
  *
  * @see live-page.ts.md
  */
@@ -10,12 +11,40 @@ import "../splat-viewer/viewer.css";
 import "./live.css";
 
 import {
+  type Control,
+  type ControlAction,
+  type ControlIcon,
+  controlOf,
+} from "./live-control.js";
+import type { SplatFileKind } from "../splat-view/splat-package-format.js";
+import {
   AR_PARTS,
+  type FileSizes,
   liveActions as A,
   type LiveState,
   progressOf,
 } from "./live-slice.js";
-import { mainLine, sideLine } from "./live-words.js";
+import { readingLine, wordsOf } from "./live-words.js";
+
+const ICONS: Readonly<Record<ControlIcon, string>> = {
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  save: '<path d="M12 4v11m-5-4.5l5 5 5-5M5 20h14"/>',
+  camera:
+    '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.2"/>',
+  file: '<path d="M14 3H6v18h12V7zM14 3v4h4"/>',
+};
+/** The words stay so long after they changed or the page came back, ms, and
+ *  so long after a tap on the picture. */
+const READ_MS = 9000;
+const TAP_MS = 6000;
+/** A finger that moved less than this tapped, px. */
+const TAP_PX = 10;
+/** "Good enough" comes where the thumb just pressed "Pause", and cannot be
+ *  taken back, nor can a file that left: the second half of a double tap must
+ *  not hit them, ms. */
+const OPENING_MS = 600;
 
 const HTML = `
 <div id="view" aria-hidden="true"></div>
@@ -32,15 +61,18 @@ const HTML = `
  <div class="ar-card"><strong>Walk around slowly</strong><p data-ref="timer"></p></div>
 </div>
 <section id="live" data-ref="panel" hidden>
-  <div class="live-line" aria-hidden="true"><span data-ref="bar"></span></div>
-  <p data-ref="main" role="status"></p>
-  <p class="quiet" data-ref="side"></p>
-  <div data-ref="results" class="ar-results" hidden></div>
-  <button class="main" type="button" data-ref="ar" hidden>Start the AR test</button>
-  <button class="main" type="button" data-ref="copy" hidden>Copy log</button>
-  <div class="live-actions" data-ref="actions">
-    <button class="main" data-ref="more" type="button">Continue</button>
-    <button class="live-save" data-ref="save" type="button">Save</button>
+  <div class="live-say" data-ref="say">
+    <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
+    <div data-ref="results" class="ar-results" hidden></div>
+  </div>
+  <div class="live-knob" data-ref="knob">
+    <button class="live-second" data-ref="second" type="button"></button>
+    <p class="live-wait" data-ref="wait"></p>
+    <button class="live-main" data-ref="main" type="button"></button>
+    <svg class="live-ring" viewBox="0 0 104 104" aria-hidden="true">
+      <circle cx="52" cy="52" r="47" />
+      <circle data-ref="ring" cx="52" cy="52" r="47" pathLength="100" stroke-dasharray="0 100" />
+    </svg>
   </div>
 </section>
 <button id="home" data-ref="home" type="button">Back to start</button>
@@ -64,12 +96,18 @@ export interface LivePageDeps {
   };
   readonly onFile: (file: File) => void;
   readonly onAr: () => void;
+  readonly onPause: () => void;
   readonly onContinue: () => void;
+  readonly onEnough: () => void;
   /** Back to where the first photo was taken. */
   readonly onHome: () => void;
   /** Packs and hands over the file: false when the person closed the
    *  browser's dialog. Rejects when it did not work. */
   readonly onSave: () => Promise<boolean>;
+  /** Makes the files of the splat alone and says how large they are. */
+  readonly onExportFiles: () => Promise<FileSizes>;
+  /** Hands one of them over, with the answers of `onSave`. */
+  readonly onExport: (kind: SplatFileKind) => Promise<boolean>;
   readonly onCopyLog: (button: HTMLButtonElement) => void;
 }
 
@@ -83,8 +121,8 @@ export interface LivePage {
 
 export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   root.innerHTML = HTML;
-  const ref = (name: string): HTMLElement => {
-    const el = root.querySelector<HTMLElement>(`[data-ref="${name}"]`);
+  const ref = <T extends Element = HTMLElement>(name: string): T => {
+    const el = root.querySelector<T>(`[data-ref="${name}"]`);
     if (el === null) throw new Error(`the page has no ${name}`);
     return el;
   };
@@ -95,18 +133,16 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   };
   const els = {
     ...{ head: ref("head"), body: ref("body"), reading: ref("reading") },
-    ...{ panel: ref("panel"), bar: ref("bar"), main: ref("main") },
-    ...{ side: ref("side"), actions: ref("actions") },
-    overlay: ref("overlay"),
-    timer: ref("timer"),
+    ...{ panel: ref("panel"), say: ref("say"), words: ref("words") },
+    ...{ line: ref("line"), knob: ref("knob"), wait: ref("wait") },
+    ...{ overlay: ref("overlay"), timer: ref("timer") },
     results: ref("results"),
-    ar: ref("ar"),
-    copy: ref("copy") as HTMLButtonElement,
-    choose: ref("choose") as HTMLButtonElement,
-    file: ref("file") as HTMLInputElement,
-    more: ref("more") as HTMLButtonElement,
-    save: ref("save") as HTMLButtonElement,
-    log: ref("log") as HTMLButtonElement,
+    ring: ref<SVGCircleElement>("ring"),
+    choose: ref<HTMLButtonElement>("choose"),
+    file: ref<HTMLInputElement>("file"),
+    main: ref<HTMLButtonElement>("main"),
+    second: ref<HTMLButtonElement>("second"),
+    log: ref<HTMLButtonElement>("log"),
   };
   const { store } = deps;
 
@@ -117,16 +153,64 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     els.file.value = "";
     if (file !== undefined) deps.onFile(file);
   });
-  els.ar.addEventListener("click", deps.onAr);
-  els.copy.addEventListener("click", () => deps.onCopyLog(els.copy));
-  els.more.addEventListener("click", deps.onContinue);
   ref("home").addEventListener("click", deps.onHome);
-  els.save.addEventListener("click", () => {
+  const save = (): void => {
     store.dispatch(A.saveChanged("saving"));
     deps.onSave().then(
       (done) => store.dispatch(A.saveChanged(done ? "saved" : "idle")),
       () => store.dispatch(A.saveChanged("failed")),
     );
+  };
+  const openExport = (): void => {
+    store.dispatch(A.exportOpened());
+    deps.onExportFiles().then(
+      (sizes) => store.dispatch(A.exportOffered(sizes)),
+      () => store.dispatch(A.exportEnded("failed")),
+    );
+  };
+  const exportAs = (kind: SplatFileKind) => (): void => {
+    store.dispatch(A.exportChosen(kind));
+    deps.onExport(kind).then(
+      (done) => store.dispatch(A.exportEnded(done ? "done" : "dismissed")),
+      () => store.dispatch(A.exportEnded("failed")),
+    );
+  };
+  const does: Readonly<Record<ControlAction, () => void>> = {
+    ...{ pause: deps.onPause, continue: deps.onContinue, save },
+    ...{ enough: deps.onEnough, ar: deps.onAr, export: openExport },
+    ...{ spz: exportAs("spz"), ply: exportAs("ply") },
+  };
+  /** What each button does, and since when a tap on it counts as meant. */
+  const offered = {
+    main: { does: null as ControlAction | null, at: -Infinity },
+    second: { does: null as ControlAction | null, at: -Infinity },
+  };
+  const writesFile = (action: ControlAction | null): boolean =>
+    action === "spz" || action === "ply";
+  /** Notes what a button does now. The main one goes from Pause to Continue
+   *  and back at once: only a file must not leave by a second tap. */
+  function offer(at: "main" | "second", action: ControlAction | null): void {
+    const was = offered[at];
+    if (was.does === action) return;
+    const guards =
+      at === "second" || writesFile(action) || writesFile(was.does);
+    offered[at] = {
+      does: action,
+      at: guards && action !== null ? performance.now() : -Infinity,
+    };
+  }
+  const tooSoon = (at: "main" | "second"): boolean =>
+    performance.now() - offered[at].at < OPENING_MS;
+  els.main.addEventListener("click", () => {
+    if (tooSoon("main")) return;
+    const main = controlOf(store.getState())?.main;
+    if (main) does[main.does]();
+  });
+  els.second.hidden = true;
+  els.second.addEventListener("click", () => {
+    if (tooSoon("second")) return;
+    const second = controlOf(store.getState())?.second;
+    if (second) does[second.does]();
   });
   els.log.addEventListener("click", () => deps.onCopyLog(els.log));
 
@@ -157,13 +241,49 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
           ? s.gpu === "integrated" && s.refusal === null
             ? SLOW
             : ""
-          : mainLine(s),
+          : readingLine(s),
     );
   };
 
+  // The words were read by then, and the picture stays free while it works.
+  let faded = false;
+  let fades = 0;
+  const showSay = (): void => {
+    const s = store.getState();
+    const works = s.phase === "training" && !s.turning;
+    const news = !["off", "ready", "unsupported"].includes(s.ar.status);
+    els.say.classList.toggle("away", faded && works && !news);
+  };
+  const wake = (forMs: number): void => {
+    window.clearTimeout(fades);
+    faded = false;
+    fades = window.setTimeout(() => {
+      faded = true;
+      showSay();
+    }, forMs);
+    showSay();
+  };
+  let down: { readonly x: number; readonly y: number } | null = null;
+  const view = part("view");
+  view.addEventListener("pointerdown", (e) => {
+    down = { x: e.clientX, y: e.clientY };
+  });
+  view.addEventListener("pointerup", (e) => {
+    if (down === null) return;
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < TAP_PX) {
+      store.dispatch(A.exportClosed());
+      wake(TAP_MS);
+    }
+    down = null;
+  });
+  // Whoever comes back must read that the page has to stay open.
+  const onVisible = (): void => {
+    if (!document.hidden) wake(READ_MS);
+  };
+  document.addEventListener("visibilitychange", onVisible);
+
   function renderAr(s: LiveState) {
     const { status, left, results } = s.ar;
-    const done = status === "done";
     const running = status === "running";
     els.overlay.hidden = !running;
     if (running)
@@ -171,14 +291,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
         els.timer,
         `Part ${String(s.ar.part)} of ${String(AR_PARTS.length)}, ${String(left)} ${left === 1 ? "second" : "seconds"} left`,
       );
-    els.ar.hidden =
-      (status !== "ready" && status !== "error") ||
-      s.step === 0 ||
-      s.phase === "failed";
-    els.copy.hidden = !done;
-    els.results.hidden = !done;
-    if (!done) return;
-    els.log.hidden = true;
+    els.results.hidden = status !== "done" || s.phase !== "training";
+    if (els.results.hidden) return;
     if (els.results.childElementCount === results.length) return;
     els.results.replaceChildren(
       ...results.map((r, i) => {
@@ -188,6 +302,44 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       }),
     );
   }
+
+  /** Changes a button's inside only when it differs: the page is drawn at
+   *  every batch of steps. */
+  const fill = (
+    button: HTMLButtonElement,
+    icon: ControlIcon,
+    text: string,
+    note = "",
+  ): void => {
+    const key = [icon, text, note].join("|");
+    if (button.dataset["shows"] === key) return;
+    button.dataset["shows"] = key;
+    // Words of this page only, none from outside.
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>${text === "" ? "" : `<span>${text}</span>`}${note === "" ? "" : `<small>${note}</small>`}`;
+  };
+  function renderControl(control: Control | null, done: number): void {
+    els.knob.hidden = control === null;
+    offer("main", control?.main?.does ?? null);
+    offer("second", control?.second?.does ?? null);
+    if (control === null) return;
+    const { main, second, wait } = control;
+    const opens = second !== null;
+    els.knob.classList.toggle("open", opens);
+    els.second.hidden = !opens;
+    if (opens) fill(els.second, second.icon, second.text, second.note);
+    els.main.hidden = main === null;
+    els.wait.hidden = main !== null;
+    setText(els.wait, wait);
+    if (main !== null) {
+      fill(els.main, main.icon, main.text, main.note);
+      els.main.setAttribute("aria-label", main.label);
+      els.main.disabled = main.busy;
+      els.main.classList.toggle("strong", main.strong);
+    }
+    els.ring.setAttribute("stroke-dasharray", `${(done * 100).toFixed(1)} 100`);
+  }
+
+  let said = "";
   const render = (): void => {
     const s = store.getState();
     const inView = s.shows !== "nothing" || s.phase === "failed";
@@ -195,32 +347,27 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     els.panel.hidden = !inView;
     els.log.hidden = !inView && s.refusal === null;
     if (!inView) return renderStart(s);
-    els.panel.dataset["phase"] = s.phase;
-    els.bar.style.transform = `scaleX(${String(progressOf(s))})`;
-    setText(els.main, mainLine(s));
-    setText(els.side, sideLine(s));
-    const measures = s.ar.status !== "off" && s.ar.status !== "unsupported";
-    if (measures) renderAr(s);
-    const canSave = s.kept !== null;
-    const over = s.phase === "rest" || s.phase === "failed";
-    els.actions.hidden =
-      !over || (!canSave && (s.phase === "failed" || measures));
-    // The measurement has a main button of its own; two would compete.
-    els.more.hidden = s.phase !== "rest" || measures;
-    els.save.hidden = !canSave;
-    els.save.disabled = s.save === "saving";
-    setText(els.save, s.save === "saving" ? "Saving" : "Save");
+    const { head, line } = wordsOf(s);
+    setText(els.words, head);
+    setText(els.line, line);
+    renderAr(s);
+    renderControl(controlOf(s), progressOf(s));
+    if (said === head + line) return showSay();
+    said = head + line;
+    wake(READ_MS);
   };
   const unsubscribe = store.subscribe(render);
   render();
 
   return {
     overlay: els.overlay,
-    view: part("view"),
+    view,
     stick: part("stick"),
     glide: part("glide"),
     dispose() {
       unsubscribe();
+      window.clearTimeout(fades);
+      document.removeEventListener("visibilitychange", onVisible);
       root.textContent = "";
     },
   };

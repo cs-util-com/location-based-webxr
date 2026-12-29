@@ -9,8 +9,10 @@
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { StageFrame } from "./ar-stage";
 import type { Joint } from "../theater-document";
+import type { FigureLead, LeadFacts } from "./figure-lead";
 import { isCarried, startPoint, type FigureStand } from "./figure-place";
 import type { FigureSize } from "./head-body-map";
+import { recordLed, type LedFrame, type LedRecorder } from "./led-track";
 import type { OpenMic } from "./mic-recorder";
 import type { OpenScene } from "./open-scene";
 import { recordTrack, type TrackRecorder } from "./pose-track";
@@ -66,10 +68,18 @@ interface MakerOptions {
     headS: number,
   ) => Required<Pick<TakeStart, "continuesId" | "leftAtS">> | null;
   /** How a take that begins now with the phone at `pose` is joined to that
-   *  one; `null` when it goes on from nothing, or that cannot be seen. */
-  readonly jointAt: (pose: Pose, stand: FigureStand) => Joint | null;
-  /** The height of the surface below a small figure whose take would begin
-   *  now; `null`: none is seen. */
+   *  one; `null` when it goes on from nothing, or that cannot be seen. `led`:
+   *  its figure, when it is led. */
+  readonly jointAt: (
+    pose: Pose,
+    stand: FigureStand,
+    led: LedFrame | null,
+  ) => Joint | null;
+  /** Leads the figure of a small one like a puppet, from each count on.
+   *  Without this, and from where it fails on, a small figure is carried. */
+  readonly lead?: FigureLead;
+  /** The height of the surface below a small figure that is carried and whose
+   *  take would begin now; `null`: none is seen. */
   readonly surfaceY: () => number | null;
   /** The small figure of this take stands on the floor for want of one. */
   readonly floored: (takeId: string) => void;
@@ -123,6 +133,11 @@ export interface TakeMaker {
   /** Seconds until the take begins; below 0 while it waits for the phone to
    *  know its place, `null` when nothing is counted. */
   leftS(): number | null;
+  /** Whether the figure that is counted down or recorded is led. */
+  leads(): boolean;
+  /** That figure in the last frame; `null` when it is not led, and before the
+   *  phone knew its place. */
+  led(): LedFrame | null;
   /** How long the take has run, seconds. */
   ranS(): number;
   /** How much of the hold is done, 0 to 1. */
@@ -171,6 +186,13 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
   let count: Count | null = null;
   /** Runs from the end of the count on. */
   let track: TrackRecorder | null = null;
+  /** Of the take that runs, when its figure is led. */
+  let led: LedRecorder | null = null;
+  /** What was known of the room as that take began. */
+  let ledSince: LeadFacts | null = null;
+  /** The figure of this take cannot be led any more. */
+  let isLeadLost = false;
+  let ledNow: LedFrame | null = null;
   let live: TakeRecording | null = null;
   /** Only while the text is acted. */
   let meter: VoiceMeter | null = null;
@@ -192,7 +214,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     if (count === null) return false;
     ends += 1;
     letGo(count.take);
-    count = track = null;
+    count = track = led = null;
     step(event);
     closeMic();
     return true;
@@ -225,14 +247,29 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     if (timesMuted > 0 || mutedAtEnd) o.muted(takeId);
   }
 
+  /** `times`: when the phone gave a pose, in seconds of the page's clock. */
+  function tellLead(takeId: string, times: readonly number[]): void {
+    if (o.lead === undefined || ledSince === null) return;
+    const { meshAgeS, surfaceS, surfaceFrom } = o.lead.facts();
+    log.add("take led", {
+      takeId,
+      framesPerS: (times.length - 1) / (times.at(-1)! - times[0]!),
+      standsOn: ledSince.standsOn,
+      meshAgeAtStartS: ledSince.meshAgeS,
+      meshAgeAtEndS: meshAgeS,
+      ...{ surfaceS, surfaceFrom },
+    });
+  }
+
   /** The take ends now, or where it was `at`. */
   function endTake(
     type: "stop" | "timeout" | "interrupt" | "ar ended" | "mic closed",
     at?: Reached,
   ): void {
     const take = live!;
+    const times = track?.from(0).times ?? [];
     ends += 1;
-    live = track = press = null;
+    live = track = led = press = null;
     clearInterval(timer);
     meter?.read(take.elapsedS());
     const recordedS = take.end(at);
@@ -241,6 +278,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     meter?.close();
     meter = null;
     step({ type, recordedS, ...(o.session().script && text) });
+    tellLead(take.takeId, times);
     tellMutes(take.takeId);
   }
 
@@ -341,15 +379,41 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
 
   /** Counts from three, while the others play up to the take's start. */
   function startCount(take: ReadyTake): void {
+    isLeadLost = false;
+    ledNow = null;
+    o.lead?.anew();
     const waitS = o.runUp(o.session().headS, COUNT_S);
     const endsMs = performance.now() + (waitS ?? COUNT_S) * 1000;
     count = { take, endsMs, isAlong: waitS !== null, isMissed: false };
   }
 
+  const leads = (): boolean =>
+    o.lead !== undefined &&
+    !isLeadLost &&
+    (count !== null || led !== null) &&
+    isCarried(o.sizeOf(o.session().actorId ?? "").sizeM);
+
+  /** The figure as it is led in this frame; `null` when it is not. Nothing
+   *  that goes wrong in here may end the take. */
+  function leadOn(timeMs: number, pose: Pose | null): LedFrame | null {
+    if (!leads()) return null;
+    try {
+      return o.lead!.step(timeMs, pose);
+    } catch (e) {
+      isLeadLost = true;
+      log.add("error", errorFields("lead a figure", e));
+      return null;
+    }
+  }
+
   /** Looks at the count in a frame with the phone at `pose`. The take begins
    *  at the second it is meant for, or it is counted again: its voice is
    *  never stored beside that second. */
-  function countOn(timeMs: number, pose: Pose | null): void {
+  function countOn(
+    timeMs: number,
+    pose: Pose | null,
+    now: LedFrame | null,
+  ): void {
     if (count === null) return;
     const { take, endsMs, isAlong, isMissed } = count;
     const overS = (performance.now() - endsMs) / 1000;
@@ -358,7 +422,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       return;
     }
     if (!isAlong) {
-      if (overS >= 0 && pose !== null) begin(take, timeMs, pose);
+      if (overS >= 0 && pose !== null) begin(take, timeMs, pose, now);
       return;
     }
     const heardS = o.heardS();
@@ -369,28 +433,51 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       if (pose === null) count = { ...count, isMissed: true };
       else startCount(take);
     } else if (offsetS !== null && offsetS >= 0 && pose !== null) {
-      begin(take, timeMs, pose);
+      begin(take, timeMs, pose, now);
     }
   }
 
+  /** Where a figure that is led stands as its take begins ... */
+  const ledStand = ({ feet: [x, , z], groundY }: LedFrame) => ({
+    stand: { surfaceY: groundY, startPoint: [x, z] } as const,
+    isFound: ledSince!.standsOn !== "floor",
+  });
+  /** ... and any other one, with the phone at `pose`. */
+  function standOf(pose: Pose, sizeM: number) {
+    const surfaceY = isCarried(sizeM) ? o.surfaceY() : 0;
+    const point = startPoint(pose, sizeM);
+    const stand: FigureStand = { surfaceY: surfaceY ?? 0, startPoint: point };
+    return { stand, isFound: surfaceY !== null };
+  }
+
   /** The count is over and the phone is at `pose`. */
-  function begin(ready: ReadyTake, timeMs: number, pose: Pose): void {
+  function begin(
+    ready: ReadyTake,
+    timeMs: number,
+    pose: Pose,
+    now: LedFrame | null,
+  ): void {
     const { actorId, headS } = o.session();
     const { sizeM } = o.sizeOf(actorId!);
-    const isSmall = isCarried(sizeM);
-    const surfaceY = isSmall ? o.surfaceY() : 0;
-    const stand = {
-      surfaceY: surfaceY ?? 0,
-      startPoint: startPoint(pose, sizeM),
-    };
     track = recordTrack(timeMs, pose);
+    const way = recordLed();
+    way.add(timeMs, now);
+    // What cannot be recorded is carried.
+    const first = way.from(timeMs).frames[0] ?? null;
+    led = first && way;
+    ledSince = first && o.lead!.facts();
+    const { stand, isFound } = first ? ledStand(first) : standOf(pose, sizeM);
     try {
-      const joint = o.jointAt(pose, stand);
+      const joint = o.jointAt(pose, stand, first);
       const joined = joint === null ? {} : { joint };
-      const take = ready.begin({ track, stand, ...joined });
+      const isLed = led === null ? {} : ({ isLed: true } as const);
+      const take = ready.begin({
+        ...{ track, stand, ...joined },
+        ...(led && { led }),
+      });
       const { takeId } = take;
       logStart(takeId, headS);
-      if (!step({ type: "countdown end", takeId, ...joined })) {
+      if (!step({ type: "countdown end", takeId, ...joined, ...isLed })) {
         throw new Error("the take was refused");
       }
       count = null;
@@ -400,7 +487,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
         meter = createVoiceMeter(o.context(), mic!.stream);
       }
       timer = setInterval(tick, TICK_MS);
-      tellSurface(take.takeId, isSmall, surfaceY !== null);
+      tellSurface(takeId, isCarried(sizeM), isFound);
     } catch (e) {
       log.add("error", errorFields("begin a take", e));
       endCount({ type: "back" });
@@ -480,8 +567,11 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       }
     },
     frame({ timeMs, pose }) {
+      const now = leadOn(timeMs, pose);
+      ledNow = now;
       track?.add(timeMs, pose);
-      countOn(timeMs, pose);
+      led?.add(timeMs, now);
+      countOn(timeMs, pose, now);
       tick();
       lookAtText();
     },
@@ -508,11 +598,13 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       if (live !== null) return endTake("ar ended");
       callOff();
       if (count !== null) letGo(count.take);
-      count = track = null;
+      count = track = led = null;
       step({ type: "ar ended", recordedS: 0 });
       closeMic();
     },
     leftS,
+    leads,
+    led: () => (leads() ? ledNow : null),
     ranS: () => live?.elapsedS() ?? 0,
     held: () =>
       press === null

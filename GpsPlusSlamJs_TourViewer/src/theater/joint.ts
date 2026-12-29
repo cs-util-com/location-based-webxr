@@ -9,7 +9,7 @@ import { Quaternion, Vector3 } from "three";
 import { wrapAngle } from "../angle-easing";
 import type { Joint, Pin } from "../theater-document";
 import { leftSecond, type ClipTime } from "./clip-time";
-import { headingOf, type PlacedFigure } from "./figure-place";
+import { headingOf, ledOf, type PlacedFigure } from "./figure-place";
 import { inRests } from "./rest-motion";
 import type { TakeMedia } from "./take-media";
 
@@ -48,7 +48,7 @@ export function joinedFeet(
 /** `figure` moved and turned to where `joint` puts it. */
 function joinedBy(
   joint: Joint,
-  { feet, head, ...more }: PlacedFigure,
+  { feet, head, led, ...more }: PlacedFigure,
 ): PlacedFigure {
   const q = new Quaternion()
     .setFromAxisAngle(UP, joint.turn)
@@ -57,6 +57,9 @@ function joinedBy(
     ...more,
     feet: joinedFeet(joint, feet),
     head: { position: head.position, rotation: [q.x, q.y, q.z, q.w] },
+    ...(led && {
+      led: { ...led, groundY: raised(led.groundY, joint.shift[1]) },
+    }),
   };
 }
 
@@ -83,11 +86,17 @@ export function jointOf(take: JoinedTake): Joint | null {
   const [on, there] = [before(0), before(leftSecond(older, take))];
   const first = media.placedAt(0);
   if (on === null || there === null || first === null) return null;
-  const [x, y, z] = first.feet;
+  const [x, , z] = first.feet;
+  // One that was led may stand on another surface by then.
+  const surfaceY = ledOf(there.led ? there : on).groundY;
   return {
     // Both surfaces are compared: a figure that is lowered just then is still
     // on the same one.
-    shift: [there.feet[0] - x, on.feet[1] - y, there.feet[2] - z],
+    shift: [
+      there.feet[0] - x,
+      surfaceY - ledOf(first).groundY,
+      there.feet[2] - z,
+    ],
     turn: wrapAngle(headingOf(there.head) - headingOf(first.head)),
     around: [x, z],
   };

@@ -12,12 +12,10 @@
  * nothing is drawn produces a detour around thin air. Both would be diagnosed in
  * the wrong file.
  *
- * **One extrusion per SEGMENT, not per way**, which follows from
- * `barrierFootprints` emitting one quad per segment — and it buys the terrain
- * sampling for free: each quad stands on the ground under its own midpoint, so a
- * wall running up a hill follows it. One sample per feature is the artefact
- * `buildings.ts` records as having torn Cologne Cathedral's spires off the
- * model, and a curtain wall is far longer than a cathedral is wide.
+ * **The top of a wall follows the ground** (`sloped-walls.ts`): it is as tall as
+ * its tag says at both ends of every segment, and a long segment bends where
+ * the ground does. Level from end to end, a wall up a hill stood tens of
+ * metres over the ground at its foot.
  *
  * @see barrier-volumes.ts.md
  */
@@ -28,8 +26,7 @@ import type {
   OsmFeatureKey,
 } from "../model/osm-feature.js";
 import { featureKey } from "../model/osm-feature.js";
-import { barrierFootprints } from "./barrier-shape.js";
-import { gateOpenings } from "./barrier-gates.js";
+import { gateOpenings, NO_GATES } from "./barrier-gates.js";
 import {
   barrierCentrelines,
   isFountainArea,
@@ -37,11 +34,20 @@ import {
   isUntaggedRetainingWall,
   resolveBarrier,
 } from "./barriers.js";
-import { inShortPieces, type EnuFrame, type EnuPoint } from "./enu.js";
-import { extrudeBuilding, mergeMeshes, type VertexRange } from "./extrude.js";
+import { segmentsOf } from "./bridge-surfaces.js";
+import { isBuilding, isBuildingPart } from "./building-heights.js";
+import type { EnuFrame, EnuPoint } from "./enu.js";
+import type { VertexRange } from "./extrude.js";
 import { fountainBasin } from "./fountain-basin.js";
 import type { GroundHeights } from "./ground-for.js";
-import type { MeshData } from "./mesh-data.js";
+import { MeshBuilder, type MeshData } from "./mesh-data.js";
+import {
+  addBand,
+  addWallArea,
+  wallArea,
+  type WallFooting,
+  type WallHeights,
+} from "./sloped-walls.js";
 import { GATE_DEPTH_M, tunnelEnds, type TunnelEnd } from "./tunnel-mouths.js";
 
 /** One drawn barrier, with the provenance to trace it back to OSM. */
@@ -60,6 +66,15 @@ export interface BarrierVolume {
   readonly mesh: MeshData;
   /** A fountain's water surfaces within `mesh`; absent for a wall. */
   readonly water?: readonly VertexRange[];
+  /**
+   * Where a wall that is mapped as a building stands, and its highest point,
+   * metres. The buildings leave such a wall out, and the map may name a place
+   * by it.
+   */
+  readonly place?: {
+    readonly footprint: readonly EnuPoint[];
+    readonly topM: number;
+  };
 }
 
 export interface BuildBarriersOptions {
@@ -87,21 +102,21 @@ function finiteOrZero(ground: number): number {
 export const RETAINED_REACH_M = 6;
 
 /**
- * The ground a retaining wall from `a` to `b` holds up, or -Infinity when the
- * ground does not say. The low side of a retaining wall is mapped on the right
- * of its direction, so ground that is higher there is not what it holds.
+ * The ground that a retaining wall from `a` to `b` holds up at its point `p`, or
+ * -Infinity when the ground does not say. The low side of a retaining wall is
+ * mapped on the right of its direction, so ground that is higher there is not
+ * what it holds.
  */
 function retainedHeight(
-  a: EnuPoint,
-  b: EnuPoint,
+  [a, b]: Stretch,
+  p: EnuPoint,
   groundAt: (point: EnuPoint) => number,
 ): number {
   const scale = RETAINED_REACH_M / Math.hypot(b.x - a.x, b.y - a.y);
   const left = { x: (a.y - b.y) * scale, y: (b.x - a.x) * scale };
-  const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  const high = groundAt({ x: middle.x + left.x, y: middle.y + left.y });
-  const low = groundAt({ x: middle.x - left.x, y: middle.y - left.y });
-  return high > low ? high : -Infinity;
+  const high = groundAt({ x: p.x + left.x, y: p.y + left.y });
+  const low = groundAt({ x: p.x - left.x, y: p.y - left.y });
+  return Number.isFinite(high) && high > low ? high : -Infinity;
 }
 
 /** A piece of a wall, and whether it may grow to the ground it holds up. */
@@ -146,62 +161,91 @@ function aroundMouths(
   });
 }
 
-/**
- * One line's worth of extruded segments.
- *
- * ONE SEGMENT AT A TIME, so the quad and the ground sample under it are the
- * same segment — that is what makes a wall follow a hillside instead of being
- * buried at one end. `barrierFootprints` drops degenerate segments, so a
- * repeated node yields no quad and no sample is wasted on it.
- */
-function extrudeLine(
-  line: readonly LatLng[],
+/** The lines of a barrier, segment by segment, along the ground. */
+function wallAlong(
+  lines: readonly (readonly LatLng[])[],
   frame: EnuFrame,
   { heightM, thicknessM }: { heightM: number; thicknessM: number },
-  groundAt: (position: LatLng) => number,
+  groundAt: (point: EnuPoint) => number,
   /** The tunnels that may open in a retaining wall; undefined for any other. */
   mouths: readonly TunnelEnd[] | undefined,
-): MeshData[] {
-  const meshes: MeshData[] = [];
-  const groundOf = (p: EnuPoint) => groundAt(frame.toLatLng(p));
-  /** How high a piece is drawn, and the ground under its middle. */
-  const heightsOf = ([from, to, retains]: Stretch) => {
-    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-    const ground = finiteOrZero(groundOf(middle));
-    const held = retains ? retainedHeight(from, to, groundOf) : -Infinity;
-    return { ground, topM: Math.max(heightM, held - ground) };
-  };
-  const stretches = line.slice(1).flatMap((b, i): Stretch[] => {
-    const [from, to] = [frame.toEnu(line[i]!), frame.toEnu(b)];
-    const whole = [from, to, mouths !== undefined] as const;
+  footing: WallFooting,
+): MeshData {
+  const builder = new MeshBuilder();
+  const heightsOf =
+    (stretch: Stretch) =>
+    (p: EnuPoint, ground = groundAt(p)): WallHeights => {
+      const held = stretch[2]
+        ? retainedHeight(stretch, p, groundAt)
+        : -Infinity;
+      return { ground, top: Math.max(ground + heightM, held) };
+    };
+  const segments = lines.flatMap((line) =>
+    segmentsOf(line.map((position) => frame.toEnu(position))),
+  );
+  for (const [from, to] of segments) {
+    const whole: Stretch = [from, to, mouths !== undefined];
     // ONLY A WALL THAT GROWS is cut: every other one hides no mouth.
-    return mouths === undefined || !(heightsOf(whole).topM > heightM)
-      ? [whole]
-      : aroundMouths(from, to, mouths);
-  });
-
-  for (const stretch of stretches) {
-    const quads = barrierFootprints([stretch[0], stretch[1]], thicknessM);
-    if (quads.length === 0) continue;
-
-    const { ground, topM } = heightsOf(stretch);
-    for (const quad of quads) {
-      meshes.push(
-        extrudeBuilding([quad], {
-          minHeightM: 0,
-          eaveHeightM: topM,
-          totalHeightM: topM,
-          // FLAT, ALWAYS. `roofShape` on a wall is not a tagging question — a
-          // 0.5 m-wide quad has no roof form worth generating, and a gable on
-          // it would be a ridge nobody mapped.
-          roofShape: "flat",
-          groundHeightM: ground,
-        }),
-      );
+    const isCut =
+      mouths !== undefined &&
+      [0, 0.5, 1].some((t) => {
+        const { ground, top } = heightsOf(whole)({
+          x: from.x + (to.x - from.x) * t,
+          y: from.y + (to.y - from.y) * t,
+        });
+        return top > ground + heightM;
+      });
+    const stretches = isCut ? aroundMouths(from, to, mouths) : [whole];
+    for (const stretch of stretches) {
+      const [a, b] = stretch;
+      addBand(builder, [a, b], thicknessM, heightsOf(stretch), footing);
     }
   }
+  return builder.build();
+}
 
-  return meshes;
+/** The highest corner of a mesh that has one. */
+function topOfMesh({ positions }: MeshData): number {
+  let top = -Infinity;
+  for (let i = 1; i < positions.length; i += 3) {
+    top = Math.max(top, positions[i]!);
+  }
+  return top;
+}
+
+/** A wall mapped by its outline, filled; nothing where its outline is. */
+function filledWall(
+  feature: OsmFeature,
+  lines: readonly (readonly LatLng[])[],
+  { frame }: BuildBarriersOptions,
+  groundAt: (point: EnuPoint) => number,
+  footing: WallFooting,
+): Pick<BarrierVolume, "mesh" | "place"> | undefined {
+  const areas = wallArea(feature, frame);
+  if (areas === undefined) return undefined;
+  // A GATE opens the outline, which alone can show the opening. A building was
+  // never drawn with one. THE POINTS, not how many: a gate can take as many
+  // corners as its two sides add.
+  const isHouse = isBuilding(feature) || isBuildingPart(feature);
+  const isOpened =
+    !isHouse &&
+    JSON.stringify(lines) !==
+      JSON.stringify(barrierCentrelines(feature, NO_GATES));
+  if (isOpened) return undefined;
+  const { heightM } = resolveBarrier(feature.tags);
+  const builder = new MeshBuilder();
+  let forcedEars = 0;
+  for (const rings of areas) {
+    forcedEars += addWallArea(
+      builder,
+      rings,
+      (p, ground = groundAt(p)) => ({ ground, top: ground + heightM }),
+      footing,
+    );
+  }
+  const mesh = builder.build(forcedEars);
+  if (!isHouse || mesh.triangleCount === 0) return { mesh };
+  return { mesh, place: { footprint: areas[0]![0]!, topM: topOfMesh(mesh) } };
 }
 
 /** The basin of a fountain area; none when its rings enclose nothing. */
@@ -220,6 +264,59 @@ function basinVolumes(
   if (basin === undefined) return [];
   return [
     { feature: featureKey(feature), heightM: dimensions.heightM, ...basin },
+  ];
+}
+
+/** What is drawn of one solid barrier along `lines`; at most one volume. */
+function volumeOf(
+  feature: OsmFeature,
+  lines: readonly (readonly LatLng[])[],
+  options: BuildBarriersOptions,
+  mouthsOf: () => readonly TunnelEnd[],
+): BarrierVolume[] {
+  const { frame } = options;
+  const dimensions = resolveBarrier(feature.tags);
+  const carried = options.heightFor?.(feature);
+  const groundAt = carried ?? options.groundHeightM ?? (() => 0);
+  if (isFountainArea(feature)) {
+    return basinVolumes(feature, lines, frame, groundAt);
+  }
+  // On a bridge there is no slope beside the wall to hold.
+  const retains =
+    carried === undefined && isUntaggedRetainingWall(feature.tags);
+  const groundOf = (p: EnuPoint) => groundAt(frame.toLatLng(p));
+  const footing = carried === undefined ? "terrain" : "deck";
+  const drawn: Pick<BarrierVolume, "mesh" | "place"> = filledWall(
+    feature,
+    lines,
+    options,
+    groundOf,
+    footing,
+  ) ?? {
+    mesh: wallAlong(
+      lines,
+      frame,
+      dimensions,
+      groundOf,
+      retains ? mouthsOf() : undefined,
+      footing,
+    ),
+  };
+
+  // A barrier whose every segment was degenerate produces no volume rather
+  // than an empty one: an empty mesh in the scene is still a draw call and a
+  // disposal obligation, which is the rule `chunkMeshes` already follows.
+  if (drawn.mesh.triangleCount === 0) return [];
+
+  return [
+    {
+      feature: featureKey(feature),
+      heightM: dimensions.heightM,
+      // ONE MESH PER FEATURE, not per segment: the demo colours and chunks by
+      // feature, and a hundred one-quad meshes would be a hundred entries
+      // carrying the same key.
+      ...drawn,
+    },
   ];
 }
 
@@ -246,6 +343,7 @@ export function buildBarriers(
   // places.
   const gates = gateOpenings(all);
   let mouths: TunnelEnd[] | undefined;
+  const mouthsOf = () => (mouths ??= tunnelEnds(all, frame));
 
   for (const feature of all) {
     if (!isSolidBarrier(feature)) continue;
@@ -253,39 +351,7 @@ export function buildBarriers(
     const lines = barrierCentrelines(feature, gates);
     if (lines.length === 0) continue;
 
-    const dimensions = resolveBarrier(feature.tags);
-    const carried = options.heightFor?.(feature);
-    const groundAt = carried ?? options.groundHeightM ?? (() => 0);
-    if (isFountainArea(feature)) {
-      volumes.push(...basinVolumes(feature, lines, frame, groundAt));
-      continue;
-    }
-    // On a bridge there is no slope beside the wall to hold.
-    const retains =
-      carried === undefined && isUntaggedRetainingWall(feature.tags);
-    const meshes = lines.flatMap((line) =>
-      extrudeLine(
-        carried === undefined ? line : inShortPieces(line, frame),
-        frame,
-        dimensions,
-        groundAt,
-        retains ? (mouths ??= tunnelEnds(all, frame)) : undefined,
-      ),
-    );
-
-    // A barrier whose every segment was degenerate produces no volume rather
-    // than an empty one — an empty mesh in the scene is still a draw call and a
-    // disposal obligation, which is the rule `chunkMeshes` already follows.
-    if (meshes.length === 0) continue;
-
-    volumes.push({
-      feature: featureKey(feature),
-      heightM: dimensions.heightM,
-      // ONE MESH PER FEATURE, not per segment: the demo colours and chunks by
-      // feature, and a hundred one-quad meshes would be a hundred entries
-      // carrying the same key.
-      mesh: mergeMeshes(meshes),
-    });
+    volumes.push(...volumeOf(feature, lines, options, mouthsOf));
   }
 
   return volumes;

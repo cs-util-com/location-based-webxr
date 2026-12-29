@@ -50,6 +50,7 @@ export interface TheaterDevice {
   readonly openAr: (
     overlay: HTMLElement,
     handlers: ArStageHandlers,
+    asksDepth: boolean,
   ) => Promise<ArStage>;
   /** Whether the last tap still counts: the browser starts AR only from one,
    *  and a question for the microphone may have taken too long. */

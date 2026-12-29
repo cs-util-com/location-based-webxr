@@ -4,7 +4,7 @@
  * does nothing or a hint about something that is over.
  */
 import { expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "./puppet-settings";
+import { DEFAULT_SETTINGS } from "../../theater/lead-settings";
 import {
   pageActions as a,
   pageReducer,

@@ -122,7 +122,26 @@ describe('calculatePiece', () => {
       ['placing', 10],
     ] as const)
       c.worker.reply({ type: 'progress', progress: { part, done, total: 10 } });
-    expect(c.fractions).toEqual([0.1, 0.95, 0.95, 1]);
+    expect(c.fractions).toEqual([0.02, 0.9, 0.9, 1]);
+    c.stop.abort();
+    await c.result;
+  });
+
+  // Why: a page reads the minutes left off this bar. Where its first parts
+  // filled it far ahead of the time, the minutes grew while one waited.
+  it('keeps to the time each part took on a measured walk', async () => {
+    const c = calculation(pieceOf(3));
+    await settle();
+    const took = 143;
+    const ends = { reading: 3, points: 39, matching: 107, solving: 121 };
+    for (const [part, second] of Object.entries(ends)) {
+      c.worker.reply({
+        type: 'progress',
+        progress: { part, done: 10, total: 10 },
+      });
+      const off = Math.abs((c.fractions.at(-1) ?? 0) - second / took);
+      expect(off, part).toBeLessThan(0.06);
+    }
     c.stop.abort();
     await c.result;
   });

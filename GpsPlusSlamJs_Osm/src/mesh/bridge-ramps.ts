@@ -68,7 +68,7 @@ export const isPath = ({ tags }: Way): boolean =>
  * funicular and a rack railway climb like stairs, and a monorail's beam is no
  * ground.
  */
-function slopeOf(way: Way): number | undefined {
+export function slopeOf(way: Way): number | undefined {
   const { railway, highway, rack = "no" } = way.tags;
   if (isMonorail(way) || railway === "funicular" || rack !== "no") {
     return undefined;
@@ -102,6 +102,9 @@ export interface Clearance {
   readonly at: LatLng;
   readonly height: number;
 }
+
+/** Two nodes where one bridge meets the land, level with each other. */
+export type LevelEnds = readonly [LatLng, LatLng];
 
 export interface Ramp {
   readonly way: Way;
@@ -187,7 +190,8 @@ export function rampsAt(
   ways: readonly Way[],
   isDeck: (way: Way) => boolean,
   { frame, groundHeightM }: { frame: EnuFrame; groundHeightM: HeightAt },
-  clear: readonly Clearance[] = [],
+  clear: readonly Clearance[],
+  level: readonly LevelEnds[],
 ): { readonly leastAt: (p: LatLng) => number; readonly ramps: Ramp[] } {
   const seeds = [...joints, ...clear.map(({ at }) => at)];
   const at = waysByNode(ways, nearTo(seeds));
@@ -251,6 +255,13 @@ export function rampsAt(
     }
     return place.next;
   };
+
+  for (const [one, other] of level) {
+    const [a, b] = [nodeAt(one), nodeAt(other)];
+    // AS A PIECE OF DECK: the ground behind the one is no reason of the other.
+    a.next.push({ to: b, length: 0, slope: 0, isDeck: true });
+    b.next.push({ to: a, length: 0, slope: 0, isDeck: true });
+  }
 
   const lifted = placesNear(joints.map(nodeAt), nextOf);
   for (const place of lifted) place.least = place.ground;

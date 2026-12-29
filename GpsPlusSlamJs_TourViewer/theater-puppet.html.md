@@ -18,6 +18,6 @@ A page to feel on a phone how it is to lead a small figure through the room like
 
 ## Code and tests
 
-- `src/checks/theater-puppet/`: `puppet-page.ts` wires it, `puppet-walk.ts` is the way of the figure. `NOTES.md` there says what was decided and measured.
+- `src/checks/theater-puppet/`: `puppet-page.ts` wires it. `src/theater/puppet-walk.ts` is the way of the figure. `NOTES.md` there says what was decided and measured.
 - Looks: `design.css`, `src/theater/theater.css`, and a block of its own.
 - `playwright-tests/theater-puppet.spec.js` drives the made room at a phone's size. How it feels only a phone can show.

@@ -1,7 +1,7 @@
 /**
  * What is seen and heard of the scene in AR: its figures where the play head
- * is, from their first take to the end of the scene, their voices, and the person's own figure during the
- * count.
+ * is, from their first take to the end of the scene, their voices, and the
+ * person's own figure during the count, or for as long as it is led.
  *
  * Sidecar: `scene-player.ts.md`.
  */
@@ -29,6 +29,7 @@ import type { StageFrame } from "./ar-stage";
 import { sizeIn } from "./characters";
 import { takeSecondAfter } from "./clip-time";
 import {
+  ledOf,
   placeFigure,
   startPoint,
   type FigureStand,
@@ -37,6 +38,8 @@ import {
 import type { FigureSize } from "./head-body-map";
 import type { SoundSetting } from "./hearing";
 import { jointOf, recordingOf } from "./joint";
+import { placedLed } from "./led-figure";
+import type { LedFrame } from "./led-track";
 import { createOwnLooks, type PictureSource } from "./own-looks";
 import type { PageRootState, TakeStatus } from "./page-slice";
 import { playedTakes } from "./page-view";
@@ -88,11 +91,13 @@ interface PlayerOptions {
   /** The same without the voice. */
   readonly readMovement: (takeId: string) => Promise<StoredMovement | null>;
   readonly log: Pick<TheaterLog, "add">;
-  /** `recordedS` is how long its recording is, once that is known. */
+  /** `recordedS` is how long its recording is, once that is known;
+   *  `isWayShort`, only of a take that was led: some of the way on which its figure was led is missing. */
   readonly onStatus: (
     takeId: string,
     status: TakeStatus,
     recordedS?: number,
+    isWayShort?: boolean,
   ) => void;
   /** The second of the recording that is made, asked for while somebody acts
    *  with the text. */
@@ -155,8 +160,9 @@ export interface ScenePlayer {
   runUp(headS: number, leadS: number): number | null;
   /** How the take that begins now, with the phone at `pose` and its figure on
    *  `stand`, is joined to the one it goes on from; `null` when it goes on
-   *  from nothing, or that cannot be seen. */
-  jointAt(pose: Pose, stand: FigureStand): Joint | null;
+   *  from nothing, or that cannot be seen. `led`: its figure, when that is
+   *  led. */
+  jointAt(pose: Pose, stand: FigureStand, led?: LedFrame | null): Joint | null;
   /** What a change to the figure of `actorId` at the play head would change;
    *  `null` while it is not on. */
   editAt(actorId: string): Edit | null;
@@ -178,8 +184,9 @@ export interface ScenePlayer {
   shown(): readonly ShownFigure[];
   /** The phone, as it was seen last. */
   viewer(): Pose;
-  /** Every frame. `surfaceY`: how high the person's own figure stands. */
-  frame(frame: StageFrame, surfaceY: number): void;
+  /** Every frame. `surfaceY`: how high the person's own figure stands. `led`:
+   *  that figure while it is led; it is seen right there. */
+  frame(frame: StageFrame, surfaceY: number, led?: LedFrame | null): void;
 }
 
 /** So near the end is the end, seconds. */
@@ -219,7 +226,10 @@ const wasActedAt = (
   take: Parameters<typeof recordingOf>[0],
 ): boolean => {
   const first = base && recordingOf(take)(take.fromS ?? 0);
-  return first !== null && isActedAtBase(base!, first.feet);
+  if (first === null) return false;
+  // By what it stands on: one that is led may hang in the air.
+  const [x, , z] = first.feet;
+  return isActedAtBase(base!, [x, ledOf(first).groundY, z]);
 };
 
 export function createScenePlayer({
@@ -258,7 +268,9 @@ export function createScenePlayer({
       if (status !== "reading") letGo(takeId);
       const media = shelf.get(takeId);
       if (media === null) onStatus(takeId, status);
-      else onStatus(takeId, status, media.recordedS);
+      else if (media.isWayShort === undefined) {
+        onStatus(takeId, status, media.recordedS);
+      } else onStatus(takeId, status, media.recordedS, media.isWayShort);
     },
   });
   /** The movement of takes whose voice is not read yet: for the ghosts, and
@@ -752,13 +764,26 @@ export function createScenePlayer({
     return { ...drawnAs(actor), actorId, placed, mouth: "idle", isYou: true };
   }
 
-  function figures(pose: Pose | null, surfaceY: number): ShownFigure[] {
+  function figures(
+    pose: Pose | null,
+    surfaceY: number,
+    led: LedFrame | null,
+  ): ShownFigure[] {
     const { session } = seen().theater;
+    const isCount = session.state === "countdown";
     const shown: ShownFigure[] = [];
+    if (led !== null) {
+      // Where it really is, wherever the take will put it.
+      const actor = actorNamed(session.actorId!);
+      const placed = placedLed(led, sizeOf(actor).headM);
+      const { actorId } = actor;
+      const own = { actorId, placed, mouth: "idle", isYou: isCount } as const;
+      shown.push({ ...drawnAs(actor), ...own });
+    }
     for (const [actorId, path] of pathsNow()) {
+      if (led !== null && actorId === session.actorId) continue;
       // Whoever goes on stands there already.
-      const isYou =
-        session.state === "countdown" && actorId === session.actorId;
+      const isYou = isCount && actorId === session.actorId;
       const cue = isYou ? null : cueNow(actorId);
       const nowS = isYou ? session.headS : (cue?.sceneS ?? headS());
       const isStill = cue?.isStill ?? !sound.isPlaying();
@@ -774,7 +799,6 @@ export function createScenePlayer({
         isYou,
       });
     }
-    const isCount = session.state === "countdown";
     if (isCount && pose !== null && shown.every((one) => !one.isYou)) {
       shown.push(yours(session.actorId!, pose, surfaceY));
     }
@@ -972,7 +996,7 @@ export function createScenePlayer({
       await allRead();
     },
     runUp,
-    jointAt(pose, stand) {
+    jointAt(pose, stand, led = null) {
       const { actorId, headS: startS } = seen().theater.session;
       const before = goneOnFrom();
       // It is kept for good: from what was recorded, not from how smooth that
@@ -980,10 +1004,12 @@ export function createScenePlayer({
       const older = before === undefined ? null : pathTakeOf(before, true);
       if (older === null) return null;
       const size = sizeOf(actorNamed(actorId!));
-      const first = placeFigure(pose, size, stand)(pose);
+      const first = led
+        ? placedLed(led, size.headM)
+        : placeFigure(pose, size, stand)(pose);
       return jointOf({ startS, media: { placedAt: () => first }, older });
     },
-    frame({ dt, pose, aimed }, surfaceY) {
+    frame({ dt, pose, aimed }, surfaceY, led = null) {
       const isAimed = isPlacing();
       show.showEdge(!isAimed);
       if (isAimed) {
@@ -1001,7 +1027,7 @@ export function createScenePlayer({
       speakLines();
       sound.hear(ears);
       const viewer = new Vector3(...ears.position);
-      last = figures(pose, surfaceY);
+      last = figures(pose, surfaceY, led);
       const frontId = sound.isPlaying() ? null : selectedOf(seen());
       show.frame(last, dt, viewer, frontId);
       guide(last, viewer);

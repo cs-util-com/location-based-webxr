@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What is seen and heard of a scene in AR: its figures at the play head, their voices, and the person's own figure during the count.
+What is seen and heard of a scene in AR: its figures at the play head, their voices, and the person's own figure during the count, or for as long as it is led.
 
 ## Public API
 
@@ -20,14 +20,14 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
   - `heardS()` - the second that is heard now, below 0 while a scene is about to begin; `null` while nothing plays. `headS()` is never below 0.
   - `ready()` - wakes the sound, and resolves when the kept takes are read, as far as they can be.
   - `runUp(headS, leadS) -> seconds | null` - lets those who play along with a take that begins at `headS` play from `leadS` before it, until something else is asked. Gives the seconds until they are heard at `headS`, of which the sound's own delay is at most 1; `null` when nobody plays along.
-  - `jointAt(pose, stand) -> Joint | null` - how a take that begins now is joined to the one it goes on from (`joint.ts`); `null` when it goes on from nothing, or that one cannot be seen.
+  - `jointAt(pose, stand, led?) -> Joint | null` - how a take that begins now is joined to the one it goes on from (`joint.ts`); `null` when it goes on from nothing, or that one cannot be seen.
   - `editAt(actorId) -> Edit | null` - what a change to this figure at the play head would change (`actor-path.ts`); `null` while it is not on.
   - `standsAt(actorId) -> PlacedFigure | null` - how it stands at the play head now, with what is tried on it; `null` while it is not on. `shown()` may be a frame older.
   - `preview(change | null)` - shows the scene as this action would make it, without making it.
   - `makeVoiceAgain(actorId)` - tries a voice of this actor again that could not be made.
   - `shown()`, `viewer()` - the figures and the phone of the last frame.
-  - `frame(frame, surfaceY)` - every frame of AR. `surfaceY` is how high the person's own figure would stand.
-- None throws. A take that cannot be read is told through `onStatus`, which also hears how long each could be in the scene.
+  - `frame(frame, surfaceY, led?)` - every frame of AR. `led` is the own figure while it is led. `surfaceY` is how high the person's own figure would stand.
+- None throws. A take that cannot be read is told through `onStatus`, which also hears how long each could be in the scene, and whether some of the way of a led figure is missing (`isWayShort`).
 
 - `options.pictures` - `{ read, decode }`, where the pictures of the play's own figures come from (`own-looks.ts`).
 - `options.ranS()` - the second of the recording that runs; asked for only while somebody acts with the text.
@@ -63,6 +63,7 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 - **A take begins at the second that is heard.** `runUp` counts in how long the sound needs to come out, and the recorder waits for `heardS()`. Without that every voice would lie as much too late against those it answers.
 - The voices that play along come out of the loudspeaker while the microphone listens. What of them gets into the take is up to the browser's echo cancellation or to headphones.
 - **During the count the person's figure stands where it will play.** One that goes on from a take stands where that one is cut, as its pins put it, wherever the person is. Any other stands where it would if the take began in this frame, put to where the base of its actor puts it; not when the person stands nearer to that place than to where the figure was first recorded: there the take will stay as it is acted. A take that waits for its decision is shown by the same rule. While the take runs it is not shown: the person is it.
+- **A figure that is led is shown where it is led, in the count and in the take**, whatever a base or a joint makes of that later: the person leads it through the room they see. Where it was acted is judged by the ground below it, for it may hang in the air.
 - **While somebody acts with the text of the play** (`session.script`) there is no common play head. Each other figure is at its own second (`script-stage.ts`), and a voice begins when the text comes to its line (`script-voices.ts`). `runUp` gives `null`, as nobody plays along before the first line.
   - A voice that has begun runs to its end, also after "Cut in", and is stopped only when the text goes back or the take ends.
   - What takes without lines say is not heard then. Their figures stand where they begin.

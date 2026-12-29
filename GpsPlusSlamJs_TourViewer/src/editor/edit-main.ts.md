@@ -165,10 +165,8 @@ browser, offered back by the next open (`editor-draft.ts`).
 - **File > Open…** shows the dialog with Cancel (and Esc) back to
   the open tour; the open tour stays until the new file has opened, so a
   refused file costs nothing. A tour of an older format is
-  refused in `#open-error` (`olderFormatRefusal`), and the draft this
-  browser kept for its file is deleted (`EditorDraft.forget`); once one
-  was, and the box still shows that refusal, it adds that its unsaved
-  changes cannot be restored (`playwright-tests/older-format.spec.js`).
+  refused in `#open-error` (`olderFormatRefusal`;
+  `playwright-tests/older-format.spec.js`).
 - **Toasts in a short window** stand at the 3D view's bottom-left
   corner beside the map controls, the newest alone, so they never cover
   the selection's gizmo (`toast-spot.ts`; `toast()` places them each
@@ -185,8 +183,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   third, naming each block (`droppedBlockFieldsLine`); plain folders'
   sizes a newer editor wrote (`droppedFolderScalesLine`) and whole items
   the reader could not read (`droppedChildrenLine`) in a fourth and a
-  fifth. All come from `openedNoticeLines` and are shown by
-  `showOpenedNotices`, so a test can see them without the page. The
+  fifth. All come from `openedNoticeLines`. The
   plain folders themselves take no toast: the editor keeps them and the
   next save writes them back.
 - **A failure latched during the open** (`integrityFailure()` right after
@@ -582,12 +579,10 @@ browser, offered back by the next open (`editor-draft.ts`).
   are said once. Every edit goes to the draft through the session, whose
   writes are bound to its tour (`draft.writes()`: a closed tour's late
   write is dropped); a build
-  adds its versions (`built`), and an in-place write that landed
-  clears what it wrote and moves the draft to the written bytes' key
-  (`tourFileKeyOfFile`, worked out before the write, `landed`), and a
-  download that arrived whose bytes have another key (the first save of a
-  tour without an id) takes the draft there (`moved`, the old
-  namespace kept) - all
+  is told (`built`), and a save that arrived, in place or as a download,
+  marks what it wrote and moves the draft to the written bytes' key
+  (`arrival`: `tourFileKeyOfFile`, worked out before the write, then
+  `landed`) - all
   through the tour's own `draft.writes()`, taken when the save started, so
   a save of a closed tour moves nothing of the next. A tab
   that keeps no backup (no storage, a failed write, another tab holding the

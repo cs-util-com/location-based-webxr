@@ -41,6 +41,15 @@ const FIELDS: Record<Kind, readonly string[]> = {
   "recorder started": ["takeId", "offsetS", "outputLatencyS"],
   "counted again": ["isLost", "offsetS"],
   surface: ["takeId", "isFound"],
+  "take led": [
+    "takeId",
+    "framesPerS",
+    "standsOn",
+    "meshAgeAtStartS",
+    "meshAgeAtEndS",
+    "surfaceS",
+    "surfaceFrom",
+  ],
   "take stopped": [
     "takeId",
     "lengthS",

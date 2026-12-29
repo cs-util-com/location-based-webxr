@@ -83,7 +83,17 @@ export function tourIdFileKey(tourId: string): string {
 /** A new tour id: 128 random bits as 32 hex digits - within the manifest's
  *  id rule, and as unlikely to repeat as a content key. */
 export function newTourId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return randomHex(16);
+}
+
+/** A new save's id (`TourManifest.saves`): 48 random bits as 12 hex digits. It
+ *  must differ only from the other saves of one tour. */
+export function newSaveId(): string {
+  return randomHex(6);
+}
+
+function randomHex(byteCount: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(byteCount));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -91,18 +101,6 @@ export function newTourId(): string {
  *  {@link tourIdFileKey}. */
 export function isTourFileKey(key: string): boolean {
   return typeof key === "string" && key.startsWith(TOUR_FILE_KEY_PREFIX);
-}
-
-/** True for a bare content key ({@link tourFileKey}): a file known by
- *  neither a series nor a tour id. Such a key names the RECORDING, not the
- *  tour (the tour kit's files are left out of it), so two tours on one
- *  recording share it - nothing may be deleted by it (B2a review 4). */
-export function isTourContentKey(key: string): boolean {
-  return (
-    isTourFileKey(key) &&
-    !key.startsWith(`${TOUR_FILE_KEY_PREFIX}series:`) &&
-    !key.startsWith(`${TOUR_FILE_KEY_PREFIX}tour:`)
-  );
 }
 
 /** The folder every name sits in (`"mytour/"`), or `""` when they do not

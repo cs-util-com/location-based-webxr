@@ -17,13 +17,11 @@ so the recorder can use it when it grows authoring of its own.
   the store over an already-resolved handle. Exported so tests pass a fake
   and stay in node, as the OSM tile store's do.
 - `DraftFileStore`: `put(key, data) -> Promise<boolean>`, `getText(key)`,
-  `getBlob(key)`, `keys()`, `remove(key)`, `clear()`.
+  `getBlob(key)`, `keys()`, `remove(key)`.
   - **`remove(key)` is how a caller throws away exactly what it is
-    rejecting.** It exists because `clear` forces "delete everything, then
-    write back what should have stayed", and the gap between those two is a
-    window in which the survivors live only in memory. That shape produced
-    four silent data-loss defects in the Tour Viewer's authoring before it
-    was replaced. Removing a key that is not there is not a failure.
+    rejecting.** There is no call that empties the namespace: it would force
+    "delete everything, then write back what should have stayed", and in the
+    gap between those two the survivors live only in memory. Removing a key that is not there is not a failure.
   - **It reports NOTHING, including on a real failure**, unlike `put` which
     returns false and reaches the caller's "persistence is off" notice. A
     delete refused for a reason that is not "already gone" - a writable
@@ -33,12 +31,6 @@ so the recorder can use it when it grows authoring of its own.
     than a loss, which is why the contract is shaped this way; if it ever
     needs to be actionable, returning a boolean as `put` does is the
     change.
-  - **`clear()`'s one production caller is the draft of a tour refused
-    as an older format** (the Tour Viewer's phone and editor pages delete
-    that tour's whole namespace with `clear(META_KEY)`; nothing is
-    written back, so the window below does not arise). The two earlier
-    callers, a spent and a discarded draft, delete the ids they read
-    instead since 2026-09-10.
 - `CheckedDraftFileStore` - `DraftFileStore` plus two calls that answer where
   the others reject, for a caller that deletes or replaces a file because of
   what it read:
@@ -55,8 +47,8 @@ so the recorder can use it when it grows authoring of its own.
 - **No write or removal throws into the caller.** A draft is a safety net; a
   store that throws turns "your work is also saved" into "your tap failed",
   which is worse than no net. `put` REPORTS whether it persisted - the one
-  signal a caller needs to say "persistence is off" once; `remove` and
-  `clear` report nothing.
+  signal a caller needs to say "persistence is off" once; `remove` reports
+  nothing.
 - **A read that fails rejects.** `getText` and `getBlob` resolve undefined
   only for `NotFoundError` (the file is not there, or was removed between
   its handle and its bytes); any other failure, and a listing that fails in
@@ -77,20 +69,6 @@ so the recorder can use it when it grows authoring of its own.
 - **Foreign files are ignored.** `keys()` returns only names that
   round-trip through the escaping, so a directory shared with anything else
   yields no keys that a `get` could not resolve.
-- **`clear(firstKey?)` EMPTIES the directory in place, never removes it.**
-  Removing it invalidates the handle the store closed over, so every later
-  `put` throws, is swallowed and returns `false` - persistence silently off
-  for the rest of the session. The cost is an empty directory left behind,
-  which the next `openDraftNamespace` for that namespace reuses.
-  - The names are collected BEFORE any removal: deleting while iterating
-    the directory mutates what the enumerator is walking, and entries
-    survive it.
-  - **`firstKey` is live again for one caller.** It deletes the file that
-    decides whether a draft EXISTS first and on its own, so a reload
-    racing the clear finds no draft rather than a partial one. Between
-    2026-09-10 and the refused-tour deletion it had no caller (the Tour
-    Viewer commits a rejection by writing its meta rather than by deleting
-    anything); the refused-tour deletion passes the meta as `firstKey`.
 
 ## Why not `opfs-storage.ts`
 
@@ -114,9 +92,7 @@ and leaves the earlier value readable, and a refused `getDirectoryHandle`
 yields no store rather than an exception. Plus the round trip for text and
 bytes, the traversal case, a missing key, a file removed while it is read,
 a file that is there and cannot be read (rejects), a listing that fails
-(rejects), foreign files, and `clear()`: that it empties EVERY entry (the fake's enumerator
-models a real directory's, where removing during iteration skips the next
-name), and that the store still works afterwards.
+(rejects), and foreign files.
 
 `read` and `listKeys` have one each: a missing name against a file that
 does not open and a directory that does not answer, and a listing that breaks

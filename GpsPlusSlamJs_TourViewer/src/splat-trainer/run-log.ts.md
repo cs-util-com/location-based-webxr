@@ -46,8 +46,6 @@ is offered at the next visit, however the run ended.
   depends on its content.
 - What is read back is not trusted: anything in `{ logs: [...] }` that is not
   `{ id: string, lines: string[] }` with a line in it is no log.
-- **A log in the older format, `{ lines: [...] }`, is offered too**, until the
-  page's next run overwrites it: it names no page it could belong to.
 - A storage that is missing, throws or is full costs the copy, never the
   run: the log goes on in memory and says so once.
 - **Each open page has a stored log of its own**, under one key of the storage:
@@ -75,4 +73,4 @@ steps.set("200 steps");
 `run-log.test.ts`: run headers, the times and the facts, a line replaced in place, the
 200 lines with the facts kept, the stored log offered however its run ended
 and left alone until a new run begins, whether a run has begun, stored values
-that are no log, one in the older format, several open tabs, the five that are kept, and a storage that is missing or refuses.
+that are no log, several open tabs, the five that are kept, and a storage that is missing or refuses.

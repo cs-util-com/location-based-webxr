@@ -197,9 +197,12 @@ export function barrierKind(tags: OsmTags): BarrierKind | undefined {
  */
 export function resolveBarrier(tags: OsmTags): BarrierDimensions {
   const kind = barrierKind(tags);
-  const fallback = (kind === undefined
+  // THE WALL OF A CASTLE is as tall as that of a city, not as a garden's.
+  const size =
+    kind === "wall" && tags["wall"] === "castle_wall" ? "city_wall" : kind;
+  const fallback = (size === undefined
     ? undefined
-    : BARRIER_SIZES.get(kind)) ?? {
+    : BARRIER_SIZES.get(size)) ?? {
     heightM: DEFAULT_BARRIER_HEIGHT_M,
     thicknessM: DEFAULT_BARRIER_THICKNESS_M,
   };
@@ -269,11 +272,9 @@ export function barrierCentrelines(
   // rings are read. An area-mapped barrier is therefore treated as a wall along
   // its OUTLINE, not as a filled region.
   //
-  // What that costs, stated rather than implied: an area-mapped
-  // `barrier=city_wall` is normally outer = outer face, inner = inner face,
-  // with the wall material between them. This puts a default-thickness band on
-  // the outer face and ignores the inner one. Disjoint outers are all used —
-  // those are PARTS of one barrier, not holes.
+  // The drawing fills a long, thin one (`wallArea` in `sloped-walls.ts`); the
+  // index keeps the line round it, which blocks the same steps. Disjoint
+  // outers are all used — those are PARTS of one barrier, not holes.
   //
   // `multilinestring` is deliberately absent. `toGeometry` never produces one —
   // only `clip.ts` does, and clipping is not in this path — so a branch for it

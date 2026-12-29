@@ -12,7 +12,9 @@ the tour desktop editor and scan data design.
 
 ## Public API
 
-- `rebuildFinishedTour(input: FinishInput): Promise<FinishedTour | null>`
+- `rebuildFinishedTour(input: FinishInput): Promise<FinishedTour | null>` -
+  its file names the saves of the manifest it starts from and one new id
+  (`TourManifest.saves`, `newSaveId`), which `written` holds too
   - `input.tour` - the open tour (`FinishTour`: a `TourSession`'s
     `entries`, `manifestWrap`, `integrity`, `budget`, `readWholeArchive`).
   - `input.manifest` - the manifest the tour carries now (after any

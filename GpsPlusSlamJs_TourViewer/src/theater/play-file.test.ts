@@ -358,6 +358,38 @@ describe("the file of a play", () => {
     expect(playIn(JSON.parse(text), loud).scene).toEqual(scene);
   });
 
+  // Why this test matters: a page of before would play such a take with the
+  // figure carried, and store it without the word that it was led. Then nobody
+  // would notice any more that its way is missing.
+  it("says the highest one for a take that was led, wherever that is", () => {
+    const back = { ...ADA, hasBack: true } as const;
+    const take = {
+      ...{ takeId: "a", actorId: "king", againId: null, startS: 1 },
+      ...{ lengthS: 2, isLed: true as const },
+    };
+    const versionIn = (text: string): unknown =>
+      (JSON.parse(text) as { version: unknown }).version;
+    for (const status of ["kept", "deleted"] as const) {
+      const takes = [{ ...take, status }];
+      const scene = { ...NEW_SCENE, figures: [back], takes };
+      expect(versionIn(playText(scene, NOTHING))).toBe(6);
+      expect(again(scene)).toEqual(scene);
+    }
+    const text = playText(NEW_SCENE, { ...NOTHING, waiting: [take] });
+    expect(versionIn(text)).toBe(6);
+    expect(playIn(JSON.parse(text), loud).waiting).toEqual([take]);
+    const { isLed: _, ...carried } = take;
+    const takes = [{ ...carried, status: "kept" as const }];
+    expect(versionIn(playText({ ...NEW_SCENE, takes }, NOTHING))).toBe(2);
+    // One that says it in another way is a take all the same.
+    const left: string[] = [];
+    const odd = JSON.parse(text) as { takes: object[] };
+    odd.takes = odd.takes.map((one) => ({ ...one, isLed: 1 }));
+    const read = playIn(odd, (where) => void left.push(where));
+    expect(read.waiting).toEqual([carried]);
+    expect(left).toEqual(["isLed of take a"]);
+  });
+
   // Why this test matters: a play without own figures is the same in all
   // versions. Refused, it would take its recordings along.
   it("is read with any version while it has no own figures", () => {

@@ -908,6 +908,9 @@ importers:
 
   GpsPlusSlamJs_TourViewer:
     dependencies:
+      '@adobe/spz':
+        specifier: 0.3.2
+        version: 0.3.2
       '@reduxjs/toolkit':
         specifier: ^2.12.0
         version: 2.12.0
@@ -1136,6 +1139,9 @@ packages:
         optional: true
       three:
         optional: true
+
+  '@adobe/spz@0.3.2':
+    resolution: {integrity: sha512-TL6m1qiGiV4hPVG/eEVsdVVsejL+DkERMq2fT5vHgKEGThp651TE8hIxGb8wkN8BMhlQN8q//z5Ky2nZ/OmCeA==}
 
   '@asamuzakjp/css-color@5.1.11':
     resolution: {integrity: sha512-KVw6qIiCTUQhByfTd78h2yD1/00waTmm9uy/R7Ck/ctUyAPj+AEDLkQIdJW0T8+qGgj3j5bpNKK7Q3G+LedJWg==}
@@ -5270,6 +5276,8 @@ snapshots:
       pmtiles: 4.5.0
     optionalDependencies:
       three: 0.185.1
+
+  '@adobe/spz@0.3.2': {}
 
   '@asamuzakjp/css-color@5.1.11':
     dependencies:

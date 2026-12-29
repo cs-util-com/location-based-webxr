@@ -114,6 +114,9 @@ interface PageState {
   readonly speeches: SpeechBlocks;
   /** Takes for a part of which the microphone gave silence. */
   readonly silent: readonly string[];
+  /** Takes of which some of the way is missing on which their figure was led:
+   *  from there on it is carried. */
+  readonly shortWays: readonly string[];
   /** The first take of a small figure under which no surface was seen. It
    *  stands on the floor. */
   readonly onFloor: string | null;
@@ -139,6 +142,8 @@ interface PageState {
   readonly isOwnVoice: boolean;
   /** The actors whose changed voices are being made. */
   readonly making: readonly string[];
+  /** A small figure is led like a puppet while its take is made. */
+  readonly isLeading: boolean;
   /** The way in which all changed voices are made. */
   readonly voiceWay: VoiceWay;
   /** The actors whose voices are silent, but for an open sheet. */
@@ -206,6 +211,7 @@ const initialState: PageState = {
   lengths: {},
   speeches: {},
   silent: [],
+  shortWays: [],
   onFloor: null,
   hasSurface: false,
   hasGhosts: false,
@@ -218,6 +224,7 @@ const initialState: PageState = {
   hasSheet: false,
   isOwnVoice: false,
   making: [],
+  isLeading: true,
   voiceWay: "B",
   mutedIds: [],
   inSheetIds: [],
@@ -259,6 +266,7 @@ const pageSlice = createSlice({
       busy: s.busy,
       trouble: s.trouble,
       mayBeCleared: s.mayBeCleared,
+      isLeading: s.isLeading,
       voiceWay: s.voiceWay,
       scene,
       sceneId,
@@ -309,6 +317,8 @@ const pageSlice = createSlice({
       ...s,
       copy: payload,
     }),
+    /** Small figures are carried stiffly, as before they could be led. */
+    leadLeftOut: (s) => ({ ...s, isLeading: false }),
     arProbed: (s, { payload }: PayloadAction<boolean>) => ({
       ...s,
       hasAr: payload,
@@ -405,12 +415,13 @@ const pageSlice = createSlice({
     takeRead: (
       s,
       {
-        payload: { takeId, status, recordedS, speeches },
+        payload: { takeId, status, recordedS, speeches, isWayShort },
       }: PayloadAction<{
         takeId: string;
         status: TakeStatus;
         recordedS?: number;
         speeches?: SpeechBlocks[string];
+        isWayShort?: boolean;
       }>,
     ) => ({
       ...s,
@@ -420,6 +431,12 @@ const pageSlice = createSlice({
       }),
       ...(recordedS !== undefined && {
         lengths: { ...s.lengths, [takeId]: recordedS },
+      }),
+      ...(isWayShort !== undefined && {
+        shortWays: [
+          ...s.shortWays.filter((one) => one !== takeId),
+          ...(isWayShort ? [takeId] : []),
+        ],
       }),
     }),
     /** How long the recordings of these takes are, whether they can be played

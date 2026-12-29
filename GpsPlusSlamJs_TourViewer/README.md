@@ -268,11 +268,15 @@ phone's tracking jumped on the way.
   walked**, so a package is as personal as the walk itself; it holds no
   place on the earth, only metres in the recording's own frame.
 - `stretches/01.ply`, `02.ply`, ...: one splat per stretch, in the common
-  binary PLY layout. Positions are metres in the recording's own frame, y
+  binary PLY layout. The live page saves an SPZ (`01.spz`) in its place, about an
+  eighth of the size and the same to the eye. Positions are metres in the recording's own frame, y
   up.
+- `poses.json`, from the live page: the camera of every photo that was used, for other
+  programs (`src/splat-live/poses-file.ts.md`).
 - A practice run saves the same zip without splats; it says so
   (`placeholder: true`) and a viewer refuses it.
-- The format is `version: 1`. A file of version 0 opens too; it has no line.
+- The format is `version: 1`, and `version: 2` with an SPZ in it, which pages from before
+  it refuse as too new. A file of version 0 opens too; it has no line.
 
 `src/splat-view/read-splat-package.ts` is the one module that reads it;
 `src/splat-view/splat-package-format.ts` holds the names and types it shares
@@ -360,22 +364,35 @@ looking at and saving a splat all work on a phone and on a computer.
 
 One 3D view from the first moment, linked from nothing: it opens on the
 recording's first photo, then shows the start splats, then the splat as it gets
-sharper, and one can look round in it all the time. At the end of a round there
-are "Continue" (5,000 more steps with the same trainer) and "Save" (the same
-package as the trainer page's). A round that scores worse on the held-out photos
-is not kept. Only the first piece of a long walk is trained.
+sharper, and one can look round in it all the time. It is one run of 8,000 steps
+that ends by itself. "Pause" holds it as long as one likes, then "Continue" goes on
+and "Good enough" ends it for good after 300 more steps. At the end there is "Save"
+(the trainer page's package, with a smaller splat file). A run that had to stop early still saves
+the newest splat it showed; that file says that it has no score. Only the first
+piece of a long walk is trained.
 
+- **One round control** shows a ring of progress and the minutes left, measured from
+  the last minute of work. The words above it fade while it trains and come back at a
+  tap on the picture: the page has to stay open and in front.
+
+- **"Export splat"** beside Save, once the run is over, also early: the splat as one file
+  for an editor such as SuperSplat, an SPZ (small) or a PLY (full), named after the
+  recording. It is turned 180 degrees about z against the splat in the zip, because
+  editors turn it back. It is not a save: that zip alone holds the walk, the poses and the
+  log.
+- Where no SPZ can be made, the zip holds the PLY, and the log says why.
 - It trains with a changed copy of Splat.js in `src/splat-live/splat-js/`
   (`trainer.js.md` lists the changes); the trainer page keeps the original.
 - **Switches, everything on without them:** `discs=0` (the library's round start
   splats), `small=0` (full-size photos from the start), `steps=0` (usual step
   sizes), `round=0` (splats may get so flat that they draw lines from the side),
-  `far=0` (leave out what is beyond the depth readings' reach), `colour=full` (all colour terms in the first round), `early=0` (build
+  `far=0` (leave out what is beyond the depth readings' reach), `early=0` (build
   the graphics programs only once a recording is chosen). `positions=recorded`
   trains on the positions as recorded, whatever is stored. With `trainer=phone` the trainer page's
-  limits work too. The log names them.
+  limits work too, `steps=` for a shorter or longer run among them. The log names them.
   With `beside=ar`, a tap after the first step measures picture rate, tracking
-  and training speed during five 90-second parts of an AR session and puts the results in the log.
+  and training speed during five 90-second parts of an AR session and puts the results in the log. Its run
+  goes on until "Good enough".
 - **The photos' positions are corrected first,** and training starts once that is
   done. The page takes them from the first of these that has them for exactly these
   photos, and the log names it:
@@ -389,7 +406,7 @@ is not kept. Only the first piece of a long walk is trained.
   A saved splat trained on corrected positions carries them in the same file, with
   the lens.
 
-- Training pauses while the view is moved: one graphics card does both.
+- Training rests while the view is moved: one graphics card does both.
 - The recording and the splat are not kept on the device: a reload loses what was
   not saved. The last logs stay, for "Copy log", and so do the calculated
   positions of the photos.
@@ -522,6 +539,14 @@ Every module has a sidecar `.md` next to it. In `src/`:
   Below it the strip shows who speaks when (`theater/sound-shape.ts`), to jump
   there and to mute others (`theater/mutes.ts`). A scene with takes is put down
   by its ghosts (`theater/stage-aim.ts`).
+  A take can keep the way of a small figure that was led like a puppet
+  (`theater/puppet-walk.ts`, in the mesh of `theater/room-mesh.ts`) beside that
+  of the phone: `theater/led-track.ts` has its files, `theater/led-figure.ts`
+  plays it. Whoever records a figure below 1 m on the theater page leads it with
+  the phone while they speak (`theater/figure-lead.ts`), and sees it walk, duck
+  and jump onto the furniture. The phone's depth gives the mesh of the room
+  (`theater/room-depth.ts`); without it the figure stands on what the hit test
+  sees below the hand, or on the floor (`theater/room-around.ts`).
   A play can have figures of its own (`theater/own-figure.ts`): each has a
   height, a crown and a neck in the `play.json`, and its picture in the folder
   of the scene, which never changes. `theater/add-actor.ts` adds one from a

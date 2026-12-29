@@ -195,20 +195,24 @@ describe("the draft of a smaller file", () => {
     third.close();
   });
 
-  // Why: the save that wrote the new file is the end of the original; it
-  // must go from the draft then, and "use the original" with it.
-  it("drops both once a save that wrote the new file landed", async () => {
+  // Why: the save that wrote the new file is the end of the original, and
+  // "use the original" goes with it. The bytes go once that file is opened.
+  it("drops both once the save that wrote the new file is opened", async () => {
     const stores = memoryDraftStores();
     const draft = await swapped(stores);
-    const written = { ...tourOf([PIN, ESSAY]), assets: [OPUS] };
+    const written = {
+      ...tourOf([PIN, ESSAY]),
+      assets: [OPUS],
+      saves: ["s1"],
+    };
     draft.writes().built(written);
     draft.writes().landed(written, K1, new Map([[ID, OGGS]]));
     await draft.idle();
-    const keys = [...(stores.spaces.get(SPACE)?.keys() ?? [])];
-    expect(keys.filter((k) => k.startsWith("asset"))).toEqual([]);
     expect(draft.holdsOriginal(ID)).toBe(false);
     draft.close();
     expect(await offeredAfterReload(stores, written)).toEqual([]);
+    const keys = [...(stores.spaces.get(SPACE)?.keys() ?? [])];
+    expect(keys.filter((k) => k.startsWith("asset"))).toEqual([]);
   });
 
   // Why: a save already running when the swap landed wrote the ORIGINAL.
@@ -322,7 +326,7 @@ describe("the draft of a smaller file", () => {
     const later = draftOf(fresh);
     await later.open(K1, tour);
     expect(await later.swapAsset(SMALL, BYTES)).toBe(true);
-    const written = { ...tourOf([PIN]), assets: [SMALL] };
+    const written = { ...tourOf([PIN]), assets: [SMALL], saves: ["s1"] };
     later.writes().built(written);
     later.writes().landed(written, K1, new Map([[ID, BYTES]]));
     await later.idle();
@@ -484,12 +488,11 @@ describe("the draft of a smaller file", () => {
   // deletion lands. What was deleted must be gone where it was carried to,
   // and where it had been, or the next open offers it again.
   it.each([
-    ["in place", K1, "landed"],
-    ["into another file", K2, "landed"],
-    ["as a download", K2, "moved"],
+    ["over the opened file", K1],
+    ["whose file has another key", K2],
   ] as const)(
     "a write %s while a deletion runs that lands: nothing is offered again",
-    async (_where, key, how) => {
+    async (_where, key) => {
       const { stores, tour, inFile } = await undecidedWork();
       const slow = heldRejection(stores);
       const looking = draftOf(slow);
@@ -497,8 +500,7 @@ describe("the draft of a smaller file", () => {
       const deleting = looking.discard();
       await slow.held;
       looking.writes().built(tour);
-      if (how === "landed") looking.writes().landed(tour, key, new Map());
-      else looking.writes().moved(key);
+      looking.writes().landed(tour, key, new Map());
       slow.finish(true);
       expect(await deleting).toBe(true);
       await looking.idle();
@@ -568,10 +570,10 @@ describe("the draft of a smaller file", () => {
     expect(await offeredAfterReload(stores, tour)).toEqual([]);
   });
 
-  it("carries the smaller file and the original when a download moves the key", async () => {
+  it("carries a smaller file made while a save ran, and the original, to the saved file's key", async () => {
     const stores = memoryDraftStores();
     const draft = await swapped(stores);
-    draft.writes().moved(K2);
+    draft.writes().landed(opened(), K2);
     await draft.idle();
     draft.close();
     expect(await offeredAfterReload(stores, opened(), K2)).toEqual([
@@ -579,9 +581,8 @@ describe("the draft of a smaller file", () => {
     ]);
   });
 
-  // Why: a save by download writes the smaller file into a NEW file and
-  // lands nothing in place, so the draft keeps the entry. Opening the
-  // downloaded file must not offer it again on every reload: the file
+  // Why: a tab closed as a save arrived leaves the entry in the draft. Opening
+  // the saved file must not offer it again on every reload: the file
   // lists it at its path with bytes of its size, so it is the file's own.
   // The path alone is no proof - a file at the same path with bytes of
   // another size (the original, or another swap) keeps the entry - and
@@ -620,9 +621,9 @@ describe("the draft of a smaller file", () => {
         entryAt(OPUS.path, "OggS"),
       ),
     ).toEqual([]);
-    // Let go for good: the next open finds nothing, sizes or not.
-    expect(await offeredAfterReload(stores, downloaded, K1)).toEqual([]);
-    expect([...(stores.spaces.get(SPACE)?.keys() ?? [])]).not.toContain(
+    // Not offered, and still there: the text beside it waits, and another
+    // file of the tour may need the sound.
+    expect([...(stores.spaces.get(SPACE)?.keys() ?? [])]).toContain(
       `asset:${ID}`,
     );
   });

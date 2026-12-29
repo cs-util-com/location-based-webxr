@@ -679,7 +679,8 @@ written, hand })` (the hosted texts enter the book);
   `codeSavedText(state, id)`, `codeLiveText(state, id)` (`liveText`
   against the hosted texts as they stand), `levelsToWrite(state)` and
   `levelsNotHosted(state)` (the two baselines kept apart: `finished ??
-hosted` for a Finish, `hosted` for the draft), `hostedLevelTexts(state)`
+hosted` for a Finish, `hosted` for the draft), `levelsInFile(state)` (that
+  first baseline, by id), `hostedLevelTexts(state)`
   (a map, the same one until the levels change; null before they arrived
   or after a failed read), `hostedLevels(state)` (the parsed levels by id
   in the zip's order, the same map until they change; null before they

@@ -20,7 +20,7 @@ Act out a scene with a phone: one person plays a character with their voice and 
   - Undo and redo are for all of that. Somebody with takes is removed only after a question that counts them.
   - The back gesture closes what lies on top.
 - In AR: put the stage on the floor, tap a name on the strip, record, watch, keep. Then the next character, while the ones before play along.
-- Three characters: a king and a jester as tall as a person, played from inside, and a squirrel that is held in front of the phone and stands on whatever is below it, a table or the floor.
+- Three characters: a king and a jester as tall as a person, played from inside, and a squirrel that is led like a puppet, 0.6 m in front of the phone, while its lines are spoken: it walks along with the phone, ducks when that is pressed down and jumps when it swings up from there, also onto a chair. It is seen all the while. It stands on whatever is below it, a table or the floor.
 - With a text the take runs along with it. A page of the script stands above the stage, the own lines in the colour of the character, and one place for the thumb below: "Done" when an own line is over, "Cut in" while the voice before it still speaks.
   - The others speak and move when their line comes. A line that nobody recorded passes by estimate. An own line waits for the person.
   - "Say it again" goes back to the last own line, a tap on an earlier one to that. The failed try stays in the recording and is skipped when the take is played.
@@ -38,6 +38,7 @@ Act out a scene with a phone: one person plays a character with their voice and 
 
 - Recordings stay in this browser on this phone. No recording is sent; the saved file is the copy that travels. It holds the voice and movement of the takes that were kept or not decided about. Reports of errors are sent, without any of a take.
 - `?script=glass` lets the room be seen through the page of the script.
+- `?lead=0` asks for no depth and carries small figures stiffly in front of the phone.
 - `?voice=raw` turns off the browser's voice processing. The settings of the sound are those of `src/theater/hearing.ts`.
 - Needs Chrome on an Android phone with Google Play Services for AR. Without AR the page says so; saving still works.
 - The page opens with the scene used last. A scene without a name is called by day and time.

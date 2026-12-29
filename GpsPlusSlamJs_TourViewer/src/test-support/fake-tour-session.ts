@@ -84,7 +84,6 @@ export function quietArchiveOpenCalls(): ArchiveOpenCalls {
     presentNoTour: () => undefined,
     confirmLeaveTour: () => true,
     presentDraftForTour: () => undefined,
-    forgetRefusedDraft: () => Promise.resolve(false),
     resetScanGate: () => undefined,
     reconsiderScanGate: () => undefined,
     releaseTourMedia: () => undefined,

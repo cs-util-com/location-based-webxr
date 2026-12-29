@@ -373,6 +373,14 @@ function changeWords(scene: TheaterScene, draft: NewTake): string {
   return `It goes on from ${clock(startS)}${replaces}.`;
 }
 
+/** That a figure is not seen as it was led; empty when it is. */
+function wayWords(s: PageRootState, { takeId, actorId }: NewTake): string {
+  const name = called(nameOf(s.theater.document.scene, actorId));
+  return s.page.shortWays.includes(takeId)
+    ? `Some of how ${name} was led is missing: from there on it is carried along.`
+    : "";
+}
+
 function reviewView(s: PageRootState): View {
   const { scene, draft } = s.theater.document;
   const name = nameOf(scene, draft!.actorId);
@@ -394,6 +402,7 @@ function reviewView(s: PageRootState): View {
     s.page.onFloor === takeId
       ? `No surface was seen below ${called(name)}, so it stands on the floor.`
       : "",
+    wayWords(s, draft!),
     linesWords(scene, draft!),
     changeWords(scene, draft!),
     "Step back to see it.",
@@ -417,11 +426,14 @@ function recoveringView(s: PageRootState): View {
       acts: [main("discard", "Discard"), ...bringBack(s)],
     };
   }
+  const parts = [
+    reason === null
+      ? `${calledFirst(name)}'s take of ${length} waits for your decision.`
+      : `${reason} ${calledFirst(name)}'s take is safe up to there: ${length}.`,
+    wayWords(s, draft!),
+  ];
   return {
-    text:
-      reason === null
-        ? `${calledFirst(name)}'s take of ${length} waits for your decision.`
-        : `${reason} ${calledFirst(name)}'s take is safe up to there: ${length}.`,
+    text: parts.filter(Boolean).join(" "),
     acts: [
       main("watch", "Watch it"),
       act("discard", "Discard"),
@@ -463,6 +475,7 @@ function pickedView(s: PageRootState, picked: NewTake, headS: number): View {
   const rest = restWords(s, picked);
   const parts = [
     `${name}.`,
+    wayWords(s, picked),
     rest,
     isText ? "" : goesOn,
     `Tap ${called(nameOf(scene, picked.actorId))} to move it.`,
@@ -794,6 +807,9 @@ const ENDING_S = 5;
  *  without one is said. */
 const LOST_AFTER_S = 2;
 
+const LEAD_HINT =
+  "Lead it with your phone: press down to duck, swing up to jump.";
+
 interface TakingView {
   readonly count: { readonly big: string; readonly words: string } | null;
   readonly running: { readonly name: string; readonly time: string } | null;
@@ -805,24 +821,29 @@ function countView(
   { name, sizeM }: { readonly name: string; readonly sizeM: number },
   leftS: number,
   isOn: boolean,
+  isLed: boolean,
 ): TakingView["count"] {
   if (leftS < -LOST_AFTER_S) {
     const words = "Move the phone a little, so that it finds its place.";
     return { big: "", words };
   }
   const where = isCarried(sizeM) ? "in front of your phone" : "where you are";
-  // It is seen there while the count runs.
-  const stands = isOn ? "goes on from where it stands" : `will stand ${where}`;
+  // Whoever is not led is seen there while the count runs. The way of a led one
+  // is joined to its last take: begun elsewhere it plays beside where it was.
+  const goesOn = isLed
+    ? "goes on from where it stood, so begin there"
+    : "goes on from where it stands";
+  const stands = isOn ? goesOn : `will stand ${where}`;
   return {
     big: String(Math.max(0, Math.ceil(leftS))),
-    words: `You are ${called(name)}. ${calledFirst(name)} ${stands}.`,
+    words: `You are ${called(name)}. ${calledFirst(name)} ${stands}.${isLed ? ` ${LEAD_HINT}` : ""}`,
   };
 }
 
 /** Over the picture of the camera: `leftS` until the take begins, below 0
  *  while it waits for the phone, and `ranS` that it has run. */
 export function takingView(
-  { theater: { document, session } }: PageRootState,
+  { theater: { document, session }, page }: PageRootState,
   leftS: number | null,
   ranS: number,
 ): TakingView {
@@ -837,6 +858,7 @@ export function takingView(
         { name, sizeM },
         leftS ?? 0,
         session.continuesId !== null,
+        page.isLeading && isCarried(sizeM),
       ),
       running: null,
       thumb: "Tap to cancel",
