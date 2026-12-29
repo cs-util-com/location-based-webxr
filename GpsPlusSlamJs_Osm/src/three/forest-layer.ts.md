@@ -27,6 +27,7 @@ The page side of the forests. It decides which zoom-16 tiles to ask the worker f
 - **Off frees and a pause keeps.** The switch off drops the tiles; leaving AR shows the kept tiles again without asking for them.
 - **The forest never blanks on new terrain.** Each old tile stays drawn until its re-heighted replacement arrives. While any wanted tile is stale, the state is `loading`.
 - **New data can take invented trees away.** A park or cemetery without mapped trees can reach into a map cell still to come. Its drawn tiles are asked for again at each arrival until all its cells are there, and stay drawn meanwhile; no other drawn tile is.
+- **A reply can be older than the newest data.** Each request knows the change it was made for. An answer from before a later `dataChanged` that the data can change (`provisional`, `not-ready`, `outside-window`, a failure) is used, but the tile is asked for once more.
 - **Held tiles are dropped only 300 m past `farM`**, so camera jitter keeps them. A held tile the worker answers `outside-window` is removed too; every removal asks for a frame.
 - **`onSettled(on)`** is called on every update while the forests are as drawn as the switch asks for: `false` while off; `true` once every tile within `nearM` of the target is drawn fresh or answered (pending, not wanted, failed), while the far ring may still be coming, and `true` at once while paused (AR asks nothing until it ends).
 - **Pane attributes:** `data-forests` (the state), `data-forest-tiles` (tiles held), `data-forest-pending` (wanted tiles waiting for data) and `data-forest-requests` (tiles asked for since boot). They are set after every change.
@@ -64,6 +65,7 @@ layer.setTarget(cameraTarget);
   - the re-heighting on a terrain change, each old tile kept until it is replaced;
   - a new frame handed to the renderer.
 - A cemetery whose mapped trees come with the next cell: its drawn tile loses the invented ones, no other tile is asked, and none once all its cells are there.
+- Replies made before the newest data and delivered after it: the invented trees go all the same, and a tile that was refused or failed is asked for again.
 - `ready` is always reachable:
   - a tile over a never-loading cell counted as pending, and drawn later;
   - the tiles held and the pending count carried with each state;

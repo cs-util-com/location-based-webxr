@@ -144,6 +144,7 @@ function setup(world: Partial<World> = {}, nearM = 300) {
     onSettled,
     onState,
     clearCache: () => (provider = providerFor(w)),
+    ring: forestTilesAround(BASE, FAR_M),
   };
 }
 
@@ -336,6 +337,86 @@ describe("forest layer: an area that turns out to have trees", () => {
     t.layer.dataChanged();
     await settle(t.layer);
     expect(t.asked).toEqual([]);
+  });
+
+  /** From now on the client answers at once but delivers on `deliver`. */
+  function delay(t: ReturnType<typeof setup>) {
+    const ask = t.client.forestTile.getMockImplementation()!;
+    let deliver = (): void => undefined;
+    const gate = new Promise<void>((done) => (deliver = done));
+    const made: Promise<unknown>[] = [];
+    t.client.forestTile.mockImplementation((...args) => {
+      const reply = ask(...args);
+      made.push(reply.catch(() => undefined));
+      return gate.then(() => reply);
+    });
+    return {
+      /** Every answer asked for so far is made, none of them delivered. */
+      made: () => Promise.all(made),
+      deliver() {
+        t.client.forestTile.mockImplementation(ask);
+        deliver();
+      },
+    };
+  }
+
+  // WHY: a reply can be on its way while the map changes once more. It was
+  // taken for the newest answer, and the invented trees stayed for good.
+  it("asks again when a reply was made before the newest data", async () => {
+    const t = setup({ features: [yard], missing: new Set([next]) });
+    t.layer.setTarget(BASE);
+    await settle(t.layer);
+    const late = delay(t);
+    t.layer.dataChanged();
+    await late.made();
+    t.world.features = [
+      yard,
+      ...Array.from({ length: 200 }, (_, i): OsmFeature => ({
+        type: "node",
+        id: 100 + i,
+        tags: { natural: "tree" },
+        position: at(2000 + i, 0),
+      })),
+    ];
+    t.world.featuresVersion = 2;
+    t.world.missing.clear();
+    t.layer.dataChanged();
+    late.deliver();
+    await settle(t.layer);
+    expect(count(t)).toBe(0);
+  });
+
+  // WHY: the same with a tile that could not be drawn yet: the map cell it
+  // waits for is there, and nothing would ask for it again.
+  it("asks again for a tile refused before the newest data", async () => {
+    for (const refused of [{ missing: new Set(own) }, { window: undefined }]) {
+      const t = setup(refused);
+      const late = delay(t);
+      t.layer.setTarget(BASE);
+      await late.made();
+      t.world.missing = new Set();
+      t.world.window = WIDE;
+      t.layer.dataChanged();
+      late.deliver();
+      await settle(t.layer);
+      expect(t.drawer.held.has(KEY)).toBe(true);
+    }
+  });
+
+  // WHY: new data is a reason to try a failed tile again, also when the news of
+  // the failure comes after it. Once more, not for ever.
+  it("tries a tile again that failed before the newest data", async () => {
+    const t = setup();
+    t.client.forestTile.mockImplementation(() =>
+      Promise.reject(new Error("out of memory")),
+    );
+    const late = delay(t);
+    t.layer.setTarget(BASE);
+    await late.made();
+    t.layer.dataChanged();
+    late.deliver();
+    await settle(t.layer);
+    expect(t.client.forestTile).toHaveBeenCalledTimes(2 * t.ring.length);
   });
 });
 

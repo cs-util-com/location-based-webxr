@@ -158,6 +158,8 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
   /** The tiles within `nearM` of the target the ring was asked for. */
   let near: string[] = [];
   let state: ForestLayerState | undefined;
+  /** How often the data changed: a reply can be older than the last change. */
+  let dataChanges = 0;
   let requests = 0;
   let cacheBytes = 0;
   const generationMs: number[] = [];
@@ -233,12 +235,20 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
     const controller = new AbortController();
     inFlight.set(key, controller);
     requests += 1;
+    const askedFor = dataChanges;
+    /** An answer from before the newest data is used, but not relied on. */
+    const askAgainIfOutdated = (): void => {
+      if (askedFor === dataChanges) return;
+      doubt(key);
+      ask();
+    };
     const priority = Math.round(distanceM(target!, forestTileCentre(key)));
     client.forestTile(key, priority, controller.signal).then(
       (reply) => {
         if (controller.signal.aborted) return;
         inFlight.delete(key);
         receive(key, reply);
+        askAgainIfOutdated();
         publish();
       },
       (error: unknown) => {
@@ -246,9 +256,19 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
         inFlight.delete(key);
         failed.add(key);
         options.onFailure?.(error);
+        askAgainIfOutdated();
         publish();
       },
     );
+  }
+
+  /** Takes back a tile's answer where new data can change it. */
+  function doubt(key: string): void {
+    notReady.delete(key);
+    unwanted.delete(key);
+    failed.delete(key);
+    const tile = held.get(key);
+    if (tile?.provisional === true) tile.fresh = false;
   }
 
   function receive(key: string, reply: ForestTileReply): void {
@@ -368,6 +388,7 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
       publish();
     },
     dataChanged() {
+      dataChanges += 1;
       notReady.clear();
       unwanted.clear();
       failed.clear();
