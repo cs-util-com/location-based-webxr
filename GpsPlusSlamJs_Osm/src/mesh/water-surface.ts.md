@@ -14,7 +14,7 @@ page that shows it from close by.
     (`level-water.ts`); undefined means flat ground at 0.
   - `box` in ENU metres: water is drawn in every square of the grid that
     touches it. `RangeError` for an empty or infinite one.
-  - `pillars` are those that stand in the water (`CityMeshes.waterPillars`).
+  - `pillars` are those that stand in the water (`City.waterPillars`).
   - Per vertex: `positions` (east, up, minus north), `waves` (a value of
     `WATER_WAVES`), `shoreM` (metres to the bank, at most `SHORE_REACH_M`), `surf`
     (how much foam lies there, 0 to 1), `flow` (the current in metres a second, east
@@ -81,6 +81,6 @@ const { positions, waves, shoreM, indices } = buildWaterSurface(features, {
 - `water-surface.test.ts` - the exact area, an island, overlaps, a pier, covered
   water, the coast, the ground's triangles, merging without open seams, the
   banks' distances (rivers of 3, 7 and 60 m, two pieces, the end of the box, a
-  basin), the current, a wake, the longest edge, the blocks, no heights, a basin on
+  basin, lakes and a coast square to the axes), the current, a wake, the longest edge, the blocks, no heights, a basin on
   a slope.
 - `water-surface.property.test.ts` - the area of any star-shaped pond.

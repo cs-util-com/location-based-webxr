@@ -382,6 +382,86 @@ describe("buildWaterSurface", () => {
     }
   });
 
+  // Why this test matters: a basin or a dock drawn square to the map has two
+  // banks along lines of equal y, and water is worked out between such lines.
+  // 0 is exactly a line of the ground's grid as well.
+  it.each([
+    [-31, 47],
+    [0, 47],
+    [-47, 0],
+  ])("knows all four banks of a lake from %f to %f", (from, to) => {
+    const mesh = build([square(from, to)]);
+    const atBank = { west: 0, east: 0, south: 0, north: 0 };
+    mesh.shoreM.forEach((said, i) => {
+      const [x, y] = [mesh.positions[i * 3]!, -mesh.positions[i * 3 + 2]!];
+      const to4 = {
+        west: x - from,
+        east: to - x,
+        south: y - from,
+        north: to - y,
+      };
+      const real = Math.min(...Object.values(to4), SHORE_REACH_M);
+      expect(said).toBeCloseTo(real, 2);
+      for (const side of ["west", "east", "south", "north"] as const) {
+        if (to4[side] < 0.01) atBank[side] += 1;
+      }
+    });
+    for (const count of Object.values(atBank)) expect(count).toBeGreaterThan(4);
+  });
+
+  // Why this test matters: where two lakes share such a line, or a pier lies on
+  // it, the shared part is no bank and the rest still is.
+  it("asks a bank from west to east piece by piece", () => {
+    const box = (west: number, south: number, east: number, north: number) =>
+      way(
+        [
+          [west, south],
+          [east, south],
+          [east, north],
+          [west, north],
+        ],
+        { natural: "water" },
+      );
+    // The northern one lies on the western half of the southern one's side.
+    const mesh = build([box(-60, -50, 60, 5), box(-60, 5, 0, 50)]);
+    const shoreAt = (x: number, y: number): number => {
+      let [nearest, said] = [Infinity, NaN];
+      mesh.shoreM.forEach((shore, i) => {
+        const away = Math.hypot(
+          mesh.positions[i * 3]! - x,
+          -mesh.positions[i * 3 + 2]! - y,
+        );
+        if (away < nearest) [nearest, said] = [away, shore];
+      });
+      return said;
+    };
+    expect(shoreAt(-30, 5)).toBe(SHORE_REACH_M);
+    expect(shoreAt(36, 5)).toBeCloseTo(0, 2);
+  });
+
+  // Why this test matters: a coast says by its direction where the sea is; a
+  // coast that runs due west has it in the north.
+  it.each([
+    [-300, 300, -1],
+    [300, -300, 1],
+  ])("knows the bank of a coast from x = %i to %i", (from, to, seaSide) => {
+    const coast = way(
+      [
+        [from, 7],
+        [to, 7],
+      ],
+      { natural: "coastline" },
+      false,
+    );
+    const mesh = build([coast]);
+    expect(mesh.shoreM.length).toBeGreaterThan(0);
+    mesh.shoreM.forEach((said, i) => {
+      const out = (-mesh.positions[i * 3 + 2]! - 7) * seaSide;
+      expect(out).toBeGreaterThan(-0.01);
+      expect(said).toBeCloseTo(Math.min(out, SHORE_REACH_M), 2);
+    });
+  });
+
   // Why this test matters: a river is mapped in pieces, and not always with
   // the same nodes. A bank between them is a line of foam across the river.
   it("sees no bank between two pieces of the same river", () => {

@@ -86,7 +86,7 @@ export interface WaterSurfaceOptions {
   readonly grid: HeightfieldData | undefined;
   /** Water is drawn in the grid's squares that touch this box. */
   readonly box: EnuBox;
-  /** The pillars that stand in it (`CityMeshes.waterPillars`), for their wakes. */
+  /** The pillars that stand in it (`City.waterPillars`), for their wakes. */
   readonly pillars?: readonly WaterPillar[];
 }
 
@@ -672,9 +672,88 @@ function noteBank(
   [low, high]: readonly [number, number],
   [west, east]: readonly [number, number],
 ): void {
-  if (west > 0 && east > 0) return;
+  if (west > 0 === east > 0) return;
   const at = (y: number): EnuPoint => ({ x: xOn(line, y), y });
   banks.add(at(low), at(high), east === 0);
+}
+
+/** Steps over an edge of `body`; `isSea` is whether that leads into the sea. */
+function stepInto(now: Set<Body>, body: Body, isSea: boolean): void {
+  if (body.isSea ? isSea : !now.has(body)) now.add(body);
+  else now.delete(body);
+}
+
+/**
+ * Notes the bank along edges that lie on a square's west side: a walk to the
+ * east begins past them. `now` is what holds the water right of them.
+ */
+function noteWestBank(
+  banks: WaterBanks,
+  pieces: readonly Piece[],
+  west: number,
+  [low, high]: readonly [number, number],
+  now: ReadonlySet<Body>,
+): void {
+  const middle = (low + high) / 2;
+  const on = pieces.filter(
+    ({ edge: [a, b] }) =>
+      a.x === west && b.x === west && a.y < middle !== b.y < middle,
+  );
+  if (on.length === 0) return;
+  const beyond = new Set(now);
+  for (const { edge, body } of on) {
+    stepInto(beyond, body, edge[1].y < edge[0].y);
+  }
+  noteBank(banks, on[0]!.edge, [low, high], [rankIn(beyond), rankIn(now)]);
+}
+
+/**
+ * Notes the banks along edges of equal y. The bands lie between such lines and
+ * never step over one. The line on a square's south side is its own, the one on
+ * its north side the next square's.
+ */
+function noteLevelBanks(
+  banks: WaterBanks,
+  { from, pieces }: CutSquare,
+  [west, east]: readonly [number, number],
+  [south, north]: readonly [number, number],
+): void {
+  const level = pieces.filter(
+    ({ edge: [a, b] }) => a.y === b.y && a.y >= south && a.y < north,
+  );
+  for (const y of new Set(level.map(({ edge }) => edge[0].y))) {
+    const here = level.filter(({ edge }) => edge[0].y === y);
+    const above = y + 1e-6;
+    const ends = [
+      ...here.flatMap(({ edge: [a, b] }) => [a.x, b.x]),
+      ...stepsEast(pieces, west, east, above).map(({ x }) => x),
+    ];
+    const xs = [west, ...ends.filter((x) => x > west && x < east), east];
+    xs.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < xs.length; i += 1) {
+      const [left, right] = [xs[i]!, xs[i + 1]!];
+      const middle = (left + right) / 2;
+      const over = here.filter(
+        ({ edge: [a, b] }) => a.x < middle !== b.x < middle,
+      );
+      if (over.length === 0) continue;
+      const now = new Set(from);
+      for (const { body, isSea } of [
+        ...stepsUpWest(pieces, west, south, above),
+        ...stepsEast(pieces, west, middle, above),
+      ]) {
+        stepInto(now, body, isSea);
+      }
+      const isWetNorth = rankIn(now) > 0;
+      // And down over the line: the sea lies to the right of its coast.
+      for (const { edge, body } of over) {
+        stepInto(now, body, edge[1].x > edge[0].x);
+      }
+      if (rankIn(now) > 0 !== isWetNorth) {
+        banks.addLevel(left, right, y, !isWetNorth);
+      }
+    }
+  }
 }
 
 /**
@@ -686,8 +765,9 @@ function addCutSquare(
   { xs, ys, heightAt }: Lattice,
   col: number,
   row: number,
-  { from, pieces }: CutSquare,
+  square: CutSquare,
 ): void {
+  const { from, pieces } = square;
   const isWater = (body: Body) => body.rank > 0;
   if (![...from, ...pieces.map(({ body }) => body)].some(isWater)) return;
   const [west, east] = [xs[col]!, xs[col + 1]!];
@@ -722,6 +802,7 @@ function addCutSquare(
     if (c !== d) surface.triangle(a, c, d);
   };
 
+  noteLevelBanks(surface.banks, square, [west, east], [south, north]);
   const levels = levelsIn(
     [...pieces.map(({ edge }) => edge), diagonal, westSide, eastSide],
     [south, north],
@@ -734,14 +815,10 @@ function addCutSquare(
     const middle = (low + high) / 2;
     const spans: Span[] = [];
     const now = new Set(from);
-    /** Steps over an edge; `isSea` is the sea's side of it. */
-    const step = (body: Body, isSea: boolean): void => {
-      if (body.isSea ? isSea : !now.has(body)) now.add(body);
-      else now.delete(body);
-    };
     // UP THE WEST SIDE first, from the post to this band.
     const climbed = stepsUpWest(pieces, west, south, middle);
-    for (const { body, isSea } of climbed) step(body, isSea);
+    for (const { body, isSea } of climbed) stepInto(now, body, isSea);
+    noteWestBank(surface.banks, pieces, west, [low, high], now);
 
     const steps = stepsEast(pieces, west, east, middle);
     let left = westSide;
@@ -756,7 +833,7 @@ function addCutSquare(
     const turnX = xOn(diagonal, middle);
     for (const { x, line, body, isSea } of steps) {
       if (!isEast && x > turnX) upTo(diagonal, rank, true);
-      step(body, isSea);
+      stepInto(now, body, isSea);
       const next = rankIn(now);
       if (next === rank) continue;
       noteBank(surface.banks, line, [low, high], [rank, next]);

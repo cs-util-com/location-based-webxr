@@ -10,6 +10,8 @@ the calm at a bank hang on.
 - `SHORE_REACH_M` - 24 (public of the package): the largest distance told.
 - `new WaterBanks()` (inside `mesh/`)
   - `add(a, b, isLandEast)` - a straight end of the water, in ENU metres.
+  - `addLevel(west, east, y, isLandNorth)` - the same along a line of equal `y`,
+    where no side is east.
   - `distanceM(x, y)` - metres to the nearest bank, at most `SHORE_REACH_M`.
 
 No error modes. An end of no length is left out.
@@ -22,8 +24,8 @@ No error modes. An end of no length is left out.
   other water is asked in pieces of 4 m, so a long edge keeps the part that is one.
 - A wall in the water thinner than 30 cm has no foam.
 - `add` after `distanceM` is allowed and sorts all again.
-- **An end that runs exactly along a line of equal y is not reported** by
-  `water-surface.ts`, which looks along such lines. Mapped banks do not.
+- `water-surface.ts` reports every end of the water, those that run exactly from west
+  to east as well: it asks them on their own, as its bands lie between such lines.
 
 ## Example
 
@@ -35,6 +37,7 @@ banks.distanceM(-7, 3); // 7
 
 ## Tests
 
-- `water-banks.test.ts` - the distance and its reach, a narrow gap at seven angles,
+- `water-banks.test.ts` - the distance and its reach, a narrow gap at seven angles
+  and from west to east,
   a gap along a part of an edge, a ditch.
 - `water-banks.property.test.ts` - the same as asking every bank.

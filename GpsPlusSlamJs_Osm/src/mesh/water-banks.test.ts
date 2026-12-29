@@ -32,6 +32,16 @@ describe("WaterBanks", () => {
     expect(banks.distanceM(0, 0)).toBe(SHORE_REACH_M);
   });
 
+  // Why this test matters: two pieces of a harbour can meet along a line of equal
+  // y with a gap too; and the land's side decides whether that is a seam.
+  it("sees no bank in a narrow gap from west to east", () => {
+    const banks = new WaterBanks();
+    banks.addLevel(-60, 20, 0, true);
+    banks.addLevel(-60, 0, 0.045, false);
+    expect(banks.distanceM(-40, -1)).toBe(SHORE_REACH_M);
+    expect(banks.distanceM(10, -1)).toBeCloseTo(1, 9);
+  });
+
   // Why this test matters: only the shared part of a long edge is no bank.
   it("keeps the bank where the other piece has ended", () => {
     const banks = new WaterBanks();

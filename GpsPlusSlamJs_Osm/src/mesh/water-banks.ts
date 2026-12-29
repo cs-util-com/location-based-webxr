@@ -111,20 +111,25 @@ export class WaterBanks {
   private readonly ends: Stretch[] = [];
   private banks: Index | undefined;
 
-  /** An end of water from `a` to `b`, with the land in the east or the west. */
+  /**
+   * An end of water from `a` to `b`, with the land in the east or the west. One
+   * along a line of equal `y` goes to {@link addLevel}.
+   */
   add(a: EnuPoint, b: EnuPoint, isLandEast: boolean): void {
     const [ux, uy] = [b.x - a.x, b.y - a.y];
     const length = Math.hypot(ux, uy);
     if (length < 1e-6) return;
     const side = uy > 0 === isLandEast ? 1 : -1;
-    this.ends.push({
-      ax: a.x,
-      ay: a.y,
-      ux,
-      uy,
-      outX: (side * uy) / length,
-      outY: (-side * ux) / length,
-    });
+    const [outX, outY] = [(side * uy) / length, (-side * ux) / length];
+    this.ends.push({ ax: a.x, ay: a.y, ux, uy, outX, outY });
+    this.banks = undefined;
+  }
+
+  /** An end of water along a line of equal `y`: neither side of it is east. */
+  addLevel(west: number, east: number, y: number, isLandNorth: boolean): void {
+    if (east - west < 1e-6) return;
+    const outY = isLandNorth ? 1 : -1;
+    this.ends.push({ ax: west, ay: y, ux: east - west, uy: 0, outX: 0, outY });
     this.banks = undefined;
   }
 
