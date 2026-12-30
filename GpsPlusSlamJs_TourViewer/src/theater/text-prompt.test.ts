@@ -11,8 +11,21 @@ it("asks for the form that the page reads, with the names of the cast", () => {
   const prompt = promptFor(["King", "Ada"]);
   expect(prompt).toContain("King, Ada");
   expect(prompt).toContain("Name: words");
-  expect(prompt.length).toBeLessThan(900);
-  expect(promptFor([])).toContain("Invent");
+  expect(promptFor([])).toContain("who takes part");
+});
+
+// Why this test matters: a prompt that ends in a gap to fill in is sent off
+// with the gap, and the app then invents a play nobody asked for.
+it("lets the app ask first and give the text only at the end", () => {
+  for (const prompt of [promptFor([]), promptFor(["King"])]) {
+    const at = (words: string) => prompt.indexOf(words);
+    expect(at("asking me what the play is about")).toBeGreaterThan(0);
+    expect(at("until we are both happy")).toBeGreaterThan(
+      at("asking me what the play is about"),
+    );
+    expect(at("one code block")).toBeGreaterThan(at("until we are both happy"));
+    expect(prompt).toMatch(/first question\.$/);
+  }
 });
 
 it("shows an example that is read whole", () => {
