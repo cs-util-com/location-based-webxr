@@ -21,6 +21,7 @@ import {
   readCharacterFile,
   type AcceptedCharacter,
 } from "./character-import.js";
+import { actionSizes, type CharacterActions } from "./character-library.js";
 import { stackRows } from "./character-rows.js";
 import { readChunks } from "./png-text.js";
 import { blankImage, type RgbaImage } from "./rgba-image.js";
@@ -222,7 +223,7 @@ describe("readCharacterFile", () => {
 
   // Why: the cap must leave room for any real exchange file.
   it("the cap is above the largest exchange file", () => {
-    const rawRgba = 2048 * 2048 * 4 + 2048; // one filter byte per row
+    const rawRgba = 2048 * 3072 * 4 + 3072; // one filter byte per row
     expect(IMPORT_MAX_BYTES).toBeGreaterThan(rawRgba * 1.01 + 64 * 1024);
   });
 });
@@ -400,6 +401,77 @@ describe("a character file there and back", () => {
     await expect(readCharacterFile(fileOf(bytes))).rejects.toMatchObject({
       title: "This is not a character sheet",
     });
+  });
+
+  /** The eight drawings below, each of its own colour, without the fourth. */
+  const actions: CharacterActions = [80, 81, 82, 0, 84, 85, 86, 87].map((c) => {
+    if (c === 0) return null;
+    const img = blankImage(512, 512);
+    // Lying: as wide as the frame allows, and low.
+    for (let y = 420; y < 492; y++) {
+      for (let x = 20; x < 492; x++) {
+        img.data.set([c, 60, 20, x === 20 ? 90 : 255], (y * 512 + x) * 4);
+      }
+    }
+    return { size: c === 82 ? 0.7 : 1, picture: fileOf(pngOfPixels(img)) };
+  });
+  const sixteen = async (bottomRow?: (number | null)[]) => {
+    const lower = bottomRow && fileOf(pngOfPixels(rowOf(50)));
+    const all = await stackRows(fileOf(upperPng), lower, actions);
+    return exchangeBytes(await bytesOf(all), {
+      ...record,
+      ...(bottomRow && { bottomRow }),
+      ...actionSizes(actions),
+    });
+  };
+
+  // Why this test matters: the same for a sheet of 16. Whoever looks at the
+  // picture sees all that is in it, and each drawing comes back to the pixel.
+  it("shows the eight drawings below in its picture and gives them back", async () => {
+    const file = await sixteen([1, 1, 1, 1]);
+    const picture = pixelsOfPng(file);
+    expect([picture.width, picture.height]).toEqual([2048, 3072]);
+    const colourAt = (i: number) =>
+      picture.data[
+        ((2048 + 512 * (i >> 2) + 450) * 2048 + (i % 4) * 512 + 256) * 4
+      ];
+    const seen = [80, 81, 82, 0, 84, 85, 86, 87];
+    expect(seen.map((_, i) => colourAt(i))).toEqual(seen);
+
+    const taken = await readCharacterFile(fileOf(file));
+    expect([taken.name, taken.note]).toEqual(["Pip", ""]);
+    expect(taken.bottom?.sizes).toEqual([1, 1, 1, 1]);
+    expect(actionSizes(taken.actions!)).toEqual(actionSizes(actions));
+    for (const [i, one] of actions.entries()) {
+      const back = taken.actions![i];
+      expect(back === null).toBe(one === null);
+      if (!one || !back) continue;
+      const [a, b] = [
+        await pictureOf(one.picture),
+        await pictureOf(back.picture),
+      ];
+      expect(areSame(a.data, b.data)).toBe(true);
+    }
+  });
+
+  // Why this test matters: who leaves out the whole lower row still has the
+  // others, and nothing was lost on the way.
+  it("may have those without a lower row", async () => {
+    const taken = await readCharacterFile(fileOf(await sixteen()));
+    expect([taken.note, taken.bottom]).toEqual(["", undefined]);
+    expect(actionSizes(taken.actions!)).toEqual(actionSizes(actions));
+  });
+
+  // Why this test matters: as with two rows, a messenger that drops the record
+  // leaves four whole poses, and the person hears of the others.
+  it("takes the upper four of a picture of 16 without its record", async () => {
+    const all = await stackRows(fileOf(upperPng), undefined, actions);
+    const taken = await readCharacterFile(all);
+    expect([taken.bottom, taken.actions]).toEqual([undefined, undefined]);
+    expect(taken.note).toContain("upper four poses");
+    expect(areSame((await pictureOf(taken.framesBlob)).data, upper.data)).toBe(
+      true,
+    );
   });
 
   it("refuses a tall file that is cut off or does not decode", async () => {

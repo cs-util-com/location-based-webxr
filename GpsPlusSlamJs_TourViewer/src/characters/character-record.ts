@@ -10,11 +10,27 @@ export const CHARACTER_FORMAT = 1;
 const NAME_MAX = 40;
 export const DEFAULT_TOOL = "character maker";
 
+/** The drawings of a sheet in its order: the upper row, the lower one, and the
+ *  eight of a sheet of 4 x 4 below them. */
+export const POSE_NAMES = [
+  ...(["resting", "talking", "talking wide", "pointing"] as const),
+  ...(["back", "step", "raised", "hurt"] as const),
+  ...(["strike", "cast", "guard", "kneeling", "sitting"] as const),
+  "defeated on the back",
+  "defeated on the side",
+  "defeated face down",
+] as const;
+
 /** The drawings of the lower row, in the order of its picture: back, step,
  *  raised, hurt. For each how large its figure is there against the first
  *  pose (`BottomRow` of `sheet-align.ts`), or `null` for one that was left
  *  out. */
 export type BottomSizes = readonly (number | null)[];
+
+/** The same for the eight drawings below: strike to defeated. Each is a picture
+ *  of its own, and its size says how large it is there against half the scale
+ *  of the first pose (`alignFrames` of `sheet-align.ts`). */
+export type ActionSizes = readonly (number | null)[];
 
 export interface CharacterRecord {
   readonly format: number;
@@ -29,6 +45,8 @@ export interface CharacterRecord {
   readonly tool: string;
   /** There is a lower row, in a picture of its own. */
   readonly bottomRow?: BottomSizes;
+  /** There are drawings below the lower row, in pictures of their own. */
+  readonly actions?: ActionSizes;
 }
 
 export type ImportedRecord =
@@ -38,6 +56,7 @@ export type ImportedRecord =
       readonly steady: boolean;
       readonly describedAs: string;
       readonly bottomRow?: BottomSizes;
+      readonly actions?: ActionSizes;
     }
   | { readonly kind: "newer" }
   | { readonly kind: "unreadable" };
@@ -53,13 +72,24 @@ export const SMALLEST_SIZE = 0.1;
 export const isBottomSize = (v: unknown): v is number =>
   typeof v === "number" && v >= SMALLEST_SIZE && v <= 1;
 
-/** The lower row that `v` describes, or `undefined`: one that does not read,
- *  or in which nobody is, is none. The upper row is a character without it. */
-export function bottomSizesOf(v: unknown): BottomSizes | undefined {
-  if (!Array.isArray(v) || v.length !== 4) return undefined;
+/** The `count` sizes in `v`, or `undefined`: a list that does not read, or in
+ *  which nobody is, is none. The upper row is a character without it. */
+function sizesOf(v: unknown, count: number): (number | null)[] | undefined {
+  if (!Array.isArray(v) || v.length !== count) return undefined;
   const sizes = v.map((n) => (isBottomSize(n) ? n : null));
   const isWhole = sizes.every((n, i) => n === v[i]);
   return isWhole && sizes.some((n) => n !== null) ? sizes : undefined;
+}
+
+/** The lower row that `v` describes (`sizesOf`). */
+export const bottomSizesOf = (v: unknown): BottomSizes | undefined =>
+  sizesOf(v, 4);
+
+/** What a record says of the drawings below the upper row. */
+function lowerIn(v: Readonly<Record<string, unknown>>) {
+  const bottomRow = bottomSizesOf(v.bottomRow);
+  const actions: ActionSizes | undefined = sizesOf(v.actions, 8);
+  return { ...(bottomRow && { bottomRow }), ...(actions && { actions }) };
 }
 
 /** A full library record, or null when any field is missing or wrong. */
@@ -75,7 +105,6 @@ export function recordOf(v: unknown): CharacterRecord | null {
   if (Number.isNaN(Date.parse(createdAtIso))) return null;
   if (typeof autoName !== "boolean" || typeof steady !== "boolean") return null;
   if (typeof describedAs !== "string" || typeof tool !== "string") return null;
-  const bottomRow = bottomSizesOf(v.bottomRow);
   return {
     format: CHARACTER_FORMAT,
     libraryId,
@@ -85,7 +114,7 @@ export function recordOf(v: unknown): CharacterRecord | null {
     steady,
     describedAs,
     tool,
-    ...(bottomRow && { bottomRow }),
+    ...lowerIn(v),
   };
 }
 
@@ -139,10 +168,9 @@ export function importedRecordOf(v: unknown): ImportedRecord {
   }
   if (v.format > CHARACTER_FORMAT) return { kind: "newer" };
   if (v.format !== CHARACTER_FORMAT) return { kind: "unreadable" };
-  const bottomRow = bottomSizesOf(v.bottomRow);
   return {
     kind: "ok",
-    ...(bottomRow && { bottomRow }),
+    ...lowerIn(v),
     name: typeof v.name === "string" ? cappedName(v.name) : "",
     steady: v.steady === true,
     describedAs: typeof v.describedAs === "string" ? v.describedAs : "",

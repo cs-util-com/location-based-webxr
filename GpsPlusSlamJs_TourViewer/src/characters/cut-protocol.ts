@@ -101,34 +101,35 @@ function isImage(v: unknown, w?: number, h?: number): v is RgbaImage {
   );
 }
 
-/** Four frames of one size. */
-function isFrames(v: unknown): v is RgbaImage[] {
-  if (!Array.isArray(v) || v.length !== 4 || !isImage(v[0])) {
+/** So many frames of one size. */
+function isFrames(v: unknown, count = 4): v is RgbaImage[] {
+  if (!Array.isArray(v) || v.length !== count || !isImage(v[0])) {
     return false;
   }
   const { width, height } = v[0];
   return v.every((f) => isImage(f, width, height));
 }
 
-/** No lower row, or a whole one. */
-function isBottom(v: unknown): boolean {
-  if (v === undefined) {
-    return true;
-  }
+/** `count` drawings of one size, and how large each is in it. */
+function isSized(v: unknown, count: number): boolean {
   if (typeof v !== "object" || v === null) {
     return false;
   }
-  const { frames, sizes, isBackTheWrongWay } = v as Partial<
-    Record<string, unknown>
-  >;
+  const { frames, sizes } = v as Partial<Record<string, unknown>>;
   return (
-    isFrames(frames) &&
+    isFrames(frames, count) &&
     Array.isArray(sizes) &&
-    sizes.length === 4 &&
-    sizes.every(isBottomSize) &&
-    typeof isBackTheWrongWay === "boolean"
+    sizes.length === count &&
+    sizes.every(isBottomSize)
   );
 }
+
+/** No lower row, or a whole one. */
+const isBottom = (v: unknown): boolean =>
+  v === undefined ||
+  (isSized(v, 4) &&
+    typeof (v as Partial<Record<string, unknown>>).isBackTheWrongWay ===
+      "boolean");
 
 function isResult(v: unknown): v is SheetAnalysis {
   if (typeof v !== "object" || v === null) {
@@ -139,6 +140,7 @@ function isResult(v: unknown): v is SheetAnalysis {
     isFrames(r.frames) &&
     isFrames(r.steadyFrames) &&
     isBottom(r.bottom) &&
+    (r.actions === undefined || isSized(r.actions, 8)) &&
     typeof r.check === "object" &&
     r.check !== null &&
     (r.mode === "alpha" || r.mode === "white") &&
@@ -202,8 +204,9 @@ export function answerOf(data: unknown): CutAnswer | null {
 /** The buffers of a result, each once, for the transfer list. */
 export function transferOf(result: SheetAnalysis): ArrayBuffer[] {
   const buffers = new Set<ArrayBuffer>();
-  const { frames, steadyFrames, bottom } = result;
-  for (const f of [...frames, ...steadyFrames, ...(bottom?.frames ?? [])]) {
+  const { frames, steadyFrames, bottom, actions } = result;
+  const lower = [...(bottom?.frames ?? []), ...(actions?.frames ?? [])];
+  for (const f of [...frames, ...steadyFrames, ...lower]) {
     buffers.add(f.data.buffer as ArrayBuffer);
   }
   return [...buffers];

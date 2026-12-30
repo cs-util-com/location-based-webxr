@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
 
-import { drawSheet, drawTwoRows } from "./character-sheet.js";
+import { drawSheet, drawSixteen, drawTwoRows } from "./character-sheet.js";
 import { onEveryScreen } from "./every-screen.js";
 
 /**
@@ -363,6 +363,92 @@ test.describe("character maker", () => {
     await expect(page.locator("#cutErr")).toContainText("Import character");
   });
 
+  // Why: only the page joins the worker's 16 drawings, the author's choice,
+  // the private file system and the file. The eight new ones are in no other
+  // place yet, so one that is lost here is missed much later.
+  test("takes a sheet of 16 drawings and has them all after a reload, also as a file", async ({
+    page,
+  }) => {
+    await toStep4(page);
+    await bringPicture(page, drawSixteen);
+    await expect(page.locator('[data-panel="4"]')).toBeVisible();
+    await expect(page.locator("#summary")).toContainText("16 poses found");
+    const strip = page.locator("#framesStrip figure");
+    await expect(strip).toHaveCount(16);
+    await expect(strip.nth(8)).toContainText("9. Strike");
+    await expect(strip.nth(15)).toContainText("16. Defeated face down");
+    await expect(page.locator("[data-leave-out]")).toHaveCount(12);
+    // Each can be left out, and taken in again.
+    await strip.nth(9).getByRole("button").click();
+    await strip.nth(10).getByRole("button").click();
+    await strip.nth(10).getByRole("button").click();
+    await expect(strip.nth(9)).toHaveClass(/left-out/);
+    await expect(strip.nth(10)).not.toHaveClass(/left-out/);
+    await page.locator("#nextBtn").click();
+    await expect(page.locator("#facts")).toContainText("15 poses");
+    await expect(page.locator("#facts")).not.toContainText("cast");
+    await page.locator("#backBtn").click();
+    await strip.nth(9).getByRole("button").click();
+    await page.locator("#nextBtn").click();
+    await expect(page.locator("#facts")).toContainText("16 poses");
+    await page.locator("#charName").fill("Sixteen");
+    await page.locator("#nextBtn").click();
+    await expect(page.locator("#savedBox")).toBeVisible();
+
+    await page.reload();
+    const row = page.locator("#libList li", { hasText: "Sixteen" });
+    /** Which of the file's 16 drawings can be seen, and its bytes. */
+    const saveAsFile = async () => {
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        row.locator('[data-act="file"]').click(),
+      ]);
+      const file = await readFile(await download.path());
+      const seen = await page.evaluate(async (b64) => {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const picture = await createImageBitmap(new Blob([bytes]));
+        const c = new OffscreenCanvas(picture.width, picture.height);
+        const x = /** @type {OffscreenCanvasRenderingContext2D} */ (
+          c.getContext("2d")
+        );
+        x.drawImage(picture, 0, 0);
+        const drawn = [];
+        for (let i = 0; i < 16; i++) {
+          const [top, high] =
+            i < 8
+              ? [1024 * Math.floor(i / 4), 1024]
+              : [2048 + 512 * Math.floor((i - 8) / 4), 512];
+          const { data } = x.getImageData((i % 4) * 512, top, 512, high);
+          const solid = data.filter((v, p) => p % 4 === 3 && v > 200).length;
+          drawn.push(solid > 5000);
+        }
+        return { size: [picture.width, picture.height], drawn };
+      }, file.toString("base64"));
+      return { file, seen };
+    };
+    const all = { size: [2048, 3072], drawn: Array(16).fill(true) };
+    const { file, seen } = await saveAsFile();
+    expect(seen).toEqual(all);
+    await row.locator('[data-act="delete"]').click();
+    await row.locator("[data-ok]").click();
+    await expect(row).toHaveCount(0);
+    await page.locator("#impFile").setInputFiles({
+      name: "sixteen.png",
+      mimeType: "image/png",
+      buffer: file,
+    });
+    await expect(row).toBeVisible();
+    const again = await saveAsFile();
+    expect(again.seen).toEqual(all);
+    // Brought as a new drawing, the finished file is sent to the import.
+    await page.locator("#picFile").setInputFiles({
+      name: "sixteen.png",
+      mimeType: "image/png",
+      buffer: file,
+    });
+    await expect(page.locator("#cutErr")).toContainText("Import character");
+  });
+
   // Why: the hint is all that tells an author of a staff that would change
   // hands; and a sheet of one row must not be called broken.
   test("says what is odd about a back, and that one row has none", async ({
@@ -473,6 +559,17 @@ test.describe("character maker", () => {
     await page.locator("#undoBox button").click();
     await page.locator("#draftRow [data-continue]").click();
     await expect(page.locator("#desc")).toHaveValue("a sleepy owl librarian");
+
+    // What was wrong with its picture goes with it, too.
+    await bringPicture(page, drawBlank);
+    await expect(page.locator("#cutErr")).toBeVisible();
+    await page.locator("#toHome").click();
+    await page.locator("#draftRow [data-discard]").click();
+    await page.locator("#makeBtn").click();
+    await page.locator("#steps button").nth(3).click();
+    await expect(page.locator('[data-panel="3"]')).toBeVisible();
+    await expect(page.locator("#cutErr")).toBeHidden();
+    await expect(page.locator("#phases")).toBeHidden();
   });
 
   // Why: Undo of "Start over" brings the old character back with its cut;
@@ -490,6 +587,19 @@ test.describe("character maker", () => {
     expect(await page.locator("#undoBox button").count()).toBe(0);
     await expect(page.locator('[data-panel="4"]')).toBeVisible();
     await expect(page.locator("#summary")).toContainText("4 poses found");
+
+    // Nor does it show what "Adjust the cut" said of the picture before it.
+    await page.evaluate(() => {
+      const r = /** @type {HTMLInputElement} */ (
+        document.querySelector("#rEdge")
+      );
+      r.value = String(Number(r.value) + 4);
+      r.dispatchEvent(new Event("input"));
+    });
+    await expect(page.locator("#cutStatus")).toContainText("Updated.");
+    await bringPicture(page, drawSixteen);
+    await expect(page.locator("#summary")).toContainText("16 poses found");
+    await expect(page.locator("#cutStatus")).toHaveText("");
   });
 
   // Why: "Adjust the cut" cuts the picture again in the worker. When that

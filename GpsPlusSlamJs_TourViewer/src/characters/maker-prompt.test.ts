@@ -10,8 +10,8 @@ describe("maker-prompt", () => {
     expect(promptText(" ")).toContain(PROMPT_EMPTY);
   });
 
-  // Why: the cut needs two rows of four poses in this order; the prompt is what asks the image AI for that.
-  it("asks for the eight poses the cut expects, in their order", () => {
+  // Why: the cut needs four rows of four poses in this order; the prompt is what asks the image AI for that.
+  it("asks for the 16 poses the cut expects, in their order", () => {
     const p = promptText("x");
     let before = 0;
     for (const pose of [
@@ -23,11 +23,32 @@ describe("maker-prompt", () => {
       "6. STEP",
       "7. RAISED",
       "8. HURT",
+      "9. STRIKE",
+      "10. CAST",
+      "11. GUARD",
+      "12. KNEELING",
+      "13. SITTING",
+      "14. DEFEATED A",
+      "15. DEFEATED B",
+      "16. DEFEATED C",
     ]) {
       expect(p.indexOf(pose)).toBeGreaterThan(before);
       before = p.indexOf(pose);
     }
-    expect(p).toContain("two rows of four");
+    expect(p).toContain("four rows of four");
+  });
+
+  // Why: an image AI follows one of two sentences that contradict each other,
+  // and nobody knows which. Who lies on the line of who sits is not in the
+  // middle of the height, who is curled up is not as long as they stand, and
+  // who lies defeated holds nothing.
+  it("does not contradict itself about where and how large the drawings are", () => {
+    const p = promptText("x");
+    expect(p).not.toContain("in the middle of its own equal cell");
+    expect(p).toContain("centred from left to right in its own equal cell");
+    expect(p).toContain("one invisible line, a little above the lower edge");
+    expect(p).toContain("a body that lies stretched out is as LONG as");
+    expect(p).toContain("In drawings 1 to 13 the held item is always in the");
   });
 
   // Why: the picture of a figure is one piece that is bent. A bag that touches
@@ -40,7 +61,7 @@ describe("maker-prompt", () => {
     expect(p).not.toContain("arms slightly away");
   });
 
-  // Why: in a step an arm goes past the body, so a rule for all eight drawings
+  // Why: in a step an arm goes past the body, so a rule for all drawings
   // would contradict the pose that is asked for.
   it("asks for free arms in the first five drawings only", () => {
     expect(promptText("x")).toContain("Free arms, in drawings 1 to 5 -");
