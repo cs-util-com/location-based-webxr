@@ -13,6 +13,7 @@ import {
   buildCity,
   buildCityGroundTint,
   cityGround,
+  KeptBuildings,
   type CityOptions,
 } from "./city.js";
 import { enuFrameAt } from "./enu.js";
@@ -1298,6 +1299,50 @@ describe("Heidelberg under the seeded palette", () => {
 
 // WHY: the window bounds every road, tint and piece of furniture the city
 // builds, so a build without one must refuse rather than run unbounded.
+describe("buildCity with kept buildings", () => {
+  const heights = { frame, groundHeightM: () => 3 };
+  const road = (width: string): OsmFeature => ({
+    type: "way",
+    id: 9,
+    tags: { highway: "residential", width },
+    geometry: [
+      frame.toLatLng({ x: 0, y: -30 }),
+      frame.toLatLng({ x: 90, y: -30 }),
+    ],
+  });
+  const options = { window: W, roads: true } as const;
+
+  it("gives the city a build without them gives, also when all else changed", () => {
+    // WHY: a caller builds one cell again when more of its bridges is known.
+    // The houses take half of that time and do not change; what is kept of
+    // them must never show, whatever else of the city is different.
+    const kept = new KeptBuildings();
+    const first = [outline("red"), tower(), road("4")];
+    expect(
+      buildCity(first, heights, { ...options, keptBuildings: kept }),
+    ).toEqual(buildCity(first, heights, options));
+
+    const then = [outline("red"), tower(), WALL, road("8")];
+    const skip = (key: OsmFeatureKey) => key === "way/2";
+    expect(
+      buildCity(then, heights, { ...options, skip, keptBuildings: kept }),
+    ).toEqual(buildCity(then, heights, { ...options, skip }));
+  });
+
+  it("builds them once", () => {
+    // WHY: kept and still built, they would cost memory and save nothing.
+    let asked = 0;
+    const counting = { frame, groundHeightM: () => ((asked += 1), 3) };
+    const kept = new KeptBuildings();
+    const houses = [outline("red")];
+    buildCity(houses, counting, { window: W, keptBuildings: kept });
+    const once = asked;
+    expect(once).toBeGreaterThan(0);
+    buildCity(houses, counting, { window: W, keptBuildings: kept });
+    expect(asked).toBe(once);
+  });
+});
+
 describe("buildCity, window", () => {
   it("refuses to build without a window", () => {
     expect(() => buildCity([TREE], { frame }, {} as never)).toThrow(RangeError);

@@ -179,7 +179,10 @@ function play(
   disagree: boolean,
 ) {
   let broken: string | undefined;
-  const world = cityWorld({
+  const world: CityWorld = cityWorld({
+    // AS IN THE APP: while a neighbour is due the user's cell keeps its houses,
+    // and no event may leave those of other heights or files on the page.
+    complete: () => world.wanted().length === 0,
     build(job) {
       const features = [...job.features];
       if (features.some((f) => featureKey(f) === broken)) {

@@ -350,7 +350,12 @@ export {
   MEADOW_TONE_COUNT,
 } from "./field-parcels.js";
 export type { City, CityGround, CityOptions, CityRoadOptions } from "./city.js";
-export { buildCity, buildCityGroundTint, cityGround } from "./city.js";
+export {
+  buildCity,
+  buildCityGroundTint,
+  cityGround,
+  KeptBuildings,
+} from "./city.js";
 export { shellRandFor } from "./shell-rand.js";
 export type {
   BuildStreetFurnitureOptions,

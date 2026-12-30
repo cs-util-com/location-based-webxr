@@ -30,6 +30,7 @@ import {
   type CityOptions,
   type GroundTint,
   type HostCandidate,
+  type KeptBuildings,
   type OsmFeature,
   type PoiMarker,
   type WaterPillar,
@@ -68,6 +69,8 @@ export interface CityPartJob {
    * over them, and a low one is open there.
    */
   readonly streets?: readonly OsmFeature[];
+  /** The houses of an earlier build of these features on the same heights. */
+  readonly keptBuildings?: KeptBuildings;
 }
 
 type Skip = NonNullable<CityOptions["skip"]>;
@@ -101,6 +104,9 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
     ...demoCityOptions(job.choices),
     skip: notDrawn,
     ...(job.streets === undefined ? {} : { streets: job.streets }),
+    ...(job.keptBuildings === undefined
+      ? {}
+      : { keptBuildings: job.keptBuildings }),
   });
   const { volumes } = city;
   // ONLY THE AREAS ARE CLIPPED. Ear clipping is quadratic in a ring's size
