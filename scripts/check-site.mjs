@@ -199,10 +199,13 @@ export async function checkFiles(origin, paths, tries, wait, get = fetch) {
       /** @type {Map<string, string[]>} */
       const bad = new Map();
       const queue = left.values();
+      let isBlocked = false;
       const worker = async () => {
         for (const path of queue) {
           const problems = await checkPath(origin, path, 200, get);
           if (problems.length > 0) bad.set(path, problems);
+          if (problems.some(isChallenge)) isBlocked = true;
+          if (isBlocked) return; // more requests only provoke the protection
         }
       };
       await Promise.all(Array.from({ length: FILES_AT_ONCE }, worker));
@@ -227,7 +230,8 @@ export function pageProblems(entries) {
 }
 
 /**
- * Asks a challenge page not again: it would answer the same.
+ * Asks a challenge page not again: it would answer the same. A try that meets
+ * one has not seen the earlier problems gone, so they stay.
  *
  * @param {() => Promise<string[]>} check
  * @param {number} tries
@@ -237,7 +241,9 @@ export async function withRetries(check, tries, wait) {
   let problems = await check();
   for (let left = tries - 1; left > 0 && !problems.every(isChallenge); left--) {
     await wait();
-    problems = await check();
+    const next = await check();
+    if (next.some(isChallenge)) return [...problems, ...next];
+    problems = next;
   }
   return problems;
 }

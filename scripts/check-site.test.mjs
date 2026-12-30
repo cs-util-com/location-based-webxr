@@ -274,8 +274,8 @@ describe('what is checked', () => {
 });
 
 describe('bot protection in front of the site', () => {
-  // Answers recorded in shape from a challenge page: HTTP 403 with
-  // `cf-mitigated: challenge`, whatever was asked for.
+  // Written by hand after Cloudflare's description of a challenge page: HTTP 403
+  // with `cf-mitigated: challenge`, whatever was asked for.
   const reply = (status, mitigated) => (url) => ({
     status,
     url,
@@ -355,6 +355,31 @@ describe('bot protection in front of the site', () => {
       url.endsWith('.js') ? challenge(url) : url.endsWith('/osm/') ? page(url) : whole(url);
     expect((await run(late(whole), ['/a.js'])).code).toBe(EXIT_BLOCKED);
     expect((await run(late(reply(404)), ['/a.js'])).code).toBe(1);
+  });
+
+  it('keeps a fault whose next try meets the protection', async () => {
+    // Why: a retry that is kept out has not seen the fault gone.
+    for (const broken of ['/tour/edit', '/a.js']) {
+      let tries = 0;
+      const result = await run(
+        (url) =>
+          url.endsWith(broken) ? (tries++ === 0 ? reply(404)(url) : challenge(url)) : whole(url),
+        ['/a.js'],
+      );
+      expect(result.code, broken).toBe(1);
+      expect(result.lines.join('\n'), broken).toContain('HTTP 404, expected 200');
+    }
+  });
+
+  it('asks for no further file once one is challenged', async () => {
+    // Why: thousands of requests more would only provoke the protection.
+    const files = Array.from({ length: 100 }, (_, index) => `/${index}.js`);
+    const { code, asked } = await run(
+      (url) => (url.endsWith('.js') ? challenge(url) : whole(url)),
+      files,
+    );
+    expect(code).toBe(EXIT_BLOCKED);
+    expect(asked.filter((url) => url.endsWith('.js')).length).toBeLessThanOrEqual(8);
   });
 
   it('calls a site whole without a challenge, its pages opened', async () => {

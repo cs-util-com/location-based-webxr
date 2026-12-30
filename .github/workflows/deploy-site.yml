@@ -12,8 +12,9 @@ name: Deploy the site
 # goes live first and is checked after, with nothing but the checkout and
 # wrangler before its switch. Where bot protection keeps GitHub's machine from
 # the live address, the run ends green with a warning when the preview address
-# of the same version is whole and the switch to it is confirmed. One run at a time: a rollback queues behind a
-# running deploy, so cancel that one first (gh run cancel <run id>).
+# of the same version is whole and the switch to it is confirmed. One run at a
+# time: a rollback queues behind a running deploy, so cancel that one first
+# (gh run cancel <run id>).
 #
 # Needs the repository secret CLOUDFLARE_API_TOKEN with the account permission
 # "Workers Scripts: Edit" (the "Edit Cloudflare Workers" template has it).

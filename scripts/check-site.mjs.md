@@ -53,6 +53,7 @@ Playwright's Chromium.
 - `pageProblems(entries)` -> of the lines of `createPageDiagnostics`
   (`e2e/page-diagnostics.mjs`) those that make a page bad.
 - `withRetries(check, tries, wait)` -> the problems of the last try.
+  When a further try meets a challenge page, the problems before it stay.
 
 ## Invariants & assumptions
 
@@ -66,8 +67,9 @@ Playwright's Chromium.
   header `cf-mitigated: challenge`
   ([docs](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/)),
   and its bot protection may answer so to every machine of a data centre. The
-  check then asks no address again, leaves out the files and the browser, and
-  says it once. Any other problem beside it, a plain 403 included, is still
+  check then asks no address again, leaves out the browser and the files (or
+  the rest of them), and says it once. A fault seen before the protection
+  started stays a fault. Any other problem beside it, a plain 403 included, is still
   exit 1, and the header is printed with any other value. The check never tries
   to get past the challenge.
 - Each check is tried 3 times, 10 s apart: a new version reaches Cloudflare's

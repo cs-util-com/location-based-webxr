@@ -7,7 +7,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -213,7 +213,7 @@ describe('deploy-site.yml', () => {
           ['-e', '-o', 'pipefail', '-c', steps[indexOf('Check the live site')].run],
           {
             env: {
-              PATH: `${folder}:${process.env.PATH}`,
+              PATH: `${folder}${delimiter}${process.env.PATH}`,
               GITHUB_OUTPUT: at('output'),
               SITE: 'https://live.test',
               PREVIEW: 'https://preview.test',
