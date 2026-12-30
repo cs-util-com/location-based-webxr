@@ -57,7 +57,7 @@ interface Mended {
   readonly skeleton: Skeleton | null;
 }
 /** What of a sheet becomes a character. */
-export interface NewCut {
+interface NewCut {
   readonly cut: SheetAnalysis;
   readonly talk: TalkChoice;
 }
