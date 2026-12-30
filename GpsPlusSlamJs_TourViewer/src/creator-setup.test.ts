@@ -2084,6 +2084,36 @@ describe("work made before the tour's draft opened reaches it", () => {
     expect([next(), next(), next()]).toEqual(["Gate", "Mill", ""]);
   });
 
+  // Why: the words belong to the tour they were typed in. Closing it drops
+  // the pins that waited, and the first form in the next tour offered the
+  // words of the last one: one tap on Save publishes them there. The words
+  // still in the field stayed in it.
+  it.each(["waits", "came back", "is in the field"])(
+    "gives no text of a closed tour to the next one (it %s)",
+    async (text) => {
+      const w = await pinOverOffer();
+      w.save("Mill");
+      if (text === "came back") {
+        w.dom.draftRestore.click();
+        await settle();
+        expect(w.dom.pinLabel.value).toBe("Gate");
+      }
+      if (text === "is in the field") w.dom.pinLabel.value = "Bridge";
+      // As a page's tour closes (`archive-open.ts`).
+      w.ctx.tourDocument.close();
+      w.setup.resetFinishStep();
+      await settle();
+      const next = () => {
+        w.setup.adds.startText("pin");
+        const { value, hidden } = w.dom.pinLabel;
+        w.dom.pinCancel.click();
+        return { value, hidden };
+      };
+      const empty = { value: "", hidden: false };
+      expect([next(), next()]).toEqual([empty, empty]);
+    },
+  );
+
   it("records a level measured before the open, even beside an older draft", async () => {
     // The offer branch wrote no meta: an older draft waiting to be restored
     // left this session's measurement only in memory.

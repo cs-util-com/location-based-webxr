@@ -1550,6 +1550,7 @@ export function wireCreatorSetup(deps: {
       // The closing tour's previews, photo bytes and list (M4).
       previews.reset();
       editing.reset();
+      placement.reset();
       // A step of the closing tour is nothing to take back in the next.
       undo.reset();
       settleOffer = null;

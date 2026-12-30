@@ -172,6 +172,8 @@ export interface CreatorPlacement {
   placeNew: ArAddHost["place"];
   /** " · N items placed" for the readout, or "" with none. */
   countLine(): string;
+  /** A tour closed: the texts typed in it go. */
+  reset(): void;
 }
 
 export function wireCreatorPlacement(deps: {
@@ -790,6 +792,7 @@ export function wireCreatorPlacement(deps: {
       return;
     }
     const typed = typedText();
+    const { generation } = ctx.tourDocument.state();
     // Gone at the tap, so that the same text cannot be saved again while its
     // item waits for the draft question.
     fillLabelInput(NO_TEXT);
@@ -807,6 +810,8 @@ export function wireCreatorPlacement(deps: {
         noSurface:
           "No surface under the ring - point the phone at the spot and tap Save again.",
         dropped: () => {
+          // Dropped by its tour's close: heard after `reset`.
+          if (ctx.tourDocument.state().generation !== generation) return;
           unmade.push(typed);
           giveTextBack();
         },
@@ -952,5 +957,9 @@ export function wireCreatorPlacement(deps: {
     },
     countLine: () =>
       newlyPlaced() > 0 ? ` · ${countPlaced(newlyPlaced())}` : "",
+    reset() {
+      unmade.length = 0;
+      fillLabelInput(NO_TEXT);
+    },
   };
 }
