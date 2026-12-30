@@ -170,7 +170,7 @@ never state).
   - `moveStation(stationId, geo)` - D17 (`stationMoved`): the frame moves
     and every object of the station moves rigidly with it, each an edit at
     its new spot (its local pose kept), as the phone's settle leaves its
-    lists. Refused for a station the tour does not carry, and (in the same
+    lists. Raised, its items come out of the ground (`byHand`). Refused for a station the tour does not carry, and (in the same
     words as an object's move, "That spot is not on the map.") for a pose
     that is no spot: a latitude, longitude or height that is not finite,
     a latitude or longitude out of range, or a heading or rotation that is
