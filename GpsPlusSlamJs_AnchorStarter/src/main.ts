@@ -48,6 +48,7 @@ import {
 } from "gps-plus-slam-app-framework/visualization";
 import type { LatLong, LatLongAlt } from "gps-plus-slam-app-framework/core";
 import { odometryTrackingRestarted } from "gps-plus-slam-app-framework/core";
+import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 import { Vector3 } from "three";
 
 import {
@@ -72,6 +73,8 @@ import { type HitTestReticleHandle } from "gps-plus-slam-app-framework/ar/hit-te
 // --- your content here -----------------------------------------------------
 import { type MarkerOptions } from "./marker.js";
 // ---------------------------------------------------------------------------
+
+const log = createLogger("AnchorStarter");
 
 // ---------------------------------------------------------------------------
 // DOM lookup
@@ -349,10 +352,7 @@ function spawnAnchor(
       distanceMax: HUD_DISTANCE_MAX_M,
     });
   } catch (err) {
-    console.error(
-      "[anchor-starter] wayfinding HUD failed to start; continuing without it.",
-      err,
-    );
+    log.error("wayfinding HUD failed to start; continuing without it.", err);
   }
 
   // The framework's `dispose()` only unregisters the anchor from the frame
@@ -528,7 +528,7 @@ async function failStart(err: unknown, fallbackMessage: string): Promise<void> {
   dom.capabilityMessage.hidden = false;
   dom.capabilityMessage.textContent =
     err instanceof Error ? err.message : fallbackMessage;
-  console.error("[anchor-starter] AR boot failed; rolled back.", err);
+  log.error("AR boot failed; rolled back.", err);
 }
 
 /**

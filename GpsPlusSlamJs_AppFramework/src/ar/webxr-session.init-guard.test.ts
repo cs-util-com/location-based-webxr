@@ -55,6 +55,7 @@ vi.mock('three', async (importOriginal) => {
   };
 });
 
+import { LogLevel, subscribeToLogs, type LogEntry } from '../utils/logger';
 import {
   initAR,
   resetWebXRState,
@@ -191,7 +192,15 @@ describe('initAR re-entry guard', () => {
       });
     vi.stubGlobal('navigator', { xr: { requestSession } });
 
+    const errors: LogEntry[] = [];
+    const stop = subscribeToLogs((entry) => {
+      if (entry.level === LogLevel.ERROR) errors.push(entry);
+    });
     await expect(initAR(container, MINIMAL_ISOLATION)).rejects.toBe(declined);
+    stop();
+    // Why: a page shows the reason and catches the error, so only this log
+    // line makes a report of a start that failed.
+    expect(errors).toHaveLength(1);
     expect(container.querySelectorAll('canvas')).toHaveLength(0);
 
     await expect(initAR(container, MINIMAL_ISOLATION)).resolves.toBeUndefined();

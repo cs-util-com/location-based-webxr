@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`reportWorkerErrors`** (`utils/app-monitor`) reports the errors of a worker
+  that reports nothing itself, with their stack.
+- **`utils/worker-errors`** (deep import): `forwardWorkerErrors`, the line such a
+  worker calls. It loads no error service.
+
+### Changed
+
+- **`initAR` logs an error when the session cannot start** (`ar/webxr-session`),
+  before it rejects as before: a page that only shows the reason still has it in
+  its error reports.
+
 ## [1.34.0] - 2026-12-30
 
 ### ⚠️ Breaking changes
@@ -50,10 +63,6 @@
   nothing is sent from an automated browser or from a host that is not named.
   `startWorkerMonitor` and `workerReportName` do the same for a worker. Options
   for an app of its own: `hosts`, `fixedMessages`, `noClicks`.
-  `reportWorkerErrors` reports the errors of a worker that reports nothing
-  itself, with their stack.
-- **`utils/worker-errors`** (deep import): `forwardWorkerErrors`, the line such a
-  worker calls. It loads no error service.
 - **`utils/report-setting`** (deep import): the setting of that switch.
 - **`utils/report-switch`** (deep import): its checkbox.
 - **`TOUR_MAX_GROUND_M`** (`ar/tour-blocks`): the largest `groundM` that the tour
