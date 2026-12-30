@@ -358,7 +358,7 @@ export function startSkeletonPage(root: Document): void {
         return;
       }
       const { key, name, sheet, sure, drawings = NO_DRAWINGS } = found;
-      const { libraryId, skeleton, news, unsaved } = found;
+      const { libraryId, isAlone, skeleton, news, unsaved } = found;
       // What a finger did so far belongs to the figure before.
       fingers.letGo();
       const before =
@@ -401,6 +401,7 @@ export function startSkeletonPage(root: Document): void {
       const figure = {
         ...{ key, name, aspect: look.aspect },
         ...(libraryId !== undefined && { libraryId }),
+        ...(isAlone && { isAlone }),
         drawings: drawings.shown.map(({ index, name: called, wide, high }) => ({
           ...{ index, name: called, wide, high },
         })),
@@ -488,9 +489,24 @@ export function startSkeletonPage(root: Document): void {
   elementIn(question, ".errcard").addEventListener("click", ({ target }) => {
     if ((target as Element).closest("[data-dismiss]")) question.close();
   });
+  let refused = "";
   async function accept(file: File): Promise<AcceptedCharacter | null> {
+    const card = elementIn(question, ".errcard");
+    if (question.open && !card.hidden) {
+      // Of several files each that is refused is told. The next one takes the
+      // card away.
+      const why = [...card.querySelectorAll("h3, p:not(.dim)")]
+        .map(({ textContent }) => textContent.replace(/\.$/, ""))
+        .join(". ");
+      say(`${refused} was not imported: ${why}.`, true);
+    }
     const accepted = await importFlow(file);
-    if (!elementIn(question, ".errcard").hidden) sheets.open(question);
+    if (card.hidden) {
+      question.close();
+    } else {
+      refused = file.name;
+      sheets.open(question);
+    }
     return accepted;
   }
 
@@ -553,7 +569,9 @@ export function startSkeletonPage(root: Document): void {
       const isShown = getState().figure?.libraryId === entry.libraryId;
       shelf.remove(entry, () => {
         // A picture that is not saved, or not yet, may be nowhere else.
-        const isFree = opening === 0 && getState().unsaved === null;
+        const { figure, unsaved } = getState();
+        const isElsewhere = unsaved === null && !figure?.isAlone;
+        const isFree = opening === 0 && isElsewhere;
         if (isShown && isFree) void figures.ask(savedCharacter(entry));
       });
       // Who corrects a point of one that goes away would lose it.

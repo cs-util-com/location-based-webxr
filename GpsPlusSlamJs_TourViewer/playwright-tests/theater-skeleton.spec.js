@@ -1,5 +1,6 @@
 // @ts-check
 import { readFileSync, writeFileSync } from "node:fs";
+import { crc32 } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import { drawGuardSheet, drawSheet, makeCharacter } from "./character-sheet.js";
 
@@ -705,6 +706,17 @@ function withoutRecord(png) {
   return Buffer.concat(parts);
 }
 
+/** The same character by a page that is not there yet. @param {Buffer} png */
+function fromNewer(png) {
+  const at = png.indexOf('"format":1');
+  const start = png.lastIndexOf("tEXt", at) - 4;
+  const end = start + 8 + png.readUInt32BE(start);
+  const out = Buffer.from(png);
+  out.write('"format":9', at, "latin1");
+  out.writeUInt32BE(crc32(out.subarray(start + 4, end)), end);
+  return out;
+}
+
 /** Why this test matters: a character's own file given to the button for
  *  pictures lost its corrected skeleton without a word, and a missing name was
  *  not asked for. */
@@ -781,6 +793,78 @@ test("a refused import makes way for the next picture", async ({ page }) => {
   await expect(refusal).toBeHidden();
   await page.getByRole("button", { name: "Give it a name" }).click();
   await expect(page.locator("#name")).toBeFocused();
+});
+
+/** Why this test matters: of two files dropped at once the second took the words
+ *  of the refusal away and left an empty sheet over the canvas. */
+test("a refused import before a good one is told, and no sheet stays", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, {});
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
+  await isReady(page);
+  await listed(page);
+  await page.getByRole("button", { name: "More for Guide 1" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Save as file" }).click(),
+  ]);
+  const good = readFileSync(await download.path());
+  await page.reload();
+  await isReady(page);
+  await drop(page, [
+    { name: "newer.png", b64: fromNewer(good).toString("base64") },
+    { name: "good.png", b64: good.toString("base64") },
+  ]);
+  await expect(page.getByText("Imported Guide 1 onto")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator("#notes .bad")).toHaveText(
+    /^newer\.png was not imported: .*made by a newer version.*Update this page/,
+  );
+});
+
+/** Why this test matters: whoever is asked for a name and drops one more picture
+ *  meanwhile loses the first character if the question goes away. */
+test("a question for a name stays when another picture comes", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, {});
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
+  await isReady(page);
+  await listed(page);
+  await page.getByRole("button", { name: "More for Guide 1" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Save as file" }).click(),
+  ]);
+  const buffer = withoutRecord(readFileSync(await download.path()));
+  const file = { name: "nameless.png", mimeType: "image/png", buffer };
+  await page.locator("#character-file").setInputFiles(file);
+  const question = page.locator("#asks").getByRole("textbox");
+  await expect(question).toBeFocused({ timeout: 20_000 });
+  await question.fill("Ger");
+  await drop(page, [{ name: "next.png", b64: await smallSheet(page) }]);
+  await expect(page.locator("#status")).toHaveText(
+    /^The picture before this one comes first/,
+  );
+  await expect(question).toHaveValue("Ger");
+  await question.fill("Gerd");
+  await question.press("Enter");
+  await expect(page.getByText("Imported Gerd")).toBeVisible({
+    timeout: 20_000,
+  });
 });
 
 /** Why this test matters: of several pictures the one that was not kept is
@@ -988,6 +1072,28 @@ for (const state of ["not saved", "still being saved"]) {
     }
   });
 }
+
+/** Why this test matters: a picture of one figure alone is never saved. Undo of
+ *  an older delete took it off the canvas, and a pasted one was gone. */
+test("Undo of a delete leaves a figure that is alone", async ({ page }) => {
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await drop(page, [{ name: "a.png", b64: await smallSheet(page) }]);
+  const figure = page.locator("#figure");
+  await expect(figure).toHaveText("Guide 1", { timeout: 20_000 });
+  await holdUndo(page);
+  await listed(page);
+  await removeListed(page, "Guide 1");
+  const b64 = String(await page.evaluate(drawAlone));
+  await drop(page, [{ name: "alone.png", b64 }]);
+  await expect(figure).toHaveText("alone", { timeout: 20_000 });
+  await isReady(page);
+  await undoOf(page).click();
+  await expect(await listed(page)).toHaveText(["Guide 1"]);
+  await isReady(page);
+  await expect(figure).toHaveText("alone");
+});
 
 /** Why this test matters: the copies stand still during a save, and so did the
  *  one under a finger, while its name went on without it. */

@@ -35,6 +35,8 @@ interface ShownFigure {
   readonly key: string;
   /** As it was called when it came. That of a character can change since. */
   readonly name: string;
+  /** A picture of one figure, which is nowhere else. */
+  readonly isAlone?: true;
   /** Its id in the library, for a character of this device. */
   readonly libraryId?: string;
   /** How wide its picture is, times its height. */
