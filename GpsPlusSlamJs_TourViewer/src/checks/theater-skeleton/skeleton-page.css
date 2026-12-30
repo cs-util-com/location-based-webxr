@@ -315,9 +315,11 @@ fieldset .btn[aria-pressed="true"] {
 }
 #status.bad {
   background: var(--state-warn);
+}
+#status.dismissable {
   cursor: pointer;
 }
-#status.bad::after {
+#status.dismissable::after {
   content: " \2715";
 }
 

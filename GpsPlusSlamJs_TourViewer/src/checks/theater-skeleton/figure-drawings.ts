@@ -8,7 +8,7 @@
 
 import { POSE_NAMES } from "../../characters/character-record";
 import { canvasOf as canvasOfImage } from "../../characters/maker-preview";
-import { ACTION_SCALE, BASELINE } from "../../characters/sheet-align";
+import { ACTION_SCALE } from "../../characters/sheet-align";
 import type { SheetAnalysis } from "../../characters/sheet-analyze";
 import { sheetCells } from "../../character-canvas";
 import type { Pixels } from "../../theater/figure-picture";
@@ -33,6 +33,7 @@ import {
   type CellDrawing,
   type Fit,
 } from "../../theater/stance";
+import { feetOf, placeOver, type Frame } from "./drawing-place";
 
 /** One drawing of the sheet in its cell. */
 interface SheetDrawing {
@@ -50,16 +51,6 @@ export interface ShownDrawing {
   readonly picture: HTMLCanvasElement;
   readonly wide: number;
   readonly high: number;
-}
-
-/** Where a picture of its own is against that of the figure, in heights of
- *  that. */
-export interface Frame {
-  readonly high: number;
-  /** How far it reaches up further. */
-  readonly above: number;
-  /** How far its lower edge is under the line of the feet. */
-  readonly under: number;
 }
 
 /** A drawing that a movement shows in place of the first one. */
@@ -81,9 +72,6 @@ export const NO_DRAWINGS: FigureDrawings = Object.freeze({
   shown: [],
   own: [],
 });
-
-const feetOf = ({ height }: Pick<Pixels, "height">): number =>
-  Math.round(height * BASELINE);
 
 /** The skeleton of the figure for a picture that reaches further. */
 export function skeletonIn(
@@ -107,50 +95,21 @@ export function skeletonIn(
   };
 }
 
-/** `drawing` over the first one, whose figure is in `box` of a cell of
- *  `width` and `height`. */
+/** `drawing` over the first one, whose figure is in `box` of `cell`. */
 function placedOver(
-  { width, height }: Pick<Pixels, "width" | "height">,
+  cell: Pick<Pixels, "width" | "height">,
   box: Box,
   { picture, scale }: SheetDrawing,
-  { size, right, up }: Fit,
+  fit: Fit,
 ): Pick<OwnDrawing, "picture" | "frame"> {
-  const by = scale * size;
-  const feet = feetOf({ height });
-  const [left, top] = [
-    width / 2 + right - (picture.width / 2) * by,
-    feet - up - feetOf(picture) * by,
-  ];
   const edges = edgesOf(pixelsOf(picture));
-  const middle = width / 2;
-  // The same middle: there the skeleton has its 0.
-  const half = Math.ceil(
-    Math.max(
-      box.w / 2,
-      middle - (left + edges.left * by),
-      left + edges.right * by - middle,
-    ),
-  );
-  const upper = Math.floor(Math.min(box.y, top + edges.top * by));
-  const lower = Math.ceil(Math.max(box.y + box.h, top + edges.bottom * by));
-  const canvas = canvasOf(2 * half, lower - upper);
+  const placed = placeOver(cell, box, { size: picture, edges, scale }, fit);
+  const canvas = canvasOf(placed.canvas.width, placed.canvas.height);
   const pen = penOf(canvas);
   pen.imageSmoothingQuality = "high";
-  pen.drawImage(
-    picture,
-    left - middle + half,
-    top - upper,
-    picture.width * by,
-    picture.height * by,
-  );
-  return {
-    picture: canvas,
-    frame: {
-      high: (lower - upper) / box.h,
-      above: (box.y - upper) / box.h,
-      under: (lower - feet) / box.h,
-    },
-  };
+  const { x, y, width, height } = placed.at;
+  pen.drawImage(picture, x, y, width, height);
+  return { picture: canvas, frame: placed.frame };
 }
 
 function shownOf(

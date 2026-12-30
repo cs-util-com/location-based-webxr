@@ -565,7 +565,10 @@ export function startSkeletonPage(root: Document): void {
       elementIn(root, "#status"),
       bad || (isBusy ? state.doing || "Getting the figure ready…" : ""),
     );
-    elementIn(root, "#status").classList.toggle("bad", bad !== "");
+    const { classList } = elementIn(root, "#status");
+    classList.toggle("bad", bad !== "");
+    // That nothing is kept stays true: only what went wrong once can go away.
+    classList.toggle("dismissable", trouble !== "");
     button("#undo").disabled = state.past.length === 0;
     button("#redo").disabled = state.future.length === 0;
     button("#to-guess").disabled = skeleton === guess;

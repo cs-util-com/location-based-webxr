@@ -8,7 +8,7 @@ All drawings of a sheet beside the figure that is made of it, and which of them 
 
 - `figureOfCut(analysis)`: the figure of a sheet that was just cut. Throws when nobody is in its first drawing.
 - `figureOfSaved(library, id)`: that of a saved character. Rejects when it is gone or cannot be read.
-- Both give `{ sheet, sure, drawings }`. `drawings.shown`: every drawing without the air around it, with its name and its size in heights of the figure. `drawings.own`: the strike, cast and guard, how much of the outline each shares with the first drawing (`stance.ts`), whether it is bent, and its picture with its `Frame`.
+- Both give `{ sheet, sure, drawings }`. `drawings.shown`: every drawing without the air around it, with its name and its size in heights of the figure. `drawings.own`: the strike, cast and guard, how much of the outline each shares with the first drawing (`stance.ts`), whether it is bent, and its picture with its `Frame` (`drawing-place.ts`).
 - `skeletonIn(skeleton, frame)`: the skeleton of the figure for a picture that reaches further than the first one.
 - `NO_DRAWINGS`: for a figure that is no sheet.
 
@@ -21,4 +21,4 @@ All drawings of a sheet beside the figure that is made of it, and which of them 
 
 ## Tests
 
-`playwright-tests/theater-skeleton.spec.js` opens a sheet and a saved character; `skeletonIn` in `figure-builder.test.ts`.
+`playwright-tests/theater-skeleton.spec.js` opens a sheet and a saved character; `skeletonIn` in `figure-builder.test.ts`; where a drawing is placed in `drawing-place.property.test.ts`.

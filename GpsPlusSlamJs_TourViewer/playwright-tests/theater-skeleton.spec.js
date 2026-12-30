@@ -235,6 +235,7 @@ test("a sheet of 16: bent in the stance, as it is in a lunge, refused in words",
   await expect(status).toContainText("cell of its own", { timeout: 20_000 });
   await expect(status).toContainText("10 (cast) reaches out");
   expect(/** @type {any} */ (await drawings()).own.strike.is).toBe("as it is");
+  await expect(status).toHaveClass(/dismissable/);
   await status.click();
   await expect(status).toBeHidden();
   expect(errors).toEqual([]);
