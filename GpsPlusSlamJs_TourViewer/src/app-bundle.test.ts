@@ -426,6 +426,72 @@ describe("the 3D view's code in the app's bundle", () => {
  *  is 15 % over the first. */
 const AR_EDIT_BUDGET_KB = 212;
 
+/**
+ * The start of the error reports runs before anything else of its page.
+ *
+ * Why these tests matter: `import "./monitor-start.js"` stands first in every
+ * entry, but the browser runs whole chunks, and shared code lies in chunks
+ * that run before the entry's own. Only the built bundle shows whether an
+ * error in such a chunk is still reported, and whether a page starts its own
+ * reports alone: a bundler that puts two start modules together makes one
+ * page send under the name of another.
+ */
+describe("the start of the error reports in the app's bundle", () => {
+  const STARTS: Readonly<Record<string, string>> = {
+    main: "/src/monitor-start.ts",
+    edit: "/src/editor/monitor-start.ts",
+    characters: "/src/characters/monitor-start.ts",
+    theater: "/src/theater/monitor-start.ts",
+    characterTryOut: "/src/checks/character-try-out/monitor-start.ts",
+  };
+  const isStart = (id: string): boolean => /\/monitor-start\.ts$/.test(id);
+  let chunks: BuiltChunk[];
+
+  beforeAll(async () => {
+    chunks = await appChunks();
+  }, 180_000);
+
+  it.each(Object.entries(STARTS))(
+    "%s starts its own and no other's",
+    (page, start) => {
+      const started = [...staticClosure(chunks, page)].filter(isStart);
+      expect(started).toEqual([expect.stringMatching(new RegExp(`${start}$`))]);
+    },
+  );
+
+  it.each(Object.keys(STARTS))(
+    "%s runs it before any other code of the app",
+    (page) => {
+      const entry = chunks.find((c) => c.entry === page);
+      const first =
+        /^\s*import\s*(?:[^"';]*from\s*)?["']\.\/([^"']+)["']/m.exec(
+          entry?.code ?? "",
+        )?.[1];
+      const startChunk = chunks.find((c) => c.fileName.endsWith(`/${first}`));
+      expect(
+        startChunk?.moduleIds.some(isStart),
+        `first import: ${first}`,
+      ).toBe(true);
+      // Everything that chunk pulls in is the reports' own.
+      const pulled = new Set<string>();
+      const queue = [startChunk];
+      for (let c = queue.pop(); c !== undefined; c = queue.pop()) {
+        for (const id of c.moduleIds) pulled.add(id);
+        for (const name of c.imports)
+          queue.push(chunks.find((x) => x.fileName === name));
+      }
+      const foreign = [...pulled].filter(
+        (id) =>
+          !isStart(id) &&
+          !/\/AppFramework\/|GpsPlusSlamJs_AppFramework\/dist\/|\/@sentry\/|^\0/.test(
+            id,
+          ),
+      );
+      expect(foreign).toEqual([]);
+    },
+  );
+});
+
 describe("the editing in AR in the app's bundle", () => {
   let chunks: BuiltChunk[];
   /** The chunks an "Edit" loads beyond the page's own. */

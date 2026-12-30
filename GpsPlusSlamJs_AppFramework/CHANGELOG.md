@@ -15,6 +15,13 @@
 
 ### Added
 
+- **`utils/app-monitor`** (deep import): `startMonitor` starts an app's error
+  reports with a switch, a limit per page load and the full commit as version;
+  nothing is sent from an automated browser or from a host that is not named.
+  `startWorkerMonitor` and `workerReportName` do the same for a worker. Options
+  for an app of its own: `hosts`, `fixedMessages`, `noClicks`.
+- **`utils/report-setting`** (deep import): the setting of that switch.
+- **`utils/report-switch`** (deep import): its checkbox.
 - **`TourManifest.saves`** (`ar/tour-manifest`): the ids of the saves that led
   to a tour file, oldest first, at most 2000. Optional; a tour without it reads
   as before.
@@ -130,6 +137,9 @@
 
 ### Changed
 
+- **`utils/sentry-options`** (deep import) no longer starts the SDK:
+  `initSentry`, `startErrorReporting`, `startWorkerErrorReporting` and
+  `workerSentryOptions` are gone, use `utils/app-monitor`.
 - **The cloud slab is lit softly** (`cloudMode: 'slab'`,
   `visualization/atmosphere/cloud-slab`): at a low sun its clouds stay bright,
   with a sunny and a shaded side, where they went dull grey; at noon little

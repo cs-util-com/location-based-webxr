@@ -23,8 +23,9 @@
     <meta name="twitter:card" content="summary_large_image" />
     <!-- The site-wide legal notice and privacy page, served at /legal/ and
          linked from the foot of every app (index.html.md beside this file).
-         One page, two sections (#notice, #privacy), no script and no
-         external file, so it loads the same from every app. The visible
+         One page, two sections (#notice, #privacy); its one script
+         (src/legal-report-switch.ts) is the switch for error reports, and
+         the text reads the same without it. The visible
          text is pinned by tests/repo-config/legal-page.test.js. -->
     <style>
       :root {
@@ -196,8 +197,9 @@
           when its link turns survey points on, asks a state's land register for
           the points in a box of about 300 m around you. What does leave your
           device: ordinary web requests, to this website and to the services
-          named below, and, in the Recorder, the Tour Viewer and the map demo,
-          error reports.
+          named below, and, from the Recorder, the Tour Viewer with its editor,
+          character maker and theater, and the map demo, error reports, which
+          you can <a href="#privacy-reports">switch off</a>.
         </p>
         <p>
           Responsible for this website and the data described here: the operator
@@ -263,6 +265,47 @@
         </p>
         -->
 
+        <h3 id="privacy-reports">Error reports</h3>
+        <p data-report-switch data-testid="report-switch"></p>
+        <p>
+          When the Recorder (/recorder/), the Tour Viewer (/tour/), its editor
+          (/tour/edit), character maker (/tour/characters), character try-out
+          page (/tour/character-try-out) or theater (/tour/theater), or the map
+          demo (/osm/) runs into an error or logs a warning, it sends a report
+          to Sentry (Functional Software, Inc.), stored in Sentry's US data
+          region, so that we can fix it. The same error is sent once per page
+          load, and one page load sends at most ten reports, as does each part
+          of the app that builds the map in the background. No other app on this
+          website sends reports.
+        </p>
+        <ul>
+          <li>
+            <b>What every report holds:</b> the error message and where in the
+            code it happened, the app's name and version, the page address
+            without its query, and the browser and device type. What else it
+            holds, and what the app removes from it first, is said for each app
+            below.
+          </li>
+          <li>
+            <b>You can switch it off</b> with "Send error reports": here, in the
+            settings of the Recorder and the map demo, and beside the privacy
+            link of the Tour Viewer, its editor and the character maker. One
+            switch holds for every app of this website in this browser. It is on
+            until you switch it off; off holds at once and on your next visits.
+            If your browser does not keep the choice, the switch says so.
+          </li>
+          <li>
+            <b>Stored on your device:</b> nothing but your "off", so that it is
+            still known on your next visit.
+          </li>
+          <li>
+            The app tells Sentry not to store your IP address; the address still
+            reaches Sentry with the connection. Reports are deleted
+            automatically after the storage period set in our Sentry account. We
+            rely on our legitimate interest in an app that works.
+          </li>
+        </ul>
+
         <h3 id="privacy-tour">Tour Viewer (/tour/)</h3>
         <ul>
           <li>
@@ -295,13 +338,12 @@
             asked; the log is deleted after at most 7 days.
           </li>
           <li data-testid="error-reports-tour">
-            <b>Error reports.</b> When the Tour Viewer runs into an error or
-            logs a warning, it sends a report to Sentry (Functional Software,
-            Inc.), stored in Sentry's US data region, so that we can fix it. A
-            report holds the error message and where in the code it happened,
-            the app's name and version, the page address without its query, the
-            browser and device type, the app's recent warnings and errors, and
-            its recent steps (clicks on page elements, page changes and network
+            <b>Error reports.</b> When the Tour Viewer, its editor, the
+            character maker, the character try-out page or the theater runs into
+            an error or logs a warning, it sends a
+            <a href="#privacy-reports">report</a> (above). Besides what every
+            report holds, it holds the app's recent warnings and errors and its
+            recent steps (clicks on page elements, page changes and network
             requests). Before a report leaves your device, the app removes from
             it the query of every address, the path of links to other sites (the
             site's name stays), file identifiers, coordinates written as a pair
@@ -309,12 +351,8 @@
             numbers such as the identifiers of buildings on the map, and any
             text in quotation marks, which is where the names of tours, stations
             and files appear. A name the app writes into a message without
-            quotation marks is not removed. The app tells Sentry not to store
-            your IP address; the address still reaches Sentry with the
-            connection. It sends no timings and nothing when no error occurs.
-            Reports are kept as long as the Recorder's (below). Error reporting
-            stores nothing on your device. We rely on our legitimate interest in
-            an app that works.
+            quotation marks is not removed. It sends no timings and nothing when
+            no error occurs.
           </li>
         </ul>
         <p>What stays on your phone or computer:</p>
@@ -459,23 +497,18 @@
           </li>
           <li data-testid="error-reports">
             <b>Error reports.</b> When the Recorder runs into an error or logs a
-            warning, it sends a report to Sentry (Functional Software, Inc.),
-            stored in Sentry's US data region, so that we can fix it. A report
-            holds the error message and where in the code it happened, the page
-            address without its query, the browser and device type, and the
-            app's recent log lines, which can include the names you gave to
-            recordings, scenarios and reference points and the names of the
-            folders and files you chose. Before a report leaves your device, the
-            app removes from it the path of links to other sites (the site's
-            name stays), file identifiers and coordinates written as a pair or
-            next to a label such as lat/lng; it does not remove those names. The
-            app tells Sentry not to store your IP address; the address still
-            reaches Sentry with the connection. For one page load in ten, the
-            app also sends the timings of the page load and of its network
-            requests, with the same removals. Reports are deleted automatically
-            after the storage period set in our Sentry account. Error reporting
-            stores nothing on your device. We rely on our legitimate interest in
-            an app that works.
+            warning, it sends a <a href="#privacy-reports">report</a> (above).
+            Besides what every report holds, it holds the app's recent log
+            lines, which can include the names you gave to recordings, scenarios
+            and reference points and the names of the folders and files you
+            chose, and its recent steps (clicks on page elements, page changes
+            and network requests). Before a report leaves your device, the app
+            removes from it the path of links to other sites (the site's name
+            stays), file identifiers and coordinates written as a pair or next
+            to a label such as lat/lng; it does not remove those names. For one
+            page load in ten, the app also sends the timings of the page load
+            and of its network requests, with the same removals; the switch for
+            error reports stops these too.
           </li>
         </ul>
 
@@ -570,11 +603,12 @@
             AR readout.
           </li>
           <li data-testid="error-reports-map">
-            <b>Error reports.</b> The map demo sends error reports to Sentry in
-            the same way as the Tour Viewer (above), with the same removals: the
-            position in the demo's address, coordinates written as a pair or
-            next to a label such as lat/lng, and map cell and building
-            identifiers are removed before a report leaves your device.
+            <b>Error reports.</b> The map demo sends
+            <a href="#privacy-reports">error reports</a> to Sentry in the same
+            way as the Tour Viewer (above), with the same removals: the position
+            in the demo's address, coordinates written as a pair or next to a
+            label such as lat/lng, and map cell and building identifiers are
+            removed before a report leaves your device.
           </li>
         </ul>
 
@@ -621,5 +655,6 @@
         </p>
       </section>
     </main>
+    <script type="module" src="/src/legal-report-switch.ts"></script>
   </body>
 </html>

@@ -7,6 +7,7 @@
  * @see maker-main.ts.md
  */
 
+import "./monitor-start.js";
 import "./maker.css";
 
 import { escapeHtml as esc } from "gps-plus-slam-app-framework/utils/escape-html";
@@ -77,16 +78,6 @@ import {
   type SheetAnalysis,
 } from "./sheet-analyze.js";
 import type { FrameCheck } from "./sheet-check.js";
-import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
-
-// Error reporting starts in this module's first statement (production builds
-// only; the sentry-test page flag sends one harmless test report). ES imports
-// run first, so an error thrown while an imported module loads is not
-// reported. What a report may carry: the framework's utils/sentry-options.ts.md.
-startErrorReporting({
-  app: "tour-viewer",
-  prod: import.meta.env.PROD,
-});
 
 // ------------------------------------------------------------ page handles
 
