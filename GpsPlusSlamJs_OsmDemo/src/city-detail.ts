@@ -6,6 +6,8 @@
  * @see city-detail.ts.md
  */
 
+import { TRYOUTS } from "osm-h3";
+
 /**
  * The ground between a city's houses: `off` leaves it as the map's land use
  * paints it, `town` gives dense towns a paved ground of their own, `pavement`
@@ -34,6 +36,8 @@ export interface CityDetail {
   readonly laneLines: boolean;
   /** Trees scattered in parks that have none mapped. */
   readonly parkTrees: boolean;
+  /** Trials of map data not drawn yet (`?try=`), sorted; absent is none. */
+  readonly tries?: readonly string[];
 }
 
 /** Nothing of it: AR, and a request that names none. */
@@ -65,11 +69,16 @@ export function cityDetailAtBoot(
     warn(`cityground "${raw}" ignored: it is off, town, pavement or both`);
   }
   const near = params.get("details") !== "off";
+  const named = (params.get("try") ?? "").split(",");
+  const tries = TRYOUTS.filter(
+    (name) => named.includes(name) || named.includes("all"),
+  );
   return {
     cityGround: asked ?? DEFAULT_CITY_GROUND,
     near,
     graves: near && params.get("graves") !== "off",
     laneLines: near && params.get("lanelines") === "1",
     parkTrees: params.get("parktrees") === "1",
+    ...(near && tries.length > 0 ? { tries } : {}),
   };
 }

@@ -33,3 +33,9 @@ ground of its towns, and the small things drawn near the camera only.
 
 `city-detail.test.ts`: the link's values, the defaults, the warning.
 `worker/city-options.test.ts`: what each look asks of the library.
+
+## Trials
+
+`?try=<name>,<name>` (or `all`) draws map data that the city does not show yet,
+each name one prototype of `tryouts.ts` in `GpsPlusSlamJs_Osm`. Off without the
+key; an unknown name is ignored.

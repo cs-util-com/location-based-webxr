@@ -53,5 +53,6 @@ export function buildCityNear(job: CityNearJob): CityDetails {
     roadLiftM: groundLift("roads"),
     laneLines: detail.laneLines,
     graves: detail.graves,
+    ...(detail.tries === undefined ? {} : { tries: detail.tries }),
   });
 }

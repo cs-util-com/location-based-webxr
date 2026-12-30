@@ -328,6 +328,7 @@ export {
 export type { WaterSurfaceMesh, WaterSurfaceOptions } from "./water-surface.js";
 export { buildWaterSurface, WATER_WAVES } from "./water-surface.js";
 export type { CityDetails, CityDetailsOptions } from "./city-details.js";
+export { DRAWN_THINGS, TRYOUTS } from "./tryouts.js";
 export { buildCityDetails } from "./city-details.js";
 export type { NearDetailMesh } from "./near-details.js";
 export { NEAR_BLOCK_FIELDS, REACH_UNIT_M } from "./near-details.js";

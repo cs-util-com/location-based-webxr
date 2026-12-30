@@ -9,6 +9,7 @@
 
 import {
   annotatePoiHosts,
+  DRAWN_THINGS,
   buildAreaPlates,
   buildCity,
   buildPoiMarkers,
@@ -79,7 +80,11 @@ export interface BuiltCityPart {
 
 /** Builds the scene geometry of `job.features` on `job.ground`. */
 export function buildCityPart(job: CityPartJob): BuiltCityPart {
-  const all = [...job.features];
+  const tries = job.choices.detail?.tries ?? [];
+  // SEE-THROUGH FENCES are drawn with the details, in place of the solid ones.
+  const all = tries.includes("fences")
+    ? [...job.features].filter(({ tags }) => tags["barrier"] !== "fence")
+    : [...job.features];
   // ONE GROUND for the city, the areas and the markers, so what is mapped as
   // lying on a bridge lies on the deck that is drawn.
   const ground = withBridgeDecks(job.ground, [
@@ -136,7 +141,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
         ],
         knownPlates,
         skip,
-      ),
+      ).filter((marker) => !isDrawnByTrial(marker, all, tries)),
       roads: city.roads,
       roadCount: city.roadCount,
       volumes: volumes.length,
@@ -151,6 +156,22 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
     },
     ...(city.groundTint === undefined ? {} : { groundTint: city.groundTint }),
   };
+}
+
+/** A pin that a trial draws as the thing itself, or takes off the street. */
+function isDrawnByTrial(
+  { kind, feature }: PoiMarker,
+  all: readonly OsmFeature[],
+  tries: readonly string[],
+): boolean {
+  if (tries.includes("things")) {
+    if (DRAWN_THINGS.has(kind) || poiModelFor(kind) === undefined) return true;
+  }
+  if (!tries.includes("murals") || kind !== "tourism=artwork") return false;
+  const tags = all.find((f) => featureKey(f) === feature)?.tags ?? {};
+  return /mural|graffiti|street_art|mosaic|azulejo|tilework/.test(
+    tags["artwork_type"] ?? "",
+  );
 }
 
 const hostOfVolume = (volume: BuildingVolume): HostCandidate => ({

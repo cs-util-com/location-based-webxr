@@ -687,7 +687,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       // arrival does not build them all again.
       waits: true,
       drawn: request.drawn?.near,
-      choices: [scheme, detail.graves, detail.laneLines],
+      choices: [scheme, detail.graves, detail.laneLines, detail.tries],
       build: (job) => buildNear({ ...job, scheme, detail }),
     });
     if (reply === undefined) return {};

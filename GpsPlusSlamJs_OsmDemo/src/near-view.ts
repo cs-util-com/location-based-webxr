@@ -92,6 +92,8 @@ function detailMaterial(): THREE.MeshStandardMaterial {
       "#include <color_fragment>",
       [
         `float nearReach = vNearPaint.a * ${glslFloat(255 * REACH_UNIT_M)};`,
+        // THE LONGEST REACH has no end: a bridge's cables are seen from afar.
+        "if (vNearPaint.a > 0.998) nearReach = 1.0e6;",
         `float nearSeen = 1.0 - smoothstep(${glslFloat(FADE_FROM)}, 1.0, length(vViewPosition) / nearReach);`,
         "if (nearSeen <= nearSieve()) discard;",
         "diffuseColor.rgb *= vNearPaint.rgb;",
@@ -234,7 +236,8 @@ function closeRuns(
       number,
     ];
     const away = Math.hypot(x - eye.x, y - eye.y, z - eye.z) - radius;
-    if (away > reachOf(at) + STEP_M) continue;
+    const reachM = reachOf(at);
+    if (reachM < 255 * REACH_UNIT_M && away > reachM + STEP_M) continue;
     runs.push([blocks[at + fields - 2]!, blocks[at + fields - 1]!]);
   }
   return runs;

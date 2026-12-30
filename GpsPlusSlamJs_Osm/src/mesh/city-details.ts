@@ -17,6 +17,7 @@ import { NearDetailBuilder, type NearDetailMesh } from "./near-details.js";
 import { addPierDecks } from "./pier-decks.js";
 import { addSportsMarks } from "./sports-marks.js";
 import { addStairSteps } from "./stair-steps.js";
+import { addTryouts } from "./tryouts.js";
 
 export interface CityDetailsOptions {
   readonly frame: EnuFrame;
@@ -32,6 +33,8 @@ export interface CityDetailsOptions {
   readonly laneLines?: boolean;
   /** Gravestones. Default true. */
   readonly graves?: boolean;
+  /** Trials to draw too, by name (`tryouts.ts`). Default none. */
+  readonly tries?: readonly string[];
 }
 
 export interface CityDetails {
@@ -70,6 +73,7 @@ export function buildCityDetails(
       line: colours.markings,
     });
   }
+  addTryouts(out, features, { ...plain, box, tries: options.tries ?? [] });
   const graves =
     options.graves === false
       ? undefined
