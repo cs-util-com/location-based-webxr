@@ -25,6 +25,6 @@ function lookOf(value: string | null, count: number): number {
 export function variantsAtBoot(search: string): VariantChoice {
   const params = new URLSearchParams(search);
   return {
-    areas: lookOf(params.get("areas"), 10),
+    areas: lookOf(params.get("areas"), 18),
   };
 }

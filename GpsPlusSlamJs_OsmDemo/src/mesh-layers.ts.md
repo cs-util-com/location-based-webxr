@@ -185,7 +185,7 @@ the tagged materials scale, idempotent, bad gains refused):
 
 `MeshLayerContext.variants?` names the looks on trial: with `areas` above 0 the
 `areas` row draws `areaLookObject` (`variants/area-looks.ts`) for each region
-that came with tiles, and `keepMoving?` lets a look that moves ask for the next
+that came with tiles, `sunDirection?` lights it, and `keepMoving?` lets a look that moves ask for the next
 frame. Absent, nothing changes.
 
 `MeshLayerContext.plateColour?` colours the plates; absent is `PLATE_COLOUR`.

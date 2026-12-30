@@ -212,6 +212,8 @@ export interface MeshLayerContext {
   readonly looks?: LookMix;
   /** The looks on trial (`variants/choice.ts`); absent draws none. */
   readonly variants?: VariantChoice;
+  /** Where the sun stands, kept current, for a look lit by it. */
+  readonly sunDirection?: { readonly value: THREE.Vector3 };
   /** Asks for another frame soon, for a look that moves. */
   readonly keepMoving?: () => void;
 }
@@ -471,7 +473,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
               look,
               { id: slab.id, tiles: slab.tiles },
               context.colourForScore(slab.medianScore),
-              context.keepMoving,
+              context,
             );
           }
           const object = new THREE.Mesh(

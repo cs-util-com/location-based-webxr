@@ -71,9 +71,10 @@ import { nowMs, nowEpochMs } from "../monotonic-clock.js";
 import { createHeightfieldCache, TERRAIN_EXTENT_M } from "osm-h3";
 import { createTerrainField } from "osm-h3";
 import { AR_COLOUR_SCHEME } from "../colour-schemes.js";
+import { fixedScale, heatFraction } from "../heat-colours.js";
 import { isLookChoice } from "../look-choice.js";
 import { buildAreaTiles } from "../variants/area-tiles.js";
-import { areaWallM } from "../variants/area-walls.js";
+import { areaShape } from "../variants/area-walls.js";
 import { NO_VARIANTS } from "../variants/choice.js";
 import { clipBoxAround } from "./build-window.js";
 import { createCityBuilder, type CityRequest } from "./city-builder.js";
@@ -865,7 +866,12 @@ async function handle<K extends WorkerCallKind>(
                 tiles: buildAreaTiles(
                   snapshot.regions[i]!,
                   ground,
-                  areaWallM(variants.areas),
+                  areaShape(variants.areas),
+                  (cell) =>
+                    heatFraction(
+                      pipeline.scoreFor(cell)?.scores[snapshot.category] ?? 0,
+                      fixedScale(snapshot.threshold),
+                    ),
                 ),
               },
         ),

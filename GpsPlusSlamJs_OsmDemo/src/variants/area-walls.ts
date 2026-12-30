@@ -1,15 +1,24 @@
 /**
- * How high the wall of light along an area's edge is per look: the worker
- * builds it, and must not load the page's three.js code to know.
+ * What stands up from the ground per look, in metres: the worker builds it, and
+ * must not load the page's three.js code to know.
  *
  * @see area-looks.ts.md
  */
 
-/** The one look with a wall, and its height in metres. */
-const WALL_LOOK = 7;
-const WALL_M = 1.8;
+/** What of an area rises over the ground. */
+export interface AreaShape {
+  /** The wall of light along the area's edge; absent for none. */
+  readonly wallM?: number;
+  /** Each tile as a low plate with sides, in place of flat ground. */
+  readonly plateM?: number;
+}
 
-/** The wall's height for a look of `areas=`, metres; 0 for none. */
-export function areaWallM(look: number): number {
-  return look === WALL_LOOK ? WALL_M : 0;
+const SHAPES: Readonly<Record<number, AreaShape>> = {
+  7: { wallM: 1.8 },
+  18: { plateM: 0.6 },
+};
+
+/** The shape of a look of `areas=`; empty for one flat on the ground. */
+export function areaShape(look: number): AreaShape {
+  return SHAPES[look] ?? {};
 }

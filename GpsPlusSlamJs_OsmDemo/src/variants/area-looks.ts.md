@@ -1,6 +1,6 @@
 # `area-looks.ts` and `area-walls.ts`
 
-**Purpose:** ten ways to show a game area, `areas=1` to `areas=10`: a table of
+**Purpose:** ways to show a game area, `areas=1` to `areas=18`: a table of
 shader lines over the tiles of `area-tiles.ts`.
 
 1. the edge of the whole area
@@ -14,20 +14,37 @@ shader lines over the tiles of `area-tiles.ts`.
 9. a thin wash and the edge
 10. tiles that shrink from the edge inward
 
-**Public API:** `areaLookObject(look, area, colour, keepMoving?)` gives one
+In the rest the single tiles stay readable:
+
+11. the web, strong at the area's edge and fainter inside, in a glow
+12. plates with a slanting edge, light towards the sun and dark away from it;
+    at night all sides glow alike
+13. three short strokes where tiles meet, no closed line
+14. each tile its own ring with a gap, its glow falling to the tile's middle
+15. each tile as full as its own score is good
+16. a faint web in which a few tiles light up slowly, near the camera only
+17. the web near the camera, only the area's outline far away
+18. real low plates with sides and a gap between them
+
+**Public API:** `areaLookObject(look, area, colour, light?)` gives one
 mesh with `userData.regionId`, so a click finds the area as before. RangeError
-for a look that is not in the table. `areaWallM(look)` is a file of its own
-because the worker reads it and must not load three.js.
+for a look that is not in the table. `light.sunDirection` is a live uniform (noon
+when absent), `light.keepMoving` asks for the next frame. `areaShape(look)` (what
+stands up from the ground) is a file of its own because the worker reads it and
+must not load three.js.
 
 **Invariants**
 
 - One draw call per area, as the shipped look, and no texture.
 - Unlit, in the colour of the area's score (`area-colours.ts`), which is not
   the flat map's.
+- A line between tiles has a dark side at least a pixel wide, or it is lost on
+  sand.
 - No line is thinner than about a pixel, and a pattern fades before it
   flickers in the distance.
-- Look 8 asks for a frame every 100 ms, only while an area is on screen and
+- Looks 8 and 16 ask for a frame every 100 ms, only while an area is on screen and
   within 160 m of the camera.
 - Lies 0.2 m higher than the shipped sheet, or the streets would cut its lines.
 
-**Tests:** none of its own: a shader is judged in a picture.
+**Tests:** `area-looks.test.ts` for what is around the shaders; a shader itself is
+judged in a picture.

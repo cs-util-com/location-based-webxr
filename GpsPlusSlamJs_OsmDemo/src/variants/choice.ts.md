@@ -3,7 +3,7 @@
 **Purpose:** the link's switches for looks that are tried side by side. Each
 is a number; 0, or no key, is the shipped look.
 
-- `areas=1..10`: the game areas (`area-looks.ts`)
+- `areas=1..18`: the game areas (`area-looks.ts`)
 
 **Public API:** `variantsAtBoot(search)` gives a `VariantChoice`,
 `NO_VARIANTS` is the shipped page. It never throws: a value that names no look

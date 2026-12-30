@@ -20,10 +20,16 @@ import {
   type MeshData,
 } from "osm-h3";
 
+import type { AreaShape } from "./area-walls.js";
+
 /** Farther inside than this, a point only knows that it is far, metres. */
 export const RIM_REACH_M = 14;
 /** Nearer to the edge than this counts as on it, metres. */
 const ON_RIM_M = 0.05;
+/** How far a plate stays inside its tile, metres: half the gap between two. */
+const PLATE_GAP_M = 0.45;
+/** How far a plate's sides go into the ground, metres, so none hovers. */
+const PLATE_ROOT_M = 0.35;
 
 /** What the builder reads of a region. */
 export interface TiledArea {
@@ -39,6 +45,12 @@ export interface AreaTiles {
    * (0 on the ground, 1 at its top) and metres from the tile's middle.
    */
   readonly field: Float32Array;
+  /**
+   * Three numbers per vertex: 1 and -1 by turns at the tile's corners and 0 at
+   * its middle, so that along an edge the value tells how near a corner is;
+   * how good the tile itself is, 0 to 1; and a number of its own, 0 to 1.
+   */
+  readonly own: Float32Array;
 }
 
 type Segment = readonly [EnuPoint, EnuPoint];
@@ -82,19 +94,31 @@ const between = (a: EnuPoint, b: EnuPoint): EnuPoint => ({
   y: (a.y + b.y) / 2,
 });
 
+/** A number from 0 to 1 that is the tile's own and the same at every visit. */
+function lotOf(cell: string): number {
+  let hash = 0;
+  for (const letter of cell) {
+    hash = Math.imul(hash ^ letter.charCodeAt(0), 0x5bd1e995);
+    hash ^= hash >>> 15;
+  }
+  return (hash >>> 0) / 2 ** 32;
+}
+
 /**
- * The tiles of `area` on `ground`, with a wall of `wallM` metres along the
- * area's edge when that is above 0. Never throws; an area without tiles is an
- * empty mesh.
+ * The tiles of `area` on `ground`, with what `shape` adds. `goodOf` tells how
+ * good a tile is, 0 to 1. Never throws; an area without tiles is an empty mesh.
  */
 export function buildAreaTiles(
   area: TiledArea,
   ground: CityGround,
-  wallM = 0,
+  { wallM = 0, plateM = 0 }: AreaShape = {},
+  goodOf: (cell: string) => number = () => 1,
 ): AreaTiles {
   const { frame, groundHeightM } = ground;
   const builder = new MeshBuilder();
   const field: number[] = [];
+  const own: number[] = [];
+  let [good, lot] = [0, 0];
   const heightAt = (p: EnuPoint): number => {
     const height = groundHeightM?.(frame.toLatLng(p)) ?? 0;
     return Number.isFinite(height) ? height : 0;
@@ -104,10 +128,13 @@ export function buildAreaTiles(
     rimM: number,
     edgeM: number,
     middleM: number,
+    side = 0,
     up = 0,
+    riseM = up * wallM,
   ): number => {
     field.push(rimM, edgeM, up, middleM);
-    return builder.vertex(p.x, heightAt(p) + up * wallM, p.y, 0, 1, 0);
+    own.push(side, good, lot);
+    return builder.vertex(p.x, heightAt(p) + riseM, p.y, 0, 1, 0);
   };
   const edges = area.outline
     .flat()
@@ -128,9 +155,30 @@ export function buildAreaTiles(
         distanceTo(middle, [a, corners[(i + 1) % corners.length]!]),
       ),
     );
-    const centre = put(middle, rimAt(middle), tileM, 0);
+    [good, lot] = [goodOf(cell), lotOf(cell)];
     const rims = corners.map(rimAt);
-    const around = corners.map((p, i) => put(p, rims[i]!, 0, tileM));
+    if (plateM > 0) {
+      const part = 1 - PLATE_GAP_M / tileM;
+      const inset = corners.map(({ x, y }) => ({
+        x: middle.x + (x - middle.x) * part,
+        y: middle.y + (y - middle.y) * part,
+      }));
+      const top = inset.map((p, i) => put(p, rims[i]!, 0, tileM, 0, 1, plateM));
+      const foot = inset.map((p, i) =>
+        put(p, rims[i]!, 0, tileM, 0, 0, -PLATE_ROOT_M),
+      );
+      top.forEach((to, i) => {
+        const next = (i + 1) % top.length;
+        if (i > 0 && next > 0) builder.triangle(top[0]!, top[next]!, to);
+        builder.triangle(foot[i]!, top[next]!, foot[next]!);
+        builder.triangle(foot[i]!, to, top[next]!);
+      });
+      continue;
+    }
+    const centre = put(middle, rimAt(middle), tileM, 0);
+    const around = corners.map((p, i) =>
+      put(p, rims[i]!, 0, tileM, i % 2 === 0 ? 1 : -1),
+    );
     corners.forEach((a, i) => {
       const next = (i + 1) % corners.length;
       const [from, to] = [around[i]!, around[next]!];
@@ -149,10 +197,14 @@ export function buildAreaTiles(
   if (wallM > 0) {
     for (const [a, b] of edges) {
       const [a0, b0] = [put(a, 0, 0, 0), put(b, 0, 0, 0)];
-      const [a1, b1] = [put(a, 0, 0, 0, 1), put(b, 0, 0, 0, 1)];
+      const [a1, b1] = [put(a, 0, 0, 0, 0, 1), put(b, 0, 0, 0, 0, 1)];
       builder.triangle(a0, b0, b1);
       builder.triangle(a0, b1, a1);
     }
   }
-  return { mesh: builder.build(), field: new Float32Array(field) };
+  return {
+    mesh: builder.build(),
+    field: new Float32Array(field),
+    own: new Float32Array(own),
+  };
 }

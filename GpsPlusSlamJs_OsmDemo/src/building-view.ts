@@ -2648,6 +2648,7 @@ export class BuildingView {
       layers,
       context && {
         ...context,
+        sunDirection: this.groundUniforms.uPaintSunDir,
         keepMoving: () => {
           this.lookMoves = true;
         },
