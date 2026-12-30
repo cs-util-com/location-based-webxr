@@ -542,6 +542,8 @@ dialog a {
 }
 #asks .row button {
   flex: 1;
+  letter-spacing: 0;
+  text-transform: none;
   min-height: var(--tap);
 }
 #asks .primary {
@@ -566,6 +568,10 @@ dialog a {
   gap: 8px;
   pointer-events: none;
 }
+/* Above the sheet, whose buttons are at the lower edge. */
+dialog > #notes {
+  inset: calc(12px + env(safe-area-inset-top)) 12px auto;
+}
 #notes .toast {
   display: flex;
   align-items: center;
@@ -575,7 +581,7 @@ dialog a {
   /* It lies over text here, which would be read through it. */
   background:
     linear-gradient(var(--surface-inverse), var(--surface-inverse)),
-    var(--theater-floor);
+    var(--theater-below);
   overflow-wrap: anywhere;
   pointer-events: auto;
 }

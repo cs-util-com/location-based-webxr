@@ -11,6 +11,7 @@ The sheets that come up from the lower edge of the page, and the place of the sh
 
 ## Invariants & assumptions
 
+- The notes lie at the upper edge of an open sheet, away from its buttons.
 - Nothing outside of the uppermost open dialog can be tapped or is read out, so `notes`, with its Undo, is always moved into that one, and back to the page after the last.
 - Each sheet has an element `.close`; else this throws.
 

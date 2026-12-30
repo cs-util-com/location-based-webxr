@@ -208,7 +208,9 @@ describe("a picture that is no sheet", () => {
   // Why: whoever has a picture of one figure must not go and ask for 16.
   it("but a broken one says so, and that one figure alone is fine", async () => {
     const { open, names, cut } = page();
-    cut.mockRejectedValue(new CutFailed("poses", "cell-out", "10 is out", {}));
+    cut.mockRejectedValue(
+      new CutFailed("poses", "cell-crossed", "10 is out", {}),
+    );
     await expect(open()).rejects.toThrow(
       /10 is out.*A picture of one figure alone is fine/s,
     );
@@ -315,7 +317,7 @@ describe("a second picture", () => {
 
   it("comes also after one that failed", async () => {
     const { open, cut } = page();
-    cut.mockRejectedValueOnce(new CutFailed("poses", "cell-out", "x", {}));
+    cut.mockRejectedValueOnce(new CutFailed("poses", "cell-crossed", "x", {}));
     const [first, second] = [open(), open()];
     await expect(first).rejects.toThrow();
     expect((await second)!.name).toBe("Guide 1");

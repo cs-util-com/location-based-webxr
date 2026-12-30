@@ -41,7 +41,7 @@ export interface FoundFigure {
 }
 
 /** What is needed to save it again. */
-export interface Unsaved {
+interface Unsaved {
   readonly request: SaveRequest;
   readonly reason: string;
 }

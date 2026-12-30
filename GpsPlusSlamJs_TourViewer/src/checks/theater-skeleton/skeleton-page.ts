@@ -426,7 +426,8 @@ export function startSkeletonPage(root: Document): void {
       question.close();
       ways.chooseCharacter();
     },
-    toast: say,
+    // Its card is in the sheet that opens, and a note would lie over it.
+    toast: () => {},
     async during(phase, work) {
       if (phase === "reading") return work();
       isAsking = true;
