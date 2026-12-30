@@ -117,11 +117,13 @@ describe("wakesOf", () => {
   it("finds the wake behind a row of 200 m", () => {
     const row = Array.from({ length: 11 }, (_, i) => ({
       ...pillar,
-      x: 10 + i * 19,
+      x: 90 + i * 19,
     }));
     const wakes = wakesOf(row, EAST);
-    expect(wakes.at(10 + 190 + 9.5 + 6, 20).wake).toBeGreaterThan(0.8);
-    expect(wakes.isNear(10 + 190 + 9.5 + 6, 20)).toBe(true);
+    const behind = 90 + 190 + 9.5;
+    expect(wakes.at(behind + 6, 20).wake).toBeGreaterThan(0.8);
+    expect(wakes.at(behind + 60, 20).wake).toBeGreaterThan(0);
+    expect(wakes.isNear(behind + 60, 20)).toBe(true);
   });
 
   // Why this test matters: the pillars across the river, and those of the next

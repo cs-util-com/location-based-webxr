@@ -13,6 +13,7 @@ import {
 import type { OsmFeature } from "../model/osm-feature.js";
 import {
   applyGroundTint,
+  GROUND_FAR_WATER_FADE_M,
   GROUND_TINT_FADE_M,
   groundClassTexture,
   groundPaletteTexture,
@@ -433,6 +434,12 @@ describe("a tint with a shore", () => {
         /^float groundFarWater = groundShore\.x < groundShore\.y \? .*\(1\.0 - groundShoreNear\(\)\).* : 0\.0;/,
       );
     }
+    // The sky's mirror is far brighter than the paint: over the paint's own
+    // short fade it would end in a hard line on the open sea.
+    expect(GROUND_FAR_WATER_FADE_M).toBeGreaterThan(20 * GROUND_TINT_FADE_M);
+    expect(applied(shored()).program.fragmentShader).toContain(
+      `* smoothstep(0.0, ${GROUND_FAR_WATER_FADE_M.toFixed(1)}, min(groundEdge.x, groundEdge.y)) * groundOn`,
+    );
     expect(applied(tint()).program.fragmentShader).not.toContain(
       "GROUND_FAR_WATER",
     );

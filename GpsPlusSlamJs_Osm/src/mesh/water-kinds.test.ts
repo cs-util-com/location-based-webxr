@@ -106,6 +106,39 @@ describe("waterRankOf", () => {
     expect(kindOf(plain, box(60, 120), [beside]).flows).toBe(false);
   });
 
+  // Why this test matters: a stream that ends in a lake ends on a node of its
+  // shore. Whether the lake flows must not hang on which side it comes from.
+  it("stands still where a stream only touches its shore", () => {
+    const lake = [
+      [
+        { x: 0, y: 0 },
+        { x: 120, y: 0 },
+        { x: 120, y: 120 },
+        { x: 0, y: 120 },
+        { x: 0, y: 60 },
+      ],
+    ];
+    const plain = { natural: "water" };
+    for (const [from, to] of [
+      [-50, 0],
+      [170, 120],
+    ] as const) {
+      const stream: WaterLine = {
+        speed: 0.6,
+        points: [
+          { x: from, y: 60 },
+          { x: to, y: 60 },
+        ],
+      };
+      expect(kindOf(plain, lake, [stream]).flows).toBe(false);
+      const into = {
+        ...stream,
+        points: [...stream.points, { x: 60, y: 60 }],
+      };
+      expect(kindOf(plain, lake, [into]).flows).toBe(true);
+    }
+  });
+
   // Why this test matters: a stream on an island does not move the lake round it.
   it("stands still round an island with a river on it", () => {
     const island = [

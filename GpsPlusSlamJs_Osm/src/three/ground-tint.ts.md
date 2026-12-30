@@ -64,7 +64,9 @@ the neutral ground over the last `GROUND_TINT_FADE_M` (40 m) of the window.
   shore texel has the land's colour with the water's alpha 0, so the choice
   needs no second texture. For a later patch such a program has the define
   `GROUND_FAR_WATER` and the value `groundFarWater`: 1 on the water beyond `toM`, 0 up to
-  `fromM`, on land and while no shore is set.
+  `fromM`, on land and while no shore is set. It falls to 0 over the last
+  `GROUND_FAR_WATER_FADE_M` (1500 m) before the window's edge, where a mirrored bright sky
+  would else end in a hard line.
 
 ## Tests
 

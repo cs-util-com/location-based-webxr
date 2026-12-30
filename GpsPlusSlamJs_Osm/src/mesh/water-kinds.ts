@@ -105,15 +105,16 @@ function movementBy(tags: OsmTags): Movement | undefined {
 
 /**
  * Whether a line runs through an area, its islands left out. Asked every few
- * metres: a straight river has no node between two banks.
+ * metres, as a straight river has no node between two banks, and between the
+ * nodes, never on one: a stream that ends on the shore runs through nothing.
  */
 function runsThrough(
   { points }: WaterLine,
   rings: readonly (readonly EnuPoint[])[],
   [min, max]: readonly [EnuPoint, EnuPoint],
 ): boolean {
-  return points.some((a, i) => {
-    const b = points[i + 1] ?? a;
+  return points.slice(1).some((b, i) => {
+    const a = points[i]!;
     // THE BOX FIRST: a city has hundreds of ponds and of streams.
     if (
       Math.max(a.x, b.x) < min.x ||
@@ -124,8 +125,8 @@ function runsThrough(
       return false;
     }
     const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / LINE_STEP_M);
-    for (let k = 0; k <= steps; k += 1) {
-      const t = steps === 0 ? 0 : k / steps;
+    for (let k = 0; k < steps; k += 1) {
+      const t = (k + 0.5) / steps;
       const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
       if (isInside(rings, p)) return true;
     }

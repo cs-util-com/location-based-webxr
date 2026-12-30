@@ -9,7 +9,8 @@ The current of a map's rivers, from their mapped middle lines.
 Inside `mesh/` only.
 
 - `currentOf(lines)` - a function `(x, y) => [east, north]` in metres a second, for
-  the lines of `water-kinds.ts`. `[0, 0]` where none that flows is within 250 m.
+  the lines of `water-kinds.ts`. `[0, 0]` where none that flows is within 250 m,
+  plus one 30 m square: between its corners the current is a mix of theirs.
 
 No error modes. A line of no length moves nothing.
 

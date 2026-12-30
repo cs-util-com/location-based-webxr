@@ -65,7 +65,8 @@ function marksOf(lines: readonly WaterLine[]): Map<number, Mark[]> {
 
 /**
  * The current in metres a second, east and north. `[0, 0]` where no river or
- * stream is within {@link REACH_M}.
+ * stream is within {@link REACH_M} and one square of {@link LATTICE_M}: between
+ * the corners of a square the current is a mix of theirs.
  */
 export function currentOf(lines: readonly WaterLine[]): Current {
   const squares = marksOf(lines);
