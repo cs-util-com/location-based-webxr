@@ -1292,7 +1292,7 @@ export function wireCreatorSetup(deps: {
     ...(deps.summary === undefined ? {} : { summary: deps.summary }),
     alignmentInfo: () => authorAlignmentInfo(),
     sizeOf: (text) => measuring.sizeOf(text),
-    offerUndo: (target, settledVisit, settledItems) => {
+    offerUndo: (target, settledVisit) => {
       const offer: UndoOffer = {
         target,
         run: (written) =>
@@ -1301,7 +1301,6 @@ export function wireCreatorSetup(deps: {
             target,
             visit: ctx.arSessionGeneration,
             settledVisit,
-            settledItems,
             written,
             log: (payload) => arStore.dispatch(settleUndone(payload)),
             changed: () => {

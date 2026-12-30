@@ -478,6 +478,55 @@ describe("the creator's document: a settle's batch (plan M3b, Q-D)", () => {
     expect(doc.state().past.length).toBe(past + 1);
   });
 
+  // Why: `kept` is only where an undo leads. The document after the settle,
+  // which a Finish writes, must be the one a settle without it makes.
+  it("ends the same with a kept state as without one, and an undo leads to that state", () => {
+    const settled = (kept: boolean) => {
+      const doc = fresh();
+      doc.open(tourOf([pin("a")]));
+      const geo = (metres: number) => ({
+        ...doc.state().stations[0]!.geo,
+        lat: 48.52 + metres / 111_320,
+      });
+      const id = doc.state().stations[0]!.id;
+      const [batch, other] = [doc.settleBatch(), doc.settleBatch()];
+      batch.moveStation(id, geo(7));
+      batch.move(pin("a", 48.52003));
+      other.moveStation(id, geo(3));
+      other.move(pin("a", 48.52001));
+      const code = (json: string) => ({ id: "aaaaaaaaaaa1", json });
+      const refined = { id: "bbbbbbbbbbb2", json: "refined" };
+      batch.commit(
+        {
+          levels: [code("improved"), refined],
+          hand: null,
+          ...(kept
+            ? { kept: { changes: other.changes, codes: [refined] } }
+            : {}),
+        },
+        "the settle",
+      );
+      return { doc, other };
+    };
+    const [plain, both] = [settled(false), settled(true)];
+    const content = ({ doc }: typeof both) => {
+      const { stations, placed, codes } = doc.state();
+      return { stations, placed, codes };
+    };
+    expect(content(both)).toEqual(content(plain));
+    expect(both.doc.state().past).toHaveLength(2);
+    both.doc.undo();
+    const { stations, codes } = both.doc.state();
+    expect(stations).toEqual(both.other.state().stations);
+    expect(both.doc.objects()[0]?.object).toEqual(
+      both.other.objects()[0]?.object,
+    );
+    expect(codes.book.map((c) => [c.levelId, c.saved])).toEqual([
+      ["aaaaaaaaaaa1", null],
+      ["bbbbbbbbbbb2", "refined"],
+    ]);
+  });
+
   it("takes no step for a batch that moved nothing and saved no code", () => {
     const doc = fresh();
     doc.open(tourOf([pin("a")]));

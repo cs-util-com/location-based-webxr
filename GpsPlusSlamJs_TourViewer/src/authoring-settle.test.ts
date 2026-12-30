@@ -7028,9 +7028,10 @@ describe(
     // Why this test matters (plan M3b, Q-D): the settle moved
     // each station and object as a document action of its own - one undo
     // step and one draft write round each - so an undo took back the last
-    // station only. One settle is one step and one write round (still
-    // several writes, so not crash-atomic).
-    it("takes one undo step and one draft write round for a settle that improves a code and moves its stations", async () => {
+    // station only. A settle that improves a code takes two steps, the
+    // visit's correction and the code's improvement, in one write round
+    // (still several writes, so not crash-atomic).
+    it("takes two undo steps and one draft write round for a settle that improves a code and moves its stations", async () => {
       const { a, stored } = await secondVisit({
         yawDeg: 20,
         northM: 3,
@@ -7055,7 +7056,7 @@ describe(
       expect(a.codes.savedText(stored.id), "the code improved").not.toBe(
         stored.json,
       );
-      expect(a.ctx.tourDocument.state().past.length - past).toBe(1);
+      expect(a.ctx.tourDocument.state().past.length - past).toBe(2);
       expect(follows, "the draft follows the settle once").toBe(1);
     });
 
@@ -7134,68 +7135,264 @@ describe(
       });
     });
 
-    // Why: the code's change and the correction of what the visit placed are
-    // one step, so the Undo takes the items back to where the tap put them,
-    // which can be metres off. The creator meant the code: a note that names
-    // only what moved with it hides that.
-    it("says that the visit's own items went back uncorrected too", async () => {
-      const { a } = await secondVisit({ yawDeg: 20, northM: 3, walkM: 30 });
-      // Placed before the visit's GPS came right.
-      a.setAlignment(yawAlignment(5, [-2, 400, 3]));
-      await a.placePin("this visit", [3, 0, -2]);
-      a.setAlignment(yawAlignment(20, [3, 400, 0]));
-      const mine = () =>
-        a.ctx.tourDocument
-          .entries()
-          .find(
-            (e) => "caption" in e.object && e.object.caption === "this visit",
-          )!.object.geo;
-      const tapped = mine();
-      a.endVisit();
-      expect(worldOf(mine()).distanceTo(worldOf(tapped))).toBeGreaterThan(1);
+    /** The geo of the item `caption`, as the document has it now. */
+    const geoOf = (a: ReturnType<typeof authoring>, caption: string) =>
+      a.ctx.tourDocument
+        .objects()
+        .find((o) => "caption" in o.object && o.object.caption === caption)!
+        .object.geo;
+
+    /** A tap on the strip's Undo in the next visit. */
+    async function undoNextVisit(a: ReturnType<typeof authoring>) {
       a.beginVisit();
       a.setup.renderAuthorReadout();
+      expect(a.dom.undoButton.disabled).toBe(false);
       a.dom.undoButton.click();
       await flush();
-      expect(mine()).toEqual(tapped);
-      expect(a.dom.objectList.lastModel?.note).toBe(
-        "Undone: the code's improvement - the code and everything that moved with it are back where they were. The items placed, moved or turned in that visit lost their correction too: they are as you left them.",
-      );
+    }
+
+    /** `secondVisit` with a pin of its own, tapped before its GPS came
+     *  right: its tap-time geo is metres off. */
+    async function visitWithPin(
+      opts: Parameters<typeof secondVisit>[0] & {
+        pin?: [number, number, number];
+      },
+    ) {
+      const visit = await secondVisit(opts);
+      const { a } = visit;
+      a.setAlignment(yawAlignment(5, [-2, 400, 3]));
+      await a.placePin("this visit", opts.pin ?? [3, 0, -2]);
+      a.setAlignment(yawAlignment(opts.yawDeg, [opts.northM, 400, 0]));
+      return visit;
+    }
+
+    // Why: the creator takes back the code, not the correction of what the
+    // visit placed. An item left where the tap put it stands metres off and
+    // nothing corrects it again; one left where the improved code had put it
+    // no longer stands beside the code as the creator saw it. The oracle is
+    // the same visit with a walk too short to improve the code. Swept, as
+    // both errors grow with the code's move and the item's distance.
+    it.each(
+      [0.5, 3, 10].flatMap((northM) =>
+        [0, 15, 30].flatMap((yawDeg) =>
+          [1, 5, 20].map((distanceM) => ({ northM, yawDeg, distanceM })),
+        ),
+      ),
+    )(
+      "puts the visit's own pin where a settle that kept the code puts it: code moved $northM m and $yawDeg degrees, pin $distanceM m from it",
+      async ({ northM, yawDeg, distanceM }) => {
+        const pin: [number, number, number] = [
+          distanceM * 0.8,
+          0,
+          -distanceM * 0.6,
+        ];
+        const kept = await visitWithPin({ yawDeg, northM, walkM: 5, pin });
+        kept.a.endVisit();
+        expect(codePosition(kept.a)?.applied).toBe(false);
+        const { a, stored, before } = await visitWithPin({
+          yawDeg,
+          northM,
+          walkM: 30,
+          pin,
+        });
+        a.endVisit();
+        expect(codePosition(a)?.decision).toEqual({ kind: "replace" });
+        await undoNextVisit(a);
+        expect(a.codes.savedText(stored.id)).toBe(stored.json);
+        const [mine, oracle] = [a, kept.a].map((x) => geoOf(x, "this visit"));
+        expect(worldOf(mine!).distanceTo(worldOf(oracle!))).toBeLessThan(1e-3);
+        expect(
+          Math.abs(angleDiffDeg(headingOfGeo(mine!), headingOfGeo(oracle!))),
+        ).toBeLessThan(1e-2);
+        // What went along with the code goes back with it, exactly.
+        for (const caption of ["near", "far"]) {
+          expect(geoOf(a, caption)).toEqual(before.get(caption));
+        }
+        expect(a.dom.objectList.lastModel?.note).toBe(
+          "Undone: the code's improvement - the code and everything that moved with it are back where they were.",
+        );
+      },
+    );
+
+    // Why: an item placed far from every look at the code was settled by the
+    // visit's own GPS. The code's move says nothing about it, so taking the
+    // code back must not touch it.
+    it("leaves the correction of a pin placed far from the code's sighting alone", async () => {
+      const { a } = await secondVisit({ yawDeg: 20, northM: 3, walkM: 30 });
+      // 90 m more, there and back: far from the sighting in metres walked,
+      // while the walk is still too small to fix the pin's own alignment.
+      const there = walkOf(120, 0);
+      a.setWalk({
+        ...there,
+        odometry: there.odometry.map((_, i) => [
+          30 - Math.abs(30 - (i % 60)),
+          0,
+          0,
+        ]),
+      });
+      a.setAlignment(yawAlignment(5, [-2, 400, 3]));
+      await a.placePin("this visit", [80, 0, 0]);
+      const tapped = geoOf(a, "this visit");
+      a.setAlignment(yawAlignment(20, [3, 400, 0]));
+      a.endVisit();
+      expect(codePosition(a)?.applied).toBe(true);
+      const settled = geoOf(a, "this visit");
+      expect(worldOf(settled).distanceTo(worldOf(tapped))).toBeGreaterThan(1);
+      await undoNextVisit(a);
+      expect(geoOf(a, "this visit")).toEqual(settled);
     });
 
-    // Why: an item that the visit only turned gets its heading corrected, and
-    // the Undo takes it back to the heading the creator gave it. A note that
-    // speaks of where items stand would tell its creator nothing true.
-    it("says of an item that the visit only turned that it is as the creator left it", async () => {
-      const near = (a: ReturnType<typeof authoring>) =>
-        a.ctx.tourDocument
-          .entries()
-          .find(
-            (e) => e.object.kind === "shortText" && e.object.caption === "near",
-          )!.object;
-      const { a } = await secondVisit({
+    // Why: an item that the visit only turned gets its heading corrected
+    // too, and keeps the place stored beside the code.
+    it("gives a pin the visit only turned the heading of a settle that kept the code", async () => {
+      const visit = async (walkM: number) => {
+        const made = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM,
+          unseen: (at) => {
+            // Turned before the visit's GPS came right.
+            at.setAlignment(yawAlignment(5, [3, 400, 0]));
+            const { id } = at.ctx.tourDocument
+              .entries()
+              .find(
+                (e) =>
+                  e.object.kind === "shortText" && e.object.caption === "near",
+              )!.object;
+            at.setup.gestures.editPose(id, { turnDeg: 50 }, "turn");
+            at.setAlignment(yawAlignment(20, [3, 400, 0]));
+          },
+        });
+        const left = geoOf(made.a, "near");
+        made.a.endVisit();
+        return { ...made, left };
+      };
+      const kept = geoOf((await visit(5)).a, "near");
+      const { a, left } = await visit(30);
+      expect(codePosition(a)?.applied).toBe(true);
+      await undoNextVisit(a);
+      const now = geoOf(a, "near");
+      expect(
+        Math.abs(angleDiffDeg(headingOfGeo(now), headingOfGeo(kept))),
+      ).toBeLessThan(1e-2);
+      expect(worldOf(now).distanceTo(worldOf(left))).toBeLessThan(1e-3);
+    });
+
+    // Why: with two codes improved and one measured new, the Undo takes back
+    // the automatic changes alone. The new code was only refined from this
+    // visit's own measurement; back at its tap-time pose it would stand
+    // metres from the items settled beside it.
+    it("keeps the refined position of a code this visit measured when the improvement of another is taken back", async () => {
+      const { a, stored } = await secondVisit({
         yawDeg: 20,
         northM: 3,
         walkM: 30,
-        unseen: (at) => {
-          // Turned before the visit's GPS came right.
-          at.setAlignment(yawAlignment(5, [3, 400, 0]));
-          at.setup.gestures.editPose(near(at).id, { turnDeg: 50 }, "turn");
-          at.setAlignment(yawAlignment(20, [3, 400, 0]));
+      });
+      a.setAlignment(yawAlignment(5, [-2, 400, 3]));
+      const text = "https://gps.csutil.com/tour/?qr=second";
+      await a.mint(new Matrix4().makeTranslation(20, 0, 0), text, 10_000);
+      const second = a.codes.ids().find((id) => id !== stored.id)!;
+      const minted = a.codes.savedText(second);
+      a.setAlignment(yawAlignment(20, [3, 400, 0]));
+      a.endVisit();
+      const refined = a.codes.savedText(second);
+      expect(refined).not.toBe(minted);
+      expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+      await undoNextVisit(a);
+      expect(a.codes.savedText(stored.id)).toBe(stored.json);
+      expect(a.codes.savedText(second)).toBe(refined);
+    });
+
+    // Why: a page that dies comes back from its draft. The settle reaches
+    // it in one round of writes, so there is no moment at which the draft
+    // was handed the items settled for the kept code beside the improved
+    // one, or the other way round: after the settle it holds the improved
+    // code with its items, after the Undo the kept one with its own.
+    it("hands the draft the improved code with its items, and after the Undo the kept code with its own, never a mix", async () => {
+      const store = memoryDraftStore();
+      const puts: string[] = [];
+      const { a, stored } = await visitWithPin({
+        yawDeg: 20,
+        northM: 3,
+        walkM: 30,
+        store: {
+          ...store,
+          put: (key, data) => {
+            puts.push(key);
+            return store.put(key, data);
+          },
         },
       });
-      const left = near(a).geo;
-      a.endVisit();
-      expect(
-        Math.abs(angleDiffDeg(headingOfGeo(near(a).geo), headingOfGeo(left))),
-      ).toBeGreaterThan(5);
-      a.beginVisit();
-      a.setup.renderAuthorReadout();
-      a.dom.undoButton.click();
       await flush();
-      expect(near(a).geo).toEqual(left);
-      expect(a.dom.objectList.lastModel?.note).toContain(
-        "The items placed, moved or turned in that visit lost their correction too: they are as you left them.",
+      const { id } = a.ctx.tourDocument
+        .objects()
+        .find(
+          (o) => "caption" in o.object && o.object.caption === "this visit",
+        )!.object;
+      /** The restored draft against the page's document. */
+      const drafted = async () => {
+        await flush();
+        const { draft } = (await readDraft(store))!;
+        expect(draft.objects.find((o) => o.id === id)?.geo).toEqual(
+          geoOf(a, "this visit"),
+        );
+        const json = draft.levels.find((l) => l.id === stored.id)?.json;
+        expect(json).toBe(a.codes.savedText(stored.id));
+        return json;
+      };
+      puts.length = 0;
+      a.endVisit();
+      expect(await drafted()).not.toBe(stored.json);
+      // One round: no record is written twice.
+      expect(new Set(puts).size).toBe(puts.length);
+      const improved = geoOf(a, "this visit");
+      await undoNextVisit(a);
+      expect(await drafted()).toBe(stored.json);
+      expect(geoOf(a, "this visit")).not.toEqual(improved);
+    });
+
+    // Why: a redo leads back to what the settle made, to the last digit, and
+    // a second undo step after the Undo is the correction itself.
+    it("redoes the improvement with its items, and undoes the visit's correction as a step of its own", async () => {
+      const { a } = await visitWithPin({ yawDeg: 20, northM: 3, walkM: 30 });
+      const tapped = geoOf(a, "this visit");
+      a.endVisit();
+      const settled = geoOf(a, "this visit");
+      a.ctx.tourDocument.undo();
+      const kept = geoOf(a, "this visit");
+      expect(kept).not.toEqual(settled);
+      expect(kept).not.toEqual(tapped);
+      a.ctx.store.dispatch(tourDocumentActions.redone());
+      expect(geoOf(a, "this visit")).toEqual(settled);
+      a.ctx.tourDocument.undo();
+      expect(geoOf(a, "this visit")).toEqual(kept);
+      a.ctx.tourDocument.undo();
+      expect(geoOf(a, "this visit")).toEqual(tapped);
+    });
+
+    // Why: the pin of the undone visit is an earlier item for the next one,
+    // whose own improvement of the code must take it along like any other.
+    it("takes the pin along when the next visit improves the code again", async () => {
+      const { a, stored } = await visitWithPin({
+        yawDeg: 20,
+        northM: 3,
+        walkM: 30,
+      });
+      a.endVisit();
+      await undoNextVisit(a);
+      const code = codeWorldOf(stored.json);
+      const beside = worldOf(geoOf(a, "this visit")).distanceTo(code);
+      a.setAlignment(yawAlignment(-10, [4, 400, 0]));
+      a.setWalk(walkOf(30, 30));
+      a.seeTheCode();
+      await flush();
+      a.endVisit();
+      expect(codePosition(a)?.applied).toBe(true);
+      const moved = codeWorldOf(a.codes.savedText(stored.id)!);
+      expect(moved.distanceTo(code)).toBeGreaterThan(1);
+      expect(worldOf(geoOf(a, "this visit")).distanceTo(moved)).toBeCloseTo(
+        beside,
+        2,
       );
     });
 
@@ -9641,7 +9838,6 @@ describe(
         target: "the code's move",
         visit: a.ctx.arSessionGeneration,
         settledVisit: a.ctx.arSessionGeneration,
-        settledItems: [],
         written: false,
         log: () => undefined,
         changed: () => undefined,
@@ -9696,6 +9892,42 @@ describe(
       );
       expect(a.dom.undoLabel.textContent).toBe("Undo");
     });
+
+    // Why: the visit log outlives the Undo, in the draft too. A move that
+    // was taken back would still hide every earlier visit of the code from
+    // the summary, and an improvement taken back would still be named as
+    // the pose that the tour stores.
+    it.each([
+      ["a move", 30, true],
+      ["an improvement", 5, undefined],
+    ] as const)(
+      "takes %s out of the visit log when its Undo puts the code back",
+      async (_what, offsetM, moved) => {
+        const store = memoryDraftStore();
+        const a = authoring({ store });
+        await openFinishableTour(a);
+        a.setup.presentDraftForTour("https://example.test/tour.zip");
+        await flush();
+        await a.mint();
+        a.endVisit();
+        await visitSeeing(a, offsetM);
+        const { id } = a.codes.inHand()!;
+        const seen = async () => {
+          const visits = (await readDraft(store))!.visits;
+          return [...visits]
+            .sort((x, y) => x.atMs - y.atMs)
+            .map((v) => v.codes.find((c) => c.levelId === id)!);
+        };
+        const [first, last] = await seen();
+        expect(last!.savedGeo).toBeDefined();
+        expect(last!.moved).toBe(moved);
+        a.beginVisit();
+        a.setup.renderAuthorReadout();
+        a.dom.undoButton.click();
+        await flush();
+        expect(await seen()).toEqual([first, { levelId: id, geo: last!.geo }]);
+      },
+    );
 
     // Why (M6 milestone review #4; D19, §7j #12): a real move leaves the
     // pins where they are, and is the visit log's boundary for the code.

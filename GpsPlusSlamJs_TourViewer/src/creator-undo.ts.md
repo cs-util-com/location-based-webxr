@@ -36,8 +36,8 @@ It says what it will take back.
   code's move"), several by their count ("the 2 codes' new positions");
   a re-minted code (null) is not counted; null - no offer - when no
   automatic change is among them.
-- `undoSettle({ tour, target, visit, settledVisit, settledItems, written,
-log, changed, say, sayWritten })` - the run of a settle's offer: the document's undo, the
+- `undoSettle({ tour, target, visit, settledVisit, written, log, changed, say, sayWritten })` -
+  the run of a settle's offer: the document's undo, the
   `tourAuthoring/settleUndone` log (the visit of the tap, the visit whose
   settle took the step, and the codes, frames and objects that went
   back), `changed()` (the page brings the scene, the earlier objects'
@@ -52,12 +52,6 @@ log, changed, say, sayWritten })` - the run of a settle's offer: the document's 
     changed since), "... - the stations and objects it moved are back, but
     the code changed since and keeps its newer position.";
   - the not-backed-up wording when a draft write did not land;
-  - "The items placed, moved or turned in that visit lost their correction
-    too: they are as you left them." added when one of `settledItems` went
-    back: words that hold for an item that got a place and for one that
-    was only turned.
-    The settle corrects the code and the visit's own items in one step, so
-    the Undo of the code's change takes that correction along;
   - "The next Finish saves this in the zip." added when `written` - a
     Finish wrote the tour since the settle, so the saved zip still has
     the change.
@@ -109,6 +103,13 @@ finishesWritten })` ->
   A decision re-applied by a settle redone after a failed Finish is no new
   change either. A code-spot move back is never offered: the code-spot
   rule writes it before the settle's step, outside the history.
+- **After the Undo of a settle the tour stands as if the settle had kept the
+  code.** The visit's own items keep a correction: each gets the place the
+  settle gives it with the code kept, so it stands beside the code as the
+  creator saw it, and one that no code event concerns does not move. Back at
+  their tap-time places they would stand metres off with nothing to correct
+  them again. `creator-settle.ts` (`keptSettle`) makes that state,
+  `settleApplied` puts it into the history before the settle's step.
 - **Enablement: only while the offered step is the document's last one,
   from this page.** The callers offer a step at the moment they take it;
   any later change (the revision) or another open (the generation)
@@ -171,8 +172,8 @@ finishesWritten })` ->
   for a settle) and a delete's or a move's late outcome no longer
   overwrites it; the
   settle's per-code records go with it (`creator-settle.ts`
-  `settleUndone`), so the Finish's result line does not report an
-  improvement the creator took back.
+  `settleUndone`), so neither the Finish's result line nor the visit log
+  reports a change the creator took back.
 - **A tap takes back what the chip named as the finger went down.** In the
   sheet the chip stands beside the fields: the press leaves the field being
   typed in, whose text is saved as a step of its own before the click comes.
@@ -201,8 +202,8 @@ Filed as follow-ups:
 
 - A settle undone and then settled AGAIN in the same visit (a Finish that
   failed, `unsettle`) is judged afresh and may make the same change again.
-- The visit log entry of the undone settle's visit, already in the draft,
-  still names a code it moved (the summary's move boundary).
+- The visit log entry of the undone settle's visit keeps the fused path as
+  the settle drew it, through the improved code.
 - `settleUndone` leaves the visit's settle record (`visitSettles`) in
   place, so a late photo of the undone visit still settles through its
   code-corrected record.
@@ -243,7 +244,11 @@ undo.offer({
   offer kept); a delete's late outcome after the undo; the note's Undo
   kept on the page; a settle's improvement offered at the next visit and
   taken back in one tap (code, station, pins, hand, the log with both
-  visits); withdrawn by a placement and by a later confirmation of the
+  visits), the visit's own pin where the same visit with the code kept puts
+  it (0.5 to 10 m and 0 to 30 degrees of the code's move, 1 to 20 m from the
+  code), one far from the sighting not moved, one only turned, a code
+  measured in the visit keeping its refined pose, the draft, the redo, the
+  next visit's settle, the visit log; withdrawn by a placement and by a later confirmation of the
   code; withdrawn by a failed Finish, and no offer for the re-settle; no
   offer for a fresh measurement's settle; the settle's busy and refused
   states; the wording when no code went back, and after a Finish wrote

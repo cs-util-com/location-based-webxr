@@ -85,7 +85,7 @@ import type { TourViewerSeams } from "./seams.js";
 import { buildSummaryModel, codeLabel } from "./summary-model.js";
 import type { SummaryPanel } from "./summary-panel.js";
 import { visitSettled } from "./tour-authoring-actions.js";
-import { manifestNow, nextStep } from "./tour-document.js";
+import { manifestNow, nextStep, type SettleKept } from "./tour-document.js";
 import { settleUndoTarget, type SettleCodeChange } from "./creator-undo.js";
 import type {
   TourViewerSession,
@@ -343,7 +343,8 @@ export interface CreatorSettle {
   /** The strip's Undo took `visit`'s settle back (the persistent Undo):
    *  what that settle decided per code goes with it -
    *  the result line's outcomes, the move boundaries, the decisions a
-   *  re-settle would re-apply. */
+   *  re-settle would re-apply, and what the visit log says it moved or
+   *  saved. */
   settleUndone(visit: number): void;
   /** How many Finishes wrote the tour since it opened: a settle's undo
    *  compares it with the count at its offer (the zip has the change). */
@@ -480,10 +481,8 @@ export function wireCreatorSettle(deps: {
   sizeOf: (text: string) => number;
   /** A settle of `visit` just took a step that changed a stored code
    *  automatically: the AR strip's persistent Undo offers it, named
-   *  `target` (`creator-undo.ts`); `items`: the visit's own items the
-   *  step corrected with it.
-   *  Absent: nothing offers it. */
-  offerUndo?: (target: string, visit: number, items: string[]) => void;
+   *  `target` (`creator-undo.ts`). Absent: nothing offers it. */
+  offerUndo?: (target: string, visit: number) => void;
   /** `visit`'s settle was forgotten (a Finish that wrote nothing): its
    *  offer goes - the re-settle re-applies its decisions, so there is
    *  nothing new to take back. */
@@ -1221,9 +1220,10 @@ export function wireCreatorSettle(deps: {
       }
       return;
     }
-    // Every move and the codes re-minted reach the document as ONE step at
-    // the end: one undo takes the settle back, and the
-    // draft follows it in one write round (several writes, not atomic).
+    // Every move and the codes re-minted reach the document as ONE change
+    // at the end, and the draft follows it in one write round (several
+    // writes, not atomic). An undo of a code changed by itself leads to what
+    // this settle makes with that code kept (`keptSettle`).
     const batch = ctx.tourDocument.settleBatch();
     poseSettled(batch, plan, input.placed, visit);
     // Every code's pose BEFORE this settle re-mints any: each earlier
@@ -1316,6 +1316,19 @@ export function wireCreatorSettle(deps: {
       batch,
       settledLevels,
       "the settle of this visit",
+      decisions.some((d) => d.applied && !d.reapplied)
+        ? keptSettle({
+            ...input,
+            measurement: deps.codes.measurement(),
+            picks: settlePicks,
+            codes: visitCodeList(
+              visit,
+              level,
+              deps.codes.measurement(),
+              settlePicks,
+            ),
+          })
+        : undefined,
     );
     decided();
     for (const { placement } of input.placed) {
@@ -1337,11 +1350,7 @@ export function wireCreatorSettle(deps: {
       });
       const target = settleUndoTarget(changes);
       if (target !== null) {
-        deps.offerUndo?.(
-          target,
-          visit,
-          plan.objects.map((o) => o.object.id),
-        );
+        deps.offerUndo?.(target, visit);
       }
     }
     if (movedWithCodes) deps.previews.sync();
@@ -1356,6 +1365,20 @@ export function wireCreatorSettle(deps: {
       logged,
       spots.logged,
     );
+  }
+
+  /** What the settle of `input` makes, its stored codes kept where they
+   *  stand: the visit's items corrected onto them, and the codes measured
+   *  in the visit refined. Undefined when there is nothing to settle. */
+  function keptSettle(input: VisitSettleInput): SettleKept | undefined {
+    const plan = planVisitSettle(input);
+    if (plan === null) return undefined;
+    const batch = ctx.tourDocument.settleBatch();
+    poseSettled(batch, plan, input.placed, input.visit);
+    return {
+      changes: batch.changes,
+      codes: plan.levels.map(({ id, json }) => ({ id, json })),
+    };
   }
 
   /**
@@ -2202,6 +2225,19 @@ export function wireCreatorSettle(deps: {
     },
     finishesWritten: () => finishes,
     settleUndone: (visit) => {
+      // The visit's log too: it saw the codes, and moved or saved none.
+      const visitId = newVisitId(deps.pageId, visit);
+      const entry = deps.visitLog.entries().find((e) => e.visitId === visitId);
+      if (entry !== undefined) {
+        deps.draft.recordVisit({
+          ...entry,
+          codes: entry.codes.map((c) =>
+            appliedCodes.get(c.levelId)?.visit === visit
+              ? { levelId: c.levelId, geo: c.geo }
+              : c,
+          ),
+        });
+      }
       codePositionOutcomes = codePositionOutcomes.filter(
         (o) => o.visit !== visit,
       );

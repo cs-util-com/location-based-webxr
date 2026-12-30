@@ -55,14 +55,15 @@ the book, not only the one in hand.
   - `settleUndone(visit)` - the AR strip's Undo took `visit`'s settle
     back (`creator-undo.ts`): that settle's per-code
     outcomes (the result line), move boundaries and applied decisions go,
-    so the Finish's result does not report a change the creator took back.
+    so the Finish's result does not report a change the creator took back;
+    the visit's log entry, in the draft too, no longer names those codes
+    as moved or saved.
   - `finishesWritten()` - how many Finishes wrote the tour since it
     opened (`afterFinish` counts them, `reset` clears): the strip's Undo
     compares it with the count at the offer to say that the next Finish
     saves the undo.
-- `offerUndo(target, visit, items)` (optional dep) - told right after a
-  settle's step when it changed a stored code automatically, with the
-  visit's own items the step corrected (its undo names them): each code of the step
+- `offerUndo(target, visit)` (optional dep) - told right after a
+  settle's step when it changed a stored code automatically: each code of the step
   (`nextStep(...).codes`) is named by the decision that changed it (an
   applied `replace` an improvement, `move` a move, else null - also a
   decision re-applied after a failed Finish) and `settleUndoTarget` names
@@ -287,7 +288,7 @@ the book, not only the one in hand.
       moves, as everything in it does. The placement says which it is
       (`pointsStay`, `visit-settle.ts.md`). The recording's settle log
       carries each item's `geo` only.
-    - **One settle is one step** (plan M3b, Q-D): every station and
+    - **One settle is one change of the document**: every station and
       object move of the settle, the code move's included, is collected in
       the document's `settleBatch()` (each reading the document as the
       moves before it left it), and reaches the document with the codes
@@ -300,6 +301,15 @@ the book, not only the one in hand.
       removed is the write round per station and object. The
       automatic code spots' undo and confirmation stay saved before the
       settle reads the codes (`saveLevel`), outside that step.
+    - **An automatic change of a code can be taken back alone.** When the
+      settle improves or moves a stored code, it also plans itself with every
+      stored code kept (`keptSettle`: the same input without the automatic
+      re-mints) and hands that over as the state its undo leads to. The
+      history then has two steps, first the visit's items corrected with the
+      codes kept and the codes measured in the visit refined, then the
+      automatic change with what goes with it. The draft gets the end alone,
+      in the same one round. No automatic change, or nothing of the visit to
+      settle: one step.
     - **The draft keeps the station's move** (tour editor plan §19 #1):
       the document's listener writes the moved poses into the draft's
       settings record (`creator-draft.ts`), and a restore moves the frame
