@@ -89,10 +89,10 @@ each placement.
 - A placement that waits for the draft question (`held`,
   `draft-edit-gate.ts`) gets no refusal note from `placeInTour`, which
   returns null for it, as for one that landed (else the reason it did not):
-  the question on screen says why, and the
+  the note says where the question is answered, for each item that waits (the
+  gate itself asks at the first only), and the
   placement lands after the answer. Landed, it is a placement like any
-  other: logged, said, and
-  its text cleared from the field (unless the creator typed on), all by
+  other: logged and said, by
   the one callback `placeInTour` runs once an object is in. The log's raw
   inputs are read at the tap (`placementLog`), because at the landing the
   phone is elsewhere and the visit may be over (`authoring-settle.test.ts`,
@@ -108,6 +108,12 @@ each placement.
   never placed, so the arm comes back as for any placement that did not
   happen - into the visit it was taken in only (`giveBackNewStationArm`),
   and the readout renders (`creator-setup.test.ts`, "'New station here'").
+- **A short text leaves its form at Save**, waiting or placed, so that a
+  second tap cannot make it twice. Refused, it stands in the open form again.
+  One that waited and is not made (Restore, "Not now") comes back into the
+  field; while other words stand there it waits in the store
+  (`creator-add-slice.ts`, `unmade`) for the next empty form. Not into
+  another tour.
 - A pin's pick opens when the document takes it: at Save, or, for one that
   waited for the draft question, when it lands in the visit it was placed
   in. A station the item started takes the item's moment as its own
@@ -265,7 +271,8 @@ the refusals) and the form in each view of a short text.
 Composed, through `wireCreatorSetup`: `authoring-settle.test.ts` (pins and
 photos placed rigid, the late-arriving photo and its one step in the
 history, the gate),
-`creator-setup.test.ts` ("New station here": the armed state and a second
+`creator-setup.test.ts` (a text that waits for the draft question: saved
+once, said, given back; "New station here": the armed state and a second
 tap, a pin within R starting its own station with the note, the one-shot,
 the arm kept when nothing was placed, the undo, the visit's end),
 `authoring-settle.test.ts` ("New station here" and a photo: the arm taken
