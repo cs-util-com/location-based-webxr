@@ -9,8 +9,8 @@ import { buildsWithThisPass, publishPass } from "./update-pass.js";
  * What one pass sends, and when.
  *
  * WHY THESE TESTS MATTER. The areas are scored in a fraction of a second and
- * the houses of a cell take several. In one reply the user waited for the
- * houses to see the areas, and every value in it was right: only the order
+ * the houses of a cell take several. In one reply the user waits for the
+ * houses to see the areas, and every value in it is right: only the order
  * says that something is wrong.
  */
 
