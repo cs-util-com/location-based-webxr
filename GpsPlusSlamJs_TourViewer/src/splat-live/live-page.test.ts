@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type LivePageDeps, mountLivePage } from "./live-page.js";
 import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import { type FileSizes, liveActions as A, liveReducer } from "./live-slice.js";
+import { scanReducer, type ScanState } from "./scan-slice.js";
 import { initialViewerState } from "../splat-viewer/viewer-slice.js";
 import type { RunResult } from "./live-trainer.js";
 
@@ -12,6 +13,8 @@ const result: RunResult = {
   ...{ step: 8000, splats: 10, heldOutDb: 21, atCameraDb: 25, photosUsed: 20 },
   speed: { steps: 1, s: 1, restedS: 0 },
 };
+
+const noScan = scanReducer(undefined, { type: "none" });
 
 beforeEach(() => void vi.useFakeTimers());
 let mountedPage: { dispose(): void } | null = null;
@@ -21,7 +24,7 @@ afterEach(() => {
 });
 
 /** The page on its real store, with a save the test ends itself. */
-function mounted() {
+function mounted(itsScan: ScanState = noScan) {
   const store = configureStore({ reducer: liveReducer });
   document.body.replaceChildren();
   const root = document.createElement("div");
@@ -61,6 +64,11 @@ function mounted() {
     ...{ onHome() {}, onCopyLog() {}, onTrouble() {} },
     ...{ onPlay() {}, onSlide() {} },
     viewer: () => initialViewerState(1),
+    ...{
+      scan: () => itsScan,
+      onScan: vi.fn<LivePageDeps["onScan"]>(),
+      clock: () => 0,
+    },
   } satisfies Omit<LivePageDeps, "store">;
   mountedPage?.dispose();
   const page = (mountedPage = mountLivePage(root, { store, ...deps }));
@@ -112,6 +120,28 @@ function mounted() {
 const OVER = {
   ...{ main: "Save", second: "Export splatfor an editor", wait: null },
 };
+
+describe("a scan of this phone on the start page", () => {
+  // Why this test matters: both buttons come up by themselves, where a moment
+  // before the page still looked for the scan. A tap that was meant for
+  // something else must not start a splat, still less delete the copy.
+  it("takes no tap in the moment its buttons come up", async () => {
+    const p = mounted({
+      ...{ ...noScan, look: "found", id: "a", fileName: "garden.zip" },
+    });
+    p.store.dispatch(A.probed("ready"));
+    p.store.dispatch(A.scanAsked(true));
+    expect(p.el("use").textContent).toBe("Make the splat");
+    expect(p.el("drop").textContent).toBe("Remove this scan");
+    p.el("use").click();
+    p.el("drop").click();
+    expect(p.onScan).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("drop").click();
+    p.el("use").click();
+    expect(p.onScan.mock.calls).toEqual([["remove"], ["make"]]);
+  });
+});
 
 describe("the start page", () => {
   /** The start page as the device's answers leave it. */

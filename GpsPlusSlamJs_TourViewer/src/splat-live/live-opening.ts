@@ -33,6 +33,7 @@ import type { LiveRun } from "./live-run.js";
 import {
   canOpen,
   canSave,
+  canStartNext,
   canWalk,
   isOver,
   liveActions as A,
@@ -64,9 +65,18 @@ export interface LiveOpeningDeps extends Pick<
   readonly make: () => Promise<OpenedRun>;
 }
 
+/** Says that a file is a scan of this phone. */
+interface OfScan {
+  readonly scan: string;
+  /** Asked once everything is loaded, and what an earlier visit left is known
+   *  for sure: whether it may be opened beside that. */
+  readonly may: () => boolean;
+}
+
 export interface LiveOpening {
-  /** A file was chosen or dropped; nothing where none can be opened now. */
-  choose(file: File): Promise<void>;
+  /** A file was chosen or dropped, or a scan is opened; nothing where none can
+   *  be opened now. */
+  choose(file: File, its?: OfScan): Promise<void>;
   /** Makes the picture of the saved splat anew after it was lost. */
   again(): void;
   /** The line's button, also of a run: walks on by itself, or stops. */
@@ -232,9 +242,11 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
   };
 
   return {
-    async choose(file) {
-      if (!canOpen(live())) return;
-      store.dispatch(A.sortingStarted());
+    async choose(file, its) {
+      if (!canOpen(live()) && (its === undefined || !canStartNext(live())))
+        return;
+      if (live().sorting) return;
+      store.dispatch(A.sortingStarted(its && "scan"));
       const kind = await sortFile(file);
       if (disposed) return;
       if (kind === "saved") {
@@ -268,7 +280,11 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
         log.line("recording not opened: a run that is not saved is there");
         return run.comeForward();
       }
-      return run.open(file);
+      if (its?.may() === false) {
+        log.line("scan not opened: an earlier splat may be here");
+        return;
+      }
+      return run.open(file, its?.scan);
     },
     play() {
       slides = false;

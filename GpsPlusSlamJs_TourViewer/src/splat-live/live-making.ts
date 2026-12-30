@@ -95,6 +95,8 @@ export interface LiveMakingDeps {
   readonly probe: () => Promise<GpuProbe>;
   readonly colours: () => StageColours;
   readonly calm: () => boolean;
+  /** The splat of this scan is whole in a file (`live-scan.ts`). */
+  readonly scanDone: (scan: string) => Promise<void>;
 }
 
 export interface LiveMaking {
@@ -149,7 +151,7 @@ export function startMaking(deps: LiveMakingDeps): LiveMaking {
           type: "module",
         }),
       ) as unknown as LiveWorker,
-    probe: deps.probe,
+    ...{ probe: deps.probe, scanDone: deps.scanDone },
     read: (file, onProgress) => readSplatInputs(file, { onProgress }),
     takeIn: (file) => inMemory(file),
     readPhotos: readRecordingPhotos,

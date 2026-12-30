@@ -7,7 +7,7 @@ import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
  * Why this test matters: the mode hides most of the recorder by CSS rules
  * against ids and classes that the scripts switch too, and only a real page
  * shows which of them win. A person who came to scan must see one line, one
- * button and the way back, and must find their own settings as they were.
+ * button and the way on, and must find their own settings as they were.
  */
 
 const KEY = 'gps-plus-slam-recorder-options';
@@ -15,7 +15,7 @@ const OWN = JSON.stringify({ images: { enabled: false }, old: 1 });
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-test('one line and Done while scanning, then the way back to the splat page @pr', async ({
+test('one line and Done while scanning, then the way on to the splat @pr', async ({
   page,
 }) => {
   await fakeWebXRSupport(page);
@@ -64,7 +64,7 @@ test('one line and Done while scanning, then the way back to the splat page @pr'
     await expect(page.locator('#splat-scan-line')).toBeHidden();
   });
 
-  await test.step('a whole recording ends on the page with the way back', async () => {
+  await test.step('a whole recording ends on the page with the way on', async () => {
     // Starts from the setup screen, as a person would.
     const openAgain = storageOpen();
     await page.reload();
@@ -73,10 +73,21 @@ test('one line and Done while scanning, then the way back to the splat page @pr'
     await page.evaluate(() => window.testHooks.recordWalkWithoutAr(3));
     await expect(page.locator('#session-summary-panel')).toBeVisible();
     await expect(page.locator('#summary-images')).toBeVisible();
-    const back = page.getByRole('link', { name: 'Back to the splat page' });
-    await expect(back).toHaveAttribute('href', '/splat/');
-    await back.scrollIntoViewIfNeeded();
-    await expect(back).toBeInViewport();
+    // The way on opens once the zip lies in its file and is handed over.
+    const onward = page.getByRole('link', { name: 'Continue' });
+    await expect(onward).toHaveAttribute('href', /^\/splat\/\?scan=[\w-]+$/);
+    const copy = await page.evaluate(async () => {
+      let dir = await navigator.storage.getDirectory();
+      for (const name of ['drafts', 'splat-handover'])
+        dir = await dir.getDirectoryHandle(name);
+      const names = [];
+      for await (const name of dir.keys()) names.push(name);
+      return names.sort();
+    });
+    const id = (await onward.getAttribute('href')).split('=')[1];
+    expect(copy).toEqual([`${id}.json.blob`, `${id}.zip.blob`]);
+    await onward.scrollIntoViewIfNeeded();
+    await expect(onward).toBeInViewport();
     await expect(page.locator('#splat-scan-reason')).toBeHidden();
   });
 

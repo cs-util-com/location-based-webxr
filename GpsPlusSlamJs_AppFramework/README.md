@@ -500,6 +500,12 @@ Modules that connect the store to the scene and the maps, kept out of `state/` b
   - `loadEntriesFromSubdir(zip, subdir)`: Read entries written by a contributor on import/replay.
   - `loadSessionMetadataFromBlob(blob)` / `loadGpsPathFromBlob(blob)` / `readZipEntries(zip)`: Metadata, GPS path, raw entries.
 
+- **Between two pages of one site**
+  - `handOverScan(nav, scan)` / `findScan(nav, asked)` / `takeScan(nav, id)` (`…/storage/scan-handover`): a second copy of a recording's zip in the browser's storage, for the page that makes a splat of it. Its record is written last and makes it exist.
+  - `createKeptFileHandles(store)` (`…/storage/kept-file-handles`): file handles kept across reloads.
+  - `scanFileHandles()` (`…/storage/scan-file-handles`): the file a person chose for a scan, for the page that makes the splat.
+  - `hasUnfinishedScan(nav)` (`…/storage/unfinished-scans`): whether the recorder still has a scan that never became a zip. Reads only.
+
 ### `osm-bridge/`: Persistent OSM Tile Store
 
 OPFS-backed persistence for the OpenStreetMap data that the repository's `osm-h3` library caches. The store interface is declared structurally, so the framework does not depend on that library.
