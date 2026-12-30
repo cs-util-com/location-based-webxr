@@ -89,6 +89,7 @@ const QUERY_KNOBS = [
   "timelapse",
   "tiles",
   "damping",
+  "areas",
   "statues",
   "signs",
   "roofdetails",

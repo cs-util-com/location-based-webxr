@@ -159,14 +159,14 @@ export function heatFraction(score: number, scale: HeatScale): number {
   return Math.min(1, Math.max(0, at));
 }
 
-/** Interpolates the ramp at 0..1. */
-export function heatColour(score: number, scale: HeatScale): Rgb {
-  const at = heatFraction(score, scale) * (RAMP.length - 1);
+/** Interpolates the ramp at 0..1; `ramp` replaces the map's own colours. */
+export function heatColour(score: number, scale: HeatScale, ramp = RAMP): Rgb {
+  const at = heatFraction(score, scale) * (ramp.length - 1);
   const low = Math.floor(at);
-  const high = Math.min(RAMP.length - 1, low + 1);
+  const high = Math.min(ramp.length - 1, low + 1);
   const f = at - low;
-  const a = RAMP[low] ?? RAMP[0];
-  const b = RAMP[high] ?? RAMP[RAMP.length - 1];
+  const a = ramp[low] ?? ramp[0];
+  const b = ramp[high] ?? ramp[ramp.length - 1];
   if (a === undefined || b === undefined) return { r: 0, g: 0, b: 0 };
   return {
     r: Math.round(a.r + (b.r - a.r) * f),

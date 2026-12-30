@@ -26,7 +26,6 @@
  * @see protocol.ts.md
  */
 
-import type { VariantChoice } from "../variants/choice.js";
 import type { LookMarker } from "../variants/pieces.js";
 import type { ForestTileReply } from "osm-h3";
 import type {
@@ -45,6 +44,8 @@ import type {
 } from "osm-h3";
 
 import type { RoutePoint } from "../agent-route.js";
+import type { AreaTiles } from "../variants/area-tiles.js";
+import type { VariantChoice } from "../variants/choice.js";
 import type { CityDetail } from "../city-detail.js";
 import type { DemoSnapshot } from "../demo-pipeline.js";
 import type { WorkerStageTimings } from "../click-timings.js";
@@ -348,6 +349,8 @@ interface RegionSlabData {
   /** So a click on the slab resolves back to the region it draws (DEC-R7b-3a). */
   readonly id: string;
   readonly mesh: MeshData;
+  /** The area as single tiles, only for a look on trial (`areas=`). */
+  readonly tiles?: AreaTiles;
 }
 
 /** What the worker reports once its rule table is loaded. */

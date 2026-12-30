@@ -71,7 +71,10 @@ import { nowMs, nowEpochMs } from "../monotonic-clock.js";
 import { createHeightfieldCache, TERRAIN_EXTENT_M } from "osm-h3";
 import { createTerrainField } from "osm-h3";
 import { AR_COLOUR_SCHEME } from "../colour-schemes.js";
+import { fixedScale, heatFraction } from "../heat-colours.js";
 import { isLookChoice } from "../look-choice.js";
+import { buildAreaTiles } from "../variants/area-tiles.js";
+import { areaShape } from "../variants/area-walls.js";
 import { NO_VARIANTS } from "../variants/choice.js";
 import { clipBoxAround } from "./build-window.js";
 import { createCityBuilder, type CityRequest } from "./city-builder.js";
@@ -858,7 +861,23 @@ async function handle<K extends WorkerCallKind>(
       const ground = meshOptions(origin);
       const slabs = {
         ...placementAt(origin),
-        regions: buildRegionSlabs(snapshot.regions, ground),
+        regions: buildRegionSlabs(snapshot.regions, ground).map((slab, i) =>
+          variants.areas === 0
+            ? slab
+            : {
+                ...slab,
+                tiles: buildAreaTiles(
+                  snapshot.regions[i]!,
+                  ground,
+                  areaShape(variants.areas),
+                  (cell) =>
+                    heatFraction(
+                      pipeline.scoreFor(cell)?.scores[snapshot.category] ?? 0,
+                      fixedScale(snapshot.threshold),
+                    ),
+                ),
+              },
+        ),
       };
       const underground = packUnderground(
         snapshot.undergroundOutlines,

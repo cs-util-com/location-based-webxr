@@ -255,10 +255,11 @@ Asks for one more cell of the city, between two updates.
 
 ## The neighbour ring
 
+- `init` takes `variants?`, the looks on trial (`variants/choice.ts`) for the whole visit:
+  they give markers their `pieces` and the geometry its `roofDetails`. With
+  `areas` above 0 each region also carries `tiles` (`variants/area-tiles.ts`).
 - `init` takes `startAt`, the place of the first `update`: its map cell is
   fetched while the rule sheet is on its way.
-- `init` takes `variants?: VariantChoice`, the looks on trial for the whole visit:
-  they give markers their `pieces` and the geometry its `roofDetails`.
 - `init` takes `ring?: boolean`; only `true` builds the ring
   (`worker/ring-cells.ts`), and without it no reply carries a `ring`. The
   page sends `true` unless the link says `ring=off` or the browser's data saver

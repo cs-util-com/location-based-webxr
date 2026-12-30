@@ -398,6 +398,9 @@ map scored.
   between a step and that step's frame; the timelapse e2e reads its
   counters only where the two agree, so a step is never counted without its
   maps.
+- An area's look that moves (`areas=`, `variants/area-looks.ts`) says so while
+  it is drawn; the view then takes the next frame after 100 ms, as for cloud
+  shadows, and none once no such area is near.
 - `BuildingViewOptions.cloudShadow` (`?cloudshadow`, 1 to 3): the shadows of
   the sky's clouds (`atmosphere-rig.ts`). They drift, so a view at rest draws
   a frame every 100 ms; `suspend()` (AR) switches them off, `resume()` on.

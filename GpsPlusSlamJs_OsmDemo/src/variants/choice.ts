@@ -1,6 +1,6 @@
 /**
- * The link's switches for looks that are tried side by side: `statues`,
- * `signs` and `roofdetails`, each a number, 0 being the shipped
+ * The link's switches for looks that are tried side by side: `areas`,
+ * `statues`, `signs` and `roofdetails`, each a number, 0 being the shipped
  * look. Read once at boot; nothing writes them back.
  *
  * @see choice.ts.md
@@ -8,12 +8,14 @@
 
 /** The look chosen per subject; 0 is the shipped one. */
 export interface VariantChoice {
+  readonly areas: number;
   readonly statues: number;
   readonly signs: number;
   readonly roofdetails: number;
 }
 
 export const NO_VARIANTS: VariantChoice = {
+  areas: 0,
   statues: 0,
   signs: 0,
   roofdetails: 0,
@@ -30,6 +32,7 @@ function lookOf(value: string | null, count: number): number {
 export function variantsAtBoot(search: string): VariantChoice {
   const params = new URLSearchParams(search);
   return {
+    areas: lookOf(params.get("areas"), 18),
     statues: lookOf(params.get("statues"), 4),
     signs: lookOf(params.get("signs"), 4),
     roofdetails: lookOf(params.get("roofdetails"), 3),

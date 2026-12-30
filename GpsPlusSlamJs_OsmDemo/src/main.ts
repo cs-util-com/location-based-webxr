@@ -283,6 +283,7 @@ import {
 import { parsePaintedEvening } from "./painted-evening.js";
 import { attachColourSchemeSwitch } from "./colour-scheme-switch.js";
 import { attachBuildChoiceSwitch } from "./build-choice-switch.js";
+import { areaColour } from "./variants/area-colours.js";
 import { variantsAtBoot } from "./variants/choice.js";
 import { attachInventedRoofsSwitch } from "./invented-roofs-switch.js";
 import {
@@ -537,7 +538,7 @@ async function main(): Promise<void> {
   ).forestDensityPerHa;
   const cityDetail = cityDetailAtBoot(window.location.search);
   if (worldShown) fetchGlobeAhead();
-  // THE LOOKS ON TRIAL (?statues=, ?signs=, ?roofdetails=).
+  // THE LOOKS ON TRIAL (?areas=, ?statues=, ?signs=, ?roofdetails=).
   const variants = variantsAtBoot(window.location.search);
   const start = parseStartPosition(window.location.search);
   const firstAnswer = worker.call("init", {
@@ -3741,10 +3742,12 @@ async function main(): Promise<void> {
         meshLayerSelection(layers),
         {
           colourForScore: (score) => {
+            if (variants.areas > 0) return areaColour(score, scale);
             const { r, g, b } = heatColour(score, scale);
             return (r << 16) | (g << 8) | b;
           },
           treeForm: woodsKnobs.treeForm,
+          variants,
           ...(cityWindows === undefined ? {} : { windows: cityWindows }),
         },
       );

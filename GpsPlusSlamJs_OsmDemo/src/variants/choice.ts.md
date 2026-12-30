@@ -3,6 +3,7 @@
 **Purpose:** the link's switches for looks that are tried side by side. Each
 is a number; 0, or no key, is the shipped look.
 
+- `areas=1..18`: the game areas (`area-looks.ts`)
 - `statues=1..4`: monuments and works of art (`statues.ts`)
 - `signs=1..4`: shops and restaurants (`signs.ts`)
 - `roofdetails=1..3`: small things on roofs (`roof-details.ts`)

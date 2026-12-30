@@ -463,6 +463,10 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
 `src/variants/` holds numbered looks to choose from, each behind a key of the
 link and off without it. What is not chosen is deleted.
 
+- `areas=1` to `18`: the game areas as outlines, webs, patterns, glows or a low
+  wall in place of the filled sheet; from 11 on the single tiles stay readable.
+  They have colours of their own without blue and green
+  (`src/variants/area-colours.ts`); the flat map keeps its ramp.
 - `statues=1` to `4`: monuments as one figure, as forms by their kind, in one
   colour, or with the mapped height and material.
 - `signs=1` to `4`: shops and restaurants with quiet signs at the door, clear
