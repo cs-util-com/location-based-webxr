@@ -920,6 +920,7 @@ export async function recordToasts(page) {
  *   radius?: number,
  *   ok?: boolean,
  *   notice?: string,
+ *   step?: boolean,
  *   part?: string,
  *   owed?: number,
  *   details?: boolean,
@@ -960,6 +961,11 @@ export async function recordWorkerTraffic(page) {
             return;
           }
           const { kind, key } = asked.get(data.id) ?? {};
+          // A STEP IS NOT THE REPLY: its call is still out.
+          if ("step" in data) {
+            traffic.push({ dir: "in", id: data.id, kind, step: true });
+            return;
+          }
           asked.delete(data.id);
           const entry = { dir: "in", id: data.id, kind, ok: data.ok };
           if (kind === "forestTile") {
