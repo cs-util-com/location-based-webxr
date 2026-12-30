@@ -74,9 +74,9 @@ describe('advise', () => {
     const steps = [
       adviceAt([], from(0)),
       adviceAt(shoot(from(0)), from(1)),
-      adviceAt(shoot(from(0)), from(25)),
-      adviceAt(shoot(from(0), from(25)), from(26)),
-      adviceAt(shoot(from(0), from(25)), from(50)),
+      adviceAt(shoot(from(0)), from(26)),
+      adviceAt(shoot(from(0), from(26)), from(27)),
+      adviceAt(shoot(from(0), from(26)), from(57)),
       adviceAt(shoot(from(0), from(25), from(60)), from(60)),
     ];
     expect(steps.map((s) => [s.text, s.shutter.kind])).toEqual([
@@ -89,6 +89,18 @@ describe('advise', () => {
     ]);
     expect(steps[1]!.side).toBe('both');
     expect(steps[3]!.side).toBe('right');
+  });
+
+  // Why: whoever took one big step stands where the second shot was. A third
+  // one from there would confirm a wrong aim instead of finding it.
+  it('asks for another place after two shots far apart', () => {
+    const two = shoot(from(0), from(60));
+    expect(adviceAt(two, from(60))).toMatchObject({
+      text: 'Now from another place',
+      shutter: { kind: 'wait' },
+      side: 'both',
+    });
+    expect(adviceAt(two, from(30)).shutter.kind).toBe('ready');
   });
 
   // Why: the shutter must not stay on "Shoot" once more shots are refused.

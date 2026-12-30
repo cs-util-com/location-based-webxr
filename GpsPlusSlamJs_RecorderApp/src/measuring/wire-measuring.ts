@@ -60,6 +60,8 @@ const TICK_MS = 80;
 const STEADY_WAIT_MS = 600;
 /** A second press within this time shoots although the phone did not move. */
 const INSIST_MS = 4000;
+/** A second tap this soon after a shot belongs to the first one. */
+const DOUBLE_TAP_MS = 400;
 /** A finger is less exact than the crosshair. */
 const CROSSHAIR_REACH_PX = 24;
 const FINGER_REACH_PX = 34;
@@ -103,6 +105,7 @@ export function wireMeasuring({
   /** When the shutter was pressed; null once the shot is taken. */
   let askedAt: number | null = null;
   let warnedAt = -Infinity;
+  let shotAt = -Infinity;
   let lastTickAt = -Infinity;
   /** What the person sees, so that a press does what its button says. */
   let shown: { advice: Advice; aim: Aim; target: Target | null } | null = null;
@@ -151,7 +154,7 @@ export function wireMeasuring({
   }
 
   function pressShutter(): void {
-    if (!shown) return;
+    if (!shown || isDoubleTap()) return;
     const { advice, target } = shown;
     switch (advice.shutter.kind) {
       case 'wait':
@@ -165,6 +168,12 @@ export function wireMeasuring({
       default:
         askShot();
     }
+  }
+
+  /** Never for a clock that was set back, or the shutter would be dead. */
+  function isDoubleTap(): boolean {
+    const sinceMs = now() - shotAt;
+    return sinceMs >= 0 && sinceMs < DOUBLE_TAP_MS;
   }
 
   function askShot(): void {
@@ -197,6 +206,7 @@ export function wireMeasuring({
   function shoot(): void {
     const shot = steady.shot();
     if (!shot) return;
+    shotAt = now();
     const { open } = view();
     const { origin, direction, capturedAt } = shot;
     const ray = { origin, direction, capturedAt, frame: mode().frame };
@@ -237,6 +247,7 @@ export function wireMeasuring({
 
   function pressExtra(): void {
     if (!shown?.advice.extra) return;
+    askedAt = null;
     if (shown.advice.extra.action !== 'finish-line') {
       return openCard(shown.target);
     }
@@ -247,6 +258,7 @@ export function wireMeasuring({
 
   function openCard(target: Target | null): void {
     if (!target) return;
+    askedAt = null;
     store.dispatch(
       cardOpened(
         target.kind === 'point' ? { kind: 'point', id: target.id } : target
@@ -256,6 +268,7 @@ export function wireMeasuring({
 
   function pressCard(action: CardAction): void {
     const { card } = mode();
+    askedAt = null;
     store.dispatch(cardClosed());
     if (!card || card.kind === 'segment') return;
     const { id } = card;
@@ -317,7 +330,10 @@ export function wireMeasuring({
       steadyFrame = frame;
     }
     dropOldRays(frame);
-    const seen = isLost ? undefined : pose?.views[0];
+    // With a guessed position the phone only turns, and a ray would start
+    // from where it no longer is.
+    const isBlind = isLost || pose?.emulatedPosition === true;
+    const seen = isBlind ? undefined : pose?.views[0];
     if (seen) {
       sight = sightOf(seen);
       const capturedAt = timeOriginMs + elapsed * 1000;

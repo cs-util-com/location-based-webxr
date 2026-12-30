@@ -45,13 +45,14 @@ export interface AimedPoint {
 }
 
 /** Three shots over this angle make a good point near and far alike. */
-const NEED_DEG = 45;
+const NEED_DEG = 55;
 /** The ring closes only for a good point. */
 export const NEARLY_FULL = 0.94;
 const OFF_SPOT_DEG = 4;
 /** From this far around the spot a shot helps: the second one more, because
  *  it alone fixes how far away the spot is. */
-const SECOND_SHOT_DEG = 20;
+const SECOND_SHOT_DEG = 25;
+/** A shot from nearer to an earlier one repeats its mistake as well. */
 const LATER_SHOT_DEG = 14;
 /** Once a place was good it stays so a little longer, against flickering. */
 const STAYS_GOOD = 0.8;
@@ -102,7 +103,8 @@ export function readAim(
   const turns = used.map((r) =>
     angleBetweenDeg(sub(r.origin, spot), sub(here.origin, spot))
   );
-  const isAround = Math.min(...turns) >= enoughDeg(used.length, wasGoodPlace);
+  const spreadDeg = Math.max(quality.angleDeg, ...turns);
+  const isAround = isNewView(turns, spreadDeg, wasGoodPlace);
   return {
     locked,
     live: Math.max(locked, ringPart(Math.max(...turns), need)),
@@ -114,9 +116,20 @@ export function readAim(
   };
 }
 
-const enoughDeg = (shotCount: number, wasGoodPlace: boolean): number =>
-  (shotCount === 1 ? SECOND_SHOT_DEG : LATER_SHOT_DEG) *
-  (wasGoodPlace ? STAYS_GOOD : 1);
+/** Whether a shot from here is a view of its own, given how far around the
+ *  spot each shot is from here and how far all of them reach together. */
+function isNewView(
+  turns: readonly number[],
+  spreadDeg: number,
+  wasGoodPlace: boolean
+): boolean {
+  const ease = wasGoodPlace ? STAYS_GOOD : 1;
+  const nearest = Math.min(...turns);
+  if (turns.length === 1) return nearest >= SECOND_SHOT_DEG * ease;
+  // The third shot can end the point, if the three reach far enough around.
+  const isWide = turns.length > 2 || spreadDeg >= NEED_DEG * ease;
+  return isWide && nearest >= LATER_SHOT_DEG * ease;
+}
 
 const ringPart = (deg: number, need: number): number =>
   Math.min(NEARLY_FULL, deg / need);

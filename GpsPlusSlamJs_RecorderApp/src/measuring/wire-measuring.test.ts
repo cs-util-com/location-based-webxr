@@ -144,8 +144,33 @@ describe('a point', () => {
     phone.shoot(A);
     phone.aim(A, 5);
     expect(phone.text('text')).toBe('Now step to the side');
-    phone.aim(A, 25);
+    phone.aim(A, 26);
     expect(phone.text('text')).toMatch(/^Good place/);
+  });
+
+  // Why: a double tap must neither confirm a shot with itself nor begin the
+  // next point at the spot that was just measured.
+  it('takes a double tap as one shot', () => {
+    phone.shoot(A, -30);
+    phone.press('.ms-shutter');
+    phone.press('.ms-shutter');
+    phone.aim(A, -30, 1);
+    expect(view().open!.rays).toHaveLength(1);
+    phone.shoot(A, 0);
+    phone.shoot(A, 30);
+    phone.press('.ms-shutter');
+    phone.aim(A, 30, 4);
+    expect(view().open).toBeNull();
+  });
+
+  // Why: without a position of its own the phone only turns; a shot would
+  // start from where the phone no longer is.
+  it('shoots nothing from a guessed position', () => {
+    const pose = phone.aim(A);
+    phone.press('.ms-shutter');
+    phone.frame({ ...pose, emulatedPosition: true });
+    phone.frame(pose);
+    expect(view().open).toBeNull();
   });
 
   // Why: a shaking hand must not block the shutter for ever.
@@ -164,12 +189,12 @@ describe('a point', () => {
   // Why: one bad shot must neither spoil the point nor go unmentioned.
   it('leaves one missed shot out and names it', () => {
     phone.shoot(A, -30);
-    phone.shoot(A, -5);
-    phone.aim([A[0], A[1] + 0.6, A[2]], 15);
+    phone.shoot(A, -4);
+    phone.aim([A[0], A[1] + 0.6, A[2]], 25);
     phone.press('.ms-shutter');
-    phone.aim([A[0], A[1] + 0.6, A[2]], 15, 1);
+    phone.aim([A[0], A[1] + 0.6, A[2]], 25, 1);
     expect(phone.text('text')).toBe('The shots do not match');
-    phone.shoot(A, 30);
+    phone.shoot(A, 40);
     expect(phone.text('text')).toBe('Point set');
     expect(phone.text('detail')).toMatch(/One shot missed/);
   });
@@ -185,6 +210,20 @@ describe('lines and areas', () => {
     phone.wait(3000);
     phone.aim(C);
     expect(phone.text('text')).toBe('Aim at the start of a new line');
+  });
+
+  // Why: a shot that still waits for a still hand would begin a new line
+  // behind the card.
+  it('gives up a waiting shot when another button is pressed', () => {
+    phone.measure(A);
+    phone.measure(B);
+    phone.wait(3000);
+    for (const turn of [0, 3]) phone.aim(B, turn, 1);
+    phone.press('.ms-shutter');
+    expect(view().open).toBeNull();
+    phone.press('.ms-extra');
+    phone.aim(B, 0, 8);
+    expect(view().open).toBeNull();
   });
 
   // Why: this is the one place where the shutter does something else.

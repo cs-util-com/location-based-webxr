@@ -11,6 +11,7 @@ import {
   endSession,
   startSession,
 } from 'gps-plus-slam-app-framework/state/recording-slice';
+import { relocalizationObserved } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
 import { originReset } from 'gps-plus-slam-app-framework/state/tracking-slice';
 import { createSurveyPointTestStore } from '../test-utils/survey-point-store';
 import { pointActions, raysAt } from '../test-utils/measuring-rays';
@@ -111,6 +112,32 @@ describe('measurements in a recording', () => {
     const again = replay(written).getState();
     expect(again.measurements).toEqual(live.measurements);
     expect(selectMeasurementsView(live).active!.isUncertain).toBe(true);
+  });
+
+  // Why: a relocalization moves the marks that were there before it. The
+  // replay has to move them by as much, or its lengths differ.
+  it('are the same after a relocalization between two points', async () => {
+    const jump = relocalizationObserved({
+      t: 2000,
+      tLast: 1990,
+      lastPose: { position: [0, 1, 0], rotation: [0, 0, 0, 1] },
+      tPrev: null,
+      prevPose: null,
+      newPose: { position: [3, 1, 0], rotation: [0, 0, 0, 1] },
+    });
+    const { store, written } = await record([
+      ...pointActions(A),
+      jump,
+      ...pointActions(B, { frame: 1, capturedAt: 3000 }),
+      endSession(),
+    ]);
+    expect(written.map((a) => a.type)).toContain(jump.type);
+    const live = selectMeasurementsView(store.getState());
+    expect(live.active!.points[0]!.position).not.toEqual(
+      selectMeasurementsView(replay([start, ...pointActions(A)]).getState())
+        .active!.points[0]!.position
+    );
+    expect(selectMeasurementsView(replay(written).getState())).toEqual(live);
   });
 
   // Why: the many recordings that exist, and those of people who never

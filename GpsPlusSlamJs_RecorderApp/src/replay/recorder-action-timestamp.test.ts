@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { recorderActionTimestamp } from './recorder-action-timestamp';
+import { lineFinished, rayFired } from '../state/measurements-slice';
 import {
   addRefPointEntry,
   type RefPointEntry,
@@ -39,6 +40,25 @@ describe('recorderActionTimestamp', () => {
     for (const timestamp of [0, -5, Number.NaN, null]) {
       expect(recorderActionTimestamp(entry(timestamp))).toBeNull();
     }
+  });
+
+  it('returns when a measuring ray was aimed', () => {
+    // Without it the replay skips the time around every shot.
+    const shot = (capturedAt: number) =>
+      rayFired({
+        ray: { origin: [0, 0, 0], direction: [0, 0, -1], capturedAt, frame: 0 },
+        completesPoint: false,
+      });
+    expect(recorderActionTimestamp(shot(1708300009000.5))).toBe(
+      1708300009000.5
+    );
+    for (const unknown of [0, -5, Number.NaN]) {
+      expect(recorderActionTimestamp(shot(unknown))).toBeNull();
+    }
+    expect(
+      recorderActionTimestamp({ type: rayFired.type, payload: null })
+    ).toBeNull();
+    expect(recorderActionTimestamp(lineFinished())).toBeNull();
   });
 
   it("reads every other action as the framework's replay engine does", () => {

@@ -51,11 +51,25 @@ describe('readAim', () => {
   it('calls a place good as soon as a shot from it helps', () => {
     const isGood = (rays: number[], deg: number, was = false) =>
       readAim(shots(...rays), from(deg), was).isGoodPlace;
-    expect([19, 21].map((deg) => isGood([0], deg))).toEqual([false, true]);
-    expect([13, 15].map((deg) => isGood([-25, 0], deg))).toEqual([false, true]);
-    expect(isGood([0], 17, true)).toBe(true);
-    expect(isGood([0], 15, true)).toBe(false);
+    expect([24, 26].map((deg) => isGood([0], deg))).toEqual([false, true]);
+    expect([29, 31].map((deg) => isGood([-25, 0], deg))).toEqual([false, true]);
+    expect(isGood([0], 21, true)).toBe(true);
+    expect(isGood([0], 19, true)).toBe(false);
     expect(readAim(null, from(0)).isGoodPlace).toBe(true);
+  });
+
+  // Why: a shot that repeats the one before it repeats its mistake as well,
+  // and then nothing disagrees. A place between two shots is a new view.
+  it('asks for a third view, also after one big step', () => {
+    const isGood = (deg: number) =>
+      readAim(shots(0, 60), from(deg)).isGoodPlace;
+    expect([60, 50, 30, 80].map(isGood)).toEqual([false, false, true, true]);
+  });
+
+  // Why: with three shots a point is not always done, and in a narrow room
+  // nobody can walk further and further around it.
+  it('asks for less after the third shot', () => {
+    expect(readAim(shots(0, 10, 20), from(35)).isGoodPlace).toBe(true);
   });
 
   // Why: far away no angle is enough, so going closer has to count.

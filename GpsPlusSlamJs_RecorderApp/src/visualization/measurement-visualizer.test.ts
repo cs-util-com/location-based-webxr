@@ -196,6 +196,28 @@ describe('MeasurementVisualizer', () => {
     broken.dispose();
   });
 
+  // Why: a shader that is thrown away and built again at every shot can hold
+  // up the picture in the middle of a recording.
+  it('keeps the materials of its lines from one drawing to the next', () => {
+    const materials = () =>
+      things().flatMap((t) => {
+        const { material } = t as THREE.Mesh<
+          THREE.BufferGeometry,
+          THREE.Material & { isLineMaterial?: boolean }
+        >;
+        return material.isLineMaterial ? [material] : [];
+      });
+    visualizer.show(viewAfter(...line(A, B)));
+    const before = materials();
+    const gone = vi.fn();
+    before.forEach((m) => m.addEventListener('dispose', gone));
+    visualizer.show(viewAfter(...line(A, B, C)));
+    expect(materials()).toEqual(before);
+    expect(gone).not.toHaveBeenCalled();
+    visualizer.dispose();
+    expect(gone).toHaveBeenCalledTimes(before.length);
+  });
+
   // Why: it draws again at every shot of a long recording.
   it('keeps labels that did not change and leaves nothing behind', () => {
     visualizer.show(viewAfter(...line(A, B)));

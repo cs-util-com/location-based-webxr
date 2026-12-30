@@ -11,13 +11,15 @@ Tells how far around the spot the person has come and whether a shot from here h
   - `side`: where to walk, away from the shots so far. `both` right after the first shot and while the spot is unknown; null before it.
   - `isOnSpot`: the crosshair is within 4 degrees of the spot.
   - `isGoodPlace`: a shot from here helps.
-- `NEARLY_FULL`: the ring's most without a good point.
+- `NEARLY_FULL`: the ring's most without a good point. A ring this full with two shots needs a third view, not more walking.
 
 ## Invariants and assumptions
 
 - **Turning on the spot does not count.** Angles are taken at the spot, between the places of the phone.
 - After one shot the spot is where the view now meets that shot. A mark below the crosshair is therefore only known once the person has moved a little.
-- **Good place:** at least 20 degrees around the spot from the first shot, 14 from every later one, or a quarter closer when the spot is too far away. The answer stays yes down to 80 % of the angle, so it does not flicker. The angles are a judgement: together they lead to three shots over about 45 degrees, which is good at 2 and at 5 m for an aiming error of 0.3 degrees. With 0.6 degrees or more they lead to a fourth or fifth shot.
+- **Good place:** at least 25 degrees around the spot from the first shot; for every later one at least 14 from each shot so far, and for the third the three together have to reach 55 degrees. Or a quarter closer when the spot is too far away. The answer stays yes down to 80 % of the angle, so it does not flicker.
+  - Why 55: with made-up rays and an aiming error of 0.3 degrees, three shots over 54 degrees end a point in 54 % of the tries at 2 m, 70 % at 3 m and 79 % at 5 m. Over 50 degrees they never do at 3 m, over 45 degrees neither at 2 nor at 5 m. The rest needs a fourth shot, a less steady hand more often.
+  - A place between two shots far apart is good as well. The place of an earlier shot never is: a second shot from there repeats the mistake of the first, and nothing would disagree.
 - Rays and spot are in one frame with y up.
 
 ## Example

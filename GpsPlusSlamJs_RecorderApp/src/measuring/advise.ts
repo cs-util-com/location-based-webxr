@@ -188,11 +188,19 @@ function nextShot({ quality, rays }: OpenPointView, aim: Aim): Words {
       shutter: { kind: 'aside', label: 'Shoot' },
     };
   }
-  if (aim.isGoodPlace || aim.locked >= NEARLY_FULL) {
+  if (aim.isGoodPlace) {
     return {
       text: 'Good place. Shoot the same spot',
       detail: now,
       shutter: shoot(),
+    };
+  }
+  if (aim.locked >= NEARLY_FULL && quality.reason !== 'large-error') {
+    return {
+      text: 'Now from another place',
+      detail: 'Between the shots or further on.',
+      shutter: { kind: 'wait', label: 'Move first' },
+      side: 'both',
     };
   }
   return {

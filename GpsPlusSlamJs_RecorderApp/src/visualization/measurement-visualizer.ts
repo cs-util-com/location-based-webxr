@@ -89,9 +89,14 @@ export interface MeasurementVisualizerOptions {
 export class MeasurementVisualizer {
   private root: THREE.Group | null = null;
   private labels: Label[] = [];
-  private lines: Array<{ material: LineMaterial; px: number }> = [];
   private dots: Array<{ sprite: THREE.Sprite; px: number }> = [];
   private readonly dotMaterials = new Map<Dot, THREE.SpriteMaterial>();
+  /** Kept between drawings: without a user left, the renderer would throw the
+   *  shader away and build it again at every shot. */
+  private readonly lineMaterials = new Map<
+    string,
+    { material: LineMaterial; px: number }
+  >();
 
   constructor(private readonly options: MeasurementVisualizerOptions) {}
 
@@ -121,6 +126,8 @@ export class MeasurementVisualizer {
       material.dispose();
     }
     this.dotMaterials.clear();
+    for (const { material } of this.lineMaterials.values()) material.dispose();
+    this.lineMaterials.clear();
   }
 
   /** Labels are kept for the next drawing; most stay as they are. */
@@ -128,12 +135,12 @@ export class MeasurementVisualizer {
     this.root?.traverse((thing) => {
       if (!(thing instanceof THREE.Mesh)) return;
       (thing.geometry as THREE.BufferGeometry).dispose();
+      if (thing instanceof LineSegments2) return;
       (thing.material as THREE.Material).dispose();
     });
     this.root?.removeFromParent();
     this.root = null;
     this.labels = [];
-    this.lines = [];
     this.dots = [];
   }
 
@@ -223,18 +230,28 @@ export class MeasurementVisualizer {
     ] as const) {
       const geometry = new LineSegmentsGeometry();
       geometry.setPositions(pairs.flat(2));
-      const material = new LineMaterial({
-        color: lineColor,
-        linewidth: linePx,
-        depthTest: false,
-        transparent: true,
-      });
-      const lines = new LineSegments2(geometry, material);
+      const lines = new LineSegments2(
+        geometry,
+        this.lineMaterial(lineColor, linePx)
+      );
       lines.renderOrder = order;
       lines.frustumCulled = false;
-      this.lines.push({ material, px: linePx });
       this.root!.add(lines);
     }
+  }
+
+  private lineMaterial(color: string, px: number): LineMaterial {
+    const key = `${color} ${px}`;
+    const known = this.lineMaterials.get(key);
+    if (known) return known.material;
+    const material = new LineMaterial({
+      color,
+      linewidth: px,
+      depthTest: false,
+      transparent: true,
+    });
+    this.lineMaterials.set(key, { material, px });
+    return material;
   }
 
   private addDot(look: Dot, place: Vector3, px: number): void {
@@ -270,7 +287,7 @@ export class MeasurementVisualizer {
     // The size of a sprite without attenuation is its size at 1 m.
     const perPixel =
       2 / (picture.height * picture.camera.projectionMatrix.elements[5]);
-    for (const { material, px } of this.lines) {
+    for (const { material, px } of this.lineMaterials.values()) {
       material.linewidth = px * picture.pixelRatio;
     }
     for (const { sprite, px } of this.dots) {
