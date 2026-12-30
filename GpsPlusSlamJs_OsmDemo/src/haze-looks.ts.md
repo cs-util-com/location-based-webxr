@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Four looks for the haze around the drawn city, for `cityhaze=a` to `d`. Each is one
+Looks for the haze around the drawn city, for `cityhaze=a` to `d` and `m1` to `m4`. Each is one
 GLSL function in the haze's own shader (`HazeGroundLayerLook` of the framework's
 `haze-ground-layer`), drawn on the land and under the air.
 
@@ -15,6 +15,12 @@ GLSL function in the haze's own shader (`HazeGroundLayerLook` of the framework's
   top follows a noise of three octaves that are turned against each other.
 - `d`, watercolour: no haze; the land's own colours pale with the way from the
   city.
+- `m1` to `m4`, mixes: dense banks with gaps on the valleys' floor and over water,
+  and between them a thinner, bluer and darker haze. One shader with four sets of
+  numbers: `m1` few low banks, `m2` banks over about half the land, `m3` a sea of
+  fog in nearly clear air, `m4` few great banks in more haze. The banks are a sum
+  of 4 steps with the noise from a texture (`haze-noise.ts`); a view that stays over
+  the highest bank takes none.
 
 ## Public API
 
@@ -26,7 +32,12 @@ GLSL function in the haze's own shader (`HazeGroundLayerLook` of the framework's
   light on a surface that faces it, in a warmer tone. From about 20 degrees of sun
   on it is a neutral grey of the ground's brightness.
 - `hazeOver(surface, haze, keep) -> Vector3`: a surface behind a haze that lets
-  `keep` of it through, the twin of the GLSL `hazeOver`, used by `c`.
+  `keep` of it through, the twin of the GLSL `hazeOver`, used by `c` and
+  the mixes.
+- `hazeMixOf(look) -> HazeMix | undefined`: a mix's haze (its density over the
+  banks', its height) and its banks' cover and size.
+- `hazeCoverAt(cover, { sunUp, sunEast }) -> number`: the cover at an hour: up to
+  1.3 times in the morning, 0.6 times under a high summer sun, never none.
 - `hazeLookDepth(view, air) -> number`: the optical depth of the low haze, the twin
   of the GLSL `hazeDepth`. Nothing is validated: the caller is this app.
 
@@ -43,6 +54,10 @@ GLSL function in the haze's own shader (`HazeGroundLayerLook` of the framework's
   not one flat level.
 - Off the land's map (`haze-land.ts`), or before it is there, a place counts as a
   slope: little haze, no fog.
+- **The hour changes the banks, the weather of the day does not:** the cover
+  follows the sun alone, and says nothing about today.
+- **A step of the mixes has a closed form:** how much of it lies under the bank's
+  top. Points moved per pixel instead left dotted rims on the banks.
 - Every division has a floor, so the level view at the horizon is a number.
 - The densities, heights and tints were set by eye on a plain, on low hills and in
   the Alps, and not swept.
@@ -52,4 +67,5 @@ GLSL function in the haze's own shader (`HazeGroundLayerLook` of the framework's
 `haze-looks.test.ts`: the light against the ground's from 60 degrees of sun to below
 the horizon, and white by day in a warm light; a meadow behind half a bank without its
 yellow; the depth finite for every view and without a step at the horizon; a
-mountain clear, a plain covered; four programs. The GLSL compiles only in a browser.
+mountain clear, a plain covered; the cover by
+the hour, without a step; a mix's haze thinner than `a`. The GLSL compiles only in a browser.

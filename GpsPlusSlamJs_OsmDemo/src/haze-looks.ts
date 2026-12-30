@@ -1,8 +1,8 @@
 /**
- * Four looks for the haze around the drawn city (`cityhaze=a` to `d`), each one
- * a function in the haze's own shader (`HazeGroundLayerLook`): clean low air, air
- * by the place it lies over, fog in the hollows, and land that pales like a
- * watercolour. All lie on the land, under the air, in the ground's own light.
+ * Looks for the haze around the drawn city (`cityhaze=a` to `d` and `m1` to `m4`),
+ * each one a function in the haze's own shader (`HazeGroundLayerLook`): clean low
+ * air, air by the place it lies over, fog in the hollows, land that pales like a
+ * watercolour, and four mixes of fog banks and clean air. All lie on the land, under the air, in the ground's own light.
  *
  * @see haze-looks.ts.md
  */
@@ -240,11 +240,115 @@ vec3 atmLayerLook(vec3 surface, vec3 eye, vec3 dir, float way, float land) {
   return mix(surface, pale, min(share, 0.95));
 }`;
 
+/**
+ * Fog banks with gaps, and a thinner clean haze between and beyond them: the
+ * haze is `CLEAN`'s closed form over the valley's floor, bluer and darker than
+ * the banks, which are a sum of four steps along the way. The banks' noise comes from a texture, and a view that stays over the highest
+ * bank takes no step at all.
+ */
+const MIX = /* glsl */ `${COMMON}
+uniform sampler2D hazeNoise;
+/** The haze's density over the banks', its height; the banks' cover and size. */
+uniform vec4 hazeMix;
+/** Whether a place is under a bank, and how deep in its heart. */
+vec2 hazeBank(vec2 at, float more, float lod) {
+  vec2 a = (at + vec2(4.0, 1.5) * hazeTime) / hazeMix.w;
+  vec2 b = mat2(0.80, 0.60, -0.60, 0.80) * (at + vec2(2.5, 3.0) * hazeTime) / (0.37 * hazeMix.w);
+  float noise = 0.68 * textureLod(hazeNoise, a, lod).r + 0.32 * textureLod(hazeNoise, b, lod + 1.4).r;
+  float gaps = 1.0 - hazeMix.z - more;
+  return vec2(smoothstep(gaps - 0.17, gaps + 0.17, noise), noise - gaps);
+}
+vec3 atmLayerLook(vec3 surface, vec3 eye, vec3 dir, float way, float land) {
+  if (atmLayerAir.x <= 0.0) return surface;
+  HazeView v = hazeView(eye, dir, way);
+  if (v.beyond <= 0.0) return surface;
+  vec3 below = hazeLandAt(v.at.xz, v.height);
+  float over = max(0.0, v.height - below.g);
+  float thin = hazeDepth(v, atmLayerAir.x * hazeMix.x * exp(-over / (2.0 * hazeMix.y)), hazeMix.y);
+  float clear = mix(1.0, exp(-thin), 0.35 + 0.65 * land);
+  vec3 haze = hazeLight * vec3(0.66, 0.80, 1.0);
+  vec3 seen = hazeOver(surface, haze, clear);
+  float run = hazeRun(v);
+  float high = atmLayerAir.y;
+  if (over - max(0.0, v.dir.y) * run > 2.4 * high) return seen;
+  run = min(run, 2.2 * high / max(abs(v.dir.y), 0.004));
+  float lod = log2(1.0 + v.way / 9000.0);
+  float depth = 0.0;
+  float bright = 0.0;
+  float from = 0.0;
+  for (float i = 1.0; i < 4.5; i += 1.0) {
+    // The steps grow with the way back from the point; how much of one lies
+    // under the bank's top is worked out, so its rim has no steps.
+    float to = i * i / 16.0;
+    float middle = 0.5 * (from + to);
+    vec3 at = v.at - v.dir * run * middle;
+    float height = hazeHeight(at);
+    vec3 ground = hazeLandAt(at.xz, min(height, v.height));
+    float deep = smoothstep(10.0, 150.0, ground.b - ground.g);
+    vec2 bank = hazeBank(at.xz, 0.1 * deep + 0.12 * (1.0 - land), lod);
+    float top = ground.g + high * (bank.x * (1.0 + deep) - 0.1);
+    float span = abs(v.dir.y) * run * (to - from) + 0.9 * high;
+    float part = clamp((top - height) / span + 0.5 - 0.45 * high / span, 0.0, 1.0);
+    part *= part * (3.0 - 2.0 * part) * run * (to - from);
+    depth += part;
+    bright += part * bank.y;
+    from = to;
+    if (depth * atmLayerAir.x > 5.0) break;
+  }
+  float keep = exp(-atmLayerAir.x * depth * smoothstep(0.0, atmLayerAir.z, v.beyond));
+  vec3 tint = mix(vec3(0.86, 0.94, 1.02), vec3(1.34, 1.36, 1.38), smoothstep(-0.1, 0.45, bright / max(depth, 1e-3)));
+  return hazeOver(seen, mix(haze, hazeLight * tint, 0.4 + 0.6 * clear), keep);
+}`;
+
+/** The clean haze and the banks of a mix, beside its `air`, which is the banks'. */
+export interface HazeMix {
+  /** The clean haze's density over the banks'. */
+  readonly thinShare: number;
+  /** The height over a valley's floor where it has thinned to e^-1, metres. */
+  readonly thinHeightM: number;
+  /** The part of the land under banks at a middling hour, 0 to 1. */
+  readonly cover: number;
+  /** The noise repeats after this many metres; a bank is about a quarter. */
+  readonly sizeM: number;
+}
+
+/**
+ * A mix's cover at an hour: ground fog gathers in the cool of the night, stands
+ * thickest while a morning sun is low and is thin under the high sun of a summer
+ * noon. By the sun alone, so a winter noon keeps more. No statement about the
+ * weather of a day.
+ */
+export function hazeCoverAt(
+  cover: number,
+  { sunUp, sunEast }: { readonly sunUp: number; readonly sunEast: number },
+): number {
+  const clamped = (t: number) => smoothstep(Math.min(1, Math.max(0, t)));
+  const morning = clamped((sunEast - 0.2) / 0.5) * (1 - clamped(sunUp / 0.75));
+  const noon = clamped((sunUp - 0.55) / 0.35);
+  return cover * (1 + 0.3 * morning - 0.4 * noon);
+}
+
 /** A look: its shader and its air at strength 1. */
 interface HazeLook {
   readonly glsl: string;
   readonly air: HazeGroundLayerAir;
+  readonly mix?: HazeMix;
 }
+
+const mixed = (
+  bank: { readonly wayM: number; readonly heightM: number },
+  haze: { readonly wayM: number; readonly heightM: number },
+  { cover, sizeM }: { readonly cover: number; readonly sizeM: number },
+) => ({
+  glsl: MIX,
+  air: { densityPerM: 1 / bank.wayM, heightM: bank.heightM, softM: 500 },
+  mix: {
+    thinShare: bank.wayM / haze.wayM,
+    thinHeightM: haze.heightM,
+    cover,
+    sizeM,
+  },
+});
 
 /**
  * `heightM` is the height over the land where the haze has thinned to e^-1, a
@@ -256,6 +360,35 @@ export const HAZE_LOOKS = Object.freeze({
   b: { glsl: BY_PLACE, air: { densityPerM: 1 / 200, heightM: 22, softM: 600 } },
   c: { glsl: HOLLOWS, air: { densityPerM: 1 / 60, heightM: 42, softM: 500 } },
   d: { glsl: WATERCOLOUR, air: { densityPerM: 1, heightM: 1, softM: 1800 } },
+  // A few low banks, and the haze does the rest.
+  m1: mixed(
+    { wayM: 90, heightM: 42 },
+    { wayM: 550, heightM: 23 },
+    { cover: 0.45, sizeM: 7000 },
+  ),
+  // Dense banks over about half the land, a thin haze in their gaps.
+  m2: mixed(
+    { wayM: 60, heightM: 60 },
+    { wayM: 550, heightM: 23 },
+    { cover: 0.55, sizeM: 7000 },
+  ),
+  // A sea of fog that hills stand out of, in nearly clear air.
+  m3: mixed(
+    { wayM: 45, heightM: 75 },
+    { wayM: 1100, heightM: 23 },
+    { cover: 0.7, sizeM: 7000 },
+  ),
+  // Few great banks with wide gaps in the strongest haze of the four.
+  m4: mixed(
+    { wayM: 60, heightM: 70 },
+    { wayM: 380, heightM: 28 },
+    { cover: 0.4, sizeM: 12_000 },
+  ),
 }) satisfies Readonly<Record<string, HazeLook>>;
+
+/** A look's mix; undefined for one without banks and haze together. */
+export function hazeMixOf(look: HazeLookKey): HazeMix | undefined {
+  return (HAZE_LOOKS[look] as HazeLook).mix;
+}
 
 export type HazeLookKey = keyof typeof HAZE_LOOKS;

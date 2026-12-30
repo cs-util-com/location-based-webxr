@@ -3,8 +3,10 @@ import * as THREE from "three";
 
 import {
   HAZE_LOOKS,
+  hazeCoverAt,
   hazeLight,
   hazeLookDepth,
+  hazeMixOf,
   hazeOver,
 } from "./haze-looks.js";
 
@@ -105,13 +107,65 @@ describe("hazeLookDepth", () => {
   });
 });
 
+describe("hazeCoverAt", () => {
+  const at = (deg: number, sunEast: number) =>
+    hazeCoverAt(0.5, {
+      sunUp: Math.sin((deg * Math.PI) / 180),
+      sunEast: sunEast * Math.cos((deg * Math.PI) / 180),
+    });
+
+  // WHY THIS TEST MATTERS. Ground fog under a high summer sun looks wrong, and
+  // none at all would show the city's edge again: few banks, never no banks.
+  it("has most banks in the morning and few at a summer noon", () => {
+    const morning = at(12, 1);
+    const evening = at(12, -1);
+    const summerNoon = at(64, 0);
+    const winterNoon = at(16, 0);
+    expect(morning).toBeGreaterThan(1.2 * evening);
+    expect(evening).toBeCloseTo(0.5);
+    expect(winterNoon).toBeCloseTo(0.5);
+    expect(summerNoon).toBeLessThan(0.7 * winterNoon);
+    expect(summerNoon).toBeGreaterThan(0.5 * winterNoon);
+  });
+
+  // WHY: the page's clock can run. A step in the cover would make banks jump.
+  it("changes without a step through a day", () => {
+    let before = at(0, 1);
+    for (let hour = 0; hour <= 180; hour++) {
+      const way = (hour * Math.PI) / 180;
+      const now = hazeCoverAt(0.5, {
+        sunUp: Math.sin(way) * 0.9,
+        sunEast: Math.cos(way),
+      });
+      expect(Math.abs(now - before), String(hour)).toBeLessThan(0.02);
+      before = now;
+    }
+  });
+});
+
 describe("HAZE_LOOKS", () => {
-  // WHY: each look is drawn with one program; two under one name would share
-  // it, and one would show the other's haze.
-  it("has a program of its own for each letter", () => {
-    const looks = Object.values(HAZE_LOOKS);
-    expect(Object.keys(HAZE_LOOKS)).toEqual(["a", "b", "c", "d"]);
-    expect(new Set(looks.map(({ glsl }) => glsl)).size).toBe(4);
-    for (const { glsl } of looks) expect(glsl).toContain("vec3 atmLayerLook(");
+  const keys = Object.keys(HAZE_LOOKS) as (keyof typeof HAZE_LOOKS)[];
+
+  // WHY: a link names a look by its key, and a look without its function stops
+  // every lit material from compiling.
+  it("has the single looks and four mixes, each with its function", () => {
+    expect(keys).toEqual(["a", "b", "c", "d", "m1", "m2", "m3", "m4"]);
+    for (const key of keys) {
+      expect(HAZE_LOOKS[key].glsl, key).toContain("vec3 atmLayerLook(");
+      expect(HAZE_LOOKS[key].glsl.includes("hazeMix"), key).toBe(
+        hazeMixOf(key) !== undefined,
+      );
+    }
+  });
+
+  // WHY: the clean haze alone was too strong. In a mix it only fills the gaps.
+  it("has a weaker clean haze in every mix than alone", () => {
+    for (const key of keys) {
+      const mix = hazeMixOf(key);
+      if (mix === undefined) continue;
+      expect(mix.thinShare * HAZE_LOOKS[key].air.densityPerM, key).toBeLessThan(
+        HAZE_LOOKS.a.air.densityPerM,
+      );
+    }
   });
 });

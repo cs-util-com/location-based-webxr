@@ -1960,10 +1960,12 @@ export class BuildingView {
     flatGroundLight(this.scene, this.atmosphere.skyLight(), level);
     const { color, intensity, position, target } = this.sun;
     const { r, g, b } = color;
+    const toSun = position.clone().sub(target.position).normalize();
     return {
       level,
       sun: new THREE.Vector3(r, g, b).multiplyScalar(intensity / Math.PI),
-      sunUp: position.clone().sub(target.position).normalize().y,
+      sunUp: toSun.y,
+      sunEast: toSun.x,
     };
   }
 

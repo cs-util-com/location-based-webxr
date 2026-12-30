@@ -13,7 +13,7 @@ the globe's tiles.
 
 - `surroundingsAtBoot(search) -> { haze } | undefined`: `cityhaze=` as a strength
   up to 4 (the plain haze, in the air's own colour) or as one of the looks `a` to
-  `d` (`haze-looks.ts`); undefined for anything else, and then the page builds
+  `d` and `m1` to `m4` (`haze-looks.ts`); undefined for anything else, and then the page builds
   nothing of this.
 - `surroundingsShareAt(heightM) -> number`: 1 up to 3 km over the city, 0 from
   12 km on, where the satellite picture shows the real land.
@@ -60,5 +60,5 @@ the globe's tiles.
 `city-surroundings.test.ts`: the key; the share by height; off until a cell is
 there and on by the strength; off after a clear and back with the city; a cell on the
 antimeridian; a failed edge, tried again; one map for both scenes; a part that is no cell;
-one light in both scenes; in with the far relief; the drift, and none with `still`; the land macro on the ground and on a tile, once per tile. The shaders compile
+one light in both scenes; a mix's noise and hour in both; in with the far relief; the drift, and none with `still`; the land macro on the ground and on a tile, once per tile. The shaders compile
 only in a browser: open the page with `cityhaze=1`.

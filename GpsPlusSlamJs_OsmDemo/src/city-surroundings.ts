@@ -2,7 +2,7 @@
  * The land around the drawn city, a trial behind a link's key and off without
  * it: a low haze that begins where the loaded cells end (`cityhaze=`). It reads
  * a small map of that edge (`city-edge.ts`), on the demo's ground and on the
- * globe's tiles. A number is the plain haze's strength, a letter one of the four
+ * globe's tiles. A number is the plain haze's strength, a letter one of the
  * looks (`haze-looks.ts`).
  *
  * @see city-surroundings.ts.md
@@ -22,7 +22,14 @@ import * as THREE from "three";
 import { cityEdgeMap, EDGE_MAP_CELLS, type EdgePart } from "./city-edge.js";
 import { smoothstep } from "./easing.js";
 import { createHazeLand, type LandHeight } from "./haze-land.js";
-import { HAZE_LOOKS, hazeLight, type HazeLookKey } from "./haze-looks.js";
+import {
+  HAZE_LOOKS,
+  hazeCoverAt,
+  hazeLight,
+  type HazeLookKey,
+  hazeMixOf,
+} from "./haze-looks.js";
+import { createHazeNoise } from "./haze-noise.js";
 import type { PlacedCity } from "./held-city.js";
 import { lngDelta } from "./lng-delta.js";
 
@@ -42,7 +49,7 @@ export interface SurroundingsChoice {
   readonly haze: number | HazeLookKey;
 }
 
-/** `cityhaze=` (up to 4, or `a` to `d`); undefined without it. */
+/** `cityhaze=` (up to 4, or a look's key); undefined without it. */
 export function surroundingsAtBoot(
   search: string,
 ): SurroundingsChoice | undefined {
@@ -89,6 +96,8 @@ export interface SurroundingsLight {
   readonly sun: THREE.Vector3;
   /** The part of the sun's direction that points up. */
   readonly sunUp: number;
+  /** And the part that points east: positive in the morning. */
+  readonly sunEast: number;
 }
 
 /** The globe's side, for one of its frames. */
@@ -146,7 +155,12 @@ export function createCitySurroundings(
   const look = typeof choice.haze === "number" ? undefined : choice.haze;
   const air = look === undefined ? CITY_HAZE : HAZE_LOOKS[look].air;
   const strength = typeof choice.haze === "number" ? choice.haze : 1;
-  const hazeLand = look === "b" || look === "c" ? createHazeLand() : undefined;
+  const mix = look && hazeMixOf(look);
+  const hazeLand =
+    look === "b" || look === "c" || mix ? createHazeLand() : undefined;
+  const hazeNoise = mix && createHazeNoise();
+  const hazeMix = new THREE.Vector4();
+  if (mix) hazeMix.set(mix.thinShare, mix.thinHeightM, mix.cover, mix.sizeM);
   const time = { value: 0 };
   const cityLight = new THREE.Vector3();
   const nearLight = new THREE.Vector3();
@@ -160,6 +174,10 @@ export function createCitySurroundings(
         uniforms: {
           hazeLight: { value: light },
           hazeTime: time,
+          ...(hazeNoise && {
+            hazeNoise: { value: hazeNoise },
+            hazeMix: { value: hazeMix },
+          }),
           ...hazeLand?.uniforms,
         },
       },
@@ -254,8 +272,9 @@ export function createCitySurroundings(
       densityPerM = air.densityPerM * strength * seen;
       setAir();
       if (look === undefined || densityPerM === 0) return;
-      const { level, sun, sunUp } = light();
-      nearLight.copy(hazeLight(level, sun, sunUp, cityLight));
+      const now = light();
+      nearLight.copy(hazeLight(now.level, now.sun, now.sunUp, cityLight));
+      if (mix) hazeMix.z = hazeCoverAt(mix.cover, now);
     },
     drift(atMs) {
       if (!still) time.value = atMs / 1000;
@@ -288,6 +307,7 @@ export function createCitySurroundings(
     dispose() {
       map.dispose();
       hazeLand?.dispose();
+      hazeNoise?.dispose();
     },
   };
 }

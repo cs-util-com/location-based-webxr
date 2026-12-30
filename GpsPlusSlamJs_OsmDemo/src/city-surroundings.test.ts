@@ -38,6 +38,7 @@ const light = () => ({
   level: new THREE.Vector3(0.4, 0.4, 0.4),
   sun: new THREE.Vector3(0.35, 0.35, 0.35),
   sunUp: 0.9,
+  sunEast: 0,
 });
 
 describe("surroundingsAtBoot", () => {
@@ -49,10 +50,14 @@ describe("surroundingsAtBoot", () => {
     }
     expect(surroundingsAtBoot("?cityhaze=1")).toEqual({ haze: 1 });
     expect(surroundingsAtBoot("?cityhaze=99")).toEqual({ haze: 4 });
-    for (const haze of ["a", "b", "c", "d"]) {
+    for (const haze of ["a", "b", "c", "d", "m1", "m4"]) {
       expect(surroundingsAtBoot(`?cityhaze=${haze}`)).toEqual({ haze });
     }
-    for (const search of ["?cityhaze=e", "?cityhaze=toString"]) {
+    for (const search of [
+      "?cityhaze=e",
+      "?cityhaze=m5",
+      "?cityhaze=toString",
+    ]) {
       expect(surroundingsAtBoot(search), search).toBeUndefined();
     }
   });
@@ -262,6 +267,28 @@ describe("createCitySurroundings", () => {
       expect(made.near.uniforms.atmLayerAir.value.x).toBe(0);
       made.dispose();
     }
+  });
+
+  // WHY: the two scenes of a frame share one drift and one noise, or a bank
+  // breaks at the line between them; and the hour must reach the shader.
+  it("gives a mix its noise, and its banks the hour, in both scenes", () => {
+    const made = createCitySurroundings({ haze: "m2" });
+    const uniform = (layer: typeof made.near, name: string) =>
+      layer.look?.uniforms[name]?.value as unknown;
+    made.setCity(city([CELL]), FRAME);
+    const cover = (sunUp: number, sunEast: number) => {
+      made.follow({
+        heightM: 100,
+        light: () => ({ ...light(), sunUp, sunEast }),
+      });
+      return (uniform(made.near, "hazeMix") as THREE.Vector4).z;
+    };
+    expect(cover(0.2, 0.9)).toBeGreaterThan(cover(0.95, 0));
+    for (const name of ["hazeMix", "hazeNoise", "hazeTime", "hazeLand"]) {
+      expect(uniform(made.near, name), name).toBeDefined();
+      expect(uniform(made.globe, name), name).toBe(uniform(made.near, name));
+    }
+    made.dispose();
   });
 
   // WHY: a visitor who asked for less motion must not get drifting fog.

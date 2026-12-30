@@ -223,7 +223,9 @@ Read-only link keys, read once at boot and never written back:
   loaded cells end, so that the edge of the houses does not show; 1 is the usual.
   Four other looks are `a` (clean, light air, low over the land), `b` (by place: town,
   fields, water, valleys and ridges), `c` (fog banks in the hollows that drift) and `d`
-  (no haze: the far land pales like a watercolour).
+  (no haze: the far land pales like a watercolour). `m1` to `m4` mix drifting fog
+  banks with a thinner clean haze: few low banks, half the land under banks, a sea
+  of fog, few great banks in more haze. They have most banks in the morning.
   The plain one does not lie over water. All leave between 3 and 12 km over the city. No draw
   call more.
 - `streetlight=<0.5 to 4>` (a trial) lights the streets after sunset: the roads
