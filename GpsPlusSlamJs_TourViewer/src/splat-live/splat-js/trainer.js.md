@@ -27,6 +27,8 @@ compared with it; Prettier and ESLint leave them alone.
   width and height, from a buffer of their own, because both sizes together can
   exceed one binding (128 MiB on some devices). It is freed after the last such step.
   A pixel with a part outside the photo gets no loss.
+- **Colour terms at the start** (`gaussians.sh` in `setup()`): those of splats that
+  were trained before go to the card. The original starts them at zero.
 - **Photos come packed** (`images[].packed`) and go to the card one by one.
 - **`dispose()`** frees what `setup()` made; the graphics programs stay and `setup()`
   can be called again.
@@ -61,6 +63,6 @@ compared with it; Prettier and ESLint leave them alone.
 ## Tests
 
 `tile-scan.property.test.ts` (runs the scan program's own text as JavaScript),
-`read-gaussians.test.ts`, `live-photos.test.ts` (`halved`), `live-trainer.test.ts` (the options handed over). The
+`read-gaussians.test.ts`, `going-on.test.ts` (step sizes, colour terms at the start), `live-photos.test.ts` (`halved`), `live-trainer.test.ts` (the options handed over). The
 trainer itself runs only on a graphics card: checked in the browser with a processor in
 its place.

@@ -16,8 +16,9 @@ None.
   of steps (`run-plan.ts`).
 - An exported file has the recording's name (`splatFileName`). It is the file whose size
   was shown.
-- The screen is kept on until the run is over, paused or not: a dark phone may drop the
-  page, and with it the run.
+- The run is kept in the browser's private storage (`run-keeper.ts`); it goes once a save
+  is done, not after an export, nor when the chosen file could not be written.
+- The screen is kept on by `screen-on.ts`.
 - Corrected photo positions come from the recording, from the browser's database
   `splat-photo-positions` or from the calculation, whose code is fetched only then.
   With `positions=recorded` none of the three is asked.

@@ -15,6 +15,7 @@ import type { RunResult } from "./live-trainer.js";
 /** What may follow a phase from which there is no way back. */
 const AFTER: Partial<Record<LiveState["phase"], LiveState["phase"][]>> = {
   finishing: ["finishing", "ended", "failed"],
+  returned: ["returned", "preparing", "ended", "failed"],
   ended: ["ended", "failed"],
   failed: ["failed"],
 };
@@ -35,8 +36,19 @@ const action = fc.oneof(
     ...[A.exportOpened(), A.exportOffered({ spz: 2e6, ply: 2e7 })],
     ...[A.exportOffered({ spz: null, ply: 2e7 }), A.exportClosed()],
     ...[A.exportChosen("spz"), A.exportChosen("ply"), A.exportEnded("done")],
-    ...[A.exportEnded("dismissed"), A.exportEnded("failed")],
+    ...[A.exportEnded("dismissed"), A.exportEnded("failed"), A.wentOn()],
   ),
+);
+
+/** A new recording, or a run that came back after one stop or two. */
+const begin = fc.constantFrom(
+  [A.opening(), A.opened({ pieces: 1 })],
+  ...[1, 2].map((stopped) => [
+    A.earlierRun("opening"),
+    A.cameBack({
+      ...{ step: 3000, until: 8000, over: null, result: null, stopped },
+    }),
+  ]),
 );
 
 /** What the two buttons must do in `s`: a save never stands beside a running
@@ -44,6 +56,8 @@ const action = fc.oneof(
 function offersOf(s: LiveState, any: boolean): (string | undefined)[] {
   if (s.phase === "training") return ["pause", undefined];
   if (s.phase === "paused") return ["continue", "enough"];
+  if (s.phase === "returned")
+    return s.stopped > 1 ? ["enough", "go-on"] : ["go-on", "enough"];
   if (!any || s.phase === "finishing" || s.phase === "preparing")
     return [undefined, undefined];
   if (s.save === "saving") return ["save", undefined];
@@ -65,10 +79,9 @@ function offersOf(s: LiveState, any: boolean): (string | undefined)[] {
 // do or a ring that waits.
 it("ends for good, keeps the newest splat, and offers at most one main action", () => {
   fc.assert(
-    fc.property(fc.array(action, { maxLength: 40 }), (actions) => {
+    fc.property(fc.array(action, { maxLength: 40 }), begin, (actions, how) => {
       const store = configureStore({ reducer: liveReducer });
-      store.dispatch(A.opening());
-      store.dispatch(A.opened({ pieces: 1 }));
+      for (const a of how) store.dispatch(a);
       for (const a of actions) {
         const was = store.getState();
         store.dispatch(a);

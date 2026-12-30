@@ -16,6 +16,11 @@ Example: `plannedSteps("?trainer=phone&steps=1000", 1000) === 1000`.
 ## Invariants & assumptions
 
 - Measured on one indoor recording with one seed: the numbers are provisional.
+- **Why 15,000:** 27.35 dB on photos it never saw, against 26.22 with 8,000; the picture
+  gets better until about 12,000. It is behind the shorter plan until about step 4,900,
+  which the finish after "Good enough" makes up for. A phone (Adreno 8xx) trained 40
+  steps a second, so the whole run, photos lined up, should end within 15 minutes there;
+  that is calculated, not measured.
 - After splats were added the picture lost 1.8 dB at once and had it back after
   about 300 steps. A finish of 600 steps gave at most 0.16 dB more than one of 300.
 
