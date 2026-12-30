@@ -7,7 +7,8 @@
 // build makes either starts the reports first or stands below with a reason.
 //
 // Coverage limit: this reads sources. That a start runs before all other code
-// of a built page is held by the apps' bundle tests.
+// of a built page is held by the bundle tests of the Recorder, the Tour Viewer
+// and the map demo; the other pages rest on the same plugin without one.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';

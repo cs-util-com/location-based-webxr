@@ -1,7 +1,7 @@
-import { defineConfig } from "vite";
+import { defineConfig } from 'vite';
 
-import { errorReportPlugins } from "../scripts/error-report-plugins.mjs";
-import { thirdPartyLicences } from "../scripts/third-party-licences.mjs";
+import { errorReportPlugins } from '../scripts/error-report-plugins.mjs';
+import { thirdPartyLicences } from '../scripts/third-party-licences.mjs';
 
 // Minimal Vite config: default entry is index.html in this directory.
 // AppFramework resolves through the pnpm workspace symlink; the published

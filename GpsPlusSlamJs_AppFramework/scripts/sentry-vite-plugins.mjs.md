@@ -73,8 +73,10 @@ Node-only and build-time, so it lives in `scripts/` and is not published.
   instance's deletion glob follows a resolved `outDir` outside the package
   (checked against the literal path, not against `sourceMapGlob`); an
   unsafe `outDir` deletes nothing; workers delete nothing; no telemetry; a
-  failed upload throws. The apps' bundle
-  tests (`report-start-order.mjs.md`) hold the order of the chunks.
+  failed upload throws. The bundle
+  tests of the Recorder, the Tour Viewer and the map demo
+  (`report-start-order.mjs.md`) hold the order of the chunks. The other pages
+  use the same plugin and the same start module, without such a test.
 - Only the deploy workflow sets `SENTRY_AUTH_TOKEN`, so no gate runs the real
   plugin. Builds of all apps with a dummy token, `SENTRY_URL` pointed at
   an unreachable local port, were run once by hand: each failed with "Source-map

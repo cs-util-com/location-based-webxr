@@ -18,7 +18,7 @@
  * 2. Placed AR content is parented under `getArWorldGroup()` (AR-local space),
  *    NOT the GPS-aligned scene root. The reticle below follows this rule.
  */
-import "./monitor-start";
+import './monitor-start';
 import {
   createEnableGpsArController,
   getArWorldGroup,
@@ -29,7 +29,7 @@ import {
   startHitTestReticle,
   type EnableGpsArState,
   type HitTestReticleHandle,
-} from "gps-plus-slam-app-framework/ar";
+} from 'gps-plus-slam-app-framework/ar';
 import {
   createGpsPositionHandler,
   createSlamAppStore,
@@ -39,24 +39,24 @@ import {
   teardownArSessionState,
   updateDeviceOrientation,
   type SubscribableStore,
-} from "gps-plus-slam-app-framework/state";
-import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
+} from 'gps-plus-slam-app-framework/state';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage';
 import type {
   GpsPosition,
   RawDeviceOrientation,
-} from "gps-plus-slam-app-framework/sensors";
+} from 'gps-plus-slam-app-framework/sensors';
 import {
   createGpsAnchor,
   enableArWorldGroupAlignment,
-} from "gps-plus-slam-app-framework/visualization";
-import type { LatLong, LatLongAlt } from "gps-plus-slam-app-framework/core";
-import { Vector3 } from "three";
+} from 'gps-plus-slam-app-framework/visualization';
+import type { LatLong, LatLongAlt } from 'gps-plus-slam-app-framework/core';
+import { Vector3 } from 'three';
 
-import { ANCHOR_MODE, coSpawnAtWorldPose } from "./co-spawn.js";
-import { createConnectorLine } from "./connector-line.js";
-import { decideTapPlacement } from "./placement.js";
-import { formatStatus } from "./status.js";
-import { createStatusPanel } from "./status-panel.js";
+import { ANCHOR_MODE, coSpawnAtWorldPose } from './co-spawn.js';
+import { createConnectorLine } from './connector-line.js';
+import { decideTapPlacement } from './placement.js';
+import { formatStatus } from './status.js';
+import { createStatusPanel } from './status-panel.js';
 
 function getElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -70,28 +70,22 @@ function getElement<T extends HTMLElement>(id: string): T {
  * Derive the button's label + disabled state from the controller status. Pure
  * mapping so the (verified-on-device) wiring stays a one-liner.
  */
-function buttonView(state: EnableGpsArState): {
-  label: string;
-  disabled: boolean;
-} {
+function buttonView(state: EnableGpsArState): { label: string; disabled: boolean } {
   switch (state.status) {
-    case "checking":
-      return { label: "Checking AR support…", disabled: true };
-    case "unsupported":
-      return { label: "AR not supported on this device", disabled: true };
-    case "ready":
-      return { label: "Enable GPS AR", disabled: false };
-    case "starting":
-      return { label: "Starting…", disabled: true };
-    case "running":
-      return { label: "AR running", disabled: true };
-    case "stopping":
-      return { label: "Stopping…", disabled: true };
-    case "error":
-      return {
-        label: `Retry — ${state.error ?? "failed to start"}`,
-        disabled: false,
-      };
+    case 'checking':
+      return { label: 'Checking AR support…', disabled: true };
+    case 'unsupported':
+      return { label: 'AR not supported on this device', disabled: true };
+    case 'ready':
+      return { label: 'Enable GPS AR', disabled: false };
+    case 'starting':
+      return { label: 'Starting…', disabled: true };
+    case 'running':
+      return { label: 'AR running', disabled: true };
+    case 'stopping':
+      return { label: 'Stopping…', disabled: true };
+    case 'error':
+      return { label: `Retry — ${state.error ?? 'failed to start'}`, disabled: false };
   }
 }
 
@@ -125,11 +119,11 @@ function startArInteraction(deps: {
         hasGpsFix: deps.hasGpsFix(),
         reticleVisible: worldPosition !== null,
       });
-      if (decision.kind === "waiting-for-gps") {
+      if (decision.kind === 'waiting-for-gps') {
         deps.onWaitingForGps();
         return;
       }
-      if (decision.kind === "no-surface" || worldPosition === null) {
+      if (decision.kind === 'no-surface' || worldPosition === null) {
         return;
       }
       deps.onPlace(worldPosition);
@@ -139,7 +133,7 @@ function startArInteraction(deps: {
 
 /** Narrow a GPS fix to the anchor's seed shape (drop altitude when absent). */
 function toGpsSeed(position: GpsPosition): LatLong | LatLongAlt {
-  return typeof position.altitude === "number"
+  return typeof position.altitude === 'number'
     ? { lat: position.lat, lon: position.lon, altitude: position.altitude }
     : { lat: position.lat, lon: position.lon };
 }
@@ -149,16 +143,14 @@ function main(): void {
   // the framework's initAR() itself (default-on via
   // isolationOptions) — no manual bootstrap call needed here any more.
 
-  const statusEl = getElement<HTMLPreElement>("status");
-  const button = getElement<HTMLButtonElement>("enter-ar");
-  const arRoot = getElement<HTMLDivElement>("ar-root");
+  const statusEl = getElement<HTMLPreElement>('status');
+  const button = getElement<HTMLButtonElement>('enter-ar');
+  const arRoot = getElement<HTMLDivElement>('ar-root');
 
   // The store boots the framework end-to-end (covered by boot.test.ts) and,
   // once recording, fuses GPS + AR pose into the alignment matrix that
   // createGpsAnchor reads.
-  const store = createSlamAppStore({
-    storageBackend: new NullStorageBackend(),
-  });
+  const store = createSlamAppStore({ storageBackend: new NullStorageBackend() });
   let gpsFixCount = 0;
   let lastGps: LatLong | LatLongAlt | null = null;
 
@@ -197,11 +189,7 @@ function main(): void {
       return;
     }
 
-    const { cube, anchorObject } = coSpawnAtWorldPose({
-      scene,
-      arWorldGroup,
-      worldPosition,
-    });
+    const { cube, anchorObject } = coSpawnAtWorldPose({ scene, arWorldGroup, worldPosition });
 
     // Draw a red line from the anchored sphere to its floater cube so the pair
     // (and the drift that opens between them) is identifiable with several pairs
@@ -236,14 +224,14 @@ function main(): void {
     const view = buttonView(state);
     button.textContent = view.label;
     button.disabled = view.disabled;
-    if (state.status === "running") {
+    if (state.status === 'running') {
       // Recording must be active for the GPS coordinator to feed alignment.
       store.dispatch(
         startSession({
-          scenarioName: "minimal-example",
-          sessionName: "live",
+          scenarioName: 'minimal-example',
+          sessionName: 'live',
           startTime: Date.now(),
-        }),
+        })
       );
       // GPS-register the AR view: apply the store's alignment to arWorldGroup
       // so the camera and every anchored child ride the alignment together (the
@@ -267,14 +255,14 @@ function main(): void {
       reticleHandle = startArInteraction({
         hasGpsFix: () => gpsFixCount > 0,
         onWaitingForGps: () => {
-          showHint("waiting for GPS…");
+          showHint('waiting for GPS…');
         },
         onPlace: placeContrastPair,
       });
     }
   });
 
-  button.addEventListener("click", () => {
+  button.addEventListener('click', () => {
     void controller.enable({
       container: arRoot,
       requestHitTest: true,
