@@ -14,8 +14,9 @@ export const PROMPT_BODY = `
 Layout - follow it exactly:
 - One square image at the highest resolution you can make, with fine detail in every cell.
 - Sixteen full-body drawings of the SAME character in four rows of four. Each drawing is centred from left to right in its own equal cell, with clear empty space all round it, also between the rows. Nothing touches or overlaps a neighbour, nothing is cut off.
-- Same face, proportions, clothes, colours, held items and size in all sixteen. In each row the feet, or the body where it lies or sits, rest on one invisible line, a little above the lower edge of the cells.
-- In drawings 1 to 13 the held item is always in the same hand, the character's own RIGHT hand. Seen from the front (1 to 4, 7, 8) it is therefore near the LEFT edge of the cell, seen from behind (5) near the RIGHT edge. It never changes hands.
+- The same person with the same head, proportions, clothes, colours, held items and size in all sixteen. In each row the feet, or the body where it lies or sits, rest on one invisible line, a little above the lower edge of the cells.
+- In drawings 1 to 12 the held item is always in the same hand, the character's own RIGHT hand. Seen from the front (1 to 4, 7 to 11) it is therefore near the LEFT edge of the cell, seen from behind (5) near the RIGHT edge. It never changes hands. In 13 to 16 it lies on the ground right beside the body, inside the cell.
+- Drawings 1, 2, 3, 9, 10 and 11 are the same picture six times. The outline, the feet, the legs, the body, the arms, the hands, the held item and the clothes are identical and in the same place in the cell. Only the face differs, and in 9 a few small lines at the held item. The movement of the arms is added later by software, so do NOT draw a lunge, a blow or a raised arm in 9, 10 and 11.
 - One scale in all sixteen: a body that lies stretched out is as LONG as drawing 1 is tall. The standing figure therefore fills about 75 % of the height of its cell. A drawing that kneels, sits or lies is NOT made larger or smaller to fit its cell.
 - Row 1, seen from the front, from left to right:
   1. IDLE - standing relaxed, facing the viewer, legs slightly apart, both arms held well out to the sides (about 40 degrees away from the body), mouth closed, calm face.
@@ -27,23 +28,24 @@ Layout - follow it exactly:
   6. STEP - in the middle of a walking step, three-quarter view, face and chest towards the RIGHT edge.
   7. RAISED - seen from the front, the held item (or one arm, if nothing is held) raised above the head, the elbow bent, the item slanted so that it stays inside its cell.
   8. HURT - seen from the front, leaning back as if hit, a pained face, both feet on the ground.
-- Row 3, seen from the front or three-quarter from the front, from left to right:
-  9. STRIKE - a lunge towards the RIGHT edge, the blow just landed, the held item (or the fist) stretched out in front.
-  10. CAST - both arms pushed forward and up with open hands, as if sending out magic; a held item may stay in one hand. No light, no effect.
-  11. GUARD - knees bent, body low, the shield, held item or both forearms raised in front for protection.
-  12. KNEELING - down on one knee, exhausted, head lowered, one hand on the ground.
+- Row 3, from left to right:
+  9. STRIKE - exactly like drawing 1, same stance, same arms, only the face is different: a grim battle cry, brows drawn down, teeth showing, mouth wide open. Three or four small, thin, pale motion lines lie right along the outer edge of the held item (or beside the fist, if nothing is held). They touch the item and are no longer than it.
+  10. CAST - exactly like drawing 1, same stance, same arms, only the face is different: deep concentration, eyes wide open and fixed on a target, mouth open as if calling out a magic word. No light, no effect, no lines.
+  11. GUARD - exactly like drawing 1, same stance, same arms, only the face is different: eyes narrowed, teeth clenched, mouth closed, braced for a blow. No lines.
+  12. KNEELING - a pose of its own: down on one knee, exhausted, head lowered, one hand on the ground.
 - Row 4, from left to right:
   13. SITTING - sitting on the ground, relaxed, as beside a camp fire, calm face.
   14. DEFEATED A - lying flat on the back, eyes closed, arms fallen to the sides, the head at the LEFT.
   15. DEFEATED B - lying curled up on one side, face towards the viewer, eyes closed, the head at the LEFT.
   16. DEFEATED C - lying face down, one arm stretched out, the head at the LEFT.
-- In 14 to 16 the body lies on level ground and is seen from the side at ground height, not from above. The held item lies right beside the body, inside the cell. No ground and no shadow is painted. No blood, no wounds: beaten, not gruesome. The three look clearly different from one another.
-- No motion lines and no effects.
+- In 14 to 16 the body lies on level ground and is seen from the side at ground height, not from above. No ground and no shadow is painted. No blood, no wounds: beaten, not gruesome. The three look clearly different from one another.
+- Arms and legs farther from the viewer are painted as solid and as strong in colour as the others, never faded.
+- No effects, and no motion lines except the few small ones at the held item in drawing 9.
 
-Free arms, in drawings 1 to 5 - each arm is moved by itself later, so nothing may be stuck to it:
+Free arms, in drawings 1 to 5 and 9 to 11 - each arm is moved by itself later, so nothing may be stuck to it:
 - A clear gap of empty, transparent background separates each arm from the body, all the way from the armpit to the fingertips. The gap is at least as wide as a hand.
 - No hand, sleeve or held item touches or covers the body, the belt, a bag, a pouch, a sheath, a cloak or a leg, not even slightly. Bags and cloaks stay close to the body. Where one is in the way, lift the arm higher instead.
-- A held item stands free beside the body, on the outer side of the hand. A long one, such as a staff or a spear, touches neither the clothes nor a foot. In drawings 1 to 5 its long side points steeply upwards, not out to the side, so that the figure with it stays narrow.
+- A held item stands free beside the body, on the outer side of the hand. A long one, such as a staff or a spear, touches neither the clothes nor a foot. In drawings 1 to 5 and 9 to 11 its long side points steeply upwards, not out to the side, so that the figure with it stays narrow.
 - Hands are not folded, not on the hips and not in pockets, and no item is held with both hands.
 - Empty background shows between the legs, from the feet up to the thighs. A robe or coat ends above the ankles and does not lie on the ground.
 - A shield is held out to the side and covers neither the body nor the head.
