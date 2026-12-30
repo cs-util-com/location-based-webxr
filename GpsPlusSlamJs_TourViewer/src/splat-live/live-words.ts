@@ -4,7 +4,19 @@
  * @see live-words.ts.md
  */
 
-import { canTrain, isOver, type LiveState, nextPiece } from "./live-slice.js";
+import {
+  lookAt,
+  phaseOf,
+  type ViewerState,
+} from "../splat-viewer/viewer-slice.js";
+import type { Look } from "../splat-viewer/viewer-words.js";
+import {
+  canSave,
+  canTrain,
+  isOver,
+  type LiveState,
+  nextPiece,
+} from "./live-slice.js";
 
 /** What the card says: a head and one line under it. */
 export interface Words {
@@ -89,14 +101,54 @@ const EARLIER: Readonly<Record<LiveState["earlier"], string>> = {
 /** On the start page: what became of a splat of an earlier visit. */
 export const earlierLine = (s: LiveState): string => EARLIER[s.earlier];
 
-/** While the recording is read, before there is a picture. */
+/** While a file is opened, before there is a picture. */
 export const readingLine = (s: LiveState): string =>
-  s.phase === "reading"
-    ? `Reading the recording, ${String(Math.floor(s.read * 100))} %`
-    : STAGE[s.stage];
+  s.sorting
+    ? "Opening your file"
+    : s.phase === "reading"
+      ? `Reading the recording, ${String(Math.floor(s.read * 100))} %`
+      : STAGE[s.stage];
+
+/** A file that was chosen beside a run that came back, and cannot be opened. */
+const turnedAway = (s: LiveState): Words | null =>
+  s.sorting
+    ? words(readingLine(s), "One moment.")
+    : s.refusal && words(s.refusal.head, s.refusal.body.join(" "));
+
+/** The card over a saved splat: what of it is not there; null for all of it. */
+export function wordsOfSaved(s: ViewerState): Words | null {
+  if (phaseOf(s) !== "view") return null;
+  if (s.pieces === null)
+    return words(
+      s.lineDamaged
+        ? "The way you walked is damaged in this file"
+        : "This file does not say where you walked",
+      "So you see the splat from outside. Drag to look\u00a0round.",
+    );
+  const not = (look: Look): number[] =>
+    s.stretches.filter((x) => lookAt(s, x) === look).map((x) => x.number);
+  const [refused, missing] = [not("refused"), not("missing")];
+  if (refused.length + missing.length === 0) return null;
+  return words(
+    "A part of this walk is not here",
+    joined(
+      refused.length === 0
+        ? ""
+        : `${capital(named(refused))} could not be opened on this device.`,
+      missing.length === 0
+        ? ""
+        : `${capital(named(missing))} ${missing.length > 1 ? "are" : "is"} not in the file.`,
+    ),
+  );
+}
 
 /** The card over the picture. */
 export function wordsOf(s: LiveState): Words {
+  if (s.walkFailed && canSave(s))
+    return words(
+      "The walk could not be shown",
+      "Your splat is fine. Try the line again, or save it.",
+    );
   switch (s.phase) {
     case "start":
     case "reading":
@@ -104,7 +156,7 @@ export function wordsOf(s: LiveState): Words {
     case "asking":
       return asks(s);
     case "returned":
-      return afterSave(s) ?? words(HERE, afterReturn(s));
+      return turnedAway(s) ?? afterSave(s) ?? words(HERE, afterReturn(s));
     case "preparing":
       return words(
         STAGE[s.stage],
@@ -152,6 +204,7 @@ export function wordsOf(s: LiveState): Words {
           );
     case "ended":
       return (
+        turnedAway(s) ??
         ofExport(s) ??
         afterSave(s) ??
         (s.goal > 1 ? allReady(s) : null) ??

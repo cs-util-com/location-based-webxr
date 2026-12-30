@@ -7,7 +7,7 @@ walked line, turned into steps of the store.
 
 ## Public API
 
-- `attachFreeHands({ view, stick, glide, win, store, shown, turnAtTap?, onChange }) ->
+- `attachFreeHands({ view, stick, glide, win, store, shown, turnAtTap?, leavesAtTouch?, onChange }) ->
 FreeHands`:
   - `start()` - leaves the walk at the view in the picture; `choose(way)`;
   - `tick(dt)` - what a held stick, finger or key does, once per frame;
@@ -31,7 +31,12 @@ FreeHands`:
   changes to `turn`, so that the next drags go round what was tapped. Another double tap
   takes another middle. A finger held still for 700 ms glides ahead again, in `glide`.
 
+- **With `leavesAtTouch`** (a page without a button for it) a finger, the wheel or a key of its
+  own leaves the walk and moves in `glide` from there.
+
 ## Invariants & assumptions
+
+- The arrows are a slider's while it has the focus.
 
 - It does nothing while the store's `free` is null, as `viewer-hands.ts` does
   nothing while it is not. Both listen on the same picture.

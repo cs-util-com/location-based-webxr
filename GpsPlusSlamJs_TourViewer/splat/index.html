@@ -53,7 +53,12 @@
           translate: none;
         }
       }
-      #viewer-root[data-phase="view"] ~ .privacy-link {
+      #viewer-root:is(
+          [data-phase="view"],
+          [data-phase="opening"],
+          [data-phase="trouble"]
+        )
+        ~ .privacy-link {
         display: none;
       }
     </style>

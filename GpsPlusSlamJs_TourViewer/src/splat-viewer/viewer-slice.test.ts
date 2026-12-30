@@ -45,6 +45,85 @@ const JUMP = [
   { fromM: 20, toM: 90 },
 ];
 
+describe("a page with one button and a slider", () => {
+  const free = A.freed({
+    view: { position: [0, 0, 0], yaw: 0, pitch: 0 },
+    pivotM: 1,
+  });
+  // Why: this one button is all there is to walk with. From wherever somebody
+  // is, a tap on it has to go, and the next one to stop.
+  it("plays from the walk, from off it, and from its end", () => {
+    const store = viewerStore();
+    const walks = () => goesByItself(store.getState());
+    store.dispatch(A.playPressed());
+    expect(walks()).toBe(true);
+    store.dispatch(A.playPressed());
+    expect(walks()).toBe(false);
+    store.dispatch(free);
+    store.dispatch(A.playPressed());
+    expect(store.getState().free).toBeNull();
+    expect(walks()).toBe(true);
+    store.dispatch(A.slidTo(90));
+    land(store);
+    expect(walks()).toBe(false);
+    expect(isAtEnd(store.getState())).toBe(true);
+    store.dispatch(A.playPressed());
+    land(store);
+    expect(at(store)).toBe(0);
+    expect(walks()).toBe(true);
+  });
+
+  // Why: a phone holds two stretches. The slider would stop at the end of
+  // them, or show an empty place.
+  it("slides to a place that is not loaded, behind the cover", () => {
+    const store = viewerStore({ loaded: [1], keep: 1 });
+    store.dispatch(A.slidTo(5));
+    expect(at(store)).toBe(5);
+    expect(store.getState().leap).toBeNull();
+    store.dispatch(A.slidTo(50));
+    store.dispatch(A.slidTo(70));
+    expect(at(store)).toBe(5);
+    store.dispatch(A.leapCovered());
+    expect(at(store)).toBe(70);
+    // The finger goes on while that place is still loading.
+    store.dispatch(A.slidTo(40));
+    store.dispatch(A.leapCovered());
+    store.dispatch(A.leapEnded());
+    expect(at(store)).toBe(40);
+  });
+
+  // Why: the camera glides to a place nearby. To one far off it would rush for
+  // many seconds, and whoever touched the picture then would be somewhere else.
+  it("leaps to a far place, also one that is loaded", () => {
+    const store = viewerStore();
+    store.dispatch(A.slidTo(64));
+    expect(at(store)).toBe(0);
+    land(store);
+    expect(at(store)).toBe(64);
+  });
+
+  it("slides back to the walk, and never into a gap", () => {
+    const store = viewerStore({ stretches: WITH_HOLE });
+    store.dispatch(free);
+    store.dispatch(A.slidTo(50));
+    expect(store.getState().free).toBeNull();
+    land(store);
+    expect(at(store)).toBe(60);
+  });
+
+  // Why: the first tap on it also opens the walk; what was asked for must not
+  // be lost while that takes a moment.
+  it("begins where and how it was asked to", () => {
+    const store = viewerStore({ from: { atM: 42, walking: true } });
+    expect(at(store)).toBe(42);
+    expect(goesByItself(store.getState())).toBe(true);
+    const none = viewerStore({
+      ...{ pieces: null, from: { atM: 42, walking: true } },
+    });
+    expect(goesByItself(none.getState())).toBe(false);
+  });
+});
+
 describe("opening a walk", () => {
   it("starts where the walk starts, or at the stretch asked for", () => {
     expect(at(viewerStore())).toBe(0);

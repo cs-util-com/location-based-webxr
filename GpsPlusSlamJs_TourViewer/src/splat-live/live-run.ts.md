@@ -8,7 +8,11 @@ left it.
 ## Public API
 
 - `createLiveRun(deps) -> { open(file), choose(pieces), name(), resume(), pause(), goOn(), goodEnough(),
-hidden(), saved(), startAr(request), pack(), files(), pictureLost(), dispose() }`. `pack()` is null while there is nothing to
+hidden(), saved(), startAr(request), pack(), files(), stepAside(), comeForward(), pictureLost(),
+dispose() }`. `stepAside()` gives the picture away: the view goes, the run stays as it is.
+  `comeForward()` makes the view anew with the newest splat and never rejects; a piece that has yet
+  to begin brings its own. `walk()` is all that can be saved now as an opened package, null while
+  nothing can. `pack()` is null while there is nothing to
   save, `files()` until the run is over.
 
 ## Invariants & assumptions

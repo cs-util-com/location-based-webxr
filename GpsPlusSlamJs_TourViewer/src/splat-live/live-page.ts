@@ -16,6 +16,8 @@ import {
   type ControlIcon,
   controlOf,
 } from "./live-control.js";
+import { phaseOf, type ViewerState } from "../splat-viewer/viewer-slice.js";
+import type { TroubleAction } from "../splat-viewer/viewer-words.js";
 import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import {
   AR_PARTS,
@@ -27,7 +29,25 @@ import {
   type LiveState,
   progressOf,
 } from "./live-slice.js";
-import { earlierLine, readingLine, wordsOf } from "./live-words.js";
+import {
+  earlierLine,
+  readingLine,
+  type Words,
+  wordsOf,
+  wordsOfSaved,
+} from "./live-words.js";
+import {
+  attachSavedView,
+  COVER_HTML,
+  DROP_HTML,
+  type SavedView,
+} from "./saved-view.js";
+import {
+  attachWalkLine,
+  lineOf,
+  lineOfRun,
+  WALK_LINE_HTML,
+} from "./walk-line.js";
 
 const ICONS: Readonly<Record<ControlIcon, string>> = {
   pause: '<path d="M8 5v14M16 5v14"/>',
@@ -49,21 +69,19 @@ const TAP_PX = 10;
  *  not hit them, ms. */
 const OPENING_MS = 600;
 
-/** The page that shows a saved splat, seen from this one. */
-const VIEWER = "view/";
-
 const HTML = `
 <div id="view" aria-hidden="true"></div>
 <div id="stick" aria-hidden="true" hidden><i></i></div>
 <div id="glide" aria-hidden="true" hidden></div>
+${COVER_HTML}
 <main id="open" class="page">
   <h1 data-ref="head"></h1>
   <div data-ref="body"></div>
-  <button class="main" data-ref="choose" type="button">Open a recording</button>
-  <input data-ref="file" type="file" accept=".zip,application/zip" aria-label="Open a recording" hidden />
+  <button class="main" data-ref="choose" type="button">Open a zip file</button>
+  <input data-ref="file" type="file" accept=".zip,application/zip" aria-label="Open a zip file" hidden />
   <p class="quiet" data-ref="reading" role="status"></p>
+  <p class="quiet" data-ref="about">A recording is the zip file of a walk from the <a href="/recorder/" target="_blank" rel="noopener">Recorder app</a> on an Android phone. It becomes a splat, a 3D scene of the place, in about 12 minutes on a new phone. It all happens on this device. Nothing is uploaded.</p>
   <p class="quiet" data-ref="long">A long walk becomes several splats, one after the other, in one file. <a href="old/">The older page is still here.</a></p>
-  <p class="quiet" data-ref="saved"><a href="${VIEWER}">Look at a splat you saved</a></p>
 </main>
 <div data-ref="overlay" class="ar-overlay" hidden>
  <div class="ar-card"><strong>Walk around slowly</strong><p data-ref="timer"></p></div>
@@ -72,10 +90,10 @@ const HTML = `
   <div class="live-say" data-ref="say">
     <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
     <button class="live-other" data-ref="now" type="button" hidden>Save now</button>
-    <button class="live-other" data-ref="other" type="button" hidden>Open another recording</button>
-    <a class="live-look" data-ref="look" href="${VIEWER}" target="_blank" rel="noopener" hidden>Look at it in the viewer</a>
+    <button class="live-other" data-ref="other" type="button" hidden>Open another zip file</button>
     <div data-ref="results" class="ar-results" hidden></div>
   </div>
+  ${WALK_LINE_HTML}
   <div class="live-knob" data-ref="knob">
     <button class="live-second" data-ref="second" type="button"></button>
     <p class="live-wait" data-ref="wait"></p>
@@ -87,15 +105,12 @@ const HTML = `
   </div>
 </section>
 <button id="home" data-ref="home" type="button">Back to start</button>
-<button id="log" data-ref="log" type="button" hidden>Copy log</button>`;
+<button id="log" data-ref="log" type="button" hidden>Copy log</button>
+${DROP_HTML}`;
 
 const START = {
-  head: "Watch your recording become a splat",
-  // Words of this page only, none from outside.
-  html: `
-<p>Open the zip file of a walk recorded with the <a href="/recorder/" target="_blank" rel="noopener">Recorder app</a> on an Android phone.</p>
-<p>It becomes a splat: a 3D scene of the place, to save as a file. You can look round in it at once, and it gets sharper while you do.</p>
-<p>It all happens on this device, in about 12 minutes on a new phone. Nothing is uploaded.</p>`,
+  head: "Open a recording and watch it get sharper.",
+  body: ["Or open a splat you saved: it is there at once."],
 } as const;
 const SLOW =
   "This device seems to have built-in graphics only, so it will take a while.";
@@ -106,7 +121,16 @@ export interface LivePageDeps {
     subscribe(listener: () => void): () => void;
     dispatch(action: ReturnType<(typeof A)[keyof typeof A]>): unknown;
   };
+  /** The state of the walk through a saved splat. */
+  readonly viewer: () => ViewerState;
   readonly onFile: (file: File) => void;
+  /** The button on the page that says what is wrong with a saved splat, but
+   *  for the one that chooses another file. */
+  readonly onTrouble: (does: Exclude<TroubleAction, "choose">) => void;
+  /** The line of the walk: its button, and the metres its slider was moved
+   *  to. */
+  readonly onPlay: () => void;
+  readonly onSlide: (atM: number) => void;
   readonly onAr: () => void;
   readonly onPause: () => void;
   readonly onContinue: () => void;
@@ -115,7 +139,7 @@ export interface LivePageDeps {
   /** Goes on with the run of an earlier visit. */
   readonly onGoOn: () => void;
   readonly onEnough: () => void;
-  /** Back to where the first photo was taken. */
+  /** Back to where the first photo was taken, or out of a saved splat. */
   readonly onHome: () => void;
   /** Packs and hands over the file: false when the person closed the
    *  browser's dialog. Rejects when it did not work. */
@@ -132,6 +156,10 @@ export interface LivePage {
   readonly view: HTMLElement;
   readonly stick: HTMLElement;
   readonly glide: HTMLElement;
+  readonly cover: SavedView["cover"];
+  readonly edges: SavedView["edges"];
+  /** A file is held over the page. */
+  readonly over: SavedView["over"];
   dispose(): void;
 }
 
@@ -152,7 +180,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     ...{ panel: ref("panel"), say: ref("say"), words: ref("words") },
     ...{ line: ref("line"), knob: ref("knob"), wait: ref("wait") },
     ...{ overlay: ref("overlay"), timer: ref("timer") },
-    ...{ long: ref("long"), saved: ref("saved"), look: ref("look") },
+    ...{ long: ref("long"), about: ref("about") },
     results: ref("results"),
     ring: ref<SVGCircleElement>("ring"),
     choose: ref<HTMLButtonElement>("choose"),
@@ -165,6 +193,11 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   };
   const { store } = deps;
 
+  const saved = attachSavedView(root, (does) => {
+    if (does === "choose") els.file.click();
+    else deps.onTrouble(does);
+  });
+  const walkLine = attachWalkLine(root, deps);
   for (const button of [els.choose, els.other])
     button.addEventListener("click", () => els.file.click());
   els.file.addEventListener("change", () => {
@@ -249,30 +282,25 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     if (words !== what) {
       words = what;
       els.head.textContent = what.head;
-      if ("html" in what) els.body.innerHTML = what.html;
-      else
-        els.body.replaceChildren(
-          ...what.body.map((text) => {
-            const p = document.createElement("p");
-            p.textContent = text;
-            return p;
-          }),
-        );
+      els.body.replaceChildren(
+        ...what.body.map((text) => {
+          const p = document.createElement("p");
+          p.textContent = text;
+          return p;
+        }),
+      );
     }
     // The older page needs the same graphics card and the same recordings.
     // Left while a recording is read, the reading would be lost.
-    els.long.hidden = s.refusal !== null || s.phase !== "start";
-    els.saved.hidden = s.phase !== "start";
+    const reads = s.phase !== "start" || s.sorting;
+    els.about.hidden = els.long.hidden = s.refusal !== null || reads;
     els.choose.disabled = s.ar.status === "checking" || s.earlier === "looking";
-    els.choose.hidden =
-      s.phase !== "start" ||
-      s.earlier === "opening" ||
-      s.refusal?.again === false;
+    els.choose.hidden = reads || s.earlier === "opening";
     setText(
       els.reading,
       s.ar.status === "unsupported" && s.phase === "start"
         ? "This device does not support immersive AR."
-        : s.phase === "start"
+        : !reads
           ? earlierLine(s) ||
             (s.gpu === "integrated" && s.refusal === null ? SLOW : "")
           : readingLine(s),
@@ -284,7 +312,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   let fades = 0;
   const showSay = (): void => {
     const s = store.getState();
-    const works = s.phase === "training" && !s.turning;
+    const works =
+      s.open === "saved" || s.walks || (s.phase === "training" && !s.turning);
     const news = !["off", "ready", "unsupported"].includes(s.ar.status);
     els.say.classList.toggle("away", faded && works && !news);
   };
@@ -383,30 +412,50 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   }
 
   let said = "";
+  /** Puts it on the card, which comes back with news. */
+  function say({ head, line }: Words): void {
+    setText(els.words, head);
+    setText(els.line, line);
+    if (said === head + line) return showSay();
+    said = head + line;
+    wake(READ_MS);
+  }
+  function renderSaved(): void {
+    const s = deps.viewer();
+    root.dataset["phase"] = phaseOf(s);
+    saved.render(s);
+    els.panel.hidden = phaseOf(s) !== "view";
+    els.log.hidden = false;
+    for (const el of [els.knob, els.now, els.other, els.results])
+      el.hidden = true;
+    walkLine.render(lineOf(s));
+    const note = wordsOfSaved(s);
+    els.say.hidden = note === null;
+    say(note ?? { head: "", line: "" });
+  }
   const render = (): void => {
     const s = store.getState();
+    if (s.open === "saved") return renderSaved();
+    saved.render(s.walks ? deps.viewer() : null);
+    walkLine.render(lineOfRun(s, deps.viewer()));
+    els.say.hidden = false;
     const inView = s.shows !== "nothing" || s.phase === "failed";
     root.dataset["phase"] = inView ? "view" : "empty";
     els.panel.hidden = !inView;
     els.log.hidden = !inView && s.refusal === null;
     if (!inView) return renderStart(s);
-    const { head, line } = wordsOf(s);
-    setText(els.words, head);
-    setText(els.line, line);
-    els.other.hidden = !canReplace(s);
+    els.other.hidden = !canReplace(s) || s.sorting;
     const control = controlOf(s);
     // What is finished, while the run is held: the control saves the rest.
     els.now.hidden =
+      s.sorting ||
       isOver(s) ||
       !canSave(s) ||
       s.save === "saving" ||
       control?.main?.does === "save";
-    els.look.hidden = s.save !== "saved";
     renderAr(s);
     renderControl(control, progressOf(s));
-    if (said === head + line) return showSay();
-    said = head + line;
-    wake(READ_MS);
+    say(wordsOf(s));
   };
   const unsubscribe = store.subscribe(render);
   render();
@@ -416,6 +465,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     view,
     stick: part("stick"),
     glide: part("glide"),
+    ...{ cover: saved.cover, edges: saved.edges, over: saved.over },
     dispose() {
       unsubscribe();
       window.clearTimeout(fades);

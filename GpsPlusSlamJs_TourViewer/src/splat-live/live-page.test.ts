@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type LivePageDeps, mountLivePage } from "./live-page.js";
 import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import { type FileSizes, liveActions as A, liveReducer } from "./live-slice.js";
+import { initialViewerState } from "../splat-viewer/viewer-slice.js";
 import type { RunResult } from "./live-trainer.js";
 
 const result: RunResult = {
@@ -57,7 +58,9 @@ function mounted() {
     ),
     onGoOn: vi.fn(() => void store.dispatch(A.wentOn())),
     onFile: vi.fn(),
-    ...{ onHome() {}, onCopyLog() {} },
+    ...{ onHome() {}, onCopyLog() {}, onTrouble() {} },
+    ...{ onPlay() {}, onSlide() {} },
+    viewer: () => initialViewerState(1),
   } satisfies Omit<LivePageDeps, "store">;
   mountedPage?.dispose();
   const page = (mountedPage = mountLivePage(root, { store, ...deps }));
@@ -116,13 +119,15 @@ describe("the start page", () => {
   // takes must stand there before the first tap.
   it("says what goes in, what comes out and how long it takes", () => {
     const p = mounted();
-    const text = p.el("body").textContent;
-    expect(text).toMatch(/zip file/);
-    expect(text).toMatch(/3D/);
-    expect(text).toMatch(/12 minutes/);
-    expect(text).toMatch(/Nothing is uploaded/);
-    const link = p.el("body").querySelector("a");
-    expect(link?.getAttribute("href")).toBe("/recorder/");
+    expect(p.el("head").textContent + p.el("body").textContent).toBe(
+      "Open a recording and watch it get sharper.Or open a splat you saved: it is there at once.",
+    );
+    expect(p.el("choose").textContent).toBe("Open a zip file");
+    const about = p.el("about");
+    expect(about.textContent).toMatch(
+      /zip file.*3D.*12 minutes.*Nothing is uploaded/,
+    );
+    expect(about.querySelector("a")?.getAttribute("href")).toBe("/recorder/");
   });
 
   // Why this test matters: whoever has a long walk must know before opening it
@@ -136,25 +141,26 @@ describe("the start page", () => {
     expect(p.el("long").querySelector("a")?.getAttribute("href")).toBe("old/");
   });
 
-  // Why this test matters: a device that cannot train can still show a saved
-  // walk, while the older page would refuse it too.
-  it("offers the viewer, and to a refused device nothing that fails there", () => {
+  // Why this test matters: a browser without WebGPU shows a saved splat as well
+  // as any. Refused at the start, nobody would find that out.
+  it("offers the button whatever the graphics card can do", () => {
     const p = mounted();
-    expect(p.el("saved").querySelector("a")?.getAttribute("href")).toBe(
-      "view/",
-    );
-    const refusal = { head: "No", body: ["No."], again: false };
-    p.store.dispatch(A.probed({ kind: "no-webgpu", refusal }));
-    expect(p.shows("saved")).toBe(true);
-    expect(p.shows("long")).toBe(false);
+    p.store.dispatch(A.probed("no-webgpu"));
+    expect(p.shows("choose")).toBe(true);
+    expect(p.el("head").textContent).toMatch(/^Open a recording/);
   });
 
-  // Why this test matters: a tap on it would throw away the reading.
-  it("takes the ways to the other pages away while it reads", () => {
+  // Why this test matters: a tap on the older page's link would throw away the
+  // reading, and a second file the first one.
+  it("offers nothing else while it opens or reads", () => {
     const p = mounted();
+    p.store.dispatch(A.sortingStarted());
+    expect(p.el("reading").textContent).toBe("Opening your file");
+    expect(p.shows("choose")).toBe(false);
+    p.store.dispatch(A.sorted("recording"));
     p.store.dispatch(A.opening());
-    expect(p.shows("saved")).toBe(false);
-    expect(p.shows("long")).toBe(false);
+    for (const name of ["choose", "long", "about"])
+      expect(p.shows(name)).toBe(false);
   });
 });
 
@@ -370,7 +376,6 @@ describe("a walk of several pieces", () => {
     await p.settle();
     p.el("main").click();
     expect(p.words()).toMatch(/^Getting sharper/);
-    expect(p.shows("look")).toBe(false);
   });
 
   // Why this test matters: a failed save in the pause must be told of, like one
@@ -408,6 +413,9 @@ describe("a walk of several pieces", () => {
     expect(p.control()).toEqual({ main: "Go on", second: null, wait: null });
     expect(p.shows("now")).toBe(true);
     expect(p.shows("other")).toBe(true);
+    // A save under way would keep a chosen file from opening.
+    p.store.dispatch(A.sortingStarted());
+    expect(p.shows("now")).toBe(false);
     const q = back({ stopped: 2 });
     expect(q.words()).toMatch(/stopped twice at splat 2 of 3/);
     expect(q.control()).toEqual({
@@ -497,19 +505,6 @@ describe("saving", () => {
     expect(p.control().main).toBe("Save again");
     expect(p.el("main").disabled).toBe(false);
     expect(p.words()).toMatch(/^Saved/);
-  });
-
-  // Why this test matters: the viewer opens the saved file, so before the save
-  // it has nothing to show. In this tab it would take the splat with it.
-  it("offers the viewer once it is saved, in another tab", async () => {
-    const p = ended();
-    expect(p.shows("look")).toBe(false);
-    p.el("main").click();
-    expect(p.shows("look")).toBe(false);
-    await p.saveEnds(true);
-    expect(p.shows("look")).toBe(true);
-    expect(p.el("look").getAttribute("href")).toBe("view/");
-    expect(p.el("look").getAttribute("target")).toBe("_blank");
   });
 
   // Why this test matters: the splat is on no other place of the device; a
@@ -736,10 +731,14 @@ describe("a run that came back", () => {
   // error; the splat can be kept all the same.
   it("offers only to keep it where the card is refused", () => {
     const p = came();
-    const refusal = { head: "No", body: [], again: false };
-    p.store.dispatch(A.probed({ kind: "no-adapter", refusal }));
+    p.store.dispatch(A.probed("no-adapter"));
     expect(p.control()).toMatchObject({ main: "Good enough", second: null });
-    expect(p.shows("other")).toBe(false);
+    // A saved splat needs no such card.
+    expect(p.shows("other")).toBe(true);
+    p.store.dispatch(A.sortingStarted());
+    p.store.dispatch(A.turnedAway({ head: "No card", body: ["Update it."] }));
+    expect(p.words()).toBe("No card / Update it.");
+    p.el("main").click();
   });
 
   // Why this test matters: the way to another recording is only for a splat

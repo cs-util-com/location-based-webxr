@@ -89,6 +89,8 @@ const saving = (): Control =>
 
 /** Null where the page has nothing to offer and nothing to wait for. */
 export function controlOf(s: LiveState): Control | null {
+  // The run may be about to give way to the file that is looked into.
+  if (s.sorting) return null;
   switch (s.phase) {
     case "start":
     case "reading":

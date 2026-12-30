@@ -7,8 +7,10 @@ trainer page's (`src/splat-trainer/refusal-words.ts`).
 
 ## Public API
 
-- `deviceRefusal(probe) -> Refusal | null` - null for a device that can train.
-- `recordingRefusal(reason, code?) -> Refusal` - another recording may be opened.
+- `deviceRefusal(probe) -> Refusal | null` - null for a device that can train. It is said only
+  once a recording was chosen, and adds that a saved splat opens all the same.
+- `recordingRefusal(reason, code?) -> Refusal`.
+- `fileRefusal(kind) -> Refusal` - a file of neither kind (`sort-file.ts`).
 
 ## Invariants & assumptions
 
@@ -16,4 +18,5 @@ trainer page's (`src/splat-trainer/refusal-words.ts`).
 
 ## Tests
 
-The words are checked with the trainer page (`trainer-page.test.ts`).
+The words are checked with the trainer page (`trainer-page.test.ts`), which file gets which in
+`live-opening.test.ts`.

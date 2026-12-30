@@ -56,6 +56,9 @@ export interface FreeHandsDeps {
    *  to `turn`, round what was tapped, and a finger held still longer glides
    *  ahead again. */
   readonly turnAtTap?: boolean;
+  /** For a page without a button to leave the walk: a finger, the wheel or a
+   *  key does, and moves in `glide` from there. */
+  readonly leavesAtTouch?: boolean;
   /** A hand is on it, or was lifted: the page looks again. */
   readonly onChange: () => void;
 }
@@ -147,6 +150,14 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
       }),
     );
   };
+  /** The same, off the walk from now on where a touch leaves it. */
+  const touched = (): ReturnType<typeof now> => {
+    if (deps.leavesAtTouch === true && store.getState().free === null) {
+      hands.start();
+      hands.choose("glide");
+    }
+    return now();
+  };
   const height = (): number => Math.max(1, view.clientHeight);
 
   /* ----- what is under the fingers ----- */
@@ -226,8 +237,9 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
   view.addEventListener(
     "pointerdown",
     (event) => {
-      const at = now();
-      if (at === null || event.button > 0) return;
+      if (event.button > 0) return;
+      const at = touched();
+      if (at === null) return;
       const { way } = at.free;
       view.setPointerCapture(event.pointerId);
       view.classList.add("held");
@@ -356,7 +368,7 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
   win.addEventListener(
     "wheel",
     (event) => {
-      const at = now();
+      const at = touched();
       if (at === null) return;
       event.preventDefault();
       const { free, place } = at;
@@ -378,15 +390,17 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
   win.addEventListener(
     "keydown",
     (event) => {
-      if (now() === null || event.ctrlKey || event.metaKey || event.altKey) {
-        return;
-      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === "Escape") {
-        store.dispatch(A.wentBack());
+        if (now() !== null) store.dispatch(A.wentBack());
         return;
       }
       const key = keyOf(event);
-      if (key === undefined) return;
+      // A slider has its own use for the arrows.
+      const slides =
+        event.target instanceof HTMLInputElement &&
+        event.key.startsWith("Arrow");
+      if (key === undefined || slides || touched() === null) return;
       event.preventDefault();
       held.add(key);
       onChange();

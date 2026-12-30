@@ -21,8 +21,8 @@ export interface LiveSwitches {
   /** What lies beyond the reach of the recording is shown and saved too
    *  (`far=0`). */
   readonly far: boolean;
-  /** The graphics programs are built when the page opens (`early=0`: when a
-   *  recording is). */
+  /** The graphics programs are built as soon as a recording is chosen
+   *  (`early=0`: when the training begins). */
   readonly early: boolean;
   readonly besideAr?: true;
 }

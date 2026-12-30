@@ -318,6 +318,10 @@ still saves the newest one it showed; that file says that it has no score.
   the last minute of work. The words above it fade while it trains and come back at a
   tap on the picture: the page has to stay open and in front.
 
+- **A line of the walk** through all that is finished stands above the control once the run is
+  over, and while it is paused with a finished splat: the same as for a saved splat (below). It is
+  gone while the page calculates; "Back to start" leads back to the first photo.
+
 - **"Export splat"** beside Save, once the run is over, also early: the splat as one file
   for an editor such as SuperSplat, an SPZ (small) or a PLY (full), named after the
   recording. Several splats become one, each thing from the splat that saw it best; above
@@ -331,7 +335,7 @@ still saves the newest one it showed; that file says that it has no score.
   splats), `small=0` (full-size photos from the start), `steps=0` (usual step
   sizes), `round=0` (splats may get so flat that they draw lines from the side),
   `far=0` (leave out what is beyond the depth readings' reach), `early=0` (build
-  the graphics programs only once a recording is chosen). `positions=recorded`
+  the graphics programs only once the training begins, not as soon as a recording is chosen). `positions=recorded`
   trains on the positions as recorded, whatever is stored. With `trainer=phone` the trainer page's
   limits work too, `steps=` for a shorter or longer run among them. The log names them.
   With `beside=ar`, a tap after the first step measures picture rate, tracking
@@ -362,7 +366,9 @@ still saves the newest one it showed; that file says that it has no score.
   - "Good enough" keeps that splat as it is, without any calculation, and goes on with the
     next where there is one. It is the main button once
     the page stopped twice without a newer splat in between.
-  - "Open another recording" lets go of it, once that one has a splat of its own.
+  - "Open another zip file" lets go of it once that is a recording with a splat of its own. A
+    saved splat only covers it: "Back to start" brings it back. So does a recording chosen
+    then: the run is shown first, and the next choice opens the recording.
   - A run that was over and never saved comes back with "Save".
 
   One run is kept, for one tab at a time. "Save" deletes it; an export does not. Where the
@@ -371,8 +377,14 @@ still saves the newest one it showed; that file says that it has no score.
 
 - The last logs stay on the device too, for "Copy log", and so do the calculated
   positions of the photos.
-- **To the viewer:** the start screen links to it, and once a splat is saved the card does,
-  in another tab, because a saved splat is no longer kept by this one.
+- **It opens a saved splat too:** the one button on the start screen, or a dropped file, takes a
+  recording or a splat package and tells them apart by itself. A saved splat needs no
+  calculation and no WebGPU, only WebGL 2, and is loaded near the walker as on the viewer page
+  (`stretches=N` works here too). One finger looks round and, held still, goes ahead; two fingers move sideways and
+  closer; a double tap turns round a spot. A line of the walk is at the bottom: its button goes along by itself, its slider goes to any
+  place; a touch on the picture stops the walk and looks round freely from there. A file without a usable line has
+  none and is seen from outside. A browser without WebGPU hears that it
+  cannot make splats once a recording is chosen.
 
 ## The older splat page (`/splat/old/`)
 
