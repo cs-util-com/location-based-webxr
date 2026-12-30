@@ -349,6 +349,14 @@ export function startSkeletonPage(root: Document): void {
     },
     tell: (words) => dispatch(pageActions.figureTold(words)),
     show(found) {
+      if (isDeleted(found.libraryId)) {
+        // Deleted while it was fetched. What is on the canvas can stay, unless
+        // it was deleted as well.
+        const { figure } = getState();
+        if (figure === null || isDeleted(figure.libraryId)) void showAnother();
+        else dispatch(pageActions.figureFailed(""));
+        return;
+      }
       const { key, name, sheet, sure, drawings = NO_DRAWINGS } = found;
       const { libraryId, skeleton, news, unsaved } = found;
       // What a finger did so far belongs to the figure before.
@@ -414,6 +422,14 @@ export function startSkeletonPage(root: Document): void {
   });
 
   // ---- the characters of this device ----
+  const isDeleted = (libraryId: string | undefined): boolean =>
+    libraryId !== undefined && characters().leaving.includes(libraryId);
+  /** The newest character that is left, or else a built-in one. */
+  function showAnother(): Promise<void> {
+    const others = shownCharacters(characters()) ?? [];
+    const all = others.map((one) => savedCharacter(one));
+    return figures.askFirst([...all, BUILT_IN[0]!]);
+  }
   const library = createDeviceLibrary();
   const shelf = createCharacterShelf({
     ...{ library, dispatch, say },
@@ -529,10 +545,7 @@ export function startSkeletonPage(root: Document): void {
         if (isShown) void figures.ask(savedCharacter(entry));
       });
       // Who corrects a point of one that goes away would lose it.
-      if (!isShown) return;
-      const others = shownCharacters(characters()) ?? [];
-      const all = others.map((one) => savedCharacter(one));
-      void figures.askFirst([...all, BUILT_IN[0]!]);
+      if (isShown) void showAnother();
     },
   });
   button("#rename").addEventListener("click", () => {

@@ -805,6 +805,51 @@ test("each picture that failed is named beside the one that was saved", async ({
   ]);
 });
 
+/** Deletes one of the list, which is open afterwards.
+ *  @param {Page} page @param {string} name */
+async function removeListed(page, name) {
+  await page.getByRole("button", { name: `More for ${name}` }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+}
+/** Why this test matters: a character that was deleted while it was still
+ *  being fetched came onto the canvas, and points were corrected on something
+ *  that is gone a moment later. */
+test("a character deleted while it is fetched is not shown", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  const b64 = await smallSheet(page);
+  await drop(
+    page,
+    ["a.png", "b.png", "c.png"].map((name) => ({ name, b64 })),
+  );
+  await expect(page.locator("#figure")).toHaveText("Guide 3", {
+    timeout: 30_000,
+  });
+  await expect(await listed(page)).toHaveCount(3);
+  // The pictures of a character are read only when the test says so.
+  await page.evaluate(() => {
+    const { prototype } = FileSystemFileHandle;
+    const read = prototype.getFile;
+    /** @type {Promise<void>} */
+    const held = new Promise((done) => {
+      /** @type {any} */ (window).release = done;
+    });
+    prototype.getFile = async function () {
+      if (this.name.endsWith(".png")) await held;
+      return read.call(this);
+    };
+  });
+  await removeListed(page, "Guide 3");
+  await removeListed(page, "Guide 2");
+  await expect(page.locator("#saved b")).toHaveText(["Guide 1"]);
+  await release(page);
+  await isReady(page);
+  await expect(page.locator("#figure")).toHaveText("Guide 1");
+});
+
 /** Why this test matters: the description of the old page has to be here, and
  *  whoever has no clipboard needs the text selected to copy it by hand. */
 test("a new character: the kept description, and the prompt by hand", async ({

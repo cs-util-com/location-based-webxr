@@ -11,7 +11,7 @@ What the page knows of the characters of this device, and the description of the
 
 ## Invariants & assumptions
 
-- A character that was deleted is in `leaving` as long as that can be taken back. It is still on the device, and only out of sight.
+- A character that was deleted is in `leaving`. As long as that can be taken back it is still on the device, and only out of sight. Afterwards its id stays, so that one that was being fetched meanwhile is known as deleted.
 - `trouble` says why the list cannot be read. What was read before stays.
 - `made` has the ids that were saved since the page was opened.
 - Pictures are not here.

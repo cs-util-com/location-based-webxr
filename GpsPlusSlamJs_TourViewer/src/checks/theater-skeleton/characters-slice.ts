@@ -13,7 +13,8 @@ export interface CharactersState {
   readonly entries: readonly CharacterRecord[] | null;
   /** Why they cannot be read, in words; else empty. */
   readonly trouble: string;
-  /** Deleted, as long as that can be taken back: they are still there. */
+  /** Deleted on this page. As long as that can be taken back they are still
+   *  there; an id never comes again, so it stays here afterwards. */
   readonly leaving: readonly string[];
   /** Saved since the page was opened. */
   readonly made: readonly string[];
@@ -60,7 +61,6 @@ const slice = createSlice({
     }),
     removed: (state, { payload }: PayloadAction<string>) => ({
       ...state,
-      leaving: without(state.leaving, payload),
       entries:
         state.entries?.filter(({ libraryId }) => libraryId !== payload) ?? null,
     }),
