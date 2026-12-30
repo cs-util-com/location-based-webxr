@@ -2106,8 +2106,9 @@ describe("work made before the tour's draft opened reaches it", () => {
       if (text === "is on its way back") w.dom.pinCancel.click();
       expect(w.dom.pinLabel.value).toBe(inField);
       expect(w.setup.leaveNeedsConfirm(), "it asks first").toBe(true);
-      if (back)
-        expect(w.setup.leaveQuestion()).toContain("A text you typed in AR");
+      // A pin that waits is asked about first.
+      const asked = back ? "A text you typed in AR" : "Your last change waits";
+      expect(w.setup.leaveQuestion()).toContain(asked);
       // As a page's tour closes (`archive-open.ts`).
       w.ctx.tourDocument.close();
       w.setup.resetFinishStep();
