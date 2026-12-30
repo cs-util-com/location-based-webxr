@@ -14,11 +14,12 @@ landing page.
   pinned hash of the visible text does not move with it.
 - Two sections, `#notice` and `#privacy`, so every link can name its
   section (`/legal/#privacy`).
-- No script and no external file: an inline style block with its own
-  colours (dark, light when the device asks), so it loads the same from
-  every app and needs nothing from any app's build.
-- `#privacy` has one part per data flow: the hosting (every app), then the
-  Tour Viewer, the Splat Maker, the
+- One script, `src/legal-report-switch.ts`: the switch for error reports. The
+  text needs none. An inline style block with its own colours (dark, light when
+  the device asks), so it loads the same from every app.
+- `#privacy` has one part per data flow: the hosting (every app), then the error
+  reports (`#privacy-reports`, with the switch; what is the same for all apps
+  that send them), then the Tour Viewer, the Splat Maker, the
   Recorder, the anchor starter, the four demos that contact
   nothing else, the map demo, the developer test pages, and the start page
   with the blog; then storage on the device, the rights, and the order of
@@ -46,13 +47,12 @@ landing page.
   notice, since the notice names no one. The operator's name and postal
   address are not on the page: one sentence says they are given on request
   to that address.
-- The Recorder's error-report paragraph names no number of days: how long
+- The error-report part names no number of days: how long
   the error service keeps reports is an account setting, not code (as the
   framework's `utils/sentry-options.ts.md` records). The service deletes
   reports when that period runs out, whether or not the error was fixed,
   so the page says they are deleted automatically after the storage period
-  set in the account. The Tour Viewer's and the map demo's paragraphs point at
-  it.
+  set in the account.
 - No placeholder is left on the page:
   `tests/repo-config/legal-page.test.js` and `playwright-tests/legal.spec.js`
   fail on any bracketed marker in the visible text, or when the contact
@@ -159,6 +159,9 @@ reads device storage or follows visitors across sites needs consent first.
     button: `GpsPlusSlamJs_TourViewer/edit.html`;
   - the Tour Viewer's storage, sensors and tour files: unchanged from the
     page this replaced (`GpsPlusSlamJs_TourViewer/legal.html.md` history);
+  - who sends error reports, when, and how many (`privacy-reports`): the
+    framework's `utils/app-monitor.ts.md` and `utils/report-limit.ts.md`; what
+    is stored: `utils/report-setting.ts.md`;
   - the Recorder's error reports: the framework's
     `utils/sentry-options.ts.md` (`sentryOptions`; configuration and the
     audit of what log lines carry) and `utils/sentry-scrub.ts.md`; the map tiles: the framework's `utils/osm-tiles.ts`; the Recorder no
@@ -184,8 +187,7 @@ reads device storage or follows visitors across sites needs consent first.
     paragraph says "every coordinate". The pages
     start it in their entry modules and the city-build workers in their own
     scope (`demo-worker.ts`, `globe-city-worker.ts`); "recent steps" are the
-    SDK's default click, navigation and fetch breadcrumbs. The retention is
-    the one project's, so the text points at the Recorder's paragraph;
+    SDK's default click, navigation and fetch breadcrumbs. The retention is the one project's;
   - the starter's link carries the marker's position: its
     `url-anchor-state.ts`;
   - the map demo's hosts: the OSM package's `source/overpass-source.ts`

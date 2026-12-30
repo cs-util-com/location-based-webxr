@@ -11,17 +11,7 @@
  * - AR pose is read at GPS moment (not recorded independently)
  */
 
-// Initialize Sentry as early as possible for error tracking.
-// Guarded by PROD so the dev server sends nothing. Every production build
-// sends, branch previews included (they deploy the same build as the live
-// site): each report carries an environment label from the page's host
-// (production, preview or development; the framework's utils/error-report-environment.ts),
-// so previews' reports stay apart from the live site's.
-import { initSentry } from 'gps-plus-slam-app-framework/utils/sentry-options';
-if (import.meta.env.PROD) {
-  initSentry();
-}
-
+import './monitor-start';
 import { qrCodeId } from 'gps-plus-slam-app-framework/utils/qr-payload/qr-code-id';
 import { qrStatusLine } from './qr/qr-status-line';
 import { createQrHudState } from './qr/qr-hud-state';

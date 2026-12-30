@@ -86,6 +86,20 @@ function gitCommitHash() {
 }
 
 /**
+ * The full commit hash: the version of the error reports and of the source
+ * maps uploaded for them, which must be the same text.
+ *
+ * @returns {string | undefined} undefined where git is not available
+ */
+export function fullCommitHash() {
+  try {
+    return execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The Vite `define` block for an app's build stamp.
  *
  * Each constant is defined twice: bare, and as `globalThis.__NAME__`, the

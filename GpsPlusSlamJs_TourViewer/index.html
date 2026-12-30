@@ -2600,6 +2600,8 @@
       /* The setup page's foot: the legal notice and the privacy page. */
       .setup-foot {
         display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         justify-content: center;
         gap: var(--space-4);
         margin: 0 auto var(--space-4);
@@ -8258,6 +8260,9 @@
       >
         <a href="/legal/#notice">Legal notice</a>
         <a href="/legal/#privacy">Privacy</a>
+        <!-- The site's switch for error reports, filled by
+             src/monitor-start.ts; the visitor's is below. -->
+        <span data-report-switch></span>
       </footer>
       <section id="visitor-more" hidden data-testid="visitor-more">
         <details id="visitor-what">
@@ -8286,6 +8291,7 @@
                     >Privacy</a
                   ></span
                 >
+                <span data-report-switch data-testid="report-switch"></span>
               </li>
             </ul>
             <p class="visitor-after">

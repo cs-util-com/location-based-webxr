@@ -148,9 +148,8 @@ npx serve dist-site   # or any static server
 
 ## Tests
 
-`scripts/source-maps-deploy.test.mjs` - with `SENTRY_AUTH_TOKEN` set, a
-source map left under `tour/` or `osm/` (whose builds upload and delete
-their maps) fails the build; see `scripts/source-maps-deploy.mjs.md`.
+`scripts/source-maps-deploy.test.mjs` - a source map left under `recorder/`, `tour/` or `osm/`
+fails the build, with or without `SENTRY_AUTH_TOKEN`; see `scripts/source-maps-deploy.mjs.md`.
 
 `scripts/site-sitemap.test.mjs` - which folders the sitemap lists and the
 XML it writes; see `scripts/site-sitemap.mjs.md`.
