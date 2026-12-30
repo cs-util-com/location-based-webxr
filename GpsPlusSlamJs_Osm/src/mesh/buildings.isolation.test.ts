@@ -18,7 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OsmFeature } from "../model/osm-feature.js";
 import { buildObstacleIndex } from "../nav/obstacles.js";
 import { buildBuildings, inventedRoofTotals } from "./buildings.js";
-import { buildCity, KeptBuildings } from "./city.js";
+import { buildCity } from "./city.js";
 import { enuFrameAt } from "./enu.js";
 import type * as InventedRoofs from "./invented-roofs.js";
 import { SkeletonFailure } from "./roof-skeleton.js";
@@ -195,21 +195,6 @@ describe("buildCity counts the buildings not drawn as built", () => {
       "way/1",
       "way/2",
     ]);
-  });
-
-  // The count says what THIS build draws. The failure is kept with the houses,
-  // and which cell draws the broken one can have changed since.
-  it("counts a kept failure by each build's own skip", () => {
-    const kept = new KeptBuildings();
-    const count = (skip: (key: string) => boolean): number =>
-      buildCity(
-        [HOUSE, NEIGHBOUR],
-        { frame },
-        { window: W, skip, keptBuildings: kept },
-      ).fallbackBuildings;
-    mesh.fail = new SkeletonFailure("the stitched roof is not closed");
-    expect(count(() => true)).toBe(0);
-    expect(count(() => false)).toBe(1);
   });
 
   // A building that another map cell draws is that cell's to count: summed

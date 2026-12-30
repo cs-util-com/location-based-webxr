@@ -16,7 +16,6 @@ import {
   bridgeWaysBeyond,
   buildCityGroundTint,
   featureKey,
-  KeptBuildings,
   mergeTiles,
   streetsBeyond,
   streetsOf,
@@ -268,13 +267,6 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
    * behind what is drawn, and are not worked out from the map a second time.
    */
   const pillars = new Map<string, readonly WaterPillar[]>();
-  /**
-   * The houses of the user's cell while neighbours are due, and what they were
-   * built from. Every neighbour can make that cell due again for its bridges,
-   * and the houses are half of its build. ONE CELL'S ONLY: they are about 60 MB
-   * in a dense old town.
-   */
-  let houses: { of: string; kept: KeptBuildings } | undefined;
   /** The water and the details that last failed, likewise. */
   const failedWhole = new Map<"water" | "near", string>();
 
@@ -438,12 +430,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     buildKey: string,
     job: Pick<
       CityPartJob,
-      | "features"
-      | "skip"
-      | "skipSquares"
-      | "bridgeWays"
-      | "streets"
-      | "keptBuildings"
+      "features" | "skip" | "skipSquares" | "bridgeWays" | "streets"
     >,
   ): CityPart => {
     const { request, window, area } = planned;
@@ -466,33 +453,17 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     };
   };
 
-  /** What to build a cell's houses from or into; undefined keeps none. */
-  const housesOf = (planned: Plan, cell: string): KeptBuildings | undefined => {
-    if (cell !== cellUnder(planned.request.position)) return undefined;
-    // THE WATER TOO: it moves the ground without moving the grid's stamp.
-    const of = JSON.stringify([
-      planned.ownKey(cell),
-      sources.water.stampOf(cell),
-    ]);
-    if (houses?.of !== of) {
-      houses = isComplete() ? undefined : { of, kept: new KeptBuildings() };
-    }
-    return houses?.kept;
-  };
-
   const buildCell = (planned: Plan, cell: string): CityPart => {
     const earlier = planned.order
       .slice(0, planned.order.indexOf(cell))
       .map(featuresOf);
     const { byKey, open } = featuresOf(cell);
-    const keptBuildings = housesOf(planned, cell);
     return buildPart(planned, cell, planned.keys.get(cell)!, {
       features: byKey.values(),
       skip: (key) => earlier.some((of) => of.byKey.has(key)),
       skipSquares: (key) => open.has(key),
       bridgeWays: planned.bridges.get(cell)!.ways,
       streets: planned.bridges.get(cell)!.streets,
-      ...(keptBuildings === undefined ? {} : { keptBuildings }),
     });
   };
 
@@ -760,14 +731,6 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
 
   /** Builds `cell` of the plan, and answers for the whole city. */
   const answer = (planned: Plan, cell: string | undefined): CityUpdate => {
-    const update = answerFor(planned, cell);
-    // NO NEIGHBOUR IS DUE and all bridges are corrected: nothing builds the
-    // user's cell from the same houses any more.
-    if (isComplete() && update.owed === 0) houses = undefined;
-    return update;
-  };
-
-  const answerFor = (planned: Plan, cell: string | undefined): CityUpdate => {
     const { request } = planned;
     if (cell === undefined) {
       return wholeCity(planned, owedCells(planned).length);

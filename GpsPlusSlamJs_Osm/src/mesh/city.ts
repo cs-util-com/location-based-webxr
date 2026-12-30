@@ -225,12 +225,6 @@ export interface CityOptions {
    * already draws benches and bins. RangeError for an unknown kind.
    */
   readonly furniture?: readonly FurnitureKind[];
-  /**
-   * Holds the buildings of an earlier build with the same buildings, heights,
-   * `inventedRoofs` and colours, or takes this build's. `skip`, bridges, roads
-   * and everything else may differ. Absent: they are built.
-   */
-  readonly keptBuildings?: KeptBuildings;
 }
 
 /**
@@ -260,33 +254,6 @@ export type CityRoadOptions = Pick<
    */
   readonly pavements?: boolean;
 };
-
-/** The buildings of one build, with what else it learnt of them. */
-interface BuiltBuildings {
-  readonly volumes: readonly BuildingVolume[];
-  /** Whether the town's mapped roofs read as flat; false when nobody asked. */
-  readonly flatTown: boolean;
-  /** Those not drawn as built, whoever draws them. */
-  readonly fallbacks: readonly OsmFeatureKey[];
-}
-
-/**
- * Keeps the buildings of a build for the next one (`CityOptions.keptBuildings`).
- * They take half of a dense cell's time and hang on no bridge, so a caller that
- * builds a cell again when more of its bridges is known saves them.
- *
- * ONE KEEPER PER INPUT: it does not look at what it is given. Take a new one
- * when a building, the ground's heights, `inventedRoofs` or the colours differ.
- */
-export class KeptBuildings {
-  private built: BuiltBuildings | undefined;
-
-  /** The kept buildings, or those `build` makes. */
-  get(build: () => BuiltBuildings): BuiltBuildings {
-    this.built ??= build();
-    return this.built;
-  }
-}
 
 /** What `buildCity` returns. */
 export interface City {
@@ -397,15 +364,22 @@ export function buildCity(
   const skipped = options.skip ?? ((): boolean => false);
   const all = [...features];
   const ground = withBridgeDecks(plainGround, all);
-  const { keptBuildings = new KeptBuildings() } = options;
-  const {
-    volumes: built,
-    flatTown,
-    fallbacks,
-  } = keptBuildings.get(() =>
-    builtBuildings(all, ground, options, [colours, ...(looks ?? [])]),
+  let fallbackBuildings = 0;
+  // ASKED ONLY BY A SCHEME with roof tones for a flat town.
+  let flatTown = false;
+  const asksTownRoofs = [colours, ...(looks ?? [])].some(
+    (scheme) => scheme.flatTownRoofs.length > 0,
   );
-  const fallbackBuildings = fallbacks.filter((key) => !skipped(key)).length;
+  const built = buildBuildings(all, {
+    ...ground,
+    inventedRoofs: options.inventedRoofs !== false,
+    ...(asksTownRoofs
+      ? { onTownRoofs: (readFlat: boolean) => (flatTown = readFlat) }
+      : {}),
+    onFallback: (_error, key) => {
+      if (!skipped(key)) fallbackBuildings += 1;
+    },
+  });
   const knownVolumes = withinWindow(built, inside);
   const volumes = withoutSkipped(knownVolumes, options.skip);
   const knownBarriers = buildBarriers(all, ground).filter((b) =>
@@ -572,32 +546,6 @@ export function buildCity(
   };
   const tint = () => groundTintOf(all, ground, options, colours, looks);
   return withGroundTint(city, options.groundTint, tint);
-}
-
-/** The buildings among `all`, and what their build says beside them. */
-function builtBuildings(
-  all: readonly OsmFeature[],
-  ground: CityGround,
-  { inventedRoofs }: Pick<CityOptions, "inventedRoofs">,
-  schemes: readonly CityColourScheme[],
-): BuiltBuildings {
-  // ASKED ONLY BY A SCHEME with roof tones for a flat town.
-  const asksTownRoofs = schemes.some(
-    (scheme) => scheme.flatTownRoofs.length > 0,
-  );
-  let flatTown = false;
-  const fallbacks: OsmFeatureKey[] = [];
-  const volumes = buildBuildings(all, {
-    ...ground,
-    inventedRoofs: inventedRoofs !== false,
-    ...(asksTownRoofs
-      ? { onTownRoofs: (readFlat: boolean) => (flatTown = readFlat) }
-      : {}),
-    onFallback: (_error, key) => {
-      fallbacks.push(key);
-    },
-  });
-  return { volumes, flatTown, fallbacks };
 }
 
 /**

@@ -134,13 +134,6 @@ repaint of the ground and the squares at the cells' edges.
   cell without a bridge gets those that raise one of its ways. So
   are the streets of other cells under its bridges and under those it gets
   (`streetsBeyond`), since they lift a bridge.
-- **The houses of the user's cell are kept while neighbours are due**, for the
-  correction of its bridges: the houses are half of its build (3.3 of 6.7 s in Node).
-  - They are used again only with the same own inputs and the same water in the cell:
-    everything in the part's key but the earlier cells and the bridges.
-  - One cell's only, and gone once `complete` is true and nothing is owed, because they
-    take about 60 MB. A neighbour that stays due keeps them that long. With
-    `complete` true from the start, as with the data saver or `ring=off`, none are kept.
 - The planned cells' features are kept by key until the cell leaves the plan or
   its file changes.
 
@@ -162,8 +155,6 @@ const next = builder.forNextCell({ ...request, drawn }); // a neighbour
   and with a building whose parts are spread over two files; the squares over
   an edge: their height against one build of everything, what they are built
   from, when, and what happens when they fail; and which steps are timed.
-  Also when the houses of the user's cell are used again, when they are built
-  anew (other heights, other water) and when they are let go.
   And the bridges: missing cells first, one correction when no neighbour is due, other
   changes not held back, a walk into the next cell during the load.
 - `bridges-last.test.ts`: the correction comes also when a neighbour is refused, never

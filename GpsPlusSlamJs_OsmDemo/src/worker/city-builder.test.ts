@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildCity,
   featureKey,
-  type KeptBuildings,
   TERRAIN_EXTENT_M,
   type buildCityGroundTint,
   type GroundTint,
@@ -682,81 +681,6 @@ describe("a bridge between two cells", () => {
 
     for (const cell of rest) world.arrive(fileOf(cell, []));
     expect(world.settle()).not.toContain(own);
-  });
-
-  describe("while neighbours are still due", () => {
-    /** What each build of the user's cell was given to keep its houses in. */
-    const keptWorld = () => {
-      let complete = false;
-      let waterStamp = 0;
-      const given: (KeptBuildings | undefined)[] = [];
-      const { all, known } = bridgeCity();
-      const world = cityWorld({
-        complete: () => complete,
-        water: {
-          relevel: () => undefined,
-          stampOf: () => waterStamp,
-          heightsFor: () => undefined,
-        },
-        build: (job) => {
-          // Only the user's cell has the road before the bridge.
-          if ([...job.features].includes(known.features[0]!)) {
-            given.push(job.keptBuildings);
-          }
-          return buildCityPart(job);
-        },
-      });
-      world.startUpdate();
-      world.finishUpdate(known);
-      const [far] = nearestFirst(world.wanted(), at(edge + 100, 0));
-      return {
-        world,
-        given,
-        far: () => world.arrive(fileOf(far!, all.slice(2))),
-        setComplete: () => (complete = true),
-        moveWater: () => (waterStamp += 1),
-      };
-    };
-
-    it("builds the user's cell again with the houses it has", () => {
-      // WHY: each neighbour that knows more of the bridges makes the user's
-      // cell due again, four times in an old town by a river. Its houses are
-      // half of that work and hang on no bridge.
-      const { world, given, far, setComplete } = keptWorld();
-      far();
-      world.settle();
-      setComplete();
-      expect(world.settle()).toEqual([own]);
-      expect(given).toHaveLength(2);
-      expect(given[0]).toBeDefined();
-      expect(given[1]).toBe(given[0]);
-    });
-
-    it("builds the houses anew on other heights, also under water only", () => {
-      // WHY: kept houses would float over the ground, or stand in it.
-      const { world, given, moveWater } = keptWorld();
-      world.raiseGround(4);
-      world.settle();
-      moveWater();
-      world.settle();
-      expect(given).toHaveLength(3);
-      expect(new Set(given).size).toBe(3);
-    });
-
-    it("lets go of them once no neighbour is due", () => {
-      // WHY: they are 60 MB in a dense old town, and nothing makes the cell due
-      // again for its bridges when all neighbours are there.
-      const { world, given, far, setComplete } = keptWorld();
-      setComplete();
-      far();
-      world.settle();
-      // The last build still uses them, and one after it has none to use.
-      expect(given[1]).toBe(given[0]);
-      world.raiseGround(4);
-      world.settle();
-      expect(given).toHaveLength(3);
-      expect(given[2]).toBeUndefined();
-    });
   });
 
   describe("corrected last", () => {

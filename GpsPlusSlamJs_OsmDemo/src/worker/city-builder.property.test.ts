@@ -182,8 +182,7 @@ function play(
 ) {
   let broken: string | undefined;
   const world: CityWorld = cityWorld({
-    // AS IN THE APP: while a neighbour is due the user's cell keeps its houses,
-    // and no event may leave those of other heights or files on the page.
+    // AS IN THE APP: a bridge waits while a neighbour is due.
     complete: () => !bridgesLast || world.wanted().length === 0,
     build(job) {
       const features = [...job.features];

@@ -93,17 +93,6 @@ fallbackBuildings }`. `fallbackBuildings` counts the
     rails on the ground when their street is not known; the wall tone of a podium whose tower
     lies beyond, since the tower rule reads the tallest volume it knows. Nothing is missing and nothing is drawn
     twice, provided every cell uses one `window`.
-- `buildCity(features, ground, { keptBuildings })`, a `KeptBuildings` the caller
-  makes, takes the buildings of an earlier build instead of building them, or
-  keeps this build's for the next one. They are half of a dense cell's build and
-  hang on no bridge, so a cell that is built again for its bridges saves them.
-  - **It checks nothing.** The buildings among the features, the ground's heights,
-    `inventedRoofs` and the colours must be the same; take a new one when one of
-    them differs. `skip`, the bridges, the roads and all else may differ.
-  - It never shows: the city equals a build without it. What is drawn is copied
-    out of the kept meshes, so a caller may transfer its buffers.
-  - The volumes and their meshes of a dense old town cell take about 60 MB for as
-    long as the caller holds it.
 - `buildCityGroundTint(features, { frame }, { window, colours?, looks?, parcels?, builtUpGround? })
 → GroundTint` - the `groundTint` of a `buildCity` with the same features, frame
   and options, without building the city. For a map built one cell at a time:
@@ -240,10 +229,6 @@ counted.
 box by box with `skip` and compared with one build over everything: nothing
 missing, nothing twice, every difference at a box's edge as listed above; and
 one fixed example of each difference, so the bounds are not vacuous.
-
-`city.test.ts` also pins `keptBuildings`: the same city as without it, also when a
-wall, a road and `skip` changed, and the houses built once. A kept failure is
-counted by each build's own `skip` (`buildings.isolation.test.ts`).
 
 `city.test.ts` also pins `buildCityGroundTint` to `buildCity`'s own tint, for
 each way to name the colours, and its refusals.
