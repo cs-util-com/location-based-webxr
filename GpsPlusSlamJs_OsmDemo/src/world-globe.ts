@@ -143,7 +143,7 @@ export interface WorldGlobeOptions {
   readonly coarsePointer: boolean;
   /** The base colour on the city's side; it follows the camera already. */
   readonly groundBase: GroundBase;
-  /** The haze around the city, where the page tries them. */
+  /** The fog around the city, unless it is off. */
   readonly surroundings?: CitySurroundings | undefined;
   /** The base light at night, whose curve the land takes too, if any. */
   readonly nightBase?: NightBase | undefined;
@@ -423,7 +423,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     const hole = createWorldHole();
     const onTile = [
       hole.onLoad,
-      options.surroundings?.onTile,
+      options.surroundings?.landChanged,
       options.nightBase?.onTile,
     ];
     for (const tiles of [terrain.tiles, globe.tiles]) {
@@ -480,7 +480,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       const { lat, lng } = anchor();
       groundBase.matchGlobe(globeLight({ lat, lng }));
       feedGlobeGround(base, groundBase, distanceM);
-      options.surroundings?.matchGlobe({
+      options.surroundings?.matchLand({
+        atMs: performance.now(),
         nearFromWorld,
         lift: groundBase.lift,
         exposureRatio: demoExposure / globeExposure,

@@ -14,7 +14,6 @@
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/atmosphere-fallback.ts",
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/atmosphere-glsl.ts",
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/atmosphere-haze.ts",
-    "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/haze-ground-layer.ts",
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/atmosphere-lut-mapping.ts",
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/atmosphere-luts.ts",
     "../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/atmosphere-model.ts",

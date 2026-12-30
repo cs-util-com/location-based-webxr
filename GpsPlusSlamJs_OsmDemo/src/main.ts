@@ -725,14 +725,13 @@ async function main(): Promise<void> {
   const reducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   ).matches;
-  // THE LAND AROUND THE CITY, a trial a link asks for (?cityhaze=);
-  // without it nothing of it is built.
+  // THE FOG AROUND THE CITY (?cityhaze=m4|m2|off, m4 without the key).
   const aroundCity = surroundingsAtBoot(window.location.search);
   const surroundings =
     aroundCity === undefined
       ? undefined
       : createCitySurroundings(aroundCity, { still: reducedMotion });
-  // THE STREETS AT NIGHT, a trial too (?streetlight=<strength>).
+  // THE STREETS AT NIGHT, a trial (?streetlight=<strength>).
   const streetLight = streetLightAtBoot(window.location.search);
   const nightLights =
     streetLight === undefined ? undefined : createNightStreets(streetLight);

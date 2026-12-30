@@ -187,7 +187,6 @@ export function feedGlobeGround(
 
 const DECLARATIONS = `
 varying vec2 vGroundBaseXZ;
-#define GROUND_BASE
 varying float vGroundBaseY;
 uniform float baseOn;
 uniform vec3 baseNear;
@@ -205,8 +204,6 @@ uniform vec3 baseSquare;
 uniform sampler2D baseCut;
 uniform vec4 baseCutPlace;
 ${GROUND_BASE_GLSL}
-// The water the last \`groundBaseHere\` found, 0 to 1, for a later patch.
-float groundBaseWater = 0.0;
 // The height over the sea. The rim is drawn lowered by the Earth's curve
 // (worker/rim-blend.ts): 2 to 5 m, which made the rivers land there.
 float groundHeightHere() {
@@ -239,7 +236,6 @@ vec3 groundBaseHere( float painted ) {
   float heightM = groundHeightHere();
   float water = groundWater( ( 1.0 - sum.a ) * known, groundSeaAt( heightM ), 0.0, baseHeights.y, heightM );
   float land = 1.0 - max( water, painted );
-  groundBaseWater = 1.0 - land;
   return mix( mix( baseNear, baseSea, ( 1.0 - land ) * baseSeaMix ), groundBaseColour( baseNear, baseSea, sum.rgb, sum.a, land, baseLandMix, baseSeaMix, basePicture, baseGain ), known );
 }`;
 

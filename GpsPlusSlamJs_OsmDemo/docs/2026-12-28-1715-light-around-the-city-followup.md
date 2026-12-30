@@ -1,19 +1,18 @@
-# Shadows, trunks and the three trials around the city: what is open
+# Shadows, trunks, the fog and two trials around the city: what is open
 
 - **Frame time on a phone** with `cityShadows`, `treeform=trunk`, `cityhaze`,
-  `streetlight` and `nightbase`: unmeasured. The first two are on by
+  `streetlight` and `nightbase`: unmeasured. The first three are on by
   default on every device, a phone with the smaller shadow maps;
-  `cityShadows=off` and `treeform=crown` switch them off. The trials are off
-  everywhere without their keys.
+  `cityShadows=off`, `treeform=crown` and `cityhaze=off` switch them off. The
+  other two are off everywhere without their keys. Should the fog be too slow on a
+  phone, `createGroundFog` has the cheaper `quality: "light"`, unused so far.
 - **Trees cast no shadow** ([`city-shadows.ts`](../src/city-shadows.ts.md)): they
   only receive the houses'. Their cost in the shadow maps is unmeasured.
 - **Trunks on far trees:** each far tree has 26 triangles instead of 20, in every
   loaded cell: 369,000 more in central Paris. Beyond a few hundred metres the
   crown alone would do.
-- **The bounds of the town share, and the haze's density and height,** were set by
-  eye on three cities and not swept. For the mixes (`m1` to `m4`) the banks'
-  strength, height, cover and size and the haze's strength were each tried at three
-  values, by eye on two or fewer places. Their cost on a phone is unmeasured.
+- **The fog's numbers were set by eye:** the banks' strength, height, cover and size
+  and the haze's strength were each tried at three values, on two or fewer places.
 - **The night's correction lifts the haze as well**
   ([`night-base.ts`](../src/night-base.ts.md)): the haze is mixed in before the
   tone curve, so far land in full haze takes the correction for dark colours too,

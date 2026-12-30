@@ -138,10 +138,8 @@ import {
   type FirstDrawCompile,
 } from "./first-draw-compile.js";
 import type { WorldDrawer } from "./world-trial.js";
-import type {
-  CitySurroundings,
-  SurroundingsLight,
-} from "./city-surroundings.js";
+import type { GroundFogLight } from "gps-plus-slam-app-framework/visualization/atmosphere/ground-fog-looks";
+import { fogPerfSection, type CitySurroundings } from "./city-surroundings.js";
 import { flatGroundLight } from "./ground-base.js";
 import type { NightBase } from "./night-base.js";
 import type { NightStreets } from "./night-streets.js";
@@ -386,7 +384,7 @@ export interface BuildingViewOptions {
    * (`AtmosphereRigOptions.hazeAlongView`). Absent: as before.
    */
   readonly hazeAlongView?: boolean | undefined;
-  /** The haze around the city (`city-surroundings.ts`), if any. */
+  /** The fog around the city (`city-surroundings.ts`), if any. */
   readonly surroundings?: CitySurroundings | undefined;
   /** The streets' light at night (`night-streets.ts`), if any. */
   readonly nightStreets?: NightStreets | undefined;
@@ -1045,7 +1043,6 @@ export class BuildingView {
     // patch. Putting isoclines on it would also be answering two questions with
     // one surface.
     installLitGroundPatches(this.groundMaterial, this.groundUniforms);
-    options.surroundings?.paintGround(this.groundMaterial);
     // The link's paint knobs, read and clamped in `url-state.ts`, so the
     // range check here cannot throw for them.
     configureGroundPaint(this.groundUniforms, options.groundPaint ?? {});
@@ -1954,8 +1951,8 @@ export class BuildingView {
     });
   }
 
-  /** The light the haze around the city stands in. */
-  private surroundingsLight(): SurroundingsLight {
+  /** The light the fog around the city stands in. */
+  private surroundingsLight(): GroundFogLight {
     const level = new THREE.Vector3();
     flatGroundLight(this.scene, this.atmosphere.skyLight(), level);
     const { color, intensity, position, target } = this.sun;
@@ -2571,6 +2568,7 @@ export class BuildingView {
           pixelRatioCap: this.pixelRatioCap,
           changes: [...this.groundChanges],
         }),
+        fog: fogPerfSection(this.surroundings),
         load: loadPerfSection(this.loadMarks, readHeapMemory(performance)),
         workerTimes: workerTimesPerfSection(this.loadMarks.stepTimes),
         ...(this.orbitMarks === undefined
