@@ -302,17 +302,6 @@ fieldset .btn[aria-pressed="true"] {
   background: var(--accent);
   color: var(--ink-on-accent);
 }
-#status {
-  position: absolute;
-  inset: calc(60px + env(safe-area-inset-top)) 12px auto;
-  box-sizing: border-box;
-  width: fit-content;
-  max-width: min(30rem, 100% - 24px);
-  margin: 0 auto;
-  padding: 8px 14px;
-  border-radius: var(--radius);
-  background: var(--theater-panel);
-}
 #status.bad {
   background: var(--state-warn);
 }
@@ -361,7 +350,12 @@ header .btn:disabled {
   }
   header {
     left: auto;
+    flex-wrap: wrap;
     width: 284px;
+  }
+  #figure {
+    flex: 1 1 200px;
+    max-width: none;
   }
   #dock {
     left: auto;
@@ -376,11 +370,234 @@ header .btn:disabled {
   }
   header {
     left: 0;
+    flex-wrap: nowrap;
     width: auto;
     padding: 12px;
+  }
+  #figure {
+    flex: 0 1 auto;
+    max-width: 24rem;
   }
   #dock {
     width: 340px;
     padding: 0 12px 12px;
   }
+}
+
+/* ---- the characters of this device ---- */
+
+#lines {
+  position: absolute;
+  inset: calc(60px + env(safe-area-inset-top)) 12px auto;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+#lines > * {
+  max-width: min(30rem, 100%);
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  background: var(--theater-panel);
+  pointer-events: auto;
+}
+#unsaved {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+#unsaved .btn {
+  justify-self: start;
+  min-height: var(--tap);
+}
+.one {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--theater-line);
+}
+.one .open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.one .open > span {
+  min-width: 0;
+}
+.one :is(b, small) {
+  display: block;
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.one small {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+.thumb {
+  flex: none;
+  width: 44px;
+  height: 56px;
+  border-radius: var(--radius-small);
+  background: var(--theater-floor);
+  object-fit: cover;
+}
+.one > .btn {
+  background: none;
+  box-shadow: none;
+}
+#new label {
+  display: block;
+  margin-bottom: 4px;
+}
+#description {
+  height: auto;
+  padding: 8px 12px;
+  border: 1px solid var(--theater-line);
+  border-radius: var(--radius-small);
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+#description::placeholder {
+  color: var(--theater-dim);
+}
+#copy-prompt {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+}
+#copy-note {
+  margin-top: 8px;
+}
+#prompt {
+  max-height: 24dvh;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  background: var(--theater-floor);
+  font: 12px/1.45 monospace;
+  white-space: pre-wrap;
+  user-select: text;
+}
+#prompt mark {
+  background: var(--accent);
+  color: var(--ink-on-accent);
+}
+dialog a {
+  color: inherit;
+}
+.field-msg {
+  margin-top: 8px;
+}
+#asks header {
+  justify-content: flex-end;
+}
+:is(.errcard, .askcard) {
+  display: grid;
+  gap: 10px;
+}
+.errcard h3 {
+  margin: 0;
+  color: inherit;
+  font-size: var(--size-read);
+}
+.ask-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ask-head b {
+  font-weight: inherit;
+}
+.askcard label {
+  display: grid;
+  gap: 4px;
+}
+.askcard input {
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--theater-line);
+  border-radius: var(--radius-small);
+  background: var(--theater-floor);
+  color: inherit;
+  font: inherit;
+  font-size: 1.125rem;
+}
+#asks .row {
+  display: flex;
+  gap: 8px;
+}
+#asks .row button {
+  flex: 1;
+  min-height: var(--tap);
+}
+#asks .primary {
+  background: var(--accent);
+  color: var(--ink-on-accent);
+}
+#asks .link {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}
+
+/* In the uppermost sheet, or on the page. */
+#notes {
+  position: fixed;
+  inset: auto 12px calc(16px + env(safe-area-inset-bottom));
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+#notes .toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: auto;
+  max-width: min(30rem, 100%);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+#notes .toast.bad {
+  background: var(--state-warn);
+  color: var(--ink-on-danger);
+}
+#notes .toast button {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+[data-drop]::after {
+  content: "Drop the picture here";
+  position: fixed;
+  inset: 12px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border: 3px dashed var(--accent);
+  border-radius: var(--radius);
+  background: var(--theater-veil);
+  font-size: var(--size-read);
+  pointer-events: none;
 }

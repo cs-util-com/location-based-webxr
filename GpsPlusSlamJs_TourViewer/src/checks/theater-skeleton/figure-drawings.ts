@@ -6,10 +6,9 @@
  * Sidecar: `figure-drawings.ts.md`.
  */
 
+import type { SaveRequest } from "../../characters/character-library";
 import { POSE_NAMES } from "../../characters/character-record";
-import { canvasOf as canvasOfImage } from "../../characters/maker-preview";
 import { ACTION_SCALE } from "../../characters/sheet-align";
-import type { SheetAnalysis } from "../../characters/sheet-analyze";
 import { sheetCells } from "../../character-canvas";
 import type { Pixels } from "../../theater/figure-picture";
 import { ACTS, POSES, type ActId, type Pose } from "../../theater/figure-poses";
@@ -156,6 +155,8 @@ function drawingsOf(
   return { shown: drawings.map((one) => shownOf(one, box)), own };
 }
 
+type Drawings = Pick<SavedCharacters, "picturesOf" | "actionOf">;
+
 export interface DrawnFigureSheet extends Pick<Performer, "sheet" | "sure"> {
   readonly drawings: FigureDrawings;
 }
@@ -173,36 +174,21 @@ function figureOf(
   return { sheet, sure, drawings: drawingsOf(drawings, performer) };
 }
 
-/** The figure of a sheet that was cut. Throws when nobody is in the first
- *  drawing. */
-export function figureOfCut({
+/** The pictures of a character that is about to be saved, as `figureOfSaved`
+ *  reads them: what is shown is what opens the next time. */
+export const drawingsToSave = ({
   frames,
-  steadyFrames,
   bottom,
   actions,
-}: SheetAnalysis): DrawnFigureSheet {
-  const row = (
-    from: number,
-    part: Pick<NonNullable<typeof actions>, "frames" | "sizes"> | undefined,
-    larger: number,
-  ): SheetDrawing[] =>
-    (part?.frames ?? []).map((frame, i) => ({
-      index: from + i,
-      picture: canvasOfImage(frame),
-      scale: larger / part!.sizes[i]!,
-    }));
-  const drawings = [
-    ...row(0, { frames, sizes: frames.map(() => 1) }, 1),
-    ...row(4, bottom, 1),
-    ...row(8, actions, 1 / ACTION_SCALE),
-  ];
-  return figureOf(steadyFrames.slice(0, 3).map(canvasOfImage), drawings);
-}
+}: Pick<SaveRequest, "frames" | "bottom" | "actions">): Drawings => ({
+  picturesOf: () => Promise.resolve({ frames, ...(bottom && { bottom }) }),
+  actionOf: (_id, i) => Promise.resolve(actions?.[i] ?? null),
+});
 
 /** The figure of a saved character with all of its drawings. Rejects when it
  *  is gone or cannot be read. */
 export async function figureOfSaved(
-  library: SavedCharacters,
+  library: Drawings,
   id: string,
 ): Promise<DrawnFigureSheet> {
   const { frames, bottom } = await library.picturesOf(id);

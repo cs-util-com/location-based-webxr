@@ -146,3 +146,55 @@ it("takes the words of a fault away once they are read", () => {
   expect(after(failed, troubleRead()).trouble).toBe("");
   expect(after(failed, figureAsked()).doing).toBe("");
 });
+
+describe("a figure that could not be saved", () => {
+  const figure = {
+    key: "sheet:a",
+    name: "a",
+    aspect: 1,
+    drawings: [],
+    own: [],
+  };
+  const unsaved = after(
+    pageStart(),
+    pageActions.figureShown({ figure, guess, kept: null, unsaved: "no room" }),
+    ...dragged("handR", [-0.3, 0.5]),
+  );
+  const saved = { key: "saved:x", name: "Guide 1", libraryId: "x" };
+
+  // Why: the points that were corrected and every step back belong to the
+  // person, not to the try that went wrong.
+  it("becomes that character with all that was done to it", () => {
+    const again = after(unsaved, pageActions.savedAgain());
+    expect(again.unsaved).toEqual({ reason: "no room", isSaving: true });
+    const now = after(
+      again,
+      pageActions.savingEnded({ key: "sheet:a", saved }),
+    );
+    expect(now.figure).toEqual({ ...figure, ...saved });
+    expect(now.unsaved).toBeNull();
+    expect(now.skeleton).toBe(unsaved.skeleton);
+    expect(now.past).toBe(unsaved.past);
+  });
+
+  it("says why it went wrong again", () => {
+    const now = after(
+      unsaved,
+      pageActions.savedAgain(),
+      pageActions.savingEnded({ key: "sheet:a", reason: "still no room" }),
+    );
+    expect(now.unsaved).toEqual({ reason: "still no room", isSaving: false });
+  });
+
+  // Why: the skeleton of the figure on the canvas would be kept under the
+  // character of another one from then on.
+  it("changes nothing of another one that is shown by now", () => {
+    const other = after(
+      after(unsaved, pageActions.savedAgain()),
+      figureShown({ figure: { ...figure, key: "k" }, guess, kept: null }),
+    );
+    expect(other.unsaved).toBeNull();
+    const end = pageActions.savingEnded({ key: "sheet:a", saved });
+    expect(after(other, end)).toBe(other);
+  });
+});

@@ -1,0 +1,278 @@
+/**
+ * The sheets of the characters of this device: the list, what can be done with
+ * one of them, its name, and the prompt for a new one.
+ *
+ * Sidecar: `library-panel.ts.md`.
+ */
+
+import { copyWithFeedback } from "gps-plus-slam-app-framework/utils/copy-with-feedback";
+import { giveCharacterFile } from "../../characters/character-file";
+import type { CharacterLibrary } from "../../characters/character-library";
+import type { CharacterRecord } from "../../characters/character-record";
+import { cropThumb, whenMade } from "../../characters/character-thumb";
+import {
+  keepDescription,
+  storedDescription,
+} from "../../characters/draft-storage";
+import {
+  PROMPT_COPIED,
+  PROMPT_SELECTED,
+  promptHtml,
+  promptText,
+  selectAllOf,
+} from "../../characters/maker-prompt";
+import { busy } from "../../characters/maker-ui";
+import {
+  elementIn,
+  setLine,
+  setText,
+  whenChanged,
+} from "../../theater/page-elements";
+import type { CharacterShelf } from "./character-shelf";
+import {
+  charactersActions,
+  shownCharacters,
+  type CharactersState,
+} from "./characters-slice";
+import type { PageSheets } from "./page-sheets";
+
+export interface LibraryPanel {
+  /** Puts what is known now into the sheets. */
+  draw(state: CharactersState): void;
+  openList(): void;
+  /** Asks for the name of one of them. */
+  askName(libraryId: string): void;
+}
+
+export function createLibraryPanel(
+  root: Document,
+  {
+    library,
+    shelf,
+    sheets,
+    state,
+    describe,
+    choose,
+    remove,
+    say,
+  }: {
+    readonly library: () => Promise<CharacterLibrary>;
+    readonly shelf: Pick<CharacterShelf, "refresh" | "rename">;
+    readonly sheets: PageSheets;
+    readonly state: () => CharactersState;
+    readonly describe: (
+      action: ReturnType<typeof charactersActions.described>,
+    ) => void;
+    readonly choose: (entry: CharacterRecord) => void;
+    readonly remove: (entry: CharacterRecord) => void;
+    readonly say: (words: string, isError?: boolean) => void;
+  },
+): LibraryPanel {
+  const sheet = (id: string): HTMLDialogElement =>
+    elementIn<HTMLDialogElement>(root, id);
+  const button = (id: string): HTMLButtonElement =>
+    elementIn<HTMLButtonElement>(root, id);
+  const entryOf = (libraryId: string): CharacterRecord | undefined =>
+    state().entries?.find((one) => one.libraryId === libraryId);
+
+  // ---- the pictures of the list ----
+  const thumbs = new Map<string, Promise<string>>();
+  /** Empty when there is none to show. */
+  function thumbOf(id: string): Promise<string> {
+    let thumb = thumbs.get(id);
+    if (thumb === undefined) {
+      thumb = library()
+        .then((lib) => lib.files(id))
+        .then(({ image }) => cropThumb(image))
+        .catch(() => "");
+      thumbs.set(id, thumb);
+    }
+    return thumb;
+  }
+
+  // ---- one of them ----
+  const one = sheet("#one");
+  let chosen = "";
+  const nameWords = ({ autoName }: CharacterRecord): string =>
+    autoName ? "Give it a name" : "Rename";
+  function openOne(entry: CharacterRecord): void {
+    chosen = entry.libraryId;
+    setText(elementIn(one, "h2"), entry.name);
+    setText(button("#one-name"), nameWords(entry));
+    sheets.open(one);
+  }
+  button("#one-name").addEventListener("click", () => {
+    one.close();
+    askName(chosen);
+  });
+  const fileButton = button("#one-file");
+  fileButton.addEventListener("click", () => {
+    const entry = entryOf(chosen);
+    if (entry === undefined) return;
+    void busy(fileButton, "Making the file…", () =>
+      giveCharacterFile(library, entry, say),
+    );
+  });
+  button("#one-delete").addEventListener("click", () => {
+    const entry = entryOf(chosen);
+    one.close();
+    if (entry !== undefined) remove(entry);
+  });
+
+  // ---- its name ----
+  const nameIt = sheet("#name-it");
+  const field = elementIn<HTMLInputElement>(nameIt, "#name");
+  const trouble = elementIn(nameIt, ".field-msg");
+  let named = "";
+  function askName(libraryId: string): void {
+    const entry = entryOf(libraryId);
+    if (entry === undefined) return;
+    named = libraryId;
+    setText(elementIn(nameIt, "h2"), nameWords(entry));
+    field.value = entry.autoName ? "" : entry.name;
+    setLine(trouble, "");
+    sheets.open(nameIt);
+    field.focus();
+  }
+  elementIn(nameIt, "form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const save = elementIn<HTMLButtonElement>(nameIt, "[type=submit]");
+    if (save.disabled) return;
+    void busy(save, "Saving…", async () => {
+      try {
+        const { name } = await shelf.rename(named, field.value);
+        nameIt.close();
+        say(`Renamed: ${name}`);
+      } catch (e) {
+        setLine(trouble, e instanceof Error ? e.message : String(e));
+        field.focus();
+      }
+    });
+  });
+
+  // ---- the list ----
+  const list = elementIn(root, "#saved");
+  function rowOf(entry: CharacterRecord, isMade: boolean): HTMLElement {
+    const { libraryId, name, autoName, createdAtIso } = entry;
+    const row = root.createElement("div");
+    row.className = "one";
+    row.dataset["id"] = libraryId;
+    const open = root.createElement("button");
+    open.type = "button";
+    open.className = "open";
+    const picture = root.createElement("img");
+    picture.className = "thumb";
+    picture.alt = "";
+    void thumbOf(libraryId).then((url) => {
+      if (url !== "") picture.src = url;
+    });
+    const words = root.createElement("span");
+    const called = root.createElement("b");
+    called.textContent = name;
+    const about = root.createElement("small");
+    about.textContent = [
+      ...(isMade ? ["New"] : []),
+      ...(autoName ? ["No name yet"] : []),
+      whenMade(createdAtIso),
+    ].join(" · ");
+    words.append(called, about);
+    open.append(picture, words);
+    open.addEventListener("click", () => {
+      sheets.closeAll();
+      choose(entry);
+    });
+    const more = root.createElement("button");
+    more.type = "button";
+    more.className = "btn btn--icon";
+    more.textContent = "⋮";
+    more.setAttribute("aria-label", `More for ${name}`);
+    more.setAttribute("aria-haspopup", "dialog");
+    more.addEventListener("click", () => openOne(entry));
+    row.append(open, more);
+    return row;
+  }
+  function note(text: string): HTMLElement {
+    const line = root.createElement("p");
+    line.className = "dim";
+    line.textContent = text;
+    return line;
+  }
+  const drawList = whenChanged(
+    ({
+      entries,
+      trouble: why,
+      made,
+    }: {
+      readonly entries: readonly CharacterRecord[] | null;
+      readonly trouble: string;
+      readonly made: readonly string[];
+    }) => {
+      if (why !== "") {
+        list.replaceChildren(
+          note(`The characters on this device could not be read: ${why}`),
+        );
+      } else if (entries === null) {
+        list.replaceChildren(note("Looking for your characters…"));
+      } else if (entries.length === 0) {
+        list.replaceChildren(
+          note("No characters are saved on this device yet."),
+        );
+      } else {
+        list.replaceChildren(
+          ...entries.map((one) => rowOf(one, made.includes(one.libraryId))),
+        );
+      }
+    },
+  );
+
+  // ---- a new one ----
+  const text = elementIn<HTMLTextAreaElement>(root, "#description");
+  const prompt = elementIn(root, "#prompt");
+  const copied = elementIn(root, "#copy-note");
+  const copy = button("#copy-prompt");
+  const drawPrompt = whenChanged((description: string) => {
+    prompt.innerHTML = promptHtml(description);
+    if (text.value !== description) text.value = description;
+    setText(copy, "Copy the prompt");
+    setLine(copied, "");
+  });
+  text.addEventListener("input", () => {
+    describe(charactersActions.described(text.value));
+    keepDescription(text.value);
+  });
+  button("#new-one").addEventListener("click", () => {
+    // It may have been written on the other page meanwhile.
+    describe(charactersActions.described(storedDescription()));
+    sheets.open(sheet("#new"));
+  });
+  copy.addEventListener("click", () => {
+    const { clipboard } = navigator as Partial<Navigator>;
+    void copyWithFeedback(
+      copy,
+      promptText(state().description),
+      clipboard && ((words) => clipboard.writeText(words)),
+      {
+        ...{ busy: "Copying…", done: "Copied", failed: "Copy the prompt" },
+        onDone: () => setLine(copied, PROMPT_COPIED),
+        onFailed() {
+          prompt.focus();
+          selectAllOf(prompt);
+          setLine(copied, PROMPT_SELECTED);
+        },
+      },
+    );
+  });
+
+  return {
+    draw(now) {
+      const { trouble: why, made } = now;
+      drawList({ entries: shownCharacters(now), trouble: why, made });
+      drawPrompt(now.description);
+    },
+    openList() {
+      sheets.open(sheet("#who"));
+      void shelf.refresh();
+    },
+    askName,
+  };
+}
