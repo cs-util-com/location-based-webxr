@@ -2581,22 +2581,26 @@ function withStarted(
 }
 
 /** `stationMoved`'s rule: the frame of `stationId` at `geo`, its items
- *  rigidly with it, as one step; `before` for a station it lacks. */
+ *  rigidly with it, as one step; `before` for a station it lacks. `byHand`:
+ *  raised, they come out of the ground (`posedInGround`); a settle corrects
+ *  the ground's height with theirs. */
 function stationMove(
   before: TourDocumentState,
   stationId: string,
   geo: QrGeoPose,
   what: string,
+  byHand = false,
 ): TourDocumentState {
   const frame = before.stations.find((s) => s.id === stationId);
   if (frame === undefined) return before;
+  const stations = manifestToWrite(before)?.stations ?? [];
   let placed = before.placed;
   for (const { object } of documentObjects(before)) {
     if (object.station !== stationId) continue;
-    const moved: TourObject = {
-      ...object,
-      geo: itemGeoPose(localPoseOf(object.geo, frame.geo), geo),
-    };
+    const at = itemGeoPose(localPoseOf(object.geo, frame.geo), geo);
+    const moved = byHand
+      ? posedInGround(object, at, itemScale(stations, object))
+      : { ...object, geo: at };
     placed = upsertPlaced(placed, { object: moved });
   }
   return edited(
@@ -5777,10 +5781,11 @@ const tourDocumentSlice = createSlice({
         stationId: string;
         geo: QrGeoPose;
         what: string;
+        byHand?: boolean;
       }>,
     ) {
-      const { stationId, geo, what } = action.payload;
-      return stationMove(plain(state), stationId, geo, what);
+      const { stationId, geo, what, byHand } = action.payload;
+      return stationMove(plain(state), stationId, geo, what, byHand);
     },
     /** A station's title, found radius (the preload radius twice it),
      *  description or card image set, by the format's rules

@@ -5,7 +5,7 @@
 ## Public API
 
 - `CutError(phase, code, message, detail)`: every refusal, with the step (`CutPhase`: read, background, poses, align, check), a code and the words the page shows.
-  - Codes: `not-image`, `decode`, `too-big`, `too-small`, `checkerboard`, `busy` (also for a picture that is almost all figure), `empty`, `joined`, `extra`, `missing`, `rows` (two rows that are not four and four), `rows-joined` (a drawing reaches from one into the other).
+  - Codes: `not-image`, `decode`, `too-big`, `too-small`, `checkerboard`, `busy` (also for a picture that is almost all figure), `empty`, `joined`, `extra`, `missing`, `rows` (two rows that are not four and four), `rows-joined` (a drawing reaches from one into the other), and `cell-crossed` and `cell-empty` of a sheet of 16 (`sheet-grid.ts`).
 - `cutBackground(img, s, known?): Cut`: `{ alpha, rgb, mode, bg?, specks }`.
   - **Alpha mode**, when more than 1 % of sampled pixels have alpha under 250: alpha under `alphaThr` becomes 0, 240 and above becomes 255; `specks` is 0.
   - **Flat mode** otherwise: the border's median colour (the lower middle of an even count, the framework's `lowerMedian`, so always an observed value) is the background; a flood fill from the border takes every pixel within `whiteTol` of it, so light pixels enclosed by the outline (eye whites) stay figure.

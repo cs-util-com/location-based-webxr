@@ -8,17 +8,24 @@
  * @see item-ground.ts.md
  */
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
+import { TOUR_MAX_GROUND_M } from "gps-plus-slam-app-framework/ar/tour-blocks";
 import type { TourStation } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { tourFreeEntries } from "gps-plus-slam-app-framework/ar/tour-station-pose";
-
-/** The format takes no ground farther from the pose (m, either way). */
-const FARTHEST_M = 500;
 
 /** Two places nearer than this are one (m): a pose read back from its station's
  *  frame is off by rounding. */
 const SAME_PLACE_M = 0.001;
 
 const M_PER_DEG = 111_320;
+
+/** So much of an item stays over the ground, to be seen and grabbed: this
+ *  share of its height, and this much (m). */
+export const LEAST_OVER = 0.1;
+export const LEAST_OVER_M = 0.05;
+
+/** How deep an item of this height may be pushed into the ground (m). */
+export const deepestM = (heightM: number): number =>
+  Math.max(0, Math.min(heightM * (1 - LEAST_OVER), heightM - LEAST_OVER_M));
 
 /** Whether `a` and `b` lie over each other. */
 function samePlace(a: QrGeoPose, b: QrGeoPose): boolean {
@@ -77,7 +84,7 @@ export function posedInGround<T extends InGround>(
   if (groundM === undefined || risesM <= 0) return posed;
   const left = groundM - risesM / scale;
   // So far under the item it hides nothing.
-  return withGround(posed, left < -FARTHEST_M ? null : left);
+  return withGround(posed, left < -TOUR_MAX_GROUND_M ? null : left);
 }
 
 /** Whether the height `edit` leaves `item` as it is. */
@@ -99,6 +106,23 @@ export function onItsGround<T extends InGround>(item: T, scale: number): T {
   if (groundM === undefined) return item;
   const alt = geo.alt + Math.max(0, groundM) * scale;
   return withGround({ ...item, geo: { ...geo, alt } }, null);
+}
+
+/**
+ * `item`, for a view that reaches `topM` over its pose: where the ground would
+ * leave less of it to be seen than a finger may, it is raised until as much
+ * shows (`scale`: as for `onItsGround`).
+ */
+export function seenOverGround<T extends InGround>(
+  item: T,
+  topM: number,
+  scale: number,
+): T {
+  const { geo, groundM } = item;
+  const most = deepestM(topM * scale) / scale;
+  if (groundM === undefined || groundM <= most) return item;
+  const alt = geo.alt + (groundM - most) * scale;
+  return withGround({ ...item, geo: { ...geo, alt } }, most);
 }
 
 /**

@@ -63,6 +63,10 @@ const pin: fc.Arbitrary<Pin> = fc.record({
   roll: n(-0.5, 0.5),
   lookAt: fc.constant(null),
 });
+const PLAIN: Pin = {
+  ...{ atS: 0, shift: [0, 0, 0], turn: 0, size: 1, nod: 0, roll: 0 },
+  lookAt: null,
+};
 const pins = fc.uniqueArray(pin, {
   minLength: 1,
   maxLength: 5,
@@ -112,7 +116,11 @@ describe("whatever is pinned", () => {
           base: null,
         })!;
         const inOrder = [...some].sort((a, b) => a.atS - b.atS);
-        for (const t of times) {
+        for (const frameS of times) {
+          // A pin holds within a microsecond of its moment, as `correctTake` says.
+          const t =
+            some.find(({ atS }) => Math.abs(atS - frameS) < 1e-6)?.atS ??
+            frameS;
           const after = inOrder.findIndex(({ atS }) => atS > t);
           const b = inOrder.at(after)!;
           const a = inOrder[Math.max(0, after - 1)] ?? b;
@@ -146,7 +154,22 @@ describe("whatever is pinned", () => {
           expect(Math.hypot(...head.rotation)).toBeCloseTo(1, 6);
         }
       }),
-      { numRuns: 60 },
+      {
+        numRuns: 60,
+        // A pin less than a microsecond before a frame.
+        examples: [
+          [
+            () => ({
+              feet: [0, 0, 0],
+              head: { position: [0, 1.3, 0], rotation: [0, 0, 0, 1] },
+            }),
+            [
+              { ...PLAIN, atS: 8.766666, shift: [-3, 0, 0] },
+              { ...PLAIN, atS: 8.816674 },
+            ],
+          ],
+        ],
+      },
     );
   });
 });

@@ -75,8 +75,8 @@ export interface RowSheet {
 /** Each drawing's red channel, so a frame shows whose pixels it holds. */
 export const DRAWING_RED = [20, 45, 70, 95, 120, 145, 170, 195] as const;
 
-type Shape = (x: number, y: number) => boolean;
-const box =
+export type Shape = (x: number, y: number) => boolean;
+export const box =
   (x0: number, y0: number, x1: number, y1: number): Shape =>
   (x, y) =>
     x >= x0 && x <= x1 && y >= y0 && y <= y1;
@@ -87,7 +87,7 @@ const oval =
 
 /** Drawing `n` in parts of the figure's height: x from its middle, y down
  *  from its crown to 1 at the feet. */
-function shapesOf(n: number, spec: RowSheetSpec): Shape[] {
+export function shapesOf(n: number, spec: RowSheetSpec): Shape[] {
   const head = spec.headPart ?? 0.22;
   const half = (head * (spec.headWide ?? 0.9)) / 2;
   const lean = n === 8 ? -0.05 : 0;

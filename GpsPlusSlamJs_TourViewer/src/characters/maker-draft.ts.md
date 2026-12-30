@@ -1,6 +1,6 @@
 # maker-draft.ts
 
-**Purpose:** the maker's unfinished work as plain data (step, description, choices, cut settings, what of the lower row is left out, name), its validation when read back from storage, and what the stepper and the Next button show for it.
+**Purpose:** the maker's unfinished work as plain data (step, description, choices, cut settings, what of the drawings below the upper row is left out, name), its validation when read back from storage, and what the stepper and the Next button show for it.
 
 ## Public API
 
@@ -9,6 +9,7 @@
 - `MakerDraft`, `freshDraft()`, `draftOf(input: unknown)` (field by field; a bad field takes its fresh value, a description over `DESC_MAX` too), `hasDraft(d)`.
 - `DESC_MAX` (2000): the longest description a draft keeps; the slice cuts a longer one and the page's box has the same `maxlength`.
 - `TEXT_MAX` (200): the longest name, saved id, saved name and failure a draft keeps; the slice cuts a longer name, saved id and saved name the same way.
+- `toggled(leftOut, i)`: the list of the drawings that are left out with `i` in it, or without it where it was, in their order; a number that no sheet has (below 0, above 11) changes nothing.
 - `stepInfo(d, i, hasCut)`: `{ state, sub }` for step `i` of the stepper.
 - `reachable(d, i, hasCut)`: whether a tap on step `i` may go there.
 - `nextLabel(d, hasCut, cutting)`: `{ label, disabled }` of the Next button.

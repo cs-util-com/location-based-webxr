@@ -10,7 +10,11 @@
 import type { CutSettings } from "./cut-settings.js";
 import type { RgbaImage } from "./rgba-image.js";
 import { isBackTheWrongWay } from "./back-check.js";
-import { alignFrames, type BottomRow } from "./sheet-align.js";
+import {
+  alignFrames,
+  type ActionPoses,
+  type BottomRow,
+} from "./sheet-align.js";
 import { checkFrames, steadyBody, type FrameCheck } from "./sheet-check.js";
 import {
   countError,
@@ -18,7 +22,9 @@ import {
   cutBackground,
   findFigures,
   type CutPhase,
+  type Figures,
 } from "./sheet-cut.js";
+import { sheetGrid } from "./sheet-grid.js";
 
 /** The phases in order, with the words the page shows while each runs. */
 export const CUT_PHASES: readonly { id: CutPhase; label: string }[] = [
@@ -55,6 +61,8 @@ export interface SheetAnalysis {
      *  from behind. */
     readonly isBackTheWrongWay: boolean;
   };
+  /** The eight drawings below it, when the sheet has 16. */
+  readonly actions?: ActionPoses;
 }
 
 /** Refuses a picture too big for the device or too small for four poses. */
@@ -94,6 +102,26 @@ function phase<T>(
   }
 }
 
+/** The drawings of the sheet: 16 in a grid, or one row or two of four. Throws
+ *  `CutError` for any other. */
+function drawingsIn(
+  alpha: Uint8Array,
+  w: number,
+  h: number,
+  s: CutSettings,
+): Pick<Figures, "runs" | "gaps" | "owner" | "rows"> {
+  // First: by the shapes, 16 drawings are eight that are twice as tall.
+  const grid = sheetGrid(alpha, w, h, s);
+  if (grid !== null) return { ...grid, gaps: [] };
+  const f = findFigures(alpha, w, h, s);
+  const isWhole =
+    f.rows === undefined ? f.runs.length === 4 : f.rows.every((n) => n === 4);
+  if (!isWhole) {
+    throw countError(f, w, h);
+  }
+  return f;
+}
+
 /** Cuts `img` into the four aligned frames and checks them. Throws
  *  `CutError` (with the phase that refused) for any picture it cannot
  *  cut. The "read" phase is the decoder's, so it is not reported here. */
@@ -116,31 +144,25 @@ export function analyzeSheet(
   const found = phase(
     "poses",
     listener,
-    () => {
-      const f = findFigures(cut.alpha, w, h, s);
-      const isWhole =
-        f.rows === undefined
-          ? f.runs.length === 4
-          : f.rows.every((n) => n === 4);
-      if (!isWhole) {
-        throw countError(f, w, h);
-      }
-      return f;
-    },
+    () => drawingsIn(cut.alpha, w, h, s),
     (f) =>
-      f.rows !== undefined
-        ? "two rows of four"
-        : f.owner === undefined
-          ? `gaps of ${f.gaps.join(", ")} px`
-          : "four separate shapes that share columns",
+      f.runs.length === 16
+        ? "four rows of four"
+        : f.rows !== undefined
+          ? "two rows of four"
+          : f.owner === undefined
+            ? `gaps of ${f.gaps.join(", ")} px`
+            : "four separate shapes that share columns",
   );
   const aligned = phase(
     "align",
     listener,
     () => alignFrames(cut, w, h, found.runs, s, found.owner),
-    ({ bottom }) => `${bottom ? 8 : 4} frames of ${s.cellW} x ${s.cellH}`,
+    ({ bottom, actions }) =>
+      `${bottom ? 8 : 4} frames of ${s.cellW} x ${s.cellH}` +
+      (actions ? `, 8 of ${s.cellW} x ${s.cellW}` : ""),
   );
-  const { bottom } = aligned;
+  const { bottom, actions } = aligned;
   const check = phase(
     "check",
     listener,
@@ -164,5 +186,6 @@ export function analyzeSheet(
         ),
       },
     }),
+    ...(actions && { actions }),
   };
 }

@@ -5,6 +5,7 @@
 ## Public API
 
 - `sheetRows(found, w, s): SheetRows | null`: `top` and `bottom` as `PieceGroup`s, left to right, or `null` for one row. `touch`: a drawing reaches from the middle of one row beyond the middle of the other. How many there are in a row is for the caller to judge. Never throws.
+- `areAlike(found, top, bottom)`: one of `bottom` is as wide as one of `top` at 20 heights, on average within 0.1 of the widest place; `false` for an empty row. `medianOf(values)`: the upper median. Both for `sheet-grid.ts`, too.
 
 ## How two rows are told from a figure in two halves
 

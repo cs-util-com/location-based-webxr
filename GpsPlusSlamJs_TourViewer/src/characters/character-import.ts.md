@@ -13,11 +13,12 @@ with it. Both places therefore refuse the same files with the same words.
 - `readCharacterFile(file: Blob): Promise<AcceptedCharacter>` - checks the bytes
   (`inspectExchange`), decodes them as a PNG (`decodePicture`), checks the
   pixels of each row (`checkSheetPixels`) and cuts the first pose out as its
-  own picture. A picture of two rows is taken apart into two of one.
+  own picture. A picture of two rows is taken apart into two of one, and the eight
+  drawings of a picture of all 16 into one each.
   Throws an `ImportRefusal` (title and words) for a file that is no
   character; a picture that does not decode is "This picture could not be
   opened".
-- `IMPORT_MAX_BYTES` (32 MiB): `readCharacterFile` refuses a larger file by its size before reading it ("This file is too large to be a character"). An exchange file is two rows of 2048 x 1024 pixels, in one PNG or in two, at most about 17 MB uncompressed.
+- `IMPORT_MAX_BYTES` (32 MiB): `readCharacterFile` refuses a larger file by its size before reading it ("This file is too large to be a character"). An exchange file is at most 2048 x 3072 pixels, about 25 MB uncompressed.
 - `createImportFlow(deps): ImportFlow` - `(file: Blob) => Promise<AcceptedCharacter | null>` with `cancel()`, which settles an open name question with `null`, quietly (the page closed or moved on, so Import is never left disabled).
   - `deps.errBox` - where a refusal card is drawn (title, words, "Nothing was
     added.", "Choose another file", "Close"); the refusal is also toasted as
@@ -35,7 +36,7 @@ with it. Both places therefore refuse the same files with the same words.
     refused or cancelled. A second file while a name is being asked for
     cancels that question (it resolves `null`).
 - Type `AcceptedCharacter` (`name`, `steady`, `describedAs`, `framesBlob`,
-  `imageBlob`, `bottom?` as the library takes it, and `note`: what did not
+  `imageBlob`, `bottom?` and `actions?` as the library takes them, and `note`: what did not
   come with the file, for the name question and for the place to say after it;
   empty for nothing; `whyNameless`:
   for the question about the name alone, never said after it).
@@ -49,8 +50,8 @@ with it. Both places therefore refuse the same files with the same words.
   unread. A file of one row keeps its bytes (but for a lower row in a chunk).
   The halves of a tall one are written anew, which changes no pixel that a
   canvas wrote before (`character-rows.ts.md`).
-- A tall picture is decoded once; up to three buffers of 16 MB (bitmap, canvas,
-  pixels) are held for that moment. Its halves are views on the same
+- A tall picture is decoded once; up to three buffers of 16 MB (24 with all 16
+  drawings; bitmap, canvas, pixels) are held for that moment. Its rows are views on the same
   bytes, and each is drawn on a canvas of its own (8 MB).
 - Every name and word drawn into a card is escaped.
 - An unexpected error (not an `ImportRefusal`) is still refused in words:
@@ -67,6 +68,7 @@ if (accepted)
     frames: accepted.framesBlob,
     image: accepted.imageBlob,
     ...(accepted.bottom && { bottom: accepted.bottom }),
+    ...(accepted.actions && { actions: accepted.actions }),
   });
 ```
 
@@ -82,7 +84,8 @@ if (accepted)
   a second file cancels the open
   question.
 - The reader on real PNG pixels (`test-support/pixel-canvas.ts`): eight figures
-  in the picture and back in their cells, a drawing left out, the lower row in a
+  in the picture and back in their cells, all 16 there and back, without a lower
+  row and without the record, a drawing left out, the lower row in a
   chunk, one row byte for byte, a tall picture without its record, a fault in
   either half, a file that is cut off or does not decode. Else it is covered through the maker's browser tests and the
   exchange checks in `character-exchange.test.ts`.

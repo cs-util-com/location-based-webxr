@@ -32,6 +32,7 @@ import {
   itemScale,
   onItsGround,
   resizedInGround,
+  seenOverGround,
 } from "../placement/item-ground.js";
 import { posedEntryOf } from "../placement/placeables.js";
 import {
@@ -283,7 +284,8 @@ function storyTextWrite(
 /** The view of the free block `id`. A picture or a video switched to a
  *  view seen from a viewpoint gets its first one, standing in front of it,
  *  so the view shows at once. An item in the ground switched to a view that
- *  lies on it comes out onto it (`onItsGround`). */
+ *  lies on it comes out onto it (`onItsGround`), and switched to a lower one
+ *  as far as it takes to be seen (`seenOverGround`). */
 export function blockViewWrite(
   state: TourDocumentState | null,
   id: string,
@@ -301,16 +303,15 @@ export function blockViewWrite(
     before.viewpoint === undefined
       ? { viewpoint: mintViewpoint(stationPoseOf(manifestToWrite(state), id)) }
       : {};
+  const row = blockPlacement(before.kind, view);
+  const scale = itemScale(manifestToWrite(state)?.stations ?? [], before);
   return {
     kind: "item",
     before,
     after: {
-      ...(blockPlacement(before.kind, view)?.onGround === true
-        ? onItsGround(
-            before,
-            itemScale(manifestToWrite(state)?.stations ?? [], before),
-          )
-        : before),
+      ...(row?.onGround === true
+        ? onItsGround(before, scale)
+        : seenOverGround(before, row?.leastTopM ?? Infinity, scale)),
       ...{ view, ...minted },
     } as typeof before,
     what: `the view of ${objectName(before)}`,
