@@ -41,10 +41,10 @@ vi.mock("./invented-roofs.js", async (importOriginal) => {
       if (fail !== undefined) throw fail;
       return actual.inventedRoofMesh(...args);
     },
-    planInventedRoofs: (
-      ...args: Parameters<typeof actual.planInventedRoofs>
-    ) => {
-      const plans = actual.planInventedRoofs(...args);
+    *planInventedRoofsSteps(
+      ...args: Parameters<typeof actual.planInventedRoofsSteps>
+    ): ReturnType<typeof actual.planInventedRoofsSteps> {
+      const plans = yield* actual.planInventedRoofsSteps(...args);
       if (mesh.planDefect !== undefined) {
         args[1]?.onDefect?.(mesh.planDefect, "way/1");
       }

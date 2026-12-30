@@ -56,6 +56,7 @@ import type { BuildingHeights } from "./building-heights.js";
 import { extrudeBuilding, mergeMeshes } from "./extrude.js";
 import type { ExtrudedBuilding, VertexRange } from "./extrude.js";
 import { wallArea } from "./sloped-walls.js";
+import { runSteps, type Steps } from "./steps.js";
 import type { RoofMethod } from "./roof.js";
 import type { MeshData } from "./mesh-data.js";
 import {
@@ -70,6 +71,7 @@ import {
   inventedRoofMesh,
   inventedTotalM,
   planInventedRoofs,
+  planInventedRoofsSteps,
 } from "./invented-roofs.js";
 import type { InventedFootprint, InventedPlan } from "./invented-roofs.js";
 import { openRoofHeights, roofPosts } from "./open-roofs.js";
@@ -195,18 +197,18 @@ export interface BuildBuildingsOptions {
  * The volume of every outline that is drawn: its library volume, or with
  * `inventedRoofs` its invented roof or lid where it has a plan.
  */
-function outlineVolumes(
+function* outlineVolumes(
   outlines: readonly Footprint[],
   parts: readonly Footprint[],
   claimed: ReadonlySet<OsmFeatureKey>,
   partsByOutline: ReadonlyMap<OsmFeatureKey, readonly Footprint[]>,
   options: BuildBuildingsOptions,
-): BuildingVolume[] {
+): Steps<BuildingVolume[]> {
   const volumes: BuildingVolume[] = [];
   const report = reportOncePerKey(options.onFallback);
   const invented =
     options.inventedRoofs === true
-      ? planInventedRoofs(
+      ? yield* planInventedRoofsSteps(
           inventedFootprints(outlines, parts, partsByOutline, claimed),
           {
             frame: options.frame,
@@ -240,6 +242,7 @@ function outlineVolumes(
     // That is the 90 % rule measured honestly, not the rule above: an outline
     // with no parts anywhere is never hidden.
     if (claimed.has(key)) continue;
+    yield;
     const ground = groundUnder(
       [outline, ...(partsByOutline.get(key) ?? [])],
       options,
@@ -364,6 +367,14 @@ export function buildBuildings(
   features: Iterable<OsmFeature>,
   options: BuildBuildingsOptions,
 ): BuildingVolume[] {
+  return runSteps(buildBuildingsSteps(features, options));
+}
+
+/** The same in steps: between the stages, and one per building. */
+export function* buildBuildingsSteps(
+  features: Iterable<OsmFeature>,
+  options: BuildBuildingsOptions,
+): Steps<BuildingVolume[]> {
   // Read twice below, and an iterator gives its features only once.
   const all = [...features];
   const {
@@ -375,6 +386,7 @@ export function buildBuildings(
     standingParts,
     standingByOutline,
   } = drawnFootprints(all, options.frame, options.partCoverageToHideOutline);
+  yield;
   const tall = tallStructures(
     all,
     standingParts,
@@ -384,6 +396,7 @@ export function buildBuildings(
         : toEnuPolygons(feature, options.frame),
     options.partCoverageToHideOutline,
   );
+  yield;
   const bases = loweredBases(
     {
       outlines,
@@ -401,7 +414,7 @@ export function buildBuildings(
     ),
   );
 
-  const volumes = outlineVolumes(
+  const volumes = yield* outlineVolumes(
     outlines,
     parts,
     claimed,
@@ -422,6 +435,7 @@ export function buildBuildings(
   const isDrawnOutline = ({ feature }: Footprint) =>
     !claimed.has(featureKey(feature));
   for (const [outlineKey, list] of partsByOutline) {
+    yield;
     // ONE GROUND FOR THE WHOLE BUILDING, sampled over the outline AND every
     // part, and handed to each of them unchanged.
     //

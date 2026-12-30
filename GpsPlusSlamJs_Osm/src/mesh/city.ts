@@ -27,7 +27,7 @@ import {
   seededBuildingColours,
   type BuildingColours,
 } from "./building-palette.js";
-import { buildBuildings, type BuildingVolume } from "./buildings.js";
+import { buildBuildingsSteps, type BuildingVolume } from "./buildings.js";
 import {
   DEFAULT_CITY_COLOUR_SCHEME,
   MAX_CITY_LOOKS,
@@ -99,6 +99,7 @@ import {
   type FurnitureKind,
   type FurniturePlacement,
 } from "./street-furniture.js";
+import { runSteps, type Steps } from "./steps.js";
 import { buildTrees, type TreePlacement } from "./trees.js";
 import type { WaterPillar } from "./water-wakes.js";
 
@@ -354,6 +355,19 @@ export function buildCity(
   plainGround: CityGround,
   options: CityOptions,
 ): City {
+  return runSteps(buildCitySteps(features, plainGround, options));
+}
+
+/**
+ * The same city in steps, for a caller that has something else to answer while
+ * it is built (`steps.ts`). The features and the ground must stay as they are
+ * until the last one.
+ */
+export function* buildCitySteps(
+  features: Iterable<OsmFeature>,
+  plainGround: CityGround,
+  options: CityOptions,
+): Steps<City> {
   const { withinM } = options;
   const looks = cityLooks(options);
   const colours = cityColours(options, looks);
@@ -364,13 +378,14 @@ export function buildCity(
   const skipped = options.skip ?? ((): boolean => false);
   const all = [...features];
   const ground = withBridgeDecks(plainGround, all);
+  yield;
   let fallbackBuildings = 0;
   // ASKED ONLY BY A SCHEME with roof tones for a flat town.
   let flatTown = false;
   const asksTownRoofs = [colours, ...(looks ?? [])].some(
     (scheme) => scheme.flatTownRoofs.length > 0,
   );
-  const built = buildBuildings(all, {
+  const built = yield* buildBuildingsSteps(all, {
     ...ground,
     inventedRoofs: options.inventedRoofs !== false,
     ...(asksTownRoofs
@@ -382,10 +397,12 @@ export function buildCity(
   });
   const knownVolumes = withinWindow(built, inside);
   const volumes = withoutSkipped(knownVolumes, options.skip);
+  yield;
   const knownBarriers = buildBarriers(all, ground).filter((b) =>
     inside(meshCentroidEnu(b.mesh)),
   );
   const barriers = withoutSkipped(knownBarriers, options.skip);
+  yield;
   const treeLooks = treeLookOptions(looks);
   const trees = buildTrees(all, {
     ...ground,
@@ -407,6 +424,7 @@ export function buildCity(
   // The tower rule reads the height of the same building, its tallest volume,
   // so a podium and its tower stay one colour too, also when another build
   // draws the tower.
+  yield;
   const tallestByKey = tallestVolumeByKey(knownVolumes);
   // The building's colour for its pieces that have none, for a scheme that
   // reads the mapped colours as house colours.
@@ -483,6 +501,7 @@ export function buildCity(
       };
     }),
   ];
+  yield;
   // A FACE TWO OF THEM SHARE IS DRAWN ONCE, or it flickers in both colours.
   // Only among what this build draws: a neighbour another build draws may
   // stand differently there, and a gap in a wall is worse.
@@ -491,6 +510,7 @@ export function buildCity(
     roof: number | undefined,
     vertexRanges: (typeof drawn)[number]["roofVertexRanges"],
   ) => (roof === undefined ? undefined : { colour: roof, vertexRanges });
+  yield;
   // Linear light, as three.js shades. The whole chunk is converted, roof
   // vertices included, so a tagged roof colour is in the same colour space as
   // its walls.
@@ -512,11 +532,12 @@ export function buildCity(
         : (item) => buildingLooks(item, roofPaint),
     ),
   );
+  yield;
   const roadOptions = roadBuildOptions(options.roads, ground);
   const cityRoadParts =
     roadOptions === undefined
       ? NO_ROADS
-      : cityRoads(all, roadOptions, {
+      : yield* cityRoads(all, roadOptions, {
           inside,
           skipped,
           tagsByKey,
@@ -530,6 +551,7 @@ export function buildCity(
           pavements: pavementsOn(options.roads),
           streets: options.streets ?? [],
         });
+  yield;
   const furniture = cityFurniture(all, ground, options, inside).filter(
     (f) => !skipped(f.key),
   );
@@ -874,7 +896,7 @@ const NO_ROADS: CityRoads = {
  * `markings`), and with `tracks` the railway tracks, in the same chunks: one
  * draw.
  */
-function cityRoads(
+function* cityRoads(
   all: readonly OsmFeature[],
   ground: BuildRoadsOptions & CityGround,
   context: {
@@ -890,7 +912,7 @@ function cityRoads(
     readonly pavements: boolean;
     readonly streets: readonly OsmFeature[];
   },
-): CityRoads {
+): Steps<CityRoads> {
   const { inside, skipped, tagsByKey, colours, looks } = context;
   const kept = <
     T extends { readonly feature: OsmFeatureKey; readonly mesh: MeshData },
@@ -903,6 +925,7 @@ function cityRoads(
   // Skipped roads included: what lies on a road takes its height from it,
   // whoever draws the road.
   const allRibbons = buildRoads(all, ground);
+  yield;
   const bridges = new Set(
     all
       .filter(
@@ -918,6 +941,7 @@ function cityRoads(
   const ribbons = kept(allRibbons);
   const rankStepM = ground.rankStepM ?? ROAD_RANK_STEP_M;
   const onRoads = roadsGround(allRibbons, ground, bridges, context);
+  yield;
   const areas = context.markings
     ? kept(
         buildPedestrianAreas(all, {
@@ -938,7 +962,9 @@ function cityRoads(
           ...(roads && { roadHeightsAt: roads }),
         })
       : [];
+  yield;
   const allTracks = tracksOf(all, onRoads?.heightsAt);
+  yield;
   const beyond = context.streets.filter(
     (f) =>
       ground.heightFor?.(f) === undefined || ground.wallsFor?.(f) !== undefined,
@@ -951,6 +977,7 @@ function cityRoads(
     bridges,
     ground.heightFor !== undefined,
   );
+  yield;
   const surfaces =
     onRoads === undefined
       ? []
@@ -972,16 +999,19 @@ function cityRoads(
             isLanding,
           ),
         );
+  yield;
   const pillars = kept(buildBridgePillars(all, ground, context.streets));
   const walls = [...kept(buildRampWalls(all, ground)), ...pillars].map(
     ({ mesh }) => mesh,
   );
+  yield;
   const mouths = kept(
     buildTunnelMouths(all, ground, context.streets).map((one) => ({
       ...one,
       mesh: one.dark,
     })),
   );
+  yield;
   const zebras = context.markings
     ? kept(
         buildRoadMarkings(all, {
@@ -992,6 +1022,7 @@ function cityRoads(
       )
     : [];
   const tracks = kept(allTracks);
+  yield;
   const pavements = context.pavements
     ? kept(
         buildPavements(all, {
@@ -1002,6 +1033,7 @@ function cityRoads(
         }),
       )
     : [];
+  yield;
   // One colour per item and look; look 0 is `colours`.
   const painted = [
     ...[...ribbons, ...areas].map((item) => {
