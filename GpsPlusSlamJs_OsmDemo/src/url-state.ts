@@ -43,7 +43,7 @@
  * colours (`tagSofteningAtBoot`), `ring=off` without the neighbour ring
  * (`ringAtBoot`). `hazerim=<metres>` keeps the haze over the ground's end
  * at that distance (see {@link hazeRimAtBoot}). `weather=live`
- * puts the hour's weather from Open-Meteo on the city's sky
+ * puts the hour's weather on the city's sky
  * ({@link liveWeatherAtBoot}). `ao=off` boots with the ambient
  * occlusion off (read in `main.ts`; the light dialog's box changes it,
  * never the link). `woodsauto=off` keeps

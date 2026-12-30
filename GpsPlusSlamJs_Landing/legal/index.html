@@ -192,9 +192,9 @@
           images and map data of the area you are in, the anchor starter writes
           a placed marker's position into its link, the map demo, only when its
           link turns the live weather on, sends the scene's position, rounded to
-          about 11 km, to a weather service, and the Recorder, only when its
-          link turns survey points on, asks a state's land register for the
-          points in a box of about 300 m around you. What does leave your
+          about 11 km, to one or two weather services, and the Recorder, only
+          when its link turns survey points on, asks a state's land register for
+          the points in a box of about 300 m around you. What does leave your
           device: ordinary web requests, to this website and to the services
           named below, and, in the Recorder, the Tour Viewer and the map demo,
           error reports.
@@ -505,13 +505,25 @@
             not asked.
           </li>
           <li>
-            Only with <code>weather=live</code> in the demo's address, it asks
-            the Open-Meteo weather forecast (api.open-meteo.com) for the scene's
-            position, for a fixed window from two days back to the end of
-            tomorrow; the scene's time is not sent. Open-Meteo receives your IP
-            address and the position rounded to 0.1 degree (about 11 km), once
-            per rounded position while the page is open. Without
-            <code>weather=live</code> it is not asked.
+            Only with <code>weather=live</code> in the demo's address, it asks a
+            weather service for the weather at the scene's position: MET Norway
+            (api.met.no, the Norwegian Meteorological Institute) or, in part of
+            Europe, also Bright Sky (api.brightsky.dev, which passes on data of
+            the German weather service). Where both are possible, chance decides
+            once, on your device, which one is asked first; the other is asked
+            when the first gives no usable answer or does not have the scene's
+            time. Each service asked receives your IP address, the address of
+            this website and the position rounded to 0.1 degree (about 11 km).
+            Bright Sky is asked for a fixed window from two days back to six
+            days ahead, MET Norway for its whole forecast; the scene's time is
+            not sent. Once a service has answered, it is not asked for the same
+            rounded position again for at least 3 hours, unless your browser
+            does not keep the answer; when none answers, the open page tries
+            again after 10 minutes at the earliest. The demo keeps the weather
+            of the last 50 rounded positions and the order of the services in
+            your browser, so that the weather is there without a network and is
+            not asked for more often than needed. Without
+            <code>weather=live</code> no weather service is asked.
           </li>
           <li>
             It asks for map data from osm-tiles.csutil.workers.dev first, a file

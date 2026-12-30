@@ -349,8 +349,8 @@ export class MapView {
 
   /**
    * Adds or removes the live weather's credit (`live-weather.ts`), in the
-   * Credits view like the elevation credits. Owed only while the weather is
-   * on, so an empty list removes it; the elevation credits stay as they are.
+   * Credits view like the elevation credits. Owed only while a service's
+   * answer is in use, so an empty list removes it; the elevation credits stay as they are.
    */
   setWeatherAttribution(entries: readonly AttributionEntry[]): void {
     this.weatherCredits = entries;

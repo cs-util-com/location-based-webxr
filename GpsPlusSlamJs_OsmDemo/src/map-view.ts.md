@@ -101,8 +101,8 @@ raster basemap.
     `disableScrollPropagation`. `map-view.test.ts` pins both guards.
   - **`options.credits` are owed for the page's whole life** (the city list's)
     and stay whatever the other lists do.
-  - **`setWeatherAttribution` adds the live weather's credit** (only while
-    `weather=live` is on) the same way; the two lists are kept apart, so the
+  - **`setWeatherAttribution` adds the live weather's credit** (while
+    `weather=live` is on and a service has answered) the same way; the two lists are kept apart, so the
     elevation credits coming and going never drop the weather's, or the
     reverse. `map-view.test.ts` pins that.
   - **`setTerrainAttribution` takes entries, not a string**, and an empty list

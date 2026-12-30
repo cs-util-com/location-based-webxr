@@ -424,7 +424,7 @@ export const WEATHER_SKY_LIGHT_NAME = "weather-sky-light";
 /** `setWeather`'s validation: the look unchanged, or a RangeError. */
 function assertWeather(look: WeatherLook | null): WeatherLook | null {
   if (look === null) return null;
-  const { cloudCover, visibilityKm, wind, diffuseShare } = look;
+  const { cloudCover, visibilityKm, wind } = look;
   if (cloudCover !== undefined && !(cloudCover >= 0 && cloudCover <= 1)) {
     throw new RangeError(`cloud cover must be in [0, 1], got ${cloudCover}`);
   }
@@ -444,10 +444,11 @@ function assertWeather(look: WeatherLook | null): WeatherLook | null {
       `the wind must be finite, got ${wind.kmPerS} along ${wind.along.join(", ")}`,
     );
   }
-  if (diffuseShare !== undefined && !(diffuseShare >= 0 && diffuseShare <= 1)) {
-    throw new RangeError(
-      `the diffuse share must be in [0, 1], got ${diffuseShare}`,
-    );
+  for (const name of ["diffuseShare", "sunshineShare"] as const) {
+    const share = look[name];
+    if (share !== undefined && !(share >= 0 && share <= 1)) {
+      throw new RangeError(`${name} must be in [0, 1], got ${share}`);
+    }
   }
   return look;
 }
@@ -893,8 +894,8 @@ export class AtmosphereRig {
    * shadows fade, by `directSunShare` while the sun is up. Every field the
    * look leaves out keeps today's value. Validated before any change.
    *
-   * @throws RangeError for a cover or diffuse share outside [0, 1], a
-   *   visibility that is not positive and finite, or a wind that is not
+   * @throws RangeError for a cover, diffuse or sunshine share outside
+   *   [0, 1], a visibility that is not positive and finite, or a wind that is not
    *   finite.
    */
   setWeather(look: WeatherLook | null): void {
@@ -1031,7 +1032,7 @@ export class AtmosphereRig {
    */
   private applyWeatherLight(): void {
     const elevation = this.sunElevationRad ?? 0;
-    this.sunShare = directSunShare(this.weather?.diffuseShare, elevation);
+    this.sunShare = directSunShare(this.weather, elevation);
     this.applyCloudShadowStrength();
     const { sunFloor, skyShare } = WEATHER_LIGHT;
     const lost = this.sun.intensity * (1 - sunFloor) * (1 - this.sunShare);

@@ -27,7 +27,7 @@ landing page.
   below it: it says the camera image and sensor readings are not sent, and
   names the four ways location does leave the device (map requests for the
   area you are in, the anchor starter's link, the map demo's weather
-  request with `weather=live`, the position rounded to 0.1 degree, about
+  requests with `weather=live`, the position rounded to 0.1 degree, about
   11 km, and the Recorder's survey points with `surveyPoints=1`, a box of
   300 m).
 
@@ -188,10 +188,14 @@ reads device storage or follows visitors across sites needs consent first.
   - the map demo's hosts: the OSM package's `source/overpass-source.ts`
     and `elevation/terrarium.ts`, the demo's `dem-provider.ts` and the
     Leaflet stylesheet in its `index.html`;
-  - the weather host `api.open-meteo.com` (map demo, only with
-    `weather=live`): the demo's `open-meteo.ts` (the request and the
-    rounding to 0.1 degree) and `live-weather.ts` (one request per rounded
-    position, never without the switch);
+  - the weather hosts `api.met.no` and `api.brightsky.dev` (map demo, only
+    with `weather=live`): the framework's `weather/met-norway.ts` and
+    `weather/bright-sky.ts` (the requests, the part of Europe, the window),
+    `weather/weather-source.ts` (the rounding to 0.1 degree, the order, the 3
+    hours and the 10 minutes) and `weather/weather-memory.ts` (the 50 places
+    and the order kept in the browser); the demo's `live-weather.ts` and
+    `main.ts` create nothing of it without the switch. The browser itself
+    adds this website's address to the request (`Origin`);
   - the globe's live clouds (map demo, only with `clouds=live`):
     nowCOAST (`nowcoast.noaa.gov`, behind Amazon CloudFront), the Globe
     package's `globe-live-clouds.ts` (`liveCloudsUrl`: one picture of the

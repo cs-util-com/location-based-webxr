@@ -59,7 +59,7 @@ function visibleText(html) {
  * The pinned hash of the visible text. When the text changes, check that it
  * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED_SHA256 = '910bf9ca267052f104f44cad0352986b0dc3242c207db617563935baf090c30c';
+const PINNED_SHA256 = '4dc1bd537caef3bdc57f676cef57ffd374dc680f5b1f1820795f553ba04c26db';
 
 describe('the legal page text', () => {
   it('has the pinned visible text', () => {
@@ -98,6 +98,22 @@ describe('the legal page text', () => {
     const recorder = text.slice(text.indexOf('Recorder (/recorder/)'), text.indexOf('Anchor starter (/starter/)'));
     for (const host of hosts) expect(recorder).toContain(host);
     expect(recorder).toMatch(/your IP address, the address of this website and the box/);
+  });
+
+  it('names every weather service the map demo can ask, and what stays on the device', () => {
+    // Why: with ?weather=live the demo tells a weather service roughly where
+    // the scene is. The hosts are read from the framework's services, so a
+    // further one fails here until the page has it.
+    const dir = 'GpsPlusSlamJs_AppFramework/src/weather';
+    const hosts = readdirSync(join(repoRoot, dir))
+      .filter((name) => name.endsWith('.ts') && !name.includes('test'))
+      .flatMap((name) => [...read(`${dir}/${name}`).matchAll(/'https:\/\/(api\.[\w.-]+)\/\w/g)].map((m) => m[1]));
+    expect(hosts.sort()).toEqual(['api.brightsky.dev', 'api.met.no']);
+    const text = visibleText(PAGE);
+    const map = text.slice(text.indexOf('Map demo (/osm/)'), text.indexOf('Developer test pages'));
+    for (const host of hosts) expect(map).toContain(host);
+    expect(map).toMatch(/keeps the weather of the last 50 rounded positions/);
+    expect(read(`${dir}/weather-memory.ts`)).toContain('MAX_PLACES = 50;');
   });
 
   it('keeps a ready usage-statistics paragraph in a comment, marked not in effect, and out of the visible text', () => {

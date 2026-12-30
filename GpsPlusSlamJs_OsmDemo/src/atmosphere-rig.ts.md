@@ -252,7 +252,7 @@ value, so the switch moves nothing until an hour arrives.
   back with null. `hazeVisibilityKm` is the air's (the weather's or the
   dialog's).
 - **The light.** After the sky (or the fallback) sets the sun light,
-  `directSunShare(diffuseShare, elevation)` gives d, the share of the
+  `directSunShare(look, elevation)` gives d, the share of the
   direct sun the weather leaves. The sun keeps `sunFloor + (1 - sunFloor) d`
   of its intensity; `skyShare` of what it lost returns as an even ambient
   light (`weather-sky-light`, added the first time it is needed, so the
@@ -264,8 +264,8 @@ value, so the switch moves nothing until an hour arrives.
   and direction) and is today's without one. Only while the clouds cast
   shadows: without `cloudshadow` the sky stands still, so the wind is not
   visible then.
-- Validated before any change (`RangeError`): a cover or diffuse share
-  outside [0, 1], a visibility that is not positive and finite, a wind that
+- Validated before any change (`RangeError`): a cover, diffuse or
+  sunshine share outside [0, 1], a visibility that is not positive and finite, a wind that
   is not finite.
 - Desktop only: in AR the view is suspended and the AR scene has its own
   lights.
