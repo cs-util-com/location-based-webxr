@@ -21,7 +21,7 @@ look through `selectWeatherLook`; `main.ts` wires it only for `weather=live`.
   so a subscriber can compare by reference.
 - `weatherCreditEntries(credit)` - the rows for the map's Credits view: the
   service's credit and the licence, each with its link; none without one.
-- `followLiveWeather(store, {enabled, source, showCredit})` - returns an
+- `followLiveWeather(store, {enabled, source, showCredit, now?})` - returns an
   unsubscribe. No error modes: the source never throws.
 
 ## Invariants & assumptions
@@ -40,6 +40,11 @@ look through `selectWeatherLook`; `main.ts` wires it only for `weather=live`.
   the sun every frame dispatches only when the picked hour changes.
 - **An answer for a place the scene has left** stays with the source and
   does not reach the store.
+- **An hour of the last 12 hours that is not known shows the weather of
+  now.** The page opens in the afternoon's sun; in the evening that hour is
+  past, and outside part of Europe no service has past hours, so the plain
+  link would show no weather. It is real weather of that place, of a later
+  hour.
 - **No hour known** (a scene weeks away, or yesterday where only the service
   without past hours reaches): `ready` with `hour` null, today's fixed sky,
   since a borrowed hour would be a made-up sky.
@@ -62,6 +67,6 @@ followLiveWeather(store, {
 `live-weather.test.ts`, on the real store and the real source with only the
 network replaced: the reducer's states and its refusal of a bad payload, the
 selector, no request without the switch, the hour pick, no dispatch for sun
-steps inside one hour, a scene outside the window, the failure and the
+steps inside one hour, the weather of now for an unknown hour of today, a scene outside the window, the failure and the
 10-minute wait, an answer for a place left behind, the credit, the
 unsubscribe.

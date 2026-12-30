@@ -84,6 +84,7 @@ function follow(
     enabled,
     source,
     showCredit: (credit) => credits.push(credit),
+    now: () => nowMs,
   });
   return {
     urls,
@@ -210,7 +211,41 @@ describe("followLiveWeather", () => {
     expect(urls.length).toBeGreaterThan(0);
   });
 
-  // Why this test matters: when no service answers, the scene keeps
+  // Why this test matters: the page opens in the afternoon's sun. In the
+  // evening that hour is past, and outside part of Europe no service knows
+  // past hours, so without this the plain link would show no weather at all.
+  it("shows the weather of now for an hour of today no service knows", async () => {
+    const store = demoStore();
+    const far = { lat: 40.71, lng: -74.01 };
+    const now = NOON + 5 * HOUR;
+    const met = {
+      properties: {
+        timeseries: [
+          {
+            time: new Date(now).toISOString().replace(".000", ""),
+            data: {
+              instant: { details: { cloud_area_fraction: 90 } },
+              next_1_hours: { details: { precipitation_amount: 0 } },
+            },
+          },
+        ],
+      },
+    };
+    store.dispatch(sunPlaceMoved(far, NOON));
+    const { urls } = follow(store, () => met, { now });
+    await settle();
+    await settle();
+    expect(urls).toHaveLength(1);
+    const { status, hour } = selectLiveWeather(store.getState());
+    expect(status).toBe("ready");
+    expect(hour?.cloudCover).toBe(0.9);
+    // Yesterday, the weather of now would be a made-up sky.
+    store.dispatch(sunMoved(NOON - 12 * HOUR));
+    await settle();
+    expect(selectLiveWeather(store.getState()).hour).toBeNull();
+    expect(urls).toHaveLength(1);
+  });
+
   // today's values with one warning, and the place is asked again after
   // 10 minutes, not on every store change.
   it("falls back to today's sky and asks again after 10 minutes", async () => {

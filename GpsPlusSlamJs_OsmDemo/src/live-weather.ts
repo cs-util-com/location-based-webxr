@@ -147,6 +147,8 @@ export interface LiveWeatherOptions {
   readonly source: WeatherSource;
   /** Told each time another service's answer (or none) is in use. */
   readonly showCredit: (credit: WeatherCredit | undefined) => void;
+  /** `Date.now` by default. */
+  readonly now?: () => number;
 }
 
 /** The store this follows. */
@@ -159,8 +161,37 @@ interface WeatherStore {
   subscribe(listener: () => void): () => void;
 }
 
-/** Puts what the source knows of the scene's hour in the store. */
-function show(store: WeatherStore, source: WeatherSource): void {
+/**
+ * How long ago an hour may be to show the weather of now when its own is not
+ * known, ms: from the afternoon sun the page opens in to midnight.
+ */
+const NOW_COUNTS_MS = 12 * 3_600_000;
+
+/**
+ * The instant whose weather the scene shows: its own, or now for an hour of
+ * the last {@link NOW_COUNTS_MS} that is not known. Sees to it that the
+ * source looks after it.
+ */
+function lookAfter(
+  source: WeatherSource,
+  { place, instantMs }: { place: WeatherPlace; instantMs: number },
+  nowMs: number,
+): number {
+  source.load(place, instantMs);
+  const isPast = instantMs < nowMs && nowMs - instantMs <= NOW_COUNTS_MS;
+  if (
+    !isPast ||
+    source.status(place) === "loading" ||
+    source.at(place, instantMs) !== undefined
+  ) {
+    return instantMs;
+  }
+  source.load(place, nowMs);
+  return nowMs;
+}
+
+/** Puts what the source knows of an instant at the scene in the store. */
+function show(store: WeatherStore, source: WeatherSource, atMs: number): void {
   const { sun, weather } = store.getState();
   const status = source.status(sun.place);
   if (status === "loading" || status === "failed") {
@@ -170,7 +201,7 @@ function show(store: WeatherStore, source: WeatherSource): void {
   }
   // The source gives the same object for the same hour, so a sun step
   // inside it dispatches nothing.
-  const hour = source.at(sun.place, sun.instantMs) ?? null;
+  const hour = source.at(sun.place, atMs) ?? null;
   if (weather.status !== "ready" || weather.hour !== hour) {
     store.dispatch(weatherReady(hour));
   }
@@ -182,7 +213,7 @@ function show(store: WeatherStore, source: WeatherSource): void {
  */
 export function followLiveWeather(
   store: WeatherStore,
-  { enabled, source, showCredit }: LiveWeatherOptions,
+  { enabled, source, showCredit, now = Date.now }: LiveWeatherOptions,
 ): () => void {
   if (!enabled) return () => {};
   let credited: WeatherCredit | undefined;
@@ -191,13 +222,13 @@ export function followLiveWeather(
     const { sun } = store.getState();
     // On every change, not only the sun's: it costs nothing while the
     // weather is known, and is what refreshes it after hours.
-    source.load(sun.place, sun.instantMs);
+    const atMs = lookAfter(source, sun, now());
     const credit = source.credit(sun.place);
     if (credit !== credited) {
       credited = credit;
       showCredit(credit);
     }
-    show(store, source);
+    show(store, source, atMs);
   };
 
   const stopSource = source.subscribe(update);

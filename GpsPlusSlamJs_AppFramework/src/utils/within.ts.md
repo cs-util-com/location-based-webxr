@@ -21,4 +21,4 @@ await within(store.get('key'), 2000, () => undefined);
 
 ## Tests
 
-`within.test.ts` (a blocked thread, work that never settles), `weather-source.test.ts` (both limits through the source).
+`within.test.ts` (a blocked thread, work that never settles), `weather-source.test.ts` (both limits through the source), the map demo's `arrives-within.test.ts`.

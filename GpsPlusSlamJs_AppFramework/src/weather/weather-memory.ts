@@ -11,7 +11,7 @@ import type { KeyValueStore } from '../storage/key-value-db.js';
 import { isJsonObject } from '../utils/json-guards.js';
 import { checkedAnswer } from './weather-answer.js';
 import type { WeatherAnswer, WeatherServiceId } from './weather-types.js';
-import { within } from './within.js';
+import { within } from '../utils/within.js';
 
 /** The most places kept; the longest unused goes first. */
 export const MAX_PLACES = 50;

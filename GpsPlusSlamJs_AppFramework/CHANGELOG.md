@@ -29,6 +29,8 @@
   pond.
 - **`visualization/fountain-spray`** (deep import): the jets of all fountains in
   one draw.
+- **`utils/within`** (deep import): a time limit for a promise that may never
+  settle, which a blocked thread does not use up.
 - **`weather`** (new entry `gps-plus-slam-app-framework/weather`):
   `createWeatherSource` gives the weather of a place and an hour as plain numbers
   from MET Norway or Bright Sky and keeps it on the device for use without a

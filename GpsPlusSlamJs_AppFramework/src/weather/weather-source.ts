@@ -34,7 +34,7 @@ import {
   type WeatherServiceId,
   type WeatherWindow,
 } from './weather-types.js';
-import { within } from './within.js';
+import { within } from '../utils/within.js';
 
 /** How long one service may take, its body included, ms. */
 export const SERVICE_TIMEOUT_MS = 5000;

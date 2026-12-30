@@ -600,6 +600,8 @@ const entryFiles = [
   // The JSON type guards those parsers share (one copy per
   // package) - under the `./utils/*` wildcard, so per-file.
   'src/utils/json-guards.ts',
+  // A time limit a blocked thread does not use up.
+  'src/utils/within.ts',
   // Hex/SHA-256, base58btc and did:key for archive integrity and signing.
   'src/utils/sha256-hex.ts',
   // Tasks in order per key (moved from the Tour Viewer with the save group).

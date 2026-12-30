@@ -263,7 +263,8 @@ Read-only link keys, read once at boot and never written back:
   weather service's data (part of Europe, from two days back), up to six days
   ahead; for any other time the sky is today's fixed one. Past hours exist only
   where the weather stations reported them: an hour without a cover takes the
-  nearest one within 3 hours, and where there is none the sky is the fixed one. Each device draws
+  nearest one within 3 hours, and where there is none the sky is the fixed one.
+  An hour of the last 12 hours that no service knows shows the weather of now. Each device draws
   once which of the two it asks first; the other is asked when the first fails,
   takes longer than 5 s or cannot cover the time. The place goes out rounded to
   0.1 degree, no service is asked for it again before 3 hours have passed, and
