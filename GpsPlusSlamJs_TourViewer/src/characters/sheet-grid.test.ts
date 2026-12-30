@@ -168,22 +168,23 @@ describe("a picture of four or eight drawings", () => {
 
   // Why this test matters: figures that lost their belts are two pieces each,
   // and eight of them lie in all 16 cells.
-  it("is none of 16, with and without belts", () => {
-    for (const build of BUILDS) {
-      for (const [rows, height] of [
-        [1, 384],
-        [2, 384],
-        [2, 256],
+  it.each(BUILDS)("is none of 16, with and without belts: %j", (build) => {
+    for (const [rows, height, rowGap] of [
+      [1, 384, 0.2],
+      ...[384, 256].flatMap((high) =>
+        [0.05, 0.2, 0.35].map((gap) => [2, high, gap] as const),
+      ),
+    ] as const) {
+      const shape = { width: 384, height, raisedBy: 0.03, rows, rowGap };
+      for (const [belt, beltAt] of [
+        [0, 0.4],
+        [0.02, 0.4],
+        [0.02, 0.65],
+        [0.08, 0.4],
+        [0.08, 0.65],
       ] as const) {
-        const shape = { width: 384, height, raisedBy: 0.03 };
-        for (const rowGap of [0.05, 0.2, 0.35]) {
-          for (const belt of [0, 0.02, 0.08]) {
-            for (const beltAt of [0.4, 0.65]) {
-              const spec = { ...build, ...shape, rows, rowGap, belt, beltAt };
-              expect(gridIn(rowSheet(spec).image)).toBeNull();
-            }
-          }
-        }
+        const spec = { ...build, ...shape, belt, beltAt };
+        expect(gridIn(rowSheet(spec).image)).toBeNull();
       }
     }
   });
