@@ -297,7 +297,11 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     els.private.hidden = !asks;
     // Whoever can scan has no file yet, as a rule.
     els.about.hidden = els.long.hidden = !asks || s.scans !== "elsewhere";
-    els.scan.hidden = !asks || s.scans !== "here" || s.earlier === "opening";
+    els.scan.hidden =
+      !asks ||
+      s.scans !== "here" ||
+      s.earlier === "looking" ||
+      s.earlier === "opening";
     // The one main way, unless the scan is it, or may still turn out to be.
     const opensFiles = s.refusal !== null || s.scans === "elsewhere";
     els.choose.className = opensFiles ? "main" : "way";

@@ -147,7 +147,7 @@ describe("the start page", () => {
   it("opens a file where nothing can be scanned, and says where one can", () => {
     const p = asked(false);
     expect(said(p)).toBe(
-      "Scan something and get it in 3D / To scan, open gps.csutil.com/splat on an Android phone.",
+      "Scan something and get it in 3D / To scan, open gps.csutil.com/splat in Chrome on an Android phone with AR.",
     );
     expect(p.shows("scan")).toBe(false);
     expect(p.el("choose").textContent).toBe("Open a zip file");
@@ -887,9 +887,13 @@ describe("a run that came back", () => {
     const p = mounted();
     const choose = p.el("choose");
     p.store.dispatch(A.earlierRun("looking"));
+    p.store.dispatch(A.scanAsked(true));
     expect(choose.disabled).toBe(true);
+    // A main button that a found splat takes away again invites a wrong tap.
+    expect(p.shows("scan")).toBe(false);
     p.store.dispatch(A.earlierRun("none"));
     expect(choose.disabled).toBe(false);
+    expect(p.shows("scan")).toBe(true);
     p.store.dispatch(A.earlierRun("opening"));
     expect(p.el("reading").textContent).toMatch(/earlier visit/);
     expect(p.shows("choose")).toBe(false);

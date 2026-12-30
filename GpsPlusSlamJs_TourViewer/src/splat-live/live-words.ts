@@ -117,7 +117,7 @@ const SCAN_ONLY = start(
   "This phone can scan, but not make the splat. Open the recording on a computer.",
 );
 const ELSEWHERE = start(
-  "To scan, open gps.csutil.com/splat on an Android phone.",
+  "To scan, open gps.csutil.com/splat in Chrome on an Android phone with AR.",
 );
 export function startWords(s: Pick<LiveState, "scans" | "gpu">): StartWords {
   if (s.scans === "elsewhere") return ELSEWHERE;

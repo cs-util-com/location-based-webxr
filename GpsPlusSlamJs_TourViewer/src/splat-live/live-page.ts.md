@@ -48,7 +48,7 @@ progress and a card of words above it.
     button for a file is the quiet way, "I have a recording or a splat".
   - it has none: "Open a zip file", with where a scan is possible, what a recording is, and that a
     long walk becomes several splats in one file.
-  - not known yet: only the quiet way, so that no main button changes under the finger.
+  - not known yet, or still looking for a splat of an earlier visit: only the quiet way, so that no main button changes under the finger.
   - after a refusal: "Open a zip file".
 - One button opens a recording and a saved splat.
 - A run of an earlier visit comes first: "Scan something new" is only a quiet link in its card,
