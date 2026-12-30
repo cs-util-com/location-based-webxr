@@ -36,6 +36,7 @@ interface ZipExportResult {
 `listDirectoryFiles(dirHandle): Promise<DirectoryFile[]>`
 
 - Walks `dirHandle` depth first and returns `{ dirHandle, name, relativePath }` for every file using the exact relative-path mapping (`basePath/name`, no leading `/`) that `exportSessionHandleAsZip` and `streamSessionZipToFile` write into a session archive. Exported so callers that compare an OPFS session folder against a zip share one path-mapping implementation.
+- Leaves out names that end in `.crswap`: Chromium lists the file a running `createWritable()` writes into beside the real one and renames it on close. A recording is packed while it writes, so such a name can be gone when it is read, which failed the whole archive with a `NotFoundError`.
 
 ### Stream a session ZIP into a file
 

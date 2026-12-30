@@ -144,12 +144,23 @@ export interface DirectoryFile {
 }
 
 /**
+ * How Chromium ends the name of the file a running `createWritable()` writes
+ * into. It is listed like any other file and gone once the write closes; one
+ * that stays was left by a page that ended while it wrote.
+ */
+const UNFINISHED_WRITE = '.crswap';
+
+/**
  * List every file under a directory, depth first, in the directory's own
  * iteration order (the order the archive used before the list existed).
  *
  * LISTED FIRST, ADDED SECOND so a progress report can carry an exact total
  * without a second walk; holding names and handles costs a few bytes per
  * file, never file contents.
+ *
+ * The browser's own files of unfinished writes are left out: a recording is
+ * packed while it still writes, and reading one that is gone by then would
+ * fail the whole archive.
  */
 export async function listDirectoryFiles(
   dirHandle: FileSystemDirectoryHandle,
@@ -159,6 +170,7 @@ export async function listDirectoryFiles(
   for await (const entry of dirHandle.values()) {
     const relativePath = basePath ? `${basePath}/${entry.name}` : entry.name;
     if (entry.kind === 'file') {
+      if (entry.name.endsWith(UNFINISHED_WRITE)) continue;
       out.push({ dirHandle, name: entry.name, relativePath });
     } else if (entry.kind === 'directory') {
       const subDirHandle = await dirHandle.getDirectoryHandle(entry.name);
