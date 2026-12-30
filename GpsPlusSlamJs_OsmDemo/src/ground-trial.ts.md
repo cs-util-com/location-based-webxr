@@ -17,5 +17,6 @@ nothing of it is built.
 - **Dryness:** the mean red over green of the globe's picture within 6 km, or
   `?dry=0..1`.
 
-**Known gaps:** the noise is anchored at the scene's origin, so the pattern
+**Known gaps:** the dryness is not reliable, since red soil and roofs look dry from
+space; it is therefore capped at about a half. The noise is anchored at the scene's origin, so the pattern
 depends on the link's place; the latitude is read from the link. No tests.

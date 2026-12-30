@@ -137,7 +137,8 @@ export function landUseTint(
       if (tint === asked) return;
       asked = tint;
       drop();
-      current = tint === undefined ? tint : (groundTrial?.recolour(tint) ?? tint);
+      current =
+        tint === undefined ? tint : (groundTrial?.recolour(tint) ?? tint);
       if (current === undefined) return;
       applied = applyGroundTint(material, current, {
         enabled: wantedNow(),

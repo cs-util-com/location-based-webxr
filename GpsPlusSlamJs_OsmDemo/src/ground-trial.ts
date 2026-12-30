@@ -597,7 +597,8 @@ function createGroundTrial(
       }
       if (sum[1] === 0) return;
       const red = sum[0]! / sum[1]!;
-      climate.x = THREE.MathUtils.smoothstep(red, 1.0, 1.55);
+      // Half dry at most: red soil and roofs look the same from space.
+      climate.x = 0.55 * THREE.MathUtils.clamp((red - 0.7) / 0.9, 0, 1);
       console.info(
         `ground trial: red over green ${red.toFixed(3)}, dryness ${climate.x.toFixed(2)}`,
       );

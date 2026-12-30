@@ -100,9 +100,7 @@ export function groundSurfaceRaster(input: GroundSurfaceInput): Uint8Array {
     const isDistrict = cls === "residential" || cls === "farmyard";
     polygons.forEach((polygon, i) => {
       const turn = angleByte(polygon[0] ?? []);
-      const seed = isDistrict
-        ? 0
-        : stableHash(`${key}#${String(i)}`) & 0xff;
+      const seed = isDistrict ? 0 : stableHash(`${key}#${String(i)}`) & 0xff;
       fill(polygon, (from, to) => {
         angle.fill(turn, from, to);
         seeds.fill(seed, from, to);
@@ -119,7 +117,7 @@ export function groundSurfaceRaster(input: GroundSurfaceInput): Uint8Array {
     const side = (a: EnuPoint, b: EnuPoint) => Math.hypot(b.x - a.x, b.y - a.y);
     const areaM2 = side(own[0]!, own[1]!) * side(own[1]!, own[2]!);
     if (areaM2 > YARD_HOUSE_MAX_M2) return [];
-    return [{ ring, seed: (stableHash(featureKey(feature)) & 0xff) || 1 }];
+    return [{ ring, seed: stableHash(featureKey(feature)) & 0xff || 1 }];
   });
   for (const { ring, seed } of houses) {
     const turn = angleByte(ring);
