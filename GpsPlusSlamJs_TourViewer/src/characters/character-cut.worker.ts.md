@@ -11,6 +11,9 @@ None exported. It wires `createCutService` (`cut-service.ts`) to `decodePicture`
 - Requests run one after another: the client sends the next only when the last has answered, so no two cuts hold a picture's memory at once.
 - `self` is cast because the app's TypeScript config has the DOM lib, not the webworker lib.
 
+- **Errors:** what nobody caught here goes to the page with its stack
+  (`forwardWorkerErrors`, the framework's `utils/worker-errors.ts.md`).
+
 ## Tests
 
 Not unit-tested (it needs a real Worker); the service it runs is (`cut-service.test.ts`), and the maker page's browser tests run it for real.

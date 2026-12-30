@@ -3,10 +3,10 @@
 ## Purpose
 
 The error service's Vite plugins (`@sentry/vite-plugin`) for the apps that
-report errors: the Tour Viewer and the map demo import it by relative path
-from their `vite.config.ts`, the Recorder from its `config/vite.config.ts`.
-One copy, so the three builds upload, tag and delete their source maps the
-same way. No build deploys a map: with `SENTRY_AUTH_TOKEN` they are deleted
+report errors: the Tour Viewer, the map demo and the Recorder import it by
+relative path into their Vite configs, the others get it through
+`scripts/error-report-plugins.mjs`. One copy, so all builds upload, tag and
+delete their source maps the same way. No build deploys a map: with `SENTRY_AUTH_TOKEN` they are deleted
 after the upload, without it none is made.
 
 Node-only and build-time, so it lives in `scripts/` and is not published.
@@ -60,8 +60,7 @@ Node-only and build-time, so it lives in `scripts/` and is not published.
   its upload step whatever its outcome), so a build that went on could never
   have readable stacks. The deletion itself can fail too, and the plugin only
   logs that: the site build's `scripts/source-maps-deploy.mjs` check fails a
-  build that left a `.map` under `recorder/`, `tour/` or
-  `osm/`.
+  build that left a `.map` anywhere on the site.
 - An output folder that is the project root, holds it, or is a filesystem
   root deletes nothing (the glob would reach every map below it,
   node_modules included); the site build's check then fails on the maps
@@ -74,10 +73,10 @@ Node-only and build-time, so it lives in `scripts/` and is not published.
   instance's deletion glob follows a resolved `outDir` outside the package
   (checked against the literal path, not against `sourceMapGlob`); an
   unsafe `outDir` deletes nothing; workers delete nothing; no telemetry; a
-  failed upload throws. `GpsPlusSlamJs_TourViewer/src/app-bundle.test.ts`
-  holds the order of the chunks.
+  failed upload throws. The apps' bundle
+  tests (`report-start-order.mjs.md`) hold the order of the chunks.
 - Only the deploy workflow sets `SENTRY_AUTH_TOKEN`, so no gate runs the real
-  plugin. Builds of all three apps with a dummy token, `SENTRY_URL` pointed at
+  plugin. Builds of all apps with a dummy token, `SENTRY_URL` pointed at
   an unreachable local port, were run once by hand: each failed with "Source-map
   upload failed" and exit 1. Whether a real upload
   succeeds and the deployed stacks read back is checked only on a deploy

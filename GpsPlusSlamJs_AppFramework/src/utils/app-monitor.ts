@@ -253,7 +253,7 @@ export function reportWorkerErrors<W extends Pick<Worker, 'addEventListener'>>(
   /** Errors reported here whose copy the page has not seen yet. */
   let reported = 0;
   worker.addEventListener('message', (event) => {
-    const data = (event as MessageEvent).data as WorkerErrorMessage | null;
+    const data = event.data as WorkerErrorMessage | null;
     if (data?.workerErrors !== true) return;
     event.stopImmediatePropagation();
     if (!isRunning()) return;

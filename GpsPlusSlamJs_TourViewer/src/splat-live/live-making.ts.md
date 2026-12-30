@@ -34,6 +34,9 @@ positions, the stored run and the files it hands over.
 
 `const { run } = startMaking(deps);`
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 `playwright-tests/splat-live-return.spec.js`, and that the start does not load it:

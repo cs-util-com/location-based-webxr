@@ -15,7 +15,7 @@ it links to `/splat/`.
   `'wasm-unsafe-eval'` in `script-src` and `worker-src blob:`
   (`src/splat-view/splat-layer.ts.md`, "Under a content security policy").
   Everything else is this site only, so what a person opens stays on their
-  device.
+  device; `connect-src` also allows the host that takes the error reports.
 - `viewport-fit=cover`: the picture goes under a phone's rounded corners, the
   controls keep out of them (`env(safe-area-inset-*)` in `viewer.css`).
 - `robots: noindex` (the page is empty without a file, and in no sitemap), `color-scheme: dark light`, an empty icon (no favicon
@@ -25,6 +25,9 @@ it links to `/splat/`.
 
 A fixed link to `/legal/#privacy-splat` in the static markup, so that it is there
 without the script. It is hidden while a walk is shown (`data-phase="view"`).
+
+The switch "Send error reports" stands beside it, filled by the page's
+`monitor-start.ts`.
 
 ## Tests
 

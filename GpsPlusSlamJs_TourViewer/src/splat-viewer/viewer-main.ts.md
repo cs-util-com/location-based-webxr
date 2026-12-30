@@ -13,6 +13,9 @@ picture, the page's address, the device and the log.
 - The log names the browser, the model and the window, never the file.
 - It exports nothing and does nothing on a page without `#viewer-root`.
 
+- **Error reports:** `./monitor-start` is the first import, so that an error in
+  any later module is reported (`monitor-start.ts.md`).
+
 ## Tests
 
 `playwright-tests/splat-viewer.spec.js`.

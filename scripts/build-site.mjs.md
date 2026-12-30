@@ -149,7 +149,7 @@ npx serve dist-site   # or any static server
 
 ## Tests
 
-`scripts/source-maps-deploy.test.mjs` - a source map left under `recorder/`, `tour/` or `osm/`
+`scripts/source-maps-deploy.test.mjs` - a source map left anywhere on the site
 fails the build, with or without `SENTRY_AUTH_TOKEN`; see `scripts/source-maps-deploy.mjs.md`.
 
 `scripts/splat-csp-deploy.test.mjs` - the older splat trainer page's content

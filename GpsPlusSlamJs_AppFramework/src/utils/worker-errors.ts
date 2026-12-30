@@ -32,11 +32,15 @@ function plainError(value: unknown, isRejection: boolean): ForwardedError {
     const { name, message, stack } = value;
     return { name, message, isRejection, ...(stack ? { stack } : {}) };
   }
-  const isObject = typeof value === 'object' || typeof value === 'function';
+  // The content of an object is data nobody chose to report.
+  const isPlain =
+    value === undefined ||
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean';
   return {
     name: isRejection ? 'UnhandledRejection' : 'Error',
-    // The content of an object is data nobody chose to report.
-    message: isObject ? 'a value that is no error' : String(value),
+    message: isPlain ? String(value) : 'a value that is no error',
     isRejection,
   };
 }

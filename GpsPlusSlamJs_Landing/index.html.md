@@ -94,6 +94,9 @@ id="hero-snippet">` expander: ships COLLAPSED (phones keep their
 
 ## The legal link
 
+Beside it stands the switch "Send error reports" (`data-report-switch`), filled
+by `src/monitor-start.ts`.
+
 The links row ends with `Legal notice and privacy` (`/legal/`), the
 site-wide page built from `legal/index.html` in this package.
 `assertLandingHtml` in `scripts/build-site.mjs` requires the link, and

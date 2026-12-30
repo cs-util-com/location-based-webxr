@@ -1,6 +1,5 @@
 /**
- * The error service's Vite plugins for the Recorder, the Tour Viewer and the
- * map demo: the version of the reports for every build, and the upload of the
+ * The error service's Vite plugins for the apps of the site: the version of the reports for every build, and the upload of the
  * source maps when SENTRY_AUTH_TOKEN is set.
  *
  * @see sentry-vite-plugins.mjs.md
