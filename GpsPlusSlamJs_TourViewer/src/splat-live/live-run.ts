@@ -124,8 +124,8 @@ export interface LiveRunDeps extends Pick<
 export interface LiveRun {
   /** `scan`: the scan of this phone the file is of. */
   open(file: Blob & { readonly name?: string }, scan?: string): Promise<void>;
-  /** Looks once more for a run of an earlier visit where another tab had one;
-   *  nothing beside a run. */
+  /** Looks once more for a run of an earlier visit where another tab had one, or
+   *  there was none; nothing beside a run. */
   lookAgain(): Promise<void>;
   /** The recording's file name, also of a run that came back. */
   name(): string;
@@ -1049,7 +1049,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     async lookAgain() {
       const { phase, earlier, sorting } = store.getState();
       if (keeper === undefined || phase !== "start") return;
-      if (earlier === "held" && !sorting) await comeBack(keeper);
+      if ((earlier === "held" || earlier === "none") && !sorting)
+        await comeBack(keeper);
     },
     pause() {
       asked(A.paused(), { type: "pause", paused: true }, "paused");

@@ -10,7 +10,7 @@ left it.
 - `createLiveRun(deps) -> { open(file, scan?), lookAgain(), choose(pieces), name(), resume(), pause(), goOn(), goodEnough(),
 hidden(), saved(), startAr(request), pack(), files(), stepAside(), comeForward(), pictureLost(),
 dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
-  stored with the run. `lookAgain()` looks once more for a run that another tab had. `stepAside()` gives the picture away: the view goes, the run stays as it is.
+  stored with the run. `lookAgain()` looks once more for a run that another tab had or left. `stepAside()` gives the picture away: the view goes, the run stays as it is.
   `comeForward()` makes the view anew with the newest splat and never rejects; a piece that has yet
   to begin brings its own. `walk()` is all that can be saved now as an opened package, null while
   nothing can. `pack()` is null while there is nothing to

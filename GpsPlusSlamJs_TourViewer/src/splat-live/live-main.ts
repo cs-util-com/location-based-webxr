@@ -229,20 +229,25 @@ if (root !== null) {
     file: (file) => void opening.choose(file),
   });
 
+  /** Whoever makes splats shows the run that is stored. */
+  const findRun = async (): Promise<void> => {
+    try {
+      if (await hasStoredRun(nav)) await make();
+      else store.dispatch(liveActions.earlierRun("none"));
+    } catch {
+      store.dispatch(liveActions.earlierRun("unreadable"));
+    }
+  };
   // Until it is known whether an earlier visit left a run, none may take its
   // place.
   store.dispatch(liveActions.earlierRun("looking"));
-  void hasStoredRun(nav)
-    .then(async (has) => {
-      if (has) await make();
-      else store.dispatch(liveActions.earlierRun("none"));
-    })
-    .catch(() => store.dispatch(liveActions.earlierRun("unreadable")));
+  void findRun();
 
   const scan = createLiveScan(askedScan(search), {
     ...{ nav, store, log, opening, now: () => performance.now() },
     files: scanFileHandles(),
-    lookForRun: async () => making?.run.lookAgain(),
+    lookForRun: () => making?.run.lookAgain() ?? findRun(),
+    runName: () => making?.run.name() ?? null,
     share: (file) => shareOrDownloadBlob(file, file.name, ZIP_FILE_TYPE),
     address: {
       search: () => location.search,

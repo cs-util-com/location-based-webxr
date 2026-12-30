@@ -304,6 +304,23 @@ describe("a scan and an earlier splat", () => {
     expect(p.shows("use")).toBe(true);
   });
 
+  // Why: the browser brings back the page as it was left, and a tap there would
+  // replace a splat that was made since.
+  it("shows a run that was left while the page was away", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const p = await open(bed);
+    expect(p.live()).toMatchObject({ phase: "start", earlier: "none" });
+    const other = await open(bed);
+    await other.v.open("walk.zip", 6);
+    await other.v.splat(500);
+    await p.scan.lookAgain();
+    expect(p.live().earlier).toBe("held");
+    await other.dies();
+    await p.scan.lookAgain();
+    await p.settle();
+    expect(p.live().phase).toBe("returned");
+  });
+
   // Why: the tap was on a page that knew of no splat, so it does not mean one
   // that turns up while the code is loaded.
   it("is not opened over a splat that turns up after the tap", async () => {
@@ -378,6 +395,39 @@ describe("a copy that cannot be used", () => {
     const dialog = vi.spyOn(p.ref("file"), "click");
     await p.tap("use");
     expect(dialog).toHaveBeenCalledOnce();
+  });
+
+  // Why: the page would go on to say that a scan waits which is just made, or
+  // drop the word of one that still does.
+  it.each([
+    ["one.zip", "", false],
+    ["another.zip", ASKS.search, true],
+  ] as const)(
+    "is asked for no more once %s trains",
+    async (name, to, waits) => {
+      const files = fileShelf();
+      files.put("one", await recordingOf(), "denied");
+      const p = await open(keptBed(LIVE_DIR), { ...ASKS, files });
+      await p.tap("use");
+      await p.opening.choose(new File([await recordingOf()], name));
+      await p.settle();
+      expect(p.address.search).toBe(ASKS.search);
+      await p.v.splat(500);
+      expect(p.live()).toMatchObject({ phase: "training", scan: null });
+      expect(p.address.search).toBe(to || "?positions=recorded");
+      await p.v.end();
+      expect(/scan is waiting/.test(p.text())).toBe(waits);
+    },
+  );
+
+  // Why: "Go on" with an earlier splat makes nothing of the asked scan.
+  it("stays asked for while an earlier run goes on", async () => {
+    const bed = await withRun();
+    const p = await open(bed, ASKS);
+    await p.tap("main");
+    await p.v.splat(3500);
+    expect(p.live().phase).toBe("training");
+    expect(p.address.search).toBe(ASKS.search);
   });
 
   // Why: an older scan under the words of the new one would be made in its

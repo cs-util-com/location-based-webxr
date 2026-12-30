@@ -145,6 +145,7 @@ export function scanVisit(
   const scan = createLiveScan(asked, {
     ...{ nav: v.tab.nav, files, store, log: v.log, opening, share },
     lookForRun: () => v.run.lookAgain(),
+    runName: () => v.run.name(),
     address: {
       search: () => address.search,
       replace: (to) => void (address.search = to),
