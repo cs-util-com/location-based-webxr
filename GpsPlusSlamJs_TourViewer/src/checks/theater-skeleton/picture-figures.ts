@@ -194,8 +194,15 @@ export function createPictureFigures({
     } catch (e) {
       const reason = reasonOf(e);
       const name = request.name || plainName(file);
-      const skeleton = newestOf(key, before);
-      return { ...figure, key, name, skeleton, unsaved: { request, reason } };
+      const isInVain = await library().then(
+        () => false,
+        () => true,
+      );
+      const unsaved = { request, reason, isInVain };
+      return {
+        ...{ ...figure, key, name, unsaved },
+        skeleton: newestOf(key, before),
+      };
     }
   }
 
@@ -259,7 +266,9 @@ export function createPictureFigures({
     late: {
       found({ name, news = "", unsaved, libraryId }) {
         if (unsaved) {
-          say(`${name} was not saved: ${unsaved.reason}. Open it again.`, true);
+          const why = unsaved.reason.replace(/\.$/, "");
+          const advice = unsaved.isInVain ? "" : " Open it again.";
+          say(`${name} was not saved: ${why}.${advice}`, true);
         } else if (libraryId === undefined) {
           say(
             `${name} is one figure alone, which is not saved. Open it by itself to see it.`,

@@ -44,6 +44,8 @@ export interface FoundFigure {
 interface Unsaved {
   readonly request: SaveRequest;
   readonly reason: string;
+  /** This browser keeps no characters at all: to open it again is no help. */
+  readonly isInVain: boolean;
 }
 
 export interface FigureChoice {

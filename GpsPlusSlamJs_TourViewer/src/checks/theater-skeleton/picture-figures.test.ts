@@ -470,4 +470,31 @@ describe("a second picture", () => {
     figures.open(FILE).late!.failed("guard.png was not opened: It is broken.");
     expect(said).toEqual(["guard.png was not opened: It is broken."]);
   });
+
+  // Why: where the browser keeps nothing, whoever does as told opens the file
+  // again and again.
+  it("asks for another try only where that can help", async () => {
+    const { cut } = page();
+    const said: string[] = [];
+    const figures = createPictureFigures({
+      cutter: { cut },
+      library: () => Promise.reject(new Error("This browser keeps nothing.")),
+      ...{ storage: null, accept: readCharacterFile },
+      say: (words) => void said.push(words),
+      figureOf: () => Promise.resolve(FIGURE),
+    });
+    const { load, late } = figures.open(FILE);
+    late!.found((await load(() => {}))!);
+    expect(said).toEqual(["guard was not saved: This browser keeps nothing."]);
+  });
+
+  it("has one full stop after a reason that ends with one", async () => {
+    const { figures, said, store } = page();
+    vi.spyOn(store, "write").mockRejectedValue(new Error("The disk is full."));
+    const { load, late } = figures.open(FILE);
+    late!.found((await load(() => {}))!);
+    expect(said).toEqual([
+      "guard was not saved: The disk is full. Open it again.",
+    ]);
+  });
 });
