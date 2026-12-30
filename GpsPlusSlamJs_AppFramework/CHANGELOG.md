@@ -29,11 +29,11 @@
   (`visualization/occluder-sink`): a hand-written handle (a test double) must
   add it.
 - **`writeAction` and `writeFrame` resolve to the bytes they wrote**
-  (`storage/opfs-storage`, a deep import; was: nothing). Code that passes or
+  (`storage/opfs-storage`; was: nothing). Code that passes or
   returns them where a `Promise<void>` is expected, such as a hand-written
   `StorageBackend`, must await them instead.
 - **`groundBaseColour` in `GROUND_BASE_GLSL` takes nine arguments**
-  (`visualization/ground-base-colour`, a deep import; was six), and `gain` is a
+  (`visualization/ground-base-colour`; was six), and `gain` is a
   `vec3`: a shader that calls it must pass the new ones.
 - **`PerfTimeline` has a new required field `unjudgedIntervals`**
   (`utils/perf-recorder`): code that builds a timeline for `summarizeFrames`
