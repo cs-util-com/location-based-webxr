@@ -2088,17 +2088,19 @@ describe("work made before the tour's draft opened reaches it", () => {
   // the pins that waited, and the first form in the next tour offered the
   // words of the last one: one tap on Save publishes them there. The words
   // still in the field stayed in it.
-  it.each(["waits", "came back", "is in the field"])(
+  it.each([
+    ["waits", ""],
+    ["came back", "Gate"],
+    ["is in the field", "Bridge"],
+  ])(
     "gives no text of a closed tour to the next one (it %s)",
-    async (text) => {
+    async (text, inField) => {
       const w = await pinOverOffer();
       w.save("Mill");
-      if (text === "came back") {
-        w.dom.draftRestore.click();
-        await settle();
-        expect(w.dom.pinLabel.value).toBe("Gate");
-      }
+      if (text === "came back") w.dom.draftRestore.click();
       if (text === "is in the field") w.dom.pinLabel.value = "Bridge";
+      await settle();
+      expect(w.dom.pinLabel.value).toBe(inField);
       // As a page's tour closes (`archive-open.ts`).
       w.ctx.tourDocument.close();
       w.setup.resetFinishStep();
