@@ -1763,6 +1763,7 @@ async function enterAr(): Promise<void> {
         arScene,
         appContainer,
         options: recordingOptions,
+        viewCoverage: splatScan,
         scope: arSessionScope,
         resources: arSessionResources,
         store,
@@ -1906,6 +1907,7 @@ function handleImageCaptured(image: CapturedImage): void {
 
   // The revisit correction (when on) checks the capture on its worker.
   arSessionResources.revisitCorrection?.onCapture(image);
+  arSessionResources.viewCoverage?.onCapture(image);
 
   // Write the image blob to disk asynchronously
   // Track failures to warn user if storage becomes unavailable

@@ -382,6 +382,7 @@ WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy
   - `createEnvironmentMesh({ parent, mesh, feed, ... })` from [`ar/environment-mesh`](https://github.com/cs-util-com/location-based-webxr/blob/main/GpsPlusSlamJs_AppFramework/src/ar/environment-mesh.ts.md): The reconstructed surface as one unit (grid, mesh and depth feed with one lifetime), for occlusion, picking or a physics collider. Start here; the parts below are what it is built from.
   - `OccupancyGrid`: Voxel occupancy accumulated from the depth stream.
   - `meshOccupiedCells(cells, cellSizeM, options?)`: Turns a sparse voxel set into a face-culled surface + AABB list.
+  - `ViewCoverage` from [`ar/view-coverage`](https://github.com/cs-util-com/location-based-webxr/blob/main/GpsPlusSlamJs_AppFramework/src/ar/view-coverage.ts.md): Counts per cell the photos that saw it.
   - `bresenham3d(...)`: Voxel ray traversal.
 - **Replay scene**
   - `initReplayScene(container)` / `disposeReplayScene()`: Create and tear down a 3D replay scene with orbit/FPS controls.
@@ -541,7 +542,7 @@ H3-based proximity matching for GPS-anchored points.
   - `createWayfindingHud(options)` / `validateWayfindingHudOptions(...)`: Frustum-locked target indicators (edge arrows for off-screen targets, on-screen rings, distance labels, hysteresis deadband) parented to the camera.
   - `computeTargetPlacement(...)` / `formatDistanceLabel(...)` / `getHudFrustumExtents(...)`: The pure seam the HUD is built on.
 - **Occupancy & occlusion**
-  - `OcclusionMesh`: Persistent depth-only occluder built from the occupancy grid, so real geometry hides virtual content. `getTriangles()` hands its surface to a physics engine as `{ positions, indices }`.
+  - `OcclusionMesh`: Persistent depth-only occluder built from the occupancy grid, so real geometry hides virtual content. `getTriangles()` hands its surface to a physics engine as `{ positions, indices }`. Its `'view-coverage'` style draws the surface as lines that turn from pale to green by a level per cell.
   - `OccupancyCubesVisualizer` / `pickNearestSubset(...)`: Instanced debug cubes of the occupancy grid.
 - **Markers & overlays**
   - `GpsEventVisualizer`: Three.js spheres for GPS event positions. While `setVisible(false)` is in force no sphere is built, and markers for fixes and snapshots that arrive then are not built later; the alignment-snapshot positions are still kept.

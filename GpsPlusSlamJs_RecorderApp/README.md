@@ -130,7 +130,7 @@ The splat page opens the recorder with `?for=splat` for a person who wants a spl
   - "Move slowly and look at everything from several sides." for the first 12 s
   - "Hold still a moment." while tracking is lost
   - "A little slower." when the filters held all photos back for 2 s
-- **In the room** only the reconstructed mesh is drawn, as lines, so that one sees what was captured.
+- **In the room** only the reconstructed mesh is drawn, as lines. A spot's lines start pale, get clearer with each photo that sees it, and turn green and thin once 8 photos did. Nothing says that the scan as a whole is enough. The recording does not contain this count.
 - **A phone without 3D sensing:** the scan ends by itself and says so, there and in the summary, because a splat needs depth.
 - **Hidden:** settings, help, scenario and notes, import, the status rows, reference points, measuring, the map. The status line comes back for an error. The location is asked for and recorded, but not needed: without it, or without a GPS fix, the scan goes on, and a question left open in the setup is not asked again over the camera picture.
 - **The summary** offers **Continue** first. It opens the splat page, which starts to make the splat of this scan by itself.

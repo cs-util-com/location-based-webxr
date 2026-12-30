@@ -15,7 +15,7 @@ The recorder's splat mode: its switch in the page address, and the recording opt
 - Nothing is stored: a visit in this mode never changes the user's own settings. `own` comes from `loadRecordingOptions`, which validates it.
 - The options in force go into the recording's first action, as in the normal recorder.
 - Images: `SPLAT_CAPTURE_IMAGE_PRESET` (every 250 ms, a third of the camera's size) with the motion and quality filters on. Depth with color at the default rate and grid.
-- Drawn: only the reconstructed mesh, as lines, so that a person sees what was captured. Photos, cubes, compass, GPS markers and the performance numbers are off; what is captured does not depend on them.
+- Drawn: only the reconstructed mesh, as lines, so that a person sees what was captured. `occluderDebugStyle` says `wireframe`, which the recording carries; the live view draws the lines that turn green instead ([`occupancy-stack.ts`](../visualization/occupancy-stack.ts.md), `viewCoverage`). Photos, cubes, compass, GPS markers and the performance numbers are off; what is captured does not depend on them.
 - Every switch a scan depends on is set by name, also where it equals the default.
 
 ## Example
