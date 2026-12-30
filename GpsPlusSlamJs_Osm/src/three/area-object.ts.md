@@ -22,7 +22,9 @@ inside. The ground stays visible between the lines.
   scale is too dark for a line.
 - **The outline has a dark side**, so it reads on sand as well as on asphalt. It
   is 0.65 m wide, 0.45 m of it bright.
-- **No line is thinner than about a pixel.**
+- **No line is thinner than about a pixel**, and the outline is never wider than
+  13.9 m: the distance to the edge stops counting at 14 m, so from about 9 km
+  out, where a pixel is wider than that, the whole area would be outline.
 - **The tiles are just readable near by and a breath far away:** strength 0.45
   where a pixel covers up to 0.25 m, falling to 0.075 at 1.5 m. At 0.3 they were
   lost on grass and sand by day, at 0.6 they compete with the outline; at 0.45
@@ -45,5 +47,5 @@ scene.add(area);
 ## Tests
 
 `area-object.test.ts`: the distances reach the shader, a missing anchor is
-refused, one program for every colour, no depth writing, and a ray hits between
+refused, one program for every colour, the inside free of the outline from any height, no depth writing, and a ray hits between
 the lines. How it looks is judged in a picture.
