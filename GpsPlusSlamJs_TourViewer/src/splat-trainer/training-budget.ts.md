@@ -3,9 +3,9 @@
 ## Purpose
 
 How much a training window may hold and how long it trains: the photo
-memory the adapter allows, the photo size that fits it, the number of
-training steps, and the live time estimate. Pure: the caller passes the
-adapter's limits (`GPUSupportedLimits`) in; Splat.js requests the same
+memory the adapter allows, the photo size that fits it and the number of
+training steps. Pure: the caller passes the
+adapter's limits (`GPUSupportedLimits`) in; the trainer requests the same
 two for its device (up to 4 GiB each), so they are the device's too
 (`gpu-trainer.ts.md`).
 
@@ -13,7 +13,7 @@ two for its device (up to 4 GiB each), so they are the device's too
 
 - `memoryBudgetBytes({ maxStorageBufferBindingSize, maxBufferSize },
 settings) -> number` - `min(targetMemoryBytes, binding / 2 * k,
-maxBufferSize * k) * photoMemoryShare` with `k = bytesPerPixel / gpuBytesPerPixel`,
+maxBufferSize * k)` with `k = bytesPerPixel / gpuBytesPerPixel`,
   rounded down: the budget counts `bytesPerPixel` (12) a pixel, the card
   holds one in `gpuBytesPerPixel` (4), so the card's limits are converted
   into the budget's count (`k` 3 by default). RangeError for limits or
@@ -32,13 +32,6 @@ maxBufferSize * k) * photoMemoryShare` with `k = bytesPerPixel / gpuBytesPerPixe
   `itersPerFrame * trainFrames` within `[minIterations, maxIterations]`.
   RangeError when `maxIterations < minIterations` (the clamp would
   return less than the minimum).
-- `liveEta({ done, total, elapsedMs }, { etaMinIterations }) -> number | null` - ms
-  left at the measured rate. `done`, `total` and `elapsedMs` count from a
-  mark the caller takes after warm-up (shader compilation, first upload),
-  never from the start of training, or the one-off cost would skew the
-  rate. Null before `etaMinIterations` steps since that mark, before any
-  step at all (no rate yet, whatever the minimum), or for a measurement
-  that makes no sense.
 
 ## Invariants & assumptions
 
@@ -57,8 +50,6 @@ maxBufferSize * k) * photoMemoryShare` with `k = bytesPerPixel / gpuBytesPerPixe
   fraction changes nothing.
 - Scaling keeps the photo's shape to within the pixel each side loses to
   rounding, and never upscales.
-- The estimate is monotonic in the remaining steps at a fixed measured
-  rate.
 - `bytesPerPixel` 12 and the 700e6-byte target are Splat.js's own
   planning numbers (see `trainer-defaults.ts.md`); a trainer whose real
   cost differs changes those values, not this code. Splat.js additionally
@@ -84,12 +75,10 @@ const size = photoScale(
 
 - `training-budget.test.ts` - each limit binding the budget (a 128 MiB
   binding gives 192 MiB, a 100 MiB buffer 300 MiB); native size,
-  scaled size and too-large; steps clamped; the estimate's warm-up, rate
-  and nonsense inputs.
+  scaled size and too-large; steps clamped.
 - `training-budget.property.test.ts` - over random limits, sizes and
   settings: the memory budget under each limit in the card's own bytes,
   and the largest such budget (a byte more breaks one); photo bytes under the
   budget, no upscale, the shape kept, and too-large exactly when the
   smallest allowed size (worked out independently) would not fit; steps
-  within bounds; the estimate
-  monotonic in the remaining steps.
+  within bounds.

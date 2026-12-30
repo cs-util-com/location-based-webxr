@@ -45,7 +45,6 @@ export function fakeStage(
     narrowFov: () => 1,
     halfView: () => ({ side: 0.5, up: 0.7 }),
     paint: vi.fn(),
-    above: () => ({ position: [0, 30, 0], yaw: 0, pitch: -1 }),
     draw: vi.fn(),
     dispose: vi.fn(),
   };

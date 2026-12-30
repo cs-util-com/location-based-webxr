@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
-import { keptBed } from "../test-support/kept-stretches-bed.js";
+import { keptBed } from "../test-support/kept-run-bed.js";
 import { idle, LIVE_DIR } from "../test-support/live-run-bed.js";
 import { saved, settled, visit } from "../test-support/live-visit-bed.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";

@@ -10,7 +10,6 @@ import {
   readRecordingPositions,
   readSplatInputs,
 } from "../splat-trainer/recording-reader.js";
-import { notLinedUp } from "../splat-trainer/trainer-adapter.js";
 import { TRAINER_DEFAULTS } from "../splat-trainer/trainer-defaults.js";
 import { windowPlanner } from "../splat-trainer/window-plan.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
@@ -372,8 +371,7 @@ describe("the photos' positions", () => {
     const result = { photos, lens, photoSize: { width: 64, height: 48 } };
     const made = correctedJob(job, result, result.photoSize);
     if (made.kind === "unusable") throw new Error(made.why);
-    const said = { ...notLinedUp(photos.length, "").said, used: true };
-    return Promise.resolve({ corrected: made, result, said });
+    return Promise.resolve({ kind: "corrected", corrected: made, result });
   };
 
   async function opened(place: LiveRunDeps["place"]) {
@@ -428,7 +426,7 @@ describe("the photos' positions", () => {
     });
     expect(await packed(undefined)).toBeNull();
     const failing: LineUp = () =>
-      Promise.resolve(notLinedUp(40, "too few points"));
+      Promise.resolve({ kind: "recorded", why: "too few points" });
     expect(await packed(placing(null, failing))).toBeNull();
   });
 

@@ -1,5 +1,5 @@
 /**
- * The splat trainer's tuning values, in one place. The window length and
+ * The splat page's tuning values for a run, in one place. The window length and
  * the steps per frame are measured (over the ranges named); every
  * other value is PROVISIONAL, picked before the sweep that is to settle it
  * has run. Each names its range and what would move it.
@@ -23,8 +23,7 @@ export interface TrainerSettings extends WalkWindowSettings {
    *  distance from one of its cameras. Swept 0.5 / 0.8 / 1.0. */
   readonly keepFraction: number;
   /** Training steps per training capture, where `minIterations` and
-   *  `maxIterations` leave room: in a computer's sharper version. Measured
-   *  against 300: double the steps improved only the training views,
+   *  `maxIterations` leave room. Measured against 300: double the steps improved only the training views,
    *  held-out quality stayed flat. */
   readonly itersPerFrame: number;
   /** Fewest training steps for a window. */
@@ -48,9 +47,6 @@ export interface TrainerSettings extends WalkWindowSettings {
    *  training photos as RGBA8, one 32-bit word a pixel, in one buffer the
    *  card's binding and buffer limits apply to. */
   readonly gpuBytesPerPixel: number;
-  /** The part of the photo memory that the target and the card allow together
-   *  which is used; all of it when absent. */
-  readonly photoMemoryShare?: number;
   /** Shortest photo side the trainer may scale down to (px); below it
    *  fewer photos are taken instead. The GPU trainer counts the
    *  larger of this and Splat.js's own floor (320 px on the longer side:
@@ -59,8 +55,8 @@ export interface TrainerSettings extends WalkWindowSettings {
    *  the range 64 / 128 / 256 only 256 changes how many photos a
    *  small card takes (4:3 and wider). Kept as the knob that raises the floor. */
   readonly minShortSidePx: number;
-  /** Steps measured before a time estimate is shown: earlier ones carry
-   *  shader compilation and warm-up. */
+  /** This, `deadlineS` and `prepareCapS` bind nothing any more: they are part
+   *  of the job that a stored run holds (`../splat-live/kept-run-format.ts`). */
   readonly etaMinIterations: number;
   /** A depth sample seeds a training photo when it was taken within this
    *  many milliseconds of it. Picked, not swept: the recorder takes them
@@ -78,18 +74,8 @@ export interface TrainerSettings extends WalkWindowSettings {
   readonly shellEveryPhoto: number;
   /** Shell points are merged per cube of this side (m). */
   readonly shellVoxelM: number;
-  /** A first try trains for at most this long (s); "train again" scales
-   *  it. Picked, not swept: 3000 steps took minutes on the graphics cards
-   *  measured so far, whatever the number of photos. */
+  /** Seconds a run may train, and may prepare; see `etaMinIterations`. */
   readonly deadlineS: number;
-  /** Loading the trainer library and preparing the graphics card
-   *  (uploading the photos, seeding) may take at most this long (s)
-   *  together, one cap from the worker's start, before the stretch fails
-   *  in words; "train again" scales it. Picked, not measured: it grows with the
-   *  photos, and 300 s, picked for 100 of them, may cut off a slow
-   *  integrated card that gets 300; 900 s leaves the creator watching a
-   *  stuck print for a quarter of an hour; 600 s sits between. A measured
-   *  upload time on a slow card would replace it. */
   readonly prepareCapS: number;
   /** Held-out sharpness (dB) from which a stretch is good, and from which
    *  it is at least weak. Picked, not swept: they stand until the stretch
@@ -102,10 +88,12 @@ export interface TrainerSettings extends WalkWindowSettings {
   readonly weakHeldOutDb: number;
 }
 
-/** Training steps of a stretch's first version, on any device: something to
- *  look at soon. A sharper version is made on request, with more
- *  (`sharper-settings.ts`). */
-export const FIRST_STEPS = 3000;
+/** Training steps of a stretch, unless the page plans a longer run
+ *  (`../splat-live/run-plan.ts`). */
+const FIRST_STEPS = 3000;
+
+/** What the library grows a model to at most when nobody says (`maxSplats`). */
+export const LIBRARY_MAX_SPLATS = 600_000;
 
 /** The provisional defaults (see the module comment). */
 export const TRAINER_DEFAULTS: TrainerSettings = Object.freeze({
@@ -156,19 +144,15 @@ export const PHONE_VALUES: PhoneValues = Object.freeze({
   photos: TRAINER_DEFAULTS.maxFrames,
 });
 
-/** Steps a phone is given one second for. A phone slower than this does
- *  not finish a stretch in time. */
+/** Steps a phone is given one second for. */
 const PHONE_STEPS_PER_S = 3;
-
-/** A phone's `prepareCapS`. PROVISIONAL: up to 100 photos took 18 to 39 s to
- *  prepare on a laptop, 300 may take three times that, and a phone may be ten
- *  times slower (assumed): up to 1170 s. */
+/** A phone's `prepareCapS`. */
 const PHONE_PREPARE_CAP_S = 1800;
 
 /**
  * The settings a phone trains with: {@link TRAINER_DEFAULTS} with only
  * what differs. The steps are the same for every stretch, the reach into the
- * neighbour stays the same length, and the time limit grows with the steps.
+ * neighbour stays the same length.
  */
 export function phoneSettings(values: PhoneValues): TrainerSettings {
   return {

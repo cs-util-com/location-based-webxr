@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
 import {
   iterationBudget,
-  liveEta,
   memoryBudgetBytes,
   photoScale,
 } from "./training-budget.js";
@@ -139,49 +138,5 @@ describe("iterationBudget", () => {
   it("rejects a negative or fractional frame count", () => {
     expect(() => iterationBudget(-1, TRAINER_DEFAULTS)).toThrow(RangeError);
     expect(() => iterationBudget(1.5, TRAINER_DEFAULTS)).toThrow(RangeError);
-  });
-});
-
-describe("liveEta", () => {
-  it("shows nothing before enough steps were measured", () => {
-    // Why: the first steps carry shader compilation; an estimate from
-    // them would promise hours and then jump.
-    expect(
-      liveEta({ done: 199, total: 1000, elapsedMs: 5000 }, TRAINER_DEFAULTS),
-    ).toBeNull();
-  });
-
-  it("is the remaining steps at the measured rate", () => {
-    expect(
-      liveEta({ done: 200, total: 1000, elapsedMs: 4000 }, TRAINER_DEFAULTS),
-    ).toBe(16000);
-    expect(
-      liveEta({ done: 1000, total: 1000, elapsedMs: 4000 }, TRAINER_DEFAULTS),
-    ).toBe(0);
-  });
-
-  it("shows nothing for a measurement that makes no sense", () => {
-    expect(
-      liveEta(
-        { done: 300, total: 1000, elapsedMs: Number.NaN },
-        TRAINER_DEFAULTS,
-      ),
-    ).toBeNull();
-    expect(
-      liveEta({ done: 300, total: 1000, elapsedMs: -1 }, TRAINER_DEFAULTS),
-    ).toBeNull();
-    expect(
-      liveEta({ done: 1200, total: 1000, elapsedMs: 10 }, TRAINER_DEFAULTS),
-    ).toBeNull();
-  });
-
-  it("shows nothing before any step, even when no minimum is asked for", () => {
-    // Why: no step measured is no rate; dividing by it gave NaN or
-    // Infinity as the time left.
-    const settings = { ...TRAINER_DEFAULTS, etaMinIterations: 0 };
-    expect(liveEta({ done: 0, total: 0, elapsedMs: 0 }, settings)).toBeNull();
-    expect(
-      liveEta({ done: 0, total: 100, elapsedMs: 50 }, settings),
-    ).toBeNull();
   });
 });

@@ -78,17 +78,22 @@ const FIVE = [1, 2, 3, 4, 5].map((n) => walkStretch(n));
 
 describe("the stretches that are loaded", () => {
   it("are the one stood in first, then the next, and no more than asked for", async () => {
-    const walk = follow({ stretches: FIVE, keep: 3, startAt: 3 });
+    const walk = follow({
+      stretches: FIVE,
+      keep: 3,
+      from: { atM: 60, walking: false },
+    });
     await walk.settled();
     expect(walk.asked).toEqual([3, 4, 2]);
     expect([...walk.held].sort()).toEqual([2, 3, 4]);
   });
 
   it("change with the walk, never more at once than asked for", async () => {
-    const walk = follow({ stretches: FIVE, keep: 2 });
+    const from = { atM: 0, walking: true };
+    const walk = follow({ stretches: FIVE, keep: 2, from });
     await walk.settled();
     for (let i = 0; i < 40; i++) {
-      walk.store.dispatch(A.movedBy(4));
+      walk.store.dispatch(A.walkedBy(4));
       await walk.settled();
     }
     expect(walk.store.getState().atM).toBe(150);
@@ -102,7 +107,7 @@ describe("the stretches that are loaded", () => {
     const walk = follow({ stretches: FIVE, keep: 2 });
     await walk.settled();
     walk.asked.length = 0;
-    walk.store.dispatch(A.wentTo({ atM: 140, leaps: false }));
+    walk.store.dispatch(A.slidTo(140));
     await walk.settled();
     // Until the cover is closed the old place is still in the picture.
     expect([...walk.held].sort()).toEqual([1, 2]);
@@ -123,7 +128,7 @@ describe("the stretches that are loaded", () => {
       },
     );
     await walk.settled();
-    walk.store.dispatch(A.walkStarted());
+    walk.store.dispatch(A.playPressed());
     expect(walk.add).toHaveBeenCalledTimes(1);
     finish();
     await walk.settled();

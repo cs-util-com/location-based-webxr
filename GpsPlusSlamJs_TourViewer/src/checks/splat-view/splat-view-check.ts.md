@@ -11,7 +11,7 @@ splat package, a tiny one built in the page or a picked file, through
 
 - The tiny package has two stretches of 300 splats: a red cluster right of,
   above and beyond the origin, a blue one left of, below and beyond it. It
-  comes from the trainer page's own writer (`tiny-package.ts`).
+  comes from the page's own writer (`tiny-package.ts`).
 - A second made-up package has three stretches of one long thin splat each,
   equal but for the turn: a red one lying along x, a blue one turned upright
   by 90 degrees about z, a green one turned by 30, its right end up.
