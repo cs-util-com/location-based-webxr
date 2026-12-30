@@ -8,6 +8,12 @@
   that reports nothing itself, with their stack.
 - **`utils/worker-errors`** (deep import): `forwardWorkerErrors`, the line such a
   worker calls. It loads no error service.
+- **`visualization/atmosphere/ground-fog`** and **`ground-fog-looks`** (deep
+  imports): `createGroundFog`, low fog over the land around a drawn city, in the
+  valleys and in drifting banks, as a term in the haze's shader with one texture;
+  `groundFogChoice` reads its switch (`m4`, `m2`, `off`). It shows only over land
+  whose heights are known. `AtmosphereHazeOptions.groundLayer` takes any
+  `HazeGroundLayer`; without one the haze's shader is unchanged.
 
 ### Changed
 
@@ -79,12 +85,6 @@
 - **`TourManifest.saves`** (`ar/tour-manifest`): the ids of the saves that led
   to a tour file, oldest first, at most 2000. Optional; a tour without it reads
   as before.
-- **`visualization/atmosphere/ground-fog`** and **`ground-fog-looks`** (deep
-  imports): `createGroundFog`, low fog over the land around a drawn city, in the
-  valleys and in drifting banks, as a term in the haze's shader with one texture;
-  `groundFogChoice` reads its switch (`m4`, `m2`, `off`). It shows only over land
-  whose heights are known. `AtmosphereHazeOptions.groundLayer` takes any
-  `HazeGroundLayer`; without one the haze's shader is unchanged.
 - **`visualization/atmosphere/open-water-surface`** (deep import):
   `OpenWaterSurface`, the open water of a map in one mesh, from a pond to the sea.
   Patches of noise float with the current, so no pattern repeats from any distance.
