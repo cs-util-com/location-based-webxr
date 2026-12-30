@@ -143,6 +143,7 @@ import type { NightBase } from "./night-base.js";
 import type { NightStreets } from "./night-streets.js";
 import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
+import { createFxTrial, type FxTrial } from "./fx-trial.js";
 import { GROUND_COLOUR } from "./surface-colours.js";
 import {
   buildUndergroundLines,
@@ -331,6 +332,8 @@ const AGENT_RADIUS_M = 1.2;
 
 export interface BuildingViewOptions {
   readonly container: HTMLElement;
+  /** Trials of picture effects (`fx-trial.ts`), as the link names them. */
+  readonly fx?: string | undefined;
   /**
    * Where the sun starts: the caller's sun clock knows the place and the
    * date. Passed in rather than set after construction so the sky is built
@@ -1061,6 +1064,25 @@ export class BuildingView {
       ground: this.ground,
       groundHalfExtentM: TERRAIN_EXTENT_M,
     });
+    if (options.fx !== undefined) {
+      this.fx = createFxTrial(options.fx, {
+        renderer: this.renderer,
+        scene: this.scene,
+        camera: () => this.world?.drawnWith() ?? this.camera,
+        sun: this.sun,
+        ground: this.ground,
+        groundMaterial: this.groundMaterial,
+        aimAgain: () => {
+          if (this.lastSunAt) this.finishSunStep(this.lastSunAt);
+        },
+        castTrees: (on) => {
+          this.cityShadows.setTreesCast(on);
+        },
+        requestFrame: () => {
+          this.requestFrame();
+        },
+      });
+    }
     // Until a terrain moves it, the ground sits at the origin.
     this.atmosphere.setGroundRim({ x: 0, z: 0 }, TERRAIN_EXTENT_M);
 
@@ -1317,6 +1339,7 @@ export class BuildingView {
     // above the tallest building, a valley below its floor).
     this.cityShadows.groundChanged(groundReliefOf(field), reachM);
     this.ground.geometry = groundGeometryFor(field, this.ground.geometry);
+    this.fx?.setTerrain(field);
     // The ramp is normalised over the field's own range, so a new field is a new
     // range: leaving the old colours would show the PREVIOUS position's relief
     // over this position's ground, which is the half-swapped scene this demo has
@@ -1983,6 +2006,10 @@ export class BuildingView {
     );
   }
 
+  private lastSunAt: Vector3Like | undefined;
+  /** Trials of picture effects; undefined without the link's key. */
+  private fx: FxTrial | undefined;
+
   /** Whether the sky was only compiled so far (`changeSky`). */
   private skyDue = true;
 
@@ -2017,7 +2044,9 @@ export class BuildingView {
    * direction matters — but it must be large enough to sit outside the scene if
    * a shadow camera is ever added.
    */
-  private finishSunStep(direction: Vector3Like): void {
+  private finishSunStep(sunAt: Vector3Like): void {
+    this.lastSunAt = sunAt;
+    const direction = this.fx?.sunDirection(sunAt) ?? sunAt;
     // With a city tier on, the shadow controller re-places the light along
     // this direction before the next render (its own centre and distance).
     this.cityShadows.sunChanged([direction.x, direction.y, direction.z]);
@@ -2070,7 +2099,14 @@ export class BuildingView {
       .normalize();
     // The noon brightening follows the sun.
     this.cityLook.setSurfaceGain(
-      surfaceGainAt(this.sunAngles.elevationRad, gainOf(this.lightSettings)),
+      this.fx?.surfaceGain(this.noonGain()) ?? this.noonGain(),
+    );
+  }
+
+  private noonGain(): number {
+    return surfaceGainAt(
+      this.sunAngles.elevationRad,
+      gainOf(this.lightSettings),
     );
   }
 
@@ -2279,6 +2315,7 @@ export class BuildingView {
     );
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
+    const lightBack = this.fx?.light();
     this.prepareFrame();
     // The shadow maps this frame renders (the rule sets `needsUpdate` only
     // for a sun step, a caster change, a re-centre or a zoom step).
@@ -2290,6 +2327,8 @@ export class BuildingView {
     const renderStartMs = performance.now();
     const worldDrew = this.world?.draw(atMs) === true;
     if (!worldDrew) this.renderer.render(this.scene, this.camera);
+    lightBack?.();
+    this.fx?.finish();
     if (shadowPlan.near || shadowPlan.far) {
       this.lastShadowFrameMs = performance.now() - renderStartMs;
     }

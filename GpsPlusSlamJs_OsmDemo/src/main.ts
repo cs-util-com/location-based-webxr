@@ -143,6 +143,7 @@ import {
 import { startArMode, type ArMode } from "./ar-mode.js";
 import { autoElevationEnabled } from "./ar-elevation-auto.js";
 import { shadowCheckEnabled, sunShadowEnabled } from "./ar-sun-shadow.js";
+import { fxAtBoot } from "./fx-trial.js";
 import { followCityShadows, parseCityShadows } from "./city-shadows.js";
 import { effectiveShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import { startArWalk, type ArWalk } from "./ar-walk-controller.js";
@@ -728,6 +729,7 @@ async function main(): Promise<void> {
   });
   const buildingView = new BuildingView({
     container: el("scene"),
+    fx: fxAtBoot(window.location.search),
     initialSun: sunAnglesAt(sunBootInstant, bootPlace),
     woodsAuto: woodsKnobs.auto,
     waterLook,

@@ -80,6 +80,16 @@ export const CITY_SHADOW_LAYERS: ShadowLayerTable = Object.freeze({
   layerOf: cityShadowLayerOf,
 });
 
+/** The same table with every tree casting. */
+const TREES_CAST: ShadowLayerTable = Object.freeze({
+  ...CITY_SHADOW_LAYERS,
+  rows: Object.freeze({
+    ...CITY_SHADOW_LAYERS.rows,
+    trees: { ...NOT_IN_CITY, city: CAST },
+    [FORESTS_SHADOW_LAYER]: { ...NOT_IN_CITY, city: CAST },
+  }),
+});
+
 /**
  * A mesh's layer: the AR tags first (a POI pin is an AR caster whatever
  * layer built it), then the nearest `cityLayer` tag up the parents.
@@ -200,6 +210,8 @@ export interface CityShadows {
   resume(): void;
   /** The casters were rebuilt or added (a build, props, beacons). */
   castersChanged(): void;
+  /** Whether the street trees and the woods cast too (a trial). */
+  setTreesCast(on: boolean): void;
   /** The view placed the sun along this unit direction. */
   sunChanged(sunDir: Vec3): void;
   /** Before each render: the maps this frame renders. */
@@ -345,10 +357,11 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
     return cityBoxOf(box, ground.position, relief, halfExtentM);
   };
 
+  let table: ShadowLayerTable = CITY_SHADOW_LAYERS;
   const applyMode = (): void => {
     mode = castingMode({ arCasting, suspended, cityTier: tier });
-    applyShadowCasting(content, mode, CITY_SHADOW_LAYERS);
-    applyShadowCasting(ground, mode, CITY_SHADOW_LAYERS);
+    applyShadowCasting(content, mode, table);
+    applyShadowCasting(ground, mode, table);
     castingGeneration += 1;
     casterCount = countCasters();
     city = undefined;
@@ -431,6 +444,13 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
     },
     castersChanged() {
       if (!live()) return;
+      buildGeneration += 1;
+      applyMode();
+    },
+    setTreesCast(on) {
+      const next = on ? TREES_CAST : CITY_SHADOW_LAYERS;
+      if (!live() || next === table) return;
+      table = next;
       buildGeneration += 1;
       applyMode();
     },

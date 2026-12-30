@@ -118,6 +118,8 @@ export interface WorldGlobe {
   frame(distanceM: number, shown: boolean, level: WorldLevel): void;
   /** What has loaded for the view of the last frame. */
   loaded(): WorldLoaded;
+  /** The camera the frame is drawn with: its depth is read through it. */
+  drawnWith(): THREE.PerspectiveCamera;
   /** Whether a frame at `level` can be shown whole. */
   ready(level: WorldLevel): boolean;
   /**
@@ -716,6 +718,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         }
       },
       loaded,
+      drawnWith: () => camera,
       ready: (at) =>
         globeReady(at, {
           ...loaded(),

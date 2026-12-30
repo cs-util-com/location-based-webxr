@@ -9,7 +9,7 @@
  *
  * @see world-trial.ts.md
  */
-import { MOUSE, TOUCH, Vector3 } from "three";
+import { MOUSE, TOUCH, Vector3, type PerspectiveCamera } from "three";
 import type { PerfSection } from "gps-plus-slam-app-framework/utils/perf-recorder";
 
 import type {
@@ -73,6 +73,8 @@ export interface WorldDrawer {
   prepareCity(): void;
   /** Draws the frame; false: the city's own frame is still to be drawn. */
   draw(atMs: number): boolean;
+  /** The camera of the last frame; undefined where the city drew it alone. */
+  drawnWith(): PerspectiveCamera | undefined;
   /** After the whole frame (the city's too): the switch's cross-fade. */
   afterFrame(atMs: number): void;
   /** Whether the next frame follows without anybody asking. */
@@ -725,6 +727,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         return false;
       }
     },
+    drawnWith: () => (stage === "globe" ? globe?.drawnWith() : undefined),
     afterFrame(atMs) {
       clearTimeout(paceTimer);
       if (besideLoad() && drawsGlobe()) {
