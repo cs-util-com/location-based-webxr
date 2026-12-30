@@ -201,6 +201,7 @@ describe('initAR re-entry guard', () => {
     // Why: a page shows the reason and catches the error, so only this log
     // line makes a report of a start that failed.
     expect(errors).toHaveLength(1);
+    expect(errors[0]?.message).toContain('The user denied permission');
     expect(container.querySelectorAll('canvas')).toHaveLength(0);
 
     await expect(initAR(container, MINIMAL_ISOLATION)).resolves.toBeUndefined();
