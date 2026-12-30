@@ -346,6 +346,7 @@ function alignedArStore(): unknown {
 function fakeReticle(): unknown {
   return {
     isVisible: () => true,
+    getWorldNormal: (v: Vector3) => v.set(0, 1, 0),
     getWorldPosition: (v: Vector3) => v.set(1, 0, -2),
   };
 }
@@ -2039,6 +2040,23 @@ describe("work made before the tour's draft opened reaches it", () => {
     expect(said).toContain(DRAFT_EDIT_WAITS_IN_AR);
     w.setup.adds.startText("pin");
     expect(w.dom.pinLabel.value, "it was made: a new form is empty").toBe("");
+  });
+
+  // Why: the form is emptied before it is known whether the pin can be made.
+  // Without a surface under the ring the creator taps Save again, and must not
+  // have to type the words again.
+  it("keeps the words in the open form when a Save finds no surface", async () => {
+    const w = await pinOverOffer();
+    const { reticle } = w.ctx;
+    w.setup.adds.startText("pin");
+    w.dom.pinLabel.value = "Mill";
+    w.ctx.reticle = { ...reticle!, isVisible: () => false };
+    w.dom.pinSave.click();
+    expect(w.dom.pinLabel.value).toBe("Mill");
+    expect(w.dom.pinSave.hidden).toBe(false);
+    w.ctx.reticle = reticle;
+    w.dom.pinSave.click();
+    expect(w.dom.pinLabel.value).toBe("");
   });
 
   // Why: the gate asks once, at the first item that waits. The next one
@@ -3855,6 +3873,7 @@ describe("'New station here' (D8)", () => {
     // No surface under the ring: nothing placed.
     ctx.reticle = {
       isVisible: () => false,
+      getWorldNormal: (v: Vector3) => v.set(0, 1, 0),
       getWorldPosition: (v: Vector3) => v,
     } as never;
     dom.pinLabel.value = "Gate";

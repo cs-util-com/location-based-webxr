@@ -358,6 +358,27 @@ describe('startHitTestReticle — reticle driving', () => {
     expect(actual.distanceTo(expected)).toBeLessThan(1e-10);
   });
 
+  // Why: an app puts things on the ground otherwise than on a wall, and on a
+  // phone without a mesh only the hit-test pose tells the two apart.
+  it.each([
+    ['level ground', new Matrix4(), 1],
+    ['a wall', new Matrix4().makeRotationX(Math.PI / 2), 0],
+    ['a slope of 30 degrees', new Matrix4().makeRotationZ(Math.PI / 6), 0.866],
+  ])('tells how %s faces, under a turned group', async (_name, hitAt, up) => {
+    const source = { cancel: vi.fn() };
+    const session = makeSession(vi.fn(() => Promise.resolve(source)));
+    const group = new Group();
+    group.rotation.y = 0.7;
+    const handle = startHitTestReticle({ arWorldGroup: group });
+    const at = hitAt.clone().setPosition(1, 2, 3).toArray();
+    tick(session, makeHitFrame(at));
+    await flush();
+    tick(session, makeHitFrame(at));
+    const normal = handle.getWorldNormal(new Vector3());
+    expect(normal.length()).toBeCloseTo(1, 9);
+    expect(normal.y).toBeCloseTo(up, 3);
+  });
+
   it('hides the reticle when the source is live but no surface is hit', async () => {
     const source = { cancel: vi.fn() };
     const session = makeSession(vi.fn(() => Promise.resolve(source)));

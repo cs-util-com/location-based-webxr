@@ -796,6 +796,7 @@ export const openPhone = async (
   let spot = 0;
   ctx.reticle = {
     isVisible: () => true,
+    getWorldNormal: (v: Vector3) => v.set(0, 1, 0),
     getWorldPosition: (v: Vector3) => v.set(SPOT_NORTH_M(spot), 0, 0),
   } as never;
   const worldGroup = new Group();

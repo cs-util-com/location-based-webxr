@@ -107,9 +107,13 @@ export interface ObjectEditingDeps {
    *  (`CreatorPreviews.drawnThrough`): what a turn of it is measured in.
    *  Absent: every one is drawn plainly. */
   readonly drawnThrough?: (geo: QrGeoPose) => readonly number[] | null;
-  /** The height for the item's pose at a ring at `ringY`
+  /** The height for the item's pose at the ring
    *  (`ArGestureLayer.heightAtRing`). Null or absent: the ring's own. */
-  readonly heightAtRing?: (id: string, ringY: number) => number | null;
+  readonly heightAtRing?: (
+    id: string,
+    ringY: number,
+    ringUp: number,
+  ) => number | null;
   /** The stored codes' geo, for the list's distances. */
   readonly codes: () => readonly QrGeoPose[];
   /** Read a photo's picture from the open tour's file. A delete keeps it,
@@ -708,7 +712,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     if (found === undefined || !movesWithPose(found.object)) return;
     if (!setupRuns("ring")) return;
     const at = reticlePose();
-    if (at === null) {
+    if (at === null || ctx.reticle === null) {
       say(
         "Point the phone at a surface until the ring appears, then choose Move to the ring again.",
       );
@@ -720,8 +724,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const { groundM = 0 } = found.object;
     const stations = tour.manifest()?.stations ?? [];
     const y =
-      deps.heightAtRing?.(id, up) ??
-      up - groundM * itemScale(stations, found.object);
+      deps.heightAtRing?.(
+        id,
+        up,
+        ctx.reticle.getWorldNormal(new Vector3()).y,
+      ) ?? up - groundM * itemScale(stations, found.object);
     editPoseOf(found, { to: { position: [north, y, east] } }, "ring");
   }
 

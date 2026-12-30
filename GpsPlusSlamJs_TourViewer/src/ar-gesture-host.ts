@@ -144,9 +144,14 @@ export interface ArGestureLayer {
   /** One frame of the session, `dtS` seconds after the one before. */
   readonly frame: (dtS: number) => void;
   /** The height for the item's pose when it is moved to the ring, which lies
-   *  at `ringY`; null where the layer has no word on it: another item, one
-   *  pushed into the ground, a ring on a wall. */
-  readonly heightAtRing: (id: string, ringY: number) => number | null;
+   *  at `ringY` on a surface whose normal points up by `ringUp` (1 on level
+   *  ground, 0 on a wall); null where the layer has no word on it: another
+   *  item, one pushed into the ground, a ring on a wall. */
+  readonly heightAtRing: (
+    id: string,
+    ringY: number,
+    ringUp: number,
+  ) => number | null;
   /** The session ends: whatever a finger holds is let go, unwritten. */
   readonly end: () => void;
 }

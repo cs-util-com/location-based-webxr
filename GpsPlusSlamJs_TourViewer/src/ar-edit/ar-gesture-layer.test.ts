@@ -515,8 +515,8 @@ describe("the height of an item at the ring", () => {
     page.take("free-picture");
     return page;
   }
-  const at = (page: Page, id = "free-picture") =>
-    page.layer.heightAtRing(id, RING);
+  const at = (page: Page, id = "free-picture", ringUp = 1) =>
+    page.layer.heightAtRing(id, RING, ringUp);
 
   // Why: at the ring's own height the lower half of it is under the floor.
   it("is as far over the new ground as it hung over the old one", () => {
@@ -572,13 +572,16 @@ describe("the height of an item at the ring", () => {
     expect(at(page, "free-model")).toBeCloseTo(RING, 6);
   });
 
-  // Why: the ring can lie on a wall. A picture goes to the spot it shows, and
-  // not a metre and a half over it.
-  it("is the ring's own on a wall, and for an item it does not know", () => {
-    const page = picture(1.5, FLOOR);
-    expect(at(page, "free-model")).toBeNull();
-    page.page.surfaceAt = () => ({ x: 0, y: 1.2, z: -3, up: 0.1 });
-    expect(at(page)).toBeNull();
+  // Why: the ring can lie on a wall, on a phone without a mesh too. A picture
+  // goes to the spot it shows, and not a metre and a half over it.
+  it.each([null, FLOOR])("is the ring's own on a wall (mesh: %s)", (mesh) => {
+    const page = picture(1.5, mesh);
+    expect(at(page, "free-picture", 0.1)).toBeNull();
+    expect(at(page, "free-picture", 0.9)).not.toBeNull();
+  });
+
+  it("is the ring's own for an item it does not know", () => {
+    expect(at(picture(1.5, FLOOR), "free-model")).toBeNull();
   });
 
   // Why: how deep it stands is its record's word, which the move keeps.

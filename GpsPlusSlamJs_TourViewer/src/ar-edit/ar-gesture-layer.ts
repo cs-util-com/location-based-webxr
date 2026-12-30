@@ -638,12 +638,10 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
       else hand.item = next.item;
     },
     frame,
-    heightAtRing(id, ringY) {
+    heightAtRing(id, ringY, ringUp) {
       if (hand?.id !== id || hand.item.groundM !== null) return null;
-      // The ring lies where the middle of the screen points: a wall's spot is
-      // the item's own.
-      const facing = host.surfaceAt({ x: 0, y: 0 });
-      if (facing !== null && facing.up < AR_GROUND.leastUp) return null;
+      // A wall's spot is the item's own.
+      if (ringUp < AR_GROUND.leastUp) return null;
       return heightOn(ringY, hand.item, hand.shape.edgeM, hand.ground);
     },
     end() {
