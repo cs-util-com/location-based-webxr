@@ -3016,6 +3016,7 @@ function showModal(on: boolean): void {
   cancelButton.hidden = session === null;
   if (on) {
     openError.hidden = true;
+    sayInCard();
     resetStartCard();
   }
   // The card said the open save dialog's question; from here on a toast does.
@@ -3156,18 +3157,20 @@ document.addEventListener("keydown", (event) => {
 });
 
 /** The question of the save dialog a new tour has open ("" for none). The
- *  card says it above its own line until the card closes, then a toast. */
+ *  card says it above its own lines until the card closes, then a toast. Kept
+ *  here, not in the store: words on the screen that nothing else reads. */
 let saveQuestion = "";
+let cardLines: readonly string[] = [];
 let saveQuestionToast: HTMLElement | null = null;
 
 function askSaveQuestion(question: string): void {
-  const said = openStatus.textContent.replace(saveQuestion, "").trim();
   saveQuestion = question;
   saveQuestionToast?.remove();
-  sayInCard(said);
+  sayInCard(...cardLines);
 }
 
 function sayInCard(...lines: readonly string[]): void {
+  cardLines = lines;
   openStatus.textContent = [saveQuestion, ...lines].join("\n").trim();
 }
 
@@ -5212,7 +5215,7 @@ for (const answer of startAnswers) {
   answer.addEventListener("change", () => {
     if (!answer.checked) return;
     openError.hidden = true;
-    openStatus.textContent = "";
+    sayInCard();
     store.dispatch(
       editorStartActions.startChosen({ from: answer.value as StartFrom }),
     );

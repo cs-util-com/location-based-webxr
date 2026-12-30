@@ -661,8 +661,8 @@ test("a tour and a scan dropped together open the tour, then add the scan; an un
   // since there is no add without a tour, then the scan is added. A file
   // whose scan identity does not read is sorted out before anything
   // opens: it must not cost the tour, and the card names it as left out,
-  // beside the line about a scan it keeps. Changed expectation: this was a
-  // toast, which the card now covers.
+  // beside the line about a scan it keeps. Not in a toast: the card lies
+  // above the toasts and would cover it.
   const tour = await editorTour();
   const bundle = await debugBundleOf({
     tour: "Editor fixture",
@@ -713,6 +713,20 @@ test("a tour and a scan dropped together open the tour, then add the scan; an un
   await expect(page.locator("#debug-status")).not.toContainText(
     "Scan walk.zip",
   );
+  // A pick that was cancelled leaves no line behind in the next card.
+  await openAnother(page);
+  await dropOnOpenBox(
+    page,
+    [
+      { name: "editor-fixture.zip", buffer: tour },
+      { name: "walk.zip", buffer: broken },
+    ],
+    { open: false },
+  );
+  await expect(leftOut).toBeVisible();
+  await page.locator("#open-cancel").click();
+  await openAnother(page);
+  await expect(page.locator("#open-status")).toHaveText("");
 });
 
 test("says the example is being fetched while it is, and why it failed when it does", async ({
