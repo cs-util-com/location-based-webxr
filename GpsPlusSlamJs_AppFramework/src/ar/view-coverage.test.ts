@@ -82,6 +82,8 @@ describe('ViewCoverage', () => {
   // 1.8. A swapped or flipped axis passes a centre-only test.
   it.each([
     ['inside, right', [1.7, 0, -2], true],
+    ['just inside, right', [1.78, 0, -2], true],
+    ['just at the edge, right', [1.83, 0, -2], false],
     ['at the edge, right', [1.9, 0, -2], false],
     ['at the edge, left', [-1.9, 0, -2], false],
     ['at the edge, top', [0, 1.9, -2], false],
@@ -198,6 +200,55 @@ describe('ViewCoverage', () => {
     expect(levelAt(coverage, grid, [-2, 1, 0])).toBe(1);
     expect(levelAt(coverage, grid, p)).toBe(0);
     expect(coverage.size).toBe(1);
+  });
+
+  // Why: the grid snaps each point to a cell. Moving the cell's centre instead
+  // of what was measured would put the count beside the wall.
+  it('moves the measured point, not the centre of its cell', () => {
+    const p: Vector3 = [0.04, 0, -2];
+    const grid = gridOf(p);
+    const coverage = new ViewCoverage({ enough: 1 });
+    coverage.addPhoto(HERE, depth(2), grid, 1);
+    coverage.move({ position: [0.03, 0, 0], rotation: AHEAD }, grid);
+    expect(levelAt(coverage, grid, [0.1, 0, -2])).toBe(1);
+  });
+
+  // Why: two spots can land in one cell, in any order. The better known one
+  // counts, or a finished wall would lose its green at a jump.
+  it.each([
+    [0.2, 0],
+    [0, 0.2],
+  ])('keeps the larger count when cells merge (%s first)', (first, second) => {
+    const grid = gridOf([first, 0, -2], [second, 0, -2]);
+    const coverage = new ViewCoverage({ enough: 4 });
+    // The picture of the second photo begins right of the cell at 0.
+    const aside: Pose = { position: [1.9, 0, 0], rotation: AHEAD };
+    coverage.addPhoto(HERE, depth(2), grid, 1);
+    coverage.addPhoto(aside, depth(2, aside), grid, 1);
+    expect(levelAt(coverage, grid, [0, 0, -2])).toBe(0.25);
+    expect(levelAt(coverage, grid, [0.2, 0, -2])).toBe(0.5);
+    const merged = {
+      getOccupiedCellsWithinFlat: () => new Int32Array(),
+      getCellPoint: () => null,
+      getCellCenter: () => [0, 0, 0] as Vector3,
+      cellForPosition: () => [0, 0, 0] as Vector3,
+    };
+    coverage.move(HERE, merged);
+    expect(coverage.size).toBe(1);
+    expect(coverage.level(cellKey([0, 0, 0]))).toBe(0.5);
+  });
+
+  // Why: a cell the grid has dropped is drawn nowhere. It must not push out a
+  // spot that is still on the wall.
+  it('forgets first what is no longer in the grid', () => {
+    const near: Vector3 = [0, 0, -1];
+    const far: Vector3[] = [0, 0.2, 0.4].map((x) => [x, 0, -3]);
+    const coverage = new ViewCoverage({ maxCells: 3 });
+    coverage.addPhoto(HERE, depth(1), gridOf(near), 1);
+    const grid = gridOf(...far);
+    coverage.addPhoto(HERE, depth(3), grid, 1);
+    expect(coverage.size).toBe(2);
+    expect(coverage.level(cellKey(grid.cellForPosition(near)))).toBe(0);
   });
 
   // Why: a walk round a house must not fill the phone. What is far away goes

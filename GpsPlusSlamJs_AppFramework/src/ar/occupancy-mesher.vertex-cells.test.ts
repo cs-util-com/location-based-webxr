@@ -73,6 +73,27 @@ describe('vertex cells of the smooth mesh', () => {
     );
   });
 
+  // Why: the farthest of its cells also lies in some block of its own, so the
+  // property above lets it pass; at a corner it would show the wrong wall.
+  it('takes the cell in the corner for the vertex in the corner', () => {
+    const cells: GridCell[] = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 1, 0],
+    ];
+    const { positions, vertexCells } = meshOccupiedCells(cells, 1, {
+      mode: 'smooth',
+      includeVertexCells: true,
+    });
+    const ofAllThree = [...vertexCells!].filter(
+      (_, v) =>
+        Math.abs(positions[v * 3]! - 2 / 3) < 1e-6 &&
+        Math.abs(positions[v * 3 + 1]! - 1 / 3) < 1e-6
+    );
+    expect(ofAllThree.length).toBeGreaterThan(0);
+    expect(new Set(ofAllThree)).toEqual(new Set([cellKey([1, 0, 0])]));
+  });
+
   // Why: every other app meshes without the list, and must get what it got.
   it('changes nothing else, and is absent unless asked for', () => {
     const cells: GridCell[] = [

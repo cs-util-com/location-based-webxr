@@ -632,7 +632,9 @@ function buildSmooth(
         (corner >> 2);
       const ord = occupied.get(key);
       if (ord === -1) continue;
-      const far = Math.hypot(px[ord]! - vx, py[ord]! - vy, pz[ord]! - vz);
+      // Squared, without the slow `Math.hypot`: this runs per vertex and cell.
+      const far =
+        (px[ord]! - vx) ** 2 + (py[ord]! - vy) ** 2 + (pz[ord]! - vz) ** 2;
       if (far < best) {
         best = far;
         nearest = key;
