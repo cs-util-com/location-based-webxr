@@ -36,6 +36,11 @@ The live splat page keeps its run in the browser and goes on with it after a cra
   stored.** The finished splats are there after it, the others are not made. The keeper knows
   whether the recording is stored, the page's state does not. Rare: the storage has to be too
   small for the recording, and the run has to stop.
+- **What is made of a walk is held twice.** The pieces' summaries and why one was left out are
+  in `live-run.ts` beside their files, their numbers in the page's state. Both change at the
+  same five places. A way: summaries and reasons into the state, only the files outside.
+- **A piece that begins while the page is hidden counts for the times,** which only happens when
+  the one before failed there. The next walk may then be told too many minutes.
 - **Not measured on a phone:** the time a walk takes against what was said before it, the
   warmth of a phone after an hour, how long the recording takes to be written, and joining
   four full splats, for which 256 MB is a guess.

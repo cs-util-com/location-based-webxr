@@ -531,6 +531,36 @@ describe("a long walk after the page died", () => {
     });
   });
 
+  // Why this test matters: on a nearly full storage two pieces can come back
+  // unfinished. The second one's splat is not in the picture at first; taken for
+  // a piece without any, it would be deleted when its trainer fails early.
+  it("keeps the splat of a second unfinished piece whose trainer fails", async () => {
+    const v = await all();
+    await v.splat(500);
+    v.tab.failOf = /^write .*ply$/;
+    await v.end(STEPS, "piece 1");
+    // Piece 1 is tried again first and still does not fit; piece 2 does.
+    let tries = 0;
+    v.tab.failOf = Object.assign(/ply$/, {
+      test: (text: string) => /^write .*ply$/.test(text) && ++tries === 1,
+    });
+    await v.splat(700);
+    await v.dies();
+    const back = await settled(visit(v.bed));
+    expect(state(back)).toMatchObject({ piece: 1, finished: [] });
+    await back.run.resume();
+    await back.end(STEPS, "piece 1");
+    await vi.waitFor(() => expect(back.opens()).toHaveLength(2));
+    expect(state(back)).toMatchObject({ piece: 2, kept: { step: 700 } });
+    back.say({ type: "failed", say: "Memory ran out." });
+    await idle();
+    expect(state(back).finished).toEqual([1, 2]);
+    expect((await saved(back)).splats).toEqual({
+      "stretches/01.ply": "piece 1",
+      "stretches/02.ply": "splat 700",
+    });
+  });
+
   // Why this test matters: the reader tells a disk that does not answer as a
   // refused file. It could read this one before, so nothing is wrong with the
   // pieces: given up one by one, they would be gone with the recording.
@@ -539,7 +569,10 @@ describe("a long walk after the page died", () => {
     await trained(v);
     await v.dies();
     const back = await settled(visit(v.bed));
-    back.read.mockResolvedValue({ kind: "refused", reason: "No answer." });
+    vi.mocked(back.read).mockResolvedValue({
+      kind: "refused",
+      reason: "No answer.",
+    });
     await back.run.resume();
     await vi.waitFor(() => expect(back.phase()).toBe("failed"));
     expect(state(back)).toMatchObject({ finished: [1], leftOut: [] });

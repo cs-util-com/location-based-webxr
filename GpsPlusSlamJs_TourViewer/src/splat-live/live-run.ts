@@ -745,7 +745,15 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     if (standsAt !== number) {
       await stand(number, start.job, () => Promise.resolve(start.photos[0]));
       if (isPast()) return;
+      await within(view?.show(splat.ply) ?? Promise.resolve(), SHOW_MS).catch(
+        (err: unknown) =>
+          log.line(`the splat could not be shown: ${errorText(err)}`),
+      );
+      if (isPast()) return;
+      // Also where it is not in the picture: it is what the piece ends with
+      // when its trainer fails before the next one.
       kept = splat.ply;
+      store.dispatch(A.splatShown(splat.step));
     }
     log.line(`going on from step ${String(splat.step)}`);
     ({ source } = start);
