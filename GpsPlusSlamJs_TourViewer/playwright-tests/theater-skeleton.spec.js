@@ -205,6 +205,15 @@ test("a sheet of 16: bent in the stance, as it is in a lunge, refused in words",
   // The copy of the strike is seen at once, under the buttons.
   const at = /** @type {any} */ (await ask(page, (p) => p.copyAt("strike")));
   expect(at.y).toBeGreaterThan(56);
+  // With everything on a phone the names of the points would cover it.
+  await page.getByRole("button", { name: "Show everything" }).click();
+  await expect(page.locator(".name:visible")).toHaveCount(0);
+  const guessOf = () =>
+    ask(page, (p) => {
+      const { figure, guess } = p.state();
+      return { aspect: figure.aspect, points: guess.points };
+    });
+  const alone = await guessOf();
 
   // Another sheet, by the older prompt.
   await openSheet(page, { lunge: true });
@@ -215,6 +224,10 @@ test("a sheet of 16: bent in the stance, as it is in a lunge, refused in words",
     .toBe("as it is");
   await isReady(page);
   await expect(strike).toHaveAttribute("data-other", /Another stance/);
+  // Its lunge reaches further, and yet each point is where it was: only the
+  // mouths and the back say how the figure is cut, so that a skeleton that a
+  // device kept goes on to fit.
+  expect(await guessOf()).toEqual(alone);
 
   // One whose sword is too long for its cell is no figure at all.
   await openSheet(page, { isOut: true });

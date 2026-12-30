@@ -108,7 +108,9 @@ const START_PX = 300;
 /** The lowest name of a point is so far under the feet, heights of the figure. */
 const UNDER = 0.4;
 /** The figure with the copy of the strike is no smaller than that. */
-const LEAST_BOTH_PX = 130;
+const LEAST_BOTH_PX = 112;
+/** An arm of a copy goes so far beyond its picture, heights of the figure. */
+const ARM_OUT = 0.08;
 /** One notch of a wheel of 100 pixels is a fifth. */
 const WHEEL = 0.0018;
 const NOT_KEPT =
@@ -248,8 +250,13 @@ export function startSkeletonPage(root: Document): void {
     if (all.px >= LEAST_PX && all.px <= widest) return all;
     // Whoever opens a sheet with a strike looks for that first: where its copy
     // can be seen together with the figure, it is.
-    const top = placesOf(state).strike.y + 1.05;
-    const both = (free.bottom - free.top) / (top + UNDER);
+    const { strike, guard } = placesOf(state);
+    const top = strike.y + 1.05;
+    const across = Math.abs(guard.x - strike.x) + aspect + 2 * ARM_OUT;
+    const both = Math.min(
+      (free.bottom - free.top) / (top + UNDER),
+      (free.right - free.left) / across,
+    );
     const isBoth =
       (state.figure?.own.length ?? 0) > 0 && top > 1 && both >= LEAST_BOTH_PX;
     const px = Math.min(widest, tallest, isBoth ? both : START_PX);

@@ -369,7 +369,8 @@ header .btn:disabled {
 
 @media (orientation: landscape) and (width >= 1100px) {
   #free {
-    inset: 64px 0 24px;
+    /* Over the card and its round button. */
+    inset: 64px 0 232px;
   }
   header {
     left: 0;

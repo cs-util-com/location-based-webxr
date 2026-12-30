@@ -39,6 +39,10 @@ const MIDDLE: readonly (readonly PointName[])[] = [
 const ALL: readonly SpotName[] = [...POINTS, ...HELD_POINTS];
 const SVG = "http://www.w3.org/2000/svg";
 
+/** A figure that is less high on the screen has no names at its points: the
+ *  fifteen would cover the copies and drawings around it. */
+const NAMED_PX = 105;
+
 /** On which side of the figure a name stands: its own right is on the left of
  *  the picture. Two of the middle ones go where fewer are. */
 const sideOf = (name: SpotName): "left" | "right" =>
@@ -252,12 +256,14 @@ export function createSkeletonOverlay(
         corner(figure.aspect / 2, -below),
       ];
       placed = placeNames(
-        [...at].map(([name, place]) => ({
-          name,
-          at: place,
-          side: sideOf(name),
-          width: widths.get(name)!,
-        })),
+        [...at]
+          .filter(([name]) => view.px >= NAMED_PX || name === chosen)
+          .map(([name, place]) => ({
+            name,
+            at: place,
+            side: sideOf(name),
+            width: widths.get(name)!,
+          })),
         { left: upper.x, top: upper.y, right: lower.x, bottom: lower.y },
         free,
       );
