@@ -176,12 +176,20 @@ describe("fogPerfSection", () => {
   it("names the look and how much of it is drawn, also for off", () => {
     const made = createCitySurroundings("m4");
     made.setCity(city([CELL]), FRAME);
-    drawn(made);
     expect(fogPerfSection(made)).toEqual({
-      lines: ["fog m4 · share 1"],
-      json: { look: "m4", share: 1 },
+      lines: ["fog m4 · share 0 · never whole"],
+      json: { look: "m4", share: 0, wholeAtMs: null },
     });
-    expect(fogPerfSection(undefined).json).toEqual({ look: "off", share: 0 });
+    drawn(made, 5000);
+    const { json } = fogPerfSection(made);
+    expect(json).toMatchObject({ look: "m4", share: 1 });
+    const { wholeAtMs } = json as { wholeAtMs: number };
+    // The land is read, then it comes in over 1.5 s.
+    expect(wholeAtMs).toBeGreaterThan(6500);
+    expect(wholeAtMs).toBeLessThan(7500);
+    drawn(made, 20_000);
+    expect(fogPerfSection(made).json).toMatchObject({ wholeAtMs });
+    expect(fogPerfSection(undefined).json).toEqual({ look: "off" });
     made.dispose();
   });
 });

@@ -31,6 +31,8 @@ export interface CitySurroundings extends Omit<GroundFog, "setEdge"> {
   setCity(city: PlacedCity, frame: EnuFrame): void;
   /** No city is drawn any more: it is off until the next one. */
   clear(): void;
+  /** When a frame first had all of the fog, on `matchLand`'s clock, ms. */
+  wholeAtMs(): number | undefined;
 }
 
 /**
@@ -44,8 +46,14 @@ export function createCitySurroundings(
   const { setEdge, ...fog } = createGroundFog(key, { still });
   let drawn: readonly unknown[] = [];
   let place: string | undefined;
+  let wholeAtMs: number | undefined;
   return {
     ...fog,
+    matchLand(frame) {
+      fog.matchLand(frame);
+      if (wholeAtMs === undefined && fog.share() === 1) wholeAtMs = frame.atMs;
+    },
+    wholeAtMs: () => wholeAtMs,
     setCity(city, frame) {
       const { lat, lng: originLng } = frame.origin;
       const now = [lat, originLng, ...city.parts.map(({ part }) => part)];
@@ -79,11 +87,20 @@ export function createCitySurroundings(
   };
 }
 
-/** The report's `fog` section: the look, and how much of it is drawn now. */
+/**
+ * The report's `fog` section: the look, how much of it is drawn now, and when it
+ * was first whole, so that frames before it are not taken for frames with it.
+ */
 export function fogPerfSection(
-  fog: Pick<GroundFog, "key" | "share"> | undefined,
+  fog: Pick<CitySurroundings, "key" | "share" | "wholeAtMs"> | undefined,
 ): PerfSection {
-  const look = fog?.key ?? "off";
-  const share = Math.round((fog?.share() ?? 0) * 100) / 100;
-  return { lines: [`fog ${look} · share ${share}`], json: { look, share } };
+  if (fog === undefined) return { lines: ["fog off"], json: { look: "off" } };
+  const share = Math.round(fog.share() * 100) / 100;
+  const at = fog.wholeAtMs();
+  const wholeAtMs = at === undefined ? null : Math.round(at);
+  const whole = wholeAtMs === null ? "never whole" : `whole at ${wholeAtMs} ms`;
+  return {
+    lines: [`fog ${fog.key} · share ${share} · ${whole}`],
+    json: { look: fog.key, share, wholeAtMs },
+  };
 }

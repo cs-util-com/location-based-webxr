@@ -24,8 +24,10 @@ cells end.
   - `clear()`: no city is drawn any more (a failed refresh, every layer off): the
     fog is off until the next `setCity`.
 - `fogPerfSection(fog | undefined)`: the performance log's `fog` section: the look,
-  `off` included, and the share of it that the last frame drew. The query alone does
-  not tell, for a link without the key has the fog.
+  `off` included, the share of it that the last frame drew, and when a frame first
+  had all of it (`wholeAtMs()`, on the frames' clock): a measurement takes the
+  frames after that. The query alone does not tell, for a link without the key has
+  the fog.
 
 ## Who calls it
 
