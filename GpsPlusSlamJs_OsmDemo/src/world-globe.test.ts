@@ -50,7 +50,11 @@ const relief = vi.hoisted(() => ({ device: "" }));
 /** The renderer the globe's view was lent. */
 const lent = vi.hoisted((): { renderer: unknown } => ({ renderer: null }));
 /** The sky the globe's view was told to turn its clouds to. */
-const sky = vi.hoisted((): { seedRad?: (sceneMs: number) => number } => ({}));
+const sky = vi.hoisted(
+  (): { seedRad: ((sceneMs: number) => number) | undefined } => ({
+    seedRad: undefined,
+  }),
+);
 /** What the globe has freed, in order; the air's clean-up may throw. */
 const freed = vi.hoisted(() => ({
   log: [] as string[],
