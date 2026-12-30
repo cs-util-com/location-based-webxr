@@ -13,7 +13,7 @@
 
 - `TEXT_KEY`: the chunk key. `SHEET_W`, `SHEET_H`: the size of one row.
 - `ImportRefusal { title, words }`: what the page shows when a file is refused.
-- `inspectExchange(bytes, mime)`: `{ name, steady, describedAs, note, whyNameless?, isTall, bottom?, actions? }`, or throws `ImportRefusal`, checked in this order: a JPEG (sent as a photo), not a PNG, a damaged PNG, no transparency, the wrong size or shape, a newer format. A picture of the right shape and another size was "made smaller on the way"; a square is that for certain only if it has our text chunk, readable or not. Without one the words fit both a copy of two rows (a program that resizes drops the chunk) and any other picture. A record that does not read gives an empty name, and `whyNameless` says so to who is asked for one. `note` is for after the import: what did not come along.
+- `inspectExchange(bytes, mime)`: `{ name, steady, describedAs, note, whyNameless?, isTall, bottom?, actions? }`, or throws `ImportRefusal`, checked in this order: a JPEG (sent as a photo), not a PNG, a damaged PNG, no transparency, the wrong size or shape, a newer format. A picture of the right shape and another size was "made smaller on the way"; a square and a picture of 2:3 are that for certain only with our text chunk, readable or not. Without one the words fit both a copy (a program that resizes drops the chunk) and any other picture. A record that does not read gives an empty name, and `whyNameless` says so to who is asked for one. `note` is for after the import: what did not come along.
   - `isTall`: the picture has more than one row. The caller takes it apart (`rowsOf` of `character-rows.ts`).
   - `bottom` is `{ sizes, png? }`; without `png` the row is the second one of the picture.
   - `actions`: the sizes of the eight drawings in the lowest third.
@@ -35,4 +35,4 @@
 
 ## Tests
 
-`character-exchange.test.ts` (each refusal and their order, the round trip with a non-ASCII name, what is said of a missing name, a lower row in the picture and in a chunk, missing, broken, without a record; a square picture with a record and without; the bytes of a file of one row and of two). `character-import.test.ts` has the pixels there and back.
+`character-exchange.test.ts` (each refusal and their order, the round trip with a non-ASCII name, what is said of a missing name, a lower row in the picture and in a chunk, missing, broken, without a record; a square and a 2:3 picture with a record and without; the bytes of a file of one row and of two). `character-import.test.ts` has the pixels there and back.

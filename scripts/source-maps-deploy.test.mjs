@@ -5,8 +5,8 @@
 // upload their source maps to the error service and delete them afterwards,
 // but a failed delete is only logged by the upload plugin, so the build stayed
 // green with the maps deployed. This check is what makes such a build fail.
-// Without the token nothing is uploaded or deleted and the maps are wanted,
-// so it passes.
+// It asks for no token: a build without one makes no maps, and one that did
+// make them put all of them on the live site, unnoticed.
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,8 +36,6 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const TOKEN = { SENTRY_AUTH_TOKEN: 't' };
-
 describe('assertNoSourceMapsDeployed', () => {
   it('names the three apps that upload and delete their maps', () => {
     expect(SOURCE_MAP_FREE_APPS).toEqual(['recorder', 'tour', 'osm']);
@@ -52,20 +50,16 @@ describe('assertNoSourceMapsDeployed', () => {
     putAppFolders();
     put('tour/assets/index-abc.js');
     put('osm/assets/worker-def.js');
-    expect(() =>
-      assertNoSourceMapsDeployed({ siteDir: root, env: TOKEN })
-    ).not.toThrow();
+    expect(() => assertNoSourceMapsDeployed({ siteDir: root })).not.toThrow();
   });
 
-  it('fails with the token and a map left at any depth, naming each', () => {
+  it('fails with a map left at any depth, naming each', () => {
     putAppFolders();
     put('recorder/assets/main-xyz.js.map');
     put('tour/assets/index-abc.js.map');
     put('tour/assets/index-abc.js');
     put('osm/assets/workers/worker-def.js.map');
-    expect(() =>
-      assertNoSourceMapsDeployed({ siteDir: root, env: TOKEN })
-    ).toThrow(
+    expect(() => assertNoSourceMapsDeployed({ siteDir: root })).toThrow(
       /recorder\/assets\/main-xyz\.js\.map.*tour\/assets\/index-abc\.js\.map.*osm\/assets\/workers\/worker-def\.js\.map/s
     );
   });
@@ -73,23 +67,12 @@ describe('assertNoSourceMapsDeployed', () => {
   it("leaves the other apps' maps alone", () => {
     putAppFolders();
     put('starter/assets/index-abc.js.map');
-    expect(() =>
-      assertNoSourceMapsDeployed({ siteDir: root, env: TOKEN })
-    ).not.toThrow();
-  });
-
-  it('passes without the token: nothing was uploaded, the maps are wanted', () => {
-    put('tour/assets/index-abc.js.map');
-    expect(() =>
-      assertNoSourceMapsDeployed({ siteDir: root, env: {} })
-    ).not.toThrow();
+    expect(() => assertNoSourceMapsDeployed({ siteDir: root })).not.toThrow();
   });
 
   it('fails when an app folder is missing, rather than passing vacuously', () => {
     put('recorder/index.html');
     put('tour/index.html');
-    expect(() =>
-      assertNoSourceMapsDeployed({ siteDir: root, env: TOKEN })
-    ).toThrow(/osm/);
+    expect(() => assertNoSourceMapsDeployed({ siteDir: root })).toThrow(/osm/);
   });
 });

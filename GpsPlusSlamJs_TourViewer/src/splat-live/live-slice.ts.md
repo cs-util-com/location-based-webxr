@@ -28,7 +28,7 @@ Example: `store.dispatch(liveActions.paused())`.
   `turnedAway` with the reason. With `open: "saved"` no field of the run changes until
   `savedClosed`: a run that was never saved is behind it as it was.
 - No graphics card is no refusal at the start: a saved splat needs none.
-- **The line of a run:** `walkOffered` says how long it is, `walkEntered` that its pieces have the
+- **The line of a run:** `walkOffered` says how long it is and keeps the place, `walkEntered` that its pieces have the
   picture, `walkLeft` that the run's own is back, where the line goes on, and whether it failed.
   Where the person is while they walk is in the viewer's state.
 - **Several pieces:** `opened` says how many the walk has, `asked` puts the question (phase

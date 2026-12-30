@@ -5,6 +5,8 @@ name: Deploy the site
 #   gh workflow run deploy-site.yml                      build main, check, go live
 #   gh workflow run deploy-site.yml -F go_live=false     stop after the check
 #   gh workflow run deploy-site.yml -f version=<id>      that version live again
+#   gh workflow run deploy-site.yml -F without_source_maps=true
+#                                                        while Sentry is down
 #
 # A build is checked at its preview address before it goes live. A rollback
 # goes live first and is checked after, with nothing but the checkout and
@@ -14,6 +16,10 @@ name: Deploy the site
 # Needs the repository secret CLOUDFLARE_API_TOKEN with the account permission
 # "Workers Scripts: Edit" (the "Edit Cloudflare Workers" template has it).
 # Without it the job says so and does nothing.
+# And SENTRY_AUTH_TOKEN, an organization token of the error service, which can
+# only upload: the build sends it the source maps and deletes them. A missing
+# token or a failed upload fails the run before anything is live, because the
+# error reports of such a build could never be read.
 
 on:
   workflow_dispatch:
@@ -26,6 +32,10 @@ on:
         description: "Go live after the check. Off: stop there and print the preview address."
         type: boolean
         default: true
+      without_source_maps:
+        description: "Build without source maps, for an urgent deploy while the error service is down. Its error reports stay unreadable."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,6 +73,8 @@ jobs:
       # wrangler does not list accounts, which takes further permissions.
       CLOUDFLARE_ACCOUNT_ID: 1ad957e7187b9200f60c49128bfaa57c
       WRANGLER_SEND_METRICS: "false"
+      HAS_MAPS_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+      WITHOUT_MAPS: ${{ inputs.without_source_maps }}
     steps:
       - name: Check the call
         timeout-minutes: 1
@@ -80,6 +92,15 @@ jobs:
         if: env.HAS_TOKEN != 'true'
         timeout-minutes: 1
         run: echo "CLOUDFLARE_API_TOKEN is not set; nothing deployed." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Ask for the source-map token
+        if: env.BUILD == 'true'
+        timeout-minutes: 1
+        run: |
+          if [ "$HAS_MAPS_TOKEN" != true ] && [ "$WITHOUT_MAPS" != true ]; then
+            echo "::error::SENTRY_AUTH_TOKEN is not set, so no error report of this build could be read. Add the secret, or run again with -F without_source_maps=true."
+            exit 1
+          fi
 
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         if: env.HAS_TOKEN == 'true'
@@ -120,6 +141,8 @@ jobs:
       - name: Build
         if: env.BUILD == 'true'
         timeout-minutes: 30
+        env:
+          SENTRY_AUTH_TOKEN: ${{ !inputs.without_source_maps && secrets.SENTRY_AUTH_TOKEN || '' }}
         run: pnpm run build:site
 
       # An expired token or a missing version shows here, before any change.

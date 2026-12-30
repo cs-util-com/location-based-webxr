@@ -41,14 +41,14 @@ describe("maker-prompt", () => {
   // Why: an image AI follows one of two sentences that contradict each other,
   // and nobody knows which. Who lies on the line of who sits is not in the
   // middle of the height, who is curled up is not as long as they stand, and
-  // who lies defeated holds nothing.
+  // who sits or lies holds nothing.
   it("does not contradict itself about where and how large the drawings are", () => {
     const p = promptText("x");
     expect(p).not.toContain("in the middle of its own equal cell");
     expect(p).toContain("centred from left to right in its own equal cell");
     expect(p).toContain("one invisible line, a little above the lower edge");
     expect(p).toContain("a body that lies stretched out is as LONG as");
-    expect(p).toContain("In drawings 1 to 13 the held item is always in the");
+    expect(p).toContain("In drawings 1 to 12 the held item is always in the");
   });
 
   // Why: the picture of a figure is one piece that is bent. A bag that touches
@@ -63,8 +63,19 @@ describe("maker-prompt", () => {
 
   // Why: in a step an arm goes past the body, so a rule for all drawings
   // would contradict the pose that is asked for.
-  it("asks for free arms in the first five drawings only", () => {
-    expect(promptText("x")).toContain("Free arms, in drawings 1 to 5 -");
+  it("asks for free arms only in the drawings that are bent", () => {
+    expect(promptText("x")).toContain(
+      "Free arms, in drawings 1 to 5 and 9 to 11 -",
+    );
+  });
+
+  // Why: strike, cast and guard are moved by the skeleton of drawing 1. Drawn
+  // in another stance they do not fit it, and nothing can move them.
+  it("asks for strike, cast and guard in the stance of drawing 1", () => {
+    const p = promptText("x");
+    for (const pose of ["9. STRIKE", "10. CAST", "11. GUARD"])
+      expect(p).toContain(`${pose} - exactly like drawing 1, same stance`);
+    expect(p).toContain("do NOT draw a lunge");
   });
 
   // Why: legs without a gap are one piece and cannot step, a shield before the

@@ -149,9 +149,8 @@ npx serve dist-site   # or any static server
 
 ## Tests
 
-`scripts/source-maps-deploy.test.mjs` - with `SENTRY_AUTH_TOKEN` set, a
-source map left under `tour/` or `osm/` (whose builds upload and delete
-their maps) fails the build; see `scripts/source-maps-deploy.mjs.md`.
+`scripts/source-maps-deploy.test.mjs` - a source map left under `recorder/`, `tour/` or `osm/`
+fails the build, with or without `SENTRY_AUTH_TOKEN`; see `scripts/source-maps-deploy.mjs.md`.
 
 `scripts/splat-csp-deploy.test.mjs` - the older splat trainer page's content
 security policy as built: equal to the source page's, before every script

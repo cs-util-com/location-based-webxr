@@ -22,9 +22,7 @@
  */
 import { vi } from 'vitest';
 
-vi.mock('gps-plus-slam-app-framework/utils/sentry-options', () => ({
-  initSentry: vi.fn(),
-}));
+vi.mock('../monitor-start', () => ({}));
 
 vi.mock('gps-plus-slam-app-framework/utils/logger', () => ({
   createLogger: () => ({
