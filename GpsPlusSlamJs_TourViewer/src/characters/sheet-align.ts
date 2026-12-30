@@ -2,7 +2,8 @@
  * The character-sheet cut, alignment: each pose is cropped, the four of the
  * upper row are scaled by one common factor, stood on one baseline and
  * centred by their legs in equal cells; those of a lower row are made as tall
- * from the feet to the crown as the first pose is; `composeSheet` lays the cells side by side as the
+ * from the feet to the crown as the first pose is; the eight below them in a
+ * sheet of 4 x 4 get square frames of one scale; `composeSheet` lays the cells side by side as the
  * canonical sheet the visitor's side reads.
  *
  * @see sheet-align.ts.md
@@ -34,7 +35,7 @@ function cutImage(cut: Cut, w: number, h: number): RgbaImage {
   return out;
 }
 
-/** Which pixels are pose `k`'s (0-7); without an owner map every pixel in
+/** Which pixels are pose `k`'s (0-15); without an owner map every pixel in
  *  the pose's columns is. */
 type Owns = (i: number, k: number) => boolean;
 
@@ -92,6 +93,8 @@ export interface Aligned {
   readonly scale: number;
   /** The four of a lower row, when the sheet has one. */
   readonly bottom?: BottomRow;
+  /** The eight below them, when the sheet has 16. */
+  readonly actions?: ActionPoses;
 }
 
 /** Back, step, raised, hurt. */
@@ -103,6 +106,24 @@ export interface BottomRow {
    *  `SMALLEST_SIZE`: what would be is drawn smaller than the first pose. */
   readonly sizes: readonly number[];
 }
+
+/** Strike, cast, guard, kneeling, sitting, and defeated on the back, on the
+ *  side and face down. */
+export interface ActionPoses {
+  /** Square, `cellW` wide and high. */
+  readonly frames: readonly RgbaImage[];
+  /** How large each is in its frame, against `ACTION_SCALE` times the scale of
+   *  the first pose: 1, or less where it would not have fitted. */
+  readonly sizes: readonly number[];
+}
+
+/** The scale of the eight against that of the first four. At a half a square
+ *  frame shows as much height as a cell of those does, and twice the width: who
+ *  lies fits in it. */
+const ACTION_SCALE = 0.5;
+/** The first of the eight that is centred by its middle and not by its legs:
+ *  who kneels or lies does not stand on them. */
+const FIRST_LOW = 11;
 
 /** So much of the cell's height and half width a pose fills at most. */
 const FILL = { height: 0.92, half: 0.47 } as const;
@@ -171,8 +192,9 @@ function largerBy(first: Body, other: Body): number {
  *  tallest fills 92 % of the cell's height, the widest half 47 % of its
  *  width, feet on a baseline at 96 % of the height. Each of a lower row gets
  *  the factor that makes its body as tall as that of the first pose, or the
- *  largest at which all of it fits. With `owner` (poses
- *  whose columns overlap) a frame holds only its own pose's pixels. */
+ *  largest at which all of it fits. Those from the ninth on get square frames,
+ *  half that common factor, and their lowest pixel on the baseline. With `owner`
+ *  (poses whose columns overlap) a frame holds only its own pose's pixels. */
 export function alignFrames(
   cut: Cut,
   w: number,
@@ -185,7 +207,9 @@ export function alignFrames(
     owner === undefined ? () => true : (i, k) => owner[i] === k + 1;
   const src = cutImage(cut, w, h);
   const upper = runs.slice(0, 4);
-  const anchors = runs.map((r, k) => legAnchor(cut.alpha, w, r, k, owns));
+  const anchors = runs.map((r, k) =>
+    k < FIRST_LOW ? legAnchor(cut.alpha, w, r, k, owns) : (r.x0 + r.x1 + 1) / 2,
+  );
   const figH = Math.max(...upper.map((r) => r.y1 - r.y0 + 1));
   const halves = runs.map(
     (r, i) => Math.max(anchors[i]! - r.x0, r.x1 - anchors[i]!) + 1,
@@ -194,9 +218,14 @@ export function alignFrames(
     (s.cellH * FILL.height) / figH,
     (s.cellW * FILL.half) / Math.max(...halves.slice(0, 4)),
   );
-  const baseline = Math.round(s.cellH * BASELINE);
-  const place = (r: FigureRun, i: number, by: number): RgbaImage => {
-    const cell = blankImage(s.cellW, s.cellH);
+  const place = (
+    r: FigureRun,
+    i: number,
+    by: number,
+    cellH = s.cellH,
+  ): RgbaImage => {
+    const cell = blankImage(s.cellW, cellH);
+    const baseline = Math.round(cellH * BASELINE);
     const bw = r.x1 - r.x0 + 1;
     const bh = r.y1 - r.y0 + 1;
     if (owner !== undefined) {
@@ -221,10 +250,17 @@ export function alignFrames(
     return { frames, scale };
   }
   const first = bodyOf(cut, w, runs[0]!, 0, owns);
-  const bodies = runs.slice(4).map((r, n) => bodyOf(cut, w, r, n + 4, owns));
+  const bodies = runs.slice(4, 8).map((r, n) => bodyOf(cut, w, r, n + 4, owns));
   // The back stands as the first pose does, with nothing above its head.
   const ofRow = largerBy(first, bodies[0]!);
-  const lower = runs.slice(4).map((r, n) => {
+  /** What of `wanted` drawing `i` can have in a cell so high. */
+  const fitting = (wanted: number, i: number, cellH: number): number =>
+    Math.min(
+      wanted,
+      (cellH * HIGHEST) / (runs[i]!.y1 - runs[i]!.y0 + 1),
+      (s.cellW * FILL.half) / halves[i]!,
+    );
+  const lower = runs.slice(4, 8).map((r, n) => {
     const i = n + 4;
     const body = bodies[n]!;
     // The crown may be the weapon's where an arm hides the neck, and where no
@@ -234,23 +270,29 @@ export function alignFrames(
       (body.seenBy !== "guess" ||
         body.tall <= bodies[0]!.tall * (1 + DISAGREE));
     const wanted = scale * (isSeen ? largerBy(first, body) : ofRow);
-    const by = Math.min(
-      wanted,
-      (s.cellH * HIGHEST) / (r.y1 - r.y0 + 1),
-      (s.cellW * FILL.half) / halves[i]!,
-    );
+    const by = fitting(wanted, i, s.cellH);
     return {
       frame: place(r, i, by),
       size: Math.max(SMALLEST_SIZE, by / wanted),
     };
   });
+  const actions = runs.slice(8).map((r, n) => {
+    const wanted = scale * ACTION_SCALE;
+    const by = fitting(wanted, n + 8, s.cellW);
+    return {
+      frame: place(r, n + 8, by, s.cellW),
+      size: Math.max(SMALLEST_SIZE, by / wanted),
+    };
+  });
+  const rowOf = (row: typeof lower): BottomRow => ({
+    frames: row.map(({ frame }) => frame),
+    sizes: row.map(({ size }) => size),
+  });
   return {
     frames,
     scale,
-    bottom: {
-      frames: lower.map(({ frame }) => frame),
-      sizes: lower.map(({ size }) => size),
-    },
+    bottom: rowOf(lower),
+    ...(actions.length > 0 && { actions: rowOf(actions) }),
   };
 }
 
