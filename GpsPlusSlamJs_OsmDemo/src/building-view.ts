@@ -798,7 +798,7 @@ export class BuildingView {
   private readonly skyDraw: FirstDrawCompile;
   /** The world around the city; see {@link setWorld}. */
   private world: WorldDrawer | undefined;
-  /** The haze around the city, on a link that tries them. */
+  /** The fog around the city, unless it is switched off. */
   private readonly surroundings: CitySurroundings | undefined;
   /** The streets' light at night, on a link that tries it. */
   private readonly nightStreets: NightStreets | undefined;

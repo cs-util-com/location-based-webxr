@@ -46,6 +46,7 @@ function shaderFloat(
   };
   const step = (edge: number, x: number) => (x < edge ? 0 : 1);
   // The shader's floats read as JavaScript once their type is gone.
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- the shader's own text, run as it is
   const run = new Function(
     "smoothstep",
     "step",
