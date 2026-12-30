@@ -227,7 +227,7 @@ test("the GPU trainer loads Splat.js from its pinned address, sending no Referer
     );
   });
   await pretendGpu(page);
-  await page.goto("/splat/");
+  await page.goto("/splat/old/");
   await expect(page.getByText("Practice run")).toBeHidden();
   await buildRenderedWalk(page, { frames: 40, width: 320, height: 240 });
   await trainWalk(page);
@@ -283,7 +283,7 @@ test("Look at it opens the walk in the viewer", async ({ page }) => {
     }),
   );
   await pretendGpu(page);
-  await page.goto("/splat/");
+  await page.goto("/splat/old/");
   await buildRenderedWalk(page, { frames: 40, width: 320, height: 240 });
   ply = await page.evaluate(async () => {
     const tiny = "/src/checks/splat-view/tiny-package.ts";
@@ -328,7 +328,7 @@ test("a worker on the trainer page cannot fetch from another host", async ({
 }) => {
   test.skip(process.env.SPLAT_GPU === "1", "the acceptance run replaces it");
   const seen = await routeHosts(page, (route) => route.abort());
-  await page.goto("/splat/");
+  await page.goto("/splat/old/");
   const r = await page.evaluate(async () => {
     const source = `
       const violated = new Promise((resolve) =>
@@ -375,7 +375,7 @@ test.describe("local GPU acceptance", () => {
     try {
       const page = await (await browser.newContext({ baseURL })).newPage();
       const seen = await routeHosts(page, (route) => route.continue());
-      await page.goto("/splat/");
+      await page.goto("/splat/old/");
       await buildRenderedWalk(page, { frames: 60, width: 640, height: 480 });
       const r = await page.evaluate(async () => {
         const reader = await import(

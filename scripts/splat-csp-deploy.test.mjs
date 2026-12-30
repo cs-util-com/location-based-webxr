@@ -1,5 +1,5 @@
 // Tests for scripts/splat-csp-deploy.mjs - the site build's check that the
-// splat trainer page ships with its content security policy intact.
+// older splat trainer page ships with its content security policy intact.
 //
 // Why these tests matter: the trainer page runs code from another host in a
 // worker, and its policy is a meta tag, so it governs only what the built
@@ -19,7 +19,7 @@ const PIN =
   'https://cdn.jsdelivr.net/gh/arrival-space/splat.js@0123456789abcdef0123456789abcdef01234567/';
 const POLICY = `default-src 'self'; script-src 'self' blob: ${PIN}; connect-src 'self'`;
 const META = `<meta\n      http-equiv="Content-Security-Policy"\n      content="${POLICY}"\n    />`;
-const SOURCE = `<!doctype html><html><head><meta charset="UTF-8" />${META}<script type="module" src="../src/splat-trainer/splat-main.ts"></script></head></html>`;
+const SOURCE = `<!doctype html><html><head><meta charset="UTF-8" />${META}<script type="module" src="../../src/splat-trainer/splat-main.ts"></script></head></html>`;
 
 /** A built page: `head` goes after the charset meta. */
 const page = (head) =>
@@ -42,7 +42,7 @@ function put(rel, text) {
 
 /** A deploy with the given page head and worker chunk code. */
 function site(head = GOOD_HEAD, worker = `const u="${PIN}src/index.js";`) {
-  put('splat/index.html', page(head));
+  put('splat/old/index.html', page(head));
   if (worker !== null) put('tour/assets/splat-trainer.worker-Ab_1.js', worker);
 }
 
@@ -73,7 +73,7 @@ describe('assertSplatPolicyShipped', () => {
   });
 
   it('fails when the page is missing', () => {
-    expect(check).toThrow(/ splat\/index\.html is missing/);
+    expect(check).toThrow(/ splat\/old\/index\.html is missing/);
   });
 
   it('fails when the built policy is gone or differs from the source', () => {

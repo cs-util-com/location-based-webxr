@@ -241,6 +241,7 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
       }
     },
     begin(next) {
+      over = false;
       newest = onDisk = null;
       askedAt = -Infinity;
       void queued(undefined, async () => {

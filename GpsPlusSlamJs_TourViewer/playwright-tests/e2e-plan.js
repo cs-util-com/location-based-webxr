@@ -169,6 +169,7 @@ export const SPECS = {
   "setup-flow.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "splat-kept-stretches.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "splat-live-return.spec.js": { project: "webgl", area: "viewer", lane: 4 },
+  "splat-live.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "splat-scene-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "splat-trainer-gpu.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "splat-trainer.spec.js": { project: "dom", area: "viewer", lane: 2 },

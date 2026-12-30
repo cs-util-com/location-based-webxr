@@ -580,6 +580,23 @@ describe("a saved run", () => {
     expect(await foundIn(bed)).toBe("none");
   });
 
+  // Why this test matters: after a save the next run in the same tab looked kept
+  // and was not: a crash lost it without a word.
+  it("does not stop the next run from being kept", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("first.zip"));
+    keeper.splat(runSplat(500));
+    await idle();
+    await keeper.saved();
+    keeper.begin(runStart("second.zip"));
+    keeper.splat(runSplat(500));
+    await idle();
+    tab.die();
+    expect(await foundIn(bed)).toMatch(/^second\.zip splat 500/);
+  });
+
   // Why this test matters: when the second run could not be stored, the first
   // one is still what lies there, and it was never saved.
   it("does not take another recording's run with it", async () => {

@@ -61,6 +61,8 @@ export interface RunStart {
   /** One for each photo of the job, in its order. */
   readonly photos: readonly Blob[];
   readonly source: RunSource;
+  /** Pieces the walk was planned in, of which this is the first. */
+  readonly pieces?: number;
 }
 
 /** How a run ended, or null for one that did not. */
@@ -185,6 +187,7 @@ const isStart = shaped<StartText>({
     shellGridPx: isNumber,
     etaMinIterations: isNumber,
   }),
+  pieces: isOptional(isCount),
   bend: isOptional(shaped<LensBend>({ k: isNumber, k2: isNumber })),
   source: shaped<RunSource>({
     census: shaped<RunSource["census"]>({

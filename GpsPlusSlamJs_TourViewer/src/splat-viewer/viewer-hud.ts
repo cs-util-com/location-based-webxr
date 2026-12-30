@@ -47,6 +47,7 @@ const HUD_HTML = `
   <p>Open a walk you saved, and go along it once more.</p>
   <button class="main" id="choose" type="button">Open a saved walk</button>
   <p class="quiet" id="drop-hint">or drop the file anywhere here</p>
+  <p class="quiet">Nothing saved yet? <a href="../">Make a splat</a></p>
 </main>
 
 <section id="trouble" class="page" role="alert" hidden>

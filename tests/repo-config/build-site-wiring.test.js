@@ -161,7 +161,7 @@ describe('the multi-app site build', () => {
     expect(osm).toBeLessThan(check);
   });
 
-  it('puts the splat pages at /splat/, checks them there and requires both', () => {
+  it('puts the splat pages at /splat/, checks them there and requires each', () => {
     // Why: they are built with the Tour Viewer and served elsewhere. Checked
     // before the move, the policy check would read a page nobody gets; without
     // the tree check a page that did not arrive deploys as a 404.
@@ -179,15 +179,15 @@ describe('the multi-app site build', () => {
       SCRIPT.indexOf('function assertSiteTree()'),
       SCRIPT.indexOf('const missing', SCRIPT.indexOf('function assertSiteTree()'))
     );
-    for (const file of ['splat/index.html', 'splat/view/index.html', 'splat/live/index.html']) {
+    for (const file of ['splat/index.html', 'splat/view/index.html', 'splat/old/index.html']) {
       expect(tree, `assertSiteTree does not require ${file}`).toContain(`'${file}'`);
     }
   });
 
-  it('lets search engines show the page that makes splats, and not the viewer', () => {
+  it('lets search engines show the page that makes splats, and no other splat page', () => {
     // Why: the sitemap lists every top-level page folder, so /splat/ is in it;
     // a listed page that says noindex is an error to a crawler. The viewer is
-    // empty without a file and is not listed.
+    // empty without a file, and the older maker would compete with the new one.
     const page = (/** @type {string[]} */ ...rel) =>
       readFileSync(join(repoRoot, 'GpsPlusSlamJs_TourViewer', 'splat', ...rel), 'utf-8');
     const noindex = /<meta\s+name="robots"\s+content="noindex"/;
@@ -196,8 +196,11 @@ describe('the multi-app site build', () => {
     const description = /<meta\s+name="description"\s+content="([^"]+)"/.exec(maker)?.[1] ?? '';
     expect(description.length).toBeGreaterThan(50);
     expect(description.length).toBeLessThan(170);
+    // The legal page says that this page contacts no other service.
+    expect(maker).toMatch(/http-equiv="Content-Security-Policy"/);
+    expect(/content="(default-src[^"]*)"/.exec(maker)?.[1]).not.toMatch(/https?:/);
     expect(page('view', 'index.html')).toMatch(noindex);
-    expect(page('live', 'index.html')).toMatch(noindex);
+    expect(page('old', 'index.html')).toMatch(noindex);
   });
 
   it('writes the site sitemap after the last build and requires the crawler files', () => {

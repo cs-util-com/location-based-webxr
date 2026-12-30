@@ -14,7 +14,7 @@ write after the other, under a lock.
   - `begin(start)` - a new run trains.
   - `splat(splat, "now"?)`, `flush()` - the newest splat, and "store it if it is not yet".
   - `goOn()` - notes a try; `enough()` - notes that the run ends with the splat it has.
-  - `saved()` - deletes the run for good; nothing is stored after it.
+  - `saved()` - deletes the run for good; nothing is stored after it until the next `begin`.
 
 Example: `keeper.begin(start); keeper.splat(newest);`
 

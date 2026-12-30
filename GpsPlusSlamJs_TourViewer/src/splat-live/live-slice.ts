@@ -231,6 +231,7 @@ const liveSlice = createSlice({
         over: RunOver;
         result: RunResult | null;
         stopped: number;
+        pieces?: number | undefined;
       }>,
     ) {
       if (s.phase !== "start" || s.earlier !== "opening") return;
@@ -241,6 +242,7 @@ const liveSlice = createSlice({
       s.kept = { step, result };
       s.until = Math.max(step, until);
       s.stopped = stopped;
+      s.pieces = a.payload.pieces ?? 1;
       s.enough = over === "enough";
       s.back = over === null ? "stopped" : "over";
       s.phase = over === null ? "returned" : "ended";

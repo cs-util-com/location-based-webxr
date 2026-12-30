@@ -71,18 +71,19 @@ export default defineConfig({
         characterTryOut: fileURLToPath(
           new URL("character-try-out.html", import.meta.url),
         ),
-        // The splat trainer page (`splat/index.html.md`), linked
-        // from the start page of the site.
+        // The page that makes a splat (`splat/index.html.md`): one 3D view
+        // that gets sharper while it trains, linked from the start page of
+        // the site.
         splat: fileURLToPath(new URL("splat/index.html", import.meta.url)),
         // The splat viewer page (`splat/view/index.html.md`): walks through
-        // what the trainer page made; that page links to it.
+        // a walk that was saved; the page above links to it.
         splatView: fileURLToPath(
           new URL("splat/view/index.html", import.meta.url),
         ),
-        // The live splat page (`splat/live/index.html.md`): one 3D view that
-        // gets sharper while it trains, a test version linked from nothing.
-        splatLive: fileURLToPath(
-          new URL("splat/live/index.html", import.meta.url),
+        // The older page that makes one (`splat/old/index.html.md`): it
+        // trains every piece of a long walk, and only the page above links it.
+        splatOld: fileURLToPath(
+          new URL("splat/old/index.html", import.meta.url),
         ),
         // The prototype-parity views without an AR session, one per
         // `?view=` (`check.html.md`), linked from nothing.

@@ -2,7 +2,7 @@
  * Starts the splat trainer's worker so that its request for Splat.js names
  * no page. The worker is created from a small `blob:` module, which
  * inherits the page's referrer policy (`no-referrer`, set in
- * `splat/index.html`). That module leaves an importer under
+ * `splat/old/index.html`). That module leaves an importer under
  * {@link SHIM_IMPORT_KEY} and then imports the built worker script by its
  * absolute address; the worker loads Splat.js only through that importer,
  * because an `import()` written in a module served by this site would

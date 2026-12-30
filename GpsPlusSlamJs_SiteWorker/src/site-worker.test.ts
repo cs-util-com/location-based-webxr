@@ -61,6 +61,12 @@ describe("routeRequest", () => {
         "/tour/splat/?trainer=phone&steps=500",
         "/splat/?trainer=phone&steps=500",
       ],
+      // The live page had an address of its own before it became the page.
+      ["/splat/live", "/splat/"],
+      ["/splat/live/", "/splat/"],
+      ["/splat/live/index.html", "/splat/"],
+      ["/splat/live/?steps=500&beside=ar", "/splat/?steps=500&beside=ar"],
+      ["/tour/splat/live/?steps=500", "/splat/?steps=500"],
       ["/tour/splat/view", "/splat/view/"],
       ["/tour/splat/view/", "/splat/view/"],
       ["/tour/splat/view/index.html?stretches=3", "/splat/view/?stretches=3"],
@@ -85,6 +91,9 @@ describe("routeRequest", () => {
       "/tour/splat/other",
       "/tour/splat/view/other.js",
       "/splat/",
+      "/splat/old/",
+      "/splat/view/",
+      "/splat/live/other.js",
       "/x/tour/splat/",
     ]) {
       const marker = new Response("asset");

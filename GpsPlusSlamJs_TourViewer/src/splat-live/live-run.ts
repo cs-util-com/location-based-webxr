@@ -395,7 +395,9 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       `came back at step ${String(step)}, ${new Date().toISOString()}, ${over === null ? `stopped ${String(stopped)} in a row` : "over and not saved"}; the times count from here`,
     );
     const until = start.job.maxIters;
-    store.dispatch(A.cameBack({ step, until, over, result, stopped }));
+    store.dispatch(
+      A.cameBack({ step, until, over, result, stopped, pieces: start.pieces }),
+    );
     return true;
   }
 
@@ -577,7 +579,10 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         stretch: summaryOf(stretch),
         ...{ positions, file: positionsFile, poses },
       };
-      const start = { name: recording, setup, ...message, source };
+      const start = {
+        ...{ name: recording, setup, ...message, source },
+        pieces: pieces.length,
+      };
       train(start);
       keeper?.begin(start);
     } catch (err) {

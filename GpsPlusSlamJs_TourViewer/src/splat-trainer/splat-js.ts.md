@@ -75,6 +75,6 @@ mirror, never bundled or vendored.
 refusal, the loader with an injected importer (the address asked for, a
 network failure and a wrong module, both in words), and the page's
 content security policy: `SPLAT_JS_COMMIT` is mirrored in
-`splat/index.html`'s `script-src`, so a pin changed here and not there
+`splat/old/index.html`'s `script-src`, so a pin changed here and not there
 fails, and the other directives are pinned too. The built page's policy
 is checked at the site build (`scripts/splat-csp-deploy.mjs`).

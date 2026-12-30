@@ -29,7 +29,7 @@ Not applicable — declarative config consumed by Cloudflare's build pipeline.
   would be empty and the deploy fails fast.
 - The deployed URL map is: `/` → landing page, `/recorder/` → RecorderApp,
   `/starter/` → AnchorStarter, `/tour/` → TourViewer,
-  `/splat/` → two pages of the TourViewer build (`/tour/splat/` is forwarded
+  `/splat/` → three pages of the TourViewer build (`/tour/splat/` and `/splat/live/` are forwarded
   there by the worker), `/minimal/` →
   MinimalExample, `/qr-demo/` → QrTrackingDemo, `/physics/` → PhysicsDemo,
   `/wayfinding/` → WayfindingHudDemo, `/osm/` → OsmDemo, `/blog/` → the wiki

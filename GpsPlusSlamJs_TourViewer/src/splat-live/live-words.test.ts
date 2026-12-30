@@ -59,13 +59,28 @@ describe("the words of the run", () => {
   });
 
   // Why this test matters: of a long walk only the first part is there, which
-  // looks like a loss when nobody said so.
-  it("say that only the first part of a long walk is trained", () => {
-    const line = (pieces: number) =>
-      wordsOf(state({ phase: "preparing", pieces })).line;
-    expect(line(3)).toMatch(/first part/);
-    expect(line(1)).not.toMatch(/first part/);
-  });
+  // looks like a loss when nobody said so: before the minutes of work, and
+  // again where the file is taken for the whole walk.
+  it.each([
+    ["while it prepares", { phase: "preparing" }],
+    ["as it starts to train", { phase: "training" }],
+    ["at the end", { phase: "ended", kept }],
+    ["at an early end by hand", { phase: "ended", kept, enough: true }],
+    ["after a stop", { phase: "failed", failure: "It stopped.", kept }],
+    ["once it is saved", { phase: "ended", kept, save: "saved" }],
+    [
+      "once it is exported",
+      { phase: "ended", kept, export: { status: "done" } },
+    ],
+  ] as const)(
+    "say that only the first part of a long walk is trained, %s",
+    (_when, over) => {
+      const line = (pieces: number) => wordsOf(state({ ...over, pieces })).line;
+      expect(line(3)).toMatch(/first part/);
+      expect(line(3)).not.toMatch(/whole walk/);
+      expect(line(1)).not.toMatch(/first part/);
+    },
+  );
 });
 
 describe("the words of the AR measurement", () => {
