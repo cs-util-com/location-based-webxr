@@ -1,0 +1,33 @@
+# live-opening.ts
+
+## Purpose
+
+What a chosen or dropped file opens on the live page: a recording goes to the run, a saved splat
+takes the picture.
+
+## Public API
+
+- `createLiveOpening(deps) -> { choose(file), again(), leave(), dispose() }`.
+  - `choose(file)` does nothing where no file can be opened now (`canOpen`). Never rejects for a
+    bad file: the store has the refusal, or the viewer's state the trouble.
+  - `again()` makes a lost picture anew at the same place.
+  - `leave()` goes back to the start page or the run; false where no saved splat is open.
+
+## Invariants & assumptions
+
+- **A run that was never saved is not lost by looking at a saved splat.** The run only gives its
+  view away (`stepAside`) and gets it back; nothing it stored is touched, and its state stays.
+  A refused file changes nothing of it either.
+- There is one picture at a time: a phone has no room for two graphics contexts.
+- The graphics card for training is asked about only for a recording.
+- The log of a saved splat begins anew; after leaving it stands behind that of the run, so
+  that "Copy log" has both.
+- Fingers are the run view's own or this module's, never both on one picture.
+
+## Example
+
+See `live-main.ts`.
+
+## Tests
+
+`live-opening.test.ts` (the real page, run and storage), `playwright-tests/splat-open-saved.spec.js`.

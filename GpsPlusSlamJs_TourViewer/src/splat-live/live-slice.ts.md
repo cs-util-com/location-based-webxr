@@ -13,7 +13,8 @@ The live page's state and rules.
 - `preparedOf(state)` - 0 to 1 of what comes before the piece's first step.
 - `nextPiece(state)` - the number of the next piece to make, null once all are over.
 - `canSave(state)`, `isOver(state)`, `busyAr(state)`, `canTrain(state)` (no graphics card was refused),
-  `canReplace(state)` (another recording may take the place of a run that came back).
+  `canReplace(state)` (another recording may take the place of a run that came back),
+  `canOpen(state)` (a file can be chosen now).
 
 Example: `store.dispatch(liveActions.paused())`.
 
@@ -22,6 +23,10 @@ Example: `store.dispatch(liveActions.paused())`.
 - The course is start, reading, preparing, training, then paused and back, or from
   paused to finishing, then ended. An action out of its turn changes nothing: Good
   enough only while paused, Pause neither in the finish nor while AR starts or runs.
+- **What is open:** `sortingStarted` once a file is chosen, then `sorted` with its kind or
+  `turnedAway` with the reason. With `open: "saved"` no field of the run changes until
+  `savedClosed`: a run that was never saved is behind it as it was.
+- No graphics card is no refusal at the start: a saved splat needs none.
 - **Several pieces:** `opened` says how many the walk has, `asked` puts the question (phase
   `asking`), `chosen` answers it: `goal` pieces are made. `ended` and `leftOut` close the piece
   in progress and turn to the next, or end the run; while it is paused that waits for

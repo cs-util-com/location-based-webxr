@@ -20,8 +20,6 @@ import { FINISH_STEPS } from "./run-plan.js";
 export interface Refusal {
   readonly head: string;
   readonly body: readonly string[];
-  /** Another recording may do. */
-  readonly again: boolean;
 }
 
 export const AR_PARTS = [
@@ -52,6 +50,11 @@ export type LiveExport =
     };
 
 export interface LiveState {
+  /** What the person has open. While it is a saved splat, the run is as it
+   *  was and waits; what the saved one does is in the viewer's state. */
+  readonly open: "run" | "saved";
+  /** A chosen file is looked into, to tell its kind. */
+  readonly sorting: boolean;
   readonly ar: {
     readonly status:
       | "off"
@@ -159,6 +162,7 @@ export interface LiveState {
 }
 
 const initialLiveState: LiveState = {
+  ...{ open: "run", sorting: false },
   ar: { status: "off", early: false, part: 0, left: 0, since: 0, results: [] },
   phase: "start",
   ...{ earlier: "none", back: null, stopped: 0 },
@@ -239,12 +243,30 @@ const liveSlice = createSlice({
       if (s.ar.status === "running" || s.ar.status === "starting")
         s.ar.status = s.ar.results.length ? "done" : "error";
     },
-    probed(
-      s,
-      a: PayloadAction<{ kind: GpuProbe["kind"]; refusal: Refusal | null }>,
-    ) {
-      s.gpu = a.payload.kind;
-      if (a.payload.refusal !== null) refuse(s, a.payload.refusal);
+    probed(s, a: PayloadAction<GpuProbe["kind"]>) {
+      s.gpu = a.payload;
+    },
+    /** A file was chosen or dropped. */
+    sortingStarted(s) {
+      if (!canOpen(s)) return;
+      s.sorting = true;
+      s.refusal = null;
+    },
+    /** Its kind is known: a saved splat is in the picture from now on. */
+    sorted(s, a: PayloadAction<"recording" | "saved">) {
+      if (!s.sorting) return;
+      s.sorting = false;
+      s.open = a.payload === "saved" ? "saved" : "run";
+    },
+    /** It cannot be opened, or not here. What is there stays. */
+    turnedAway(s, a: PayloadAction<Refusal>) {
+      if (!s.sorting) return;
+      s.sorting = false;
+      refuse(s, a.payload);
+    },
+    /** The saved splat was left: the run is there again. */
+    savedClosed(s) {
+      s.open = "run";
     },
     /** What became of the run of an earlier visit, while it is not there. */
     earlierRun(s, a: PayloadAction<LiveState["earlier"]>) {
@@ -293,6 +315,7 @@ const liveSlice = createSlice({
       if (s.phase !== "returned" || !canTrain(s) || s.save === "saving") return;
       if (s.between) return turnToNext(s);
       s.save = "idle";
+      s.refusal = null;
       s.phase = "preparing";
       s.stage = "photos";
       s.stageDone = 0;
@@ -304,10 +327,9 @@ const liveSlice = createSlice({
     },
     /** A recording was chosen. */
     opening(s) {
-      const again = s.refusal === null || s.refusal.again;
       // Until it is known whether a splat was left here, nothing may take its
       // place unseen.
-      if (!again || s.earlier === "looking" || s.earlier === "opening") return;
+      if (s.earlier === "looking" || s.earlier === "opening") return;
       if (canReplace(s)) {
         const { gpu, ar } = s;
         Object.assign(s, { ...initialLiveState, gpu, ar, earlier: "left" });
@@ -399,6 +421,7 @@ const liveSlice = createSlice({
      *  back ends as it is: calculating may be what had stopped it. */
     goodEnough(s) {
       if (s.save === "saving" || s.between) return;
+      s.refusal = null;
       if (s.phase === "returned") {
         s.finished.push(s.piece);
         s.enough = true;
@@ -452,6 +475,7 @@ const liveSlice = createSlice({
       if (a.payload === "saving") {
         if (busyExport(s)) return;
         s.export = { status: "closed" };
+        s.refusal = null;
       }
       s.save = a.payload;
     },
@@ -459,6 +483,7 @@ const liveSlice = createSlice({
     exportOpened(s) {
       if (!isOver(s) || !canSave(s) || s.save === "saving") return;
       if (busyExport(s)) return;
+      s.refusal = null;
       s.export = { status: "preparing" };
     },
     exportOffered(s, a: PayloadAction<FileSizes>) {
@@ -556,14 +581,21 @@ export const canTrain = (s: Pick<LiveState, "gpu">): boolean =>
 /** Whether another recording may take the place of a run that came back: not
  *  once it went on, nor while it is saved or exported. */
 export const canReplace = (
-  s: Pick<LiveState, "phase" | "back" | "save" | "export" | "refusal">,
+  s: Pick<LiveState, "phase" | "back" | "save" | "export">,
 ): boolean =>
-  (s.refusal === null || s.refusal.again) &&
-  ((s.phase === "returned" && s.save !== "saving") ||
-    (s.phase === "ended" &&
-      s.back === "over" &&
-      (s.save === "idle" || s.save === "failed") &&
-      !busyExport(s)));
+  (s.phase === "returned" && s.save !== "saving") ||
+  (s.phase === "ended" &&
+    s.back === "over" &&
+    (s.save === "idle" || s.save === "failed") &&
+    !busyExport(s));
+
+/** Whether a file can be chosen now: not beside a run, nor before it is known
+ *  what an earlier visit left. */
+export const canOpen = (s: LiveState): boolean =>
+  !s.sorting &&
+  s.earlier !== "looking" &&
+  s.earlier !== "opening" &&
+  (s.open === "saved" || s.phase === "start" || canReplace(s));
 
 /** Whether AR starts or runs. */
 export const busyAr = (s: Pick<LiveState, "ar">): boolean =>

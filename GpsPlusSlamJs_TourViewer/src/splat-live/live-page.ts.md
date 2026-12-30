@@ -10,7 +10,13 @@ progress and a card of words above it.
 - `mountLivePage(root, deps) -> { view, stick, glide, overlay, dispose }`. `overlay` is
   the root of the AR countdown.
 
+- `viewer()` is the state of a saved splat, `onTrouble(does)` hears "Show it again" and "Reload the
+  page"; `cover`, `edges` and `over` are those of `saved-view.ts`.
+
 ## Invariants & assumptions
+
+- While a saved splat is open (`open: "saved"`) the page shows the viewer's state and nothing of
+  the run: `data-phase` is then the viewer's (`opening`, `view`, `trouble`).
 
 - It uses the viewer's style sheet, so the root is `#viewer-root` with
   `data-phase` `empty` or `view`.
@@ -27,19 +33,18 @@ progress and a card of words above it.
   double tap would end the run for good.
 - After a tap on a run that came back neither button takes another for as long: "Go on"
   would become "Pause", and "Good enough" "Save", under the same finger.
-- "Open another recording" stands quietly in the card while `canReplace`.
+- "Open another zip file" stands quietly in the card while `canReplace`.
 - The main button takes no tap for as long after it became a file's (SPZ or PLY), "Go on",
   "Good enough" or "Make all", or stopped being one: a file would leave, or a save start, by the second half of a tap.
 - A tap on the picture, or Escape, closes the export's choice.
 - `onExportFiles` makes the files and says their sizes, `onExport(kind)` hands one over; the
   page puts what they answer into the store.
-- The start page says what goes in (with a link to the Recorder), what comes out and how
-  long it takes, and that a long walk becomes several splats in one file, with the one link
+- One button opens a recording and a saved splat. Under it the start page says what a recording
+  is (with a link to the Recorder), what comes out and how long it takes, and that a long walk becomes several splats in one file, with the one link
   to the older page. A refusal takes that sentence away: the older page would refuse too.
   So does a chosen recording: a tap on the link would throw the reading away.
-- The link to the viewer is on the start page until a recording is chosen, and in the card
-  once a save is done, there in another tab: leaving this one loses the splat.
-- "Back to start" is quiet in the top left corner, "Copy log" (the viewer's) in the top
+- "Back to start" is quiet in the top left corner: to the first photo of a run, out of a saved
+  splat to the start page or the run behind it. "Copy log" (the viewer's) in the top
   right one, in every state.
 - With `beside=ar` the results stand in the card once the test has run. An unsupported
   device gets a sentence before file selection.

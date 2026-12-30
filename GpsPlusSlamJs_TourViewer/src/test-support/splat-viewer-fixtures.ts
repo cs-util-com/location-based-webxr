@@ -38,6 +38,7 @@ export interface WalkSetup {
   readonly pieces?: readonly Span[] | null;
   readonly keep?: number;
   readonly startAt?: number | null;
+  readonly from?: { readonly atM: number; readonly walking: boolean };
   /** The numbers loaded; all if absent. */
   readonly loaded?: readonly number[];
 }
@@ -50,6 +51,7 @@ export function viewerStore({
   pieces = [{ fromM: 0, toM: stretches.at(-1)?.toM ?? 0 }],
   keep = 5,
   startAt = null,
+  from,
   loaded = stretches.filter((s) => s.splat !== null).map((s) => s.number),
 }: WalkSetup = {}) {
   const store = configureStore({
@@ -58,7 +60,10 @@ export function viewerStore({
   });
   store.dispatch(A.opening({ file: FILE, name: "walk-splat.zip" }));
   store.dispatch(
-    A.opened({ file: FILE, stretches, pieces, lineDamaged: false, startAt }),
+    A.opened({
+      ...{ file: FILE, stretches, pieces, lineDamaged: false, startAt },
+      ...(from === undefined ? {} : { from }),
+    }),
   );
   for (const number of loaded) {
     store.dispatch(V.stretchLoading({ file: FILE, number }));

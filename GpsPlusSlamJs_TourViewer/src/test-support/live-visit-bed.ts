@@ -3,7 +3,7 @@
  * as the real one does, with a worker the test speaks for and a view that shows
  * what it is given.
  */
-import { configureStore } from "@reduxjs/toolkit";
+import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import { vi } from "vitest";
 
 import {
@@ -20,6 +20,7 @@ import { readSplatInputs } from "../splat-trainer/recording-reader.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
 import { TRAINER_DEFAULTS } from "../splat-trainer/trainer-defaults.js";
 import { windowPlanner } from "../splat-trainer/window-plan.js";
+import { viewerReducer } from "../splat-viewer/viewer-slice.js";
 import { withZipBlobDirectory } from "../zip-blob.js";
 import type { keptBed } from "./kept-stretches-bed.js";
 import { idle } from "./live-run-bed.js";
@@ -65,7 +66,14 @@ export function visit(
   }: Visit = {},
 ) {
   const tab = bed.tab();
-  const store = configureStore({ reducer: liveReducer });
+  // As the page has it, with the viewer's state beside the run's.
+  const whole = configureStore({
+    reducer: combineReducers({ live: liveReducer, viewer: viewerReducer }),
+  });
+  const store = {
+    getState: () => whole.getState().live,
+    dispatch: whole.dispatch,
+  };
   const log = createRunLog({ storage: null, now });
   const sent: ToLive[] = [];
   const shown: Blob[] = [];
@@ -150,7 +158,19 @@ export function visit(
     });
   const opens = (): readonly ToLive[] => sent.filter((m) => m.type === "open");
   return {
-    ...{ tab, store, log, sent, shown, stood, disposed, read, run, workers },
+    ...{
+      tab,
+      store,
+      whole,
+      log,
+      sent,
+      shown,
+      stood,
+      disposed,
+      read,
+      run,
+      workers,
+    },
     ...{ say, opens, voices },
     types: () => sent.map((m) => m.type),
     phase: () => store.getState().phase,

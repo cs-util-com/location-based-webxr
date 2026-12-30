@@ -162,10 +162,10 @@ test("a run comes back after a reload, goes on, and is gone once it is saved", a
     route.fulfill({ contentType: "text/javascript", body: fakeWorker(ply) }),
   );
   await page.goto(PAGE);
-  await expect(button(page, "Open a recording")).toBeVisible();
+  await expect(button(page, "Open a zip file")).toBeVisible();
   ply = await makeSplat(page);
   await page.reload();
-  await expect(button(page, "Open a recording")).toBeVisible();
+  await expect(button(page, "Open a zip file")).toBeVisible();
   await chooseWalk(page);
 
   // Its splat of step 500 is stored at once; "Pause" stores the newest.
@@ -180,7 +180,7 @@ test("a run comes back after a reload, goes on, and is gone once it is saved", a
   // A second tab must not offer what the first one works on.
   const other = await context.newPage();
   await other.goto(PAGE);
-  await expect(button(other, "Open a recording")).toBeVisible();
+  await expect(button(other, "Open a zip file")).toBeVisible();
   await other.waitForFunction(
     async () => ((await navigator.locks.query()).pending ?? []).length === 0,
   );
@@ -193,7 +193,7 @@ test("a run comes back after a reload, goes on, and is gone once it is saved", a
     "data-phase",
     "view",
   );
-  await expect(button(page, "Open another recording")).toBeVisible();
+  await expect(button(page, "Open another zip file")).toBeVisible();
   await tap(page, "Go on");
 
   await expect(ref(page, "words")).toHaveText("Your splat is ready", {
@@ -215,7 +215,7 @@ test("a run comes back after a reload, goes on, and is gone once it is saved", a
   await expect.poll(() => stored(page)).toEqual([]);
 
   await page.reload();
-  await expect(button(page, "Open a recording")).toBeVisible();
+  await expect(button(page, "Open a zip file")).toBeVisible();
   await expect.poll(() => stored(page)).toEqual([]);
   await expect(ref(page, "reading")).toHaveText("");
 });

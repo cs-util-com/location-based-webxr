@@ -284,6 +284,8 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
     dispose() {
       if (disposed) return;
       disposed = true;
+      // Whoever waits for the view to rest must not wait for ever.
+      setMoving(false);
       if (asked !== null) win.cancelAnimationFrame(asked);
       unsubscribe();
       hands.dispose();

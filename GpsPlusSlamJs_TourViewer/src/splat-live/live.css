@@ -50,14 +50,6 @@
   text-underline-offset: 3px;
   pointer-events: auto;
 }
-.live-look {
-  display: inline-block;
-  padding: 12px 14px 8px;
-  color: var(--accent-ink);
-  font-size: 14px;
-  /* The card lets taps through to the picture; this is the one thing on it. */
-  pointer-events: auto;
-}
 .live-knob {
   position: relative;
   display: flex;
@@ -217,7 +209,7 @@
 #log {
   right: env(safe-area-inset-right);
 }
-#viewer-root:not([data-phase="view"]) #home {
+#viewer-root[data-phase="empty"] #home {
   display: none;
 }
 #open {

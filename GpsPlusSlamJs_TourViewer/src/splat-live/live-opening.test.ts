@@ -1,0 +1,307 @@
+// @vitest-environment jsdom
+/**
+ * Why these tests matter: opening a saved splat is the one tap on this page
+ * that could lose a quarter of an hour's work, because a run that was never
+ * saved may lie behind it. Everything here goes through the real page, the
+ * real run, its real keeper and real files; only the picture and the trainer
+ * are stand-ins.
+ */
+import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { plyOf, tinyPackage } from "../checks/splat-view/tiny-package.js";
+import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
+import type { WalkedLine } from "../splat-view/splat-package-format.js";
+import type { ViewerStage } from "../splat-viewer/viewer-stage.js";
+import { TROUBLES } from "../splat-viewer/viewer-words.js";
+import { keptBed } from "../test-support/kept-stretches-bed.js";
+import { idle, LIVE_DIR } from "../test-support/live-run-bed.js";
+import {
+  type LiveVisit,
+  settled,
+  visit,
+} from "../test-support/live-visit-bed.js";
+import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
+import {
+  type AddStretch,
+  fakeStage,
+} from "../test-support/viewer-stage-fake.js";
+import { createLiveOpening, type LiveOpening } from "./live-opening.js";
+import { type LivePage, mountLivePage } from "./live-page.js";
+
+let mounted: { page: LivePage; opening: LiveOpening } | null = null;
+beforeEach(() => {
+  // jsdom's own cannot be read as a stream, which the zip needs.
+  vi.stubGlobal("Blob", NodeBlob);
+  vi.stubGlobal("File", NodeFile);
+  vi.stubGlobal("matchMedia", () =>
+    Object.assign(new EventTarget(), { matches: false }),
+  );
+  Element.prototype.setPointerCapture = () => undefined;
+});
+afterEach(() => {
+  mounted?.opening.dispose();
+  mounted?.page.dispose();
+  mounted = null;
+  document.body.textContent = "";
+  vi.unstubAllGlobals();
+});
+
+const LINE: WalkedLine = [
+  Array.from({ length: 61 }, (_, i) => ({
+    atM: i,
+    position: [0, 1.5, -i] as const,
+    look: [0, 0, -1] as const,
+  })),
+];
+const splat = () =>
+  plyOf([{ position: [0, 0, 0], colour: [1, 0, 0], radiusM: 1 }]);
+const walk = () => tinyPackage([splat(), splat()], "gpu", LINE);
+
+/** The page over `v`'s run. */
+async function onPage(
+  v: LiveVisit,
+  {
+    gpu = { kind: "ready" },
+    canDraw = true,
+    add,
+  }: { gpu?: GpuProbe; canDraw?: boolean; add?: AddStretch } = {},
+) {
+  await settled(v);
+  const store = v.whole;
+  const root = document.createElement("div");
+  document.body.append(root);
+  const stages: ViewerStage[] = [];
+  let lose = (): void => {};
+  const [stepAside, comeForward] = [
+    vi.spyOn(v.run, "stepAside"),
+    vi.spyOn(v.run, "comeForward"),
+  ];
+  const page: LivePage = mountLivePage(root, {
+    store: {
+      getState: () => store.getState().live,
+      subscribe: (f) => store.subscribe(f),
+      dispatch: store.dispatch,
+    },
+    viewer: () => store.getState().viewer,
+    onFile: (file) => void opening.choose(file),
+    onTrouble: () => opening.again(),
+    onHome: () => void opening.leave(),
+    ...{ onAr() {}, onCopyLog() {}, onPause: v.run.pause },
+    ...{ onContinue: v.run.goOn, onChoose: v.run.choose },
+    ...{ onGoOn: () => void v.run.resume(), onEnough: v.run.goodEnough },
+    onSave: () => Promise.resolve(true),
+    onExportFiles: () => Promise.reject(new Error("not here")),
+    onExport: () => Promise.resolve(true),
+  });
+  const opening = createLiveOpening({
+    ...{ win: window, root, store, page, log: v.log, run: v.run },
+    ...{ keep: 2, touch: true, canDraw: () => canDraw, calm: () => false },
+    probe: () => Promise.resolve(gpu),
+    makeStage: (hooks) => {
+      lose = hooks.onLost;
+      const stage = fakeStage(add);
+      stages.push(stage);
+      return stage;
+    },
+  });
+  mounted = { page, opening };
+  const ref = (name: string): HTMLElement => {
+    const el = root.querySelector<HTMLElement>(`[data-ref="${name}"]`);
+    if (el === null) throw new Error(`no ${name}`);
+    return el;
+  };
+  return {
+    ...{ v, root, ref, stages, opening, stepAside, comeForward, page },
+    lose: () => lose(),
+    open: (blob: Blob, name = "walk-splat.zip") =>
+      opening.choose(new File([blob], name)),
+    shows: (name: string) => ref(name).closest("[hidden]") === null,
+    phase: (name: string) =>
+      vi.waitFor(() => expect(root.dataset["phase"]).toBe(name), {
+        ...{ timeout: 4000, interval: 5 },
+      }),
+    live: () => store.getState().live,
+    viewer: () => store.getState().viewer,
+  };
+}
+
+/** A browser in which a run died after its splat of step 3000. */
+async function died() {
+  const bed = keptBed(LIVE_DIR);
+  const first = await settled(visit(bed));
+  await first.open("walk.zip");
+  await first.splat(500);
+  await first.splat(3000);
+  first.run.hidden();
+  await first.dies();
+  return bed;
+}
+
+describe("a saved splat over a run that was never saved", () => {
+  it("leaves the run as it was, and on the disk", async () => {
+    const bed = await died();
+    const keys = await bed.keys();
+    const p = await onPage(visit(bed));
+    const was = p.live();
+    expect(was.phase).toBe("returned");
+    expect(p.shows("other")).toBe(true);
+
+    await p.open(await walk());
+    await p.phase("view");
+    expect(p.live().open).toBe("saved");
+    expect(p.shows("knob")).toBe(false);
+    expect(p.v.disposed).toHaveBeenCalledOnce();
+    expect(await bed.keys()).toEqual(keys);
+
+    p.root.querySelector<HTMLElement>("#home")?.click();
+    await idle();
+    expect(p.live()).toEqual(was);
+    expect(p.shows("knob")).toBe(true);
+    // Its splat is in the picture again.
+    expect(await p.v.shown.at(-1)?.text()).toBe("splat 3000");
+    // And it goes on, and keeps what it did before in its log.
+    await p.v.run.resume();
+    await p.v.end(8000);
+    expect(p.live().phase).toBe("ended");
+    expect(p.v.log.text()).toMatch(/came back at step 3000.*opening a file/s);
+    await p.v.dies();
+    const again = await settled(visit(bed));
+    expect(again.store.getState().kept?.step).toBe(8000);
+  });
+
+  // Why: the tab can be closed or die while the saved one is open.
+  it("is still there when the page dies meanwhile", async () => {
+    const bed = await died();
+    const p = await onPage(visit(bed));
+    await p.open(await walk());
+    await p.phase("view");
+    await p.v.dies();
+    const again = await settled(visit(bed));
+    expect(again.phase()).toBe("returned");
+    expect(await again.shown[0]?.text()).toBe("splat 3000");
+  });
+
+  // Why: a damaged file, or a recording this browser cannot train, must not
+  // cost the splat that is there either.
+  it("stays when the file is refused", async () => {
+    const bed = await died();
+    const p = await onPage(visit(bed), {
+      gpu: { kind: "no-adapter", detail: "" },
+    });
+    await p.open(new Blob(["no zip"]));
+    expect(p.live()).toMatchObject({ phase: "returned", open: "run" });
+    expect(p.ref("words").textContent).toMatch(/neither/);
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    await p.open(file, "other.zip");
+    expect(p.live()).toMatchObject({ phase: "returned", open: "run" });
+    expect(p.ref("words").textContent).toMatch(/no graphics card/);
+    expect(p.v.disposed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a file from the start page", () => {
+  const start = (options?: Parameters<typeof onPage>[1]) =>
+    onPage(visit(keptBed(LIVE_DIR)), options);
+
+  it("opens as a saved splat without WebGPU, and logs it", async () => {
+    const p = await start({ gpu: { kind: "no-webgpu" } });
+    await p.open(await walk());
+    await p.phase("view");
+    expect(p.v.read).not.toHaveBeenCalled();
+    await vi.waitFor(() =>
+      expect(p.v.log.text()).toMatch(
+        /opening a file.*2 of 2 stretches.*stretch 1: .*stretch 2: /s,
+      ),
+    );
+    expect(p.v.log.text()).not.toContain("walk-splat");
+    p.opening.leave();
+    await p.phase("empty");
+    expect(p.shows("choose")).toBe(true);
+  });
+
+  it("opens as a recording where the card can train, else says so", async () => {
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    const p = await start();
+    await p.open(file, "walk.zip");
+    expect(p.v.read).toHaveBeenCalledOnce();
+    expect(p.live().phase).toBe("preparing");
+    mounted?.opening.dispose();
+    mounted?.page.dispose();
+    document.body.textContent = "";
+    const q = await start({ gpu: { kind: "no-webgpu" } });
+    await q.open(file, "walk.zip");
+    expect(q.v.read).not.toHaveBeenCalled();
+    expect(q.ref("head").textContent).toBe("This browser cannot make splats");
+    expect(q.ref("body").textContent).toMatch(/saved opens here all the same/);
+    expect(q.shows("choose")).toBe(true);
+  });
+
+  it("says what is wrong with it, and takes the next one", async () => {
+    const p = await start();
+    await p.open(new Blob(["no zip"]));
+    expect(p.ref("head").textContent).toMatch(/neither a recording nor/);
+    const whole = await walk();
+    await p.open(whole.slice(0, whole.size * 0.6));
+    expect(p.ref("head").textContent).toBe(TROUBLES.damaged.title);
+    await p.open(await tinyPackage([splat()], "practice"));
+    await p.phase("trouble");
+    expect(p.ref("trouble-title").textContent).toBe(TROUBLES.practice.title);
+    await p.open(whole);
+    await p.phase("view");
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    await p.open(file, "walk.zip");
+    expect(p.live()).toMatchObject({ open: "run", phase: "preparing" });
+  });
+
+  it("says when the browser cannot draw", async () => {
+    const p = await start({ canDraw: false });
+    await p.open(await walk());
+    await p.phase("trouble");
+    expect(p.ref("trouble-title").textContent).toBe(TROUBLES["no-webgl"].title);
+    expect(p.shows("trouble-action")).toBe(false);
+  });
+
+  it("names a part that cannot be shown", async () => {
+    const p = await start();
+    const bad = splat().slice(0, -4);
+    await p.open(await tinyPackage([splat(), bad, null], "gpu", LINE));
+    await p.phase("view");
+    await vi.waitFor(() =>
+      expect(p.ref("line").textContent).toBe(
+        "Splat 2 could not be opened on this device. Splat 3 is not in the file.",
+      ),
+    );
+    await p.open(await tinyPackage([splat()]));
+    await vi.waitFor(() =>
+      expect(p.ref("words").textContent).toMatch(/does not say where/),
+    );
+  });
+
+  it("makes the picture anew where it was lost", async () => {
+    const p = await start();
+    await p.open(await walk());
+    await p.phase("view");
+    p.lose();
+    await p.phase("trouble");
+    expect(p.stages[0]?.dispose).toHaveBeenCalled();
+    p.ref("trouble-action").click();
+    await p.phase("view");
+    expect(p.stages).toHaveLength(2);
+  });
+
+  it("leaves the walk at a touch, one finger to look, and can go back", async () => {
+    const p = await start();
+    await p.open(await walk());
+    await p.phase("view");
+    await vi.waitFor(() => {
+      p.page.view.dispatchEvent(
+        new PointerEvent("pointerdown", { pointerId: 1, clientX: 9 }),
+      );
+      expect(p.viewer().free?.way).toBe("glide");
+    });
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(p.viewer().free).toBeNull();
+  });
+});

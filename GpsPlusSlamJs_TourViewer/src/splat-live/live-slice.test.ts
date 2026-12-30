@@ -2,6 +2,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
 
 import {
+  canOpen,
   canSave,
   liveActions as A,
   liveReducer,
@@ -131,23 +132,39 @@ describe("the ring", () => {
   });
 });
 
-// Why this test matters: a file that is no recording is a slip, a browser
-// without WebGPU is not, and only the first may choose again.
-it("lets another recording be opened after a refused one only", () => {
+// Why this test matters: a file that is no recording is a slip, and the next
+// one must open; the words about the first must not stay.
+it("lets another file be opened after a refused one", () => {
   const store = configureStore({ reducer: liveReducer });
   store.dispatch(A.opening());
-  store.dispatch(A.refused({ head: "No", body: [], again: true }));
+  store.dispatch(A.refused({ head: "No", body: [] }));
+  store.dispatch(A.sortingStarted());
+  expect(store.getState()).toMatchObject({ sorting: true, refusal: null });
+  store.dispatch(A.turnedAway({ head: "No", body: [] }));
+  expect(canOpen(store.getState())).toBe(true);
   store.dispatch(A.opening());
-  expect(store.getState().phase).toBe("reading");
-  const none = configureStore({ reducer: liveReducer });
-  none.dispatch(
-    A.probed({
-      kind: "no-webgpu",
-      refusal: { head: "No", body: [], again: false },
-    }),
-  );
-  none.dispatch(A.opening());
-  expect(none.getState().phase).toBe("start");
+  expect(store.getState()).toMatchObject({ phase: "reading", refusal: null });
+});
+
+// Why this test matters: a file dropped on a run would end a quarter of an
+// hour's work; one chosen before the look ended would hide a stored splat.
+it("takes no file beside a run, while it looks, or while one is looked into", () => {
+  const refuses = (s: ReturnType<typeof training>): void => {
+    s.dispatch(A.sortingStarted());
+    expect(s.getState().sorting).toBe(false);
+  };
+  const s = training();
+  refuses(s);
+  s.dispatch(A.paused());
+  refuses(s);
+  s.dispatch(A.failed("The card gave up."));
+  refuses(s);
+  const looks = configureStore({ reducer: liveReducer });
+  looks.dispatch(A.earlierRun("looking"));
+  expect(canOpen(looks.getState())).toBe(false);
+  looks.dispatch(A.earlierRun("none"));
+  looks.dispatch(A.sortingStarted());
+  expect(canOpen(looks.getState())).toBe(false);
 });
 
 // Why this test matters: a newer splat can come after the run failed in AR.
@@ -253,8 +270,7 @@ describe("a run that came back", () => {
   // Why this test matters: after a crash of the card the browser may refuse it
   // until a restart. The splat needs none to be shown and saved.
   it("stays when the browser has no graphics card for the training", () => {
-    const refusal = { head: "No", body: [], again: false };
-    const none = A.probed({ kind: "no-adapter", refusal });
+    const none = A.probed("no-adapter");
     const s = came();
     s.dispatch(none);
     s.dispatch(A.wentOn());
@@ -286,5 +302,18 @@ describe("a run that came back", () => {
     own.dispatch(A.ended(result));
     own.dispatch(A.opening());
     expect(own.phase()).toBe("ended");
+  });
+
+  // Why this test matters: it waits behind a saved splat, not saved anywhere
+  // else. Not one field of it may be another one afterwards.
+  it("is the same after a saved splat was looked at", () => {
+    for (const s of [came(), came({ over: "enough" })]) {
+      const was = s.getState();
+      s.dispatch(A.sortingStarted());
+      s.dispatch(A.sorted("saved"));
+      expect(s.getState().open).toBe("saved");
+      s.dispatch(A.savedClosed());
+      expect(s.getState()).toEqual(was);
+    }
   });
 });

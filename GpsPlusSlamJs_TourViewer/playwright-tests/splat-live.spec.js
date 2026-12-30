@@ -30,10 +30,10 @@ test("opens the page that makes a splat, from this site alone", async ({
   await expect(page).toHaveTitle("Make a splat");
   const start = page.locator("#open");
   await expect(start.getByRole("heading")).toBeVisible();
-  // Also there where the page refuses for want of a graphics card.
+  // Also without a graphics card for the training: a saved splat needs none.
   await expect(
-    start.getByRole("link", { name: "Look at a splat you saved" }),
-  ).toHaveAttribute("href", "view/");
+    start.getByRole("button", { name: "Open a zip file" }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: "Privacy" })).toBeVisible();
   expect(elsewhere).toEqual([]);
   expect(errors).toEqual([]);

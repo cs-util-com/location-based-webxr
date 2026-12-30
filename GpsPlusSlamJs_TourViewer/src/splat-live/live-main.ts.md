@@ -23,7 +23,9 @@ None.
 - Corrected photo positions come from the recording, from the browser's database
   `splat-photo-positions` or from the calculation, whose code is fetched only then.
   With `positions=recorded` none of the three is asked.
-- A phone draws at most 1.25 pixels per CSS pixel: the trainer needs the card too.
+- A phone draws at most 1.25 pixels per CSS pixel: the trainer needs the card too. A saved
+  splat has it to itself and gets the viewer page's 1.5.
+- What a chosen or dropped file opens: `live-opening.ts`. `stretches=N` works as on the viewer page.
 
 Only `?beside=ar` loads the session adapter. Its support probe runs before file selection and "Start AR" requests AR directly on a tap.
 

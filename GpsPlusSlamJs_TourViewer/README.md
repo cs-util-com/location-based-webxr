@@ -362,7 +362,8 @@ still saves the newest one it showed; that file says that it has no score.
   - "Good enough" keeps that splat as it is, without any calculation, and goes on with the
     next where there is one. It is the main button once
     the page stopped twice without a newer splat in between.
-  - "Open another recording" lets go of it, once that one has a splat of its own.
+  - "Open another zip file" lets go of it once that is a recording with a splat of its own. A
+    saved splat only covers it: "Back to start" brings it back.
   - A run that was over and never saved comes back with "Save".
 
   One run is kept, for one tab at a time. "Save" deletes it; an export does not. Where the
@@ -371,8 +372,12 @@ still saves the newest one it showed; that file says that it has no score.
 
 - The last logs stay on the device too, for "Copy log", and so do the calculated
   positions of the photos.
-- **To the viewer:** the start screen links to it, and once a splat is saved the card does,
-  in another tab, because a saved splat is no longer kept by this one.
+- **It opens a saved splat too:** the one button on the start screen, or a dropped file, takes a
+  recording or a splat package and tells them apart by itself. A saved splat needs no
+  calculation and no WebGPU, only WebGL 2, and is loaded near the walker as on the viewer page
+  (`stretches=N` works here too). One finger looks round and, held still, goes ahead; two fingers move sideways and
+  closer; a double tap turns round a spot. A browser without WebGPU hears that it
+  cannot make splats once a recording is chosen.
 
 ## The older splat page (`/splat/old/`)
 

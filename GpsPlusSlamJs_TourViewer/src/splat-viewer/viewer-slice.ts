@@ -445,14 +445,21 @@ interface Opened {
   readonly lineDamaged: boolean;
   /** Start at this stretch, else at the first one there is. */
   readonly startAt: number | null;
+  /** Instead: at this metre, and whether the walk goes on from there by
+   *  itself. */
+  readonly from?: { readonly atM: number; readonly walking: boolean };
 }
 
 const viewerSlice = createSlice({
   name: "splatViewer",
   initialState: initialViewerState(1),
   reducers: {
-    opening(s, { payload }: PayloadAction<{ file: string; name: string }>) {
-      const { view, ...fresh } = initialViewerState(s.keep);
+    /** `keep`: the most stretches held at once from now on. */
+    opening(
+      s,
+      { payload }: PayloadAction<{ file: string; name: string; keep?: number }>,
+    ) {
+      const { view, ...fresh } = initialViewerState(payload.keep ?? s.keep);
       return {
         ...fresh,
         way: s.way,
@@ -487,6 +494,10 @@ const viewerSlice = createSlice({
       );
       const from = start?.fromM ?? 0;
       s.atM = nearestPlace(inside, from) ?? nearestPlace(runs, from) ?? 0;
+      if (payload.from !== undefined) {
+        s.atM = nearestPlace(runs, payload.from.atM) ?? s.atM;
+        s.walking = payload.from.walking && s.pieces !== null;
+      }
     },
     /** Something stops the page. `file` is the opening it is about. */
     stopped(
@@ -571,6 +582,39 @@ const viewerSlice = createSlice({
     },
     walkStopped(s) {
       stand(s);
+    },
+    /** The one button of a page that only plays and stops the walk: from the
+     *  end it begins again, and off the walk it leads back to it. */
+    playPressed(s) {
+      if (s.pieces === null || s.trouble !== null) return;
+      if (goesByItself(s)) return stand(s);
+      if (!s.seen) {
+        s.walking = true;
+        return;
+      }
+      viewerSlice.caseReducers.wentBack(s);
+      const [first] = runsOf(s);
+      if (s.leap !== null) s.leap.thenWalk = true;
+      else if (isAtEnd(s) && first !== undefined) {
+        startLeap(s, first.fromM, true);
+      } else viewerSlice.caseReducers.walkStarted(s);
+    },
+    /** The slider of such a page: to any place of the walk, also one that is
+     *  not loaded, and from off the walk. */
+    slidTo(s, { payload: atM }: PayloadAction<number>) {
+      if (s.pieces === null || s.trouble !== null) return;
+      const toM = nearestPlace(runsOf(s), atM);
+      if (toM === null) return;
+      s.walking = false;
+      s.knows.move = true;
+      s.free = null;
+      s.lift = 0;
+      lookLevel(s);
+      const { fromM, toM: end } = reachOf(s);
+      const near = s.leap === null && toM >= fromM && toM <= end;
+      // Behind the first cover the camera is wherever the person is.
+      if (near || !s.seen) s.atM = toM;
+      else startLeap(s, toM, false);
     },
     /** Does what {@link mainActionOf} offers. */
     mainActionTaken(s) {

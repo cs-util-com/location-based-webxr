@@ -25,6 +25,9 @@ aside, and the leap under way.
   `steppedAside`, `rose`, `cameNearer`, `walkStarted`, `walkStopped`,
   `mainActionTaken`, `cameBack`, `cardShown`; off the walk `freed`,
   `wayChosen`, `movedFreely`, `wentBack`.
+- Of a page with one button and a slider: `playPressed` (plays, stops, and at the end begins
+  again), `slidTo` (any place, also one that is not loaded: behind the cover). Both lead back to
+  the walk first. `opening` can set `keep`, `opened` a metre to begin at, walking or not (`from`).
 - Actions of the page: `walkedBy` and `steppedOn` (a walk by itself, gliding or
   view by view), `seen` (a frame held the stretch), `leapCovered`, `leapEnded`,
   `resumed` (the picture is made anew), `strayedTo` (the metre nearest to

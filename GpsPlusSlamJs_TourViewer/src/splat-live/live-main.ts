@@ -49,11 +49,13 @@ import {
   initialViewerState,
   viewerReducer,
 } from "../splat-viewer/viewer-slice.js";
-import { createStage } from "../splat-viewer/viewer-stage.js";
+import { attachFileDrop } from "../splat-viewer/file-drop.js";
+import { viewerOptions } from "../splat-viewer/viewer-options.js";
+import { createStage, hasWebGl2 } from "../splat-viewer/viewer-stage.js";
 import { toEditorFrame } from "../splat-view/editor-frame.js";
 import type { RequestAr } from "./ar-course.js";
+import { createLiveOpening } from "./live-opening.js";
 import { mountLivePage } from "./live-page.js";
-import { deviceRefusal } from "./live-refusals.js";
 import { inMemory } from "./file-in-memory.js";
 import type { SplatFiles } from "./live-files.js";
 import { createLiveRun, type LiveWorker } from "./live-run.js";
@@ -69,6 +71,8 @@ import { paceStore } from "./walk-time.js";
 /** The most real pixels per CSS pixel: the viewer page's, less on a phone,
  *  where the trainer needs the card too. */
 const PIXEL_RATIO = { phone: 1.25, computer: 2 } as const;
+/** The same for a saved splat, with the card to itself. */
+const SAVED_PIXEL_RATIO = { phone: 1.5, computer: 2 } as const;
 /** The most bytes that several splats may have together to be exported as one:
  *  joining and packing hold about three copies. */
 const JOIN_MOST = { phone: 256e6, computer: 768e6 } as const;
@@ -165,11 +169,7 @@ if (root !== null) {
     });
 
   const probed = probeWebGpu(nav.gpu);
-  void probed.then((found) =>
-    store.dispatch(
-      liveActions.probed({ kind: found.kind, refusal: deviceRefusal(found) }),
-    ),
-  );
+  void probed.then((found) => store.dispatch(liveActions.probed(found.kind)));
 
   /** The files the export's choice shows the sizes of. */
   let offered: SplatFiles | null = null;
@@ -181,8 +181,11 @@ if (root !== null) {
 
   const page = mountLivePage(root, {
     store: live,
-    onFile: (file) => {
-      void run.open(file);
+    viewer: () => store.getState().viewer,
+    onFile: (file) => void opening.choose(file),
+    onTrouble: (does) => {
+      if (does === "reload") location.reload();
+      else opening.again();
     },
     onChoose: (pieces) => run.choose(pieces),
     onGoOn: () => void run.resume(),
@@ -192,7 +195,9 @@ if (root !== null) {
     onAr: () => {
       if (requestAr) void run.startAr(requestAr);
     },
-    onHome: () => goHome(),
+    onHome: () => {
+      if (!opening.leave()) goHome();
+    },
     onSave: async () => {
       const zip = await run.pack();
       if (zip === null) throw new Error("nothing to save");
@@ -327,6 +332,28 @@ if (root !== null) {
     now: () => performance.now(),
   });
 
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  const opening = createLiveOpening({
+    ...{ win: window, root, store, page, log, run, touch },
+    keep: viewerOptions(search, touch).keep,
+    probe: () => probed,
+    canDraw: () => hasWebGl2(document),
+    calm: () => reduced.matches,
+    makeStage: (hooks) =>
+      createStage(page.view, {
+        ...hooks,
+        pixelRatio: Math.min(
+          devicePixelRatio,
+          SAVED_PIXEL_RATIO[touch ? "phone" : "computer"],
+        ),
+      }),
+  });
+  const drops = new AbortController();
+  attachFileDrop({
+    ...{ win: window, over: page.over, signal: drops.signal },
+    file: (file) => void opening.choose(file),
+  });
+
   const letScreenGo = keepScreenOn({
     store: live,
     log: (line) => log.line(line),
@@ -354,6 +381,8 @@ if (root !== null) {
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
     letScreenGo();
+    drops.abort();
+    opening.dispose();
     run.dispose();
     page.dispose();
   });
