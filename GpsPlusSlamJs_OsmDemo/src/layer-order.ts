@@ -79,6 +79,15 @@ const LIFT_STEPS: Readonly<Record<LayerKind, number>> = {
 };
 
 /**
+ * The areas' own height, clear of every street: an area is drawn as lines, and
+ * a street rises up to about 0.2 m over the ground it crosses, so a line on the
+ * areas' rung would be cut there. That is over the cells' rung too: the grid
+ * is drawn later and wins where it is see-through, and an opaque grid shows
+ * the areas' lines on it.
+ */
+export const AREA_LIFT_M = groundLift("areas") + 0.2;
+
+/**
  * The exact water near the camera: over the painted ground it replaces and
  * under every road, which crosses it. No `LayerKind`, so no `groundLift`: it
  * goes with the land-use colours.

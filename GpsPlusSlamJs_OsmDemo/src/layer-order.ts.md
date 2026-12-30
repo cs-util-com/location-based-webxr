@@ -11,6 +11,10 @@
 - `GROUND_LAYERS` — the four lifted layers, lowest first. Exported so a test can assert the ladder is strictly increasing **without re-listing it**; a second list would be the thing that drifts.
 - `WATER_LIFT_M` - the exact water, half a rung: over the painted ground, under
   every road that crosses it. No `LayerKind`: it goes with the land-use colours.
+- `AREA_LIFT_M` - the areas as they are drawn: 0.2 m over their rung, because an
+  area is made of lines and a street rises up to about 0.2 m over the ground it
+  crosses. That is over the cells' rung: a see-through grid is drawn later and
+  wins, an opaque one shows the areas' lines on it.
 - `GROUND_OFFSET` - the polygon offset of the painted ground, away from the camera, so
   that it does not flicker through the water far out.
 - `ROUTE_LIFT_M` — the planned route's polyline, one rung **above** the whole ladder. It is not a `LayerKind` (not toggleable, not a claim about the ground), so it cannot go through `groundLift` — but it is coplanar with everything that does, which is exactly why it lives here rather than in `route-path.ts`. Above `cells` because the route is the artefact stage 4 exists to show (DEC-R11-3), and occluding it behind an affordance overlay would hide it.

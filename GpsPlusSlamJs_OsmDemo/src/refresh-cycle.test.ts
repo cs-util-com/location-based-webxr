@@ -102,13 +102,12 @@ const snapshot = (category: string): DemoSnapshot => ({
   radius: SCORE_DISK_MAX_RADIUS,
 });
 
-/** One empty buffer set, for the layers that are still a single mesh. */
-const EMPTY_MESH_DATA = {
+/** An area without a tile. */
+const NO_TILES = {
   positions: new Float32Array(0),
-  normals: new Float32Array(0),
+  edges: new Float32Array(0),
   indices: new Uint32Array(0),
   triangleCount: 0,
-  forcedEars: 0,
 };
 
 /**
@@ -698,7 +697,7 @@ describe("createRefreshCycle - the city is built once per click", () => {
           return Promise.resolve({
             snapshot: snapshotAt(payload.category, payload.radius),
             ...builtCity(calls === 1 ? part : undefined, [
-              { medianScore: calls, id: `r${calls}`, mesh: EMPTY_MESH_DATA },
+              { medianScore: calls, id: `r${calls}`, tiles: NO_TILES },
             ]),
             workerTimings: ZERO_WORKER_TIMINGS,
           });

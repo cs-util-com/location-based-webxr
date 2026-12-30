@@ -34,7 +34,7 @@ import type {
   RacingProviderStats,
   GeoEvent,
   LatLng,
-  MeshData,
+  AreaTiles,
   PoiMarker,
   TreePlacement,
   FurniturePlacement,
@@ -119,7 +119,7 @@ export interface TransferableMesh {
   readonly roads: readonly MeshChunk[];
   readonly roadCount: number;
   /**
-   * Merged affordance regions as slabs (W14), one entry per region.
+   * Merged affordance regions as tiles (W14), one entry per region.
    *
    * ONE ENTRY PER REGION, and NOT chunked like the plates and the roads. The
    * reason is the colour: every region is drawn in the shade of its own
@@ -128,7 +128,8 @@ export interface TransferableMesh {
    * working set, not hundreds, so a draw call each is affordable — but note
    * that means a very large region is still one uncullable object (F27).
    *
-   * The score rides along UNCOLOURED on purpose — see `region-slabs.ts.md`.
+   * The score rides along UNCOLOURED on purpose: the page owns the one scale
+   * that the 2D map and the 3D view share.
    */
   readonly regions: readonly RegionSlabData[];
   readonly volumes: number;
@@ -326,7 +327,7 @@ export interface CityBuildFailure {
 }
 
 /**
- * The region slabs of a pass. They belong to no cell and are built anew with
+ * The regions of a pass, each as its tiles. They belong to no cell and are built anew with
  * every pass, because they are a product of the scoring.
  */
 export interface RegionSlabs extends CityPlacement {
@@ -334,7 +335,7 @@ export interface RegionSlabs extends CityPlacement {
 }
 
 /**
- * One region's slab, with the score the main thread colours it by.
+ * One region's tiles, with the score the main thread colours it by.
  *
  * Not exported: it is reachable as `TransferableMesh["regions"][number]`, which
  * is how every other consumer in this demo names a member of a transferred
@@ -342,9 +343,9 @@ export interface RegionSlabs extends CityPlacement {
  */
 interface RegionSlabData {
   readonly medianScore: number;
-  /** So a click on the slab resolves back to the region it draws (DEC-R7b-3a). */
+  /** So a click on it resolves back to the region it draws. */
   readonly id: string;
-  readonly mesh: MeshData;
+  readonly tiles: AreaTiles;
 }
 
 /** What the worker reports once its rule table is loaded. */

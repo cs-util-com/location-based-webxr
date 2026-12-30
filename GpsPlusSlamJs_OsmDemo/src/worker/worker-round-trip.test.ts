@@ -279,6 +279,27 @@ describe("a single city part across the worker boundary", () => {
   });
 
   // WHY: Venice has four megabytes of water. Copied, the page stops for it.
+  // WHY THIS TEST MATTERS: every tap sends the areas, a full circle of them
+  // about a megabyte, and a pass that built no city part sends them alone. A
+  // buffer left out is copied, which shows in nothing but the time.
+  it("moves the areas' tiles, with and without a city part", () => {
+    const tiles = {
+      positions: new Float32Array(9),
+      edges: new Float32Array(6),
+      indices: new Uint32Array(3),
+      triangleCount: 1,
+    };
+    const reply = {
+      city: { cells: [], owed: 0 },
+      slabs: { regions: [{ medianScore: 1, id: "r", tiles }] },
+    } as unknown as UpdateResult;
+    expect(transferablesOf("update", reply)).toEqual([
+      tiles.positions.buffer,
+      tiles.edges.buffer,
+      tiles.indices.buffer,
+    ]);
+  });
+
   it("moves the exact water's buffers", () => {
     const surface = {
       positions: new Float32Array(9),

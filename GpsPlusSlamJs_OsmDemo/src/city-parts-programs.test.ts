@@ -37,7 +37,7 @@ const slabs = (count: number): RegionSlabs["regions"] =>
   Array.from({ length: count }, (_, i) => ({
     id: `region-${i}`,
     medianScore: i,
-    mesh: MESH,
+    tiles: { ...MESH, edges: new Float32Array(6) },
   }));
 const chunk = (): CityPart["buildings"] => [
   { key: "0,0", colors: new Float32Array(9).fill(0.5), mesh: MESH },

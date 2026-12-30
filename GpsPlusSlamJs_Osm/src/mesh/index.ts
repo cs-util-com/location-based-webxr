@@ -129,12 +129,8 @@ export { labToRgb, rgbToLab, type Lab } from "./cielab.js";
 export type { AreaPlate, BuildPlatesOptions } from "./plates.js";
 export { buildAreaPlates, isPlateArea } from "./plates.js";
 
-export type {
-  BuildRegionSlabsOptions,
-  RegionSlab,
-  SlabRegion,
-} from "./region-slabs.js";
-export { buildRegionSlabs } from "./region-slabs.js";
+export type { AreaTiles, TiledArea } from "./area-tiles.js";
+export { AREA_RIM_REACH_M, buildAreaTiles } from "./area-tiles.js";
 
 export type {
   BuildStreetLightsOptions,

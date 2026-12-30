@@ -36,7 +36,7 @@
 import {
   browserPngDecoder,
   buildObstacleIndex,
-  buildRegionSlabs,
+  buildAreaTiles,
   cityGround,
   enuFrameAt,
   type CachingSource,
@@ -217,7 +217,7 @@ function heightAtEnu(point: { x: number; y: number }): number {
 /**
  * The ENU frame at `centre` plus the terrain sampler every builder reads.
  *
- * ONE PLACE, because the region slabs are now built on their own as well as
+ * ONE PLACE, because the areas are built on their own as well as
  * inside a full mesh (W6) and the two must stand on the same surface. Deriving
  * the sampler twice is the shape of defect this demo keeps finding: two
  * computations that agree today with nothing asserting they always will.
@@ -844,12 +844,16 @@ async function handle<K extends WorkerCallKind>(
       const city = loggedBuild(reportMemory, () =>
         cityBuilder.forUpdate(cityRequest),
       );
-      // WITH EVERY PASS: the slabs are a product of the scoring, which is what
+      // WITH EVERY PASS: the areas are a product of the scoring, which is what
       // a widening ring changes, and the outlines of a layer switch.
       const ground = meshOptions(origin);
       const slabs = {
         ...placementAt(origin),
-        regions: buildRegionSlabs(snapshot.regions, ground),
+        regions: snapshot.regions.map((region) => ({
+          id: region.id,
+          medianScore: region.medianScore,
+          tiles: buildAreaTiles(region, ground),
+        })),
       };
       const underground = packUnderground(
         snapshot.undergroundOutlines,

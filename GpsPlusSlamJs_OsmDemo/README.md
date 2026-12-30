@@ -78,9 +78,10 @@ to openstreetmap.org — the provenance map is what turns "that looks wrong" int
    fact rather than a hidden mis-score.
    - A click on an affordance cell or a POI marker still selects it; a click on
      a building selects nothing (it blocks, so the agent is not sent to the
-     ground behind it). **A click on a region slab now orders the agent**
-     (DEC-R11-21) — the slabs cover much of the ground at a dense site, and
-     while they outranked it the agent could not be ordered at all. A region's
+     ground behind it). **A click on an area orders the agent**:
+     the areas cover much of the ground at a dense site, and while they
+     outranked it the agent could not be ordered at all. An area is drawn as an
+     outline with its hexagon tiles faint inside. A region's
      details are still one click away on the 2D map, and in 3D with the ground
      mode set to `none`.
    - Wall tops are unreachable by design this round (DEC-R11-10): there is no

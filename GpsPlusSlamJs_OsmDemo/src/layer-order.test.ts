@@ -10,7 +10,12 @@
 
 import { describe, expect, it } from "vitest";
 
-import { GROUND_LAYERS, RENDER_ORDER, groundLift } from "./layer-order.js";
+import {
+  AREA_LIFT_M,
+  GROUND_LAYERS,
+  RENDER_ORDER,
+  groundLift,
+} from "./layer-order.js";
 import { ALL_LAYERS } from "./layers.js";
 
 describe("groundLift", () => {
@@ -21,6 +26,12 @@ describe("groundLift", () => {
     for (let i = 1; i < lifts.length; i++) {
       expect(lifts[i]).toBeGreaterThan(lifts[i - 1] ?? 0);
     }
+  });
+
+  // WHY THIS TEST MATTERS: an area is drawn as lines, and a street stands up to
+  // about 0.2 m over the ground it crosses. A line lower than that is cut.
+  it("lifts the areas' lines clear of the streets", () => {
+    expect(AREA_LIFT_M - groundLift("roads")).toBeGreaterThanOrEqual(0.2);
   });
 
   it("gives every ground layer a DISTINCT non-zero lift", () => {

@@ -246,7 +246,7 @@ sends the keys of what it draws (`drawn`), and every part carries its own, so a
 reply dropped on the way (an aborted pass) is built again.
 
 - **`update` builds at most the cell under the user**, and says how many more
-  are owed. The region slabs and the below-surface outlines come with every
+  are owed. The areas and the below-surface outlines come with every
   `update`.
 - **`cityPart` builds one more cell** and answers `built`, or `busy` while an
   `update` runs. It scores nothing and fetches nothing. Between two of them
