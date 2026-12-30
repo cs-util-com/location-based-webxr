@@ -4,6 +4,7 @@
 // workflow runs only by hand, so no pull request shows a step that hands the
 // token to an install script, to the build or to a page under test, or a
 // trigger that would deploy by itself.
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,7 +50,41 @@ describe('deploy-site.yml', () => {
   it('knows outside those steps only whether the token exists', () => {
     // Why: a job-wide token would reach every step the test above keeps it from.
     const rest = JSON.stringify([workflow.env ?? {}, job]);
-    expect(rest.replaceAll("secrets.CLOUDFLARE_API_TOKEN != ''", '')).not.toContain('secrets.');
+    expect(rest.replaceAll(/secrets\.\w+ != ''/g, '')).not.toContain('secrets.');
+  });
+
+  it('gives the upload token of the source maps to the build step alone', () => {
+    // Why: without it no error report has a readable line; an install script
+    // or a page under test has no use for it.
+    const holders = steps.filter((step) => JSON.stringify(step).includes('secrets.SENTRY_AUTH_TOKEN'));
+    expect(holders.map((step) => step.name)).toEqual(['Build']);
+    expect(holders[0].env).toEqual({
+      SENTRY_AUTH_TOKEN: "${{ !inputs.without_source_maps && secrets.SENTRY_AUTH_TOKEN || '' }}",
+    });
+  });
+
+  it('fails a build without that token, unless the run asks for no source maps', () => {
+    // Why: a secret that was never passed on went unnoticed for weeks, and
+    // every error report of that time is unreadable.
+    const check = steps[indexOf('Ask for the source-map token')];
+    expect(check.if).toBe("env.BUILD == 'true'");
+    expect(indexOf('Ask for the source-map token')).toBeLessThan(indexOf('Install dependencies'));
+    expect(job.env.HAS_MAPS_TOKEN).toBe("${{ secrets.SENTRY_AUTH_TOKEN != '' }}");
+    expect(job.env.WITHOUT_MAPS).toBe('${{ inputs.without_source_maps }}');
+    expect(workflow.on.workflow_dispatch.inputs.without_source_maps).toMatchObject({
+      type: 'boolean',
+      default: false,
+    });
+    const run = (HAS_MAPS_TOKEN, WITHOUT_MAPS) =>
+      spawnSync('bash', ['-e', '-o', 'pipefail', '-c', check.run], {
+        env: { PATH: process.env.PATH, HAS_MAPS_TOKEN, WITHOUT_MAPS },
+        encoding: 'utf8',
+      });
+    expect(run('true', 'false').status).toBe(0);
+    expect(run('false', 'true').status).toBe(0);
+    const missing = run('false', 'false');
+    expect(missing.status).toBe(1);
+    expect(missing.stdout).toMatch(/^::error::SENTRY_AUTH_TOKEN .*without_source_maps=true/m);
   });
 
   it('pastes no expression into a shell script', () => {
