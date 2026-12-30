@@ -175,7 +175,8 @@ browser, offered back by the next open (`editor-draft.ts`).
   the selection's gizmo (`toast-spot.ts`; `toast()` places them each
   time one shows).
 - **Part of a draft that did not read** (`unreadDraft`) is said in a toast
-  that stays until closed, once the tour shows, as the no-backup line is.
+  that stays until closed, once the tour shows, as the no-backup line is; so
+  is an older copy of the tour (`olderCopy`) where no draft question says it.
 - **Details the reader dropped** (a hand-edited description, contact or
   cover) are said in a toast that stays until closed
   (`droppedDetailsLine`): which ones, and that the next save writes the

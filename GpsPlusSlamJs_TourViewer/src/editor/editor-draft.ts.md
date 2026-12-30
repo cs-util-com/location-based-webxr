@@ -11,7 +11,7 @@ editor's own namespace, one tab at a time.
 
 ## Public API
 
-- `createEditorDraft({ openStore, holdLock, noBackup, unreadDraft?, onWriting? }): EditorDraft`
+- `createEditorDraft({ openStore, holdLock, noBackup, unreadDraft?, olderCopy?, onWriting? }): EditorDraft`
   - `openStore(key)` - a draft namespace's store (`draft-store-root.ts`),
     undefined without persistence; `holdLock(key)` - this tab's hold on the
     draft key (`holdEditorDraftLock`); `noBackup(reason)` - said once per
@@ -140,6 +140,9 @@ editor's own namespace, one tab at a time.
     undecided stays stored as it is.
   - `letGo()` - after a `close()`: a promise that ends once the browser has
     let the lock go, and never rejects.
+- An older copy of the tour, opened while the settings record is unsaved work
+  over a newer one, is named after the offer's words (`OLDER_COPY`,
+  `../draft-saves.ts`), or through `olderCopy()` where nothing is offered.
 - `restoredLine(count, offer)` - the line said once an offer was restored:
   "N earlier change(s) is/are back - not saved yet.", or, when nothing came
   back, why in the offer's own terms: the notes, this

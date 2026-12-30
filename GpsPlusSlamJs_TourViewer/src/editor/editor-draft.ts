@@ -78,9 +78,11 @@ import {
 } from "../draft-persistence.js";
 import {
   dropSaved,
+  isOlderCopy,
   isSavedIn,
   markDraftEntry,
   markedIn,
+  OLDER_COPY,
   type SaveMark,
 } from "../draft-saves.js";
 import { createKeyedChain } from "gps-plus-slam-app-framework/utils/keyed-chain";
@@ -413,6 +415,8 @@ export interface EditorDraftDeps {
   readonly noBackup: (reason: NoBackupReason) => void;
   /** Part of the opened tour's draft did not read. */
   readonly unreadDraft?: () => void;
+  /** Said where the offer cannot say it, there being none (`OLDER_COPY`). */
+  readonly olderCopy?: () => void;
   /** Writes started (true) or all settled (false): the page's readiness
    *  mark. */
   readonly onWriting?: (writing: boolean) => void;
@@ -908,13 +912,14 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     value: EditorTourSettings | null,
     after?: Promise<unknown>,
   ): Promise<boolean> {
+    const text = value === null ? null : settingsRecordText(value, opened);
     return inSpace(
       s,
       chain.run(settingsChain(s), async () => {
         await after;
         const store = await s.store;
         if (store === undefined) return false;
-        if (value === null) {
+        if (text === null) {
           await store.remove(SETTINGS_KEY);
           return true;
         }
@@ -927,7 +932,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           s.rejected = s.rejected.filter((r) => r !== SETTINGS_REJECTED);
           claimed = await writeMeta(s);
         }
-        const wrote = await store.put(SETTINGS_KEY, settingsRecordText(value));
+        const wrote = await store.put(SETTINGS_KEY, text);
         return claimed && wrote;
       }),
     ).catch(() => false);
@@ -1333,6 +1338,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     // landed: its namespace already names the tour. Offered while the
     // file does not carry it.
     const settingsText = await readSettingsText(store);
+    const older = isOlderCopy(settingsText, saves);
     if (mine !== generation) return none;
     let lost = false;
     // The files brought in: one the file on disk lists is
@@ -1486,6 +1492,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       if (settings === undefined && !lost && storedSettings === readSettings) {
         settingsPending = storedSettings ?? null;
       }
+      if (older && offer === null) deps.olderCopy?.();
       // One that did not read may be there still.
       if (lost) deps.unreadDraft?.();
       else tidyFiles(s);
@@ -1504,14 +1511,15 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       const moved = movedIds(settings, manifest);
       const own = (ids: readonly string[]) =>
         ids.filter((id) => !moved.has(id)).length;
+      const words = offerText(
+        own(notes) + swapped,
+        own(gone),
+        settings,
+        manifest,
+        notes,
+      );
       return {
-        text: offerText(
-          own(notes) + swapped,
-          own(gone),
-          settings,
-          manifest,
-          notes,
-        ),
+        text: older ? `${words} ${OLDER_COPY}` : words,
         ...(what === undefined ? {} : { settingsWhat: what }),
       };
     };

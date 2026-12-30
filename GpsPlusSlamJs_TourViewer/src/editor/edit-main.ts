@@ -85,6 +85,7 @@ import {
 import { objectTitle } from "../object-describe.js";
 import { scanEntryNames } from "../tour-read-set.js";
 import { askToKeepStorage, openDraftStore } from "../draft-store-root.js";
+import { OLDER_COPY } from "../draft-saves.js";
 import { DRAFT_PART_UNREAD } from "../tour-document-draft.js";
 import {
   openTourFile,
@@ -1021,8 +1022,10 @@ const draft = createEditorDraft({
     if (!ui().busy) sayNoBackup();
   },
   unreadDraft: () => {
-    unreadDraftNote = DRAFT_PART_UNREAD;
-    if (!ui().busy) sayUnreadDraft();
+    noteDraft(DRAFT_PART_UNREAD);
+  },
+  olderCopy: () => {
+    noteDraft(OLDER_COPY);
   },
   onWriting: (writing) => {
     if (document.body.dataset["draft"] === "off") return;
@@ -1039,14 +1042,18 @@ function sayNoBackup(): void {
   noBackupNote = null;
 }
 
-/** The unread-draft line not yet shown: as the no-backup line, it waits
+/** The lines about the draft not yet shown: as the no-backup line, they wait
  *  until the tour shows. */
-let unreadDraftNote: string | null = null;
+const draftNotes = new Set<string>();
 
-function sayUnreadDraft(): void {
-  if (unreadDraftNote === null) return;
-  fileToasts.push(toast(unreadDraftNote, undefined, null));
-  unreadDraftNote = null;
+function noteDraft(line: string): void {
+  draftNotes.add(line);
+  if (!ui().busy) sayDraftNotes();
+}
+
+function sayDraftNotes(): void {
+  for (const line of draftNotes) fileToasts.push(toast(line, undefined, null));
+  draftNotes.clear();
 }
 
 /** "2 codes, 3 notes" - and the stations when the story has any. */
@@ -3161,9 +3168,7 @@ function askSaveQuestion(question: string): void {
 }
 
 function sayInCard(...lines: readonly string[]): void {
-  openStatus.textContent = [saveQuestion, ...lines]
-    .filter((line) => line !== "")
-    .join("\n");
+  openStatus.textContent = [saveQuestion, ...lines].join("\n").trim();
 }
 
 function setBusy(on: boolean, text: string): void {
@@ -3955,7 +3960,7 @@ async function openFile(
   renderSaveState();
   toast(`Opened ${outcome.fileName}: ${openedSummary(model)}`);
   sayNoBackup();
-  sayUnreadDraft();
+  sayDraftNotes();
   // Not for a link's visitor, who came to look: Firefox asks the person.
   // Their first change asks (`tourChanged`).
   if (!selectEditorStart(store.getState()).byLink) keepStorage();

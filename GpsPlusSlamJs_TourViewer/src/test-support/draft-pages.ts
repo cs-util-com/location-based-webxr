@@ -57,6 +57,7 @@ import {
 } from "../tour-document.js";
 import { finishRunning } from "../finish-status.js";
 import { editorStore } from "./editor-store.js";
+import { OLDER_COPY } from "../draft-saves.js";
 import { freeLocks, type MemoryDraftStores } from "./memory-draft-stores.js";
 import { pngBlob } from "./png-blob.js";
 import { settle } from "./settle.js";
@@ -464,6 +465,7 @@ export const openDesktop = async (
   const session = await openTourFile(options.saved?.file ?? (await tourFile()));
   const manifest = options.saved?.tour ?? openedTour();
   let warned = false;
+  let said = "";
   let key: string | null = null;
   // As `edit-main.ts` orders it: the store's question starts before the
   // read, so a no-backup report during the read meets the question being
@@ -480,6 +482,9 @@ export const openDesktop = async (
     noBackup: () => {
       warned = true;
     },
+    olderCopy: () => {
+      said = OLDER_COPY;
+    },
   });
   const opened = await draft.open(session.archive.url, manifest);
   if (options.openWritesLand === true) await flush(browser);
@@ -495,7 +500,6 @@ export const openDesktop = async (
   if (offer === null) {
     store.dispatch(tourDraftActions.noneFound({ generation: question }));
   }
-  let said = "";
   let view: DraftOfferView | null = null;
   // As `edit-main.ts` wires it: the page's own answers, rendered into
   // `view` instead of its dialog.
