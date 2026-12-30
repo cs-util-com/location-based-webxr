@@ -8,4 +8,4 @@
    that waits on a third-party host fails when that host is slow, and it fails
    looking like an app defect. See `tailwind.css` in this directory. */
 
-@import "leaflet/dist/leaflet.css";
+@import 'leaflet/dist/leaflet.css';

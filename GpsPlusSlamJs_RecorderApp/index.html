@@ -41,6 +41,7 @@
     <link rel="stylesheet" href="/styles/leaflet.css" />
     <link rel="stylesheet" href="/styles/app.css" />
     <link rel="stylesheet" href="/styles/unfinished-sheet.css" />
+    <link rel="stylesheet" href="/styles/measuring.css" />
   </head>
   <body class="bg-black text-white font-sans">
     <div id="app">
@@ -129,18 +130,34 @@
 
       <!-- Controls Overlay -->
       <div id="controls">
-        <!-- Ref-point proximity hint: makes the "📍 Capture '<name>'"      -->
-        <!-- relabel read as a location confirmation. Hidden until near a  -->
-        <!-- known point; populated by updateRefPointHint() on each GPS    -->
-        <!-- update.                                                       -->
-        <div
-          id="ref-point-hint"
-          role="status"
-          class="hidden mx-auto mb-2 w-fit max-w-[90%] text-center text-sm text-white bg-black/70 rounded-lg py-1.5 px-3 shadow-lg"
-        ></div>
-        <div class="flex justify-between items-end">
+        <!-- The places of its children are in styles/app.css. -->
+        <div class="controls-grid">
+          <!-- Ref-point proximity hint: makes the "📍 Capture '<name>'"      -->
+          <!-- relabel read as a location confirmation. Hidden until near a  -->
+          <!-- known point; populated by updateRefPointHint() on each GPS    -->
+          <!-- update.                                                       -->
+          <div
+            id="ref-point-hint"
+            role="status"
+            class="hidden w-fit max-w-[90%] text-center text-sm text-white bg-black/70 rounded-lg py-1.5 px-3 shadow-lg"
+          ></div>
+          <!-- Opens the measuring mode (measuring/wire-measuring.ts), which
+               shows it only while a recording runs. -->
+          <button
+            id="btn-measure"
+            type="button"
+            class="hidden"
+            title="Measure lengths and areas"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M3.5 16 16 3.5 20.5 8 8 20.5zM7 12.5l2 2M10 9.5l3 3M13 6.5l2 2"
+              />
+            </svg>
+            Measure
+          </button>
           <!-- Left side: Recording controls -->
-          <div class="flex gap-2 items-center">
+          <div class="controls-record flex gap-2 items-center">
             <button
               id="btn-start"
               class="bg-red-600 hover:bg-red-700 focus:ring-2 focus:ring-red-400 focus:outline-none text-white font-bold py-3 px-6 rounded-full shadow-lg transition-all"
@@ -162,56 +179,53 @@
             ></span>
           </div>
 
-          <!-- Right side: Reference point + Map control group -->
-          <div class="flex gap-2 items-end">
-            <div class="flex gap-1 items-center">
-              <button
-                id="btn-ref-point"
-                class="bg-blue-600 hover:bg-blue-700 focus:ring-2 focus:ring-blue-400 focus:outline-none text-white font-bold py-3 px-4 rounded-full shadow-lg transition-all hidden"
-                title="Mark Reference Point"
-                aria-label="Mark Reference Point"
-              >
-                📍 Mark Point
-              </button>
-              <button
-                id="btn-new-ref-point"
-                class="bg-green-600 hover:bg-green-700 focus:ring-2 focus:ring-green-400 focus:outline-none text-white text-xs p-2 rounded-lg shadow-lg transition-all hidden"
-                title="Add new ref point at current location"
-                aria-label="Add new ref point"
-              >
-                ➕
-              </button>
-            </div>
-            <!-- Map control pill: +, −, 🗺️ stacked vertically -->
-            <div
-              id="map-pill"
-              class="flex flex-col bg-gray-700/80 rounded-xl shadow-lg overflow-hidden"
+          <div class="controls-marks flex gap-1 items-center">
+            <button
+              id="btn-ref-point"
+              class="bg-blue-600 hover:bg-blue-700 focus:ring-2 focus:ring-blue-400 focus:outline-none text-white font-bold py-3 px-4 rounded-full shadow-lg transition-all hidden"
+              title="Mark Reference Point"
+              aria-label="Mark Reference Point"
             >
-              <button
-                id="btn-map-zoom-in"
-                class="hover:bg-gray-600 text-white font-bold py-2 px-3 transition-all text-lg border-b border-gray-600"
-                title="Map Zoom In"
-                aria-label="Map Zoom In"
-              >
-                +
-              </button>
-              <button
-                id="btn-map-zoom-out"
-                class="hover:bg-gray-600 text-white font-bold py-2 px-3 transition-all text-lg border-b border-gray-600"
-                title="Map Zoom Out"
-                aria-label="Map Zoom Out"
-              >
-                −
-              </button>
-              <button
-                id="btn-map"
-                class="hover:bg-gray-600 text-white font-bold py-2 px-3 transition-all"
-                title="Toggle Map"
-                aria-label="Toggle Map"
-              >
-                🗺️
-              </button>
-            </div>
+              📍 Mark Point
+            </button>
+            <button
+              id="btn-new-ref-point"
+              class="bg-green-600 hover:bg-green-700 focus:ring-2 focus:ring-green-400 focus:outline-none text-white text-xs p-2 rounded-lg shadow-lg transition-all hidden"
+              title="Add new ref point at current location"
+              aria-label="Add new ref point"
+            >
+              ➕
+            </button>
+          </div>
+          <!-- Map control pill: +, −, 🗺️ stacked vertically -->
+          <div
+            id="map-pill"
+            class="flex flex-col bg-gray-700/80 rounded-xl shadow-lg overflow-hidden"
+          >
+            <button
+              id="btn-map-zoom-in"
+              class="hover:bg-gray-600 text-white font-bold py-2 px-3 transition-all text-lg border-b border-gray-600"
+              title="Map Zoom In"
+              aria-label="Map Zoom In"
+            >
+              +
+            </button>
+            <button
+              id="btn-map-zoom-out"
+              class="hover:bg-gray-600 text-white font-bold py-2 px-3 transition-all text-lg border-b border-gray-600"
+              title="Map Zoom Out"
+              aria-label="Map Zoom Out"
+            >
+              −
+            </button>
+            <button
+              id="btn-map"
+              class="hover:bg-gray-600 text-white font-bold py-2 px-3 transition-all"
+              title="Toggle Map"
+              aria-label="Toggle Map"
+            >
+              🗺️
+            </button>
           </div>
         </div>
       </div>
@@ -525,6 +539,29 @@
                 Fused Path
               </span>
             </div>
+          </div>
+
+          <!-- Lengths and areas measured while recording
+               (ui/summary-measurements.ts). -->
+          <div
+            id="summary-measurements-block"
+            class="bg-gray-700/50 rounded-lg p-3 mb-4 hidden"
+          >
+            <h2 class="text-sm font-medium text-gray-300 mb-2">
+              📏 Measurements
+            </h2>
+            <ol
+              id="summary-measurements"
+              class="space-y-3 max-h-64 overflow-y-auto"
+            ></ol>
+            <button
+              id="btn-copy-measurements"
+              type="button"
+              class="mt-3 w-full bg-gray-600 hover:bg-gray-500 disabled:opacity-60 text-white font-medium py-3 px-4 rounded-lg transition-all"
+              aria-live="polite"
+            >
+              Copy as text
+            </button>
           </div>
 
           <!-- QR anchors: what this recording decided about each printed

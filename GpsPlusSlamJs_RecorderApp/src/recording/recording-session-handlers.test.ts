@@ -392,7 +392,9 @@ vi.mock('gps-plus-slam-app-framework/sensors/gps-error-handler', () => ({
   createGpsErrorHandler: mockCreateGpsErrorHandler,
 }));
 
-vi.mock('gps-plus-slam-app-framework/core', () => ({
+vi.mock('gps-plus-slam-app-framework/core', async (importOriginal) => ({
+  // The places of the measurements are worked out for real.
+  webxrToNUE: (await importOriginal<{ webxrToNUE: unknown }>()).webxrToNUE,
   calcGpsCoords: mockCalcGpsCoords,
   magneticHeadingFromEnuQuat: vi.fn().mockReturnValue(0),
 }));
@@ -468,6 +470,8 @@ import {
 import { pickedZipHandles } from '../storage/picked-zip-handles';
 import { selectPhotoPositions } from '../state/photo-positions-slice';
 import type { PhotoPositionsRequest } from './photo-positions-job';
+import { measurementsReducer } from '../state/measurements-slice';
+import { pointActions } from '../test-utils/measuring-rays';
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -2202,6 +2206,35 @@ describe('handleStopRecording', () => {
 
     expect(mockShowSessionSummary).toHaveBeenCalledWith(
       expect.objectContaining({ errors: [] })
+    );
+  });
+
+  // Why: the summary is where the measured lengths are read and copied.
+  it('hands what was measured to the summary', async () => {
+    const measurements = [
+      ...pointActions([0, 0, -4]),
+      ...pointActions([2, 0, -4]),
+    ].reduce(measurementsReducer, undefined);
+    const state = mockStore.getState();
+    vi.mocked(mockStore.getState).mockImplementation(() => ({
+      ...state,
+      measurements: measurements!,
+    }));
+    await handlers.handleStopRecording();
+    expect(mockShowSessionSummary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        measurements: [expect.objectContaining({ value: '2.00 m' })],
+      })
+    );
+  });
+
+  // Why: a broken list of measurements must never cost the recording its
+  // Stop. This store has no measurements at all, so listing them throws.
+  it('stops as always when the measurements cannot be listed', async () => {
+    expect(mockStore.getState().measurements).toBeUndefined();
+    await expect(handlers.handleStopRecording()).resolves.toEqual([]);
+    expect(mockShowSessionSummary).toHaveBeenCalledWith(
+      expect.objectContaining({ measurements: [] })
     );
   });
 

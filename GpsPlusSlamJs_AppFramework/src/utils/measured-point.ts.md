@@ -1,0 +1,42 @@
+# measured-point.ts
+
+## Purpose
+
+A point measured with rays: a person aims at one spot from several places, and the point is where the rays meet. Tells how far it can be trusted and leaves out one ray that clearly missed.
+
+## Public API
+
+- `measurePoint(rays, limits?): PointQuality`. A ray is `{ origin, direction }`; the direction may have any length but zero. Never throws.
+  - `state` and `reason`:
+    - `none`: there is no `point`. `no-rays`, `one-ray`, `same-view` (under 10 degrees between the rays), `behind-camera`, `too-far`, `degenerate` (also for rays that are not finite).
+    - `weak`: `few-rays` (two), `small-angle` (a step to the side helps most), `large-error` (go closer or add a ray).
+    - `good`: `ok`.
+    - `conflict`: `views-disagree`. There is a `point`, but do not use it.
+  - `errorM`: the expected error; about 95 % of points are closer.
+  - `angleDeg` (largest between two rays), `distanceM` (mean), `residualDeg` (the worst used ray), `used`.
+  - `badRay`: the index of the one ray that is left out, or null.
+- `MEASURED_POINT_LIMITS`: the default limits.
+
+## Invariants & assumptions
+
+- **Three signals together,** because each alone is fooled: rays from nearly one spot always agree and still miss in depth, and a small expected error says nothing about a ray aimed at something else.
+- **One bad ray is named from four rays on.** Any two of three can meet well enough to blame the third. It is named only when all others agree without it and the next suspect fits at least four times worse.
+- **Rays are weighted by distance:** the error across a ray grows with it, on top of the error of the phone's own position. Five rounds settle the weights.
+- The limit of `residualDeg` is 1 degree, and more from closer than about 2 m, where 1 cm of position error alone is a large angle.
+- **All limits are provisional.** They rest on made-up rays with 0.3 degrees of aiming error and 1 cm of position error per axis; how steadily a hand aims a phone has not been measured.
+  - Expected error with three rays over 30 / 60 / 90 degrees: at 2 m 7.9 / 4.1 / 2.9 cm (limit 5), at 5 m 15.3 / 7.9 / 5.6 cm (limit 10). So 60 degrees is good and 30 is weak.
+  - With 0.1 degrees of aiming error 30 degrees would already be good at 5 m; with 1.0 even 90 degrees would be weak.
+- Rays must share one tracking frame. That is the caller's to know.
+
+## Example
+
+```ts
+const quality = measurePoint(rays);
+if (quality.state === 'good') place(quality.point, quality.errorM);
+```
+
+## Tests
+
+- `measured-point.test.ts`: exact rays, each state and reason, one missed ray, broken rays, the real error against the expected one, and how often the right ray is blamed.
+- `measured-point.property.test.ts`: any mark and places, and a shifted frame.
+- Made-up rays: `test-utils/aim-rays.ts`.
