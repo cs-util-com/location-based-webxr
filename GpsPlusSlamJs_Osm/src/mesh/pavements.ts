@@ -30,6 +30,7 @@ import {
   groundClassOf,
   groundTintBox,
   type GroundClass,
+  type EnuBox,
 } from "./ground-tint.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
 import { splitOnRises, type Triangle } from "./on-rises.js";
@@ -150,10 +151,20 @@ class BoxIndex<T> {
     this.cellM = cellM;
   }
 
-  add(points: readonly EnuPoint[], reachM: number, item: T): void {
+  /** Files `item` where `points` reach, within `limit` when one is given. */
+  add(
+    points: readonly EnuPoint[],
+    reachM: number,
+    item: T,
+    limit?: EnuBox,
+  ): void {
     if (points.length === 0) return;
-    const [x0, x1] = minMaxOf(points.map((p) => p.x));
-    const [y0, y1] = minMaxOf(points.map((p) => p.y));
+    let [x0, x1] = minMaxOf(points.map((p) => p.x));
+    let [y0, y1] = minMaxOf(points.map((p) => p.y));
+    if (limit !== undefined) {
+      [x0, x1] = [Math.max(x0, limit.minX), Math.min(x1, limit.maxX)];
+      [y0, y1] = [Math.max(y0, limit.minY), Math.min(y1, limit.maxY)];
+    }
     const cell = (v: number): number => Math.floor(v / this.cellM);
     for (let i = cell(x0 - reachM); i <= cell(x1 + reachM); i += 1) {
       for (let j = cell(y0 - reachM); j <= cell(y1 + reachM); j += 1) {
@@ -260,6 +271,32 @@ interface Surroundings {
 type Path = { readonly line: Segment; readonly halfM: number };
 type Rings = readonly (readonly EnuPoint[])[];
 
+/** The box around every street with the bands beside it. */
+function reachOfStreets(
+  features: readonly OsmFeature[],
+  frame: EnuFrame,
+): EnuBox {
+  const box = {
+    minX: Infinity,
+    minY: Infinity,
+    maxX: -Infinity,
+    maxY: -Infinity,
+  };
+  for (const feature of features) {
+    if (!isStreet(feature)) continue;
+    // The middle of the widest band, longer at a bend, is well within it.
+    const reachM = roadWidthM(feature.tags) + 2 * (GAP_LIMIT_M + 12);
+    for (const position of feature.geometry) {
+      const { x, y } = frame.toEnu(position);
+      box.minX = Math.min(box.minX, x - reachM);
+      box.minY = Math.min(box.minY, y - reachM);
+      box.maxX = Math.max(box.maxX, x + reachM);
+      box.maxY = Math.max(box.maxY, y + reachM);
+    }
+  }
+  return box;
+}
+
 /** The footpaths and the ground that stays, each filed by where it lies. */
 function indexed(
   features: readonly OsmFeature[],
@@ -275,6 +312,9 @@ function indexed(
       paths.add(segment, GAP_LIMIT_M + 12, { line: segment, halfM });
     }
   };
+  // ONLY WHERE STREETS RUN is anything looked up. A river's mouth or a forest is
+  // one area of hundreds of kilometres, more cells than a map can hold.
+  const beside = reachOfStreets(features, frame);
   for (const feature of features) {
     if (feature.type === "node" || isBelowSurface(feature)) continue;
     if (feature.type === "way" && isPedestrianPath(feature)) {
@@ -284,7 +324,7 @@ function indexed(
     const cls = groundClassOf(feature.tags);
     if (cls === undefined || !KEPT_GROUND.has(cls)) continue;
     for (const polygon of paintedPolygons(feature, frame)) {
-      kept.add(polygon[0] ?? [], 0, polygon);
+      kept.add(polygon[0] ?? [], 0, polygon, beside);
     }
   }
   return { paths, kept };

@@ -153,6 +153,21 @@ describe("buildPavements", () => {
     ]);
   });
 
+  // Why this test matters: a city at the mouth of a river holds one water area
+  // of hundreds of kilometres. Filing all of it threw, and the page then drew
+  // nothing of that map cell.
+  it("takes an area of hundreds of kilometres beside the street", () => {
+    const river = box(
+      3,
+      { natural: "water" },
+      [-150_000, -300_000, 150_000, -3.5],
+    );
+    expect(paved([street(), ...blocks, river], [0, 4.5], [0, -4.5])).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   // Why this test matters: the loop of a running track is no filled area. A
   // street inside it, as on a sports campus, has its pavements.
   it("lays them inside the loop of a running track, not on the track", () => {
