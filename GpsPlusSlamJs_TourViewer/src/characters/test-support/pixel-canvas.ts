@@ -84,6 +84,10 @@ function contextOf(canvas: Sized) {
       copy(img, pixelsOf(canvas), [0, 0, img.width, img.height, x, y]);
     },
     getImageData: () => pixelsOf(canvas),
+    clearRect(x: number, y: number, w: number, h: number) {
+      const none = blankImage(w, h);
+      copy(none, pixelsOf(canvas), [0, 0, w, h, x, y]);
+    },
   };
 }
 

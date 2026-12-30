@@ -284,14 +284,16 @@ export function checkSheetPixels(
 }
 
 /** `picturePng` (one row, both, or all 16 drawings) with the record inside,
- *  without its device-local id, and with the skeleton that a person corrected.
+ *  without its device-local id and what was left out, and with the skeleton that
+ *  a person corrected.
  *  The record tells only of what the picture has. */
 export function exchangeBytes(
   picturePng: Uint8Array,
   record: CharacterRecord,
   skeleton?: Skeleton,
 ): Uint8Array {
-  const { libraryId: _local, bottomRow, actions, ...shared } = record;
+  const { libraryId: _local, leftOut: _out, ...given } = record;
+  const { bottomRow, actions, ...shared } = given;
   const header = pngHeader(readChunks(picturePng));
   const rows = header === null ? 0 : rowsIn(header);
   return withTextChunk(

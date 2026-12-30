@@ -10,6 +10,7 @@
 
 import { SHEET_H, SHEET_W } from "./character-exchange.js";
 import type { CharacterActions } from "./character-library.js";
+import type { BottomSizes } from "./character-record.js";
 import { pngOf } from "./maker-preview.js";
 import { blankImage, type RgbaImage } from "./rgba-image.js";
 
@@ -23,7 +24,7 @@ const placeOf = (i: number) => ({
 });
 
 /** Both rows as one PNG, the lower one below (its place stays empty without
- *  one), and under them the drawings of `actions`, where there are any. Drawn
+ *  one, and the cell of a drawing that is `null` in `lowerSizes`), and under them the drawings of `actions`, where there are any. Drawn
  *  straight from the decoder into one canvas, one picture at a time: the only
  *  large thing held is that canvas (16 MB, with `actions` 24). Rejects when one
  *  of them does not decode. */
@@ -31,6 +32,7 @@ export async function stackRows(
   upper: Blob,
   lower: Blob | undefined,
   actions?: CharacterActions,
+  lowerSizes: BottomSizes = [],
 ): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = SHEET_W;
@@ -58,6 +60,10 @@ export async function stackRows(
   };
   await draw(upper, [SHEET_W, SHEET_H], 0, 0);
   await draw(lower, [SHEET_W, SHEET_H], 0, SHEET_H);
+  // The library keeps the picture of a drawing that was left out.
+  for (const [i, size] of lowerSizes.entries()) {
+    if (size === null) ctx.clearRect(i * SQUARE, SHEET_H, SQUARE, SHEET_H);
+  }
   for (const [i, one] of (actions ?? []).entries()) {
     const { x, y } = placeOf(i);
     await draw(one?.picture, [SQUARE, SQUARE], x, 2 * SHEET_H + y);
