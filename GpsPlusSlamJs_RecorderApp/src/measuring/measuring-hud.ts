@@ -1,6 +1,6 @@
 /**
  * The controls of the measuring mode: crosshair and ring, one instruction,
- * the shutter with Undo and one quiet action, a card, and Done.
+ * the shutter with Undo and one quiet action, a card, and Exit.
  *
  * Draws what it is given and reports presses; it knows no store.
  *
@@ -34,7 +34,7 @@ export interface HudHandlers {
   readonly onShutter: () => void;
   readonly onUndo: () => void;
   readonly onExtra: () => void;
-  readonly onDone: () => void;
+  readonly onExit: () => void;
   readonly onCard: (action: CardAction) => void;
   /** A tap on the picture, in CSS pixels. */
   readonly onPicture: (x: number, y: number) => void;
@@ -50,6 +50,14 @@ export interface MeasuringHud {
 
 const UNDO_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true">
   <path d="M9 5 4 10l5 5M4.5 10H14a5.5 5.5 0 0 1 0 11h-3" /></svg>`;
+
+const EXTRA_ICONS: Readonly<
+  Record<NonNullable<Advice['extra']>['action'], string>
+> = {
+  'finish-line': 'm5 12.5 4.5 4.5L19 7.5',
+  'edit-point': 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5',
+  details: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.5M12 7.5v.01',
+};
 
 /** The middle of the sight's drawing is the middle of the screen. */
 const MARKUP = `
@@ -76,12 +84,7 @@ const MARKUP = `
   <div class="ms-guide text-balance" role="status">
     <strong class="ms-text"></strong><span class="ms-detail"></span>
   </div>
-  <div class="ms-top">
-    <span class="ms-recording" role="img" aria-label="Recording"></span>
-    <button type="button" class="ms-quiet ms-done">Done</button>
-  </div>
   <div class="ms-controls">
-    <button type="button" class="ms-quiet ms-undo">${UNDO_ICON}Undo</button>
     <button type="button" class="ms-shutter">
       <span class="ms-disc">
         <svg class="ms-icon-done" viewBox="0 0 24 24" aria-hidden="true">
@@ -92,7 +95,19 @@ const MARKUP = `
       </span>
       <span class="ms-shutter-label"></span>
     </button>
-    <button type="button" class="ms-quiet ms-extra"></button>
+    <div class="ms-pill">
+      <button type="button" class="ms-undo">${UNDO_ICON}Undo</button>
+      <button type="button" class="ms-extra">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path /></svg>
+        <span class="ms-extra-label"></span>
+      </button>
+    </div>
+  </div>
+  <div class="ms-leave">
+    <span class="ms-recording" role="img" aria-label="Recording"></span>
+    <button type="button" class="ms-quiet ms-exit" aria-label="Exit measuring">
+      Exit
+    </button>
   </div>
   <section class="ms-card" hidden></section>`;
 
@@ -119,8 +134,11 @@ export function createMeasuringHud(
     detail: get('detail'),
     shutter: get('shutter'),
     shutterLabel: get('shutter-label'),
-    undo: get('undo'),
+    pill: get('pill'),
+    undo: get<HTMLButtonElement>('undo'),
     extra: get('extra'),
+    extraIcon: get<SVGElement>('extra path'),
+    extraLabel: get('extra-label'),
     live: get<SVGElement>('ring-live'),
     locked: get<SVGElement>('ring-locked'),
     card: get('card'),
@@ -128,7 +146,7 @@ export function createMeasuringHud(
   parts.shutter.addEventListener('click', handlers.onShutter);
   parts.undo.addEventListener('click', handlers.onUndo);
   parts.extra.addEventListener('click', handlers.onExtra);
-  get('done').addEventListener('click', handlers.onDone);
+  get('exit').addEventListener('click', handlers.onExit);
   picture.addEventListener('click', (event) =>
     handlers.onPicture(event.clientX, event.clientY)
   );
@@ -139,6 +157,17 @@ export function createMeasuringHud(
     parts.shutter.toggleAttribute('data-busy', isBusy);
     parts.shutter.setAttribute('aria-busy', String(isBusy));
     setText(parts.shutterLabel, label);
+  }
+
+  /** Undo keeps its place beside the other action, so that neither of them
+   *  goes away under a finger. */
+  function renderPill({ canUndo, extra }: HudModel) {
+    parts.pill.hidden = !canUndo && extra === null;
+    parts.undo.disabled = !canUndo;
+    parts.extra.hidden = extra === null;
+    if (!extra) return;
+    parts.extraIcon.setAttribute('d', EXTRA_ICONS[extra.action]);
+    setText(parts.extraLabel, extra.label);
   }
 
   function renderSight({ ring, side }: HudModel) {
@@ -160,10 +189,7 @@ export function createMeasuringHud(
       setText(parts.detail, model.detail);
       renderShutter(model.shutter);
       renderSight(model);
-      // Out of sight but still in its place, so the shutter never moves.
-      parts.undo.classList.toggle('ms-off', !model.canUndo);
-      parts.extra.classList.toggle('ms-off', model.extra === null);
-      if (model.extra) setText(parts.extra, model.extra.label);
+      renderPill(model);
       hud.toggleAttribute('data-card', model.card !== null);
       renderCard(model.card);
     },
