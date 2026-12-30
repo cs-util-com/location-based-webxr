@@ -14,7 +14,10 @@ import {
   readSplatPackage,
   type SplatPackageRead,
 } from "./read-splat-package.js";
-import type { PackageManifest } from "./splat-package-format.js";
+import {
+  NEWEST_PACKAGE_VERSION,
+  type PackageManifest,
+} from "./splat-package-format.js";
 
 type Kind = Extract<SplatPackageRead, { kind: "refused" }>["refusal"]["kind"];
 
@@ -103,7 +106,7 @@ const manifestArb: fc.Arbitrary<unknown> = fc.oneof(
   {
     weight: 4,
     arbitrary: fc
-      .tuple(lineArb, fc.constantFrom(0, 1, 1, 1))
+      .tuple(lineArb, fc.constantFrom(0, 1, 1, 2))
       .map(([line, version]) => ({ ...good, version, line })),
   },
 );
@@ -133,8 +136,10 @@ function wrongIn(read: SplatPackageRead): string[] {
     piece.every(({ atM }, i) => atM >= (piece[i - 1]?.atM ?? 0)),
   );
   return [
-    ...([0, 1].includes(version) ? [] : [`version ${String(version)}`]),
-    ...(line === null || version === 1 ? [] : ["a line in an old version"]),
+    ...(version <= NEWEST_PACKAGE_VERSION
+      ? []
+      : [`version ${String(version)}`]),
+    ...(line === null || version > 0 ? [] : ["a line in an old version"]),
     ...(line === null || !read.lineDamaged ? [] : ["a damaged line"]),
     ...(finite ? [] : ["a line that is not finite"]),
     ...(directed ? [] : ["a look that is no direction"]),
