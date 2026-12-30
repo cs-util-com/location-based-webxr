@@ -49,6 +49,7 @@
  * @see editor-draft.ts.md
  */
 
+import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import { AUTHOR_DEFAULT_SIZE_M } from "gps-plus-slam-app-framework/ar/qr/qr-mint-level";
 import type {
   TourAsset,
@@ -610,6 +611,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /** The files a save of this visit wrote, marked with it: on the disk for the
    *  files of the tour from before it. One held here again stands for it. */
   const filesSaved = new Map<string, DraftFile>();
+  /** The same with their bytes, in whatever namespace: what `holdAgain` puts
+   *  back for a later item. */
+  const filesWritten = new Map<string, DraftFile>();
   /** Those among `files` that the opened file carries: not offered. */
   const filesCarried = new Set<string>();
   /** The ids of the files brought in since the open: live work, kept on
@@ -820,6 +824,26 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       else filesNotKept.add(file.asset.id);
       return ok;
     });
+  }
+
+  /**
+   * The files `object` names that a save of this visit wrote, kept as unsaved
+   * once more in `s`. A saved file goes with its save, and somebody may take it
+   * out of the tour on another device: an item made of it since would have no
+   * file then. The next save that has the item marks them again (`landed`).
+   */
+  function holdAgain(
+    s: Space,
+    object: Parameters<typeof tourBlockAssetIds>[0],
+  ): void {
+    for (const id of tourBlockAssetIds(object)) {
+      const file = filesWritten.get(id);
+      const kept = filesSaved.get(id);
+      const unsaved = kept !== undefined && kept.savedIn === undefined;
+      if (file === undefined || files.has(id) || unsaved) continue;
+      filesSaved.set(id, file);
+      void keepFile(s, file);
+    }
   }
 
   /** The offer's files: every one this draft holds and the opened file does
@@ -1113,6 +1137,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     pendingPictures.clear();
     files.clear();
     filesSaved.clear();
+    filesWritten.clear();
     savedHere = false;
     filesHere.clear();
     filesNotKept.clear();
@@ -1775,6 +1800,15 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           ? f.original === undefined
           : bytes === f.blob;
       });
+      for (const file of spentFiles) {
+        files.delete(file.asset.id);
+        filesWritten.set(file.asset.id, file);
+      }
+      // The items made while the save ran, and the files they are made of.
+      const later = [...pending.values()].flatMap((o) =>
+        o === null || hosted.key(o.id) !== undefined ? [] : [o],
+      );
+      const usedLater = new Set(later.flatMap((o) => tourBlockAssetIds(o)));
       // The settings decided again against the newest file: marked
       // when it carries them, plain when it does not;
       // a key move below carries what is kept. A record an earlier visit left
@@ -1788,18 +1822,24 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           );
         }
         if (settingsChanged) void writeSettingsIn(s, settingsPending);
-        for (const file of spentFiles) {
-          files.delete(file.asset.id);
-          filesSaved.set(file.asset.id, markedIn(file, saves));
+        const before = listText();
+        for (const file of spentFiles) filesSaved.set(file.asset.id, file);
+        // One that a later item is made of is not that save's alone.
+        for (const [id, file] of filesSaved) {
+          if (usedLater.has(id) || listedAt.get(id) !== file.asset.path)
+            continue;
+          filesSaved.set(id, markedIn(file, saves));
         }
-        if (spentFiles.length > 0) dropKeys(s, listText(), []);
+        if (listText() !== before) dropKeys(s, listText(), []);
         return;
       }
-      for (const file of spentFiles) files.delete(file.asset.id);
       filesSaved.clear();
       // The key moves (a tour of notes alone, or the first save that wrote
       // the tour's own id).
       moveTo(s, fileKey);
+      if (space !== null) {
+        for (const object of later) holdAgain(space, object);
+      }
     },
 
     backsUp() {
@@ -1822,6 +1862,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       pending.set(id, object);
       if (blob === undefined) pendingPictures.delete(id);
       else pendingPictures.set(id, blob);
+      // Not waited for: the saved file has these files too.
+      if (space !== null) holdAgain(space, object);
       // A live record takes its id's stale tombstone away (an offered
       // deletion edited meanwhile), once the record landed.
       return write(
@@ -1911,6 +1953,13 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     holdsOriginal: (id) => files.get(id)?.original?.blob !== undefined,
     saveSettings(settings, after) {
       settingsWanted = settings;
+      // An item in a story stands in this record alone, so its files are held
+      // for it as `saveObject` holds a free item's.
+      if (space !== null) {
+        for (const story of (settings.frames ?? []).flatMap(tourStories)) {
+          for (const item of story.children) holdAgain(space, item);
+        }
+      }
       // Kept while a file of this visit differs (THE SETTINGS); else the record
       // goes.
       settingsPending = settingsToKeep(settings);
