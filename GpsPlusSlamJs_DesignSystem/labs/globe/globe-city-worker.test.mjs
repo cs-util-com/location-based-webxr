@@ -1,15 +1,14 @@
 /**
  * The globe lab's city worker asks the project's tile host first.
  *
- * Why this file matters: the lab's no-build worker keeps its own copy of the
- * Globe package's worker protocol, so the host the Tour Editor's shell
- * passes to the Globe core (`staticTilesBaseUrl`) does not reach it by
- * itself. Without the library's `staticTiles` option every lab city goes
- * straight to the donated Overpass servers. The worker runs only in a
+ * Why this file matters: the lab's worker is a shell of its own over the
+ * Globe package's worker core, so the host the Tour Editor's shell passes
+ * (`staticTilesBaseUrl`) does not reach it by itself. Without it every lab
+ * city goes straight to the donated Overpass servers. The worker runs only in a
  * browser, and it imports the Osm library by its package name (built
  * `dist`, which this package's gate does not build), so this test checks
  * its source: the base URL is the library's own constant, not a copied
- * string, and it reaches the tile source. That the host is then asked
+ * string, and it reaches the core. That the host is then asked
  * before the race is the library's contract (`StaticTileSource`), shown
  * through the Tour Editor's shell in its unit test and here by the smoke
  * helpers' order check (`routeCityFixture`'s `order`).
@@ -33,22 +32,24 @@ describe("the globe lab's city worker and the tile host", () => {
     assert.doesNotMatch(source, /osm-tiles\.[a-z]+\.workers\.dev/);
   });
 
-  it("hands it to the city tile source as the library's staticTiles option", () => {
-    const calls = [...source.matchAll(/createCityTileSource\(([^)]*)\)/g)];
-    assert.equal(calls.length, 1, "one tile source");
-    assert.match(calls[0][1], /staticTiles: \{ baseUrl: OSM_TILES_BASE_URL \}/);
+  it("hands it to the worker core as its static tile host", () => {
+    assert.match(source, /staticTilesBaseUrl: OSM_TILES_BASE_URL/);
   });
 });
 
-// Why: the lab writes the same browser store as OsmDemo and the Tour Editor,
-// and only a call of the library's clean-up deletes old map cells from it. It
-// must come after a built city is posted, or the picture waits for it.
-describe("the globe lab's city worker and old stored cells", () => {
-  it("asks for the clean-up once, after the built city is posted", () => {
-    const calls = [...source.matchAll(/source\.trimStoredCells\(\)/g)];
-    assert.equal(calls.length, 1);
-    const posted = source.indexOf("transferables([...city.buildings");
-    assert.ok(posted > 0 && posted < calls[0].index);
-    assert.ok(calls[0].index < source.indexOf("current.load = load"));
+// Why: the lab once kept a copy of the core's load and build, which fell
+// behind it (it never read the deep heights). A shell that calls the library
+// itself is that copy coming back.
+describe("the globe lab's city worker is a shell over the shared core", () => {
+  it("makes the Globe package's core and calls no library function itself", () => {
+    assert.match(
+      source,
+      /import \{ createCityWorkerCore \} from "\/globe\/globe-city-worker-core\.js";/,
+    );
+    assert.equal([...source.matchAll(/createCityWorkerCore\(/g)].length, 1);
+    assert.doesNotMatch(
+      source,
+      /\b(?:buildCity|loadCityData|cityDataPlan|createCityTileSource)\(/,
+    );
   });
 });

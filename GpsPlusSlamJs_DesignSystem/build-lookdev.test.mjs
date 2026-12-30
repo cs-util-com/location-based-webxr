@@ -633,8 +633,10 @@ describe("buildLookdev with the real globe lab", () => {
       "globe/globe-city.js",
       "globe/globe-city-step.js",
       "w/labs/globe/globe-city-worker.js",
-      // The city's heights spec, a Globe module the worker loads by its
-      // route: in the worker view, its types stripped.
+      // The worker core the lab shares with the Tour Editor, and
+      // the city's heights spec, Globe modules the worker loads by
+      // their route: in the worker view, their types stripped.
+      "w/globe/globe-city-worker-core.js",
       "w/globe/globe-city-heights.js",
       "w/osm-lib/index.js",
       "w/osm-lib/mesh/city.js",
@@ -657,9 +659,9 @@ describe("buildLookdev with the real globe lab", () => {
       "utf8",
     );
     assert.match(worker, /"\/lookdev\/w\/osm-lib\/index\.js"/);
-    // The worker's height law comes from the Globe package: its import is
+    // The worker's core comes from the Globe package: its import is
     // rebased too, or the worker fails at its first city.
-    assert.match(worker, /"\/lookdev\/w\/globe\/globe-city-heights\.js"/);
+    assert.match(worker, /"\/lookdev\/w\/globe\/globe-city-worker-core\.js"/);
     assert.doesNotMatch(worker, /from "osm-h3"/);
   });
 

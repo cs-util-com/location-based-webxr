@@ -5,8 +5,8 @@
  * has every tile there), `buildCity` on each delivery, and
  * the replies `globe-city.ts` reads. The library is handed in (`osm`), so
  * this package needs no dependency on it, and the core runs under a unit
- * test without a worker. The design system's globe lab keeps its own
- * no-build copy (`labs/globe/globe-city-worker.js`) of the same protocol.
+ * test without a worker. Two shells: the Tour Editor's
+ * `globe-city-worker.ts` and the globe lab's `globe-city-worker.js`.
  *
  * @see globe-city-worker-core.ts.md
  */

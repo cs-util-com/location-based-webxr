@@ -7,10 +7,9 @@ library: one city load at a time, on the relief's own heights, built on
 each delivery, answered in the messages `globe-city.ts` reads. The Osm
 library is handed in, so this package keeps no dependency on it, and the
 protocol runs under a unit test without a worker. The Tour Viewer's
-`src/editor3d/globe-city-worker.ts` is such a shell. The design system's
-globe lab keeps its own no-build copy of the same protocol
-(`labs/globe/globe-city-worker.js`); moving the lab onto this core is a
-filed follow-up.
+`src/editor3d/globe-city-worker.ts` is such a shell, and so is the
+design system's globe lab's `labs/globe/globe-city-worker.js`, which loads
+this file as source.
 
 ## Public API
 
@@ -27,8 +26,7 @@ filed follow-up.
   - `userAgent`: how the app names itself to the Overpass operators;
   - `staticTilesBaseUrl` (optional): a static tile host asked before the
     race (the Osm library's `staticTiles` option); absent, the race alone.
-    The Tour Viewer's shell passes the library's `OSM_TILES_BASE_URL`
-    (the lab's no-build copy sets the same option itself);
+    Both shells pass the library's `OSM_TILES_BASE_URL`;
   - `now` (default `performance.now`): the clock of `buildMs`.
 - `handle(data)` takes the page's messages:
   - `{ kind: "load", id, target, zoom, deepZoom?, heightsUrl?, firstRings? }`:
@@ -39,8 +37,7 @@ filed follow-up.
     the caching fetch the load then reuses, so they are its cache hits)
     and plans on `deepZoom` only when every one answers 200: the relief
     draws a missing deep tile from its global zoom, so the city reads the
-    global zoom everywhere rather than stand on a patchwork. The lab's
-    no-build copy sends no `deepZoom` and reads the load's zoom. The
+    global zoom everywhere rather than stand on a patchwork. The
     city's first map tile is asked for beside that probe, not after it
     (the tiles are the same at every height zoom), and the load reads that
     same answer;
