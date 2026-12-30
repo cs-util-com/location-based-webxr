@@ -20,15 +20,19 @@ import type { RecordingSessionDeps } from './recording/recording-session-handler
 
 type RecorderStoreModule = typeof recorderStoreModule;
 
-const harness = vi.hoisted(() => ({
-  store: null as unknown,
-  initAR: vi.fn(),
-  wireArScene: vi.fn(),
-  sessionDeps: null as unknown,
-  stop: vi.fn(() => Promise.resolve([])),
-  webxr: true,
-  depthSamples: 0,
-}));
+const harness = vi.hoisted(() => {
+  const seen: { store: unknown; sessionDeps: unknown } = {
+    store: null,
+    sessionDeps: null,
+  };
+  return Object.assign(seen, {
+    initAR: vi.fn(),
+    wireArScene: vi.fn(),
+    stop: vi.fn(() => Promise.resolve([])),
+    webxr: true,
+    depthSamples: 0,
+  });
+});
 
 vi.mock('./state/live-recorder-store', async () => {
   const { createRecorderStore } = await vi.importActual<RecorderStoreModule>(
