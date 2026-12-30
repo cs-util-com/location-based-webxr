@@ -294,6 +294,12 @@ is built with this package and moved to its address by the site build
 forwards the page's older addresses to it. In this package's docs it
 is "the live page".
 
+**The start page begins with the scan.** On a device with AR its main way is "Start scanning",
+which opens the Recorder as a scan for a splat (`/recorder/?for=splat`) in the same tab;
+"I have a recording or a splat" beside it opens a file. A phone that can scan but not
+make the splat is told so before the scan. Without AR the main way is "Open a zip file", and
+the page says where one can scan. A splat of an earlier visit that waits to be saved comes before all of this.
+
 It is one 3D view from the first moment: it opens on the recording's first photo, then shows the start splats, then the splat as it gets
 sharper, and one can look round in it all the time; after a double tap on a thing one finger
 turns round it. A splat takes 15,000 steps, about 12 minutes on a new phone,

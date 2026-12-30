@@ -236,6 +236,12 @@ vi.mock('gps-plus-slam-app-framework/sensors/gps', () => ({
   stopOrientationWatch: mockStopOrientationWatch,
 }));
 
+const mockGeolocationState = vi.hoisted(() =>
+  vi.fn(() => Promise.resolve('granted'))
+);
+vi.mock('gps-plus-slam-app-framework/sensors/permission-state', () => ({
+  geolocationPermissionState: mockGeolocationState,
+}));
 vi.mock('gps-plus-slam-app-framework/sensors/absolute-orientation', () => ({
   startAbsoluteOrientationWatch: mockStartAbsoluteOrientationWatch,
   stopAbsoluteOrientationWatch: mockStopAbsoluteOrientationWatch,
@@ -3303,6 +3309,45 @@ describe('loadPriorReferencePoints (via handleStartRecording) - GPS decoupling',
         'GPS unavailable | 2 ref points (5 observations) loaded'
       )
     );
+  });
+
+  it('shows nothing about GPS when the user is not asked to care for it', async () => {
+    // Why this test matters: a scan for a splat is often made indoors, where
+    // "move outdoors" is wrong advice. The GPS watch itself must still run,
+    // so that a fix that does come is recorded.
+    deps = createMockDeps({
+      quietGps: true,
+      loadAndDisplayRefPoints: vi
+        .fn()
+        .mockResolvedValue({ refPointCount: 0, observationCount: 0 }),
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    await vi.waitFor(() =>
+      expect(deps.waitForZeroReference).toHaveBeenCalled()
+    );
+    await Promise.resolve();
+
+    const show = mockCreateGpsErrorHandler.mock.calls.at(-1)![0] as (
+      message: string
+    ) => void;
+    show('GPS position unavailable. Move outdoors for better signal.');
+    expect(mockShowError).not.toHaveBeenCalled();
+    expect(mockUpdateStatus.mock.calls.flat().join()).not.toContain('GPS');
+    expect(mockStartGpsWatch).toHaveBeenCalled();
+  });
+
+  it('does not ask for the location during a scan that does without it', async () => {
+    // Why this test matters: the watch makes the browser ask when nobody has
+    // answered yet, and its question would lie over the camera picture.
+    mockGeolocationState.mockResolvedValueOnce('prompt');
+    handlers = createRecordingSessionHandlers(
+      createMockDeps({ quietGps: true })
+    );
+    await handlers.handleStartRecording();
+    await vi.waitFor(() => expect(mockGeolocationState).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mockStartGpsWatch).not.toHaveBeenCalled();
   });
 
   it('loads + dispatches BEFORE waiting for the zeroRef (map view must not wait for GPS)', async () => {

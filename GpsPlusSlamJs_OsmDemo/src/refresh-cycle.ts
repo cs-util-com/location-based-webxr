@@ -50,7 +50,9 @@ import type { CityDetail } from "./city-detail.js";
 import { isLayerEnabled } from "./layers.js";
 import type { AnchorHolder } from "./scene-anchor.js";
 import {
+  housesDueChanged,
   selectDataFailures,
+  selectHousesDue,
   selectLayers,
   selectOsmView,
   type DemoStore,
@@ -362,10 +364,7 @@ function reportLoad(
 }
 
 /** What a pass brings for the 3D view's geometry. */
-export type BuiltCity = Pick<UpdateResult, "city" | "slabs" | "underground"> & {
-  /** The same pass is still building the houses of the user's cell. */
-  readonly housesDue?: boolean;
-};
+export type BuiltCity = Pick<UpdateResult, "city" | "slabs" | "underground">;
 
 /** The fields whose value is not `undefined`, so absent stays absent. */
 function definedOnly<T extends object>(
@@ -457,7 +456,7 @@ export function createRefreshCycle(
           // taken inside the worker, so nothing here warned about it.
           const callStart = nowMs();
           let isPublished = false;
-          let drawMs = 0;
+          let stepDrawMs = 0;
           /** False when the run is over: superseded, or its data has failed. */
           const mayPublish = (): boolean =>
             !signal.aborted &&
@@ -465,18 +464,29 @@ export function createRefreshCycle(
           /**
            * Hands the geometry over, then the snapshot, each pass's once: a
            * later part of the same pass only draws the 3D view again.
+           * Returns how long that took, ms.
            */
           const publish = (
             snapshot: DemoSnapshot | undefined,
             scene: BuiltCity | undefined,
-          ): void => {
+            /** The same pass still builds the houses of the user's cell. */
+            housesDue: boolean,
+          ): number => {
             const drawStart = nowMs();
-            if (scene !== undefined) onCity(scene);
+            // A SNAPSHOT ALONE SAYS NOTHING ABOUT HOUSES: which pass builds
+            // them is decided when the ground stands.
+            if (scene !== undefined) {
+              // Only a change: every dispatch wakes every subscriber.
+              if (selectHousesDue(store.getState()) !== housesDue) {
+                store.dispatch(housesDueChanged(housesDue));
+              }
+              onCity(scene);
+            }
             if (snapshot !== undefined && !isPublished) {
               isPublished = true;
               store.dispatch(actions.snapshotReady(snapshot));
             } else options.redraw?.();
-            drawMs += Math.max(0, nowMs() - drawStart);
+            return Math.max(0, nowMs() - drawStart);
           };
           const reply = await worker.call(
             "update",
@@ -506,7 +516,9 @@ export function createRefreshCycle(
               // the reply below, for the same reasons.
               onStep: ({ snapshot, scene }) => {
                 if (!mayPublish()) return;
-                publish(snapshot, scene && { ...scene, housesDue: true });
+                // APART FROM THE LAST DRAW: the call is still out, so its round
+                // trip holds this time already.
+                stepDrawMs += publish(snapshot, scene, true);
               },
             },
           );
@@ -557,12 +569,12 @@ export function createRefreshCycle(
               failedBuildError(city.failed),
               options.onBuildFailed,
             );
-            publish(snapshot, { city, ...built });
+            publish(snapshot, { city, ...built }, false);
             store.dispatch(actions.nonFatalError(city.failed.message));
             reportLoad(options.onLoadReport, reply);
             return;
           }
-          publish(snapshot, { city, ...built });
+          const drawMs = publish(snapshot, { city, ...built }, false);
           reportLoad(options.onLoadReport, reply);
 
           // REPORTED AFTER THE PUBLISH, so measuring never delays what the user
@@ -574,6 +586,7 @@ export function createRefreshCycle(
             pipeline: snapshot.timings,
             worker: workerTimings,
             roundTripMs,
+            stepDrawMs,
             drawMs,
           });
           rings.push(ring);

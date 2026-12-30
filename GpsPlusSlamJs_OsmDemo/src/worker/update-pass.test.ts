@@ -9,8 +9,8 @@ import { buildsWithThisPass, publishPass } from "./update-pass.js";
  * What one pass sends, and when.
  *
  * WHY THESE TESTS MATTER. The areas are scored in a fraction of a second and
- * the houses of a cell take several. In one reply the user waited for the
- * houses to see the areas, and every value in it was right: only the order
+ * the houses of a cell take several. In one reply the user waits for the
+ * houses to see the areas, and every value in it is right: only the order
  * says that something is wrong.
  */
 
@@ -122,6 +122,18 @@ describe("publishPass", () => {
       buildsNow: false,
     });
     expect(events).toEqual(["ground", "look", "areas"]);
+    expect(reply).toEqual(scene);
+  });
+
+  it("shows the flat map first also when it builds nothing", async () => {
+    // WHY: which pass builds the houses has no say in how long the heights
+    // take, and the flat map does not need them.
+    const { events, steps, reply } = await play({
+      groundIsDue: true,
+      buildsNow: false,
+    });
+    expect(events).toEqual(["send snapshot", "ground", "look", "areas"]);
+    expect(steps).toEqual([{ snapshot }]);
     expect(reply).toEqual(scene);
   });
 

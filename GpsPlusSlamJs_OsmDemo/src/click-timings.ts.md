@@ -11,7 +11,7 @@ the whole click across its rings.
 - `WorkerStageTimings` —
   `{ terrainWaitMs, meshMs, prefetchMs, queueMs, workerTotalMs }`, filled by the
   worker's `update` handler.
-- `ClickTimingInput` — `{ radius, pipeline, worker, roundTripMs, drawMs }`.
+- `ClickTimingInput` — `{ radius, pipeline, worker, roundTripMs, stepDrawMs, drawMs }`.
 - `composeClickTimings(input): ClickTimings` — the stages, their shares, the
   residual, and whether it reconciles.
 - `describeClickTimings(t): string` — one console line per ring. Its
@@ -79,6 +79,10 @@ invariant.
   `refresh-cycle.ts` opens the click clock BEFORE its `fetchStarted` dispatch:
   a synchronous dispatch with subscriber renders behind it is exactly such a
   stage.
+- **`step-draw` is reported and counted nowhere.** The page draws a step of a
+  pass while the call is still out, so `roundTripMs` holds that time already.
+  In `wallMs` or in the sum of the stages it would count twice. A step that
+  takes longer to draw than the worker takes to finish shows in `boundary`.
 - Pure — no clock, no I/O. That is what makes the arithmetic assertable with
   exact numbers, which is the half of the plan's testing mandate the
   source-level tests cannot reach.
@@ -93,6 +97,7 @@ for (const radius of PROGRESSIVE_RADII) {
     pipeline: snapshot.timings,
     worker: workerTimings,
     roundTripMs,
+    stepDrawMs,
     drawMs,
   });
   rings.push(ring);

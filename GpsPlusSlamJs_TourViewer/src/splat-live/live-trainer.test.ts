@@ -180,9 +180,11 @@ describe("createLiveTrainer", () => {
     expect(b.setups[1]?.opts).toMatchObject({
       ...{ shDeg: 3, halfUntil: 9000, stepSizes: { until: 15000 } },
     });
-    expect(b.added.map((s) => Math.floor(s / 100))).toEqual([
-      25, 50, 75, 101, 126,
-    ]);
+    // Every 2,500 steps, at the end of the batch that gets there. How long a
+    // batch is hangs on the clock, but it never has more than 32 steps.
+    const gaps = b.added.map((s, i) => s - (b.added[i - 1] ?? 0));
+    expect(gaps).toHaveLength(5);
+    expect(gaps.filter((g) => g < 2500 || g >= 2532)).toEqual([]);
     const shown = [
       ...b.said.flatMap((m) => (m.type === "splat" ? [m.step] : [])),
       RUN_STEPS,

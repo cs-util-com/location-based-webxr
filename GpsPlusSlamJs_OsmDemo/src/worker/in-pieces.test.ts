@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { inPieces, PIECE_MS } from "./in-pieces.js";
 
 /**
- * WHY THESE TESTS MATTER. A tap that lands during a build of several seconds
- * used to wait for its end, although nobody wanted that build any more. The
- * result is the same either way, so only these say that the build gives way.
+ * WHY THESE TESTS MATTER. Nobody wants a build of several seconds any more once
+ * a tap lands in it, and without rests the tap waits for its end. The result
+ * is the same either way, so only these say that the build gives way.
  */
 function harness(stepMs: number, steps: number) {
   let at = 0;
