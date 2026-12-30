@@ -67,8 +67,11 @@ Playwright's Chromium.
   header `cf-mitigated: challenge`
   ([docs](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/)),
   and its bot protection may answer so to every machine of a data centre. The
-  check then asks no address again, leaves out the browser and the files (or
-  the rest of them), and says it once. A fault seen before the protection
+  check then retries nothing, leaves out the browser and the files (or the
+  rest of them), and says it once. When the challenge starts only in the
+  browser, the other pages are still opened, once each. The price: scripts and
+  styles may answer normally behind the protection, and a fault in one of them
+  is then not seen; the check of the preview has to cover it. A fault seen before the protection
   started stays a fault. Any other problem beside it, a plain 403 included, is still
   exit 1, and the header is printed with any other value. The check never tries
   to get past the challenge.

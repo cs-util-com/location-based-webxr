@@ -36,6 +36,9 @@ const samples = await workshop.render(sound, withPitch(UNCHANGED, 6));
 if (samples !== null) play(samples, sound.rate);
 ```
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 - `voice-workshop.test.ts` - with a fake worker.

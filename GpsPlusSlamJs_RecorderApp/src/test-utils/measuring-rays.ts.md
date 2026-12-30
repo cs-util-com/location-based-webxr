@@ -1,0 +1,9 @@
+# `test-utils/measuring-rays.ts`
+
+Test-only. Rays aimed exactly at known marks, in the form the measuring mode records them.
+
+- `rayFrom(mark, turnDeg, options?)`: one ray, from that far around the mark.
+- `raysAt(mark, { frame, capturedAt, count, arcDeg }?)`: rays in raw WebXR from 5 m away; three over 60 degrees by default, which make a good point.
+- `pointActions(mark, options?)`: the `rayFired` actions of one finished point.
+
+Used by the tests of `state/measurements-*`, `measuring/*` and `visualization/measurement-visualizer`.

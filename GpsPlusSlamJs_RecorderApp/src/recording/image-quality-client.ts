@@ -19,6 +19,7 @@
  * @see ./image-quality.worker.ts
  */
 
+import { reportWorkerErrors } from 'gps-plus-slam-app-framework/utils/app-monitor';
 import type {
   CapturedFrame,
   FrameQualityVerdict,
@@ -139,9 +140,10 @@ export function createImageQualityClient(
 export function createImageQualityAnalyzer(
   config: QualityFilterConfig
 ): ImageQualityClient {
-  const worker = new Worker(
-    new URL('./image-quality.worker.ts', import.meta.url),
-    { type: 'module' }
+  const worker = reportWorkerErrors(
+    new Worker(new URL('./image-quality.worker.ts', import.meta.url), {
+      type: 'module',
+    })
   );
   return createImageQualityClient(config, worker as unknown as WorkerLike);
 }

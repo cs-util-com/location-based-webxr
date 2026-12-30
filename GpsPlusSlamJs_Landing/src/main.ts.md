@@ -58,6 +58,9 @@ None (side-effect entry module loaded by `index.html`).
 
 Not applicable — loaded once via `<script type="module" src="/src/main.ts">`.
 
+- **Error reports:** `./monitor-start` is fetched after the page has loaded
+  (`monitor-start.ts.md`). Without it the page works as well.
+
 ## Tests
 
 No unit tests (thin impure glue; all logic lives in the imported tested

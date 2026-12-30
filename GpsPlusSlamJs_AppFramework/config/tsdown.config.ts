@@ -387,6 +387,8 @@ const entryFiles = [
   // the RecorderApp, the Tour Viewer and the OSM demo so every package draws
   // places and bearings the same, validated way.
   'src/test-utils/uniform-arbitrary.ts',
+  // Rays with known errors, for the tests of apps that measure with rays.
+  'src/test-utils/aim-rays.ts',
   // Synthetic revisit corrections, shared with the RecorderApp's tests of
   // the objects a drift correction re-places (reference points, the stats
   // row) so both packages build corrections the same way.
@@ -444,6 +446,11 @@ const entryFiles = [
   // The finite-positive rule and the worse of two accuracies,
   // deep-imported by the Tour Viewer.
   'src/utils/finite-positive.ts',
+  // Points, lengths and areas measured with rays, and the vector maths they
+  // share with the app that shows them; built per-file for ./utils/*.
+  'src/utils/measured-point.ts',
+  'src/utils/measured-shape.ts',
+  'src/utils/vector3.ts',
   // The usable-position rule; built per-file for the ./utils/* exports
   // wildcard.
   'src/utils/finite-triple.ts',
@@ -463,6 +470,8 @@ const entryFiles = [
   'src/utils/report-setting.ts',
   'src/utils/report-switch.ts',
   'src/utils/sentry-options.ts',
+  // Deep-imported by the workers of the apps, which must not load the SDK.
+  'src/utils/worker-errors.ts',
   // The OSM basemap's URL, attribution and zoom ceiling — deep-imported by the
   // recorder's map views and by the OSM demo (NOT via the `/utils` barrel,
   // which feeds `src/index.ts`'s `export *` and would put three basemap

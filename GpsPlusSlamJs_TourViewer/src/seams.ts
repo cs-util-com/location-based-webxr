@@ -15,6 +15,7 @@
  * too. Covered by `seams.test.ts`.
  */
 
+import { reportWorkerErrors } from "gps-plus-slam-app-framework/utils/app-monitor";
 import type { SurfacePoint } from "gps-plus-slam-app-framework/ar/hit-test-reticle-driver";
 import type { DepthSampleStore } from "gps-plus-slam-app-framework/state/replay-occupancy-subscriber";
 import {
@@ -388,9 +389,11 @@ export const realSeams: TourViewerSeams = {
       store,
       getCamera: () => getCamera(),
       createWorker: () =>
-        new Worker(
-          new URL("./workers/occlusion-mesher.worker.ts", import.meta.url),
-          { type: "module" },
+        reportWorkerErrors(
+          new Worker(
+            new URL("./workers/occlusion-mesher.worker.ts", import.meta.url),
+            { type: "module" },
+          ),
         ),
     }),
   startXrSelect: (onSelect) => startXrSelectListener(onSelect),

@@ -14,6 +14,7 @@ import * as Sentry from '@sentry/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  reportWorkerErrors,
   startMonitor,
   startWorkerMonitor,
   workerReportName,
@@ -440,4 +441,94 @@ it('never throws into the page that starts it', () => {
   vi.stubGlobal('BroadcastChannel', undefined);
   vi.stubGlobal('name', 'reports-on');
   expect(startWorkerMonitor({ app: 'osm-demo', prod: true })).toBe(false);
+});
+
+describe('a worker that hands its errors to the page', () => {
+  // Why: an error of such a worker has to arrive once and with the worker's
+  // own stack, and nothing of it may reach the app's message handler.
+  const STACK =
+    'TypeError: broken\n    at inner (https://gps.csutil.com/w.js:1:20)';
+  const posted = (isRejection: boolean): MessageEvent =>
+    new MessageEvent('message', {
+      cancelable: true,
+      data: {
+        workerErrors: true,
+        debugIds: { [STACK]: 'c0ffee00-0000-4000-8000-000000000001' },
+        error: {
+          name: 'TypeError',
+          message: 'broken',
+          stack: STACK,
+          isRejection,
+        },
+      },
+    });
+  const copy = (): ErrorEvent => new ErrorEvent('error', { cancelable: true });
+
+  it('is reported once per error, with stack, thread and as uncaught', async () => {
+    startMonitor(TOUR);
+    const worker = reportWorkerErrors(new EventTarget() as Worker);
+    const heard = vi.fn();
+    worker.addEventListener('message', heard);
+    worker.dispatchEvent(posted(false));
+    const seen = copy();
+    worker.dispatchEvent(seen);
+    // The browser gives the page only what nobody prevented.
+    expect(seen.defaultPrevented).toBe(true);
+    await settle();
+    expect(heard).not.toHaveBeenCalled();
+    expect(sentEvents()).toEqual([
+      expect.objectContaining({
+        tags: { app: 'tour-viewer', thread: 'worker' },
+        exception: {
+          values: [
+            expect.objectContaining({
+              type: 'TypeError',
+              value: 'broken',
+              mechanism: { type: 'worker.onerror', handled: false },
+              stacktrace: {
+                frames: [
+                  expect.objectContaining({
+                    filename: 'https://gps.csutil.com/w.js',
+                    colno: 20,
+                  }),
+                ],
+              },
+            }),
+          ],
+        },
+        debug_meta: {
+          images: [
+            expect.objectContaining({
+              debug_id: 'c0ffee00-0000-4000-8000-000000000001',
+            }),
+          ],
+        },
+      }),
+    ]);
+  });
+
+  it('leaves the page the error of a worker that could not hand it over', () => {
+    // Why: a worker whose file is missing says nothing, and a rejection has no
+    // copy: neither may hide the next error the page alone knows of.
+    startMonitor(TOUR);
+    const worker = reportWorkerErrors(new EventTarget() as Worker);
+    worker.dispatchEvent(posted(true));
+    const seen = copy();
+    worker.dispatchEvent(seen);
+    expect(seen.defaultPrevented).toBe(false);
+  });
+
+  it('sends nothing without running reports or while off, and stays hidden from the app', async () => {
+    const heard = vi.fn();
+    const worker = reportWorkerErrors(new EventTarget() as Worker);
+    worker.addEventListener('message', heard);
+    worker.dispatchEvent(posted(false));
+    startMonitor(TOUR);
+    setReportsOn(false);
+    worker.dispatchEvent(posted(false));
+    worker.dispatchEvent(new MessageEvent('message', { data: null }));
+    await settle();
+    expect(bodies).toEqual([]);
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
 });

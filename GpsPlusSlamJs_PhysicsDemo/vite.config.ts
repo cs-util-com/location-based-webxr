@@ -1,6 +1,7 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from "vite";
 
-import { thirdPartyLicences } from '../scripts/third-party-licences.mjs';
+import { errorReportPlugins } from "../scripts/error-report-plugins.mjs";
+import { thirdPartyLicences } from "../scripts/third-party-licences.mjs";
 
 // Physics-demo Vite config. AppFramework resolves through the pnpm workspace
 // symlink; the published gps-plus-slam-js comes from node_modules. Rapier ships
@@ -13,8 +14,9 @@ import { thirdPartyLicences } from '../scripts/third-party-licences.mjs';
 // notice when one of them changes — and three packages ended up on 5182 with all
 // three comments still asserting distinctness.
 export default defineConfig({
-  // The licences of the bundled libraries, served with the page.
-  plugins: [thirdPartyLicences()],
+  // The licences of the bundled libraries, served with the page, and the
+  // version of its error reports (src/monitor-start.ts).
+  plugins: [thirdPartyLicences(), ...errorReportPlugins()],
   server: {
     port: 5184,
     // Listen on all interfaces so 127.0.0.1 (what the Playwright e2e config

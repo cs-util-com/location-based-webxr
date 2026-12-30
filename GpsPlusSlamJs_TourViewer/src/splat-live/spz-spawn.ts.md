@@ -18,6 +18,9 @@ Makes a splat's SPZ, or one PLY of several pieces, in a worker that ends with th
   saves or exports.
 - The worker is ended in every case, and its memory goes back.
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 `spz-spawn.test.ts`: the address, each way to fail, the end of the worker.

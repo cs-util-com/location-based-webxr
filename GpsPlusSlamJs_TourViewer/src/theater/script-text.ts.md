@@ -26,7 +26,7 @@ A script as people write it, `Name: words` line by line, and the parts of a play
 ## Rules
 
 - **A line** is a name, perhaps a note in round or square brackets, a colon (also the wide one of Chinese and Japanese), and the words. Brackets within the words stay in `text`. `textOf` writes round ones.
-- **An empty line,** or one of only dashes, stars or `=`, begins a new part with the next name.
+- **An empty line,** one of only dashes, stars or `=`, or a mark of a code block (three backticks, perhaps with a word), begins a new part with the next name.
 - **A row without a name** goes on with the line right above it. Behind an empty line nobody says it: it is in `before` or `nobody`, and so are the rows right below it.
 - **A name that somebody has** always counts, whatever its length. Case, spaces and the way a letter is stored (NFKC) do not matter. Of two with the same name the first one gets the line. Of two of which one begins with the other the longer one gets it: `King (old): ` is a line of `King (old)`, not one of `King` with a note.
 - **A name that nobody has** is one when it has at most 5 words and 40 characters, a letter, and none of `; ! ?` or a double quote, and when the colon is not within a time (`10:30`) or a link. With a comma one of its parts has to be a name that somebody has: `Ada, King: Yes`. So `Listen: it rings` is told as an unknown name, and the person decides; that is better than a figure whose lines silently end up with somebody else.

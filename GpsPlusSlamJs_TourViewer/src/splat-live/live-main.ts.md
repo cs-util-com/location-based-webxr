@@ -24,6 +24,9 @@ None.
 
 Only `?beside=ar` loads the session adapter. Its support probe runs before file selection and "Start AR" requests AR directly on a tap.
 
+- **Error reports:** `./monitor-start` is the first import, so that an error in
+  any later module is reported (`monitor-start.ts.md`).
+
 ## Tests
 
 Browser run.

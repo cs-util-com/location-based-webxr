@@ -13,6 +13,7 @@ beforeEach(() => {
 const asking = () =>
   createFigureAsking<string>({
     asked: () => Promise.resolve(void told.push("asked")),
+    tell: (words) => void told.push(`tell ${words}`),
     show: (found) => void told.push(`show ${found}`),
     failed: (words) => void told.push(`failed ${words}`),
   });
@@ -40,6 +41,23 @@ describe("the figure chosen last", () => {
     slow.give("orc");
     await first;
     expect(told).toEqual(["asked", "asked", "show king"]);
+  });
+
+  // Why: a cut of the picture before would go on telling its steps over it.
+  it("is told what it does, and nothing of an earlier one", async () => {
+    const { ask } = asking();
+    let tellFirst!: (words: string) => void;
+    void ask({
+      load: (tell) => {
+        tellFirst = tell;
+        tell("cutting");
+        return new Promise(() => {});
+      },
+    });
+    await settled();
+    await ask(now("king"));
+    tellFirst("still cutting");
+    expect(told).toEqual(["asked", "tell cutting", "asked", "show king"]);
   });
 
   it("hears nothing of an earlier one that fails", async () => {

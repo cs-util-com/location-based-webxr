@@ -75,8 +75,8 @@ const LONGEST_DOUBT = 80;
 const LONGEST_NOTE = 300;
 
 const LINE_END = /\r\n|[\n\r\u0085\u2028\u2029]/;
-/** Lines of only these part a script in Markdown. */
-const RULE = /^(?:[-*_=]\s*){3,}$/;
+/** Lines of only these part a script in Markdown, or are around it. */
+const RULE = /^(?:(?:[-*_=]\s*){3,}|`{3,}\s*\w*)$/;
 const DATE = String.raw`\d{1,4}[./-]\d{1,2}[./-]\d{2,4}`;
 const TIME = String.raw`\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?: ?[ap]\.?m\b\.?)?`;
 /** When a message was written, as an export of a chat begins with it; more

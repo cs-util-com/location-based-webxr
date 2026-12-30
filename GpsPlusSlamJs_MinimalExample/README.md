@@ -66,6 +66,8 @@ example:
 
 - [index.html](index.html): bare entry with the AR container (`#ar-root`), and
   in it the status panel and the "Enable GPS AR" button.
+- [src/monitor-start.ts](src/monitor-start.ts): error reports of our own site;
+  a copy sends nothing and can leave it out ([how](src/monitor-start.ts.md)).
 - [src/main.ts](src/main.ts): WebXR glue, i.e. button wiring over the controller
   and the tap decision (verified manually on-device).
 - Reticle: the framework owns both halves, the view-model

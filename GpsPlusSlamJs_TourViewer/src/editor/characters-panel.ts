@@ -26,7 +26,11 @@ import type { TourCharacter } from "gps-plus-slam-app-framework/ar/tour-characte
 import { escapeHtml as esc } from "gps-plus-slam-app-framework/utils/escape-html";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
 
-import { createImportFlow } from "../characters/character-import.js";
+import {
+  afterImport,
+  createImportFlow,
+  saveRequestOf,
+} from "../characters/character-import.js";
 import type { CharacterLibrary } from "../characters/character-library.js";
 import type { CharacterRecord } from "../characters/character-record.js";
 import { cropThumb, whenMade } from "../characters/character-thumb.js";
@@ -497,11 +501,13 @@ export function createCharactersPanel(
 
   /** Adds a library character to the tour; the button (if any) shows the
    *  work. Resolves with the declared character, or null (said); `quiet`
-   *  leaves the success to the caller to say. */
+   *  leaves the success to the caller to say, and a failure says `also`
+   *  behind its words: one line shows at a time. */
   async function addToTour(
     e: CharacterRecord,
     button: HTMLButtonElement | null,
     quiet = false,
+    also = "",
   ): Promise<TourCharacter | null> {
     return busy(button, "Adding...", async () => {
       const tour = deps.tour();
@@ -514,7 +520,9 @@ export function createCharactersPanel(
           frames: files.frames,
         });
         if (out.kind === "refused") {
-          toast(`${e.name} was not added: ${out.reason}`, true);
+          // Some reasons are whole sentences.
+          const reason = also ? out.reason.replace(/\.$/, "") : out.reason;
+          toast(`${e.name} was not added: ${reason}${also}`, true);
           return null;
         }
         if (out.character.frames !== undefined) {
@@ -531,7 +539,10 @@ export function createCharactersPanel(
         if (!quiet) toast(`${e.name} is in this tour now`);
         return out.character;
       } catch (err) {
-        toast(`Adding did not work: ${reasonOf(err)}. Try again.`, true);
+        toast(
+          `Adding did not work: ${reasonOf(err)}. Try again${also || "."}`,
+          true,
+        );
         return null;
       }
     });
@@ -655,23 +666,16 @@ export function createCharactersPanel(
     await busy(button, "Importing...", async () => {
       try {
         const lib = await deps.library();
-        const rec = await lib.save({
-          name: r.name,
-          steady: r.steady,
-          describedAs: r.describedAs,
-          frames: r.framesBlob,
-          image: r.imageBlob,
-          ...(r.bottom && { bottom: r.bottom }),
-          ...(r.actions && { actions: r.actions }),
-        });
+        const rec = await lib.save(saveRequestOf(r));
         (seen ??= new Set()).add(rec.libraryId);
         remember();
         entries = [...(await lib.list()).entries];
         looked = true;
-        const added = await addToTour(rec, null, true);
+        const also = afterImport(r, rec);
+        const added = await addToTour(rec, null, true, also);
         if (added !== null) {
           toast(
-            `Imported ${rec.name}: it is in this tour, and kept on this device${r.note && `. ${r.note}`}`,
+            `Imported ${rec.name}: it is in this tour, and kept on this device${also}`,
           );
         }
       } catch (e) {

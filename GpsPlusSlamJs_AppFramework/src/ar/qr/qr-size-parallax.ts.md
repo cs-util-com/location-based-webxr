@@ -33,7 +33,8 @@ newestTimestamp }` (the window's time span, for independence), or `null` when th
   the code centre on the true viewing ray, scaled about the camera by the
   size ratio (exact for the framework's solver; the test pins it). So each
   view's solve at 0.16 m gives a ray to the true centre and a distance
-  `d_i`; the centre `p` is the rays' least-squares point, and the size is
+  `d_i`; the centre `p` is the rays' least-squares point
+  (`raysPoint` of [`utils/rays-point`](../../utils/rays-point.ts.md)), and the size is
   the median of `0.16 * |p - cam_i| / d_i`.
 - **Bearing triangulation, not a regression** of positions on cameras: the
   regression is biased upward by tracker position jitter (errors in

@@ -203,11 +203,18 @@ describe('the multi-app site build', () => {
     const description = /<meta\s+name="description"\s+content="([^"]+)"/.exec(maker)?.[1] ?? '';
     expect(description.length).toBeGreaterThan(50);
     expect(description.length).toBeLessThan(170);
-    // The legal page says that this page contacts no other service.
+    // The legal page says that this page contacts no other service than the
+    // one that takes the error reports; without it none would arrive.
+    const options = readFileSync(
+      join(repoRoot, 'GpsPlusSlamJs_AppFramework/src/utils/sentry-options.ts'),
+      'utf-8',
+    );
+    const reportsTo = /'https:\/\/\w+@([\w.]+)\/\d+'/.exec(options)?.[1];
+    expect(reportsTo).toBeDefined();
     expect(maker).toMatch(/http-equiv="Content-Security-Policy"/);
     const policy = /content="(default-src[^"]*)"/.exec(maker)?.[1] ?? '';
-    expect(policy).toMatch(/connect-src 'self'/);
-    expect(foreignSources(policy)).toEqual([]);
+    expect(policy).toContain(`connect-src 'self' https://${reportsTo};`);
+    expect(foreignSources(policy)).toEqual([`https://${reportsTo}`]);
   });
 
   it('sees every way in which a policy lets another host in', () => {

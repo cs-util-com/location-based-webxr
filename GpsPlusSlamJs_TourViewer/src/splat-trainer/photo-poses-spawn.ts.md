@@ -22,6 +22,9 @@ recording has no stored positions, so no other visit loads it or the calculation
   runs in the worker. The run's log says which it was.
 - A site that began to send a policy header with its scripts would change this.
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 `photo-poses-spawn.test.ts`: a module worker from an address that is no `blob:`, and

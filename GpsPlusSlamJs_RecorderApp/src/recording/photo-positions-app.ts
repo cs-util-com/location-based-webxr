@@ -5,6 +5,7 @@
  * @see photo-positions-app.ts.md
  */
 
+import { reportWorkerErrors } from 'gps-plus-slam-app-framework/utils/app-monitor';
 import { HANDHELD_PIXELS } from 'gps-plus-slam-app-framework/ar/photo-poses-piece';
 import { getBuildInfo } from 'gps-plus-slam-app-framework/utils/build-info';
 import { imageInfoOfBlob } from 'gps-plus-slam-app-framework/utils/image-header';
@@ -28,9 +29,11 @@ const env: PhotoPositionsEnv = {
     // From its own address, not from a `blob:`: that would take the page's
     // policy along, and one without WebAssembly makes it several times slower.
     spawn: () =>
-      new Worker(new URL('./photo-poses.worker.ts', import.meta.url), {
-        type: 'module',
-      }),
+      reportWorkerErrors(
+        new Worker(new URL('./photo-poses.worker.ts', import.meta.url), {
+          type: 'module',
+        })
+      ),
     photoSize: async (photo) => {
       const info = await imageInfoOfBlob(photo);
       if (info === null) throw new Error('a photo has no readable size');

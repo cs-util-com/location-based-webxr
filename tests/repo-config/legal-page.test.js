@@ -61,7 +61,7 @@ function visibleText(html) {
  * The pinned hash of the visible text. When the text changes, check that it
  * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED_SHA256 = 'c391e2cd67d558fd227dd0bb97e245d3945bee9388e52958f078d0ef7d8cfbb3';
+const PINNED_SHA256 = '17d6d38878d57d079d19abde566d0a13f56e0e1ac3e1043ebad4921c8bdbcd90';
 
 describe('the legal page text', () => {
   it('has the pinned visible text', () => {
@@ -329,6 +329,13 @@ describe("the page's error-report paragraphs match the configuration", () => {
       characters: ['character maker (/tour/characters)', 'the character maker'],
       'character-try-out': ['(/tour/character-try-out)', 'the character try-out page'],
       theater: ['theater (/tour/theater)', 'or the theater runs into an error'],
+      'start-page': ['the start page (/)', 'The blog contacts none'],
+      'anchor-starter': ['the anchor starter (/starter/)', 'the position and the name in the address are removed'],
+      'minimal-example': ['the minimal example (/minimal/)', 'apart from error reports , contact no service'],
+      'qr-tracking-demo': ['the QR-tracking demo (/qr-demo/)', 'apart from error reports , contact no service'],
+      'physics-demo': ['the physics demo (/physics/)', 'apart from error reports , contact no service'],
+      'wayfinding-demo': ['the wayfinding demo (/wayfinding/)', 'apart from error reports , contact no service'],
+      'splat-maker': ['the Splat Maker (/splat/)', 'Apart from error reports , the Splat Maker contacts no service'],
       'osm-demo': ['the map demo (/osm/)', 'The map demo sends error reports'],
     };
     const started = trackedFiles('GpsPlusSlamJs_*/src/*.ts', 'GpsPlusSlamJs_*/src/**/*.ts')
@@ -352,6 +359,13 @@ describe("the page's error-report paragraphs match the configuration", () => {
       'GpsPlusSlamJs_TourViewer/index.html',
       'GpsPlusSlamJs_TourViewer/edit.html',
       'GpsPlusSlamJs_TourViewer/characters.html',
+      'GpsPlusSlamJs_TourViewer/splat/index.html',
+      'GpsPlusSlamJs_Landing/index.html',
+      'GpsPlusSlamJs_AnchorStarter/index.html',
+      'GpsPlusSlamJs_MinimalExample/index.html',
+      'GpsPlusSlamJs_QrTrackingDemo/index.html',
+      'GpsPlusSlamJs_PhysicsDemo/index.html',
+      'GpsPlusSlamJs_WayfindingHudDemo/index.html',
     ]) {
       expect(read(page), page).toMatch(/\bdata-report-switch\b/);
     }

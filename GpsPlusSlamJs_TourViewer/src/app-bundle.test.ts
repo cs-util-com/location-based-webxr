@@ -57,6 +57,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
+import { reportStartOf } from "../../GpsPlusSlamJs_AppFramework/scripts/report-start-order.mjs";
 import { GROUND_HIT, groundReachM } from "gps-plus-slam-globe/editor";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -443,6 +444,7 @@ describe("the start of the error reports in the app's bundle", () => {
     characters: "/src/characters/monitor-start.ts",
     theater: "/src/theater/monitor-start.ts",
     characterTryOut: "/src/checks/character-try-out/monitor-start.ts",
+    splat: "/src/splat-live/monitor-start.ts",
   };
   const isStart = (id: string): boolean => /\/monitor-start\.ts$/.test(id);
   let chunks: BuiltChunk[];
@@ -462,32 +464,10 @@ describe("the start of the error reports in the app's bundle", () => {
   it.each(Object.keys(STARTS))(
     "%s runs it before any other code of the app",
     (page) => {
-      const entry = chunks.find((c) => c.entry === page);
-      const first =
-        /^\s*import\s*(?:[^"';]*from\s*)?["']\.\/([^"']+)["']/m.exec(
-          entry?.code ?? "",
-        )?.[1];
-      const startChunk = chunks.find((c) => c.fileName.endsWith(`/${first}`));
-      expect(
-        startChunk?.moduleIds.some(isStart),
-        `first import: ${first}`,
-      ).toBe(true);
-      // Everything that chunk pulls in is the reports' own.
-      const pulled = new Set<string>();
-      const queue = [startChunk];
-      for (let c = queue.pop(); c !== undefined; c = queue.pop()) {
-        for (const id of c.moduleIds) pulled.add(id);
-        for (const name of c.imports)
-          queue.push(chunks.find((x) => x.fileName === name));
-      }
-      const foreign = [...pulled].filter(
-        (id) =>
-          !isStart(id) &&
-          !/AppFramework\/dist\/(?:utils\/(?:app-monitor|report-switch|report-setting)|(?:.*\/)?(?:logger|sentry-options)(?:-[\w-]+)?)\.js$|\/@sentry\/|^\0/.test(
-            id,
-          ),
-      );
-      expect(foreign).toEqual([]);
+      expect(reportStartOf(chunks, page)).toEqual({
+        starts: [expect.stringMatching(new RegExp(`${STARTS[page]}$`))],
+        foreign: [],
+      });
     },
   );
 });

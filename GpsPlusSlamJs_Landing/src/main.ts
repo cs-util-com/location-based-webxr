@@ -436,3 +436,11 @@ function boot(): void {
 }
 
 boot();
+
+// After the page has loaded, because it lives from loading fast; an error
+// before that is not reported. Without the file the page works as well.
+const startReports = (): void => {
+  import("./monitor-start").catch(() => {});
+};
+if (document.readyState === "complete") startReports();
+else window.addEventListener("load", startReports, { once: true });

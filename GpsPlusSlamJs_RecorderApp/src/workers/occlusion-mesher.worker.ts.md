@@ -15,6 +15,9 @@ The **entire app-side worker code** for the occluder mesh offload — a ~10-line
 - Pure pass-through: no state, no DOM, no THREE — only `meshOccupiedCells` (via `runMeshRequest`) runs here.
 - Must be a **dist entry** in the framework (`occlusion-mesh-worker.ts`) for the deep import to resolve at runtime — see `config/tsdown.config.ts`.
 
+- **Errors:** what nobody caught here goes to the page with its stack
+  (`forwardWorkerErrors`, the framework's `utils/worker-errors.ts.md`).
+
 ## Tests
 
 - Exercised indirectly via `../visualization/occluder-mesh-worker-client.test.ts` (a fake worker stands in) and the framework's `occlusion-mesh-worker.test.ts` (the `runMeshRequest` it calls). The real worker runs only on-device / in a browser.
