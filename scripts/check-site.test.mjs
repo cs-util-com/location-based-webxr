@@ -371,6 +371,21 @@ describe('bot protection in front of the site', () => {
     }
   });
 
+  it('never calls the files whole when a challenge cut their first round short', async () => {
+    // Why: a further try asks only for the files already bad, so those never
+    // asked for would pass unseen.
+    const files = Array.from({ length: 100 }, (_, index) => `/${index}.js`);
+    const seen = new Set();
+    const { code } = await run((url) => {
+      const isFirst = !seen.has(url);
+      seen.add(url);
+      if (isFirst && url.endsWith('/0.js')) return reply(404)(url);
+      if (isFirst && url.endsWith('/1.js')) return challenge(url);
+      return whole(url);
+    }, files);
+    expect(code).toBe(1);
+  });
+
   it('asks for no further file once one is challenged', async () => {
     // Why: thousands of requests more would only provoke the protection.
     const files = Array.from({ length: 100 }, (_, index) => `/${index}.js`);

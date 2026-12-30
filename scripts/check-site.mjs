@@ -236,7 +236,8 @@ export function pageProblems(entries) {
  */
 export async function withRetries(check, tries, wait) {
   let problems = await check();
-  for (let left = tries - 1; left > 0 && !problems.every(isChallenge); left--) {
+  for (let left = tries - 1; left > 0 && problems.length > 0; left--) {
+    if (problems.some(isChallenge)) break;
     await wait();
     const next = await check();
     if (next.some(isChallenge)) return [...problems, ...next];
