@@ -383,6 +383,7 @@ async function indoorCreator(
   const reticleLocal = new Vector3(2, 0, -1);
   ctx.reticle = {
     isVisible: () => true,
+    getWorldNormal: (v: Vector3) => v.set(0, 1, 0),
     getWorldPosition: (v: Vector3) =>
       v.copy(reticleLocal).applyMatrix4(world.matrixWorld),
     dispose: () => undefined,

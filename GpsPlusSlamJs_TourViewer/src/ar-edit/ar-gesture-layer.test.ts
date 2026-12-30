@@ -491,6 +491,109 @@ function floorOf(
   };
 }
 
+/** Gives the item's drawing a body, `h` high from `edgeM` over its pose. */
+function body(page: Page, id: string, h: number, edgeM: number) {
+  const root = page.roots.get(id)!;
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1, h, 0.1).translate(0, edgeM + h / 2, 0),
+    new THREE.MeshBasicMaterial(),
+  );
+  root.add(mesh);
+  return root;
+}
+
+describe("the height of an item at the ring", () => {
+  const FLOOR = 0;
+  const RING = 0.1;
+  /** A picture 0.6 m high whose middle is at `y`, taken in hand. */
+  function picture(y: number, mesh: number | null) {
+    const page = setUp();
+    if (mesh !== null) page.page.surfaceAt = floorOf(page, () => mesh);
+    page.stands.get("free-picture")!.at[1] = y;
+    page.roots.get("free-picture")!.position.y = y;
+    body(page, "free-picture", 0.6, -0.3);
+    page.take("free-picture");
+    return page;
+  }
+  const at = (page: Page, id = "free-picture", ringUp = 1) =>
+    page.layer.heightAtRing(id, RING, ringUp);
+
+  // Why: at the ring's own height the lower half of it is under the floor.
+  it("is as far over the new ground as it hung over the old one", () => {
+    expect(at(picture(1.5, FLOOR))).toBeCloseTo(RING + 1.5, 2);
+  });
+
+  // Why: on a table it stands, and must not float at the table's height over
+  // the floor it is moved to. The scanned mesh lies some centimetres off.
+  it.each([0.5, 0.3])(
+    "puts one that stands on its lower edge (mesh at %s)",
+    (mesh) => {
+      expect(at(picture(0.8, mesh))).toBeCloseTo(RING + 0.3, 6);
+    },
+  );
+
+  // Why: a phone without a mesh knows no ground but the ring's.
+  it("keeps the height of a hanging one where no mesh showed the ground", () => {
+    expect(at(picture(1.5, null))).toBeCloseTo(1.5, 6);
+    expect(at(picture(0.35, null))).toBeCloseTo(RING + 0.3, 6);
+  });
+
+  // Why: without a mesh a model up a slope is no sign that it hangs. It goes
+  // onto the ring, as it always did.
+  it("puts one that stands on its pose there where no mesh showed the ground", () => {
+    const page = setUp();
+    page.stands.get("free-model")!.at[1] = 0.6;
+    body(page, "free-model", 1.5, 0);
+    page.take("free-model");
+    expect(at(page, "free-model")).toBeCloseTo(RING, 6);
+  });
+
+  // Why: a new model's pose goes to the ring, wherever in it the pose is. The
+  // same model moved must not come to stand otherwise.
+  it.each([null, FLOOR])(
+    "puts a model whose pose is its middle there as a new one (mesh: %s)",
+    (mesh) => {
+      const page = setUp();
+      if (mesh !== null) page.page.surfaceAt = floorOf(page, () => mesh);
+      const y = mesh === null ? 1.5 : 0;
+      page.stands.get("free-model")!.at[1] = y;
+      page.roots.get("free-model")!.position.y = y;
+      body(page, "free-model", 2, -1);
+      page.take("free-model");
+      expect(at(page, "free-model")).toBeCloseTo(RING, 6);
+    },
+  );
+
+  // Why: a sound's icon floats over its spot. Its pose stays the spot.
+  it("sinks none whose drawing begins over its pose", () => {
+    const page = setUp();
+    body(page, "free-model", 0.3, 0.6);
+    page.take("free-model");
+    expect(at(page, "free-model")).toBeCloseTo(RING, 6);
+  });
+
+  // Why: the ring can lie on a wall, on a phone without a mesh too. A picture
+  // goes to the spot it shows, and not a metre and a half over it.
+  it.each([null, FLOOR])("is the ring's own on a wall (mesh: %s)", (mesh) => {
+    const page = picture(1.5, mesh);
+    expect(at(page, "free-picture", 0.1)).toBeNull();
+    expect(at(page, "free-picture", 0.9)).not.toBeNull();
+  });
+
+  it("is the ring's own for an item it does not know", () => {
+    expect(at(picture(1.5, FLOOR), "free-model")).toBeNull();
+  });
+
+  // Why: how deep it stands is its record's word, which the move keeps.
+  it("is left to the record for an item in the ground", () => {
+    const page = setUp();
+    const stand = page.stands.get("free-model")!;
+    Object.assign(stand, { at: [4, -0.3, -1], groundM: 0.3 });
+    page.take("free-model");
+    expect(at(page, "free-model")).toBeNull();
+  });
+});
+
 describe("the ground", () => {
   // Why: the item would leap under the finger if the mesh found a floor in
   // the middle of a drag.
@@ -575,16 +678,6 @@ describe("an item pushed into the ground", () => {
     if (lift) page.up(...pair(160, 0, 30 + px));
   };
   const CATCH = DEFAULT_GESTURE_PARAMS.catchPx;
-  /** Gives the item's drawing a body, `h` high from `edgeM` over its pose. */
-  function body(page: Page, id: string, h: number, edgeM: number) {
-    const root = page.roots.get(id)!;
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1, h, 0.1).translate(0, edgeM + h / 2, 0),
-      new THREE.MeshBasicMaterial(),
-    );
-    root.add(mesh);
-    return root;
-  }
   /** Where the drawing is cut, over its pose; null: nowhere. */
   const cutOf = (root: THREE.Object3D) =>
     (

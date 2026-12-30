@@ -25,6 +25,7 @@ import {
   AR_GROUND,
   groundAround,
   groundBelow as groundUnderItem,
+  heightOn,
 } from "./ar-ground.js";
 import { phoneView, type PhoneStand } from "./ar-test-view.js";
 import { groundUnder, projectToScreen, type ArView } from "./ar-view.js";
@@ -571,5 +572,57 @@ describe("the ground where an item is moved to that stands in it", () => {
     expect(around(0, [floor(), box(0, -3, 2, 0.15, 1)])).toBeCloseTo(0.15, 2);
     expect(around(0, [])).toBeNull();
     expect(around(0, [floor(), box(0, -2, 2, 1.55, 0.3)])).toBeNull();
+  });
+});
+
+// Why: "Move to the ring" writes this height into the tour. Wrong, a picture
+// on a wall lands half in the floor, or a standing thing floats over it.
+describe("the height of an item that is moved to another ground", () => {
+  const HEIGHT = between(-5, 5);
+  const EDGE = between(-2, 1);
+  const item = (y: number, middle: boolean) => ({
+    foot: { x: 0, y, z: 0 },
+    middle,
+  });
+  const on = (y: number) => ({ y, guessed: false });
+  /** An item whose lower edge is `gapM` over the ground at `groundY`. */
+  const over = (groundY: number, gapM: number, edgeM: number) =>
+    groundY + gapM - Math.min(0, edgeM);
+
+  it("is as far over the new ground as it hung over its own", () => {
+    fc.assert(
+      fc.property(
+        ...[HEIGHT, HEIGHT, EDGE, between(0.31, 4)],
+        fc.boolean(),
+        (newY, groundY, edgeM, gapM, middle) => {
+          const y = over(groundY, gapM, edgeM);
+          const at = heightOn(newY, item(y, middle), edgeM, on(groundY));
+          expect(at - newY).toBeCloseTo(y - groundY, 9);
+        },
+      ),
+    );
+  });
+
+  it("puts one that stands on its lower edge or on its pose", () => {
+    fc.assert(
+      fc.property(
+        ...[HEIGHT, HEIGHT, EDGE, between(0, 0.29)],
+        fc.boolean(),
+        (newY, groundY, edgeM, gapM, middle) => {
+          const y = over(groundY, gapM, edgeM);
+          const at = heightOn(newY, item(y, middle), edgeM, on(groundY));
+          expect(at - newY).toBeCloseTo(middle ? -Math.min(0, edgeM) : 0, 9);
+        },
+      ),
+    );
+  });
+
+  it("is the new ground's own on a guess, unless the pose is the middle", () => {
+    fc.assert(
+      fc.property(HEIGHT, HEIGHT, HEIGHT, EDGE, (newY, y, groundY, edgeM) => {
+        const guess = { y: groundY, guessed: true };
+        expect(heightOn(newY, item(y, false), edgeM, guess)).toBe(newY);
+      }),
+    );
   });
 });

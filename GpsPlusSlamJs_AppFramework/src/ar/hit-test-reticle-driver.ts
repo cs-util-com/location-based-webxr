@@ -46,6 +46,13 @@ export interface HitTestReticleHandle {
    * pose once `arWorldGroup` carries the alignment.
    */
   getWorldPosition(out: Vector3): Vector3;
+  /**
+   * Write the direction the surface under the reticle faces (its normal, unit
+   * length, in the frame of `getWorldPosition`) into `out` and return it: `y`
+   * is 1 on level ground and 0 on a wall. Only meaningful while `isVisible()`
+   * is true.
+   */
+  getWorldNormal(out: Vector3): Vector3;
   /** Remove the reticle mesh and unregister the frame loop (idempotent). */
   dispose(): void;
 }
@@ -252,6 +259,10 @@ export function startHitTestReticle(
   return {
     isVisible: () => reticle.visible,
     getWorldPosition: (out) => reticle.getWorldPosition(out),
+    getWorldNormal: (out) => {
+      reticle.updateWorldMatrix(true, false);
+      return out.set(0, 1, 0).transformDirection(reticle.matrixWorld);
+    },
     dispose: () => {
       if (disposed) return;
       disposed = true;
