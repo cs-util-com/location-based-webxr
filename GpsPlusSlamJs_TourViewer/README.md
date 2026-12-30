@@ -315,7 +315,7 @@ person's own file (`storage/scan-handover` of the framework).
   browser that cannot make splats offers "Share the recording" instead.
 - Where the copy is missing or damaged the page opens the person's own file again, by itself where the
   browser remembers it, else with the file dialog.
-- **The copy goes in three cases:** the whole splat made of it was saved, a newer scan is complete,
+- **The copy goes in three cases:** the splats of all its pieces were saved, a newer scan is complete,
   or the person removed it. The file the person saved is never touched.
 - A scan that never became a file waits in the Recorder; the start page says so.
 

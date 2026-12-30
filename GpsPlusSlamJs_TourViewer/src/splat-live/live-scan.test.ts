@@ -84,7 +84,9 @@ describe("a scan the address asks for", () => {
     await first.dies();
     const p = await open(bed, ASKS);
     expect(p.live().phase).toBe("start");
-    expect(p.text()).toMatch(/from today is here.*last try did not get/);
+    expect(p.text()).toMatch(
+      /from today is here.*earlier try did not make all/,
+    );
     await p.tap("use");
     expect(p.live()).toMatchObject({ phase: "preparing", scan: "one" });
   });

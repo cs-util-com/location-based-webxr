@@ -13,7 +13,7 @@ by itself where that is allowed or at a tap, and lets the copy go once its splat
     while another one is still at work.
   - `lookAgain()` - somebody came back to the page. Nothing while the page works. On the start page
     it looks for a run too: one can have been left since, also where there was none.
-  - `splatSaved(id)` - the splat made of this scan is whole in a file: its copy goes.
+  - `splatSaved(id)` - all splats of this scan are in a file: its copy goes.
 - Nothing rejects. What did not work is `trouble` in the store and a line in the log.
 
 Example: `createLiveScan(askedScan(location.search), deps).use("make")`.

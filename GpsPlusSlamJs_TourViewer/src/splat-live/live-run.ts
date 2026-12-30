@@ -226,6 +226,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   let keeping = false;
   /** The zip made last was one from the pause. */
   let packedPart = false;
+  /** It has a splat of each piece of the walk. */
+  let packedWalk = false;
   const stop = new AbortController();
   let worker: LiveWorker | null = null;
   /** The worker has a piece to train. */
@@ -1078,8 +1080,10 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       // What is stored is still needed for the pieces that are to come.
       if (packedPart) return;
       const { scan } = store.getState();
+      // The rest of the walk can be made only from the scan.
+      const done = packedWalk ? scan : null;
       void keeper?.saved(async () => {
-        if (scan !== null) await deps.scanDone?.(scan);
+        if (done !== null) await deps.scanDone?.(done);
       });
     },
     async startAr(request) {
@@ -1105,6 +1109,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       const all = savable();
       if (!canSave(s) || !all.some(isMade)) return null;
       packedPart = !isOver(s) || (s.goal > 1 && nextPiece(s) !== null);
+      packedWalk = all.filter(isMade).length >= s.pieces;
       return files.pack(all, () => log.text());
     },
     files() {

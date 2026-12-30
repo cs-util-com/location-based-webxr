@@ -59,7 +59,8 @@ dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
   it, as often as the keeper takes it; at once at Pause, when the page is hidden, at a
   failure and at the end of each piece. `saved()` ends that, but it does nothing while
   pieces are still to be made: after a save from the pause, or after a stop. For a run of a scan it calls `scanDone(scan)` first:
-  a crash in between leaves the run, which can be saved again. Without a `keeper` nothing is stored.
+  a crash in between leaves the run, which can be saved again. It does not call it where the file has
+  fewer splats than the walk has pieces ("Only the first", or a piece that was left out). Without a `keeper` nothing is stored.
 - What can be saved are the finished pieces, while the run is held; and once it is over also
   the newest splat the picture showed of the piece in progress. During AR nothing is shown; the newest splat is shown,
   and can be saved, once the camera is gone.

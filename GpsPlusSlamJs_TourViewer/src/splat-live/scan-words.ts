@@ -64,9 +64,11 @@ const replacedLine = (scan: ScanState): readonly string[] =>
 /** What becomes of a splat of an earlier visit that is not in the picture. */
 const goes = (live: LiveState): boolean =>
   ["left", "not-shown", "damaged"].includes(live.earlier);
+const insteadOf = (live: LiveState): string =>
+  goes(live) ? " instead of the old one" : "";
 const make = (live: LiveState): ScanButton => ({
   does: "make",
-  text: goes(live) ? "Make the splat instead of the old one" : "Make the splat",
+  text: `Make the splat${insteadOf(live)}`,
 });
 
 const waiting = (head: string): ScanCard => ({
@@ -114,7 +116,7 @@ export function scanCard(
           text:
             scan.fileName === null
               ? "Open a zip file"
-              : `Open ${scan.fileName} again`,
+              : `Open ${scan.fileName} again${insteadOf(live)}`,
         },
         ...{ second: null, busy: false },
       };
@@ -154,7 +156,7 @@ function found(
     body: [
       ...(refusal === null
         ? scan.tries > 0
-          ? ["The last try did not get to its end."]
+          ? ["An earlier try did not make all of it."]
           : []
         : [...refusal.body, `${head}.`]),
       ...replacedLine(scan),

@@ -125,6 +125,24 @@ describe("the scan of a stored run", () => {
     expect(scanDone).not.toHaveBeenCalled();
   });
 
+  // Why this test matters: the rest of the walk can be made only from the scan,
+  // while the splat that is in a file needs no store any more.
+  it("is not let go by the first piece of a long walk alone", async () => {
+    const scanDone = vi.fn(() => Promise.resolve());
+    const bed = keptBed(LIVE_DIR);
+    const v = await settled(visit(bed, { scanDone }));
+    await v.open("walk.zip", 48, "one");
+    v.run.choose("first");
+    await idle();
+    await v.end();
+    expect(v.store.getState().phase).toBe("ended");
+    await v.run.pack();
+    v.run.saved();
+    await idle();
+    expect(scanDone).not.toHaveBeenCalled();
+    expect(await bed.keys()).toEqual([]);
+  });
+
   // Why this test matters: a chosen file has no copy, and must not touch one.
   it("is none for a file the person chose", async () => {
     const scanDone = vi.fn(() => Promise.resolve());

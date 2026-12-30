@@ -43,7 +43,7 @@ type Event =
   | { readonly does: "visit"; readonly asks: boolean; readonly blind: boolean }
   /** One of the buttons that are there. */
   | { readonly does: "tap"; readonly nth: number }
-  | { readonly does: "splat" | "end" | "file" | "back" | "disk" }
+  | { readonly does: "splat" | "end" | "file" | "back" | "disk" | "spoil" }
   /** The page dies so many steps of the storage from now. */
   | { readonly does: "die"; readonly after: number }
   /** One step of the storage from now fails. */
@@ -72,7 +72,15 @@ const event: fc.Arbitrary<Event> = fc.oneof(
   {
     weight: 6,
     arbitrary: fc
-      .constantFrom("splat" as const, "end", "end", "file", "back", "disk")
+      .constantFrom(
+        "splat" as const,
+        "end",
+        "end",
+        "file",
+        "back",
+        "disk",
+        "spoil",
+      )
       .map((does) => ({ does })),
   },
   {
@@ -93,6 +101,18 @@ const before = fc.constantFrom<readonly Event[]>(
   [scan, visit, { does: "splat" }, scan, visit],
   [scan, visit, { does: "end" }, scan, visit],
   [scan, visit, { does: "splat" }, { ...visit, blind: true }],
+  // A splat that cannot be shown, and the copy of the next scan is damaged.
+  [
+    ...[scan, visit, { does: "splat" } as const, scan],
+    ...[{ does: "spoil" } as const, { ...visit, blind: true }],
+    ...[{ does: "tap", nth: 0 } as const, { does: "end" } as const],
+  ],
+  // The first splat of a long walk alone, saved.
+  [
+    ...[{ ...scan, long: true }, visit, { does: "tap", nth: 1 } as const],
+    ...[{ does: "splat" } as const, { does: "end" } as const],
+    { does: "tap", nth: 0 },
+  ],
   // Saved into a file that could not be written; then the next scan's way is
   // taken, whichever the page has.
   [
@@ -117,6 +137,8 @@ async function play(events: readonly Event[]): Promise<void> {
   })) as unknown as MockOPFSDirectoryHandle;
   recorder.setStoredContent("pending-exports.json", UNSAVED);
 
+  /** The person's own files of the scans, which the browser remembers. */
+  const files = fileShelf();
   let page: ScanPage | null = null;
   let scans = 0;
   let step = 0;
@@ -127,14 +149,17 @@ async function play(events: readonly Event[]): Promise<void> {
   /** The scans that started by themselves. */
   const started = new Set<string>();
 
-  /** The ids of the copies. An empty record was never written, so it is none. */
-  const copies = async (): Promise<string[]> => {
+  const folder = async (): Promise<MockOPFSDirectoryHandle> => {
     const drafts = await bed.root.getDirectoryHandle("drafts", {
       create: true,
     });
-    const dir = (await drafts.getDirectoryHandle(SCANS, {
+    return (await drafts.getDirectoryHandle(SCANS, {
       create: true,
     })) as unknown as MockOPFSDirectoryHandle;
+  };
+  /** The ids of the copies. An empty record was never written, so it is none. */
+  const copies = async (): Promise<string[]> => {
+    const dir = await folder();
     return (await bed.keys(SCANS))
       .filter((k) => k.endsWith(".json"))
       .filter((k) => Boolean(dir.getStoredContentAsString(`${k}.blob`)))
@@ -154,7 +179,7 @@ async function play(events: readonly Event[]): Promise<void> {
    *  that is chosen where the page says what it does. */
   async function tapped(p: ScanPage, on: Button): Promise<void> {
     const label = p.ref(on).textContent;
-    const { phase, scan, goal, finished, leftOut } = p.live();
+    const { phase, scan, goal, finished, leftOut, ...of } = p.live();
     const run = await runNow();
     // One whose file could not be written may be in none.
     const saves = on === "main" && /^Save/.test(label) && !p.disk.full;
@@ -165,7 +190,10 @@ async function play(events: readonly Event[]): Promise<void> {
           (goal === 1 || finished.length + leftOut.length === goal)));
     if (run !== null && (whole || /old one|this splat go/.test(label)))
       runMayGo.add(run);
-    if (whole && scan !== null) mayGo.add(scan);
+    // The scan goes only with a splat of each piece the walk has.
+    const last = of.kept !== null && !finished.includes(of.piece) ? 1 : 0;
+    if (whole && scan !== null && finished.length + last >= of.pieces)
+      mayGo.add(scan);
     const { id } = p.waiting();
     if (on === "drop" && id !== null) mayGo.add(id);
     await p.tap(on);
@@ -182,6 +210,7 @@ async function play(events: readonly Event[]): Promise<void> {
           ...{ tab, at: 1000 * scans, frames: e.long ? 48 : 6 },
         });
         tab.die();
+        files.put(id, await recordingOf(e.long ? 48 : 6));
         // A newer copy that is complete lets the older ones go.
         if ((await copies()).includes(id))
           for (let n = 1; n < scans; n++) mayGo.add(`s${String(n)}`);
@@ -192,7 +221,6 @@ async function play(events: readonly Event[]): Promise<void> {
         const newest = `s${String(scans)}`;
         const text = await bed.text("record");
         const had = text !== undefined && text !== "";
-        const files = fileShelf();
         const p = scanVisit(bed, {
           ...{ files, blind: e.blind },
           search: e.asks ? `?scan=${newest}` : "",
@@ -245,6 +273,13 @@ async function play(events: readonly Event[]): Promise<void> {
       case "back":
         await page?.scan.lookAgain();
         break;
+      // The browser's copy of the newest scan is damaged.
+      case "spoil": {
+        const newest = `s${String(scans)}`;
+        if (before.copies.includes(newest))
+          (await folder()).setStoredContent(`${newest}.zip.blob`, "half of it");
+        break;
+      }
       // The place the person saves to fills up, or has room again.
       case "disk":
         if (page !== null) page.disk.full = !page.disk.full;

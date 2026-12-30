@@ -68,7 +68,7 @@ export interface LiveScan {
   /** Somebody came back to the page: another tab may have changed all of it.
    *  Nothing while the page works. */
   lookAgain(): Promise<void>;
-  /** The splat made of this scan is whole in a file: its copy goes. */
+  /** All splats of this scan are in a file: its copy goes. */
   splatSaved(id: string): Promise<void>;
   dispose(): void;
 }
