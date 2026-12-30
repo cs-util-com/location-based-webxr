@@ -12,6 +12,7 @@ in the demo, `all` for every one).
 - `fences`: fences of bars, gates in fences, walls and hedges, booms.
 - `murals`: a seeded painting on the nearest wall.
 - `things`: telephones, clocks, hire bikes, chargers, shrines, monuments; plain pins go.
+- `ropeways`: ropes, towers and cabins of cable cars and gondolas.
 
 ## Public API
 

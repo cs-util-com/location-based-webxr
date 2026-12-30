@@ -47,6 +47,7 @@ export const TRYOUTS = [
   "fences",
   "murals",
   "things",
+  "ropeways",
 ] as const;
 export type Tryout = (typeof TRYOUTS)[number];
 
@@ -2123,6 +2124,138 @@ function scooter(
   bar(out, at(m - 0.32, 0.4, 1.02), at(m + 0.32, 0.4, 1.02), 0.06, 0x2b2f31);
 }
 
+/* ---------------------------------------------------------- ropeways */
+
+/** The ropes of cable cars and gondolas, their towers and their cabins. */
+function addRopeways(site: Site): void {
+  const { out, features, frame, box, ground } = site;
+  const key = (p: LatLng): string => `${p.lat.toFixed(7)},${p.lng.toFixed(7)}`;
+  const pylons = new Map<string, number>();
+  for (const f of features) {
+    if (f.type !== "node" || f.tags["aerialway"] !== "pylon") continue;
+    pylons.set(
+      key(f.position),
+      clamp(parseLengthMetres(f.tags["height"]) ?? 18, 5, 120),
+    );
+  }
+  for (const f of features) {
+    const kind = f.tags["aerialway"] ?? "";
+    if (
+      f.type !== "way" ||
+      !/^(cable_car|gondola|mixed_lift|chair_lift)$/.test(kind)
+    )
+      continue;
+    const pts = f.geometry.map((p) => frame.toEnu(p));
+    if (pts.length < 2 || !pts.some((p) => isInBox(box, p))) continue;
+    const isBig = kind === "cable_car";
+    const tone =
+      houseColour(f.tags["colour"]) ??
+      [0xc8463c, 0xd9a83a, 0x3d7ea6][
+        Math.floor(mixedUnit(featureKey(f), "cabin") * 3)
+      ]!;
+    const stops = f.geometry.flatMap((g, i) => {
+      const p = pts[i]!;
+      const isEnd = i === 0 || i === pts.length - 1;
+      const tall = pylons.get(key(g));
+      if (!isEnd && tall === undefined) return [];
+      const h = ground(p) + (tall ?? 7);
+      if (tall !== undefined && !isEnd) {
+        const [a, b] = [pts[i - 1]!, pts[i + 1]!];
+        const s = left(towards(a, b));
+        out.at(p, 1020);
+        mast(out, up(p, ground(p)), Math.max(tall, 14), false);
+        bar(out, up(add(p, s, -3), h), up(add(p, s, 3), h), 0.5, 0x7b8488);
+      }
+      return [{ p, h }];
+    });
+    let run = 0;
+    stops.slice(1).forEach((b, i) => {
+      const a = stops[i]!;
+      const lengthM = between(a.p, b.p);
+      if (lengthM < 5) return;
+      const s = left(towards(a.p, b.p));
+      const count = Math.max(4, Math.ceil(lengthM / 20));
+      const straight = (t: number): number => a.h + (b.h - a.h) * t;
+      const spot = (t: number): EnuPoint => ({
+        x: a.p.x + (b.p.x - a.p.x) * t,
+        y: a.p.y + (b.p.y - a.p.y) * t,
+      });
+      // IT HANGS as far as the ground under it allows.
+      let sag = lengthM * 0.045;
+      for (let k = 1; k < count; k += 1) {
+        const t = k / count;
+        const room = straight(t) - ground(spot(t)) - (isBig ? 9 : 6);
+        sag = Math.min(sag, Math.max(0, room / (4 * t * (1 - t))));
+      }
+      const rope = (t: number, side: number): Point3 =>
+        up(
+          add(spot(t), s, side * (isBig ? 4 : 2.6)),
+          straight(t) - 4 * sag * t * (1 - t),
+        );
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < count; k += 1) {
+          const [p, q] = [rope(k / count, side), rope((k + 1) / count, side)];
+          out.at(p, 1020);
+          bar(out, p, q, isBig ? 0.3 : 0.2, 0x3d4447);
+        }
+      }
+      const cabins: (readonly [number, number])[] = isBig
+        ? [
+            [0.36, -1],
+            [0.64, 1],
+          ]
+        : [];
+      if (!isBig) {
+        for (let m = 45 - (run % 90); m < lengthM; m += 90) {
+          if (m < 12) continue;
+          cabins.push([m / lengthM, -1], [1 - m / lengthM, 1]);
+        }
+      }
+      run += lengthM;
+      const d = towards(a.p, b.p);
+      const size = isBig ? ([6.5, 3.2, 3] as const) : ([2.2, 1.8, 2] as const);
+      for (const [t, side] of cabins) {
+        const top = rope(t, side);
+        const foot = { ...top, h: top.h - size[2] - (isBig ? 3 : 1.8) };
+        out.at(top, 1020);
+        bar(
+          out,
+          { ...foot, h: foot.h + size[2] },
+          top,
+          isBig ? 0.4 : 0.2,
+          0x3d4447,
+        );
+        const [long, wide, high] = size;
+        out.box(foot, d, [long, wide, high * 0.36], tone);
+        out.box(
+          { ...foot, h: foot.h + high * 0.36 },
+          d,
+          [long * 0.97, wide * 0.97, high * 0.44],
+          0x33444d,
+        );
+        out.box(
+          { ...foot, h: foot.h + high * 0.8 },
+          d,
+          [long, wide, high * 0.2],
+          tone,
+        );
+        // Its floor: a cabin is mostly seen from below.
+        const e = left(d);
+        const corner = (i: number, j: number): Point3 => ({
+          ...add(add(foot, d, (i * long) / 2), e, (j * wide) / 2),
+          h: foot.h,
+        });
+        faceTo(
+          out,
+          [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)],
+          { x: 0, y: 0, h: -1 },
+          shade(tone, 0.6),
+        );
+      }
+    });
+  }
+}
+
 const BUILDERS: Readonly<Record<Tryout, (site: Site) => void>> = {
   passages: addPassages,
   cables: addCables,
@@ -2132,6 +2265,7 @@ const BUILDERS: Readonly<Record<Tryout, (site: Site) => void>> = {
   fences: addFences,
   murals: addMurals,
   things: addThings,
+  ropeways: addRopeways,
 };
 
 /** Adds the trials asked for; an unknown name adds nothing. */
