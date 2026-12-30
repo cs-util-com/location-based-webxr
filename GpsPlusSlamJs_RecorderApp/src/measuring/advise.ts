@@ -188,11 +188,19 @@ function trouble(
 function nextShot({ quality, rays }: OpenPointView, aim: Aim): Words {
   const now = quality.point ? `${capital(aboutError(quality.errorM))}.` : '';
   if (quality.state === 'good') {
-    return {
-      text: 'Good. One more shot',
-      detail: `${now} The last shot confirms it.`,
-      shutter: shoot('Last shot'),
-    };
+    // From the place of an earlier shot it would only repeat that one.
+    return aim.isGoodPlace
+      ? {
+          text: 'Good. One more shot',
+          detail: `${now} The last shot confirms it.`,
+          shutter: shoot('Last shot'),
+        }
+      : {
+          text: 'Good. One more shot',
+          detail: `${now} Take it from another place.`,
+          shutter: MOVE_FIRST,
+          side: 'both',
+        };
   }
   if (!aim.isOnSpot) {
     return {

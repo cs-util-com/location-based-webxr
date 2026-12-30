@@ -154,9 +154,14 @@ describe('advise', () => {
     const rays = [-30, 0, 30].map((deg, i) =>
       from(deg, i === 1 ? [0, 1.12, 0] : MARK)
     );
-    const advice = adviceAt(shoot(...rays), from(30));
+    const advice = adviceAt(shoot(...rays), from(50));
     expect(advice.text).toBe('Good. One more shot');
     expect(advice.detail).toMatch(/^About ± \d+ cm\. /);
+    expect(advice.shutter.kind).toBe('ready');
+    // The place of the third shot would only repeat it.
+    const same = adviceAt(shoot(...rays), from(30));
+    expect(same.detail).toMatch(/another place/);
+    expect(same.shutter.kind).toBe('wait');
   });
 
   it('waits while the view is lost', () => {
