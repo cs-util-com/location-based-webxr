@@ -27,6 +27,17 @@ const line = (metres: number): WalkedLine => [
     ...{ atM, position: [0, 0, -atM] as const, look: [0, 0, -1] as const },
   })),
 ];
+/** Twenty metres of a walk at height `y`, a point per metre. */
+const floorAt = (
+  y: number,
+  fromM: number,
+  z = 0,
+  look: readonly [number, number, number] = [0, 0, -1],
+) =>
+  Array.from({ length: 21 }, (_, i) => ({
+    ...{ atM: fromM + i, look },
+    position: [0, y, z + (look[2] < 0 ? -i : i - 20)] as const,
+  }));
 const TWO = [
   { fromM: 0, toM: 20 },
   { fromM: 20, toM: 40 },
@@ -54,6 +65,33 @@ describe("the pieces of a walk as one splat", () => {
     const colour = (i: number) =>
       new DataView(joined).getFloat32(headerBytes + i * stride + at * 4, true);
     expect(colour(1)).toBeGreaterThan(colour(0));
+  });
+
+  // Why these tests matter: the line knows no walls. Given to whoever came near
+  // first, another floor, or what follows a jump of the tracking, would be of a
+  // piece that never had it in a photo: a hole in the file.
+  it.each<[string, WalkedLine, number[]]>([
+    [
+      "another floor",
+      [[0, 3].flatMap((y, floor) => floorAt(y, floor * 100))],
+      [0, 3, -23],
+    ],
+    [
+      "a jump of the tracking",
+      [floorAt(0, 0), floorAt(0, 100, -20)],
+      [0, 0, -25],
+    ],
+    [
+      "the way back",
+      [[...floorAt(0, 0), ...floorAt(1, 100, 0, [0, 0, 1])]],
+      [1, 1, -8],
+    ],
+  ])("leaves %s to the piece that stood there", async (_, walked, thing) => {
+    const parts = [
+      { fromM: 0, toM: 100, ply: await plyOf([[0, 0, -3]], 0.1) },
+      { fromM: 100, toM: 200, ply: await plyOf([thing], 0.9) },
+    ];
+    expect(placesIn(joinSplats(parts, walked))).toContainEqual(thing);
   });
 
   // Why this test matters: a splat behind everybody's back has no owner by

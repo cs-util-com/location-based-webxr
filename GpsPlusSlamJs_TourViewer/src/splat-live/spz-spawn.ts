@@ -10,9 +10,12 @@ import { within } from "../splat-viewer/time-limit.js";
 import type { JoinPart } from "./joined-splat.js";
 import type { SplatAnswer, SplatAsk } from "./spz.worker.js";
 
-/** Longer than a slow phone needs. A worker that never answers must not hold
- *  up a save for good, ms of seen time. */
+/** Longer than a slow phone needs for a piece of `PIECE_BYTES`; a larger file
+ *  gets more. A worker that never answers must not hold up a save for good, ms
+ *  of seen time. */
 const LIMIT_MS = 60_000;
+/** 250,000 splats. */
+const PIECE_BYTES = 62e6;
 /** The same for each of several pieces. */
 const JOIN_LIMIT_MS = 30_000;
 
@@ -47,7 +50,11 @@ async function inWorker(
 /** Rejects, with the reason, where no SPZ could be made; the PLY is as good. */
 export async function spzOf(ply: Blob): Promise<Blob> {
   const bytes = await ply.arrayBuffer();
-  return inWorker(bytes, [bytes], LIMIT_MS);
+  return inWorker(
+    bytes,
+    [bytes],
+    LIMIT_MS * Math.max(1, ply.size / PIECE_BYTES),
+  );
 }
 
 /** A piece's splat, and where along the walk it was made. */

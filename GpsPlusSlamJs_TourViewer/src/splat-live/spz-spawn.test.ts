@@ -62,6 +62,23 @@ it("rejects with the reason when it fails, does not start, or never answers", as
   expect(s.terminate).toHaveBeenCalledOnce();
 });
 
+// Why this test matters: four joined pieces are four times the work. Cut off at
+// the time of one, a slow phone would never give the small file.
+it("waits longer for a larger file", async () => {
+  vi.stubGlobal("document", { visibilityState: "visible" });
+  vi.useFakeTimers();
+  stub((w) => void setTimeout(() => says({ file: Uint8Array.of(1) })(w), 1e5));
+  const large = {
+    size: 200e6,
+    arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)),
+  } as Blob;
+  const [spz] = await Promise.all([
+    spzOf(large),
+    vi.advanceTimersByTimeAsync(101_000),
+  ]);
+  expect(spz.size).toBe(1);
+});
+
 // Why this test matters: joining takes seconds of work; on the page it would
 // freeze it. And whoever exports gets a file for each piece where it fails.
 it("joins pieces in the same worker, and rejects when that fails", async () => {

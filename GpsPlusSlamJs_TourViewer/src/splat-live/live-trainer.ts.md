@@ -43,6 +43,8 @@ The live page's trainer as its worker runs it.
   can store them. The size is never guessed again: every step size of a place hangs on it.
 - The page answers each `splat` with `shown`; training waits for it.
 - When the card says that memory ran out, the run ends: its steps would train nothing.
+- `failed` has `card` where the graphics card is gone or was never there: that is no fault of
+  the piece it trained.
 - **A run without a real score is `failed`, never `ended`:** no
   finite score at the photos trained on, or none at the held-out photos where there
   are some. That is what a card that dropped the work gives.

@@ -66,11 +66,11 @@ function turnTo([x, y, z]: readonly [
 function camerasOf(
   line: WalkedLine,
   parts: readonly JoinPart[],
-): (OwnershipCamera & { readonly segment: number })[] {
+): OwnershipCamera[] {
   const ranges = parts.map(({ fromM, toM }, window) => ({
     ...{ window, fromM: toHundredth(fromM), toM: toHundredth(toM) },
   }));
-  return line.flatMap((unbroken, segment) =>
+  return line.flatMap((unbroken) =>
     unbroken.flatMap(({ atM, position, look }) => {
       const part = stretchAt(atM, ranges);
       if (part === undefined) return [];
@@ -78,7 +78,10 @@ function camerasOf(
         {
           position: [...position],
           rotation: turnTo(look),
-          ...{ window: part.window, along: atM, segment },
+          // One place on the walk for all: whoever stood nearest keeps a
+          // thing. Told of the way, `createOwnership` would give it to the
+          // first who came near, though a floor or a wall was between.
+          ...{ window: part.window, along: 0 },
         },
       ];
     }),
@@ -92,10 +95,8 @@ function keeperOf(
   parts: readonly JoinPart[],
 ): ((at: Vector3) => number) | null {
   const cameras = camerasOf(line, parts);
-  const windows = parts.map((_, i) => ({
-    segment: cameras.find((c) => c.window === i)?.segment ?? -1,
-  }));
-  if (windows.some(({ segment }) => segment < 0)) return null;
+  if (parts.some((_, i) => !cameras.some((c) => c.window === i))) return null;
+  const windows = parts.map(() => ({ segment: 0 }));
   const { ownRangeM } = TRAINER_DEFAULTS;
   const owners = createOwnership(cameras, windows, VIEW, ownRangeM);
   const keeper = (at: Vector3): number => {

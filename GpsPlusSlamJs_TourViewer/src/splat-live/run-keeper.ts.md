@@ -9,8 +9,8 @@ write after the other, under a lock.
 
 - `createRunKeeper({ nav, now, log, logText, onKept }) -> RunKeeper`; `nav` is `navigator` in
   the page, `onKept(kept)` hears whether a crash would leave every splat of the run.
-  - `look()` - what an earlier visit left (`Found` of `kept-run.ts`), `held` when another
-    tab has a run, or `unavailable`.
+  - `look(onRun?)` - what an earlier visit left (`Found` of `kept-run.ts`), `held` when another
+    tab has a run, or `unavailable`. `onRun` is called once a run is known to lie there.
   - `begin(start, recording?)` - a new run trains its first piece; the recording is for the
     pieces after it.
   - `next(start)` - the run goes on with this piece, a new one or one that was found.
@@ -47,7 +47,8 @@ Example: `keeper.begin(start); keeper.splat(newest);`
 - **Another recording's run replaces the one that lies there with its first splat,** not
   before; and only when this tab was shown that run (`look`). One that another tab left
   since is not replaced: this run is then not stored, and the page says so.
-- **A silent storage:** `look` and `goOn` are waited for at most 5 s. A write that takes
+- **A silent storage:** `look` and `goOn` are waited for at most 5 s, a `look` that has found a
+  run 3 minutes more: it reads every finished splat, 620 MB for ten pieces. A write that takes
   over a minute is told of, and the ones after it still wait for it.
 - The store asks for persistent storage with its first file and does not wait for the
   answer (`../draft-store-root.ts`).

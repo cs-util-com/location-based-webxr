@@ -24,9 +24,14 @@ hidden(), saved(), startAr(request), pack(), files(), pictureLost(), dispose() }
     replaced and costs none.
   - The next piece begins once the finished splat was in the picture, so not under a moving
     finger, and not while the run is paused.
-  - **A piece that fails is left out,** whatever it had shown: too large for the card, photos
-    that cannot be read, no memory. The others go on. The only piece of a run, a lost
-    picture and a failure during AR end the run instead.
+  - **A piece that fails is left out:** too large for the card, photos that cannot be read, no
+    memory. One that had a splat to show ends with it, without a score. The others go on. The
+    only piece of a run, a lost picture and a failure during AR end the run instead.
+  - **What would meet every piece ends the run too,** with all that is stored left for a
+    reload: a trainer whose script does not load (each piece has a new worker, an hour after
+    the page came), a card that is gone, a stored recording that gives no answer. Taken as the
+    piece's fault it would write off one after the other. A piece at which the run stopped
+    twice before is left out all the same, so that it cannot bar the way to the others.
   - The recording stays in memory, or where it lies, until the last piece was begun.
 - **The view goes on to the next piece;** finished ones do not stay in it. How many splats a
   phone can draw beside a trainer was not measured, and each takes about 38 MB on the page and
@@ -47,8 +52,8 @@ hidden(), saved(), startAr(request), pack(), files(), pictureLost(), dispose() }
   - One that cannot be shown stays on the disk, and the start page says so.
 - **Stored are** the start as the worker gets it, then each splat once the picture showed
   it, as often as the keeper takes it; at once at Pause, when the page is hidden, at a
-  failure and at the end of each piece. `saved()` ends that, but after a save from the pause
-  it does nothing: the run goes on. Without a `keeper` nothing is stored.
+  failure and at the end of each piece. `saved()` ends that, but it does nothing while
+  pieces are still to be made: after a save from the pause, or after a stop. Without a `keeper` nothing is stored.
 - What can be saved are the finished pieces, while the run is held; and once it is over also
   the newest splat the picture showed of the piece in progress. During AR nothing is shown; the newest splat is shown,
   and can be saved, once the camera is gone.
@@ -56,7 +61,8 @@ hidden(), saved(), startAr(request), pack(), files(), pictureLost(), dispose() }
   takes them.
 - The time left of one piece is read from the steps, over time that leaves out Pause and the
   finger's rests; while the photos are lined up, over all time. Of several pieces it is that of
-  the whole walk (`walk-time.ts`), and each piece's times are kept for the next walk. None
+  the whole walk (`walk-time.ts`), and each piece's times are kept for the next walk, but for
+  one during which the page was out of sight: it may have been held for hours. None
   with `beside=ar`, whose run has no end of its own.
 - With `place` (`piece-positions.ts`) it trains on corrected positions: those of the
   recording, those kept in the browser, or calculated before the training starts. Only
@@ -75,7 +81,7 @@ the session.
 ## Tests
 
 `live-walk.test.ts`: several pieces, on a storage in memory: the question, their turns, a
-failed one, Save now, a crash in and between them, a full storage, the time, the export.
+failed one, a fault that is no piece's, Save now, a crash in and between them, a full storage, the time, the export.
 `live-return.test.ts`: a run of one piece that came back. `live-run.test.ts`: a lost picture, before and while there is a recording, what is saved
 after a failure and at the end, the three taps, the time left, the course from the file
 to the worker, the SPZ and its fallback, the poses, stored positions giving the same job without the stage, what goes into

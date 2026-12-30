@@ -263,7 +263,7 @@ function ofExport(s: LiveState): Words | null {
         "Export splat",
         joined(
           s.export.sizes.zipped === true
-            ? "One file for each splat, together in a zip: they are too large for one."
+            ? "One file for each splat, together in a zip: they could not be put into one."
             : s.export.sizes.spz === null
               ? ""
               : "One file, to open in a splat editor.",
@@ -298,7 +298,12 @@ function afterSave(s: LiveState): Words | null {
       return words(
         "Saved",
         isOver(s)
-          ? inDownloads(s)
+          ? joined(
+              inDownloads(s),
+              s.goal > 1 && nextPiece(s) !== null && canTrain(s) && canGoOn(s)
+                ? "Reload the page to go on with the rest."
+                : "",
+            )
           : `${capital(named(s.finished))} ${s.finished.length > 1 ? "are" : "is"} in your downloads, or on the way. The others can still be made.`,
       );
     case "failed":

@@ -43,6 +43,7 @@ import {
   isOver,
   liveActions as A,
   type LiveState,
+  nextPiece,
   preparedOf,
 } from "./live-slice.js";
 import type { LiveSwitches } from "./live-switches.js";
@@ -153,6 +154,16 @@ const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
  *  never comes must not keep the start page for good. */
 const SHOW_MS = 30_000;
 
+/** Where the times of a piece count from. */
+const countFrom = (at: number, work: number) => ({
+  ...{ at, work, step: 0, linedUp: false, preparingMs: 0 },
+  /** The page was out of sight meanwhile. */
+  unseen: false,
+});
+
+/** The stored recording gave no answer just now. */
+class UnreadError extends Error {}
+
 /** What the pieces that were not begun are made of. */
 interface Walk {
   readonly file: Blob;
@@ -199,6 +210,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   let worker: LiveWorker | null = null;
   /** The worker has a piece to train. */
   let given = false;
+  /** The piece at which the run stopped more than once before; 0 for none. */
+  let stubborn = 0;
   let view: LiveView | null = null;
   /** The newest splat of the piece in progress. */
   let kept: Blob | null = null;
@@ -256,7 +269,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     return deps.place === undefined ? { ...known, photoMs: 0 } : known;
   };
   /** Where the times of the piece in progress count from. */
-  let from = { at: 0, work: 0, step: 0, linedUp: false, preparingMs: 0 };
+  let from = countFrom(0, 0);
   const several = () => store.getState().goal > 1;
   /** The minutes of the whole walk, from what is done of it. */
   function tellMinutes(): void {
@@ -286,7 +299,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   /** Keeps the times the piece that ends now took. */
   function measure(step: number): void {
     const at = plan[store.getState().piece - 1];
-    if (at === undefined) return;
+    // A page out of sight is slowed down or held, for hours even.
+    if (at === undefined || from.unseen) return;
     const was = pace ?? GUESS;
     const next = measured(was, {
       frames: at.frames,
@@ -317,15 +331,27 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   };
   const sinceOpened = (): string => seconds(now() - openedAt);
 
-  /** The piece in progress gives no splat. The only one ends the run, and so
-   *  does one that fails behind the camera; else the others go on. */
+  /** The piece in progress stopped. The only one ends the run, and so does one
+   *  that fails behind the camera; else the others go on, and what this one had
+   *  to show is kept as it is. */
   function failPiece(say: string): void {
     if (!several() || inAr()) return fail(say);
-    const { piece: number, phase } = store.getState();
+    const { piece: number, phase, kept: shown } = store.getState();
     // It had its end already.
     if (finished.has(number) || missing.has(number)) return;
     if (isOver(store.getState())) return;
     if (stop.signal.aborted || phase === "asking") return;
+    if (shown !== null && kept !== null && source !== null) {
+      log.line(
+        `splat ${String(number)} ends at step ${String(shown.step)}: ${say}`,
+      );
+      endWorker();
+      finished.set(number, { source, ply: kept, result: null });
+      store.dispatch(A.leftOut(say));
+      keeper?.enough();
+      void makeNext();
+      return;
+    }
     log.line(`splat ${String(number)} is left out: ${say}`);
     endWorker();
     kept = null;
@@ -339,10 +365,19 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     worker = null;
     given = false;
   }
+  /** What is not the piece's fault would meet every one after it too: no net
+   *  for the trainer's script, a card that is gone. The run stops then, and all
+   *  that is stored waits for a reload. A piece with a splat ends with it, and
+   *  one that kept stopping the run is left out. */
+  function failAround(say: string): void {
+    const { piece, kept: shown } = store.getState();
+    if (shown !== null || piece === stubborn) failPiece(say);
+    else fail(say);
+  }
   /** The worker stopped. Before it had a piece of several, none is at fault:
    *  the next one to train gets a new worker. */
-  function workerFailed(say: string): void {
-    if (!several() || given) return failPiece(say);
+  function workerFailed(say: string, around: boolean): void {
+    if (!several() || given) return around ? failAround(say) : failPiece(say);
     log.line(`the trainer stopped before its turn: ${say}`);
     endWorker();
   }
@@ -441,7 +476,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         return;
       }
       case "failed":
-        workerFailed(message.say);
+        workerFailed(message.say, message.card === true);
         return;
       case "note":
         log.line(message.text);
@@ -459,6 +494,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         if (worker === mine)
           workerFailed(
             `The trainer stopped unexpectedly (${message ?? "no reason"}).`,
+            true,
           );
       };
     }
@@ -497,7 +533,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   /** Puts the run of an earlier visit into the picture; false without one. */
   async function comeBack(its: RunKeeper): Promise<boolean> {
     store.dispatch(A.earlierRun("looking"));
-    const found = await its.look();
+    const found = await its.look(() => store.dispatch(A.earlierRun("opening")));
     const atStart = () =>
       !stop.signal.aborted && store.getState().phase === "start";
     if (!atStart()) return false;
@@ -588,7 +624,11 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   /** The recording of a run that came back, planned as it was then. Rejects
    *  where it is not the same any more. */
   async function readAgain(file: Blob, start: RunStart): Promise<Walk> {
-    const read = await deps.read(file, () => {});
+    const read = await deps
+      .read(file, () => {})
+      .catch((err: unknown) => {
+        throw new UnreadError(errorText(err));
+      });
     if (read.kind === "refused") throw new Error(read.reason);
     const { inputs } = read;
     const pieces = deps.plan(inputs);
@@ -648,6 +688,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
 
   async function resume(): Promise<void> {
     store.dispatch(A.wentOn());
+    const { stopped, piece } = store.getState();
+    if (stopped > 1) stubborn = piece;
     await goOnReturned();
   }
   async function goOnReturned(): Promise<void> {
@@ -670,7 +712,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     making = piece;
     numbers = createRunNumbers();
     left = NO_TIME;
-    from = { at: now(), work, step: 0, linedUp: false, preparingMs: 0 };
+    from = countFrom(now(), work);
     tellMinutes();
     if (goal > 1) log.line(`splat ${String(piece)} of ${String(goal)}`);
     const isPast = (): boolean =>
@@ -684,6 +726,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       else throw new Error("the recording is not there");
     } catch (err) {
       if (isPast()) return;
+      if (err instanceof UnreadError)
+        return fail(`The recording could not be read (${err.message}).`);
       failPiece(
         goal > 1
           ? errorText(err)
@@ -958,7 +1002,10 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       keeper?.enough();
       void goOnReturned();
     },
-    hidden: () => keeper?.flush(),
+    hidden() {
+      from.unseen = true;
+      keeper?.flush();
+    },
     saved() {
       // What is stored is still needed for the pieces that are to come.
       if (!packedPart) void keeper?.saved();
@@ -985,7 +1032,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       const s = store.getState();
       const all = savable();
       if (!canSave(s) || !all.some(isMade)) return null;
-      packedPart = !isOver(s);
+      packedPart = !isOver(s) || (s.goal > 1 && nextPiece(s) !== null);
       return files.pack(all, () => log.text());
     },
     files() {

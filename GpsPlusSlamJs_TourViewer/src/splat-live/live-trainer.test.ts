@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { pinholeFromProjection } from "gps-plus-slam-app-framework/utils/pinhole-from-projection";
 
 import {
@@ -363,8 +363,32 @@ describe("createLiveTrainer", () => {
       {
         type: "failed",
         say: expect.stringMatching(/graphics card stopped/) as string,
+        card: true,
       },
     ]);
+  });
+
+  // Why this test matters: of a walk of several pieces, one that cannot be
+  // trained is given up. A browser without a card is no piece's fault, and
+  // taken for one it would cost every piece.
+  it("tells a browser without a card from a piece that failed", async () => {
+    const said: FromLive[] = [];
+    const data = new Uint8ClampedArray(4);
+    const hear = createLiveTrainer((m) => said.push(m), {
+      createGpu: () => Promise.reject(new Error("no device")),
+      createTrainer: () => Promise.reject(new Error("no device")),
+      decode: () => Promise.resolve({ width: 1, height: 1, data }),
+      now: () => 0,
+      breathe: () => Promise.resolve(),
+    });
+    hear({
+      type: "open",
+      setup: { switches: liveSwitches("") },
+      ...{ job: job(10), photos: [new Blob()] },
+    });
+    await vi.waitFor(() =>
+      expect(said.at(-1)).toMatchObject({ type: "failed", card: true }),
+    );
   });
 
   // Why this test matters: a card that drops the work counts no error at all,

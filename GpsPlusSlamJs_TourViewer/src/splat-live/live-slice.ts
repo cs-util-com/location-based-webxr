@@ -425,9 +425,14 @@ const liveSlice = createSlice({
       s.kept = { step: a.payload.step, result: a.payload };
       afterPiece(s);
     },
-    /** The piece gives no splat; of a run of several the others go on. */
+    /** The piece stopped; of a run of several the others go on. What it had to
+     *  show stays as it is. */
     leftOut(s, a: PayloadAction<string>) {
       if (!works(s)) return;
+      if (s.kept !== null) {
+        s.finished.push(s.piece);
+        return afterPiece(s);
+      }
       s.leftOut.push(s.piece);
       s.kept = null;
       afterPiece(s);

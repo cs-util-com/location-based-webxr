@@ -152,8 +152,11 @@ async function readPart(
 }
 
 /** What lies there. A piece that is not whole is left out of it: the others
- *  are as good as they were. */
-export async function findRun(store: CheckedDraftFileStore): Promise<Found> {
+ *  are as good as they were. `onRun`: the record names a run with a splat. */
+export async function findRun(
+  store: CheckedDraftFileStore,
+  onRun: () => void = () => {},
+): Promise<Found> {
   const found = await recordOf(store);
   if (found.kind === "older") return { kind: "newer" };
   if (found.kind === "damaged") return { kind: "damaged", id: null };
@@ -164,6 +167,7 @@ export async function findRun(store: CheckedDraftFileStore): Promise<Found> {
     return {
       kind: (await removeRun(store, record.run)) ? "none" : "unreadable",
     };
+  onRun();
   const parts: FoundPart[] = [];
   for (const part of record.parts) {
     const read = await readPart(store, part);

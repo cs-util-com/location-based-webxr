@@ -19,7 +19,7 @@ import {
 } from "../test-support/live-visit-bed.js";
 import { withZipBlobDirectory } from "../zip-blob.js";
 import { controlOf } from "./live-control.js";
-import { progressOf } from "./live-slice.js";
+import { liveActions as A, progressOf } from "./live-slice.js";
 import { wordsOf } from "./live-words.js";
 import type { Pace } from "./walk-time.js";
 
@@ -255,7 +255,7 @@ describe("a piece that gives no splat", () => {
         await trained(v);
         continue;
       }
-      await v.splat(500);
+      await vi.waitFor(() => expect(v.opens()).toHaveLength(piece));
       v.say({ type: "failed", say: "Memory ran out." });
       await idle();
     }
@@ -274,6 +274,84 @@ describe("a piece that gives no splat", () => {
     const back = await settled(visit(v.bed));
     expect(state(back)).toMatchObject({ phase: "ended", back: "over" });
     expect(state(back).leftOut).toEqual([bad]);
+  });
+
+  // Why this test matters: ten minutes of work that somebody just looked at
+  // must not go because the last two could not be done, here or on the disk.
+  it("ends with the splat it had, and the others go on", async () => {
+    const v = await all();
+    await trained(v);
+    await v.splat(3000);
+    v.say({ type: "failed", say: "Memory ran out." });
+    await idle();
+    expect(state(v)).toMatchObject({ piece: 3, finished: [1, 2], leftOut: [] });
+    await v.dies();
+    const back = await settled(visit(v.bed));
+    expect(state(back)).toMatchObject({ between: true, finished: [1, 2] });
+    await back.run.resume();
+    // The splat before it is none of this one, which had none to show.
+    await vi.waitFor(() => expect(back.opens()).toHaveLength(1));
+    back.say({ type: "failed", say: "Memory ran out." });
+    await idle();
+    expect(state(back)).toMatchObject({ phase: "ended", leftOut: [3] });
+    expect((await saved(back)).splats).toEqual({
+      "stretches/01.ply": "piece 1",
+      "stretches/02.ply": "splat 3000",
+    });
+  });
+
+  // Why this test matters: an hour after the page came the phone can be without
+  // a net, or the browser without a card. Taken as the fault of the piece whose
+  // turn it is, that would write off all that wait and delete the recording.
+  it.each<[string, (v: LiveVisit) => void]>([
+    ["trainer's script", (v) => v.voices.at(-1)?.onerror?.({ message: "" })],
+    [
+      "card",
+      (v) => v.say({ type: "failed", say: "The card is gone.", card: true }),
+    ],
+  ])("stops the run where the %s is gone, to go on later", async (_, gone) => {
+    const v = await all();
+    await trained(v);
+    gone(v);
+    await idle();
+    expect(state(v)).toMatchObject({ phase: "failed", leftOut: [] });
+    expect(wordsOf(state(v)).line).toMatch(/reload the page to go on/);
+    // Saved first, as whoever is careful does: the way on stays.
+    expect((await saved(v)).splats).toEqual({ "stretches/01.ply": "piece 1" });
+    v.store.dispatch(A.saveChanged("saving"));
+    v.run.saved();
+    v.store.dispatch(A.saveChanged("saved"));
+    expect(wordsOf(state(v)).line).toMatch(/go on with the rest/);
+    await v.dies();
+    const back = await settled(visit(v.bed));
+    expect(state(back)).toMatchObject({ phase: "returned", finished: [1] });
+    await back.run.resume();
+    await trained(back);
+    await trained(back);
+    expect((await saved(back)).splats).toEqual(ALL);
+    back.run.saved();
+    await idle();
+    expect(await v.bed.keys()).toEqual([]);
+  });
+
+  // Why this test matters: one piece can take the card down each time. It must
+  // not bar the way to the others for ever.
+  it("is left out once it stopped the run again and again", async () => {
+    let v = await all();
+    const { bed } = v;
+    const gone = { type: "failed", say: "Gone.", card: true } as const;
+    await trained(v);
+    v.say(gone);
+    for (const phase of ["failed", "preparing"]) {
+      await v.dies();
+      v = { ...(await settled(visit(bed))), bed };
+      await v.run.resume();
+      await vi.waitFor(() => expect(v.opens()).toHaveLength(1));
+      v.say(gone);
+      await idle();
+      expect(v.phase()).toBe(phase);
+    }
+    expect(state(v)).toMatchObject({ piece: 3, leftOut: [2] });
   });
 
   // Why this test matters: a piece can fail before it reaches the trainer.
@@ -342,6 +420,10 @@ describe("a piece that gives no splat", () => {
       "stretches/01.ply": "piece 1",
       "stretches/02.ply": "splat 500",
     });
+    v.run.saved();
+    await v.dies();
+    const back = await settled(visit(v.bed));
+    expect(state(back)).toMatchObject({ phase: "returned", piece: 2 });
   });
 });
 
@@ -545,6 +627,21 @@ describe("the time of a whole walk", () => {
     grows([...first.ring, ...second.ring]);
     expect(second.ring[0]).toBeCloseTo(1 / 3, 5);
     expect(second.minutes.at(-1)).toBe(14);
+  });
+
+  // Why this test matters: a computer that slept through the night would tell
+  // of days for the next walk, and nobody would begin it.
+  it("learns nothing from a piece during which the page was out of sight", async () => {
+    const clock = { ms: 0 };
+    const { pace, seen } = store(null);
+    const v = await all({ pace, now: () => clock.ms });
+    v.run.hidden();
+    slowly(v, clock, 100_000);
+    await v.end(STEPS, "piece 1");
+    expect(seen).toEqual([]);
+    slowly(v, clock, 10_000);
+    await v.end(STEPS, "piece 2");
+    expect(seen).toHaveLength(1);
   });
 
   // Why this test matters: an hour that was said to be twenty minutes is a dead

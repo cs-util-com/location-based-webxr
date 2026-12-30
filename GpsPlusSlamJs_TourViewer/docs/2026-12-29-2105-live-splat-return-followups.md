@@ -30,8 +30,6 @@ The live splat page keeps its run in the browser and goes on with it after a cra
   much on the card at 400,000 splats (`src/splat-view/splat-layer.ts.md`), beside a trainer that
   has the photos there too. How much of that a phone has was not measured, so the picture goes
   on to the next one. A way: after the end, when no trainer runs, show those the phone can hold.
-- **A splat that fails is left out whole,** also one that had been trained for ten minutes. The
-  file could hold its newest state without a score, as a run of one splat does.
 - **Joined exports were not compared by eye.** How the seams look, and whether 35 degrees and
   cubes of 1 m (`src/splat-live/joined-splat.ts.md`) are right, needs a real walk of two pieces.
 - **Not measured on a phone:** the time a walk takes against what was said before it, the

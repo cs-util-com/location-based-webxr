@@ -21,9 +21,11 @@ Example: `joinSplats([{ fromM: 0, toM: 90, ply: a }, { fromM: 90, toM: 175, ply:
   background, so neighbours hold the same things, one of them from far away. A viewer shows
   the piece one stands in; an editor shows all at once, and the poor copy would lie in the
   good one.
-- **Which piece keeps a splat** is `createOwnership`'s rule (`../splat-trainer/splat-ownership.ts`)
-  with the places of the walked line as cameras: about one a metre, with the direction it
-  looked. How the phone was held the line does not say, so 35 degrees to each side count as
+- **Which piece keeps a splat:** the one with the nearest place on the walked line that looked
+  at it, about one place a metre. It is `createOwnership` (`../splat-trainer/splat-ownership.ts`)
+  without its rule for revisits, which gives a spot to the first pass within 40 m. The line
+  knows no walls: a second floor, the way back and what follows a jump of the tracking would
+  go to a piece that never had them in a photo, and be holes. How the phone was held the line does not say, so 35 degrees to each side count as
   seen. A place nobody looked at goes to the nearest one.
 - **Everything is there once:** the piece follows from the place alone, by cubes of 1 m.
 - Without a place on the line for every piece nothing is left out.
@@ -35,4 +37,4 @@ Example: `joinSplats([{ fromM: 0, toM: 90, ply: a }, { fromM: 90, toM: 175, ply:
 ## Tests
 
 `joined-splat.test.ts`: each thing from the piece that saw it best, what nobody looked at, no
-line, other numbers, and a property: everything exactly once.
+line, other numbers, another floor and a walk that jumped, and a property: everything exactly once.

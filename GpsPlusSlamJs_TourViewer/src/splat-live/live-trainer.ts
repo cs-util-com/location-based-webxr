@@ -111,7 +111,9 @@ export type FromLive =
       readonly ply: Blob;
       readonly carry: RunCarry;
     }
-  | { readonly type: "failed"; readonly say: string }
+  /** `card`: the graphics card is gone or was never there, which says nothing
+   *  about the piece. */
+  | { readonly type: "failed"; readonly say: string; readonly card?: true }
   /** For the log. */
   | { readonly type: "note"; readonly text: string };
 
@@ -148,6 +150,9 @@ const SCORED_PHOTOS = 24;
  *  steps apart. */
 const REFINE_FROM = 1500;
 const REFINE_EVERY = 2500;
+
+/** The browser gave no graphics device. */
+class NoCardError extends Error {}
 
 const errorText = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
@@ -210,7 +215,7 @@ export function createLiveTrainer(
   let failed = false;
   /** The card or the library said that memory ran out. */
   let memoryRanOut = false;
-  const fail = (why: string): void => {
+  const fail = (why: string, card = false): void => {
     if (failed) return;
     failed = true;
     const memory = memoryRanOut || saysMemoryRanOut(why);
@@ -218,6 +223,7 @@ export function createLiveTrainer(
     post({
       type: "failed",
       say: memory ? MEMORY_RAN_OUT.say : `Training stopped: ${why}`,
+      ...(card && !memory ? { card } : {}),
     });
   };
 
@@ -226,9 +232,14 @@ export function createLiveTrainer(
   function start(setup: LiveSetup) {
     engine ??= (async () => {
       const from = now();
-      const gpu = await deps.createGpu();
+      const gpu = await deps.createGpu().catch((err: unknown) => {
+        throw new NoCardError(errorText(err));
+      });
       gpu.onLost = (info) =>
-        fail(`the graphics card stopped (${info?.message ?? "no reason"}).`);
+        fail(
+          `the graphics card stopped (${info?.message ?? "no reason"}).`,
+          true,
+        );
       // One lost before that line has nobody left to tell it.
       if (gpu.lost) gpu.onLost(undefined);
       let told = false;
@@ -452,7 +463,8 @@ export function createLiveTrainer(
   }
 
   return (message) => {
-    const caught = (err: unknown): void => fail(errorText(err));
+    const caught = (err: unknown): void =>
+      fail(errorText(err), err instanceof NoCardError);
     switch (message.type) {
       case "warm":
         // Why it failed is told when a recording is opened.

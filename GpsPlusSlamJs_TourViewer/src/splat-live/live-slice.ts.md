@@ -25,7 +25,8 @@ Example: `store.dispatch(liveActions.paused())`.
 - **Several pieces:** `opened` says how many the walk has, `asked` puts the question (phase
   `asking`), `chosen` answers it: `goal` pieces are made. `ended` and `leftOut` close the piece
   in progress and turn to the next, or end the run; while it is paused that waits for
-  Continue (`between`). A run in which no piece gave a splat has failed.
+  Continue (`between`). A piece that stops with a splat to show is finished, one without is left
+  out. A run in which no piece gave a splat has failed.
   - Each number is in `finished` or in `leftOut` once at most, and never leaves it.
   - `kept`, `step`, `enough` and the stage are the piece's in progress, new for each.
 - What is finished can be saved while the run is held (`paused`, `returned`); no other tap is

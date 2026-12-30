@@ -49,6 +49,9 @@ const SILENT_MS = 60_000;
 /** The page waits no longer than this for what it asks at its opening and
  *  before it goes on, ms. */
 const ANSWER_MS = 5000;
+/** The same once a run is known to lie there: every finished splat is read, 620
+ *  MB for ten pieces, and nothing else brings an hour's work back. */
+const RESTORE_MS = 180_000;
 /** A page that reloads can find its own old lock for a moment: so many looks,
  *  so far apart, ms. */
 const LOOKS = 5;
@@ -68,8 +71,9 @@ export interface RunKeeperDeps {
 export type Look = Found | { readonly kind: "held" | "unavailable" };
 
 export interface RunKeeper {
-  /** What an earlier visit left. A run that is found stays taken by this tab. */
-  look(): Promise<Look>;
+  /** What an earlier visit left. A run that is found stays taken by this tab.
+   *  `onRun`: one lies there, and is read now. */
+  look(onRun?: () => void): Promise<Look>;
   /** A new run trains its first piece from now on. The one found stays on the
    *  disk until this one's first splat is there; one that was not found here is
    *  not replaced. `recording`: for the pieces that come after. */
@@ -202,13 +206,13 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
     await had?.letGo();
   }
 
-  async function lookOnce(): Promise<Look> {
+  async function lookOnce(onRun: () => void): Promise<Look> {
     const store = await take();
     if (store === "held") return { kind: "held" };
     if (store === "none") return { kind: "unavailable" };
     // What a crash left half done goes, before anything new is written.
     await sweep(store);
-    const found = await findRun(store);
+    const found = await findRun(store, onRun);
     if (found.kind !== "found") await letGo();
     return found;
   }
@@ -396,11 +400,19 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
   }
 
   return {
-    async look() {
+    async look(onRun) {
+      let there = false;
+      const named = (): void => {
+        there = true;
+        onRun?.();
+      };
       for (let i = 1; ; i++) {
-        const found = await inTime(
-          queued<Look>({ kind: "unreadable" }, lookOnce),
+        const work = queued<Look>({ kind: "unreadable" }, () =>
+          lookOnce(named),
         );
+        let found = await inTime(work);
+        if (found === "late" && there)
+          found = await within(work, RESTORE_MS, () => false);
         if (found === "late") return { kind: "unreadable" };
         if (found.kind === "found") {
           run = runOf(found.run);

@@ -547,6 +547,34 @@ describe("a storage that does not do it", () => {
     expect(full.kept.at(-1)).toBe(true);
   });
 
+  // Why this test matters: ten finished splats are 620 MB to read. Given up
+  // after five seconds, an hour's work could never be reached, at any visit.
+  it("is waited for longer once a run is known to lie there", async () => {
+    const bed = await left();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let go: () => void = () => {};
+    const slow = new Promise<void>((resolve) => (go = resolve));
+    const real = Blob.prototype.arrayBuffer;
+    const read = vi
+      .spyOn(Blob.prototype, "arrayBuffer")
+      .mockImplementation(async function (this: Blob) {
+        await slow;
+        return real.call(this);
+      });
+    try {
+      const onRun = vi.fn();
+      const looked = keeperIn(bed.tab()).look(onRun);
+      await vi.waitFor(() => expect(read).toHaveBeenCalled());
+      expect(onRun).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(60_000);
+      go();
+      expect((await looked).kind).toBe("found");
+    } finally {
+      read.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   // Why this test matters: a storage that never answers must not hold up the
   // page's opening, nor the tap on "Go on".
   it("is not waited for when it is silent", async () => {

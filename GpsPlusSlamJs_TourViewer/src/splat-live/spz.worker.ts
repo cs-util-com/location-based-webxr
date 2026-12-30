@@ -1,7 +1,8 @@
 /**
  * The module Worker that makes an SPZ of a PLY (`../splat-view/spz-file.ts`),
  * so that it does not hold up the page, and so that the library may run at
- * all: see the sidecar. It joins the pieces of a walk for an editor too. The device seam: not unit-tested; the work is.
+ * all: see the sidecar. It joins the pieces of a walk for an editor too. The
+ * device seam: not unit-tested; the work is.
  *
  * @see spz.worker.ts.md
  */
