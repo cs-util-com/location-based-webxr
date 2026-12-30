@@ -616,3 +616,166 @@ dialog > #notes {
   font-size: var(--size-read);
   pointer-events: none;
 }
+
+/* ---- one drawing of the sheet ---- */
+
+.drawing-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+}
+.drawing-name:not([data-note=""])::after {
+  content: attr(data-note);
+  display: block;
+  color: var(--accent);
+}
+.drawing-name[data-out]::after {
+  color: var(--theater-dim);
+}
+main > canvas[data-out] {
+  opacity: 0.3;
+}
+#look {
+  display: grid;
+  gap: 6px;
+  background: var(--theater-below);
+}
+#look canvas {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-small);
+}
+#large {
+  max-height: 44dvh;
+  object-fit: cover;
+}
+#drawing[data-out] #large {
+  opacity: 0.5;
+}
+#look > :not(#large) {
+  display: none;
+}
+/* Beside the sliders, whichever of them is moved. */
+#drawing:has(#adjust[open]) #look {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  grid-template-columns: 1fr 1fr;
+  padding: 6px 0;
+}
+#drawing:has(#adjust[open]) #look > canvas {
+  display: block;
+}
+#drawing:has(#adjust[open]) #large {
+  grid-row: 1 / 3;
+  height: 100%;
+}
+#drawing-check {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-small);
+  background: var(--theater-card-open);
+}
+#leave-out {
+  margin-top: 8px;
+}
+#adjust > summary {
+  display: flex;
+  align-items: center;
+  list-style: none;
+}
+#adjust > summary::after {
+  content: "\25BE";
+  margin-left: auto;
+}
+#adjust[open] > summary::after {
+  content: "\25B4";
+}
+#cut-controls {
+  display: grid;
+  gap: 12px;
+}
+.rng {
+  display: grid;
+  gap: 2px;
+}
+.rng .lbl {
+  display: flex;
+  justify-content: space-between;
+}
+.rng input {
+  width: 100%;
+  min-height: var(--tap);
+  accent-color: var(--accent);
+}
+.rng.off {
+  opacity: 0.5;
+}
+:is(.rng .hint, .cut-status, .choice .why, #talk .small) {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+.cut-status {
+  min-height: 1.35em;
+}
+.cut-status.bad {
+  padding: 8px 12px;
+  border-radius: var(--radius-small);
+  color: var(--ink-on-danger);
+}
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+}
+.check-line input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
+}
+#cutReset {
+  min-height: var(--tap);
+  letter-spacing: 0;
+  text-transform: none;
+}
+#talk-choice h3 {
+  margin-top: 0;
+  color: inherit;
+  font-size: 1.25rem;
+}
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 10px 0;
+}
+.choice {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 8px;
+  border: 2px solid var(--theater-line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.choice canvas {
+  width: 100%;
+  border-radius: var(--radius-small);
+}
+.choice b {
+  font-weight: inherit;
+}
+.choice:has(input:checked) {
+  border-color: var(--accent);
+}
+.choice:has(input:focus-visible) {
+  outline: var(--line-strong) solid var(--ink);
+  outline-offset: 2px;
+}

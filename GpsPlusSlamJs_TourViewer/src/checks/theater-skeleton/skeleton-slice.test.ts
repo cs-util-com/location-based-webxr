@@ -30,10 +30,14 @@ const after = (
   ...actions: Action[]
 ): SkeletonPageState => actions.reduce(pageReducer, state);
 const guess = madeSkeleton();
+const FIGURE = {
+  ...{ key: "k", name: "K", aspect: 0.8, drawings: [], own: [] },
+  rest: { crown: 0.1, feet: 1, middle: 0 },
+};
 const shown = after(
   pageStart(),
   figureShown({
-    figure: { key: "k", name: "K", aspect: 0.8, drawings: [], own: [] },
+    figure: FIGURE,
     ...{ guess, kept: null },
   }),
 );
@@ -41,6 +45,42 @@ const dragged = (name: SpotName, ...ways: Spot[]): Action[] => [
   ...ways.map((to) => pointDragged({ name, to })),
   pointLeft(),
 ];
+
+// Why: a back is left out after the points were put right. Undo must not bring
+// a point back to where it was on another picture.
+describe("a figure whose picture gets another edge", () => {
+  const next = {
+    ...{ ...FIGURE, key: "new" },
+    rest: { crown: 0, feet: 1, middle: 0 },
+  };
+  const other = { ...madeSkeleton(), sure: {} } as typeof guess;
+  const changed = pageActions.figureChanged({ figure: next, guess: other });
+
+  it("takes every step back along, and the guess stays the guess", () => {
+    const first = after(shown, ...dragged("handR", [-0.3, 0.55]));
+    const all = after(first, ...dragged("handL", [0.3, 0.1]), undone());
+    const now = after(all, changed);
+    expect(now.figure!.key).toBe("new");
+    expect(now.skeleton!.points.handR[1]).toBeCloseTo(0.5, 9);
+    expect(now.guess).toBe(other);
+    expect(after(now, redone()).skeleton!.points.handL[1]).toBeCloseTo(0, 9);
+    // Back to the guess of the new picture, not to one that was moved.
+    expect(after(now, undone()).skeleton).toBe(other);
+    expect(after(after(now, undone()), redone()).skeleton).toEqual(
+      now.skeleton,
+    );
+  });
+
+  it("keeps what is selected and the view", () => {
+    const view = { x: 3, y: 1, px: 77 };
+    const point = { is: "point", name: "handR" } as const;
+    const all = after(
+      ...([shown, pageActions.selected(point)] as const),
+      pageActions.viewed(view),
+    );
+    expect(after(all, changed)).toMatchObject({ selected: point, view });
+  });
+});
 
 describe("a step back", () => {
   it("takes back all that one finger did, with the hip joints", () => {
@@ -149,11 +189,7 @@ it("takes the words of a fault away once they are read", () => {
 
 describe("a figure that could not be saved", () => {
   const figure = {
-    key: "sheet:a",
-    name: "a",
-    aspect: 1,
-    drawings: [],
-    own: [],
+    ...{ ...FIGURE, key: "sheet:a", name: "a" },
   };
   const unsaved = after(
     pageStart(),

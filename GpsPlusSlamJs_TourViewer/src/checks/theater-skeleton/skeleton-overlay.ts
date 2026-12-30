@@ -61,11 +61,15 @@ interface OverlayFrame {
    *  height. */
   readonly below: number;
   readonly isHeld: boolean;
+  /** What is wrong with a drawing, by its number. */
+  readonly checks: ReadonlyMap<number, { readonly short: string }>;
 }
 
 export interface SkeletonOverlay {
   /** The drawings of another figure. */
   show(drawings: readonly ShownDrawing[]): void;
+  /** Which drawing of the sheet is there, its number. */
+  readonly drawingAt: (at: Place) => number | null;
   draw(frame: OverlayFrame): void;
   /** Where the points and names were drawn last. */
   readonly points: () => ReadonlyMap<SpotName, Place>;
@@ -80,10 +84,14 @@ const spotPlace = ([x, y]: Spot, below: number): Place => ({
   y: 1 - y - below,
 });
 
-/** `onName`: a name was chosen with the keyboard. */
+/** No finger hits less, pixels. */
+const TARGET = 44;
+
+/** `onName`, `onDrawing`: one was chosen with the keyboard. */
 export function createSkeletonOverlay(
   host: HTMLElement,
   onName: (name: SpotName) => void,
+  onDrawing: (index: number) => void,
 ): SkeletonOverlay {
   const page = host.ownerDocument;
   const svg = page.createElementNS(SVG, "svg");
@@ -138,8 +146,14 @@ export function createSkeletonOverlay(
   /** Under everything else, that of the copies included. */
   let pictures: readonly {
     readonly drawing: ShownDrawing;
-    readonly caption: HTMLElement;
+    readonly caption: HTMLButtonElement;
   }[] = [];
+  /** The middle of each of them, and half of the room it has. */
+  let cells: readonly (Place & {
+    readonly index: number;
+    readonly halfWide: number;
+    readonly halfHigh: number;
+  })[] = [];
 
   const widths = new Map(
     [...names].map(([name, button]) => [
@@ -175,9 +189,14 @@ export function createSkeletonOverlay(
         caption.remove();
       }
       pictures = drawings.map((drawing) => {
-        const caption = page.createElement("p");
+        const caption = page.createElement("button");
+        caption.type = "button";
         caption.className = "caption drawing-name";
         caption.textContent = drawing.name;
+        caption.setAttribute("aria-haspopup", "dialog");
+        caption.addEventListener("click", ({ detail }) => {
+          if (detail === 0) onDrawing(drawing.index);
+        });
         return { drawing, caption };
       });
       host.prepend(
@@ -187,7 +206,7 @@ export function createSkeletonOverlay(
         ]),
       );
     },
-    draw({ state, free, places, aside, below, isHeld }) {
+    draw({ state, free, places, aside, below, isHeld, checks }) {
       const { skeleton, figure, view, size, selected } = state;
       host.toggleAttribute("data-empty", skeleton === null);
       // The ring of a copy beside the figure lies under the names.
@@ -285,7 +304,24 @@ export function createSkeletonOverlay(
           "data-chosen": String(name === chosen),
         });
       }
-      pictures.forEach(({ drawing: { picture, wide, high }, caption }, i) => {
+      cells = pictures.map(({ drawing: { index } }, i) => {
+        const { x, y } = toScreen(view, size, aside[i]!);
+        const high = DRAWING.high * view.px;
+        return {
+          // A fifth of the room is the name's, under the feet.
+          ...{ index, x, y: y - 0.3 * high },
+          halfWide: Math.max(TARGET, DRAWING.wide * view.px) / 2,
+          halfHigh: Math.max(TARGET, high) / 2,
+        };
+      });
+      pictures.forEach(({ drawing, caption }, i) => {
+        const { picture, wide, high, index } = drawing;
+        const isOut = figure.drawings[i]?.isOut === true;
+        picture.toggleAttribute("data-out", isOut);
+        caption.toggleAttribute("data-out", isOut);
+        caption.dataset["note"] = isOut
+          ? "left out"
+          : (checks.get(index)?.short ?? "");
         const feet = toScreen(view, size, aside[i]!);
         const px = DRAWING.scale * view.px;
         move(
@@ -308,6 +344,17 @@ export function createSkeletonOverlay(
       }
     },
     points: () => at,
+    drawingAt({ x, y }) {
+      const near = cells
+        .filter(
+          (one) =>
+            Math.abs(one.x - x) <= one.halfWide &&
+            Math.abs(one.y - y) <= one.halfHigh,
+        )
+        .map((one) => ({ ...one, far: Math.hypot(one.x - x, one.y - y) }))
+        .sort((a, b) => a.far - b.far);
+      return near[0]?.index ?? null;
+    },
     nameAt: ({ x, y }) =>
       placed.find(
         ({ name, left, top }) =>

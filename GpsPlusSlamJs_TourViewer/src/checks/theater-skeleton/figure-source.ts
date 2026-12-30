@@ -7,6 +7,7 @@
  */
 
 import type { SaveRequest } from "../../characters/character-library";
+import type { SheetAnalysis } from "../../characters/sheet-analyze";
 import { characterOf } from "../../theater/characters";
 import type { FoundHead } from "../../theater/head-finder";
 import {
@@ -36,6 +37,16 @@ export interface FoundFigure {
   readonly libraryId?: string;
   /** The skeleton it comes with; missing: the one that is kept under `key`. */
   readonly skeleton?: Skeleton | null;
+  /** The picture it was cut from just now, which can be cut in another way. */
+  readonly source?: {
+    readonly file: File;
+    readonly cut: SheetAnalysis;
+  };
+  /** The figure that this one is a new cut of. */
+  readonly replaces?: {
+    readonly key: string;
+    readonly isStillThere: boolean;
+  };
   /** Said once it is there. */
   readonly news?: string;
   /** For one that should be in the library and could not be saved. */

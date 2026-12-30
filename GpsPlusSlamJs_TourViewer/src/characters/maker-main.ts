@@ -28,7 +28,7 @@ import {
   pictureInClipboard,
   pictureInPaste,
 } from "./clipboard-picture.js";
-import { CutFailed, createCutClient } from "./cut-client.js";
+import { CutFailed, createCutClient, isAbort } from "./cut-client.js";
 import {
   createCutControls,
   CUTTING,
@@ -659,9 +659,6 @@ function resultOf(r: {
     }),
   };
 }
-
-const isAbort = (e: unknown): boolean =>
-  e instanceof DOMException && e.name === "AbortError";
 
 async function runImport(blob: Blob): Promise<void> {
   if (isCutting(page())) return;

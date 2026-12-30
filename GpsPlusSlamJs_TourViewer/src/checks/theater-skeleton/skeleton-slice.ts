@@ -5,9 +5,10 @@
  * Sidecar: `skeleton-slice.ts.md`.
  */
 
-import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { createSlice, original, type PayloadAction } from "@reduxjs/toolkit";
 import { MathUtils } from "three";
 import { STRENGTH } from "../../theater/figure-player";
+import { carried, type Rest } from "../../theater/carried-skeleton";
 import type { ActId, PoseId } from "../../theater/figure-poses";
 import {
   withHeld,
@@ -30,7 +31,7 @@ import {
 } from "./copy-places";
 
 /** Who is on the canvas; its pictures are kept beside the store. */
-interface ShownFigure {
+export interface ShownFigure {
   /** Its skeleton is kept under this. */
   readonly key: string;
   /** As it was called when it came. That of a character can change since. */
@@ -41,6 +42,8 @@ interface ShownFigure {
   readonly libraryId?: string;
   /** How wide its picture is, times its height. */
   readonly aspect: number;
+  /** Where it stands in its picture at rest. */
+  readonly rest: Rest;
   /** All of its sheet, in heights of the figure; empty for one that is no
    *  sheet. */
   readonly drawings: readonly {
@@ -48,7 +51,11 @@ interface ShownFigure {
     readonly name: string;
     readonly wide: number;
     readonly high: number;
+    /** A person left it out and can take it in again. */
+    readonly isOut?: boolean;
   }[];
+  /** What it holds is probably in the wrong hand in its back. */
+  readonly isBackTheWrongWay?: boolean;
   /** Those that a movement of their own shows: bent by the skeleton of the
    *  first one, or as they are. `share`: of the outline, with the first one. */
   readonly own: readonly {
@@ -77,10 +84,12 @@ export interface SkeletonPageState {
   /** What went wrong, in words. */
   readonly trouble: string;
   /** Set for a figure that should be in the library and is not: why, and
-   *  whether it is being saved again. */
+   *  whether it is being saved again. `isCut`: the figure is there, and only its
+   *  new cut is not. */
   readonly unsaved: {
     readonly reason: string;
     readonly isSaving: boolean;
+    readonly isCut?: true;
   } | null;
   /** Whether this browser keeps the skeleton as it is now. */
   readonly isKept: boolean;
@@ -169,6 +178,56 @@ const slice = createSlice({
       ...{ figure, guess, skeleton: kept ?? guess },
       ...{ past: [], future: [], before: null, selected: null },
       ...{ effects: null, isBusy: false, trouble: "", isKept: true },
+    }),
+    /** The same figure with other pictures: a drawing was left out, or the sheet
+     *  cut anew. Its skeleton and every step back come along. */
+    figureChanged: (
+      given,
+      {
+        payload: { figure, guess },
+      }: PayloadAction<{
+        readonly figure: ShownFigure;
+        readonly guess: Skeleton;
+      }>,
+    ) => {
+      // The guess is known by being the same object, which a draft is not.
+      const state = original(given);
+      const old = state.figure;
+      if (old === null || state.skeleton === null) return state;
+      const moved = (one: Skeleton): Skeleton =>
+        one === state.guess ? guess : carried(one, old.rest, figure.rest);
+      return {
+        ...state,
+        ...{ figure, guess, skeleton: moved(state.skeleton) },
+        ...{ past: state.past.map(moved), future: state.future.map(moved) },
+        before: state.before && moved(state.before),
+        effects: null,
+      };
+    },
+    /** Its new cut is a character of this device, and on the canvas. */
+    cutTaken: (state) => ({
+      ...state,
+      ...{ isBusy: false, trouble: "", unsaved: null },
+    }),
+    /** One that no movement and no edge of the figure comes from. */
+    drawingMarked: (
+      state,
+      {
+        payload: { index, isOut },
+      }: PayloadAction<{ readonly index: number; readonly isOut: boolean }>,
+    ) => ({
+      ...state,
+      figure: state.figure && {
+        ...state.figure,
+        drawings: state.figure.drawings.map((one) =>
+          one.index === index ? { ...one, isOut } : one,
+        ),
+      },
+    }),
+    cutNotSaved: (state, { payload }: PayloadAction<string>) => ({
+      ...state,
+      isBusy: false,
+      unsaved: { reason: payload, isSaving: false, isCut: true as const },
     }),
     /** The figure with that key is being saved again. */
     savedAgain: (state) => ({

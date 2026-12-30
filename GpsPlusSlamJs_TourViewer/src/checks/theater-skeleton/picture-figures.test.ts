@@ -29,6 +29,7 @@ import {
   keptSkeleton,
   savedFigure,
 } from "../../theater/kept-skeleton";
+import { cutOf } from "../../test-support/made-cut";
 import type { Skeleton } from "../../theater/skeleton";
 import type { DrawnFigureSheet } from "./figure-drawings";
 import type { FoundFigure } from "./figure-source";
@@ -36,35 +37,6 @@ import { createPictureFigures } from "./picture-figures";
 
 installPixelCanvas();
 
-/** A drawing with a figure in the middle of see-through ground. */
-function drawing(w: number, h: number, red: number): RgbaImage {
-  const data = new Uint8ClampedArray(w * h * 4);
-  for (let y = h * 0.2; y < h * 0.95; y++) {
-    for (let x = w * 0.3; x < w * 0.7; x++) {
-      data.set([red, 0, 0, 255], (Math.floor(y) * w + Math.floor(x)) * 4);
-    }
-  }
-  return { width: w, height: h, data };
-}
-/** What the cut makes of a sheet; its steady mouths differ from those drawn. */
-function cutOf(poses: 4 | 8 | 16, h = 8): SheetAnalysis {
-  const four = (red: number, high = h) =>
-    [0, 1, 2, 3].map((n) => drawing(h / 2, high, red + n));
-  const eight = [...four(100, h / 2), ...four(110, h / 2)];
-  return {
-    ...{ frames: four(10), steadyFrames: four(20), mode: "alpha", gaps: [] },
-    ...{ size: { w: 2 * h, h }, specks: 0 },
-    check: {} as SheetAnalysis["check"],
-    ...(poses > 4 && {
-      bottom: {
-        ...{ frames: four(50), sizes: [1, 1, 1, 1], isBackTheWrongWay: false },
-      },
-    }),
-    ...(poses > 8 && {
-      actions: { frames: eight, sizes: [1, 1, 1, 1, 1, 1, 1, 0.5] },
-    }),
-  };
-}
 const FIGURE = { sheet: {}, sure: "neck" } as unknown as DrawnFigureSheet;
 const FILE = new File(["a sheet"], "guard.png", { lastModified: 7 });
 const KEY = `sheet:guard.png:${FILE.size}:7`;

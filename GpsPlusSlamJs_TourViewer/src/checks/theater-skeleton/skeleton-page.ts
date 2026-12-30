@@ -27,6 +27,7 @@ import { createCutClient } from "../../characters/cut-client";
 import { createDeviceLibrary } from "../../characters/device-library";
 import { spawnCutWorker } from "../../characters/spawn-cut-worker";
 import { pageStorage } from "../../page-storage";
+import { restIn } from "../../theater/carried-skeleton";
 import { groundOf, type Ground } from "../../theater/figure-ground";
 import type { Moment } from "../../theater/figure-bend";
 import { isMovable, type FigurePlayer } from "../../theater/figure-player";
@@ -91,8 +92,10 @@ import {
   shownCharacters,
   type CharactersState,
 } from "./characters-slice";
+import { drawingChecks } from "./drawing-checks";
+import { createDrawingPanel } from "./drawing-panel";
 import { createFigureAsking } from "./figure-asking";
-import { NO_DRAWINGS } from "./figure-drawings";
+import { NO_DRAWINGS, type ShownDrawing } from "./figure-drawings";
 import { createFigureBuilder, type FigureBuilder } from "./figure-builder";
 import {
   BUILT_IN,
@@ -103,6 +106,12 @@ import {
   type FoundFigure,
 } from "./figure-source";
 import { createLibraryPanel } from "./library-panel";
+import { createMendingDesk } from "./mending-desk";
+import {
+  mendingActions,
+  mendingReducer,
+  type MendingState,
+} from "./mending-slice";
 import { NAMES } from "./name-places";
 import { createPageSheets } from "./page-sheets";
 import { createPictureFigures } from "./picture-figures";
@@ -148,6 +157,8 @@ type Hit =
   | { readonly is: "name" | "point"; readonly name: SpotName }
   | { readonly is: "limb"; readonly name: LimbName }
   | { readonly is: "copy" | "knob"; readonly id: PoseId };
+/** A drawing of the sheet opens its own sheet. */
+type CanvasHit = Hit | { readonly is: "drawing"; readonly index: number };
 
 function selectedBy(hit: Hit): Selected {
   switch (hit.is) {
@@ -169,6 +180,8 @@ export interface SkeletonProbe {
   /** The middle of a copy's body, and the knob of the ring. */
   readonly copyAt: (id: PoseId) => Place;
   readonly knobAt: () => Place | null;
+  /** The middle of a drawing of the sheet, by its number. */
+  readonly drawingAt: (index: number) => Place;
   /** The copies of the last frame, and how long they took. */
   readonly cost: () => { readonly bent: number; readonly ms: number };
   /** Where the limbs of a copy are at a second of its movement. */
@@ -200,12 +213,14 @@ export function startSkeletonPage(root: Document): void {
     reducer: combineReducers({
       page: pageReducer,
       characters: charactersReducer,
+      mending: mendingReducer,
     }),
     preloadedState: { page: pageStart(keptPage(storage)) },
   });
   const { dispatch } = store;
   const getState = (): SkeletonPageState => store.getState().page;
   const characters = (): CharactersState => store.getState().characters;
+  const mending = (): MendingState => store.getState().mending;
   const host = elementIn(root, "#canvas");
   const freeArea = elementIn(root, "#free");
   const slider = elementIn<HTMLInputElement>(root, "#strength");
@@ -220,7 +235,10 @@ export function startSkeletonPage(root: Document): void {
   ];
   const notes = elementIn(root, "#notes");
   const sheets = createPageSheets(
-    [who, menu, question, dialog("#one"), dialog("#name-it"), dialog("#new")],
+    [
+      ...[who, menu, question, dialog("#one"), dialog("#name-it")],
+      ...[dialog("#new"), dialog("#drawing"), dialog("#talk")],
+    ],
     notes,
   );
   const toast = createToast(notes);
@@ -241,9 +259,13 @@ export function startSkeletonPage(root: Document): void {
   const stage = createSkeletonStage(
     elementIn<HTMLCanvasElement>(host, "#scene"),
   );
-  const overlay = createSkeletonOverlay(host, (name) =>
-    dispatch(pageActions.selected({ is: "point", name })),
+  const overlay = createSkeletonOverlay(
+    host,
+    (name) => dispatch(pageActions.selected({ is: "point", name })),
+    (index) => openDrawing(index),
   );
+  /** Those on the canvas, with their pictures. */
+  let drawn: readonly ShownDrawing[] = [];
   let builder: FigureBuilder | null = null;
   let look: ReturnType<typeof createFigureLook> | null = null;
   /** What the picture shows of what is held is looked for on this. */
@@ -338,6 +360,79 @@ export function startSkeletonPage(root: Document): void {
   }
   new ResizeObserver(fit).observe(host);
 
+  /** Puts the pictures of a figure onto the canvas, and says what the page has
+   *  to know of them. */
+  function put({
+    sheet,
+    sure,
+    drawings = NO_DRAWINGS,
+  }: Pick<FoundFigure, "sheet" | "sure" | "drawings">) {
+    const pixels = pixelsOf(sheet.pictures.idle);
+    const guess = guessSkeleton(pixels, sheet.layout, sure);
+    look = createFigureLook(sheet);
+    const own = drawings.own.map((one) => ({
+      ...one,
+      look: createFigureLook({
+        pictures: { idle: one.picture },
+        layout: sheet.layout,
+      }),
+    }));
+    stage.show(look, own);
+    overlay.show(drawings.shown);
+    drawn = drawings.shown;
+    body = groundOf(pixels, BODY.rows);
+    ground = groundOf(pixels);
+    isMeasured = false;
+    builder = createFigureBuilder(
+      pixels,
+      look,
+      (limits) => {
+        isMeasured = true;
+        const effects = Object.fromEntries(
+          LIMBS.map((limb) => [
+            limb,
+            { swings: isMovable(limits, limb), front: limits.overlaps[limb] },
+          ]),
+        ) as Effects;
+        dispatch(pageActions.effectsFound(effects));
+      },
+      own
+        .filter(({ isBent }) => isBent)
+        .map((one) => ({
+          ...one,
+          pixels: pixelsOf(one.picture),
+        })),
+    );
+    return {
+      ...{ guess, aspect: look.aspect, rest: restIn(pixels) },
+      isBackTheWrongWay: drawings.isBackTheWrongWay === true,
+      drawings: drawings.shown.map(
+        ({ index, name: called, wide, high, isOut = false }) => ({
+          ...{ index, name: called, wide, high, isOut },
+        }),
+      ),
+      own: drawings.own.map(({ id, share, isBent }) => ({
+        ...{ id, share, isBent },
+      })),
+    };
+  }
+  /** The figure on the canvas gets other pictures, and stays where it is.
+   *  `as`: what it is called from now on. */
+  function changeFigure(
+    found: Pick<FoundFigure, "sheet" | "sure" | "drawings">,
+    as: {
+      readonly key: string;
+      readonly name: string;
+      readonly libraryId: string;
+    },
+  ): void {
+    fingers.letGo();
+    const { guess, ...shape } = put(found);
+    dispatch(pageActions.figureChanged({ figure: { ...as, ...shape }, guess }));
+    const isKept = pictures.keep(as.key, ownSkeleton());
+    dispatch(pageActions.keepingTried(isKept || ownSkeleton() === null));
+  }
+
   // ---- who is shown ----
   const figures = createFigureAsking<FoundFigure>({
     async asked() {
@@ -357,59 +452,27 @@ export function startSkeletonPage(root: Document): void {
         else dispatch(pageActions.figureFailed(""));
         return;
       }
-      const { key, name, sheet, sure, drawings = NO_DRAWINGS } = found;
-      const { libraryId, isAlone, skeleton, news, unsaved } = found;
+      const { key, name, libraryId, isAlone, skeleton } = found;
+      const { news, unsaved, replaces } = found;
       // What a finger did so far belongs to the figure before.
       fingers.letGo();
+      if (replaces !== undefined && replaces.key === getState().figure?.key) {
+        changeFigure(found, { key, name, libraryId: libraryId! });
+        // What a finger left just now may still be under the old one.
+        if (!replaces.isStillThere) pictures.keep(replaces.key, null);
+        dispatch(pageActions.cutTaken());
+        if (news !== undefined) say(news);
+        return;
+      }
       const before =
         skeleton === undefined ? keptSkeleton(key) : lastOf(key, skeleton);
-      const pixels = pixelsOf(sheet.pictures.idle);
-      const guess = guessSkeleton(pixels, sheet.layout, sure);
-      look = createFigureLook(sheet);
-      const own = drawings.own.map((one) => ({
-        ...one,
-        look: createFigureLook({
-          pictures: { idle: one.picture },
-          layout: sheet.layout,
-        }),
-      }));
-      stage.show(look, own);
-      overlay.show(drawings.shown);
-      body = groundOf(pixels, BODY.rows);
-      ground = groundOf(pixels);
-      isMeasured = false;
-      builder = createFigureBuilder(
-        pixels,
-        look,
-        (limits) => {
-          isMeasured = true;
-          const effects = Object.fromEntries(
-            LIMBS.map((limb) => [
-              limb,
-              { swings: isMovable(limits, limb), front: limits.overlaps[limb] },
-            ]),
-          ) as Effects;
-          dispatch(pageActions.effectsFound(effects));
-        },
-        own
-          .filter(({ isBent }) => isBent)
-          .map((one) => ({
-            ...one,
-            pixels: pixelsOf(one.picture),
-          })),
-      );
+      const { guess, ...shape } = put(found);
       const figure = {
-        ...{ key, name, aspect: look.aspect },
+        ...{ key, name, ...shape },
         ...(libraryId !== undefined && { libraryId }),
         ...(isAlone && { isAlone }),
-        drawings: drawings.shown.map(({ index, name: called, wide, high }) => ({
-          ...{ index, name: called, wide, high },
-        })),
-        own: drawings.own.map(({ id, share, isBent }) => ({
-          ...{ id, share, isBent },
-        })),
       };
-      const kept = before && withGuessedHeld(ground, before);
+      const kept = before && withGuessedHeld(ground!, before);
       toSave = unsaved ? { key, request: unsaved.request } : null;
       dispatch(
         pageActions.figureShown({
@@ -417,6 +480,7 @@ export function startSkeletonPage(root: Document): void {
         }),
       );
       seeFigure();
+      desk.opened(found);
       if (news !== undefined) say(news);
     },
     failed: (words) => dispatch(pageActions.figureFailed(words)),
@@ -524,8 +588,47 @@ export function startSkeletonPage(root: Document): void {
       void shelf.refresh();
     },
   });
-  /** Only a question that is open stays over a new picture. */
-  const makeWay = (): void => sheets.closeAll(isAsking ? question : undefined);
+  const desk = createMendingDesk({
+    ...{ state: getState, mending, dispatch, asking: figures, pictures },
+    ...{ storage, ownSkeleton, say },
+    spawnCutter: () => createCutClient(spawnCutWorker),
+    redraw(found) {
+      const { key, name, libraryId } = getState().figure!;
+      changeFigure(found, { key, name, libraryId: libraryId! });
+    },
+    onRecord({ libraryId }, isNew) {
+      if (isNew) dispatch(charactersActions.saved(libraryId));
+      void shelf.refresh();
+    },
+  });
+  const drawingPanel = createDrawingPanel(root, {
+    sheets,
+    opened: (index) => dispatch(mendingActions.drawingOpened(index)),
+    pictureOf: (index) => drawn.find((one) => one.index === index)?.picture,
+    cutOf: () => desk.good()?.cut ?? null,
+    mark: (index, isOut) => desk.mark(index, isOut),
+    cutMoved(cut) {
+      const cuts = desk.cuts();
+      if (cuts === null) return;
+      dispatch(mendingActions.cutMoved({ id: cuts.id, cut }));
+      cuts.change(cut);
+    },
+    talkChosen(talk) {
+      const id = desk.cuts()?.id;
+      if (id !== undefined) dispatch(mendingActions.talkChosen({ id, talk }));
+    },
+    left: () => desk.finish(),
+  });
+  function openDrawing(index: number): void {
+    // Another figure is on its way, or this one with its new cut.
+    if (!getState().isBusy) drawingPanel.open(index);
+  }
+  /** Only a question that is open stays over a new picture. A new cut is saved
+   *  before that one. */
+  const makeWay = (): void => {
+    desk.finish();
+    sheets.closeAll(isAsking ? question : undefined);
+  };
   const ways = listenForPictures(root, {
     say,
     open(files) {
@@ -539,6 +642,10 @@ export function startSkeletonPage(root: Document): void {
   });
 
   async function saveAgain(): Promise<void> {
+    if (getState().unsaved?.isCut) {
+      desk.finish();
+      return;
+    }
     if (toSave === null || getState().unsaved?.isSaving !== false) return;
     const { key, request } = toSave;
     const { figure } = getState();
@@ -566,6 +673,10 @@ export function startSkeletonPage(root: Document): void {
     ...{ state: characters, describe: dispatch },
     choose: (entry) => void figures.ask(savedCharacter(entry)),
     remove(entry) {
+      if (desk.isSaving(entry.libraryId)) {
+        say(`${entry.name} is being saved. Delete it when that is done.`, true);
+        return;
+      }
       const isShown = getState().figure?.libraryId === entry.libraryId;
       shelf.remove(entry, () => {
         // A picture that is not saved, or not yet, may be nowhere else.
@@ -620,7 +731,7 @@ export function startSkeletonPage(root: Document): void {
     }
     return false;
   }
-  function hitAt(at: Place, isTouch: boolean): Hit | null {
+  function hitAt(at: Place, isTouch: boolean): CanvasHit | null {
     const { selected } = getState();
     const chosen = selected?.is === "copy" ? selected.id : null;
     if (chosen !== null) {
@@ -639,13 +750,15 @@ export function startSkeletonPage(root: Document): void {
     const onCopy = POSES.map(({ id }) => id)
       .sort((a, b) => places[a].y - places[b].y)
       .find((id) => isOnBody(id, at));
-    return onCopy === undefined ? null : { is: "copy", id: onCopy };
+    if (onCopy !== undefined) return { is: "copy", id: onCopy };
+    const index = overlay.drawingAt(at);
+    return index === null ? null : { is: "drawing", index };
   }
 
   /** Where what a finger drags was when it took hold. */
   let start: { readonly spot?: Spot; readonly place?: CopyPlace } | null = null;
-  let held: Hit | null = null;
-  const fingers = createCanvasFingers<Hit>({
+  let held: CanvasHit | null = null;
+  const fingers = createCanvasFingers<CanvasHit>({
     hitAt,
     canDrag: ({ is }) => is === "point" || is === "copy" || is === "knob",
     drag(hit, by, at) {
@@ -697,6 +810,10 @@ export function startSkeletonPage(root: Document): void {
       dispatch(pageActions.viewed(pinched(view, size, from, to)));
     },
     tap(hit) {
+      if (hit?.is === "drawing") {
+        openDrawing(hit.index);
+        return;
+      }
       dispatch(pageActions.selected(hit === null ? null : selectedBy(hit)));
     },
   });
@@ -817,10 +934,12 @@ export function startSkeletonPage(root: Document): void {
     const { unsaved } = state;
     elementIn(root, "#unsaved").hidden = unsaved === null || isBusy;
     if (unsaved !== null) {
-      const { reason, isSaving } = unsaved;
+      const { reason, isSaving, isCut } = unsaved;
       setText(
         elementIn(root, "#unsaved p"),
-        `${figure!.name} is not saved: ${reason}`,
+        isCut
+          ? `The new cut of ${figure!.name} is not saved: ${reason}`
+          : `${figure!.name} is not saved: ${reason}`,
       );
       setButton(elementIn<HTMLButtonElement>(root, "#unsaved button"), {
         label: isSaving ? "Saving…" : "Save it again",
@@ -846,6 +965,7 @@ export function startSkeletonPage(root: Document): void {
     );
     slider.value = String(state.strength);
     drawPanel(panelOf(selected, skeleton, state.effects));
+    drawingPanel.draw(figure, mending());
   }
 
   /** A finger that still drags lets go first: its next move would drag the
@@ -935,8 +1055,13 @@ export function startSkeletonPage(root: Document): void {
   // ---- what follows from a change ----
   let last: SkeletonPageState | null = null;
   let lastCharacters: CharactersState | null = null;
+  let lastMending: MendingState | null = null;
   let isDrawn = false;
   function follow(): void {
+    if (mending() !== lastMending) {
+      lastMending = mending();
+      isDrawn = false;
+    }
     if (characters() !== lastCharacters) {
       lastCharacters = characters();
       isDrawn = false;
@@ -987,7 +1112,11 @@ export function startSkeletonPage(root: Document): void {
       drawPage(state);
       const isHeld = held?.is === "point";
       const aside = asideOf(state);
-      overlay.draw({ state, free, places, aside, below, isHeld });
+      const { figure } = state;
+      const checks = figure
+        ? drawingChecks(figure, mending().picture)
+        : new Map<number, never>();
+      overlay.draw({ state, free, places, aside, below, isHeld, checks });
     }
     // The copies stand still while a figure is made ready: a browser writes the
     // pictures of a save only when it is idle, which it hardly is while they
@@ -1019,6 +1148,13 @@ export function startSkeletonPage(root: Document): void {
       const { selected } = getState();
       const at = selected?.is === "copy" ? knobAt(selected.id) : null;
       return at && onPage(at);
+    },
+    drawingAt(index) {
+      const state = getState();
+      const { view, size, figure } = state;
+      const i = figure!.drawings.findIndex((one) => one.index === index);
+      const { x, y } = asideOf(state)[i]!;
+      return onPage(toScreen(view, size, { x, y: y + 0.15 }));
     },
     cost: () => cost,
     momentOf: (id, second) => player?.(id, second, 0).moment ?? null,

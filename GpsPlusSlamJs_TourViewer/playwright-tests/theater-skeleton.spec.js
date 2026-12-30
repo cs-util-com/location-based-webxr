@@ -1149,3 +1149,137 @@ test("a new character: the kept description, and the prompt by hand", async ({
   await page.goto("/characters.html?start=new");
   await expect(page.locator("#desc")).toHaveValue("a guard with a bell");
 });
+
+/** Taps a drawing of the sheet, which opens it.
+ *  @param {Page} page @param {number} index */
+async function openDrawing(page, index) {
+  await page.getByRole("button", { name: "Show everything" }).click();
+  const { x, y } = /** @type {any} */ (
+    await page.evaluate(
+      (i) => /** @type {any} */ (window).__skeleton.drawingAt(i),
+      index,
+    )
+  );
+  await page.mouse.click(x, y);
+  const panel = page.locator("#drawing");
+  await expect(panel).toBeVisible();
+  return panel;
+}
+/** Where a point is in the pixels of the resting drawing, from its crown and
+ *  its middle, whatever the edge of its picture is. @param {Page} page */
+const handOnFigure = (page) =>
+  ask(page, (p) => {
+    const { figure, skeleton } = p.state();
+    const { crown, feet, middle } = figure.rest;
+    const [x, y] = skeleton.points.handR;
+    return [x - middle, y - crown].map((v) => v / (feet - crown));
+  });
+
+/** Why this test matters: a back that was drawn wrong is the reason to leave a
+ *  drawing out. It must be possible to change one's mind a day later, and the
+ *  points that were put right must not move by it. */
+test("a back is left out, and taken in again after a reload", async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, {});
+  await expect(page.getByText("Saved on this device: Guide 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await isReady(page);
+  await correctHand(page);
+  const hand = /** @type {any} */ (await handOnFigure(page));
+
+  const panel = await openDrawing(page, 4);
+  await expect(panel.locator("h2")).toHaveText("back");
+  await panel.getByRole("button", { name: "Leave it out" }).click();
+  await expect(panel.locator("#is-out")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Take it in" })).toBeFocused();
+  await panel.getByRole("button", { name: "Close" }).click();
+  const caption = page.locator(".drawing-name", { hasText: "back" });
+  await expect(caption).toHaveAttribute("data-note", "left out");
+
+  await page.reload();
+  await isReady(page);
+  await expect(caption).toHaveAttribute("data-note", "left out");
+  const after = /** @type {any} */ (await handOnFigure(page));
+  hand.forEach((/** @type {number} */ v, /** @type {number} */ i) =>
+    expect(after[i]).toBeCloseTo(v, 5),
+  );
+  await openDrawing(page, 4);
+  await panel.getByRole("button", { name: "Take it in again" }).click();
+  await expect(
+    panel.getByRole("button", { name: "Leave it out" }),
+  ).toBeVisible();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(caption).toHaveAttribute("data-note", "");
+
+  // The first row carries the figure.
+  await openDrawing(page, 0);
+  await expect(panel.locator("#why-it-stays")).toContainText("cannot be left");
+  await expect(panel.locator("#leave-out")).toBeHidden();
+});
+
+/** Why this test matters: a new cut makes a new character on the device. For
+ *  the person it is the same one: with its name, its points and the way back,
+ *  and once. */
+test("a new cut keeps the name, a corrected point and Undo", async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, {});
+  await expect(page.getByText("Saved on this device: Guide 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await isReady(page);
+  await correctHand(page);
+  await page.getByRole("button", { name: "Give it a name" }).click();
+  await page.locator("#name").fill("Gerd");
+  await page.locator("#name").press("Enter");
+  await expect(page.locator("#figure")).toHaveText("Gerd");
+  const idOf = () => ask(page, (p) => p.state().figure.libraryId);
+  const first = await idOf();
+  const hand = /** @type {any} */ (await handOnFigure(page));
+
+  const panel = await openDrawing(page, 0);
+  await panel.getByText("Adjust the cut").click();
+  await expect(panel.locator("#feet-light")).toBeInViewport();
+  await panel.locator("#rEdge").fill("60");
+  await expect(panel.locator("#cutStatus")).toContainText("Updated.", {
+    timeout: 20_000,
+  });
+  // Nothing is saved while the sliders move.
+  expect(await idOf()).toBe(first);
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByText("Saved with the new cut: Gerd")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect.poll(idOf).not.toBe(first);
+  await isReady(page);
+  const moved = /** @type {any} */ (await handOnFigure(page));
+  hand.forEach((/** @type {number} */ v, /** @type {number} */ i) =>
+    expect(moved[i]).toBeCloseTo(v, 2),
+  );
+  await expect(await listed(page)).toHaveText(["Gerd"]);
+  await page.locator("#who").getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await page.getByRole("button", { name: "Redo" }).click();
+
+  await page.reload();
+  await isReady(page);
+  await expect(page.locator("#figure")).toHaveText("Gerd");
+  const again = /** @type {any} */ (await handOnFigure(page));
+  moved.forEach((/** @type {number} */ v, /** @type {number} */ i) =>
+    expect(again[i]).toBeCloseTo(v, 5),
+  );
+  // Its picture is not open any more: there is nothing to cut.
+  await openDrawing(page, 0);
+  await expect(panel.locator("#adjust")).toBeHidden();
+});

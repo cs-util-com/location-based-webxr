@@ -18,17 +18,26 @@ import type {
   SaveRequest,
 } from "../../characters/character-library";
 import type { CutClient } from "../../characters/cut-client";
+import {
+  ALWAYS_IN,
+  leftOutOf,
+  type CharacterRecord,
+} from "../../characters/character-record";
 import { picturesToSave } from "../../characters/cut-pictures";
 import { isBrokenSheet, whyNotCut } from "../../characters/cut-words";
+import type { TalkChoice } from "../../characters/maker-draft";
 import { canvasOf } from "../../characters/maker-preview";
 import { CUT_PHASES, type SheetAnalysis } from "../../characters/sheet-analyze";
+import { carried, restIn, type Rest } from "../../theater/carried-skeleton";
 import {
   keepSkeleton,
   keptSkeleton,
   savedFigure,
   type SkeletonStorage,
 } from "../../theater/kept-skeleton";
+import { pixelsOf } from "../../theater/library-sheet";
 import { makePicture, readFigure } from "../../theater/own-picture";
+import { createSavedCharacters } from "../../theater/saved-characters";
 import type { Skeleton } from "../../theater/skeleton";
 import {
   drawingsToSave,
@@ -39,6 +48,18 @@ import type { FigureChoice, FoundFigure } from "./figure-source";
 
 type SavedRecord = Awaited<ReturnType<CharacterLibrary["save"]>>;
 type Tell = (words: string) => void;
+
+/** A character on this device, and the skeleton that its page shows now, `null`
+ *  for the guess. */
+interface Mended {
+  readonly libraryId: string;
+  readonly skeleton: Skeleton | null;
+}
+/** What of a sheet becomes a character. */
+export interface NewCut {
+  readonly cut: SheetAnalysis;
+  readonly talk: TalkChoice;
+}
 
 export interface PictureFigures {
   /** Whatever a person opens as a picture. */
@@ -56,6 +77,19 @@ export interface PictureFigures {
     skeleton: Skeleton | null,
     room?: Promise<void>,
   ): Promise<SavedRecord>;
+  /** Leaves a drawing of the sheet out, or takes it in again. `figure`: how it
+   *  is then, `null` where nothing of it changes but the mark. Rejects, with
+   *  words to show, and then nothing is changed. */
+  leaveOut(
+    which: Mended & { readonly index: number; readonly isOut: boolean },
+  ): Promise<{
+    readonly rec: CharacterRecord;
+    readonly figure: DrawnFigureSheet | null;
+  }>;
+  /** Saves another cut of its sheet in place of a character: under a new id,
+   *  with its name, its marks and its skeleton. Rejects, with words to show,
+   *  and then the old one is as it was. */
+  recut(which: Mended & NewCut): Promise<FoundFigure>;
 }
 
 const WAITING = "The picture before this one comes first…";
@@ -92,19 +126,30 @@ async function singleFigure(file: File): Promise<FoundFigure> {
   };
 }
 
-/** The mouths of the steady body are those that the skeleton's box is made of:
- *  one that was kept for a sheet goes on to fit. */
-async function requestOf(cut: SheetAnalysis): Promise<SaveRequest> {
-  const { steadyFrames: upper, bottom, actions } = cut;
+/** How a sheet talks that was just opened: the mouths of the steady body are
+ *  those that the skeleton's box is made of, and one that was kept for a sheet
+ *  goes on to fit. */
+export const SHEET_TALK: TalkChoice = "steady";
+
+async function requestOf({ cut, talk }: NewCut): Promise<SaveRequest> {
+  const { frames, steadyFrames, bottom, actions } = cut;
+  const steady = talk === "steady";
+  const upper = steady ? steadyFrames : frames;
   const drawn = actions && {
     pictures: actions.frames.map(canvasOf),
     sizes: actions.sizes,
   };
   return {
-    ...{ name: "", steady: true, describedAs: "" },
+    ...{ name: "", steady, describedAs: "" },
     ...(await picturesToSave({ upper, bottom, actions: drawn })),
   };
 }
+
+/** Those that a movement of the page or the edge of the figure comes from. */
+const SHAPING: readonly number[] = [4, 8, 9, 10];
+
+const restOf = ({ sheet }: DrawnFigureSheet): Rest =>
+  restIn(pixelsOf(sheet.pictures.idle));
 
 export function createPictureFigures({
   cutter,
@@ -114,10 +159,12 @@ export function createPictureFigures({
   say,
   saved = () => {},
   figureOf = (request) => figureOfSaved(drawingsToSave(request), ""),
+  savedFigureOf = (id, leftOut) =>
+    figureOfSaved(createSavedCharacters(library), id, leftOut),
   alone = singleFigure,
 }: {
   readonly cutter: Pick<CutClient, "cut">;
-  readonly library: () => Promise<Pick<CharacterLibrary, "save">>;
+  readonly library: () => Promise<CharacterLibrary>;
   /** Where the skeletons are kept. */
   readonly storage: SkeletonStorage | null;
   /** The flow of an import, which asks for a missing name; `null` when nothing
@@ -128,6 +175,11 @@ export function createPictureFigures({
   /** There is a new character, made of the file of that key. */
   readonly saved?: (rec: SavedRecord, key: string) => void;
   readonly figureOf?: (request: SaveRequest) => Promise<DrawnFigureSheet>;
+  /** The figure of a character with those drawings left out. */
+  readonly savedFigureOf?: (
+    id: string,
+    leftOut: readonly number[],
+  ) => Promise<DrawnFigureSheet>;
   readonly alone?: (file: File) => Promise<FoundFigure>;
 }): PictureFigures {
   let last: Promise<unknown> = Promise.resolve();
@@ -223,13 +275,14 @@ export function createPictureFigures({
     }
     // Writing the pictures is most of the work of a save.
     tell("Saving…");
-    return kept(
+    const found = await kept(
       file,
-      await requestOf(cut),
+      await requestOf({ cut, talk: SHEET_TALK }),
       tell,
       (rec) =>
         `Saved on this device: ${rec.name}${afterImport({ note: "" }, rec)}`,
     );
+    return { ...found, source: { file, cut } };
   }
 
   async function fromCharacter(
@@ -284,11 +337,97 @@ export function createPictureFigures({
     },
   });
 
+  function keep(key: string, skeleton: Skeleton | null): boolean {
+    newest.set(key, skeleton);
+    return keepSkeleton(key, skeleton, storage);
+  }
+
+  async function recordOf(libraryId: string): Promise<CharacterRecord> {
+    const { entries } = await (await library()).list();
+    const rec = entries.find((one) => one.libraryId === libraryId);
+    if (rec === undefined) {
+      throw new Error("This character is no longer on this device.");
+    }
+    return rec;
+  }
+
   return {
-    keep(key, skeleton) {
+    leaveOut({ libraryId, skeleton, index, isOut }) {
+      const key = savedFigure(libraryId);
       newest.set(key, skeleton);
-      return keepSkeleton(key, skeleton, storage);
+      return inTurn(async () => {
+        const now = leftOutOf(await recordOf(libraryId));
+        const then = now.filter((one) => one !== index);
+        if (isOut) then.push(index);
+        const isShaping = SHAPING.includes(index);
+        // Before the record: what cannot be shown is not written.
+        const [old, figure] = isShaping
+          ? [
+              await savedFigureOf(libraryId, now),
+              await savedFigureOf(libraryId, then),
+            ]
+          : [null, null];
+        const rec = await (await library()).leaveOut(libraryId, index, isOut);
+        const own = newestOf(key);
+        // Nothing comes between the record and its skeleton but this.
+        if (own && old && figure) {
+          const fitting = carried(own, restOf(old), restOf(figure));
+          if (fitting !== own) keep(key, fitting);
+        }
+        return { rec, figure };
+      });
     },
+    recut({ libraryId, skeleton, cut, talk }) {
+      const key = savedFigure(libraryId);
+      newest.set(key, skeleton);
+      return inTurn(async () => {
+        const out = leftOutOf(await recordOf(libraryId));
+        const from = restOf(await savedFigureOf(libraryId, out));
+        const pictures = await requestOf({ cut, talk });
+        const { bottom, actions = [] } = pictures;
+        const sizes = [
+          ...(bottom?.sizes ?? [null, null, null, null]),
+          ...actions.map((one) => one?.size ?? null),
+        ];
+        // Another cut can find fewer drawings.
+        const leftOut = out.filter(
+          (index) => (sizes[index - ALWAYS_IN] ?? null) !== null,
+        );
+        const request = { ...pictures, leftOut };
+        const figure = await figureOf(request);
+        const to = restOf(figure);
+        const fitting = (one: Skeleton | null): Skeleton | null =>
+          one && carried(one, from, to);
+        const own = newestOf(key);
+        const given = fitting(own);
+        const rec = await (
+          await library()
+        ).save({
+          ...{ ...request, replaces: libraryId },
+          ...(given && { skeleton: given }),
+        });
+        const { name, isOldThere } = rec;
+        const now = newestOf(key);
+        const isKept =
+          now === own
+            ? rec.isSkeletonLost === undefined
+            : keepSkeleton(savedFigure(rec.libraryId), fitting(now), storage);
+        newest.delete(key);
+        // A point that was moved while the old one was taken away.
+        if (!isOldThere) keepSkeleton(key, null, storage);
+        const lost = isKept ? {} : { isSkeletonLost: true as const };
+        const old = isOldThere
+          ? " The one before it could not be removed, and is still there."
+          : "";
+        return {
+          ...{ ...figure, key: savedFigure(rec.libraryId), name },
+          ...{ libraryId: rec.libraryId, skeleton: fitting(now) },
+          replaces: { key, isStillThere: isOldThere === true },
+          news: `Saved with the new cut: ${name}${afterImport({ note: "" }, lost)}${old}`,
+        };
+      });
+    },
+    keep,
     open: (file) =>
       choice(file, async (tell) =>
         (await isCharacter(file))
