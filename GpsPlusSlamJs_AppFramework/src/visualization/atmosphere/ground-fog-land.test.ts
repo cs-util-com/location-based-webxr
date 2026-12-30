@@ -39,8 +39,37 @@ function landMap() {
     },
   };
 }
-/** Enough frames to read a whole map. */
-const WHOLE = 24;
+/** Rolling hills with a ridge and a step, so that no two cells are alike. */
+const hills: LandHeight = (x, z) =>
+  300 * Math.sin(x / 900) * Math.cos(z / 1300) +
+  z / 50 +
+  (x > 4000 ? 700 : 0) +
+  1500 * Math.exp(-(((x + z) / 3000) ** 2));
+
+/** Every cell's window of `reach` cells each way, clamped at the rim. */
+function windows(
+  from: Float32Array,
+  reach: number,
+  pick: (seen: number[]) => number
+): Float32Array {
+  const n = FOG_LAND_CELLS;
+  const clamped = (i: number) => Math.min(n - 1, Math.max(0, i));
+  const steps = Array.from({ length: 2 * reach + 1 }, (_, k) => k - reach);
+  const rows = from.map((_, i) =>
+    pick(steps.map((k) => from[i - (i % n) + clamped((i % n) + k)]!))
+  );
+  return rows.map((_, i) =>
+    pick(steps.map((k) => rows[clamped(Math.floor(i / n) + k) * n + (i % n)]!))
+  );
+}
+const lowest = (seen: number[]) => Math.min(...seen);
+const average = (seen: number[]) =>
+  seen.reduce((sum, h) => sum + h, 0) / seen.length;
+
+/** So many frames ask for heights, and the next work the map out. */
+const READING = 24;
+/** Enough frames to read a whole map and to work it out. */
+const WHOLE = READING + 3;
 
 describe('valleyFloor', () => {
   // WHY THIS TEST MATTERS. The fog lies on the valley's floor. A floor that
@@ -58,6 +87,29 @@ describe('valleyFloor', () => {
 });
 
 describe('createFogLand', () => {
+  // WHY THIS TEST MATTERS. The floors and means are worked out by running sums
+  // and plain loops, because a call per value stopped the page for a moment.
+  // They must stay what they are by definition, at the rim as well, or the fog
+  // lies elsewhere on every hill.
+  it('has the floor and the mean that the plain definition gives', () => {
+    const map = landMap();
+    map.frames(WHOLE, hills);
+    const { land } = map.written[0]!;
+    const channel = (c: number) =>
+      Float32Array.from(
+        { length: land.length / 3 },
+        (_, i) => land[i * 3 + c]!
+      );
+    const heights = channel(0);
+    const furthest = (a: Float32Array, b: Float32Array) =>
+      a.reduce((most, h, i) => Math.max(most, Math.abs(h - b[i]!)), 0);
+    const floor = windows(windows(heights, 4, lowest), 4, average);
+    expect(furthest(channel(1), floor)).toBeLessThan(0.001);
+    expect(furthest(channel(2), windows(heights, 10, average))).toBeLessThan(
+      0.001
+    );
+  });
+
   // WHY THIS TEST MATTERS. Before the heights are read the shader has nothing
   // but a made-up land, and fog over it stood as a pale wall in front of the
   // hills. Nothing may show until then, and then it comes in without a step.
@@ -151,5 +203,93 @@ describe('createFogLand', () => {
     expect(asked).toBeLessThanOrEqual(8 * FOG_LAND_CELLS);
     map.frames(100, height);
     expect(asked).toBe(FOG_LAND_CELLS ** 2);
+  });
+
+  // WHY THIS TEST MATTERS. The floor, the mean and the drawn map are each some
+  // milliseconds on a slow phone. In the frame of the last row, all together,
+  // they are a stop that is seen.
+  it('works the map out in the frames after the last row', () => {
+    const map = landMap();
+    map.frames(READING, hills);
+    expect(map.written).toHaveLength(0);
+    map.frames(WHOLE - READING - 1, hills);
+    expect(map.written).toHaveLength(0);
+    map.frames(1, hills);
+    expect(map.written).toHaveLength(1);
+  });
+
+  // WHY: between two of those steps the city can move to another place. The
+  // land of the place before must not be drawn there.
+  it('drops a map that is half worked out when the place changes', () => {
+    const map = landMap();
+    map.frames(READING + 1, () => 10);
+    map.land.forget();
+    map.frames(WHOLE, () => 700);
+    expect(map.written).toHaveLength(1);
+    expect(map.heightAt(0, 0)).toBe(700);
+  });
+
+  // WHY THIS TEST MATTERS. Tiles arrive several a second for a minute. Read
+  // again for each, the land was read without a pause, and the map drawn anew
+  // all the time.
+  it('waits for a short quiet before it reads again', () => {
+    const map = landMap();
+    let asked = 0;
+    const height = () => {
+      asked += 1;
+      return 5;
+    };
+    map.frames(WHOLE, height);
+    asked = 0;
+    // A tile every 160 ms, for 1.6 s.
+    for (let i = 0; i < 10; i++) {
+      map.land.changed();
+      map.frames(10, height);
+    }
+    expect(asked).toBe(0);
+    map.frames(20 + WHOLE, height);
+    expect(asked).toBe(FOG_LAND_CELLS ** 2);
+  });
+
+  // WHY: the first tiles come while the first map is read. That map is read
+  // to its end, and the next waits like any other, or the pause is lost just
+  // when most tiles arrive.
+  it('waits for the quiet after a change during a reading too', () => {
+    const map = landMap();
+    let asked = 0;
+    const height = () => {
+      asked += 1;
+      return 5;
+    };
+    map.frames(20, height);
+    map.land.changed();
+    map.frames(WHOLE - 20, height);
+    map.land.changed();
+    map.frames(10, height);
+    expect(asked).toBe(FOG_LAND_CELLS ** 2);
+    map.frames(10 + WHOLE, height);
+    expect(asked).toBe(2 * FOG_LAND_CELLS ** 2);
+  });
+
+  // WHY: a view that keeps moving brings tiles without an end. Without a limit
+  // to the wait its fog would lie on the first, coarse land for good.
+  it('reads at last though tiles keep arriving', () => {
+    const map = landMap();
+    map.frames(WHOLE, () => 0);
+    for (let i = 0; i < 40; i++) {
+      map.land.changed();
+      map.frames(10, () => 100);
+    }
+    expect(map.heightAt(0, 0)).toBeGreaterThan(50);
+  });
+
+  // WHY: most tiles bring the heights that are known. Nothing is worked out,
+  // eased and sent to the graphics card for them.
+  it('draws nothing anew for the same heights', () => {
+    const map = landMap();
+    map.frames(WHOLE, hills);
+    map.land.changed();
+    map.frames(20 + 2 * WHOLE, hills);
+    expect(map.written).toHaveLength(1);
   });
 });

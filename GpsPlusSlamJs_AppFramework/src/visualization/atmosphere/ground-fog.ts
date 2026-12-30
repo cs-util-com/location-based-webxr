@@ -93,7 +93,7 @@ export interface GroundFog {
   matchLand(frame: GroundFogLandFrame): void;
   /** Moves the banks on to a shown frame's time, ms; it asks for no frame. */
   drift(atMs: number): void;
-  /** Other heights are there now. */
+  /** Other heights may be there now; they are read after a short quiet. */
   landChanged(): void;
   /** The scene stands at another place on the Earth: its land is unknown. */
   placeChanged(): void;
@@ -189,7 +189,8 @@ export function createGroundFog(
       mix.z = groundFogCoverAt(look.cover, now);
     },
     matchLand({ nearFromWorld, lift, exposureRatio, height, landDrawn, atMs }) {
-      if (hasCity) land.follow({ x: edge.x, z: edge.y }, height, atMs);
+      // `seen` is 0 without a city, and from too high up for any fog.
+      if (seen > 0) land.follow({ x: edge.x, z: edge.y }, height, atMs);
       show(seen * landDrawn * land.share(atMs));
       nearLight.copy(cityLight).multiply(lift);
       globeLight.copy(nearLight).multiplyScalar(exposureRatio);

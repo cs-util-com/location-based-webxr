@@ -43,7 +43,7 @@ fog?.matchLand({ nearFromWorld, lift, exposureRatio, height, landDrawn, atMs });
     make the fog equally bright in both scenes.
   - `drift(atMs)`: the time the banks stand at. It asks for no frame: they move
     with the frames the page draws anyway.
-  - `landChanged()`: other heights are there. `placeChanged()`: the scene's zero
+  - `landChanged()`: other heights may be there; they are read after a short quiet. `placeChanged()`: the scene's zero
     is at another place on the Earth.
   - `share()`: how much of the fog the last frame had, 0 to 1.
   - `dispose()`: frees the texture.
@@ -56,6 +56,8 @@ fog?.matchLand({ nearFromWorld, lift, exposureRatio, height, landDrawn, atMs });
   set, `matchLand` was called in this frame, the relief is drawn, and heights were
   read. Until then the picture has the plain distance haze. A made-up land is no
   stand-in: fog over it stood as a pale wall in front of the hills.
+- **The land is read only while fog can show:** not without a city, and not from
+  12 km on. Coming down from there it is read first, and the fog then comes in.
 - **It never jumps.** The first heights bring it in over 1.5 s, later ones move it
   slowly (`ground-fog-land.ts`), and a relief that fades in takes it along.
 - **Off costs little:** the shader leaves after one comparison, and inside the
@@ -64,7 +66,7 @@ fog?.matchLand({ nearFromWorld, lift, exposureRatio, height, landDrawn, atMs });
 ## Tests
 
 `ground-fog.test.ts`: needs a city and its land; off in a frame without the land;
-no jump while the land arrives; forgets a place; one brightness and one map in
+no jump while the land arrives; no reading from too high up; forgets a place; one brightness and one map in
 both scenes; the hour; the drift; a wrong edge; and, in the haze, that it is
 compiled in only when given, under its own key, under the air. Neighbours have
 their own: `ground-fog-looks.ts`, `ground-fog-land.ts`, `ground-fog-maps.ts`. The

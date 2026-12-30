@@ -26,32 +26,43 @@ const COMES_IN_MS = 1500;
 const FOLLOWS_FROM_M = 2000;
 /** While other heights come in, the map is written this often, ms. */
 const WRITE_EVERY_MS = 125;
+/** Changed heights are read once no more came for this long, ms. */
+const QUIET_MS = 250;
+/** But this long after the first of them at the latest, ms. */
+const WAITS_AT_MOST_MS = 3000;
 
-/** Runs `pick` over every row, then over every column of what that gave. */
+/** Runs `line` over every row, then over every column of what that gave. */
 function twoWays(
   from: Float32Array,
   n: number,
-  pick: (at: (k: number) => number) => number
+  line: (src: Float32Array, dst: Float32Array) => void
 ): Float32Array {
-  const clamped = (i: number) => Math.min(n - 1, Math.max(0, i));
-  const once = new Float32Array(n * n);
-  const twice = new Float32Array(n * n);
-  for (let i = 0; i < n * n; i++) {
-    const row = Math.floor(i / n) * n;
-    once[i] = pick((k) => from[row + clamped((i % n) + k)]!);
+  const out = new Float32Array(n * n);
+  const src = new Float32Array(n);
+  const dst = new Float32Array(n);
+  for (let row = 0; row < n; row++) {
+    line(from.subarray(row * n, (row + 1) * n), dst);
+    out.set(dst, row * n);
   }
-  for (let i = 0; i < n * n; i++) {
-    const row = Math.floor(i / n);
-    twice[i] = pick((k) => once[clamped(row + k) * n + (i % n)]!);
+  for (let column = 0; column < n; column++) {
+    for (let row = 0; row < n; row++) src[row] = out[row * n + column]!;
+    line(src, dst);
+    for (let row = 0; row < n; row++) out[row * n + column] = dst[row]!;
   }
-  return twice;
+  return out;
 }
 
+/** The mean within `reach` cells; beyond the rim its last value goes on. */
 function mean(from: Float32Array, n: number, reach: number): Float32Array {
-  return twoWays(from, n, (at) => {
-    let sum = 0;
-    for (let k = -reach; k <= reach; k++) sum += at(k);
-    return sum / (2 * reach + 1);
+  return twoWays(from, n, (src, dst) => {
+    // A running sum: each cell takes one value in and gives one back.
+    let sum = src[0]! * reach;
+    for (let k = 0; k <= reach; k++) sum += src[Math.min(n - 1, k)]!;
+    for (let i = 0; i < n; i++) {
+      dst[i] = sum / (2 * reach + 1);
+      sum +=
+        src[Math.min(n - 1, i + reach + 1)]! - src[Math.max(0, i - reach)]!;
+    }
   });
 }
 
@@ -61,10 +72,15 @@ export function valleyFloor(
   n: number,
   reach: number
 ): Float32Array {
-  const lowest = twoWays(heights, n, (at) => {
-    let low = Infinity;
-    for (let k = -reach; k <= reach; k++) low = Math.min(low, at(k));
-    return low;
+  const lowest = twoWays(heights, n, (src, dst) => {
+    for (let i = 0; i < n; i++) {
+      const end = Math.min(n - 1, i + reach);
+      let low = Infinity;
+      for (let k = Math.max(0, i - reach); k <= end; k++) {
+        if (src[k]! < low) low = src[k]!;
+      }
+      dst[i] = low;
+    }
   });
   return mean(lowest, n, reach);
 }
@@ -98,12 +114,12 @@ interface Place {
 
 export interface FogLand {
   /**
-   * Once a frame: goes on reading, if there is something to read, and hands
-   * `write` the map (height, floor, mean per cell) and its centre when they
+   * Once a frame: goes on reading or working out, if there is something to do,
+   * and hands `write` the map (height, floor, mean per cell) and its centre when they
    * are to be drawn anew.
    */
   follow(centre: Place, height: LandHeight, atMs: number): void;
-  /** Other heights are there now: read them again. */
+  /** Other heights may be there now: they are read after a short quiet. */
   changed(): void;
   /** The frame stands at another place on the Earth: nothing is known there. */
   forget(): void;
@@ -122,6 +138,10 @@ export function createFogLand(
   let centre: Place | undefined;
   let row = 0;
   let stale = true;
+  /** Told of other heights since the last frame. */
+  let news = false;
+  /** When the first and the last change came that were not read yet. */
+  let changes: { readonly first: number; readonly last: number } | undefined;
   let knownSince: number | undefined;
   let movesSince: number | undefined;
   let writtenAt = 0;
@@ -143,15 +163,14 @@ export function createFogLand(
   };
 
   let drawnCentre: Place | undefined;
-  const finish = (at: Place, atMs: number) => {
-    if (!fillGaps(reading)) return;
-    const floor = valleyFloor(reading, CELLS, FLOOR_CELLS);
-    const around = mean(reading, CELLS, AROUND_CELLS);
-    for (let i = 0; i < reading.length; i++) {
-      to[i * 3] = reading[i]!;
-      to[i * 3 + 1] = floor[i]!;
-      to[i * 3 + 2] = around[i]!;
-    }
+  /** Whether the map that was just read is the one worked out before. */
+  const isKnown = (at: Place) =>
+    drawnCentre?.x === at.x &&
+    drawnCentre.z === at.z &&
+    reading.every((h, i) => h === to[i * 3]);
+
+  /** Brings in what `to` holds now: at once the first time, else slowly. */
+  const show = (at: Place, atMs: number) => {
     if (drawnCentre === undefined) {
       drawn.set(to);
       knownSince = atMs;
@@ -168,6 +187,30 @@ export function createFogLand(
     write(drawn, at);
   };
 
+  /** What is left to do for the map that was read, a step a frame. */
+  let steps: ((atMs: number) => void)[] = [];
+  const workOut = (at: Place): typeof steps => {
+    if (!fillGaps(reading) || isKnown(at)) return [];
+    let floor: Float32Array;
+    let around: Float32Array;
+    return [
+      () => {
+        floor = valleyFloor(reading, CELLS, FLOOR_CELLS);
+      },
+      () => {
+        around = mean(reading, CELLS, AROUND_CELLS);
+      },
+      (atMs) => {
+        for (let i = 0; i < reading.length; i++) {
+          to[i * 3] = reading[i]!;
+          to[i * 3 + 1] = floor[i]!;
+          to[i * 3 + 2] = around[i]!;
+        }
+        show(at, atMs);
+      },
+    ];
+  };
+
   const ease = (atMs: number) => {
     if (movesSince === undefined || drawnCentre === undefined) return;
     if (atMs - writtenAt < WRITE_EVERY_MS) return;
@@ -180,46 +223,81 @@ export function createFogLand(
     write(drawn, drawnCentre);
   };
 
+  /** Whether the land is to be read from its first row on now. */
+  const isDue = (atMs: number) => {
+    if (stale) return true;
+    if (changes === undefined) return false;
+    return (
+      // Without any heights there is no fog, so the first are not waited for.
+      knownSince === undefined ||
+      atMs - changes.last >= QUIET_MS ||
+      atMs - changes.first >= WAITS_AT_MOST_MS
+    );
+  };
+
+  /** The map's centre; it moves after `place` once that is far away. */
+  const keepCentre = (place: Place) => {
+    if (
+      centre !== undefined &&
+      Math.hypot(place.x - centre.x, place.z - centre.z) <= FOLLOWS_FROM_M
+    ) {
+      return centre;
+    }
+    // On whole cells, so that a map can take over the one before.
+    centre = {
+      x: Math.round(place.x / CELL_M) * CELL_M,
+      z: Math.round(place.z / CELL_M) * CELL_M,
+    };
+    stale = true;
+    row = 0;
+    steps = [];
+    return centre;
+  };
+
+  const readRows = (at: Place, height: LandHeight) => {
+    for (const end = row + ROWS; row < end; row++) {
+      for (let i = 0; i < CELLS; i++) {
+        reading[row * CELLS + i] =
+          height(
+            at.x - FOG_LAND_HALF_M + (i + 0.5) * CELL_M,
+            at.z - FOG_LAND_HALF_M + (row + 0.5) * CELL_M
+          ) ?? Number.NaN;
+      }
+    }
+  };
+
   return {
     follow(place, height, atMs) {
       ease(atMs);
-      if (
-        centre === undefined ||
-        Math.hypot(place.x - centre.x, place.z - centre.z) > FOLLOWS_FROM_M
-      ) {
-        // On whole cells, so that a map can take over the one before.
-        centre = {
-          x: Math.round(place.x / CELL_M) * CELL_M,
-          z: Math.round(place.z / CELL_M) * CELL_M,
-        };
-        stale = true;
-        row = 0;
+      if (news) changes = { first: changes?.first ?? atMs, last: atMs };
+      news = false;
+      const at = keepCentre(place);
+      const step = steps.shift();
+      if (step !== undefined) {
+        step(atMs);
+        return;
       }
       if (row === 0) {
-        if (!stale) return;
+        if (!isDue(atMs)) return;
         stale = false;
+        changes = undefined;
       }
-      for (const end = row + ROWS; row < end; row++) {
-        for (let i = 0; i < CELLS; i++) {
-          reading[row * CELLS + i] =
-            height(
-              centre.x - FOG_LAND_HALF_M + (i + 0.5) * CELL_M,
-              centre.z - FOG_LAND_HALF_M + (row + 0.5) * CELL_M
-            ) ?? Number.NaN;
-        }
-      }
+      readRows(at, height);
       if (row < CELLS) return;
       row = 0;
-      finish(centre, atMs);
+      steps = workOut(at);
     },
     changed() {
-      stale = true;
+      news = true;
     },
     forget() {
       centre = drawnCentre = undefined;
       knownSince = movesSince = undefined;
       row = 0;
+      steps = [];
       stale = true;
+      news = false;
+      changes = undefined;
     },
     share(atMs) {
       if (knownSince === undefined) return 0;

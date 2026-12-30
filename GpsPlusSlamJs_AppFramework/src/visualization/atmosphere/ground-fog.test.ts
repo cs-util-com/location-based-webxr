@@ -9,7 +9,7 @@ import {
   type GroundFogLandFrame,
   groundFogShareAt,
 } from './ground-fog.js';
-import { FOG_EDGE_CELLS } from './ground-fog-maps.js';
+import { FOG_EDGE_CELLS, FOG_LAND_CELLS } from './ground-fog-maps.js';
 
 const EDGE: GroundFogEdge = {
   centre: { x: 100, z: -50 },
@@ -127,6 +127,35 @@ describe('createGroundFog', () => {
     expect(before).toBe(1);
     // The relief's own fade is followed as it is.
     expect(biggest(1, { landDrawn: 0.98 })).toBeCloseTo(0.02);
+    fog.dispose();
+  });
+
+  // WHY THIS TEST MATTERS. From high up no fog shows, and a page that starts
+  // there read the whole land for nothing. It must be read when the camera
+  // comes down, and the fog must then come in as it does at the start.
+  it('reads no land from too high up, and reads it on the way down', () => {
+    const fog = createGroundFog('m4');
+    fog.setEdge(EDGE);
+    let asked = 0;
+    const height = () => {
+      asked += 1;
+      return 30;
+    };
+    const at = (heightM: number, atMs: number) => {
+      fog.follow({ heightM, light });
+      fog.matchLand({ ...LAND, height, atMs });
+    };
+    let atMs = 0;
+    for (let i = 0; i < SETTLED; i++) at(13_000, (atMs += 16));
+    expect(asked).toBe(0);
+    let before = 0;
+    for (let i = 0; i < SETTLED; i++) {
+      at(2000, (atMs += 16));
+      expect(fog.share() - before).toBeLessThan(0.03);
+      before = fog.share();
+    }
+    expect(asked).toBe(FOG_LAND_CELLS ** 2);
+    expect(before).toBe(1);
     fog.dispose();
   });
 
