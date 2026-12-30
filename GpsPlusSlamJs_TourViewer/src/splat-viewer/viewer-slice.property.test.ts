@@ -36,6 +36,7 @@ const stepArb = fc.oneof(
   metres.map((m) => A.walkedBy(Math.abs(m))),
   metres.map((m) => A.steppedOn(Math.abs(m))),
   place.map((m) => A.draggedTo(m)),
+  place.map((m) => A.slidTo(m)),
   fc.tuple(place, fc.boolean()).map(([atM, leaps]) => A.wentTo({ atM, leaps })),
   metres.map((yaw) => A.turnedBy({ yaw, pitch: -yaw / 3 })),
   metres.map((side) => A.steppedAside(side)),
@@ -49,6 +50,7 @@ const stepArb = fc.oneof(
     .map((way) => A.wayChosen({ way, pivotM: 2 })),
   fc.constantFrom(
     ...[A.walkStarted(), A.walkStopped(), A.mainActionTaken(), A.seen()],
+    A.playPressed(),
     ...[A.leapCovered(), A.leapEnded(), A.cameBack(), A.resumed()],
     ...[A.wentBack(), A.wayLearnt()],
     ...[A.cardShown(true), A.stopped({ file: FILE, kind: "lost" })],
@@ -101,6 +103,8 @@ function wrongAfter(
   const mayLeave =
     A.leapCovered.match(step) ||
     V.stretchRefused.match(step) ||
+    // Behind the first cover nobody sees the way there.
+    (A.slidTo.match(step) && !before.seen) ||
     // Off the walk one goes past a gap, not over it.
     (A.strayedTo.match(step) && before.free !== null) ||
     now.atM === before.atM;
