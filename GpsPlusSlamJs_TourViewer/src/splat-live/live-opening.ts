@@ -66,7 +66,7 @@ export interface LiveOpeningDeps extends Pick<
 }
 
 /** Says that a file is a scan of this phone. */
-export interface OfScan {
+interface OfScan {
   readonly scan: string;
   /** Asked once everything is loaded, and what an earlier visit left is known
    *  for sure: whether it may be opened beside that. */
