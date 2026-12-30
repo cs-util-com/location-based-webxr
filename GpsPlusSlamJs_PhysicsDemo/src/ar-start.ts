@@ -5,6 +5,10 @@
  * @see ar-start.ts.md
  */
 
+import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
+
+const log = createLogger("PhysicsDemo");
+
 /** The elements it drives (structural, so tests pass plain objects). */
 export interface ArStartElements {
   readonly startArButton: Pick<HTMLButtonElement, "disabled">;
@@ -31,6 +35,7 @@ export async function startArWithFeedback(
   try {
     await start(showError);
   } catch (err) {
+    log.error("AR could not start", err);
     const reason = err instanceof Error ? err.message : String(err);
     showError(`AR could not start: ${reason}`);
   }
