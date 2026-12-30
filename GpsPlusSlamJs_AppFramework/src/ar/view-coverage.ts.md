@@ -32,7 +32,7 @@ Counts, per cell of a scanned surface, the photos that saw it, so that a person 
 - round a tree, 3.6 a second: 50 / 39 / 28 %
 - round a building, 0.8 a second: 10 / 2 / 0 %
 
-From 5 to 12 the share changes by a third to a half, but not the picture: walks with several photos a second turn green in large parts, a walk with fewer than one stays pale at every value. Between 16 and 46 % of the cells were seen by no photo that counts and stay pale too.
+From 5 to 12 the share falls by a third to a half on the three faster walks, but not the picture: they turn green in large parts at every value, and the slow walk stays mostly pale at every value. Between 16 and 46 % of the cells were seen by no photo that counts and stay pale too.
 
 ## Invariants and assumptions
 
