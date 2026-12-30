@@ -73,6 +73,7 @@ import {
   DRAFT_EDIT_MAKE_AGAIN,
   DRAFT_EDIT_NOT_APPLIED,
   DRAFT_EDIT_WAITS,
+  DRAFT_EDIT_WAITS_IN_AR,
 } from "./draft-edit-gate.js";
 import { DRAFT_DECIDE_BEFORE_AR, DRAFT_DELETE_RUNS } from "./creator-draft.js";
 import { manifestToWrite } from "./tour-document.js";
@@ -345,6 +346,7 @@ function alignedArStore(): unknown {
 function fakeReticle(): unknown {
   return {
     isVisible: () => true,
+    getWorldNormal: (v: Vector3) => v.set(0, 1, 0),
     getWorldPosition: (v: Vector3) => v.set(1, 0, -2),
   };
 }
@@ -2002,6 +2004,84 @@ describe("work made before the tour's draft opened reaches it", () => {
     const id = String(w.ctx.tourDocument.entries()[0]?.object.id);
     expect(id).not.toBe("old-pin");
     expect(w.ctx.placedPreviews.has(id)).toBe(true);
+  });
+
+  /** A pin saved over the undecided draft: it waits for the answer. */
+  async function pinOverOffer() {
+    const w = previewed(
+      memoryStore({
+        [META_KEY]: JSON.stringify({ tourUrl: TOUR, sizeM: 0.16, level: null }),
+        [objectKey("old-pin")]: recordText(pin("old-pin")),
+      }).store,
+    );
+    w.setup.presentDraftForTour(TOUR);
+    w.open();
+    await settle();
+    const save = (text: string) => {
+      w.setup.adds.startText("pin");
+      w.dom.pinLabel.value = text;
+      w.dom.pinSave.click();
+    };
+    save("Gate");
+    return { ...w, save };
+  }
+
+  // Why: in AR the question is out of sight. With its text still in the open
+  // form the first tap read as lost, and a second one made a second pin.
+  it("takes a waiting pin's text out of the form, so a second Save makes no second pin", async () => {
+    const w = await pinOverOffer();
+    const { hidden } = w.dom.pinSave;
+    const said = w.ctx.placementNote;
+    w.dom.pinSave.click();
+    w.dom.draftDiscard.click();
+    await settle();
+    expect(w.ctx.tourDocument.entries()).toHaveLength(1);
+    expect(hidden).toBe(true);
+    expect(said).toContain(DRAFT_EDIT_WAITS_IN_AR);
+    w.setup.adds.startText("pin");
+    expect(w.dom.pinLabel.value, "it was made: a new form is empty").toBe("");
+  });
+
+  // Why: the form is emptied before it is known whether the pin can be made.
+  // Without a surface under the ring the creator taps Save again, and must not
+  // have to type the words again.
+  it("keeps the words in the open form when a Save finds no surface", async () => {
+    const w = await pinOverOffer();
+    const { reticle } = w.ctx;
+    w.setup.adds.startText("pin");
+    w.dom.pinLabel.value = "Mill";
+    w.ctx.reticle = { ...reticle!, isVisible: () => false };
+    w.dom.pinSave.click();
+    expect(w.dom.pinLabel.value).toBe("Mill");
+    expect(w.dom.pinSave.hidden).toBe(false);
+    w.ctx.reticle = reticle;
+    w.dom.pinSave.click();
+    expect(w.dom.pinLabel.value).toBe("");
+  });
+
+  // Why: the gate asks once, at the first item that waits. The next one
+  // left the form as well, and nothing said where it went.
+  it("says for each item that waits where the question is answered", async () => {
+    const w = await pinOverOffer();
+    w.save("Mill");
+    expect(w.ctx.placementNote).toContain(DRAFT_EDIT_WAITS_IN_AR);
+  });
+
+  // Why: a Restore drops what waited. The creator typed those words in the
+  // field, and each of them has to be there for another try.
+  it("gives the texts back, one per form, when their pins are not made", async () => {
+    const w = await pinOverOffer();
+    w.save("Mill");
+    w.dom.draftRestore.click();
+    await settle();
+    expect(w.ctx.tourDocument.entries()).toHaveLength(1);
+    const next = () => {
+      w.setup.adds.startText("pin");
+      const { value } = w.dom.pinLabel;
+      w.dom.pinCancel.click();
+      return value;
+    };
+    expect([next(), next(), next()]).toEqual(["Gate", "Mill", ""]);
   });
 
   it("records a level measured before the open, even beside an older draft", async () => {
@@ -3793,6 +3873,7 @@ describe("'New station here' (D8)", () => {
     // No surface under the ring: nothing placed.
     ctx.reticle = {
       isVisible: () => false,
+      getWorldNormal: (v: Vector3) => v.set(0, 1, 0),
       getWorldPosition: (v: Vector3) => v,
     } as never;
     dom.pinLabel.value = "Gate";

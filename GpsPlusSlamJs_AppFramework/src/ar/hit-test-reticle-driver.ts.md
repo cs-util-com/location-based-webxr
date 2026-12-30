@@ -32,8 +32,10 @@
 - `SelectTargetRay` - `{ targetRayInViewer: readonly number[] }`, re-exported
   from `xr-select-listener.ts`, where it is defined (the listener reads it;
   defining it here made the two modules import each other).
-- `HitTestReticleHandle` — `isVisible()`, `getWorldPosition(out)` (only
-  meaningful while visible), `dispose()` (idempotent: cancels the live
+- `HitTestReticleHandle` — `isVisible()`, `getWorldPosition(out)` and
+  `getWorldNormal(out)` (how the surface under the ring faces: `y` 1 on level
+  ground, 0 on a wall; both only meaningful while visible),
+  `dispose()` (idempotent: cancels the live
   source, removes the session listeners and the mesh, unregisters the frame
   callback).
 
