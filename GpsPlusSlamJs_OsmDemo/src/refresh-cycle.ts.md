@@ -99,6 +99,8 @@ a callback.
   derives the clone cost from the difference. **Never a timestamp
   subtraction across the boundary**: a dedicated worker has its own
   `performance.timeOrigin`.
+- **`stepDrawMs` is the draw of a pass's steps, apart from `drawMs`**: it lies
+  inside `roundTripMs`, and added to it the pass would read longer than it was.
 - **`drawMs` covers both the mesh hand-over and the dispatch**, because the
   ordering rule above makes them one indivisible step from the user's point of
   view — the frame the user sees is the one after the pair.

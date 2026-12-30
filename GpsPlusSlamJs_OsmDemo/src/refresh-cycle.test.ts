@@ -52,7 +52,7 @@ import { builtCity, cityPart } from "./city-part-fixture.js";
 import { createCityLoop, type CityLoop } from "./city-loop.js";
 import { createAnchorHolder } from "./scene-anchor.js";
 import type { DemoSnapshot } from "./demo-pipeline.js";
-import type { ClickSummary } from "./click-timings.js";
+import type { ClickSummary, ClickTimings } from "./click-timings.js";
 import { createRpcClient } from "./worker/rpc-client.js";
 import {
   MeshBuildError,
@@ -1200,6 +1200,60 @@ describe("the click-path breakdown is reported exactly once per PUBLISHED ring",
     // a bare literal in the middle, so it described a three-ring world and
     // nothing else.
     expect(seen).toEqual([...PROGRESSIVE_RADII]);
+  });
+
+  it("counts the draw of a step once, inside the round trip it happened in", async () => {
+    // WHY: the page draws a step while the call is still out. Added to the
+    // draw after the reply as well, that time counts twice, and a pass reads
+    // longer than the user waited for it, most of all on a slow phone.
+    let clock = 0;
+    const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
+    try {
+      const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+      const seen: ClickTimings[] = [];
+      let draws = 0;
+      const city = { cells: ["own"], owed: 0 };
+      const areas = {
+        slabs: { regions: [], frameOrigin: COLOGNE },
+        underground: [],
+      };
+      const refresh = createRefreshCycle({
+        store: demo.store,
+        actions: demo.actions,
+        anchors: createAnchorHolder(COLOGNE),
+        worker: {
+          call: async (_kind, payload, { onStep }) => {
+            await Promise.resolve();
+            const shown = {
+              ...snapshot(payload.category),
+              radius: payload.radius,
+            };
+            clock += 100;
+            onStep({ snapshot: shown, scene: { ...areas, city } });
+            clock += 1000;
+            return {
+              snapshot: shown,
+              city,
+              workerTimings: ZERO_WORKER_TIMINGS,
+            };
+          },
+        },
+        // The step's draw takes 40, the one after the reply 7.
+        onCity: () => {
+          draws += 1;
+          clock += draws % 2 === 1 ? 40 : 7;
+        },
+        onTimings: (t) => seen.push(t),
+      });
+      await refresh();
+      const stage = (name: string) =>
+        seen[0]?.stages.find((one) => one.name === name)?.ms;
+      expect(seen[0]?.wallMs).toBe(100 + 40 + 1000 + 7);
+      expect(stage("draw")).toBe(7);
+      expect(stage("step-draw")).toBe(40);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("reports only AFTER the snapshot is published, which is what the guards protect", async () => {

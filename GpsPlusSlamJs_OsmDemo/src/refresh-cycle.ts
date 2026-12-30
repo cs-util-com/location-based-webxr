@@ -456,7 +456,7 @@ export function createRefreshCycle(
           // taken inside the worker, so nothing here warned about it.
           const callStart = nowMs();
           let isPublished = false;
-          let drawMs = 0;
+          let stepDrawMs = 0;
           /** False when the run is over: superseded, or its data has failed. */
           const mayPublish = (): boolean =>
             !signal.aborted &&
@@ -464,13 +464,14 @@ export function createRefreshCycle(
           /**
            * Hands the geometry over, then the snapshot, each pass's once: a
            * later part of the same pass only draws the 3D view again.
+           * Returns how long that took, ms.
            */
           const publish = (
             snapshot: DemoSnapshot | undefined,
             scene: BuiltCity | undefined,
             /** The same pass still builds the houses of the user's cell. */
             housesDue: boolean,
-          ): void => {
+          ): number => {
             const drawStart = nowMs();
             // A SNAPSHOT ALONE SAYS NOTHING ABOUT HOUSES: which pass builds
             // them is decided when the ground stands.
@@ -485,7 +486,7 @@ export function createRefreshCycle(
               isPublished = true;
               store.dispatch(actions.snapshotReady(snapshot));
             } else options.redraw?.();
-            drawMs += Math.max(0, nowMs() - drawStart);
+            return Math.max(0, nowMs() - drawStart);
           };
           const reply = await worker.call(
             "update",
@@ -515,7 +516,9 @@ export function createRefreshCycle(
               // the reply below, for the same reasons.
               onStep: ({ snapshot, scene }) => {
                 if (!mayPublish()) return;
-                publish(snapshot, scene, true);
+                // APART FROM THE LAST DRAW: the call is still out, so its round
+                // trip holds this time already.
+                stepDrawMs += publish(snapshot, scene, true);
               },
             },
           );
@@ -571,7 +574,7 @@ export function createRefreshCycle(
             reportLoad(options.onLoadReport, reply);
             return;
           }
-          publish(snapshot, { city, ...built }, false);
+          const drawMs = publish(snapshot, { city, ...built }, false);
           reportLoad(options.onLoadReport, reply);
 
           // REPORTED AFTER THE PUBLISH, so measuring never delays what the user
@@ -583,6 +586,7 @@ export function createRefreshCycle(
             pipeline: snapshot.timings,
             worker: workerTimings,
             roundTripMs,
+            stepDrawMs,
             drawMs,
           });
           rings.push(ring);
