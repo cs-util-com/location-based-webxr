@@ -3,10 +3,9 @@
 ## Purpose
 
 The Sentry configuration of the site's apps, in one place: the Recorder's
-options (`sentryOptions`) and the call that starts the SDK with them
-(`initSentry`), and the strict profile of the apps visitors use, the Tour
-Viewer and the map demo (`strictSentryOptions`, `workerSentryOptions`,
-`startErrorReporting`, `startWorkerErrorReporting`).
+options (`sentryOptions`) and the strict profile of the apps visitors use
+(`strictSentryOptions`). `app-monitor.ts` starts the SDK with them and adds
+the switch, the limit and the version.
 It moved here from the Recorder (`src/utils/sentry.ts`) so the other apps
 use the same DSN, environment rule and scrubber instead of a copy; the
 Recorder's behaviour did not change in the move, and its tests moved with it
@@ -17,25 +16,9 @@ change in the same commit.
 
 Deep-imported (`gps-plus-slam-app-framework/utils/sentry-options`), never
 through the `/utils` barrel: the barrel feeds the package root, and this
-module starts a third-party SDK.
+module imports a third-party SDK.
 
 ## Public API
-
-### `initSentry(): void`
-
-Initializes the Sentry SDK with `sentryOptions()`. The Recorder calls it as
-early as possible in its `main.ts`, and only in production builds
-(`import.meta.env.PROD`): the dev server sends nothing. Every production
-build sends, branch previews included (each preview deploys the same build
-as the live site), and so does a production build served on this machine
-(`vite preview`, run by hand; the e2e suite runs the dev server and sends
-nothing); the `environment` label below keeps their reports apart.
-
-```ts
-import { initSentry } from 'gps-plus-slam-app-framework/utils/sentry-options';
-
-if (import.meta.env.PROD) initSentry();
-```
 
 ### `sentryOptions(ownHost?, pageHostname?): BrowserOptions`
 
@@ -82,51 +65,11 @@ The options of the apps visitors use. Same DSN, environment rule and
   visitor is doing (which station, which file) and are not needed to read an
   error. Clicks, fetches and navigations stay, scrubbed.
 
-### `workerSentryOptions(app, ownHost?, pageHostname?): BrowserOptions`
-
-`strictSentryOptions` plus a `thread: worker` tag, for `Sentry.init` inside a
-Web Worker. A worker has its own global scope, so the page's `Sentry.init`
-does not reach it.
-
-### `startErrorReporting({ app, prod, search? }): boolean`
-
-Starts the strict profile on a page, in the first statement of its entry
-module (ES imports run first, so an error thrown while an imported module
-loads is not reported), and
-returns whether it did. Does nothing unless `prod` (pass
-`import.meta.env.PROD`). When `search` (default `location.search`) carries the
-`sentry-test` flag (`SENTRY_TEST_PARAM`), it sends one harmless test report
-(`captureException` of an `Error` with `SENTRY_TEST_MESSAGE`, thrown
-nowhere), so a deployed build can be checked end to end: the report arrives,
-with its `app` tag, `environment`, release and a readable stack.
-
-```ts
-import { startErrorReporting } from 'gps-plus-slam-app-framework/utils/sentry-options';
-
-startErrorReporting({
-  app: 'osm-demo',
-  prod: import.meta.env.PROD,
-});
-```
-
-### `startWorkerErrorReporting({ app, prod }): boolean`
-
-The same inside a Web Worker, with `workerSentryOptions`.
-
-**Why the worker starts its own SDK rather than forwarding to the page.**
-The SDK's own worker support (`webWorkerIntegration` on the page,
-`registerWebWorker` in the worker) forwards only debug ids and unhandled
-promise rejections; a worker's logger warnings (`log.warn` becomes
-`captureMessage`) and its errors caught and logged inside the worker would
-not arrive, and a hand-written forwarder would be a second message protocol
-to keep. Started in the worker, the framework logger there reports exactly
-as it does on the page, and uncaught errors are caught by the SDK's global
-handlers where they happen, with the worker's own stack. An error the
-worker catches and replies with is reported once, by the page that logs it.
-
 ### `wantsTestReport(search): boolean`
 
-Whether a query string carries the test flag; never throws.
+Whether a query string carries the test flag `sentry-test`; never throws.
+`startMonitor` then sends one harmless report with `SENTRY_TEST_MESSAGE`, so a
+deployed build can be checked end to end.
 
 ### `SENTRY_DSN` (module-private)
 
@@ -138,16 +81,16 @@ one build serves every deployment.
 `0.1`: one page load in ten is traced. Enough to see slow loads and slow
 requests across sessions, at a tenth of the data a fully traced session
 sends. A value of `0` would end performance data altogether; `1` (the old
-value) traced every session. Errors are not sampled: every error is
-reported.
+value) traced every session. Errors are not sampled; `report-limit.ts`
+limits them per page load.
 
 ## The configuration, and why
 
 - `environment` - `production` on the live site (`gps.csutil.com` and the
   worker's own `gps-plus-slam.csutil.workers.dev`), `development` on this
   machine (`localhost`, loopback), `preview` on a branch or commit preview
-  (`<label>-gps-plus-slam.csutil.workers.dev`) and on any other host
-  (`error-report-environment.ts.md` says why unknown hosts are previews).
+  (`<label>-gps-plus-slam.csutil.workers.dev`). Other hosts send nothing
+  (`isReportingHost`).
   The label is derived from the page address the report already carries,
   so it adds nothing a report did not hold.
 - `sendDefaultPii: false` - the SDK adds no automatic IP address to the user
@@ -241,15 +184,15 @@ places, links, names or files and were read one by one):
 The Sentry Vite plugin in each app's Vite config (the Recorder's
 `config/vite.config.ts`, the Tour Viewer's and the map demo's
 `vite.config.ts`) uploads source maps during production builds. All three
-apps build them `hidden` (no `sourceMappingURL` comment,
-so a visitor's browser never fetches them) and run the plugin for their
+apps build them `hidden` (no `sourceMappingURL` comment), only when they are
+uploaded, and run the plugin for their
 Web Worker bundles too, which gives those bundles debug ids; all three take the
 plugins from the framework's `scripts/sentry-vite-plugins.mjs`, which also
 deletes the maps from the resolved output folder after the upload, so they
 are not deployed, and turns the plugin's build telemetry off. The plugin is loaded only when the
 `SENTRY_AUTH_TOKEN` environment variable is set, so a build without the
-token (local, CI) uploads nothing and does not fail. No gate runs the
-token path; what was checked by hand, and what was not, is in
+token (local, CI) makes no maps and does not fail; with it a failed upload
+fails the build. No gate runs the token path; what was checked by hand, and what was not, is in
 `scripts/sentry-vite-plugins.mjs.md`.
 
 ## Tests
@@ -274,10 +217,9 @@ token path; what was checked by hand, and what was not, is in
   digit runs kept while the rest is scrubbed and a bundle's `code_file` still
   reads as its frame's file name, the same id-shaped values under the same
   names in tags, a context of the app's own and breadcrumb data scrubbed, a
-  transaction's span ids and a standalone span's own ids kept, the worker's `thread` tag,
-  and `startErrorReporting` / `startWorkerErrorReporting`: nothing outside
-  production, one test report only with the flag (the SDK's `init` and
-  `captureException` are mocked).
+  transaction's span ids and a standalone span's own ids kept, and the test
+  flag read only as a query parameter.
+- `app-monitor.test.ts` - what leaves the page through the real SDK.
 - `sentry-scrub.test.ts`, `sentry-scrub.property.test.ts` - the scrubber.
 - Whether reports really arrive is checked in the Sentry dashboard after a
   deploy (the `sentry-test` flag sends one); no test sends one.

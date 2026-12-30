@@ -5,7 +5,7 @@
  * Sidecar: `try-out-page.ts.md`.
  */
 
-import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
+import "./monitor-start";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { GestureEvent } from "../../ar-edit/ar-gesture";
 import { listenToFingers } from "../../ar-edit/ar-pointers";
@@ -35,8 +35,6 @@ import {
   type Variant,
 } from "./try-out-slice";
 import { standing, type Shown } from "./try-out-stage";
-
-startErrorReporting({ app: "tour-viewer", prod: import.meta.env.PROD });
 
 /** Half of the way in this many seconds. The phone's is hardly seen: the
  *  figure does the same at once, only without the trembling of a hand. */

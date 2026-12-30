@@ -19,6 +19,9 @@ export const PRODUCTION_HOSTS: readonly string[] = [
   'gps-plus-slam.csutil.workers.dev',
 ];
 
+/** A branch or commit preview of the site. */
+const PREVIEW_HOST = /^[a-z0-9-]+-gps-plus-slam\.csutil\.workers\.dev$/;
+
 /** This machine only (a LAN address or a tunnel counts as a preview). */
 const LOOPBACK_HOSTS: readonly string[] = [
   'localhost',
@@ -26,6 +29,25 @@ const LOOPBACK_HOSTS: readonly string[] = [
   '[::1]',
   '::1',
 ];
+
+const plainHost = (hostname: string): string =>
+  hostname.toLowerCase().replace(/\.$/, '');
+
+/**
+ * Whether a page served at `hostname` may send reports at all: the live site,
+ * its previews and `ownHosts`. The apps are open source, and the visitors of
+ * a copy were never told about our error service.
+ */
+export function isReportingHost(
+  hostname: string | null | undefined,
+  ownHosts: readonly string[] = []
+): boolean {
+  if (typeof hostname !== 'string') return false;
+  return (
+    errorReportEnvironment(hostname, ownHosts) === 'production' ||
+    PREVIEW_HOST.test(plainHost(hostname))
+  );
+}
 
 /**
  * The label for a page served at `hostname` (`location.hostname`).
@@ -39,13 +61,18 @@ const LOOPBACK_HOSTS: readonly string[] = [
  *   and no preview needs a pattern of its own to be kept apart.
  *
  * Letter case and a trailing dot are ignored, as for any host name.
+ *
+ * @param ownHosts further live hosts, of an app that is served elsewhere
  */
 export function errorReportEnvironment(
-  hostname: string | null | undefined
+  hostname: string | null | undefined,
+  ownHosts: readonly string[] = []
 ): ErrorReportEnvironment {
   if (typeof hostname !== 'string') return 'preview';
-  const host = hostname.toLowerCase().replace(/\.$/, '');
-  if (PRODUCTION_HOSTS.includes(host)) return 'production';
+  const host = plainHost(hostname);
+  if (PRODUCTION_HOSTS.includes(host) || ownHosts.includes(host)) {
+    return 'production';
+  }
   if (LOOPBACK_HOSTS.includes(host)) return 'development';
   return 'preview';
 }

@@ -463,9 +463,10 @@ run('pnpm', [
 ]);
 assertNoBareAbsoluteUrlsInDir(join(distSite, 'osm'), '/osm/');
 
-// The Recorder, the Tour Viewer and the map demo upload their source maps when
-// SENTRY_AUTH_TOKEN is set and delete them afterwards; a failed delete is only
-// logged by the upload plugin, so this is what fails such a build.
+// The Recorder, the Tour Viewer and the map demo build source maps only to
+// upload them (with SENTRY_AUTH_TOKEN) and delete them afterwards; a failed
+// delete is only logged by the upload plugin, so this is what fails such a
+// build. Without the token there must be none at all.
 assertNoSourceMapsDeployed({ siteDir: distSite });
 
 // The blog is not a Vite app: it is markdown from the project WIKI repository

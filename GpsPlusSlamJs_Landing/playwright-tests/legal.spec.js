@@ -4,7 +4,7 @@ import { test, expect } from "./e2e-test.js";
 /**
  * Why these tests matter: /legal/ is the one legal notice and privacy page
  * for every app on the site, and every app links it. It must load on its own
- * (no script, no external file), show both sections with the contact
+ * (its text needs no script), show both sections with the contact
  * address and no unfinished placeholder, and keep the claims
  * that were held to the code: the Tour Viewer's storage claims (no offline
  * copy of the app, the clear control by its real name, the trust records as
@@ -41,13 +41,18 @@ test("the legal page loads with both sections, the contact address, no placehold
   await expect(privacy).toContainText("keeps no offline copy of itself");
   await expect(privacy).toContainText('under "Other settings"');
   await expect(privacy).toContainText("a history of the tours opened");
-  await expect(page.getByTestId("error-reports")).toContainText(
-    "Sentry's US data region",
-  );
+  // Said once for every app that sends reports, beside the switch.
+  await expect(privacy).toContainText("Sentry's US data region");
   await expect(page.getByTestId("error-reports")).toContainText(
     "one page load in ten",
   );
   await expect(privacy.locator("b", { hasText: "object" })).toBeVisible();
+  // The switch is the way to object to error reports: off survives a reload.
+  const reports = page.getByRole("checkbox", { name: "Send error reports" });
+  await expect(reports).toBeChecked();
+  await reports.uncheck();
+  await page.reload();
+  await expect(reports).not.toBeChecked();
   // The page states no "Last updated" date: a hand-written one is easily
   // left behind by a change and then tells the reader something false.
   await expect(page.locator("main")).not.toContainText(/last updated/i);

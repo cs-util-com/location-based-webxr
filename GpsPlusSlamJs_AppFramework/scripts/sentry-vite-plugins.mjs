@@ -1,12 +1,14 @@
 /**
  * The error service's Vite plugins for the Recorder, the Tour Viewer and the
- * map demo: the page build's instance and the Web Worker builds' instances,
- * created only when SENTRY_AUTH_TOKEN is set.
+ * map demo: the version of the reports for every build, and the upload of the
+ * source maps when SENTRY_AUTH_TOKEN is set.
  *
  * @see sentry-vite-plugins.mjs.md
  */
 
 import { isAbsolute, parse, relative, resolve } from 'node:path';
+
+import { fullCommitHash } from './build-metadata-define.mjs';
 
 /** The Sentry organisation and project every app of the site reports to. */
 const SENTRY_ORG = 'cs-util-com';
@@ -43,15 +45,86 @@ function isSafeOutDir(root, outDir) {
 }
 
 /**
- * The plugins of an app build that uploads its source maps.
+ * Chunks for the start of the reports alone. A chunk runs before the entry
+ * that imports it, so an error in a chunk that pages share would come before
+ * the entry's first import; and a chunk that holds the start beside shared
+ * code would run that code first. The logger has its own, because pages
+ * without reports load it too. The start module of each page has its own as
+ * well: in one, every page would run the starts of all. A group takes along
+ * whatever its modules import, so ALL a start module imports has to be named
+ * in a group before it, or one page's start would hold it for the others.
+ */
+const REPORT_CHUNKS = [
+  {
+    name: 'logger',
+    test: /AppFramework[\\/]dist[\\/](?:.*[\\/])?logger(?:-[\w-]+)?\.js$/,
+  },
+  {
+    name: 'error-reports',
+    test: /AppFramework[\\/]dist[\\/]utils[\\/](?:app-monitor|report-switch)\.js$/,
+  },
+  {
+    /** @param {string} id */
+    name: (id) => `monitor-start-${id.split(/[\\/]/).slice(-2, -1).join('')}`,
+    test: /[\\/]monitor-start\.[jt]s$/,
+  },
+].map((group, index) => ({ ...group, priority: 100 - index }));
+
+/**
+ * The first line of an entry's chunk: the start of its reports. The bundler
+ * orders a chunk's imports by all pages together, so without this line code
+ * that an earlier page shares would run before it.
  *
- * Without SENTRY_AUTH_TOKEN nothing runs and the build does not fail. With it,
- * the page build's instance gives every bundle a debug id, sets the release,
- * uploads the maps and then deletes them from the output folder, so they are
- * never deployed; the folder is read from the resolved config, because the
- * site build passes its own `--outDir`. Each worker build gets an instance of
- * its own for the worker bundle's debug id; it deletes nothing. A failed
- * upload only warns. No build telemetry is sent to the service.
+ * @param {{ isEntry: boolean, imports: string[] }} chunk
+ */
+function startFirst({ isEntry, imports }) {
+  const start = imports.find((file) => /(?:^|\/)monitor-start-/.test(file));
+  return isEntry && start !== undefined
+    ? `import"./${start.split('/').at(-1)}";`
+    : '';
+}
+
+/**
+ * The build settings every reporting app shares: the version its reports
+ * carry, and source maps only where they are uploaded (`hidden`: no bundle
+ * points at them). A build without the token makes none, so none can lie on
+ * the site.
+ *
+ * @param {string | undefined} release
+ * @param {boolean} isUploading
+ */
+function reportSettings(release, isUploading) {
+  return {
+    name: 'error-report-settings',
+    config: () => ({
+      define: {
+        'globalThis.__REPORT_RELEASE__': JSON.stringify(release ?? null),
+      },
+      build: {
+        sourcemap: isUploading ? /** @type {const} */ ('hidden') : false,
+        rolldownOptions: {
+          output: {
+            codeSplitting: { groups: REPORT_CHUNKS },
+            banner: startFirst,
+          },
+        },
+      },
+    }),
+  };
+}
+
+/**
+ * The plugins of an app that reports errors.
+ *
+ * Every build gets the version (the full commit) and no source map. With
+ * SENTRY_AUTH_TOKEN the build makes maps, the page build's instance gives
+ * every bundle a debug id, uploads the maps under that version and then
+ * deletes them from the output folder, so they are never deployed; the folder
+ * is read from the resolved config, because the site build passes its own
+ * `--outDir`. Each worker build gets an instance of its own for the worker
+ * bundle's debug id; it deletes nothing. A FAILED UPLOAD FAILS THE BUILD:
+ * the maps are gone then, and its reports could never be read. No build
+ * telemetry is sent to the service.
  *
  * @template P
  * @param {(options: any) => P} createPlugin
@@ -59,8 +132,9 @@ function isSafeOutDir(root, outDir) {
  *   does not depend on the plugin, the apps do)
  * @param {Record<string, string | undefined>} [env] the environment to read
  *   the token from
+ * @param {string | undefined} [release] the version; default the full commit
  * @returns {{
- *   plugins: Array<P | {
+ *   plugins: Array<P | ReturnType<typeof reportSettings> | {
  *     name: string,
  *     apply: 'build',
  *     configResolved: (config: { root: string, build: { outDir: string } }) => void,
@@ -68,10 +142,14 @@ function isSafeOutDir(root, outDir) {
  *   workerPlugins: () => P[],
  * }}
  */
-export function sentrySourceMapPlugins(createPlugin, env = process.env) {
-  if (!env.SENTRY_AUTH_TOKEN) {
-    return { plugins: [], workerPlugins: () => [] };
-  }
+export function sentrySourceMapPlugins(
+  createPlugin,
+  env = process.env,
+  release = fullCommitHash()
+) {
+  const isUploading = Boolean(env.SENTRY_AUTH_TOKEN);
+  const settings = reportSettings(release, isUploading);
+  if (!isUploading) return { plugins: [settings], workerPlugins: () => [] };
   /** @type {(glob: string | string[]) => void} */
   let settleMapsGlob = () => {};
   /** @type {Promise<string | string[]>} */
@@ -82,8 +160,12 @@ export function sentrySourceMapPlugins(createPlugin, env = process.env) {
     org: SENTRY_ORG,
     project: SENTRY_PROJECT,
     telemetry: false,
+    // The page gets the version from `reportSettings`.
+    release: { name: release, inject: false },
     errorHandler: (/** @type {Error} */ error) => {
-      console.warn('Sentry source-map upload failed:', error.message);
+      throw new Error(`Source-map upload failed: ${error.message}`, {
+        cause: error,
+      });
     },
   };
   const outDirProbe = {
@@ -103,6 +185,7 @@ export function sentrySourceMapPlugins(createPlugin, env = process.env) {
   };
   return {
     plugins: [
+      settings,
       outDirProbe,
       createPlugin({
         ...shared,
