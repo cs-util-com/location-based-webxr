@@ -976,6 +976,32 @@ for (const state of ["not saved", "still being saved"]) {
   });
 }
 
+/** Why this test matters: the copies stand still during a save, and so did the
+ *  one under a finger, while its name went on without it. */
+test("a copy that is dragged during a save follows", async ({ page }) => {
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await page.getByRole("button", { name: "Show everything" }).click();
+  await holdWrites(page);
+  const b64 = await smallSheet(page);
+  await drop(page, [{ name: "guard.png", b64 }]);
+  await expect(page.locator("#status")).toHaveText("Saving…", {
+    timeout: 20_000,
+  });
+  // What the last picture that was drawn took: another one with each picture.
+  const drawn = () => ask(page, (p) => p.cost());
+  const at = /** @type {any} */ (await ask(page, (p) => p.copyAt("turning")));
+  const before = await drawn();
+  await drag(page, at, { x: at.x + 60, y: at.y + 20 });
+  await expect(async () => {
+    expect(await drawn()).not.toEqual(before);
+  }).toPass({ timeout: 5000 });
+  await page.mouse.up();
+  const now = /** @type {any} */ (await ask(page, (p) => p.copyAt("turning")));
+  expect(now.x - at.x).toBeCloseTo(60, 0);
+  await release(page);
+});
+
 /** Why this test matters: the description of the old page has to be here, and
  *  whoever has no clipboard needs the text selected to copy it by hand. */
 test("a new character: the kept description, and the prompt by hand", async ({

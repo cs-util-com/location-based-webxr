@@ -945,7 +945,7 @@ export function startSkeletonPage(root: Document): void {
   store.subscribe(follow);
 
   /** What the last picture of the stage was drawn for. */
-  let seen: Pick<SkeletonPageState, "view" | "size"> | null = null;
+  let seen: Pick<SkeletonPageState, "view" | "size" | "moved"> | null = null;
   function frame(): void {
     requestAnimationFrame(frame);
     const { skeleton, strength, before } = getState();
@@ -963,7 +963,7 @@ export function startSkeletonPage(root: Document): void {
     }
     const state = getState();
     const places = placesOf(state);
-    const { view, size, selected } = state;
+    const { view, size, moved, selected } = state;
     if (!isDrawn) {
       isDrawn = true;
       drawPage(state);
@@ -974,8 +974,10 @@ export function startSkeletonPage(root: Document): void {
     // The copies stand still while a figure is made ready: a browser writes the
     // pictures of a save only when it is idle, which it hardly is while they
     // move, and each of a dozen would wait for a second.
-    if (state.isBusy && view === seen?.view && size === seen.size) return;
-    seen = { view, size };
+    const isSeen =
+      view === seen?.view && size === seen.size && moved === seen.moved;
+    if (state.isBusy && isSeen) return;
+    seen = { view, size, moved };
     cost = stage.frame({
       ...{ view, size, places },
       chosen: selected?.is === "copy" ? selected.id : null,
