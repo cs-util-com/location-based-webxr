@@ -559,6 +559,17 @@ test.describe("character maker", () => {
     await page.locator("#undoBox button").click();
     await page.locator("#draftRow [data-continue]").click();
     await expect(page.locator("#desc")).toHaveValue("a sleepy owl librarian");
+
+    // What was wrong with its picture goes with it, too.
+    await bringPicture(page, drawBlank);
+    await expect(page.locator("#cutErr")).toBeVisible();
+    await page.locator("#toHome").click();
+    await page.locator("#draftRow [data-discard]").click();
+    await page.locator("#makeBtn").click();
+    await page.locator("#steps button").nth(3).click();
+    await expect(page.locator('[data-panel="3"]')).toBeVisible();
+    await expect(page.locator("#cutErr")).toBeHidden();
+    await expect(page.locator("#phases")).toBeHidden();
   });
 
   // Why: Undo of "Start over" brings the old character back with its cut;
@@ -576,6 +587,19 @@ test.describe("character maker", () => {
     expect(await page.locator("#undoBox button").count()).toBe(0);
     await expect(page.locator('[data-panel="4"]')).toBeVisible();
     await expect(page.locator("#summary")).toContainText("4 poses found");
+
+    // Nor does it show what "Adjust the cut" said of the picture before it.
+    await page.evaluate(() => {
+      const r = /** @type {HTMLInputElement} */ (
+        document.querySelector("#rEdge")
+      );
+      r.value = String(Number(r.value) + 4);
+      r.dispatchEvent(new Event("input"));
+    });
+    await expect(page.locator("#cutStatus")).toContainText("Updated.");
+    await bringPicture(page, drawSixteen);
+    await expect(page.locator("#summary")).toContainText("16 poses found");
+    await expect(page.locator("#cutStatus")).toHaveText("");
   });
 
   // Why: "Adjust the cut" cuts the picture again in the worker. When that

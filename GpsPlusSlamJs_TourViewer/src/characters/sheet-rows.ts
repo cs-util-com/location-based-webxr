@@ -53,7 +53,7 @@ const ALIKE = { most: 0.1, heights: 20 } as const;
 const tallOf = ({ shape }: PieceGroup): number => shape.y1 - shape.y0 + 1;
 const middleOf = ({ y0, y1 }: { y0: number; y1: number }): number =>
   (y0 + y1) / 2;
-const medianOf = (values: readonly number[]): number =>
+export const medianOf = (values: readonly number[]): number =>
   [...values].sort((a, b) => a - b)[values.length >> 1]!;
 
 /** How much the space above each drawing of `bottom` varies: the middle half
@@ -125,7 +125,7 @@ function widthsOf(
 }
 
 /** A drawing of `bottom` has the shape of one of `top`. */
-function areAlike(
+export function areAlike(
   found: Pieces,
   top: readonly PieceGroup[],
   bottom: readonly PieceGroup[],

@@ -13,10 +13,10 @@ export const PROMPT_BODY = `
 
 Layout - follow it exactly:
 - One square image at the highest resolution you can make, with fine detail in every cell.
-- Sixteen full-body drawings of the SAME character in four rows of four. Each drawing sits in the middle of its own equal cell, with clear empty space all round it, also between the rows. Nothing touches or overlaps a neighbour, nothing is cut off.
-- Same face, proportions, clothes, colours, held items and size in all sixteen. In each row the feet, or the body where it lies or sits, rest on one invisible line.
-- The held item is always in the same hand, the character's own RIGHT hand. Seen from the front (1 to 4, 7, 8) it is therefore near the LEFT edge of the cell, seen from behind (5) near the RIGHT edge. It never changes hands.
-- One scale in all sixteen: a lying body is as LONG as drawing 1 is tall. The standing figure therefore fills about 75 % of the height of its cell. A drawing that kneels, sits or lies is NOT made larger or smaller to fit its cell.
+- Sixteen full-body drawings of the SAME character in four rows of four. Each drawing is centred from left to right in its own equal cell, with clear empty space all round it, also between the rows. Nothing touches or overlaps a neighbour, nothing is cut off.
+- Same face, proportions, clothes, colours, held items and size in all sixteen. In each row the feet, or the body where it lies or sits, rest on one invisible line, a little above the lower edge of the cells.
+- In drawings 1 to 13 the held item is always in the same hand, the character's own RIGHT hand. Seen from the front (1 to 4, 7, 8) it is therefore near the LEFT edge of the cell, seen from behind (5) near the RIGHT edge. It never changes hands.
+- One scale in all sixteen: a body that lies stretched out is as LONG as drawing 1 is tall. The standing figure therefore fills about 75 % of the height of its cell. A drawing that kneels, sits or lies is NOT made larger or smaller to fit its cell.
 - Row 1, seen from the front, from left to right:
   1. IDLE - standing relaxed, facing the viewer, legs slightly apart, both arms held well out to the sides (about 40 degrees away from the body), mouth closed, calm face.
   2. TALKING A - exactly like drawing 1, only the mouth half open.

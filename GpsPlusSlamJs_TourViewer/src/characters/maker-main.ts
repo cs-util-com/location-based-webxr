@@ -297,8 +297,7 @@ function renderDraftRow(): void {
   $("[data-discard]", dr).addEventListener("click", () => {
     const before = draft();
     const beforeR = R;
-    makerStore.dispatch(A.startedAnother());
-    R = null;
+    startAnother();
     void renderHome();
     offerUndo(undoBox, "Unfinished character discarded", () => {
       restore(before, beforeR);
@@ -756,9 +755,9 @@ const EXPLAIN: Readonly<Record<string, string>> = {
     "This page could not tell the figures apart in this picture. It takes a square picture with four rows of four, or two rows of four, or one row of four (resting, two talking, and pointing). If you see fewer, ask the image AI for a new picture. If you see all of them, ask for more empty space between them, so that no hand or tool touches the next figure.",
   extra:
     "One row has four figures, and here are more separate shapes than that. Often that is text, a label or a small extra drawing.",
-  rows: "A picture with two rows needs four figures in each: resting, two talking and pointing above; from behind, a step, an arm raised and hurt below. Ask the image AI for a new picture, or for more empty space if you see all eight.",
+  rows: "This page saw two rows here. If your picture has 16 drawings, ask the image AI for a square one with four equal rows and empty space around each drawing. A picture with two rows needs four figures in each: resting, two talking and pointing above; from behind, a step, an arm raised and hurt below. Ask the image AI for a new picture, or for more empty space if you see all eight.",
   "rows-joined":
-    "A figure of one row touches one of the other, often with a raised tool. Ask the image AI for more empty space between the two rows.",
+    "A figure of one row touches one of the other, often with a raised tool. Ask the image AI for more empty space between the rows.",
   checkerboard:
     "The image AI painted a grey and white checkerboard to look like transparency. It is part of the picture, so it cannot be cut away.",
   busy: "The background is not one plain colour, so the figures cannot be cut out cleanly.",
@@ -768,12 +767,12 @@ const EXPLAIN: Readonly<Record<string, string>> = {
   decode:
     "This picture could not be opened. Choose a PNG, JPEG or WebP picture.",
   "too-big":
-    "This picture is very large. Choose a smaller copy (about 1536 x 1024 pixels is plenty).",
+    "This picture is very large. Choose a smaller copy (about 2048 x 2048 pixels is plenty).",
   "too-small": "This picture is too small to hold four clear poses.",
 };
 /** What to do about a sheet of 16, after the words that name its drawings. */
 const EXPLAIN_GRID =
-  "A square picture with four rows of four needs one drawing in each of its 16 equal cells, with all that belongs to it. Ask the image AI for a new picture with more empty space around each drawing.";
+  "Each of the 16 drawings needs a cell of its own, with all that belongs to it. Ask the image AI for a new picture: a square one with four equal rows and more empty space around each drawing.";
 
 function resultOf(r: {
   frames: readonly RgbaImage[];
@@ -811,6 +810,7 @@ async function runImport(blob: Blob): Promise<void> {
   R = null;
   makerStore.dispatch(A.cutStarted());
   $("#cutErr").hidden = true;
+  cutStatus("ok", "");
   greet("");
   if (document.body.dataset.view !== "steps") setView("steps");
   const states: Partial<Record<string, PhaseState>> = {};
@@ -1210,6 +1210,7 @@ function startAnother(): void {
   R = null;
   $("#phases").hidden = true;
   $("#cutErr").hidden = true;
+  cutStatus("ok", "");
 }
 /** Undo of a new start: the draft back, and its cut unless another one runs. */
 function restore(before: MakerDraft, beforeR: CutResult | null): void {

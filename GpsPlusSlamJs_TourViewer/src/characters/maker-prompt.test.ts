@@ -38,6 +38,19 @@ describe("maker-prompt", () => {
     expect(p).toContain("four rows of four");
   });
 
+  // Why: an image AI follows one of two sentences that contradict each other,
+  // and nobody knows which. Who lies on the line of who sits is not in the
+  // middle of the height, who is curled up is not as long as they stand, and
+  // who lies defeated holds nothing.
+  it("does not contradict itself about where and how large the drawings are", () => {
+    const p = promptText("x");
+    expect(p).not.toContain("in the middle of its own equal cell");
+    expect(p).toContain("centred from left to right in its own equal cell");
+    expect(p).toContain("one invisible line, a little above the lower edge");
+    expect(p).toContain("a body that lies stretched out is as LONG as");
+    expect(p).toContain("In drawings 1 to 13 the held item is always in the");
+  });
+
   // Why: the picture of a figure is one piece that is bent. A bag that touches
   // the arm is pulled along with it, so the arm could hardly be raised.
   it("asks for a gap between each arm and the body", () => {
